@@ -197,6 +197,7 @@ describe('a left member\'s room send at its RTC origin (T6)', () => {
  * send was held, sent or handed to WS before the page read its leave, or an earlier origin refusal answers it first.
  */
 describe('a left member\'s room send the origin\'s own refusal does not reach (T6)', () => {
+    // Advancing fake time cannot complete a WebCrypto signature. Wait for admission on signed sends.
     useFakeClock();
 
     /**
@@ -211,6 +212,7 @@ describe('a left member\'s room send the origin\'s own refusal does not reach (T
             const fixture = createLeftSenderFixture(before);
             fixture.origin.overlays.delete('room');
             const handle = fixture.send(createRoomSend(`held-${receipt}`, receipt), 'rtc');
+            await handle.wait({ until: AL_DELIVERY_ADMITTED_STATES });
             await vi.advanceTimersByTimeAsync(100);
             expect(handle.lifecycle().state).toBe('accepted');
             const settledBeforeLeave = fixture.origin.settlements.length;
@@ -329,7 +331,6 @@ describe('a left member\'s room send the origin\'s own refusal does not reach (T
             const fixture = createLeftSenderFixture(before);
             fixture.afterLegAdmitted(() => fixture.origin.groups.accept('room', toOriginSnapshotAfterLeave(before, 'a')));
             const handle = fixture.send(createRoomSend(`admitted-${receipt}-${strategy}`, receipt), strategy);
-            // Signing uses real WebCrypto. Let admission finish before advancing the simulated deadline.
             await handle.wait({ until: AL_DELIVERY_ADMITTED_STATES });
             await vi.advanceTimersByTimeAsync(TTL_MS);
 
