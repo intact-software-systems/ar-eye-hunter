@@ -398,3 +398,101 @@ test('explain preview rotation and avoid resizing the graphics buffer on every t
     await expect(page.getByText('Preview paused')).toBeVisible({ timeout: 1600 });
     await expect(button(page, 'Hide preview')).toBeInViewport({ ratio: 1 });
 });
+
+test('six workshop views update together and share undo with the 3D editor', async ({ page }) => {
+    await page.goto('/#studio');
+    await button(page, 'Try the trout').click();
+    await button(page, 'Make 3D').click();
+    await button(page, 'Edit six views').click();
+    const dialog = page.getByRole('dialog', { name: 'Edit six views' });
+    for (const side of ['Front', 'Back', 'Right', 'Left', 'Top', 'Bottom']) {
+        await expect(dialog.getByLabel(side + ' blocks', { exact: true })).toBeInViewport({ ratio: 1 });
+    }
+    const count = createTrout().grid.filter(Boolean).length * 6;
+    await expect(dialog.getByText(count + ' blocks')).toBeVisible();
+    await picture(page, 'six-views');
+    await dialog.getByRole('button', { name: 'Raise', exact: true }).click();
+    await dialog.getByLabel('Front blocks', { exact: true }).click();
+    await expect(dialog.getByText((count + 1) + ' blocks')).toBeVisible();
+    await button(page, 'Undo edit').click();
+    await expect(dialog.getByText(count + ' blocks')).toBeVisible();
+    await button(page, 'Redo edit').click();
+    await button(page, 'Expand Right').click();
+    await picture(page, 'single-view');
+    await button(page, 'All views').click();
+    await dialog.getByRole('button', { name: 'Done' }).click();
+    const depth = page.getByRole('slider', { name: /Depth/ });
+    await expect(depth).toHaveValue('7');
+    await button(page, 'Undo').click();
+    await expect(depth).toHaveValue('6');
+    await button(page, 'Redo').click();
+    await expect(depth).toHaveValue('7');
+});
+
+test('keep dark edges visible and all views reachable when turning a small phone', async ({ page }) => {
+    await page.goto('/#studio');
+    await button(page, 'Try the trout').click();
+    await button(page, 'Make 3D').click();
+    await button(page, 'Edit six views').click();
+    const dialog = page.getByRole('dialog', { name: 'Edit six views' });
+    const top = dialog.getByLabel('Top blocks', { exact: true });
+    const contrast = await top.evaluate((node) => {
+        const canvas = node as HTMLCanvasElement;
+        const pixels = canvas.getContext('2d')!.getImageData(0, 0, canvas.width, canvas.height).data;
+        let edges = 0;
+        for (let i = 0; i < pixels.length; i += 4) {
+            if (pixels[i + 3] > 90 && pixels[i + 1] > 115) {
+                edges++;
+            }
+        }
+        return edges;
+    });
+    expect.soft(contrast).toBeGreaterThan(30);
+    for (const viewport of [{ width: 320, height: 568 }, { width: 568, height: 320 }]) {
+        await page.setViewportSize(viewport);
+        await picture(page, 'projections-' + viewport.width);
+        await expect.soft(dialog.getByLabel('Bottom blocks', { exact: true })).toBeInViewport({
+            ratio: 1,
+            timeout: 1100
+        });
+        await expect.soft(dialog.getByRole('button', { name: 'Done' })).toBeInViewport({ ratio: 1, timeout: 1100 });
+    }
+});
+test('retain the keyboard block cursor between consecutive edits in a projection', async ({ page }) => {
+    await page.goto('/#studio');
+    await button(page, 'Try the trout').click();
+    await button(page, 'Make 3D').click();
+    await button(page, 'Edit six views').click();
+    const dialog = page.getByRole('dialog', { name: 'Edit six views' });
+    await dialog.getByRole('button', { name: 'Colour #cc4144' }).click();
+    const top = dialog.getByLabel('Top blocks', { exact: true });
+    await top.press('ArrowRight');
+    await top.press('Enter');
+    await top.press('ArrowRight');
+    await top.press('Enter');
+    await dialog.getByRole('button', { name: 'Done' }).click();
+    await button(page, 'Place in world').click();
+    await button(page, 'Place').click();
+    expect(Object.values((await worldFile(page)).world.objects[0].sketch.overrides)).toEqual([4, 4]);
+});
+
+test('a second finger changing the tool cannot turn an unfinished paint stroke into a removal', async ({ page }) => {
+    await page.goto('/#studio');
+    await button(page, 'Try the trout').click();
+    await button(page, 'Make 3D').click();
+    await button(page, 'Edit six views').click();
+    const dialog = page.getByRole('dialog', { name: 'Edit six views' });
+    const front = dialog.getByLabel('Front blocks', { exact: true });
+    const box = (await front.boundingBox())!;
+    const count = createTrout().grid.filter(Boolean).length * 6;
+    await dialog.getByRole('button', { name: 'Colour #cc4144' }).click();
+    await page.mouse.move(box.x + box.width / 2, box.y + box.height / 2);
+    await page.mouse.down();
+    await page.mouse.move(box.x + box.width * .57, box.y + box.height / 2);
+    await dialog.getByRole('button', { name: 'Remove', exact: true }).dispatchEvent('click');
+    await page.mouse.up();
+    await expect(dialog.getByText(count + ' blocks')).toBeVisible({ timeout: 1200 });
+    await expect(button(page, 'Undo edit')).toBeEnabled();
+    await button(page, 'Undo edit').click();
+    await expect(button(page, 'Undo edit')).toBeDisabled();
+});

@@ -148,7 +148,7 @@ export function remapPull(item: WorldObject, sketch: Sketch, stroke: BlockStroke
     };
 }
 
-function visibleSurface(volume: Volume, parts: readonly Pick<ObjectPart, 'hidden' | 'blocks'>[]) {
+export function visibleSurface(volume: Volume, parts: readonly Pick<ObjectPart, 'hidden' | 'blocks'>[]) {
     const hidden = parts.flatMap((part) => part.hidden ? part.blocks : []);
     if (!hidden.length) {
         return volume;

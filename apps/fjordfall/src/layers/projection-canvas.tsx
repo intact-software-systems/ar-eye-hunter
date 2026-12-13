@@ -1,0 +1,187 @@
+import { useLayoutEffect, useRef, type RefObject } from 'react';
+import type { Sketch } from '../drawing/extrusion.ts';
+import type { BlockProjection } from './block-projections.ts';
+
+interface CanvasProps {
+    readonly side: string;
+    readonly view: BlockProjection;
+    readonly palette: Sketch['palette'];
+    readonly apply: (points: number[]) => void;
+}
+function fit(canvas: HTMLCanvasElement, view: BlockProjection) {
+    const step = Math.min(canvas.clientWidth / (view.width + 2), canvas.clientHeight / (view.height + 2));
+    return { step, x: (canvas.clientWidth - view.width * step) / 2, y: (canvas.clientHeight - view.height * step) / 2 };
+}
+function outlineBlocks(pen: CanvasRenderingContext2D, view: BlockProjection, step: number) {
+    pen.strokeStyle = '#91b9cf';
+    pen.lineWidth = 1.25;
+    pen.beginPath();
+    view.blocks.forEach((block, i) => {
+        if (block < 0) {
+            return;
+        }
+        const col = i % view.width, row = Math.floor(i / view.width);
+        const x = col * step, y = row * step;
+        if (!col || view.blocks[i - 1] < 0) {
+            pen.moveTo(x, y);
+            pen.lineTo(x, y + step);
+        }
+        if (col === view.width - 1 || view.blocks[i + 1] < 0) {
+            pen.moveTo(x + step, y);
+            pen.lineTo(x + step, y + step);
+        }
+        if (!row || view.blocks[i - view.width] < 0) {
+            pen.moveTo(x, y);
+            pen.lineTo(x + step, y);
+        }
+        if (row === view.height - 1 || view.blocks[i + view.width] < 0) {
+            pen.moveTo(x, y + step);
+            pen.lineTo(x + step, y + step);
+        }
+    });
+    pen.stroke();
+}
+interface CanvasBinding {
+    readonly view: BlockProjection;
+    readonly palette: Sketch['palette'];
+    readonly cursor: RefObject<number>;
+    readonly apply: RefObject<CanvasProps['apply']>;
+}
+function bind(canvas: HTMLCanvasElement, { view, palette, cursor, apply }: CanvasBinding) {
+    const pen = canvas.getContext('2d')!;
+    const controller = new AbortController();
+    const { signal } = controller;
+    let drag: { id: number; commit: CanvasProps['apply']; } | undefined;
+    let points: number[] = [];
+    if (cursor.current >= view.blocks.length) {
+        cursor.current = -1;
+    }
+    function paint() {
+        const { step, x, y } = fit(canvas, view);
+        const scale = Math.min(devicePixelRatio, 2);
+        const width = Math.round(canvas.clientWidth * scale), height = Math.round(canvas.clientHeight * scale);
+        if (canvas.width !== width || canvas.height !== height) {
+            canvas.width = width;
+            canvas.height = height;
+        }
+        pen.resetTransform();
+        pen.clearRect(0, 0, width, height);
+        pen.setTransform(scale, 0, 0, scale, x * scale, y * scale);
+        const gap = step > 7 ? 0.7 : 0;
+        view.blocks.forEach((block, i) => {
+            if (block < 0) {
+                return;
+            }
+            pen.fillStyle = palette[view.visible.cells[block] - 1].colour;
+            pen.fillRect(i % view.width * step, Math.floor(i / view.width) * step, step - gap, step - gap);
+        });
+        outlineBlocks(pen, view, step);
+        pen.fillStyle = '#60edc390';
+        for (const i of points) {
+            pen.fillRect(i % view.width * step, Math.floor(i / view.width) * step, step, step);
+        }
+        if (cursor.current >= 0) {
+            pen.strokeStyle = '#fff';
+            pen.lineWidth = 2;
+            pen.strokeRect(
+                cursor.current % view.width * step,
+                Math.floor(cursor.current / view.width) * step,
+                step,
+                step
+            );
+        }
+    }
+    function extend(e: PointerEvent) {
+        const { step, x, y } = fit(canvas, view);
+        const col = Math.floor((e.offsetX - x) / step), row = Math.floor((e.offsetY - y) / step);
+        if (col < 0 || row < 0 || col >= view.width || row >= view.height) {
+            return;
+        }
+        const i = row * view.width + col;
+        if (points.at(-1) !== i) {
+            points.push(i);
+            paint();
+        }
+    }
+    canvas.addEventListener('pointerdown', (e) => {
+        if (!e.isPrimary || e.button !== 0 || drag !== undefined) {
+            return;
+        }
+        canvas.setPointerCapture(e.pointerId);
+        cursor.current = -1;
+        drag = { id: e.pointerId, commit: apply.current };
+        extend(e);
+    }, { signal });
+    canvas.addEventListener('pointermove', (e) => {
+        if (e.pointerId === drag?.id) {
+            extend(e);
+        }
+    }, { signal });
+    function stop() {
+        points = [];
+        drag = undefined;
+        paint();
+    }
+    canvas.addEventListener('pointerup', (e) => {
+        if (e.pointerId !== drag?.id) {
+            return;
+        }
+        extend(e);
+        const commit = drag.commit;
+        const stroke = points;
+        stop();
+        if (stroke.length) {
+            commit(stroke);
+        }
+    }, { signal });
+    canvas.addEventListener('lostpointercapture', (e) => {
+        if (e.pointerId === drag?.id) {
+            stop();
+        }
+    }, { signal });
+    canvas.addEventListener('keydown', (e) => {
+        if (drag !== undefined) {
+            return;
+        }
+        const dx = Number(e.key === 'ArrowRight') - Number(e.key === 'ArrowLeft');
+        const dy = Number(e.key === 'ArrowDown') - Number(e.key === 'ArrowUp');
+        if (!dx && !dy && e.key !== 'Enter' && e.key !== ' ') {
+            return;
+        }
+        e.preventDefault();
+        if (cursor.current < 0) {
+            cursor.current = view.blocks.findIndex((b) => b >= 0);
+        }
+        if (cursor.current < 0) {
+            return;
+        }
+        if (!dx && !dy) {
+            apply.current([cursor.current]);
+            return;
+        }
+        const col = Math.max(0, Math.min(view.width - 1, cursor.current % view.width + dx));
+        const row = Math.max(0, Math.min(view.height - 1, Math.floor(cursor.current / view.width) + dy));
+        cursor.current = row * view.width + col;
+        paint();
+    }, { signal });
+    const resize = new ResizeObserver(paint);
+    resize.observe(canvas);
+    paint();
+    return () => {
+        controller.abort();
+        resize.disconnect();
+    };
+}
+export function ProjectionCanvas(props: CanvasProps) {
+    const ref = useRef<HTMLCanvasElement>(null);
+    const cursor = useRef(-1);
+    const apply = useRef(props.apply);
+    useLayoutEffect(() => {
+        apply.current = props.apply;
+    }, [props.apply]);
+    useLayoutEffect(() => bind(ref.current!, { view: props.view, palette: props.palette, cursor, apply }), [
+        props.view,
+        props.palette
+    ]);
+    return <canvas tabIndex={0} aria-label={props.side + ' blocks'} ref={ref} />;
+}

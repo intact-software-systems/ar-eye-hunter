@@ -1,4 +1,5 @@
 import { useMemo, useState } from 'react';
+import { ProjectionEditor } from '../layers/projection-editor.tsx';
 import type { WorldObject } from '../world/fjord-world.ts';
 import type { Studio } from '../world/studio.ts';
 import { computeSize, computeVolume, MAX_DEPTH } from './extrusion.ts';
@@ -77,6 +78,7 @@ export function Depth({ studio, item }: { studio: Studio; item: WorldObject; }) 
                     </select>
                 </label>
             )}
+            {studio.snapshot().mode === 'Create' && <ProjectionEditor studio={studio} item={item} />}
             {!active && Object.keys(sketch.overrides).length > 0 && (
                 <div>
                     {volume.hidden} hidden edits

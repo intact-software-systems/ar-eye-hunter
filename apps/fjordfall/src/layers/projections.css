@@ -1,0 +1,56 @@
+dialog.projections[open] {
+    width: min(96vw, 1120px);
+    height: min(96dvh, 870px);
+    padding: 12px;
+    gap: 8px;
+}
+.projections > * { flex-shrink: 0; }
+.projections .view-history { justify-content: flex-end; }
+.view-history strong { margin-right: auto; }
+.inspector .projections button { padding: 4px 8px; font-size: 14px; }
+.inspector .projections .colours button { flex-shrink: 0; padding: 0; }
+.projection-tools { display: flex; gap: 6px; }
+.projection-tools button { flex: 1; }
+.projections small { color: var(--soft); text-align: center; }
+.projection-grid {
+    flex: 1;
+    min-height: 240px;
+    display: grid;
+    grid-template-columns: repeat(3,minmax(0,1fr));
+    grid-template-rows: repeat(2,minmax(0,1fr));
+    gap: 6px;
+}
+.projection-grid section {
+    display: grid;
+    grid-template-rows: auto minmax(0,1fr);
+    background: #0c1721;
+    border-radius: 10px;
+}
+.projection-grid section > div { position: relative; }
+.projection-grid canvas { cursor: crosshair; }
+.inspector .projection-grid button { background: transparent; border: none; color: var(--mint); }
+@media(orientation:portrait) {
+    .projection-grid { grid-template-columns: repeat(2,minmax(0,1fr)); grid-template-rows: repeat(3,minmax(0,1fr)); min-height: 300px; }
+}
+@media(max-width:700px), (max-height:560px) {
+    dialog.projections[open] { padding: 6px; gap: 4px; }
+    .projections .view-history { gap: 4px; font-size: 13px; }
+    .projections small { font-size: 12px; }
+}
+.projection-grid[data-single=true] { grid-template: minmax(0,1fr) / minmax(0,1fr); }
+
+@media(max-height: 490px) and (orientation: landscape) {
+    dialog.projections[open] {
+        display: grid;
+        grid-template-columns: 172px minmax(0,1fr);
+        grid-template-rows: auto auto auto 1fr;
+        align-content: start;
+    }
+    .projections .view-history { flex-wrap: wrap; justify-content: center; }
+    .projections .view-history strong { width: 100%; text-align: center; }
+    .projections .swatches { flex-direction: column; width: 100%; gap: 4px; padding: 2px; }
+    .projections .swatches > * { max-width: 100%; }
+    .projections .projection-grid { grid-column: 2; grid-row: 1/-1; min-height: 0; }
+    .inspector .projections .projection-tools button { padding-inline: 1px; font-size: 12px; }
+    .projection-tools { gap: 2px; }
+}
