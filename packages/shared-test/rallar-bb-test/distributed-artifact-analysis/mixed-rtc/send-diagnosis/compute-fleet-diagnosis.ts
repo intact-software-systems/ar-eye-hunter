@@ -1,4 +1,4 @@
-import type { FleetFormationAgreement } from './compute-fleet-formation.ts';
+import type { FleetFormationAgreement } from '../compute-fleet-formation.ts';
 import type { FleetSelectionEvidence } from './compute-fleet-selection.ts';
 
 export interface FleetAgentOutcomes extends FleetSelectionEvidence {

@@ -1,20 +1,20 @@
-import type { BlackBoxRallarRealtimeSelection } from '../../../black-box-runner/browser/rallar-browser-runtime/black-box-rallar-operation-contracts.ts';
-import type { JsonComparisonObject } from '../../../json-compare/compare-json-values.ts';
+import type { BlackBoxRallarRealtimeSelection } from '../../../../black-box-runner/browser/rallar-browser-runtime/black-box-rallar-operation-contracts.ts';
+import type { JsonComparisonObject } from '../../../../json-compare/compare-json-values.ts';
 import {
     isClosedRecord,
     isNonnegativeNumber,
     isOneOf
-} from '../../browser/diagnostic-recording/routine-diagnostic-values.ts';
+} from '../../../browser/diagnostic-recording/routine-diagnostic-values.ts';
 
-import type { SendTargets } from './compute-participants.ts';
-import { matchesIfRecorded } from './decode-fleet-command-envelope.ts';
+import type { SendTargets } from '../compute-participants.ts';
+import { matchesIfRecorded } from '../decode-fleet-command-envelope.ts';
 import {
     decodeFleetRoomPeers,
     matchesFleetRoom,
     type FleetRoomPeers
-} from './decode-fleet-formation-diagnostic.ts';
-import { isJsonObject, type MixedCommand } from './decode-mixed-rtc-evidence.ts';
-import { mixedRtcRoomScope } from './mixed-rtc-pair.ts';
+} from '../decode-fleet-formation-diagnostic.ts';
+import { isJsonObject, type MixedCommand } from '../decode-mixed-rtc-evidence.ts';
+import { mixedRtcRoomScope } from '../mixed-rtc-pair.ts';
 
 export interface FleetSelectionEvidence {
     readonly selectedResults: number | null;

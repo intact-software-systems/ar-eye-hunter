@@ -1,9 +1,4 @@
 import { computeCommandObservations, type CommandObservation } from './compute-command-observations.ts';
-import {
-    computeFleetDiagnosis,
-    type FleetAgentOutcomes,
-    type FleetDiagnosis
-} from './compute-fleet-diagnosis.ts';
 import { computeFleetFormation, type FleetFormationComparison } from './compute-fleet-formation.ts';
 import {
     computeParticipants,
@@ -12,6 +7,11 @@ import {
     type FleetIndex
 } from './compute-participants.ts';
 import { decodeReceipt, isJsonObject } from './decode-mixed-rtc-evidence.ts';
+import {
+    computeFleetDiagnosis,
+    type FleetAgentOutcomes,
+    type FleetDiagnosis
+} from './send-diagnosis/compute-fleet-diagnosis.ts';
 
 interface Received {
     readonly counts: ReadonlyMap<string, number>;

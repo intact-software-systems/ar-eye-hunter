@@ -1,7 +1,6 @@
 import type { JsonComparisonObject, JsonValue } from '../../../json-compare/compare-json-values.ts';
 import { decodeRtcPeerSendStatus, isRtcPeerSendFailure } from '../../runtime/decode-rtc-peer-send-status.ts';
 
-import { computeFleetSelection, type FleetSelectionEvidence } from './compute-fleet-selection.ts';
 import type { MixedRoster } from './compute-mixed-fleet.ts';
 import { decodeFleetPeerIds, matchesFleetRoom } from './decode-fleet-formation-diagnostic.ts';
 import {
@@ -14,6 +13,7 @@ import {
     type Receipt
 } from './decode-mixed-rtc-evidence.ts';
 import { mixedRtcRoomScope, validateMixedRtcRunId } from './mixed-rtc-pair.ts';
+import { computeFleetSelection, type FleetSelectionEvidence } from './send-diagnosis/compute-fleet-selection.ts';
 
 export interface FleetEvidence {
     readonly runId: string;

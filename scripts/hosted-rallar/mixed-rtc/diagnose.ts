@@ -1,7 +1,7 @@
 import { readFile } from 'node:fs/promises';
 
 import { computeMixedRtcDiagnosis } from '../../../packages/shared-test/rallar-bb-test/distributed-artifact-analysis/mixed-rtc/compute-mixed-rtc-diagnosis.ts';
-import { decodeFleetReceipts } from '../../../packages/shared-test/rallar-bb-test/distributed-artifact-analysis/mixed-rtc/decode-fleet-receipts.ts';
+import { decodeFleetReceipts } from '../../../packages/shared-test/rallar-bb-test/distributed-artifact-analysis/mixed-rtc/send-diagnosis/decode-fleet-receipts.ts';
 
 const receipts = process.argv[2] === '--receipts';
 const [path, ...extra] = process.argv.slice(receipts ? 3 : 2);

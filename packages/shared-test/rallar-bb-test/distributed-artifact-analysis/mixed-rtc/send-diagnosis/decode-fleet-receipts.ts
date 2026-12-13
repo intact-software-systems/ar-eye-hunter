@@ -1,17 +1,17 @@
-import { Either } from '../../../../shared/resilience/Either.ts';
+import { Either } from '../../../../../shared/resilience/Either.ts';
 
-import type { JsonComparisonObject, JsonValue } from '../../../json-compare/compare-json-values.ts';
-import { isNonnegativeInteger } from '../../browser/diagnostic-recording/routine-diagnostic-values.ts';
+import type { JsonComparisonObject, JsonValue } from '../../../../json-compare/compare-json-values.ts';
+import { isNonnegativeInteger } from '../../../browser/diagnostic-recording/routine-diagnostic-values.ts';
 
+import { computeMixedFleet } from '../compute-mixed-fleet.ts';
+import { isJsonObject } from '../decode-mixed-rtc-evidence.ts';
+import { validateMixedRtcRunId } from '../mixed-rtc-pair.ts';
 import {
     computeFleetDiagnosis,
     type FleetAgentOutcomes,
     type FleetDiagnosis
 } from './compute-fleet-diagnosis.ts';
 import type { FleetSelectionEvidence } from './compute-fleet-selection.ts';
-import { computeMixedFleet } from './compute-mixed-fleet.ts';
-import { isJsonObject } from './decode-mixed-rtc-evidence.ts';
-import { validateMixedRtcRunId } from './mixed-rtc-pair.ts';
 
 export function decodeFleetReceipts(artifact: JsonValue): Either<string, FleetDiagnosis> {
     if (
