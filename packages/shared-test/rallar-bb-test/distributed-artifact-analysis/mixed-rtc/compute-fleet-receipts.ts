@@ -7,7 +7,19 @@ interface Received {
     readonly valid: boolean;
 }
 
+interface AgentReport {
+    readonly agentId: string;
+    readonly targetChanges: { readonly added: number; readonly removed: number; } | null;
+    readonly targets: number;
+    readonly noPeers: boolean;
+    readonly withoutResult: number;
+    readonly notSent: number;
+    readonly sentWithoutReceipt: number;
+}
+
 export interface FleetReport {
+    readonly agents: readonly AgentReport[];
+    readonly unavailableAgents: readonly string[];
     readonly planned: number;
     readonly ready: number;
     readonly unresolvedTargets: number;
@@ -42,6 +54,8 @@ export function computeFleetReceipts(evidence: FleetEvidence): FleetReport {
         row.commandId.startsWith('distributed-dist-' + evidence.runId + '-start-') &&
         row.commandId.endsWith('-rtc-absence-wait-recipe')
     );
+    const agents: AgentReport[] = [];
+    const unavailableAgents = [...github, ...cloudflare].filter((id) => !index.byId.has(id));
     let unresolvedTargets = 0;
     let invalidParticipants = 0;
     let valid = starts.length === planned && received.valid && index.byId.size === planned &&
@@ -51,6 +65,7 @@ export function computeFleetReceipts(evidence: FleetEvidence): FleetReport {
             invalidParticipants++;
             valid = false;
         }
+        let sentWithoutReceipt = 0;
         for (const session of sender.targets) {
             const receiver = index.bySession.get(session);
             if (!receiver || sender === receiver || !receiver.targets.includes(sender.session)) {
@@ -71,16 +86,48 @@ export function computeFleetReceipts(evidence: FleetEvidence): FleetReport {
             }
             else {
                 counts.missing++;
+                if (sender.sent.has(session)) {
+                    sentWithoutReceipt++;
+                }
             }
             counts.duplicates += Math.max(0, matches - 1);
         }
+        agents.push(describeAgent(sender, sentWithoutReceipt));
     }
     const passed = valid && delivery.githubToCloudflare.received > 0 && delivery.cloudflareToGithub.received > 0 &&
         Object.values(delivery).every((counts) =>
             counts.sent === counts.planned && !counts.missing && !counts.duplicates
         ) &&
         computeReachableCount(index) === planned;
-    return { planned, ready: index.byId.size, invalidParticipants, unresolvedTargets, delivery, passed };
+    return {
+        agents,
+        unavailableAgents,
+        planned,
+        ready: index.byId.size,
+        invalidParticipants,
+        unresolvedTargets,
+        delivery,
+        passed
+    };
+}
+
+function describeAgent(sender: Agent, sentWithoutReceipt: number): AgentReport {
+    const ready = sender.readyAtConnect;
+    const targetChanges = ready
+        ? {
+            added: sender.targets.filter((peer) => !ready.has(peer)).length,
+            removed: [...ready].filter((peer) => !sender.targets.includes(peer)).length
+        }
+        : null;
+    return {
+        agentId: sender.id,
+        targetChanges,
+        targets: sender.targets.length,
+        noPeers: sender.noPeers,
+        withoutResult: sender.targets.filter((peer) => !sender.reported.has(peer)).length,
+        notSent: sender.targets.filter((peer) => sender.reported.has(peer) && !sender.sent.has(peer)).length,
+        sentWithoutReceipt
+    };
 }
 
 function computeReceived(evidence: FleetEvidence, index: FleetIndex): Received {

@@ -2,6 +2,7 @@ import type { JsonComparisonObject, JsonValue } from '../../../json-compare/comp
 
 import type { MixedRoster } from './compute-mixed-fleet.ts';
 import { decodeCommand, decodeMixedStart, isJsonObject } from './compute-mixed-rtc-receipts.ts';
+
 export interface FleetEvidence {
     readonly runId: string;
     readonly roster: MixedRoster;
@@ -17,6 +18,9 @@ export interface Agent {
     readonly targets: readonly string[];
     readonly sent: ReadonlySet<string>;
     readonly succeeded: boolean;
+    readonly readyAtConnect: ReadonlySet<string> | undefined;
+    readonly reported: ReadonlySet<string>;
+    readonly noPeers: boolean;
 }
 
 export interface FleetIndex {
@@ -28,7 +32,11 @@ interface SendTargets {
     readonly peers: readonly string[];
     readonly sent: ReadonlySet<string>;
     readonly valid: boolean;
+    readonly reported: ReadonlySet<string>;
+    readonly noPeers: boolean;
+    readonly declared: boolean;
 }
+
 export function computeParticipants(evidence: FleetEvidence): FleetIndex {
     const { github, cloudflare } = evidence.roster;
     const clients = new Set<string>();
@@ -54,12 +62,17 @@ export function computeParticipants(evidence: FleetEvidence): FleetIndex {
             continue;
         }
         const targets = decodeTargets(send, clientId, evidence.runId);
+        const ready = isJsonObject(connection.readiness) ? connection.readiness.readyPeerIds : undefined;
+        const knownReady = Array.isArray(ready) && ready.every((peer) => typeof peer === 'string' && peer.length > 0);
         const agent = {
             id,
             github: github.includes(id),
             client: clientId,
             session: sessionId,
             targets: targets.peers,
+            readyAtConnect: knownReady && targets.declared ? new Set(ready) : undefined,
+            noPeers: targets.noPeers,
+            reported: targets.reported,
             sent: targets.sent,
             succeeded: start.succeeded && targets.valid
         };
@@ -72,22 +85,27 @@ export function computeParticipants(evidence: FleetEvidence): FleetIndex {
 
 function decodeTargets(send: JsonComparisonObject | undefined, clientId: string, runId: string): SendTargets {
     const sent = new Set<string>();
+    const reported = new Set<string>();
     if (
         !send || send.actor !== clientId || send.roomId !== runId || !Array.isArray(send.peerIds) ||
         !Array.isArray(send.results) || !send.peerIds.every((peer) => typeof peer === 'string' && peer.length)
     ) {
-        return { peers: [], sent, valid: false };
+        return { peers: [], sent, reported, valid: false, noPeers: false, declared: false };
     }
     const peers: string[] = send.peerIds;
     for (const target of send.results) {
         if (
-            isJsonObject(target) && typeof target.peerId === 'string' && isJsonObject(target.result) &&
-            target.result.status === 'sent'
+            !isJsonObject(target) || typeof target.peerId !== 'string' || !isJsonObject(target.result) ||
+            typeof target.result.status !== 'string'
         ) {
+            continue;
+        }
+        reported.add(target.peerId);
+        if (target.result.status === 'sent') {
             sent.add(target.peerId);
         }
     }
     const valid = send.status === 'sent' && peers.length > 0 && new Set(peers).size === peers.length &&
         peers.length === send.results.length && peers.every((peer) => sent.has(peer));
-    return { peers, sent, valid };
+    return { peers, sent, reported, valid, noPeers: send.status === 'no-peers', declared: true };
 }

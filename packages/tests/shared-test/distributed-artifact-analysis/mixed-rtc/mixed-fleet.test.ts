@@ -156,3 +156,41 @@ it('counts failed send targets while keeping unknown sessions out of the provide
     trial.rows.pop();
     expect(computeFleetReceipts(trial)).toMatchObject({ passed: false, ready: 2, unresolvedTargets: 1 });
 });
+
+it('separates a changed ready set and omitted send results from unconfirmed delivery', () => {
+    const trial = createTrial();
+    const [connect, send] = trial.rows[1].fullResult.value.results;
+    Object.assign(connect.value, { readiness: { readyPeerIds: ['session-0', 'private-peer'] } });
+    send.value.results?.pop();
+    trial.events = trial.events.filter((event) => event.value.payload.remotePeerId !== 'session-1');
+    const report = computeFleetReceipts(trial);
+    expect(report.passed).toBe(false);
+    expect(report.agents[1]).toMatchObject({
+        agentId: 'github-02',
+        targetChanges: { added: 1, removed: 1 },
+        targets: 2,
+        withoutResult: 1,
+        notSent: 0,
+        sentWithoutReceipt: 1
+    });
+    expect(report.agents[0].targetChanges).toBeNull();
+    expect(JSON.stringify(report)).not.toMatch(/private-peer|session-|client-/);
+});
+
+it('distinguishes explicit non-sent results, no peers and missing recipe results', () => {
+    const trial = createTrial();
+    const closed = trial.rows[0].fullResult.value.results[1].value.results?.[0];
+    if (!closed) {
+        throw new Error('Expected a send');
+    }
+    closed.result.status = 'closed';
+    const send = trial.rows[1].fullResult.value.results[1];
+    send.value.status = 'no-peers';
+    send.value.results = [];
+    trial.rows.pop();
+    const report = computeFleetReceipts(trial);
+    expect(report.agents[0]).toMatchObject({ notSent: 1, withoutResult: 0 });
+    expect(report.agents[1]).toMatchObject({ noPeers: true, withoutResult: 2 });
+    expect(report.unavailableAgents).toEqual(['cloudflare-03']);
+    expect(report.passed).toBe(false);
+});
