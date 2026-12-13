@@ -151,6 +151,6 @@ async function writeStagedAsset(
     }
 }
 
-function computeDigest(bytes: Uint8Array) {
+export function computeDigest(bytes: Uint8Array) {
     return createHash('sha256').update(bytes).digest('hex');
 }
