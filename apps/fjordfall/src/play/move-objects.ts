@@ -8,7 +8,7 @@ import { unloadCargo } from './unload-cargo.ts';
 
 export function moveObjects(
     players: readonly Participant[],
-    space: PlaySpace & { readonly steering?: Steering; },
+    space: PlaySpace & { readonly steering?: Steering; readonly feeding?: string; },
     tick: number
 ) {
     // Social swimmers all steer from the same tick, before any movement mutates a neighbour.
@@ -37,7 +37,7 @@ export function moveObjects(
             continue;
         }
         if (body.item.swim) {
-            swim(body, { school, space, tick, step, players, steering: space.steering });
+            swim(body, { school, space, tick, step, players, steering: space.steering, feeding: space.feeding });
             continue;
         }
         const { x, z, yaw } = body.box;

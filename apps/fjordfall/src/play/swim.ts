@@ -21,6 +21,7 @@ export interface Swimming {
 export interface SwimContext {
     readonly school?: readonly PlayObject['box'][];
     readonly steering?: Steering;
+    readonly feeding?: string;
     readonly space: PlaySpace;
     readonly tick: number;
     readonly step: number;
@@ -40,7 +41,11 @@ export function swimShore(world: FjordWorld) {
     return shoreFromWater(terrain, fish);
 }
 
-function canSwim(body: PlayObject, space: PlaySpace, { box, altitude }: { box: PlayObject['box']; altitude: number; }) {
+export function canSwim(
+    body: PlayObject,
+    space: PlaySpace,
+    { box, altitude }: { box: PlayObject['box']; altitude: number; }
+) {
     const settings = body.item.swim;
     if (!settings || !space.terrain) {
         return false;
@@ -72,6 +77,17 @@ export function swim(body: PlayObject, context: SwimContext) {
         }
         else {
             body.box = { ...body.box, yaw: next.box.yaw };
+        }
+        return;
+    }
+    const feeding = context.feeding === body.item.id;
+    const resting = settings.mode !== 'Follow path' && settings.personality === 'Lazy' && context.tick % 600 >= 360 &&
+        context.tick % 600 < 480;
+    if (feeding || resting) {
+        const depth = feeding ? .035 : .16 + .04 * Math.sin(context.tick * step * 2);
+        const altitude = body.altitude + Math.max(-step, Math.min(step, -body.bounds.height - depth - body.altitude));
+        if (canSwim(body, space, { box: body.box, altitude })) {
+            body.altitude = altitude;
         }
         return;
     }

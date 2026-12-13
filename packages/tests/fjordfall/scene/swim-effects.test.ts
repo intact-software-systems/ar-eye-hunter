@@ -121,3 +121,24 @@ it('keeps a dense school in one bounded pool across edits, restarts and quality 
         expect(particles(scene)).toEqual([]);
     }
 });
+
+it('shows one food pellet even on low settings and clears it after eating or leaving', () => {
+    const scene = new Scene();
+    const effects = new SwimEffects(scene);
+    const session = new SoloPlay({ ...base, terrain, objects: [fish] });
+    effects.show([fish]);
+    session.feed(fish.id);
+    const feeding = session.advance(1 / 60, idleInput);
+    effects.play(feeding, 0, true);
+    const visible = () => scene.children.filter((child) => child.visible);
+    expect(visible()).toHaveLength(1);
+    const pellet = visible()[0];
+    expect(pellet.position.x).toBeCloseTo(feeding.food!.x);
+    expect(pellet.position.y).toBeCloseTo(feeding.food!.y);
+    effects.play(frame, 0, true);
+    expect(visible()).toHaveLength(0);
+    effects.play(feeding, 0, true);
+    expect(visible()[0]).toBe(pellet);
+    effects.show([]);
+    expect(visible()).toHaveLength(0);
+});

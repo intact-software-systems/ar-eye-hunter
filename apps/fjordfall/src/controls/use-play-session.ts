@@ -18,6 +18,7 @@ export interface SessionProps {
     readonly audio: SoundBank;
 }
 export interface Display {
+    feeding?: boolean;
     game?: PlayFrame['game'];
     prompt: string;
     speed: number;
@@ -30,6 +31,7 @@ export interface Display {
 const idleDisplay: Display = { prompt: '', message: '', driving: false, lit: false, glow: undefined, speed: 0 };
 
 interface PlaySessionState {
+    readonly feed: (id: string) => void;
     readonly remember: (fish: string) => void;
     readonly input: PlayerInput;
     readonly hud: Display;
@@ -58,7 +60,10 @@ export function usePlaySession(props: SessionProps): PlaySessionState {
             returnToPlay?.remember(studio.snapshot().world, fish, solo.current);
         }
     }
-    return { input, hud, remember, restart: () => setReset((value) => value + 1) };
+    function feed(id: string) {
+        solo.current?.feed(id);
+    }
+    return { input, hud, remember, feed, restart: () => setReset((value) => value + 1) };
 }
 
 function computeDisplay(
@@ -170,6 +175,7 @@ function startSession(
             audio.play(sound);
         }
         const display = displayFor(frame, now);
+        display.feeding = play?.feeding;
         driving = display.driving;
         const signature = JSON.stringify(display);
         if (signature !== previous) {

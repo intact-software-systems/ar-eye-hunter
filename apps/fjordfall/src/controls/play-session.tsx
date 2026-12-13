@@ -40,7 +40,7 @@ function Stick({ input }: { input: PlayerInput; }) {
 }
 export function PlaySession(props: SessionProps) {
     const { studio, audio } = props;
-    const { input, hud, restart, remember } = usePlaySession(props);
+    const { input, hud, restart, remember, feed } = usePlaySession(props);
     const { world, testing } = props.demo ?? studio.snapshot();
     const swimmer = !studio.room && !testing && !world.game && !hud.driving
         ? world.objects.findLast((item) => item.swim)
@@ -86,6 +86,9 @@ export function PlaySession(props: SessionProps) {
             {swimmer && (
                 <div className="hud swim-actions">
                     {mode !== 'Follow' && <button onClick={() => watch('Follow')}>Follow fish</button>}
+                    {mode === 'Follow' && (
+                        <button disabled={hud.feeding} onClick={() => feed(swimmer.id)}>Feed fish</button>
+                    )}
                     {mode !== 'Become' && <button onClick={() => watch('Become')}>Become fish</button>}
                     {mode && <button onClick={() => watch()}>Return to shore</button>}
                     {!mode && !props.demo && (

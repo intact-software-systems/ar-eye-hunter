@@ -1,4 +1,5 @@
 import * as THREE from 'three';
+import type { SoloFrame } from '../play/fish-meal.ts';
 import type { PlayFrame } from '../play/solo-play.ts';
 import type { GroundPoint, WorldObject } from '../world/fjord-world.ts';
 
@@ -12,6 +13,7 @@ export class SwimEffects {
     private readonly swimmers = new Set<string>();
     private readonly previous = new Map<string, PlayFrame['poses'][number]>();
     private readonly transform = new THREE.Matrix4();
+    private pellet?: THREE.Mesh;
     private drops?: THREE.InstancedMesh;
     private pending?: string;
     private splash?: Splash;
@@ -22,6 +24,9 @@ export class SwimEffects {
     }
     show(items: readonly WorldObject[]) {
         this.lastTick = -1;
+        if (this.pellet) {
+            this.pellet.visible = false;
+        }
         this.swimmers.clear();
         this.previous.clear();
         this.pending = undefined;
@@ -38,7 +43,22 @@ export class SwimEffects {
     release(id: string) {
         this.pending = id;
     }
-    play(frame: PlayFrame, level: number, reduced = false) {
+    play(frame: SoloFrame, level: number, reduced = false) {
+        if (frame.food && this.swimmers.size) {
+            if (!this.pellet) {
+                this.pellet = new THREE.Mesh(
+                    new THREE.BoxGeometry(.18, .18, .18),
+                    new THREE.MeshBasicMaterial({ color: 0xffca42 })
+                );
+                this.scene.add(this.pellet);
+            }
+            const { x, y, z } = frame.food;
+            this.pellet.position.set(x, y, z);
+            this.pellet.visible = true;
+        }
+        else if (this.pellet) {
+            this.pellet.visible = false;
+        }
         if (reduced || !level || !this.swimmers.size) {
             if (this.drops) {
                 this.drops.visible = false;

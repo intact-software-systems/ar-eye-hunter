@@ -463,3 +463,37 @@ test('try suggested swimmer parts, revert and release only the chosen changes', 
     expect(original.world.sketch.overrides).toEqual({});
     expect(original.world.sketch.grid).toEqual(world.objects[0].sketch.grid);
 });
+
+test('feed from Follow then resume swimming without saving a meal', async ({ page }) => {
+    await page.goto('/');
+    for (
+        const name of [
+            'Start drawing',
+            'Try the trout',
+            'Make 3D',
+            'Bring to life',
+            'Swim',
+            'Choose world',
+            'Archipelago',
+            'Release fish',
+            'Follow fish'
+        ]
+    ) {
+        await button(page, name).click();
+    }
+    const feed = button(page, 'Feed fish');
+    await feed.click();
+    await expect(feed).toBeDisabled();
+    await expect(page.getByText('Swimming up for food…')).toBeVisible();
+    await picture(page, 'feeding');
+    await expect(page.getByText('Fed! Resting for a moment.')).toBeVisible({ timeout: 12000 });
+    await expect(feed).toBeEnabled({ timeout: 12000 });
+    await feed.click();
+    await button(page, 'Become fish').click();
+    await expect(feed).toHaveCount(0);
+    await expect(page.getByText('Swimming up for food…')).toHaveCount(0);
+    await button(page, 'Return to shore').click();
+    await button(page, 'Edit world').click();
+    const { world } = await worldFile(page);
+    expect(world.objects[0].swim).toEqual({ personality: 'Curious', mode: 'Free swim', radius: 6, route: [] });
+});

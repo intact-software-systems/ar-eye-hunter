@@ -1,4 +1,5 @@
 import { FixedStepClock } from '@shared/resilience/timing/fixed-step-clock.ts';
+import { FishMeal, type SoloFrame } from './fish-meal.ts';
 import { swimShore } from './swim.ts';
 import { syncParticipants } from './sync-participants.ts';
 
@@ -23,7 +24,7 @@ import {
     resolveSpawn,
     type PlayObject
 } from './play-space.ts';
-import { swimmerFrame, type Steering, type SwimmerView } from './swimmer-view.ts';
+import { swimmerControls, swimmerFrame, type Steering, type SwimmerView } from './swimmer-view.ts';
 
 export interface WalkingView extends GroundPoint {
     readonly yaw: number;
@@ -135,6 +136,17 @@ export class SoloPlay {
         this.byId = new Map(this.objects.map((object) => [object.item.id, object]));
     }
 
+    private meal?: FishMeal;
+    get feeding() {
+        return !!this.meal?.active(this.tick);
+    }
+    feed(id: string) {
+        if (this.feeding) {
+            return false;
+        }
+        this.meal = FishMeal.start(this.byId.get(id), this.space(), this.tick);
+        return !!this.meal;
+    }
     walkingView(): WalkingView | undefined {
         const player = this.players.get('solo');
         if (!player || player.driver || player.spectating) {
@@ -151,13 +163,16 @@ export class SoloPlay {
         this.players.set('solo', player);
     }
 
-    advance(elapsedSeconds: number, input: PlayInput, view?: SwimmerView): PlayFrame {
-        const body = view && this.byId.get(view.id);
-        const watching = body?.item.swim && !body.broken ? view : undefined;
-        const steering = watching?.mode === 'Become' ? { id: watching.id, input } : undefined;
+    advance(elapsedSeconds: number, input: PlayInput, view?: SwimmerView): SoloFrame {
+        const watching = swimmerControls(view, this.byId, input);
+        const steering = watching?.steering;
+        if (steering) {
+            this.meal = undefined;
+        }
         const frames = this.simulate(elapsedSeconds, new Map([['solo', watching ? idleInput : input]]), steering);
         const frame = frames.get('solo')!;
-        return watching ? swimmerFrame(frame, watching) : frame;
+        const display = swimmerFrame(frame, watching, input.aspect);
+        return this.meal?.show(display) ?? display;
     }
     advanceRoom(elapsedSeconds: number, inputs: ReadonlyMap<string, PlayInput | TickInput>) {
         return this.simulate(elapsedSeconds, inputs);
@@ -197,7 +212,7 @@ export class SoloPlay {
                 player.interactWith(this.space(), this.tick);
             }
             const space = this.space();
-            moveObjects(players, { ...space, steering }, this.tick);
+            moveObjects(players, { ...space, steering, feeding: this.meal?.diner(this.tick) }, this.tick);
             this.game?.advance({ tick: this.tick, players, objects: this.byId, space });
             this.timeline.beginTick(this.tick, players);
             for (const source of this.objects) {

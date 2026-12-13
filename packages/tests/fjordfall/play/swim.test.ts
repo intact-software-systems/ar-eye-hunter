@@ -4,6 +4,7 @@ import { setAbility } from '../../../../apps/fjordfall/src/abilities/ability.ts'
 import { createTrout } from '../../../../apps/fjordfall/src/drawing/create-trout.ts';
 import { idleInput, SoloPlay } from '../../../../apps/fjordfall/src/play/solo-play.ts';
 import { personalities } from '../../../../apps/fjordfall/src/play/swim.ts';
+import { frustum } from '../../../../apps/fjordfall/src/play/visibility.ts';
 import { CreationMesh } from '../../../../apps/fjordfall/src/scene/creation-mesh.ts';
 import { createTerrain } from '../../../../apps/fjordfall/src/terrain/landscapes.ts';
 import { lagoonSites, swimmingWater } from '../../../../apps/fjordfall/src/terrain/swimming-water.ts';
@@ -208,4 +209,86 @@ it('restores the walking view after a swimmer edit and lands safely if blocked',
     const blocked = new SoloPlay({ ...world, objects: [wall, fish] });
     blocked.restoreWalk(view);
     expect(blocked.walkingView()).not.toMatchObject({ x: view.x, z: view.z });
+});
+
+it('feeds a following swimmer, rests briefly and resumes its loop without changing the world', () => {
+    const route = [{ ...water, x: water.x - 1, depth: .28 }];
+    const swimmer = { ...fish, swim: { ...fish.swim!, mode: 'Follow path' as const, route } };
+    const bay = { ...world, objects: [swimmer] };
+    const saved = structuredClone(bay);
+    const follow = { id: fish.id, mode: 'Follow' as const };
+    function run(hz: number) {
+        const play = new SoloPlay(bay);
+        const start = play.advance(0, idleInput, follow).poses[0];
+        expect(play.feed('missing')).toBe(false);
+        expect(play.feed(fish.id)).toBe(true);
+        expect(play.feed(fish.id)).toBe(false);
+        const frames = [];
+        for (let i = 1; i <= hz * 5; i++) {
+            const frame = play.advance(1 / hz, idleInput, follow);
+            if (i % (hz / 2) === 0) {
+                frames.push(frame);
+            }
+        }
+        expect(frames[0].food!.x).toBeLessThan(start.x);
+        expect(frames[0].poses[0].y).toBeGreaterThan(start.y);
+        expect(frames[2].food).toBeUndefined();
+        expect(frames[2].message).toMatch(/resting/i);
+        expect(frames[3].poses[0].x).toEqual(start.x);
+        expect(frames[5].poses[0].x).toBeLessThan(start.x);
+        expect(play.feed(fish.id)).toBe(true);
+        return frames;
+    }
+    expect(run(60)).toEqual(run(30));
+    expect(bay).toEqual(saved);
+});
+
+it('cancels feeding on possession and rejects feeding out of water', () => {
+    const play = new SoloPlay(world);
+    play.advance(0, idleInput);
+    expect(play.feed(fish.id)).toBe(true);
+    const frame = play.advance(1 / 60, { ...idleInput, move: 1 }, { id: fish.id, mode: 'Become' });
+    expect(frame.food).toBeUndefined();
+    expect(frame.poses[0].x).toBeLessThan(fish.x);
+    const dry = new SoloPlay({ ...world, terrain: createTerrain('Blank world', 256, 1) });
+    expect(dry.feed(fish.id)).toBe(false);
+});
+
+it('lazy swimmers take a quiet floating rest and explore again', () => {
+    const lazy = { ...fish, swim: { ...fish.swim!, personality: 'Lazy' as const } };
+    const play = new SoloPlay({ ...world, objects: [lazy] });
+    const poses = Array.from({ length: 600 }, () => play.advance(1 / 60, idleInput).poses[0]);
+    const rest = poses.slice(370, 465);
+    expect(new Set(rest.map((p) => p.x))).toHaveLength(1);
+    expect(new Set(rest.map((p) => p.z))).toHaveLength(1);
+    expect(new Set(rest.map((p) => p.y)).size).toBeGreaterThan(1);
+    expect(poses.at(-1)!.x).not.toBe(rest[0].x);
+});
+
+it('frames both ends and the meal with a margin on portrait phones and wide screens', () => {
+    for (const aspect of [390 / 844, 320 / 720, 16 / 9]) {
+        const play = new SoloPlay(world);
+        expect(play.feed(fish.id)).toBe(true);
+        const { camera, food, poses } = play.advance(1 / 60, { ...idleInput, aspect }, { id: fish.id, mode: 'Follow' });
+        const planes = frustum({ ...camera, aspect: aspect * .86 });
+        const p = poses[0];
+        const points = [food!];
+        for (const dx of [-2.2, 2.2]) {
+            for (const y of [p.y, p.y + 1.6]) {
+                for (const dz of [-.3, .3]) {
+                    points.push({ x: p.x + dx, y, z: p.z + dz });
+                }
+            }
+        }
+        for (const point of points) {
+            expect(planes.every((test) => test({ x: point.x - camera.x, y: point.y - camera.y, z: point.z - camera.z }) >= 0)).toBe(true);
+        }
+    }
+});
+it('declines a meal when the swimmer is blocked by a solid object or shallow edit', () => {
+    const rock = { ...fish, id: 'rock', solid: true, swim: undefined };
+    expect(new SoloPlay({ ...world, objects: [rock, fish] }).feed(fish.id)).toBe(false);
+    const key = [Math.floor(fish.x), -2, Math.floor(fish.z)].join(',');
+    const edited = { ...terrain, edits: { [key]: 'Rock' as const } };
+    expect(new SoloPlay({ ...world, terrain: edited }).feed(fish.id)).toBe(false);
 });
