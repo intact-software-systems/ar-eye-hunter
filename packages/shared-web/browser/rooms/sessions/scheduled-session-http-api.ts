@@ -12,9 +12,10 @@ import type {
 import type { GroupRef } from '@shared/api/group-types.ts';
 import { toApiMutationRequestPath } from '@shared/api/mutation/api-mutation-request.ts';
 import { Command } from '@shared/cache/Command.ts';
+
 import { readApiBaseUrl } from '../../api-client-config.ts';
 import { ApiHttpError } from '../../api/http-error.ts';
-import { readApiView } from '../../api/read-api-view.ts';
+import { readApiView, throwApiTransportError } from '../../api/read-api-view.ts';
 import { sendApiHttpRequest } from '../../api/send-api-http-request.ts';
 import { toStateGroupHttpPath, toStateScopeHttpPath } from '../../api/state-http-path.ts';
 import { roomGroupStateHttpApi } from '../room-group-state-http-api.ts';
@@ -53,7 +54,7 @@ async function readSession(
             path: `${toStateGroupHttpPath(ref, ref.groupId)}/session`,
             session,
             signal
-        });
+        }).catch(throwApiTransportError);
         return decodeGroupSessionPreview(response);
     }
     catch (error) {

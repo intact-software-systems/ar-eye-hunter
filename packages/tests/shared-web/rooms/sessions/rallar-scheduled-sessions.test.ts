@@ -34,12 +34,35 @@ const preview: GroupSessionPreview = {
 const alice: AuthSession = { clientId: 'alice', sessionId: 'alice-session', username: 'alice', accessToken: 'test', expiresAtEpochMs: 9_999_999_999_999 };
 const cleanups: (() => void)[] = [];
 
+async function offlineResponse(): Promise<Response> {
+    throw new TypeError('Failed to fetch');
+}
+
 async function interruptedResponse(): Promise<Response> {
-    return new Response(new ReadableStream({
-        pull(controller) {
-            controller.error(new TypeError('Response interrupted'));
-        }
-    }));
+    return new Response(
+        new ReadableStream({
+            pull(controller) {
+                controller.error(new TypeError('Response interrupted'));
+            }
+        })
+    );
+}
+
+async function slowClockResponse(): Promise<Response> {
+    await new Promise((resolve) => setTimeout(resolve, 600));
+    return Response.json({ serverPeerId: 'server', serverNowEpochMs: Date.now() });
+}
+
+async function readClockConnection(signal: AbortSignal): Promise<string> {
+    const session = await startDefaultBrowserServerClockSession({
+        baseUrl: 'https://api.example.test',
+        serverPeerId: 'server',
+        readSocket: () => undefined,
+        signal,
+        renewalDiagnostics: () => {}
+    });
+    await session.close();
+    return 'connection-2';
 }
 
 afterEach(() => {
@@ -230,7 +253,13 @@ describe('scheduled-session browser ownership', () => {
         expect(test.owner.getState().sessions[0]?.timing.phase).toBe('lobby');
     });
 
-    it.each(['connected', 'slow clock', 'clock HTTP 503', 'clock offline', 'clock response interrupted'] as const)('refreshes host attendance at the observed expiry without a session notice (%s)', async (connection) => {
+    it.each([
+        { connection: 'connected', sample: null },
+        { connection: 'slow clock', sample: slowClockResponse },
+        { connection: 'clock HTTP 503', sample: async () => new Response(null, { status: 503 }) },
+        { connection: 'clock offline', sample: offlineResponse },
+        { connection: 'clock response interrupted', sample: interruptedResponse }
+    ])('refreshes host attendance at the observed expiry without a session notice ($connection)', async ({ connection, sample }) => {
         vi.useFakeTimers();
         vi.setSystemTime(50_000);
         const test = new ScheduleBrowserFixture();
@@ -248,35 +277,13 @@ describe('scheduled-session browser ownership', () => {
         await test.owner.select(ref);
         await vi.advanceTimersByTimeAsync(59_999);
         expect(test.owner.getState().selected?.attendance?.offered).toBe(1);
-        if (connection !== 'connected') {
-            const samples = vi.spyOn(globalThis, 'fetch').mockImplementation(async () => {
-                if (connection === 'clock HTTP 503') {
-                    return new Response(null, { status: 503 });
-                }
-                if (connection === 'clock offline') {
-                    throw new TypeError('Failed to fetch');
-                }
-                if (connection === 'clock response interrupted') {
-                    return interruptedResponse();
-                }
-                await new Promise((resolve) => setTimeout(resolve, 600));
-                return Response.json({ serverPeerId: 'server', serverNowEpochMs: Date.now() });
-            });
+        if (sample) {
+            const samples = vi.spyOn(globalThis, 'fetch').mockImplementation(sample);
             cleanups.push(() => samples.mockRestore());
-            test.readConnectionGeneration.mockImplementationOnce(async (signal) => {
-                const session = await startDefaultBrowserServerClockSession({
-                    baseUrl: 'https://api.example.test',
-                    serverPeerId: 'server',
-                    readSocket: () => undefined,
-                    signal,
-                    renewalDiagnostics: () => {}
-                });
-                await session.close();
-                return 'connection-2';
-            });
+            test.readConnectionGeneration.mockImplementationOnce(readClockConnection);
         }
         await vi.advanceTimersByTimeAsync(1);
-        if (connection !== 'connected') {
+        if (sample) {
             if (connection === 'slow clock') {
                 await vi.advanceTimersByTimeAsync(6_000);
             }
@@ -294,6 +301,23 @@ describe('scheduled-session browser ownership', () => {
     });
 
     it.each([
+        { failure: 'HTTP 401', response: new Response(null, { status: 401 }) },
+        { failure: 'invalid JSON', response: new Response('{') },
+        { failure: 'wrong peer', response: Response.json({ serverPeerId: 'another', serverNowEpochMs: 10_000 }) }
+    ])('keeps the account but stops preview retries on a public clock refusal ($failure)', async ({ response }) => {
+        vi.useFakeTimers();
+        const test = new ScheduleBrowserFixture();
+        await test.owner.start();
+        await test.owner.select(ref);
+        const samples = vi.spyOn(globalThis, 'fetch').mockResolvedValueOnce(response);
+        cleanups.push(() => samples.mockRestore());
+        test.readConnectionGeneration.mockImplementationOnce(readClockConnection);
+        await test.owner.refresh();
+        await vi.advanceTimersByTimeAsync(30_000);
+        expect(test.owner.getState()).toMatchObject({ selected: null, sessions: [preview], error: expect.any(String) });
+    });
+
+    it.each([
         ['watch', 'offline'],
         ['watch', 'interrupted'],
         ['read', 'offline'],
@@ -303,18 +327,18 @@ describe('scheduled-session browser ownership', () => {
         const test = new ScheduleBrowserFixture();
         await test.owner.start();
         await test.owner.select(ref);
-        const watch = new SelectedViewWatch({
-            createId: () => crypto.randomUUID(),
-            change: (input) => writeSelectedViewWatch({ ...scope, family: 'session-preview' }, input)
-        });
         if (operation === 'watch') {
+            const watch = new SelectedViewWatch({
+                createId: () => crypto.randomUUID(),
+                change: (input) => writeSelectedViewWatch({ ...scope, family: 'session-preview' }, input)
+            });
             test.watch.select.mockImplementation((input) => watch.select(input));
         }
         else {
             test.api.read.mockImplementation(scheduledSessionHttpApi.read);
         }
         const requests = vi.spyOn(globalThis, 'fetch').mockImplementation(
-            fault === 'interrupted' ? interruptedResponse : async () => { throw new TypeError('Failed to fetch'); }
+            fault === 'interrupted' ? interruptedResponse : offlineResponse
         );
         cleanups.push(() => requests.mockRestore());
         const refresh = test.owner.refresh();
