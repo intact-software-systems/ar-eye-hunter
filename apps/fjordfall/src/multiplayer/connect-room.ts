@@ -58,8 +58,11 @@ export function resolvePrincipal(roomRef: GroupRef, sessionId: string) {
 }
 export async function disconnectRoom() {
     try {
-        if (rallar.rooms.state().currentRoom) {
-            await rallar.rooms.leave();
+        const room = rallar.rooms.state().currentRoom;
+        const session = rallar.session();
+        // Signing out ends the host session. Removing the sole owner would invalidate the room.
+        if (room && session && room.group.ownerPrincipalId !== session.clientId) {
+            await rallar.rooms.leave({ roomRef: toCanonicalGroupRef(room.group) });
         }
     }
     finally {

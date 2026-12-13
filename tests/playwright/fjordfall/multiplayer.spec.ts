@@ -40,6 +40,7 @@ async function leave(page: Page) {
     await button(page, 'Worlds').click();
     await button(page, 'Leave room').click();
     await expect(button(page, 'Saved')).toBeVisible();
+    await expect(page.getByText(/Server sign-out could not be confirmed/)).toHaveCount(0);
 }
 
 async function exported(page: Page) {
