@@ -80,11 +80,9 @@ export class BrowserServerClock {
     }
 
     refresh(sample?: BrowserServerClock.Sample): Promise<Either<BrowserServerClock.Failure, RemoteClockWindow>> {
-        if (this.#closed) {
-            return Promise.resolve(Either.ofLeft({ code: 'closed', cause: new Error('Server clock is closed.') }));
-        }
-        if (this.#fault !== undefined) {
-            return Promise.resolve(Either.ofLeft(this.#fault));
+        const failure = this.#currentFailure;
+        if (failure) {
+            return Promise.resolve(Either.ofLeft(failure));
         }
         const generation = this.#generation;
         return this.#flights.run(generation, () => this.#refreshObservation(generation, sample));
@@ -175,7 +173,10 @@ export class BrowserServerClock {
         }
         const candidate = computeRemoteClockWindow({ observation, policy: this.#config.policy, nowMonotonicMs });
         if (candidate.left !== undefined) {
-            return Either.ofLeft({ code: 'invalid-observation', cause: new Error(candidate.left.join(' ')) });
+            return Either.ofLeft({
+                code: 'invalid-observation',
+                cause: new InvalidClockObservationError(candidate.left.join(' '))
+            });
         }
         const next = candidate.right!;
         if (
@@ -192,11 +193,9 @@ export class BrowserServerClock {
     }
 
     #readCurrentWindow(nowMonotonicMs: number): Either<BrowserServerClock.Failure, RemoteClockWindow> {
-        if (this.#closed) {
-            return Either.ofLeft({ code: 'closed', cause: new Error('Server clock is closed.') });
-        }
-        if (this.#fault !== undefined) {
-            return Either.ofLeft(this.#fault);
+        const failure = this.#currentFailure;
+        if (failure) {
+            return Either.ofLeft(failure);
         }
         if (this.#observation === undefined) {
             return Either.ofLeft({ code: 'unavailable', cause: new Error('No server clock observation.') });
@@ -233,6 +232,10 @@ export class BrowserServerClock {
         return nowMonotonicMs;
     }
 
+    get #currentFailure(): BrowserServerClock.Failure | undefined {
+        return this.#closed ? { code: 'closed', cause: new Error('Server clock is closed.') } : this.#fault;
+    }
+
     #obsoleteAttempt(): Either<BrowserServerClock.Failure, RemoteClockWindow> {
         return Either.ofLeft({
             code: this.#closed ? 'closed' : 'invalidated',
@@ -240,3 +243,6 @@ export class BrowserServerClock {
         });
     }
 }
+
+/** A fresh sample can recover a failed acquisition without relaxing the clock policy. */
+export class InvalidClockObservationError extends Error {}

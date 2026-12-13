@@ -2,7 +2,12 @@ import { isSameGroupRef, isSameGroupScope } from '@shared/api/api-type-utils.ts'
 import type { GroupSessionPage, GroupSessionPreview } from '@shared/api/group-sessions/group-session-schedule.ts';
 import type { GroupRef } from '@shared/api/group-types.ts';
 import type { StateScope } from '@shared/api/state-types.ts';
+import { CommandTimedOutError } from '@shared/cache/Command.ts';
+
 import type { AuthenticatedResource } from '../../api/authenticated-resource.ts';
+import { ApiHttpError } from '../../api/http-error.ts';
+import { isRetryableApiViewFailure } from '../../api/read-api-view.ts';
+import { InvalidClockObservationError } from '../../connection/server-clock/browser-server-clock.ts';
 import type { RallarScheduledSessions } from './rallar-scheduled-sessions.ts';
 
 export namespace ScheduledSessionViewReader {
@@ -23,6 +28,24 @@ export namespace ScheduledSessionViewReader {
         readonly preview: GroupSessionPreview | null;
         readonly deadlineAtEpochMs: number | null;
     }
+    export interface PreviewFailure {
+        readonly message: string;
+        readonly retryable: boolean;
+    }
+}
+
+/** A missing account invalidates the whole view. A forbidden room only invalidates its preview. */
+export function previewReadFailure(error: Error): ScheduledSessionViewReader.PreviewFailure {
+    if (error instanceof ApiHttpError && error.status === 401) {
+        throw error;
+    }
+    // A TypeError can be a rejected payload or room binding, so require a typed transient failure.
+    return {
+        message: error.message,
+        retryable: error instanceof InvalidClockObservationError ||
+            error instanceof CommandTimedOutError ||
+            (error instanceof ApiHttpError && isRetryableApiViewFailure(error))
+    };
 }
 
 /** Reads canonical page ranges and watched previews, anchoring deadlines at each response receipt. */
