@@ -32,6 +32,7 @@ import {
 } from '../../alm-conformance-scenario-definition.ts';
 import { toCommandId } from '../../alm-conformance-step-identities.ts';
 import { computeCommandsTimeoutMs } from '../../cell/compute-commands-timeout-ms.ts';
+import { HOP_ORDERED } from '../../cell/to-alm-cell-skip-guard.ts';
 import { toLayoutReadCommands } from '../../cell/to-layout-read-commands.ts';
 import { toPathTopologyConfigCommand } from '../../cell/to-path-topology-config-command.ts';
 import { toCueStep } from '../receipted-audience.ts';
@@ -179,6 +180,7 @@ function toRelayedGapRenewal(statement: RelayedGapRenewalStatement): AlmConforma
         carriers: ALM_CONFORMANCE_RTC_ALONE_CARRIERS,
         roles: ALM_CONFORMANCE_THREE_AGENT_ROLES,
         laneFamily: 'three-agent',
+        hopOrdering: HOP_ORDERED,
         orderedTrackRate: { figure: 'raised', roles: ORIGINS },
         connect: { minReadyPeers: 1 },
         relayedGapRenewalOrigins: { roles: ORIGINS, requestNumber: statement.requestNumber },

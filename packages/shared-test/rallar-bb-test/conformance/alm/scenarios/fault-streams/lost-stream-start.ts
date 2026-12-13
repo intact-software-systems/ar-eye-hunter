@@ -15,6 +15,7 @@ import {
     type AlmConformanceScenarioDefinition,
     type AlmConformanceStepInput
 } from '../../alm-conformance-scenario-definition.ts';
+import { HOP_ORDERED } from '../../cell/to-alm-cell-skip-guard.ts';
 import { RAISED_SENDER_ORDERED_TRACK_RATE } from '../../to-ordered-track-rate-commands.ts';
 
 /**
@@ -32,6 +33,7 @@ export const lostStreamStart: AlmConformanceScenarioDefinition = {
     carriers: ALM_CONFORMANCE_SINGLE_HOP_CARRIERS,
     roles: ['sender', 'receiver'],
     laneFamily: 'two-agent',
+    hopOrdering: HOP_ORDERED,
     orderedTrackRate: RAISED_SENDER_ORDERED_TRACK_RATE,
     toSenderCommands: toLostStreamStartSenderCommands,
     toRecipientCommands: toLostStreamStartReceiverCommands

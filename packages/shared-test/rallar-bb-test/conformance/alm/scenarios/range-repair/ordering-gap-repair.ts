@@ -11,6 +11,7 @@ import {
     type AlmConformanceStepInput
 } from '../../alm-conformance-scenario-definition.ts';
 import { resolveAlmCarrierMatrixCellCarriers } from '../../carrier-matrix/resolve-alm-carrier-matrix-cell-carriers.ts';
+import { HOP_ORDERED } from '../../cell/to-alm-cell-skip-guard.ts';
 import { RAISED_SENDER_ORDERED_TRACK_RATE } from '../../to-ordered-track-rate-commands.ts';
 
 /**
@@ -33,6 +34,7 @@ export const orderingGapRepair: AlmConformanceScenarioDefinition = {
     carriers: resolveAlmCarrierMatrixCellCarriers('ordering-gap-repair'),
     roles: ['sender', 'receiver'],
     laneFamily: 'two-agent',
+    hopOrdering: HOP_ORDERED,
     orderedTrackRate: RAISED_SENDER_ORDERED_TRACK_RATE,
     toSenderCommands: toOrderingGapRepairSenderCommands,
     toRecipientCommands: toOrderingGapRepairReceiverCommands

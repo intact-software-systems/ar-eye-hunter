@@ -225,7 +225,9 @@ describe('alm-conformance cell parts', () => {
                         ).toEqual(Array.from({ length: baselineAt }, () => 'cue-subscription'));
                         expect(parts.body[baselineAt]?.commandId, scenario.scenarioKey).toBe(`${prefix}storage-counters-connected`);
                     }
-                    expect(parts.body.at(-1)?.commandId).toBe(`${prefix}stats`);
+                    // A skip-guarded recipient proves its skipped count unchanged right after the closing stats read.
+                    const guarded = parts.body.at(-1)?.commandId === `${prefix}assert-none-skipped`;
+                    expect(parts.body.at(guarded ? -2 : -1)?.commandId).toBe(`${prefix}stats`);
                 }
             }
         }

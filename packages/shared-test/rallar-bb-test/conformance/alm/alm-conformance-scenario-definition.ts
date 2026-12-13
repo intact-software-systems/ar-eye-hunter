@@ -293,6 +293,11 @@ export interface AlmConformanceOrderedTrackRate {
 
 export type AlmConformanceOrderedTrackRateFigure = 'raised' | 'shipped';
 
+/** A hop-ordered cell's track: `skipsOn` names the carriers on which the cell gives a message up by design. */
+export interface AlmConformanceHopOrdering {
+    readonly skipsOn: readonly AlmConformanceCarrier[];
+}
+
 /**
  * A step of `role`'s recipe, named as a step names its commands, after which the lane starts a recipe it holds back.
  */
@@ -389,6 +394,12 @@ interface AlmConformanceScenarioCore {
      * ordered track rate by design names them with `raised` (ruling 6); a cell that proves the shipped rate, `shipped`.
      */
     readonly orderedTrackRate?: AlmConformanceOrderedTrackRate;
+    /**
+     * Set on a cell whose recipients receive a hop-ordered track. Each recipient then reads its page's skipped count
+     * before its commands and proves it unchanged after them, so the cell cannot pass with a message its receiver gave
+     * up (D1109). Absent, the cell orders no track by hop and no recipient is guarded.
+     */
+    readonly hopOrdering?: AlmConformanceHopOrdering;
     /**
      * Absent when no step names a principal. Otherwise every role a step names as `{principal:<role>}`: creation makes
      * the scenario only when `principalIdsByRole` resolves each of them.

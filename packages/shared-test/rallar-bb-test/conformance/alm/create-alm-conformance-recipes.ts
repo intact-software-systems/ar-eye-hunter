@@ -45,6 +45,7 @@ import type { AlmReloadCheckpoint } from './alm-reload-pair.ts';
 import { toAlmCellCommandPrefix } from './cell/to-alm-cell-command-prefix.ts';
 import { computeAlmCellResettlesBudgetMs } from './cell/to-alm-cell-resettled-rest.ts';
 import { toAlmCellSettledBody } from './cell/to-alm-cell-settled-body.ts';
+import { isAlmCellSkipGuarded } from './cell/to-alm-cell-skip-guard.ts';
 import { toCellHistoryMarkedCommands } from './cell/to-cell-history-marked-commands.ts';
 import { resolveAlmConformancePrincipals } from './resolve-alm-conformance-principals.ts';
 import { fixedListDelivery } from './scenarios/audiences/fixed-list-delivery.ts';
@@ -566,14 +567,14 @@ function toRoleCells(
 ): ReadonlyMap<AlmConformanceRole, AlmConformanceRoleCell> {
     const recipeInputs = definition.roles.map((role) => {
         const step = toStepInput(input, definition, role);
-        const commands = role === 'sender' || role === 'successor' || role === 'publisher-b'
-            ? definition.toSenderCommands(step)
-            : definition.toRecipientCommands(step);
+        const producer = role === 'sender' || role === 'successor' || role === 'publisher-b';
+        const commands = producer ? definition.toSenderCommands(step) : definition.toRecipientCommands(step);
         const recipeInput: AlmConformanceRecipeInput = {
             ...step,
             ...diagnostics,
             commands,
             roomTopology,
+            skipGuarded: isAlmCellSkipGuarded(definition, !producer, input.carrier),
             orderedTrackRate: definition.orderedTrackRate?.roles.includes(role) === true
                 ? definition.orderedTrackRate.figure
                 : undefined,

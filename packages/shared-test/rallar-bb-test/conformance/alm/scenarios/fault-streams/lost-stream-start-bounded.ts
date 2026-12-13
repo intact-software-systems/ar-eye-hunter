@@ -25,9 +25,9 @@ import {
  * The bounded hold: a fresh receiver that opened a track at its start, because the copy's record owed it the start,
  * does not hold it for ever when the first send never comes. Send 1 is held at the sender until the receiver has
  * entered: the receiver asks the gap and renews it, and when its last renewal falls due unanswered (7 to 10.5 s after
- * the gap) it enters at 2, delivers 2 and 3 in order and states that entry. Send 1, released after the entry, is
- * refused as before it and never delivered, and its handle ends `failed`. Over `rtc` alone: over `ws` the WS server
- * hop orders the track by another rule.
+ * the gap) it enters at 2, delivers 2 and 3 in order and states that entry, and the skip of 1 (D1109), so the cell is
+ * exempt from the skip guard. Send 1, released after the entry, is refused as before it and never delivered, and its
+ * handle ends `failed`. Over `rtc` alone: over `ws` the WS server hop orders the track by another rule.
  */
 export const lostStreamStartBounded: AlmConformanceScenarioDefinition = {
     scenarioId: 'lost-stream-start-bounded',
@@ -36,6 +36,7 @@ export const lostStreamStartBounded: AlmConformanceScenarioDefinition = {
     carriers: ALM_CONFORMANCE_RTC_ALONE_CARRIERS,
     roles: ['sender', 'receiver'],
     laneFamily: 'two-agent',
+    hopOrdering: { skipsOn: ['rtc'] },
     orderedTrackRate: RAISED_SENDER_ORDERED_TRACK_RATE,
     toSenderCommands: toBoundedSenderCommands,
     toRecipientCommands: toBoundedReceiverCommands

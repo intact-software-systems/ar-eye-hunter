@@ -169,11 +169,13 @@ describe('ordering-gap-repair', () => {
                 'ensure-group',
                 'ensure-member',
                 'connect',
+                'skipped-before',
                 'received-1',
                 'received-3',
                 ...(carrier === 'ws' ? [] : ['release-buffered-track', 'release-buffered-3']),
                 'received-4',
-                'stats'
+                'stats',
+                'assert-none-skipped'
             ]);
         }
     );
@@ -351,15 +353,19 @@ describe('repair-exhausted', () => {
         for (const recipient of [receiver, recipientB!]) {
             const role = recipient === receiver ? 'receiver' : 'recipient-b';
             const cue = `alm-${carrier}-repair-exhausted-cues-${role}-cue-${role}-delivered-1`;
+            // Over ws the server holds the third and fourth behind the second; over rtc each receiver, a browser
+            // session, gives the second up, states the skip and delivers the third and fourth (D1109).
             expect(toCommandNames(recipient)).toEqual([
                 'ensure-group',
                 'ensure-member',
                 'connect',
+                ...(carrier === 'ws' ? ['skipped-before'] : []),
                 'received-1',
                 cue,
                 `${cue}-sent`,
-                'received-2',
-                'stats'
+                ...(carrier === 'ws' ? ['received-2'] : ['gave-up-2', 'received-3', 'received-4']),
+                'stats',
+                ...(carrier === 'ws' ? ['assert-none-skipped'] : [])
             ]);
         }
         expect(
@@ -387,9 +393,11 @@ describe('repair-exhausted', () => {
                 const cueSend = recipient.commands.find((command) => command.commandId === cueId);
                 const cueWait = sender.commands.find((command) => command.commandId === cueWaits[role === 'receiver' ? 0 : 1]);
 
-                // Each recipient cues once its first arrival is read, and before its absence window opens.
-                expect(names.slice(names.indexOf('received-1'), names.indexOf('received-2') + 1))
-                    .toEqual(['received-1', cueId, `${cueId}-sent`, 'received-2']);
+                // Each recipient cues once its first arrival is read, and before its absence window opens, or over rtc
+                // before it waits for its give-up of the second.
+                const next = carrier === 'ws' ? 'received-2' : 'gave-up-2';
+                expect(names.slice(names.indexOf('received-1'), names.indexOf(next) + 1))
+                    .toEqual(['received-1', cueId, `${cueId}-sent`, next]);
                 const payload = { marker: 'repair-exhausted-cues', carrier, cue: `${role}-delivered-1` };
                 expect(cueSend).toMatchObject({ kind: 'messages.send', carrier: 'ws', payload });
                 // The cue rides a type of its own, so neither receiver's arrival count reads it.
@@ -553,6 +561,7 @@ describe('repair-exhausted', () => {
                 'ensure-group',
                 'ensure-member',
                 'connect',
+                'skipped-before',
                 'received-1',
                 recipientCue,
                 `${recipientCue}-sent`,
@@ -561,20 +570,45 @@ describe('repair-exhausted', () => {
                 'no-omitted',
                 'no-before-entry',
                 'no-stale',
-                'stats'
+                'stats',
+                'assert-none-skipped'
             ]);
             expect(findCommand(recipient, 'received-4')).toMatchObject({ kind: 'messages.received', count: 4, absent: false, ascendingBy: 'seq' });
             expect(findCommand(recipient, 'received-5')).toMatchObject({ kind: 'messages.received', count: 5, absent: true });
         }
     });
 
-    it.each(REPAIR_EXHAUSTED_CARRIERS)('proves both %s receivers delivered the first send only', (carrier) => {
-        const { receiver, recipientB } = findScenario(toConformanceInput(carrier), 'repair-exhausted');
+    it('proves both ws receivers delivered the first send only: the server holds the rest behind the second', () => {
+        const { receiver, recipientB } = findScenario(toConformanceInput('ws'), 'repair-exhausted');
 
         expect(recipientB).toBeDefined();
         for (const recipient of [receiver, recipientB!]) {
             expect(findCommand(recipient, 'received-1')).toMatchObject({ kind: 'messages.received', count: 1, absent: false });
             expect(findCommand(recipient, 'received-2')).toMatchObject({ kind: 'messages.received', count: 2, absent: true });
+        }
+    });
+
+    it('proves both rtc receivers gave the second up, then delivered the third and fourth after the first, in order, and nothing more', () => {
+        const { receiver, recipientB } = findScenario(toConformanceInput('rtc'), 'repair-exhausted');
+
+        expect(recipientB).toBeDefined();
+        for (const recipient of [receiver, recipientB!]) {
+            expect(findCommand(recipient, 'received-1')).toMatchObject({ kind: 'messages.received', count: 1, absent: false });
+            expect(findCommand(recipient, 'gave-up-2')).toEqual({
+                kind: 'wait',
+                commandId: `${recipient.recipeId}-gave-up-2`,
+                match: {
+                    kind: 'diagnostic',
+                    topic: INBOUND_DIAGNOSTICS_TOPIC,
+                    payloadPath: 'data',
+                    contains: '"trackKey":"alm-rtc-repair-exhausted:',
+                    payloadFields: { 'data.kind': 'ordering-skip', 'data.fromSeq': 2, 'data.throughSeq': 2, 'data.reason': 'gave-up' },
+                    sinceCommandIdPrefix: `${recipient.recipeId}-`
+                },
+                timeoutMs: 27_000
+            });
+            expect(findCommand(recipient, 'received-3')).toMatchObject({ kind: 'messages.received', count: 3, absent: false, ascendingBy: 'seq' });
+            expect(findCommand(recipient, 'received-4')).toMatchObject({ kind: 'messages.received', count: 4, absent: true });
         }
     });
 });
@@ -596,12 +630,14 @@ describe('ordering-resync observes the track break listener', () => {
                 'ensure-group',
                 'ensure-member',
                 'connect',
+                'skipped-before',
                 'received-1',
                 'resync-outcome',
                 'ordering-track-break-reported',
                 'ordering-track-break-cursor',
                 'received-2',
-                'stats'
+                'stats',
+                'assert-none-skipped'
             ]);
             expect(findCommand(receiver, 'ordering-track-break-reported')).toEqual({
                 kind: 'wait',
@@ -638,10 +674,12 @@ describe('ordering-resync observes the track break listener', () => {
             'ensure-group',
             'ensure-member',
             'connect',
+            'skipped-before',
             'received-1',
             'received-2',
             'no-ordering-track-break-reported',
-            'stats'
+            'stats',
+            'assert-none-skipped'
         ]);
         // The wait reads the cell's whole history on the page, so it spans the absence window before it and its own.
         expect(findCommand(receiver, 'no-ordering-track-break-reported')).toEqual({
@@ -662,7 +700,16 @@ describe('ordering-resync observes the track break listener', () => {
     it('leaves the ws receiver as the hosted recipe records it when the lane names no owner', () => {
         const { receiver } = findScenario(toConformanceInput('ws'), 'ordering-resync');
 
-        expect(toCommandNames(receiver)).toEqual(['ensure-group', 'ensure-member', 'connect', 'received-1', 'received-2', 'stats']);
+        expect(toCommandNames(receiver)).toEqual([
+            'ensure-group',
+            'ensure-member',
+            'connect',
+            'skipped-before',
+            'received-1',
+            'received-2',
+            'stats',
+            'assert-none-skipped'
+        ]);
     });
 
     it.each(ALM_CONFORMANCE_CARRIERS)('leaves the %s catalog as recorded when the lane names no owner', (carrier) => {

@@ -20,7 +20,10 @@ import { resolveLatestWaitEvent } from '@shared-test/rallar-bb-test/wait/wait-ev
 import { computeWaitDeadlineEpochMs } from '@shared-test/rallar-bb-test/wait/wait-for-event.ts';
 import { AL_CONTROL_ACK_TYPE_ID, AL_CONTROL_NACK_TYPE_ID } from '@shared/al-contracts/al-control-type-ids.ts';
 import type { ALDeliveryCarrier } from '@shared/al-contracts/al-control-value-codec.ts';
-import { AL_FIRST_GAP_RENEWAL_REQUEST_NUMBER } from '@shared/al-contracts/al-message-resource-limits.ts';
+import {
+    AL_FIRST_GAP_RENEWAL_REQUEST_NUMBER,
+    AL_MESSAGE_RESOURCE_LIMITS
+} from '@shared/al-contracts/al-message-resource-limits.ts';
 import { resolveALOutboundStoreDurability } from '@shared/al-contracts/al-policy.ts';
 import { AL_PUBLICATION_STAGE_LIMITS } from '@shared/al-contracts/publication/al-publication-stage-limits.ts';
 import type { ALMessageTrace } from '@shared/al-contracts/trace/to-al-message-trace.ts';
@@ -101,6 +104,8 @@ export interface PortMessage {
     gapRequests: PortGapRequest[];
     /** When an arrival first revealed this message missing; undefined until one did. */
     gapRevealedAtMs: number | undefined;
+    /** Its receivers, browser sessions, gave it up when their last renewal timer ended (D1109); never over WS. */
+    gapGivenUp: boolean;
     /** The roster the sender's room snapshot held when it sent, which its room target carries. */
     readonly rosterVersion: number;
     /** The snapshot floor the send states; undefined for a send that states none. */
@@ -470,6 +475,16 @@ export class AlmReloadPorts {
         if (command.match.topic === 'rallar.browser.alm.outbound_diagnostics') {
             const deadline = computeWaitDeadlineEpochMs(command, this.now);
             await this.publicationLane.advanceTo(deadline, matched);
+        }
+        const giveUp = this.findNextGapGiveUp();
+        if (command.match.topic === 'rallar.browser.alm.inbound_diagnostics' && giveUp !== undefined) {
+            await this.publicationLane.advanceTo(
+                Math.min(computeWaitDeadlineEpochMs(command, this.now), giveUp.atMs),
+                matched
+            );
+            if (this.now >= giveUp.atMs) {
+                this.giveUpGap(giveUp.held);
+            }
         }
         const typeId = command.match.payloadFields?.['data.typeId'];
         if (command.match.kind === 'message' && typeof typeId === 'string') {
@@ -1035,6 +1050,7 @@ export class AlmReloadPorts {
             deliveredIndex: undefined,
             gapRequests: [],
             gapRevealedAtMs: undefined,
+            gapGivenUp: false,
             rosterVersion: this.group.rosterVersion,
             floor: toPortFloor(command.minSnapshotVersion, this.group.snapshotVersion),
             attemptCarriers: [],
@@ -1113,7 +1129,7 @@ export class AlmReloadPorts {
         }
         return this.messages.find((candidate) =>
             candidate.command.orderingKey === orderingKey && candidate.command.seq !== undefined &&
-            candidate.command.seq < seq && !candidate.submitted && this.isHeld(candidate)
+            candidate.command.seq < seq && !candidate.submitted && !candidate.gapGivenUp && this.isHeld(candidate)
         );
     }
 
@@ -1135,7 +1151,10 @@ export class AlmReloadPorts {
 
     /**
      * The requesters' gap timers, run on every fixture step and sleep: a sequence still missing is asked for again
-     * after each renewal interval, unstretched, as a receiver that draws no stretch renews it.
+     * after each renewal interval, unstretched, as a receiver that draws no stretch renews it. A receiver that orders
+     * the track itself is a browser session, whose last timer gives the sequence up instead of asking (D1109); the WS
+     * server asks. The fixture's clock jumps over an outbound wait's whole budget, so a give-up on it would come where
+     * no session's would: a receiver gives the sequence up only when it waits for the skip it states (`prepareWait`).
      */
     private settleGapRenewals(): void {
         for (const held of this.messages) {
@@ -1146,11 +1165,51 @@ export class AlmReloadPorts {
                 if (dueAtMs === undefined || dueAtMs > this.now) {
                     break;
                 }
+                if (held.activeCarrier !== 'ws' && computeALGapRenewalDelayMs(requestNumber + 1, 1) === undefined) {
+                    break;
+                }
                 for (const requester of toPortGapRequesters(held)) {
                     this.admitGapRequest(held, requester, requestNumber);
                 }
             }
         }
+    }
+
+    /** The earliest give-up of a sequence still missing at receivers that order its track, and when it is due. */
+    private findNextGapGiveUp(): { readonly held: PortMessage; readonly atMs: number; } | undefined {
+        const giveUpAfterMs = AL_MESSAGE_RESOURCE_LIMITS.gapRenewalIntervalsMs.reduce(
+            (sum, intervalMs) => sum + intervalMs,
+            0
+        );
+        return this.messages.flatMap((held) =>
+            held.activeCarrier === 'ws' || held.submitted || held.gapGivenUp || held.gapRevealedAtMs === undefined
+                ? []
+                : [{ held, atMs: held.gapRevealedAtMs + giveUpAfterMs }]
+        ).sort((left, right) => left.atMs - right.atMs)[0];
+    }
+
+    /**
+     * Each receiver states that it skipped the held sequence, then delivers the successors it buffered behind it, in
+     * order; the sender's hold is unchanged, so a later release of it would reach no one.
+     */
+    private giveUpGap(held: PortMessage): void {
+        if (held.submitted || held.gapGivenUp) {
+            return;
+        }
+        held.gapGivenUp = true;
+        const seq = held.command.seq ?? 0;
+        for (const role of held.recipientRoles) {
+            recordInboundDiagnostic(this.toRuntime(role), {
+                kind: 'ordering-skip',
+                workerId: `${role}-inbound`,
+                trackKey: `${held.command.orderingKey}:sender:0`,
+                fromSeq: seq,
+                throughSeq: seq,
+                reason: 'gave-up',
+                carrier: held.activeCarrier
+            });
+        }
+        this.releaseBuffered(held);
     }
 
     /**

@@ -19,6 +19,7 @@ import {
 } from '../alm-conformance-scenario-definition.ts';
 import { ALM_CARRIER_MATRIX } from '../carrier-matrix/alm-carrier-matrix.ts';
 import { resolveAlmCarrierMatrixCellCarriers } from '../carrier-matrix/resolve-alm-carrier-matrix-cell-carriers.ts';
+import { HOP_ORDERED } from '../cell/to-alm-cell-skip-guard.ts';
 import { toOrderedTrackRefillPause } from '../to-ordered-track-rate-commands.ts';
 import { toSettledStateCommands } from '../to-settled-state-commands.ts';
 
@@ -42,6 +43,7 @@ export const orderingResync: AlmConformanceScenarioDefinition = {
     carriers: resolveAlmCarrierMatrixCellCarriers('ordering-resync'),
     roles: ['sender', 'receiver'],
     laneFamily: 'two-agent',
+    hopOrdering: HOP_ORDERED,
     toSenderCommands: toOrderingResyncSenderCommands,
     toRecipientCommands: toOrderingResyncReceiverCommands
 };

@@ -8,6 +8,7 @@ import {
     type AlmConformanceScenarioDefinition,
     type AlmConformanceStepInput
 } from '../../alm-conformance-scenario-definition.ts';
+import { HOP_ORDERED } from '../../cell/to-alm-cell-skip-guard.ts';
 import { toSiblingLeavingCueCommands, toSiblingLeftCommands } from './to-sibling-left-commands.ts';
 import {
     computeUnelectedOutsideCount,
@@ -79,6 +80,7 @@ export const subscriptionOrderedReconnect: AlmConformanceScenarioDefinition = {
     carriers: TOPIC_SUBSCRIPTION_CARRIERS,
     roles: ALM_CONFORMANCE_FOUR_ROLE_ROLES,
     laneFamily: 'four-role',
+    hopOrdering: HOP_ORDERED,
     orderedTrackRate: RAISED_PRODUCERS_ORDERED_TRACK_RATE,
     room: 'own',
     principalRoles: ['receiver', 'publisher-b', 'sender'],

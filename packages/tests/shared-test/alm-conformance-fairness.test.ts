@@ -17,6 +17,7 @@ import type {
     RallarBlackBoxTestRecipe
 } from '@shared-test/rallar-bb-test/rallar-black-box-test-contracts.ts';
 import { createDefaultRallarBlackBoxTestRuntime } from '@shared-test/rallar-bb-test/runtime/create-rallar-black-box-test-runtime.ts';
+import { AL_MESSAGE_RESOURCE_LIMITS } from '@shared/al-contracts/al-message-resource-limits.ts';
 import { AL_PUBLICATION_STAGE_LIMITS } from '@shared/al-contracts/publication/al-publication-stage-limits.ts';
 import { createALInboundOrderingCounters } from '@shared/alm/inbound/admission/al-inbound-ordering-counters.ts';
 import { toIdleALOutboundCongestionEpisodeFigures } from '@shared/alm/outbound/congestion/al-outbound-congestion-episodes.ts';
@@ -268,14 +269,23 @@ describe('own-share-under-inbound', () => {
     );
 });
 
+/**
+ * Over `ws` the server buffers 64; over `rtc` the receiver, a browser session, gives a gap up once its renewal timers
+ * end, so only the sends that fit before that are buffered (D1109).
+ */
+const BUFFERED_COUNTS = { ws: 64, rtc: 3 } as const;
+/** The slowest send iteration a GitHub runner showed: run 45258793437. */
+const SLOWEST_SEND_ITERATION_MS = 1_326;
+const BUFFERED_SEND_BUDGET_MS = 2_000;
+
 describe('buffered-track-drains', () => {
     const toCues = (carrier: AlmConformanceCarrier): string => `alm-${carrier}-buffered-track-drains-cues`;
 
-    it.each(FAIRNESS_CARRIERS['buffered-track-drains'])(
-        'holds seq 2 at the %s transport while seq 3 to 66 leave bare and paced behind it, and the receiver delivers all 66',
-        (carrier) => {
+    it.each([['ws', BUFFERED_COUNTS.ws], ['rtc', BUFFERED_COUNTS.rtc]] as const)(
+        'holds seq 2 at the %s transport while %i later sends leave bare and paced behind it, and the receiver delivers them all',
+        (carrier, bufferedCount) => {
             const scenario = findScenario(carrier, 'buffered-track-drains');
-            const bufferedSeqs = Array.from({ length: 64 }, (_, offset) => offset + 3);
+            const bufferedSeqs = Array.from({ length: bufferedCount }, (_, offset) => offset + 3);
 
             // Seq 1 opens the receiver's track; seq 2 is held by its message id once its send returned it, so the
             // track's head stays monotonic while its arrival comes after seq 3 to 66.
@@ -302,13 +312,13 @@ describe('buffered-track-drains', () => {
                 remaining: 'until-cleared'
             });
             expect(findCommand(scenario.sender, `release-message-2-${carrier}`)).toMatchObject({ kind: 'fault.inject', remaining: 0 });
-            // One iteration of the literal sends and their pauses, so the 64 share one budget of 2,000 ms a send: run
+            // One iteration of the literal sends and their pauses, so they share one budget of 2,000 ms a send: run
             // 45258793437 took 1,326 ms an iteration at 4 ms a storage read.
             const loop = findCommand(scenario.sender, 'buffered-sends');
             if (loop.kind !== 'loop') {
                 throw new Error('buffered-sends is not a loop.');
             }
-            expect(loop).toMatchObject({ count: 1, timeoutMs: 128_000 });
+            expect(loop).toMatchObject({ count: 1, timeoutMs: bufferedCount * BUFFERED_SEND_BUDGET_MS });
             const prefix = `${scenario.sender.recipeId}-`;
             expect(loop.commands.map((command) => command.commandId?.replace(prefix, '')))
                 .toEqual(bufferedSeqs.flatMap((seq) => [`send-${seq}`, `pause-${seq}`]));
@@ -329,7 +339,7 @@ describe('buffered-track-drains', () => {
             const fromHeldSendMs = scenario.sender.commands
                 .slice(senderNames.indexOf(`hold-${carrier}`), senderNames.indexOf(`${toCues(carrier)}-sender-cue-released-2-sent`) + 1)
                 .reduce((sum, command) => sum + (command.timeoutMs ?? 0), 0);
-            expect(sends).toHaveLength(66);
+            expect(sends).toHaveLength(bufferedCount + 2);
             const ttls = new Set(sends.map((send) => 'ttlMs' in send ? send.ttlMs : undefined));
             expect(ttls.size).toBe(1);
             const [ttlMs] = [...ttls];
@@ -347,9 +357,21 @@ describe('buffered-track-drains', () => {
                 expect(pause).toMatchObject({ absent: true, timeoutMs: 75 });
             }
             // The count opens once the sender cued the release of seq 2, so it owns one send's budget past the cue.
-            expect(received).toMatchObject({ count: 66, absent: false, windowMs: 27_000, timeoutMs: 28_000 });
+            expect(received).toMatchObject({ count: bufferedCount + 2, absent: false, windowMs: 27_000, timeoutMs: 28_000 });
         }
     );
+
+    // The gap opens at seq 3's arrival. Every later buffered send, then seq 2's release, admission and hand-on, each at
+    // the slowest pace a runner showed, end before the earliest give-up, the sum of the renewal intervals.
+    it('buffers over rtc only the sends that fit, at the slowest runner pace, before a session gives seq 2 up', () => {
+        const giveUpMs = AL_MESSAGE_RESOURCE_LIMITS.gapRenewalIntervalsMs.reduce((sum, intervalMs) => sum + intervalMs, 0);
+        const toFromGapToHandOnMs = (count: number) => (count - 1 + 3) * SLOWEST_SEND_ITERATION_MS;
+
+        expect(giveUpMs).toBe(7_000);
+        expect(toFromGapToHandOnMs(BUFFERED_COUNTS.rtc)).toBe(6_630);
+        expect(toFromGapToHandOnMs(BUFFERED_COUNTS.rtc)).toBeLessThan(giveUpMs);
+        expect(toFromGapToHandOnMs(BUFFERED_COUNTS.rtc + 1)).toBeGreaterThan(giveUpMs);
+    });
 
     it.each(FAIRNESS_CARRIERS['buffered-track-drains'])('counts the %s arrivals only after the sender cued the release of seq 2', (carrier) => {
         const scenario = findScenario(carrier, 'buffered-track-drains');
@@ -372,7 +394,7 @@ describe('buffered-track-drains', () => {
         const senderBodyMs = scenario.sender.commands.slice(RAISED_SENDER_PROLOGUE.indexOf('storage-counters-connected'), cueSend + 2)
             .reduce((sum, command) => sum + (command.timeoutMs ?? 0), 0);
         expect(scenario.receiver.commands[cueWait]?.timeoutMs).toBe(senderBodyMs);
-        expect(senderBodyMs).toBeGreaterThan(128_000);
+        expect(senderBodyMs).toBeGreaterThan(BUFFERED_COUNTS[carrier as keyof typeof BUFFERED_COUNTS] * BUFFERED_SEND_BUDGET_MS);
         for (const recipe of [scenario.sender, scenario.receiver]) {
             expect(computeAlmRecipeRunTimeoutMs(recipe, ORDINARY_RUN_MS), recipe.recipeId)
                 .toBe(ORDINARY_RUN_MS + senderBodyMs);
@@ -386,10 +408,12 @@ describe('buffered-track-drains', () => {
             ...RECEIVER_PROLOGUE,
             `${toCues('rtc')}-receiver-cue-listen`,
             `${toCues('rtc')}-receiver-cue-listen-sent`,
+            'skipped-before',
             `${toCues('rtc')}-receiver-cue-released-2-received`,
             'received-1',
             'promoted-release',
-            'stats'
+            'stats',
+            'assert-none-skipped'
         ]);
         const promotion = findCommand(scenario.receiver, 'promoted-release');
         expect(promotion).toMatchObject({ kind: 'loop', count: 9, until: 'first-success' });
@@ -405,9 +429,11 @@ describe('buffered-track-drains', () => {
             ...RECEIVER_PROLOGUE,
             `${toCues('ws')}-receiver-cue-listen`,
             `${toCues('ws')}-receiver-cue-listen-sent`,
+            'skipped-before',
             `${toCues('ws')}-receiver-cue-released-2-received`,
             'received-1',
-            'stats'
+            'stats',
+            'assert-none-skipped'
         ]);
     });
 });
@@ -524,12 +550,14 @@ describe('churn-bounded-tracks', () => {
         // The receiver counts the 280 as they arrive, with no cue from the sender, which leaves right after its last.
         expect(toCommandNames(scenario.receiver)).toEqual([
             ...RECEIVER_PROLOGUE,
+            'skipped-before',
             'received-1',
             'ordering-tracks-cap-stated',
             'stats-ordering-tracks',
             'assert-ordering-tracks-within-the-cap',
             'assert-ordering-tracks-at-the-cap',
-            'stats'
+            'stats',
+            'assert-none-skipped'
         ]);
         // The memory store states its count at the end of a newly opened track's eviction pass, not at its delivery.
         expect(findCommand(scenario.receiver, 'ordering-tracks-cap-stated')).toEqual({

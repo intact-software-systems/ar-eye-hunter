@@ -350,9 +350,11 @@ for (const carrier of ALM_CONFORMANCE_SINGLE_HOP_CARRIERS) {
         ]);
         expect([...messages].sort((left, right) => left.deliveredIndex! - right.deliveredIndex!).map((message) => message.command.seq)).toEqual([1, 2, 3]);
         // The fixture clock jumps to the sender's NACK wait's deadline, past every renewal interval, before the release;
-        // the send states no budget, so the model charges each request.
+        // the send states no budget, so the model charges each request. The WS server asks at its last timer; a
+        // browser session's last timer gives the range up instead of asking (D1109), which no wait here reads.
         const requester = carrier === 'ws' ? 'server' : 'receiver';
-        expect(messages[1].gapRequests).toEqual([1, 2, 3, 4].map((requestNumber) => ({ requester, requestNumber, outcome: 'repaired' })));
+        const requestNumbers = carrier === 'ws' ? [1, 2, 3, 4] : [1, 2, 3];
+        expect(messages[1].gapRequests).toEqual(requestNumbers.map((requestNumber) => ({ requester, requestNumber, outcome: 'repaired' })));
     });
 }
 
@@ -386,11 +388,14 @@ for (const carrier of REPAIR_EXHAUSTED_UNDELIVERED_CARRIERS) {
         for (const result of results) {
             expect(result.ok).toEqual(true);
         }
+        // Over ws the server holds the third and fourth behind the second; over rtc each receiver, a browser session,
+        // gave the second up at its last renewal timer and delivered them (D1109).
+        const heldBehind = carrier === 'ws';
         expect(findMarked(ports, 'repair-exhausted').map((message) => [message.command.seq, message.state, message.buffered, message.failure])).toEqual([
             [1, 'acknowledged', false, undefined],
             [2, 'failed', false, { kind: 'skipped', reason: 'repair-exhausted' }],
-            [3, 'transport-accepted', true, undefined],
-            [4, 'transport-accepted', true, undefined]
+            [3, 'transport-accepted', heldBehind, undefined],
+            [4, 'transport-accepted', heldBehind, undefined]
         ]);
         // Over rtc each receiver orders the track: each one's first report spends its own budget of one, and the
         // receiver's first renewal, numbered 2, finds its one attempt spent. Over ws the WS server orders it and is the one
