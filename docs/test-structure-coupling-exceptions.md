@@ -86,6 +86,119 @@ moved or changed test.
   "version": 1,
   "contracts": [
     {
+      "id": "explorer-held-material-release",
+      "domain": "Game assets",
+      "owner": "Rallar game asset maintainers",
+      "summary": "Recursive teardown releases the held item material exactly once.",
+      "semanticCoverage": "packages/tests/game-assets/adaptive-models.test.ts#releases the held material once when the parent recursively disposes a still-loading explorer",
+      "coverageRelation": "The parent is disposed with its children and materials before the explorer has loaded.",
+      "interactionRequirement": {
+        "interactionKind": "count",
+        "ownedPort": "Babylon material disposal",
+        "observableEffect": "Disposal releases rendering resources owned by the held item.",
+        "requiredConstraint": "Exactly one disposal during recursive teardown.",
+        "failureRationale": "A missing release leaks resources and a second release repeats cleanup of an already disposed material."
+      }
+    },
+    {
+      "id": "reflection-palette-upload",
+      "domain": "Game assets",
+      "owner": "Rallar game asset maintainers",
+      "summary": "Only explicit Ultra allocates reflections, with one upload per successive palette.",
+      "semanticCoverage": "packages/tests/game-assets/environment-cube.test.ts#uploads once per Ultra palette, releases on downgrade and restores the previous intensity",
+      "coverageRelation": "The scene starts on Auto, repeats an Ultra draw and changes the sky colour before releasing the cube.",
+      "interactionRequirement": {
+        "interactionKind": "count",
+        "ownedPort": "Babylon raw cube texture upload",
+        "observableEffect": "Each upload allocates GPU storage and transfers six texture faces.",
+        "requiredConstraint": "Zero uploads on Auto, one on explicit Ultra and one additional upload for the new sky.",
+        "failureRationale": "Inspecting the final texture alone misses redundant uploads or an allocation immediately discarded."
+      }
+    },
+    {
+      "id": "reflection-environment-ownership",
+      "domain": "Game assets",
+      "owner": "Rallar game asset maintainers",
+      "summary": "Skip reflection uploads when texture LOD is unavailable or the scene supplies its own environment.",
+      "semanticCoverage": "packages/tests/game-assets/environment-cube.test.ts#leaves unsupported devices and scenes with their own environment alone",
+      "coverageRelation": "The test restores texture LOD support and installs a scene texture before enabling Ultra again.",
+      "interactionRequirement": {
+        "interactionKind": "absence",
+        "ownedPort": "Babylon raw cube texture upload",
+        "observableEffect": "Each upload allocates GPU storage and transfers six texture faces.",
+        "requiredConstraint": "No upload in either unsupported or externally owned scene.",
+        "failureRationale": "Inspecting the final texture alone misses redundant uploads or an allocation immediately discarded."
+      }
+    },
+    {
+      "id": "reflection-device-cap",
+      "domain": "Game assets",
+      "owner": "Rallar game asset maintainers",
+      "summary": "A device capped below Ultra pays no reflection upload cost.",
+      "semanticCoverage": "packages/tests/game-assets/environment-cube.test.ts#honours a device quality cap and releases a live cube with the scene",
+      "coverageRelation": "Two scenes request Ultra with the same palette but different texture size limits.",
+      "interactionRequirement": {
+        "interactionKind": "absence",
+        "ownedPort": "Babylon raw cube texture upload",
+        "observableEffect": "Each upload allocates GPU storage and transfers six texture faces.",
+        "requiredConstraint": "No raw cube upload on the capped device.",
+        "failureRationale": "Inspecting the final texture alone misses redundant uploads or an allocation immediately discarded."
+      }
+    },
+    {
+      "id": "asset-inspection-without-blender",
+      "domain": "Game assets",
+      "owner": "Rallar game asset maintainers",
+      "summary": "Artists can inspect model consumers without launching Blender.",
+      "semanticCoverage": "packages/tests/repo/prepare-game-assets/author-game-asset.test.ts#inspects a shared prop without Blender",
+      "coverageRelation": "The test discovers two consumers using local selections only.",
+      "interactionRequirement": {
+        "interactionKind": "absence",
+        "ownedPort": "Blender process launch by the asset author command",
+        "observableEffect": "Running Blender requires an installation and loads an editable scene.",
+        "requiredConstraint": "Inspection never starts Blender.",
+        "failureRationale": "A subprocess would prevent inspection on build machines without Blender."
+      }
+    },
+    {
+      "id": "asset-author-input-rejection",
+      "domain": "Game assets",
+      "owner": "Rallar game asset maintainers",
+      "summary": "Invalid source paths cannot reach Blender.",
+      "semanticCoverage": "packages/tests/repo/prepare-game-assets/author-game-asset.test.ts#rejects missing and redirected inputs before starting Blender",
+      "coverageRelation": "The test removes the editable source and then substitutes a symbolic link.",
+      "interactionRequirement": {
+        "interactionKind": "absence",
+        "ownedPort": "Blender process launch by the asset author command",
+        "observableEffect": "The external process opens the supplied scene with the author’s permissions.",
+        "requiredConstraint": "No launch for a missing or redirected source.",
+        "failureRationale": "An error reported after launch cannot undo access to a redirected scene."
+      }
+    },
+    {
+      "id": "asset-shared-export",
+      "domain": "Game assets",
+      "owner": "Rallar game asset maintainers",
+      "summary": "One export supplies the same staged model to both games.",
+      "semanticCoverage": "packages/tests/repo/prepare-game-assets/author-game-asset.test.ts#prepares both consumers, replacing only the selected GLB",
+      "coverageRelation": "The two selected games prepare matching digests from the one staged output.",
+      "interactionRequirement": {
+        "interactionKind": "count",
+        "ownedPort": "Blender process launch by the asset author command",
+        "observableEffect": "Each invocation starts Blender and exports the shared scene.",
+        "requiredConstraint": "One Blender process per export across both consumers.",
+        "failureRationale": "Repeating the export per game adds another startup and can produce different candidates despite identical input."
+      }
+    },
+    {
+      "id": "asset-vite-level-metadata",
+      "domain": "Game assets",
+      "owner": "Rallar game asset maintainers",
+      "summary": "The Vite game catalog advertises prepared file and texture byte estimates for each detail level.",
+      "semanticCoverage": "packages/tests/repo/prepare-game-assets/animated-assets.test.ts#supplies clip durations and source estimates through Vite before any model downloads",
+      "coverageRelation": "The fixture compares the catalog to the generated index for static, rigid and skinned assets."
+    },
+    {
       "id": "room-timeline-rejects-unrelated-network-wakeups",
       "domain": "Room observation",
       "owner": "Rallar browser SDK maintainers",
@@ -6313,6 +6426,138 @@ moved or changed test.
     }
   ],
   "entries": [
+    {
+      "id": "test-structure-coupling-b46af45432ac0036",
+      "path": "packages/tests/game-assets/adaptive-models.test.ts",
+      "kind": "mock-invocation-count-or-order",
+      "contract": "explorer-held-material-release",
+      "disposition": "durable-boundary",
+      "boundary": "interaction",
+      "owner": "Rallar game asset maintainers",
+      "rationale": "Checks the material shared by the pending attachment and the parent cleanup path.",
+      "semanticCoverage": "packages/tests/game-assets/adaptive-models.test.ts#releases the held material once when the parent recursively disposes a still-loading explorer"
+    },
+    {
+      "id": "test-structure-coupling-cd9f94c4a4fc601e",
+      "path": "packages/tests/game-assets/environment-cube.test.ts",
+      "kind": "mock-invocation-count-or-order",
+      "contract": "reflection-palette-upload",
+      "disposition": "durable-boundary",
+      "boundary": "interaction",
+      "owner": "Rallar game asset maintainers",
+      "rationale": "Auto can select Ultra geometry without authorizing a reflection upload.",
+      "semanticCoverage": "packages/tests/game-assets/environment-cube.test.ts#uploads once per Ultra palette, releases on downgrade and restores the previous intensity"
+    },
+    {
+      "id": "test-structure-coupling-41aa3b0e7c8d3f71",
+      "path": "packages/tests/game-assets/environment-cube.test.ts",
+      "kind": "mock-invocation-count-or-order",
+      "contract": "reflection-palette-upload",
+      "disposition": "durable-boundary",
+      "boundary": "interaction",
+      "owner": "Rallar game asset maintainers",
+      "rationale": "Drawing the same palette again must reuse the first upload.",
+      "semanticCoverage": "packages/tests/game-assets/environment-cube.test.ts#uploads once per Ultra palette, releases on downgrade and restores the previous intensity"
+    },
+    {
+      "id": "test-structure-coupling-a8cae64ee074b50a",
+      "path": "packages/tests/game-assets/environment-cube.test.ts",
+      "kind": "mock-invocation-count-or-order",
+      "contract": "reflection-palette-upload",
+      "disposition": "durable-boundary",
+      "boundary": "interaction",
+      "owner": "Rallar game asset maintainers",
+      "rationale": "Changing the sky requires one replacement upload.",
+      "semanticCoverage": "packages/tests/game-assets/environment-cube.test.ts#uploads once per Ultra palette, releases on downgrade and restores the previous intensity"
+    },
+    {
+      "id": "test-structure-coupling-bbcf28b00ca896e4",
+      "path": "packages/tests/game-assets/environment-cube.test.ts",
+      "kind": "mock-invocation-count-or-order",
+      "contract": "reflection-palette-upload",
+      "disposition": "durable-boundary",
+      "boundary": "interaction",
+      "owner": "Rallar game asset maintainers",
+      "rationale": "Compare the actual face data on the two uploads to catch reuse of stale sky colours.",
+      "semanticCoverage": "packages/tests/game-assets/environment-cube.test.ts#uploads once per Ultra palette, releases on downgrade and restores the previous intensity"
+    },
+    {
+      "id": "test-structure-coupling-beee23872c2ba3f3",
+      "path": "packages/tests/game-assets/environment-cube.test.ts",
+      "kind": "mock-invocation-count-or-order",
+      "contract": "reflection-environment-ownership",
+      "disposition": "durable-boundary",
+      "boundary": "interaction",
+      "owner": "Rallar game asset maintainers",
+      "rationale": "A device without texture LOD support cannot use the reflection map.",
+      "semanticCoverage": "packages/tests/game-assets/environment-cube.test.ts#leaves unsupported devices and scenes with their own environment alone"
+    },
+    {
+      "id": "test-structure-coupling-d5389e60b96a0774",
+      "path": "packages/tests/game-assets/environment-cube.test.ts",
+      "kind": "mock-invocation-count-or-order",
+      "contract": "reflection-environment-ownership",
+      "disposition": "durable-boundary",
+      "boundary": "interaction",
+      "owner": "Rallar game asset maintainers",
+      "rationale": "The scene already owns its environment, so an additional upload would waste storage.",
+      "semanticCoverage": "packages/tests/game-assets/environment-cube.test.ts#leaves unsupported devices and scenes with their own environment alone"
+    },
+    {
+      "id": "test-structure-coupling-7832d0b4ffe0f9fa",
+      "path": "packages/tests/game-assets/environment-cube.test.ts",
+      "kind": "mock-invocation-count-or-order",
+      "contract": "reflection-device-cap",
+      "disposition": "durable-boundary",
+      "boundary": "interaction",
+      "owner": "Rallar game asset maintainers",
+      "rationale": "The lower device limit must suppress allocation even when Ultra was requested.",
+      "semanticCoverage": "packages/tests/game-assets/environment-cube.test.ts#honours a device quality cap and releases a live cube with the scene"
+    },
+    {
+      "id": "test-structure-coupling-2bf615769ae02fa5",
+      "path": "packages/tests/repo/prepare-game-assets/author-game-asset.test.ts",
+      "kind": "mock-invocation-count-or-order",
+      "contract": "asset-inspection-without-blender",
+      "disposition": "durable-boundary",
+      "boundary": "interaction",
+      "owner": "Rallar game asset maintainers",
+      "rationale": "Successful discovery alone would miss a needless Blender dependency.",
+      "semanticCoverage": "packages/tests/repo/prepare-game-assets/author-game-asset.test.ts#inspects a shared prop without Blender"
+    },
+    {
+      "id": "test-structure-coupling-7f34ab4260e7794a",
+      "path": "packages/tests/repo/prepare-game-assets/author-game-asset.test.ts",
+      "kind": "mock-invocation-count-or-order",
+      "contract": "asset-author-input-rejection",
+      "disposition": "durable-boundary",
+      "boundary": "interaction",
+      "owner": "Rallar game asset maintainers",
+      "rationale": "Both input failures must precede any attempt to open the scene.",
+      "semanticCoverage": "packages/tests/repo/prepare-game-assets/author-game-asset.test.ts#rejects missing and redirected inputs before starting Blender"
+    },
+    {
+      "id": "test-structure-coupling-ec93673370f5853b",
+      "path": "packages/tests/repo/prepare-game-assets/author-game-asset.test.ts",
+      "kind": "mock-invocation-count-or-order",
+      "contract": "asset-shared-export",
+      "disposition": "durable-boundary",
+      "boundary": "interaction",
+      "owner": "Rallar game asset maintainers",
+      "rationale": "Checks the single background invocation and its explicit script, output and preset arguments.",
+      "semanticCoverage": "packages/tests/repo/prepare-game-assets/author-game-asset.test.ts#prepares both consumers, replacing only the selected GLB"
+    },
+    {
+      "id": "test-structure-coupling-3e6acb89dbf86e84",
+      "path": "packages/tests/repo/prepare-game-assets/animated-assets.test.ts",
+      "kind": "production-source-read",
+      "contract": "asset-vite-level-metadata",
+      "disposition": "durable-boundary",
+      "boundary": "public",
+      "owner": "Rallar game asset maintainers",
+      "rationale": "Reads the published JSON artifact in the temporary game to verify the metadata available before download.",
+      "semanticCoverage": "packages/tests/repo/prepare-game-assets/animated-assets.test.ts#supplies clip durations and source estimates through Vite before any model downloads"
+    },
     {
       "id": "test-structure-coupling-ecdaea875da3f5e5",
       "path": "packages/tests/shared-web/rooms/deadlines/room-program-controls.test.ts",
