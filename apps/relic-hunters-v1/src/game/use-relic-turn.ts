@@ -280,6 +280,9 @@ function useRelicTurnKeyboard({ phase, actions, canSubmit, preferences }: RelicT
             actions.cycleTarget(event.key === 'ArrowRight' ? 1 : -1);
         }
         else if (event.key === 'Enter' && canSubmit) {
+            if (event.target !== document.body && !(event.target instanceof HTMLCanvasElement)) {
+                return;
+            }
             event.preventDefault();
             void actions.submit();
         }
