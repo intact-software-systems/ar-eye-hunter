@@ -501,7 +501,19 @@ The loader admits four downloads or decodes at once and evicts the oldest idle
 sources when the scene exceeds its source estimate.
 
 `models.setQuality(choice)` accepts auto, low, medium, high or ultra. Auto uses GPU texture limits
-and available processor and memory hints. From low to ultra the maximum texture edges are 512,
+and available processor and memory hints. In both games and World route, Auto
+also uses sustained draw times. After two slow seconds it can drop a tier.
+Recovery takes at least four steady seconds per tier. Choose a manual level
+to hold detail steady within device limits. Pose viewer is a fixed inspection
+view. See [GA15](../../docs/decisions/game-assets/ga15.md#ga15).
+
+In another live view, call `models.observeLiveDraw(nowMs)` before updating
+models. Supply a monotonic draw timestamp in milliseconds, or undefined
+for an idle redraw. The shared sampler measures intervals only on Auto.
+Use `models.resetFrameHistory()` when a scene pauses without another draw.
+Keep elapsed motion time separate.
+
+From low to ultra the maximum texture edges are 512,
 1024, 2048 and 4096 pixels. The [selection policy](../../packages/game-assets/model-quality.ts)
 also caps geometry. Camera coverage chooses among eligible levels with a 10% margin around
 240, 110 and 45 pixels. Distant actors sample poses less often while their clocks continue.
@@ -512,7 +524,7 @@ Use `models.diagnostics()` to inspect actual levels, projected sizes, sample cou
 Open **World route** in Asset studio. Choose 1, 10, 50 or 100 actors.
 Pause and drag the time slider from the west arena through the vault to
 the east arena and back. Watch active areas, visible actors and pending
-loads. Changing population rebuilds this inspection scene.
+loads. The interior blends toward the vault sky and ground colours. Changing population rebuilds this inspection scene.
 
 Use [WorldRoute](../../tests/game-asset-preview/world-route.ts) as the example.
 Keep a single AdaptiveModels for the scene. Put local visuals under each
