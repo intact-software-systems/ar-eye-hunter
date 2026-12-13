@@ -373,7 +373,10 @@ it('keeps attack warnings visible without surrounding the local eye with geometr
     }
 });
 
-it('cues exactly one greeting on the first moving frame of a two-walker entrance', () => {
+it.each([
+    { initialDelayMs: 20, intervalMs: 20 },
+    { initialDelayMs: 60_000, intervalMs: 400 }
+])('greets on the first moving frame and settles after 1.6 seconds at $intervalMs ms per frame', ({ initialDelayMs, intervalMs }) => {
     const greetings: string[] = [];
     const seconds = new Map<string, number>();
     const place = AdaptiveModels.prototype.place;
@@ -403,7 +406,10 @@ it('cues exactly one greeting on the first moving frame of a two-walker entrance
     });
     const fixture = new PreviewFixture();
     try {
-        fixture.frames(120);
+        fixture.frames(1, initialDelayMs);
+        expect(greetings).toHaveLength(1);
+        expect(fixture.engine.activeRenderLoops).toHaveLength(1);
+        fixture.frames(1600 / intervalMs, intervalMs);
         expect(greetings).toHaveLength(1);
         expect([...seconds.values()]).toEqual([expect.closeTo(1.6), expect.closeTo(1.6)]);
         expect(fixture.engine.activeRenderLoops).toHaveLength(0);

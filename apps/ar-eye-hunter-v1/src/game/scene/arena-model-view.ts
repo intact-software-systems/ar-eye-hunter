@@ -22,6 +22,9 @@ interface Walker {
     readonly explorer: AdaptiveModel;
 }
 
+const maxMotionStepSeconds = 0.1;
+const entranceSeconds = 1.6;
+
 export namespace ArenaModelView {
     export interface Input {
         readonly scene: Scene;
@@ -76,7 +79,7 @@ export class ArenaModelView {
 
     advance(camera: Camera, preview: boolean, terminal: boolean): boolean {
         const now = this.nowMs();
-        const elapsedSeconds = Math.max(0, Math.min(0.1, (now - this.lastDrawMs) / 1000));
+        const elapsedSeconds = Math.max(0, (now - this.lastDrawMs) / 1000);
         this.lastDrawMs = now;
         if (this.preview && !preview) {
             this.preview.dispose();
@@ -85,7 +88,7 @@ export class ArenaModelView {
         }
         const walking = this.preview?.advance(elapsedSeconds) ?? false;
         this.models.observeLiveDraw(preview || terminal ? undefined : now);
-        this.models.update(camera, terminal ? 0 : elapsedSeconds);
+        this.models.update(camera, terminal ? 0 : Math.min(maxMotionStepSeconds, elapsedSeconds));
         return walking;
     }
 
@@ -101,8 +104,6 @@ export class ArenaModelView {
         this.frameLoop.invalidate();
     };
 }
-
-const entranceSeconds = 1.6;
 
 class ArenaPreview {
     private readonly walkers: Walker[];
@@ -122,8 +123,11 @@ class ArenaPreview {
     // The short entrance runs only once, after a walker arrives, then yields the idle frame.
     advance(elapsedSeconds: number): boolean {
         const leader = this.walkers.find(({ explorer }) => explorer.model?.isEnabled());
-        const step = leader ? Math.min(this.remainingSeconds, elapsedSeconds) : 0;
-        const greeting = step > 0 && this.remainingSeconds === entranceSeconds ? leader?.explorer : undefined;
+        // Loading time must not skip the greeting. After it starts, slow frames must not prolong the entrance.
+        const starting = this.remainingSeconds === entranceSeconds;
+        const limit = starting ? maxMotionStepSeconds : this.remainingSeconds;
+        const step = leader ? Math.min(limit, elapsedSeconds) : 0;
+        const greeting = step > 0 && starting ? leader?.explorer : undefined;
         for (const { root, explorer } of this.walkers) {
             root.position.x += Math.sin(root.rotation.y) * 1.5 * step;
             root.position.z += Math.cos(root.rotation.y) * 1.5 * step;
