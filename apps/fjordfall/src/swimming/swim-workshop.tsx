@@ -1,13 +1,11 @@
 import { Fish, Waves } from 'lucide-react';
 import { useMemo, useRef, useState } from 'react';
-import { copyWorld } from '../library/copy-world.ts';
-import { swimClearance, type Swimming, type SwimPoint } from '../play/swim.ts';
-import { createTerrain } from '../terrain/landscapes.ts';
-import { lagoonSites } from '../terrain/swimming-water.ts';
-import { createWorld, type FjordWorld, type WorldObject } from '../world/fjord-world.ts';
+import { type Swimming, type SwimPoint } from '../play/swim.ts';
+import { type WorldObject } from '../world/fjord-world.ts';
 import type { Studio } from '../world/studio.ts';
 import { validateWorld } from '../world/world-file.ts';
 import { PersonalityPicker } from './personality-picker.tsx';
+import { prepareIsland, type Destination } from './prepare-island.ts';
 import { moveLoop, ReleaseControls, type ReleasePosition } from './release-position.tsx';
 import { SwimPath } from './swim-path.tsx';
 import { SwimPreview } from './swim-preview.tsx';
@@ -18,37 +16,7 @@ interface WorkshopProps {
     readonly item: WorldObject;
 }
 
-type Destination = 'Archipelago' | 'Fjordfall' | FjordWorld;
 const emptyRoute: readonly SwimPoint[] = [];
-function prepareIsland({ studio, item }: WorkshopProps, destination: Destination) {
-    const terrain = typeof destination === 'string'
-        ? createTerrain(destination, 256, destination === 'Archipelago' ? 715 : 7)
-        : destination.terrain;
-    if (!terrain) {
-        return { error: 'Choose a landscape with water.' };
-    }
-    const occupied = typeof destination === 'string'
-        ? []
-        : destination.objects.map((other) => ({ x: other.x, z: other.z, radius: swimClearance(other).radius }));
-    const sites = lagoonSites(terrain, swimClearance(item), occupied);
-    if (!sites.length) {
-        return { error: 'This creation needs deeper water. Try a smaller shape.' };
-    }
-    const source = { ...createWorld(studio.snapshot().world.id), objects: [item] };
-    const copy = copyWorld(source, new Map(), () => studio.nextId());
-    if (!copy.right) {
-        return { error: copy.left };
-    }
-    const fish = { ...copy.right.objects[0], ...sites[0].water, solid: false };
-    return {
-        sites,
-        island: typeof destination === 'string'
-            ? { ...copy.right, terrain, name: destination, objects: [] }
-            : destination,
-        fish
-    };
-}
-
 const steps = ['Bring to life', 'Swim', 'Choose world', 'Release fish'] as const;
 export function SwimWorkshop({ studio, item }: WorkshopProps) {
     const dialog = useRef<HTMLDialogElement>(null);

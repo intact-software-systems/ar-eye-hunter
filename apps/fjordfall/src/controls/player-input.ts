@@ -2,6 +2,7 @@ import type { PlayInput } from '../play/solo-play.ts';
 import type { SwimmerView } from '../play/swimmer-view.ts';
 
 export class PlayerInput {
+    previewing = false;
     swimmer?: SwimmerView;
     private readonly keys = new Set<string>();
     private readonly edges = new Set<string>();

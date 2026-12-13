@@ -224,3 +224,63 @@ test('move a swim loop to a clear spot and undo a turn before release', async ({
     expect(fish.turns).toBe(1);
     expect(fish.swim?.route).toEqual([{ x: fish.x, z: fish.z + 1, depth: .12 }]);
 });
+
+test('add another swimmer from Play with preview, cancel and one undo', async ({ page }) => {
+    await page.goto('/');
+    await button(page, 'Start drawing').click();
+    await button(page, 'Try the trout').click();
+    await button(page, 'Make 3D').click();
+    await button(page, 'Bring to life').click();
+    await button(page, 'Swim').click();
+    await button(page, 'Choose world').click();
+    await button(page, 'Archipelago').click();
+    await button(page, 'Release fish').click();
+    await button(page, 'Add another').click();
+    await button(page, 'Cancel').click();
+    await expect(button(page, 'Follow fish')).toBeVisible();
+    await button(page, 'Add another').click();
+    await button(page, 'Turn fish').click();
+    await expect(button(page, 'Release fish')).toHaveCSS('background-color', 'rgb(96, 237, 195)', {
+        timeout: 800
+    });
+    const size = page.viewportSize()!;
+    const shore = () =>
+        page.screenshot({ clip: { x: size.width - 10, y: Math.round(size.height * .36), width: 10, height: 200 } });
+    const renderFrames = (count: number) =>
+        page.evaluate((count) =>
+            new Promise<void>((resolve) => {
+                let frames = 0;
+                function next() {
+                    if (++frames === count) {
+                        resolve();
+                    }
+                    else {
+                        requestAnimationFrame(next);
+                    }
+                }
+                requestAnimationFrame(next);
+            }), count);
+    // The 7x7 terrain window can finish one pending chunk per animation frame.
+    await renderFrames(52);
+    const before = await shore();
+    await page.keyboard.down('KeyD');
+    await renderFrames(8);
+    await page.keyboard.up('KeyD');
+    expect(before.equals(await shore())).toBe(true);
+    await button(page, 'Undo placement').click();
+    await picture(page, 'repeat');
+    await button(page, 'Turn fish').click();
+    await button(page, 'Release fish').click();
+    await expect(page.getByRole('dialog')).toBeHidden();
+    await button(page, 'Edit world').click();
+    const { world } = await worldFile(page);
+    expect(world.objects).toHaveLength(2);
+    const [first, second] = world.objects;
+    expect(second.id).not.toBe(first.id);
+    expect(second.turns).toBe((first.turns + 1) % 4);
+    expect(second.swim).toEqual(first.swim);
+    expect(second.sketch).toEqual(first.sketch);
+    await button(page, 'Close').click();
+    await button(page, 'Undo').click();
+    expect((await worldFile(page)).world.objects).toEqual([first]);
+});

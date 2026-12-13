@@ -79,3 +79,5 @@ dialog.swim-workshop {
     .swim-workshop fieldset button { flex-basis: 82px; font-size: 13px; padding: 4px; }
     .release-actions button { font-size: 14px; padding: 6px; }
 }
+
+.hud .swim-workshop button.primary { background: var(--mint); }

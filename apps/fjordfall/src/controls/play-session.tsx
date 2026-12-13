@@ -1,4 +1,5 @@
 import { useState, type PointerEvent } from 'react';
+import { RepeatSwimmer } from '../swimming/repeat-swimmer.tsx';
 import { ActionButtons } from './action-buttons.tsx';
 
 import { HostControls } from '../multiplayer/host-controls.tsx';
@@ -87,6 +88,9 @@ export function PlaySession(props: SessionProps) {
                     {mode !== 'Follow' && <button onClick={() => watch('Follow')}>Follow fish</button>}
                     {mode !== 'Become' && <button onClick={() => watch('Become')}>Become fish</button>}
                     {mode && <button onClick={() => watch()}>Return to shore</button>}
+                    {!mode && !props.demo && (
+                        <RepeatSwimmer input={input} studio={studio} item={swimmer} restart={restart} />
+                    )}
                     {!mode && !props.demo && (
                         <button
                             onClick={() => {
