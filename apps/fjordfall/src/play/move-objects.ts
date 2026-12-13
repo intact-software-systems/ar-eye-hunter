@@ -2,6 +2,7 @@ import { supportAt } from '../terrain/voxel-world.ts';
 import { destinationFor } from './autonomy.ts';
 import { step, type Participant } from './participant.ts';
 import { sweep, type PlaySpace } from './play-space.ts';
+import { unloadCargo } from './unload-cargo.ts';
 
 export function moveObjects(players: readonly Participant[], space: PlaySpace, tick: number) {
     for (const body of space.objects) {
@@ -54,7 +55,10 @@ export function moveObjects(players: readonly Participant[], space: PlaySpace, t
     // Attach after movement so cargo follows this tick's position and terrain height in either object order.
     for (const cargo of space.objects) {
         const carrier = cargo.carrier;
-        if (carrier) {
+        if (carrier?.broken) {
+            unloadCargo(cargo, carrier, space);
+        }
+        else if (carrier) {
             cargo.box = { ...cargo.box, x: carrier.box.x, z: carrier.box.z };
             cargo.floor = carrier.floor;
             cargo.altitude = carrier.elevation - carrier.floor + carrier.bounds.height;

@@ -322,7 +322,7 @@ export class SoloPlay {
         }
         if (kind === 'Pick up') {
             if (
-                !player.driver && !player.held && !target.heldBy && !target.carrier &&
+                !player.driver && !player.held && !target.broken && !target.heldBy && !target.carrier &&
                 ![...this.players.values()].some((p) => p.driver === target)
             ) {
                 target.heldBy = player.id;

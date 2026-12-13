@@ -7,6 +7,7 @@ import { instantiate } from '../../../../apps/fjordfall/src/games/templates.ts';
 import { createClip } from '../../../../apps/fjordfall/src/parts/animation.ts';
 import { materials, physicsFor } from '../../../../apps/fjordfall/src/play/material-physics.ts';
 import { idleInput, SoloPlay } from '../../../../apps/fjordfall/src/play/solo-play.ts';
+import { SELF, type ObjectRule } from '../../../../apps/fjordfall/src/rules/object-rule.ts';
 import { createTerrain } from '../../../../apps/fjordfall/src/terrain/landscapes.ts';
 import { createObject, createWorld } from '../../../../apps/fjordfall/src/world/fjord-world.ts';
 import { validateWorld } from '../../../../apps/fjordfall/src/world/world-file.ts';
@@ -19,6 +20,30 @@ it('derives material properties and validates explicit settings', () => {
     expect(physicsFor({ ...fish, material: 'Metal', physics: materials.Wood })).toEqual(materials.Wood);
     expect(validateWorld({ ...world, objects: [{ ...fish, physics: { ...materials.Metal, weight: -1 } }] })).not.toEqual([]);
 });
+
+it('ignores a timed pickup of a shattered vehicle and continues the rule', () => {
+    const car = setAbility({ ...fish, z: 8, material: 'Glass' }, 'Drive', true);
+    const pickup: ObjectRule = {
+        id: 'collect',
+        trigger: 'Timer',
+        seconds: 2,
+        actions: [{ kind: 'Pick up', target: car.id }, { kind: 'Play sound', target: SELF, sound: 'Bell' }]
+    };
+    const dock = { ...fish, id: 'dock', z: 0, rules: [pickup] };
+    const scene = { ...world, objects: [car, dock] };
+    expect(validateWorld(scene)).toEqual([]);
+    const play = new SoloPlay(scene);
+    expect(play.advance(1 / 60, { ...idleInput, interact: true }).occupied).toBe(car.id);
+    for (let tick = 2; tick < 120; tick++) {
+        play.advance(1 / 60, { ...idleInput, move: 1 });
+    }
+    const frame = play.advance(1 / 60, idleInput);
+    expect(frame.message).toContain('Glass broke');
+    expect(frame.poses.map((pose) => pose.id)).toEqual([dock.id]);
+    expect(frame.sounds).toEqual(['Bell']);
+    expect(frame.prompt).toBe('');
+});
+
 it('rejects a camera on empty air', () => {
     const camera = { block: 0, yaw: 0, pitch: 0 };
     expect(validateWorld({ ...world, objects: [{ ...fish, camera }] })).toContain('Choose a solid block for the camera.');

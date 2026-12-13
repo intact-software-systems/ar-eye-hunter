@@ -5,6 +5,7 @@ import { behaviors, defaultBehavior } from '../../../../apps/fjordfall/src/play/
 import { moveObjects } from '../../../../apps/fjordfall/src/play/move-objects.ts';
 import { Participant } from '../../../../apps/fjordfall/src/play/participant.ts';
 import {
+    computeDistance,
     computePlaySpace,
     PlayObject,
     walkingFootprint
@@ -13,7 +14,7 @@ import { idleInput, SoloPlay } from '../../../../apps/fjordfall/src/play/solo-pl
 import { SELF, type ObjectRule } from '../../../../apps/fjordfall/src/rules/object-rule.ts';
 import { createTerrain } from '../../../../apps/fjordfall/src/terrain/landscapes.ts';
 import { createObject, createWorld } from '../../../../apps/fjordfall/src/world/fjord-world.ts';
-import { overlaps } from '../../../../apps/fjordfall/src/world/footprint.ts';
+import { computeFootprint, overlaps } from '../../../../apps/fjordfall/src/world/footprint.ts';
 import { validateWorld } from '../../../../apps/fjordfall/src/world/world-file.ts';
 
 const world = createWorld('bay');
@@ -89,6 +90,49 @@ it('keeps a timed pickup from taking cargo mid-delivery', () => {
 
 const ride: ObjectRule = { id: 'ride', trigger: 'Interact', actions: [{ kind: 'Drive', target: SELF }] };
 const parcel = { ...box, name: 'Parcel', z: 7, rules: [ride] };
+
+it('lands cargo clear of the driver when a glass carrier shatters and lets the player collect it', () => {
+    const [carrier] = delivery(0, 8).objects;
+    const vehicle = { ...carrier, material: 'Glass' as const, rules: [ride] };
+    const cargo = { ...box, z: 7.35, name: 'Parcel' };
+    const pickup: ObjectRule = { id: 'collect', trigger: 'Timer', seconds: 3, actions: [{ kind: 'Pick up', target: cargo.id }] };
+    const scene = { ...world, objects: [vehicle, cargo, { ...dock, z: -3, rules: [pickup] }] };
+    expect(validateWorld(scene)).toEqual([]);
+    const play = new SoloPlay(scene);
+    const lifted = play.advance(2 / 60, idleInput);
+    expect(lifted.poses.find((pose) => pose.id === cargo.id)!.y).toBeGreaterThan(0);
+    expect(play.advance(1 / 60, { ...idleInput, interact: true }).occupied).toBe(vehicle.id);
+    for (let tick = 4; tick <= 130; tick++) {
+        play.advance(1 / 60, { ...idleInput, move: 1 });
+    }
+    const crash = play.advance(0, idleInput);
+    expect(crash.message).toContain('Glass broke');
+    expect(crash.occupied).toBeUndefined();
+    const landed = crash.poses.find((pose) => pose.id === cargo.id)!;
+    expect(landed.y).toBe(0);
+    expect(computeDistance(crash.camera, { ...computeFootprint(cargo), ...landed })).toBeGreaterThan(0.32);
+    for (let tick = 131; tick <= 180; tick++) {
+        play.advance(1 / 60, idleInput);
+    }
+    expect(play.advance(0, idleInput).prompt).toBe('Drop Parcel');
+});
+
+it.each([0, 4])('retries a blocked drop after player %i moves away from the crash', (index) => {
+    const [carrier, cargo] = delivery(0, 8).objects.map((item) => new PlayObject(item));
+    carrier.broken = true;
+    cargo.carrier = carrier;
+    const objects = [carrier, cargo];
+    const players = [{ x: 0, z: 8 }, { x: 0, z: 7.3 }, { x: 0, z: 8.7 }, { x: 4.5, z: 8 }, { x: -4.5, z: 8 }].map((point, id) =>
+        new Participant(String(id), { point: walkingFootprint(point), floor: 0 })
+    );
+    moveObjects(players, computePlaySpace(objects, players), 1);
+    expect(cargo.carrier).toBe(carrier);
+    players.splice(index, 1);
+    moveObjects(players, computePlaySpace(objects, players), 2);
+    expect(cargo.carrier).toBeUndefined();
+    expect(cargo.box.x).toBeCloseTo(index === 0 ? 0 : -4.41);
+    expect(cargo.elevation).toBe(0);
+});
 
 it('does not offer or allow driving cargo in transit', () => {
     const [carrier] = delivery(0, 8).objects;

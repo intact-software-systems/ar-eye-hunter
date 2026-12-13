@@ -1,13 +1,11 @@
-import { supportAt } from '../terrain/voxel-world.ts';
 import type { GroundPoint, WorldObject } from '../world/fjord-world.ts';
-import { overlaps, projectedRadius } from '../world/footprint.ts';
 import type { Participant } from './participant.ts';
 import {
-    blocked,
     touchesSolid,
     type PlayObject,
     type PlaySpace
 } from './play-space.ts';
+import { unloadCargo } from './unload-cargo.ts';
 
 export const behaviors = ['Follow', 'Wander', 'Patrol', 'Flee', 'Return home', 'Seek', 'Carry', 'React'] as const;
 export interface Behavior {
@@ -69,40 +67,9 @@ function cargoGoal(body: PlayObject, settings: Behavior, space: PlaySpace) {
     if (!touchesSolid(body.box, dock.box, true)) {
         return dock.box;
     }
-    unloadCargo({ cargo, carrier: body, dock, space });
+    unloadCargo(cargo, dock, space);
 }
 
-interface Delivery {
-    readonly cargo: PlayObject;
-    readonly carrier: PlayObject;
-    readonly dock: PlayObject;
-    readonly space: PlaySpace;
-}
-
-function unloadCargo({ cargo, carrier, dock, space }: Delivery) {
-    // Try each dock face. The cargo can have a different orientation and size.
-    for (let side = 0; side < 4; side++) {
-        const axis = dock.box.yaw + side * Math.PI / 2;
-        const offset = projectedRadius(dock.box, axis) + projectedRadius(cargo.box, axis) + 0.01;
-        const box = {
-            ...cargo.box,
-            x: dock.box.x + offset * Math.cos(axis),
-            z: dock.box.z - offset * Math.sin(axis)
-        };
-        const floor = space.terrain ? supportAt(space.terrain, box, dock.floor) : 0;
-        if (floor === undefined || overlaps(box, carrier.box)) {
-            continue;
-        }
-        if (blocked(box, { ...space, floor }, { altitude: 0, height: cargo.bounds.height })) {
-            continue;
-        }
-        cargo.box = box;
-        cargo.floor = floor;
-        cargo.altitude = 0;
-        cargo.carrier = undefined;
-        return;
-    }
-}
 export function destinationFor(body: PlayObject, context: Context): GroundPoint | undefined {
     const settings = body.item.behavior;
     const options = body.item.abilities;
