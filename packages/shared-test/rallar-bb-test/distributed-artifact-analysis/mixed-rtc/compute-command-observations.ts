@@ -1,11 +1,11 @@
 import type { JsonComparisonObject, JsonValue } from '../../../json-compare/compare-json-values.ts';
 
 import { decodeTargets, type FleetEvidence, type FleetIndex } from './compute-participants.ts';
+import { FLEET_COMMANDS, type FleetCommandId } from './decode-fleet-command-envelope.ts';
 import {
     decodeFleetCommands,
-    FLEET_COMMANDS,
-    type FleetCommandId,
-    type FleetCommandResult
+    type FleetCommandResult,
+    type FleetCommands
 } from './decode-fleet-commands.ts';
 import { matchesFleetRoom } from './decode-fleet-formation-diagnostic.ts';
 import { decodeConnection, decodeReceipt, isJsonObject, toMixedStartCommandId } from './decode-mixed-rtc-evidence.ts';
@@ -13,6 +13,7 @@ import { mixedRtcRoomScope } from './mixed-rtc-pair.ts';
 
 export interface CommandObservation {
     readonly agentId: string;
+    readonly recipe: FleetCommands['recipe'];
     readonly steps: readonly CommandStep[];
     readonly sent: number;
     readonly outboundReceipts: number;
@@ -24,9 +25,8 @@ interface CommandStep {
     readonly status: FleetCommandResult['status'] | 'missing';
 }
 
-interface CommandCandidate {
+interface CommandCandidate extends FleetCommands {
     readonly agentId: string;
-    readonly results: ReadonlyMap<FleetCommandId, FleetCommandResult>;
     readonly connection: ReturnType<typeof decodeConnection>;
 }
 
@@ -50,12 +50,12 @@ export function computeCommandObservations(
         if (evidence.rows.some((row) => isJsonObject(row) && row.commandId === commandId)) {
             continue;
         }
-        const results = decodeFleetCommands(evidence, agentId);
+        const { results, recipe } = decodeFleetCommands(evidence, agentId);
         const connect = results.get('rtc-absence-connect');
         const connection = connect?.status === 'success'
             ? decodeConnection(evidence.runId, [connect.payload])
             : undefined;
-        candidates.push({ agentId, results, connection });
+        candidates.push({ agentId, results, recipe, connection });
     }
     const observations: CommandObservation[] = [];
     const clients = new Set([...index.byId.values()].map((agent) => agent.client));
@@ -95,7 +95,7 @@ function computeObservation(
         status: computeStepStatus(commandId, results.get(commandId), identity)
     }));
     const receipts = identity ? matchMessages(evidence, index, identity) : { outboundReceipts: 0, inboundReceipts: 0 };
-    return { agentId, steps, sent: sent?.size ?? 0, ...receipts };
+    return { agentId, recipe: candidate.recipe, steps, sent: sent?.size ?? 0, ...receipts };
 }
 
 function computeStepStatus(

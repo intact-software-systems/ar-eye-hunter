@@ -1,6 +1,6 @@
 import type { JsonValue } from '../../../packages/shared-test/json-compare/compare-json-values.ts';
-import { resolveFleetCommands } from '../../../packages/shared-test/rallar-bb-test/distributed-artifact-analysis/mixed-rtc/decode-fleet-commands.ts';
 import { isFleetFormationCandidate } from '../../../packages/shared-test/rallar-bb-test/distributed-artifact-analysis/mixed-rtc/decode-fleet-formation-diagnostic.ts';
+import { selectFleetCommandEvent } from '../../../packages/shared-test/rallar-bb-test/distributed-artifact-analysis/mixed-rtc/decode-fleet-recipe.ts';
 import {
     decodeReceipt,
     isJsonObject
@@ -32,11 +32,11 @@ export async function readFleetEvents(response: Response, runId: string): Promis
                 if (!isJsonObject(event)) {
                     continue;
                 }
-                if (
-                    isFleetFormationCandidate(event, roomRef) ||
-                    decodeReceipt(runId, event) !== undefined ||
-                    resolveFleetCommands(row, event).length > 0
-                ) {
+                const command = selectFleetCommandEvent(row, event, runId);
+                if (command) {
+                    events.push(command);
+                }
+                else if (isFleetFormationCandidate(event, roomRef) || decodeReceipt(runId, event) !== undefined) {
                     events.push(row);
                 }
             }

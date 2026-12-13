@@ -1,5 +1,7 @@
 import type { JsonComparisonObject, JsonValue } from '../../../json-compare/compare-json-values.ts';
 
+export const MIXED_RECIPE_ID = 'rtc-absence-wait-recipe';
+
 export interface Receipt {
     readonly peerId: string;
     readonly remotePeerId: string;
@@ -22,7 +24,7 @@ interface MixedStart {
     readonly succeeded: boolean;
 }
 
-const RECIPE_SUFFIX = '-rtc-absence-wait-recipe';
+const RECIPE_SUFFIX = '-' + MIXED_RECIPE_ID;
 
 export function resolveMixedStarts(runId: string, rows: readonly JsonValue[]): JsonComparisonObject[] {
     const prefix = toMixedStartPrefix(runId);

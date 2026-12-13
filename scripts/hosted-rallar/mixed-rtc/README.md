@@ -92,6 +92,10 @@ For a `noPeers` result, check `readiness` alongside `observationAgeMs`. An older
 
 `unavailableAgents` lists planned labels without a usable final connection result. `commandOnly` includes a planned agent only when its final start row is absent. A present but invalid start stays out of this diagnostic.
 
+Each `commandOnly` entry reports `recipe` from the runtime's own `recipe.run` result for that run, agent and distributed start. A `success` or `failed` observation includes `childResultCount`, `passed` and `failed`. The fleet recipe has nine top-level commands. Two prepare the group and membership, then the seven steps below run in order. The settling loop counts once. Success requires all nine to pass. The first failure stops execution. A deadline or cancellation can also end the recipe before any child fails.
+
+A `missing` summary means no matching root event was observed. An `ambiguous` summary means a duplicate, replay, malformed result or contradiction prevented attribution. Neither includes counts. The verifier checks runtime history and compares the summary with available child results, independently of file order. A summary can survive missing child events. Even nine passes cannot prove the controller received a final result or explain why it is absent. The summary leaves step statuses, receipt counts and qualification unchanged.
+
 Each entry's `steps` lists the command ID and status in recipe order, regardless of event arrival order. Look for `rtc-absence-connect`, the `mixed-settle` loop summary, `rtc-absence-send-control`, `rtc-absence-positive-control`, the two absence checks (`rtc-absence-no-leak-probe` and `rtc-absence-no-send-failures`) and `rtc-absence-stats`. The loop's individual stats samples are excluded.
 
 - `success` means one matching successful result was observed.

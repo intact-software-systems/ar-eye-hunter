@@ -1,5 +1,7 @@
 import { expect, it } from 'vitest';
 
+import { computeFleetReceipts } from '@shared-test/rallar-bb-test/distributed-artifact-analysis/mixed-rtc/compute-fleet-receipts.ts';
+
 import { readFleetEvents } from '../../../scripts/hosted-rallar/mixed-rtc/read-fleet-events.ts';
 import { computeMixedRosterState } from '../../../scripts/hosted-rallar/mixed-rtc/run-hosted-recipe.ts';
 
@@ -125,4 +127,51 @@ it('streams only top-level mixed recipe command results and keeps conflicting ev
     ];
     const response = new Response(rows.map((row) => JSON.stringify(row)).join('\n'));
     expect(await readFleetEvents(response, 'trial')).toEqual(selected);
+});
+
+it('selects only the exact distributed start summary and drops nested payloads while preserving conflicts', async () => {
+    const commandId = 'distributed-dist-trial-start-cloudflare-03-rtc-absence-wait-recipe';
+    const root = (id: string) => ({
+        agentId: 'cloudflare-03',
+        commandId: id,
+        value: {
+            kind: 'result',
+            topic: 'rallar.bb.command.result',
+            commandId: id,
+            eventId: 'event-32',
+            atEpochMs: 3,
+            history: { runtimeId: 'runtime-1', generation: 0, ordinal: 29 },
+            payload: {
+                commandId: id,
+                kind: 'recipe.run',
+                ok: false,
+                status: 'failed',
+                startedAtEpochMs: 1,
+                endedAtEpochMs: 2,
+                durationMs: 1,
+                value: { recipeId: 'rtc-absence-wait-recipe', childResultCount: 6, passed: 5, failed: 1 },
+                error: { code: 'TIMEOUT', message: 'private-error', details: { nested: 'private-details' } }
+            }
+        }
+    });
+    const selected = root(commandId);
+    const rows = [
+        root(commandId.replace('trial', 'other')),
+        root(commandId.replace('cloudflare-03', 'github-02')),
+        root(commandId + '-child'),
+        { value: { kind: 'report', payload: selected } },
+        selected,
+        { ...selected, commandId: 'other' }
+    ];
+    const retained = await readFleetEvents(new Response(rows.map((row) => JSON.stringify(row)).join('\n')), 'trial');
+    expect(retained).toHaveLength(2);
+    expect(JSON.stringify(retained)).not.toContain('private-');
+    const evidence = { runId: 'trial', roster: { github: ['github-01', 'github-02'], cloudflare: ['cloudflare-03'] }, rows: [] };
+    expect(computeFleetReceipts({ ...evidence, events: retained.slice(0, 1) }).commandOnly[2].recipe).toEqual({
+        status: 'failed',
+        childResultCount: 6,
+        passed: 5,
+        failed: 1
+    });
+    expect(computeFleetReceipts({ ...evidence, events: retained }).commandOnly[2].recipe).toEqual({ status: 'ambiguous' });
 });

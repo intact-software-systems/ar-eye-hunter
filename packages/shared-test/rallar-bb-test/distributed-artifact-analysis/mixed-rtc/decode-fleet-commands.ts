@@ -1,33 +1,29 @@
-import type { JsonComparisonObject, JsonValue } from '../../../json-compare/compare-json-values.ts';
+import type { JsonComparisonObject } from '../../../json-compare/compare-json-values.ts';
 import { isNonnegativeNumber } from '../../browser/diagnostic-recording/routine-diagnostic-values.ts';
-import { isRallarBlackBoxTestResult } from '../../composite-results.ts';
-import type { RallarBlackBoxTestCommandKind } from '../../rallar-black-box-test-contracts.ts';
 
 import type { FleetEvidence } from './compute-participants.ts';
 import {
-    decodeFleetCommandRuntime,
+    decodeFleetCommandEnvelope,
+    matchesIfRecorded,
+    resolveFleetCommands,
+    type FleetCommand,
+    type FleetCommandEnvelope,
+    type FleetCommandId
+} from './decode-fleet-command-envelope.ts';
+import {
     matchesFleetCommandRuntime,
     matchesFleetStats,
     type FleetCommandRuntime,
     type FleetCommandScope
 } from './decode-fleet-command-runtime.ts';
-import { matchesFleetRoom } from './decode-fleet-formation-diagnostic.ts';
+import { decodeFleetRecipe, type FleetRecipeObservation } from './decode-fleet-recipe.ts';
 import { isJsonObject, toMixedStartCommandId } from './decode-mixed-rtc-evidence.ts';
-import { mixedRtcRoomScope } from './mixed-rtc-pair.ts';
 
-export const FLEET_COMMANDS = [
-    { commandId: 'rtc-absence-connect', kind: 'rtc.connect' },
-    { commandId: 'mixed-settle', kind: 'loop' },
-    { commandId: 'rtc-absence-send-control', kind: 'rtc.send' },
-    { commandId: 'rtc-absence-positive-control', kind: 'wait' },
-    { commandId: 'rtc-absence-no-leak-probe', kind: 'wait' },
-    { commandId: 'rtc-absence-no-send-failures', kind: 'wait' },
-    { commandId: 'rtc-absence-stats', kind: 'stats' }
-] as const satisfies readonly { commandId: string; kind: RallarBlackBoxTestCommandKind; }[];
+export interface FleetCommands {
+    readonly results: ReadonlyMap<FleetCommandId, FleetCommandResult>;
+    readonly recipe: FleetRecipeObservation;
+}
 
-type FleetCommand = typeof FLEET_COMMANDS[number];
-
-export type FleetCommandId = FleetCommand['commandId'];
 export type FleetCommandResult =
     | {
         readonly status: 'success';
@@ -38,30 +34,26 @@ export type FleetCommandResult =
     | { readonly status: 'failed'; readonly runtime: FleetCommandRuntime; }
     | { readonly status: 'ambiguous'; };
 
-// A disagreement can make either named step ambiguous. Keep it through streaming.
-export function resolveFleetCommands(row: JsonComparisonObject, event: JsonComparisonObject): readonly FleetCommand[] {
-    if (event.kind !== 'result' || event.topic !== 'rallar.bb.command.result') {
-        return [];
-    }
-    const payloadId = isJsonObject(event.payload) ? event.payload.commandId : undefined;
-    const ids = [row.commandId, event.commandId, payloadId];
-    return FLEET_COMMANDS.filter(({ commandId }) => ids.includes(commandId));
-}
-
 export function decodeFleetCommands(
     evidence: FleetEvidence,
     agentId: string
-): ReadonlyMap<FleetCommandId, FleetCommandResult> {
+): FleetCommands {
     const { runId } = evidence;
     const scope = { runId, agentId, rootCommandId: toMixedStartCommandId(runId, agentId) };
     const results = new Map<FleetCommandId, FleetCommandResult>();
     const sequenceCounts = new Map<string, number>();
+    let recipe: FleetCommandEnvelope | 'ambiguous' | undefined;
     for (const row of evidence.events) {
         if (!isJsonObject(row) || row.agentId !== agentId || !isJsonObject(row.value)) {
             continue;
         }
-        for (const command of resolveFleetCommands(row, row.value)) {
-            const result = decodeFleetCommand(row, command, scope);
+        for (const command of resolveFleetCommands(row, row.value, scope.rootCommandId)) {
+            const envelope = decodeFleetCommandEnvelope(row, command, scope);
+            if (command.kind === 'recipe.run') {
+                recipe = recipe || !envelope ? 'ambiguous' : envelope;
+                continue;
+            }
+            const result = decodeFleetCommand(envelope, command, scope);
             const { commandId } = command;
             results.set(commandId, results.has(commandId) ? { status: 'ambiguous' } : result);
             if (result.status === 'ambiguous') {
@@ -76,43 +68,29 @@ export function decodeFleetCommands(
     const connect = results.get('rtc-absence-connect');
     const runtime = connect?.status === 'success' ? connect.runtime : undefined;
     for (const [commandId, result] of results) {
-        if (result.status !== 'ambiguous' && !matchesFleetCommandRuntime(result.runtime, runtime, sequenceCounts)) {
+        if (
+            result.status !== 'ambiguous' && (!matchesFleetCommandRuntime(result.runtime, runtime) ||
+                result.runtime.sequenceKeys.some((key) => sequenceCounts.get(key) !== 1))
+        ) {
             results.set(commandId, { status: 'ambiguous' });
         }
     }
-    return results;
+    return { results, recipe: decodeFleetRecipe(recipe, results, sequenceCounts) };
 }
 
 function decodeFleetCommand(
-    row: JsonComparisonObject,
+    envelope: FleetCommandEnvelope | undefined,
     command: FleetCommand,
     scope: FleetCommandScope
 ): FleetCommandResult {
-    const event = row.value;
-    if (!isJsonObject(event) || !isJsonObject(event.payload)) {
+    if (!envelope) {
         return { status: 'ambiguous' };
     }
-    const payload = event.payload;
-    const { value, capture } = payload;
-    const runtime = decodeFleetCommandRuntime(event, capture, scope);
-    if (
-        !runtime || !matchesIfRecorded(row.name, event.eventId) || !matchesIfRecorded(row.atEpochMs, event.atEpochMs) ||
-        !matchesIfRecorded(row.kind, 'rtc-diagnostic') || !matchesIfRecorded(row.status, 'event') ||
-        !matchesIfRecorded(event.severity, payload.ok ? 'info' : 'error') ||
-        row.commandId !== command.commandId || event.commandId !== command.commandId ||
-        payload.commandId !== command.commandId || payload.kind !== command.kind ||
-        !isRallarBlackBoxTestResult(payload) || payload.durationMs < 0 || payload.ok !== (payload.status === 'ok') ||
-        ![row, event, payload].every((record) => matchesCommandScope(record, scope))
-    ) {
-        return { status: 'ambiguous' };
-    }
-    if (value !== undefined && (!isJsonObject(value) || !matchesCommandScope(value, scope))) {
-        return { status: 'ambiguous' };
-    }
+    const { payload, runtime, value } = envelope;
     if (!payload.ok) {
         return { status: 'failed', runtime };
     }
-    if (!value || payload.error !== undefined) {
+    if (!value) {
         return { status: 'ambiguous' };
     }
     const valid = command.kind === 'stats'
@@ -145,14 +123,4 @@ function matchesSuccessValue(command: FleetCommand, value: JsonComparisonObject)
         matchesIfRecorded(value.actor, value.clientId) &&
         (value.readiness === undefined || (isJsonObject(value.readiness) && value.readiness.ready === true))
     );
-}
-
-function matchesCommandScope(record: JsonComparisonObject, scope: FleetCommandScope): boolean {
-    return matchesIfRecorded(record.replayed, false) && matchesIfRecorded(record.runId, scope.runId) &&
-        matchesIfRecorded(record.agentId, scope.agentId) &&
-        matchesFleetRoom(record, { ...mixedRtcRoomScope, groupId: scope.runId });
-}
-
-function matchesIfRecorded(value: JsonValue | undefined, expected: JsonValue | undefined): boolean {
-    return value === undefined || value === expected;
 }

@@ -8,6 +8,8 @@ import { validateEventHistoryPolicy, type RallarBlackBoxEventHistory } from '../
 import { isJsonObject } from './decode-mixed-rtc-evidence.ts';
 
 export interface FleetCommandRuntime {
+    readonly eventId: string;
+    readonly eventOrdinal: number;
     readonly runtimeId: string;
     readonly generation: number;
     readonly assignment: number | undefined;
@@ -35,8 +37,9 @@ export function decodeFleetCommandRuntime(
     scope: FleetCommandScope
 ): FleetCommandRuntime | undefined {
     const { history, control } = event;
+    const eventId = decodeNonBlankText(event.eventId);
     if (
-        !decodeNonBlankText(event.eventId) || !isNonnegativeInteger(event.atEpochMs) ||
+        !eventId || !isNonnegativeInteger(event.atEpochMs) ||
         !isJsonObject(history) || !isNonnegativeInteger(history.ordinal) || history.ordinal === 0
     ) {
         return undefined;
@@ -54,7 +57,7 @@ export function decodeFleetCommandRuntime(
     }
     const sequenceKeys = [JSON.stringify(['event', runtimeId, generation, eventOrdinal])];
     if (capture === undefined) {
-        return { runtimeId, generation, assignment: undefined, sequenceKeys };
+        return { eventId, eventOrdinal, runtimeId, generation, assignment: undefined, sequenceKeys };
     }
     if (
         !isJsonObject(capture) || capture.rootCommandId !== scope.rootCommandId ||
@@ -64,20 +67,16 @@ export function decodeFleetCommandRuntime(
         return undefined;
     }
     sequenceKeys.push(JSON.stringify(['result', runtimeId, generation, capture.assignment, capture.ordinal]));
-    return { runtimeId, generation, assignment: capture.assignment, sequenceKeys };
+    return { eventId, eventOrdinal, runtimeId, generation, assignment: capture.assignment, sequenceKeys };
 }
 
 export function matchesFleetCommandRuntime(
     runtime: FleetCommandRuntime,
-    connect: FleetCommandRuntime | undefined,
-    sequenceCounts: ReadonlyMap<string, number>
+    reference: FleetCommandRuntime | undefined
 ): boolean {
-    if (!runtime.sequenceKeys.every((key) => sequenceCounts.get(key) === 1)) {
-        return false;
-    }
-    return !connect || (connect.runtimeId === runtime.runtimeId && connect.generation === runtime.generation &&
-        (runtime.assignment === undefined || connect.assignment === undefined ||
-            runtime.assignment === connect.assignment));
+    return !reference || (reference.runtimeId === runtime.runtimeId && reference.generation === runtime.generation &&
+        (runtime.assignment === undefined || reference.assignment === undefined ||
+            runtime.assignment === reference.assignment));
 }
 
 export function matchesFleetStats(
