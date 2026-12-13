@@ -14,7 +14,11 @@ import { Scene } from '@babylonjs/core/scene.js';
 import { type RelicActionInput, type RelicPublicSnapshot } from '@relic-hunters/mod.ts';
 import { AdaptiveModels } from '../../../../../../packages/game-assets/adaptive-models.ts';
 import { applyEnvironment } from '../../../../../../packages/game-assets/apply-environment.ts';
-import type { GameLayout, GameLayouts, LayoutEnvironment } from '../../../../../../packages/game-assets/layout.ts';
+import type {
+    GameLayout,
+    GameLayouts,
+    LayoutEnvironment
+} from '../../../../../../packages/game-assets/layout.ts';
 
 import { type RelicSceneProps } from '../../relic-scene.tsx';
 import { ROOM_ROAM_SPRINT_SPEED, ROOM_ROAM_WALK_SPEED } from '../motionTuning.ts';
@@ -31,7 +35,12 @@ import {
 import { type ScenePrompt } from '../types.ts';
 import { computeRelicTerminalPresentationKey } from './compute-relic-terminal-presentation-key.ts';
 import { readRelicFrameReadiness, type RelicFrameReadiness } from './read-relic-frame-readiness.ts';
-import { createFirstPersonRig, syncAvatars, type AvatarBundle, type FirstPersonRig } from './relic-avatars.ts';
+import {
+    createFirstPersonRig,
+    syncAvatars,
+    type AvatarBundle,
+    type FirstPersonRig
+} from './relic-avatars.ts';
 import {
     ensureCameraModeHasPlayer,
     isAvatarCameraMode,
@@ -48,7 +57,12 @@ import {
     type RoomBundle
 } from './relic-facility.ts';
 import { createFacilityMaterials, type FacilityMaterials } from './relic-materials.ts';
-import { syncRelics, updateRelicMeshes, type RelicBundle, type RelicPickupPrompt } from './relic-relics.ts';
+import {
+    syncRelics,
+    updateRelicMeshes,
+    type RelicBundle,
+    type RelicPickupPrompt
+} from './relic-relics.ts';
 import { updateSceneEffects, type SceneEffect } from './relic-review-effects.ts';
 import {
     syncReviewPlayback,
@@ -56,7 +70,11 @@ import {
     type ReviewAvatarMotion,
     type ReviewPlaybackState
 } from './relic-review.ts';
-import { updateCameraYawFromKeys, updatePromptForSelection, type PointerLookState } from './relic-scene-input.ts';
+import {
+    updateCameraYawFromKeys,
+    updatePromptForSelection,
+    type PointerLookState
+} from './relic-scene-input.ts';
 import { clamp, ROOM_HALF_ROAM } from './relic-scene-space.ts';
 import { updateAvatarPositions } from './update-avatar-positions.ts';
 

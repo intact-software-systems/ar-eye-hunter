@@ -3,7 +3,11 @@ import { NullEngine } from '@babylonjs/core/Engines/nullEngine.js';
 import { Texture } from '@babylonjs/core/Materials/Textures/texture.js';
 import { Vector3 } from '@babylonjs/core/Maths/math.vector.js';
 import { Scene } from '@babylonjs/core/scene.js';
-import { expect, it, vi } from 'vitest';
+import {
+    expect,
+    it,
+    vi
+} from 'vitest';
 
 import { AdaptiveModels } from '../../game-assets/adaptive-models.ts';
 import {
