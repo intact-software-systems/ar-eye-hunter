@@ -243,3 +243,14 @@
 - Reason: Exploration needs no storage writes and leaves the current workspace available. Players can reload an open editor without repeating the welcome step. A static landscape keeps Home usable when WebGL is unavailable.
 - Code and tests: `apps/fjordfall/src/home/`, `apps/fjordfall/src/controls/use-play-session.ts`, `tests/playwright/fjordfall/home.spec.ts`
 - Source: [First play plan on PR #1181](https://github.com/intact-software-systems/ar-eye-hunter/blob/4481df6c52ca096b7e82b96af6bcffcbc3ef3aef/plans/active/fjordfall-first-play.md).
+
+### FJ21
+
+- Date: 2026-12-13
+- Status: In force
+- Question: Where does a swimmer go if the player chose the island before drawing?
+- Options: Create another island, reload the current project with a copy, or append a copy to the current project while preserving the open workspace.
+- Decision: Offer the current solo landscape alongside other saved destinations when creating a new model. Check available water and protect unfinished edits. Save the new object with a fresh identity before recording the change in Build history. Keep the drawing and private draft. Cancel, a stale project, a conflict or a failed save must leave the original world unchanged.
+- Reason: Choosing an island first should lead back to that island. Reloading the project would discard in-memory undo history. Active multiplayer sessions and game worlds keep their existing rules.
+- Code and tests: `apps/fjordfall/src/swimming/swim-workshop.tsx`, `apps/fjordfall/src/world/studio.ts`, `apps/fjordfall/src/world/studio-files.ts`, `packages/tests/fjordfall/world/studio.test.ts`, `tests/playwright/fjordfall/first-swim.spec.ts`
+- Source: [First play plan on PR #1181](https://github.com/intact-software-systems/ar-eye-hunter/blob/4481df6c52ca096b7e82b96af6bcffcbc3ef3aef/plans/active/fjordfall-first-play.md).

@@ -69,8 +69,14 @@ export function SwimWorkshop({ studio, item }: WorkshopProps) {
     const issue = prepared?.error ?? (world && validateWorld(world)[0]);
     const view = studio.snapshot();
     const destinations = useMemo(
-        () => view.worlds.filter((slot) => slot.terrain && !slot.game && slot.id !== view.world.id),
-        [view.worlds, view.world.id]
+        () => {
+            const saved = view.worlds.filter((slot) => slot.terrain && !slot.game && slot.id !== view.world.id);
+            if (view.world.terrain && !view.world.game && !view.editing && !studio.room) {
+                return [view.world, ...saved];
+            }
+            return saved;
+        },
+        [view.worlds, view.world, view.editing, studio.room]
     );
     const checkWater = useMemo(() => (world: typeof view.world) => hasReleaseSite(world, item), [item]);
     async function release(play: boolean) {
@@ -79,6 +85,11 @@ export function SwimWorkshop({ studio, item }: WorkshopProps) {
         }
         if (typeof destination === 'string') {
             await studio.files.switchWorld(world);
+        }
+        else if (destination === view.world) {
+            if (!await studio.releaseHere(destination, trial.fish)) {
+                return;
+            }
         }
         else {
             await studio.files.addCreation(destination, trial.fish);
@@ -156,6 +167,7 @@ export function SwimWorkshop({ studio, item }: WorkshopProps) {
                         {step === 2 && (
                             <WorldChoices
                                 worlds={destinations}
+                                current={view.world.id}
                                 locked={false}
                                 open={choose}
                                 create={(name) => {
@@ -178,7 +190,11 @@ export function SwimWorkshop({ studio, item }: WorkshopProps) {
                                 />
                                 <SwimPath fish={trial.fish} route={route} change={setRoute} />
                                 <span>{world.name} · {trial.fish.swim.mode}</span>
-                                <small>Start on shore. Your original stays in {view.world.name}.</small>
+                                <small>
+                                    {destination === view.world
+                                        ? 'Start on shore. Your original stays in Create.'
+                                        : 'Start on shore. Your original stays in ' + view.world.name + '.'}
+                                </small>
                                 {view.notice && <span role="status">{view.notice}</span>}
                                 <div className="release-actions">
                                     <button

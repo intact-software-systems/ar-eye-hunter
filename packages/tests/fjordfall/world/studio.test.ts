@@ -1011,3 +1011,52 @@ it('leaves the source open and preserves the destination when a release write fa
         await studio.files.dispose();
     }
 });
+
+it('keeps the private creation and history when a local release conflicts, then saves exactly one copy', async () => {
+    const studio = await openStudio();
+    studio.create();
+    await studio.files.save();
+    const { world, draft } = studio.snapshot();
+    const copy = { ...draft!, id: 'released', x: 9, z: 2 };
+    const save = vi.spyOn(WorldLibrary.prototype, 'save').mockResolvedValueOnce('Conflict');
+    try {
+        expect(await studio.releaseHere(world, copy)).toBe(false);
+        expect(studio.snapshot().world).toBe(world);
+        expect(studio.snapshot().draft).toBe(draft);
+        expect(studio.snapshot().mode).toBe('Create');
+        expect(studio.snapshot().notice).toMatch(/changed/i);
+        expect(studio.snapshot().busy).toBe(false);
+        const release = studio.releaseHere(world, copy);
+        expect(await studio.releaseHere(world, copy)).toBe(false);
+        expect(await release).toBe(true);
+        expect(studio.snapshot().world.objects).toEqual([copy]);
+        expect(studio.snapshot().mode).toBe('Build');
+        expect(await studio.releaseHere(world, copy)).toBe(false);
+        studio.history(false);
+        expect(studio.snapshot().world.objects).toHaveLength(0);
+        studio.mode('Create');
+        expect(studio.snapshot().draft).toBe(draft);
+        expect(studio.snapshot().world.sketch).toEqual(world.sketch);
+    }
+    finally {
+        save.mockRestore();
+        await studio.files.dispose();
+    }
+});
+
+it('a local release cannot replace an unfinished placement in Build', async () => {
+    const studio = await openStudio();
+    studio.create();
+    studio.beginPlacement('new');
+    studio.placeAt({ x: 3, z: 1 });
+    const pending = studio.snapshot().pending!;
+    studio.mode('Create');
+    await studio.files.save();
+    const { world, draft } = studio.snapshot();
+    expect(await studio.releaseHere(world, { ...draft!, id: 'copy', x: 9, z: 2 })).toBe(false);
+    expect(studio.snapshot().world).toBe(world);
+    expect(studio.snapshot().notice).toMatch(/placement/i);
+    studio.mode('Build');
+    expect(studio.snapshot().pending).toMatchObject({ id: pending.id, x: 3, z: 1 });
+    await studio.dispose();
+});

@@ -310,3 +310,32 @@ test('compare illustrated swim destinations with the swimmer in sight and check 
     await button(page, 'Archipelago').click();
     await expect(button(page, 'Release fish')).toBeEnabled();
 });
+
+test('release in the island chosen before drawing and undo without losing the sketch', async ({ page }) => {
+    await page.goto('/');
+    await button(page, 'Choose world').click();
+    await button(page, 'Archipelago').click();
+    await button(page, 'Try the trout').click();
+    await button(page, 'Make 3D').click();
+    for (const action of ['Cancel', 'Release fish']) {
+        await button(page, 'Bring to life').click();
+        await button(page, 'Swim').click();
+        await button(page, 'Choose world').click();
+        await button(page, 'This world · Archipelago').click();
+        await button(page, action).click();
+    }
+    await button(page, 'Edit world').click();
+    const { world } = await worldFile(page);
+    expect(world.name).toBe('Archipelago');
+    expect(world.objects).toHaveLength(1);
+    expect(world.objects[0].sketch).toEqual(world.sketch);
+    await button(page, 'Close').click();
+    await button(page, 'Undo').click();
+    const undone = (await worldFile(page)).world;
+    expect(undone.id).toBe(world.id);
+    expect(undone.objects).toHaveLength(0);
+    expect(undone.sketch).toEqual(world.sketch);
+    await button(page, 'Close').click();
+    await button(page, 'Create').click();
+    await expect(button(page, 'Bring to life')).toBeVisible();
+});

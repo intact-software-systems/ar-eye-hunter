@@ -22,3 +22,4 @@ The [decision record](README.md) describes the format. The area uses the prefix 
 - [FJ18](fjordfall/fj1-onwards.md#fj18) Whole creation and part animation — In force
 - [FJ19](fjordfall/fj1-onwards.md#fj19) Swimming creations and private trials — In force
 - [FJ20](fjordfall/fj1-onwards.md#fj20) Home and disposable lagoon exploration — In force
+- [FJ21](fjordfall/fj1-onwards.md#fj21) Release a swimmer in the current project — In force

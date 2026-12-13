@@ -32,6 +32,7 @@ import {
     type PlacementKind,
     type WorldObject
 } from './fjord-world.ts';
+import { groupCreations, ungroupCreations } from './group-creations.ts';
 import {
     prepareCopy,
     previewRevision,
@@ -247,22 +248,12 @@ export class Studio {
         this.publish({ multi: ids });
     }
     group(ids: readonly string[], anchor: string) {
-        const { world, mode, pending } = this.view;
-        const selected = new Set(ids);
-        const members = world.objects.filter((item) => selected.has(item.id));
-        if (
-            mode !== 'Build' || pending || !selected.has(anchor) || members.length < 2 || members.length !== ids.length
-        ) {
-            this.message('Select at least two creations and choose one as the anchor.');
+        const result = groupCreations(this.view, ids, anchor);
+        if (!result.world) {
+            this.message(result.issue);
             return false;
         }
-        const groups = new Set(members.map((item) => item.group));
-        if (world.objects.some((item) => item.group && groups.has(item.group) && !selected.has(item.id))) {
-            this.message('Select the entire group or ungroup it first.');
-            return false;
-        }
-        const objects = world.objects.map((item) => selected.has(item.id) ? { ...item, group: anchor } : item);
-        if (!this.commit({ ...world, objects })) {
+        if (!this.commit(result.world)) {
             return false;
         }
         this.select(anchor);
@@ -274,14 +265,7 @@ export class Studio {
         if (!anchor || mode !== 'Build' || pending) {
             return false;
         }
-        const objects = world.objects.map((item) => {
-            if (item.group !== anchor) {
-                return item;
-            }
-            const { group, ...rest } = item;
-            return rest;
-        });
-        return this.commit({ ...world, objects });
+        return this.commit(ungroupCreations(world, anchor));
     }
     tryObject(item: WorldObject, label: string) {
         if (this.view.mode === 'Create' && this.view.draft?.id === item.id) {
@@ -399,6 +383,34 @@ export class Studio {
         if (!this.room) {
             void this.files.save();
         }
+    }
+    async releaseHere(source: FjordWorld, copy: WorldObject) {
+        const view = this.view;
+        if (this.room || view.mode !== 'Create' || !view.draft || view.editing || view.world !== source) {
+            return false;
+        }
+        if (this.tabs.snapshot(view).pending) {
+            this.message('Finish or cancel the placement in Build first.');
+            return false;
+        }
+        const world = { ...source, objects: [...source.objects, copy] };
+        const issue = this.tabs.worldIssue(view, world);
+        if (issue) {
+            this.message(issue);
+            return false;
+        }
+        if (!await this.files.savePlacement(world)) {
+            return false;
+        }
+        this.tabs.record(view, world);
+        this.publish({
+            ...editView(view, world),
+            worlds: [world, ...view.worlds.filter((slot) => slot.id !== world.id)],
+            busy: false
+        });
+        this.mode('Build');
+        this.select(copy.id);
+        return true;
     }
     commit(world: FjordWorld, token?: string) {
         if (this.room?.offline || this.view.busy || this.view.mode === 'Play') {

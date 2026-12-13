@@ -92,6 +92,30 @@ export class StudioFiles {
             draftNotice
         }, state);
     }
+    async savePlacement(world: FjordWorld) {
+        const current = this.snapshot();
+        if (current.busy || current.status !== 'Saved' || current.draftSaving || world.id !== current.world.id) {
+            return false;
+        }
+        this.publish({ busy: true });
+        return this.writeCopy(world);
+    }
+    private async writeCopy(world: FjordWorld) {
+        const result = await this.dependencies.library.save(world, () => {});
+        if (this.disposed) {
+            return false;
+        }
+        if (result !== 'Saved') {
+            this.publish({
+                busy: false,
+                notice: result === 'Conflict'
+                    ? 'This world changed. Reopen it before releasing a copy.'
+                    : 'Could not save this creation. Check available storage.'
+            });
+            return false;
+        }
+        return true;
+    }
     async addCreation(target: FjordWorld, item: WorldObject) {
         const view = this.snapshot();
         if (
@@ -111,17 +135,7 @@ export class StudioFiles {
             return;
         }
         const world = { ...target, objects: [...target.objects, item] };
-        const result = await library.save(world, () => {});
-        if (this.disposed) {
-            return;
-        }
-        if (result !== 'Saved') {
-            this.publish({
-                busy: false,
-                notice: result === 'Conflict'
-                    ? 'That world changed. Reopen it before placing a copy.'
-                    : 'Could not save this creation. Check available storage.'
-            });
+        if (!await this.writeCopy(world)) {
             return;
         }
         const next = state && { ...state, mode: 'Build' as const, selected: item.id };

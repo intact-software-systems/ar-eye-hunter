@@ -85,8 +85,10 @@ export function WorldChoices({ worlds, locked, current, open, create, checkWater
                         {worlds.map((world) => (
                             <WorldChoice
                                 key={world.id}
-                                label={world.name + ' · ' + world.objects.length +
-                                    (world.objects.length === 1 ? ' object' : ' objects')}
+                                label={checkWater && current === world.id
+                                    ? 'This world · ' + world.name
+                                    : world.name + ' · ' + world.objects.length +
+                                        (world.objects.length === 1 ? ' object' : ' objects')}
                                 terrain={world.terrain}
                                 disabled={(locked && current !== world.id) || (!!checkWater && !water.get(world))}
                                 water={waterLabel(world)}
