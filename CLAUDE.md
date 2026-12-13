@@ -21,6 +21,7 @@ Detailed workflows live in `.agents/skills/**` (a repo-local skill tree, also pa
 | `rallar-platform`                                                | Package boundaries and public surfaces under `packages/**`.                                                                           |
 | `rallar-realtime`                                                | Rooms, `GroupRef`/scoped identity, WS/RTC, presence, state sync, topology.                                                            |
 | `rallar-games`                                                   | AR Eye Hunter, Relic Hunters, Rallar Game, Rallar Motion.                                                                             |
+| `rallar-3d-assets`                                               | Blender authoring, game asset preparation, Asset Studio and runtime model integration.                                                 |
 | `building-rallar-apps`                                           | Greenfield apps and React/3D architecture.                                                                                            |
 | `rallar-ai`                                                      | RallarAI providers, schemas, deterministic helpers.                                                                                   |
 | `rallar-hetzner-ops`                                             | Hetzner distributed recipes, headless agents, fleet artifacts.                                                                        |
