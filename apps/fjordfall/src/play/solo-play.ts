@@ -326,6 +326,7 @@ export class SoloPlay {
                 ![...this.players.values()].some((p) => p.driver === target)
             ) {
                 target.heldBy = player.id;
+                target.placementHeight = 0;
                 player.held = target;
             }
             return;
@@ -357,7 +358,7 @@ export class SoloPlay {
         if (space.occupied.has(target)) {
             return;
         }
-        if (blocksTransition(target, space)) {
+        if (blocksTransition(target, space, open)) {
             player.hint(
                 'Move clear of ' + target.item.name + ' to ' + (target.open ? 'close' : 'open') + ' it.',
                 this.tick

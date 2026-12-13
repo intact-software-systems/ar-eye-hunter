@@ -1,6 +1,7 @@
 import type { ApiJsonValue } from '@shared/api/api-json-value.ts';
 import { Either } from '@shared/resilience/Either.ts';
 import { gameIssues } from '../games/game-definition.ts';
+import { materialFor } from '../play/material-physics.ts';
 import { groundLevel, validateTerrain } from '../terrain/voxel-world.ts';
 import { objectIssues } from './object-issues.ts';
 
@@ -123,7 +124,7 @@ export function inspectWorld(value: ApiJsonValue | FjordWorld, slotId?: string) 
                 ...computeFootprint(item, volume),
                 bottom,
                 top: bottom + computeSize(volume).height,
-                floats: item.material === 'Wood' || item.abilities?.enabled.includes('Float') === true
+                floats: materialFor(item) === 'Wood' || item.abilities?.enabled.includes('Float') === true
             });
         }
     }

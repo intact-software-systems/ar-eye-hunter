@@ -24,6 +24,8 @@ import { materialFor, physicsFor } from './material-physics.ts';
 import { occupiedBounds, type OccupiedBounds } from './occupied-bounds.ts';
 import type { Participant } from './participant.ts';
 
+const gateLift = GRID_SIZE * BLOCK_SIZE + 1;
+
 export class PlayObject {
     readonly item: WorldObject;
     readonly material;
@@ -36,18 +38,25 @@ export class PlayObject {
     open = false;
     lit = false;
     floor = 0;
+    placementHeight: number;
     altitude = 0;
     heldBy = '';
     carrier?: PlayObject;
     waypoint = 0;
     readonly animations = new Map<string, number>();
     flashTick = -Infinity;
+    get baseElevation() {
+        return this.floor + this.placementHeight + this.altitude;
+    }
     get elevation() {
-        return this.floor + (this.open ? GRID_SIZE * BLOCK_SIZE + 1 : this.altitude);
+        return this.baseElevation + (this.open ? gateLift : 0);
+    }
+    get bottom() {
+        return this.elevation + this.bounds.y - this.bounds.height / 2;
     }
 
     constructor(item: WorldObject) {
-        this.altitude = item.height ?? 0;
+        this.placementHeight = item.height ?? 0;
         this.item = { ...item, rules: structuredClone([...item.rules, ...abilityRules(item)]) };
         const volume = computeVolume(item.sketch);
         this.material = materialFor(item);
@@ -138,29 +147,45 @@ function intersects(body: Footprint, box: Footprint, walking: boolean) {
     return walking ? computeDistance(body, box) < radius : overlaps(body, box);
 }
 
-export function blocksTransition(target: PlayObject, space: PlaySpace) {
-    if (space.walkers.some((point) => intersects(point, target.box, true))) {
+export function blocksTransition(target: PlayObject, space: PlaySpace, opening = false) {
+    const height = target.bounds.height;
+    const base = target.baseElevation + target.bounds.y - height / 2;
+    const destination = opening ? base + gateLift : base;
+    if (
+        space.walkers.some((point) =>
+            intersects(point, target.box, true) &&
+            (overlapsWalker(point, base, height) || overlapsWalker(point, destination, height))
+        )
+    ) {
         return true;
     }
-    return space.objects.some((other) =>
-        other !== target && !other.open && (target.open || space.occupied.has(other)) && overlaps(other.box, target.box)
-    );
+    return space.objects.some((other) => {
+        if (other === target || other.broken || !overlaps(other.box, target.box)) {
+            return false;
+        }
+        return space.occupied.has(other) && overlapsHeight(other, base, height) ||
+            (opening || target.open) && overlapsHeight(other, destination, height);
+    });
+}
+
+function overlapsWalker(walker: { elevation: number; }, feet: number, height: number) {
+    return feet < walker.elevation + 1.8 - 1e-8 && feet + height > walker.elevation + 1e-8;
 }
 
 export function overlapsHeight(object: PlayObject, feet: number, height: number) {
-    const bottom = object.elevation + object.bounds.y - object.bounds.height / 2;
-    return feet < bottom + object.bounds.height && feet + height > bottom;
+    const bottom = object.bottom;
+    return feet < bottom + object.bounds.height - 1e-8 && feet + height > bottom + 1e-8;
 }
 
 export function blocked(
     body: Footprint,
     space: PlaySpace,
-    travel: false | { altitude: number; height: number; afloat?: boolean; }
+    travel: false | { altitude: number; height: number; bottom?: number; afloat?: boolean; }
 ) {
     const driving = !!travel;
     const altitude = typeof travel === 'boolean' ? space.altitude ?? 0 : travel.altitude;
     const height = typeof travel === 'boolean' ? 1.8 : travel.height;
-    const feet = (space.floor ?? 0) + altitude;
+    const feet = travel && travel.bottom !== undefined ? travel.bottom : (space.floor ?? 0) + altitude;
     if (space.terrain) {
         if (!inside(space.terrain, body.x, body.z)) {
             return true;
@@ -174,7 +199,7 @@ export function blocked(
     }
     for (const walker of space.walkers) {
         if (
-            feet < walker.elevation + 1.8 && feet + height > walker.elevation &&
+            overlapsWalker(walker, feet, height) &&
             (driving
                 ? intersects(walker, body, true)
                 : Math.hypot(body.x - walker.x, body.z - walker.z) < 2 * radius)
@@ -252,7 +277,12 @@ function canAdvance(candidate: Footprint, driver: PlayObject | undefined, space:
     }
     const afloat = !space.terrain && !onGround(candidate) &&
         (driver.material === 'Wood' || driver.item.abilities?.enabled.includes('Float') === true);
-    return !blocked(candidate, space, { altitude: driver.altitude, height: driver.bounds.height, afloat });
+    return !blocked(candidate, space, {
+        altitude: driver.altitude,
+        height: driver.bounds.height,
+        bottom: driver.bottom,
+        afloat
+    });
 }
 
 export function touchesSolid(box: Footprint, target: Footprint, driving: boolean) {
@@ -269,7 +299,7 @@ export function sweep({ from, to, driver, space }: Travel): TravelResult {
     const cornerTravel = Math.hypot(dx, dz) + Math.abs(turn) * Math.hypot(from.width, from.depth) / 2;
     const steps = Math.max(1, Math.ceil(cornerTravel / stride));
     const contacts = new Set<PlayObject>();
-    const feet = driver?.elevation ?? (space.floor ?? 0) + (space.altitude ?? 0);
+    const feet = driver?.bottom ?? (space.floor ?? 0) + (space.altitude ?? 0);
     const active = space.objects.filter((object) =>
         !object.open && !object.broken && overlapsHeight(object, feet, driver?.bounds.height ?? 1.8)
     );

@@ -181,6 +181,30 @@ it('picks up wide solid cargo at its edge and delivers it beside the wide dock',
     expect(Math.hypot(delivered.x, delivered.z)).toBeLessThan(5);
 });
 
+it('replaces an elevated starting position when a carrier picks up and unloads cargo', () => {
+    const objects = delivery(0, 8).objects.map((item) => new PlayObject({ ...item, height: item.id === box.id ? 1 : 0 }));
+    const [carrier, cargo] = objects;
+    const space = computePlaySpace(objects, []);
+    for (let tick = 1; tick <= 42; tick++) {
+        moveObjects([], space, tick);
+    }
+    expect(cargo.elevation).toBeCloseTo(carrier.bounds.height);
+    for (let tick = 43; tick <= 120; tick++) {
+        moveObjects([], space, tick);
+    }
+    expect(cargo.elevation).toBe(0);
+});
+
+it('moves a raised parcel to hand height and then drops it at ground level', () => {
+    const pickup: ObjectRule = { id: 'collect', trigger: 'Interact', actions: [{ kind: 'Pick up', target: SELF }] };
+    const parcel = { ...box, height: 1, z: 8, rules: [pickup] };
+    const play = new SoloPlay({ ...world, objects: [parcel] });
+    const interact = { ...idleInput, interact: true };
+    expect(play.advance(1 / 60, interact).prompt).toMatch(/Drop/);
+    expect(play.advance(1 / 60, idleInput).poses[0].y).toBe(1);
+    expect(play.advance(1 / 60, interact).poses[0].y).toBe(0);
+});
+
 it('carries a box directly above the moving carrier on raised ground', () => {
     const objects = delivery(0, 8).objects.map((item) => new PlayObject(item));
     const [carrier, cargo] = objects;

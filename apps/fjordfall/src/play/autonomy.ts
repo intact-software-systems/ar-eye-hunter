@@ -63,6 +63,7 @@ function cargoGoal(body: PlayObject, settings: Behavior, space: PlaySpace) {
             return cargo.box;
         }
         cargo.carrier = body;
+        cargo.placementHeight = 0;
     }
     if (!touchesSolid(body.box, dock.box, true)) {
         return dock.box;

@@ -63,6 +63,13 @@ it('accepts stacked creations at the exact top and preserves height at play and 
         expect(validateWorld({ ...stack, objects: [{ ...tower, height }] })).not.toEqual([]);
     }
 });
+it('accepts implicit Timber on water and still honors an explicit non-floating material', () => {
+    const boat = { ...tower, sketch: { ...tower.sketch, grid: tower.sketch.grid.map(() => 17) }, x: 10, z: -14 };
+    expect(new PlayObject(boat).material).toBe('Wood');
+    expect(validateWorld({ ...document, objects: [boat] })).toEqual([]);
+    expect(validateWorld({ ...document, objects: [{ ...boat, material: 'Metal' }] })).toContain('Place entirely on the banks or bridge.');
+});
+
 it('allows a wood creation to float within cove limits', () => {
     const boat = { ...tower, material: 'Wood' as const, x: 9, z: -14 };
     expect(validateWorld({ ...document, objects: [boat] })).toEqual([]);

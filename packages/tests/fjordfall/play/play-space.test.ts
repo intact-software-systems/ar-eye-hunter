@@ -1,5 +1,6 @@
 import { expect, it } from 'vitest';
 
+import { createTrout } from '../../../../apps/fjordfall/src/drawing/create-trout.ts';
 import { instantiate } from '../../../../apps/fjordfall/src/games/templates.ts';
 import {
     PlayObject,
@@ -8,7 +9,22 @@ import {
     walkingFootprint
 } from '../../../../apps/fjordfall/src/play/play-space.ts';
 import { createTerrain } from '../../../../apps/fjordfall/src/terrain/landscapes.ts';
-import { createWorld } from '../../../../apps/fjordfall/src/world/fjord-world.ts';
+import { createObject, createWorld } from '../../../../apps/fjordfall/src/world/fjord-world.ts';
+
+it('keeps a raised driver above its support without letting it fly over the water', () => {
+    const source = { ...createWorld('bank'), sketch: createTrout() };
+    const base = new PlayObject(createObject(source, 'platform', { x: 9, z: -4 }));
+    const driver = new PlayObject({ ...base.item, id: 'car', height: 1.6, material: 'Metal' });
+    const result = sweep({
+        from: driver.box,
+        to: { ...driver.box, z: -12 },
+        driver,
+        space: { objects: [base], walkers: [], occupied: new Set() }
+    });
+    expect(result.box.z).toBeLessThan(-5);
+    expect(result.box.z).toBeGreaterThan(-6);
+    expect(result.stopped).toBe(true);
+});
 
 it('lets the walker cross both bridge seams while blocking a parallel path over water', () => {
     function cross(x: number) {

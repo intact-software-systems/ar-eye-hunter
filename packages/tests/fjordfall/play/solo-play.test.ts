@@ -12,6 +12,7 @@ import {
     createWorld,
     type WorldObject
 } from '../../../../apps/fjordfall/src/world/fjord-world.ts';
+import { validateWorld } from '../../../../apps/fjordfall/src/world/world-file.ts';
 import { drivingPreset } from '../rules/driving-preset.ts';
 
 const world = createWorld('cove');
@@ -48,6 +49,50 @@ function replay({ play, frames, rate, input }: ReplayInput) {
     }
     return { ...frame, sounds };
 }
+
+it('lets a driver exit a raised creation without flight controls', () => {
+    const car = { ...fish, sketch: createTrout(), height: 1 };
+    const route = { ...world, objects: [car] };
+    expect(validateWorld(route)).toEqual([]);
+    const play = new SoloPlay(route);
+    const interact = { ...idleInput, interact: true };
+    expect(play.advance(1 / 60, interact).occupied).toBe(car.id);
+    replay({ play, frames: 8, rate: 60, input: { ...idleInput, lift: -1 } });
+    const exit = play.advance(1 / 60, interact);
+    expect(exit.occupied).toBeUndefined();
+    expect(exit.poses[0].y).toBe(1);
+});
+
+it('raises a stacked gate from its own base and closes onto the supporting creation', () => {
+    const lower = { ...fish, sketch: createTrout() };
+    const upper = {
+        ...lower,
+        id: 'upper',
+        height: 1.6,
+        rules: [{ id: 'raise', trigger: 'Timer', seconds: 1, actions: [{ kind: 'Toggle open', target: SELF }] }] as const
+    };
+    const route = { ...world, objects: [lower, upper] };
+    expect(validateWorld(route)).toEqual([]);
+    const play = new SoloPlay(route);
+    const second = { play, frames: 60, rate: 60, input: idleInput };
+    const opened = replay(second);
+    const closed = replay(second);
+    expect([opened, closed].map((frame) => frame.poses.find((pose) => pose.id === upper.id)?.y)).toEqual([9, 1.6]);
+});
+
+it('will not raise a gate into an occupied destination', () => {
+    const lower = {
+        ...fish,
+        sketch: createTrout(),
+        rules: [{ id: 'raise', trigger: 'Timer', seconds: 1, actions: [{ kind: 'Toggle open', target: SELF }] }] as const
+    };
+    const upper = { ...lower, id: 'upper', height: 7.5, rules: [] };
+    const route = { ...world, objects: [lower, upper] };
+    expect(validateWorld(route)).toEqual([]);
+    const frame = replay({ play: new SoloPlay(route), frames: 60, rate: 60, input: idleInput });
+    expect(frame.poses.find((pose) => pose.id === lower.id)?.y).toBe(0);
+    expect(frame.message).toMatch(/clear/);
+});
 
 it('drives through the raised gate at every render rate and leaves the authored world intact', () => {
     const route = { ...world, objects: [fish, gate, button] };
