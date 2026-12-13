@@ -497,3 +497,20 @@ test('feed from Follow then resume swimming without saving a meal', async ({ pag
     const { world } = await worldFile(page);
     expect(world.objects[0].swim).toEqual({ personality: 'Curious', mode: 'Free swim', radius: 6, route: [] });
 });
+
+test('a playful fish jumps and returns to feeding range', async ({ page }) => {
+    await page.goto('/');
+    for (const name of ['Start drawing', 'Try the trout', 'Make 3D', 'Bring to life', 'Swim']) {
+        await button(page, name).click();
+    }
+    await page.getByLabel('Personality').selectOption('Playful');
+    for (const name of ['Choose world', 'Archipelago', 'Release fish', 'Follow fish']) {
+        await button(page, name).click();
+    }
+    await expect(button(page, 'Landing…')).toBeVisible({ timeout: 15000 });
+    await expect(button(page, 'Landing…')).toBeDisabled();
+    await picture(page, 'jump');
+    await expect(button(page, 'Feed fish')).toBeEnabled({ timeout: 10000 });
+    await button(page, 'Feed fish').click();
+    await expect(page.getByText('Swimming up for food…')).toBeVisible();
+});

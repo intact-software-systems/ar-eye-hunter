@@ -19,6 +19,7 @@ export interface SessionProps {
 }
 export interface Display {
     feeding?: boolean;
+    jumping?: boolean;
     game?: PlayFrame['game'];
     prompt: string;
     speed: number;
@@ -176,6 +177,7 @@ function startSession(
         }
         const display = displayFor(frame, now);
         display.feeding = play?.feeding;
+        display.jumping = input.swimmer && play?.jumping(input.swimmer.id);
         driving = display.driving;
         const signature = JSON.stringify(display);
         if (signature !== previous) {

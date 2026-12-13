@@ -87,7 +87,12 @@ export function PlaySession(props: SessionProps) {
                 <div className="hud swim-actions">
                     {mode !== 'Follow' && <button onClick={() => watch('Follow')}>Follow fish</button>}
                     {mode === 'Follow' && (
-                        <button disabled={hud.feeding} onClick={() => feed(swimmer.id)}>Feed fish</button>
+                        <button
+                            disabled={hud.feeding || hud.jumping}
+                            onClick={() => feed(swimmer.id)}
+                        >
+                            {hud.jumping ? 'Landing…' : 'Feed fish'}
+                        </button>
                     )}
                     {mode !== 'Become' && <button onClick={() => watch('Become')}>Become fish</button>}
                     {mode && <button onClick={() => watch()}>Return to shore</button>}

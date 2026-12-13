@@ -8,12 +8,8 @@ import {
 import { animationRules } from '../parts/animation-rules.ts';
 import type { ObjectPart } from '../parts/part-selection.ts';
 import type { Terrain } from '../terrain/landscapes.ts';
-import {
-    groundLevel,
-    inside,
-    supportAt,
-    terrainCell
-} from '../terrain/voxel-world.ts';
+import { supportedTravel, surfaceAllows, type VehicleTravel } from '../terrain/travel-surface.ts';
+import { groundLevel } from '../terrain/voxel-world.ts';
 import { COVE_GROUND, SPAWN } from '../world/cove.ts';
 import type { GroundPoint, WorldObject } from '../world/fjord-world.ts';
 import {
@@ -45,6 +41,7 @@ export class PlayObject {
     heldBy = '';
     carrier?: PlayObject;
     waypoint = 0;
+    breach?: { readonly start: number; readonly altitude: number; pitch: number; };
     readonly animations = new Map<string, number>();
     flashTick = -Infinity;
     get baseElevation() {
@@ -188,21 +185,13 @@ export function overlapsHeight(object: PlayObject, feet: number, height: number)
 export function blocked(
     body: Footprint,
     space: PlaySpace,
-    travel: false | { altitude: number; height: number; bottom?: number; afloat?: boolean; }
+    travel: false | VehicleTravel
 ) {
     const driving = !!travel;
     const altitude = typeof travel === 'boolean' ? space.altitude ?? 0 : travel.altitude;
     const height = typeof travel === 'boolean' ? 1.8 : travel.height;
     const feet = travel && travel.bottom !== undefined ? travel.bottom : (space.floor ?? 0) + altitude;
-    if (space.terrain) {
-        if (!inside(space.terrain, body.x, body.z)) {
-            return true;
-        }
-        if ((!driving || altitude < 0.1) && supportAt(space.terrain, body, space.floor ?? 0) === undefined) {
-            return true;
-        }
-    }
-    else if ((!travel || !travel.afloat && altitude < 0.1) && !onGround(body)) {
+    if (!supportedTravel(body, space, travel)) {
         return true;
     }
     for (const walker of space.walkers) {
@@ -252,25 +241,6 @@ export function resolveSpawn(space: PlaySpace, origin: GroundPoint = SPAWN): Wal
         return resolveSpawn(space);
     }
     throw new Error('No room for a player on the spawn bank.');
-}
-
-function surfaceAllows(driver: PlayObject, box: Footprint, space: PlaySpace) {
-    if (driver.altitude >= 0.1) {
-        return true;
-    }
-    const terrain = space.terrain;
-    const floor = terrain ? supportAt(terrain, box, driver.floor) : 0;
-    if (floor === undefined) {
-        return false;
-    }
-    const water = terrain
-        ? terrainCell(terrain, { x: Math.floor(box.x), z: Math.floor(box.z), y: floor - 1 }) === 'Water'
-        : !onGround(box);
-    const enabled = driver.item.abilities?.enabled;
-    if (water) {
-        return driver.material === 'Wood' || enabled?.includes('Float');
-    }
-    return !enabled || enabled.includes('Drive') || !enabled.some((name) => name === 'Fly' || name === 'Float');
 }
 
 function canAdvance(candidate: Footprint, driver: PlayObject | undefined, space: PlaySpace) {
@@ -363,7 +333,7 @@ export function computeDistance(point: GroundPoint, box: Footprint) {
     return Math.hypot(Math.max(0, Math.abs(local.x) - box.width / 2), Math.max(0, Math.abs(local.z) - box.depth / 2));
 }
 
-export function toLocal(point: GroundPoint, box: Footprint): GroundPoint {
+function toLocal(point: GroundPoint, box: Footprint): GroundPoint {
     const dx = point.x - box.x, dz = point.z - box.z;
     return { x: dx * Math.cos(box.yaw) - dz * Math.sin(box.yaw), z: dx * Math.sin(box.yaw) + dz * Math.cos(box.yaw) };
 }

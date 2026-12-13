@@ -133,6 +133,12 @@ export class SwimEffects {
     private trail(mesh: THREE.InstancedMesh, pose: PlayFrame['poses'][number], tick: number) {
         const last = this.previous.get(pose.id);
         this.previous.set(pose.id, pose);
+        if (pose.y >= 0) {
+            return;
+        }
+        if (last && last.y >= 0) {
+            this.splash = { x: pose.x, z: pose.z, start: tick };
+        }
         const dx = last ? last.x - pose.x : 0;
         const dz = last ? last.z - pose.z : 0;
         const travel = Math.hypot(dx, dz);

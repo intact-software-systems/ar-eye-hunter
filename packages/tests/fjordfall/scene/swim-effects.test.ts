@@ -142,3 +142,17 @@ it('shows one food pellet even on low settings and clears it after eating or lea
     effects.show([]);
     expect(visible()).toHaveLength(0);
 });
+
+it('stops the bubble trail in the air and splashes once at re-entry', () => {
+    const scene = new Scene();
+    const effects = new SwimEffects(scene);
+    effects.show([fish]);
+    effects.play(frame, 2);
+    effects.play({ ...frame, tick: 5, poses: [{ ...frame.poses[0], y: .4 }] }, 2);
+    expect(particles(scene)).toHaveLength(0);
+    effects.play({ ...frame, tick: 10, poses: [{ ...frame.poses[0], y: -.03 }] }, 2);
+    effects.play({ ...frame, tick: 20 }, 2);
+    expect(particles(scene).filter(([, y]) => y > .1).length).toBeGreaterThan(10);
+    effects.play({ ...frame, tick: 90 }, 2);
+    expect(particles(scene).filter(([, y]) => y > .1)).toHaveLength(0);
+});

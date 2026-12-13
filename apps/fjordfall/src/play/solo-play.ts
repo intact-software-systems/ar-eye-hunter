@@ -137,6 +137,9 @@ export class SoloPlay {
     }
 
     private meal?: FishMeal;
+    jumping(id: string) {
+        return !!this.byId.get(id)?.breach;
+    }
     get feeding() {
         return !!this.meal?.active(this.tick);
     }
@@ -390,7 +393,7 @@ export class SoloPlay {
     private frames(players: readonly Participant[]) {
         const space = this.space();
         const poses = this.objects.filter((object) => !object.broken).map((
-            { box, elevation, item, flashTick, lit, animations }
+            { box, elevation, item, flashTick, lit, animations, breach }
         ) => ({
             id: item.id,
             x: box.x,
@@ -399,7 +402,7 @@ export class SoloPlay {
             y: elevation,
             animations: [...animations].map(([id, start]) => ({ id, start })),
             rx: this.spin(item, 'x'),
-            rz: this.spin(item, 'z'),
+            rz: breach?.pitch ?? this.spin(item, 'z'),
             lit: lit || this.tick - flashTick < 15
         }));
         const walkers = players.filter((player) => !player.driver && !player.spectating).map((

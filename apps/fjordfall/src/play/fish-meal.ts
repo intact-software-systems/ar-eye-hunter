@@ -9,7 +9,7 @@ export interface SoloFrame extends PlayFrame {
 
 export class FishMeal {
     static start(body: PlayObject | undefined, space: PlaySpace, tick: number) {
-        if (!body || body.broken || !canSwim(body, space, body)) {
+        if (!body || body.broken || body.breach || !canSwim(body, space, body)) {
             return;
         }
         return new FishMeal(body, tick);
