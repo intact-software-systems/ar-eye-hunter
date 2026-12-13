@@ -1,7 +1,10 @@
 import { expect, test } from '@playwright/test';
 
+import { computeFleetReceipts } from '@shared-test/rallar-bb-test/distributed-artifact-analysis/mixed-rtc/compute-fleet-receipts.ts';
 import { computeIceSummary } from '@shared-test/rallar-bb-test/distributed-artifact-analysis/mixed-rtc/compute-ice-summary.ts';
+import { computeMixedFleet } from '@shared-test/rallar-bb-test/distributed-artifact-analysis/mixed-rtc/compute-mixed-fleet.ts';
 import { computeMixedRtcReceipts } from '@shared-test/rallar-bb-test/distributed-artifact-analysis/mixed-rtc/compute-mixed-rtc-receipts.ts';
+import { toMixedStartCommandId } from '@shared-test/rallar-bb-test/distributed-artifact-analysis/mixed-rtc/decode-mixed-rtc-evidence.ts';
 import { mixedRtcRoster } from '@shared-test/rallar-bb-test/distributed-artifact-analysis/mixed-rtc/mixed-rtc-pair.ts';
 
 import { runLocalMixedRtc } from './distributed-recipes/run-local-mixed-rtc.ts';
@@ -21,4 +24,58 @@ test('local mixed RTC pair delivers both controls and measures a selected ICE ro
 
     expect(passed, 'Both correlated receipts and both successful recipes are required').toBe(true);
     expect(routes.some((route) => route.route !== 'unknown' && route.measured > 0), 'Measured ICE path').toBe(true);
+});
+
+test('local mixed RTC fleet delivers reciprocal controls and keeps a missing start diagnostic only', async ({ browser, request }) => {
+    const fleet = computeMixedFleet('2', '1');
+    if (!fleet) {
+        throw new Error('Expected a supported 2+1 fleet');
+    }
+    const { roster } = fleet;
+    const { runId, rows, events } = await runLocalMixedRtc({ browser, request }, roster);
+    const report = computeFleetReceipts({ runId, roster, rows, events });
+    const { ready, delivery, passed } = report;
+    const readiness = { observed: 0, targets: 0, readyPeers: 0, readyNotDeclared: 0, declaredNotReady: 0 };
+    for (const { targets, formation } of report.agents) {
+        if (formation.status === 'observed') {
+            readiness.observed++;
+            readiness.targets += targets;
+            readiness.readyPeers += formation.readyPeers;
+            readiness.readyNotDeclared += formation.readyNotDeclared;
+            readiness.declaredNotReady += formation.declaredNotReady;
+            // An asynchronous snapshot can differ from the send. Both sides must still agree on the overlap.
+            expect(targets - formation.declaredNotReady).toBe(formation.readyPeers - formation.readyNotDeclared);
+        }
+    }
+    console.log(JSON.stringify({ ready, delivery, passed, readiness }));
+    expect(passed, 'Connected reciprocal fleet delivery').toBe(true);
+    expect(ready).toBe(3);
+    expect(readiness.observed).toBe(3);
+
+    const agentId = roster.cloudflare[0];
+    const commandId = toMixedStartCommandId(runId, agentId);
+    const remaining = rows.filter((row) => row.commandId !== commandId);
+    expect(remaining.length).toBe(rows.length - 1);
+    const replay = computeFleetReceipts({ runId, roster, rows: remaining, events });
+    expect(replay.passed).toBe(false);
+    expect(replay.ready).toBe(2);
+    expect(replay.delivery.githubToCloudflare.received).toBe(0);
+    expect(replay.delivery.cloudflareToGithub.received).toBe(0);
+    expect(replay.delivery.githubToGithub).toEqual(delivery.githubToGithub);
+    expect(replay.commandOnly.length).toBe(1);
+    const [diagnostic] = replay.commandOnly;
+    expect(diagnostic.agentId === agentId).toBe(true);
+    expect(diagnostic.recipe).toEqual({ status: 'success', childResultCount: 9, passed: 9, failed: 0 });
+    expect(diagnostic.steps).toEqual([
+        { commandId: 'rtc-absence-connect', status: 'success' },
+        { commandId: 'mixed-settle', status: 'success' },
+        { commandId: 'rtc-absence-send-control', status: 'success' },
+        { commandId: 'rtc-absence-positive-control', status: 'success' },
+        { commandId: 'rtc-absence-no-leak-probe', status: 'success' },
+        { commandId: 'rtc-absence-no-send-failures', status: 'success' },
+        { commandId: 'rtc-absence-stats', status: 'success' }
+    ]);
+    expect(diagnostic.sent).toBe(delivery.cloudflareToGithub.sent);
+    expect(diagnostic.outboundReceipts).toBe(delivery.cloudflareToGithub.received);
+    expect(diagnostic.inboundReceipts).toBe(delivery.githubToCloudflare.received);
 });

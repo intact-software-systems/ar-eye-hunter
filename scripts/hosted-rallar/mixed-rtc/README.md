@@ -1,6 +1,6 @@
 # Mixed RTC pilot
 
-## Local Chromium pair
+## Local Chromium pair and fleet
 
 From the repository root with Node 26, Bun, npm dependencies and Playwright Chromium installed, run
 
@@ -19,7 +19,13 @@ From the repository root with Node 26, Bun, npm dependencies and Playwright Chro
 )
 ```
 
-The opt-in starts fresh loopback services. Two isolated Chromium contexts register disposable accounts, redeem tickets and join the prepared 1+1 roster in a fresh room. The distributed controller runs the pilot manifest. A pass requires both successful recipes, both correlated positive controls from the controller results and a measured ICE RTT on a known selected route. The summary pools route samples across the browsers. The temporary directory holds private recorder and test output until the command exits.
+The opt-in starts fresh loopback services. Add `--repeat-each=2` to the Playwright command to repeat both tests against the same services. Each test uses a fresh room, disposable accounts and one isolated Chromium context per agent. The harness closes the contexts on success or failure and deletes the prepared manifests and rosters. The shell removes the private recorder, test output and stderr on exit.
+
+The 1+1 pair requires both successful recipes, both correlated positive controls from the controller results and a measured ICE RTT on a known selected route. The summary pools route samples across the browsers.
+
+The 2+1 fleet streams controller events and requires a connected set of reciprocal deliveries and observed formation for all three agents. The summary shows the delivery matrix and counts of ready peers and declared targets. The test checks that both sets give the same overlap after accounting for their differences. Asynchronous snapshots can lag the send, so a difference alone cannot disqualify delivery.
+
+The fleet test then removes the sole Cloudflare agent's final start result in memory and replays the same events. Qualification must fail and the delivery matrix must lose credit for that agent's traffic. Its runtime recipe, seven steps and matching inbound and outbound receipts must remain visible in `commandOnly`.
 
 GitHub and Cloudflare are fixture labels here. This checks local WebRTC delivery on the current checkout. It cannot establish hosted deployment, provider capacity, geographic coverage or TURN behavior on another network.
 

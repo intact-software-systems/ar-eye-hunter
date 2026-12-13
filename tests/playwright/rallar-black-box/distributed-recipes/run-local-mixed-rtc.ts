@@ -32,6 +32,7 @@ import {
     readSelectedPairs,
     type MixedRtcAgent
 } from '../../../../scripts/hosted-rallar/mixed-rtc/join-mixed-rtc-agent.ts';
+import { readFleetEvents } from '../../../../scripts/hosted-rallar/mixed-rtc/read-fleet-events.ts';
 import { readMixedRtcRows } from '../../../../scripts/hosted-rallar/mixed-rtc/read-mixed-rtc-rows.ts';
 import { computeMixedRosterState } from '../../../../scripts/hosted-rallar/mixed-rtc/run-hosted-recipe.ts';
 import {
@@ -53,6 +54,7 @@ interface LocalMixedRtcStack {
 interface LocalMixedRtcEvidence {
     readonly runId: string;
     readonly rows: readonly JsonComparisonObject[];
+    readonly events: readonly JsonValue[];
     readonly samples: readonly JsonComparisonObject[];
 }
 
@@ -77,9 +79,11 @@ export async function runLocalMixedRtc(
         phase = 'distributed recipe';
         await runToPassed(request, manifest);
         phase = 'evidence';
-        const rows = await readMixedRtcRows(await readLocalControl(runId, '/results.jsonl'), 'results');
-        const samples = (await Promise.all(agents.map((agent) => readSelectedPairs(agent, runId)))).flat();
-        return { runId, rows, samples };
+        const [rows, evidence] = await Promise.all([
+            readLocalControl(runId, '/results.jsonl').then((response) => readMixedRtcRows(response, 'results')),
+            readLocalRtcObservations(runId, agents)
+        ]);
+        return { runId, rows, ...evidence };
     }
     catch {
         // Launch and controller errors can contain tickets, URLs and complete snapshots.
@@ -120,7 +124,7 @@ class LocalMixedRtcBrowsers {
     }
 }
 
-/** Preparation, serial ticket and navigation waits, exact roster poll, distributed run and one result read. */
+/** Preparation, serial ticket and navigation waits, exact roster poll, distributed run and parallel evidence reads. */
 function computeLocalMixedRtcTimeoutMs(manifest: RallarBlackBoxDistributedRunManifest, roster: MixedRoster): number {
     const count = roster.github.length + roster.cloudflare.length;
     return BROWSER_TEST_HARNESS_MARGIN_MS + CONTROL_REQUEST_TIMEOUT_MS +
@@ -153,6 +157,18 @@ function prepareMixedRtc(runId: string, roster: MixedRoster): RallarBlackBoxDist
     finally {
         rmSync(root, { recursive: true, force: true });
     }
+}
+
+async function readLocalRtcObservations(
+    runId: string,
+    agents: readonly MixedRtcAgent[]
+): Promise<Pick<LocalMixedRtcEvidence, 'events' | 'samples'>> {
+    if (agents.length === 2) {
+        const samples = await Promise.all(agents.map((agent) => readSelectedPairs(agent, runId)));
+        return { samples: samples.flat(), events: [] };
+    }
+    const events = await readFleetEvents(await readLocalControl(runId, '/events.jsonl'), runId);
+    return { events, samples: [] };
 }
 
 async function readRosterState(runId: string, roster: MixedRoster): Promise<'waiting' | 'ready'> {
