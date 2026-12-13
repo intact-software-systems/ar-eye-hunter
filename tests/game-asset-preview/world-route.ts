@@ -14,6 +14,11 @@ import { ModelAreas } from '../../packages/game-assets/model-areas.ts';
 
 import { followRoute, RouteCrowd } from './route-crowd.ts';
 
+interface RoutePalette {
+    readonly sky: Color3;
+    readonly ground: Color3;
+}
+
 export namespace WorldRoute {
     export interface Config extends AdaptiveModels.Config {
         readonly arena: GameLayout;
@@ -23,6 +28,8 @@ export namespace WorldRoute {
 }
 
 export class WorldRoute {
+    private readonly sky: HemisphericLight;
+    private readonly palettes: readonly RoutePalette[];
     readonly scene: Scene;
     readonly camera: FreeCamera;
     readonly models: AdaptiveModels;
@@ -38,7 +45,12 @@ export class WorldRoute {
         camera.fov = 1.08;
         camera.rotation.x = .14;
         this.camera = camera;
-        new HemisphericLight('sky', new Vector3(.2, 1, .3), scene).intensity = 1.6;
+        this.sky = new HemisphericLight('sky', new Vector3(.2, 1, .3), scene);
+        this.sky.intensity = 1.6;
+        this.palettes = [config.arena, config.vault].map(({ environment }) => ({
+            sky: environment ? Color3.FromHexString(environment.sky) : Color3.White(),
+            ground: environment ? Color3.FromHexString(environment.ground) : Color3.Black()
+        }));
         const floor = MeshBuilder.CreateGround('ground', { width: 32, height: 96 }, scene);
         floor.position.z = 30;
         const slate = new StandardMaterial('slate', scene);
@@ -63,6 +75,12 @@ export class WorldRoute {
 
     advance(time: number, elapsedSeconds: number): void {
         followRoute(this.camera, time);
+        const [arena, vault] = this.palettes;
+        const interior = Math.max(0, 1 - Math.abs(this.camera.position.z - 30) / 20);
+        Color3.LerpToRef(arena.sky, vault.sky, interior, this.sky.diffuse);
+        Color3.LerpToRef(arena.ground, vault.ground, interior, this.sky.groundColor);
+        this.sky.intensity = 1.6 - interior * .55;
+        this.scene.clearColor.set(.11 - .08 * interior, .17 - .09 * interior, .25 - .14 * interior, 1);
         this.crowd.advance(time, elapsedSeconds);
         this.models.update(this.camera, elapsedSeconds, this.areas);
     }

@@ -33,6 +33,7 @@ quality.replaceChildren(...modelQualityChoices.map((choice) => new Option(choice
 quality.onchange = () => route?.models.setQuality(modelQualityChoices[quality.selectedIndex]);
 actors.onchange = restart;
 play.onclick = () => {
+    route?.models.resetFrameHistory();
     playing = !playing;
     play.textContent = playing ? 'Pause' : 'Play';
 };
@@ -63,7 +64,11 @@ function restart(): void {
     });
     route = current;
     engine.runRenderLoop(() => {
-        const delta = playing ? Math.min(.1, engine.getDeltaTime() / 1000) : 0;
+        const frameMs = engine.getDeltaTime();
+        const delta = playing ? Math.min(.1, frameMs / 1000) : 0;
+        if (playing && quality.value === 'auto') {
+            current.models.observeFrame(frameMs);
+        }
         if (playing) {
             time += delta;
             scrub.valueAsNumber = time % circuitSeconds;
