@@ -48,6 +48,13 @@ export class ModelPlayback {
                 }
             }
         }
+        // Every solved link has a rotation track. Only full-body clips sample rest values for missing channels.
+        for (const target of joints.rotations.values()) {
+            const scales = this.channels.get(target.name + '/scaling')?.tracks;
+            if (groups.some(({ name }) => !this.isUpperBodyClip(name) && !scales?.has(name))) {
+                joints.bindRestScale(target);
+            }
+        }
         const pelvis = this.channels.get('Pelvis/position')?.value;
         this.stride = new DirectionalStride(chest, joints, pelvis instanceof Vector3 ? pelvis : undefined);
         if (chest) {
@@ -139,10 +146,14 @@ export class ModelPlayback {
         }
     }
 
+    private isUpperBodyClip(clip: string): boolean {
+        return clip === 'Interact' && this.layered;
+    }
+
     private sampleClip(clip: string, phase: number, blend: number): void {
         const group = this.groups.get(clip)!;
         const frame = group.from + (group.to - group.from) * phase;
-        const channels = clip === 'Interact' && this.layered ? this.upperBody : this.channels.values();
+        const channels = this.isUpperBodyClip(clip) ? this.upperBody : this.channels.values();
         for (const { tracks, value, rest } of channels) {
             const next = tracks.get(clip)?.evaluate(frame) ?? rest;
             if (blend === 1) {

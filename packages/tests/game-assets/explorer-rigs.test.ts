@@ -1,5 +1,12 @@
-import { Vector3 } from '@babylonjs/core/Maths/math.vector.js';
-import { expect, it } from 'vitest';
+import { Matrix, Vector3 } from '@babylonjs/core/Maths/math.vector.js';
+import { NodeIO } from '@gltf-transform/core';
+import {
+    beforeAll,
+    expect,
+    it
+} from 'vitest';
+
+import type { PreparedAssetLevel } from '../../../scripts/prepare-game-assets/optimize-asset.ts';
 
 import {
     explorer,
@@ -9,9 +16,83 @@ import {
 import { prepareModelLevels } from './prepare-model-levels.ts';
 
 const scout = 'rallar-scout';
+let wayfinder: PreparedAssetLevel[];
+
+beforeAll(async () => {
+    wayfinder = await prepareModelLevels(explorer);
+});
+
+async function createScaledRig(joint: string, missing: 'all clips' | 'Walk' | 'Interact' | 'none'): Promise<PreparedAssetLevel> {
+    const io = new NodeIO();
+    const level = wayfinder[0];
+    const document = await io.readBinary(level.bytes);
+    const root = document.getRoot();
+    const bone = root.listNodes().find((node) => node.getName() === joint)!;
+    bone.setScale([1, 1.3, 1]);
+    for (const clip of root.listAnimations()) {
+        if (missing !== 'all clips' && clip.getName() !== missing) {
+            continue;
+        }
+        for (const channel of clip.listChannels()) {
+            if (channel.getTargetNode() === bone && channel.getTargetPath() === 'scale') {
+                clip.removeChannel(channel);
+            }
+        }
+    }
+    for (const skin of root.listSkins()) {
+        const binds = skin.getInverseBindMatrices()!;
+        for (const [index, node] of skin.listJoints().entries()) {
+            binds.setElement(index, Matrix.FromArray(node.getWorldMatrix()).invert().asArray());
+        }
+    }
+
+    return { ...level, bytes: await io.writeBinary(document) };
+}
+
+it.each(
+    [
+        { joint: 'Calf.R', endpoint: 'Foot.R', missing: 'all clips' },
+        { joint: 'Arm.R', endpoint: 'Grip.R', missing: 'Walk' }
+    ] as const
+)('keeps $endpoint authored when $joint uses its non-unit rest scale in $missing', async ({ joint, endpoint, missing }) => {
+    const fixture = new ModelScene(new Map([[explorer, await createScaledRig(joint, missing)]]));
+    try {
+        const actor = await fixture.attach(explorer);
+        const control = await fixture.attach(explorer);
+        const walk = { speed: 1.5, elapsedSeconds: 1 };
+        const reach = new Vector3(0.42, 1.21, 0.42);
+        actor.update({ ...walk, direction: Math.PI / 2, reach });
+        control.update(walk);
+        expect(world(actor, endpoint)).toEqual(world(control, endpoint));
+        const other = endpoint === 'Grip.R' ? 'Foot.R' : 'Grip.R';
+        expect(world(actor, other)).not.toEqual(world(control, other));
+    }
+    finally {
+        fixture.engine.dispose();
+    }
+});
+
+it.each(
+    [
+        { joint: 'Calf.R', endpoint: 'Foot.R', missing: 'Interact' },
+        { joint: 'Arm.R', endpoint: 'Grip.R', missing: 'none' }
+    ] as const
+)('solves $endpoint when every body clip overrides the rest scale of $joint', async ({ joint, endpoint, missing }) => {
+    const fixture = new ModelScene(new Map([[explorer, wayfinder[0]], ['scaled', await createScaledRig(joint, missing)]]));
+    try {
+        const actor = await fixture.attach('scaled');
+        const control = await fixture.attach(explorer);
+        for (const model of [actor, control]) {
+            model.update({ speed: 1.5, elapsedSeconds: 1, direction: Math.PI / 2, reach: new Vector3(0.42, 1.21, 0.42) });
+        }
+        expect(world(actor, endpoint)).toEqual(world(control, endpoint));
+    }
+    finally {
+        fixture.engine.dispose();
+    }
+});
 
 it('transfers all six actions between explorers while solving the same targets with different arm lengths', async () => {
-    const wayfinder = await prepareModelLevels(explorer);
     const ridgeline = await prepareModelLevels(scout);
     const prepared = new Map(wayfinder.flatMap((level, index) => [
         [explorer + index, level] as const,
