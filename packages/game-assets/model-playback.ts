@@ -1,7 +1,7 @@
 import type { Animation } from '@babylonjs/core/Animations/animation.js';
 import type { AnimationGroup } from '@babylonjs/core/Animations/animationGroup.js';
 import { Quaternion, Vector3 } from '@babylonjs/core/Maths/math.vector.js';
-import type { TransformNode } from '@babylonjs/core/Meshes/transformNode.js';
+import { TransformNode } from '@babylonjs/core/Meshes/transformNode.js';
 
 import { DirectionalStride } from './directional-stride.ts';
 import type { Clip, MotionSample } from './model-blend.ts';
@@ -12,6 +12,7 @@ import {
     type ModelMotionState
 } from './model-motion.ts';
 import { SampledJoints } from './sampled-joints.ts';
+import type { SceneModel } from './scene-models.ts';
 import { UpperBodyTargets } from './upper-body-targets.ts';
 
 interface PoseChannel {
@@ -31,8 +32,44 @@ export class ModelPlayback {
     private deferredSeconds = 0;
     private poseSamples = 0;
 
-    constructor(groups: readonly AnimationGroup[], chest: TransformNode | undefined, actor: TransformNode) {
-        const joints = new SampledJoints();
+    constructor(actor: SceneModel) {
+        const chest = actor.joint('Chest');
+        const joints = new SampledJoints(actor);
+        this.bindChannels(actor.nodes.animationGroups, chest, joints);
+        const bodyClips = actor.nodes.animationGroups.filter(({ name }) => !this.isUpperBodyClip(name));
+        // Only full-body clips sample rest values for missing channels.
+        for (const target of joints.links.values()) {
+            const scales = this.channels.get(target.name + '/scaling')?.tracks;
+            if (bodyClips.some(({ name }) => !scales?.has(name))) {
+                joints.bindRestScale(target);
+            }
+        }
+        const wrist = joints.links.get('Hand.R');
+        const wristRotations = this.channels.get('Hand.R/rotationQuaternion')?.tracks;
+        if (wrist && bodyClips.some(({ name }) => !wristRotations?.has(name))) {
+            joints.bindRestWrist(wrist);
+        }
+
+        // The direct child of the actor is the glTF coordinate conversion, outside the authored rig.
+        for (let node = chest?.parent; node instanceof TransformNode && node.parent !== actor; node = node.parent) {
+            const scales = this.channels.get(node.name + '/scaling')?.tracks;
+            const rotations = this.channels.get(node.name + '/rotationQuaternion')?.tracks;
+            for (const { name } of bodyClips) {
+                joints.bindStrideFrame(node, scales?.get(name), rotations?.get(name));
+            }
+        }
+        const pelvis = this.channels.get('Pelvis/position')?.value;
+        this.stride = new DirectionalStride(chest, joints, pelvis instanceof Vector3 ? pelvis : undefined);
+        if (chest) {
+            this.targets = new UpperBodyTargets(actor, chest, joints);
+        }
+    }
+
+    private bindChannels(
+        groups: readonly AnimationGroup[],
+        chest: TransformNode | undefined,
+        joints: SampledJoints
+    ): void {
         for (const group of groups) {
             const fps = group.targetedAnimations[0].animation.framePerSecond;
             this.groups.set(group.name, group);
@@ -47,18 +84,6 @@ export class ModelPlayback {
                     this.upperBody.push(channel);
                 }
             }
-        }
-        // Every solved link has a rotation track. Only full-body clips sample rest values for missing channels.
-        for (const target of joints.rotations.values()) {
-            const scales = this.channels.get(target.name + '/scaling')?.tracks;
-            if (groups.some(({ name }) => !this.isUpperBodyClip(name) && !scales?.has(name))) {
-                joints.bindRestScale(target);
-            }
-        }
-        const pelvis = this.channels.get('Pelvis/position')?.value;
-        this.stride = new DirectionalStride(chest, joints, pelvis instanceof Vector3 ? pelvis : undefined);
-        if (chest) {
-            this.targets = new UpperBodyTargets(actor, chest, joints);
         }
     }
 

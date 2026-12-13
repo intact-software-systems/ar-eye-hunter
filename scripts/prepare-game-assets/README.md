@@ -573,7 +573,10 @@ travels left. Omit direction for ordinary forward playback.
 The explorer bends its knees and opens its stance on side steps. This
 uses the lengths of its straight, positive local Y shin and thigh segments
 and the pitch animation in Walk and Run. Preserve the Pelvis, Chest and
-paired Thigh, Calf and Foot chains when editing the rig. Inspect full turns,
+paired Thigh, Calf and Foot chains when editing the rig. For directional
+steps and ground offsets, keep the pelvis and its ancestors aligned with
+the model axes at unit scale in every body clip. A missing rotation or
+scale track uses the corresponding rest transform. Inspect full turns,
 side steps and reversals in the games. Studio shows the authored clips.
 Unsupported chains keep the original pose. Directional blending can reduce
 sliding but does not lock a foot to the ground. See [GA9](../../docs/decisions/game-assets/ga9.md#ga9).
@@ -621,6 +624,9 @@ the side to judge depth.
 
 Set `ModelMotion.reach` and `ModelMotion.gaze` independently to `{ x, y, z }` in
 model-local metres. Omit either to restore the authored motion for that chain.
+For reach, keep `Grip.R` under `Hand.R` and the wrist straight. A stationary
+wrist or grip needs no rotation keys. Keep rotation tracks on `Arm.R` and
+`Forearm.R` so playback can restore them after a reach.
 Reach stops at full extension and fades back to the clip inside the 150° elbow
 bend limit or within 10° of directly behind the shoulder. The head turns up
 to 60° to either side and 36° up or down relative to the chest. These controls

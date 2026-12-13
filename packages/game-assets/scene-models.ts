@@ -261,7 +261,7 @@ export class SceneModel extends TransformNode {
             mesh.isPickable = false;
             mesh.checkCollisions = false;
         }
-        this.playback = new ModelPlayback(nodes.animationGroups, this.joint('Chest'), this);
+        this.playback = new ModelPlayback(this);
     }
 
     joint(name: string): TransformNode | undefined {

@@ -31,15 +31,15 @@ export class DirectionalStride {
 
     constructor(
         chest: TransformNode | undefined,
-        { rotations, supportsStride }: SampledJoints,
+        { links, supportsStride }: SampledJoints,
         pelvis: Vector3 | undefined
     ) {
         if (
-            supportsStride && chest?.parent?.name === 'Pelvis' && rotations.get('Thigh.L')?.parent === chest.parent &&
-            rotations.get('Thigh.R')?.parent === chest.parent
+            supportsStride && chest?.parent?.name === 'Pelvis' && links.get('Thigh.L')?.parent === chest.parent &&
+            links.get('Thigh.R')?.parent === chest.parent
         ) {
-            this.left = resolveLeg(rotations, 'L');
-            this.right = resolveLeg(rotations, 'R');
+            this.left = resolveLeg(links, 'L');
+            this.right = resolveLeg(links, 'R');
             // Only a sampled translation resets before each solve.
             this.pelvis = pelvis;
         }
@@ -117,10 +117,10 @@ function clampHeight(height: number): number {
     return Math.max(-0.15, Math.min(0.15, height));
 }
 
-function resolveLeg(rotations: ReadonlyMap<string, TransformNode>, suffix: string): Leg | undefined {
-    const hip = rotations.get('Thigh.' + suffix);
-    const knee = rotations.get('Calf.' + suffix);
-    const ankle = rotations.get('Foot.' + suffix);
+function resolveLeg(links: ReadonlyMap<string, TransformNode>, suffix: string): Leg | undefined {
+    const hip = links.get('Thigh.' + suffix);
+    const knee = links.get('Calf.' + suffix);
+    const ankle = links.get('Foot.' + suffix);
     if (!hip || !knee || !ankle || knee.parent !== hip || ankle.parent !== knee) {
         return undefined;
     }

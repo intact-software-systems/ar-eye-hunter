@@ -31,7 +31,7 @@ export class UpperBodyTargets {
     private readonly rotation = Quaternion.Identity();
     private readonly flex = Quaternion.Identity();
 
-    constructor(actor: TransformNode, chest: TransformNode, { rotations, supportsReach }: SampledJoints) {
+    constructor(actor: TransformNode, chest: TransformNode, { links, supportsReach }: SampledJoints) {
         for (let node: TransformNode = chest; node !== actor;) {
             this.chain.push(node);
             if (!(node.parent instanceof TransformNode)) {
@@ -40,9 +40,9 @@ export class UpperBodyTargets {
             node = node.parent;
         }
         if (supportsReach) {
-            this.arm = resolveArm(chest, rotations);
+            this.arm = resolveArm(chest, links);
         }
-        const head = rotations.get('Head');
+        const head = links.get('Head');
         if (head?.parent === chest && head.rotationQuaternion && Math.abs(head.rotationQuaternion.w) > 0.999) {
             this.head = head;
         }
@@ -109,11 +109,11 @@ export class UpperBodyTargets {
     }
 }
 
-function resolveArm(chest: TransformNode, rotations: ReadonlyMap<string, TransformNode>): Arm | undefined {
-    const arm = rotations.get('Arm.R');
-    const forearm = rotations.get('Forearm.R');
-    const hand = rotations.get('Hand.R');
-    const grip = rotations.get('Grip.R');
+function resolveArm(chest: TransformNode, links: ReadonlyMap<string, TransformNode>): Arm | undefined {
+    const arm = links.get('Arm.R');
+    const forearm = links.get('Forearm.R');
+    const hand = links.get('Hand.R');
+    const grip = links.get('Grip.R');
     if (
         !arm || !forearm || !hand || !grip || arm.parent !== chest || forearm.parent !== arm ||
         hand.parent !== forearm || grip.parent !== hand
@@ -122,10 +122,7 @@ function resolveArm(chest: TransformNode, rotations: ReadonlyMap<string, Transfo
     }
     const shoulder = arm.rotationQuaternion;
     const elbow = forearm.rotationQuaternion;
-    if (
-        !shoulder || !elbow || Math.abs(shoulder.x) < 0.999 || Math.abs(elbow.w) < 0.999 || !hand.rotationQuaternion ||
-        Math.abs(hand.rotationQuaternion.w) < 0.999
-    ) {
+    if (!shoulder || !elbow || Math.abs(shoulder.x) < 0.999 || Math.abs(elbow.w) < 0.999) {
         return undefined;
     }
     if (![forearm, hand, grip].every(isLimbSegment)) {

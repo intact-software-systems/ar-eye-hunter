@@ -124,6 +124,23 @@ it('clamps reach without stretching or reversing a vertical bend and limits head
     expect(Vector3.Distance(elbows[0], elbows[1])).toBeLessThan(0.0001);
 });
 
+it.each(['Grip.R', 'Hand.R'])('reaches through a stationary %s without rotation keys', async (joint) => {
+    const io = new NodeIO();
+    const level = prepared.get('0')!;
+    const document = await io.readBinary(level.bytes);
+    for (const clip of document.getRoot().listAnimations()) {
+        for (const channel of clip.listChannels()) {
+            if (channel.getTargetNode()?.getName() === joint && channel.getTargetPath() === 'rotation') {
+                clip.removeChannel(channel);
+            }
+        }
+    }
+    prepared.set('stationary', { ...level, bytes: await io.writeBinary(document) });
+    const actor = await fixture.attach('stationary');
+    actor.update({ speed: 0, elapsedSeconds: 1, reach });
+    expect(Vector3.Distance(position(actor, 'Grip.R'), reach)).toBeLessThan(0.00001);
+});
+
 it('leaves a missing grip chain authored while still tracking the gaze target', async () => {
     const io = new NodeIO();
     const level = prepared.get('0')!;

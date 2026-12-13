@@ -22,19 +22,28 @@ beforeAll(async () => {
     wayfinder = await prepareModelLevels(explorer);
 });
 
-async function createScaledRig(joint: string, missing: 'all clips' | 'Walk' | 'Interact' | 'none'): Promise<PreparedAssetLevel> {
+async function createEditedRig(
+    joint: string,
+    missing: 'all clips' | 'all tracks' | 'Walk' | 'Interact' | 'none',
+    property: 'rotation' | 'scale'
+): Promise<PreparedAssetLevel> {
     const io = new NodeIO();
     const level = wayfinder[0];
     const document = await io.readBinary(level.bytes);
     const root = document.getRoot();
     const bone = root.listNodes().find((node) => node.getName() === joint)!;
-    bone.setScale([1, 1.3, 1]);
+    if (property === 'rotation') {
+        bone.setRotation([Math.sin(0.025), 0, 0, Math.cos(0.025)]);
+    }
+    else {
+        bone.setScale([1, 1.3, 1]);
+    }
     for (const clip of root.listAnimations()) {
-        if (missing !== 'all clips' && clip.getName() !== missing) {
+        if (missing !== 'all clips' && missing !== 'all tracks' && clip.getName() !== missing) {
             continue;
         }
         for (const channel of clip.listChannels()) {
-            if (channel.getTargetNode() === bone && channel.getTargetPath() === 'scale') {
+            if (channel.getTargetNode() === bone && (missing === 'all tracks' || channel.getTargetPath() === property)) {
                 clip.removeChannel(channel);
             }
         }
@@ -51,11 +60,14 @@ async function createScaledRig(joint: string, missing: 'all clips' | 'Walk' | 'I
 
 it.each(
     [
-        { joint: 'Calf.R', endpoint: 'Foot.R', missing: 'all clips' },
-        { joint: 'Arm.R', endpoint: 'Grip.R', missing: 'Walk' }
+        { joint: 'Calf.R', endpoint: 'Foot.R', missing: 'all clips', property: 'scale' },
+        { joint: 'Root', endpoint: 'Foot.R', missing: 'all clips', property: 'scale' },
+        { joint: 'Arm.R', endpoint: 'Grip.R', missing: 'Walk', property: 'scale' },
+        { joint: 'Hand.R', endpoint: 'Grip.R', missing: 'all tracks', property: 'scale' },
+        { joint: 'Hand.R', endpoint: 'Grip.R', missing: 'all tracks', property: 'rotation' }
     ] as const
-)('keeps $endpoint authored when $joint uses its non-unit rest scale in $missing', async ({ joint, endpoint, missing }) => {
-    const fixture = new ModelScene(new Map([[explorer, await createScaledRig(joint, missing)]]));
+)('keeps $endpoint authored when $joint uses unsupported rest $property in $missing', async ({ joint, endpoint, missing, property }) => {
+    const fixture = new ModelScene(new Map([[explorer, await createEditedRig(joint, missing, property)]]));
     try {
         const actor = await fixture.attach(explorer);
         const control = await fixture.attach(explorer);
@@ -74,13 +86,15 @@ it.each(
 
 it.each(
     [
-        { joint: 'Calf.R', endpoint: 'Foot.R', missing: 'Interact' },
-        { joint: 'Arm.R', endpoint: 'Grip.R', missing: 'none' }
+        { joint: 'Calf.R', endpoint: 'Foot.R', missing: 'Interact', property: 'scale' },
+        { joint: 'Root', endpoint: 'Foot.R', missing: 'none', property: 'scale' },
+        { joint: 'Arm.R', endpoint: 'Grip.R', missing: 'none', property: 'scale' },
+        { joint: 'Hand.R', endpoint: 'Grip.R', missing: 'none', property: 'rotation' }
     ] as const
-)('solves $endpoint when every body clip overrides the rest scale of $joint', async ({ joint, endpoint, missing }) => {
-    const fixture = new ModelScene(new Map([[explorer, wayfinder[0]], ['scaled', await createScaledRig(joint, missing)]]));
+)('solves $endpoint when every body clip overrides the rest $property of $joint', async ({ joint, endpoint, missing, property }) => {
+    const fixture = new ModelScene(new Map([[explorer, wayfinder[0]], ['edited', await createEditedRig(joint, missing, property)]]));
     try {
-        const actor = await fixture.attach('scaled');
+        const actor = await fixture.attach('edited');
         const control = await fixture.attach(explorer);
         for (const model of [actor, control]) {
             model.update({ speed: 1.5, elapsedSeconds: 1, direction: Math.PI / 2, reach: new Vector3(0.42, 1.21, 0.42) });
