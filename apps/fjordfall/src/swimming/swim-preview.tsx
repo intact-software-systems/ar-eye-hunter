@@ -1,4 +1,4 @@
-import { useEffect, useRef } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { idleInput, SoloPlay } from '../play/solo-play.ts';
 import type { SwimPoint } from '../play/swim.ts';
 import { FjordScene } from '../scene/fjord-scene.ts';
@@ -15,6 +15,8 @@ interface PreviewProps {
 }
 
 export function SwimPreview({ world, paused, editLoop, placement, quality }: PreviewProps) {
+    const [generation, restart] = useState(0);
+    const [failed, setFailed] = useState(false);
     const editing = !!editLoop;
     const canvas = useRef<HTMLCanvasElement>(null);
     const latest = useRef({ world, placement, editing });
@@ -29,7 +31,18 @@ export function SwimPreview({ world, paused, editLoop, placement, quality }: Pre
         const node = canvas.current!;
         const graphics = new GraphicsQuality();
         graphics.choose(quality);
-        const scene = new FjordScene(node, graphics);
+        if (generation) {
+            graphics.recover();
+        }
+        let scene: FjordScene;
+        try {
+            scene = new FjordScene(node, graphics);
+        }
+        catch {
+            setFailed(true);
+            return;
+        }
+        setFailed(false);
         let current = latest.current;
         function preview() {
             const { world, placement } = current;
@@ -65,16 +78,39 @@ export function SwimPreview({ world, paused, editLoop, placement, quality }: Pre
             scene.play({ ...frame, camera }, dt);
             request = requestAnimationFrame(render);
         }
-        return () => {
+        function stop() {
             cancelAnimationFrame(request);
             resize.disconnect();
             scene.dispose();
+        }
+        function lost(event: Event) {
+            event.preventDefault();
+            stop();
+            setFailed(true);
+        }
+        const restore = () => restart(generation + 1);
+        node.addEventListener('webglcontextlost', lost);
+        node.addEventListener('webglcontextrestored', restore);
+        return () => {
+            node.removeEventListener('webglcontextlost', lost);
+            node.removeEventListener('webglcontextrestored', restore);
+            stop();
         };
-    }, [quality]);
+    }, [quality, generation]);
+
     return (
         <>
-            <canvas aria-label={placement ? 'Translucent placement preview' : 'Swimming preview'} ref={canvas} />
-            {editLoop && <LoopOverlay world={world} change={editLoop} />}
+            <canvas
+                key={generation}
+                aria-label={placement ? 'Translucent placement preview' : 'Swimming preview'}
+                ref={canvas}
+            />
+            {failed && (
+                <div className="preview-failure" role="alert">
+                    Preview paused.<button onClick={() => restart(generation + 1)}>Retry preview</button>
+                </div>
+            )}
+            {!failed && editLoop && <LoopOverlay world={world} change={editLoop} />}
         </>
     );
 }

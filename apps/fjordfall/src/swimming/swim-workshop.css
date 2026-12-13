@@ -131,3 +131,13 @@ dialog.swim-workshop {
 @media (max-width: 949px) {
     .swim-workshop:has(.swimmer-parts) > button.primary { position:sticky; bottom:0; }
 }
+
+.preview-failure {
+    position: absolute;
+    inset: 0 0 56px;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    gap: 8px;
+}
+.preview-failure button { position: static; }

@@ -1,5 +1,5 @@
 import { expect, test } from '@playwright/test';
-import { button, picture, worldFile } from './studio-controls.ts';
+import { button, loseGraphicsContext, picture, worldFile } from './studio-controls.ts';
 
 test('release a swimming copy and keep the original drawing private', async ({ page }) => {
     await page.goto('/');
@@ -518,4 +518,54 @@ test('a playful fish jumps and returns to feeding range', async ({ page }) => {
     await expect(button(page, 'Feed fish')).toBeEnabled({ timeout: 10000 });
     await button(page, 'Feed fish').click();
     await expect(page.getByText('Swimming up for food…')).toBeVisible();
+});
+
+test('restore a lost preview without losing the selected personality or placement', async ({ page }) => {
+    await page.goto('/#studio');
+    for (const name of ['Try the trout', 'Make 3D', 'Bring to life', 'Swim']) {
+        await button(page, name).click();
+    }
+    await page.getByLabel('Personality').selectOption('Social');
+    await button(page, 'Choose world').click();
+    await button(page, 'Archipelago').click();
+    await button(page, 'Turn fish').click();
+    const preview = page.getByLabel('Translucent placement preview');
+    await preview.evaluate(loseGraphicsContext);
+    await expect(button(page, 'Retry preview')).toBeVisible();
+    await page.evaluate(() => document.dispatchEvent(new Event('recover')));
+    await expect(button(page, 'Retry preview')).toBeHidden();
+    await expect(preview).toBeVisible();
+    await button(page, 'Undo placement').click();
+    await button(page, 'Place and build').click();
+    const { world } = await worldFile(page);
+    expect(world.objects[0].swim?.personality).toBe('Social');
+    expect(world.objects[0].turns).toBe(0);
+});
+
+test('retry a preview when the browser initially refuses its graphics context', async ({ page }) => {
+    await page.goto('/#studio');
+    await button(page, 'Try the trout').click();
+    await button(page, 'Make 3D').click();
+    await page.evaluate(() => {
+        const get = HTMLCanvasElement.prototype.getContext;
+        HTMLCanvasElement.prototype.getContext = function (
+            this: HTMLCanvasElement,
+            ...args: Parameters<HTMLCanvasElement['getContext']>
+        ) {
+            if (this.getAttribute('aria-label') === 'Swimming preview' && args[0] === 'webgl2') {
+                return null;
+            }
+            return get.apply(this, args);
+        } as HTMLCanvasElement['getContext'];
+        document.addEventListener('allow-preview', () => {
+            HTMLCanvasElement.prototype.getContext = get;
+        }, { once: true });
+    });
+    await button(page, 'Bring to life').click();
+    await expect(button(page, 'Retry preview')).toBeVisible();
+    await page.evaluate(() => document.dispatchEvent(new Event('allow-preview')));
+    await button(page, 'Retry preview').click();
+    await expect(button(page, 'Retry preview')).toBeHidden();
+    await button(page, 'Swim').click();
+    await expect(button(page, 'Choose world')).toBeVisible();
 });
