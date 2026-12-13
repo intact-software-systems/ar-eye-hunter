@@ -7,6 +7,7 @@ import { GRID_SIZE, type Sketch } from './extrusion.ts';
 import { computeStroke, type Stroke } from './stroke.ts';
 
 interface BoardProps {
+    readonly guide?: Sketch;
     readonly studio: Studio;
     readonly tool: Stroke['tool'];
 }
@@ -107,6 +108,7 @@ function drawPointer(pen: CanvasRenderingContext2D, point: Contact, colour: stri
 class BoardGesture {
     private readonly canvas: HTMLCanvasElement;
     private readonly view: View;
+    private readonly guide?: Sketch;
     private readonly studio: Studio;
     private readonly tool: Stroke['tool'];
     private readonly contacts = new Map<number, Contact>();
@@ -115,11 +117,12 @@ class BoardGesture {
     private points: number[] = [];
     private base: FjordWorld | undefined;
 
-    constructor(canvas: HTMLCanvasElement, view: View, { studio, tool }: BoardProps) {
+    constructor(canvas: HTMLCanvasElement, view: View, { studio, tool, guide }: BoardProps) {
         this.canvas = canvas;
         this.view = view;
         this.studio = studio;
         this.tool = tool;
+        this.guide = guide;
         this.object = studio.snapshot().selected;
         this.pointers = studio.room?.pointers;
     }
@@ -221,7 +224,18 @@ class BoardGesture {
 
     private readonly redraw = () => {
         const sketch = this.studio.sketch;
-        const { pen, step } = renderBoard(this.canvas, this.view, this.base ? this.preview(sketch) : sketch);
+        const visible = this.base ? this.preview(sketch) : sketch;
+        const { pen, step } = renderBoard(this.canvas, this.view, visible);
+        if (this.guide) {
+            pen.save();
+            pen.fillStyle = '#5cecc35c';
+            this.guide.grid.forEach((ink, index) => {
+                if (ink && !visible.grid[index]) {
+                    pen.fillRect(index % GRID_SIZE * step, Math.floor(index / GRID_SIZE) * step, step, step);
+                }
+            });
+            pen.restore();
+        }
         for (const pointer of this.pointers?.visible(this.object) ?? []) {
             const x = (pointer.cell % GRID_SIZE + 0.5) * step;
             const y = (Math.floor(pointer.cell / GRID_SIZE) + 0.5) * step;
@@ -230,14 +244,15 @@ class BoardGesture {
     };
 }
 
-export function DrawingBoard({ studio, tool }: BoardProps) {
+export function DrawingBoard({ studio, tool, guide }: BoardProps) {
     const board = useRef<HTMLCanvasElement>(null);
     const view = useRef<View>({ x: 0, y: 0, zoom: 1 });
     const { selected, world, ink } = studio.snapshot();
-    useEffect(() => new BoardGesture(board.current!, view.current, { studio, tool }).bind(), [
+    useEffect(() => new BoardGesture(board.current!, view.current, { studio, tool, guide }).bind(), [
         studio,
         tool,
         selected,
+        guide,
         world.id,
         ink,
         studio.room

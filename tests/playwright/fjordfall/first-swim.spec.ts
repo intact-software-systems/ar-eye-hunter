@@ -109,3 +109,17 @@ test('return to the saved lagoon and release another independent swimmer', async
     expect(a.id).not.toBe(b.id);
     expect(Math.hypot(a.x - b.x, a.z - b.z)).toBeGreaterThan(4.4);
 });
+
+test('a fish guide is never paint and the first stroke still undoes', async ({ page }) => {
+    await page.goto('/');
+    await button(page, 'Trace one').click();
+    const canvas = page.getByLabel('Drawing canvas');
+    await picture(page, 'trace');
+    await canvas.click();
+    await button(page, 'Hide guide').click();
+    await button(page, 'Undo').click();
+    await expect(button(page, 'Try the trout')).toBeVisible();
+    await button(page, 'Redo').click();
+    const { world } = await worldFile(page);
+    expect(world.sketch.grid.filter(Boolean)).toHaveLength(1);
+});

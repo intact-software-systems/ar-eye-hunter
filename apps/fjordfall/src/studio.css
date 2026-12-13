@@ -261,6 +261,19 @@ canvas {
     margin: 12px auto 0;
 }
 
+.fish-start {
+    display: flex;
+    gap: 6px;
+}
+.fish-start button {
+    padding-inline: 8px;
+}
+.hide-guide {
+    position: absolute;
+    right: 8px;
+    top: 8px;
+}
+
 .drawing-actions, .drawing>.swatches {
     grid-column: 1/-1;
 }

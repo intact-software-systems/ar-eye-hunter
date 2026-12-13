@@ -1,4 +1,5 @@
 import { Box, Brush, Circle, Eraser, Minus, PaintBucket, Pencil, Square } from 'lucide-react';
+import { useState } from 'react';
 
 import type { Studio } from '../world/studio.ts';
 import { createTrout } from './create-trout.ts';
@@ -35,9 +36,13 @@ export function Swatches({ studio }: { studio: Studio; }) {
         </div>
     );
 }
+const troutGuide = createTrout();
 export function DrawingTools({ studio }: { studio: Studio; }) {
     const tool = studio.snapshot().drawTool;
     const sketch = studio.sketch;
+    const [start, setStart] = useState<{ world: string; trace: boolean; }>();
+    const world = studio.snapshot().world.id;
+    const tracing = start?.world === world && start.trace && !studio.selection;
     const empty = !sketch.grid.some(Boolean);
     return (
         <main className="drawing">
@@ -53,12 +58,17 @@ export function DrawingTools({ studio }: { studio: Studio; }) {
                 })}
             </nav>
             <div className="board">
-                <DrawingBoard studio={studio} tool={tool} />
-                {empty && (
+                <DrawingBoard studio={studio} tool={tool} guide={tracing ? troutGuide : undefined} />
+                {tracing && <button className="hide-guide" onClick={() => setStart(undefined)}>Hide guide</button>}
+                {empty && start?.world !== world && (
                     <div className="guide">
                         <strong>Draw your first shape</strong>
-                        <span>Paint here or open Help for a quick tour.</span>
-                        <button onClick={() => studio.paint(createTrout())}>Try the trout</button>
+                        <span>Start with a fish or draw anything you like.</span>
+                        <div className="fish-start">
+                            <button onClick={() => setStart({ world, trace: false })}>Draw mine</button>
+                            <button onClick={() => setStart({ world, trace: true })}>Trace one</button>
+                            <button onClick={() => studio.paint(createTrout())}>Try the trout</button>
+                        </div>
                     </div>
                 )}
             </div>
