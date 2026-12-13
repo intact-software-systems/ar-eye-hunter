@@ -10,6 +10,7 @@ import { AREA, computeVolume } from '../drawing/extrusion.ts';
 
 import type { WorldObject } from '../world/fjord-world.ts';
 import type { Studio } from '../world/studio.ts';
+import { removeRule, ruleCount } from './linked-rules.ts';
 import { SELF, type RuleAction } from './object-rule.ts';
 import {
     computeRuleCandidate,
@@ -74,12 +75,12 @@ export function RuleEditor({ studio, item }: RuleFocus) {
     return (
         <section className="rules">
             <button
-                disabled={item.rules.length >= 8}
+                disabled={ruleCount(item) >= 8}
                 onClick={() => edit({ draft: createRuleDraft(studio.nextId()), source: item })}
             >
                 <Plus />Add rule
             </button>
-            {item.rules.length >= 8 && <p>Remove a rule to add another.</p>}
+            {ruleCount(item) >= 8 && <p>Remove a rule to add another.</p>}
             {item.rules.map((rule) => (
                 <fieldset key={rule.id}>
                     <p className="sentence">{toRuleSentence(rule, item, objects)}</p>
@@ -87,10 +88,7 @@ export function RuleEditor({ studio, item }: RuleFocus) {
                         <button onClick={() => edit({ draft: createRuleDraft(rule), source: item })}>
                             Edit rule
                         </button>
-                        <button
-                            onClick={() =>
-                                studio.update({ ...item, rules: item.rules.filter((old) => old.id !== rule.id) })}
-                        >
+                        <button onClick={() => studio.update(removeRule(item, rule.id))}>
                             <Trash2 />Delete rule
                         </button>
                     </div>

@@ -1,4 +1,5 @@
 import type { ObjectPart } from '../parts/part-selection.ts';
+import { orderedRules, withRules } from '../rules/linked-rules.ts';
 import { SELF } from '../rules/object-rule.ts';
 import type { WorldObject } from '../world/fjord-world.ts';
 import {
@@ -122,12 +123,23 @@ function reconcileParts(before: WorldObject, cells: Uint8Array, move: (block: nu
 
 function reconcileRules(before: WorldObject, parts: readonly ObjectPart[], details: string[]) {
     let removedActions = 0;
-    const rules = before.rules.flatMap((rule) => {
-        const actions = rule.actions.filter((action) =>
-            (action.kind !== 'Start animation' && action.kind !== 'Stop animation') ||
-            (action.target !== SELF && action.target !== before.id) ||
-            parts.some((part) => part.id === action.name && part.clip)
-        );
+    const entries = orderedRules(before);
+    const rules = entries.flatMap(({ rule, missing }) => {
+        const unresolved: number[] = [];
+        const actions = [];
+        for (const [index, action] of rule.actions.entries()) {
+            if (missing.includes(index)) {
+                unresolved.push(actions.length);
+            }
+            else if (
+                (action.kind === 'Start animation' || action.kind === 'Stop animation') &&
+                (action.target === SELF || action.target === before.id) &&
+                !parts.some((part) => part.id === action.name && part.clip)
+            ) {
+                continue;
+            }
+            actions.push(action);
+        }
         while (actions.at(-1)?.kind === 'Wait') {
             actions.pop();
         }
@@ -135,14 +147,14 @@ function reconcileRules(before: WorldObject, parts: readonly ObjectPart[], detai
             return [];
         }
         removedActions += rule.actions.length - actions.length;
-        return [{ ...rule, actions }];
+        return [{ rule: { ...rule, actions }, missing: unresolved }];
     });
     if (removedActions) {
         details.push(
             removedActions + (removedActions === 1 ? ' rule action will be removed.' : ' rule actions will be removed.')
         );
     }
-    const removedRules = before.rules.length - rules.length;
+    const removedRules = entries.length - rules.length;
     if (removedRules) {
         details.push(
             removedRules +
@@ -175,13 +187,12 @@ export function reconcileCreation(before: WorldObject, change: number | Sketch):
     else {
         details.unshift('Depth changes from ' + before.sketch.depth + ' to ' + sketch.depth + ' blocks.');
     }
-    const after = {
+    const after = withRules({
         ...rest,
         sketch,
-        rules,
         ...(parts.length ? { parts } : {}),
         ...(keepCamera ? { camera: mount } : {})
-    };
+    }, rules);
     const blocked = pivotIssue || protectedPartIssue(before, after) || (volume.count ? '' : 'Keep at least one block.');
     return { kind: redraw ? 'Redraw' : 'Depth', before, after, details, blocked, destructive };
 }

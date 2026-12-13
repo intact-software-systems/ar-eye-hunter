@@ -6,7 +6,8 @@ import { Either } from '@shared/resilience/Either.ts';
 import { abilityConflict } from '../abilities/ability.ts';
 import { AREA, computeVolume, MAX_DEPTH } from '../drawing/extrusion.ts';
 import { validateParts } from '../parts/part-selection.ts';
-import { SELF, validateRules } from '../rules/object-rule.ts';
+import { validateLinkedRules } from '../rules/linked-rules.ts';
+import { SELF } from '../rules/object-rule.ts';
 import type { FjordWorld } from '../world/fjord-world.ts';
 import { isWorldShape, record } from '../world/is-world-shape.ts';
 import { FILE_LIMIT, validateWorld } from '../world/world-file.ts';
@@ -72,7 +73,7 @@ function isCreation(world: FjordWorld) {
         return false;
     }
     const ids = new Set([item.id, ...externalReferences(world)]);
-    if (abilityConflict(item) || validateParts(item).length || validateRules(item.rules, ids).length) {
+    if (abilityConflict(item) || validateParts(item).length || validateLinkedRules(item, ids).length) {
         return false;
     }
     const settings = item.abilities;

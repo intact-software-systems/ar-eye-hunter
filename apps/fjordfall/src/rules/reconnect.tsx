@@ -1,29 +1,10 @@
 import type { WorldObject } from '../world/fjord-world.ts';
 import type { Studio } from '../world/studio.ts';
+import { reconnectRule, removeRule } from './linked-rules.ts';
+
 export function Reconnect({ studio, item }: { studio: Studio; item: WorldObject; }) {
     const { world } = studio.snapshot();
-    const { disabledRules = [], ...active } = item;
-    function choose(position: number, index: number, target: string, name: string) {
-        const { rule, missing } = disabledRules[position];
-        const actions = rule.actions.map((action, i) => {
-            if (i !== index) {
-                return action;
-            }
-            if (action.kind === 'Start animation' || action.kind === 'Stop animation') {
-                return { ...action, target, name };
-            }
-            return { ...action, target };
-        });
-        const remaining = missing.filter((i) => i !== index);
-        const updated = { ...rule, actions };
-        const paused = disabledRules.filter((_, i) => i !== position);
-        if (remaining.length) {
-            paused.push({ rule: updated, missing: remaining });
-        }
-        const rules = remaining.length ? item.rules : [...item.rules, updated];
-        studio.update({ ...active, rules, ...(paused.length ? { disabledRules: paused } : {}) });
-    }
-    return disabledRules.map(({ rule, missing }, position) => (
+    return item.disabledRules?.map(({ rule, missing }) => (
         <fieldset key={rule.id}>
             <legend>{rule.trigger} · Disabled</legend>
             {missing.map((index) => {
@@ -40,7 +21,7 @@ export function Reconnect({ studio, item }: { studio: Studio; item: WorldObject;
                             onChange={(event) => {
                                 const [target, name] = event.target.value.split('/');
                                 if (target) {
-                                    choose(position, index, target, name);
+                                    studio.update(reconnectRule(item, rule.id, { index, target, name }));
                                 }
                             }}
                         >
@@ -58,6 +39,7 @@ export function Reconnect({ studio, item }: { studio: Studio; item: WorldObject;
                     </label>
                 );
             })}
+            <button onClick={() => studio.update(removeRule(item, rule.id))}>Delete disabled rule</button>
         </fieldset>
     ));
 }

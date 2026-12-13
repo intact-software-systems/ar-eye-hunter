@@ -4,7 +4,8 @@ import type { GameDefinition } from '../games/game-definition.ts';
 import type { ObjectPart } from '../parts/part-selection.ts';
 import type { Behavior } from '../play/autonomy.ts';
 import type { materials, Physics } from '../play/material-physics.ts';
-import { SELF, type ObjectRule } from '../rules/object-rule.ts';
+import { orderedRules, withRules, type LinkedRule } from '../rules/linked-rules.ts';
+import { SELF, type ObjectRule, type RuleAction } from '../rules/object-rule.ts';
 import type { Terrain } from '../terrain/landscapes.ts';
 
 export interface GroundPoint {
@@ -13,7 +14,7 @@ export interface GroundPoint {
 }
 export interface WorldObject extends GroundPoint {
     readonly id: string;
-    readonly disabledRules?: readonly { readonly rule: ObjectRule; readonly missing: readonly number[]; }[];
+    readonly disabledRules?: readonly LinkedRule[];
     readonly group?: string;
     readonly name: string;
     readonly sketch: Sketch;
@@ -61,16 +62,36 @@ export function createObject(world: FjordWorld, id: string, point: GroundPoint):
 export function replaceObject(world: FjordWorld, object: WorldObject): FjordWorld {
     return { ...world, objects: world.objects.map((item) => item.id === object.id ? object : item) };
 }
-export function ruleDependsOnDeletion(world: FjordWorld, id: string) {
+function actionDependsOnDeletion(world: FjordWorld, id: string) {
     const portals = new Set(world.objects.filter((item) => item.abilities?.destination === id).map((item) => item.id));
-    return (source: WorldObject, rule: ObjectRule) =>
-        rule.actions.some((action) =>
-            action.target === id ||
-            (action.kind === 'Teleport' && portals.has(action.target === SELF ? source.id : action.target))
-        );
+    return (source: WorldObject, action: RuleAction) =>
+        action.target === id ||
+        (action.kind === 'Teleport' && portals.has(action.target === SELF ? source.id : action.target));
+}
+export function ruleDependsOnDeletion(world: FjordWorld, id: string) {
+    const losesTarget = actionDependsOnDeletion(world, id);
+    return (source: WorldObject, rule: ObjectRule) => rule.actions.some((action) => losesTarget(source, action));
+}
+function removeTarget(item: WorldObject, losesTarget: (item: WorldObject, action: RuleAction) => boolean) {
+    const entries = orderedRules(item).flatMap((entry) => {
+        const { rule, missing } = entry;
+        if (!missing.length) {
+            return rule.actions.some((action) => losesTarget(item, action)) ? [] : [entry];
+        }
+        const unresolved: number[] = [];
+        const actions = rule.actions.map((action, index) => {
+            if (!missing.includes(index) && !losesTarget(item, action)) {
+                return action;
+            }
+            unresolved.push(index);
+            return { ...action, target: SELF };
+        });
+        return [{ rule: { ...rule, actions }, missing: unresolved }];
+    });
+    return withRules(item, entries);
 }
 export function deleteObject(world: FjordWorld, id: string): FjordWorld {
-    const losesRule = ruleDependsOnDeletion(world, id);
+    const losesTarget = actionDependsOnDeletion(world, id);
     const group = world.objects.find((item) => item.id === id)?.group;
     const survivors = group ? world.objects.filter((item) => item.id !== id && item.group === group) : [];
     const objects = world.objects.filter((item) => item.id !== id).map((item) => {
@@ -86,7 +107,7 @@ export function deleteObject(world: FjordWorld, id: string): FjordWorld {
             const { behavior, ...rest } = next;
             next = rest;
         }
-        return { ...next, rules: next.rules.filter((rule) => !losesRule(item, rule)) };
+        return removeTarget(next, losesTarget);
     });
     if (!world.game) {
         return { ...world, objects };

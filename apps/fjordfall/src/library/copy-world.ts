@@ -1,6 +1,7 @@
 import { Either } from '@shared/resilience/Either.ts';
 
-import { SELF, type ObjectRule, type RuleAction } from '../rules/object-rule.ts';
+import { orderedRules, withRules } from '../rules/linked-rules.ts';
+import { SELF, type RuleAction } from '../rules/object-rule.ts';
 import type { FjordWorld, WorldObject } from '../world/fjord-world.ts';
 
 export function externalReferences(world: FjordWorld) {
@@ -12,7 +13,10 @@ export function externalReferences(world: FjordWorld) {
                 missing.add(id);
             }
         }
-        for (const action of item.rules.flatMap((rule) => rule.actions)) {
+        const connected = orderedRules(item).flatMap(({ rule, missing }) =>
+            rule.actions.filter((_, index) => !missing.includes(index))
+        );
+        for (const action of connected) {
             if (!local.has(action.target)) {
                 missing.add(action.target);
                 if (action.kind === 'Start animation' || action.kind === 'Stop animation') {
@@ -84,10 +88,8 @@ export function copyWorld(
 }
 
 function copyObject(item: WorldObject, ids: CopyIds): WorldObject {
-    const { abilities, behavior, parts, group, disabledRules = [], ...rest } = item;
-    const rules: ObjectRule[] = [];
-    const paused: Array<{ rule: ObjectRule; missing: number[]; }> = [];
-    function copyRule(rule: ObjectRule, unresolved: readonly number[] = []) {
+    const { abilities, behavior, parts, group, ...rest } = item;
+    const entries = orderedRules(item).map(({ rule, missing: unresolved }) => {
         const missing: number[] = [];
         const actions = rule.actions.map((action, index) => {
             const copied = toCopiedAction(action, item.id, ids);
@@ -97,21 +99,9 @@ function copyObject(item: WorldObject, ids: CopyIds): WorldObject {
             missing.push(index);
             return { ...action, target: SELF };
         });
-        const copy = { ...rule, id: ids.nextId(), actions };
-        if (missing.length) {
-            paused.push({ rule: copy, missing });
-        }
-        else {
-            rules.push(copy);
-        }
-    }
-    for (const rule of item.rules) {
-        copyRule(rule);
-    }
-    for (const entry of disabledRules) {
-        copyRule(entry.rule, entry.missing);
-    }
-    return {
+        return { rule: { ...rule, id: ids.nextId(), actions }, missing };
+    });
+    return withRules({
         ...rest,
         ...(group && ids.anchors.has(group) ? { group: ids.objects.get(group)! } : {}),
         id: ids.objects.get(item.id)!,
@@ -127,10 +117,8 @@ function copyObject(item: WorldObject, ids: CopyIds): WorldObject {
                 }
             }
             : {}),
-        ...(parts ? { parts: parts.map((part) => ({ ...part, id: ids.parts.get(item.id + '/' + part.id)! })) } : {}),
-        rules,
-        ...(paused.length ? { disabledRules: paused } : {})
-    };
+        ...(parts ? { parts: parts.map((part) => ({ ...part, id: ids.parts.get(item.id + '/' + part.id)! })) } : {})
+    }, entries);
 }
 
 function toCopiedAction(action: RuleAction, source: string, ids: CopyIds): RuleAction | undefined {

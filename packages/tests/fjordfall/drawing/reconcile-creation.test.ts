@@ -72,6 +72,14 @@ it('keeps solid exterior detail when a carved face and a solid face fold togethe
     expect(edit.destructive).toBe(true);
 });
 
+it('reindexes paused rules and missing actions after removing a local animated part', () => {
+    const spin = { kind: 'Start animation', target: 'self', name: 'wheel' } as const;
+    const turn = { id: 'turn', trigger: 'Interact', actions: [spin] } as const;
+    const paused = { id: 'open', trigger: 'Interact', actions: [spin, { kind: 'Open', target: 'self' }] } as const;
+    const edit = reconcileCreation({ ...car, rules: [turn], disabledRules: [{ rule: paused, missing: [1], position: 1 }] }, 2);
+    expect(edit.after.disabledRules).toEqual([{ rule: { ...paused, actions: [paused.actions[1]] }, missing: [0], position: 0 }]);
+});
+
 it('reports the affected part and never assigns a flattened block to two parts', () => {
     const back = { ...part, blocks: [0], pivot: 0 };
     const front = { ...part, id: 'axle', name: 'Axle', blocks: [3 * AREA], pivot: 3 * AREA, locked: true };

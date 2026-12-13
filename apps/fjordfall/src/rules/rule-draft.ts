@@ -1,9 +1,9 @@
 import { abilityConflict } from '../abilities/ability.ts';
 import type { WorldObject } from '../world/fjord-world.ts';
+import { validateLinkedRules } from './linked-rules.ts';
 import {
     SELF,
     teleportIssue,
-    validateRules,
     type ObjectRule,
     type RuleAction,
     type RuleCondition,
@@ -72,7 +72,7 @@ export function computeRuleCandidate(
         ? item.rules.map((old) => old.id === id ? rule : old)
         : [...item.rules, rule];
     const candidate = { ...item, rules };
-    const [issue] = validateRules(rules, new Set(objects.map((object) => object.id)));
+    const [issue] = validateLinkedRules(candidate, new Set(objects.map((object) => object.id)));
     const problem = issue || teleportIssue(candidate, objects) || abilityConflict(candidate);
     return { item: problem ? undefined : candidate, issue: problem };
 }

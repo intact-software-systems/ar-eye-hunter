@@ -1,6 +1,7 @@
 import { abilityConflict } from '../abilities/ability.ts';
 import { validateParts } from '../parts/part-selection.ts';
-import { teleportIssue, validateRules } from '../rules/object-rule.ts';
+import { validateLinkedRules } from '../rules/linked-rules.ts';
+import { teleportIssue } from '../rules/object-rule.ts';
 import type { FjordWorld, WorldObject } from './fjord-world.ts';
 
 export function objectIssues(item: WorldObject, cells: Uint8Array, world: FjordWorld) {
@@ -8,11 +9,6 @@ export function objectIssues(item: WorldObject, cells: Uint8Array, world: FjordW
     const issues: string[] = [];
     if (item.camera && !cells[item.camera.block]) {
         issues.push('Choose a solid block for the camera.');
-    }
-    for (const { rule, missing } of item.disabledRules ?? []) {
-        if (missing.some((index) => !rule.actions[index])) {
-            issues.push('Choose an existing rule action.');
-        }
     }
     const behavior = item.behavior;
     if (behavior) {
@@ -57,7 +53,7 @@ export function objectIssues(item: WorldObject, cells: Uint8Array, world: FjordW
     if (conflict) {
         issues.push(conflict);
     }
-    issues.push(...validateRules(item.rules, ids));
+    issues.push(...validateLinkedRules(item, ids));
 
     return issues;
 }
