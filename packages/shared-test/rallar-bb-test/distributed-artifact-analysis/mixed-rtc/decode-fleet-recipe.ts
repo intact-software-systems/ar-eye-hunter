@@ -3,11 +3,10 @@ import { isNonnegativeInteger } from '../../browser/diagnostic-recording/routine
 
 import {
     decodeFleetCommandEnvelope,
-    FLEET_COMMANDS,
+    FLEET_RECIPE_COMMANDS,
     matchesIfRecorded,
     resolveFleetCommands,
-    type FleetCommandEnvelope,
-    type FleetCommandId
+    type FleetCommandEnvelope
 } from './decode-fleet-command-envelope.ts';
 import { matchesFleetCommandRuntime, type FleetCommandRuntime } from './decode-fleet-command-runtime.ts';
 import { isJsonObject, MIXED_RECIPE_ID, toMixedStartCommandId } from './decode-mixed-rtc-evidence.ts';
@@ -17,7 +16,7 @@ export type FleetRecipeObservation =
     | FleetRecipeCounts;
 
 export interface FleetRecipeStep {
-    readonly commandId: FleetCommandId;
+    readonly commandId: typeof FLEET_RECIPE_COMMANDS[number]['commandId'];
     readonly runtime: FleetCommandRuntime;
     readonly status: 'success' | 'failed';
 }
@@ -29,9 +28,6 @@ interface FleetRecipeCounts {
     readonly failed: number;
 }
 
-// The prepared fleet first ensures the group and membership. The settling loop counts once.
-const SETUP_COMMANDS = 2;
-
 export function selectFleetCommandEvent(
     row: JsonComparisonObject,
     event: JsonComparisonObject,
@@ -42,22 +38,42 @@ export function selectFleetCommandEvent(
         return undefined;
     }
     const rootCommandId = toMixedStartCommandId(runId, agentId);
-    const [command] = resolveFleetCommands(row, event, rootCommandId);
-    if (command?.kind !== 'recipe.run') {
+    const [command, ...conflicts] = resolveFleetCommands(row, event, rootCommandId);
+    if (command?.kind !== 'recipe.run' && command?.kind !== 'http.request') {
         return command ? row : undefined;
     }
     const envelope = decodeFleetCommandEnvelope(row, command, { runId, agentId, rootCommandId });
-    const { kind, topic, commandId, atEpochMs } = event;
-    if (!envelope || !envelope.value || !decodeRecipeCounts(envelope)) {
-        // Keep evidence of an invalid root without retaining its body or allowing a duplicate to mask it.
-        return { agentId, commandId: rootCommandId, value: { kind, topic } };
+    if (command.kind === 'http.request') {
+        if (envelope) {
+            return toRecipeEventMetadata(row, event, envelope);
+        }
+        // Preserve conflicts with displayed steps without retaining the HTTP payload.
+        const [first, second] = conflicts.filter((candidate) => candidate.kind !== 'http.request');
+        return first && {
+            agentId,
+            commandId: first.commandId,
+            value: { kind: event.kind, topic: event.topic, commandId: second?.commandId }
+        };
     }
+    if (!envelope || !decodeRecipeCounts(envelope)) {
+        // Keep evidence of an invalid root without retaining its body or allowing a duplicate to mask it.
+        return { agentId, commandId: rootCommandId, value: { kind: event.kind, topic: event.topic } };
+    }
+    return toRecipeEventMetadata(row, event, envelope);
+}
+
+function toRecipeEventMetadata(
+    row: JsonComparisonObject,
+    event: JsonComparisonObject,
+    envelope: FleetCommandEnvelope
+): JsonComparisonObject {
+    const { kind, topic, commandId, atEpochMs } = event;
     const { payload, value, runtime } = envelope;
     const { runtimeId, generation, eventOrdinal, eventId } = runtime;
     const { status, ok, startedAtEpochMs, endedAtEpochMs, durationMs } = payload;
-    const { recipeId, childResultCount, passed, failed, timedOut, cancelled } = value;
+    const { recipeId, childResultCount, passed, failed, timedOut, cancelled } = value ?? {};
     return {
-        agentId,
+        agentId: row.agentId,
         commandId,
         value: {
             kind,
@@ -74,7 +90,9 @@ export function selectFleetCommandEvent(
                 startedAtEpochMs,
                 endedAtEpochMs,
                 durationMs,
-                value: { recipeId, childResultCount, passed, failed, timedOut, cancelled }
+                value: payload.kind === 'recipe.run'
+                    ? { recipeId, childResultCount, passed, failed, timedOut, cancelled }
+                    : undefined
             }
         }
     };
@@ -94,12 +112,13 @@ export function decodeFleetRecipe(
     }
     // A duplicate makes the displayed step ambiguous but cannot hide a contradictory result.
     for (const step of observedSteps) {
-        const index = FLEET_COMMANDS.findIndex((command) => command.commandId === step.commandId);
-        const position = SETUP_COMMANDS + index + 1;
+        const position = FLEET_RECIPE_COMMANDS.findIndex((command) => command.commandId === step.commandId) + 1;
+        const remaining = observation.childResultCount - position;
         if (
             !matchesFleetCommandRuntime(runtime, step.runtime) ||
-            step.runtime.eventId === runtime.eventId || step.runtime.eventOrdinal >= runtime.eventOrdinal ||
-            position > observation.childResultCount || (step.status === 'failed') !== (position > observation.passed)
+            step.runtime.eventId === runtime.eventId || remaining < 0 ||
+            runtime.eventOrdinal - step.runtime.eventOrdinal <= remaining ||
+            (step.status === 'failed') !== (position > observation.passed)
         ) {
             return { status: 'ambiguous' };
         }
@@ -117,10 +136,11 @@ function decodeRecipeCounts(envelope: FleetCommandEnvelope): FleetRecipeCounts |
         return undefined;
     }
     const { childResultCount, passed, failed } = value;
-    const total = SETUP_COMMANDS + FLEET_COMMANDS.length;
+    const total = FLEET_RECIPE_COMMANDS.length;
     if (
         !isNonnegativeInteger(childResultCount) || !isNonnegativeInteger(passed) || !isNonnegativeInteger(failed) ||
-        childResultCount > total || passed + failed !== childResultCount || failed > 1 ||
+        childResultCount > total || envelope.runtime.eventOrdinal <= childResultCount ||
+        passed + failed !== childResultCount || failed > 1 ||
         !matchesRecipeOutcome(payload, value, childResultCount === total) ||
         !matchesTimeoutCounts(payload, value, total)
     ) {

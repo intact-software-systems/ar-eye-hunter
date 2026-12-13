@@ -87,7 +87,11 @@ export async function runHostedRecipe(
         return { stage: 'controller', controllerSucceeded: undefined, collectionFailure: undefined };
     }
 
-    const collected = await collectReceipts(config, agents);
+    const samples = await readIceSamples(config, agents);
+    if (!samples) {
+        return { stage: 'evidence', controllerSucceeded, collectionFailure: undefined };
+    }
+    const collected = await collectReceipts(config, samples);
     return collected.fold<HostedRecipeOutcome>(
         (collectionFailure) => ({ stage: 'evidence', controllerSucceeded, collectionFailure }),
         (receipts) => ({
@@ -98,16 +102,36 @@ export async function runHostedRecipe(
     );
 }
 
-async function collectReceipts(
+async function readIceSamples(
     config: HostedRecipeConfig,
     agents: readonly MixedRtcAgent[]
+): Promise<JsonComparisonObject[] | undefined> {
+    const { signal, runId } = config;
+    if (signal.aborted) {
+        return undefined;
+    }
+    // Browser cleanup can release a pending page evaluation only after the run returns.
+    const stopped = Promise.withResolvers<undefined>();
+    const onAbort = () => stopped.resolve(undefined);
+    signal.addEventListener('abort', onAbort, { once: true });
+    try {
+        const pending = Promise.allSettled(agents.map((agent) => readSelectedPairs(agent, runId)));
+        const readings = await Promise.race([pending, stopped.promise]);
+        return readings?.flatMap((result) => result.status === 'fulfilled' ? result.value : []);
+    }
+    finally {
+        signal.removeEventListener('abort', onAbort);
+    }
+}
+
+async function collectReceipts(
+    config: HostedRecipeConfig,
+    samples: readonly JsonComparisonObject[]
 ): Promise<Either<CollectionFailure, MixedRtcReceipts | FleetReceipts>> {
     const { roster, runId, directory } = config;
     const pair = roster.github.length + roster.cloudflare.length === 2;
     let step: CollectionFailure['step'] = 'report-analysis';
     try {
-        const readings = await Promise.allSettled(agents.map((agent) => readSelectedPairs(agent, runId)));
-        const samples = readings.flatMap((result) => result.status === 'fulfilled' ? result.value : []);
         const observations = pair ? [] : samples.flatMap((sample) => decodeObservation(runId, sample, roster));
         const routes = computeIceSummary(observations);
         if (!pair) {
@@ -194,13 +218,10 @@ export function computeMixedRosterState(
     if (!snapshot || snapshot.runId !== runId || !Array.isArray(snapshot.agents)) {
         return 'invalid';
     }
-    const expected = new Map<string, string>();
-    for (const id of roster.github) {
-        expected.set(id, 'github-actions');
-    }
-    for (const id of roster.cloudflare) {
-        expected.set(id, 'cloudflare');
-    }
+    const expected = new Map<string, string>([
+        ...roster.github.map((id) => [id, 'github-actions'] as const),
+        ...roster.cloudflare.map((id) => [id, 'cloudflare'] as const)
+    ]);
     let connected = 0;
     for (const agent of snapshot.agents) {
         const provider = expected.get(agent?.agentId);
@@ -226,10 +247,11 @@ export function computeMixedRosterState(
 
 async function readFleetReadiness(config: HostedRecipeConfig): Promise<boolean> {
     const response = await readControl(config, '');
-    if (response.status === 404) {
-        throw new WaitingForFleet();
-    }
     if (!response.ok) {
+        await response.body?.cancel().catch(() => undefined);
+        if (response.status === 404) {
+            throw new WaitingForFleet();
+        }
         return false;
     }
     const state = computeMixedRosterState(config.runId, await response.json(), config.roster);

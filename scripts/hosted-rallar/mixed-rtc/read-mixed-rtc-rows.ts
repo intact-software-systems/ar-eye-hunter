@@ -22,6 +22,7 @@ export async function* streamMixedRtcRows(
     source: 'results' | 'events' | 'samples'
 ): AsyncGenerator<JsonComparisonObject> {
     if (!response.ok || !response.body) {
+        await response.body?.cancel().catch(() => undefined);
         throw new MissingRecordedRows('Missing recorded ' + source);
     }
     const reader = response.body.pipeThrough(new TextDecoderStream('utf-8', { fatal: true })).getReader();

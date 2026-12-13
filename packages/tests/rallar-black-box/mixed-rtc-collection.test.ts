@@ -143,6 +143,71 @@ it.each(
     await expect(readFile(join(config.directory, 'receipts.json'))).rejects.toMatchObject({ code: 'ENOENT' });
 });
 
+it.each(
+    [
+        ['results.jsonl', 403, 'evidence', 'results-fetch'],
+        ['events.jsonl', 503, 'evidence', 'events-fetch'],
+        ['trial', 403, 'readiness', undefined],
+        ['trial', 404, 'delivery', undefined]
+    ] as const
+)('cancels the rejected %s body and preserves HTTP %i even when cancellation rejects', async (name, status, stage, step) => {
+    const { config, responses } = await prepareRun(fleet);
+    let cancelled = false;
+    const rejected = new Response(
+        new ReadableStream({
+            cancel() {
+                cancelled = true;
+                throw new Error('private-cancel');
+            }
+        }),
+        { status }
+    );
+    if (status === 404) {
+        vi.stubGlobal('fetch', vi.fn(fetch).mockResolvedValueOnce(rejected));
+    }
+    else {
+        responses.set(name, rejected);
+    }
+    const outcome = await runTrial(config);
+    expect(outcome.stage).toBe(stage);
+    expect(outcome.collectionFailure).toEqual(step ? { step, httpStatus: status } : undefined);
+    expect(cancelled).toBe(true);
+});
+
+it.each(
+    [
+        ['cancelled', 'AbortError', true],
+        ['timeout', 'TimeoutError', false]
+    ] as const
+)('closes both browsers and keeps the controller result on %s during a stalled ICE read', async (stage, name, controllerSucceeded) => {
+    const { config, abort } = await prepareRun(pair);
+    controllerExit.mockReturnValueOnce(controllerSucceeded ? null : new Error('private-controller'));
+    const entered = Promise.withResolvers<void>();
+    const stalled = Promise.withResolvers<never>();
+    const waitForClose = () => {
+        entered.resolve();
+        return stalled.promise;
+    };
+    const closed = new Set<string>();
+    const launch = async (id: string) => ({
+        async close() {
+            closed.add(id);
+            stalled.reject(new Error('private-page-closed'));
+        }
+    });
+    const outcome = startMixedRtcFleet(config.roster, {
+        launchGithub: launch,
+        launchCloudflare: launch,
+        join: async (_session, _provider, agentId) => ({ agentId, page: createCountedPage(waitForClose) }),
+        run: (agents) => runHostedRecipe(config, agents)
+    }, config.signal);
+    await entered.promise;
+    abort.abort(new DOMException('private-stop', name));
+    expect(await outcome).toEqual({ stage, controllerSucceeded, cleanup: true, throttled: false });
+    expect(closed).toEqual(new Set(['github-01', 'cloudflare-02']));
+    await expect(readFile(join(config.directory, 'receipts.json'))).rejects.toMatchObject({ code: 'ENOENT' });
+});
+
 it('omits the controller result if the manifest cannot be read', async () => {
     const { config } = await prepareRun(pair);
     await rm(join(config.directory, 'manifest.json'));

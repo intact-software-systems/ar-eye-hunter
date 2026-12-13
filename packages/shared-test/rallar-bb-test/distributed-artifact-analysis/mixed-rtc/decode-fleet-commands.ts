@@ -3,9 +3,8 @@ import { isNonnegativeNumber } from '../../browser/diagnostic-recording/routine-
 
 import type { FleetEvidence } from './compute-participants.ts';
 import {
-    decodeFleetCommandEnvelope,
+    decodeFleetCommandCandidates,
     matchesIfRecorded,
-    resolveFleetCommands,
     type FleetCommand,
     type FleetCommandEnvelope,
     type FleetCommandId
@@ -44,26 +43,30 @@ export function decodeFleetCommands(
     const sequenceCounts = new Map<string, number>();
     const observedSteps: FleetRecipeStep[] = [];
     let recipe: FleetCommandEnvelope | 'ambiguous' | undefined;
-    for (const row of evidence.events) {
-        if (!isJsonObject(row) || row.agentId !== agentId || !isJsonObject(row.value)) {
+    for (const { command, envelope } of decodeFleetCommandCandidates(evidence.events, scope)) {
+        if (command.kind === 'recipe.run') {
+            recipe = recipe || !envelope ? 'ambiguous' : envelope;
             continue;
         }
-        for (const command of resolveFleetCommands(row, row.value, scope.rootCommandId)) {
-            const envelope = decodeFleetCommandEnvelope(row, command, scope);
-            if (command.kind === 'recipe.run') {
-                recipe = recipe || !envelope ? 'ambiguous' : envelope;
-                continue;
+        if (command.kind === 'http.request') {
+            if (envelope) {
+                observedSteps.push({
+                    commandId: command.commandId,
+                    status: envelope.payload.ok ? 'success' : 'failed',
+                    runtime: envelope.runtime
+                });
             }
-            const result = decodeFleetCommand(envelope, command, scope);
-            const { commandId } = command;
-            if (result.status !== 'ambiguous') {
-                observedSteps.push({ commandId, status: result.status, runtime: result.runtime });
-                for (const key of result.runtime.sequenceKeys) {
-                    sequenceCounts.set(key, (sequenceCounts.get(key) ?? 0) + 1);
-                }
-            }
-            results.set(commandId, results.has(commandId) ? { status: 'ambiguous' } : result);
+            continue;
         }
+        const result = decodeFleetCommand(envelope, command, scope);
+        const { commandId } = command;
+        if (result.status !== 'ambiguous') {
+            observedSteps.push({ commandId, status: result.status, runtime: result.runtime });
+            for (const key of result.runtime.sequenceKeys) {
+                sequenceCounts.set(key, (sequenceCounts.get(key) ?? 0) + 1);
+            }
+        }
+        results.set(commandId, results.has(commandId) ? { status: 'ambiguous' } : result);
     }
 
     const connect = results.get('rtc-absence-connect');

@@ -462,6 +462,8 @@ const control = { runId: 'trial', agentId, rootCommandId: 'distributed-dist-tria
 const runtime = { runtimeId: 'private-runtime', generation: 1 };
 const ordinals: Record<string, { event: number; result: number | undefined; }> = {
     [control.rootCommandId]: { event: 34, result: undefined },
+    'rtc-absence-ensure-group': { event: 1, result: 1 },
+    'rtc-absence-ensure-member': { event: 2, result: 2 },
     'rtc-absence-connect': { event: 3, result: 3 },
     'mixed-settle': { event: 26, result: undefined },
     'rtc-absence-send-control': { event: 28, result: 16 },
@@ -658,6 +660,84 @@ it('reports a failed recipe alongside its failed wait without changing receipt o
     expect(JSON.stringify(report)).not.toMatch(/private-|trial/);
     const impossible = createCommandRow(control.rootCommandId, 'recipe.run', recipeSummary);
     expect(computeFleetReceipts({ ...trial, events: [...events, impossible] }).commandOnly[0].recipe).toEqual({ status: 'ambiguous' });
+});
+
+it.each(['rtc-absence-ensure-group', 'rtc-absence-ensure-member'])(
+    'checks %s failure against success without changing the displayed steps or receipts',
+    async (id) => {
+        const trial = createPartialTrial();
+        const failure = createCommandRow(id, 'http.request', undefined);
+        const root = createCommandRow(control.rootCommandId, 'recipe.run', recipeSummary);
+        const rows = [root, failure, ...trial.events];
+        const retained = await readFleetEvents(new Response(rows.toReversed().map((row) => JSON.stringify(row)).join('\n')), 'trial');
+        expect(JSON.stringify(retained)).not.toContain('private-error');
+        const baseline = computeFleetReceipts(trial);
+        for (const events of [rows, retained]) {
+            expect.soft(computeFleetReceipts({ ...trial, events })).toEqual({
+                ...baseline,
+                commandOnly: [{ ...baseline.commandOnly[0], recipe: { status: 'ambiguous' } }]
+            });
+        }
+    }
+);
+
+it('preserves conflicting step IDs without retaining a setup response', async () => {
+    const trial = createPartialTrial();
+    const group = createCommandRow('rtc-absence-ensure-group', 'http.request', { body: 'private-http' });
+    const rows = [...trial.events, { ...group, commandId: 'rtc-absence-positive-control' }];
+    const retained = await readFleetEvents(new Response(rows.map((row) => JSON.stringify(row)).join('\n')), 'trial');
+    expect(JSON.stringify(retained)).not.toContain('private-http');
+    const direct = computeFleetReceipts({ ...trial, events: rows });
+    expect(direct.commandOnly[0].steps[3].status).toBe('ambiguous');
+    expect(computeFleetReceipts({ ...trial, events: retained })).toEqual(direct);
+});
+
+it('keeps an early membership failure and discards HTTP bodies and unrelated setup results', async () => {
+    const trial = createPartialTrial();
+    const group = createCommandRow('rtc-absence-ensure-group', 'http.request', { body: 'private-http' });
+    const member = createCommandRow('rtc-absence-ensure-member', 'http.request', undefined);
+    const foreign = createCommandRow('rtc-absence-ensure-member', 'http.request', { body: 'private-http' });
+    const root = createCommandRow(control.rootCommandId, 'recipe.run', undefined);
+    const counts = { childResultCount: 2, passed: 1, failed: 1 };
+    const payload = { ...root.value.payload, value: { ...recipeSummary, ...counts } };
+    const rows = [
+        group,
+        member,
+        { ...foreign, value: { ...foreign.value, control: { ...control, rootCommandId: 'foreign' } } },
+        { ...foreign, rootCommandId: 'foreign' },
+        { ...root, value: { ...root.value, history: { ...runtime, ordinal: 3 }, payload } }
+    ];
+    const retained = await readFleetEvents(new Response(rows.map((row) => JSON.stringify(row)).join('\n')), 'trial');
+    expect.soft(retained).toHaveLength(3);
+    expect(JSON.stringify(retained)).not.toMatch(/private-http|private-error|foreign/);
+    for (const events of [rows, retained.toReversed()]) {
+        expect(computeFleetReceipts({ ...trial, events }).commandOnly[0]).toMatchObject({
+            recipe: { status: 'failed', ...counts },
+            steps: Array(7).fill({ status: 'missing' }),
+            sent: 0
+        });
+    }
+});
+
+it.each([
+    { connect: false, ordinal: 1, status: 'ambiguous' },
+    { connect: false, ordinal: 9, status: 'ambiguous' },
+    { connect: false, ordinal: 10, status: 'success' },
+    { connect: true, ordinal: 21, status: 'ambiguous' },
+    { connect: true, ordinal: 26, status: 'ambiguous' },
+    { connect: true, ordinal: 27, status: 'success' }
+])('requires room for all nine child results before ordinal $ordinal with connect=$connect', async ({ connect, ordinal, status }) => {
+    const trial = createPartialTrial();
+    const root = createCommandRow(control.rootCommandId, 'recipe.run', recipeSummary);
+    const first = trial.commands[0];
+    const rows = [{ ...root, value: { ...root.value, history: { ...runtime, ordinal } } }];
+    if (connect) {
+        rows.push({ ...first, value: { ...first.value, history: { ...runtime, ordinal: 20 } } });
+    }
+    const retained = await readFleetEvents(new Response(rows.toReversed().map((row) => JSON.stringify(row)).join('\n')), 'trial');
+    for (const events of [rows, retained]) {
+        expect.soft(computeFleetReceipts({ ...trial, events }).commandOnly[0].recipe.status).toBe(status);
+    }
 });
 
 it('keeps a duplicated failed wait from disappearing behind a successful recipe summary', async () => {

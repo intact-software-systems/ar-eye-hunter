@@ -21,6 +21,12 @@ export const FLEET_COMMANDS = [
     { commandId: 'rtc-absence-stats', kind: 'stats' }
 ] as const satisfies readonly { commandId: string; kind: RallarBlackBoxTestCommandKind; }[];
 
+export const FLEET_RECIPE_COMMANDS = [
+    { commandId: 'rtc-absence-ensure-group', kind: 'http.request' },
+    { commandId: 'rtc-absence-ensure-member', kind: 'http.request' },
+    ...FLEET_COMMANDS
+] as const satisfies readonly { commandId: string; kind: RallarBlackBoxTestCommandKind; }[];
+
 export type FleetCommandId = typeof FLEET_COMMANDS[number]['commandId'];
 
 export interface FleetCommandEnvelope {
@@ -30,10 +36,30 @@ export interface FleetCommandEnvelope {
 }
 
 export type FleetCommand = typeof FLEET_COMMANDS[number];
+type FleetRecipeChild = typeof FLEET_RECIPE_COMMANDS[number];
 
 interface FleetRecipeCommand {
     readonly kind: 'recipe.run';
     readonly commandId: string;
+}
+
+interface FleetCommandCandidate {
+    readonly command: FleetRecipeChild | FleetRecipeCommand;
+    readonly envelope: FleetCommandEnvelope | undefined;
+}
+
+export function* decodeFleetCommandCandidates(
+    events: readonly JsonValue[],
+    scope: FleetCommandScope
+): Generator<FleetCommandCandidate> {
+    for (const row of events) {
+        if (!isJsonObject(row) || row.agentId !== scope.agentId || !isJsonObject(row.value)) {
+            continue;
+        }
+        for (const command of resolveFleetCommands(row, row.value, scope.rootCommandId)) {
+            yield { command, envelope: decodeFleetCommandEnvelope(row, command, scope) };
+        }
+    }
 }
 
 // Disagreement between child IDs affects both steps. A conflicting root never displaces a child.
@@ -41,7 +67,7 @@ export function resolveFleetCommands(
     row: JsonComparisonObject,
     event: JsonComparisonObject,
     rootCommandId: string
-): readonly (FleetCommand | FleetRecipeCommand)[] {
+): readonly (FleetRecipeChild | FleetRecipeCommand)[] {
     if (event.kind !== 'result' || event.topic !== 'rallar.bb.command.result') {
         return [];
     }
@@ -53,12 +79,12 @@ export function resolveFleetCommands(
     if (isJsonObject(event.payload) && event.payload.kind === 'recipe.run') {
         return [];
     }
-    return FLEET_COMMANDS.filter(({ commandId }) => ids.includes(commandId));
+    return FLEET_RECIPE_COMMANDS.filter(({ commandId }) => ids.includes(commandId));
 }
 
 export function decodeFleetCommandEnvelope(
     row: JsonComparisonObject,
-    command: FleetCommand | FleetRecipeCommand,
+    command: FleetRecipeChild | FleetRecipeCommand,
     scope: FleetCommandScope
 ): FleetCommandEnvelope | undefined {
     const event = row.value;
@@ -83,13 +109,13 @@ export function decodeFleetCommandEnvelope(
         return undefined;
     }
     if (
-        command.kind === 'recipe.run' && (
+        (command.kind === 'recipe.run' || command.kind === 'http.request') && (
             !matchesIfRecorded(row.connection, command.commandId) ||
             !matchesIfRecorded(row.transport, 'control') ||
             (row.action !== 'unknown' && !matchesIfRecorded(row.action, command.kind)) ||
             ![row, event, payload, value].every((record) =>
                 matchesIfRecorded(record?.recipeId, MIXED_RECIPE_ID) &&
-                matchesIfRecorded(record?.rootCommandId, command.commandId) &&
+                matchesIfRecorded(record?.rootCommandId, scope.rootCommandId) &&
                 matchesIfRecorded(record?.commandId, command.commandId)
             )
         )
