@@ -32,6 +32,11 @@ export interface DecodedFleetFormationDiagnostic {
     readonly details: JsonComparisonObject;
 }
 
+export interface FleetRoomPeers {
+    readonly desired: ReadonlySet<string>;
+    readonly ready: ReadonlySet<string>;
+}
+
 interface FleetPeerIds {
     readonly listed: readonly string[];
     readonly strictSet: ReadonlySet<string> | undefined;
@@ -109,6 +114,15 @@ function resolveFleetFormationDetails(
         return undefined;
     }
     return isSameGroupRef(roomRef, expectedRoom) ? details : 'foreign';
+}
+
+export function decodeFleetRoomPeers(room: JsonComparisonObject, session: string): FleetRoomPeers | undefined {
+    const desired = decodeFleetPeerIds(room.desiredPeerIds)?.strictSet;
+    const ready = decodeFleetPeerIds(room.readyPeerIds)?.strictSet;
+    if (!desired || !ready || desired.has(session) || [...ready].some((peer) => !desired.has(peer))) {
+        return undefined;
+    }
+    return { desired, ready };
 }
 
 export function decodeFleetPeerIds(peerIds: JsonValue | undefined): FleetPeerIds | undefined {

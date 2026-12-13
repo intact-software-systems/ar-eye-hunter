@@ -17,12 +17,14 @@ interface Connection {
     readonly readyPeerIds: JsonValue | undefined;
 }
 
-interface MixedCommand {
+export interface MixedCommand {
+    readonly record: JsonComparisonObject;
     readonly ok: boolean;
     readonly value: JsonComparisonObject;
 }
 
 interface MixedStart {
+    readonly scoped: boolean;
     readonly results: readonly JsonComparisonObject[];
     readonly succeeded: boolean;
 }
@@ -66,6 +68,14 @@ export function decodeMixedStart(
     const results = full.value.results.filter(isJsonObject);
     return {
         results,
+        scoped: recipeId === MIXED_RECIPE_ID && results.length === full.value.results.length &&
+            (full.kind === undefined || full.kind === 'recipe.run') &&
+            [start, full, full.value].every((record) =>
+                (record.runId === undefined || record.runId === runId) &&
+                (record.agentId === undefined || record.agentId === agentId) &&
+                (record.replayed === undefined || record.replayed === false) &&
+                matchesFleetRoom(record, { ...mixedRtcRoomScope, groupId: runId })
+            ),
         succeeded: start.ok === true && start.status === 'SUCCESS' && isSuccessfulResult(full) &&
             recipeId === MIXED_RECIPE_ID && results.length === full.value.results.length &&
             results.every(isSuccessfulResult)
@@ -124,7 +134,7 @@ export function decodeCommand(
     const matches = results.filter((result) => result.commandId === commandId);
     const command = matches[0];
     return matches.length === 1 && isJsonObject(command.value)
-        ? { ok: isSuccessfulResult(command), value: command.value }
+        ? { record: command, ok: isSuccessfulResult(command), value: command.value }
         : undefined;
 }
 

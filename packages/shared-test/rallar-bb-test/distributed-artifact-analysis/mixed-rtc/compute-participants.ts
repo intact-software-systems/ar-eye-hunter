@@ -1,6 +1,7 @@
 import type { JsonComparisonObject, JsonValue } from '../../../json-compare/compare-json-values.ts';
 import { decodeRtcPeerSendStatus, isRtcPeerSendFailure } from '../../runtime/decode-rtc-peer-send-status.ts';
 
+import { computeFleetSelection, type FleetSelectionEvidence } from './compute-fleet-selection.ts';
 import type { MixedRoster } from './compute-mixed-fleet.ts';
 import { decodeFleetPeerIds, matchesFleetRoom } from './decode-fleet-formation-diagnostic.ts';
 import {
@@ -22,6 +23,7 @@ export interface FleetEvidence {
 }
 
 export interface Agent {
+    readonly selectionEvidence: FleetSelectionEvidence;
     readonly id: string;
     readonly github: boolean;
     readonly client: string;
@@ -50,7 +52,7 @@ interface AgentEvidence {
     readonly starts: readonly JsonComparisonObject[];
 }
 
-interface SendTargets {
+export interface SendTargets {
     readonly peers: readonly string[];
     readonly sent: ReadonlySet<string>;
     readonly commandSucceeded: boolean;
@@ -100,6 +102,14 @@ function decodeAgent({ id, github, runId, starts }: AgentEvidence): Agent | unde
         targets.sent.size === targets.peers.length;
     const ready = decodeFleetPeerIds(connection.readyPeerIds);
     return {
+        selectionEvidence: computeFleetSelection({
+            send,
+            targets,
+            agentId: id,
+            runId,
+            session: connection.sessionId,
+            scoped: start.scoped && targetsConsistent
+        }),
         id,
         github,
         client: connection.clientId,

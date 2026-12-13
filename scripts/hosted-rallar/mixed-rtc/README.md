@@ -23,7 +23,7 @@ The opt-in starts fresh loopback services and runs both tests twice against them
 
 The 1+1 pair requires both successful recipes, both correlated positive controls from the controller results and a measured ICE RTT on a known selected route. The summary pools route samples across the browsers.
 
-The 2+1 fleet streams controller events and requires a connected set of reciprocal deliveries and observed formation for all three agents. The summary shows the delivery matrix and counts of ready peers and declared targets. The test checks that both sets give the same overlap after accounting for their differences. Asynchronous snapshots can lag the send, so a difference alone cannot disqualify delivery.
+The 2+1 fleet streams controller events and requires a connected set of reciprocal deliveries and observed formation for all three agents. The summary shows the delivery matrix, send diagnosis and counts of ready peers and declared targets. All three final sends must have usable selection evidence and complete result coverage. The test checks that both sets give the same overlap after accounting for their differences. Asynchronous snapshots can lag the send, so a difference alone cannot disqualify delivery.
 
 The local fleet test also requires all three browsers to observe a selected direct or TURN route with a measured ICE RTT. It serializes the sanitized ICE artifact in memory and runs the verifier's offline analysis on it and the same controller evidence. Coverage, routes and receipts must match. This stronger local check leaves hosted qualification unchanged.
 
@@ -71,11 +71,11 @@ node scripts/hosted-rallar/mixed-rtc/dispatch.ts codex/mixed-provider-rtc \
 
 Choose the whole progression before dispatch. Each invocation starts from a fresh pair. The last row also requires a separate `--allow-15` flag.
 
-| Target | Cohorts in order | --peak | --cloudflare-minutes | Total job minutes | Maximum directed sends |
-| --- | --- | ---: | ---: | ---: | ---: |
-| --qualify 1 | 1+1 | 1 | 15 | 15 | 2 |
-| --qualify 5 | 1+1, 5+5 | 5 | 90 | 30 | 92 |
-| --qualify 15 --allow-15 | 1+1, 5+5, 15+15 | 15 | 315 | 45 | 962 |
+| Target                  | Cohorts in order | --peak | --cloudflare-minutes | Total job minutes | Maximum directed sends |
+| ----------------------- | ---------------- | -----: | -------------------: | ----------------: | ---------------------: |
+| --qualify 1             | 1+1              |      1 |                   15 |                15 |                      2 |
+| --qualify 5             | 1+1, 5+5         |      5 |                   90 |                30 |                     92 |
+| --qualify 15 --allow-15 | 1+1, 5+5, 15+15  |     15 |                  315 |                45 |                    962 |
 
 These are planning limits including setup. Combined browser minutes are twice the Cloudflare minutes. Relay bytes, actual charges and billing allowances are unmeasured. Account idleness cannot reserve capacity. A hard interruption or failed deletion can incur additional cost until the nine-minute inactivity expiry. Verify residual sessions and remaining budget before any retry.
 
@@ -154,6 +154,24 @@ Exit 0 means the snapshots could be analyzed. Exit 2 means the input was unreada
 - `connectReadiness` separates missing or unusable ready-peer evidence from explicitly empty and nonempty lists at connect time. It cannot establish send-time readiness or explain why the send resolved no peers.
 - `streams` flags nonblank results and events JSONL files. The counts above use only the snapshots. `snapshotEvents` counts retained control events across the run, which can be partial. Without correlated evidence, receipt loss, the selected ICE path and the cause of a missing completion remain unknown. Use fleet replay for delivery evidence.
 
+### Diagnose a fleet from sanitized receipts
+
+Run this command with the hosted fleet artifact, including an older run that predates send-time observations. It works offline with Node and the installed dependencies.
+
+```sh
+node --import tsx scripts/hosted-rallar/mixed-rtc/diagnose.ts --receipts /private/path/receipts.json
+```
+
+Exit 0 means the agent summaries could be analyzed, even for a failed run. Exit 2 indicates an invalid invocation, unreadable file, unsupported roster or inconsistent diagnostic counts. This mode reads the roster and per-agent counts, ignores any saved `diagnosis`, and emits only the recomputed totals. It cannot authenticate the summary, validate individual messages, or decide delivery or qualification. Use fleet replay with the private streams for that evidence.
+
+Hosted fleet receipts and fleet replay expose the same totals in `diagnosis`. They cover the agents with final connection results. Read `unavailableAgents` and `commandOnly` separately.
+
+- `targets` counts declarations. `selectedResults` counts targets with a distinct returned peer result, including non-sends. An invalid command or result set yields null on the agent, contributes no selected count and increments `invalidResultAgents`. Older sanitized summaries retain only the counts, so their coverage is `targets - withoutResult`. The original rows cannot be checked again.
+- `withoutResult` counts declarations with no returned outcome. `affectedAgents` counts senders with at least one such omission. Read `notSent` and `sentWithoutReceipt` separately. The former requires a reported outcome and the latter requires a known recipient. Neither belongs in the omission counts.
+- `selectionAgents` counts agents with observed, missing or invalid evidence. Each agent has `selection.status` and `selection.omissions`. Both these omission counts and the fleet's `omissions` split missing outcomes into `ready`, `desiredNotReady`, `outsideDesired` and `unknownSelection`. A room-ready declaration must equal the ready set. Explicit targets may differ. Global selection is invalid for this scoped command.
+- Only the completed command's selection snapshot supports attribution. Missing evidence, including an unavailable room observation for explicit targets, leaves the breakdown unknown. Contradictory evidence also leaves it unknown. The snapshot precedes the product's authorization and lane checks. It cannot explain why a result was omitted or prove that data arrived.
+- `diagnosis.formation` covers **affected agents only**. Compare `observedAgents` with `matchingAgents` for exact agreement between the omissions and the targets outside the last observed desired set. `withoutResultOutsideDesired` counts individual omissions in that category. `minAgeMs` and `maxAgeMs` bound those agents' observed ages. `fleetFormationAgeMs` includes every observed agent. Missing ranges are null. This asynchronous comparison never supplies send-time evidence.
+
 ### Fleet replay
 
 Use the original run ID, GitHub count, Cloudflare count and the controller's private results and events files. This command performs no network requests and opens no browsers.
@@ -222,3 +240,11 @@ Replay reads results, events and optional samples as UTF-8 JSON objects, one per
 Use candidate types from the active transport's selected pair. The RTT input is in seconds. Output is in milliseconds. A missing RTT is omitted. An empty observations array means the route is unknown. Samples retain input order. A relay on either end indicates TURN.
 
 Exit 0 means both deliveries are proven and both recipe starts succeeded. Exit 1 means proof is incomplete or a recipe failed. A false direction means unverified delivery. Exit 2 means invalid invocation or unreadable JSON lines. Route evidence is independent of delivery. Keep raw artifacts private.
+
+## Artifact analysis navigation
+
+The [mixed RTC analysis directory](../../../packages/shared-test/rallar-bb-test/distributed-artifact-analysis/mixed-rtc/) owns the decisions. The scripts here read inputs and publish results.
+
+- [Hosted collection](run-hosted-recipe.ts) and [offline verification](verify.ts) send private rows to [computeFleetReceipts](../../../packages/shared-test/rallar-bb-test/distributed-artifact-analysis/mixed-rtc/compute-fleet-receipts.ts). It owns the delivery matrix and verdict. [computeParticipants](../../../packages/shared-test/rallar-bb-test/distributed-artifact-analysis/mixed-rtc/compute-participants.ts) binds final commands to sessions. [computeFleetSelection](../../../packages/shared-test/rallar-bb-test/distributed-artifact-analysis/mixed-rtc/compute-fleet-selection.ts) classifies omissions. [computeFleetFormation](../../../packages/shared-test/rallar-bb-test/distributed-artifact-analysis/mixed-rtc/compute-fleet-formation.ts) compares asynchronous events. [computeCommandObservations](../../../packages/shared-test/rallar-bb-test/distributed-artifact-analysis/mixed-rtc/compute-command-observations.ts) describes missing starts without granting delivery credit.
+- [Offline diagnosis](diagnose.ts) selects [decodeFleetReceipts](../../../packages/shared-test/rallar-bb-test/distributed-artifact-analysis/mixed-rtc/decode-fleet-receipts.ts) for sanitized fleet summaries. It shares [computeFleetDiagnosis](../../../packages/shared-test/rallar-bb-test/distributed-artifact-analysis/mixed-rtc/compute-fleet-diagnosis.ts) with the private replay path. Recipe Console exports use [computeMixedRtcDiagnosis](../../../packages/shared-test/rallar-bb-test/distributed-artifact-analysis/mixed-rtc/compute-mixed-rtc-diagnosis.ts) separately. Both paths report input errors to the CLI.
+- [computeFleetReplay](../../../packages/shared-test/rallar-bb-test/distributed-artifact-analysis/mixed-rtc/compute-fleet-replay.ts) checks optional ICE coverage against the planned roster. [computeMixedRtcReceipts](../../../packages/shared-test/rallar-bb-test/distributed-artifact-analysis/mixed-rtc/compute-mixed-rtc-receipts.ts) verifies pairs. [computeMixedQualification](../../../packages/shared-test/rallar-bb-test/distributed-artifact-analysis/mixed-rtc/compute-mixed-qualification.ts) evaluates progression separately.

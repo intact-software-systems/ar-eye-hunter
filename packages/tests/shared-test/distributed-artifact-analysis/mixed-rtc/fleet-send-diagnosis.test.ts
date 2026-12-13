@@ -1,0 +1,264 @@
+import { spawnSync } from 'node:child_process';
+import {
+    mkdtempSync,
+    rmSync,
+    writeFileSync
+} from 'node:fs';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
+import { expect, it } from 'vitest';
+
+import type { JsonComparisonObject } from '@shared-test/json-compare/compare-json-values.ts';
+import { computeFleetReceipts } from '@shared-test/rallar-bb-test/distributed-artifact-analysis/mixed-rtc/compute-fleet-receipts.ts';
+
+const agentId = 'github-01';
+const roomRef = { applicationId: 'rallar-server', workspaceId: 'default', groupId: 'trial' };
+const room = {
+    state: 'partial',
+    desiredPeerIds: ['private-ready', 'private-pending', 'private-closed', 'private-sent'],
+    readyPeerIds: ['private-ready', 'private-sent']
+};
+const selection = { source: 'explicit', room };
+const peerIds = [...room.desiredPeerIds, 'private-outside'];
+const results = [
+    { peerId: 'private-closed', laneId: 'realtime', result: { status: 'closed' } },
+    { peerId: 'private-sent', laneId: 'realtime', result: { status: 'sent' } }
+];
+
+const receiverId = 'distributed-dist-trial-start-cloudflare-02-rtc-absence-wait-recipe';
+const connectedReceiver = {
+    commandId: receiverId,
+    agentId: 'cloudflare-02',
+    replayed: false,
+    fullResult: {
+        commandId: receiverId,
+        value: { results: [{ ok: true, commandId: 'rtc-absence-connect', value: { roomId: 'trial', clientId: 'private-other', sessionId: 'private-sent' } }] }
+    }
+};
+
+function replay(changes: JsonComparisonObject, envelope: JsonComparisonObject = {}, receiver = false) {
+    const commandId = 'distributed-dist-trial-start-github-01-rtc-absence-wait-recipe';
+    const value = {
+        transport: 'realtime',
+        connection: 'absenceRtc',
+        actor: 'private-client',
+        laneId: 'realtime',
+        roomId: 'trial',
+        roomRef,
+        peerIds,
+        selection,
+        status: 'sent',
+        results,
+        ...changes
+    };
+    const connect = {
+        ok: true,
+        kind: 'rtc.connect',
+        commandId: 'rtc-absence-connect',
+        value: { roomId: 'trial', clientId: 'private-client', sessionId: 'private-self' }
+    };
+    const send = { commandId: 'rtc-absence-send-control', kind: 'rtc.send', ok: false, status: 'failed', value, ...envelope };
+    const fullResult = { commandId, ok: false, value: { results: [connect, send] } };
+    const rows = [{ commandId, agentId, replayed: false, fullResult }];
+    return computeFleetReceipts({
+        runId: 'trial',
+        roster: { github: [agentId], cloudflare: ['cloudflare-02'] },
+        rows: receiver ? [...rows, connectedReceiver] : rows,
+        events: []
+    });
+}
+
+it('separates explicit send omissions from selected non-sends and unresolved recipients', () => {
+    const report = replay({});
+    const omissions = { ready: 1, desiredNotReady: 1, outsideDesired: 1, unknownSelection: 0 };
+    expect(report.agents[0]).toMatchObject({ selectedResults: 2, selection: { status: 'observed', omissions } });
+    expect(report.diagnosis).toMatchObject({
+        targets: 5,
+        selectedResults: 2,
+        withoutResult: 3,
+        affectedAgents: 1,
+        notSent: 1,
+        sentWithoutReceipt: 0,
+        selectionAgents: { observed: 1, missing: 0, invalid: 0 },
+        omissions
+    });
+    expect(report.passed).toBe(false);
+    expect(JSON.stringify(report)).not.toContain('private-');
+    expect(diagnose({ runId: 'trial', ...report })).toEqual(report.diagnosis);
+});
+
+it('matches room-ready as sets and keeps absent evidence unknown even with outcomes', () => {
+    const ready = replay({ selection: { source: 'room-ready', room }, peerIds: [...room.readyPeerIds].reverse(), results: [results[1]] }, {
+        ok: true,
+        status: 'ok'
+    });
+    expect(ready.diagnosis).toMatchObject({ selectedResults: 1, omissions: { ready: 1, unknownSelection: 0 } });
+    const historical = replay({ selection: undefined });
+    expect(historical.agents[0]).toMatchObject({ selectedResults: 2, selection: { status: 'missing', omissions: { unknownSelection: 3 } } });
+    expect(historical.delivery).toEqual(replay({}).delivery);
+});
+
+it.each([
+    { selection: { source: 'room-ready', room } },
+    { selection: { source: 'global-ready', room } },
+    { selection: { source: 'explicit', room: { ...room, state: 'open' } } },
+    { selection: { source: 'explicit', room: { ...room, laneId: 'other' } } },
+    { selection: { source: 'explicit', room, actor: 'other' } },
+    { selection: { source: 'explicit', room: { ...room, state: 'private-state' } } },
+    { selection: { source: 'explicit', room: { ...room, readyPeerIds: ['private-outside'] } } },
+    { selection: { source: 'explicit', room: { ...room, desiredPeerIds: [...room.desiredPeerIds, 'private-self'] } } },
+    { selection: { source: 'explicit', room: { ...room, readyPeerIds: ['private-ready', 'private-ready'] } } },
+    { selection: { source: 'explicit', room: { ...room, desiredPeerIds: [...room.desiredPeerIds, ' '] } } }
+])('rejects inconsistent selection %# without erasing actual results', (changes) => {
+    expect(replay(changes).agents[0]).toMatchObject({ selectedResults: 2, selection: { status: 'invalid', omissions: { unknownSelection: 3 } } });
+});
+
+it.each([
+    { laneId: 'other' },
+    { roomRef: { ...roomRef, workspaceId: 'foreign' } },
+    { transport: 'messages.rtc' },
+    { connection: 'other' },
+    { actor: 'other' },
+    { sendObservation: { commandId: 'other' } },
+    { results: [results[0], results[0]] },
+    { results: [{ ...results[0], laneId: 'other' }] },
+    { results: [{ ...results[0], peerId: 'private-foreign' }] },
+    { results: [{ ...results[0], result: { status: 'invalid' } }] },
+    { peerIds: [...peerIds, 'private-self'] },
+    { peerIds: [...peerIds, 'private-outside'] }
+])('withholds selected coverage for malformed or foreign result %#', (changes) => {
+    const report = replay(changes);
+    expect(report.agents[0]).toMatchObject({ selectedResults: null, selection: { status: 'invalid' } });
+    expect(report.diagnosis.invalidResultAgents).toBe(1);
+    expect(report.diagnosis.omissions.unknownSelection).toBe(report.agents[0].withoutResult);
+    expect(report.passed).toBe(false);
+});
+
+it('does not accept a replayed or wrong command', () => {
+    for (const envelope of [{ replayed: true }, { kind: 'wait' }, { agentId: 'other' }]) {
+        expect(replay({}, envelope).agents[0].selection.status).toBe('invalid');
+    }
+});
+
+function diagnose(artifact: object, expectedStatus = 0) {
+    const directory = mkdtempSync(join(tmpdir(), 'rtc-diagnosis-'));
+    try {
+        const path = join(directory, 'receipts.json');
+        writeFileSync(path, JSON.stringify(artifact));
+        const result = spawnSync(process.execPath, ['--import', 'tsx', 'scripts/hosted-rallar/mixed-rtc/diagnose.ts', '--receipts', path], {
+            encoding: 'utf8'
+        });
+        expect(result.stderr + result.stdout).not.toContain('private-');
+        expect(result.status).toBe(expectedStatus);
+        if (expectedStatus !== 0) {
+            expect(result.stdout).toBe('');
+            return undefined;
+        }
+        return JSON.parse(result.stdout);
+    }
+    finally {
+        rmSync(directory, { recursive: true, force: true });
+    }
+}
+
+it('diagnoses the retained 134-target fleet without inventing selection from older observations', () => {
+    const agents = Array.from({ length: 30 }, (_, index) => {
+        const targets = index < 14 ? 5 : 4;
+        const withoutResult = index < 5 ? 2 : index < 16 ? 1 : 0;
+        const observationAgeMs = index === 0 ? 2086 : index === 15 ? 7075 : index === 16 ? 1434 : index === 29 ? 8637 : 3000;
+        return {
+            agentId: (index < 15 ? 'github-' : 'cloudflare-') + String(index + 1).padStart(2, '0'),
+            targets,
+            withoutResult,
+            notSent: 0,
+            sentWithoutReceipt: 0,
+            noPeers: false,
+            formation: {
+                status: 'observed',
+                observationAgeMs,
+                withoutResultOutsideDesired: withoutResult,
+                withoutResultInDesired: 0,
+                declaredOutsideDesired: withoutResult,
+                omissionsMatchOutsideDesired: true
+            }
+        };
+    });
+    const result = diagnose({
+        agents,
+        runId: 'private-run',
+        planned: 30,
+        ready: 30,
+        unavailableAgents: [],
+        diagnosis: { targets: 0 },
+        payload: 'private-token'
+    });
+    expect(result).toMatchObject({
+        targets: 134,
+        selectedResults: 113,
+        withoutResult: 21,
+        affectedAgents: 16,
+        notSent: 0,
+        sentWithoutReceipt: 0,
+        selectionAgents: { observed: 0, missing: 30, invalid: 0 },
+        omissions: { ready: 0, desiredNotReady: 0, outsideDesired: 0, unknownSelection: 21 },
+        formation: { observedAgents: 16, matchingAgents: 16, withoutResultOutsideDesired: 21, minAgeMs: 2086, maxAgeMs: 7075 },
+        fleetFormationAgeMs: { min: 1434, max: 8637 }
+    });
+});
+
+it('keeps a failed no-peers command attributable and separate from delivery', () => {
+    const sendObservation = {
+        commandId: 'rtc-absence-send-control',
+        kind: 'rtc.send',
+        transport: 'realtime',
+        durationMs: 1,
+        ok: false,
+        status: 'no-peers',
+        errorCode: 'RALLAR_BB_RTC_NO_PEERS'
+    };
+    const send = { status: 'no-peers', results: [], sendObservation };
+    expect(replay(send)).toMatchObject({
+        passed: false,
+        diagnosis: {
+            selectedResults: 0,
+            withoutResult: 5,
+            notSent: 0,
+            omissions: { ready: 2, desiredNotReady: 2, outsideDesired: 1, unknownSelection: 0 }
+        }
+    });
+    expect(replay({ ...send, sendObservation: { ...sendObservation, errorCode: 'wrong' } }).diagnosis.invalidResultAgents).toBe(1);
+});
+
+it('refuses conflicting or duplicated stored counts and does not echo private values', () => {
+    const report = replay({});
+    const [agent] = report.agents;
+    const artifact = { ...report, runId: 'private-run', payload: 'private-secret' };
+    for (
+        const patch of [
+            { selectedResults: 4 },
+            { withoutResult: -1 },
+            { notSent: 5 },
+            { agentId: 'cloudflare-02' },
+            { selection: { status: 'missing', omissions: agent.selection.omissions } },
+            {
+                formation: {
+                    status: 'observed',
+                    observationAgeMs: 20,
+                    withoutResultOutsideDesired: 3,
+                    withoutResultInDesired: 0,
+                    declaredOutsideDesired: 3,
+                    omissionsMatchOutsideDesired: false
+                }
+            }
+        ]
+    ) {
+        diagnose({ ...artifact, agents: [{ ...agent, ...patch }] }, 2);
+    }
+});
+
+it('counts a sent result without a receipt only for a known recipient', () => {
+    const report = replay({}, {}, true);
+    expect(report.agents[0].sentWithoutReceipt).toBe(1);
+    expect(report.diagnosis).toMatchObject({ selectedResults: 2, notSent: 1, withoutResult: 3, sentWithoutReceipt: 1 });
+    expect(report.delivery.githubToCloudflare).toMatchObject({ sent: 1, received: 0, missing: 1 });
+});

@@ -7,6 +7,7 @@ import type {
 } from './compute-participants.ts';
 import {
     decodeFleetPeerIds,
+    decodeFleetRoomPeers,
     FORMATION_CHANGED,
     REALTIME_SEND_STARTED,
     toFleetFormationDiagnostic,
@@ -20,9 +21,14 @@ import { mixedRtcRoomScope } from './mixed-rtc-pair.ts';
 
 export type FleetFormationComparison = ObservedFleetFormation | { readonly status: 'unknown'; };
 
-interface ObservedFleetFormation {
+export interface FleetFormationAgreement {
+    readonly withoutResultOutsideDesired: number;
+    readonly omissionsMatchOutsideDesired: boolean;
     readonly status: 'observed';
     readonly observationAgeMs: number;
+}
+
+interface ObservedFleetFormation extends FleetFormationAgreement {
     readonly desiredPeers: number;
     readonly readyPeers: number;
     readonly readiness: 'empty-desired' | 'none-ready' | 'partially-ready' | 'fully-ready';
@@ -31,8 +37,6 @@ interface ObservedFleetFormation {
     readonly desiredNotReady: number;
     readonly declaredOutsideDesired: number;
     readonly withoutResultInDesired: number;
-    readonly withoutResultOutsideDesired: number;
-    readonly omissionsMatchOutsideDesired: boolean;
 }
 
 export function computeFleetFormation(
@@ -143,12 +147,12 @@ function computeAgreement(
     if (!isJsonObject(room)) {
         return undefined;
     }
-    const desired = decodeFleetPeerIds(room.desiredPeerIds)?.strictSet;
-    const ready = decodeFleetPeerIds(room.readyPeerIds)?.strictSet;
-    if (!desired || desired.has(agent.session) || !ready || [...ready].some((peerId) => !desired.has(peerId))) {
+    const peers = decodeFleetRoomPeers(room, agent.session);
+    if (!peers) {
         return undefined;
     }
 
+    const { desired, ready } = peers;
     const declaredReady = agent.targets.filter((peerId) => ready.has(peerId)).length;
     const outsideDesired = agent.targets.filter((peerId) => !desired.has(peerId));
     const withoutResultOutsideDesired = outsideDesired.filter((peerId) => !agent.reported.has(peerId)).length;

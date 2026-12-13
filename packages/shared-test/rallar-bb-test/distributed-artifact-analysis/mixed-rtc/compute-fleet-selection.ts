@@ -1,0 +1,150 @@
+import type { BlackBoxRallarRealtimeSelection } from '../../../black-box-runner/browser/rallar-browser-runtime/black-box-rallar-operation-contracts.ts';
+import type { JsonComparisonObject } from '../../../json-compare/compare-json-values.ts';
+import {
+    isClosedRecord,
+    isNonnegativeNumber,
+    isOneOf
+} from '../../browser/diagnostic-recording/routine-diagnostic-values.ts';
+
+import type { SendTargets } from './compute-participants.ts';
+import { matchesIfRecorded } from './decode-fleet-command-envelope.ts';
+import {
+    decodeFleetRoomPeers,
+    matchesFleetRoom,
+    type FleetRoomPeers
+} from './decode-fleet-formation-diagnostic.ts';
+import { isJsonObject, type MixedCommand } from './decode-mixed-rtc-evidence.ts';
+import { mixedRtcRoomScope } from './mixed-rtc-pair.ts';
+
+export interface FleetSelectionEvidence {
+    readonly selectedResults: number | null;
+    readonly selection: {
+        readonly status: 'observed' | 'missing' | 'invalid';
+        readonly omissions: {
+            readonly ready: number;
+            readonly desiredNotReady: number;
+            readonly outsideDesired: number;
+            readonly unknownSelection: number;
+        };
+    };
+}
+
+interface FleetSend {
+    readonly send: MixedCommand | undefined;
+    readonly targets: SendTargets;
+    readonly agentId: string;
+    readonly runId: string;
+    readonly session: string;
+    readonly scoped: boolean;
+}
+
+const roomStates: Readonly<Record<NonNullable<BlackBoxRallarRealtimeSelection['room']>['state'], true>> = {
+    off: true,
+    halted: true,
+    idle: true,
+    connecting: true,
+    partial: true,
+    open: true,
+    degraded: true,
+    failed: true
+};
+
+export function computeFleetSelection(input: FleetSend): FleetSelectionEvidence {
+    const { send, targets, session } = input;
+    const absent = targets.peers.filter((peer) => !targets.reported.has(peer));
+    const omissions = { ready: 0, desiredNotReady: 0, outsideDesired: 0, unknownSelection: absent.length };
+    if (!send || !input.scoped || targets.peers.includes(session) || !matchesSendCommand(send, input)) {
+        return { selectedResults: null, selection: { status: 'invalid', omissions } };
+    }
+
+    const selectedResults = targets.reported.size;
+    const selection = send.value.selection;
+    if (
+        selection === undefined ||
+        (isJsonObject(selection) && isClosedRecord(selection, ['source', 'room']) && selection.source === 'explicit' &&
+            selection.room === undefined)
+    ) {
+        return { selectedResults, selection: { status: 'missing', omissions } };
+    }
+    const snapshot = isJsonObject(selection) ? decodeSelectionRoom(selection, input) : undefined;
+    if (!snapshot) {
+        return { selectedResults, selection: { status: 'invalid', omissions } };
+    }
+
+    const ready = absent.filter((peer) => snapshot.ready.has(peer)).length;
+    const outsideDesired = absent.filter((peer) => !snapshot.desired.has(peer)).length;
+    return {
+        selectedResults,
+        selection: {
+            status: 'observed',
+            omissions: {
+                ready,
+                desiredNotReady: absent.length - ready - outsideDesired,
+                outsideDesired,
+                unknownSelection: 0
+            }
+        }
+    };
+}
+
+function matchesSendCommand(send: MixedCommand, input: FleetSend): boolean {
+    const { record, value } = send;
+    const { targets, agentId, runId } = input;
+    const roomRef = { ...mixedRtcRoomScope, groupId: runId };
+    if (
+        record.kind !== 'rtc.send' || record.ok !== targets.commandSucceeded ||
+        record.status !== (record.ok ? 'ok' : 'failed') ||
+        !matchesFleetRoom(record, roomRef) || !value.roomRef ||
+        value.connection !== 'absenceRtc' || value.transport !== 'realtime' || value.laneId !== 'realtime' ||
+        !Array.isArray(value.results) ||
+        !value.results.every((row) => isJsonObject(row) && row.laneId === 'realtime')
+    ) {
+        return false;
+    }
+    if (!matchesSendObservation(send, targets)) {
+        return false;
+    }
+    return [record, value].every((entry) =>
+        matchesIfRecorded(entry.replayed, false) && matchesIfRecorded(entry.runId, runId) &&
+        matchesIfRecorded(entry.agentId, agentId) && matchesIfRecorded(entry.actor, value.actor) &&
+        matchesIfRecorded(entry.laneId, value.laneId) && matchesIfRecorded(entry.connection, value.connection) &&
+        matchesIfRecorded(entry.transport, value.transport) && matchesIfRecorded(entry.commandId, record.commandId)
+    );
+}
+
+function matchesSendObservation({ record, value }: MixedCommand, targets: SendTargets): boolean {
+    const errorCode = targets.commandSucceeded ? undefined : targets.noPeers
+        ? 'RALLAR_BB_RTC_NO_PEERS'
+        : 'RALLAR_BB_RTC_PEER_SEND_FAILED';
+    if (record.error !== undefined && (!errorCode || !isJsonObject(record.error) || record.error.code !== errorCode)) {
+        return false;
+    }
+    const observation = value.sendObservation;
+    return observation === undefined || (isJsonObject(observation) &&
+        observation.commandId === record.commandId && observation.kind === record.kind &&
+        observation.ok === record.ok && observation.status === value.status && observation.errorCode === errorCode &&
+        isNonnegativeNumber(observation.durationMs) && observation.transport === value.transport);
+}
+
+function decodeSelectionRoom(selection: JsonComparisonObject, input: FleetSend): FleetRoomPeers | undefined {
+    const { source, room } = selection;
+    if (
+        !isClosedRecord(selection, ['source', 'room']) || (source !== 'room-ready' && source !== 'explicit') ||
+        !isJsonObject(room) || !isClosedRecord(room, ['state', 'desiredPeerIds', 'readyPeerIds']) ||
+        !isOneOf(room.state, Object.keys(roomStates))
+    ) {
+        return undefined;
+    }
+    const peers = decodeFleetRoomPeers(room, input.session);
+    if (!peers || (room.state === 'open' && peers.ready.size !== peers.desired.size)) {
+        return undefined;
+    }
+    const declared = input.targets.peers;
+    if (
+        source === 'room-ready' &&
+        (peers.ready.size !== declared.length || declared.some((peer) => !peers.ready.has(peer)))
+    ) {
+        return undefined;
+    }
+    return peers;
+}

@@ -1,6 +1,16 @@
 import { computeCommandObservations, type CommandObservation } from './compute-command-observations.ts';
+import {
+    computeFleetDiagnosis,
+    type FleetAgentOutcomes,
+    type FleetDiagnosis
+} from './compute-fleet-diagnosis.ts';
 import { computeFleetFormation, type FleetFormationComparison } from './compute-fleet-formation.ts';
-import { computeParticipants, type Agent, type FleetEvidence, type FleetIndex } from './compute-participants.ts';
+import {
+    computeParticipants,
+    type Agent,
+    type FleetEvidence,
+    type FleetIndex
+} from './compute-participants.ts';
 import { decodeReceipt, isJsonObject } from './decode-mixed-rtc-evidence.ts';
 
 interface Received {
@@ -8,18 +18,15 @@ interface Received {
     readonly valid: boolean;
 }
 
-interface AgentReport {
+interface AgentReport extends FleetAgentOutcomes {
     readonly agentId: string;
     readonly targetChanges: { readonly added: number; readonly removed: number; } | null;
-    readonly targets: number;
     readonly noPeers: boolean;
-    readonly withoutResult: number;
-    readonly notSent: number;
-    readonly sentWithoutReceipt: number;
     readonly formation: FleetFormationComparison;
 }
 
 export interface FleetReport {
+    readonly diagnosis: FleetDiagnosis;
     readonly commandOnly: readonly CommandObservation[];
     readonly agents: readonly AgentReport[];
     readonly unavailableAgents: readonly string[];
@@ -64,14 +71,16 @@ export function computeFleetReceipts(evidence: FleetEvidence): FleetReport {
         ) &&
         computeReachableCount(index) === planned;
     const unavailableAgents = [...github, ...cloudflare].filter((id) => !index.byId.has(id));
+    const agents = participants.map((sender) =>
+        describeAgent(
+            sender,
+            sentWithoutReceipt.get(sender.id) ?? 0,
+            formation.get(sender.id) ?? { status: 'unknown' }
+        )
+    );
     return {
-        agents: participants.map((sender) =>
-            describeAgent(
-                sender,
-                sentWithoutReceipt.get(sender.id) ?? 0,
-                formation.get(sender.id) ?? { status: 'unknown' }
-            )
-        ),
+        agents,
+        diagnosis: computeFleetDiagnosis(agents),
         unavailableAgents,
         commandOnly: computeCommandObservations(evidence, index, unavailableAgents),
         planned,
@@ -140,6 +149,7 @@ function describeAgent(
         : null;
     return {
         agentId: sender.id,
+        ...sender.selectionEvidence,
         targetChanges,
         targets: sender.targets.length,
         noPeers: sender.noPeers,

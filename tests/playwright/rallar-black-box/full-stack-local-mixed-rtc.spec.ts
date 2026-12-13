@@ -46,7 +46,7 @@ test('local mixed RTC fleet delivers reciprocal controls and keeps a missing sta
     );
     const evidence = { runId, roster, rows, events };
     const report = computeFleetReceipts(evidence);
-    const { ready, delivery, passed } = report;
+    const { ready, delivery, passed, diagnosis } = report;
     const readiness = { observed: 0, targets: 0, readyPeers: 0, readyNotDeclared: 0, declaredNotReady: 0 };
     for (const { targets, formation } of report.agents) {
         if (formation.status === 'observed') {
@@ -60,11 +60,26 @@ test('local mixed RTC fleet delivers reciprocal controls and keeps a missing sta
         }
     }
     const { planned, sampled, measured } = ice.coverage;
-    console.log(JSON.stringify({ ready, delivery, passed, readiness, planned, sampled, measured, routes: ice.routes }));
+    console.log(
+        JSON.stringify({
+            ready,
+            delivery,
+            passed,
+            readiness,
+            diagnosis,
+            planned,
+            sampled,
+            measured,
+            routes: ice.routes
+        })
+    );
     expect(measured, 'Each observer needs a selected direct or TURN route with an RTT').toBe(3);
     expect(passed, 'Connected reciprocal fleet delivery').toBe(true);
     expect(ready).toBe(3);
     expect(readiness.observed).toBe(3);
+    expect(diagnosis.selectionAgents).toEqual({ observed: 3, missing: 0, invalid: 0 });
+    expect(diagnosis.selectedResults).toBe(Object.values(delivery).reduce((total, row) => total + row.planned, 0));
+    expect(diagnosis.omissions).toEqual({ ready: 0, desiredNotReady: 0, outsideDesired: 0, unknownSelection: 0 });
 
     const offline = computeFleetReplay(evidence, JSON.parse(JSON.stringify(ice)));
     expect(isDeepStrictEqual(offline, { ...report, ...ice }), 'Replay preserves receipts and ICE coverage').toBe(true);
