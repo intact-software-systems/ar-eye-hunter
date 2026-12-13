@@ -2,6 +2,7 @@ import { useRef, useState, type PointerEvent } from 'react';
 import { GRID_SIZE } from '../drawing/extrusion.ts';
 import type { Studio } from '../world/studio.ts';
 import type { Drawing } from './drawing-layers.ts';
+import { DrawingPixels } from './drawing-pixels.tsx';
 import { selectArea, transformSelection, type Selection } from './drawing-selection.ts';
 
 function inkBounds(grid: readonly number[]) {
@@ -67,20 +68,7 @@ function Preview({ drawing, area, select }: PreviewProps) {
                 drag.current = undefined;
             }}
         >
-            {drawing.grid.map((ink, i) =>
-                ink
-                    ? (
-                        <rect
-                            key={i}
-                            x={i % GRID_SIZE}
-                            y={Math.floor(i / GRID_SIZE)}
-                            width={1}
-                            height={1}
-                            fill={drawing.palette[ink - 1].colour}
-                        />
-                    )
-                    : null
-            )}
+            <DrawingPixels drawing={drawing} />
             <rect
                 x={erase ? area.left : area.x}
                 y={erase ? area.top : area.y}

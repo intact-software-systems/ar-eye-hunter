@@ -55,6 +55,10 @@ Release starts a single splash above the new swimmer. Moving swimmers leave a wa
 
 Open **Options** beneath the canvas to change stroke width, mirror marks across one or both centre lines, or hide the grid. Pencil always draws one pixel wide. Fill starts in each mirrored region. Choose **Fit drawing** to centre the canvas and reset zoom without changing your work.
 
+If Fill escapes, undo the fill and open **Options → Repair outline**. Check the circled gaps on the active layer. Choose **Close gaps** to join matching colours across isolated one-pixel breaks, or cancel to keep intentional openings. Fix wider gaps with Pencil. Repair only suggests changes where open space would become enclosed.
+
+[Desktop repair](first-play/desktop-repair-outline.png) · [Phone repair](first-play/phone-repair-outline.png)
+
 Choose **Options → Select area** to edit the active layer. Drag around a detail or keep all the ink selected. Move with the arrows, copy, flip, rotate or erase. The preview leaves transparent pixels alone and asks you to **Replace paint** if different colours would be covered. Apply once to keep the edit or cancel to discard it. Undo reverses the whole edit.
 
 [Desktop selection](first-play/desktop-flip-trout.png) · [Phone selection](first-play/phone-flip-trout.png)

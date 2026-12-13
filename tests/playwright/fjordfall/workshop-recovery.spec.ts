@@ -295,3 +295,38 @@ test('flip the whole trout with the keyboard and undo to recover its original co
     const grid = (await worldFile(page)).world.sketch.grid;
     expect(grid).toEqual(createTrout().grid);
 });
+
+test('preview outline repair, undo it and fill the repaired shape without a leak', async ({ page }) => {
+    await page.goto('/#studio');
+    await button(page, 'Draw mine').click();
+    const canvas = page.getByLabel('Drawing canvas');
+    const box = (await canvas.boundingBox())!;
+    const step = Math.min(box.width, box.height) / 64;
+    const x = (n: number) => box.x + box.width / 2 + (n + .5) * step;
+    const y = (n: number) => box.y + box.height / 2 + (n + .5) * step;
+    await button(page, 'Rectangle').click();
+    await page.mouse.move(x(-12), y(-12));
+    await page.mouse.down();
+    await page.mouse.move(x(12), y(12));
+    await page.mouse.up();
+    await button(page, 'Eraser').click();
+    await page.mouse.click(x(0), y(-12));
+    const preview = async () => {
+        await button(page, 'Drawing options').click();
+        await button(page, 'Repair outline').click();
+        await expect(page.getByText('1 gap found')).toBeVisible();
+    };
+    await preview();
+    await button(page, 'Cancel').click();
+    await preview();
+    await picture(page, 'repair-outline');
+    await button(page, 'Close gaps').click();
+    await button(page, 'Undo').click();
+    await preview();
+    await button(page, 'Cancel').click();
+    await button(page, 'Redo').click();
+    await button(page, 'Colour #cc4144').click();
+    await button(page, 'Fill').click();
+    await canvas.click();
+    expect((await worldFile(page)).world.sketch.grid.filter(Boolean)).toHaveLength(625);
+});

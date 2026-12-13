@@ -45,15 +45,18 @@
     .studio.draw header nav button[aria-pressed] svg { display: none; }
 }
 
-.selection-preview {
+.drawing-settings .layer-pair button { padding-inline: 4px; font-size: 14px; }
+.selection-preview, .repair-preview {
     width: min(100%, 35dvh, 306px);
     height: auto;
     aspect-ratio: 1;
     align-self: center;
     background: #0c1721;
+    shape-rendering: crispEdges;
+}
+.selection-preview {
     touch-action: none;
     cursor: crosshair;
-    shape-rendering: crispEdges;
 }
 .selection-controls { display: flex; gap: 6px; }
 .selection-controls button { flex: 1; padding: 4px; font-size: 14px; }
