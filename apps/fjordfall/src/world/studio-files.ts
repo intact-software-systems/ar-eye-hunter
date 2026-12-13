@@ -12,6 +12,7 @@ export class StudioFiles {
     private readonly dependencies: Studio.Dependencies;
     private readonly snapshot: () => StudioView;
     private readonly publish: (change: Partial<StudioView>) => void;
+    recovery: readonly string[] = [];
     private importSequence = 0;
     private disposed = false;
     constructor(
@@ -25,12 +26,14 @@ export class StudioFiles {
     }
     async start() {
         try {
-            const worlds = await this.dependencies.library.readSlots();
+            const { worlds, recovery } = await this.dependencies.library.readSlots();
             if (this.disposed) {
                 return;
             }
+            this.recovery = recovery;
+            const notice = recovery.length ? 'Some saves could not open. Download recovery copies in Worlds.' : '';
             const world = worlds[0] ?? this.snapshot().world;
-            this.publish({ worlds, world, busy: false, mode: world.objects.length ? 'Build' : 'Draw' });
+            this.publish({ worlds, world, notice, busy: false, mode: world.objects.length ? 'Build' : 'Draw' });
         }
         catch {
             this.publish({

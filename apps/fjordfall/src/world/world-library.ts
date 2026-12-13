@@ -10,7 +10,7 @@ export interface WorldSlot {
     readonly world: FjordWorld;
     readonly savedAt: number;
 }
-export function isSlot(slot: WorldSlot) {
+function isSlot(slot: WorldSlot) {
     return Boolean(
         slot && Object.keys(slot).length === 2 && Number.isSafeInteger(slot.savedAt) &&
             !validateWorld(slot.world).length
@@ -40,21 +40,27 @@ export class WorldLibrary {
         this.dependencies = dependencies;
     }
     async readSlots() {
+        const recovery: string[] = [];
+        const slots: WorldSlot[] = [];
         const store = await this.dependencies.open('eager');
         try {
             if (this.disposed) {
-                return [];
+                return { worlds: [], recovery };
             }
-            const slots = await store.getAll();
-            if (!slots.every(isSlot)) {
-                throw new Error('Invalid saved data');
+            for (const slot of await store.getAll()) {
+                if (isSlot(slot)) {
+                    slots.push(slot);
+                }
+                else {
+                    recovery.push(JSON.stringify(slot?.world ?? slot));
+                }
             }
             slots.sort((a, b) => b.savedAt - a.savedAt);
             this.lastTime = slots[0]?.savedAt ?? 0;
             for (const slot of slots) {
                 this.savedAt.set(slot.world.id, slot.savedAt);
             }
-            return slots.map((slot) => slot.world);
+            return { worlds: slots.map((slot) => slot.world), recovery };
         }
         finally {
             await store.close();
@@ -62,9 +68,6 @@ export class WorldLibrary {
     }
     async openWorld(destination: FjordWorld | string) {
         if (typeof destination !== 'string') {
-            if (validateWorld(destination).length) {
-                return undefined;
-            }
             const status = await this.save(destination, () => {}, 'create');
             return status === 'Saved' ? destination : undefined;
         }
@@ -111,11 +114,14 @@ export class WorldLibrary {
         });
     }
     private async writeWorld(world: FjordWorld, intent: 'create' | 'update'): Promise<WorldLibrary.Status> {
+        if (validateWorld(world).length) {
+            return 'Retry';
+        }
         // A write-through store reads its cache first. Reopen inside the cross-tab lock so the revision comes from disk.
         const store = await this.dependencies.open('lazy');
         try {
             const previous = await store.get(world.id);
-            if (previous && (!isSlot(previous) || previous.world.id !== world.id)) {
+            if (previous !== undefined && (!isSlot(previous) || previous.world.id !== world.id)) {
                 return 'Retry';
             }
             if ((intent === 'create' && previous) || previous?.savedAt !== this.savedAt.get(world.id)) {

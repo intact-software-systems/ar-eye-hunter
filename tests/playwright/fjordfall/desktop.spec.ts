@@ -4,6 +4,8 @@ import {
     type Page
 } from '@playwright/test';
 
+import { readFile } from 'node:fs/promises';
+
 import {
     button,
     loseGraphicsContext,
@@ -210,4 +212,49 @@ test('deleting a portal destination explains the linked rule and undo restores i
     await button(page, 'Creation 1').click();
     await button(page, 'Advanced rules · 1').click();
     await expect(button(page, 'Edit rule')).toBeVisible();
+});
+
+async function markEmptyWorldUnsupported() {
+    const db = await new Promise<IDBDatabase>((resolve, reject) => {
+        const request = indexedDB.open('fjordfall');
+        request.onsuccess = () => resolve(request.result);
+        request.onerror = () => reject(request.error);
+    });
+    const transaction = db.transaction(Array.from(db.objectStoreNames), 'readwrite');
+    const store = transaction.objectStore(db.objectStoreNames[0]);
+    const rows = store.getAll();
+    const complete = new Promise<void>((resolve, reject) => {
+        transaction.oncomplete = () => resolve();
+        transaction.onabort = () => reject(transaction.error);
+    });
+    rows.onsuccess = () => {
+        for (const row of rows.result) {
+            const world = row.value.value.world;
+            if (!world.objects.length) {
+                world.version = 99;
+                store.put(row);
+            }
+        }
+    };
+    db.close();
+    await complete;
+    return rows.result.find((row) => row.value.value.world.version === 99).value.value.world;
+}
+
+test('an unsupported local world stays downloadable beside the healthy save', async ({ page }) => {
+    await page.goto('/');
+    await button(page, 'Try the trout').click();
+    await place(page);
+    await expect(button(page, 'Saved')).toBeVisible();
+    await button(page, 'Worlds').click();
+    await button(page, 'New world').click();
+    await expect(button(page, 'Try the trout')).toBeVisible();
+    const unsupported = await page.evaluate(markEmptyWorldUnsupported);
+    await page.reload();
+    await expect(button(page, 'Saved')).toBeVisible();
+    const { world } = await worldFile(page);
+    expect(world.objects).toHaveLength(1);
+    const download = page.waitForEvent('download');
+    await button(page, 'Download recovery copy 1').click();
+    expect(JSON.parse(await readFile(await (await download).path(), 'utf8'))).toEqual(unsupported);
 });

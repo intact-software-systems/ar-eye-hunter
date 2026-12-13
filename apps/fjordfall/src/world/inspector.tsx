@@ -19,7 +19,7 @@ import { PartEditor } from '../parts/part-editor.tsx';
 import { BehaviorEditor } from '../play/behavior-editor.tsx';
 import { Thumbnail, type RuleFocus } from '../rules/rule-editor.tsx';
 import { TerrainEditor } from '../terrain/terrain-editor.tsx';
-import { rulesLostOnDeletion, type WorldObject } from './fjord-world.ts';
+import { ruleDependsOnDeletion, type WorldObject } from './fjord-world.ts';
 import { PhysicalProperties } from './physical-properties.tsx';
 import type { Studio } from './studio.ts';
 
@@ -237,9 +237,9 @@ export function Inspector({ studio, audio }: { studio: Studio; audio: SoundBank;
 function ObjectCommands({ studio, item }: RuleFocus) {
     const { world } = studio.snapshot();
     function remove() {
-        const lost = rulesLostOnDeletion(world, item.id);
+        const losesRule = ruleDependsOnDeletion(world, item.id);
         const affected = world.objects.flatMap((source) =>
-            source.rules.filter((rule) => lost.has(rule)).map((rule) => source.name + ' · ' + rule.trigger)
+            source.rules.filter((rule) => losesRule(source, rule)).map((rule) => source.name + ' · ' + rule.trigger)
         );
         for (const source of world.objects) {
             if (source.abilities?.destination === item.id) {

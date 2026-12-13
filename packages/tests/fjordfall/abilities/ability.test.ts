@@ -139,3 +139,21 @@ it('removes a portal’s dependent rules when deleting its destination', () => {
     expect(result.objects[0].rules).toEqual([]);
     expect(result.objects[1].rules).toEqual([button.rules[1]]);
 });
+
+it('keeps a duplicate’s self rule when only the original portal loses its destination', () => {
+    const item = setAbility(fish, 'Teleport', true);
+    const original = {
+        ...item,
+        abilities: { ...item.abilities!, destination: 'gate' },
+        rules: [{ id: 'jump', trigger: 'Interact', actions: [{ kind: 'Teleport', target: 'self' }] }]
+    } as const;
+    const copy = { ...original, id: 'copy', x: -7, abilities: { ...original.abilities, destination: 'other' } };
+    const gate = { ...fish, id: 'gate', x: 7 };
+    const other = { ...fish, id: 'other', x: 7, z: 2 };
+    const scene = { ...world, objects: [original, copy, gate, other] };
+    expect(validateWorld(scene)).toEqual([]);
+    const result = deleteObject(scene, gate.id);
+    expect(result.objects[0].rules).toEqual([]);
+    expect(result.objects[1].rules).toEqual(copy.rules);
+    expect(validateWorld(result)).toEqual([]);
+});

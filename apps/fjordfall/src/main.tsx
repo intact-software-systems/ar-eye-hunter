@@ -1,11 +1,26 @@
-import { Box, ChevronDown, Download, Mountain, Pencil, Play, Redo2, Undo2, Upload, X } from 'lucide-react';
-import { useEffect, useRef, useSyncExternalStore } from 'react';
+import {
+    Box,
+    ChevronDown,
+    Download,
+    Mountain,
+    Pencil,
+    Play,
+    Redo2,
+    Undo2,
+    Upload,
+    X
+} from 'lucide-react';
+import {
+    useEffect,
+    useRef,
+    useSyncExternalStore
+} from 'react';
 import { createRoot } from 'react-dom/client';
-import { HostControls } from './multiplayer/host-controls.tsx';
 
 import { SoundBank } from './controls/sound-bank.ts';
 import { DrawingTools } from './drawing/drawing-tools.tsx';
 import { LibraryPanel } from './library/library-panel.tsx';
+import { HostControls } from './multiplayer/host-controls.tsx';
 import { Together } from './multiplayer/together.tsx';
 import { Stage } from './scene/stage.tsx';
 import { createLocalLibrary } from './world/create-local-library.ts';
@@ -15,10 +30,14 @@ import { Studio } from './world/studio.ts';
 import './studio.css';
 
 function download(world: FjordWorld) {
-    const url = URL.createObjectURL(new Blob([JSON.stringify(world)], { type: 'application/json' }));
+    downloadJson(world.name + '.fjordfall.json', JSON.stringify(world));
+}
+
+function downloadJson(filename: string, json: string) {
+    const url = URL.createObjectURL(new Blob([json], { type: 'application/json' }));
     const link = document.createElement('a');
     link.href = url;
-    link.download = world.name + '.fjordfall.json';
+    link.download = filename;
     link.click();
     setTimeout(() => URL.revokeObjectURL(url), 1000);
 }
@@ -83,6 +102,17 @@ function LibraryMenu({ studio, menu }: { studio: Studio; menu: React.RefObject<H
                             >
                                 New world
                             </button>
+                            {studio.files.recovery.length > 0 && (
+                                <p>These saves could not open. The originals are still on this device.</p>
+                            )}
+                            {studio.files.recovery.map((json, index) => (
+                                <button
+                                    key={index}
+                                    onClick={() => downloadJson('recovery-' + (index + 1) + '.fjordfall.json', json)}
+                                >
+                                    <Download />Download recovery copy {index + 1}
+                                </button>
+                            ))}
                             {worlds.map((slot, index) => (
                                 <button
                                     key={slot.id}
