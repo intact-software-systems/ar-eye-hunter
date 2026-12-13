@@ -64,8 +64,18 @@ function Illustration({ rows }: { rows: readonly string[]; }) {
         </svg>
     );
 }
-export function useChallenge() {
-    return useState<{ challenge: typeof challenges[number]; world: string; creation?: string; }>();
+export function useChallenge(studio: Studio) {
+    const [task, begin] = useState<{ challenge: typeof challenges[number]; world: string; creation?: string; }>();
+    const view = studio.snapshot();
+    const { world } = view;
+    const challenge = !studio.room && task?.world === world.id ? task.challenge : undefined;
+    const creation = challengeCreation(task?.creation, view);
+    useEffect(() => {
+        if (task && challenge && creation !== task.creation) {
+            begin({ ...task, creation });
+        }
+    }, [task, challenge, creation, begin]);
+    return { task, begin, challenge };
 }
 export function FieldGuide(
     { studio, challengeState }: { studio: Studio; challengeState: ReturnType<typeof useChallenge>; }
@@ -75,16 +85,9 @@ export function FieldGuide(
     const [completed, setCompleted] = useState<string[]>([]);
     const [warning, warn] = useState('');
     const [step, tour] = useState<number>();
-    const [task, begin] = challengeState;
+    const { task, begin, challenge } = challengeState;
     const view = studio.snapshot();
     const { mode, world, draft, editing, pending, status } = view;
-    const challenge = !studio.room && task?.world === world.id ? task.challenge : undefined;
-    const creation = challengeCreation(task?.creation, view);
-    useEffect(() => {
-        if (task && challenge && creation !== task.creation) {
-            begin({ ...task, creation });
-        }
-    }, [task, challenge, creation, begin]);
     const placed = task && challenge &&
         world.objects.some((item) => item.id === task.creation && item.abilities?.enabled.includes(challenge.ability));
     const done = placed && challenge && completed.includes(challenge.name);

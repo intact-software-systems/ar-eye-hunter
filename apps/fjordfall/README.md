@@ -5,9 +5,21 @@ Run `npm --workspace fjordfall run dev` from the repository root and open
 Worlds are local to the browser profile. Use **Worlds → Export** to take an editable
 copy elsewhere. **Import** creates a separate slot. A failed save leaves export available.
 
+## From drawing to workshop
+
+**Make 3D** opens a private, fitted view. Drag empty space to orbit, pinch to zoom and slide two fingers to pan. On desktop, use Shift and drag to pan. Press **F** or use **Focus** to find the creation. The cube selects faces and corners. **Set as front** changes travel direction. It leaves the blocks intact.
+
+Choose **Shape** for depth, surface tools and mirror controls. Redraw in **Draw** and choose **Make 3D** again to compare changes. **Create a copy** stores the original under **Workshop originals**. **Try it** runs a disposable course. **Restart** resets the trial. Back returns to the workshop. Saving a tested ability changes the draft.
+
+Choose **Place in world**, then drag or tap to position. Try **Grid snap**, **Height**, rotation or **Map**. Red marks a placement conflict. **Place** commits once. **Edit creation** revises a placed object in isolation. **Apply changes** preserves its identity. **Save as new** keeps the original. For a collection choose **Select multiple**, tap members or drag a rectangle and pick an anchor. **Group** lets you move, rotate or duplicate them together. Save the group through **Worlds → My library**. Reconnect disabled rules with **Choose object** after placement. Behavior and ability destinations must be chosen before placing a copy.
+
+Open **Help** or press **?** for a replayable tour, keyboard help and boat, flight and door challenges. Hold a creation or focus the canvas and press **Shift + F10** for actions. **Worlds → Graphics quality** offers Automatic and four manual levels. Automatic adapts during play. Recovering WebGL starts at Low in Automatic. The cove uses approximate reflections of the environment.
+
+A local draft stays with its world on this device. Export includes placed creations and the drawing, excluding the private workshop. An already loaded solo session works without a network connection. Reloading requires the app assets to be available. Export before switching builds. Older readers may reject height, groups or disabled rules. Keep backups and roll back related client and room changes together.
+
 ## Try the crossing
 
-Draw a shape or choose **Try the trout**, then **Make 3D → Place → Drive → Try Drive → Keep ability**.
+Draw a shape or choose **Try the trout**, then **Make 3D → Place in world → Place → Drive → Try Drive → Keep ability**.
 Use **Draw** beside the object list for each new shape. Place a solid gate at X 0, Z 4
 and a switch at X 0, Z 6. In **Shape → Properties**, turn off **Solid** on the switch. In **Abilities → Advanced rules**, add a rule for **I touch this creation**, choose **Open**, pick the gate from the map or list, then confirm and save.
 **Enter world**, press E and drive forward. H honks and F lights up. Use WASD and
@@ -30,7 +42,8 @@ the original scene. A new rule can address any creation.
    Open **Host controls** in the room menu or during **Pause** to set roles, teams, late
    joining, edit locks and driving permissions. Spectators can explore without scoring.
    Each avatar entering a touch trigger runs its actions.
-4. Keep the host tab active. **Worlds → Export** saves the accepted room copy.
+4. **Edit creation** asks the host for exclusive access to one creation. Other players can work elsewhere. They see a small live thumbnail when selecting the creation. Only accepted changes enter the shared document. Cancel or finish to release it. A room draft lasts only for that session. After loss of access, use **Save as new** while still connected if permitted.
+5. Keep the host tab active. **Worlds → Export** saves the accepted room copy.
    **Leave room** restores the private studio. Rejoin with the same account and code
    after a disconnect while the original host is present. If the host leaves,
    export the last copy and share it again as a new room.

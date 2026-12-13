@@ -143,6 +143,7 @@ test('single pointer Pan moves the model without changing its projection', async
     await page.mouse.up();
     await expect(page.getByLabel('Camera view', { exact: true })).toHaveText('Front');
     await button(page, 'Paint').click();
+    await button(page, 'Colour #ffad3c').click();
     await stage.click();
     await expect(button(page, 'Reset blocks')).toHaveCount(0);
     await button(page, 'Focus').click();
@@ -477,15 +478,7 @@ test('hold completion until durable and never count an unrelated duplicate', asy
     await button(page, 'Keep ability').click();
     await button(page, 'Place in world').click();
     await expect(button(page, 'Saved')).toBeVisible();
-    await page.evaluate(() =>
-        new Promise<void>((acquired) => {
-            void navigator.locks.request('fjordfall-worlds', () =>
-                new Promise<void>((release) => {
-                    document.addEventListener('release-save', () => release(), { once: true });
-                    acquired();
-                }));
-        })
-    );
+    await page.evaluate(holdWorldSave);
     await button(page, 'Place').click();
     await expect(button(page, 'Saving')).toBeVisible();
     await expect(button(page, 'Boat complete')).toHaveCount(0);
@@ -502,3 +495,14 @@ test('hold completion until durable and never count an unrelated duplicate', asy
     await expect(button(page, 'Saved')).toBeVisible();
     await expect(button(page, 'Boat complete')).toHaveCount(0);
 });
+
+async function holdWorldSave() {
+    const acquired = Promise.withResolvers<void>();
+    const unlocked = Promise.withResolvers<void>();
+    document.addEventListener('release-save', () => unlocked.resolve(), { once: true });
+    void navigator.locks.request('fjordfall-worlds', () => {
+        acquired.resolve();
+        return unlocked.promise;
+    });
+    await acquired.promise;
+}
