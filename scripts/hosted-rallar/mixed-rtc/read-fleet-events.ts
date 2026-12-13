@@ -1,7 +1,11 @@
 import type { JsonValue } from '../../../packages/shared-test/json-compare/compare-json-values.ts';
-import { isJsonObject } from '../../../packages/shared-test/rallar-bb-test/distributed-artifact-analysis/mixed-rtc/compute-mixed-rtc-receipts.ts';
+import {
+    decodeReceipt,
+    isJsonObject
+} from '../../../packages/shared-test/rallar-bb-test/distributed-artifact-analysis/mixed-rtc/compute-mixed-rtc-receipts.ts';
+import { resolveFleetFormationTopic } from '../../../packages/shared-test/rallar-bb-test/distributed-artifact-analysis/mixed-rtc/decode-fleet-formation-diagnostic.ts';
 
-export async function readFleetEvents(response: Response): Promise<JsonValue[]> {
+export async function readFleetEvents(response: Response, runId: string): Promise<JsonValue[]> {
     if (!response.ok || !response.body) {
         throw new Error('Missing recorded events');
     }
@@ -26,7 +30,8 @@ export async function readFleetEvents(response: Response): Promise<JsonValue[]> 
                     continue;
                 }
                 if (
-                    event.kind === 'message' ||
+                    resolveFleetFormationTopic(event) !== undefined ||
+                    decodeReceipt(runId, event) !== undefined ||
                     (event.kind === 'result' && event.topic === 'rallar.bb.command.result' &&
                         (row.commandId === 'rtc-absence-connect' || row.commandId === 'rtc-absence-send-control'))
                 ) {

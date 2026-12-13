@@ -80,6 +80,14 @@ Each entry in `agents` uses the planned agent label. `targetChanges` counts addi
 - `notSent` counts targets with an explicit outcome other than sent.
 - `sentWithoutReceipt` counts successful sends to identified participants that lack a matching recipient event. Check `unresolvedTargets` separately.
 
+`formation.status` is `observed` when one scoped realtime send-start observation matches the final declared targets and one latest room formation snapshot is available at or before that send on the same agent's payload clock. Otherwise the status is `unknown`.
+
+- `observationAgeMs` is the time between the two payload timestamps. `desiredPeers` and `readyPeers` are the snapshot's peer counts.
+- `declaredOutsideDesired` counts declared targets outside the recorded desired set. `withoutResultInDesired` and `withoutResultOutsideDesired` break down the omitted per-peer outcomes against that set.
+- `omissionsMatchOutsideDesired` is true when the omitted set equals the declared targets outside the desired set, including when both sets are empty.
+
+Formation events are asynchronous browser observations. Even a zero age leaves ordering within the same clock tick unresolved. The comparison cannot establish the selection-time RTC state or why an outcome is missing. All fields are aggregate diagnostics and leave the delivery matrix and qualification unchanged.
+
 `unavailableAgents` lists planned labels without a usable final connection result. For an absent final result, `commandOnly` can show unique successful connect and send evidence, with distinct outbound and inbound receipts matched to participants with final results. These counts never enter the matrix or satisfy qualification. Keep both input files private.
 
 ### Pair replay
@@ -93,7 +101,14 @@ node --import tsx scripts/hosted-rallar/mixed-rtc/verify.ts mixed-20261212-01 re
 Each optional JSON line describes a selected ICE pair. Example input follows.
 
 ```json
-{"runId":"mixed-20261212-01","agentId":"cloudflare-02","selected":true,"local":"prflx","remote":"relay","currentRoundTripTime":0.171}
+{
+  "runId": "mixed-20261212-01",
+  "agentId": "cloudflare-02",
+  "selected": true,
+  "local": "prflx",
+  "remote": "relay",
+  "currentRoundTripTime": 0.171
+}
 ```
 
 Use candidate types from the active transport's selected pair. The RTT input is in seconds. Output is in milliseconds. A missing RTT is omitted. An empty observations array means the route is unknown. Samples retain input order. A relay on either end indicates TURN.

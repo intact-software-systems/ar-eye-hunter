@@ -4,6 +4,7 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { expect, it } from 'vitest';
 
+import type { JsonComparisonObject } from '@shared-test/json-compare/compare-json-values.ts';
 import { computeFleetReceipts } from '@shared-test/rallar-bb-test/distributed-artifact-analysis/mixed-rtc/compute-fleet-receipts.ts';
 import { computeIceSummary } from '@shared-test/rallar-bb-test/distributed-artifact-analysis/mixed-rtc/compute-ice-summary.ts';
 import { computeMixedFleet } from '@shared-test/rallar-bb-test/distributed-artifact-analysis/mixed-rtc/compute-mixed-fleet.ts';
@@ -181,6 +182,105 @@ it('separates a changed ready set and omitted send results from unconfirmed deli
     expect(JSON.stringify(report)).not.toMatch(/private-peer|session-|client-/);
 });
 
+it('compares exact omitted sets with the latest same-agent desired peers on the payload clock', () => {
+    const trial = createTrial();
+    const send = trial.rows[1].fullResult.value.results[1].value;
+    send.results?.pop();
+    const sendStarted = createSendStarted(['session-2', 'session-0']);
+    const snapshot = createFormation(95, ['session-0']);
+    const events = [
+        ...trial.events,
+        createFormation(105, ['session-2']),
+        { ...createFormation(99, ['session-2']), agentId: 'github-01' },
+        createFormation(80, ['session-2']),
+        snapshot,
+        sendStarted,
+        createFormation(94, ['session-2'])
+    ];
+    const withoutFormation = computeFleetReceipts(trial);
+    const report = computeFleetReceipts({ ...trial, events });
+    expect(report.agents[1]).toMatchObject({
+        withoutResult: 1,
+        formation: {
+            status: 'observed',
+            observationAgeMs: 5,
+            desiredPeers: 1,
+            readyPeers: 1,
+            declaredOutsideDesired: 1,
+            withoutResultInDesired: 0,
+            withoutResultOutsideDesired: 1,
+            omissionsMatchOutsideDesired: true
+        }
+    });
+    expect(report.delivery).toEqual(withoutFormation.delivery);
+    expect(report.passed).toBe(withoutFormation.passed);
+    expect(JSON.stringify(report)).not.toMatch(/session-|client-/);
+
+    const sameSizeDifferentSet = computeFleetReceipts({
+        ...trial,
+        events: [...trial.events, createFormation(100, ['session-2']), sendStarted]
+    });
+    expect(sameSizeDifferentSet.agents[1]).toMatchObject({
+        formation: {
+            status: 'observed',
+            observationAgeMs: 0,
+            desiredPeers: 1,
+            declaredOutsideDesired: 1,
+            withoutResultInDesired: 1,
+            withoutResultOutsideDesired: 0,
+            omissionsMatchOutsideDesired: false
+        }
+    });
+});
+
+it('reports unknown for absent, inconsistent, foreign, malformed or ambiguous observations', () => {
+    const trial = createTrial();
+    const sendStarted = createSendStarted();
+    const snapshot = createFormation(95, ['session-0']);
+    const invalidObservations = [
+        [snapshot],
+        [sendStarted],
+        [sendStarted, createFormation(101, ['session-0'])],
+        [sendStarted, createFormation(95, ['session-0'], { roomRef: { groupId: 'other' } })],
+        [sendStarted, createFormation(95, ['session-0'], { roomRef: { workspaceId: 'foreign' } })],
+        [sendStarted, { ...snapshot, agentId: 'github-01' }],
+        [sendStarted, createFormation(95, ['session-0', 'session-0'])],
+        [sendStarted, createFormation(95, ['session-0']), snapshot],
+        [sendStarted, createFormation(95, ['session-2']), snapshot],
+        [sendStarted, sendStarted, snapshot],
+        [createSendStarted(['session-2']), snapshot],
+        [createSendStarted(['session-0', 'session-0']), snapshot],
+        [createSendStarted(undefined, { applicationId: 'foreign' }), snapshot],
+        [createSendStarted(undefined, { workspaceId: 'foreign' }), snapshot],
+        [createSendStarted(undefined, { groupId: 'other' }), snapshot],
+        [createSendStarted(undefined, {}, { actor: 'foreign' }), snapshot],
+        [createSendStarted(undefined, {}, { atEpochMs: '100' }), snapshot],
+        [createSendStarted(undefined, {}, { roomId: 'other' }), snapshot],
+        [sendStarted, createFormation(95, ['session-0'], { payload: { workspaceId: 'foreign' } })],
+        [sendStarted, createFormation(95, ['session-0'], { payload: { atEpochMs: '95' } })],
+        [sendStarted, snapshot, createFormation(96, ['session-0', 'session-0'])]
+    ];
+    for (const observations of invalidObservations) {
+        const report = computeFleetReceipts({ ...trial, events: [...trial.events, ...observations] });
+        expect(report.agents[1]).toMatchObject({ formation: { status: 'unknown' } });
+        expect(report.passed).toBe(true);
+    }
+
+    const send = trial.rows[1].fullResult.value.results[1].value;
+    Object.assign(send, { workspaceId: 'foreign' });
+    expect(
+        computeFleetReceipts({ ...trial, events: [...trial.events, sendStarted, snapshot] }).agents[1]
+    ).toMatchObject({ formation: { status: 'unknown' } });
+    Object.assign(send, { workspaceId: 'default' });
+    const results = send.results;
+    if (!results?.[0]) {
+        throw new Error('Expected outcome');
+    }
+    results.push(results[0]);
+    const report = computeFleetReceipts({ ...trial, events: [...trial.events, sendStarted, snapshot] });
+    expect(report.agents[1]).toMatchObject({ formation: { status: 'unknown' } });
+});
+
 it('distinguishes explicit non-sent results, no peers and missing recipe results', () => {
     const trial = createTrial();
     const closed = trial.rows[0].fullResult.value.results[1].value.results?.[0];
@@ -246,11 +346,15 @@ it('replays fleet files offline and separates delivery failures from invalid inp
         spawnSync(process.execPath, ['scripts/hosted-rallar/mixed-rtc/verify.ts', 'trial', '--fleet', count, '1', results, events], { encoding: 'utf8' });
     try {
         for (const trial of [createTrial(), createPartialTrial()]) {
+            const replayTrial = {
+                ...trial,
+                events: [...trial.events, createSendStarted(), createFormation(95, ['session-0'])]
+            };
             writeFileSync(results, trial.rows.map((row) => JSON.stringify(row)).join('\n'));
-            writeFileSync(events, trial.events.map((row) => JSON.stringify(row)).join('\n'));
+            writeFileSync(events, replayTrial.events.map((row) => JSON.stringify(row)).join('\n'));
             const processResult = verify();
             expect(processResult.status, processResult.stderr).toBe(trial.rows.length === 3 ? 0 : 1);
-            expect(JSON.parse(processResult.stdout)).toEqual(computeFleetReceipts(trial));
+            expect(JSON.parse(processResult.stdout)).toEqual(computeFleetReceipts(replayTrial));
         }
         expect(verify('1').status).toBe(2);
         expect(verify('6').status).toBe(2);
@@ -263,3 +367,64 @@ it('replays fleet files offline and separates delivery failures from invalid inp
         rmSync(root, { recursive: true, force: true });
     }
 });
+
+function createSendStarted(
+    peerIds = ['session-0', 'session-2'],
+    refOverrides: JsonComparisonObject = {},
+    payloadOverrides: JsonComparisonObject = {}
+): JsonComparisonObject {
+    const roomRef = { applicationId: 'rallar-server', workspaceId: 'default', groupId: 'trial', ...refOverrides };
+    const topic = 'rallar.browser.realtime.send_started';
+    const sender = { connection: 'absenceRtc', transport: 'realtime', actor: 'client-1' };
+    return {
+        agentId: 'github-02',
+        atEpochMs: 999,
+        value: {
+            kind: 'diagnostic',
+            topic,
+            ...sender,
+            payload: {
+                topic,
+                ...sender,
+                atEpochMs: 100,
+                applicationId: roomRef.applicationId,
+                workspaceId: roomRef.workspaceId,
+                roomId: roomRef.groupId,
+                roomRef,
+                data: { roomRef, peerIds },
+                ...payloadOverrides
+            }
+        }
+    };
+}
+
+interface FormationEventOverrides {
+    readonly roomRef?: JsonComparisonObject;
+    readonly payload?: JsonComparisonObject;
+}
+
+function createFormation(
+    atEpochMs: number,
+    desiredPeerIds: readonly string[],
+    overrides: FormationEventOverrides = {}
+): JsonComparisonObject {
+    const roomRef = { applicationId: 'rallar-server', workspaceId: 'default', groupId: 'trial', ...overrides.roomRef };
+    const topic = 'rallar.browser.formation.changed';
+    return {
+        agentId: 'github-02',
+        atEpochMs: 1001,
+        value: {
+            kind: 'diagnostic',
+            topic,
+            payload: {
+                topic,
+                atEpochMs,
+                applicationId: roomRef.applicationId,
+                workspaceId: roomRef.workspaceId,
+                roomId: roomRef.groupId,
+                data: { roomRef, room: { desiredPeerIds, readyPeerIds: desiredPeerIds } },
+                ...overrides.payload
+            }
+        }
+    };
+}

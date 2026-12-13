@@ -2,6 +2,8 @@ import type { JsonComparisonObject, JsonValue } from '../../../json-compare/comp
 
 import type { MixedRoster } from './compute-mixed-fleet.ts';
 import { decodeCommand, decodeMixedStart, isJsonObject } from './compute-mixed-rtc-receipts.ts';
+import { matchesFleetRoom } from './decode-fleet-formation-diagnostic.ts';
+import { mixedRtcRoomScope } from './mixed-rtc-pair.ts';
 
 export interface FleetEvidence {
     readonly runId: string;
@@ -16,6 +18,7 @@ export interface Agent {
     readonly client: string;
     readonly session: string;
     readonly targets: readonly string[];
+    readonly targetsConsistent: boolean;
     readonly sent: ReadonlySet<string>;
     readonly succeeded: boolean;
     readonly readyAtConnect: ReadonlySet<string> | undefined;
@@ -35,10 +38,12 @@ interface SendTargets {
     readonly reported: ReadonlySet<string>;
     readonly noPeers: boolean;
     readonly declared: boolean;
+    readonly consistent: boolean;
 }
 
 export function computeParticipants(evidence: FleetEvidence): FleetIndex {
     const { github, cloudflare } = evidence.roster;
+    const roomRef = { ...mixedRtcRoomScope, groupId: evidence.runId };
     const clients = new Set<string>();
     const bySession = new Map<string, Agent>();
     const byId = new Map<string, Agent>();
@@ -70,6 +75,7 @@ export function computeParticipants(evidence: FleetEvidence): FleetIndex {
             client: clientId,
             session: sessionId,
             targets: targets.peers,
+            targetsConsistent: targets.consistent && send !== undefined && matchesFleetRoom(send, roomRef),
             readyAtConnect: knownReady && targets.declared ? new Set(ready) : undefined,
             noPeers: targets.noPeers,
             reported: targets.reported,
@@ -90,7 +96,7 @@ export function decodeTargets(send: JsonComparisonObject | undefined, clientId: 
         !send || send.actor !== clientId || send.roomId !== runId || !Array.isArray(send.peerIds) ||
         !Array.isArray(send.results) || !send.peerIds.every((peer) => typeof peer === 'string' && peer.length)
     ) {
-        return { peers: [], sent, reported, valid: false, noPeers: false, declared: false };
+        return { peers: [], sent, reported, valid: false, noPeers: false, declared: false, consistent: false };
     }
     const peers: string[] = send.peerIds;
     for (const target of send.results) {
@@ -105,7 +111,11 @@ export function decodeTargets(send: JsonComparisonObject | undefined, clientId: 
             sent.add(target.peerId);
         }
     }
-    const valid = send.status === 'sent' && peers.length > 0 && new Set(peers).size === peers.length &&
+    const distinctPeers = new Set(peers);
+    const uniquePeers = distinctPeers.size === peers.length;
+    const consistent = uniquePeers && peers.every((peer) => peer.trim().length > 0) &&
+        reported.size === send.results.length && [...reported].every((peer) => distinctPeers.has(peer));
+    const valid = send.status === 'sent' && peers.length > 0 && uniquePeers &&
         peers.length === send.results.length && peers.every((peer) => sent.has(peer));
-    return { peers, sent, reported, valid, noPeers: send.status === 'no-peers', declared: true };
+    return { peers, sent, reported, valid, noPeers: send.status === 'no-peers', declared: true, consistent };
 }

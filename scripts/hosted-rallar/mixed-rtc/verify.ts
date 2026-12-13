@@ -21,7 +21,7 @@ try {
             usage();
         }
         const rows = readRows(resultsPath);
-        const events = await readFleetEvents(new Response(await openAsBlob(eventsPath)));
+        const events = await readFleetEvents(new Response(await openAsBlob(eventsPath)), runId);
         const report = computeFleetReceipts({ runId, roster: fleet.roster, rows, events });
         console.log(JSON.stringify(report));
         process.exitCode = report.passed ? 0 : 1;

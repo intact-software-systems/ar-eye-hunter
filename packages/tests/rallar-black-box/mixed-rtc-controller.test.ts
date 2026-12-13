@@ -21,9 +21,34 @@ it('admits only the exact connected pair from this run', () => {
     expect(state([github, { ...cloudflare, agentId: 'other' }])).toBe('invalid');
 });
 
-it('streams message events across UTF-8 chunks and rejects incomplete evidence', async () => {
-    const message = { agentId: 'github-01', value: { kind: 'message', data: 'før' } };
-    const bytes = new TextEncoder().encode('{"value":{"kind":"stats"}}\r\n' + JSON.stringify(message) + '\n' + JSON.stringify(message));
+it('streams fleet evidence across UTF-8 chunks, including malformed correlation candidates', async () => {
+    const message = {
+        agentId: 'github-01',
+        value: {
+            kind: 'message',
+            connection: 'absenceRtc',
+            transport: 'realtime',
+            topic: 'rallar.browser.realtime.message',
+            payload: {
+                roomId: 'trial',
+                peerId: 'før',
+                remotePeerId: 'sender',
+                data: { topic: 'black-box.absence.control', marker: 'same-room-positive-control', actor: 'client' }
+            }
+        }
+    };
+    const snapshot = { value: { kind: 'diagnostic', topic: 'rallar.browser.formation.changed' } };
+    const sendStarted = {
+        value: { kind: 'diagnostic', topic: 'unexpected', payload: { topic: 'rallar.browser.realtime.send_started' } }
+    };
+    const discarded = [
+        { value: { kind: 'stats' } },
+        { value: { kind: 'diagnostic', topic: 'rallar.browser.realtime.send_completed' } },
+        { value: { kind: 'message', topic: 'other' } },
+        { value: { ...message.value, payload: { ...message.value.payload, roomId: 'other' } } }
+    ];
+    const recorded = [...discarded, message, snapshot, sendStarted, message];
+    const bytes = new TextEncoder().encode(recorded.map((row) => JSON.stringify(row)).join('\r\n'));
     const stream = new ReadableStream<Uint8Array>({
         start(controller) {
             for (const byte of bytes) {
@@ -32,7 +57,7 @@ it('streams message events across UTF-8 chunks and rejects incomplete evidence',
             controller.close();
         }
     });
-    expect(await readFleetEvents(new Response(stream))).toEqual([message, message]);
-    await expect(readFleetEvents(new Response('{"value":'))).rejects.toThrow();
-    await expect(readFleetEvents(new Response('denied', { status: 403 }))).rejects.toThrow('Missing recorded events');
+    expect(await readFleetEvents(new Response(stream), 'trial')).toEqual([message, snapshot, sendStarted, message]);
+    await expect(readFleetEvents(new Response('{"value":'), 'trial')).rejects.toThrow();
+    await expect(readFleetEvents(new Response('denied', { status: 403 }), 'trial')).rejects.toThrow('Missing recorded events');
 });

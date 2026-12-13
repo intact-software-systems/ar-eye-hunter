@@ -1,4 +1,5 @@
 import { computeCommandObservations, type CommandObservation } from './compute-command-observations.ts';
+import { computeFleetFormation, type FleetFormationComparison } from './compute-fleet-formation.ts';
 import { decodeReceipt, isJsonObject } from './compute-mixed-rtc-receipts.ts';
 import { computeParticipants, type Agent, type FleetEvidence, type FleetIndex } from './compute-participants.ts';
 import { validateMixedRtcRunId } from './mixed-rtc-pair.ts';
@@ -16,6 +17,7 @@ interface AgentReport {
     readonly withoutResult: number;
     readonly notSent: number;
     readonly sentWithoutReceipt: number;
+    readonly formation: FleetFormationComparison;
 }
 
 export interface FleetReport {
@@ -40,81 +42,102 @@ interface Counts {
     duplicates: number;
 }
 
+interface FleetDelivery {
+    readonly matrix: FleetReport['delivery'];
+    readonly sentWithoutReceipt: ReadonlyMap<string, number>;
+    readonly unresolvedTargets: number;
+    readonly validTargets: boolean;
+}
+
 export function computeFleetReceipts(evidence: FleetEvidence): FleetReport {
     const { github, cloudflare } = evidence.roster;
     const planned = github.length + cloudflare.length;
     const index = computeParticipants(evidence);
-    const delivery = {
-        githubToGithub: createCounts(),
-        githubToCloudflare: createCounts(),
-        cloudflareToGithub: createCounts(),
-        cloudflareToCloudflare: createCounts()
-    };
+    const formation = computeFleetFormation(evidence, index);
     const received = computeReceived(evidence, index);
+    const { matrix, sentWithoutReceipt, unresolvedTargets, validTargets } = computeDelivery(index, received.counts);
     const starts = evidence.rows.filter(isJsonObject).filter((row) =>
         typeof row.commandId === 'string' &&
         row.commandId.startsWith('distributed-dist-' + evidence.runId + '-start-') &&
         row.commandId.endsWith('-rtc-absence-wait-recipe')
     );
-    const agents: AgentReport[] = [];
-    const unavailableAgents = [...github, ...cloudflare].filter((id) => !index.byId.has(id));
-    let unresolvedTargets = 0;
-    let invalidParticipants = 0;
-    let valid = starts.length === planned && received.valid && index.byId.size === planned &&
-        !validateMixedRtcRunId(evidence.runId).length;
-    for (const sender of index.byId.values()) {
-        if (!sender.succeeded) {
-            invalidParticipants++;
-            valid = false;
-        }
-        let sentWithoutReceipt = 0;
-        for (const session of sender.targets) {
-            const receiver = index.bySession.get(session);
-            if (!receiver || sender === receiver || !receiver.targets.includes(sender.session)) {
-                valid = false;
-            }
-            if (!receiver) {
-                unresolvedTargets++;
-                continue;
-            }
-            const counts = delivery[resolveDirection(sender, receiver)];
-            counts.planned++;
-            if (sender.sent.has(session)) {
-                counts.sent++;
-            }
-            const matches = received.counts.get(sender.id + '>' + receiver.id) ?? 0;
-            if (matches > 0) {
-                counts.received++;
-            }
-            else {
-                counts.missing++;
-                if (sender.sent.has(session)) {
-                    sentWithoutReceipt++;
-                }
-            }
-            counts.duplicates += Math.max(0, matches - 1);
-        }
-        agents.push(describeAgent(sender, sentWithoutReceipt));
-    }
-    const passed = valid && delivery.githubToCloudflare.received > 0 && delivery.cloudflareToGithub.received > 0 &&
-        Object.values(delivery).every((counts) =>
+    const participants = [...index.byId.values()];
+    const invalidParticipants = participants.filter((agent) => !agent.succeeded).length;
+    const valid = starts.length === planned && received.valid && validTargets && invalidParticipants === 0 &&
+        index.byId.size === planned && !validateMixedRtcRunId(evidence.runId).length;
+    const passed = valid && matrix.githubToCloudflare.received > 0 && matrix.cloudflareToGithub.received > 0 &&
+        Object.values(matrix).every((counts) =>
             counts.sent === counts.planned && !counts.missing && !counts.duplicates
         ) &&
         computeReachableCount(index) === planned;
+    const unavailableAgents = [...github, ...cloudflare].filter((id) => !index.byId.has(id));
     return {
-        agents,
+        agents: participants.map((sender) =>
+            describeAgent(
+                sender,
+                sentWithoutReceipt.get(sender.id) ?? 0,
+                formation.get(sender.id) ?? { status: 'unknown' }
+            )
+        ),
         unavailableAgents,
         commandOnly: computeCommandObservations(evidence, index, unavailableAgents),
         planned,
         ready: index.byId.size,
         invalidParticipants,
         unresolvedTargets,
-        delivery,
+        delivery: matrix,
         passed
     };
 }
 
-function describeAgent(sender: Agent, sentWithoutReceipt: number): AgentReport {
+function computeDelivery(index: FleetIndex, received: Received['counts']): FleetDelivery {
+    const matrix = {
+        githubToGithub: createCounts(),
+        githubToCloudflare: createCounts(),
+        cloudflareToGithub: createCounts(),
+        cloudflareToCloudflare: createCounts()
+    };
+    const sentWithoutReceipt = new Map<string, number>();
+    let unresolvedTargets = 0;
+    let validTargets = true;
+    for (const sender of index.byId.values()) {
+        let missingReceipts = 0;
+        for (const session of sender.targets) {
+            const receiver = index.bySession.get(session);
+            if (!receiver || sender === receiver || !receiver.targets.includes(sender.session)) {
+                validTargets = false;
+            }
+            if (!receiver) {
+                unresolvedTargets++;
+                continue;
+            }
+            const counts = matrix[resolveDirection(sender, receiver)];
+            const sent = sender.sent.has(session);
+            counts.planned++;
+            if (sent) {
+                counts.sent++;
+            }
+            const matches = received.get(sender.id + '>' + receiver.id) ?? 0;
+            if (matches === 0) {
+                counts.missing++;
+                if (sent) {
+                    missingReceipts++;
+                }
+                continue;
+            }
+            counts.received++;
+            counts.duplicates += matches - 1;
+        }
+        sentWithoutReceipt.set(sender.id, missingReceipts);
+    }
+    return { matrix, sentWithoutReceipt, unresolvedTargets, validTargets };
+}
+
+function describeAgent(
+    sender: Agent,
+    sentWithoutReceipt: number,
+    formation: FleetFormationComparison
+): AgentReport {
     const ready = sender.readyAtConnect;
     const targetChanges = ready
         ? {
@@ -129,7 +152,8 @@ function describeAgent(sender: Agent, sentWithoutReceipt: number): AgentReport {
         noPeers: sender.noPeers,
         withoutResult: sender.targets.filter((peer) => !sender.reported.has(peer)).length,
         notSent: sender.targets.filter((peer) => sender.reported.has(peer) && !sender.sent.has(peer)).length,
-        sentWithoutReceipt
+        sentWithoutReceipt,
+        formation
     };
 }
 

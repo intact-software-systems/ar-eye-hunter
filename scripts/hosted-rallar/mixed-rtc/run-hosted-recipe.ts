@@ -22,6 +22,7 @@ import {
     type MixedRtcReceipts
 } from '../../../packages/shared-test/rallar-bb-test/distributed-artifact-analysis/mixed-rtc/compute-mixed-rtc-receipts.ts';
 import {
+    mixedRtcRoomScope,
     validateMixedRtcRunId
 } from '../../../packages/shared-test/rallar-bb-test/distributed-artifact-analysis/mixed-rtc/mixed-rtc-pair.ts';
 import { TryWithPolicy } from '../../../packages/shared/resilience/try-with-policy.ts';
@@ -105,7 +106,7 @@ async function collectReceipts(
         return computeMixedRtcReceipts(runId, rows, samples);
     }
     const response = await readControl(config, '/events.jsonl');
-    const events = await readFleetEvents(response);
+    const events = await readFleetEvents(response, runId);
     const report = computeFleetReceipts({ runId, roster, rows, events });
     return { ...report, observations, routes };
 }
@@ -137,8 +138,8 @@ export function computeMixedRosterState(
         }
         const identity = agent.identity;
         if (
-            identity.groupId !== runId || identity.applicationId !== 'rallar-server' ||
-            identity.workspaceId !== 'default' ||
+            identity.groupId !== runId || identity.applicationId !== mixedRtcRoomScope.applicationId ||
+            identity.workspaceId !== mixedRtcRoomScope.workspaceId ||
             identity.provider !== provider
         ) {
             return 'invalid';
@@ -184,7 +185,8 @@ async function startController(config: HostedRecipeConfig): Promise<boolean> {
         'dir=$(mktemp -d /tmp/mixed-rtc.XXXXXXXX)',
         'cat > "$dir/input.json"',
         'export RALLAR_DISTRIBUTED_ARTIFACT_DIR="$dir" RALLAR_DISTRIBUTED_MANIFEST_PATH="$dir/input.json"',
-        'export RALLAR_BLACK_BOX_APPLICATION_ID=rallar-server RALLAR_BLACK_BOX_WORKSPACE_ID=default',
+        'export RALLAR_BLACK_BOX_APPLICATION_ID=' + mixedRtcRoomScope.applicationId +
+        ' RALLAR_BLACK_BOX_WORKSPACE_ID=' + mixedRtcRoomScope.workspaceId,
         'export RALLAR_DISTRIBUTED_RUN_ID=dist-' + runId + ' RALLAR_DISTRIBUTED_CONTROL_RUN_ID=' + runId +
         ' RALLAR_BLACK_BOX_ROOM_ID=' + runId,
         'exec timeout 360 bash scripts/hosted-rallar/controller/14-run-distributed-recipe.sh > "$dir/log" 2>&1'
