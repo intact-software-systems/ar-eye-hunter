@@ -117,6 +117,21 @@ node --import tsx scripts/hosted-rallar/mixed-rtc/prepare.ts mixed-20261212-01 /
 
 Use the new directory's manifest.json with the external distributed controller and roster.json for launch. For fleets append the same two counts to prepare.ts and follow the generated roster. For a pair start only github-01 on GitHub and cloudflare-02 on Browser Run. The controller expects both. The offline command leaves provisioning and teardown to the caller and refuses to overwrite a directory. Discard incomplete output after an error.
 
+### Diagnose a Recipe Console export
+
+When the hosted artifact contains only an outcome, save the distributed Recipe Console export privately. Run this offline from the repository root after `npm ci`.
+
+```sh
+node --import tsx scripts/hosted-rallar/mixed-rtc/diagnose.ts /private/path/console-export.json
+```
+
+Exit 0 means the snapshots could be analyzed. Exit 2 means the input was unreadable, invalid or unrelated. The command prints only aggregate evidence. Keep the original export private.
+
+- `starts.dispatched` counts distinct mixed recipe starts linked to a selected agent with a dispatch count and time. `completed` requires a completion time. Independently, each dispatched start has one matching non-replayed result (`withResult`), none (`missingResult`) or multiple (`ambiguousResult`). A missing result leaves the browser outcome unknown.
+- `sends.failed` counts explicit failed `rtc-absence-send-control` children in unambiguous results. Its `noPeers` subset recorded `RALLAR_BB_RTC_NO_PEERS`. Check the sender's application, workspace, room, lane and ready peers at send time. The distributed controller already dispatched that start.
+- `connectReadiness` separates missing or unusable ready-peer evidence from explicitly empty and nonempty lists at connect time. It cannot establish send-time readiness or explain why the send resolved no peers.
+- `streams` flags nonblank results and events JSONL files. The counts above use only the snapshots. `snapshotEvents` counts retained control events across the run, which can be partial. Without correlated evidence, receipt loss, the selected ICE path and the cause of a missing completion remain unknown. Use fleet replay for delivery evidence.
+
 ### Fleet replay
 
 Use the original run ID, GitHub count, Cloudflare count and the controller's private results and events files. This command performs no network requests and opens no browsers.
