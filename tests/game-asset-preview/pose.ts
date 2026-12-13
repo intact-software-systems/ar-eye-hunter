@@ -71,7 +71,6 @@ key.intensity = 1.6;
 const lighting = document.querySelector<HTMLSelectElement>('#light')!;
 const environments = addEnvironments(lighting);
 const studio = { sky: '#ffffff', ground: '#000000', key: '#ffffff' };
-lighting.onchange = () => applyEnvironment(sky, key, environments.get(lighting.value) ?? studio);
 const rim = new DirectionalLight('rim', new Vector3(-0.6, -0.3, 1), scene);
 rim.diffuse = new Color3(0.2, 0.9, 1);
 rim.intensity = 2;
@@ -179,6 +178,16 @@ function updatePose(actor: AdaptiveModel, elapsedSeconds: number): void {
     interact = false;
 }
 
+function bindLighting(collection: AdaptiveModels): void {
+    function lightPose() {
+        const palette = environments.get(lighting.value);
+        applyEnvironment(sky, key, palette ?? studio);
+        collection.setEnvironment(palette);
+    }
+    lighting.onchange = lightPose;
+    lightPose();
+}
+
 function selectGame(): void {
     engine.stopRenderLoop();
     models?.dispose();
@@ -200,6 +209,7 @@ function selectGame(): void {
         requestRedraw: () => {} // The orbit camera already draws continuously.
     });
     models = collection;
+    bindLighting(collection);
     const panel = screen && collection.place(screen.id, foreground);
     document.querySelector('h1')!.textContent = asset.title;
     const actor = placeExplorer(collection, origin, asset.id);

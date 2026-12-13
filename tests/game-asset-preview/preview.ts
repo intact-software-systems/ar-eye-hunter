@@ -111,6 +111,7 @@ function startStudio() {
         clearModel();
         controls.dispose();
         grid.dispose();
+        scene.environment?.dispose();
         renderer.dispose();
     });
 }

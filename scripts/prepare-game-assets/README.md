@@ -249,6 +249,42 @@ central pickup at the reference size.
 Each patch is a flat rectangle. Overlapping patches do not establish a connected
 route. Studio does not calculate clearance, slopes or a navigation mesh.
 
+## Author the light colours
+
+Edit `environment` in a selected layout description. Each palette contains
+three six-digit hex colours. The [outdoor lanes](../../assets/3d/layouts/arena-lanes/layout.json)
+and the [vault interior](../../assets/3d/layouts/vault-bay/layout.json) start
+with the games' original colours.
+
+```json
+{
+  "environment": {
+    "sky": "#BBD9FF",
+    "ground": "#35405E",
+    "key": "#FFD39F"
+  }
+}
+```
+
+**Sky** lights surfaces facing up. **Ground** controls the underside fill.
+**Key** colours the directional light. Keep the palette together. The games
+set directions and intensities. A lighting marker is still a proposal and
+does not create a light.
+
+Restart Studio and choose **Arena lanes** or **Vault bay** under **Lighting**.
+Keep the camera fixed when comparing the two looks on the same object.
+Repeat in Pose viewer with playback paused. The viewers apply the colours to
+their inspection lights. Check the result with each game's own camera, light
+strength and effects before accepting a change.
+
+With an authored lighting preset selected, enable **Reflections** in Studio.
+The sky, key and ground colours form a small environment map. Look for glints
+on curved armour or the pillar. Uncheck the box to release the map. Studio
+uses its native prefilter, which can pause briefly on first use. In Pose viewer
+and both games choose **Ultra** explicitly for reflections on capable hardware.
+A palette describes surrounding light. It cannot mirror nearby actors or rooms.
+See [GA13](../../docs/decisions/game-assets/ga13.md#ga13).
+
 ## Inspect lighting markers
 
 In **Vault bay**, select `VaultLantern` above the kiosk. Check the warm centre
