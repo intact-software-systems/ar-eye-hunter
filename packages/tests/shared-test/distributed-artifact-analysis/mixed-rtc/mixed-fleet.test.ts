@@ -349,9 +349,36 @@ it('distinguishes explicit non-sent results, no peers and missing recipe results
 const agentId = 'cloudflare-03';
 const control = { runId: 'trial', agentId, rootCommandId: 'distributed-dist-trial-start-cloudflare-03-rtc-absence-wait-recipe' };
 
+const runtime = { runtimeId: 'private-runtime', generation: 0 };
+const statsSnapshot = {
+    atEpochMs: 15,
+    status: 'running',
+    counters: { commands: 19, events: 31, failures: 0, messages: 1, diagnostics: 0, reconnects: 0 },
+    resultRetention: { retainedResults: 19, releasedResults: 0 },
+    eventHistory: {
+        ...runtime,
+        policy: { mode: 'full' },
+        totalEvents: 31,
+        retainedEvents: 31,
+        evictedEvents: 0,
+        reconnects: 0,
+        countsByKind: { event: 0, diagnostic: 0, message: 1, stats: 11, report: 0, result: 19, state: 0 },
+        capture: { status: 'unattached' }
+    }
+};
+const sendObservation = {
+    commandId: 'rtc-absence-send-control',
+    kind: 'rtc.send',
+    transport: 'realtime',
+    durationMs: 2,
+    ok: true,
+    status: 'sent'
+};
+
 function createCommandRow(commandId: string, kind: string, value: JsonComparisonObject | undefined) {
     const ok = value !== undefined;
     const payload = {
+        capture: kind === 'loop' ? undefined : { ...runtime, assignment: 0, ordinal: 16, rootCommandId: control.rootCommandId },
         commandId,
         kind,
         ok,
@@ -368,7 +395,16 @@ function createCommandRow(commandId: string, kind: string, value: JsonComparison
         kind: 'rtc-diagnostic',
         status: 'event',
         atEpochMs: 15,
-        value: { kind: 'result', topic: 'rallar.bb.command.result', eventId: 'private-' + commandId, atEpochMs: 15, commandId, control, payload }
+        value: {
+            kind: 'result',
+            topic: 'rallar.bb.command.result',
+            eventId: 'private-' + commandId,
+            atEpochMs: 15,
+            history: { ...runtime, ordinal: 28 },
+            commandId,
+            control,
+            payload
+        }
     };
 }
 
@@ -383,11 +419,11 @@ function createPartialTrial() {
     const commands = [
         createCommandRow(connect.commandId, 'rtc.connect', connect.value),
         createCommandRow('mixed-settle', 'loop', { commandId: 'mixed-settle', iterations: 11, childResultCount: 11, passed: 11, failed: 0, cancelled: false }),
-        createCommandRow(send.commandId, 'rtc.send', send.value),
+        createCommandRow(send.commandId, 'rtc.send', { ...send.value, sendObservation }),
         createCommandRow('rtc-absence-positive-control', 'wait', { matched: true, event: positive?.value }),
         createCommandRow('rtc-absence-no-leak-probe', 'wait', { matched: false, absent: true }),
         createCommandRow('rtc-absence-no-send-failures', 'wait', { matched: false, absent: true }),
-        createCommandRow('rtc-absence-stats', 'stats', { atEpochMs: 15, counters: { commands: 19, events: 50, messages: 1, failures: 0, diagnostics: 10 } })
+        createCommandRow('rtc-absence-stats', 'stats', statsSnapshot)
     ];
     return { ...trial, commands, events: [...commands, ...trial.events] };
 }
@@ -548,6 +584,68 @@ it('rejects contradictory connection and wait values and does not count replayed
     const report = computeFleetReceipts({ ...trial, events: [connect, settle, send, replayed, { agentId, value: replay }] });
     expect(report.commandOnly[0].steps[3].status).toBe('ambiguous');
     expect(report.commandOnly[0].inboundReceipts).toBe(0);
+});
+
+it('withholds outbound credit when a send belongs to another runtime or conflicts with its event history', () => {
+    const trial = createPartialTrial();
+    const [connect, settle, send] = trial.commands;
+    const otherRuntime = { runtimeId: 'foreign', generation: 0 };
+    const otherGeneration = { ...runtime, generation: 1 };
+    const conflicts = [
+        [otherRuntime, runtime],
+        [runtime, otherRuntime],
+        [otherRuntime, otherRuntime],
+        [otherGeneration, otherGeneration],
+        [runtime, { ...runtime, assignment: 1 }],
+        [runtime, { ...runtime, ordinal: Number.MAX_SAFE_INTEGER + 1 }]
+    ];
+    for (const [history, capture] of conflicts) {
+        const value = {
+            ...send.value,
+            history: { ...send.value.history, ...history },
+            payload: {
+                ...send.value.payload,
+                capture: { ...send.value.payload.capture, ...capture }
+            }
+        };
+        const events = [connect, settle, { ...send, value }, ...trial.events.slice(3)];
+        const observed = computeFleetReceipts({ ...trial, events }).commandOnly[0];
+        expect(observed).toMatchObject({ sent: 0, outboundReceipts: 0, inboundReceipts: 1 });
+        expect(observed.steps[2].status).toBe('ambiguous');
+        expect(observed.steps[3].status).toBe('success');
+    }
+});
+
+it('requires a complete runtime stats snapshot with nonnegative counts', () => {
+    const trial = createPartialTrial();
+    const values = [
+        { atEpochMs: 15, counters: { commands: -1 } },
+        { ...statsSnapshot, counters: { ...statsSnapshot.counters, commands: -1 } },
+        { ...statsSnapshot, counters: { commands: 19 } },
+        { ...statsSnapshot, status: 'unknown' },
+        { ...statsSnapshot, eventHistory: undefined },
+        { ...statsSnapshot, eventHistory: { ...statsSnapshot.eventHistory, runtimeId: 'foreign' } },
+        { ...statsSnapshot, resultRetention: { retainedResults: 19 } }
+    ];
+    for (const value of values) {
+        const stats = createCommandRow('rtc-absence-stats', 'stats', value);
+        const events = [...trial.commands.slice(0, -1), stats, ...trial.events.slice(trial.commands.length)];
+        const observed = computeFleetReceipts({ ...trial, events }).commandOnly[0];
+        expect(observed.steps[6].status).toBe('ambiguous');
+        expect(observed).toMatchObject({ sent: 1, outboundReceipts: 1, inboundReceipts: 1 });
+    }
+});
+
+it('rejects send observations that contradict successful peer diagnostics', () => {
+    const trial = createPartialTrial();
+    const [connect, , send] = trial.commands;
+    for (const conflict of [{ ok: false }, { commandId: 'other' }, { kind: 'ws.send' }, { transport: 'messages.rtc' }, { status: 'no-peers' }]) {
+        const value = { ...send.value.payload.value, sendObservation: { ...sendObservation, ...conflict } };
+        const events = [connect, createCommandRow(send.commandId, 'rtc.send', value), ...trial.events.slice(trial.commands.length)];
+        const observed = computeFleetReceipts({ ...trial, events }).commandOnly[0];
+        expect(observed).toMatchObject({ sent: 0, outboundReceipts: 0, inboundReceipts: 1 });
+        expect(observed.steps[2].status).toBe('ambiguous');
+    }
 });
 
 it('replays fleet files offline and separates delivery failures from invalid inputs', () => {

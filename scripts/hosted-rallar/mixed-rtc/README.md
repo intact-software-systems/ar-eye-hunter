@@ -95,7 +95,7 @@ Each entry's `steps` lists the command ID and status in recipe order, regardless
 - `success` means one matching successful result was observed.
 - `failed` means one matching non-success result was observed, including cancellation or a skipped command. A failure can lack a value.
 - `missing` means no command result was observed. This cannot establish where execution stopped or why a result is absent.
-- `ambiguous` covers duplicates, replays, malformed or conflicting evidence. Any observed step after connect also needs a unique successful connection to this run. Without it, the step is ambiguous.
+- `ambiguous` covers duplicates, replays, malformed or conflicting evidence. Each result needs runtime history. Any observed step after connect must match the runtime and generation of a unique successful connection to this run. Missing or conflicting ownership makes the step ambiguous.
 
 `sent` counts distinct targets of a verified successful send. `outboundReceipts` and `inboundReceipts` count distinct matching peers with final results. Inbound receipts can remain visible without a verified send by this agent. A later ambiguous wait does not erase receipt evidence. Even a complete set of successful commands leaves the final result missing and never changes the delivery matrix or qualification. Use only the selected run's event stream and keep both input files private.
 

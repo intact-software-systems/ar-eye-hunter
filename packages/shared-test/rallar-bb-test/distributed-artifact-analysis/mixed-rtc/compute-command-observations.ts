@@ -122,6 +122,7 @@ function matchesSuccessfulStep(
 ): boolean {
     switch (commandId) {
         case 'rtc-absence-connect':
+        case 'rtc-absence-stats':
             return true;
         case 'mixed-settle':
             return value.commandId === commandId && value.iterations === 11 && value.childResultCount === 11 &&
@@ -137,9 +138,6 @@ function matchesSuccessfulStep(
         case 'rtc-absence-no-leak-probe':
         case 'rtc-absence-no-send-failures':
             return value.matched === false && value.absent === true && value.event === undefined;
-        case 'rtc-absence-stats':
-            return Number.isSafeInteger(value.atEpochMs) && isJsonObject(value.counters) &&
-                Number.isSafeInteger(value.counters.commands);
     }
 }
 
