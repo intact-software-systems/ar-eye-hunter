@@ -38,13 +38,14 @@ export function previewReadFailure(error: Error): ScheduledSessionViewReader.Pre
     if (error instanceof ApiHttpError && error.status === 401) {
         throw error;
     }
-    // A TypeError can be a rejected payload or room binding, so require a typed transient failure.
-    return {
-        message: error.message,
-        retryable: error instanceof TypeError
-            ? error instanceof ApiTransportError
-            : error instanceof TransientClockError || isRetryableApiViewFailure(error)
-    };
+    return { message: error.message, retryable: isRetryableSessionReadFailure(error) };
+}
+
+/** Payload, room and pagination failures also use TypeError. Only transport rejections may recover. */
+export function isRetryableSessionReadFailure(error: Error): boolean {
+    return error instanceof TypeError
+        ? error instanceof ApiTransportError
+        : error instanceof TransientClockError || isRetryableApiViewFailure(error);
 }
 
 /** Reads canonical page ranges and watched previews, anchoring deadlines at each response receipt. */

@@ -15,6 +15,7 @@ import { Command } from '@shared/cache/Command.ts';
 
 import { readApiBaseUrl } from '../../api-client-config.ts';
 import { ApiHttpError } from '../../api/http-error.ts';
+import { shouldRetryApiMutation } from '../../api/is-definitive-api-mutation-failure.ts';
 import { readApiView, throwApiTransportError } from '../../api/read-api-view.ts';
 import { sendApiHttpRequest } from '../../api/send-api-http-request.ts';
 import { toStateGroupHttpPath, toStateScopeHttpPath } from '../../api/state-http-path.ts';
@@ -28,6 +29,13 @@ export const scheduledSessionHttpApi: RallarScheduledSessions.Api = {
     change: changeSession
 };
 
+const sessionMutationPolicy = {
+    timeoutMs: 15_000,
+    maxAttempts: 2,
+    shouldRetry: shouldRetryApiMutation,
+    errorOnNull: false
+};
+
 async function listSessions(
     { scope, after, session, signal }: RallarScheduledSessions.ListInput
 ): Promise<GroupSessionPage> {
@@ -38,7 +46,7 @@ async function listSessions(
         path: `${toStateScopeHttpPath(scope)}/group-sessions${query}`,
         session,
         signal
-    });
+    }).catch(throwApiTransportError);
     return decodeGroupSessionPage(response);
 }
 
@@ -87,7 +95,7 @@ async function createSession(
             },
             options: { authSession: session, signal: attemptSignal, requestId: request.requestId }
         });
-    }, { signal, timeoutMs: 15_000, maxAttempts: 2, errorOnNull: false }).run();
+    }, { ...sessionMutationPolicy, signal }).run();
     return { ...scope, groupId: request.groupId };
 }
 
@@ -118,5 +126,5 @@ async function changeSession({ ref, request, session, signal }: RallarScheduledS
         ) {
             throw new TypeError('Session mutation returned an invalid acknowledgement');
         }
-    }, { signal, timeoutMs: 15_000, maxAttempts: 2, errorOnNull: false }).run();
+    }, { ...sessionMutationPolicy, signal }).run();
 }

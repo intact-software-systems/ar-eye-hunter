@@ -5,6 +5,7 @@ import { decodeViewWatchResult, type ViewWatchFamily, type ViewWatchResult } fro
 import { Command } from '@shared/cache/Command.ts';
 
 import { readApiBaseUrl } from '../api-client-config.ts';
+import { shouldRetryApiMutation } from './is-definitive-api-mutation-failure.ts';
 import { throwApiTransportError } from './read-api-view.ts';
 import type { SelectedViewWatch } from './selected-view-watch.ts';
 import { sendApiHttpRequest } from './send-api-http-request.ts';
@@ -31,5 +32,11 @@ export async function writeSelectedViewWatch(
             options: { authSession: input.session, signal }
         }).catch(throwApiTransportError);
         return decodeViewWatchResult(response);
-    }, { signal: input.signal, timeoutMs: 10_000, maxAttempts: 2, errorOnNull: false }).run();
+    }, {
+        signal: input.signal,
+        timeoutMs: 10_000,
+        maxAttempts: 2,
+        shouldRetry: shouldRetryApiMutation,
+        errorOnNull: false
+    }).run();
 }

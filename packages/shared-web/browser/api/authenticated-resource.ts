@@ -37,6 +37,8 @@ export namespace AuthenticatedResource {
     /** Adapters validate account, scope and command binding before accepting any response. */
     export interface Api<View, Request> {
         read(input: ReadInput): Promise<View>;
+        /** A view whose adapter separates transport and decoding failures can narrow automatic recovery. */
+        readonly shouldRetryRead?: (error: Error) => boolean;
         /** A composite view may keep a current directory when its selected resource failed to load. */
         shouldRetryPartialRead?(view: View): boolean;
         change(input: ChangeInput<Request>): Promise<string | null>;
@@ -217,15 +219,19 @@ export class AuthenticatedResource<View, Request> {
         }
     }
 
+    #isCurrentRead(attempt: AuthenticatedResource.ReadInput, revision: number): boolean {
+        return this.current(attempt) && revision === this.revision;
+    }
+
     private async readCurrent(attempt: AuthenticatedResource.ReadInput, revision: number): Promise<void> {
-        if (!this.current(attempt) || revision !== this.revision) {
+        if (!this.#isCurrentRead(attempt, revision)) {
             return;
         }
         // Only a streamed view can replace the state while this read is in flight.
         const previousView = this.state.view;
         try {
             const view = await this.api.read(attempt);
-            if (this.current(attempt) && revision === this.revision) {
+            if (this.#isCurrentRead(attempt, revision)) {
                 this.updateReadRecovery(this.api.shouldRetryPartialRead?.(view));
                 this.publish({
                     ...this.state,
@@ -235,10 +241,11 @@ export class AuthenticatedResource<View, Request> {
             }
         }
         catch (error) {
-            if (this.current(attempt) && revision === this.revision) {
+            if (this.#isCurrentRead(attempt, revision)) {
                 const failure = toError(error);
                 this.invalidateLostAuthority(failure);
-                const retryable = isRetryableApiViewFailure(failure);
+                const shouldRetryRead = this.api.shouldRetryRead ?? isRetryableApiViewFailure;
+                const retryable = shouldRetryRead(failure);
                 const superseded = previousView !== this.state.view && retryable;
                 this.errorFromRead = true;
                 this.publish({ ...this.state, view: superseded ? this.state.view : null, error: failure.message });
@@ -337,7 +344,6 @@ export class AuthenticatedResource<View, Request> {
         this.controller = new AbortController();
         const reads = this.reads;
         this.reads = null;
-        this.readRevision = -1;
         void reads?.stop();
         this.pending = null;
         this.publish({ view: null, busy: false, retryPending: false, error: null });

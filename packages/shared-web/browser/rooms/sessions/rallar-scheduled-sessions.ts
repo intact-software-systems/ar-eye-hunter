@@ -30,6 +30,7 @@ import { requireOwnWsConnectionGenerationId } from '../require-own-ws-connection
 import { scheduledSessionHttpApi } from './scheduled-session-http-api.ts';
 import {
     earliestSessionDeadline,
+    isRetryableSessionReadFailure,
     previewReadFailure,
     ScheduledSessionViewReader
 } from './scheduled-session-view-reader.ts';
@@ -168,6 +169,7 @@ export class RallarScheduledSessions {
             { scope: config.scope, changeResult: 'read', subscribeRefresh: dependencies.onChanged },
             {
                 read: (attempt) => this.readView(attempt),
+                shouldRetryRead: isRetryableSessionReadFailure,
                 shouldRetryPartialRead: ({ previewError }) => previewError?.retryable ?? false,
                 change: (input) => this.writeRequest(input)
             }
