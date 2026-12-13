@@ -13,6 +13,7 @@ import {
     type LayoutEnvironment,
     type LayoutPlacement
 } from './layout.ts';
+import type { ModelAreas } from './model-areas.ts';
 import {
     ModelPlacement,
     type AdaptiveModel,
@@ -195,7 +196,7 @@ export class AdaptiveModels {
         return placed;
     }
 
-    update(camera: Camera, elapsedSeconds: number): void {
+    update(camera: Camera, elapsedSeconds: number, areas?: ModelAreas): void {
         if (this.disposed) {
             return;
         }
@@ -208,13 +209,15 @@ export class AdaptiveModels {
                 ? EnvironmentReflections.start(this.scene, this.environment)
                 : undefined;
         }
-        if (!this.placements.size && !this.shadows) {
+        if (!areas && !this.placements.size && !this.shadows) {
             return;
         }
         const frame = computeModelProjection(camera, quality, this.device.maxTextureSize);
+        areas?.update(this, frame.planes);
         for (const placement of this.placements) {
             placement.draw(frame, elapsedSeconds);
         }
+        areas?.prefetch(this);
         this.shadows?.update(camera, explicitUltra, this.placements);
     }
 
