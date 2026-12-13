@@ -1061,8 +1061,9 @@ each inbound lane draws once from the runtime's `random`, so receivers behind on
 reads the track's ordering snapshot, asks again under its own number for exactly the part of its range still missing,
 with the gap NACK and `missing-seq` request an arrival would send (signed as that report is), and arms the next
 number; once nothing is missing, the track is gone or the row has expired it ends and writes nothing, and there is no
-request past 4. The last timer ends a bounded hold instead of asking a fourth time, on a track the entry rule below
-opened at `0` that has delivered nothing ("Entry, omission and witness"). Every row has a fixed id written if absent, so a run a lease recovery repeats finds what the first
+request past 4. The last timer ends a bounded hold instead of asking a fourth time: at the WS server on a track the
+entry rule below opened at `0` that has delivered nothing ("Entry, omission and witness"), and at a browser session on
+any track, so a session sends requests 1 to 3 only (D1109). Every row has a fixed id written if absent, so a run a lease recovery repeats finds what the first
 wrote, and a burst of later frames arms one row; reports caused by arrivals keep their one number. The rows expire
 with the message (a held start range's live for the track's ordering TTL without retaining its message, "Entry,
 omission and witness"), and on the server's PostgreSQL store an expired row is never claimed and the queue's expiry sweep
@@ -1211,7 +1212,7 @@ for a pending report, and only past that bound does the record raise the joiner 
 README, "Sent positions"), so it asks a range the RTC origin cannot serve and enters when its bounded hold ends.
 
 **Bounded hold.** A track opened at `0` that has delivered nothing (its position still `0`) waits for its start at
-most until its renewal schedule ends. The admission that opens it arms the start range's timer (`1` to `p`,
+most until its renewal schedule ends. At a browser session every gap does (D1109; "The gap given up", below). The admission that opens it arms the start range's timer (`1` to `p`,
 [`isALOrderingHeldStartRange`](./gap-renewal/compute-al-ordering-held-entry.ts)) to live at least as long as the
 track's ordering snapshot does from the reveal (`orderingTrackTtlMs`), whatever the copy's own lifetime, so the last
 timer runs however late the engine claims it; every other gap timer still expires with its message. The admission
@@ -1250,13 +1251,30 @@ admission does, so `readUsage().ordering` counts the hold's entry;
 does, and states no position event: it judges no copy, and none of the four statuses describes passing expired copies.
 Both are guarded by the track as read, so an arrival that moved the track first wins and the timer runs again, as does
 an end that cannot commit because its copy expired meanwhile. A copy below the new
-position that arrives later is `stale` and answers `before-entry`, as at any entry. A track that delivered anything,
-or whose start range's revealing copy owes no start (an unrecorded track, the WS server's initial window included),
-keeps the mid-track behaviour: the fourth request goes out and the track waits.
+position that arrives later is `stale` and answers `before-entry`, as at any entry. At the WS server a track that
+delivered anything, or whose start range's revealing copy owes no start (an unrecorded track, its initial window
+included), keeps the mid-track behaviour: the fourth request goes out and the track waits.
+
+**The gap given up (D1109).** At a browser session (any `orderingObserver` but `every-track`) every gap timer ends a
+hold (`heldStart`, set by the admission that arms it), whatever the position. When the last one comes due with the
+gap still open, the same rule, `computeALOrderingHeldEntry`, gives the missing sequences up: above a position it
+reaches only across the run of buffered sequences that follows the gap, so a later gap waits for its own last timer,
+and the copy it enters at is recorded `omitted` with the position as its prior, so its delivery waits on the delivery
+at the position. The run's copies are released in order, and an `ordering-skip` inbound diagnostic states each range
+given up (`reason: 'gave-up'`), and each expired copy the end passed that no live copy already waits past as
+`held-message-expired` (a replaced copy was stated by the admission that deleted it). A release that finds its slot gone passes it the same way (`passGoneSlot` in
+[`al-inbound-ordered-delivery.ts`](./al-inbound-ordered-delivery.ts), over `readGoneSlot`): once no delivery below it
+is owed, the progress steps over the sequence, guarded by the progress it read. The skip is stated once: by the
+admission that deleted a replaced copy, or whose release rewrite (D1106) makes a slot wait past an expired one, and
+otherwise by the release; a release that finds a slot already waiting past its gone one states nothing more. The
+session sends no receipt for a sequence it gave up, and a copy of it that arrives later is `stale` and answers
+`before-entry`, never delivered out of order. The browser folds each skip into `readUsage().ordering.skipped` and tells
+the page's `onOrderingTrackBreak` listener. At `every-track` none of this runs: the WS server's timers, holds,
+releases and writes are as before.
 
 **Limits:** a fresh recipient whose copy's prior is above 256 enters past the lost frames; a start the origin cannot
 serve (its retention ended, it left, or the path repairs nothing) holds the later copies until the bounded hold ends
-and is then lost, and under `rtc-with-ws-fallback` a genuine late joiner whose prior the WS-leg floor raised (a report
+and is then lost, as is, at a browser session, any sequence a gap's last timer gives up, and under `rtc-with-ws-fallback` a genuine late joiner whose prior the WS-leg floor raised (a report
 still pending past the RTC send's 1 s wait) waits the same bound before it enters; a recipient that forgot a track it delivered (one pushed off the evicted list by 256 later
 evictions, a storage reset or a new connect that keeps the peer id) asks for its start again: the frames the origin
 still retains are delivered once more (at least once, past the 60 s dedup window), and older ones end the hold; a

@@ -315,8 +315,11 @@ Message ownership is concentrated under [`messages/`](./messages/):
 - [BrowserTypedMessageChannels](./messages/browser-typed-message-channels.ts)
   owns typed channels and the current RTC-with-WS and WS-then-RTC policies.
 - [BrowserOrderingTrackBreaks](./connection/browser-ordering-track-breaks.ts)
-  is the page's one `rallar.messages.onOrderingTrackBreak` listener set (D1109),
-  composed once per page in
+  is the page's one `rallar.messages.onOrderingTrackBreak` listener set (D1109).
+  A hop-ordered track at a browser session is delivered in order, and the page
+  is told what was skipped: the session gives up a gap its last renewal timer
+  leaves open, 7 to 10.5 s after it opened (inbound README, "The gap given up").
+  The set is composed once per page in
   [create-browser-participant-core.ts](./composition/create-browser-participant-core.ts)
   and bound to each connect's `storage` diagnostics port by the middleware. Each
   inbound runtime tells it of every ordered copy it admitted, which names the

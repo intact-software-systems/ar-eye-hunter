@@ -2735,8 +2735,13 @@ reads its prior from the record, or `seq - 1` when the record lists it not:
   renewal outlives a shorter message lifetime for this, so the bound holds
   whatever the copies' lifetime, without retaining the message it names. The
   entry is stated as an `entered` position event, as an admission's is. The
-  start, arriving later, answers `before-entry`. A track that delivered
-  anything keeps waiting as before.
+  start, arriving later, answers `before-entry`. At a browser session the same
+  bound ends every gap, on a track that delivered something too (D1109): the
+  session asks no fourth time, gives the missing sequences up, delivers the
+  buffered run that follows the gap in order, and tells the page of the skip
+  (`onOrderingTrackBreak`, below). A gap beyond that run waits for its own last
+  timer. At the WS server a track that delivered anything keeps waiting as
+  before.
 - **Prior equal to its position**: the sequences between were never meant for
   it, so the copy delivers in order (`omitted`), and a buffered copy whose own
   prior meets the position is released the same way.
@@ -2811,8 +2816,9 @@ retains (at least once) and ends the hold on older ones; a live-only hand-over c
 (`ordering-rejected`, no NACK), and over plain `ws` it is dropped `stale` with
 no NACK and stays unconfirmed, repaired by nothing; under `rtc-with-ws-fallback`
 a recipient the WS server left out of a WS-leg send still reads a gap the RTC
-origin cannot serve, and holds until its bounded hold ends or resync, where no
-report reaches the origin in time: a report still pending past the RTC send's
+origin cannot serve, holds until its bounded hold ends, then gives the
+sequence up and is told of the skip (D1109), where no report reaches the origin
+in time: a report still pending past the RTC send's
 1 s wait, whether the origin's WS socket is down or the report is only slow with
 the socket up (one hosted run recorded a report about 2.8 s after its WS send;
 an observation, not a bound, D1099); a report
@@ -2821,7 +2827,9 @@ until its message expires; an audience, its origin left out, of more than 256
 sessions, which gets no report; in a cluster, a recipient an instance other
 than the dequeuing one drops between ingress and its send; and a recipient
 the dequeue drops from a send handed over from RTC, which the RTC admission
-already recorded as sent (read from the code; T1 slice 5b reproduces it first); an `ack: 'none'`
+already recorded as sent, which holds and gives the sequence up the same way; a
+copy of a given-up sequence that arrives later is dropped `stale` and answers
+`before-entry`, the price of the bound; an `ack: 'none'`
 ordered track behind a relay is repaired whichever link lost its sequence,
 since the relay passes the origin's repair copy down again, and two recipients
 reporting one gap through one relay are two repair requests at the origin; a
@@ -2882,7 +2890,8 @@ repair, so a repair request needs no forward. Over RTC a relayed gap NACK for
 an `ack: 'none'` send must carry the receiver's signature, checked against the
 key its room registers for it now. Each receiver
 that misses a sequence has a budget of `maxRepairs` requests for it (4 by default:
-its first report and three renewals; `qos: { repair: { algo: 'retransmit',
+its first report and three renewals, of which a browser session, which gives the
+sequence up at its last timer, sends the first three; `qos: { repair: { algo: 'retransmit',
 opts: { maxRepairs } } }` sets it); on a receipted WS send whose wait for its
 server ran out (about 8 s at the defaults), a later renewal finds the message
 ended and is served nothing; a request past one receiver's budget
@@ -2895,10 +2904,13 @@ defaults cover a receiver's first report and three renewals on any number of
 routes: a receiver's requests numbered 1 to `maxRepairs` are served, once
 per route that reports them, and a higher number finds the budget spent. A
 repair request that carries no number counts one each against the same
-budget. The
-receiver's later
-sequences stay buffered behind the missing one until the
-track expires or the sender's next epoch opens a new track. Repair never serves
+budget. A
+browser session's later sequences stay buffered behind the missing one only
+until the gap's last renewal timer ends; it then gives the missing sequence up,
+delivers them in order and tells the page what it skipped (below). An ordered
+track at a browser session is delivered in order, and the page is told what was
+skipped. At the WS server they stay buffered until the track expires or the
+sender's next epoch opens a new track. Repair never serves
 below a recipient's entry: a responder serves only the audience the message was
 frozen or admitted to, and a requester asks only above its own position. A WS
 session's gap NACK on a browser-origin track the server relayed is served by

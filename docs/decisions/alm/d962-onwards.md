@@ -4671,3 +4671,242 @@ The third question and its options, word for word as put to the maintainer on 20
 >      so each route is counted exactly and keeps its copy through any failures. Approves the stored
 >      identity change described above. Needs code, tests and a review round.
 > - Answer: "State it as a limit (Recommended)".
+
+### D1109
+
+- Date: 2026-12-12; changed 2026-12-13
+- Status: In force
+- Other entries: amends D190, D713, D718 and D181; supersedes D142.
+- Question: an ordered conversation at a browser page can stop for good. A message the sender will
+  never resend leaves a gap the page asks for and then waits on forever, and a held message that
+  expires or is replaced just as its gap closes is still counted as next to deliver. How should the
+  page handle these, and how is the app told? Seven questions and their options, word for word, are
+  below.
+- Options: as asked, below.
+- Decision: "Yes, fix it in the browser (Recommended)", "Yes, in the browser now (Recommended)",
+  "Callback plus counter (Recommended)" and "Same callback, second type (Recommended)" (2026-12-12),
+  then "One listener, skips and resyncs (Recommended)", "Fix both, guard skips (Recommended)" and
+  "Rename it (Recommended)" (2026-12-13). "Skip listener" replaced the two callback answers: there
+  is no per-channel skip callback, and the counter stays.
+  - **Gap bound.** At a browser session (any `orderingObserver` but `every-track`) every gap timer
+    ends a hold (`heldStart` in `compute-al-inbound-gap-renewal.ts`). Requests 2 and 3 go out as
+    before. When the last timer, 7 to 10.5 s after the gap, comes due with the gap still open, the
+    page sends no fourth request. It gives up the missing sequences at any position
+    (`computeALOrderingHeldEntry`). On a track that has delivered nothing this is D713's bounded
+    hold. Above a position it reaches only across the buffered run that follows the gap, so a later
+    gap waits for its own last timer. The copy it enters at waits on the delivery at the position,
+    as an omission waits on its prior. Held messages are delivered in order, and an `ordering-skip`
+    inbound diagnostic states each skipped range (`fromSeq`, `throughSeq`, `reason: 'gave-up'`).
+  - **Slot pass.** A release or a hold's end that reaches a held copy that expired or was replaced
+    passes it (`passGoneSlot` in `al-inbound-ordered-delivery.ts`, over `readGoneSlot`). This
+    includes the race where the copy expires between the release's commit and its run. The skip is
+    stated once, as `held-message-expired` or `held-message-replaced`. The admission that deletes a
+    replaced copy states it. So does the admission whose release rewrite (D1106) makes a slot wait
+    past an expired copy. The release that finds a slot already waiting past its gone one states
+    nothing more. D718 already passed expired copies at the hold's entry; this applies the same
+    rule to every release.
+  - **The WS server is unchanged.** At `every-track` the timers, the fourth request, the holds and
+    every write are as on `main`: only a held start ends a hold there (D713), and a release whose
+    slot is gone ends as before (`confirmCompletion`). `al-inbound-held-slot-pass.test.ts` ("the WS
+    server, for the same shapes") pins E8, E9, H8 and a gap its sender never fills, with no skip
+    stated, and the PostgreSQL inbound integration suite passes unchanged.
+  - **The app is told** through one page listener, `rallar.messages.onOrderingTrackBreak`, of two
+    kinds: `skipped` (the conversation's `orderingKey`, `senderId` and `epoch`, `fromSeq`,
+    `throughSeq` and `reason`) and `resync-required` (the cursor `onResyncRequired` used to carry).
+    A skipped message never arrived, so no channel can be named for it. The page names the
+    conversation from the copies it admitted (`onOrderedAdmission`), and a skip whose track no
+    admission named yet is told with the next admitted copy. `onResyncRequired`, its per-channel
+    registry and `browser-resync-recovery.ts` are deleted. Relic Hunters, the API reference example
+    and the black-box harness use the listener. AR Eye Hunter does not listen yet. Each told break
+    states `ordering-track-break-reported`, the renamed `recovery-owner-invoked`, on the storage
+    port. `readUsage().ordering.skipped` counts the skipped sequences whether or not anyone
+    listens.
+  - **Lane cells.** `repair-exhausted` over `rtc` expects 3 and 4 after the give-up, with 2 stated
+    as skipped (`gave-up-2`). The matrix row stays `undelivered`. `buffered-track-drains` over `rtc`
+    holds 2 while 3 messages are sent, which fit in the give-up time at the slowest measured send
+    (1,326 ms each). WS keeps 64. The 64-message hand-on drain at a session stays proved by
+    `al-inbound-release-promotion.test.ts` ("drains a 64-message buffered track", `addressed`).
+    Every ordered cell that expects no skip reads the receiver's
+    `rallar.alm.ordering.skipped` after its arming run and asserts it unchanged at the end
+    (`to-alm-cell-skip-guard.ts`). The guard is cell-relative because the counter accumulates across
+    chained cells. Only `repair-exhausted` and `lost-stream-start-bounded` are exempt, over `rtc`.
+    In a demonstration that was not committed, a sender that never releases seq 2 over `rtc`, with
+    the receiver's checks loosened to 1 and 3, failed the guarded cell on `assert-none-skipped` and
+    passed unguarded. `relayed-gap-renewal` is unchanged: it passed in five `rtc` runs, where its
+    copy came 2.48 to 3.12 s before the earliest give-up, and in one on `main` (2.80 to 3.32 s).
+- Reason: by the last timer the sender has not answered the page's three requests, so waiting
+  longer gains nothing from it. The maintainer's question stated the price, and the record keeps it.
+- Corrected fact: "Missing message" said the page asks four times over 7 to 10.5 s, then waits
+  forever. On `main`, the 7 to 10.5 s bound (D713) held only for a recipient that had received
+  nothing on the track. A recipient that had already received something sent its fourth request
+  and waited with no bound.
+- Limit:
+  - A copy that arrives after the give-up, by another route such as a slow WS copy, is below the
+    new position: it is dropped `stale` and NACKed `before-entry`, never delivered out of order.
+    `al-inbound-gap-give-up.test.ts` pins it.
+  - A session sends no receipt for a message it gave up. A receipted send's receipt at its origin
+    ends `receipt-exhausted` for that recipient (`rtc-relay-gap-give-up.test.ts`).
+  - A skip right after a reload is told only with the next delivered message of its conversation.
+    With nothing delivered after it, it is counted but not told.
+  - A latest-wins copy replaced while held is stated as `held-message-replaced`, though a newer
+    value of its key was delivered (`al-inbound-held-slot-pass.test.ts`, H1 and H4).
+  - With no listener a break is counted and stated in diagnostics, and the app is told nothing.
+- Code and tests: `packages/shared/alm/inbound/gap-renewal/compute-al-ordering-held-entry.ts`,
+  `packages/shared/alm/inbound/gap-renewal/compute-al-inbound-gap-renewal.ts`,
+  `packages/shared/alm/inbound/gap-renewal/al-inbound-gap-renewal.ts`,
+  `packages/shared/alm/inbound/al-inbound-ordered-delivery.ts`,
+  `packages/shared/alm/inbound/al-inbound-durable-effect-store.ts`,
+  `packages/shared/alm/inbound/al-inbound-message-admission.ts`,
+  `packages/shared/alm/inbound/admission/record-al-inbound-ordering-skips.ts`,
+  `packages/shared/alm/inbound/al-inbound-ordering-track-break.ts`,
+  `packages/shared-web/browser/connection/browser-ordering-track-breaks.ts`,
+  `packages/shared-test/rallar-bb-test/conformance/alm/cell/to-alm-cell-skip-guard.ts`,
+  `packages/tests/shared/alm/inbound/gap-renewal/al-inbound-gap-give-up.test.ts`,
+  `packages/tests/shared/alm/inbound/al-inbound-held-slot-pass.test.ts`,
+  `packages/tests/shared/multicast/rtc-relay-gap-give-up.test.ts`,
+  `packages/tests/shared-web/connection/browser-ordering-track-breaks.test.ts`,
+  `packages/tests/shared-test/alm-cell-skip-guard.test.ts`
+- Source: the step back on #1179 and the maintainer's seven answers, 2026-12-12 and 2026-12-13;
+  #1185.
+
+Asked with the header "Missing message", answered 2026-12-12, word for word:
+
+> From "ALM task receiving", after the step back you asked for on #1179. It found the real bug, with failing tests on main.
+>
+> The bug: a browser page is receiving an ordered conversation, and one message goes missing that the sender will never resend. The page asks for it four times over 7 to 10.5 s, then waits forever. Everything after it is held back: measured, nothing was delivered in 149 s while 298 more messages were sent. From about the 257th held message on, new ones are refused.
+>
+> How real it is: five different causes trigger it, such as an expired message or a sender who left. The stall appears in 17 hosted test runs, 8 of them on main. #1179 fixes only one of the five causes, one never seen in the 43 hosted runs checked, with about 800 added lines.
+>
+> The proposal: after the four unanswered requests, the page gives that one message up, delivers what it holds in order, and tells the app which message was skipped. A 4-line trial fixed all five causes in 7 to 10.5 s.
+>
+> Why it's recommended: by then the sender no longer answers that page's requests, so waiting longer gains nothing from it. The price: a copy arriving later by another route, such as a slow WS copy, is dropped, although today it could still fill the gap. So ordered conversations would promise "in order, and you're told what was skipped" instead of "never skips, but may stop for good".
+>
+> Not tested yet: stored conversations in IndexedDB, messages with receipts, conversations where only the latest value matters, and a full browser run. The PR must cover these before you're asked to merge it.
+>
+> Should the browser page give up on a missing message like this?
+>
+> Option 1, "Yes, fix it in the browser (Recommended)": One small PR, test first, from the failing tests. Replaces #1179, which is closed. 8 existing tests that expect waiting forever change, and the docs are corrected. No stored change in the browser and no write outside AppInbox.
+> Option 2, "No, keep #1179": #1179 continues with its two open questions. The other four causes still stop the conversation for good, stated as a limit.
+> Option 3, "No, document it only": No fix. The docs say a recipient in the middle of an ordered conversation can stop receiving for good.
+>
+> ANSWER: "Yes, fix it in the browser (Recommended)"
+
+Asked with the header "Second stop", answered 2026-12-12, word for word:
+
+> Thanks. While you were answering, "ALM task receiving" found a second way an ordered conversation stops for good. Your fix doesn't cover this one.
+>
+> The bug: a page is holding messages behind a gap. Just as the gap closes, the next held message expires or is replaced by a newer value. The conversation keeps counting that message as next to deliver, and refuses everything after it. Measured on main in a browser session: 1, 2 and 3 delivered, then 5 and 6 refused. The same happens on the WS server with a real sender.
+>
+> It doesn't recover by itself while the sender keeps sending. The app only hears about it if it has declared a recovery handler; in this repo only Relic Hunters does, and AR Eye Hunter doesn't.
+>
+> The proposal: pass a held message that has expired or been replaced, and go on to the next. An earlier decision (D718) already does this for expired messages in one other place. The failing tests exist, but this fix hasn't been built or tried yet.
+>
+> Option 2 writes outside AppInbox. When held messages are released and when a message is put on hold, it changes which rows the approved store alm-inbound-admission writes in PostgreSQL: the conversation's ordering snapshot and progress rows and its buffered message rows (runtime_state_store), written when a WebSocket message is admitted and when a gap-request timer ends a hold. The rule it departs from is "AppInbox is mandatory for every incoming database mutation". The cost of using AppInbox instead: not measured.
+>
+> Should a conversation pass a held message that has expired or been replaced?
+>
+> Option 1, "Yes, in the browser now (Recommended)": In the same small PR as the first fix, test first. No stored change in the browser and no write outside AppInbox. The WS server keeps this bug until it's asked about again, with measurements.
+> Option 2, "Yes, and on the WS server too": Also fixes the server, in #1176, which already rewrites the same code. Approves the changed writes outside AppInbox described above. Not built yet, so it needs code, tests and a review round, and #1176 takes longer.
+> Option 3, "No, document it only": The docs say an ordered conversation can stop for good when a held message expires or is replaced at the wrong moment.
+>
+> ANSWER: "Yes, in the browser now (Recommended)"
+
+Asked with the header "Skip signal", answered 2026-12-12, word for word:
+
+> From "ALM task receiving", on the browser fix you approved. It stopped before building, because part of what you approved doesn't exist yet: nothing tells an app which message was skipped. (The second fix, passing an expired or replaced message, worked in a prototype.)
+>
+> Today, an app can listen to diagnostics, but those only say where the conversation resumed, and AR Eye Hunter doesn't listen. It could also notice a jump in the message numbers, but messages that were never meant for it cause the same jump.
+>
+> Another message type, edge order, already solves this: a channel can declare a callback, onOrderGap, which names the skipped messages. Without it, the skip is still written to diagnostics and counted in readUsage(). The ordered conversations this fix covers refuse that callback today.
+>
+> That session recommends diagnostics and a counter only. I recommend the callback instead, because you approved telling the app, and an app with no diagnostics listener, like AR Eye Hunter, would otherwise get no message when a skip happens. It also means one way to hear about skips instead of two. I checked that the callback exists in the code; how easily it extends is not tested.
+>
+> No option writes to storage or touches the WS server. How should an app be told?
+>
+> Option 1, "Callback plus counter (Recommended)": Extend edge order's onOrderGap to these conversations. An app that declares it is called with the skipped range. Without it, the skip still goes to diagnostics and the readUsage() counter. Cost: the largest public API change of the three, with docs and tests, and each app must add the callback to be told.
+> Option 2, "Diagnostics and counter only": That session's recommendation. A diagnostics event names the skipped range, and readUsage() counts skips. Smaller API change. An app that doesn't listen to diagnostics must check the counter itself, and the counter doesn't say which message.
+> Option 3, "Document existing facts only": Nothing new. The docs say an app can only tell from where the conversation resumed and from jumps in message numbers. Weaker than what you approved.
+>
+> ANSWER: "Callback plus counter (Recommended)"
+
+Asked with the header "Callback shape", answered 2026-12-12, word for word:
+
+> From "ALM task receiving", on the skip callback you chose for the browser fix. Everything else in that fix is being built; only the callback waits for this.
+>
+> You chose to extend edge order's onOrderGap callback to ordered conversations. The code shows that one description of a skip can't honestly fit both. An edge-order skip belongs to one page's stream, which ends on reload and always has a room. An ordered conversation continues across reloads, may have no room, and is identified by an ordering key and epoch. The reasons differ too: gave up waiting, held message expired, held message replaced.
+>
+> That session recommends option 1, and I agree: apps still have one callback to learn, existing edge-order code keeps working unchanged, and each kind of channel only receives facts that are true for it.
+>
+> No option writes to storage or touches the WS server, and skips still go to diagnostics and the counter in all of them.
+>
+> How should the callback carry it?
+>
+> Option 1, "Same callback, second type (Recommended)": Edge-order channels get today's skip description, unchanged. Other channels that allow ordering get a new one: sender, room or none, ordering key, epoch, skipped messages and reason. Both share one registry. Live channels still refuse the callback. Cost: the public channel definition type splits by its order setting, with docs and tests.
+> Option 2, "One combined type": One description with an order field that tells the two apart. Smaller type change, but existing edge-order handlers must check that field first. In this repo, that is the game director relay and the API reference example.
+> Option 3, "A second callback": A separate recovery.onTrackGap beside the existing onResyncRequired. No type split, but apps then have two ways to hear about skips, which you chose against.
+>
+> ANSWER: "Same callback, second type (Recommended)"
+
+Asked with the header "Skip listener", answered 2026-12-13, word for word:
+
+> From "ALM task receiving". The step back proved you right about the skip callback.
+>
+> Why: a skipped message never arrived, so nobody knows which channel it belonged to. The page only knows which ordered conversation lost which messages.
+>
+> What the tests showed: option 1 left the affected channel uninformed in 3 of the 4 cases with several channels, and could tell a chat channel it had lost what was really a game round. When nothing followed the skip, nobody was told. One listener for the whole page was right in all five cases.
+>
+> What we're solving: an app must learn that a conversation lost something, so it can reload its state. The only real user today is Relic Hunters. It already ignores the channel, looks at the conversation's key, and re-reads the game.
+>
+> Also found: today's callback for "this conversation can't continue" (recovery.onResyncRequired) has the same flaw. If two channels share a conversation, only one is told, or nobody.
+>
+> I agree with option 1 below: both events are about a conversation, and both get the same response from the app, so one listener at the right level replaces a flawed one instead of adding to it. This replaces your earlier answer, "Same callback, second type". Edge order keeps its own onOrderGap, because there the stream really does belong to one channel.
+>
+> One known gap: a message skipped right after a reload is reported only with the next delivered message. No option writes to storage or touches the WS server.
+>
+> How should a page hear that an ordered conversation skipped messages?
+>
+> Option 1, "One listener, skips and resyncs (Recommended)": rallar.messages.onOrderingTrackBreak reports both skips and "can't continue", with the conversation's key, sender and epoch. onResyncRequired and its registry are deleted; Relic Hunters, the docs example and the test harness move over in the same PR. Cost: a breaking public API change and a larger PR.
+> Option 2, "One listener, skips only": The same listener, for skips only. onResyncRequired stays per channel, with its flaw stated as a limit. Smaller now, but an app hears about one conversation's trouble in two places.
+> Option 3, "Keep the channel callback": Your earlier answer, calling the channel that resumes. The cases where the wrong channel or nobody is told are stated as a limit.
+>
+> ANSWER: "One listener, skips and resyncs (Recommended)"
+
+Asked with the header "Test cells", answered 2026-12-13, word for word:
+
+> From "ALM task receiving", on the browser give-up fix. It changes what some browser tests in CI should expect, and that is a gate change, so it needs your OK. No option changes the product.
+>
+> Two tests expect the endless wait you ruled away, so they fail over RTC with the fix:
+>
+> 1. repair-exhausted says messages 3 and 4 must not arrive for about 17 s. With the fix they arrive after 7 to 10.5 s.
+> 2. buffered-track-drains holds back message 2 while 64 others are sent, then expects all 66. Over RTC the page now gives up on 2 first, so 65 arrive.
+>    Over WS both stay as they are.
+>
+> The bigger risk: several tests catch a lost message today only because the receiver gets stuck. With the fix the receiver carries on, so a sender bug could pass unnoticed. Earlier evidence showed most of these stalls were sender bugs.
+>
+> I changed one thing in that session's recommendation. It planned to hold message 2 for less than the give-up time and still expect all 66 over RTC. The test's own notes say each send takes about 0.3 to 1.3 s in CI, so 64 sends need at least 20 s, and that can't fit in 7 s. Over RTC the test must send fewer. The full 66 stays on WS.
+>
+> A third test, relayed-gap-renewal, may also fail. It only changes if a run shows it does, and then it comes back to you.
+>
+> How should the tests change?
+>
+> Option 1, "Fix both, guard skips (Recommended)": Test 1 expects 3 and 4 after the give-up, with 2 recorded as skipped. Test 2 over RTC sends only as many as fit in the give-up time, at least 3 held messages, and still expects every one. Every ordered test that doesn't expect a skip must also prove none happened. Cost: one more check in many tests, and a smaller RTC version of test 2.
+> Option 2, "Fix both, no guard": The same changes to the two tests only. Smaller, but a lost message could pass unnoticed in the tests that relied on the receiver getting stuck.
+> Option 3, "Leave the tests": Both stay red, so the fix can't be merged until the tests change later.
+>
+> ANSWER: "Fix both, guard skips (Recommended)"
+
+Asked with the header "Event name", answered 2026-12-13, word for word:
+
+> From "ALM task receiving", a small follow-up to your "one listener" answer.
+>
+> Deleting onResyncRequired leaves a public diagnostics event, recovery-owner-invoked, named after something that no longer exists. A CI test uses that event to prove the app really was told that a conversation can't continue. The name is in the public docs and test output, not in any database.
+>
+> I agree with renaming it: you asked for no legacy to be kept, and the test should go on proving the app was told. Anyone outside this repo who reads the event by its old name would have to update.
+>
+> No option writes to storage or touches the WS server. What should the event become?
+>
+> Option 1, "Rename it (Recommended)": It becomes ordering-track-break-reported, stated once per break when the page's listener is told, for both skips and "can't continue". Not stated if nobody listens; skips are still counted separately. The test, docs and fixtures move in the same PR.
+> Option 2, "Keep the old name": Same event, stated when the new listener is told. Nothing to rename, but the name refers to something that's gone.
+> Option 3, "Remove it": Smallest. The test relies on the internal "can't continue" result instead, so it no longer proves the app was told.
+>
+> ANSWER: "Rename it (Recommended)"

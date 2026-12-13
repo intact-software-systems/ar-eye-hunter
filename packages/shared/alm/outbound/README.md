@@ -1363,7 +1363,7 @@ send serving a recipient of the superseded sequence that recipient is recorded a
 copy's own stamped prior, and the commit ends those sends under the values it read and settles each `superseded`. A
 send observed `RESERVED`, or moved since, conflicts the commit, so the admission reads again once its carrier settles
 the send. A recipient with a serving send a carrier completed, or one whose send row is gone, keeps its place: the
-record never unwinds past a sequence transported to it (R7, D795). A commit that loses the fence retains the request without the
+record never unwinds past a sequence transported to it (R7's latest-wins rule). A commit that loses the fence retains the request without the
 record (the captured policy keeps `recordsSentPositions`), and its replay reads the positions again. When both browser
 carriers share the head (`orderingHeadNamespace`), a minting admission whose plan records no recipient -- the WS leg,
 which hands its audience to the server -- also moves the track's room-wide sent floor, a `pending-report-floor` row

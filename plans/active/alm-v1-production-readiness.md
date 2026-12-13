@@ -842,6 +842,7 @@ Each item has an id for later reference, its source, and a class:
 | R21 | A unicast outside a room does not reach an addressee on another server           | #974, 2026-11-29, #985, #990, #997    | Closed  |
 | R22 | A room unicast of 8,000 bytes or more reached nobody; its sender read `admitted` | #968, #974, 2026-11-29, #984          | Closed  |
 | R26 | The WS server held a copy whose carrier prior its release passed, for good       | 2026-12-11, D1106, #1176              | Closed  |
+| R27 | A browser session's ordered track waited for good on a gap or a gone held copy   | 2026-12-12, D1109, #1185              | Closed  |
 
 R1 was "ordered receipted room sends do not keep up at +5 ms of database latency" until #885. Its
 row is restated on what the runs on #885's tree show: five slow tracks keep up there, one fast
@@ -1397,7 +1398,16 @@ Notes on the rows that need them:
   Not closed by #1176, at the WS server or a session, as on `main`: a track whose position rests on
   a sequence with no stored slot, which a held copy at the top of a released run reaches when it
   expires first, delivers nothing more, and each later copy ends `resync-required`. It is its own
-  limits entry ("Stated; not ruled", under Delivery and repeats) and backlog item.
+  limits entry ("Stated; not ruled", under Delivery and repeats) and backlog item. #1185 (D1109)
+  closes it at a session, which passes the sequence and states the skip; the WS server keeps it.
+- **R27.** Closed by #1185 (D1109). A browser session's ordered track that had delivered something
+  and then met a gap no copy filled sent its fourth request and waited with no bound; D713's 7 to
+  10.5 s bound held only for a track that had delivered nothing. A held copy that expired or was
+  replaced just as its gap closed also stopped the track for good. Ruled 2026-12-12, "Yes, fix it in
+  the browser (Recommended)" and "Yes, in the browser now (Recommended)": a session gives up a gap
+  at its last renewal timer, at any position, passes a gone held copy, delivers on in order and
+  tells the page through `rallar.messages.onOrderingTrackBreak`. The WS server is unchanged. A copy
+  of a given-up sequence that arrives later is dropped `stale`, the stated price.
 
 ### 5.2 Security and trust
 
