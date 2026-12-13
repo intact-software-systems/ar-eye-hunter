@@ -20,6 +20,7 @@ export interface Swimming {
     readonly route: readonly SwimPoint[];
 }
 export interface SwimContext {
+    readonly school?: readonly PlayObject['box'][];
     readonly steering?: Steering;
     readonly space: PlaySpace;
     readonly tick: number;

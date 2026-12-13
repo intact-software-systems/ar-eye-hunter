@@ -1,6 +1,34 @@
 import type { PlayObject } from './play-space.ts';
 import type { SwimContext, Swimming, SwimPoint } from './swim.ts';
 
+function schoolHeading(body: PlayObject, others: readonly PlayObject['box'][]) {
+    const { x, z, yaw, width, depth } = body.box;
+    let headingX = -Math.cos(yaw);
+    let headingZ = Math.sin(yaw);
+    let joined = false;
+    for (const other of others) {
+        if (other === body.box) {
+            continue;
+        }
+        const dx = other.x - x;
+        const dz = other.z - z;
+        const distance = Math.hypot(dx, dz);
+        if (distance >= 12 || distance === 0) {
+            continue;
+        }
+        joined = true;
+        // Leave space to turn, then pull toward the school beyond that gap.
+        const gap = (Math.hypot(width, depth) + Math.hypot(other.width, other.depth)) / 2;
+        const pull = Math.max(-2, Math.min(1, (distance - gap) / 2));
+        headingX += pull * dx / distance - Math.cos(other.yaw);
+        headingZ += pull * dz / distance + Math.sin(other.yaw);
+    }
+    if (!joined) {
+        return;
+    }
+    return Math.hypot(headingX, headingZ) < .001 ? yaw : Math.atan2(headingZ, -headingX);
+}
+
 function turn(body: PlayObject, settings: Swimming, context: SwimContext) {
     const { x, z, yaw } = body.box;
     const time = context.tick * context.step;
@@ -26,10 +54,8 @@ function turn(body: PlayObject, settings: Swimming, context: SwimContext) {
             return shy ? -.016 : .014;
         }
         case 'Social': {
-            const neighbor = context.space.objects.find((other) =>
-                other !== body && other.item.swim && !other.broken && Math.hypot(x - other.box.x, z - other.box.z) < 12
-            );
-            return neighbor ? towards(neighbor.box.yaw) : .012 * Math.cos(time);
+            const heading = schoolHeading(body, context.school ?? []);
+            return heading === undefined ? .012 * Math.cos(time) : towards(heading);
         }
         case 'Curious':
             return Math.sin(time * .85) * .018;

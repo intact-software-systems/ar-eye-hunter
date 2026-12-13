@@ -11,6 +11,10 @@ export function moveObjects(
     space: PlaySpace & { readonly steering?: Steering; },
     tick: number
 ) {
+    // Social swimmers all steer from the same tick, before any movement mutates a neighbour.
+    const school = space.objects.some((body) => body.item.swim?.personality === 'Social')
+        ? space.objects.filter((body) => body.item.swim && !body.broken).map((body) => body.box)
+        : undefined;
     for (const body of space.objects) {
         const holder = players.find((player) => player.id === body.heldBy);
         if (holder) {
@@ -33,7 +37,7 @@ export function moveObjects(
             continue;
         }
         if (body.item.swim) {
-            swim(body, { space, tick, step, players, steering: space.steering });
+            swim(body, { school, space, tick, step, players, steering: space.steering });
             continue;
         }
         const { x, z, yaw } = body.box;
