@@ -1,6 +1,8 @@
 import { rallar } from '@shared-web/browser/rallar.ts';
 import { CircleHelp } from 'lucide-react';
 import { useEffect, useRef, useState } from 'react';
+import type { FjordWorld } from '../world/fjord-world.ts';
+import type { StudioView } from '../world/studio-view.ts';
 import type { Studio } from '../world/studio.ts';
 import { palette } from './palette.ts';
 import {
@@ -24,7 +26,7 @@ const tips = [
     ],
     ['Play', 'Enter world to explore. Use WASD to walk or drag the stick. Drag to look around.']
 ];
-async function progress(key?: string) {
+async function progress(keys: readonly string[]) {
     const store = await rallar.data.open<boolean>('learning', {
         dbName: 'fjordfall-learning',
         scope: 'app',
@@ -33,7 +35,7 @@ async function progress(key?: string) {
         sync: false
     });
     try {
-        if (key) {
+        for (const key of keys) {
             await store.set(key, true);
         }
         return (await store.getEntries()).filter(([, done]) => done).map(([name]) => name);
@@ -64,49 +66,75 @@ function Illustration({ rows }: { rows: readonly string[]; }) {
         </svg>
     );
 }
-export function useChallenge(studio: Studio) {
-    const [task, begin] = useState<{ challenge: typeof challenges[number]; world: string; creation?: string; }>();
-    const view = studio.snapshot();
-    const { world } = view;
-    const challenge = !studio.room && task?.world === world.id ? task.challenge : undefined;
+interface ChallengeTask {
+    challenge: typeof challenges[number];
+    world: string;
+    creation?: string;
+}
+
+function hasCreation(world: FjordWorld, task: ChallengeTask) {
+    return world.id === task.world &&
+        world.objects.some((item) =>
+            item.id === task.creation && item.abilities?.enabled.includes(task.challenge.ability)
+        );
+}
+
+export function useChallenge(view: StudioView, solo: boolean) {
+    const [task, begin] = useState<ChallengeTask>();
+    const [completed, setCompleted] = useState<string[]>([]);
+    const [warning, warn] = useState('');
+    const waiting = useRef(new Map<string, ChallengeTask>());
+    const loaded = useRef(false);
+    const { world, worlds, status } = view;
+    const challenge = solo && task?.world === world.id ? task.challenge : undefined;
     const creation = challengeCreation(task?.creation, view);
     useEffect(() => {
         if (task && challenge && creation !== task.creation) {
             begin({ ...task, creation });
         }
     }, [task, challenge, creation, begin]);
-    return { task, begin, challenge };
+    const placed = !!(task && challenge && hasCreation(world, task));
+    const done = placed && challenge && completed.includes(challenge.name);
+    useEffect(() => {
+        if (placed && task?.creation && !done) {
+            waiting.current.set(task.creation, task);
+        }
+    }, [task, placed, done]);
+    useEffect(() => {
+        const keys = new Set<string>();
+        // Dismissing a hint or entering Play must not discard credit waiting on the world save.
+        if (solo && status === 'Saved') {
+            for (const [id, candidate] of waiting.current) {
+                if (worlds.some((saved) => hasCreation(saved, candidate))) {
+                    keys.add(candidate.challenge.name);
+                    waiting.current.delete(id);
+                }
+                else if (candidate.world === world.id && worlds.includes(world)) {
+                    // The placement was undone before the final save.
+                    waiting.current.delete(id);
+                }
+            }
+        }
+        if (loaded.current && !keys.size) {
+            return;
+        }
+        loaded.current = true;
+        void progress([...keys]).then((names) => {
+            setCompleted((previous) => [...new Set([...previous, ...names])]);
+        }).catch(() => {
+            warn('Progress is unavailable on this device. You can still practise.');
+        });
+    }, [world, worlds, status, solo]);
+    return { begin, challenge, placed, done, completed, warning };
 }
 export function FieldGuide(
     { studio, challengeState }: { studio: Studio; challengeState: ReturnType<typeof useChallenge>; }
 ) {
     const guide = useRef<HTMLDialogElement>(null);
     const [search, find] = useState('');
-    const [completed, setCompleted] = useState<string[]>([]);
-    const [warning, warn] = useState('');
     const [step, tour] = useState<number>();
-    const { task, begin, challenge } = challengeState;
-    const view = studio.snapshot();
-    const { mode, world, draft, editing, pending, status } = view;
-    const placed = task && challenge &&
-        world.objects.some((item) => item.id === task.creation && item.abilities?.enabled.includes(challenge.ability));
-    const done = placed && challenge && completed.includes(challenge.name);
-    useEffect(() => {
-        let current = true;
-        const key = placed && status === 'Saved' ? challenge?.name : undefined;
-        void progress(key).then((names) => {
-            if (current) {
-                setCompleted(names);
-            }
-        }).catch(() => {
-            if (current) {
-                warn('Progress is unavailable on this device. You can still practise.');
-            }
-        });
-        return () => {
-            current = false;
-        };
-    }, [placed, challenge, status === 'Saved']);
+    const { begin, challenge, placed, done, completed, warning } = challengeState;
+    const { mode, world, draft, editing, pending } = studio.snapshot();
     function open() {
         find('');
         tour(undefined);

@@ -506,3 +506,49 @@ async function holdWorldSave() {
     });
     await acquired.promise;
 }
+
+for (const dismiss of [false, true]) {
+    test(
+        'retain a saving challenge when leaving for Play ' +
+            (dismiss ? 'after dismissing the hint' : 'with hint visible'),
+        async ({ page }) => {
+            await page.goto('/');
+            await button(page, 'Help').click();
+            await button(page, 'Start boat').click();
+            await button(page, 'Make 3D').click();
+            await button(page, 'Abilities').click();
+            await button(page, 'Float').click();
+            await button(page, 'Keep ability').click();
+            await button(page, 'Place in world').click();
+            await expect(button(page, 'Saved')).toBeVisible();
+            await page.evaluate(holdWorldSave);
+            await button(page, 'Place').click();
+            await expect(button(page, 'Saving')).toBeVisible();
+            if (dismiss) {
+                await page.getByTitle('Dismiss challenge').click();
+            }
+            await button(page, 'Enter world').click();
+            await expect(button(page, 'Edit world')).toBeVisible();
+            await page.evaluate(async () => {
+                document.dispatchEvent(new Event('release-save'));
+                await navigator.locks.request('fjordfall-worlds', () => {});
+            });
+            const reader = await page.context().newPage();
+            try {
+                await reader.goto('/');
+                await expect(button(reader, 'Build').or(button(reader, 'Edit world'))).toBeVisible();
+                if (await button(reader, 'Edit world').isVisible()) {
+                    await button(reader, 'Edit world').click();
+                }
+                await button(reader, 'Build').click();
+                await expect(button(reader, 'Creation 1')).toBeVisible();
+                await button(reader, 'Help').click();
+                await expect(reader.getByRole('dialog', { name: 'Field guide' }).getByText('Boat complete'))
+                    .toBeVisible();
+            }
+            finally {
+                await reader.close();
+            }
+        }
+    );
+}

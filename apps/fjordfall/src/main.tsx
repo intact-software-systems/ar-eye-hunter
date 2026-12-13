@@ -208,8 +208,8 @@ function Header(
     );
 }
 function App({ studio, audio }: { studio: Studio; audio: SoundBank; }) {
-    const challengeState = useChallenge(studio);
     const view = useSyncExternalStore(studio.subscribe, studio.snapshot);
+    const challengeState = useChallenge(view, !studio.room);
     useEffect(() => {
         void studio.files.start();
         return () => {
