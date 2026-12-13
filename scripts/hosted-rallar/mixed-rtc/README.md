@@ -1,5 +1,28 @@
 # Mixed RTC pilot
 
+## Local Chromium pair
+
+From the repository root with Node 26, Bun, npm dependencies and Playwright Chromium installed, run
+
+```sh
+(
+  set -eu
+  umask 077
+  work=$(mktemp -d)
+  trap 'rm -rf "$work"' EXIT
+  RALLAR_BLACK_BOX_FULL_STACK=1 RALLAR_BLACK_BOX_API_MODE=memory RALLAR_ICE_MODE=local \
+  RALLAR_BLACK_BOX_LOCAL_MIXED_RTC=1 RALLAR_BLACK_BOX_STORAGE_DIR="$work/recorder" \
+  VITE_RALLAR_API_BASE_URL=http://localhost:18080 VITE_RALLAR_SPA_BASE_URL=http://localhost:5177 \
+  RALLAR_BLACK_BOX_CONTROL_BASE_URL=http://127.0.0.1:5180 \
+  node_modules/.bin/playwright test --config apps/rallar-black-box/playwright.full-stack.config.ts \
+    full-stack-local-mixed-rtc.spec.ts --workers=1 --reporter=dot --output="$work/results" 2>"$work/stderr"
+)
+```
+
+The opt-in starts fresh loopback services. Two isolated Chromium contexts register disposable accounts, redeem tickets and join the prepared 1+1 roster in a fresh room. The distributed controller runs the pilot manifest. A pass requires both successful recipes, both correlated positive controls from the controller results and a measured ICE RTT on a known selected route. The summary pools route samples across the browsers. The temporary directory holds private recorder and test output until the command exits.
+
+GitHub and Cloudflare are fixture labels here. This checks local WebRTC delivery on the current checkout. It cannot establish hosted deployment, provider capacity, geographic coverage or TURN behavior on another network.
+
 ## One dispatch from a signed-in workstation
 
 Use Node 26, npm ci, authenticated gh and cf CLIs, and set CLOUDFLARE_ACCOUNT_ID for the pilot account. From the repository root run

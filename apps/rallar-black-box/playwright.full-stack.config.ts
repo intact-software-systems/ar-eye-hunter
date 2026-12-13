@@ -37,7 +37,18 @@ const fullStackControlBaseUrl = readFullStackControlBaseUrl();
 const fullStackApiServerMode = fullStackEnabled
     ? readFullStackApiServerMode()
     : 'postgres';
-const reuseExistingServer = !process.env.CI;
+const localMixedRtc = process.env.RALLAR_BLACK_BOX_LOCAL_MIXED_RTC === '1';
+const reuseExistingServer = !process.env.CI && !localMixedRtc;
+if (localMixedRtc) {
+    // Playwright probes each configured server before entering the test body.
+    const origins = [fullStackApiBaseUrl, fullStackSpaBaseUrl, fullStackControlBaseUrl];
+    if (
+        fullStackApiServerMode !== 'memory' || process.env.RALLAR_ICE_MODE !== 'local' ||
+        origins.some((origin) => !/^http:\/\/(localhost|127\.0\.0\.1):[0-9]+$/.test(origin))
+    ) {
+        throw new Error('Local mixed RTC requires the memory stack, local ICE and loopback origins.');
+    }
+}
 const requireFreshPostgresApi = [
     '1',
     'true'
