@@ -1,15 +1,10 @@
 import {
-    lstatSync,
     mkdtempSync,
     readFileSync,
     realpathSync,
     renameSync
 } from 'node:fs';
-import {
-    isAbsolute,
-    join,
-    sep
-} from 'node:path';
+import { join } from 'node:path';
 import { isDeepStrictEqual } from 'node:util';
 
 import { isApiJsonObject, type ApiJsonValue } from '../../packages/shared/api/api-json-value.ts';
@@ -36,7 +31,6 @@ import {
 interface AssetAuthorRequest {
     readonly root: string;
     readonly args: readonly string[];
-    readonly exporter: string | undefined;
 }
 
 interface AssetAuthorReport {
@@ -79,18 +73,9 @@ export async function authorGameAsset(
             }
             return await inspectConsumers(root, source, inputs.right[source.glb]);
         }
-        if (
-            !request.exporter || !isAbsolute(request.exporter) ||
-            !lstatSync(request.exporter, { throwIfNoEntry: false })?.isFile() ||
-            realpathSync(request.exporter).startsWith(root + sep)
-        ) {
-            return Either.ofLeft(
-                'Set RALLAR_BLENDER_EXPORTER to an absolute trusted exporter file outside this checkout.'
-            );
-        }
         const stage = mkdtempSync(join(root, '.asset-author-'));
         try {
-            return await stageExport({ source, command, exporter: request.exporter, stage }, run);
+            return await stageExport({ source, command, stage }, run);
         }
         finally {
             await removeAssetStaging(stage);
@@ -104,11 +89,10 @@ export async function authorGameAsset(
 interface StagedExport {
     readonly source: AuthorSource;
     readonly command: 'check' | 'export';
-    readonly exporter: string;
     readonly stage: string;
 }
 
-function readBlenderArguments({ source, exporter, stage }: StagedExport): readonly string[] {
+function readBlenderArguments({ source, stage }: StagedExport): readonly string[] {
     const { root, target, blend, description, glb } = source;
     const metadata: ApiJsonValue = JSON.parse(readFileSync(join(stage, description), 'utf8'));
     const animated = isApiJsonObject(metadata) && 'animation' in metadata;
@@ -121,7 +105,7 @@ function readBlenderArguments({ source, exporter, stage }: StagedExport): readon
         '--python-exit-code',
         '1',
         '--python',
-        exporter,
+        join(import.meta.dirname, 'blender/export-glb.py'),
         '--',
         join(stage, glb),
         mode

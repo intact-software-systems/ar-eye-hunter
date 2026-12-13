@@ -17,5 +17,6 @@
 | [GA13](game-assets/ga13.md#ga13) | Author light and reflection colours per layout | In force                 |
 | [GA14](game-assets/ga14.md#ga14) | Bound source lifetime and stream connected layouts | In force                 |
 | [GA15](game-assets/ga15.md#ga15) | Adapt detail from live frame intervals | In force                 |
-| [GA16](game-assets/ga16.md#ga16) | Validate an author export across affected games | In force                 |
+| [GA16](game-assets/ga16.md#ga16) | Validate an author export across affected games | In force, amended by GA18 |
 | [GA17](game-assets/ga17.md#ga17) | Compare frames and rehearse world poses in Studio | In force |
+| [GA18](game-assets/ga18.md#ga18) | Bundle the Blender export adapter with author tooling | In force |

@@ -37,13 +37,10 @@ const run = vi.fn(async (args: readonly string[]) => {
     writeFileSync(args[args.length - 2], candidate);
 });
 let root: string;
-let exporter: string;
 
 beforeEach(() => {
     const parent = realpathSync(mkdtempSync(join(tmpdir(), 'artist-')));
     root = join(parent, 'my game');
-    exporter = join(parent, 'local driver');
-    writeFileSync(exporter, '');
     cpSync(directory, join(root, directory), { recursive: true });
     for (const app of ['first', 'second']) {
         mkdirSync(join(root, 'apps', app), { recursive: true });
@@ -53,15 +50,15 @@ beforeEach(() => {
     return () => rmSync(parent, { recursive: true, force: true });
 });
 
-it('inspects a shared prop without Blender or a configured exporter', async () => {
-    const result = await authorGameAsset({ root, args: ['inspect', id], exporter: undefined }, run);
+it('inspects a shared prop without Blender', async () => {
+    const result = await authorGameAsset({ root, args: ['inspect', id] }, run);
     expect(result.right?.consumers.map(({ app }) => app)).toEqual(['first', 'second']);
     expect(result.right?.paths).toContain('apps/second/game-assets.json');
     expect(run).not.toHaveBeenCalled();
 });
 
 it('checks exact bytes and leaves a stale export in place', async () => {
-    const request = { root, args: ['check', id], exporter };
+    const request = { root, args: ['check', id] };
     expect((await authorGameAsset(request, run)).right?.digest).toBe(computeDigest(candidate));
     const path = join(root, glb);
     const stale = Buffer.from(candidate);
@@ -79,7 +76,7 @@ it('prepares both consumers, replacing only the selected GLB', async () => {
     const untouched = [blend, directory + '/asset.json', 'assets/3d/atlas-beacon/atlas-beacon.glb'];
     const hashes = () => untouched.map((file) => computeDigest(readFileSync(join(root, file))));
     const before = hashes();
-    const result = await authorGameAsset({ root, args: ['export', id], exporter }, run);
+    const result = await authorGameAsset({ root, args: ['export', id] }, run);
     expect(result.right?.prepared?.first).toEqual(expect.arrayContaining([expect.stringMatching(/^[a-f0-9]{64}$/)]));
     expect(result.right?.prepared?.second).toEqual(result.right?.prepared?.first);
     expect(run).toHaveBeenCalledExactlyOnceWith([
@@ -90,7 +87,7 @@ it('prepares both consumers, replacing only the selected GLB', async () => {
         '--python-exit-code',
         '1',
         '--python',
-        exporter,
+        realpathSync('scripts/prepare-game-assets/blender/export-glb.py'),
         '--',
         expect.stringContaining(glb),
         'static'
@@ -114,7 +111,7 @@ it('preserves the published export and warns when staging cleanup fails', async 
         vi.mocked(rm).mockReset();
         warning.mockRestore();
     });
-    const result = await authorGameAsset({ root, args: ['export', id], exporter }, run);
+    const result = await authorGameAsset({ root, args: ['export', id] }, run);
     expect(readFileSync(path).equals(candidate)).toBe(true);
     expect(result.right?.digest, result.left).toBe(computeDigest(candidate));
     expect(warning).toHaveBeenCalledWith(expect.stringContaining('cleanup denied'));
@@ -123,7 +120,7 @@ it('preserves the published export and warns when staging cleanup fails', async 
 it('keeps the original when the second consumer rejects the model', async () => {
     writeFileSync(join(root, glb), 'old');
     writeFileSync(join(root, 'apps/second/game-assets.json'), JSON.stringify([{ id, budget: { ...budget, bytes: 1 } }]));
-    const result = await authorGameAsset({ root, args: ['export', id], exporter }, run);
+    const result = await authorGameAsset({ root, args: ['export', id] }, run);
     expect(result.left).toMatch(/second.*bytes/);
     expect(readFileSync(join(root, glb), 'utf8')).toBe('old');
     expect(readdirSync(root).sort()).toEqual(['apps', 'assets']);
@@ -152,7 +149,7 @@ it('resolves a new binding against the candidate layout', async () => {
         expect(args.at(-1)).toBe('layout');
         writeFileSync(args[args.length - 2], await new NodeIO().writeBinary(scene));
     });
-    const result = await authorGameAsset({ root, args: ['export', key], exporter }, run);
+    const result = await authorGameAsset({ root, args: ['export', key] }, run);
     expect(result.right?.prepared?.second).toMatchObject({
         placements: [expect.objectContaining({ anchor: 'PillarLeft', translation: [2, 0, 4] })]
     });
@@ -163,16 +160,13 @@ it.each([glb, blend, directory + '/asset.json', 'apps/first/game-assets.json'])(
         writeFileSync(args[args.length - 2], candidate);
         writeFileSync(join(root, file), 'artist edit');
     });
-    const result = await authorGameAsset({ root, args: ['export', id], exporter }, run);
+    const result = await authorGameAsset({ root, args: ['export', id] }, run);
     expect(result.left).toContain('changed');
     expect(readFileSync(join(root, file), 'utf8')).toBe('artist edit');
 });
 
-it('rejects missing and redirected inputs and an in-repository exporter before starting Blender', async () => {
-    const request = { root, args: ['export', id], exporter };
-    for (const bad of [undefined, 'relative', exporter + '.missing', join(root, blend)]) {
-        expect((await authorGameAsset({ ...request, exporter: bad }, run)).left).toContain('RALLAR_BLENDER_EXPORTER');
-    }
+it('rejects missing and redirected inputs before starting Blender', async () => {
+    const request = { root, args: ['export', id] };
     const path = join(root, blend);
     renameSync(path, path + '.original');
     expect((await authorGameAsset(request, run)).left).toContain(blend);
@@ -189,7 +183,7 @@ it('rejects a candidate replaced while consumer checks are running', async () =>
         altered.write('Changed', altered.indexOf('Blender'));
         setImmediate(writeFileSync, output, altered);
     });
-    const result = await authorGameAsset({ root, args: ['export', id], exporter }, run);
+    const result = await authorGameAsset({ root, args: ['export', id] }, run);
     expect(result.left).toContain('changed');
     expect(readFileSync(join(root, glb)).equals(candidate)).toBe(true);
 });
@@ -201,7 +195,7 @@ it('rejects a missing consumer in the staged selections', async () => {
         writeFileSync(join(output.slice(0, -glb.length), 'apps/second/game-assets.json'), '[]');
     });
     writeFileSync(join(root, glb), 'old');
-    const result = await authorGameAsset({ root, args: ['export', id], exporter }, run);
+    const result = await authorGameAsset({ root, args: ['export', id] }, run);
     expect(result.left).toContain('changed');
     expect(readFileSync(join(root, glb), 'utf8')).toBe('old');
 });
@@ -210,7 +204,7 @@ it('rejects an exporter that redirects the candidate to the original file', asyn
     run.mockImplementationOnce(async (args) => {
         symlinkSync(join(root, glb), args[args.length - 2]);
     });
-    const result = await authorGameAsset({ root, args: ['export', id], exporter }, run);
+    const result = await authorGameAsset({ root, args: ['export', id] }, run);
     expect(result.left).toContain('redirected');
     expect(readFileSync(join(root, glb)).equals(candidate)).toBe(true);
 });
@@ -220,7 +214,7 @@ it('cleans up after an exporter failure with partial output', async () => {
         writeFileSync(args[args.length - 2], 'partial');
         throw new Error('Blender failed');
     });
-    const result = await authorGameAsset({ root, args: ['export', id], exporter }, run);
+    const result = await authorGameAsset({ root, args: ['export', id] }, run);
     expect(result.left).toContain('Blender failed');
     expect(readFileSync(join(root, glb)).equals(candidate)).toBe(true);
     expect(readdirSync(root).sort()).toEqual(['apps', 'assets']);

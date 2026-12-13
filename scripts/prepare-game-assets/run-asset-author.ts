@@ -5,8 +5,7 @@ import { authorGameAsset } from './author-game-asset.ts';
 
 const result = await authorGameAsset({
     root: process.cwd(),
-    args: process.argv.slice(2),
-    exporter: process.env.RALLAR_BLENDER_EXPORTER
+    args: process.argv.slice(2)
 }, async (args) => {
     await promisify(execFile)('blender', args);
 });

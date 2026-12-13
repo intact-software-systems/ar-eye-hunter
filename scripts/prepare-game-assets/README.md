@@ -116,25 +116,17 @@ Its authored placements include twelve anchors in Arena lanes and two in
 Vault bay. Selection means the game can use the model. Code may place other
 instances at runtime, such as the hunters. No authored placement is required.
 
-### Configure Blender once
+### Run the bundled exporter
 
 Inspection, preparation, game builds and normal CI need no Blender.
-For author checks and exports, put `blender` on PATH and set
-`RALLAR_BLENDER_EXPORTER` to the absolute path of your trusted local
-export driver outside this checkout. Blender executes that file with
-your permissions. Use only trusted drivers and editable sources.
+For author checks and exports, put `blender` on PATH. The command runs
+[export-glb.py](blender/export-glb.py) using Blender's embedded Python.
+No separate Python installation, packages or exporter configuration are
+required. Use a trusted checkout and trusted scenes. Blender disables
+automatic scene scripts and explicitly runs the adapter in this checkout.
 
-For example, if your driver is installed under your home directory, set
-its location in the same shell as the npm command.
-
-```sh
-export RALLAR_BLENDER_EXPORTER="$HOME/blender-tools/export-glb.py"
-```
-
-The driver runs inside Blender after loading the selected scene with
-automatic script execution disabled. It receives two arguments after
-`--`, the absolute output GLB path and the mode. The portable preset
-tested with Blender 5.3.1 uses binary glTF, +Y up, active vertex colour
+The adapter receives the staged GLB path and the mode after `--`.
+The preset tested with Blender 5.3.1 uses binary glTF, +Y up, active vertex colour
 and tangents with no cameras or lights.
 
 | Mode | What to export |
@@ -143,9 +135,7 @@ and tangents with no cameras or lights.
 | `animated` | The model scene with skins enabled and animation mode Actions |
 | `layout` | Select the root and descendant empties only. Exclude reference guides, animations and skins. |
 
-Write only the requested GLB. Exit with an error on failure. The driver
-is a local prerequisite and is absent from this repository and game builds. Keep its
-version and settings consistent across contributors.
+See [GA18](../../docs/decisions/game-assets/ga18.md#ga18) for the adapter boundary.
 
 ### Edit and check
 
