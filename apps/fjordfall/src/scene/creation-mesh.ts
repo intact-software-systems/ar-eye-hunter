@@ -4,6 +4,7 @@ import { restPose, sampleAnimation, type PartPose } from '../parts/animation.ts'
 import type { ObjectPart, PartTool } from '../parts/part-selection.ts';
 import type { PlayFrame } from '../play/solo-play.ts';
 import type { WorldObject } from '../world/fjord-world.ts';
+import { addSwimWave, swimWave } from './swim-wave.ts';
 import { createVoxelMesh, type VoxelMesh } from './voxel-mesh.ts';
 
 interface Piece {
@@ -19,26 +20,6 @@ function transform(mesh: THREE.Object3D, pivot: THREE.Vector3, pose: PartPose) {
     mesh.rotation.set(x * radians, y * radians, z * radians);
     mesh.scale.setScalar(pose.scale);
 }
-// Two relative shapes encode sin(phase - lag). Only their weights change per frame.
-// Use whole-model coordinates before translating each part around its own pivot.
-function addSwimWave(surface: VoxelMesh, width: number) {
-    const mesh = surface.mesh;
-    const geometry = mesh.geometry;
-    const vertices = geometry.getAttribute('position');
-    const sine = new THREE.BufferAttribute(new Float32Array(vertices.count * 3), 3);
-    const cosine = new THREE.BufferAttribute(new Float32Array(vertices.count * 3), 3);
-    for (let i = 0; i < vertices.count; i++) {
-        const along = vertices.getX(i) / width + .5;
-        const lag = along * Math.PI * 1.6;
-        const amplitude = width * (.006 + .08 * along * along);
-        sine.setZ(i, amplitude * Math.cos(lag));
-        cosine.setZ(i, -amplitude * Math.sin(lag));
-    }
-    geometry.morphTargetsRelative = true;
-    geometry.morphAttributes.position = [sine, cosine];
-    mesh.updateMorphTargets();
-}
-
 export class CreationMesh {
     readonly root = new THREE.Group();
     private readonly motion = new THREE.Group();
@@ -125,12 +106,7 @@ export class CreationMesh {
             parent && this.whole?.clip ? sampleAnimation(this.whole.clip, (tick - parent.start) / 60) : restPose
         );
         for (const piece of this.pieces) {
-            const weights = piece.surface.mesh.morphTargetInfluences;
-            if (weights) {
-                const phase = tick / 60 * (4 + this.item.speed);
-                weights[0] = reduced ? 0 : Math.sin(phase);
-                weights[1] = reduced ? 0 : Math.cos(phase);
-            }
+            swimWave(piece.surface, tick / 60 * (4 + this.item.speed), reduced);
             const part = piece.part;
             const active = part && pose.animations.find((a) => a.id === part.id);
             const motion = active && part.clip ? sampleAnimation(part.clip, (tick - active.start) / 60) : restPose;

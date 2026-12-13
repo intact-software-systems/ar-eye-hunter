@@ -1,0 +1,67 @@
+import { useState } from 'react';
+import type { WorldObject } from '../world/fjord-world.ts';
+import type { SwimPoint } from './swim.ts';
+
+const directions = [
+    { label: 'Add left', x: -1, z: 0 },
+    { label: 'Add right', x: 1, z: 0 },
+    { label: 'Away', x: 0, z: -1 },
+    { label: 'Closer', x: 0, z: 1 },
+    { label: 'Dive', x: 0, z: 0 },
+    { label: 'Rise', x: 0, z: 0 }
+];
+
+interface PathProps {
+    readonly fish: WorldObject;
+    readonly route: readonly SwimPoint[];
+    readonly change: (route: readonly SwimPoint[]) => void;
+}
+
+export function SwimPath({ fish, route, change }: PathProps) {
+    const [editing, setEditing] = useState(false);
+    if (!editing) {
+        return <button onClick={() => setEditing(true)}>Set swim path</button>;
+    }
+    const last = route.at(-1) ?? { x: fish.x, z: fish.z, depth: .12 };
+    const radius = Math.max(1, ...route.map((point) => Math.hypot(point.x - fish.x, point.z - fish.z)));
+    const scale = 6 / radius;
+    const points = [fish, ...route, fish].map((p) => (p.x - fish.x) * scale + ',' + (p.z - fish.z) * scale).join(' ');
+    return (
+        <fieldset>
+            <legend>Swim loop · {route.length}/32 points</legend>
+            <div className="row">
+                <svg aria-label="Path from above" viewBox="-8 -8 16 16" width="90" height="90">
+                    <polyline points={points} stroke="var(--mint)" strokeWidth=".5" fill="none" />
+                    <circle r=".75" fill="white" />
+                    <circle cx={(last.x - fish.x) * scale} cy={(last.z - fish.z) * scale} r=".6" fill="orange" />
+                </svg>
+                <span>Depth {last.depth} m · Returns to start</span>
+            </div>
+            <div className="row">
+                {directions.map((direction) => {
+                    const delta = direction.label === 'Dive' ? .2 : direction.label === 'Rise' ? -.2 : 0;
+                    const depth = Math.round((last.depth + delta) * 100) / 100;
+                    return (
+                        <button
+                            key={direction.label}
+                            disabled={depth < 0 || route.length >= 32}
+                            onClick={() =>
+                                change([...route, { x: last.x + direction.x, z: last.z + direction.z, depth }])}
+                        >
+                            {direction.label}
+                        </button>
+                    );
+                })}
+                <button disabled={!route.length} onClick={() => change(route.slice(0, -1))}>Undo point</button>
+                <button
+                    onClick={() => {
+                        change([]);
+                        setEditing(false);
+                    }}
+                >
+                    Clear path
+                </button>
+            </div>
+        </fieldset>
+    );
+}

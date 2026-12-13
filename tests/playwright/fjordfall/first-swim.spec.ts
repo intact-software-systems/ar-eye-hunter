@@ -54,3 +54,33 @@ test('adjust speed without replacing the preview graphics context', async ({ pag
     await button(page, 'Stay nearby').click();
     await expect(canvas).not.toHaveAttribute('data-reopened', 'true', { timeout: 800 });
 });
+
+test('choose a fjord, set a swim loop and keep building', async ({ page }) => {
+    await page.goto('/');
+    await button(page, 'Try the trout').click();
+    await button(page, 'Make 3D').click();
+    await button(page, 'Bring to life').click();
+    await button(page, 'Swim').click();
+    await button(page, 'Choose world').click();
+    await button(page, 'New Fjordfall').click();
+    await button(page, 'Set swim path').click();
+    await button(page, 'Add left').click();
+    await button(page, 'Dive').click();
+    await button(page, 'Add right').click();
+    const dialog = page.getByRole('dialog');
+    expect(await dialog.evaluate((node) => node.scrollWidth - node.clientWidth)).toBeLessThanOrEqual(1);
+    const path = page.getByLabel('Path from above');
+    expect(await path.locator('polyline').evaluate((line) => line.getBoundingClientRect().width)).toBeGreaterThan(18);
+    await picture(page, 'route');
+    await button(page, 'Place and build').click();
+    await expect(button(page, 'Enter world')).toBeVisible();
+    const { world } = await worldFile(page);
+    expect(world.terrain?.landscape).toBe('Fjordfall');
+    const swimmer = world.objects[0];
+    expect(swimmer.swim?.mode).toBe('Follow path');
+    expect(swimmer.swim?.route).toEqual([{ x: swimmer.x - 1, z: swimmer.z, depth: .12 }, {
+        x: swimmer.x - 1,
+        z: swimmer.z,
+        depth: .32
+    }, { x: swimmer.x, z: swimmer.z, depth: .32 }]);
+});

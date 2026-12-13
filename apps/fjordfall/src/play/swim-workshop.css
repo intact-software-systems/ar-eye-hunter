@@ -28,3 +28,23 @@ dialog.swim-workshop {
     border-color: var(--mint);
     color: var(--mint);
 }
+.swim-workshop fieldset {
+    min-width: 0;
+    border: 1px solid var(--line);
+    border-radius: 12px;
+}
+.swim-workshop fieldset .row {
+    flex-wrap: wrap;
+}
+.swim-workshop fieldset button {
+    flex: 1 0 98px;
+}
+.swim-workshop fieldset svg {
+    width: 90px;
+    height: 90px;
+    background: #0a3549;
+    border-radius: 8px;
+}
+.swim-workshop fieldset span {
+    flex: 1;
+}
