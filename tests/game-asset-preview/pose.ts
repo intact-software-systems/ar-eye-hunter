@@ -242,6 +242,7 @@ game.replaceChildren(...explorers.map((asset) => new Option(asset.option, asset.
 quality.replaceChildren(...modelQualityChoices.map((choice) => new Option(choice)));
 game.onchange = selectGame;
 selectGame();
+document.querySelector('main')!.inert = false;
 window.addEventListener('pagehide', (event) => {
     if (!event.persisted) {
         resize.disconnect();

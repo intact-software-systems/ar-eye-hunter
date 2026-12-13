@@ -97,6 +97,7 @@ function showReadings(world: WorldRoute): void {
 }
 
 restart();
+document.querySelector('main')!.inert = false;
 window.addEventListener('pagehide', (event) => {
     if (!event.persisted) {
         resize.disconnect();
