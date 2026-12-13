@@ -1,3 +1,4 @@
+import { computeCommandObservations, type CommandObservation } from './compute-command-observations.ts';
 import { decodeReceipt, isJsonObject } from './compute-mixed-rtc-receipts.ts';
 import { computeParticipants, type Agent, type FleetEvidence, type FleetIndex } from './compute-participants.ts';
 import { validateMixedRtcRunId } from './mixed-rtc-pair.ts';
@@ -18,6 +19,7 @@ interface AgentReport {
 }
 
 export interface FleetReport {
+    readonly commandOnly: readonly CommandObservation[];
     readonly agents: readonly AgentReport[];
     readonly unavailableAgents: readonly string[];
     readonly planned: number;
@@ -102,6 +104,7 @@ export function computeFleetReceipts(evidence: FleetEvidence): FleetReport {
     return {
         agents,
         unavailableAgents,
+        commandOnly: computeCommandObservations(evidence, index, unavailableAgents),
         planned,
         ready: index.byId.size,
         invalidParticipants,

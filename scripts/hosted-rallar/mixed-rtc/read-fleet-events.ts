@@ -21,7 +21,15 @@ export async function readFleetEvents(response: Response): Promise<JsonValue[]> 
                 if (!isJsonObject(row)) {
                     throw new Error('Invalid recorded event');
                 }
-                if (isJsonObject(row.value) && row.value.kind === 'message') {
+                const event = row.value;
+                if (!isJsonObject(event)) {
+                    continue;
+                }
+                if (
+                    event.kind === 'message' ||
+                    (event.kind === 'result' && event.topic === 'rallar.bb.command.result' &&
+                        (row.commandId === 'rtc-absence-connect' || row.commandId === 'rtc-absence-send-control'))
+                ) {
                     events.push(row);
                 }
             }

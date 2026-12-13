@@ -83,7 +83,7 @@ export function computeParticipants(evidence: FleetEvidence): FleetIndex {
     return { bySession, byId };
 }
 
-function decodeTargets(send: JsonComparisonObject | undefined, clientId: string, runId: string): SendTargets {
+export function decodeTargets(send: JsonComparisonObject | undefined, clientId: string, runId: string): SendTargets {
     const sent = new Set<string>();
     const reported = new Set<string>();
     if (

@@ -1,3 +1,7 @@
+import { spawnSync } from 'node:child_process';
+import { mkdtempSync, rmSync, writeFileSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
 import { expect, it } from 'vitest';
 
 import { computeFleetReceipts } from '@shared-test/rallar-bb-test/distributed-artifact-analysis/mixed-rtc/compute-fleet-receipts.ts';
@@ -193,4 +197,69 @@ it('distinguishes explicit non-sent results, no peers and missing recipe results
     expect(report.agents[1]).toMatchObject({ noPeers: true, withoutResult: 2 });
     expect(report.unavailableAgents).toEqual(['cloudflare-03']);
     expect(report.passed).toBe(false);
+});
+
+function createPartialTrial() {
+    const trial = createTrial();
+    const missing = trial.rows.pop();
+    if (!missing) {
+        throw new Error('Missing fixture');
+    }
+    const commands = missing.fullResult.value.results.map((payload) => ({
+        agentId: missing.agentId,
+        commandId: payload.commandId,
+        value: { kind: 'result', topic: 'rallar.bb.command.result', payload }
+    }));
+    return { ...trial, events: [...commands, ...trial.events] };
+}
+
+it('recovers scoped commands separately without completing a missing start or crediting the matrix', () => {
+    const trial = createPartialTrial();
+    const report = computeFleetReceipts(trial);
+    expect(report.commandOnly).toEqual([{ agentId: 'cloudflare-03', sent: 1, outboundReceipts: 1, inboundReceipts: 1 }]);
+    expect(report.delivery.githubToCloudflare.received).toBe(0);
+    expect(report.passed).toBe(false);
+    expect(JSON.stringify(report)).not.toMatch(/session-|client-/);
+});
+
+it('rejects duplicate, replayed, unscoped and conflicting recovery evidence', () => {
+    const trial = createPartialTrial();
+    const [connect, ...rest] = trial.events;
+    expect(computeFleetReceipts({ ...trial, events: [connect, ...trial.events] }).commandOnly).toEqual([]);
+    expect(computeFleetReceipts({ ...trial, events: [{ ...connect, replayed: true }, ...rest] }).commandOnly).toEqual([]);
+    const payload = connect.value.payload;
+    if (!('commandId' in payload)) {
+        throw new Error('Missing connect');
+    }
+    payload.value.roomId = 'other';
+    expect(computeFleetReceipts(trial).commandOnly).toEqual([]);
+    payload.value.roomId = 'trial';
+    payload.value.sessionId = 'session-0';
+    expect(computeFleetReceipts(trial).commandOnly).toEqual([]);
+});
+
+it('replays fleet files offline and separates delivery failures from invalid inputs', () => {
+    const root = mkdtempSync(join(tmpdir(), 'fleet-replay-'));
+    const results = join(root, 'results.jsonl');
+    const events = join(root, 'events.jsonl');
+    const verify = (count = '2') =>
+        spawnSync(process.execPath, ['scripts/hosted-rallar/mixed-rtc/verify.ts', 'trial', '--fleet', count, '1', results, events], { encoding: 'utf8' });
+    try {
+        for (const trial of [createTrial(), createPartialTrial()]) {
+            writeFileSync(results, trial.rows.map((row) => JSON.stringify(row)).join('\n'));
+            writeFileSync(events, trial.events.map((row) => JSON.stringify(row)).join('\n'));
+            const processResult = verify();
+            expect(processResult.status, processResult.stderr).toBe(trial.rows.length === 3 ? 0 : 1);
+            expect(JSON.parse(processResult.stdout)).toEqual(computeFleetReceipts(trial));
+        }
+        expect(verify('1').status).toBe(2);
+        expect(verify('6').status).toBe(2);
+        writeFileSync(events, 'private-invalid-row');
+        const failure = verify();
+        expect(failure.status).toBe(2);
+        expect(failure.stdout + failure.stderr).not.toContain('private-invalid-row');
+    }
+    finally {
+        rmSync(root, { recursive: true, force: true });
+    }
 });

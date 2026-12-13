@@ -32,7 +32,7 @@ After a successful smaller run, confirm the account has [paid session capacity](
 node scripts/hosted-rallar/mixed-rtc/dispatch.ts codex/mixed-provider-rtc --qualify-15
 ```
 
-The CLI requires an empty active-session list both before dispatch and immediately before acquisition. This check cannot reserve capacity or read the billing plan. Only the workstation provisions remote browsers at this size. Plain numeric 15 15 is accepted for offline preparation only. Larger or uneven allocations beyond the small cohort are rejected. The runner waits up to four minutes for registration. Remote startup runs serially with a 225-second deadline. Cleanup attempts five deletions at a time. Check for residual sessions after interruption before authorizing another run.
+The CLI requires an empty active-session list both before dispatch and immediately before acquisition. This check cannot reserve capacity or read the billing plan. Only the workstation provisions remote browsers at this size. Numeric 15 15 is limited to offline preparation and replay. Larger or uneven allocations beyond the small cohort are rejected. The runner waits up to four minutes for registration. Remote startup runs serially with a 225-second deadline. Cleanup attempts five deletions at a time. Check for residual sessions after interruption before authorizing another run.
 
 If collection fails after the controller returns, inspect ice.json for fleet observations saved before downloading the control logs. The evidence stage signals a collection failure. A controller failure can still have a partial delivery matrix. Participant results count usable runtime identities. Invalid participants include failed commands and incomplete target results. Targets without a known recipient session stay outside the matrix and appear as unresolved. A missing receipt can mean that the intended send itself failed.
 
@@ -64,7 +64,27 @@ node --import tsx scripts/hosted-rallar/mixed-rtc/prepare.ts mixed-20261212-01 /
 
 Use the new directory's manifest.json with the external distributed controller and roster.json for launch. For fleets append the same two counts to prepare.ts and follow the generated roster. For a pair start only github-01 on GitHub and cloudflare-02 on Browser Run. The controller expects both. The offline command leaves provisioning and teardown to the caller and refuses to overwrite a directory. Discard incomplete output after an error.
 
-For pair replay, after collecting results.jsonl, run the verifier with the same ID. Omit the last argument if no ICE observations were captured.
+### Fleet replay
+
+Use the original run ID, GitHub count, Cloudflare count and the controller's private results and events files. This command performs no network requests and opens no browsers.
+
+```sh
+node scripts/hosted-rallar/mixed-rtc/verify.ts mixed-49037906538-1 --fleet 15 15 results.jsonl events.jsonl
+```
+
+Use the pair command below for 1+1. For fleets, exit 0 means the delivery check passed, 1 means incomplete or failed evidence, and 2 means bad arguments or unreadable input. Check ICE and cleanup artifacts separately. The events file streams through the same reader used on GitHub.
+
+Each entry in `agents` uses the planned agent label. `targetChanges` counts additions and removals between the connect readiness snapshot and the declared send targets. A null value means the comparison is unavailable. These snapshots cannot establish whether a change caused a failure.
+
+- `withoutResult` counts targets with no per-peer outcome. `noPeers` records an empty send outcome even when targets were declared.
+- `notSent` counts targets with an explicit outcome other than sent.
+- `sentWithoutReceipt` counts successful sends to identified participants that lack a matching recipient event. Check `unresolvedTargets` separately.
+
+`unavailableAgents` lists planned labels without a usable final connection result. For an absent final result, `commandOnly` can show unique successful connect and send evidence, with distinct outbound and inbound receipts matched to participants with final results. These counts never enter the matrix or satisfy qualification. Keep both input files private.
+
+### Pair replay
+
+After collecting results.jsonl, run the verifier with the same ID. Omit the last argument if no ICE observations were captured.
 
 ```sh
 node --import tsx scripts/hosted-rallar/mixed-rtc/verify.ts mixed-20261212-01 results.jsonl selected-pairs.jsonl
