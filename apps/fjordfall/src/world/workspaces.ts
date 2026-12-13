@@ -94,7 +94,7 @@ export class Workspaces {
         });
         const restored = {
             ...view,
-            brush: state.brush ?? view.brush,
+            brush: state.brush ? { ...state.brush, strength: state.brush.strength ?? 1 } : view.brush,
             drawTool: state.drawTool,
             draft: state.draft ?? undefined,
             editing: state.editing,

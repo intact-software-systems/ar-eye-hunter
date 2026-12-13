@@ -25,7 +25,7 @@ import { FILE_LIMIT, inspectWorld } from './world-file.ts';
 
 export interface WorkspaceState {
     readonly mode: Exclude<StudioMode, 'Play'>;
-    readonly brush?: Brush;
+    readonly brush?: Omit<Brush, 'strength'> & { readonly strength?: number; };
     readonly drawInk: number;
     readonly drawTool: Stroke['tool'];
     readonly createInk: number;
@@ -75,7 +75,9 @@ const valid = new Ajv({ strict: true }).compile<WorkspaceSlot>(record({
     pending: object,
     placement: { enum: ['new', 'copy', 'move'] }
 }, {
-    brush: record({ shape: { enum: shapes }, size: { enum: [1, 3, 5, 7] }, mirror: { enum: mirrorAxes } }),
+    brush: record({ shape: { enum: shapes }, size: { enum: [1, 3, 5, 7] }, mirror: { enum: mirrorAxes } }, {
+        strength: { enum: [1, 2, 3, 4] }
+    }),
     editing: worldObject,
     companions: { type: 'array', items: worldObject, minItems: 1, maxItems: 63 },
     parked: record({ draft: worldObject, draftSource: sketch, ink, tool: { enum: buildTools } })

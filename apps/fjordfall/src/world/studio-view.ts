@@ -1,5 +1,5 @@
 import { jsonEquals } from '@shared/repository/state-utils.ts';
-import type { Brush } from '../drawing/block-stroke.ts';
+import { allowsShape, type Brush } from '../drawing/block-stroke.ts';
 import type { Sketch } from '../drawing/extrusion.ts';
 import type { Stroke } from '../drawing/stroke.ts';
 import type { PartTool } from '../parts/part-selection.ts';
@@ -63,7 +63,7 @@ export function openStudioView(world: FjordWorld, playing = false): StudioView {
         target: undefined,
         selected: '',
         mode: playing ? 'Play' : world.objects.length ? 'Build' : 'Draw',
-        brush: { shape: 'Brush', size: 1, mirror: 'Off' },
+        brush: { shape: 'Brush', strength: 1, size: 1, mirror: 'Off' },
         drawTool: 'Pencil',
         draft: undefined,
         editing: undefined,
@@ -178,6 +178,9 @@ export function updateStudioView(view: StudioView, change: Partial<StudioView>) 
         target: clearTarget ? undefined : view.target,
         ...change
     };
+    if (next.mode === 'Create' && !allowsShape(next.tool, next.brush.shape)) {
+        next.brush = { ...next.brush, shape: 'Brush' };
+    }
     if (next.terrainTool && (next.mode !== 'Build' || next.pending || next.selected)) {
         return { ...next, terrainTool: undefined };
     }

@@ -1,13 +1,28 @@
 import type { ObjectPart } from '../parts/part-selection.ts';
 import type { FacePoint } from '../parts/selection-mask.ts';
 import type { WorldObject } from '../world/fjord-world.ts';
-import { adjacentCell, AREA, computeVolume, GRID_SIZE, MAX_DEPTH, type Sketch, type Volume } from './extrusion.ts';
+import { brushColumns } from './brush-columns.ts';
+import { adjacentCell, AREA, computeVolume, GRID_SIZE, type Sketch, type Volume } from './extrusion.ts';
+import { sculptSurface } from './sculpt-surface.ts';
 import { computeStroke } from './stroke.ts';
 
-export const shapes = ['Brush', 'Line', 'Rectangle', 'Fill', 'Push', 'Pull'] as const;
+export const shapes = [
+    'Brush',
+    'Line',
+    'Rectangle',
+    'Fill',
+    'Push',
+    'Pull',
+    'Raise',
+    'Lower',
+    'Carve',
+    'Flatten',
+    'Smooth'
+] as const;
 export const mirrorAxes = ['Off', 'Width', 'Height', 'Depth'] as const;
 export interface Brush {
     readonly shape: typeof shapes[number];
+    readonly strength: number;
     readonly size: number;
     readonly mirror: typeof mirrorAxes[number];
 }
@@ -17,6 +32,22 @@ export interface BlockStroke extends Brush {
     readonly hits: readonly FacePoint[];
 }
 
+export function allowsShape(tool: string, shape: Brush['shape']) {
+    switch (shape) {
+        case 'Raise':
+        case 'Pull':
+            return tool === 'Add';
+        case 'Lower':
+        case 'Carve':
+        case 'Push':
+            return tool === 'Remove';
+        case 'Smooth':
+        case 'Flatten':
+            return tool === 'Add' || tool === 'Remove';
+        default:
+            return true;
+    }
+}
 function surface({ block, face }: FacePoint, cells: Uint8Array) {
     const column = block % GRID_SIZE;
     const row = Math.floor(block % AREA / GRID_SIZE);
@@ -60,7 +91,11 @@ function targets(stroke: BlockStroke, volume: Volume) {
         const mask = computeStroke(connected, { tool: 'Fill', points: [points[0]], ink: 2 });
         return mask.flatMap((value, index) => value === 2 ? [unproject(index)] : []);
     }
-    const mask = computeStroke(Array(AREA).fill(0), { tool: shape === 'Brush' ? 'Pencil' : shape, points, ink: 1 });
+    const mask = computeStroke(Array(AREA).fill(0), {
+        tool: shape === 'Rectangle' || shape === 'Line' ? shape : 'Pencil',
+        points,
+        ink: 1
+    });
     const result = new Set<number>();
     const r = Math.floor(size / 2);
     for (let i = 0; i < AREA; i++) {
@@ -93,8 +128,9 @@ function reflect(index: number, mirror: Brush['mirror'], volume: Volume) {
     return opposite < 0 || opposite >= GRID_SIZE ? -1 : index + (opposite - value) * stride;
 }
 
-export function remapPull(item: WorldObject, sketch: Sketch, face: number): WorldObject {
-    const shift = face === 4 || sketch.depth - item.sketch.depth === 2 ? AREA : 0;
+export function remapPull(item: WorldObject, sketch: Sketch, stroke: BlockStroke): WorldObject {
+    const growth = sketch.depth - item.sketch.depth;
+    const shift = AREA * (stroke.mirror === 'Depth' ? growth / 2 : stroke.hits[0].face === 4 ? growth : 0);
     const { parts, camera } = item;
     return {
         ...item,
@@ -110,38 +146,6 @@ export function remapPull(item: WorldObject, sketch: Sketch, face: number): Worl
             }
             : {})
     };
-}
-
-function extendLayers(sketch: Sketch, stroke: BlockStroke, volume: Volume): Sketch | string {
-    const face = stroke.hits[0].face;
-    const both = stroke.mirror === 'Depth';
-    const depth = sketch.depth + (both ? 2 : 1);
-    if (depth > MAX_DEPTH || volume.hidden) {
-        return 'No room to pull this face. Check the depth and hidden edits.';
-    }
-    const shift = face === 4 || both ? AREA : 0;
-    const overrides: Record<number, number> = {};
-    for (const [index, value] of Object.entries(sketch.overrides)) {
-        overrides[Number(index) + shift] = value;
-    }
-    const ends = both ? [0, depth - 1] : [face === 4 ? 0 : depth - 1];
-    for (const layer of ends) {
-        sketch.grid.forEach((ink, i) => {
-            if (ink) {
-                overrides[layer * AREA + i] = 0;
-            }
-        });
-        for (const index of targets(stroke, volume)) {
-            const column = index % AREA;
-            const ink = volume.cells[index];
-            overrides[layer * AREA + column] = ink;
-            if (stroke.mirror === 'Width' || stroke.mirror === 'Height') {
-                const other = reflect(column, stroke.mirror, volume);
-                overrides[layer * AREA + other] = ink;
-            }
-        }
-    }
-    return { ...sketch, depth, overrides };
 }
 
 function visibleSurface(volume: Volume, parts: readonly Pick<ObjectPart, 'hidden' | 'blocks'>[]) {
@@ -174,10 +178,18 @@ export function sculptStroke(
     }
     const overrides = { ...sketch.overrides };
     const { shape, mirror } = stroke;
-    if (shape === 'Pull' && first.face >= 4 && (outside < 0 || outside >= cells.length)) {
-        return extendLayers(sketch, stroke, visible);
+    if (shape !== 'Brush' && shape !== 'Line' && shape !== 'Rectangle' && shape !== 'Fill') {
+        const columns = shape === 'Pull' || shape === 'Push'
+            ? new Map(
+                Array.from(
+                    targets(stroke, visible),
+                    (i) => [i, shape === 'Pull' ? stroke.strength : -stroke.strength] as const
+                )
+            )
+            : brushColumns(stroke, visible, surface(first, visible.cells).project);
+        return sculptSurface({ sketch, stroke, volume, visible, columns });
     }
-    const tool = shape === 'Pull' ? 'Add' : shape === 'Push' ? 'Remove' : stroke.tool;
+    const tool = stroke.tool;
     let changed = false;
     for (const index of targets(stroke, visible)) {
         const destination = tool === 'Add' ? adjacentCell(index, first.face) : index;
@@ -189,7 +201,7 @@ export function sculptStroke(
             if (cell < 0 || cell >= cells.length) {
                 return 'The mirrored edit falls outside the grid.';
             }
-            const value = tool === 'Remove' ? 0 : shape === 'Pull' ? cells[index] : stroke.ink;
+            const value = tool === 'Remove' ? 0 : stroke.ink;
             if (cells[cell] === value || (tool === 'Add' ? cells[cell] !== 0 : cells[cell] === 0)) {
                 continue;
             }

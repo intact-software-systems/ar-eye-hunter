@@ -43,7 +43,7 @@ function finishSculpting(studio: GestureOptions['studio'], edit: Sculpting, hit?
         studio.message(next);
     }
     else if (next.depth !== item.sketch.depth) {
-        studio.reshape(remapPull(item, next, hits[0].face));
+        studio.reshape(remapPull(item, next, stroke));
     }
     else if (next !== item.sketch) {
         studio.paint(next);

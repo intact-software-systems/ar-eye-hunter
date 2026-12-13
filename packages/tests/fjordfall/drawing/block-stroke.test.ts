@@ -10,7 +10,7 @@ const sketch = {
     depth: 3,
     grid: Array.from({ length: AREA }, (_, i) => i % 64 >= 7 && i % 64 <= 13 && i >= 12 * 64 && i < 17 * 64 ? 1 : 0)
 };
-const paint: BlockStroke = { tool: 'Paint', shape: 'Brush', size: 1, mirror: 'Off', ink: 4, hits: [{ block: at, face: 4 }] };
+const paint: BlockStroke = { tool: 'Paint', strength: 1, shape: 'Brush', size: 1, mirror: 'Off', ink: 4, hits: [{ block: at, face: 4 }] };
 function edit(options: Partial<BlockStroke>) {
     const result = sculptStroke(sketch, { ...paint, ...options });
     if (typeof result === 'string') {
@@ -82,11 +82,103 @@ it('pulls the outer front without duplicating a disconnected column or losing th
     expect(volume.cells[at]).toBe(1);
     expect(volume.count).toBe(143);
     const item = { ...createObject(createWorld('boat'), 'test', { x: 0, z: 0 }), sketch: source, camera: { block: at, yaw: 0, pitch: 0 } };
-    expect(remapPull(item, pulled, paint.hits[0].face).camera?.block).toBe(at + AREA);
+    expect(remapPull(item, pulled, paint).camera?.block).toBe(at + AREA);
 });
 it('grows two outside layers for mirrored pulls and refuses growth past the depth limit', () => {
     const stroke = { ...paint, tool: 'Add', shape: 'Pull', mirror: 'Depth' } as const;
     const next = sculptStroke(sketch, stroke);
     expect(typeof next === 'string' ? next : next.depth).toBe(5);
     expect(sculptStroke({ ...sketch, depth: 15 }, stroke)).toMatch(/depth/i);
+});
+
+it('raises just the brushed column on both depth faces without shifting its camera off the model', () => {
+    const stroke: BlockStroke = { ...paint, tool: 'Add', shape: 'Raise', strength: 2, mirror: 'Depth' };
+    const next = sculptStroke(sketch, stroke);
+    if (typeof next === 'string') {
+        throw new Error(next);
+    }
+    expect(next.depth).toBe(7);
+    const { cells, count } = computeVolume(next);
+    expect(count).toBe(109);
+    expect(cells[at]).toBe(1);
+    expect(cells[at + 1]).toBe(0);
+    expect(cells[at + 6 * AREA]).toBe(1);
+    const item = { ...createObject(createWorld('boat'), 'test', { x: 0, z: 0 }), sketch, camera: { block: at, yaw: 0, pitch: 0 } };
+    expect(remapPull(item, next, stroke).camera?.block).toBe(at + 2 * AREA);
+});
+it('grows only the back when pulling two layers, and preserves the anchor at the front', () => {
+    const stroke: BlockStroke = { ...paint, tool: 'Add', shape: 'Pull', strength: 2, hits: [{ block: at + 2 * AREA, face: 5 }] };
+    const next = sculptStroke(sketch, stroke);
+    if (typeof next === 'string') {
+        throw new Error(next);
+    }
+    expect(next.depth).toBe(5);
+    const item = { ...createObject(createWorld('boat'), 'test', { x: 0, z: 0 }), sketch, camera: { block: at, yaw: 0, pitch: 0 } };
+    expect(remapPull(item, next, stroke).camera?.block).toBe(at);
+    expect(computeVolume(next).count).toBe(175);
+});
+it('lowers a continuous path once per column, stops at air and mirrors it across the occupied width', () => {
+    const hits = [{ block: at, face: 4 }, { block: at + 2, face: 4 }, { block: at, face: 4 }];
+    const stroke: BlockStroke = { ...paint, tool: 'Remove', shape: 'Lower', strength: 2, mirror: 'Width', hits };
+    const { cells, count } = edit(stroke);
+    expect(count).toBe(93);
+    expect(cells[at + AREA + 1]).toBe(0);
+    expect(cells[at + AREA + 3]).toBe(1);
+    const gap = sculptStroke({ ...sketch, overrides: { [at + AREA]: 0 } }, { ...stroke, strength: 3 });
+    if (typeof gap === 'string') {
+        throw new Error(gap);
+    }
+    expect(computeVolume(gap).cells[at + AREA * 2]).toBe(1);
+});
+it('carves a rounded channel with a deeper centre and leaves corners alone', () => {
+    const block = at + 2 + 2 * GRID_SIZE;
+    const { cells, count } = edit({ shape: 'Carve', tool: 'Remove', strength: 2, size: 3, hits: [{ block, face: 4 }] });
+    expect(count).toBe(99);
+    expect(cells[block + AREA]).toBe(0);
+    expect(cells[block + 1 + AREA]).toBe(1);
+    expect(cells[block + 1 + GRID_SIZE]).toBe(1);
+});
+it('flattens to the first touched surface and smooths a pit from its original neighbours', () => {
+    const source = { ...sketch, overrides: { [at + 1]: 0, [at + 1 + AREA]: 0 } };
+    for (const shape of ['Smooth', 'Flatten'] as const) {
+        const hits = shape === 'Flatten' ? [{ block: at, face: 4 }, { block: at + 1 + AREA * 2, face: 4 }] : [{ block: at + 1 + AREA * 2, face: 4 }];
+        const next = sculptStroke(source, { ...paint, shape, hits, strength: 1 });
+        if (typeof next === 'string') {
+            throw new Error(next);
+        }
+        expect(computeVolume(next).cells[at + 1 + AREA]).toBe(1);
+        expect(computeVolume(next).cells[at + 1]).toBe(0);
+    }
+});
+it('raises on a side face and atomically refuses overgrowth and empty models', () => {
+    const hits = [{ block: at, face: 0 }];
+    expect(edit({ shape: 'Raise', tool: 'Add', hits, strength: 3 }).cells[at - 3]).toBe(1);
+    expect(sculptStroke({ ...sketch, depth: 15 }, { ...paint, shape: 'Raise', tool: 'Add', strength: 2 })).toMatch(/depth/i);
+    expect(sculptStroke(sketch, { ...paint, shape: 'Push', tool: 'Remove', strength: 3 })).toMatch(/block/i);
+});
+
+it('sculpts the tapped inside ledge of a hollow object without touching the outside skin', () => {
+    const source = { ...sketch, overrides: { [at + AREA]: 0 } };
+    const next = sculptStroke(source, { ...paint, tool: 'Remove', shape: 'Lower', hits: [{ block: at + 2 * AREA, face: 4 }] });
+    if (typeof next === 'string') {
+        throw new Error(next);
+    }
+    const { cells } = computeVolume(next);
+    expect(cells[at]).toBe(1);
+    expect(cells[at + 2 * AREA]).toBe(0);
+});
+it('keeps both original surface colours when raising a mirrored pair', () => {
+    const source = { ...sketch, overrides: { [at + 6]: 3 } };
+    const next = sculptStroke(source, { ...paint, tool: 'Add', shape: 'Raise', mirror: 'Width' });
+    if (typeof next === 'string') {
+        throw new Error(next);
+    }
+    const { cells } = computeVolume(next);
+    expect(cells[at]).toBe(1);
+    expect(cells[at + 6]).toBe(3);
+});
+it('does not raise through hidden parts', () => {
+    const source = { ...sketch, overrides: { [at]: 3 } };
+    const next = sculptStroke(source, { ...paint, tool: 'Add', shape: 'Raise', hits: [{ block: at + AREA, face: 4 }] }, [{ hidden: true, blocks: [at] }]);
+    expect(next).toBe(source);
 });

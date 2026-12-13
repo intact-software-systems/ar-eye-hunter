@@ -585,9 +585,38 @@ it('restores the brush, size and mirror plane with a private creation', async ()
     const device = new Device();
     const studio = await device.startDraft();
     studio.tool('Paint');
-    studio.brush({ shape: 'Line', size: 5, mirror: 'Height' });
+    studio.brush({ shape: 'Line', size: 5, mirror: 'Height', strength: 2 });
     await studio.dispose();
     const restored = await device.open();
-    expect(restored.snapshot().brush).toEqual({ shape: 'Line', size: 5, mirror: 'Height' });
+    expect(restored.snapshot().brush).toEqual({ shape: 'Line', size: 5, mirror: 'Height', strength: 2 });
+    await restored.dispose();
+});
+
+it('opens a saved brush without strength at one block and rejects an unsafe strength', async () => {
+    const device = new Device();
+    const studio = await device.startDraft();
+    const id = studio.snapshot().world.id;
+    await studio.dispose();
+    const old = { ...device.workspaces.get(id)!, brush: { shape: 'Brush', size: 3, mirror: 'Off' } as const };
+    device.workspaces.set(id, old);
+    const restored = await device.open();
+    expect(restored.snapshot().brush).toEqual({ ...old.brush, strength: 1 });
+    await restored.dispose();
+    device.workspaces.set(id, { ...old, brush: { ...old.brush, strength: 99 } });
+    const invalid = await device.open();
+    expect(invalid.snapshot().draftNotice).toMatch(/invalid/i);
+    await invalid.dispose();
+});
+
+it('never restores a cutting stroke under the Paint tool', async () => {
+    const device = new Device();
+    const studio = await device.startDraft();
+    const id = studio.snapshot().world.id;
+    await studio.dispose();
+    const slot = device.workspaces.get(id)!;
+    device.workspaces.set(id, { ...slot, createTool: 'Paint', brush: { shape: 'Carve', size: 5, strength: 2, mirror: 'Width' } });
+    const restored = await device.open();
+    expect(restored.snapshot().tool).toBe('Paint');
+    expect(restored.snapshot().brush).toEqual({ shape: 'Brush', size: 5, strength: 2, mirror: 'Width' });
     await restored.dispose();
 });

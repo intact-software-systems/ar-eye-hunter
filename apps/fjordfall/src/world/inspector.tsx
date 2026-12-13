@@ -12,7 +12,7 @@ import { GroupTools, toggleMember } from './group-tools.tsx';
 
 import { AbilityEditor } from '../abilities/ability-editor.tsx';
 import type { SoundBank } from '../controls/sound-bank.ts';
-import { mirrorAxes, shapes, type Brush } from '../drawing/block-stroke.ts';
+import { allowsShape, mirrorAxes, shapes, type Brush } from '../drawing/block-stroke.ts';
 import { Swatches } from '../drawing/drawing-tools.tsx';
 
 import { GameEditor } from '../games/game-editor.tsx';
@@ -185,6 +185,15 @@ function Shape(focus: RuleFocus) {
         </>
     );
 }
+const sculptHints: Partial<Record<Brush['shape'], string>> = {
+    Raise: 'Drag to build up the surface in its own colours.',
+    Lower: 'Drag to shave blocks off the surface.',
+    Carve: 'Drag to cut a groove. Use a bigger brush for rounded sides.',
+    Smooth: 'Drag over bumps and dips to soften them.',
+    Flatten: 'Start at the level you want, then drag across uneven blocks.',
+    Pull: 'Tap a flat face to bring the whole connected area out.',
+    Push: 'Tap a flat face to press the whole connected area in.'
+};
 function BrushTools({ studio }: { studio: Studio; }) {
     const { brush } = studio.snapshot();
     return (
@@ -194,19 +203,30 @@ function BrushTools({ studio }: { studio: Studio; }) {
                     value={brush.shape}
                     onChange={(event) => studio.brush({ ...brush, shape: event.target.value as Brush['shape'] })}
                 >
-                    {shapes.filter((shape) =>
-                        shape !== 'Push' && shape !== 'Pull' ||
-                        studio.snapshot().tool === (shape === 'Pull' ? 'Add' : 'Remove')
-                    ).map((shape) => <option key={shape}>{shape}</option>)}
+                    {shapes.filter((shape) => allowsShape(studio.snapshot().tool, shape)).map((shape) => (
+                        <option key={shape}>{shape}</option>
+                    ))}
                 </select>
             </label>
-            {['Line', 'Brush', 'Rectangle'].includes(brush.shape) && (
+            {!['Fill', 'Push', 'Pull'].includes(brush.shape) && (
                 <label>
                     Brush size<select
                         value={brush.size}
                         onChange={(event) => studio.brush({ ...brush, size: Number(event.target.value) })}
                     >
                         {[1, 3, 5, 7].map((size) => <option key={size} value={size}>{size} × {size}</option>)}
+                    </select>
+                </label>
+            )}
+            {!['Line', 'Brush', 'Rectangle', 'Fill'].includes(brush.shape) && (
+                <label>
+                    Sculpt strength<select
+                        value={brush.strength}
+                        onChange={(event) => studio.brush({ ...brush, strength: Number(event.target.value) })}
+                    >
+                        {[1, 2, 3, 4].map((value) => (
+                            <option key={value} value={value}>{value} {value === 1 ? 'block' : 'blocks'}</option>
+                        ))}
                     </select>
                 </label>
             )}
@@ -218,7 +238,7 @@ function BrushTools({ studio }: { studio: Studio; }) {
                     {mirrorAxes.map((axis) => <option key={axis}>{axis}</option>)}
                 </select>
             </label>
-            <small>Drag on a face to edit. Drag the background to orbit. Pull with Add or push with Remove.</small>
+            <small>{sculptHints[brush.shape] ?? 'Drag on a face to edit. Drag the background to orbit.'}</small>
         </>
     );
 }

@@ -380,9 +380,7 @@ export class Studio {
         this.publish({ ink });
     }
     tool(tool: BuildTool) {
-        const brush = this.view.brush;
-        const reset = brush.shape === 'Pull' && tool !== 'Add' || brush.shape === 'Push' && tool !== 'Remove';
-        this.publish({ tool, notice: '', brush: reset ? { ...brush, shape: 'Brush' } : brush });
+        this.publish({ tool, notice: '' });
     }
     private accept(world: FjordWorld, token?: string) {
         this.room?.edits.edit(world, token);

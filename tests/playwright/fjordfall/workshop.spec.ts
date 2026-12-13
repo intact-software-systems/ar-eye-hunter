@@ -607,3 +607,38 @@ test('resize Puffy and Hollow, preserving the shell on reload and reverting to f
     await expect(shape).toHaveCount(0);
     await expect(button(page, 'Reset blocks')).toHaveCount(0);
 });
+
+test('sculpt a mirrored ridge in one undo step, restore strength and switch to a carving tool', async ({ page }) => {
+    await page.emulateMedia({ reducedMotion: 'reduce' });
+    await page.goto('/#studio');
+    await button(page, 'Try the trout').click();
+    await button(page, 'Make 3D').click();
+    await button(page, 'Front').click();
+    await button(page, 'Add').click();
+    const shape = page.getByLabel('Stroke shape');
+    await shape.selectOption('Raise', { timeout: 2000 });
+    const strength = page.getByLabel('Sculpt strength');
+    await strength.selectOption('2');
+    await page.getByLabel('Mirror across').selectOption('Depth');
+    await page.getByLabel('Creation workshop').click();
+    const depth = page.getByRole('slider', { name: /Depth/ });
+    await expect(depth).toHaveValue('10');
+    await button(page, 'Undo').click();
+    await expect(depth).toHaveValue('6');
+    await button(page, 'Redo').click();
+    await expect(depth).toHaveValue('10');
+    await expect(button(page, 'Saved')).toBeVisible();
+    await page.reload();
+    await expect(strength).toHaveValue('2');
+    await button(page, 'Remove').click();
+    await expect(shape).toHaveValue('Brush');
+    await shape.selectOption('Carve');
+    await page.getByLabel('Brush size').selectOption('3');
+    await expect(strength).toHaveValue('2');
+    await shape.selectOption('Smooth');
+    await shape.selectOption('Flatten');
+    await shape.selectOption('Lower');
+    await button(page, 'Paint').click();
+    await expect(shape).toHaveValue('Brush');
+    await expect(strength).toHaveCount(0);
+});
