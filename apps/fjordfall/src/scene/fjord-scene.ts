@@ -381,6 +381,18 @@ export class FjordScene {
         }
         return result;
     }
+    // Hold a complete foreground when an ability demo is paused, including after a resize.
+    freezePreview() {
+        if (!this.pendingChunk) {
+            return;
+        }
+        cancelAnimationFrame(this.pendingChunk);
+        this.pendingChunk = 0;
+        for (let i = 0; i < 9; i++) {
+            this.chunks?.buildNext();
+        }
+        this.draw();
+    }
     play(frame: PlayFrame, elapsed: number) {
         if (this.disposed) {
             return;

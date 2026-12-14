@@ -13,6 +13,7 @@ import {
     type Ability,
     type AbilitySettings
 } from './ability.ts';
+import { DemoButton } from './demo-button.tsx';
 
 const help: Record<Ability, string> = {
     Drive: 'Steer your creation across the ground.',
@@ -119,6 +120,7 @@ function Settings({ item, studio, name, close, audio }: SettingsProps) {
                 </button>
             </div>
             <p>{help[name]}</p>
+            {!trialIssue && <DemoButton name={name} item={draft} studio={studio} audio={audio} />}
             {(controlsMotion(name) || name === 'Move' || name === 'Follow') && (
                 <label>
                     Speed · {Math.round(draft.speed * 3.6)} km/h<input

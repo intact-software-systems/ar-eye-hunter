@@ -1,0 +1,104 @@
+import { computeSize, computeVolume } from '../drawing/extrusion.ts';
+import { idleInput, SoloPlay, type PlayFrame } from '../play/solo-play.ts';
+import { createTestCourse } from '../play/test-course.ts';
+import { eyeHeight } from '../play/visibility.ts';
+import type { FjordWorld, WorldObject } from '../world/fjord-world.ts';
+import { defaults, type Ability } from './ability.ts';
+
+function model(item: WorldObject) {
+    const { swim, behavior, abilities, disabledRules, ...rest } = item;
+    return { ...rest, rules: [] };
+}
+
+function demoInput(name: Ability, tick: number) {
+    const input = { ...idleInput };
+    if (tick < 24) {
+        return input;
+    }
+    switch (name) {
+        case 'Drive':
+        case 'Float':
+            input.move = tick < 126 ? 1 : 0;
+            break;
+        case 'Fly':
+            input.lift = tick < 68 ? 1 : tick > 130 ? -1 : 0;
+            break;
+        case 'Follow':
+            input.move = tick < 106 ? -1 : 0;
+            break;
+        case 'Teleport':
+        case 'Bounce':
+            input.move = tick < 61 ? 1 : 0;
+            break;
+        case 'Pick up':
+            input.move = tick > 36 && tick < 88 ? -1 : 0;
+            input.interact = tick === 24 || tick === 110;
+            break;
+        case 'Light up':
+        case 'Open and close':
+            input.interact = tick === 24 || tick === 130;
+            break;
+        case 'Play sound':
+            input.interact = tick === 48;
+    }
+    return input;
+}
+
+export class AbilityDemo {
+    readonly world: FjordWorld;
+    private readonly session: SoloPlay;
+    private readonly name: Ability;
+    private elapsed = 0;
+    private frame: PlayFrame;
+    private readonly size;
+    constructor(world: FjordWorld, source: WorldObject, name: Ability) {
+        this.name = name;
+        this.size = computeSize(computeVolume(source.sketch));
+        const settings = source.abilities ?? defaults;
+        const item = { ...model(source), abilities: { ...settings, enabled: [name] } };
+        const destination = world.objects.find((other) => other.id === settings.destination);
+        const objects = name === 'Teleport' && destination ? [model(destination)] : [];
+        this.world = createTestCourse({ ...world, objects }, item);
+        this.session = new SoloPlay(this.world, item.id, false, name);
+        this.frame = this.session.advance(0, idleInput);
+    }
+    get complete() {
+        return this.frame.tick >= 210;
+    }
+    get result() {
+        return this.session.trialSuccess;
+    }
+    advance(seconds: number): PlayFrame {
+        this.elapsed += Math.min(.1, seconds);
+        const sounds: PlayFrame['sounds'][number][] = [];
+        while (!this.complete && this.elapsed >= 1 / 60) {
+            this.elapsed -= 1 / 60;
+            this.frame = this.session.advance(1 / 60, demoInput(this.name, this.frame.tick));
+            sounds.push(...this.frame.sounds);
+        }
+        const frame = this.frame;
+        const actor = {
+            id: 'demo',
+            x: frame.camera.x,
+            y: frame.camera.y - eyeHeight,
+            z: frame.camera.z,
+            yaw: frame.camera.yaw
+        };
+        const source = this.world.objects[0];
+        const pose = frame.poses.find((p) => p.id === source.id) ?? { ...source, y: 0 };
+        const subject = this.result === 'Teleport' ? actor : pose;
+        const bottom = frame.occupied ? pose.y : Math.min(subject.y, actor.y);
+        const top = frame.occupied ? pose.y + this.size.height : Math.max(subject.y + this.size.height, actor.y + 1.8);
+        const span = frame.occupied ? 0 : Math.hypot(subject.x - actor.x, subject.z - actor.z);
+        const distance = Math.max(5, span + 2, (top - bottom) * 1.4 + 1, Math.hypot(this.size.width, this.size.depth));
+        const yaw = .7;
+        const camera = {
+            x: subject.x + distance * Math.sin(yaw),
+            z: subject.z + distance * Math.cos(yaw),
+            y: (top + bottom) / 2 + distance * Math.tan(.33),
+            yaw,
+            pitch: -.33
+        };
+        return { ...frame, players: frame.occupied ? [] : [actor], camera, sounds };
+    }
+}

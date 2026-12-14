@@ -1,10 +1,11 @@
-import { useEffect, useRef, useState } from 'react';
+import { useCallback } from 'react';
 import { sampleAnimation, type AnimationClip } from '../parts/animation.ts';
 import { focusTool } from '../parts/selection-draft.ts';
 import { idleInput, SoloPlay } from '../play/solo-play.ts';
 import type { SwimPoint } from '../play/swim.ts';
-import { FjordScene } from '../scene/fjord-scene.ts';
-import { GraphicsQuality, type Quality } from '../scene/graphics-quality.ts';
+import type { FjordScene } from '../scene/fjord-scene.ts';
+import type { Quality } from '../scene/graphics-quality.ts';
+import { PreviewCanvas } from '../scene/preview-canvas.tsx';
 import type { FjordWorld } from '../world/fjord-world.ts';
 import { LoopOverlay, loopView } from './loop-view.tsx';
 
@@ -54,98 +55,22 @@ function preview(scene: FjordScene, { world, clip, placement, editing }: Preview
 }
 
 export function SwimPreview({ world, clip, rate = 1, paused, editLoop, placement, quality }: PreviewProps) {
-    const [generation, restart] = useState(0);
-    const [failed, setFailed] = useState(false);
     const editing = !!editLoop;
-    const canvas = useRef<HTMLCanvasElement>(null);
-    const latest = useRef({ world, clip, placement, editing });
-    useEffect(() => {
-        latest.current = { world, clip, placement, editing };
-    }, [world, clip, placement, editing]);
-    const playback = useRef(1);
-    useEffect(() => {
-        playback.current = paused ? 0 : clip ? rate : 1;
-    }, [paused, clip, rate]);
-    useEffect(() => {
-        const node = canvas.current!;
-        const graphics = new GraphicsQuality();
-        graphics.choose(quality);
-        if (generation) {
-            graphics.recover();
-        }
-        let scene: FjordScene;
-        try {
-            scene = new FjordScene(node, graphics);
-        }
-        catch {
-            setFailed(true);
-            return;
-        }
-        setFailed(false);
-        let current = latest.current;
-        scene.environment(current.world.terrain);
-        let draw = preview(scene, current);
-        const resize = new ResizeObserver(() => scene.resize());
-        resize.observe(node);
-        let last = performance.now();
-        let request = requestAnimationFrame(render);
-        function render(now: number) {
-            if (current !== latest.current) {
-                if (current.world.terrain !== latest.current.world.terrain) {
-                    scene.environment(latest.current.world.terrain);
-                }
-                current = latest.current;
-                draw = preview(scene, current);
-            }
-            const dt = Math.max(0, Math.min(.1, (now - last) / 1000));
-            last = now;
-            draw(dt * playback.current);
-            request = requestAnimationFrame(render);
-        }
-        function stop() {
-            cancelAnimationFrame(request);
-            resize.disconnect();
-            scene.dispose();
-        }
-        function lost(event: Event) {
-            event.preventDefault();
-            stop();
-            setFailed(true);
-        }
-        const restore = () => restart(generation + 1);
-        node.addEventListener('webglcontextlost', lost);
-        node.addEventListener('webglcontextrestored', restore);
-        return () => {
-            node.removeEventListener('webglcontextlost', lost);
-            node.removeEventListener('webglcontextrestored', restore);
-            stop();
-            // A quality change reuses the same canvas. Only retire detached previews.
-            if (!node.isConnected) {
-                const context = node.getContext('webgl2');
-                if (context && !context.isContextLost()) {
-                    context.getExtension('WEBGL_lose_context')?.loseContext();
-                }
-            }
-        };
-    }, [quality, generation]);
-
+    const start = useCallback((scene: FjordScene) => preview(scene, { world, clip, placement, editing }), [
+        world,
+        clip,
+        placement,
+        editing
+    ]);
     return (
-        <>
-            <canvas
-                key={generation}
-                aria-label={clip
-                    ? clip.name + ' preview'
-                    : placement
-                    ? 'Translucent placement preview'
-                    : 'Swimming preview'}
-                ref={canvas}
-            />
-            {failed && (
-                <div className="preview-failure" role="alert">
-                    Preview paused.<button onClick={() => restart(generation + 1)}>Retry preview</button>
-                </div>
-            )}
-            {!failed && editLoop && <LoopOverlay world={world} change={editLoop} />}
-        </>
+        <PreviewCanvas
+            world={world}
+            quality={quality}
+            start={start}
+            rate={paused ? 0 : clip ? rate : 1}
+            label={clip ? clip.name + ' preview' : placement ? 'Translucent placement preview' : 'Swimming preview'}
+        >
+            {editLoop && <LoopOverlay world={world} change={editLoop} />}
+        </PreviewCanvas>
     );
 }

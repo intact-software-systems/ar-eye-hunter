@@ -1,6 +1,6 @@
 import { expect, test } from '@playwright/test';
 
-import { button, picture, place } from './studio-controls.ts';
+import { button, loseGraphicsContext, picture, place } from './studio-controls.ts';
 
 const activities = [
     ['Drive', /steer/i],
@@ -139,4 +139,36 @@ test('offer only the relevant test and explain missing setup before a trial', as
     await expect(button(page, 'Try Spin')).toBeDisabled();
     await expect(button(page, 'Keep ability')).toBeEnabled();
     await expect(page.getByRole('alert')).toContainText('speed');
+});
+
+test('watch and replay a Springboard demo without saving the ability', async ({ page }) => {
+    await page.emulateMedia({ reducedMotion: 'reduce' });
+    await page.goto('/#studio');
+    for (const name of ['Try the trout', 'Make 3D', 'Abilities', 'Springboard']) {
+        await button(page, name).click();
+    }
+    await button(page, 'Watch demo').click({ timeout: 2000 });
+    const demo = page.getByRole('dialog', { name: 'Springboard demo' });
+    const canvas = demo.getByLabel('Springboard preview');
+    await expect(canvas).toBeInViewport({ ratio: 1 });
+    await button(page, 'Pause demo').click();
+    await picture(page, 'ability-demo');
+    const still = await canvas.screenshot();
+    expect(still.equals(await canvas.screenshot())).toBe(true);
+    await button(page, 'Resume demo').click();
+    await expect.poll(async () => still.equals(await canvas.screenshot())).toBe(false);
+    await expect(button(page, 'Replay demo')).toBeVisible({ timeout: 20000 });
+    await expect(demo.getByRole('status')).toContainText('Springboard worked');
+    await button(page, 'Replay demo').click();
+    await expect(demo.getByRole('status')).toHaveCount(0);
+    await canvas.evaluate(loseGraphicsContext);
+    await expect(button(page, 'Retry preview')).toBeVisible();
+    await page.evaluate(() => document.dispatchEvent(new Event('recover')));
+    await expect(button(page, 'Retry preview')).toBeHidden();
+    await expect(canvas).toBeVisible();
+    await expect(button(page, 'Pause demo')).toBeVisible();
+    await button(page, 'Close demo').click();
+    await expect(button(page, 'Watch demo')).toBeFocused();
+    await button(page, 'Close settings').click();
+    await expect(button(page, 'Springboard')).toHaveAttribute('aria-pressed', 'false');
 });

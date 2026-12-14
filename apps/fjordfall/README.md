@@ -29,7 +29,11 @@ In the solo workshop, choose **Bring to life** after **Make 3D**. Choose **Swim*
 
 [Desktop motion picker](first-play/desktop-quick-motion.png) · [Phone motion picker](first-play/phone-quick-motion.png) · [Landscape replacement warning](first-play/phone-quick-landscape.png)
 
-Open **Abilities** and choose an ability to see its settings. The **Try** button tests those settings in a private session. For **Springboard**, walk into the creation. A tick confirms the launch. **Restart** clears the result. **Back** returns to the settings without applying them. **Keep ability** saves your changes. The other eleven trials also show what to do and confirm the result. The general **Try it** button returns when you close settings.
+Open **Abilities** and choose an ability to see its settings. Choose **Watch demo** to see the selected ability on your own model. You can pause, replay and close the demo. It runs on a temporary course without your other abilities or advanced rules. It never saves the demonstration.
+
+[Desktop demo](first-play/desktop-ability-demo.png) · [Phone demo](first-play/phone-ability-demo.png)
+
+The **Try** button tests those settings in a private session. For **Springboard**, walk into the creation. A tick confirms the launch. **Restart** clears the result. **Back** returns to the settings without applying them. **Keep ability** saves your changes. The other eleven trials also show what to do and confirm the result. The general **Try it** button returns when you close settings.
 
 [Desktop Springboard](first-play/desktop-springboard.png) · [Phone Springboard](first-play/phone-springboard.png)
 
