@@ -1,3 +1,5 @@
+import type { Drawing } from '../layers/drawing-layers.ts';
+import { resolveVisibleLayerBlocks } from '../layers/resolve-visible-layer-blocks.ts';
 import { restPose } from '../parts/animation.ts';
 import type { ObjectPart } from '../parts/part-selection.ts';
 import type { WorldObject } from '../world/fjord-world.ts';
@@ -21,6 +23,16 @@ export interface SwimmerDesign {
     readonly fin: boolean;
     readonly eye: boolean;
 }
+
+interface SwimmerPartsInput {
+    readonly volume: Volume;
+    readonly shape: FishProfile;
+    readonly options: SwimmerDesign;
+    readonly drawing: Drawing | undefined;
+    readonly sketch: Sketch;
+}
+
+const partIds = { Tail: 'tail', 'Dorsal fin': 'fin', Eye: 'eye' } as const;
 
 export function suggestSwimmer(item: WorldObject) {
     if (item.parts || item.camera) {
@@ -53,11 +65,11 @@ function suggestedMaterial(item: WorldObject, volume: Volume) {
     return 'Wood' as const;
 }
 
-function makePart(name: string, blocks: number[], pivot: number): ObjectPart {
+function makePart(name: keyof typeof partIds, blocks: readonly number[], pivot: number): ObjectPart {
     const tail = name === 'Tail';
     const axis = tail ? 'y' : 'x';
     const part: ObjectPart = {
-        id: tail ? 'tail' : name === 'Eye' ? 'eye' : 'fin',
+        id: partIds[name],
         name,
         blocks,
         pivot,
@@ -90,7 +102,7 @@ function makePart(name: string, blocks: number[], pivot: number): ObjectPart {
     };
 }
 
-export function designSwimmer(item: WorldObject, options?: SwimmerDesign): WorldObject {
+export function designSwimmer(item: WorldObject, options?: SwimmerDesign, drawing?: Drawing): WorldObject {
     if (!options || item.parts || item.camera) {
         return item;
     }
@@ -102,12 +114,15 @@ export function designSwimmer(item: WorldObject, options?: SwimmerDesign): World
 
     const volume = computeVolume(sketch);
     const shape = fishProfile(sketch, volume);
-    const parts = shape ? computeSwimmerParts(volume, shape, options) : [];
+    const parts = shape ? computeSwimmerParts({ volume, shape, options, drawing, sketch: item.sketch }) : [];
     return { ...item, sketch, ...(material ? { material } : {}), ...(parts.length ? { parts } : {}) };
 }
 
+function mirror(offset: number) {
+    return offset + GRID_SIZE - 1 - 2 * (offset % GRID_SIZE);
+}
+
 function mirrorSketch(sketch: Sketch): Sketch {
-    const mirror = (offset: number) => offset + GRID_SIZE - 1 - 2 * (offset % GRID_SIZE);
     const grid = sketch.grid.map((_, i) => sketch.grid[mirror(i)]);
     const overrides = Object.fromEntries(
         Object.entries(sketch.overrides).map(([key, value]) => [mirror(Number(key)), value])
@@ -130,8 +145,8 @@ function mirrorSketch(sketch: Sketch): Sketch {
     };
 }
 
-function computeSwimmerParts(volume: Volume, shape: FishProfile, options: SwimmerDesign) {
-    const tail: number[] = [], fin: number[] = [], eye: number[] = [];
+function computeSwimmerParts({ volume, shape, options, drawing, sketch }: SwimmerPartsInput) {
+    const tail: number[] = [], fin: number[] = [], column: number[] = [];
     const finColumns = new Set(shape.fin.map((c) => c.x));
     volume.cells.forEach((ink, i) => {
         if (!ink) {
@@ -142,7 +157,7 @@ function computeSwimmerParts(volume: Volume, shape: FishProfile, options: Swimme
             tail.push(i);
         }
         else if (i % AREA === shape.eye) {
-            eye.push(i);
+            column.push(i);
         }
         else if (finColumns.has(x) && row < shape.base) {
             fin.push(i);
@@ -171,7 +186,14 @@ function computeSwimmerParts(volume: Volume, shape: FishProfile, options: Swimme
         );
         parts.push(makePart('Dorsal fin', fin, pivot));
     }
-    if (options.eye && eye.length) {
+    if (options.eye && column.length) {
+        const pixel = column[0] % AREA;
+        const eye = resolveVisibleLayerBlocks({
+            drawing,
+            sketch,
+            column,
+            sourcePixel: options.flip ? mirror(pixel) : pixel
+        });
         parts.push(makePart('Eye', eye, eye[Math.floor(eye.length / 2)]));
     }
     return parts;

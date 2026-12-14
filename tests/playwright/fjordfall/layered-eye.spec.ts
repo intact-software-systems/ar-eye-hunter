@@ -1,0 +1,63 @@
+import { expect, test } from '@playwright/test';
+
+import { button, picture, worldFile } from './studio-controls.ts';
+
+test('release a layered eye and keep the body behind it after reload', async ({ page, hasTouch }) => {
+    await page.goto('/');
+    for (const name of ['Start drawing', 'Try the trout', 'Colour #f56726']) {
+        await button(page, name).click();
+    }
+    const canvas = page.getByLabel('Drawing canvas');
+    async function paintPupil() {
+        const { width, height } = (await canvas.boundingBox())!;
+        const cell = Math.min(width, height) / 64;
+        const position = { x: width / 2 + (14.5 - 32) * cell, y: height / 2 + (33.5 - 32) * cell };
+        if (hasTouch) {
+            await canvas.tap({ position });
+        }
+        else {
+            await canvas.click({ position });
+        }
+    }
+    await paintPupil();
+    await button(page, 'Layers').click();
+    await button(page, 'Add layer').click();
+    await page.getByRole('combobox', { name: 'Layer depth' }).selectOption('2');
+    await button(page, 'Done').click();
+    await button(page, 'Colour #fff0d6').click();
+    await paintPupil();
+    for (const name of ['Make 3D', 'Bring to life', 'Swim', 'Try suggested parts']) {
+        await button(page, name).click();
+    }
+    await expect(page.getByLabel('Eye', { exact: true })).toBeChecked();
+    await button(page, 'Pause preview').click();
+    await picture(page, 'layered-eye-preview');
+    for (const name of ['Choose world', 'Archipelago', 'Release fish', 'Edit world']) {
+        await button(page, name).click();
+    }
+
+    const { world } = await worldFile(page);
+    const fish = world.objects[0];
+    expect(fish.sketch).not.toHaveProperty('layers');
+    expect(fish.sketch.overrides[14414]).toBe(3);
+    const eye = fish.parts?.find((part) => part.name === 'Eye');
+    expect.soft(eye?.blocks).toEqual([18510, 22606]);
+    expect(eye?.blocks).toContain(eye?.pivot);
+    await page.reload();
+    const reopened = await worldFile(page);
+    expect(reopened.world.objects[0].parts).toEqual(fish.parts);
+
+    await page.getByText('My library', { exact: true }).click();
+    await button(page, 'Edit a copy').click();
+    await page.getByLabel('Choose angle').selectOption('Back');
+    await expect(page.getByLabel('Camera view', { exact: true })).toHaveText('Back');
+    await button(page, 'Parts').click();
+    const part = page.getByRole('combobox', { name: 'Edit part', exact: true });
+    await part.selectOption({ label: 'Eye' });
+    expect(await part.inputValue()).not.toBe(eye?.id);
+    await expect.soft(page.getByText('✓ 2 blocks selected')).toBeVisible({ timeout: 1500 });
+    await picture(page, 'layered-eye-visible');
+    await button(page, 'Hide').click();
+    await expect(button(page, 'Show')).toBeEnabled();
+    await picture(page, 'layered-eye-hidden');
+});

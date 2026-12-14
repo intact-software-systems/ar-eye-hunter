@@ -154,7 +154,9 @@ function useWorkshop({ studio, item: source, recipe, close, change }: SessionPro
     const [rate, changeRate] = useState(1);
     const quick = useMemo(() => choice ? motionPreview(source, choice) : undefined, [source, choice]);
     const [design, setDesign] = useState<SwimmerDesign>();
-    const item = useMemo(() => designSwimmer(source, design), [source, design]);
+    const { draft, draftSource } = studio.snapshot();
+    const drawing = draft === source ? draftSource : undefined;
+    const item = useMemo(() => designSwimmer(source, design, drawing), [source, design, drawing]);
     const [paused, setPaused] = useState(() => window.matchMedia('(prefers-reduced-motion: reduce)').matches);
 
     const navigation = useWorkshopNavigation(close);
