@@ -1,4 +1,5 @@
 import { expect, it } from 'vitest';
+
 import { abilities, defaults } from '../../../../apps/fjordfall/src/abilities/ability.ts';
 import { createTrout } from '../../../../apps/fjordfall/src/drawing/create-trout.ts';
 import { idleInput, SoloPlay } from '../../../../apps/fjordfall/src/play/solo-play.ts';
@@ -24,7 +25,7 @@ it('drives the edited creation over the raised road and floats across the water 
     });
     expect(validateWorld(course)).toEqual([]);
     expect(course.objects.some((item) => item.id === 'other')).toBe(false);
-    const play = new SoloPlay(course, fish.id, 'workshop');
+    const play = new SoloPlay(course, fish.id, { mode: 'workshop' });
     const path = Array.from({ length: 450 }, () => {
         const frame = play.advance(1 / 60, { ...idleInput, move: 1 });
         return frame.poses.find((pose) => pose.id === fish.id)!;
@@ -39,7 +40,7 @@ it('drives the edited creation over the raised road and floats across the water 
 it('starts a boat on water so it can move without Drive', () => {
     const course = createTestCourse(world, { ...fish, abilities: { ...defaults, enabled: ['Float'] } });
     expect(validateWorld(course)).toEqual([]);
-    const play = new SoloPlay(course, fish.id, 'workshop');
+    const play = new SoloPlay(course, fish.id, { mode: 'workshop' });
     const start = play.advance(0, idleInput).poses.find((pose) => pose.id === fish.id)!;
     for (let i = 0; i < 120; i++) {
         play.advance(1 / 60, { ...idleInput, move: 1 });
@@ -51,7 +52,7 @@ it('starts a boat on water so it can move without Drive', () => {
 it('signals three ring crossings in flight and none while driving below them', () => {
     const course = createTestCourse(world, { ...fish, abilities: { ...defaults, enabled: ['Drive', 'Fly', 'Float'] } });
     for (const fly of [false, true]) {
-        const play = new SoloPlay(course, fish.id, 'workshop');
+        const play = new SoloPlay(course, fish.id, { mode: 'workshop' });
         const sounds: string[] = [];
         for (let i = 0; i < 610; i++) {
             const input = { ...idleInput, lift: i < 72 && fly ? 1 : 0, move: i < 72 ? 0 : 1 };
@@ -63,7 +64,7 @@ it('signals three ring crossings in flight and none while driving below them', (
 
 it('leaves room for a follower to walk to the bounce platforms with the player', () => {
     const course = createTestCourse(world, { ...fish, abilities: { ...defaults, enabled: ['Follow'] } });
-    const play = new SoloPlay(course, fish.id, 'workshop');
+    const play = new SoloPlay(course, fish.id, { mode: 'workshop' });
     const start = play.advance(0, idleInput);
     const frames = Array.from({ length: 160 }, () => play.advance(1 / 60, { ...idleInput, strafe: 1 }));
     expect(Math.max(...frames.map((frame) => frame.camera.y))).toBeGreaterThan(start.camera.y + 1);
@@ -77,7 +78,7 @@ it('moves along a route relative to the new starting point when testing a distan
         z: 50,
         abilities: { ...defaults, enabled: ['Move'], route: [{ x: -76, z: 50 }] }
     });
-    const play = new SoloPlay(course, fish.id, 'workshop');
+    const play = new SoloPlay(course, fish.id, { mode: 'workshop' });
     const start = play.advance(0, idleInput).poses.find((pose) => pose.id === fish.id)!;
     for (let i = 0; i < 25; i++) {
         play.advance(1 / 60, idleInput);
@@ -94,7 +95,7 @@ it('includes linked targets so a portal can be tried on the course', () => {
         abilities: { ...defaults, enabled: ['Teleport'], destination: dock.id }
     });
     expect(validateWorld(course)).toEqual([]);
-    const play = new SoloPlay(course, fish.id, 'workshop');
+    const play = new SoloPlay(course, fish.id, { mode: 'workshop' });
     for (let i = 0; i < 40; i++) {
         play.advance(1 / 60, { ...idleInput, move: 1 });
     }
@@ -111,7 +112,7 @@ it('previews lights and the chosen sound once per workshop restart while leaving
     };
     const trial = { ...world, objects: [source] };
     for (let run = 0; run < 2; run++) {
-        const play = new SoloPlay(trial, source.id, 'workshop');
+        const play = new SoloPlay(trial, source.id, { mode: 'workshop' });
         const first = play.advance(0, idleInput);
         expect(first.sounds).toEqual(['Horn']);
         expect(first.poses[0].lit).toBe(true);
@@ -128,7 +129,7 @@ for (const name of abilities) {
         const destination = { ...fish, id: 'other', x: 7 };
         const source = { ...fish, abilities: { ...defaults, enabled: [name], destination: destination.id, route: [{ x: 4, z: fish.z }] } };
         const course = createTestCourse({ ...world, objects: [destination] }, source);
-        const play = new SoloPlay(course, source.id, 'workshop', name);
+        const play = new SoloPlay(course, source.id, { mode: 'workshop', test: name });
         play.advance(0, idleInput);
         expect(play.trialSuccess).toBeUndefined();
         for (let i = 0; i < 120 && !play.trialSuccess; i++) {
@@ -142,7 +143,7 @@ for (const name of abilities) {
         expect(play.trialSuccess).toBe(name);
         play.advance(1 / 60, idleInput);
         expect(play.trialSuccess).toBe(name);
-        const normal = new SoloPlay(course, source.id, 'workshop');
+        const normal = new SoloPlay(course, source.id, { mode: 'workshop' });
         normal.advance(1 / 60, { ...idleInput, interact: true });
         expect(normal.trialSuccess).toBeUndefined();
     });
@@ -156,14 +157,14 @@ it('never credits automatic previews, unrelated sounds, stopped spin or reaching
         rules: [{ id: 'bell', trigger: 'Timer', seconds: 0.5, actions: [{ kind: 'Play sound', target: 'self', sound: 'Bell' }] }]
     } as const;
     for (const name of source.abilities.enabled) {
-        const play = new SoloPlay({ ...world, objects: [source, other] }, source.id, 'workshop', name);
+        const play = new SoloPlay({ ...world, objects: [source, other] }, source.id, { mode: 'workshop', test: name });
         for (let i = 0; i < 60; i++) {
             play.advance(1 / 60, idleInput);
         }
         expect(play.trialSuccess).toBeUndefined();
     }
     const car = { ...fish, abilities: { ...defaults, enabled: ['Drive', 'Float'] as const } };
-    const drive = new SoloPlay(createTestCourse(world, car), car.id, 'workshop', 'Float');
+    const drive = new SoloPlay(createTestCourse(world, car), car.id, { mode: 'workshop', test: 'Float' });
     for (let i = 0; i < 60; i++) {
         drive.advance(1 / 60, { ...idleInput, move: 1 });
     }
@@ -172,7 +173,7 @@ it('never credits automatic previews, unrelated sounds, stopped spin or reaching
 
 it('does not count a vehicle horn as an interaction even when both use the same sound', () => {
     const source = { ...fish, abilities: { ...defaults, enabled: ['Drive', 'Play sound'] as const, sound: 'Horn' as const } };
-    const play = new SoloPlay({ ...world, objects: [source] }, source.id, false, 'Play sound');
+    const play = new SoloPlay({ ...world, objects: [source] }, source.id, { mode: 'trial', test: 'Play sound' });
     const result = play.advance(1 / 60, { ...idleInput, honk: true });
     expect(result.sounds).toEqual(['Horn']);
     expect(play.trialSuccess).toBeUndefined();

@@ -1,11 +1,15 @@
 import { computeSize, computeVolume } from '../drawing/extrusion.ts';
-import { idleInput, SoloPlay, type PlayFrame } from '../play/solo-play.ts';
+import {
+    idleInput,
+    SoloPlay,
+    type PlayFrame
+} from '../play/solo-play.ts';
 import { createTestCourse } from '../play/test-course.ts';
 import { eyeHeight } from '../play/visibility.ts';
 import type { FjordWorld, WorldObject } from '../world/fjord-world.ts';
 import { defaults, type Ability } from './ability.ts';
-
 import type { MotionRecipe } from './motion-recipe.ts';
+
 const recipeControls: Record<MotionRecipe['kind'], Ability | undefined> = {
     Swim: undefined,
     Fly: 'Fly',
@@ -80,7 +84,7 @@ export class AbilityDemo {
         const destination = world.objects.find((other) => other.id === settings.destination);
         const objects = name === 'Teleport' && destination ? [model(destination)] : [];
         this.world = createTestCourse({ ...world, objects }, item);
-        this.session = new SoloPlay(this.world, item.id, false, name);
+        this.session = new SoloPlay(this.world, item.id, { mode: 'trial', test: name });
         this.frame = this.session.advance(0, idleInput);
     }
     get complete() {

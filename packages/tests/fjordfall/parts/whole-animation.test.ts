@@ -59,7 +59,7 @@ it('preserves one independent whole track through edits and library transfer', (
 });
 
 it('applies parent motion to the rendered body and the camera attached to a moving part', () => {
-    const play = new SoloPlay(bay, fish.id, true);
+    const play = new SoloPlay(bay, fish.id, { mode: 'camera' });
     const mesh = new CreationMesh(fish, new MeshLambertMaterial());
     const start = play.advance(0, idleInput);
     mesh.play(start.poses[0], 0, false);

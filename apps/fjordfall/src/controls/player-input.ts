@@ -17,7 +17,21 @@ export class PlayerInput {
     }
     readonly navigation = new Navigation();
     previewing = false;
-    view?: SwimmerView | 'Fly';
+    // A tap or a view change can start and finish between two simulation samples.
+    private manualControl = false;
+    takeControl() {
+        const manualControl = this.manualControl;
+        this.manualControl = false;
+        return manualControl;
+    }
+    private selectedView?: SwimmerView | 'Fly';
+    get view() {
+        return this.selectedView;
+    }
+    set view(view: SwimmerView | 'Fly' | undefined) {
+        this.manualControl = true;
+        this.selectedView = view;
+    }
     private readonly keys = new Map<string, Set<number | 'keyboard'>>();
     private readonly edges = new Set<string>();
     private horizontal = 0;
@@ -41,10 +55,12 @@ export class PlayerInput {
         }
     }
     look(x: number, y: number) {
+        this.manualControl ||= x !== 0 || y !== 0;
         this.horizontal += x * 0.004;
         this.vertical += y * 0.004;
     }
     stick(x: number, y: number) {
+        this.manualControl ||= x !== 0 || y !== 0;
         this.stickX = x;
         this.stickY = y;
     }
@@ -62,8 +78,13 @@ export class PlayerInput {
         return this.edges.delete('KeyT');
     }
     sample(driving: boolean, aspect: number): PlayInput {
-        const axis = (positive: string, negative: string, analog: number) =>
-            Math.min(1, Math.max(-1, Number(this.keys.has(positive)) - Number(this.keys.has(negative)) + analog));
+        const axis = (positive: string, negative: string, analog: number) => {
+            this.manualControl ||= this.edges.has(positive) || this.edges.has(negative);
+            return Math.min(
+                1,
+                Math.max(-1, Number(this.keys.has(positive)) - Number(this.keys.has(negative)) + analog)
+            );
+        };
         const pad = this.controller;
         const actions = pad.take();
         const sideways = axis('KeyD', 'KeyA', this.stickX + pad.sideways);
@@ -85,6 +106,7 @@ export class PlayerInput {
         return input;
     }
     bind(canvas: HTMLCanvasElement) {
+        this.manualControl = false;
         const controller = new AbortController();
         const options = { signal: controller.signal };
         window.addEventListener('keydown', (event) => {

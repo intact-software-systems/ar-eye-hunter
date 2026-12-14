@@ -1,13 +1,21 @@
-import { useEffect, useRef, useState } from 'react';
-import type { ReturnToPlay } from './return-to-play.ts';
+import {
+    useEffect,
+    useRef,
+    useState
+} from 'react';
 
-import { SoloPlay, type PlayFrame, type SoloFrame } from '../play/solo-play.ts';
+import {
+    SoloPlay,
+    type PlayFrame,
+    type SoloFrame
+} from '../play/solo-play.ts';
 import type { FjordScene } from '../scene/fjord-scene.ts';
 import { cameraDepth } from '../terrain/swimming-water.ts';
 import type { GroundPoint } from '../world/fjord-world.ts';
 import type { StudioView } from '../world/studio-view.ts';
 import type { Studio } from '../world/studio.ts';
 import { PlayerInput } from './player-input.ts';
+import type { ReturnToPlay } from './return-to-play.ts';
 import type { SoundBank } from './sound-bank.ts';
 
 export interface SessionProps {
@@ -40,6 +48,20 @@ export interface Display {
 }
 const idleDisplay: Display = { prompt: '', message: '', driving: false, lit: false, glow: undefined, speed: 0 };
 
+interface SessionDependencies extends SessionProps {
+    readonly input: PlayerInput;
+    readonly publish: (display: Display) => void;
+    readonly solo: React.RefObject<SoloPlay | undefined>;
+}
+
+interface Playback {
+    readonly session: SessionDependencies;
+    readonly view: StudioView;
+    readonly play: SoloPlay | undefined;
+    readonly sandbox: SoloPlay | undefined;
+    readonly motion: MediaQueryList | undefined;
+}
+
 interface PlaySessionState {
     readonly feed: (id: string) => void;
     readonly remember: (creation?: string) => GroundPoint | undefined;
@@ -55,7 +77,7 @@ export function usePlaySession(props: SessionProps): PlaySessionState {
     const [reset, setReset] = useState(0);
 
     const [hud, setHud] = useState<Display>(idleDisplay);
-    useEffect(() => startSession({ audio, studio, canvas, scene, demo, returnToPlay }, input, setHud, solo), [
+    useEffect(() => startSession({ audio, studio, canvas, scene, demo, returnToPlay, input, publish: setHud, solo }), [
         audio,
         studio,
         canvas,
@@ -108,19 +130,14 @@ function computeDisplay(
         glow
     };
 }
-function previewMode({ testing }: StudioView) {
-    if (testing?.label === 'Camera') {
-        return true;
-    }
-    return testing?.candidate ? 'workshop' : false;
-}
 
-function createDisplayReader(view: StudioView) {
+function createDisplayReader({ session, view, sandbox, play }: Playback) {
+    const { input, demo } = session;
     const world = view.testing?.world ?? view.world;
     const colours = new Map(world.objects.map((item) => [item.id, item.light]));
     let lightUntil = 0;
     let glow: string | undefined;
-    return (frame: PlayFrame, now: number) => {
+    return function readDisplay (frame: PlayFrame, now: number, focus: string | undefined) {
         const display = computeDisplay(frame, colours);
         if (world.game?.diving && world.terrain) {
             const depth = cameraDepth(world.terrain, frame.camera);
@@ -137,31 +154,53 @@ function createDisplayReader(view: StudioView) {
             display.lit = true;
             display.glow = glow;
         }
+        display.focus = focus;
+        display.controller = input.controller.connected;
+        if (sandbox) {
+            display.directions = input.navigation.update(frame, sandbox.walkingView(), input.view);
+        }
+        else if (!play && input.navigation.target) {
+            display.directions = input.navigation.update(frame, undefined, undefined);
+        }
+        display.trialSuccess = play?.trialSuccess;
+        if (play && !view.testing && !demo && !input.view && view.portals.length) {
+            display.portal = play.nearbyPortal(view.portals);
+        }
+        display.feeding = play?.feeding;
+        display.jumping = input.view && input.view !== 'Fly' ? play?.jumping(input.view.id) : undefined;
         return display;
     };
 }
 
-function startSession(
-    props: SessionProps,
-    input: PlayerInput,
-    publish: (display: Display) => void,
-    solo: React.RefObject<SoloPlay | undefined>
-) {
-    const { scene, studio, canvas, audio } = props;
-    const view = props.demo ?? studio.snapshot();
-    const world = view.testing?.world ?? view.world;
-    const play = studio.room && !view.testing
-        ? undefined
-        : new SoloPlay(world, view.testing?.source, previewMode(view), view.testing?.label);
-    const sandbox = !view.testing && !props.demo && !world.game && !studio.room ? play : undefined;
+function startSession(session: SessionDependencies) {
+    const { studio, canvas, input, audio, scene, demo, returnToPlay, solo } = session;
+    const view = demo ?? studio.snapshot();
+    const { testing } = view;
+    const world = testing?.world ?? view.world;
+    const play = studio.room && !testing ? undefined : new SoloPlay(
+        world,
+        testing?.source,
+        testing && {
+            mode: testing.label === 'Camera' ? 'camera' : testing.candidate ? 'workshop' : 'trial',
+            test: testing.label
+        }
+    );
+    solo.current = play;
+    const sandbox = !testing && !demo && !world.game && !studio.room ? play : undefined;
     if (sandbox) {
         input.navigation.spawn = sandbox.resetPoint();
     }
+
     const released = studio.takeRelease();
-    solo.current = play;
+    const motion = released && sandbox ? window.matchMedia('(prefers-reduced-motion: reduce)') : undefined;
+    const stopWatching = () => sandbox?.stopWatchingRelease();
     if (released) {
-        props.returnToPlay?.clear();
+        returnToPlay?.clear();
         if (world.objects.some((item) => item.id === released && item.swim)) {
+            if (sandbox && motion && !motion.matches) {
+                sandbox.startAtCreation(released);
+                motion.addEventListener('change', stopWatching, { once: true });
+            }
             scene.water.release(released);
             audio.cue('Release');
         }
@@ -169,36 +208,45 @@ function startSession(
             play?.startAtCreation(released, scene.aspect);
         }
     }
-    else if (play && !view.testing && !props.demo) {
-        props.returnToPlay?.resume(world, play);
+    else if (play && !testing && !demo) {
+        returnToPlay?.resume(world, play);
     }
-    const displayFor = createDisplayReader(view);
+
     const detach = input.bind(canvas);
+    const stop = startRendering({ session, view, play, sandbox, motion });
+    return () => {
+        motion?.removeEventListener('change', stopWatching);
+        stop();
+        detach();
+        audio.stop();
+        solo.current = undefined;
+    };
+}
+
+function startRendering(playback: Playback) {
+    const { session, view, play, sandbox } = playback;
+    const { studio, scene, input, publish, audio, demo } = session;
+    const displayFor = createDisplayReader(playback);
     let then = performance.now();
-    let handle = 0;
     let driving = false;
     let previous = '';
     let lastFrame: PlayFrame | undefined;
     function render(now: number) {
         const seconds = Math.max(0, (now - then) / 1000);
-        const elapsed = play && !view.testing && !props.demo && !studio.room ? input.soloElapsed(seconds) : seconds;
+        const elapsed = play && !view.testing && !demo && !studio.room ? input.soloElapsed(seconds) : seconds;
         then = now;
         if (play && (input.previewing || elapsed === 0 && lastFrame)) {
             input.clear();
             handle = requestAnimationFrame(render);
             return;
         }
-        if (!play && studio.room?.access.paused) {
-            input.clear();
-        }
-        else if (document.hidden || !document.hasFocus() || document.querySelector('dialog[open]')) {
-            input.controller.clear();
-        }
-        else {
-            input.controller.poll(seconds);
-        }
+
+        pollController(input, seconds, !play && !!studio.room?.access.paused);
         const travel = input.takeTravel();
         const sample = input.sample(driving, scene.aspect);
+        if (sandbox?.watchingRelease && (travel || input.takeControl() || playback.motion?.matches)) {
+            sandbox.stopWatchingRelease();
+        }
         const frame = play ? play.advance(elapsed, sample, input.view) : studio.room?.play?.advance(elapsed, sample);
         handle = requestAnimationFrame(render);
         if (!frame) {
@@ -217,27 +265,13 @@ function startSession(
         for (const sound of frame.sounds) {
             audio.play(sound);
         }
-        const display = displayFor(frame, now);
-        display.controller = input.controller.connected;
-        if (sandbox) {
-            display.focus = focus;
-            display.directions = input.navigation.update(frame, sandbox.walkingView(), input.view);
-        }
-        else if (!play && input.navigation.target) {
-            display.directions = input.navigation.update(frame, undefined, undefined);
-        }
-        display.trialSuccess = play?.trialSuccess;
-        if (play && !view.testing && !props.demo && !input.view && view.portals.length) {
-            display.portal = play.nearbyPortal(view.portals);
-        }
+        const display = displayFor(frame, now, focus);
         if (
-            travel && play && !props.demo && !view.testing && !input.view && !frame.occupied &&
+            travel && play && !demo && !view.testing && !input.view && !frame.occupied &&
             (display.portal || view.returnWorld)
         ) {
             void studio.travel(display.portal);
         }
-        display.feeding = play?.feeding;
-        display.jumping = input.view && input.view !== 'Fly' ? play?.jumping(input.view.id) : undefined;
         driving = display.driving;
         const signature = JSON.stringify(display);
         if (signature !== previous) {
@@ -245,10 +279,18 @@ function startSession(
             previous = signature;
         }
     }
-    handle = requestAnimationFrame(render);
-    return () => {
-        cancelAnimationFrame(handle);
-        detach();
-        audio.stop();
-    };
+    let handle = requestAnimationFrame(render);
+    return () => cancelAnimationFrame(handle);
+}
+
+function pollController(input: PlayerInput, seconds: number, paused: boolean) {
+    if (paused) {
+        input.clear();
+    }
+    else if (document.hidden || !document.hasFocus() || document.querySelector('dialog[open]')) {
+        input.controller.clear();
+    }
+    else {
+        input.controller.poll(seconds);
+    }
 }

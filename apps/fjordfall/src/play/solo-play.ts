@@ -1,11 +1,4 @@
 import { FixedStepClock } from '@shared/resilience/timing/fixed-step-clock.ts';
-import type { WorldPortal } from '../world/workspace-slot.ts';
-import { fly } from './creative-flight.ts';
-import { FishMeal } from './fish-meal.ts';
-import { nearestVisible } from './nearest-interaction.ts';
-import { swimShore } from './swim.ts';
-import { syncParticipants } from './sync-participants.ts';
-import { verticalFovDegrees } from './visibility.ts';
 
 import { AbilityTrial } from '../abilities/ability-trial.ts';
 import { controlsMotion } from '../abilities/ability.ts';
@@ -19,8 +12,12 @@ import {
 } from '../rules/object-rule.ts';
 import { RuleTimeline } from '../rules/rule-timeline.ts';
 import type { FjordWorld, GroundPoint } from '../world/fjord-world.ts';
+import type { WorldPortal } from '../world/workspace-slot.ts';
 import { createPlayObjects } from './create-play-objects.ts';
+import { fly } from './creative-flight.ts';
+import { FishMeal } from './fish-meal.ts';
 import { moveObjects } from './move-objects.ts';
+import { nearestVisible } from './nearest-interaction.ts';
 import { Participant, step } from './participant.ts';
 import {
     blocksTransition,
@@ -30,7 +27,15 @@ import {
     type PlayObject,
     type WalkingPosition
 } from './play-space.ts';
-import { swimmerControls, swimmerFrame, type Steering, type SwimmerView } from './swimmer-view.ts';
+import { swimShore } from './swim.ts';
+import {
+    swimmerControls,
+    swimmerFrame,
+    type Steering,
+    type SwimmerView
+} from './swimmer-view.ts';
+import { syncParticipants } from './sync-participants.ts';
+import { verticalFovDegrees } from './visibility.ts';
 
 export interface WalkingView extends GroundPoint {
     readonly yaw: number;
@@ -107,6 +112,13 @@ interface Avatar extends GroundPoint {
     readonly yaw: number;
 }
 
+export namespace SoloPlay {
+    export interface Preview {
+        readonly mode: 'camera' | 'workshop' | 'trial';
+        readonly test?: string;
+    }
+}
+
 export class SoloPlay {
     access?: HostPermissions;
     // One nanosecond of tolerance keeps exact frame splits from losing a step to rounding.
@@ -135,25 +147,25 @@ export class SoloPlay {
         };
     }
     private readonly previewId?: string;
-    private readonly previewMode: boolean | 'workshop';
+    private readonly previewMode?: SoloPlay.Preview['mode'];
     private readonly trial?: AbilityTrial;
     get trialSuccess() {
         return this.trial?.success;
     }
-    constructor(world: FjordWorld, previewId?: string, previewMode: boolean | 'workshop' = false, test?: string) {
+    constructor(world: FjordWorld, previewId?: string, preview?: SoloPlay.Preview) {
         this.world = world;
         this.spawn = world.game?.spawn ?? swimShore(world);
         if (world.game) {
             this.game = new GameSession(world.game, world.objects);
         }
         this.terrain = world.terrain;
-        this.previewMode = previewMode;
+        this.previewMode = preview?.mode;
         this.previewId = previewId;
         this.clock.advance(0);
         this.objects = createPlayObjects(world);
         this.byId = new Map(this.objects.map((object) => [object.item.id, object]));
         const target = previewId ? this.byId.get(previewId) : undefined;
-        const name = target?.item.abilities?.enabled.find((ability) => ability === test);
+        const name = target?.item.abilities?.enabled.find((ability) => ability === preview?.test);
         if (target && name) {
             this.trial = new AbilityTrial(target, name);
         }
@@ -210,9 +222,22 @@ export class SoloPlay {
         const { x, z } = this.soloStart().point;
         return { x, z };
     }
+    private releasedSwimmer?: PlayObject;
+    get watchingRelease() {
+        return !!this.releasedSwimmer;
+    }
+    stopWatchingRelease() {
+        this.releasedSwimmer = undefined;
+    }
     startAtCreation(id: string, aspect = 1) {
         const body = this.byId.get(id);
-        if (!body || body.item.swim || this.players.size || body.broken) {
+        if (!body || this.players.size || body.broken) {
+            return;
+        }
+        if (body.item.swim) {
+            if (!this.access && !this.game && !this.previewId) {
+                this.releasedSwimmer = body;
+            }
             return;
         }
         const { x, z, width, depth } = body.box;
@@ -225,13 +250,32 @@ export class SoloPlay {
             spawn = resolveSpawn(space, { x: x + (x > 0 ? -distance : distance), z });
         }
         const player = new Participant('solo', spawn);
-        const dx = player.pedestrian.x - x, dz = player.pedestrian.z - z;
-        player.yaw = Math.atan2(dx, dz);
-        player.pitch = Math.atan2(body.bottom + body.bounds.height / 2 - player.eyes.y, Math.hypot(dx, dz));
+        this.faceCreation(player, body);
         if (body.item.abilities?.enabled.some(controlsMotion)) {
             player.enter(body, this.space(), this.tick);
         }
         this.players.set('solo', player);
+    }
+    private faceCreation(player: Participant, body: PlayObject) {
+        const eyes = player.eyes;
+        const dx = eyes.x - body.box.x, dz = eyes.z - body.box.z;
+        player.yaw = Math.atan2(dx, dz);
+        player.pitch = Math.atan2(body.elevation + body.bounds.y - eyes.y, Math.hypot(dx, dz));
+    }
+    private watchRelease() {
+        const body = this.releasedSwimmer;
+        if (!body) {
+            return;
+        }
+        const player = this.players.get('solo');
+        if (!player || body.broken || player.driver || player.held || player.spectating) {
+            this.stopWatchingRelease();
+            return;
+        }
+        this.faceCreation(player, body);
+        if (this.tick * step >= 3) {
+            this.stopWatchingRelease();
+        }
     }
     meetingPoint(id: string): GroundPoint | undefined {
         const player = this.players.get(id);
@@ -250,6 +294,7 @@ export class SoloPlay {
         return { x: pedestrian.x, z: pedestrian.z, yaw, pitch, thirdPerson };
     }
     restoreWalk(view: WalkingView) {
+        this.stopWatchingRelease();
         const player = new Participant('solo', resolveSpawn(this.space(), view));
         player.yaw = view.yaw;
         player.pitch = view.pitch;
@@ -259,6 +304,14 @@ export class SoloPlay {
 
     private flight?: Camera;
     advance(elapsedSeconds: number, input: PlayInput, view?: SwimmerView | 'Fly'): SoloFrame {
+        if (
+            this.releasedSwimmer && (
+                view || input.move || input.strafe || input.turn || input.lift || input.lookX || input.lookY ||
+                input.camera || input.interact || input.honk || input.lights
+            )
+        ) {
+            this.stopWatchingRelease();
+        }
         const flying = view === 'Fly' && !this.game && !this.previewId && !this.players.get('solo')?.driver;
         const watching = view === 'Fly' ? undefined : swimmerControls(view, this.byId, input);
         const steering = watching?.steering;
@@ -298,6 +351,7 @@ export class SoloPlay {
         return this.meal?.show(display) ?? display;
     }
     advanceRoom(elapsedSeconds: number, inputs: ReadonlyMap<string, PlayInput | TickInput>) {
+        this.stopWatchingRelease();
         return this.simulate(elapsedSeconds, inputs);
     }
     private roster(inputs: ReadonlyMap<string, PlayInput | TickInput>) {
@@ -342,6 +396,9 @@ export class SoloPlay {
     ): ReadonlyMap<string, PlayFrame> {
         this.cues = [];
         let { everyone, players } = this.roster(inputs);
+        if (!this.tick) {
+            this.watchRelease();
+        }
         this.elapsedMs += elapsedSeconds * 1000;
         const frameSeconds = this.clock.advance(this.elapsedMs);
         this.pendingLookSeconds += frameSeconds;
@@ -383,6 +440,7 @@ export class SoloPlay {
                 this.trial?.motion(player, this.terrain, this.tick);
                 player.clearEdges();
             }
+            this.watchRelease();
         }
         return this.frames(everyone);
     }
@@ -401,9 +459,9 @@ export class SoloPlay {
                 this.apply(player, preview, { kind: 'Play sound', target: SELF, sound: settings.sound });
             }
         }
-        if (this.previewMode === true || settings?.enabled.some(controlsMotion)) {
+        if (this.previewMode === 'camera' || settings?.enabled.some(controlsMotion)) {
             player.enter(preview, this.space(player), this.tick);
-            if (this.previewMode === true) {
+            if (this.previewMode === 'camera') {
                 player.thirdPerson = false;
                 player.mounted = true;
             }

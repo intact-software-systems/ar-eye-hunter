@@ -84,14 +84,14 @@ it('moves the camera with its animated block and falls back when the part is hid
         clip: createClip('Bounce', 'y', 4)
     } as const;
     const object = { ...fish, camera: { block, yaw: 0, pitch: 0 }, parts: [part] };
-    const mounted = new SoloPlay({ ...world, objects: [object] }, object.id, true);
+    const mounted = new SoloPlay({ ...world, objects: [object] }, object.id, { mode: 'camera' });
     const start = mounted.advance(0, idleInput).camera;
     let current = start;
     for (let frame = 0; frame < 30; frame++) {
         current = mounted.advance(1 / 60, idleInput).camera;
     }
     expect(current.y - start.y).toBeCloseTo(4 * BLOCK_SIZE);
-    const hidden = new SoloPlay({ ...world, objects: [{ ...object, parts: [{ ...part, hidden: true }] }] }, object.id, true);
+    const hidden = new SoloPlay({ ...world, objects: [{ ...object, parts: [{ ...part, hidden: true }] }] }, object.id, { mode: 'camera' });
     expect(hidden.advance(0, idleInput).camera.y).not.toBe(start.y);
 });
 
