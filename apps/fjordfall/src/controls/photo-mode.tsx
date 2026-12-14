@@ -6,9 +6,8 @@ import './photo-mode.css';
 interface Props {
     readonly scene: FjordScene;
     readonly canvas: HTMLCanvasElement;
-    readonly underwater: boolean;
 }
-function capture({ scene, canvas, underwater }: Props) {
+function capture({ scene, canvas }: Props) {
     const copy = document.createElement('canvas');
     const w = copy.width = canvas.width, h = copy.height = canvas.height;
     const ctx = copy.getContext('2d');
@@ -18,16 +17,6 @@ function capture({ scene, canvas, underwater }: Props) {
     // Copy immediately after rendering, before WebGL discards the drawing buffer.
     scene.drawPhoto();
     ctx.drawImage(canvas, 0, 0);
-    if (underwater) {
-        ctx.save();
-        ctx.scale(w, h);
-        const water = ctx.createRadialGradient(.5, .5, 0, .5, .5, Math.SQRT1_2);
-        water.addColorStop(0, '#00aecc18');
-        water.addColorStop(1, '#00375299');
-        ctx.fillStyle = water;
-        ctx.fillRect(0, 0, 1, 1);
-        ctx.restore();
-    }
     return copy;
 }
 

@@ -1,5 +1,6 @@
 import * as THREE from 'three';
 import type { Terrain } from '../terrain/landscapes.ts';
+import { cameraDepth } from '../terrain/swimming-water.ts';
 import type { TerrainTool } from '../terrain/terrain-editor.tsx';
 import { groundLevel } from '../terrain/voxel-world.ts';
 import { computeFootprint } from '../world/footprint.ts';
@@ -531,6 +532,15 @@ export class FjordScene {
             seconds: this.playing ? this.playTime : this.surveySeconds,
             level
         });
+        this.daylight.fog.density = (this.terrain ? this.terrain.fog / 1000 : .012) * [1.45, 1.15, 1, .9][level];
+        if (this.chunks && this.terrain) {
+            this.chunks.lightWater(this.daylight, {
+                depth: this.playing ? cameraDepth(this.terrain, center) : 0,
+                seconds: reduced ? 0 : this.playTime,
+                level,
+                clear: this.terrain.weather === 'Clear'
+            });
+        }
         if (this.level === level) {
             return;
         }
@@ -540,7 +550,6 @@ export class FjordScene {
             this.renderer.setPixelRatio(ratio);
         }
         this.renderer.shadowMap.enabled = level >= 2;
-        this.daylight.fog.density = (this.terrain ? this.terrain.fog / 1000 : .012) * [1.45, 1.15, 1, .9][level];
         this.scene.traverse((node) => {
             if (node instanceof THREE.DirectionalLight) {
                 node.castShadow = level >= 2;

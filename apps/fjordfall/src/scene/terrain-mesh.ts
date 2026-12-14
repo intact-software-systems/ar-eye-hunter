@@ -3,6 +3,8 @@ import type { Terrain } from '../terrain/landscapes.ts';
 import { chunkKey } from '../terrain/voxel-world.ts';
 import type { GroundPoint } from '../world/fjord-world.ts';
 import { buildChunk } from './build-chunk.ts';
+import type { Daylight } from './landscape/daylight.ts';
+import { UnderwaterLight, type WaterView } from './landscape/underwater-light.ts';
 
 export class TerrainMesh extends THREE.Group {
     private current?: Terrain;
@@ -14,6 +16,23 @@ export class TerrainMesh extends THREE.Group {
         opacity: .15,
         depthWrite: false
     });
+    private readonly underwater = new UnderwaterLight(this.material);
+    private surface: THREE.Material = this.water;
+    lightWater(daylight: Daylight, view: WaterView) {
+        this.underwater.apply(daylight, view);
+        const surface = view.depth > 0 ? this.underwater.underside : this.water;
+        if (this.surface === surface) {
+            return;
+        }
+        this.surface = surface;
+        for (const mesh of this.resident.values()) {
+            for (const child of mesh.children) {
+                if (child instanceof THREE.Mesh) {
+                    child.material = surface;
+                }
+            }
+        }
+    }
     private readonly resident = new Map<string, THREE.Mesh>();
     private queue: GroundPoint[] = [];
     private center = '';
@@ -63,7 +82,7 @@ export class TerrainMesh extends THREE.Group {
         const { land, water } = buildChunk(this.current, point);
         const mesh = new THREE.Mesh(land, this.material);
         if (water) {
-            mesh.add(new THREE.Mesh(water, this.water));
+            mesh.add(new THREE.Mesh(water, this.surface));
         }
         this.resident.set(chunkKey(point.x, point.z), mesh);
         this.add(mesh);
@@ -87,6 +106,7 @@ export class TerrainMesh extends THREE.Group {
         this.queue = [];
         this.material.dispose();
         this.water.dispose();
+        this.underwater.underside.dispose();
         this.removeFromParent();
     }
 }

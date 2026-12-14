@@ -492,6 +492,13 @@ the setting for a surface course. Existing games default to surface play.
 
 [Desktop reef](first-play/desktop-reef.png) · [Phone reef](first-play/phone-reef.png)
 
+Dive in **Free flight** or walk the reef to see the water darken as you descend.
+Look up to see the sky through the surface. **High** and **Ultra** add moving
+sunlight on shallow seabeds. **Freeze** holds the light in place for photos.
+Reduced motion keeps the ripples still.
+
+[Desktop sunlight](first-play/desktop-sunlit-reef.png) · [Phone sunlight](first-play/phone-sunlit-reef.png)
+
 ## Play together
 
 1. In two terminals at the repo root, run `npm --workspace fjordfall run start:rallar`

@@ -84,6 +84,7 @@ class Faces {
         this.world = world;
     }
     readonly coordinates: number[] = [];
+    readonly depths: number[] = [];
     readonly colors: number[] = [];
     readonly indices: number[] = [];
     add(
@@ -97,10 +98,17 @@ class Faces {
             0.95 + 0.05 * Math.sin((cell.x + .5) * 23 + (cell.z + .5) * 9)
         );
         const light = depth ? fullLight : cornerLight(this.world, face.outside, axes);
+        const { outside } = face;
+        // The depth scan stops at ten layers. Deeper faces only receive the base tint.
+        const exposed = depth > 0 && depth < 10 && material !== 'Water' &&
+            terrainCell(this.world, { x: outside.x, y: outside.y + depth, z: outside.z }) === 'Air';
         for (let i = 0; i < 4; i++) {
             const offset = axes.offsets[i];
             this.coordinates.push(cell.x + offset.x, cell.y + offset.y, cell.z + offset.z);
             this.colors.push(color.r * light[i], color.g * light[i], color.b * light[i]);
+            if (material !== 'Water') {
+                this.depths.push(exposed ? depth : 0);
+            }
         }
         const indices = this.indices;
         // Join the darker pair so a single shaded corner fades naturally across the face.
@@ -115,6 +123,9 @@ class Faces {
         const geometry = new THREE.BufferGeometry();
         geometry.setAttribute('position', new THREE.Float32BufferAttribute(this.coordinates, 3));
         geometry.setAttribute('color', new THREE.Float32BufferAttribute(this.colors, 3));
+        if (this.depths.length) {
+            geometry.setAttribute('waterDepth', new THREE.Float32BufferAttribute(this.depths, 1));
+        }
         geometry.setIndex(this.indices);
         geometry.computeVertexNormals();
         return geometry;

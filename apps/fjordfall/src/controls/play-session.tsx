@@ -114,16 +114,14 @@ export function PlaySession(props: SessionProps) {
             {studio.room && !testing && <QuickMessages room={studio.room} />}
         </SessionBar>
     );
-    const water = hud.underwater && <div className="underwater-view" />;
     if (canAdjust && rate === 0) {
         return (
             <>
-                {water}
                 {bar}
                 <div className="play-status" role="status">
                     <strong>Frozen</strong>
                     {mode === 'Fly' && <div>{hud.flightHeight}</div>}
-                    <PhotoMode canvas={props.canvas} scene={props.scene} underwater={!!hud.underwater} />
+                    <PhotoMode canvas={props.canvas} scene={props.scene} />
                     <button onClick={() => speed(1)}>Resume</button>
                 </div>
             </>
@@ -131,7 +129,6 @@ export function PlaySession(props: SessionProps) {
     }
     return (
         <>
-            {water}
             {bar}
             {!studio.snapshot().testing && studio.room?.host && studio.room.access.paused && (
                 <div className="paused-host">

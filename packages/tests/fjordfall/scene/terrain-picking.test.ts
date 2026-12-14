@@ -374,3 +374,75 @@ it('moves the sky, fog and shadows by simulation tick and restores fixed light o
         scene.dispose();
     }
 });
+
+it('absorbs light with real camera depth and restores air fog at the waterline and inside dry pockets', () => {
+    const { graphics, scene } = openScene();
+    const terrain = {
+        ...createTerrain('Blank world', 256, 1),
+        edits: {
+            '-1,2,0': 'Water',
+            '-1,1,0': 'Water',
+            '-1,0,0': 'Water',
+            '-1,-1,0': 'Air',
+            '-1,-2,0': 'Water'
+        } as const
+    };
+    const frameAtSpawn = new SoloPlay(createWorld('pond')).advance(0, idleInput);
+    function view(y: number) {
+        scene.play({ ...frameAtSpawn, camera: { ...frameAtSpawn.camera, x: -.25, z: .5, y } }, .01);
+        const rendered = frame.mock.lastCall![0];
+        const fog = rendered.fog as THREE.FogExp2;
+        const sun = rendered.children.find((n) => n instanceof THREE.DirectionalLight)!;
+        return {
+            fog: fog.color.getHex(),
+            density: fog.density,
+            sky: (rendered.background as THREE.Color).getHex(),
+            intensity: sun.intensity,
+            red: sun.color.r
+        };
+    }
+    try {
+        scene.environment(terrain);
+        for (const quality of ['Low', 'Medium', 'High', 'Ultra'] as const) {
+            graphics.choose(quality);
+            const dry = view(3), shallow = view(2.5), deep = view(.25);
+            expect(shallow.density).toBeGreaterThan(dry.density);
+            expect(deep.density).toBeGreaterThan(shallow.density);
+            expect(deep.fog).not.toBe(shallow.fog);
+            expect(deep.sky).not.toBe(dry.sky);
+            expect(deep.intensity).toBeLessThan(shallow.intensity);
+            expect(deep.red).toBeLessThan(shallow.red);
+            expect(view(.25)).toEqual(deep);
+            expect(view(-.5)).toEqual(dry);
+            expect(view(-1.5)).toEqual(shallow);
+            expect(view(3)).toEqual(dry);
+        }
+    }
+    finally {
+        scene.dispose();
+    }
+});
+
+it('shows the underside of a raised water surface from below and restores top picking after leaving play', () => {
+    const { graphics, scene, frames } = openScene();
+    graphics.choose('High');
+    const terrain = { ...createTerrain('Blank world', 256, 1), edits: { '0,0,0': 'Water', '0,1,0': 'Water' } as const };
+    const start = new SoloPlay(createWorld('dive')).advance(0, idleInput);
+    try {
+        scene.environment(terrain);
+        scene.play({ ...start, camera: { ...start.camera, x: .5, z: .5, y: .5 } }, .01);
+        while (frames.length) {
+            frames.shift()!(0);
+        }
+        const ground = frame.mock.lastCall![0].children.find((n) => n instanceof TerrainMesh)!;
+        const up = new THREE.Raycaster(new THREE.Vector3(.5, .5, .5), new THREE.Vector3(0, 1, 0));
+        expect(up.intersectObjects(ground.children)[0]?.point.y).toBe(2);
+        scene.edit({ mode: 'Build', worldId: 'dive' });
+        const down = new THREE.Raycaster(new THREE.Vector3(.5, 3, .5), new THREE.Vector3(0, -1, 0));
+        expect(down.intersectObjects(ground.children)[0]?.point.y).toBe(2);
+        expect(up.intersectObjects(ground.children)).toHaveLength(0);
+    }
+    finally {
+        scene.dispose();
+    }
+});

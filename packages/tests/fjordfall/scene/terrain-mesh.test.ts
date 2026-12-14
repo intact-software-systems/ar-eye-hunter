@@ -127,3 +127,33 @@ it('shades only the sheltered corners by a wall beyond the loaded chunk, leaving
     expect(top({})).toEqual(open);
     mesh.dispose();
 });
+
+it('projects ripple light onto open pools and excludes water capped by solid rock', () => {
+    const terrain = {
+        ...createTerrain('Blank world', 256, 1),
+        edits: {
+            '4,0,4': 'Sand',
+            '4,1,4': 'Water',
+            '4,2,4': 'Rock',
+            '5,0,4': 'Sand',
+            '5,1,4': 'Water',
+            '5,2,4': 'Air'
+        } as const
+    };
+    const mesh = new TerrainMesh();
+    try {
+        mesh.update(terrain, { x: 4, z: 4 }, 0);
+        mesh.buildNext();
+        function litDepth(x: number) {
+            const ray = new THREE.Raycaster(new THREE.Vector3(x, 1.5, 4.5), new THREE.Vector3(0, -1, 0));
+            const [floor] = ray.intersectObjects<THREE.Mesh>(mesh.children);
+            expect(floor.point.y).toBe(1);
+            return floor.object.geometry.getAttribute('waterDepth').getX(floor.face!.a);
+        }
+        expect(litDepth(5.5)).toBe(1);
+        expect(litDepth(4.5)).toBe(0);
+    }
+    finally {
+        mesh.dispose();
+    }
+});

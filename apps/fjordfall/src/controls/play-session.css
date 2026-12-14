@@ -107,13 +107,6 @@
     font-weight: 600;
 }
 
-.underwater-view {
-    position: absolute;
-    inset: 0;
-    pointer-events: none;
-    background: radial-gradient(ellipse, #00aecc18, #00375299);
-}
-
 @media (max-width: 1040px) {
     .play-readouts:has(.game-score):has(.play-guidance > *) {
         position: absolute;

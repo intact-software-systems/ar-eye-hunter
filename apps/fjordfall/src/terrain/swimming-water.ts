@@ -90,3 +90,11 @@ export function lagoonSites(
     }
     return sites;
 }
+
+export function cameraDepth(terrain: Terrain, point: GroundPoint & { readonly y: number; }) {
+    const cell = { x: Math.floor(point.x), y: Math.floor(point.y), z: Math.floor(point.z) };
+    while (terrainCell(terrain, cell) === 'Water') {
+        cell.y++;
+    }
+    return Math.max(0, cell.y - point.y);
+}
