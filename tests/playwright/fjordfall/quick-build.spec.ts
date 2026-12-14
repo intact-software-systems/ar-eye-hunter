@@ -1,0 +1,73 @@
+import { expect, test } from '@playwright/test';
+import { button, picture, place } from './studio-controls.ts';
+
+test('start drawing from a walk, place a creation and return to the avatar', async ({ page }) => {
+    await page.goto('/#studio');
+    await button(page, 'Enter world').click();
+    const quick = button(page, 'Quick build');
+    await expect(quick).toBeVisible();
+    await quick.click();
+    await picture(page, 'quick-build');
+    await page.keyboard.press('Escape');
+    await expect(quick).toBeFocused();
+    await quick.click();
+    await button(page, 'Draw a creation').click();
+    await button(page, 'Try the trout').click();
+    await button(page, 'Make 3D').click();
+    await button(page, 'Place in world').click();
+    await expect(page.getByRole('spinbutton', { name: 'Z', exact: true })).toHaveValue('6');
+    await button(page, 'Place').click();
+    await button(page, 'Resume play').click();
+    await expect(quick).toBeVisible();
+    await button(page, 'Edit world').click();
+    await expect(button(page, 'Enter world')).toBeVisible();
+});
+test('start terrain work at the spot ahead and resume walking', async ({ page }) => {
+    await page.goto('/#studio');
+    await button(page, 'Enter world').click();
+    await expect(button(page, 'Quick build')).toBeVisible();
+    await button(page, 'Quick build').click();
+    await button(page, 'Edit terrain').click();
+    await button(page, 'Create terrain').click();
+    await expect(page.getByLabel('Terrain Z')).toHaveValue('6');
+    await button(page, 'Apply brush').click();
+    await expect(button(page, 'Undo')).toBeEnabled();
+    await button(page, 'Done').click();
+    await button(page, 'Resume play').click();
+    await expect(button(page, 'Quick build')).toBeVisible();
+});
+
+test('preview a library copy ahead, cancel and retry without losing the original', async ({ page }) => {
+    await page.goto('/#studio');
+    await button(page, 'Try the trout').click();
+    await place(page);
+    await button(page, 'Enter world').click();
+    for (const action of ['Cancel', 'Place']) {
+        await button(page, 'Quick build').click();
+        await button(page, 'Place from library').click({ timeout: 2500 });
+        await expect(page.getByRole('dialog', { name: 'Quick build' }).getByText('Creation 1', { exact: true }))
+            .toBeVisible();
+        await expect(page.getByText('Draft · 1 object', { exact: true })).toBeVisible({ timeout: 1500 });
+        await picture(page, 'quick-library');
+        await button(page, 'Place draft copy').click();
+        const z = page.getByRole('spinbutton', { name: 'Z', exact: true });
+        await expect(z).toHaveValue('6');
+        await z.fill('3');
+        await button(page, action).click();
+        await expect(page.getByRole('heading', { name: action === 'Cancel' ? 'Objects · 1' : 'Objects · 2' }))
+            .toBeAttached();
+        await button(page, 'Resume play').click();
+        await expect(button(page, 'Quick build')).toBeVisible();
+    }
+});
+test('keep quick building reachable with movement hints on a narrow touch screen', async ({ page }) => {
+    await page.goto('/#studio');
+    await page.setViewportSize({ width: 320, height: 568 });
+    await button(page, 'Enter world').click();
+    if (await button(page, 'Show controls').isVisible()) {
+        await button(page, 'Show controls').click();
+    }
+    await expect(page.getByRole('note', { name: 'Movement controls' })).toBeVisible();
+    await button(page, 'Quick build').click({ timeout: 1500 });
+    await expect(page.getByRole('dialog', { name: 'Quick build' })).toBeVisible();
+});

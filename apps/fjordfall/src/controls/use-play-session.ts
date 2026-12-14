@@ -3,6 +3,7 @@ import type { ReturnToPlay } from './return-to-play.ts';
 
 import { SoloPlay, type PlayFrame, type SoloFrame } from '../play/solo-play.ts';
 import type { FjordScene } from '../scene/fjord-scene.ts';
+import type { GroundPoint } from '../world/fjord-world.ts';
 import type { StudioView } from '../world/studio-view.ts';
 import type { Studio } from '../world/studio.ts';
 import { PlayerInput } from './player-input.ts';
@@ -39,7 +40,7 @@ const idleDisplay: Display = { prompt: '', message: '', driving: false, lit: fal
 
 interface PlaySessionState {
     readonly feed: (id: string) => void;
-    readonly remember: (creation: string) => void;
+    readonly remember: (creation?: string) => GroundPoint | undefined;
     readonly input: PlayerInput;
     readonly hud: Display;
     readonly restart: () => void;
@@ -62,9 +63,9 @@ export function usePlaySession(props: SessionProps): PlaySessionState {
         reset,
         returnToPlay
     ]);
-    function remember(creation: string) {
+    function remember(creation?: string) {
         if (solo.current) {
-            returnToPlay?.remember(studio.snapshot().world, creation, solo.current);
+            return returnToPlay?.remember(studio.snapshot().world, creation, solo.current);
         }
     }
     function feed(id: string) {

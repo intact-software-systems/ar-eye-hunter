@@ -98,10 +98,10 @@ function App({ studio, audio }: { studio: Studio; audio: SoundBank; }) {
     }
     const view = useSyncExternalStore(studio.subscribe, studio.snapshot);
     useEffect(() => {
-        if (view.busy || studio.room || view.mode === 'Draw') {
+        if (view.busy || studio.room || (view.mode === 'Draw' && !returnToPlay.buildSpot(view.world))) {
             returnToPlay.clear();
         }
-    }, [returnToPlay, view.busy, studio.room, view.mode]);
+    }, [returnToPlay, view.busy, studio.room, view.mode, view.world]);
     const challengeState = useChallenge(view, !studio.room);
     useEffect(() => {
         void studio.files.start();
@@ -120,7 +120,10 @@ function App({ studio, audio }: { studio: Studio; audio: SoundBank; }) {
         <div className={'studio ' + (view.mode === 'Create' ? 'build workshop' : view.mode.toLowerCase())}>
             {view.mode !== 'Play' && (
                 <Header
-                    resume={view.mode !== 'Draw' && !studio.room && returnToPlay.available(view.world)}
+                    resume={!studio.room &&
+                        (view.mode === 'Draw'
+                            ? !!returnToPlay.buildSpot(view.world)
+                            : returnToPlay.available(view.world))}
                     home={() => navigate(true)}
                     studio={studio}
                     audio={audio}
@@ -131,7 +134,7 @@ function App({ studio, audio }: { studio: Studio; audio: SoundBank; }) {
                 ? <DrawingTools studio={studio} />
                 : <Stage returnToPlay={returnToPlay} studio={studio} view={view} audio={audio} />}
             {(view.mode === 'Build' || view.mode === 'Create' || view.testing) && (
-                <Inspector studio={studio} audio={audio} />
+                <Inspector studio={studio} audio={audio} buildSpot={returnToPlay.buildSpot(view.world)} />
             )}
             <RevisionPreview studio={studio} />
             {view.draftNotice && <div role="status" className="draft-warning">{view.draftNotice}</div>}

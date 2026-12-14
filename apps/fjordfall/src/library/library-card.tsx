@@ -18,7 +18,11 @@ export function Preview({ entry }: { entry: LibraryVersion; }) {
             {kind === 'Collection' &&
                 world.objects.slice(1, 5).map((member) => <Thumbnail key={member.id} item={member} />)}
             {entry.description && <span>{entry.description}</span>}
-            <small>{kind}{kind !== 'Creation' && ' · ' + world.objects.length + ' objects'}</small>
+            <small>
+                {kind}
+                {kind !== 'Creation' &&
+                    (world.objects.length === 1 ? ' · 1 object' : ' · ' + world.objects.length + ' objects')}
+            </small>
         </div>
     );
 }
@@ -87,7 +91,13 @@ export function LibraryCard(
     );
 }
 
-function UseCopy({ entry, actions, locked }: { entry: LibraryVersion; actions: LibraryActions; locked: boolean; }) {
+export function UseCopy(
+    { entry, actions, locked }: {
+        entry: LibraryVersion;
+        actions: Pick<LibraryActions, 'studio' | 'message' | 'close'>;
+        locked: boolean;
+    }
+) {
     const [links, setLinks] = useState(new Map<string, string>());
     const { studio, close, message } = actions;
     const missing = externalReferences(entry.world);
@@ -140,7 +150,7 @@ function UseCopy({ entry, actions, locked }: { entry: LibraryVersion; actions: L
                     </select>
                 </label>
             ))}
-            {entry.kind === 'Draft' && (
+            {entry.kind === 'Draft' && studio.snapshot().mode !== 'Play' && (
                 <button
                     disabled={locked || requiresLinks(entry.world, links)}
                     onClick={() => {

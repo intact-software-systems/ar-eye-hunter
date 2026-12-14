@@ -137,6 +137,10 @@ To give a solo action a personal name, choose **Actions → Customise action**. 
 
 [Desktop editor](first-play/desktop-edit-action.png) · [Phone editor](first-play/phone-edit-action.png)
 
+While walking in a solo sandbox, choose **＋** for **Quick build**. Continue your drawing, place a copy from your local library, or edit terrain. The preview starts up to four metres ahead of your avatar. You can adjust the spot before placing. Choose **Resume play** to return to your walking view. If the new scenery blocks your old position, the game looks for a safe spot nearby. **Edit world** still opens Build without saving a return position.
+
+[Desktop menu](first-play/desktop-quick-build.png) · [Desktop library](first-play/desktop-quick-library.png) · [Phone menu](first-play/phone-quick-build.png) · [Phone library](first-play/phone-quick-library.png)
+
 Choose **?** to see movement controls. Close them with **×**. The instructions change when you swim, drive or fly. Your choice lasts through view changes and freezing until you leave Play. Instructions start open on large keyboard screens and closed on touch and narrow screens.
 
 While on foot in a solo sandbox, choose **Free flight** to explore with a detached camera. Move with the stick or WASD and drag to look. Hold **Ascend** (R) to climb or **Descend** (Q) to dive over water. The readout switches from elevation to depth below the local water surface. The camera stops above the seabed and at the edge of the landscape. **Return to avatar** restores your walking view. The world keeps running unless you freeze it.

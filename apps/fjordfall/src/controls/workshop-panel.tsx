@@ -2,12 +2,13 @@ import type { ReactNode } from 'react';
 import { PersonalityPicker } from '../swimming/personality-picker.tsx';
 import { RestControls } from '../swimming/rest-controls.tsx';
 import { SwimWorkshop } from '../swimming/swim-workshop.tsx';
-import type { WorldObject } from '../world/fjord-world.ts';
+import type { GroundPoint, WorldObject } from '../world/fjord-world.ts';
 import type { Studio } from '../world/studio.ts';
 import type { SoundBank } from './sound-bank.ts';
 import './workshop-panel.css';
 
 interface WorkshopProps {
+    readonly buildSpot?: GroundPoint;
     readonly studio: Studio;
     readonly audio: SoundBank;
     readonly item: WorldObject;
@@ -31,7 +32,7 @@ function draftStatus(studio: Studio) {
     return 'Draft saved';
 }
 
-export function WorkshopPanel({ studio, audio, item, children }: WorkshopProps) {
+export function WorkshopPanel({ studio, audio, item, children, buildSpot }: WorkshopProps) {
     const { editing } = studio.snapshot();
     return (
         <>
@@ -77,7 +78,12 @@ export function WorkshopPanel({ studio, audio, item, children }: WorkshopProps) 
                         <>
                             <button
                                 className={studio.room ? 'primary' : undefined}
-                                onClick={() => studio.beginPlacement('new')}
+                                onClick={() => {
+                                    studio.beginPlacement('new');
+                                    if (buildSpot && studio.snapshot().pending?.id === item.id) {
+                                        studio.placeAt(buildSpot);
+                                    }
+                                }}
                             >
                                 Place in world
                             </button>

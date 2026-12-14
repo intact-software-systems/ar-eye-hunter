@@ -5,6 +5,7 @@ import { ActionButtons } from './action-buttons.tsx';
 import { ExplorationMap } from './exploration-map.tsx';
 import { useMovementHints } from './movement-hints.tsx';
 import { PhotoMode } from './photo-mode.tsx';
+import { QuickBuild } from './quick-build.tsx';
 
 import { HostControls } from '../multiplayer/host-controls.tsx';
 import type { PlayerInput } from './player-input.ts';
@@ -196,6 +197,9 @@ export function PlaySession(props: SessionProps) {
                 </div>
             )}
             {!riding && mode !== 'Follow' && <Stick input={input} />}
+            {canAdjust && !world.game && !hud.driving && !mode && (
+                <QuickBuild studio={studio} input={input} remember={remember} />
+            )}
             <ActionButtons
                 input={input}
                 hud={hud}

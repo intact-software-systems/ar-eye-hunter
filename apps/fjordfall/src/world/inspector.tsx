@@ -25,7 +25,7 @@ import { PartEditor } from '../parts/part-editor.tsx';
 import { BehaviorEditor } from '../play/behavior-editor.tsx';
 import { Thumbnail, type RuleFocus } from '../rules/rule-editor.tsx';
 import { TerrainEditor } from '../terrain/terrain-editor.tsx';
-import type { WorldObject } from './fjord-world.ts';
+import type { GroundPoint, WorldObject } from './fjord-world.ts';
 import { PhysicalProperties } from './physical-properties.tsx';
 import type { Studio } from './studio.ts';
 
@@ -332,11 +332,12 @@ function BrushTools({ studio }: { studio: Studio; }) {
 }
 
 interface InspectorProps {
+    readonly buildSpot?: GroundPoint;
     readonly studio: Studio;
     readonly audio: SoundBank;
 }
 
-export function Inspector({ studio, audio }: InspectorProps) {
+export function Inspector(props: InspectorProps) {
     const [collapsed, collapse] = useState(false);
     const [expanded, expand] = useState(false);
     return (
@@ -347,18 +348,18 @@ export function Inspector({ studio, audio }: InspectorProps) {
             <button className="expand" onClick={() => expand(!expanded)}>
                 {expanded ? 'Shrink tools' : 'Expand tools'}
             </button>
-            <WorkspaceTools studio={studio} audio={audio} />
+            <WorkspaceTools {...props} />
         </aside>
     );
 }
 
-function WorkspaceTools({ studio, audio }: InspectorProps) {
+function WorkspaceTools({ studio, audio, buildSpot }: InspectorProps) {
     const { pending, selected, world, mode: active, multi, testing, draft } = studio.snapshot();
     const mode = testing?.candidate ? 'Create' : testing ? 'Build' : active;
     const item = mode === 'Create' ? draft : studio.selection;
     if (mode === 'Create' && item) {
         return (
-            <WorkshopPanel studio={studio} audio={audio} item={item}>
+            <WorkshopPanel studio={studio} audio={audio} item={item} buildSpot={buildSpot}>
                 <ObjectPanel audio={audio} key={item.id} item={item} studio={studio} />
             </WorkshopPanel>
         );
