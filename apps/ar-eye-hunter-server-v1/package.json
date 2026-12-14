@@ -10,7 +10,8 @@
     "test": "bun test test/"
   },
   "dependencies": {
-    "@electric-sql/pglite": "^0.6.3",
+    "@electric-sql/pglite": "^0.5.16",
+    "@hono/bun": "^1.0.1",
     "@js-temporal/polyfill": "^0.5.1",
     "graphology": "^0.26.0",
     "hono": "^5.0.2",

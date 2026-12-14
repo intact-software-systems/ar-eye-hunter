@@ -242,8 +242,8 @@ async function readOptionalJsonBody(context: Context): Promise<JsonWireValue> {
 
 function readStateScope(context: Context): StateScope {
     return {
-        applicationId: context.req.param('applicationId'),
-        workspaceId: context.req.param('workspaceId')
+        applicationId: context.req.param('applicationId')!,
+        workspaceId: context.req.param('workspaceId')!
     };
 }
 

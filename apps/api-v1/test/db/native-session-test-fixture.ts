@@ -1,5 +1,5 @@
+import { websocket, type BunWebSocketData } from '@hono/bun';
 import type { Hono } from 'hono';
-import { websocket, type BunWebSocketData } from 'hono/bun';
 import assert from 'node:assert/strict';
 
 import type { IssuedAuthSession } from '@shared-server/rallar-system/auth/persistence/auth-session-types.ts';

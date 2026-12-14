@@ -111,8 +111,8 @@ async function respondToSpaStatisticsRequest(
 
 function toScope(context: Context): StateScope {
     return {
-        applicationId: context.req.param('applicationId'),
-        workspaceId: context.req.param('workspaceId')
+        applicationId: context.req.param('applicationId')!,
+        workspaceId: context.req.param('workspaceId')!
     };
 }
 

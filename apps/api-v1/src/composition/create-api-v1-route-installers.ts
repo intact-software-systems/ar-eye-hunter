@@ -1,9 +1,9 @@
+import { upgradeWebSocket } from '@hono/bun';
 import { availableGuestSnapshot } from '@shared-server/http/available-guest-snapshot.ts';
 import { readRoomGuestSession } from '@shared-server/http/room-guest-request.ts';
 import type { ReadAdminRoomTopologyPlans } from '@shared-server/rallar-system/admin-operations/rooms/read-admin-room-topology-plans.ts';
 import type { ReadAdminRoomTopologyWork } from '@shared-server/rallar-system/admin-operations/rooms/read-admin-room-topology-work.ts';
 import type { Hono } from 'hono';
-import { upgradeWebSocket } from 'hono/bun';
 import type { GroupStateRouteDependencies } from '../group-state/group-state-route-contracts.ts';
 import { registerGuestBookingWatch } from '../group-state/guests/register-guest-booking-watch.ts';
 import {

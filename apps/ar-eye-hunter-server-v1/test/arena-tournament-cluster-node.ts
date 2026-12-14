@@ -1,6 +1,7 @@
 import type { ApiV1DatabaseNotificationPort } from '@api-v1/src/db/api-v1-database-lifecycle.ts';
 import { createPostgresLiveWsNoticeTransport } from '@api-v1/src/db/create-postgres-live-ws-notice-transport.ts';
 import { createJsonWebSocketEvents } from '@api-v1/src/runtime/create-json-web-socket-events.ts';
+import { upgradeWebSocket, websocket, type BunWebSocketData } from '@hono/bun';
 import {
     installLiveWsNoticeSubscriber,
     sendReceivedLiveWsNotice
@@ -12,12 +13,11 @@ import { decodeWsQueueBoxServerPreparedMessage } from '@shared/services/ws-queue
 import { createDefaultWsQueueBoxServerService } from '@shared/services/ws-queue-box-server/ws-queue-box-server-service.ts';
 import { JsonWebSocketServer } from '@shared/websocket/json-web-socket-server.ts';
 import { Hono } from 'hono';
-import { upgradeWebSocket, websocket, type BunWebSocketData } from 'hono/bun';
 import postgres from 'postgres';
 
 /**
  * Controlled authenticated identities, production PostgreSQL notification transport, and native loopback
- * WebSockets bridged into the server through the production `hono/bun` events.
+ * WebSockets bridged into the server through the production `@hono/bun` events.
  */
 export class ArenaTournamentClusterNode {
     readonly physicalBytes: number[] = [];

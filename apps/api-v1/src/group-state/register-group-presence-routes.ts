@@ -206,13 +206,13 @@ async function readGroupPresenceRouteTarget(
     dependencies: GroupStateRouteDependencies
 ): Promise<GroupPresenceRouteTarget> {
     const scope = toGroupStateRouteScope(context);
-    const groupId = context.req.param('groupId');
+    const groupId = context.req.param('groupId')!;
     const authSession = await requireRoomParticipantSession({
         request: context.req,
         roomRef: { ...scope, groupId },
         dependencies
     });
-    return { authSession, scope, groupId, sessionId: context.req.param('sessionId') };
+    return { authSession, scope, groupId, sessionId: context.req.param('sessionId')! };
 }
 
 /** The room's current snapshot after the presence write, as every presence route answers. */

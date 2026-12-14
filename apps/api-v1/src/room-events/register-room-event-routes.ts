@@ -70,7 +70,7 @@ export function registerRoomEventRoutes(app: Hono, dependencies: RoomEventRouteD
 
 async function changeEvent(context: Context, dependencies: RoomEventRouteDependencies): Promise<Response> {
     const lobby = lobbyRef(context);
-    const requestId = assertApiMutationRequestId(context.req.param('requestId'));
+    const requestId = assertApiMutationRequestId(context.req.param('requestId')!);
     const requestBody = await context.req.json<ApiJsonValue>();
     if (!isApiJsonObject(requestBody)) throw new TypeError('Expected an event mutation object.');
     const { courtSecret, ...body } = requestBody;

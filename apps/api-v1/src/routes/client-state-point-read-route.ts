@@ -44,7 +44,7 @@ async function readClientStatePoint(
     dependencies: ClientStatePointRouteDependencies
 ): Promise<Response> {
     try {
-        const principalId = context.req.param('principalId');
+        const principalId = context.req.param('principalId')!;
         const guest = await readRoomGuestRequest(context.req);
         let strictMode: boolean;
         if (guest) {
@@ -60,8 +60,8 @@ async function readClientStatePoint(
             strictMode = await assertSelfWhenStrict(context, dependencies, principalId);
         }
         const result = await dependencies.read({
-            applicationId: context.req.param('applicationId'),
-            workspaceId: context.req.param('workspaceId'),
+            applicationId: context.req.param('applicationId')!,
+            workspaceId: context.req.param('workspaceId')!,
             principalId
         }, {
             ...readClientSnapshotPointQuery(new URL(context.req.raw.url).searchParams),

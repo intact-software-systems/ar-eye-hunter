@@ -49,7 +49,7 @@ export interface RegisterWsRoutesInput {
     readonly readGuestRoom?: (ref: GroupRef) => Promise<GroupSnapshot | undefined>;
     readonly readWsConnectTicket: (ticketDigest: string) => Promise<PersistedWebSocketTicket | undefined>;
     readonly readWsConnectSession: (sessionId: string) => Promise<PersistedAuthSession | undefined>;
-    /** `hono/bun`'s `upgradeWebSocket`; it rejects when Bun refuses the upgrade. */
+    /** `@hono/bun`'s `upgradeWebSocket`; it rejects when Bun refuses the upgrade. */
     readonly upgradeWebSocket: (
         context: Context,
         events: WSEvents<ConnectionContext.Socket>
@@ -78,7 +78,7 @@ async function upgradeAuthorisedWebSocket(
     if (!isWebSocketUpgradeHeader(context.req.header('upgrade'))) {
         return context.text('Expected Upgrade: websocket', 426);
     }
-    const sessionId = context.req.param('sessionId');
+    const sessionId = context.req.param('sessionId')!;
     const requestUrl = new URL(context.req.url);
     const ticket = requestUrl.searchParams.get('ticket');
     const ticketDigest = ticket ? await hashAuthSecret(ticket) : undefined;

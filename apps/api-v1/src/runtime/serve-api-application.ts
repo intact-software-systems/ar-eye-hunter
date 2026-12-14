@@ -1,8 +1,8 @@
+import { websocket, type BunWebSocketData } from '@hono/bun';
 import { initServerProcessShutdown } from '@shared-server/process/init-server-process-shutdown.ts';
 import type { RallarServerApplication } from '@shared-server/rallar-server/rallar-server-application.ts';
 import { createDefaultBackgroundTimers } from '@shared/resilience/timers.ts';
 import type { Hono } from 'hono';
-import { websocket, type BunWebSocketData } from 'hono/bun';
 import type { ApiV1Runtime } from '../composition/api-v1-runtime.ts';
 import type { ApiV1Configuration } from '../configuration/api-v1-configuration.ts';
 import { computeApiShutdownGraceMs } from '../configuration/compute-api-shutdown-grace-ms.ts';

@@ -11,7 +11,7 @@ export interface JsonWebSocketConnectionIdentity {
 }
 
 /**
- * The Bun WebSocket bridge: one upgraded socket's `hono/bun` events dispatched into the shared JSON server. The
+ * The Bun WebSocket bridge: one upgraded socket's `@hono/bun` events dispatched into the shared JSON server. The
  * events belong to one upgrade, so a replaced socket's close dispatches its own context and never evicts the
  * replacement (the server deletes a connection only while its map still points at that context).
  */
@@ -68,7 +68,7 @@ export function createJsonWebSocketEvents(
 /** `WSContext.send` discards Bun's send status, so the server writes through the raw `ServerWebSocket`. */
 function toServerSocket(ws: WSContext<ConnectionContext.Socket>): ConnectionContext.Socket {
     if (ws.raw === undefined) {
-        throw new Error('hono/bun hands every WebSocket event its ServerWebSocket');
+        throw new Error('@hono/bun hands every WebSocket event its ServerWebSocket');
     }
     return ws.raw;
 }

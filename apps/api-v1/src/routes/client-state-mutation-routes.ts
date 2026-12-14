@@ -90,7 +90,7 @@ async function writeClientPrincipalUpsert(
     try {
         const authSession = await dependencies.requireApiAuthSession(context.req);
         const scope = readClientStateRouteScope(context);
-        const principalId = context.req.param('principalId');
+        const principalId = context.req.param('principalId')!;
         assertSelfPrincipal(authSession.clientId, principalId);
         const requestBody = await readRequestWithRequestId(context);
         validateClientMutationRequest('upsertPrincipal', requestBody);
@@ -134,8 +134,8 @@ async function writeClientInstanceUpsert(
     try {
         const authSession = await dependencies.requireApiAuthSession(context.req);
         const scope = readClientStateRouteScope(context);
-        const principalId = context.req.param('principalId');
-        const clientInstanceId = context.req.param('clientInstanceId');
+        const principalId = context.req.param('principalId')!;
+        const clientInstanceId = context.req.param('clientInstanceId')!;
         assertSelfPrincipal(authSession.clientId, principalId);
         const requestBody = await readRequestWithRequestId(context);
         validateClientMutationRequest('upsertInstance', requestBody);
@@ -396,9 +396,9 @@ function toClientMutationFailure(context: Context, error: Error): Response {
 function readClientSessionRoute(context: Context): ClientSessionRoute {
     return {
         scope: readClientStateRouteScope(context),
-        principalId: context.req.param('principalId'),
-        clientInstanceId: context.req.param('clientInstanceId'),
-        sessionId: context.req.param('sessionId')
+        principalId: context.req.param('principalId')!,
+        clientInstanceId: context.req.param('clientInstanceId')!,
+        sessionId: context.req.param('sessionId')!
     };
 }
 
