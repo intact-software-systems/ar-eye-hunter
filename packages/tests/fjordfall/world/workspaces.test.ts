@@ -396,6 +396,7 @@ it('settles an in-flight private save even when the player is in a room', async 
     studio.create();
     studio.paint({ ...studio.sketch, depth: 2 });
     ready.resolve();
+    expect((await studio.files.readWorkingDrafts([])).drafts).toEqual([]);
     await expect.poll(() => device.workspaces.get(studio.snapshot().world.id)?.draft?.sketch.depth).toBe(3);
     await studio.leave();
     expect(studio.snapshot().draftSaving).toBe(false);
@@ -806,4 +807,65 @@ it('saves the draft without optional history when device quota only fits the dra
     reopened.mode('Draw');
     expect(reopened.sketch).toEqual(createTrout());
     expect(reopened.canUndo).toBe(false);
+});
+
+it('finds only the parked original during a placed edit and waits for a pending workspace save', async () => {
+    const device = new Device();
+    const { studio } = await device.linkedDraft();
+    studio.mode('Build');
+    studio.editCreation();
+    const writing = Promise.withResolvers<void>();
+    device.writing = writing.promise;
+    studio.update({ ...studio.selection!, name: 'Placed edit' });
+    const reading = studio.files.readWorkingDrafts([]);
+    writing.resolve();
+    const { drafts: [autosave] } = await reading;
+    expect(autosave.world.objects.map((item) => item.name)).toEqual(['Button']);
+    expect(studio.selection?.name).toBe('Placed edit');
+    studio.cancelEdit();
+    studio.mode('Create');
+    device.full = true;
+    studio.update({ ...studio.selection!, name: 'Repaired' });
+    expect((await studio.files.readWorkingDrafts([])).drafts[0].world.name).toBe('Button');
+    device.full = false;
+    await studio.files.save();
+    expect((await studio.files.readWorkingDrafts([])).drafts[0].world.name).toBe('Repaired');
+    await studio.dispose();
+});
+
+it('skips stale and damaged workspaces without granting permission to overwrite another tab', async () => {
+    const device = new Device();
+    const studio = await device.startDraft();
+    const id = studio.snapshot().world.id;
+    await studio.dispose();
+    const slot = device.workspaces.get(id)!;
+    const next = await device.open();
+    await next.files.newWorld();
+    next.paint(createTrout());
+    next.create();
+    await next.files.save();
+    for (const damaged of [{ savedAt: 0 }, { worldId: 'other' }, { draftSource: null }]) {
+        device.workspaces.set(id, { ...slot, ...damaged });
+        expect((await next.files.readWorkingDrafts([])).drafts.map((draft) => draft.world.id))
+            .toEqual([next.snapshot().world.id]);
+    }
+    const newer = { ...slot, revision: slot.revision + 1 };
+    device.workspaces.set(id, newer);
+    expect((await next.files.readWorkingDrafts([])).drafts).toHaveLength(2);
+    const conflict = await device.library.saveWorkspace(device.worlds.get(id)!.world, slot);
+    expect(conflict).toMatch(/another tab/i);
+    expect(device.workspaces.get(id)).toEqual(newer);
+    await next.dispose();
+});
+
+it('leaves the saved creation unchanged while trying a private model', async () => {
+    const device = new Device();
+    const studio = await device.startDraft();
+    studio.tryObject({ ...studio.selection!, name: 'Private trial' }, 'Try');
+    expect(studio.snapshot().mode).toBe('Play');
+    const { drafts } = await studio.files.readWorkingDrafts([]);
+    expect(drafts.map((entry) => entry.world.name)).toEqual(['Creation 1']);
+    studio.finishTest(false);
+    expect(studio.selection?.name).toBe('Creation 1');
+    await studio.dispose();
 });

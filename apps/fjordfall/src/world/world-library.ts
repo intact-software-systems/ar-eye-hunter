@@ -3,13 +3,13 @@ import { jsonEquals } from '@shared/repository/state-utils.ts';
 import { Either } from '@shared/resilience/Either.ts';
 import { KeyedSerialRuns } from '@shared/resilience/keyed-serial-runs.ts';
 
-import { matchesDraftCopy } from '../library/copy-world.ts';
 import { previewBackup, type BackupPreview } from '../library/library-backup.ts';
 import {
     isVersion,
     validAncestry,
     type LibraryVersion
 } from '../library/library-version.ts';
+import { findDraftVersion, readWorkingDrafts } from '../library/working-drafts.ts';
 import {
     createWorld,
     type FjordWorld,
@@ -48,14 +48,14 @@ export namespace WorldLibrary {
     export type VersionStore = Pick<RallarDataStore<LibraryVersion>, 'getEntries' | 'set' | 'close'>;
     export type ReleaseStore = VersionStore & Pick<RallarDataStore<LibraryVersion>, 'delete'>;
     export type OpenVersions = () => Promise<VersionStore>;
+    export interface PlacementPin {
+        readonly current: () => boolean;
+        readonly sourceVersion: string | undefined;
+    }
     export type VersionWrite =
-        | {
-            readonly intent: 'placement';
-            readonly store: ReleaseStore;
-            readonly current: () => boolean;
-            readonly sourceVersion: string | undefined;
-        }
-        | { readonly intent: 'revision'; readonly store: VersionStore; readonly current: (() => boolean) | undefined; };
+        | ({ readonly intent: 'release'; readonly store: ReleaseStore; } & PlacementPin)
+        | { readonly intent: 'revision'; readonly store: VersionStore; }
+        | ({ readonly intent: 'pin'; readonly store: VersionStore; } & PlacementPin);
     export interface Dependencies {
         readonly exclusive: <T>(operation: () => Promise<T>) => Promise<T>;
         readonly openWorkspaces?: () => Promise<Pick<RallarDataStore<WorkspaceSlot>, 'get' | 'set' | 'close'>>;
@@ -309,6 +309,16 @@ export class WorldLibrary {
             await store.close().catch(() => false);
         }
     }
+    readWorkingDrafts(worlds: readonly FjordWorld[], versions: readonly LibraryVersion[]) {
+        return this.runs.run('slots', async () => {
+            try {
+                return await this.dependencies.exclusive(() => readWorkingDrafts(this.dependencies, worlds, versions));
+            }
+            catch {
+                return { drafts: [], incomplete: true };
+            }
+        });
+    }
     async readVersions(open: WorldLibrary.OpenVersions): Promise<Either<string, LibraryVersion[]>> {
         try {
             const store = await open();
@@ -333,14 +343,17 @@ export class WorldLibrary {
     async writeVersion(
         open: WorldLibrary.OpenVersions,
         draft: Omit<LibraryVersion, 'id'>,
-        current?: () => boolean
+        pin?: WorldLibrary.PlacementPin
     ): Promise<Either<string, LibraryVersion>> {
         const version = { ...draft, id: this.dependencies.nextId() };
         try {
             return await this.dependencies.exclusive(async () => {
                 const store = await open();
                 try {
-                    return await this.appendVersion(version, { store, current, intent: 'revision' });
+                    return await this.appendVersion(
+                        version,
+                        pin ? { store, ...pin, intent: 'pin' } : { store, intent: 'revision' }
+                    );
                 }
                 finally {
                     await store.close();
@@ -355,7 +368,7 @@ export class WorldLibrary {
         version: LibraryVersion,
         write: WorldLibrary.VersionWrite
     ): Promise<Either<string, LibraryVersion>> {
-        const { store, current, intent } = write;
+        const { store, intent } = write;
         if (!isVersion(version)) {
             return Either.ofLeft('Invalid library item. Check the name, links and size.');
         }
@@ -371,23 +384,13 @@ export class WorldLibrary {
         if (!validAncestry(versions)) {
             return Either.ofLeft('Could not add a version.');
         }
-        if (current && !current()) {
-            return Either.ofLeft('Placement changed before saving.');
-        }
-        if (intent === 'placement') {
-            const source = write.sourceVersion && versions.get(write.sourceVersion);
-            if (
-                source && source !== version && source.kind === 'Draft' &&
-                matchesDraftCopy(source.world, version.world, 'pinned')
-            ) {
-                return Either.ofRight(source);
+        if (write.intent !== 'revision') {
+            if (!write.current()) {
+                return Either.ofLeft('Placement changed before saving.');
             }
-            const match = entries.find(([, entry]) =>
-                entry.kind === 'Draft' && entry.folder === version.folder &&
-                matchesDraftCopy(entry.world, version.world, 'exact')
-            );
+            const match = findDraftVersion(entries.map(([, entry]) => entry), version.world, write.sourceVersion);
             if (match) {
-                return Either.ofRight(match[1]);
+                return Either.ofRight(match);
             }
         }
         try {
@@ -395,7 +398,7 @@ export class WorldLibrary {
         }
         catch {
             // The ID was absent under this same writer lock. A rejected set may have lost its acknowledgement.
-            if (intent === 'placement') {
+            if (intent === 'release') {
                 await store.delete(version.id);
             }
             return Either.ofLeft('Could not save this version. Check available storage.');
@@ -434,7 +437,7 @@ export class WorldLibrary {
         const saved = await this.appendVersion(version, {
             store,
             current,
-            intent: 'placement',
+            intent: 'release',
             sourceVersion: item.libraryVersion
         });
         if (!saved.right) {

@@ -59,7 +59,7 @@ export function isVersion(value: unknown): value is LibraryVersion {
 }
 
 // A creation has no landscape placement or external objects until the player chooses destinations.
-function isCreation(world: FjordWorld, draft = false) {
+export function isCreation(world: FjordWorld, draft = false) {
     if (
         world.objects.length !== 1 || world.game || world.terrain || !validDrawing(world.sketch) ||
         computeVolume(world.sketch).hidden ||

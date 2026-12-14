@@ -9,12 +9,14 @@ import { createWorld } from '../world/fjord-world.ts';
 import type { Studio } from '../world/studio.ts';
 import { LibraryAccount } from './library-account.tsx';
 import { LibraryBackup } from './library-backup-panel.tsx';
-import { LibraryCard } from './library-card.tsx';
+import { LibraryCard, WorkingDraftCard } from './library-card.tsx';
 import { versionHeads, type LibraryVersion } from './library-version.ts';
+import type { WorkingDraftList } from './working-drafts.ts';
 import './library.css';
 
 interface LibraryProps {
     readonly expanded?: boolean;
+    readonly visible?: boolean;
     readonly studio: Studio;
     readonly close: () => void;
     readonly children: ReactNode;
@@ -26,34 +28,11 @@ export interface LibraryActions {
     readonly message: (notice: string) => void;
 }
 
-export function LibraryPanel({ studio, close, children, expanded }: LibraryProps) {
-    const [versions, setVersions] = useState<LibraryVersion[]>([]);
-    const [notice, message] = useState('');
+export function LibraryPanel({ studio, close, children, expanded, visible }: LibraryProps) {
+    const [open, setOpen] = useState(expanded ?? false);
+    const active = open && (visible ?? true);
+    const { versions, notice, message, busy, change } = useVersions(studio, active);
     const [account, setAccount] = useState(false);
-    const [busy, setBusy] = useState(true);
-    const revision = studio.files.libraryRevision;
-    useEffect(() => {
-        let active = true;
-        void studio.files.readVersions().then((result) => {
-            if (active) {
-                result.fold(message, setVersions);
-                setBusy(false);
-            }
-        });
-        return () => {
-            active = false;
-        };
-    }, [studio, revision]);
-    async function change(work: Promise<Either<string, LibraryVersion[]>>, success = '') {
-        setBusy(true);
-        message('');
-        const result = await work;
-        result.fold(message, (entries) => {
-            setVersions(entries);
-            message(success);
-        });
-        setBusy(false);
-    }
     const actions = {
         studio,
         close,
@@ -63,12 +42,14 @@ export function LibraryPanel({ studio, close, children, expanded }: LibraryProps
     return (
         <>
             {!account && children}
-            <details className="library" open={expanded}>
+            <details className="library" open={open} onToggle={(event) => setOpen(event.currentTarget.open)}>
                 <summary>
                     <BookOpen />My library
                 </summary>
                 <p>Versions stay in this browser. Open a copy to try changes.</p>
                 <fieldset disabled={busy}>
+                    {notice && <p role="alert">{notice}</p>}
+                    {active && !busy && <WorkingDrafts actions={actions} versions={versions} />}
                     <LibraryBackup
                         studio={studio}
                         versions={versions}
@@ -76,7 +57,6 @@ export function LibraryPanel({ studio, close, children, expanded }: LibraryProps
                         restore={(preview, choice, success) =>
                             void change(studio.files.restoreVersions(preview, choice), success)}
                     />
-                    {notice && <p role="alert">{notice}</p>}
                     <PatternLibrary />
                     <FinishLibrary />
                     <RecipeLibrary />
@@ -90,6 +70,80 @@ export function LibraryPanel({ studio, close, children, expanded }: LibraryProps
                 </fieldset>
             </details>
         </>
+    );
+}
+
+function useVersions(studio: Studio, active: boolean) {
+    const [versions, setVersions] = useState<LibraryVersion[]>([]);
+    const [notice, message] = useState('');
+    const [busy, setBusy] = useState(true);
+    const revision = studio.files.libraryRevision;
+    useEffect(() => {
+        if (!active) {
+            return;
+        }
+        let current = true;
+        setBusy(true);
+        void studio.files.readVersions().then((result) => {
+            if (current) {
+                result.fold(message, setVersions);
+                setBusy(false);
+            }
+        });
+        return () => {
+            current = false;
+        };
+    }, [studio, revision, active]);
+    async function change(work: Promise<Either<string, LibraryVersion[]>>, success = '') {
+        setBusy(true);
+        message('');
+        const result = await work;
+        result.fold(message, (entries) => {
+            setVersions(entries);
+            message(success);
+        });
+        setBusy(false);
+    }
+    return { versions, notice, message, busy, change };
+}
+
+function WorkingDrafts({ versions, actions }: { versions: LibraryVersion[]; actions: LibraryActions; }) {
+    const [result, setResult] = useState<WorkingDraftList>();
+    const [attempt, retry] = useState(0);
+    const { studio } = actions;
+    const { worlds, busy, status, draftSaving } = studio.snapshot();
+    useEffect(() => {
+        if (busy || status !== 'Saved' || draftSaving) {
+            return;
+        }
+        let current = true;
+        setResult(undefined);
+        void studio.files.readWorkingDrafts(versions).then((list) => {
+            if (current) {
+                setResult(list);
+            }
+        });
+        return () => {
+            current = false;
+        };
+    }, [studio, versions, worlds, busy, status, draftSaving, attempt]);
+    if (!result || busy || status !== 'Saved' || draftSaving || (!result.incomplete && !result.drafts.length)) {
+        return null;
+    }
+    return (
+        <section>
+            <h3>Working drafts</h3>
+            <small>Autosaved on this device. Keep a version to back it up or share it.</small>
+            {result.drafts.map((entry) => <WorkingDraftCard key={entry.world.id} entry={entry} actions={actions} />)}
+            {result.incomplete && (
+                <>
+                    <small>
+                        Some drafts could not open. Check their saved worlds or reload after saving your work.
+                    </small>
+                    <button onClick={() => retry(attempt + 1)}>Retry drafts</button>
+                </>
+            )}
+        </section>
     );
 }
 

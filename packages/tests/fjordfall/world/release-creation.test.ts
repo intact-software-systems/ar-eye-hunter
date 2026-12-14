@@ -450,3 +450,94 @@ it.each(['current', 'reopened'] as const)('reuses the %s revision when its selec
     expect(versions.size).toBe(2);
     await studio.dispose();
 });
+
+it('opens the latest autosave with fresh animation links and no version until release', async () => {
+    const { studio, versions, workspaces } = await workshop();
+    const source = studio.snapshot().world;
+    const model = designSwimmer(studio.selection!, { rounded: false, flip: false, tail: true, fin: true, eye: false });
+    expect(studio.update({
+        ...model,
+        rules: [{ id: 'beat', trigger: 'Interact', actions: [{ kind: 'Start animation', name: 'tail', target: 'self' }] }]
+    })).toBe(true);
+    const { drafts: [autosave] } = await studio.files.readWorkingDrafts([]);
+    expect(autosave.world.objects[0].name).toBe('Creation 1');
+    expect(studio.openDraftCopy(autosave, new Map())).toMatch(/new world/i);
+    const original = structuredClone(workspaces.get(source.id));
+    await studio.files.newWorld();
+    expect(studio.openDraftCopy(autosave, new Map())).toBe('');
+    const copy = studio.selection!;
+    expect(copy.id).not.toBe(model.id);
+    expect(copy.rules[0].id).not.toBe('beat');
+    expect(copy.parts![0].id).not.toBe('tail');
+    expect(copy.rules[0].actions[0]).toMatchObject({ name: copy.parts![0].id });
+    expect(copy.libraryVersion).toBeUndefined();
+    expect(studio.update({ ...copy, name: 'Minnow' })).toBe(true);
+    await studio.files.save();
+    await vi.waitFor(() => expect(studio.snapshot().draftSaving).toBe(false));
+    expect(versions.size).toBe(0);
+    await releaseCreation(studio, { ...launch(studio, studio.snapshot().world), play: false });
+    const [placed] = studio.snapshot().world.objects;
+    expect(versions.get(placed.libraryVersion!)?.world.objects[0].name).toBe('Minnow');
+    expect(workspaces.get(source.id)).toEqual(original);
+    const { drafts } = await studio.files.readWorkingDrafts([...versions.values()]);
+    expect(drafts.map((draft) => draft.world.name)).toEqual(['Creation 1']);
+    studio.mode('Create');
+    studio.update({ ...studio.selection!, name: 'Salmon' });
+    expect((await studio.files.readWorkingDrafts([...versions.values()])).drafts.map((draft) => draft.world.name))
+        .toEqual(['Salmon', 'Creation 1']);
+    studio.history(false);
+    expect((await studio.files.readWorkingDrafts([...versions.values()])).drafts).toEqual(drafts);
+    await studio.dispose();
+});
+
+it('reuses a manually saved draft on placement and keeps its revision out of working drafts', async () => {
+    const { studio, versions } = await workshop();
+    const { drafts: [autosave] } = await studio.files.readWorkingDrafts([]);
+    const saved = (await studio.files.writeVersion({
+        format: 1,
+        kind: 'Draft',
+        folder: 'Favourites',
+        parent: '',
+        world: autosave.world
+    })).right!;
+    expect((await studio.files.readWorkingDrafts([...versions.values()])).drafts).toEqual([]);
+    studio.beginPlacement('new');
+    await studio.confirmPlacement();
+    expect(studio.snapshot().world.objects[0].libraryVersion).toBe(saved.id);
+    expect(versions.size).toBe(1);
+    await studio.dispose();
+});
+
+it('reports unreadable workspaces while keeping other drafts and versions available on retry', async () => {
+    const { studio, workspaces } = await workshop();
+    const original = studio.snapshot().world;
+    await startAnotherDrawing(studio);
+    const saved = (await studio.files.writeVersion({ format: 1, kind: 'World', folder: 'Worlds', parent: '', world: original })).right!;
+    const get = vi.spyOn(workspaces, 'get');
+    get.mockImplementationOnce(() => {
+        throw Error('unavailable');
+    });
+    const partial = await studio.files.readWorkingDrafts([saved]);
+    expect(partial.incomplete).toBe(true);
+    expect(partial.drafts.map((entry) => entry.world.id)).toEqual([original.id]);
+    expect((await studio.files.readVersions()).right).toEqual([saved]);
+    expect((await studio.files.readWorkingDrafts([saved])).drafts).toHaveLength(2);
+    await studio.dispose();
+});
+
+it('rejects opening an autosave in a world with a damaged workspace without changing either draft', async () => {
+    const { studio, workspaces } = await workshop();
+    await studio.files.newWorld();
+    studio.ink(5);
+    await vi.waitFor(() => expect(studio.snapshot().draftSaving).toBe(false));
+    const first = studio.snapshot().world;
+    await startAnotherDrawing(studio);
+    const [entry] = (await studio.files.readWorkingDrafts([])).drafts;
+    const damaged = { ...workspaces.get(first.id)!, revision: -1 };
+    workspaces.set(first.id, damaged);
+    await studio.files.switchWorld(first.id);
+    expect(studio.snapshot().draftNotice).toMatch(/invalid/i);
+    expect(studio.openDraftCopy(entry, new Map())).toMatch(/workspace/i);
+    expect(workspaces.get(first.id)).toEqual(damaged);
+    await studio.dispose();
+});

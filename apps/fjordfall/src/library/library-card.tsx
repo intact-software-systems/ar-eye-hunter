@@ -7,6 +7,7 @@ import { copyWorld, externalReferences, requiresLinks } from './copy-world.ts';
 import type { LibraryActions } from './library-panel.tsx';
 import { versionHistory, type LibraryVersion } from './library-version.ts';
 import { PlacementReview } from './placement-review.tsx';
+import type { WorkingDraft } from './working-drafts.ts';
 
 export function Preview({ entry }: { entry: LibraryVersion; }) {
     const { world, kind } = entry;
@@ -91,9 +92,38 @@ export function LibraryCard(
     );
 }
 
+export function WorkingDraftCard({ entry, actions }: { entry: WorkingDraft; actions: LibraryActions; }) {
+    const { studio } = actions;
+    const { mode } = studio.snapshot();
+    return (
+        <article>
+            <div className="row">
+                <Thumbnail item={entry.world.objects[0]} />
+                <strong>{entry.world.name}</strong>
+                <small>Autosaved · {entry.origin}</small>
+            </div>
+            {mode === 'Play'
+                ? <small>Return to editing to open a copy.</small>
+                : <UseCopy entry={entry} actions={actions} locked={false} />}
+            <button
+                onClick={() =>
+                    void actions.save({
+                        format: 1,
+                        kind: 'Draft',
+                        folder: 'My creations',
+                        parent: '',
+                        world: { ...entry.world, id: studio.nextId() }
+                    })}
+            >
+                Keep as version
+            </button>
+        </article>
+    );
+}
+
 export function UseCopy(
     { entry, actions, locked }: {
-        entry: LibraryVersion;
+        entry: LibraryVersion | WorkingDraft;
         actions: Pick<LibraryActions, 'studio' | 'message' | 'close'>;
         locked: boolean;
     }
@@ -101,7 +131,7 @@ export function UseCopy(
     const [links, setLinks] = useState(new Map<string, string>());
     const { studio, close, message } = actions;
     const missing = externalReferences(entry.world);
-    function useCopy() {
+    function useCopy(entry: LibraryVersion) {
         const result = copyWorld(entry.world, links, () => studio.nextId());
         if (!result.right) {
             message(result.left!);
@@ -150,7 +180,7 @@ export function UseCopy(
                     </select>
                 </label>
             ))}
-            {entry.kind === 'Draft' && studio.snapshot().mode !== 'Play' && (
+            {(entry.kind === 'Draft' || entry.kind === 'Autosave') && studio.snapshot().mode !== 'Play' && (
                 <button
                     disabled={locked || requiresLinks(entry.world, links)}
                     onClick={() => {
@@ -163,14 +193,22 @@ export function UseCopy(
                         }
                     }}
                 >
-                    Edit a copy
+                    {entry.kind === 'Autosave' ? 'Edit autosaved copy' : 'Edit a copy'}
                 </button>
             )}
-            <button className="primary" disabled={locked || requiresLinks(entry.world, links)} onClick={useCopy}>
-                {entry.kind === 'Draft' ? 'Place draft copy' : entry.kind === 'Creation' || entry.kind === 'Collection'
-                    ? 'Place a copy'
-                    : 'Open a copy'}
-            </button>
+            {entry.kind !== 'Autosave' && (
+                <button
+                    className="primary"
+                    disabled={locked || requiresLinks(entry.world, links)}
+                    onClick={() => useCopy(entry)}
+                >
+                    {entry.kind === 'Draft'
+                        ? 'Place draft copy'
+                        : entry.kind === 'Creation' || entry.kind === 'Collection'
+                        ? 'Place a copy'
+                        : 'Open a copy'}
+                </button>
+            )}
         </>
     );
 }

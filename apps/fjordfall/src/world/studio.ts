@@ -12,6 +12,7 @@ import { protectedPartIssue } from '../drawing/reconcile-creation.ts';
 import { copyWorld } from '../library/copy-world.ts';
 import { isVersion, type LibraryVersion } from '../library/library-version.ts';
 import { RoomCopies } from '../library/room-copies.ts';
+import { isWorkingDraft, type WorkingDraft } from '../library/working-drafts.ts';
 import { moveFacePaint } from '../materials/face-paint.ts';
 import type { RoomChange } from '../multiplayer/room-edits.ts';
 import type { RoomSession } from '../multiplayer/room-session.ts';
@@ -898,8 +899,11 @@ export class Studio {
             this.preview({ ...this.view.pending, ...point });
         }
     }
-    openDraftCopy(entry: LibraryVersion, links: ReadonlyMap<string, string>) {
+    openDraftCopy(entry: LibraryVersion | WorkingDraft, links: ReadonlyMap<string, string>) {
         const view = this.view;
+        if (view.draftNotice) {
+            return 'Check the workspace warning first, or open a new world.';
+        }
         if (
             this.room || view.busy || view.status !== 'Saved' || view.mode === 'Play' || view.draft ||
             this.tabs.snapshot(view).pending ||
@@ -908,14 +912,16 @@ export class Studio {
         ) {
             return 'Finish your current drawing or placement first, or open a new world.';
         }
-        if (entry.kind !== 'Draft' || !isVersion(entry)) {
+        if (entry.kind === 'Autosave' ? !isWorkingDraft(entry) : entry.kind !== 'Draft' || !isVersion(entry)) {
             return 'Choose a valid draft.';
         }
         const result = copyWorld(entry.world, links, this.dependencies.nextId);
         if (!result.right) {
             return result.left!;
         }
-        const item = { ...result.right.objects[0], libraryVersion: entry.id };
+        const item = entry.kind === 'Autosave'
+            ? result.right.objects[0]
+            : { ...result.right.objects[0], libraryVersion: entry.id };
         const { faceInks, ...plain } = item.sketch;
         const sketch = entry.world.sketch.grid.some(Boolean) ? entry.world.sketch : plain;
         const world = { ...view.world, sketch };
@@ -968,7 +974,7 @@ export class Studio {
         try {
             const saved = await this.files.writeVersion(
                 createPlacementDraft(pending, draftSource, this.nextId()),
-                current
+                { current, sourceVersion: pending.libraryVersion }
             );
             if (!current()) {
                 return;

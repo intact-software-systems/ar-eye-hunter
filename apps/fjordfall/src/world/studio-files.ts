@@ -155,6 +155,9 @@ export class StudioFiles {
     newWorld() {
         return this.switchWorld(this.dependencies.library.create());
     }
+    readWorkingDrafts(versions: readonly LibraryVersion[]) {
+        return this.dependencies.library.readWorkingDrafts(this.snapshot().worlds, versions);
+    }
     readVersions() {
         return this.dependencies.library.readVersions(openVersions);
     }
@@ -163,8 +166,8 @@ export class StudioFiles {
         this.versionWrites++;
         return result;
     }
-    async writeVersion(draft: Omit<LibraryVersion, 'id'>, current?: () => boolean) {
-        const result = await this.dependencies.library.writeVersion(openVersions, draft, current);
+    async writeVersion(draft: Omit<LibraryVersion, 'id'>, pin?: WorldLibrary.PlacementPin) {
+        const result = await this.dependencies.library.writeVersion(openVersions, draft, pin);
         if (result.right) {
             this.versionWrites++;
         }

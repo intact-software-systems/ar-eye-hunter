@@ -16,6 +16,7 @@ function download(world: FjordWorld) {
 export function LibraryMenu(
     { studio, menu, home }: { home: () => void; studio: Studio; menu: React.RefObject<HTMLDialogElement | null>; }
 ) {
+    const [visible, setVisible] = useState(false);
     const [list, show] = useState<'All' | 'Favourites'>();
     const favourites = useRef<HTMLButtonElement>(null);
     const { world, worlds, status } = studio.snapshot();
@@ -30,6 +31,7 @@ export function LibraryMenu(
                 <ChevronDown />
             </button>
             <dialog
+                onToggle={(event) => setVisible(event.currentTarget.open)}
                 onClose={(event) => {
                     if (event.target === event.currentTarget) {
                         show(undefined);
@@ -110,7 +112,7 @@ export function LibraryMenu(
                     )
                     : (
                         <>
-                            <LibraryPanel studio={studio} close={() => menu.current?.close()}>
+                            <LibraryPanel visible={visible} studio={studio} close={() => menu.current?.close()}>
                                 <Together studio={studio} />
                             </LibraryPanel>
                             <p>
