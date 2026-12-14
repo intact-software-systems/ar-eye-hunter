@@ -194,6 +194,12 @@ export class Studio {
         this.publish(openStudioView(room.head.world, !!room.play));
     }
     private receive(change: RoomChange) {
+        if (change.peerBuild && !change.resetHistory) {
+            this.tabs.observeBuild(change.peerBuild);
+            if (!change.world) {
+                return;
+            }
+        }
         if (change.resetHistory) {
             this.tabs.resetSharedHistory();
         }
@@ -549,6 +555,10 @@ export class Studio {
         if (
             this.tabs.submittedDraft || (this.room?.offline && this.view.mode !== 'Create') || this.view.mode === 'Play'
         ) {
+            return;
+        }
+        if (this.view.mode === 'Build' && this.room?.edits.waitingForRevision) {
+            this.message('Wait for the room to confirm your edit before changing this build.');
             return;
         }
         const previous = this.tabs.step(this.view, redo);

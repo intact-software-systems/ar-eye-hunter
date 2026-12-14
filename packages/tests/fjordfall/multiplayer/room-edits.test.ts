@@ -55,7 +55,9 @@ it('rolls back refused edits to the latest accepted revision and ignores a stale
     edits.verdict(result);
     edits.edit({ ...other, name: 'Again' });
     edits.verdict(result);
-    expect(messages).toEqual([{ world: other, notice: 'Conflict', resetHistory: true }]);
+    expect(messages.filter((change) => change.world || change.resetHistory || change.notice)).toEqual([
+        { world: other, notice: 'Conflict', resetHistory: true }
+    ]);
     edits.expire(Infinity);
     expect(edits.saving).toBe(false);
     expect(messages.at(-1)?.world).toBe(other);

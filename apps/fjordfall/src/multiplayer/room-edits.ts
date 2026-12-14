@@ -15,7 +15,10 @@ interface PendingEdit {
     expires: number;
     accepted?: number;
 }
+export type BuildObservation = 'gap' | { readonly before: FjordWorld; readonly after: FjordWorld; };
+
 export interface RoomChange {
+    peerBuild?: BuildObservation;
     world?: FjordWorld;
     notice?: string;
     playing?: boolean;
@@ -24,6 +27,7 @@ export interface RoomChange {
 
 export class RoomEdits {
     private pending?: PendingEdit;
+    private observed?: Revision;
     private readonly current: () => Revision;
     private readonly submitProposal: (proposal: Proposal) => Promise<void>;
     private readonly changed: (change: RoomChange) => void;
@@ -47,6 +51,9 @@ export class RoomEdits {
     get saving() {
         return !!this.pending;
     }
+    get waitingForRevision() {
+        return !!this.pending && this.observed?.revision !== this.current().revision;
+    }
     get waitingForOwner() {
         return !!this.pending?.reviewing;
     }
@@ -65,10 +72,12 @@ export class RoomEdits {
             this.pending.nextLease ??= lease;
             return;
         }
+        const head = this.current();
+        this.observed = head;
         const pending = {
             lease,
             id: crypto.randomUUID(),
-            base: this.current().revision,
+            base: head.revision,
             sent: world,
             latest: world,
             expires: performance.now() + 8000
@@ -95,6 +104,16 @@ export class RoomEdits {
         this.changed({ world: this.current().world, notice, resetHistory: true });
     }
     receive(entry: Revision, restored = false) {
+        const previous = this.observed;
+        const edit = this.pending;
+        // The missing revision could be our own. Wait for its verdict or another head before judging the gap.
+        if (
+            !restored && edit && !edit.accepted && edit.id !== entry.author &&
+            previous?.revision === edit.base && entry.revision === edit.base + 2
+        ) {
+            return;
+        }
+        this.observed = entry;
         if (restored) {
             this.clear();
             return this.changed({
@@ -103,11 +122,15 @@ export class RoomEdits {
                 notice: 'The owner restored an earlier version.'
             });
         }
-        const edit = this.pending;
+        const peerBuild = resolvePeerBuild(previous, entry, edit);
         if (!edit) {
-            return this.changed({ world: entry.world, resetHistory: false });
+            return this.changed({ world: entry.world, resetHistory: false, peerBuild });
         }
         if (edit.id !== entry.author && (!edit.accepted || entry.revision < edit.accepted)) {
+            // Preserve the optimistic view but observe each accepted revision before a later one hides it.
+            if (peerBuild) {
+                this.changed({ peerBuild });
+            }
             return;
         }
         this.pending = undefined;
@@ -116,6 +139,7 @@ export class RoomEdits {
             this.edit(rebased.right, edit.nextLease);
         }
         this.changed({
+            peerBuild,
             world: rebased.right ?? entry.world,
             notice: rebased.left ?? '',
             resetHistory: !rebased.right
@@ -133,4 +157,23 @@ export class RoomEdits {
             this.receive(this.current());
         }
     }
+}
+
+function resolvePeerBuild(
+    previous: Revision | undefined,
+    entry: Revision,
+    edit: PendingEdit | undefined
+): BuildObservation | undefined {
+    if (!previous || entry.revision <= previous.revision) {
+        return;
+    }
+    const own = edit?.id === entry.author;
+    if (entry.revision === previous.revision + 1) {
+        return own ? undefined : { before: previous.world, after: entry.world };
+    }
+    // When exactly one edit was ours, only the difference from the sent proposal belongs to the peer.
+    if (edit && entry.revision === edit.base + 2 && (own || edit.accepted === edit.base + 1)) {
+        return { before: edit.sent, after: entry.world };
+    }
+    return 'gap';
 }

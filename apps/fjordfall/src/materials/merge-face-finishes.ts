@@ -2,13 +2,18 @@ import { jsonEquals } from '@shared/repository/state-utils.ts';
 
 import { computeVolume, type Sketch } from '../drawing/extrusion.ts';
 import type { SurfaceFinish } from '../drawing/palette.ts';
+import { computePaintedBlocks } from './changed-blocks.ts';
 
 // A shape change can move a face to a different address even if the old cell remains occupied.
 function mayMoveFaces(before: Sketch, after: Sketch, edited: Sketch) {
     if (jsonEquals(before.faceFinishes, edited.faceFinishes) || jsonEquals(before, after)) {
         return false;
     }
-    if (before.depth !== after.depth || !jsonEquals(before.grid, after.grid) || changesMultipleBlocks(before, after)) {
+    // Snapshots cannot distinguish a flip followed by repainting from an ordinary multi-block edit.
+    if (
+        before.depth !== after.depth || !jsonEquals(before.grid, after.grid) ||
+        computePaintedBlocks(before, after, 2).size > 1
+    ) {
         return true;
     }
     const original = computeVolume(before).cells;
@@ -26,25 +31,6 @@ function mayMoveFaces(before: Sketch, after: Sketch, edited: Sketch) {
         const block = Math.floor(address / 6);
         if (original[block] !== updated[block] || before.faceInks?.[address] !== after.faceInks?.[address]) {
             return true;
-        }
-    }
-    return false;
-}
-
-// Snapshots cannot distinguish a flip followed by repainting from an ordinary multi-block edit.
-function changesMultipleBlocks(before: Sketch, after: Sketch) {
-    const changedBlocks = new Set<number>();
-    for (const layer of ['overrides', 'faceInks', 'faceFinishes'] as const) {
-        const addresses = new Set([...Object.keys(before[layer] ?? {}), ...Object.keys(after[layer] ?? {})]);
-        for (const key of addresses) {
-            const address = Number(key);
-            if (jsonEquals(before[layer]?.[address], after[layer]?.[address])) {
-                continue;
-            }
-            changedBlocks.add(layer === 'overrides' ? address : Math.floor(address / 6));
-            if (changedBlocks.size > 1) {
-                return true;
-            }
         }
     }
     return false;

@@ -820,3 +820,74 @@ test('a shared day cycle follows the room and leaves the private world untouched
     expect(await exported(phone)).toEqual(original);
     await leave(page);
 });
+
+async function joinPainters(page: Page, visitor: Page) {
+    const host = await startPlayer(page);
+    const guest = await startPlayer(visitor);
+    await button(page, 'Try the trout').click();
+    await place(page);
+    await expect(button(page, 'Saved')).toBeVisible();
+    const original = (await exported(page)).objects[0];
+    await together(guest, await share(host));
+    await expect(button(visitor, 'Guest · 1')).toBeVisible();
+    for (const artist of [page, visitor]) {
+        await button(artist, 'Build').click();
+        await button(artist, 'Creation 1').click();
+        await button(artist, 'Shape').click();
+        await button(artist, 'Paint').click();
+        await button(artist, artist === page ? 'Colour #56e5b4' : 'Colour #ab74ce').click();
+        await expect(artist.getByText('Tap a face to paint. Drag to orbit.')).toBeVisible();
+    }
+    return original;
+}
+
+async function sharedCreation(page: Page, visitor: Page, revision: number) {
+    await expect(button(page, 'Host · ' + revision)).toBeVisible();
+    await expect(button(visitor, 'Guest · ' + revision)).toBeVisible();
+    const [first, second] = await Promise.all([exported(page), exported(visitor)]);
+    expect(first.objects).toEqual(second.objects);
+    return first.objects[0];
+}
+
+test('shared Build history preserves a guest repaint matching the host colour', async ({ page, browser, baseURL }) => {
+    const visitor = await browser.newPage({ baseURL, viewport: { width: 1366, height: 768 } });
+    const original = await joinPainters(page, visitor);
+    await page.mouse.click(438, 427);
+    const mint = await sharedCreation(page, visitor, 2);
+    expect(mint.id).toBe(original.id);
+    expect(Object.values(mint.sketch.overrides)).toEqual([8]);
+
+    await visitor.mouse.click(438, 427);
+    const violet = await sharedCreation(page, visitor, 3);
+    expect(Object.keys(violet.sketch.overrides)).toEqual(Object.keys(mint.sketch.overrides));
+    expect(Object.values(violet.sketch.overrides)).toEqual([5]);
+    await button(visitor, 'Colour #56e5b4').click();
+    await visitor.mouse.click(438, 427);
+    expect(await sharedCreation(page, visitor, 4)).toEqual(mint);
+
+    await button(page, 'Undo').click();
+    expect((await exported(page)).objects[0].sketch.overrides).toEqual(mint.sketch.overrides);
+    await expect(page.getByRole('alert')).toContainText(/skipped/i);
+    await expect(button(page, 'Redo')).toBeDisabled();
+    await expect(button(page, 'Host · 4')).toBeVisible();
+    expect((await exported(visitor)).objects[0]).toEqual(mint);
+    await leave(visitor);
+    await leave(page);
+});
+
+test('shared Build history keeps taps on different blocks independently undoable', async ({ page, browser, baseURL }) => {
+    const visitor = await browser.newPage({ baseURL, viewport: { width: 1366, height: 768 } });
+    const original = await joinPainters(page, visitor);
+    await Promise.all([page.mouse.click(438, 427), visitor.mouse.click(647, 465)]);
+    const merged = await sharedCreation(page, visitor, 3);
+    expect(merged.id).toBe(original.id);
+    expect(Object.values(merged.sketch.overrides).sort()).toEqual([5, 8]);
+    await button(page, 'Undo').click();
+    expect(Object.values((await sharedCreation(page, visitor, 4)).sketch.overrides)).toEqual([5]);
+    await button(visitor, 'Undo').click();
+    expect(await sharedCreation(page, visitor, 5)).toEqual(original);
+    await button(page, 'Redo').click();
+    expect(Object.values((await sharedCreation(page, visitor, 6)).sketch.overrides)).toEqual([8]);
+    await leave(visitor);
+    await leave(page);
+});

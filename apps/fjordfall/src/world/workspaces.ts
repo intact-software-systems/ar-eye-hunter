@@ -1,6 +1,13 @@
 import { jsonEquals } from '@shared/repository/state-utils.ts';
+
 import type { Drawing } from '../layers/drawing-layers.ts';
+import {
+    blocksOverlap,
+    computeChangedBlocks,
+    type ChangedBlocks
+} from '../materials/changed-blocks.ts';
 import { mergeWorld } from '../multiplayer/merge-world.ts';
+import type { BuildObservation } from '../multiplayer/room-edits.ts';
 import { moveSource, transformCollection } from './collection.ts';
 import {
     placeObject,
@@ -44,6 +51,8 @@ interface WorldEdit {
     readonly world: FjordWorld;
     readonly expected: FjordWorld;
     readonly replacedSketch?: Drawing;
+    readonly blocks?: ChangedBlocks;
+    superseded?: boolean;
 }
 interface DrawingEdit {
     readonly sketch: Drawing;
@@ -92,6 +101,19 @@ export class Workspaces {
     resetSharedHistory() {
         this.drawing = new History();
         this.building = new History();
+    }
+
+    observeBuild(observation: BuildObservation) {
+        const { past, future } = this.building;
+        if (!past.length && !future.length) {
+            return;
+        }
+        const changed = observation === 'gap' ? undefined : computeChangedBlocks(observation.before, observation.after);
+        for (const edit of [...past, ...future]) {
+            if (edit.blocks?.size && !edit.superseded && (!changed || blocksOverlap(edit.blocks, changed))) {
+                edit.superseded = true;
+            }
+        }
     }
 
     // A later stroke can restore the same colour. Value comparison at undo time alone loses that edit.
@@ -214,7 +236,8 @@ export class Workspaces {
         }
         else {
             const replacedSketch = world.sketch !== view.world.sketch ? world.sketch : undefined;
-            this.building.record({ world: view.world, expected: world, replacedSketch });
+            const blocks = this.shared ? computeChangedBlocks(view.world, world) : undefined;
+            this.building.record({ world: view.world, expected: world, replacedSketch, blocks });
             if (replacedSketch) {
                 this.drawing = new History();
             }
@@ -285,6 +308,11 @@ export class Workspaces {
             this.drawing.step(redo, { sketch: world.sketch, expected: previous.sketch });
             return { world: previous };
         }
+        return this.stepBuild(view, redo);
+    }
+
+    private stepBuild(view: StudioView, redo: boolean): Partial<StudioView> | undefined {
+        const { world } = view;
         const entry = this.building.peek(redo);
         if (!entry) {
             return;
@@ -293,7 +321,7 @@ export class Workspaces {
         const replace = entry.replacedSketch && jsonEquals(entry.replacedSketch, world.sketch);
         const target = replace ? entry.world : { ...entry.world, sketch: world.sketch };
         const expected = replace ? entry.expected : { ...entry.expected, sketch: world.sketch };
-        const previous = this.restoreEdit(expected, world, target);
+        const previous = !entry.superseded && this.restoreEdit(expected, world, target);
         if (!previous) {
             (redo ? this.building.future : this.building.past).pop();
             return { notice: 'Another player changed this build. Skipped this edit.' };
@@ -305,6 +333,7 @@ export class Workspaces {
         this.building.step(redo, {
             world,
             expected: previous,
+            blocks: entry.blocks,
             replacedSketch: replace ? entry.world.sketch : undefined
         });
         return { world: previous };
