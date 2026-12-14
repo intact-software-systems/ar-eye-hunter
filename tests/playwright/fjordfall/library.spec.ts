@@ -5,7 +5,12 @@ import {
 } from '@playwright/test';
 import { randomUUID } from 'node:crypto';
 
-import { button, worldFile } from './studio-controls.ts';
+import {
+    button,
+    holdWorldSave,
+    picture,
+    worldFile
+} from './studio-controls.ts';
 
 async function library(page: Page) {
     await page.goto('/#studio');
@@ -204,4 +209,115 @@ test('preview a linked update, cancel, apply and detach with undo', async ({ pag
     await button(page, 'Select all placements').click();
     await button(page, 'Detach selected').click();
     expect((await worldFile(page)).world.objects[0]).toEqual({ ...original, libraryVersion: undefined });
+});
+
+test('review a released fish in My creations after reload', async ({ page }) => {
+    await page.goto('/#studio');
+    for (
+        const action of [
+            'Try the trout',
+            'Make 3D',
+            'Bring to life',
+            'Swim',
+            'Choose world',
+            'Archipelago',
+            'Release fish'
+        ]
+    ) {
+        await button(page, action).click();
+    }
+    await button(page, 'Edit world').click();
+    await expect(button(page, 'Saved')).toBeVisible();
+    await page.reload();
+    await button(page, 'Worlds').click();
+    await page.getByText('My library', { exact: true }).click();
+    await expect(page.getByRole('heading', { name: 'My creations' })).toBeVisible();
+    await button(page, 'Review placements').click();
+    await expect(page.getByRole('group', { name: 'Placements in Archipelago' })).toBeVisible();
+    const placement = page.getByRole('checkbox', { name: /v1 · current/ });
+    await placement.check();
+    await expect(placement).toBeChecked();
+    await picture(page, 'release-library');
+});
+
+test('retry a failed release without losing the chosen swim settings', async ({ page }) => {
+    await page.goto('/#studio');
+    for (
+        const action of [
+            'Try the trout',
+            'Make 3D',
+            'Bring to life',
+            'Swim',
+            'Stay nearby',
+            'Choose world',
+            'Archipelago'
+        ]
+    ) {
+        await button(page, action).click();
+    }
+    await expect(button(page, 'Release fish')).toBeEnabled();
+    await page.evaluate(() => {
+        const open = indexedDB.open.bind(indexedDB);
+        indexedDB.open = (name, version) => {
+            if (name.includes('fjordfall-library')) {
+                indexedDB.open = open;
+                throw new Error('Storage unavailable');
+            }
+            return open(name, version);
+        };
+    });
+    await page.evaluate(holdWorldSave, false);
+    await button(page, 'Release fish').click();
+    await page.keyboard.press('Escape');
+    await page.evaluate(() => document.dispatchEvent(new Event('release-save')));
+    const workshop = page.getByRole('dialog', { name: 'Bring to life' });
+    await expect(workshop.getByText(/storage/i)).toBeVisible();
+    await expect(workshop.getByText(/Archipelago · Stay nearby/)).toBeVisible();
+    await button(page, 'Release fish').click();
+    await button(page, 'Edit world').click();
+    const { world } = await worldFile(page);
+    expect(world.objects).toHaveLength(1);
+    expect(world.objects[0].swim?.mode).toBe('Stay nearby');
+    expect(world.objects[0].libraryVersion).toBeTruthy();
+});
+
+test('warn about missing rule targets before releasing a swimmer', async ({ page }) => {
+    await page.goto('/#studio');
+    await button(page, 'Try the trout').click();
+    await button(page, 'Make 3D').click();
+    await button(page, 'Place in world').click();
+    await button(page, 'Place').click();
+    const { world } = await worldFile(page);
+    const source = {
+        ...world.objects[0],
+        x: -6,
+        rules: [{ id: 'switch', trigger: 'Interact', actions: [{ kind: 'Open', target: 'missing' }] }]
+    };
+    const entry = {
+        format: 1,
+        kind: 'Draft',
+        id: 'switch',
+        parent: '',
+        folder: 'Links',
+        world: { ...world, sketch: source.sketch, objects: [source] }
+    };
+    await page.getByText('My library', { exact: true }).click();
+    await page.getByLabel('Import library file').setInputFiles({
+        name: 'switch.json',
+        mimeType: 'application/json',
+        buffer: Buffer.from(JSON.stringify(entry))
+    });
+    await page.getByRole('article').filter({ hasText: 'Linked actions' }).getByRole('button', { name: 'Edit a copy' })
+        .click();
+    for (const action of ['Bring to life', 'Swim', 'Choose world', 'Archipelago']) {
+        await button(page, action).click();
+    }
+    await expect(button(page, 'Release fish')).toBeEnabled();
+    await expect(page.getByText(/Reconnect missing rule targets/)).toBeVisible();
+    await button(page, 'Cancel').click();
+    await button(page, 'Worlds').click();
+    if (!await button(page, 'Save world').isVisible()) {
+        await page.getByText('My library', { exact: true }).click();
+    }
+    await expect(button(page, 'Edit a copy')).toHaveCount(2);
 });

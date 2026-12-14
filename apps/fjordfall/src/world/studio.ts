@@ -1,4 +1,5 @@
 import { jsonEquals } from '@shared/repository/state-utils.ts';
+
 import {
     adjacentCell,
     AREA,
@@ -28,7 +29,6 @@ import {
 } from './collection.ts';
 import {
     createObject,
-    createWorld,
     deleteObject,
     placeObject,
     replaceObject,
@@ -38,6 +38,7 @@ import {
     type WorldObject
 } from './fjord-world.ts';
 import { groupCreations, ungroupCreations } from './group-creations.ts';
+import { createPlacementDraft } from './release-creation.ts';
 import {
     prepareCopy,
     previewRevision,
@@ -474,33 +475,49 @@ export class Studio {
             void this.files.save();
         }
     }
-    async releaseHere(source: FjordWorld, copy: WorldObject) {
+    async saveRelease(release: WorldLibrary.Release) {
         const view = this.view;
-        if (this.room || view.mode !== 'Create' || !view.draft || view.editing || view.world !== source) {
-            return false;
-        }
-        if (this.tabs.snapshot(view).pending) {
+        const here = release.target === view.world;
+        const workspace = this.tabs.snapshot(view);
+        if (here && workspace.pending) {
             this.message('Finish or cancel the placement in Build first.');
-            return false;
+            return;
         }
-        const world = { ...source, objects: [...source.objects, copy] };
-        const issue = this.tabs.worldIssue(view, world);
-        if (issue) {
-            this.message(issue);
-            return false;
+        if (here) {
+            const issue = this.tabs.worldIssue(view, { ...view.world, objects: [...view.world.objects, release.item] });
+            if (issue) {
+                this.message(issue);
+                return;
+            }
         }
-        if (!await this.files.savePlacement(world)) {
-            return false;
+        const current = () =>
+            !this.disposed && !this.room && this.view.mode === 'Create' &&
+            this.view.world === view.world && this.view.draft === view.draft;
+        this.archiving = true;
+        this.publish({ notice: 'Saving creation…' });
+        try {
+            const saved = await this.files.saveRelease(release, current, workspace);
+            if (!saved || this.disposed) {
+                return;
+            }
+            if (here) {
+                this.tabs.record(view, saved.world);
+                if (!current()) {
+                    this.publish({ ...saved, notice: 'Copy saved. Your current edit is still open.' });
+                    this.saveWorkspace();
+                    return;
+                }
+                const build = this.tabs.open('Build', { ...view, world: saved.world });
+                this.publish({ ...build, ...saved, selected: release.item.id, tool: 'Orbit' });
+            }
+            if (!saved.draftNotice && !saved.notice) {
+                return saved.world;
+            }
         }
-        this.tabs.record(view, world);
-        this.publish({
-            ...editView(view, world),
-            worlds: [world, ...view.worlds.filter((slot) => slot.id !== world.id)],
-            busy: false
-        });
-        this.mode('Build');
-        this.select(copy.id);
-        return true;
+        finally {
+            this.archiving = false;
+            this.publish({});
+        }
     }
     commit(world: FjordWorld, token?: string) {
         return this.commitEdit(world, token, this.view);
@@ -945,13 +962,10 @@ export class Studio {
         this.archiving = true;
         this.publish({});
         try {
-            const saved = await this.files.writeVersion({
-                format: 1,
-                kind: 'Draft',
-                folder: 'My creations',
-                parent: '',
-                world: { ...createWorld(this.nextId()), name: pending.name, sketch: draftSource, objects: [pending] }
-            }, current);
+            const saved = await this.files.writeVersion(
+                createPlacementDraft(pending, draftSource, this.nextId()),
+                current
+            );
             if (!current()) {
                 return;
             }

@@ -74,7 +74,18 @@ export function SwimWorkshop(props: WorkshopProps) {
             >
                 <Waves />Bring to life
             </button>
-            <dialog aria-label="Bring to life" className="swim-workshop" ref={dialog} onClose={() => setOpen(false)}>
+            <dialog
+                aria-label="Bring to life"
+                className="swim-workshop"
+                ref={dialog}
+                inert={props.studio.savingPlacement}
+                onCancel={(event) => {
+                    if (props.studio.savingPlacement) {
+                        event.preventDefault();
+                    }
+                }}
+                onClose={() => setOpen(false)}
+            >
                 {open && (
                     <WorkshopSession
                         {...props}
@@ -372,7 +383,8 @@ function SwimSettings({ source, design, setDesign, recipe, change, setStep }: Wo
 }
 
 function SwimRelease(
-    { trial, studio, destination, issue, routes, chooseArea, drawingLoop, setDrawingLoop, route }: Workshop
+    { trial, studio, source, item, destination, issue, routes, chooseArea, drawingLoop, setDrawingLoop, route }:
+        Workshop
 ) {
     if (!trial) {
         return;
@@ -380,10 +392,8 @@ function SwimRelease(
     const { world, fish, history } = trial;
     const view = studio.snapshot();
     const disabled = !!issue || view.busy || view.status !== 'Saved' || view.draftSaving || !!studio.room;
-    async function release(play: boolean) {
-        if (!disabled && !studio.snapshot().busy) {
-            await releaseCreation(studio, { destination, world, item: fish, play });
-        }
+    function release(play: boolean) {
+        void releaseCreation(studio, { destination, world, source, model: item, item: fish, play });
     }
     return (
         <>
@@ -407,6 +417,7 @@ function SwimRelease(
                     ? 'Start on shore. Your original stays in Create.'
                     : 'Start on shore. Your original stays in ' + view.world.name + '.'}
             </small>
+            {!!fish.disabledRules?.length && <small role="status">Reconnect missing rule targets in Build.</small>}
             {view.notice && <span role="status">{view.notice}</span>}
             <div className="release-actions">
                 <button className="primary" disabled={disabled} onClick={() => release(true)}>Release fish</button>

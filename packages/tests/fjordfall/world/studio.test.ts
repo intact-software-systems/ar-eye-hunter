@@ -521,7 +521,7 @@ async function openWorkshop() {
     expect(studio.commit({ ...world, objects: [gate, button] })).toBe(true);
     studio.mode('Build');
     studio.select(gate.id);
-    studio.editCreation();
+    await studio.editCreation();
     return { studio, gate, button };
 }
 
@@ -586,7 +586,7 @@ it('supports member edits, changing the anchor and removing the anchor without d
     studio.cancelEdit();
     expect(studio.group([gate.id, button.id], gate.id)).toBe(true);
     studio.select(button.id);
-    studio.editCreation();
+    await studio.editCreation();
     expect(studio.update({ ...studio.selection!, name: 'New switch' })).toBe(true);
     studio.applyChanges();
     expect(studio.selection).toMatchObject({ group: gate.id, name: 'New switch' });
@@ -916,6 +916,7 @@ it('tests a candidate privately, discards Back and makes Keep a single undo step
     expect(studio.selection?.speed).toBe(14);
     studio.history(false);
     expect(studio.snapshot().world).toEqual(before);
+    await studio.dispose();
 });
 
 it('restores the draft selection and part tool when a room edit interrupts a private test', async () => {
@@ -958,6 +959,7 @@ it('tests the private draft without committing course props or replacing the sel
     expect(studio.snapshot().world).toBe(before.world);
     studio.history(false);
     expect(studio.selection).toEqual(before.draft);
+    await studio.dispose();
 });
 
 it('requires an active lease before editing and before apply, retaining a revoked draft', async () => {
@@ -980,6 +982,7 @@ it('requires an active lease before editing and before apply, retaining a revoke
     expect(studio.snapshot().draft).toEqual(draft);
     studio.cancelEdit();
     expect(leases.release).toHaveBeenCalled();
+    await studio.dispose();
 });
 it('releases a late grant after the player switches away', async () => {
     const studio = await openStudio();
@@ -994,76 +997,6 @@ it('releases a late grant after the player switches away', async () => {
     await request;
     expect(leases.release).toHaveBeenCalled();
     expect(studio.snapshot().editing).toBeUndefined();
-});
-
-it('leaves the source open and preserves the destination when a release write fails', async () => {
-    const studio = await openStudio();
-    await studio.files.save();
-    const target = studio.snapshot().world;
-    await studio.files.newWorld();
-    const source = studio.snapshot().world;
-    const item = { ...createObject(target, 'new', { x: 4, z: 3 }), sketch: target.sketch };
-    const save = vi.spyOn(WorldLibrary.prototype, 'save').mockResolvedValueOnce('Conflict');
-    try {
-        await studio.files.addCreation(target, item);
-        expect(studio.snapshot().world).toBe(source);
-        expect(studio.snapshot().busy).toBe(false);
-        expect(studio.snapshot().notice).toMatch(/changed/i);
-        await studio.files.switchWorld(target.id);
-        expect(studio.snapshot().world).toEqual(target);
-    }
-    finally {
-        save.mockRestore();
-        await studio.files.dispose();
-    }
-});
-
-it('keeps the private creation and history when a local release conflicts, then saves exactly one copy', async () => {
-    const studio = await openStudio();
-    studio.create();
-    await studio.files.save();
-    const { world, draft } = studio.snapshot();
-    const copy = { ...draft!, id: 'released', x: 9, z: 2 };
-    const save = vi.spyOn(WorldLibrary.prototype, 'save').mockResolvedValueOnce('Conflict');
-    try {
-        expect(await studio.releaseHere(world, copy)).toBe(false);
-        expect(studio.snapshot().world).toBe(world);
-        expect(studio.snapshot().draft).toBe(draft);
-        expect(studio.snapshot().mode).toBe('Create');
-        expect(studio.snapshot().notice).toMatch(/changed/i);
-        expect(studio.snapshot().busy).toBe(false);
-        const release = studio.releaseHere(world, copy);
-        expect(await studio.releaseHere(world, copy)).toBe(false);
-        expect(await release).toBe(true);
-        expect(studio.snapshot().world.objects).toEqual([copy]);
-        expect(studio.snapshot().mode).toBe('Build');
-        expect(await studio.releaseHere(world, copy)).toBe(false);
-        studio.history(false);
-        expect(studio.snapshot().world.objects).toHaveLength(0);
-        studio.mode('Create');
-        expect(studio.snapshot().draft).toBe(draft);
-        expect(studio.snapshot().world.sketch).toEqual(world.sketch);
-    }
-    finally {
-        save.mockRestore();
-        await studio.files.dispose();
-    }
-});
-
-it('a local release cannot replace an unfinished placement in Build', async () => {
-    const studio = await openStudio();
-    studio.create();
-    studio.beginPlacement('new');
-    studio.placeAt({ x: 3, z: 1 });
-    const pending = studio.snapshot().pending!;
-    studio.mode('Create');
-    await studio.files.save();
-    const { world, draft } = studio.snapshot();
-    expect(await studio.releaseHere(world, { ...draft!, id: 'copy', x: 9, z: 2 })).toBe(false);
-    expect(studio.snapshot().world).toBe(world);
-    expect(studio.snapshot().notice).toMatch(/placement/i);
-    studio.mode('Build');
-    expect(studio.snapshot().pending).toMatchObject({ id: pending.id, x: 3, z: 1 });
     await studio.dispose();
 });
 
@@ -1121,15 +1054,12 @@ it('preserves the pending drawing on quota failure and ignores stale placement a
     expect(studio.snapshot().notice).toMatch(/storage/);
     expect(studio.snapshot().world).toBe(view.world);
     expect(studio.snapshot().pending).toBe(view.pending);
-    let finish!: () => void;
-    const writing = new Promise<void>((resolve) => {
-        finish = resolve;
-    });
-    openVersions.mockResolvedValueOnce({ getEntries: async () => [], set: () => writing, close: async () => true });
+    const writing = Promise.withResolvers<void>();
+    openVersions.mockResolvedValueOnce({ getEntries: async () => [], set: () => writing.promise, close: async () => true });
     const placing = studio.confirmPlacement();
     expect(studio.savingPlacement).toBe(true);
     studio.cancelPlacement();
-    finish();
+    writing.resolve();
     await placing;
     expect(studio.savingPlacement).toBe(false);
     expect(studio.snapshot().world.objects).toHaveLength(0);

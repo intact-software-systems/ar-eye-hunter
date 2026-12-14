@@ -7,12 +7,19 @@ import {
     readVersionFile,
     type LibraryVersion
 } from '../library/library-version.ts';
-import type { FjordWorld, WorldObject } from './fjord-world.ts';
+import type { FjordWorld } from './fjord-world.ts';
 import type { StudioView } from './studio-view.ts';
 import type { Studio } from './studio.ts';
 import type { WorkspaceState } from './workspace-slot.ts';
 import { readWorldFile } from './world-file.ts';
 import type { WorldLibrary } from './world-library.ts';
+
+export namespace StudioFiles {
+    export interface SavedRelease extends WorldLibrary.Released {
+        readonly worlds: readonly FjordWorld[];
+        readonly draftNotice: string;
+    }
+}
 
 export class StudioFiles {
     private readonly dependencies: Studio.Dependencies;
@@ -100,63 +107,50 @@ export class StudioFiles {
             draftNotice
         }, state);
     }
-    async savePlacement(world: FjordWorld) {
-        const current = this.snapshot();
-        if (current.busy || current.status !== 'Saved' || current.draftSaving || world.id !== current.world.id) {
-            return false;
-        }
-        this.publish({ busy: true });
-        return this.writeCopy(world);
-    }
-    private async writeCopy(world: FjordWorld) {
-        const result = await this.dependencies.library.save(world, () => {});
-        if (this.disposed) {
-            return false;
-        }
-        if (result !== 'Saved') {
-            this.publish({
-                busy: false,
-                notice: result === 'Conflict'
-                    ? 'This world changed. Reopen it before releasing a copy.'
-                    : 'Could not save this creation. Check available storage.'
-            });
-            return false;
-        }
-        return true;
-    }
-    async addCreation(target: FjordWorld, item: WorldObject) {
+    async saveRelease(
+        release: WorldLibrary.Release,
+        current: () => boolean,
+        workspace: WorkspaceState
+    ): Promise<StudioFiles.SavedRelease | undefined> {
+        const { target, item } = release;
         const view = this.snapshot();
-        if (
-            view.busy || view.status !== 'Saved' || view.draftSaving || view.world.id === target.id ||
-            !view.worlds.includes(target)
-        ) {
-            return;
-        }
-        this.publish({ busy: true });
+        const here = target === view.world;
         const library = this.dependencies.library;
-        const { state, draftNotice } = await library.readWorkspace(target);
+        let next: WorkspaceState | undefined = here
+            ? { ...workspace, mode: 'Build', selected: item.id, buildTool: 'Orbit' }
+            : undefined;
+        if (!here) {
+            const { state, draftNotice } = await library.readWorkspace(target);
+            if (draftNotice || state?.pending || state?.editing) {
+                this.publish({ notice: draftNotice || 'Finish the edit in that world first.' });
+                return;
+            }
+            if (state) {
+                next = { ...state, mode: 'Build', selected: item.id };
+            }
+        }
+
+        const result = await library.saveRelease(openVersions, release, current);
         if (this.disposed) {
             return;
         }
-        if (draftNotice || state?.pending || state?.editing) {
-            this.publish({ busy: false, notice: draftNotice || 'Finish the edit in that world first.' });
+        if (!result.right) {
+            this.publish({ notice: result.left! });
             return;
         }
-        const world = { ...target, objects: [...target.objects, item] };
-        if (!await this.writeCopy(world)) {
-            return;
+        this.versionWrites++;
+        const { world, notice } = result.right;
+        const draftNotice = next ? await library.saveWorkspace(world, next) : '';
+        const worlds = [world, ...view.worlds.filter((entry) => entry.id !== world.id)];
+        const saved = { world, worlds, notice, draftNotice: draftNotice ?? '' };
+        if (!here) {
+            if (!current()) {
+                this.publish({ worlds, notice: 'Copy saved. Your current edit is still open.' });
+                return;
+            }
+            this.publish({ ...saved, selected: item.id }, next);
         }
-        const next = state && { ...state, mode: 'Build' as const, selected: item.id };
-        const notice = next ? await library.saveWorkspace(world, next) : '';
-        if (!this.disposed) {
-            this.publish({
-                world,
-                worlds: [world, ...view.worlds.filter((entry) => entry.id !== world.id)],
-                busy: false,
-                draftNotice: notice ?? '',
-                notice: ''
-            }, next);
-        }
+        return saved;
     }
     newWorld() {
         return this.switchWorld(this.dependencies.library.create());

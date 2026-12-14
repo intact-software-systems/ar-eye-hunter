@@ -1,0 +1,327 @@
+import {
+    expect,
+    it,
+    vi
+} from 'vitest';
+
+import { setAbility } from '../../../../apps/fjordfall/src/abilities/ability.ts';
+import { createTrout } from '../../../../apps/fjordfall/src/drawing/create-trout.ts';
+import { designSwimmer } from '../../../../apps/fjordfall/src/drawing/swimmer-design.ts';
+import type { LibraryVersion } from '../../../../apps/fjordfall/src/library/library-version.ts';
+import { previewUpdates } from '../../../../apps/fjordfall/src/library/placement-updates.ts';
+import { prepareIsland, swimTrial } from '../../../../apps/fjordfall/src/swimming/prepare-island.ts';
+import type { FjordWorld } from '../../../../apps/fjordfall/src/world/fjord-world.ts';
+import { prepareLaunch } from '../../../../apps/fjordfall/src/world/launch.ts';
+import { releaseCreation } from '../../../../apps/fjordfall/src/world/release-creation.ts';
+import { Studio } from '../../../../apps/fjordfall/src/world/studio.ts';
+import type { WorkspaceSlot } from '../../../../apps/fjordfall/src/world/workspace-slot.ts';
+import { WorldLibrary, type WorldSlot } from '../../../../apps/fjordfall/src/world/world-library.ts';
+
+const openVersions = vi.hoisted(() => vi.fn());
+vi.mock('@shared-web/browser/rallar.ts', () => ({ rallar: { data: { open: openVersions } } }));
+
+function workspaceStore() {
+    const workspaces = new Map<string, WorkspaceSlot>();
+    const writeWorkspace = vi.fn(async (key: string, slot: WorkspaceSlot) => {
+        workspaces.set(key, slot);
+    });
+    const openWorkspaces = async () => ({
+        get: async (key: string) => workspaces.get(key),
+        set: writeWorkspace,
+        close: async () => true
+    });
+    return { workspaces, openWorkspaces, writeWorkspace };
+}
+
+async function workshop() {
+    const workspace = workspaceStore();
+    let id = 0;
+    const nextId = () => String(++id);
+    const slots = new Map<string, WorldSlot>();
+    const versions = new Map<string, LibraryVersion>();
+    const writeWorld = vi.fn(async (key: string, slot: WorldSlot) => {
+        slots.set(key, slot);
+    });
+    const writeVersion = vi.fn(async (key: string, version: LibraryVersion) => {
+        versions.set(key, version);
+    });
+    openVersions.mockResolvedValue({
+        getEntries: async () => [...versions],
+        set: writeVersion,
+        delete: async (key: string) => versions.delete(key),
+        close: async () => true
+    });
+    const library = new WorldLibrary({
+        nextId,
+        now: () => 1,
+        openWorkspaces: workspace.openWorkspaces,
+        exclusive: (operation) => operation(),
+        open: async () => ({
+            get: async (key) => slots.get(key),
+            set: writeWorld,
+            getAll: async () => [...slots.values()],
+            close: async () => true
+        })
+    });
+    const studio = new Studio({ library, nextId });
+    await studio.files.start();
+    studio.paint(createTrout());
+    studio.create();
+    await studio.files.save();
+    await vi.waitFor(() => expect(studio.snapshot().draftSaving).toBe(false));
+    return { studio, slots, versions, writeVersion, writeWorld, ...workspace };
+}
+
+function launch(studio: Studio, destination: FjordWorld) {
+    const source = studio.snapshot().draft!;
+    const trial = prepareLaunch({ source, destination, kind: 'Bird', nextId: () => studio.nextId() });
+    if (typeof trial === 'string' || 'issue' in trial) {
+        throw Error(typeof trial === 'string' ? trial : trial.issue);
+    }
+    return { ...trial, source, model: source, play: true };
+}
+
+it('pins a shaped swimmer and keeps its route, local links and abilities through an explicit library update', async () => {
+    const { studio, versions, slots } = await workshop();
+    const drawing = studio.snapshot().world.sketch;
+    studio.update({ ...setAbility(studio.selection!, 'Light up', true), libraryVersion: 'old' });
+    await vi.waitFor(() => expect(studio.snapshot().draftSaving).toBe(false));
+    const source = studio.selection!;
+    const model = designSwimmer(source, { rounded: true, flip: true, tail: true, fin: true, eye: true });
+    const prepared = prepareIsland({ studio, item: model }, 'Archipelago');
+    const { x, z } = prepared.fish!;
+    const trial = swimTrial({
+        prepared,
+        recipe: { kind: 'Swim', personality: 'Curious', speed: 3, radius: 6, nearby: false },
+        history: [],
+        route: [{ x: x + 1, z, depth: .2 }]
+    })!;
+    expect(trial.issue).toBeUndefined();
+    expect(versions.size).toBe(0);
+    await releaseCreation(studio, { source, model, destination: 'Archipelago', world: trial.world, item: trial.fish, play: false });
+    expect(studio.snapshot().mode).toBe('Build');
+    const world = slots.get(trial.world.id)!.world;
+    const [placed] = world.objects;
+    expect(placed.libraryVersion).not.toBe('old');
+    const original = versions.get(placed.libraryVersion!)!;
+    expect(original.world.sketch).toEqual(drawing);
+    expect(original.world.terrain).toBeUndefined();
+    const [saved] = original.world.objects;
+    expect(saved.libraryVersion).toBeUndefined();
+    expect(saved.swim).toBeUndefined();
+    expect(saved.sketch).toEqual(placed.sketch);
+    expect(saved.parts?.map((part) => part.name)).toEqual(['Tail', 'Dorsal fin', 'Eye']);
+    const local = {
+        ...placed,
+        rules: [{ id: 'local', trigger: 'Interact', actions: [{ kind: 'Start animation', name: placed.parts![0].id, target: 'self' }] }]
+    } as const;
+    expect(studio.commit({ ...world, objects: [local] })).toBe(true);
+    const sketch = { ...saved.sketch, faceInks: { [saved.parts![0].pivot * 6]: 3 } };
+    const updated = { ...saved, sketch, name: 'Amber' };
+    const target = (await studio.files.writeVersion({ ...original, parent: original.id, world: { ...original.world, objects: [updated] } })).right!;
+    const preview = previewUpdates({ world: studio.snapshot().world, versions: [...versions.values()], target, ids: [local.id] });
+    expect(preview.issues).toEqual([]);
+    expect(studio.commit(preview.world!)).toBe(true);
+    await vi.waitFor(() => expect(studio.snapshot().status).toBe('Saved'));
+    expect(slots.get(world.id)?.world.objects).toEqual([{ ...local, sketch, name: 'Amber', libraryVersion: target.id }]);
+    await studio.dispose();
+});
+
+it('saves a launch once, reuses its version in a saved world and preserves undo', async () => {
+    const { studio, versions, slots } = await workshop();
+    const target = studio.snapshot().world;
+    await studio.files.newWorld();
+    studio.paint(createTrout());
+    studio.create();
+    await studio.files.save();
+    await vi.waitFor(() => expect(studio.snapshot().draftSaving).toBe(false));
+    const first = studio.snapshot().world;
+    const trial = launch(studio, first);
+    await Promise.all([releaseCreation(studio, trial), releaseCreation(studio, trial)]);
+    expect(studio.snapshot().mode).toBe('Play');
+    expect(versions.size).toBe(1);
+    const [version] = versions.values();
+    expect(slots.get(first.id)?.world.objects).toEqual([{ ...trial.item, libraryVersion: version.id }]);
+    expect(version.world.objects[0].abilities).toBeUndefined();
+    studio.mode('Build');
+    studio.history(false);
+    await studio.files.save();
+    expect(studio.snapshot().world.objects).toEqual([]);
+    studio.mode('Create');
+    expect(studio.selection).toBe(trial.source);
+    await vi.waitFor(() => expect(studio.snapshot().draftSaving).toBe(false));
+    const next = launch(studio, target);
+    const previous = slots.get(target.id)!;
+    slots.set(target.id, { world: target, savedAt: 900 });
+    await releaseCreation(studio, next);
+    expect(studio.snapshot().draft).toBe(trial.source);
+    expect(studio.snapshot().notice).toMatch(/changed/i);
+    expect(versions.get(version.id)).toEqual(version);
+    slots.set(target.id, previous);
+    await releaseCreation(studio, next);
+    expect(slots.get(target.id)?.world.objects).toEqual([{ ...next.item, libraryVersion: version.id }]);
+    expect(versions.size).toBe(1);
+    await studio.dispose();
+});
+
+it.each(['version', 'world', 'conflict'] as const)('keeps the draft and no orphan version on %s failure', async (failure) => {
+    const { studio, slots, versions, writeVersion, writeWorld } = await workshop();
+    const { world, draft } = studio.snapshot();
+    const trial = launch(studio, world);
+    const prior = slots.get(world.id)!;
+    if (failure === 'version') {
+        writeVersion.mockRejectedValueOnce(Error('quota'));
+    }
+    else if (failure === 'world') {
+        writeWorld.mockRejectedValueOnce(Error('quota'));
+    }
+    else {
+        slots.set(world.id, { ...prior, savedAt: 999 });
+    }
+    await releaseCreation(studio, trial);
+    expect(studio.snapshot()).toMatchObject({ busy: false, world, draft, mode: 'Create' });
+    expect(studio.snapshot().notice).toMatch(failure === 'conflict' ? /changed/i : /storage/i);
+    expect(versions.size).toBe(0);
+    expect(slots.get(world.id)?.world).toEqual(world);
+    slots.set(world.id, prior);
+    await releaseCreation(studio, trial);
+    expect(studio.snapshot().mode).toBe('Play');
+    expect(versions.size).toBe(1);
+    await studio.dispose();
+});
+
+it('discards an interrupted archive when the active draft changes during storage', async () => {
+    const { studio, slots, versions, writeVersion } = await workshop();
+    const { world } = studio.snapshot();
+    const trial = launch(studio, world);
+    writeVersion.mockImplementationOnce(async (id, version) => {
+        versions.set(id, version);
+        studio.update({ ...trial.source, name: 'New name' });
+    });
+    await releaseCreation(studio, trial);
+    expect(studio.snapshot()).toMatchObject({ busy: false, mode: 'Create', draft: { name: 'New name' } });
+    expect(slots.get(world.id)?.world).toEqual(world);
+    expect(versions.size).toBe(0);
+    await studio.dispose();
+});
+
+it('keeps an unfinished placement intact when releasing in the current project', async () => {
+    const { studio, versions } = await workshop();
+    studio.beginPlacement('new');
+    studio.placeAt({ x: 3, z: 1 });
+    const pending = studio.snapshot().pending!;
+    studio.mode('Create');
+    await studio.files.save();
+    await vi.waitFor(() => expect(studio.snapshot().draftSaving).toBe(false));
+    const { world } = studio.snapshot();
+    await releaseCreation(studio, launch(studio, world));
+    expect(studio.snapshot().world).toBe(world);
+    expect(studio.snapshot().notice).toMatch(/placement/i);
+    expect(versions.size).toBe(0);
+    studio.mode('Build');
+    expect(studio.snapshot().pending).toMatchObject({ id: pending.id, x: 3, z: 1 });
+    await studio.dispose();
+});
+
+it('keeps an interrupted copy linked when the write commits before storage reports a failure', async () => {
+    const { studio, versions, slots, writeWorld } = await workshop();
+    const { world } = studio.snapshot();
+    const trial = launch(studio, world);
+    writeWorld.mockImplementationOnce(async (key, slot) => {
+        slots.set(key, slot);
+        throw Error('lost acknowledgement');
+    });
+    await releaseCreation(studio, trial);
+    const [saved] = slots.get(world.id)!.world.objects;
+    expect(versions.has(saved.libraryVersion!)).toBe(true);
+    expect(studio.snapshot().world.objects).toEqual([saved]);
+    expect(studio.snapshot().mode).toBe('Build');
+    await studio.dispose();
+});
+
+it('does not navigate away from a newer draft while a placement commits', async () => {
+    const { studio, slots, writeWorld, versions } = await workshop();
+    const { world } = studio.snapshot();
+    const trial = launch(studio, world);
+    writeWorld.mockImplementationOnce(async (key, slot) => {
+        studio.update({ ...trial.source, name: 'Still editing' });
+        slots.set(key, slot);
+    });
+    await releaseCreation(studio, trial);
+    expect(studio.snapshot()).toMatchObject({ busy: false, mode: 'Create', draft: { name: 'Still editing' } });
+    expect(studio.snapshot().world).toEqual(slots.get(world.id)?.world);
+    expect(versions.size).toBe(1);
+    await studio.dispose();
+});
+
+it('stays in Build and keeps the draft recoverable when the workspace cannot be rebound', async () => {
+    const { studio, workspaces, writeWorkspace, slots, versions } = await workshop();
+    const { world, draft } = studio.snapshot();
+    writeWorkspace.mockRejectedValue(Error('quota'));
+    await releaseCreation(studio, launch(studio, world));
+    expect(studio.snapshot()).toMatchObject({ busy: false, mode: 'Build', draft });
+    expect(studio.snapshot().draftNotice).toMatch(/storage/);
+    expect(workspaces.get(world.id)?.draft).toEqual(draft);
+    expect(slots.get(world.id)?.world.objects).toHaveLength(1);
+    expect(versions.size).toBe(1);
+    await studio.dispose();
+});
+
+it('cleans up a version when the library reports an interrupted write after persisting it', async () => {
+    const { studio, versions, writeVersion } = await workshop();
+    const { world, draft } = studio.snapshot();
+    const trial = launch(studio, world);
+    writeVersion.mockImplementationOnce(async (id, version) => {
+        versions.set(id, version);
+        throw Error('interrupted');
+    });
+    await releaseCreation(studio, trial);
+    expect(studio.snapshot()).toMatchObject({ busy: false, world, draft, mode: 'Create' });
+    expect(versions.size).toBe(0);
+    await releaseCreation(studio, trial);
+    expect(versions.size).toBe(1);
+    expect(studio.snapshot().mode).toBe('Play');
+    await studio.dispose();
+});
+
+it('ignores a stale launch after a draft edit and pins the changed model to its own version', async () => {
+    const { studio, versions } = await workshop();
+    const { world } = studio.snapshot();
+    const first = launch(studio, world);
+    await releaseCreation(studio, first);
+    const [original] = versions.values();
+    studio.mode('Create');
+    await vi.waitFor(() => expect(studio.snapshot().draftSaving).toBe(false));
+    const stale = launch(studio, studio.snapshot().world);
+    studio.update({ ...first.source, name: 'New bird', libraryVersion: original.id });
+    await vi.waitFor(() => expect(studio.snapshot().draftSaving).toBe(false));
+    await releaseCreation(studio, stale);
+    expect(studio.snapshot().mode).toBe('Create');
+    expect(studio.snapshot().world.objects).toHaveLength(1);
+    await releaseCreation(studio, launch(studio, studio.snapshot().world));
+    const [old, changed] = studio.snapshot().world.objects;
+    expect(old.libraryVersion).toBe(original.id);
+    expect(changed.libraryVersion).not.toBe(original.id);
+    expect(versions.get(changed.libraryVersion!)?.world.objects[0].name).toBe('New bird');
+    await studio.dispose();
+});
+
+it('closes the studio during a version write without releasing an abandoned trial', async () => {
+    const { studio, slots, versions, writeVersion } = await workshop();
+    const { world } = studio.snapshot();
+    const writing = Promise.withResolvers<void>();
+    const finish = Promise.withResolvers<void>();
+    writeVersion.mockImplementationOnce(async (key, version) => {
+        versions.set(key, version);
+        writing.resolve();
+        await finish.promise;
+    });
+    const saving = releaseCreation(studio, launch(studio, world));
+    await writing.promise;
+    const closing = studio.dispose();
+    finish.resolve();
+    await Promise.all([saving, closing]);
+    expect(slots.get(world.id)?.world).toEqual(world);
+    expect(versions.size).toBe(0);
+    expect(studio.takeRelease()).toBeUndefined();
+});

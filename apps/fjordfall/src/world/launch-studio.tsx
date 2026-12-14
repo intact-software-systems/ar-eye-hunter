@@ -34,6 +34,7 @@ interface LaunchStudioProps {
 }
 
 interface LaunchChoice {
+    readonly source: WorldObject;
     readonly destination: Destination;
     readonly initial: LaunchSearch | Launch;
 }
@@ -61,7 +62,7 @@ export function LaunchStudio({ studio, source, back, cancel }: LaunchStudioProps
             return;
         }
         report('');
-        setChoice({ destination, initial });
+        setChoice({ source, destination, initial });
     }
     function previous() {
         report('');
@@ -127,7 +128,7 @@ function LaunchTypes({ choose }: { choose: (kind: LaunchKind) => void; }) {
 interface PlacementProps extends LaunchChoice, Omit<LaunchStudioProps, 'source'> {}
 const center = { x: 0, z: 0 };
 
-function LaunchPlacement({ initial, destination, studio, back, cancel }: PlacementProps) {
+function LaunchPlacement({ source, initial, destination, studio, back, cancel }: PlacementProps) {
     const [history, change] = useState<readonly Launch[]>('issue' in initial ? [] : [initial]);
     const [map, showMap] = useState(false);
     const [feedback, report] = useState('');
@@ -164,7 +165,7 @@ function LaunchPlacement({ initial, destination, studio, back, cancel }: Placeme
                 feedback={feedback}
                 report={report}
             />
-            <LaunchActions trial={trial} studio={studio} destination={destination} />
+            <LaunchActions source={source} trial={trial} studio={studio} destination={destination} />
         </>
     );
 }
@@ -240,19 +241,27 @@ function LaunchAdjust({ trial, place, undo, map, feedback, report }: AdjustProps
 }
 
 interface ActionProps {
+    readonly source: WorldObject;
     readonly trial: Launch;
     readonly studio: Studio;
     readonly destination: Destination;
 }
 
-function LaunchActions({ trial, studio, destination }: ActionProps) {
+function LaunchActions({ source, trial, studio, destination }: ActionProps) {
     const view = studio.snapshot();
     const locked = view.busy || view.status !== 'Saved' || view.draftSaving;
     function release(play: boolean) {
         if (locked || studio.snapshot().busy) {
             return;
         }
-        void releaseCreation(studio, { destination, world: trial.world, item: trial.item, play });
+        void releaseCreation(studio, {
+            source,
+            model: source,
+            destination,
+            world: trial.world,
+            item: trial.item,
+            play
+        });
     }
     return (
         <>
