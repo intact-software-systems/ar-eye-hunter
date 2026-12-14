@@ -192,11 +192,15 @@ const findStep = (job: WorkflowJob, name: string): WorkflowStep =>
         `step ${name}`
     );
 
+function workflowExpression(value: string): string {
+    return /^\$\{\{([\s\S]+)\}\}$/.exec(value)?.[1] ?? value;
+}
+
 function manualJobSelected(job: WorkflowJob, executionMode: string, attempt: number, planSucceeded: boolean): boolean {
     if (job.if === undefined) {
         return true;
     }
-    const expression = /^\$\{\{([\s\S]+)\}\}$/.exec(job.if)?.[1] ?? job.if;
+    const expression = workflowExpression(job.if);
     const context = {
         inputs: { execution_mode: executionMode, target_agent_count: 10 },
         github: { run_attempt: String(attempt) },
@@ -331,6 +335,14 @@ node -e 'console.log(JSON.stringify({wsCapture: process.env.RALLAR_BLACK_BOX_CAP
         for (const mode of ['mixed-rtc-cli', 'mixed-fleet-cli']) {
             expect(manualJobSelected(jobs['mixed-rtc'], mode, 2, true)).toBe(false);
         }
+    });
+
+    it('supplies numeric mixed RTC parallelism when dispatch sends the default limit as text', async () => {
+        const workflow = await readWorkflow();
+        const limit = required(workflow.on?.workflow_dispatch?.inputs?.max_parallel_jobs.default, 'parallel job limit');
+        const strategy = required(workflow.jobs?.['mixed-rtc'].strategy?.['max-parallel'], 'mixed runner parallelism');
+        const context = { inputs: { max_parallel_jobs: String(limit) }, fromJSON: JSON.parse };
+        expect(runInNewContext(workflowExpression(strategy), context, { timeout: 1000 })).toBe(limit);
     });
 
     it('admits the complete pinned scale ladder and rejects unsupported or unbalanced job allocations', async () => {

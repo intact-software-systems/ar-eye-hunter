@@ -175,7 +175,7 @@ jobs:
           (github.run_attempt == '1' || inputs.execution_mode == 'mixed-rtc' || inputs.execution_mode == 'mixed-fleet') }}
     strategy:
       fail-fast: false
-      max-parallel: ${{ inputs.max_parallel_jobs }}
+      max-parallel: ${{ fromJSON(inputs.max_parallel_jobs) }}
       matrix:
         shard: ${{ fromJSON(needs.mixed-plan.outputs.matrix) }}
     name: Verify GitHub and Cloudflare RTC delivery (${{ matrix.shard.shard_index }})
