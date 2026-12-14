@@ -72,6 +72,14 @@ async function workshop() {
     return { studio, slots, versions, writeVersion, writeWorld, ...workspace };
 }
 
+async function startAnotherDrawing(studio: Studio) {
+    await studio.files.newWorld();
+    studio.paint(createTrout());
+    studio.create();
+    await studio.files.save();
+    await vi.waitFor(() => expect(studio.snapshot().draftSaving).toBe(false));
+}
+
 function launch(studio: Studio, destination: FjordWorld) {
     const source = studio.snapshot().draft!;
     const trial = prepareLaunch({ source, destination, kind: 'Bird', nextId: () => studio.nextId() });
@@ -130,11 +138,7 @@ it('pins a shaped swimmer and keeps its route, local links and abilities through
 it('saves a launch once, reuses its version in a saved world and preserves undo', async () => {
     const { studio, versions, slots } = await workshop();
     const target = studio.snapshot().world;
-    await studio.files.newWorld();
-    studio.paint(createTrout());
-    studio.create();
-    await studio.files.save();
-    await vi.waitFor(() => expect(studio.snapshot().draftSaving).toBe(false));
+    await startAnotherDrawing(studio);
     const first = studio.snapshot().world;
     const trial = launch(studio, first);
     await Promise.all([releaseCreation(studio, trial), releaseCreation(studio, trial)]);
@@ -324,4 +328,96 @@ it('closes the studio during a version write without releasing an abandoned tria
     expect(slots.get(world.id)?.world).toEqual(world);
     expect(versions.size).toBe(0);
     expect(studio.takeRelease()).toBeUndefined();
+});
+
+it('rejects a competing world edit while the released placement is committing', async () => {
+    const { studio, slots, versions, writeWorld } = await workshop();
+    const { world } = studio.snapshot();
+    let accepted: boolean | undefined;
+    writeWorld.mockImplementationOnce(async (key, slot) => {
+        slots.set(key, slot);
+        accepted = studio.commit({ ...world, name: 'new edit' });
+    });
+    await releaseCreation(studio, launch(studio, world));
+    await studio.dispose();
+    expect(accepted).toBe(false);
+    expect(slots.get(world.id)?.world).toEqual(studio.snapshot().world);
+    const [version] = versions.values();
+    expect(studio.snapshot().world.objects).toMatchObject([{ libraryVersion: version.id }]);
+});
+
+it('reuses a reopened draft with fresh object, part and rule IDs until its animation link changes', async () => {
+    const { studio, versions } = await workshop();
+    const { world, draft } = studio.snapshot();
+    const model = designSwimmer(draft!, { rounded: false, flip: false, tail: true, fin: true, eye: false });
+    expect(studio.update({
+        ...model,
+        rules: [{ id: 'beat', trigger: 'Interact', actions: [{ kind: 'Start animation', name: 'tail', target: 'self' }] }]
+    })).toBe(true);
+    await vi.waitFor(() => expect(studio.snapshot().draftSaving).toBe(false));
+    await releaseCreation(studio, { ...launch(studio, world), play: false });
+    const [original] = versions.values();
+    await studio.files.newWorld();
+    expect(studio.openDraftCopy(original, new Map())).toBe('');
+    await studio.files.save();
+    await vi.waitFor(() => expect(studio.snapshot().draftSaving).toBe(false));
+    const copy = studio.snapshot().draft!;
+    expect(copy.id).not.toBe(model.id);
+    expect(copy.rules[0].id).not.toBe('beat');
+    expect(copy.parts![0].id).not.toBe('tail');
+    await releaseCreation(studio, { ...launch(studio, studio.snapshot().world), play: false });
+    expect(studio.snapshot().world.objects[0].libraryVersion).toBe(original.id);
+    expect(versions.size).toBe(1);
+
+    studio.mode('Create');
+    expect(studio.update({
+        ...copy,
+        rules: [{ ...copy.rules[0], actions: [{ kind: 'Start animation', name: copy.parts![1].id, target: 'self' }] }]
+    })).toBe(true);
+    await vi.waitFor(() => expect(studio.snapshot().draftSaving).toBe(false));
+    await releaseCreation(studio, launch(studio, studio.snapshot().world));
+    const changed = studio.snapshot().world.objects[1].libraryVersion!;
+    expect(changed).not.toBe(original.id);
+    expect(versions.get(changed)?.world.objects[0].rules[0].actions[0]).toMatchObject({ name: copy.parts![1].id });
+    await studio.dispose();
+});
+
+it.each(['new', 'saved'] as const)('undoes and redoes a placement in the %s destination', async (destination) => {
+    const { studio, slots } = await workshop();
+    const { world, draft } = studio.snapshot();
+    await startAnotherDrawing(studio);
+    const target = destination === 'saved' ? world : prepareIsland({ studio, item: studio.selection! }, 'Archipelago').island!;
+    const trial = launch(studio, target);
+    await releaseCreation(studio, {
+        ...trial,
+        destination: destination === 'saved' ? target : 'Archipelago',
+        play: false
+    });
+    const placed = studio.snapshot().world;
+    expect(placed.objects).toHaveLength(1);
+    expect(studio.canUndo).toBe(true);
+    studio.history(false);
+    await studio.files.save();
+    expect(slots.get(target.id)?.world).toEqual(target);
+    if (destination === 'saved') {
+        expect(studio.snapshot().draft).toEqual(draft);
+    }
+    studio.history(true);
+    await studio.files.save();
+    expect(slots.get(target.id)?.world).toEqual(placed);
+    await studio.dispose();
+});
+
+it('explains why Play was withheld after recovering a placement in a saved workspace', async () => {
+    const { studio, slots, writeWorld } = await workshop();
+    const { world, draft } = studio.snapshot();
+    await startAnotherDrawing(studio);
+    writeWorld.mockImplementationOnce(async (key, slot) => {
+        slots.set(key, slot);
+        throw Error('lost acknowledgement');
+    });
+    await releaseCreation(studio, launch(studio, world));
+    expect(studio.snapshot()).toMatchObject({ draft, mode: 'Build', world: slots.get(world.id)!.world });
+    expect(studio.snapshot().notice).toMatch(/recover.*placement.*Build/i);
+    await studio.dispose();
 });

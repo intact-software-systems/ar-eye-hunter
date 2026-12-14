@@ -115,6 +115,13 @@ test('choose a fjord, set a swim loop and keep building', async ({ page }) => {
         z: swimmer.z,
         depth: .32
     }, { x: swimmer.x, z: swimmer.z, depth: .32 }]);
+    await button(page, 'Close').click();
+    await expect(button(page, 'Undo')).toBeEnabled();
+    await button(page, 'Undo').click();
+    expect((await worldFile(page)).world).toEqual({ ...world, objects: [] });
+    await button(page, 'Close').click();
+    await button(page, 'Redo').click();
+    expect((await worldFile(page)).world).toEqual(world);
 });
 
 test('return to the saved lagoon and release another independent swimmer', async ({ page }) => {

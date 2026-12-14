@@ -1,3 +1,4 @@
+import { jsonEquals } from '@shared/repository/state-utils.ts';
 import { Either } from '@shared/resilience/Either.ts';
 
 import { orderedRules, withRules } from '../rules/linked-rules.ts';
@@ -8,41 +9,44 @@ import {
 } from '../rules/object-rule.ts';
 import type { FjordWorld, WorldObject } from '../world/fjord-world.ts';
 
-export function externalReferences(world: FjordWorld) {
-    const local = new Set(['', SELF, ...world.objects.map((item) => item.id)]);
-    const missing = new Set<string>();
-    for (const item of world.objects) {
-        for (const id of [item.behavior?.target, item.behavior?.destination, item.abilities?.destination]) {
-            if (id && !local.has(id)) {
-                missing.add(id);
-            }
-        }
-        for (const action of resolvedActions(item)) {
-            if (!local.has(action.target)) {
-                missing.add(action.target);
-                if (action.kind === 'Start animation' || action.kind === 'Stop animation') {
-                    missing.add(action.target + '/' + action.name);
-                }
-            }
-        }
-    }
-    return [...missing];
-}
-
 interface CopyIds {
     readonly anchors: ReadonlySet<string>;
     readonly objects: ReadonlyMap<string, string>;
     readonly parts: ReadonlyMap<string, string>;
-    readonly nextId: () => string;
+    readonly ruleId: (index: number) => string;
 }
-export function requiresLinks(world: FjordWorld, links: ReadonlyMap<string, string>) {
-    const local = new Set(world.objects.map((item) => item.id));
-    return world.objects.some((item) =>
-        [item.abilities?.destination, item.behavior?.destination, item.behavior?.target].some((id) =>
-            id && !local.has(id) && !links.get(id)
-        )
+
+function requiredTargets(item: WorldObject) {
+    return [item.behavior?.target, item.behavior?.destination, item.abilities?.destination].filter(
+        (id): id is string => !!id
     );
 }
+
+export function externalReferences(world: FjordWorld) {
+    const local = new Set(['', SELF, ...world.objects.map((item) => item.id)]);
+    const missing = new Set<string>();
+    for (const item of world.objects) {
+        for (const id of requiredTargets(item)) {
+            missing.add(id);
+        }
+        for (const action of resolvedActions(item)) {
+            if (local.has(action.target)) {
+                continue;
+            }
+            missing.add(action.target);
+            if (action.kind === 'Start animation' || action.kind === 'Stop animation') {
+                missing.add(action.target + '/' + action.name);
+            }
+        }
+    }
+    return [...missing].filter((id) => !local.has(id));
+}
+
+export function requiresLinks(world: FjordWorld, links: ReadonlyMap<string, string>) {
+    const local = new Set(world.objects.map((item) => item.id));
+    return world.objects.some((item) => requiredTargets(item).some((id) => !local.has(id) && !links.get(id)));
+}
+
 export function copyWorld(
     world: FjordWorld,
     links: ReadonlyMap<string, string>,
@@ -76,7 +80,7 @@ export function copyWorld(
     return Either.ofRight({
         ...world,
         id: nextId(),
-        objects: world.objects.map((item) => copyObject(item, { objects, parts, nextId, anchors })),
+        objects: world.objects.map((item) => copyObject(item, { objects, parts, ruleId: nextId, anchors })),
         ...(game
             ? {
                 game: {
@@ -88,9 +92,39 @@ export function copyWorld(
     });
 }
 
+export function matchesDraftCopy(original: FjordWorld, draft: FjordWorld) {
+    const [source] = original.objects;
+    const [copy] = draft.objects;
+    const rules = orderedRules(copy);
+    if (
+        !jsonEquals(original.sketch, draft.sketch) || source.parts?.length !== copy.parts?.length ||
+        orderedRules(source).length !== rules.length
+    ) {
+        return false;
+    }
+    // Preserve external targets for comparison. Disabling or reconnecting a link changes the design.
+    const objects = new Map([[source.id, copy.id]]);
+    const parts = new Map<string, string>();
+    for (const link of externalReferences(original)) {
+        const [target, name] = link.split('/');
+        objects.set(target, target);
+        if (name) {
+            parts.set(link, name);
+        }
+    }
+    source.parts?.forEach((part, index) => parts.set(source.id + '/' + part.id, copy.parts![index].id));
+    const remapped = copyObject(source, {
+        anchors: new Set(),
+        objects,
+        parts,
+        ruleId: (index) => rules[index].rule.id
+    });
+    return jsonEquals(remapped, copy);
+}
+
 function copyObject(item: WorldObject, ids: CopyIds): WorldObject {
     const { abilities, behavior, parts, group, ...rest } = item;
-    const entries = orderedRules(item).map(({ rule, missing: unresolved }) => {
+    const entries = orderedRules(item).map(({ rule, missing: unresolved }, position) => {
         const missing: number[] = [];
         const actions = rule.actions.map((action, index) => {
             const copied = toCopiedAction(action, item.id, ids);
@@ -100,7 +134,7 @@ function copyObject(item: WorldObject, ids: CopyIds): WorldObject {
             missing.push(index);
             return { ...action, target: SELF };
         });
-        return { rule: { ...rule, id: ids.nextId(), actions }, missing };
+        return { rule: { ...rule, id: ids.ruleId(position), actions }, missing };
     });
     return withRules({
         ...rest,

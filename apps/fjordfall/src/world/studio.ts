@@ -87,7 +87,8 @@ export class Studio {
             if (change.world) {
                 this.tabs = new Workspaces();
                 const view = { ...openStudioView(change.world), ...change };
-                this.publish(state ? this.tabs.restore(view, state) : view);
+                const restored = state ? this.tabs.restore(view, state) : view;
+                this.publish({ ...restored, notice: view.notice || restored.notice });
                 return;
             }
             this.publish(change);
@@ -500,8 +501,8 @@ export class Studio {
             if (!saved || this.disposed) {
                 return;
             }
+            this.tabs.building.record({ world: release.target, expected: saved.world });
             if (here) {
-                this.tabs.record(view, saved.world);
                 if (!current()) {
                     this.publish({ ...saved, notice: 'Copy saved. Your current edit is still open.' });
                     this.saveWorkspace();
@@ -520,7 +521,7 @@ export class Studio {
         }
     }
     commit(world: FjordWorld, token?: string) {
-        return this.commitEdit(world, token, this.view);
+        return !this.archiving && this.commitEdit(world, token, this.view);
     }
     private commitEdit(world: FjordWorld, token: string | undefined, view: StudioView) {
         if (this.tabs.submittedDraft) {
@@ -540,6 +541,9 @@ export class Studio {
         return true;
     }
     history(redo: boolean) {
+        if (this.archiving && this.view.mode !== 'Create') {
+            return;
+        }
         if (
             this.tabs.submittedDraft || (this.room?.offline && this.view.mode !== 'Create') || this.view.mode === 'Play'
         ) {
@@ -982,7 +986,9 @@ export class Studio {
         }
     }
     place() {
-        this.commitPlacement();
+        if (!this.archiving) {
+            this.commitPlacement();
+        }
     }
     private commitPlacement(target?: WorldObject) {
         const { pending, editing, draft, world, placement } = this.view;

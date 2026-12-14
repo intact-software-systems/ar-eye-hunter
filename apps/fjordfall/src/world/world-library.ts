@@ -3,6 +3,7 @@ import { jsonEquals } from '@shared/repository/state-utils.ts';
 import { Either } from '@shared/resilience/Either.ts';
 import { KeyedSerialRuns } from '@shared/resilience/keyed-serial-runs.ts';
 
+import { matchesDraftCopy } from '../library/copy-world.ts';
 import { previewBackup, type BackupPreview } from '../library/library-backup.ts';
 import {
     isVersion,
@@ -48,7 +49,12 @@ export namespace WorldLibrary {
     export type ReleaseStore = VersionStore & Pick<RallarDataStore<LibraryVersion>, 'delete'>;
     export type OpenVersions = () => Promise<VersionStore>;
     export type VersionWrite =
-        | { readonly intent: 'placement'; readonly store: ReleaseStore; readonly current: () => boolean; }
+        | {
+            readonly intent: 'placement';
+            readonly store: ReleaseStore;
+            readonly current: () => boolean;
+            readonly sourceVersion: string | undefined;
+        }
         | { readonly intent: 'revision'; readonly store: VersionStore; readonly current: (() => boolean) | undefined; };
     export interface Dependencies {
         readonly exclusive: <T>(operation: () => Promise<T>) => Promise<T>;
@@ -347,8 +353,9 @@ export class WorldLibrary {
     }
     private async appendVersion(
         version: LibraryVersion,
-        { store, current, intent }: WorldLibrary.VersionWrite
+        write: WorldLibrary.VersionWrite
     ): Promise<Either<string, LibraryVersion>> {
+        const { store, current, intent } = write;
         if (!isVersion(version)) {
             return Either.ofLeft('Invalid library item. Check the name, links and size.');
         }
@@ -368,6 +375,12 @@ export class WorldLibrary {
             return Either.ofLeft('Placement changed before saving.');
         }
         if (intent === 'placement') {
+            const source = write.sourceVersion && versions.get(write.sourceVersion);
+            if (
+                source && source !== version && source.kind === 'Draft' && matchesDraftCopy(source.world, version.world)
+            ) {
+                return Either.ofRight(source);
+            }
             const match = entries.find(([, entry]) =>
                 entry.kind === 'Draft' && entry.folder === version.folder &&
                 jsonEquals(entry.world.objects, version.world.objects) &&
@@ -418,7 +431,12 @@ export class WorldLibrary {
         current: () => boolean
     ): Promise<Either<string, WorldLibrary.Released>> {
         const version = { ...draft, id: this.dependencies.nextId() };
-        const saved = await this.appendVersion(version, { store, current, intent: 'placement' });
+        const saved = await this.appendVersion(version, {
+            store,
+            current,
+            intent: 'placement',
+            sourceVersion: item.libraryVersion
+        });
         if (!saved.right) {
             return Either.ofLeft(saved.left!);
         }
