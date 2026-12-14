@@ -646,3 +646,54 @@ it('cannot bypass workshop review by sending a changed shape without the grant',
         await host.close();
     }
 });
+
+it('relays preset drawing notes for active guests only and expires markers without editing the world', async () => {
+    const host = await RoomSession.open(login, workshop);
+    try {
+        const note = { kind: 'quick', round: 0, phrase: 'Paint here', cell: 135 } as const;
+        const packet = { epoch: 1, seq: 1, recipient: 'host', data: note };
+        expect.soft(isTransmission(packet)).toBe(true);
+        for (const patch of [{ phrase: 'typed text' }, { cell: 4096 }, { cell: -1 }, { text: 'extra' }, { phrase: 'Wave' }]) {
+            expect(isTransmission({ ...packet, data: { ...note, ...patch } })).toBe(false);
+        }
+        host.signal('guest', { ...note, round: 1 });
+        expect(host.signals.latest).toBeUndefined();
+        host.signal('guest', note);
+        expect(host.signals.latest).toMatchObject({ phrase: 'Paint here', cell: 135 });
+        const sent = room.send.mock.calls.filter(([packet]) => packet.data.kind === 'announcement');
+        expect(sent).toHaveLength(1);
+        expect(isTransmission(sent[0][0])).toBe(true);
+        host.signal('guest', { ...note, cell: 136 });
+        expect(host.signals.latest?.cell).toBe(135);
+        host.signals.expire(performance.now() + 15000);
+        expect(host.signals.latest).toBeUndefined();
+        await host.command('guest', { kind: 'depart', round: 0 });
+        host.signal('guest', note);
+        expect(host.signals.latest).toBeUndefined();
+        expect(host.head.revision).toBe(1);
+    }
+    finally {
+        await host.close();
+    }
+});
+
+it('only displays the director’s quick messages for the current round', async () => {
+    vi.useFakeTimers();
+    const { joining } = await startGuest();
+    await vi.advanceTimersByTimeAsync(500);
+    pulse(1, 2, false);
+    const guest = await joining;
+    try {
+        const note = { kind: 'announcement', phrase: 'Wave', round: 2, cell: -1, sender: 'other' } as const;
+        guest.signal('other', note);
+        guest.signal('host', { ...note, round: 1 });
+        expect(guest.signals.latest).toBeUndefined();
+        guest.signal('host', note);
+        expect(guest.signals.latest?.phrase).toBe('Wave');
+        await vi.advanceTimersByTimeAsync(6500);
+        expect(guest.signals.latest).toBeUndefined();
+    }
+    finally {
+        await guest.close();
+    }
+});

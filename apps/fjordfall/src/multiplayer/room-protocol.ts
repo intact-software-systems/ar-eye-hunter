@@ -54,8 +54,13 @@ export interface Snapshot {
     readonly sounds: PlayFrame['sounds'];
     readonly views: readonly (Omit<PlayFrame, 'players' | 'poses' | 'sounds' | 'tick'> & { id: string; })[];
 }
+export const reactions = ['Wave', 'Nice work', 'Thanks', 'Ready', 'Help please', 'Can I build?'] as const;
+export const annotations = ['Paint here', 'Build here', 'Check this'] as const;
+export type Phrase = typeof reactions[number] | typeof annotations[number];
 export type Signal =
     | Snapshot
+    | { kind: 'quick'; round: number; phrase: Phrase; cell: number; }
+    | { kind: 'announcement'; round: number; phrase: Phrase; cell: number; sender: string; }
     | { kind: 'presence'; }
     | { kind: 'refused'; }
     | { kind: 'lease-live'; round: number; token: string; stamp: number; preview?: LeasePreview; }
@@ -160,6 +165,13 @@ const snapshot = fields({
     sounds: cues,
     views: { type: 'array', maxItems: maxGuests, items: fields({ id, ...view }, 'occupied', 'game') }
 }, 'retained');
+function quickMessage(kind: 'quick' | 'announcement') {
+    const common = { kind: { const: kind }, round: seq, ...(kind === 'announcement' ? { sender: lease } : {}) };
+    return [
+        fields({ ...common, phrase: { enum: reactions }, cell: { const: -1 } }),
+        fields({ ...common, phrase: { enum: annotations }, cell: { type: 'integer', minimum: 0, maximum: AREA - 1 } })
+    ];
+}
 export const isTransmission = validator.compile<Transmission>(fields({
     epoch: seq,
     recipient: id,
@@ -167,6 +179,8 @@ export const isTransmission = validator.compile<Transmission>(fields({
     data: {
         oneOf: [
             snapshot,
+            ...quickMessage('quick'),
+            ...quickMessage('announcement'),
             fields({ kind: { const: 'presence' } }),
             fields({ kind: { const: 'refused' } }),
             fields({

@@ -332,6 +332,13 @@ the original scene. A new rule can address any creation.
    Choose **Approve changes** or **Return draft** within one minute. The guest
    can return to **Create** to revise a returned draft. Shared drawing and new
    placements stay live for other players.
+   Open **Quick messages** (speech bubble) to wave, thank someone or ask
+   for help. In Draw, choose **Paint here**, **Build here** or **Check this**.
+   Tap a square or move with the arrow keys and press Enter. Escape cancels.
+   The newest message stays for 12 seconds. Markers leave the drawing, undo
+   history and exports untouched. The host accepts one preset per sender
+   per second. There is no text entry or voice chat.
+   [Phone messages](first-play/phone-messages.png) · [Desktop marker](first-play/desktop-marker.png)
 5. Keep the host tab active. **Worlds → Export** saves the accepted room copy.
    **Leave room** restores the private studio. Rejoin with the same account and code
    after a disconnect while the original host is present. If the host leaves,

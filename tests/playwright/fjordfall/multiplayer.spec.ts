@@ -486,3 +486,61 @@ test('workshop approval keeps the submitted shape out of the shared export until
     await leave(guest.page);
     await leave(page);
 });
+
+test('a phone artist can mark a cell or cancel without drawing, and receive a preset reply', async ({ page, browser, baseURL }) => {
+    const host = await startPlayer(page);
+    const phone = await browser.newPage({ baseURL, viewport: { width: 390, height: 844 }, hasTouch: true });
+    const guest = await startPlayer(phone);
+    await drawDot(page, 0);
+    await expect(button(page, 'Saved')).toBeVisible();
+    const seed = await exported(page);
+    await together(guest, await share(host));
+    await expect(button(phone, 'Guest · 1')).toBeVisible();
+    await expect(button(phone, 'Quick messages')).toBeVisible({ timeout: 2000 });
+    await button(phone, 'Quick messages').tap();
+    await button(phone, 'Paint here').tap();
+    await button(phone, 'Cancel marker').tap();
+    await button(phone, 'Quick messages').tap();
+    await button(phone, 'Paint here').tap();
+    await phone.getByLabel('Drawing canvas').tap();
+    await expect(page.getByRole('status', { name: 'Room message' })).toContainText('Paint here');
+    await expect(page.getByRole('status', { name: 'Room message' })).toContainText('33, 33');
+    await button(page, 'Quick messages').click();
+    await button(page, 'Nice work').click();
+    await expect(phone.getByRole('status', { name: 'Room message' })).toContainText('Nice work');
+    await expect(button(page, 'Host · 1')).toBeVisible();
+    expect((await exported(page)).sketch).toEqual(seed.sketch);
+    await leave(phone);
+    await leave(page);
+});
+
+test('drawing markers support keyboard placement and end on escape or changing workspaces', async ({ page }) => {
+    const host = await startPlayer(page);
+    await button(page, 'Try the trout').click();
+    await expect(button(page, 'Saved')).toBeVisible();
+    await share(host);
+    const mark = async () => {
+        await button(page, 'Quick messages').click();
+        await button(page, 'Check this').click();
+    };
+    await mark();
+    await page.keyboard.press('Escape');
+    await expect(button(page, 'Cancel marker')).toHaveCount(0, { timeout: 1500 });
+    await mark();
+    await button(page, 'Build').click();
+    await page.locator('header').getByRole('button', { name: 'Draw', exact: true }).click();
+    await expect(button(page, 'Cancel marker')).toHaveCount(0);
+    await mark();
+    const canvas = page.getByLabel('Drawing canvas');
+    await canvas.hover();
+    await page.mouse.down();
+    await expect(button(page, 'Cancel marker')).toBeVisible({ timeout: 1500 });
+    await canvas.dispatchEvent('pointercancel', { pointerId: 1 });
+    await page.mouse.up();
+    await expect(button(page, 'Cancel marker')).toBeVisible({ timeout: 1500 });
+    await page.keyboard.press('ArrowLeft');
+    await page.keyboard.press('Enter');
+    await expect(page.getByRole('status', { name: 'Room message' })).toContainText('32, 33');
+    await expect(button(page, 'Host · 1')).toBeVisible();
+    await leave(page);
+});

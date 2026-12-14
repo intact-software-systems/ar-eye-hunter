@@ -18,6 +18,7 @@ import { ReturnToPlay } from './controls/return-to-play.ts';
 import { FieldGuide, useChallenge } from './drawing/field-guide.tsx';
 import { HomeScreen } from './home/home-screen.tsx';
 import { LibraryMenu } from './library/library-menu.tsx';
+import { QuickMessages, RoomNote } from './multiplayer/quick-messages.tsx';
 
 import { SoundBank } from './controls/sound-bank.ts';
 import { DrawingTools } from './drawing/drawing-tools.tsx';
@@ -62,6 +63,7 @@ function Header(
                     <Box />Build
                 </button>
                 <FieldGuide studio={studio} challengeState={challengeState} />
+                {room && !room.offline && <QuickMessages room={room} drawing={mode === 'Draw'} />}
             </nav>
             {room
                 ? (
@@ -141,6 +143,7 @@ function App({ studio, audio }: { studio: Studio; audio: SoundBank; }) {
                 <Inspector studio={studio} audio={audio} buildSpot={returnToPlay.buildSpot(view.world)} />
             )}
             <RevisionPreview studio={studio} />
+            {studio.room && <RoomNote room={studio.room} drawing={view.mode === 'Draw'} />}
             {view.draftNotice && <div role="status" className="draft-warning">{view.draftNotice}</div>}
             {view.notice && (
                 <button role="alert" className="notice" onClick={() => studio.message('')}>

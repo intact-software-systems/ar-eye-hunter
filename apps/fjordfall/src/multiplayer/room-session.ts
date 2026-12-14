@@ -9,6 +9,7 @@ import { RoomLink } from './room-link.ts';
 import { RoomPlay } from './room-play.ts';
 import { RoomPointers } from './room-pointers.ts';
 import type { Command, Signal, Verdict } from './room-protocol.ts';
+import { RoomSignals } from './room-signals.ts';
 import { ProposalInbox, splitTransfer } from './transfer.ts';
 import { WorkshopReviews } from './workshop-reviews.ts';
 import { packetLimit } from './world-packet.ts';
@@ -20,6 +21,7 @@ export class RoomSession {
     readonly code: string;
     readonly edits: RoomEdits;
     readonly pointers: RoomPointers;
+    readonly signals: RoomSignals;
     readonly leases: RoomLeases;
     readonly reviews: WorkshopReviews;
     private readonly inbox = new ProposalInbox();
@@ -56,6 +58,7 @@ export class RoomSession {
         this.host = identity.own === identity.director;
         this.link = new RoomLink(identity, this);
         this.pointers = new RoomPointers(this.link);
+        this.signals = new RoomSignals(identity, this.link, () => this.refreshControls());
         this.leases = new RoomLeases({
             identity,
             document,
@@ -275,6 +278,21 @@ export class RoomSession {
         if (this.closed || this.offline) {
             return;
         }
+        if (data.kind === 'announcement') {
+            if (!this.host && sender === this.identity.director && data.round === this.round) {
+                this.signals.display(data);
+            }
+            return;
+        }
+        if (data.kind === 'quick') {
+            if (
+                this.host && data.round === this.round && (!this.play || data.cell === -1) &&
+                this.access.admit(sender, !!this.play)
+            ) {
+                this.signals.relay(sender, data);
+            }
+            return;
+        }
         if (data.kind === 'presence') {
             if (this.host) {
                 const admission = this.access.admit(sender, !!this.play);
@@ -390,6 +408,7 @@ export class RoomSession {
     }
     private transition(round: number, playing: boolean) {
         this.leases.clear();
+        this.signals.clear();
         this.reviews.prune();
         this.inbox.clear();
         this.round = round;
@@ -420,6 +439,7 @@ export class RoomSession {
             return this.pause();
         }
         this.edits.expire(now);
+        this.signals.expire(now);
         if (!this.host) {
             void this.link.send({ kind: 'presence' }, this.identity.director).catch(() => this.pause());
         }
@@ -454,6 +474,7 @@ export class RoomSession {
         }
         this.offline = true;
         this.leases.clear();
+        this.signals.clear();
         this.reviews.prune();
         this.pendingPulse = undefined;
         this.firstRound.resolve();
@@ -469,6 +490,7 @@ export class RoomSession {
     async close() {
         this.closed = true;
         this.leases.clear();
+        this.signals.clear();
         this.reviews.prune();
         this.pendingPulse = undefined;
         this.edits.clear();

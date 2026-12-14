@@ -1,4 +1,5 @@
 import { useState, type PointerEvent } from 'react';
+import { QuickMessages } from '../multiplayer/quick-messages.tsx';
 import { RepeatSwimmer } from '../swimming/repeat-swimmer.tsx';
 import { portalLabel } from '../world/studio-view.ts';
 import { ActionButtons } from './action-buttons.tsx';
@@ -108,6 +109,7 @@ export function PlaySession(props: SessionProps) {
             {canAdjust && !world.game && rate !== 0 && (
                 <ExplorationMap input={input} world={world} navigation={input.navigation} />
             )}
+            {studio.room && !testing && <QuickMessages room={studio.room} />}
         </SessionBar>
     );
     const water = hud.underwater && mode === 'Fly' && <div className="underwater-view" />;

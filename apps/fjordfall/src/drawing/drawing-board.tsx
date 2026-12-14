@@ -135,6 +135,7 @@ class BoardGesture {
     private readonly object: string;
     private readonly pointers;
     private points: number[] = [];
+    private markerPointer?: number;
     private base: FjordWorld | undefined;
 
     constructor(canvas: HTMLCanvasElement, view: View, { studio, tool, guide, layer, options, feed }: BoardProps) {
@@ -177,9 +178,17 @@ class BoardGesture {
     private readonly hidePointer = () => this.pointers?.point(this.object, -1);
 
     private readonly start = (event: PointerEvent) => {
+        const room = this.studio.room;
+        const index = cell(this.canvas, this.view, event);
+        if (room?.signals.marking) {
+            this.markerPointer = event.isPrimary && index >= 0 ? event.pointerId : undefined;
+            if (this.markerPointer !== undefined) {
+                this.canvas.setPointerCapture(event.pointerId);
+            }
+            return;
+        }
         this.canvas.setPointerCapture(event.pointerId);
         this.contacts.set(event.pointerId, { x: event.offsetX, y: event.offsetY });
-        const index = cell(this.canvas, this.view, event);
         this.points = this.contacts.size === 1 && index >= 0 ? [index] : [];
         const active = this.studio.snapshot().world.sketch.layers?.find((l) => l.id === this.layer);
         if (!this.object && active && (active.locked || !active.visible)) {
@@ -220,6 +229,15 @@ class BoardGesture {
     };
 
     private readonly end = (event: PointerEvent) => {
+        if (event.pointerId === this.markerPointer) {
+            this.markerPointer = undefined;
+            const room = this.studio.room;
+            const index = cell(this.canvas, this.view, event);
+            if (event.type === 'pointerup' && room?.signals.marking && index >= 0) {
+                room.signals.send(room.round, room.signals.marking, index);
+            }
+            return;
+        }
         if (!this.contacts.delete(event.pointerId)) {
             return;
         }
@@ -274,6 +292,21 @@ class BoardGesture {
             });
             pen.restore();
         }
+        const signals = this.studio.room?.signals;
+        const marker = signals?.marking ? signals.markerCell : signals?.latest?.cell;
+        if (marker !== undefined && marker >= 0) {
+            const x = (marker % GRID_SIZE + .5) * step, y = (Math.floor(marker / GRID_SIZE) + .5) * step;
+            pen.save();
+            pen.beginPath();
+            pen.arc(x, y, Math.max(11, step * .7), 0, 2 * Math.PI);
+            pen.strokeStyle = '#071b23';
+            pen.lineWidth = 6;
+            pen.stroke();
+            pen.strokeStyle = '#ffca4c';
+            pen.lineWidth = 3;
+            pen.stroke();
+            pen.restore();
+        }
         for (const pointer of this.pointers?.visible(this.object) ?? []) {
             const x = (pointer.cell % GRID_SIZE + 0.5) * step;
             const y = (Math.floor(pointer.cell / GRID_SIZE) + 0.5) * step;
@@ -301,5 +334,43 @@ export function DrawingBoard({ studio, tool, guide, layer, options, feed }: Boar
             studio.room
         ]
     );
-    return <canvas ref={board} className="drawing-board" aria-label="Drawing canvas" />;
+    const room = studio.room;
+    const marking = room?.signals.marking;
+    useEffect(() => {
+        if (!room || !marking) {
+            return;
+        }
+        board.current?.focus();
+        return () => {
+            if (room.signals.marking === marking) {
+                room.signals.mark();
+            }
+        };
+    }, [room, marking]);
+    return (
+        <canvas
+            ref={board}
+            className="drawing-board"
+            aria-label="Drawing canvas"
+            tabIndex={marking ? 0 : -1}
+            onKeyDown={(event) => {
+                if (!room || !marking) {
+                    return;
+                }
+                if (event.key === 'Escape') {
+                    room.signals.mark();
+                }
+                else if (event.key === 'Enter') {
+                    room.signals.send(room.round, marking, room.signals.markerCell);
+                }
+                else if (event.key.startsWith('Arrow')) {
+                    room.signals.moveMarker(event.key);
+                }
+                else {
+                    return;
+                }
+                event.preventDefault();
+            }}
+        />
+    );
 }
