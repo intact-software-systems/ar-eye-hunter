@@ -116,6 +116,15 @@ Turquoise water marks shallows. Deep channels look darker blue. The colour follo
 
 As a swimmer speeds up, the body bends farther and beats faster. The tail and dorsal fin deflect on turns. Reduced motion holds automatic swimming clips and waves still. Player-triggered animations continue to work.
 
+In solo sandbox Play, press **M** or choose **Map**. Opening the map pauses movement. The mint triangle shows your location and heading. White dots mark places and creations. Choose **Nearby** to zoom around you. Tap a dot or use **Landmark** to choose a destination. Tap elsewhere or focus the map and use the arrow keys to drop a pin. Hold Shift to move ten metres at a time.
+
+Choose **Guide me** to see the direction and straight-line distance as you move. An orange ring marks the destination on the map. A moving creation takes its marker with it. Use **×** to clear directions or **Back** to leave the map without changing them. Use **Camera** or C to switch between first and third person. In third person, directions start at your avatar.
+
+| Navigation | Desktop | Phone |
+| --- | --- | --- |
+| Nearby map | [Desktop](first-play/desktop-exploration-map.png) | [Phone](first-play/phone-exploration-map.png) |
+| Follow directions | [Desktop](first-play/desktop-guide.png) | [Phone](first-play/phone-guide.png) |
+
 While on foot in a solo sandbox, choose **Free flight** to explore with a detached camera. Move with the stick or WASD and drag to look. Hold **Ascend** (R) to climb or **Descend** (Q) to dive over water. The readout switches from elevation to depth below the local water surface. The camera stops above the seabed and at the edge of the landscape. **Return to avatar** restores your walking view. The world keeps running unless you freeze it.
 
 | Explore | Desktop | Phone |

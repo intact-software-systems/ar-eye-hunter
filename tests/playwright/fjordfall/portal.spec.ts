@@ -21,8 +21,13 @@ test('connect a creation to a saved island, travel from Play and return', async 
     const travel = button(page, 'Travel to Archipelago');
     await expect(travel).toBeInViewport({ ratio: .98 });
     await picture(page, 'portal-travel');
+    await button(page, 'Map').click();
+    await page.getByLabel('Landmark').selectOption({ label: 'Bridge' });
+    await button(page, 'Guide me').click();
+    await expect(page.getByLabel('Waypoint directions')).toContainText('Bridge');
     await travel.click();
     await expect(button(page, 'Back to Fjordfall')).toBeInViewport({ ratio: .98 });
+    await expect(page.getByLabel('Waypoint directions')).toHaveCount(0, { timeout: 1200 });
     await button(page, 'Back to Fjordfall').click();
     await expect(travel).toBeVisible();
     await page.keyboard.press('t');

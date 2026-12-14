@@ -2,6 +2,7 @@ import { useState, type PointerEvent } from 'react';
 import { RepeatSwimmer } from '../swimming/repeat-swimmer.tsx';
 import { portalLabel } from '../world/studio-view.ts';
 import { ActionButtons } from './action-buttons.tsx';
+import { ExplorationMap } from './exploration-map.tsx';
 import { PhotoMode } from './photo-mode.tsx';
 
 import { HostControls } from '../multiplayer/host-controls.tsx';
@@ -94,6 +95,9 @@ export function PlaySession(props: SessionProps) {
                     <option value="0">Freeze</option>
                 </select>
             )}
+            {canAdjust && !world.game && rate !== 0 && (
+                <ExplorationMap input={input} world={world} navigation={input.navigation} />
+            )}
         </SessionBar>
     );
     const water = hud.underwater && mode === 'Fly' && <div className="underwater-view" />;
@@ -130,6 +134,12 @@ export function PlaySession(props: SessionProps) {
                     </details>
                     {hud.game.inventory.join(' · ')}
                 </section>
+            )}
+            {hud.directions && (
+                <div className="hud waypoint">
+                    <span aria-label="Waypoint directions">{hud.directions}</span>
+                    <button aria-label="Clear waypoint" onClick={() => input.navigation.target = undefined}>×</button>
+                </div>
             )}
             <span className="reticle" />
             {!studio.room && !props.demo && !testing && !mode && !hud.driving && (target || back) && (

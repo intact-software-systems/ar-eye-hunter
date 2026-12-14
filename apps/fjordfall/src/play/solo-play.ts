@@ -247,6 +247,16 @@ export class SoloPlay {
         else {
             this.flight = undefined;
         }
+        const player = this.players.get('solo');
+        if (!view && player?.thirdPerson && !player.driver && !player.spectating) {
+            const { x, z } = player.pedestrian;
+            if (Math.hypot(x - frame.camera.x, z - frame.camera.z) > .75) {
+                display = {
+                    ...display,
+                    players: [{ id: player.id, x, z, y: player.floor + player.altitude, yaw: player.yaw }]
+                };
+            }
+        }
         return this.meal?.show(display) ?? display;
     }
     advanceRoom(elapsedSeconds: number, inputs: ReadonlyMap<string, PlayInput | TickInput>) {

@@ -20,6 +20,7 @@ export interface SessionProps {
 export interface Display {
     trialSuccess?: SoloPlay['trialSuccess'];
     portal?: string;
+    directions?: string;
     flightHeight?: string;
     underwater?: boolean;
     feeding?: boolean;
@@ -194,6 +195,9 @@ function startSession(
             audio.play(sound);
         }
         const display = displayFor(frame, now);
+        if (play && !view.testing && !props.demo && !world.game && !studio.room) {
+            display.directions = input.navigation.update(frame, play.walkingView(), input.view);
+        }
         display.trialSuccess = play?.trialSuccess;
         if (play && !view.testing && !props.demo && !input.view && view.portals.length) {
             display.portal = play.nearbyPortal(view.portals);

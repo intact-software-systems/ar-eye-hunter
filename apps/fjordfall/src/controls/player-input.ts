@@ -1,3 +1,4 @@
+import { Navigation } from '../play/exploration-map.ts';
 import type { PlayInput } from '../play/solo-play.ts';
 import type { SwimmerView } from '../play/swimmer-view.ts';
 
@@ -12,6 +13,7 @@ export class PlayerInput {
     soloElapsed(seconds: number) {
         return seconds * this.speed;
     }
+    readonly navigation = new Navigation();
     previewing = false;
     view?: SwimmerView | 'Fly';
     private readonly keys = new Set<string>();

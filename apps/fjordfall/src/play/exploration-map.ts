@@ -1,0 +1,130 @@
+import type { TerrainMaterial } from '../terrain/landscapes.ts';
+import { groundLevel, terrainCell } from '../terrain/voxel-world.ts';
+import { COVE_GROUND, SPAWN } from '../world/cove.ts';
+import type { FjordWorld, GroundPoint } from '../world/fjord-world.ts';
+import type { PlayFrame, WalkingView } from './solo-play.ts';
+import type { SwimmerView } from './swimmer-view.ts';
+
+export interface Waypoint extends GroundPoint {
+    readonly name: string;
+    readonly object?: string;
+}
+interface Location extends GroundPoint {
+    readonly id: string;
+}
+export interface Bearing extends GroundPoint {
+    readonly yaw: number;
+}
+export interface MapArea extends GroundPoint {
+    readonly span: number;
+}
+
+export function observer(
+    frame: PlayFrame,
+    walk: WalkingView | undefined,
+    view: SwimmerView | 'Fly' | undefined
+): Bearing {
+    const { camera } = frame;
+    const id = view && view !== 'Fly' ? view.id : frame.occupied;
+    const tracked = id ? frame.poses.find((p) => p.id === id) : undefined;
+    const { x, z } = tracked ?? (view ? camera : walk ?? camera);
+    return { x, z, yaw: camera.yaw };
+}
+
+export function mapArea(world: FjordWorld, center: GroundPoint, near: boolean): MapArea {
+    const size = world.terrain?.size ?? 60;
+    const span = near ? Math.min(48, size / 2) : size;
+    const start = (value: number, low: number) => Math.max(low, Math.min(low + size - span, value - span / 2));
+    return { x: start(center.x, -size / 2), z: start(center.z, world.terrain ? -size / 2 : COVE_GROUND[2].minZ), span };
+}
+export function mapPosition(area: MapArea, point: GroundPoint) {
+    return { u: (point.x - area.x) / area.span, v: (point.z - area.z) / area.span };
+}
+export function pointOnMap(area: MapArea, { u, v }: { u: number; v: number; }) {
+    const offset = (value: number) => Math.max(0, Math.min(area.span - .01, value * area.span));
+    return { x: area.x + offset(u), z: area.z + offset(v) };
+}
+export function mapSurface(world: FjordWorld, point: GroundPoint): TerrainMaterial {
+    const { terrain } = world;
+    if (!terrain) {
+        const bank = COVE_GROUND.find((b) =>
+            point.x >= b.minX && point.x < b.maxX && point.z >= b.minZ && point.z < b.maxZ
+        );
+        if (!bank) {
+            return 'Water';
+        }
+        if (bank === COVE_GROUND[1]) {
+            return 'Wood';
+        }
+        return Math.abs(point.x) < 3 ? 'Road' : 'Grass';
+    }
+    const y = groundLevel(terrain, point) - 1;
+    return terrainCell(terrain, { x: Math.floor(point.x), z: Math.floor(point.z), y });
+}
+
+export function landmarks(world: FjordWorld, poses: readonly Location[]) {
+    const places: Waypoint[] = [{ name: 'Spawn', ...SPAWN }];
+    if (!world.terrain) {
+        places.push({ name: 'Bridge', x: 0, z: -14 }, { name: 'Far bank', x: 0, z: -30 });
+    }
+    else if (world.terrain.landscape === 'Archipelago') {
+        const dock = { name: 'Dock', x: 17.5, z: 37.5 };
+        if (mapSurface(world, dock) === 'Wood') {
+            places.push(dock);
+        }
+        if (world.terrain.edits['9,6,14'] === 'Rock' && world.terrain.edits['6,1,16'] === 'Wood') {
+            places.push({ name: 'Cabin', x: 9.5, z: 17.5 });
+        }
+    }
+    for (const object of world.objects) {
+        const pose = poses.find((p) => p.id === object.id);
+        if (pose) {
+            let name = object.name;
+            let number = 2;
+            while (places.some((p) => p.name === name)) {
+                name = object.name + ' · ' + number++;
+            }
+            places.push({ name, x: pose.x, z: pose.z, object: object.id });
+        }
+    }
+    return places;
+}
+
+const directions = ['Ahead', 'Ahead right', 'Right', 'Behind right', 'Behind', 'Behind left', 'Left', 'Ahead left'];
+export function navigate(from: Bearing, target: Waypoint, poses: readonly Location[]) {
+    const current = target.object ? poses.find((p) => p.id === target.object) : target;
+    const label = target.name + ' · ';
+    if (!current) {
+        return label + 'Unavailable';
+    }
+    const dx = current.x - from.x, dz = current.z - from.z;
+    const distance = Math.hypot(dx, dz);
+    if (distance <= 1.5) {
+        return label + 'Arrived';
+    }
+    const angle = Math.atan2(dx, -dz) + from.yaw;
+    const sector = Math.round(angle * 4 / Math.PI);
+    return label + directions[(sector % 8 + 8) % 8] + ' · ' + Math.round(distance) + ' m';
+}
+export interface MapSnapshot {
+    readonly here: Bearing;
+    readonly places: readonly Waypoint[];
+}
+export class Navigation {
+    target?: Waypoint;
+    private here?: Bearing;
+    private poses: PlayFrame['poses'] = [];
+    update(frame: PlayFrame, walk: WalkingView | undefined, view: SwimmerView | 'Fly' | undefined) {
+        this.here = observer(frame, walk, view);
+        this.poses = frame.poses;
+        if (this.target) {
+            return navigate(this.here, this.target, frame.poses);
+        }
+    }
+    snapshot(world: FjordWorld): MapSnapshot | undefined {
+        if (!this.here) {
+            return;
+        }
+        return { here: this.here, places: landmarks(world, this.poses) };
+    }
+}

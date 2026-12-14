@@ -330,7 +330,7 @@ export class Participant {
         const tilt = riding && this.driver && offset
             ? Math.atan2(offset * .35 + (this.driver.bounds.height + eyeHeight) / 2, offset)
             : offset
-            ? .45
+            ? this.driver ? .45 : .10
             : 0;
         return {
             camera: camera ?? {
