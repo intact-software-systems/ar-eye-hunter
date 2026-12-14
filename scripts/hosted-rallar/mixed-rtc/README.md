@@ -33,6 +33,26 @@ The test then replays the events with only two final start results retained in m
 
 GitHub and Cloudflare are fixture labels here. This checks local WebRTC delivery on the current checkout. It cannot establish hosted deployment, provider capacity, geographic coverage or TURN behavior on another network.
 
+## Compare the public room APIs
+
+In the local command above, replace `full-stack-local-mixed-rtc.spec.ts` with
+`full-stack-room-delivery.spec.ts`. Run it separately with one worker. Three
+isolated clients join a fresh room. The last browser holds remote descriptions
+until the test releases them. Only the test controls that delay.
+
+| Room | While the last browser is held | After release |
+| --- | --- | --- |
+| Default | One ready neighbor receives the default send. A typed notification is admitted while the other lane is unavailable. | An explicit room wait observes both peers. A non-waiting send must reach both. |
+| Match | The elected manager plans and the current manager connects. The initial layout is still pending. A non-waiting room send has no targets. | All clients observe automatic activation. Send immediately without a lane wait, then submit the typed notification. |
+
+Both cases require an acknowledged notification and one matching callback per
+receiver at observation time. Check the reported carrier at each receiver.
+The raw lane callbacks independently verify sender, full room and marker.
+The summary measures elapsed milliseconds on the test runner through setup,
+the initial check, release to readiness or activation, and the final send
+through verification. These include automation and polling. Use the fleet
+test for ICE RTT and reciprocal route coverage.
+
 ## One dispatch from a signed-in workstation
 
 Use Node 26, npm ci, authenticated gh and cf CLIs, and set CLOUDFLARE_ACCOUNT_ID for the pilot account. From the repository root run
