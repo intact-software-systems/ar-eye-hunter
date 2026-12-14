@@ -1,0 +1,62 @@
+import * as THREE from 'three';
+import type { Terrain } from '../../terrain/landscapes.ts';
+
+const noon = new THREE.Color(0x98c6e5);
+const overcast = new THREE.Color(0x8697ac);
+const midnight = new THREE.Color(0x172437);
+const evening = new THREE.Color(0xf6a16d);
+const morning = new THREE.Color(0xe7b4c6);
+const haze = new THREE.Color(0xb2cee5);
+const moonlight = new THREE.Color(0xb9d6ff);
+const sunlight = new THREE.Color(0xffe1b2);
+const golden = new THREE.Color(0xff9955);
+const brightness = [2.46, 2.76, 2.86, 3.05];
+
+export class Daylight {
+    readonly sun = new THREE.DirectionalLight(0xffe1b2, 2.86);
+    readonly ambient = new THREE.HemisphereLight(0xddeaff, 0xbca2a0, 1.93);
+    readonly sky = new THREE.Color(0xffdec1);
+    readonly fog = new THREE.FogExp2(0xb2cee5, .012);
+    constructor(scene: THREE.Scene) {
+        this.sun.position.set(8, 7, 5);
+        scene.add(this.sun, this.sun.target, this.ambient);
+        scene.background = this.sky;
+        scene.fog = this.fog;
+    }
+    illuminate(terrain: Terrain | undefined, center: THREE.Vector3, time: { seconds: number; level: number; }) {
+        const { sun, ambient, sky, fog } = this;
+        sun.target.position.copy(center);
+        const intensity = brightness[time.level];
+        if (!terrain?.dayCycleMinutes) {
+            const night = terrain?.night;
+            sun.position.set(40, 35, 25).add(center);
+            sun.color.copy(sunlight);
+            sun.intensity = night ? .3 : intensity;
+            ambient.intensity = night ? .4 : 1.93;
+            if (!terrain) {
+                sky.setHex(0xffdec1);
+            }
+            else {
+                sky.copy(night ? midnight : terrain.weather === 'Clear' ? noon : overcast);
+            }
+            fog.color.copy(night ? midnight : haze);
+            return;
+        }
+        // Noon starts the orbit. Keep the light above ground as the moon takes over.
+        const phase = (time.seconds / (60 * terrain.dayCycleMinutes) + (terrain.night ? .5 : 0)) % 1;
+        const angle = phase * Math.PI * 2;
+        const height = Math.cos(angle), sweep = Math.sin(angle);
+        const day = THREE.MathUtils.smoothstep(height, -.55, .55);
+        const twilight = 4 * day * (1 - day);
+        const horizon = sweep > 0 ? evening : morning;
+        sky.copy(midnight).lerp(terrain.weather === 'Clear' ? noon : overcast, day).lerp(
+            horizon,
+            twilight * (terrain.weather === 'Clear' ? 1 : .4)
+        );
+        fog.color.copy(midnight).lerp(haze, day).lerp(sky, twilight);
+        sun.color.copy(moonlight).lerp(sunlight, day).lerp(golden, twilight);
+        sun.intensity = .3 * (1 - day) + intensity * day;
+        ambient.intensity = .4 * (1 - day) + 1.93 * day;
+        sun.position.set(40 * height + 25 * sweep, 12 + 23 * height * height, 25 * height - 40 * sweep).add(center);
+    }
+}

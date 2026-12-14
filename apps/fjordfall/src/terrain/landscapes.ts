@@ -20,7 +20,9 @@ export interface Generation {
     readonly vegetation: number;
     readonly climate: typeof climates[number];
 }
+export const dayLengths = [2, 10, 30] as const;
 export interface Terrain {
+    readonly dayCycleMinutes?: typeof dayLengths[number];
     readonly generation?: Generation;
     readonly landscape: typeof landscapes[number];
     readonly size: typeof sizes[number];
@@ -40,10 +42,17 @@ export function baseLevel(world: Terrain, x: number, z: number) {
         return 0;
     }
     const blend = Math.min(1, (flat - clearing) / 14);
-    const original = landscapeHeight(world, x, z, flat, blend);
+    const original = landscapeHeight({ world, x, z, flat, blend });
     return world.generation?.map ? mappedLevel({ world, x, z, original }) : original;
 }
-function landscapeHeight(world: Terrain, x: number, z: number, flat: number, blend: number) {
+interface LandscapeHeightInput {
+    readonly world: Terrain;
+    readonly x: number;
+    readonly z: number;
+    readonly flat: number;
+    readonly blend: number;
+}
+function landscapeHeight({ world, x, z, flat, blend }: LandscapeHeightInput) {
     const settings = world.generation;
     if (settings) {
         const frequency = .5 + settings.islands / 100;

@@ -787,3 +787,24 @@ test('collaboration adventure needs a participating guest and keeps credit with 
     await button(visitor, 'Help').click();
     await expect(visitor.getByText('Collaboration complete', { exact: true })).toHaveCount(0);
 });
+
+test('a shared day cycle follows the room and leaves the private world untouched', async ({ page, browser, baseURL }) => {
+    const host = await startPlayer(page);
+    const phone = await browser.newPage({ baseURL, viewport: { width: 390, height: 844 }, hasTouch: true });
+    const guest = await startPlayer(phone);
+    const original = await exported(phone);
+    await button(page, 'Build').click();
+    await button(page, 'Terrain').click();
+    await button(page, 'Create terrain').click();
+    await page.getByRole('combobox', { name: 'Day cycle' }).selectOption('10');
+    await expect(button(page, 'Saved')).toBeVisible();
+    await together(guest, await share(host, 'Play together'));
+    expect((await exported(phone)).terrain?.dayCycleMinutes).toBe(10);
+    await button(page, 'Enter world').click();
+    await expect(button(phone, 'Quick messages')).toBeVisible();
+    await button(page, 'Edit world').click();
+    await expect(button(phone, 'Guest · 1')).toBeVisible();
+    await leave(phone);
+    expect(await exported(phone)).toEqual(original);
+    await leave(page);
+});

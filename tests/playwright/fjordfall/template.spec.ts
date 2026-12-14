@@ -7,6 +7,7 @@ test('save a template, transfer the painted map and use it in a fresh world', as
     await page.getByLabel('Landscape type').selectOption('Archipelago');
     await page.getByLabel('World seed').fill('84');
     await page.getByLabel('Weather').selectOption('Rain');
+    await page.getByRole('combobox', { name: 'Day cycle', exact: true }).selectOption('10');
     await button(page, 'Draw map').click();
     await button(page, 'Hills').click();
     await page.getByLabel('Paint world map').press('Space');
@@ -31,6 +32,7 @@ test('save a template, transfer the painted map and use it in a fresh world', as
     await button(page, 'Use Quiet harbour').click();
     await button(page, 'Undo template').click({ timeout: 1800 });
     await expect(page.getByLabel('World seed')).toHaveValue('7');
+    await expect(page.getByRole('combobox', { name: 'Day cycle', exact: true })).toHaveValue('0');
     await expect(page.getByLabel('Landscape type')).toHaveValue('Fjordfall');
     await button(page, 'My templates').click();
     await button(page, 'Delete Quiet harbour').click();
@@ -48,4 +50,5 @@ test('save a template, transfer the painted map and use it in a fresh world', as
     const { world } = await worldFile(page);
     expect(world.terrain?.generation?.map?.relief[32 * 64 + 32]).toBe(3);
     expect(world.terrain?.weather).toBe('Rain');
+    expect(world.terrain?.dayCycleMinutes).toBe(10);
 });

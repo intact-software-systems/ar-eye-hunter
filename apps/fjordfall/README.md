@@ -25,6 +25,15 @@ From **Home → Choose world**, pick a **Quick world** to start immediately or o
 
 Choose one of seven landscapes and a size from 256 to 2,000 metres. Enter a seed or shuffle it. Drag the preview to orbit or use the rotation and zoom buttons. An illustration covers the view while the 3D terrain around the start loads. Pick a climate, day or night, and clear skies, rain or snow.
 
+**Day cycle** starts off. Choose 2, 10 or 30 minutes for a full day and night in Play. **Time of day** sets the starting light. Try **Preview light** to see sunrise, noon, sunset or midnight without changing that start. Choose **Start** to check how the world will look when you enter.
+
+In an existing landscape, open **Build → Terrain** to change the cycle. Check **Night** to start at midnight. Pausing solo play stops the light, and shared worlds use the room clock. Worlds and templates save the starting light and cycle length. Choose **Off** to keep the light fixed.
+
+| Screen | Sunset | Midnight |
+| --- | --- | --- |
+| Desktop | [Sunset](first-play/desktop-cycle-sunset.png) | [Midnight](first-play/desktop-cycle-midnight.png) |
+| Phone | [Sunset](first-play/phone-cycle-sunset.png) | [Midnight](first-play/phone-cycle-midnight.png) |
+
 **Mountains** changes relief. Raise **Water** for more shoreline or **Island gaps** for more open sky. Increase **Islands** or **Ridges** for more closely spaced features. **Vegetation** plants editable trees, with extra trees near the starting area. A blank world starts flat. The world file stores the settings and terrain edits. Earlier worlds keep their original terrain.
 
 [Desktop islands](first-play/desktop-design-islands.png) · [Phone islands](first-play/phone-design-islands.png) · [Snow at night](first-play/desktop-world-design.png) · [Phone night view](first-play/phone-world-design.png) · [Phone quick choices](first-play/phone-landscapes.png)

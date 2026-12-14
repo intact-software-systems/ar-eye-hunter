@@ -1,5 +1,6 @@
 import { useState } from 'react';
 import type { Studio } from '../world/studio.ts';
+import { DayCycle } from './day-cycle.tsx';
 import { createTerrain, landscapes, sizes, terrainMaterials, type Terrain } from './landscapes.ts';
 import { editTerrain, modes, touchesCreation, type Brush, type Cell } from './voxel-world.ts';
 
@@ -120,6 +121,13 @@ export function TerrainEditor({ studio }: { studio: Studio; }) {
                             onChange={() => save({ ...terrain, night: !terrain.night })}
                         />
                     </label>
+                    <DayCycle
+                        minutes={terrain.dayCycleMinutes}
+                        change={(minutes) => {
+                            const { dayCycleMinutes, ...fixed } = terrain;
+                            save(minutes ? { ...fixed, dayCycleMinutes: minutes } : fixed);
+                        }}
+                    />
                     <label>
                         Weather<select
                             value={terrain.weather}

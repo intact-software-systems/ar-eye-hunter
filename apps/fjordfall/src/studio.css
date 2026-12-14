@@ -45,7 +45,7 @@ button, input, select, summary {
     max-width: 100%;
 }
 
-.rules select, .game-objective select, .game-rounds select {
+.rules select, .game-objective select, .game-rounds select, .generation select, select.day-cycle {
     appearance: none;
     height: 44px;
     padding-right: 30px;

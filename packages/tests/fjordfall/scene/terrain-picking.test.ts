@@ -324,3 +324,53 @@ it('casts the shadow of a newly placed creation without waiting for another chun
         scene.dispose();
     }
 });
+
+it('moves the sky, fog and shadows by simulation tick and restores fixed light on exit', () => {
+    const { graphics, scene } = openScene();
+    const base = createTerrain('Grasslands', 256, 3);
+    const terrain = { ...base, dayCycleMinutes: 2 as const };
+    const play = new SoloPlay({ ...createWorld('time'), terrain }).advance(0, idleInput);
+    function sample(seconds: number) {
+        scene.play({ ...play, tick: seconds * 60 }, .01);
+        const rendered = frame.mock.lastCall![0];
+        const sun = rendered.children.find((n) => n instanceof THREE.DirectionalLight)!;
+        const ambient = rendered.children.find((n) => n instanceof THREE.HemisphereLight)!;
+        return {
+            sky: (rendered.background as THREE.Color).getHex(),
+            fog: rendered.fog!.color.getHex(),
+            color: sun.color.getHex(),
+            direction: sun.position.clone().sub(sun.target.position).toArray(),
+            intensity: sun.intensity,
+            ambient: ambient.intensity
+        };
+    }
+    try {
+        for (const quality of ['Low', 'High', 'Ultra'] as const) {
+            graphics.choose(quality);
+            scene.environment(terrain);
+            const day = sample(0);
+            const sunset = sample(30);
+            const night = sample(60);
+            const dawn = sample(90);
+            expect(night.sky).toBe(0x172437);
+            expect(night.fog).not.toBe(day.fog);
+            expect(night.intensity).toBeLessThan(sunset.intensity);
+            expect(sunset.intensity).toBeLessThan(day.intensity);
+            expect(night.ambient).toBeLessThan(day.ambient);
+            expect(sunset.color).not.toBe(day.color);
+            expect(dawn.direction).not.toEqual(sunset.direction);
+            expect(sample(90)).toEqual(dawn);
+            expect(sample(120)).toEqual(day);
+            scene.environment({ ...terrain, night: true });
+            expect(sample(0)).toEqual(night);
+            expect(sample(60)).toEqual(day);
+            scene.environment(base);
+            expect(sample(60)).toEqual(day);
+            scene.environment({ ...base, night: true });
+            expect(sample(0)).toEqual(sample(60));
+        }
+    }
+    finally {
+        scene.dispose();
+    }
+});

@@ -4,6 +4,7 @@ import type { TerrainTool } from '../terrain/terrain-editor.tsx';
 import { groundLevel } from '../terrain/voxel-world.ts';
 import { computeFootprint } from '../world/footprint.ts';
 import { observePower, type GraphicsQuality } from './graphics-quality.ts';
+import type { Daylight } from './landscape/daylight.ts';
 import { LandscapeEffects } from './landscape/landscape-effects.ts';
 import { TerrainMesh } from './terrain-mesh.ts';
 
@@ -27,7 +28,8 @@ export class FjordScene {
     private readonly lamps: THREE.PointLight[] = [];
     private readonly renderer: THREE.WebGLRenderer;
     private readonly scene = new THREE.Scene();
-    private readonly sunlight: THREE.DirectionalLight;
+    private readonly daylight: Daylight;
+    private surveySeconds = 0;
     private readonly camera = new THREE.PerspectiveCamera(verticalFovDegrees, 1, nearClip, 300);
     private readonly footprints = new THREE.Group();
     private readonly selection = new THREE.Box3Helper(new THREE.Box3(), 0x50ffd2);
@@ -54,7 +56,6 @@ export class FjordScene {
     private get lens() {
         return this.playing ? this.camera : this.build.camera;
     }
-    private fog: THREE.Scene['fog'] = null;
     private level = -1;
     private readonly graphics: GraphicsQuality;
     private effects?: LandscapeEffects;
@@ -66,11 +67,10 @@ export class FjordScene {
         this.graphics = graphics;
         this.renderer = new THREE.WebGLRenderer({ canvas, antialias: false });
         try {
-            this.sunlight = createLandscape(this.scene);
+            this.daylight = createLandscape(this.scene);
             this.effects = new LandscapeEffects(this.scene);
             this.stopPower = observePower(graphics, this.refresh);
             this.reducedMotion.addEventListener('change', this.refresh);
-            this.fog = this.scene.fog;
             this.scene.add(this.footprints, this.selection, this.avatars, this.brush);
             this.brush.visible = false;
             this.resize();
@@ -91,18 +91,10 @@ export class FjordScene {
             if (child instanceof THREE.Mesh) {
                 child.visible = !terrain;
             }
-            if (child instanceof THREE.DirectionalLight) {
-                child.intensity = terrain?.night ? 0.3 : 2.86;
-            }
-            if (child instanceof THREE.HemisphereLight) {
-                child.intensity = terrain?.night ? 0.4 : 1.93;
-            }
         }
-        this.scene.background = new THREE.Color(
-            !terrain ? 0xffdec1 : terrain.night ? 0x172437 : terrain.weather === 'Clear' ? 0x98c6e5 : 0x8697ac
-        );
-        this.fog = new THREE.FogExp2(terrain?.night ? 0x172437 : 0xb2cee5, terrain ? terrain.fog / 1000 : 0.012);
-        this.scene.fog = this.fog;
+        this.surveySeconds = 0;
+        this.scene.background = this.daylight.sky;
+        this.scene.fog = this.daylight.fog;
         this.brush.visible = !!terrain && !!tool;
         if (terrain) {
             if (!this.chunks) {
@@ -338,7 +330,11 @@ export class FjordScene {
         this.finishMotion();
         this.build.focus(item, item && this.scene.background !== this.workshop?.sky ? this.base(item) : 0);
         this.stream(this.build.center);
-        this.scene.fog = item && this.scene.background !== this.workshop?.sky ? this.fog : null;
+        this.scene.fog = item && this.scene.background !== this.workshop?.sky ? this.daylight.fog : null;
+        this.draw();
+    }
+    previewTime(seconds: number) {
+        this.surveySeconds = seconds;
         this.draw();
     }
     survey(point: GroundPoint) {
@@ -453,7 +449,7 @@ export class FjordScene {
         const entering = !this.playing;
         this.playing = true;
         this.playTime = frame.tick / 60;
-        this.scene.fog = this.fog;
+        this.scene.fog = this.daylight.fog;
         this.selection.visible = false;
         this.avatars.show(
             visiblePlayers(frame, frame.occupied ? this.objects.get(frame.occupied)?.deckHeight : undefined)
@@ -531,8 +527,10 @@ export class FjordScene {
         this.effects?.configure(level, cove, reduced);
         this.effects?.animate(performance.now() / 1000);
         const center = this.playing ? this.camera.position : this.build.center;
-        this.sunlight.target.position.copy(center);
-        this.sunlight.position.set(40, 35, 25).add(center);
+        this.daylight.illuminate(this.terrain, center, {
+            seconds: this.playing ? this.playTime : this.surveySeconds,
+            level
+        });
         if (this.level === level) {
             return;
         }
@@ -542,12 +540,9 @@ export class FjordScene {
             this.renderer.setPixelRatio(ratio);
         }
         this.renderer.shadowMap.enabled = level >= 2;
-        if (this.fog instanceof THREE.FogExp2) {
-            this.fog.density = (this.terrain ? this.terrain.fog / 1000 : .012) * [1.45, 1.15, 1, .9][level];
-        }
+        this.daylight.fog.density = (this.terrain ? this.terrain.fog / 1000 : .012) * [1.45, 1.15, 1, .9][level];
         this.scene.traverse((node) => {
             if (node instanceof THREE.DirectionalLight) {
-                node.intensity = this.terrain?.night ? 0.3 : [2.46, 2.76, 2.86, 3.05][level];
                 node.castShadow = level >= 2;
                 const shadow = node.shadow;
                 const size = level === 3 ? 2048 : 1024;

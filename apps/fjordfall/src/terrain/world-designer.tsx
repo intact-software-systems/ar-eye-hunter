@@ -7,6 +7,7 @@ import type { FjordScene } from '../scene/fjord-scene.ts';
 import type { Quality } from '../scene/graphics-quality.ts';
 import { PreviewCanvas } from '../scene/preview-canvas.tsx';
 import { createWorld } from '../world/fjord-world.ts';
+import { DayCycle } from './day-cycle.tsx';
 import { LandscapePreview } from './landscape-preview.tsx';
 import { climates, createTerrain, landscapes, sizes, type Generation, type Terrain } from './landscapes.ts';
 import { MapPainter } from './map-painter.tsx';
@@ -20,6 +21,7 @@ interface DesignerProps {
     readonly quality: Quality;
     readonly create: (terrain: Terrain) => void;
 }
+const previewPhases = { Noon: 0, Sunset: .25, Midnight: .5, Sunrise: .75 };
 const weather = ['Clear', 'Rain', 'Snow'] as const;
 const initial: Generation = { mountains: 50, water: 50, islands: 50, vegetation: 30, climate: 'Mild' };
 export function WorldDesigner({ active, locked, quality, create }: DesignerProps) {
@@ -39,8 +41,10 @@ export function WorldDesigner({ active, locked, quality, create }: DesignerProps
     }), [landscape, overrides]);
     const [sky, setSky] = useState<Terrain['weather']>('Clear');
     const [night, setNight] = useState(false);
+    const [minutes, setMinutes] = useState<Terrain['dayCycleMinutes']>();
+    const [light, setLight] = useState('Start');
     const scene = useRef<FjordScene | null>(null);
-    const draft = { landscape, size, seed, overrides, sky, night, mark, atStart };
+    const draft = { landscape, size, seed, overrides, sky, night, minutes, mark, atStart };
     const [previous, remember] = useState<typeof draft>();
     function restore(design: typeof draft) {
         choose(design.landscape);
@@ -49,6 +53,8 @@ export function WorldDesigner({ active, locked, quality, create }: DesignerProps
         change(design.overrides);
         setSky(design.sky);
         setNight(design.night);
+        setMinutes(design.minutes);
+        setLight('Start');
         markCell(design.mark);
         showStart(design.atStart);
     }
@@ -67,11 +73,18 @@ export function WorldDesigner({ active, locked, quality, create }: DesignerProps
             settings
         ]
     );
-    const world = useMemo(() => ({ ...createWorld('preview'), terrain: { ...terrain, weather: sky, night } }), [
-        terrain,
-        sky,
-        night
-    ]);
+    const world = useMemo(
+        () => ({
+            ...createWorld('preview'),
+            terrain: { ...terrain, weather: sky, night, ...(minutes ? { dayCycleMinutes: minutes } : {}) }
+        }),
+        [
+            terrain,
+            sky,
+            minutes,
+            night
+        ]
+    );
     if (drawing) {
         return (
             <MapPainter
@@ -112,7 +125,9 @@ export function WorldDesigner({ active, locked, quality, create }: DesignerProps
         if (fresh || ready !== world.terrain) {
             center(next, atStart);
         }
-        return () => next.draw();
+        const phase = Object.entries(previewPhases).find(([name]) => name === light)?.[1];
+        const offset = phase === undefined ? 0 : (phase + (night ? .5 : 0)) % 1;
+        return () => next.previewTime(offset * (minutes ?? 0) * 60);
     }
     function slider(key: Exclude<keyof Generation, 'climate' | 'map'>, name: string) {
         return (
@@ -243,12 +258,30 @@ export function WorldDesigner({ active, locked, quality, create }: DesignerProps
                     <label>
                         Time of day<select
                             value={night ? 'Night' : 'Day'}
-                            onChange={(e) => setNight(e.target.value === 'Night')}
+                            onChange={(e) => {
+                                setNight(e.target.value === 'Night');
+                                setLight('Start');
+                            }}
                         >
                             <option>Day</option>
                             <option>Night</option>
                         </select>
                     </label>
+                    <DayCycle
+                        minutes={minutes}
+                        change={(value) => {
+                            setMinutes(value);
+                            setLight('Start');
+                        }}
+                    />
+                    {minutes && (
+                        <label>
+                            Preview light<select value={light} onChange={(e) => setLight(e.target.value)}>
+                                <option>Start</option>
+                                {Object.keys(previewPhases).map((name) => <option key={name}>{name}</option>)}
+                            </select>
+                        </label>
+                    )}
                     <label>
                         Weather<select
                             value={sky}
@@ -304,6 +337,7 @@ export function WorldDesigner({ active, locked, quality, create }: DesignerProps
                         size,
                         seed: valid ? value : -1,
                         generation: settings,
+                        ...(minutes ? { dayCycleMinutes: minutes } : {}),
                         night,
                         weather: sky
                     })}
@@ -311,6 +345,7 @@ export function WorldDesigner({ active, locked, quality, create }: DesignerProps
                         <small>
                             {file.landscape} · {file.size} m · Seed {file.seed} · {file.weather} ·{' '}
                             {file.night ? 'Night' : 'Day'}
+                            {file.dayCycleMinutes ? ' · ' + file.dayCycleMinutes + ' min cycle' : ''}
                             {file.generation.map ? ' · Painted map' : ''}
                         </small>
                     )}
@@ -323,6 +358,7 @@ export function WorldDesigner({ active, locked, quality, create }: DesignerProps
                             overrides: file.generation,
                             sky: file.weather,
                             night: file.night,
+                            minutes: file.dayCycleMinutes,
                             mark: undefined,
                             atStart: true
                         });

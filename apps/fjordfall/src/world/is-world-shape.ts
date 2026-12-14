@@ -7,6 +7,7 @@ import { materials } from '../play/material-physics.ts';
 import { personalities, swimModes } from '../play/swim.ts';
 import {
     climates,
+    dayLengths,
     landscapes,
     sizes,
     terrainMaterials
@@ -191,6 +192,7 @@ export const worldObject = record({
         )
     }, { rideable: { type: 'boolean' } })
 });
+export const cycleField = { dayCycleMinutes: { enum: dayLengths } };
 export const landscapeFields = {
     landscape: { enum: landscapes },
     size: { enum: sizes },
@@ -250,6 +252,7 @@ export const isWorldShape = new Ajv({ strict: true }).compile<FjordWorld>(record
             additionalProperties: { enum: terrainMaterials }
         }
     }, {
+        ...cycleField,
         generation: generationSchema
     })
 }));

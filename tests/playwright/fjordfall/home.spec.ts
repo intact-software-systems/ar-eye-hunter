@@ -260,3 +260,55 @@ test('switch landscapes without overwriting custom settings on a small screen', 
     await expect(page.getByLabel('World preview', { exact: true })).toBeInViewport({ ratio: .98 });
     await expect(page.getByRole('dialog').evaluate((d) => d.scrollWidth <= d.clientWidth)).resolves.toBe(true);
 });
+
+test('preview daylight without changing the starting time, then edit the cycle in Build', async ({ page }) => {
+    await page.goto('/');
+    await button(page, 'Choose world').click();
+    await button(page, 'Design your world').click();
+    const cycle = page.getByRole('combobox', { name: 'Day cycle', exact: true });
+    await expect(cycle).toHaveValue('0');
+    await cycle.selectOption('2');
+    const light = page.getByLabel('Preview light');
+    const survey = page.getByRole('region', { name: 'Landscape preview' });
+    await expect(survey).toHaveAttribute('aria-busy', 'false', { timeout: 15000 });
+    const preview = page.getByLabel('World preview', { exact: true });
+    async function redLevel() {
+        const png = await preview.screenshot();
+        return page.evaluate(async (bytes) => {
+            const image = new Image();
+            image.src = 'data:image/png;base64,' + bytes;
+            await image.decode();
+            const canvas = document.createElement('canvas');
+            canvas.width = canvas.height = 32;
+            const ctx = canvas.getContext('2d')!;
+            ctx.drawImage(image, 0, 0, 32, 32);
+            const pixels = ctx.getImageData(0, 0, 32, 32).data;
+            let total = 0;
+            for (let i = 0; i < pixels.length; i += 4) {
+                total += pixels[i];
+            }
+            return total / 1024;
+        }, png.toString('base64'));
+    }
+    await light.selectOption('Sunset');
+    await expect.poll(redLevel).toBeGreaterThan(75);
+    await picture(page, 'cycle-sunset');
+    await light.selectOption('Midnight');
+    await expect.poll(redLevel).toBeLessThan(50);
+    await picture(page, 'cycle-midnight');
+    for (const field of [cycle, light]) {
+        expect.soft((await field.boundingBox())!.height).toBeGreaterThanOrEqual(44);
+    }
+    await expect(page.getByLabel('Time of day')).toHaveValue('Day');
+    await button(page, 'Create world').click();
+    await expect(button(page, 'Try the trout')).toBeVisible();
+    expect((await worldFile(page)).world.terrain).toMatchObject({ night: false, dayCycleMinutes: 2 });
+    await button(page, 'Close').click();
+    await button(page, 'Build').click();
+    await button(page, 'Terrain').click();
+    await expect(cycle).toHaveValue('2');
+    expect.soft((await cycle.boundingBox())!.height).toBeGreaterThanOrEqual(44);
+    await cycle.selectOption('0');
+    await expect(button(page, 'Saved')).toBeVisible();
+    expect((await worldFile(page)).world.terrain).not.toHaveProperty('dayCycleMinutes');
+});
