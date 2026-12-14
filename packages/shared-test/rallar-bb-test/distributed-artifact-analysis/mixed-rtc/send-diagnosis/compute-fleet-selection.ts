@@ -1,3 +1,8 @@
+import {
+    isGroupLayoutIdentity,
+    type GroupLayoutIdentity
+} from '../../../../../shared/api/group-lifecycle/group-layout-identity.ts';
+
 import type { BlackBoxRallarRealtimeSelection } from '../../../../black-box-runner/browser/rallar-browser-runtime/black-box-rallar-operation-contracts.ts';
 import type { JsonComparisonObject, JsonValue } from '../../../../json-compare/compare-json-values.ts';
 import {
@@ -18,7 +23,9 @@ import { isJsonObject, type MixedCommand } from '../decode-mixed-rtc-evidence.ts
 import { mixedRtcRoomScope } from '../mixed-rtc-pair.ts';
 
 export interface FleetSelectionRoom {
+    readonly source: 'room-ready' | 'explicit' | null;
     readonly state: NonNullable<BlackBoxRallarRealtimeSelection['room']>['state'];
+    readonly acceptedLayoutIdentity: GroupLayoutIdentity | null;
     readonly desiredPeers: number;
     readonly readyPeers: number;
     readonly readiness: FleetReadiness;
@@ -132,8 +139,9 @@ function matchesSendObservation({ record, value }: MixedCommand, targets: SendTa
 function decodeSelectionRoom(selection: JsonComparisonObject, input: FleetSend): SelectionSnapshot | undefined {
     const { source, room } = selection;
     if (
-        !isClosedRecord(selection, ['source', 'room']) || (source !== 'room-ready' && source !== 'explicit') ||
-        !isJsonObject(room) || !isClosedRecord(room, ['state', 'desiredPeerIds', 'readyPeerIds'])
+        !isClosedRecord(selection, ['source', 'room']) || source === undefined || source === null ||
+        !isJsonObject(room) ||
+        !isClosedRecord(room, ['state', 'desiredPeerIds', 'readyPeerIds', 'acceptedLayoutIdentity'])
     ) {
         return undefined;
     }
@@ -142,28 +150,50 @@ function decodeSelectionRoom(selection: JsonComparisonObject, input: FleetSend):
         return undefined;
     }
     const declared = input.targets.peers;
-    if (
-        source === 'room-ready' &&
-        (peers.ready.size !== declared.length || declared.some((peer) => !peers.ready.has(peer)))
-    ) {
+    const summary = toFleetSelectionRoom({
+        source,
+        state: room.state,
+        acceptedLayoutIdentity: room.acceptedLayoutIdentity,
+        desiredPeers: peers.desired.size,
+        readyPeers: peers.ready.size,
+        targets: declared.length
+    });
+    if (!summary || (summary.source === 'room-ready' && declared.some((peer) => !peers.ready.has(peer)))) {
         return undefined;
     }
-    const summary = toFleetSelectionRoom(room.state, peers.desired.size, peers.ready.size);
-    return summary ? { ...peers, room: summary } : undefined;
+    return { ...peers, room: summary };
 }
 
-export function toFleetSelectionRoom(
-    state: JsonValue | undefined,
-    desiredPeers: JsonValue | undefined,
-    readyPeers: JsonValue | undefined
-): FleetSelectionRoom | undefined {
+interface SelectionRoomInput {
+    readonly source: JsonValue | undefined;
+    readonly targets: number;
+    readonly state: JsonValue | undefined;
+    readonly acceptedLayoutIdentity: JsonValue | undefined;
+    readonly desiredPeers: JsonValue | undefined;
+    readonly readyPeers: JsonValue | undefined;
+}
+
+export function toFleetSelectionRoom(input: SelectionRoomInput): FleetSelectionRoom | undefined {
+    const { state, desiredPeers, readyPeers } = input;
+    const source = input.source ?? null;
+    const acceptedLayoutIdentity = input.acceptedLayoutIdentity ?? null;
     if (
+        (source !== null && source !== 'room-ready' && source !== 'explicit') ||
+        (source === 'room-ready' && readyPeers !== input.targets) ||
+        (acceptedLayoutIdentity !== null && !isGroupLayoutIdentity(acceptedLayoutIdentity)) ||
         !isNonnegativeInteger(desiredPeers) || !isNonnegativeInteger(readyPeers) ||
         readyPeers > desiredPeers || !matchesRoomReadiness(state, desiredPeers, readyPeers)
     ) {
         return undefined;
     }
-    return { state, desiredPeers, readyPeers, readiness: resolveReadiness(desiredPeers, readyPeers) };
+    return {
+        source,
+        state,
+        acceptedLayoutIdentity,
+        desiredPeers,
+        readyPeers,
+        readiness: resolveReadiness(desiredPeers, readyPeers)
+    };
 }
 
 function matchesRoomReadiness(

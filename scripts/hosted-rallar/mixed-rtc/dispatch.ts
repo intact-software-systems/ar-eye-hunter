@@ -3,12 +3,12 @@ import { isAbsolute } from 'node:path';
 
 import type { MixedFleet } from '../../../packages/shared-test/rallar-bb-test/distributed-artifact-analysis/mixed-rtc/compute-mixed-fleet.ts';
 import type { MixedQualification } from '../../../packages/shared-test/rallar-bb-test/distributed-artifact-analysis/mixed-rtc/compute-mixed-qualification.ts';
-
 import {
-    CloudflareSessions,
-    isCloudflareIdle,
+    summarizeCloudflareReads,
     type CloudflareCollection
-} from './cloudflare-sessions.ts';
+} from '../../../packages/shared-test/rallar-bb-test/distributed-artifact-analysis/mixed-rtc/decode-cloudflare-collection.ts';
+
+import { CloudflareSessions, isCloudflareIdle } from './cloudflare-sessions.ts';
 import {
     cancelWorkflow,
     collectQualification,
@@ -102,17 +102,17 @@ class HostedTrial {
         const idle = commit ? await isCloudflareIdle(AbortSignal.timeout(15000)) : undefined;
         const cleanup = deleted === acquired && idle !== false;
         let evidence: MixedQualification | undefined;
-        if (commit && this.workflow !== undefined) {
-            const cloudflare = this.cloudflare?.observations ?? [];
+        const collection = this.cloudflare && summarizeCloudflareReads(this.cloudflare.cloudflareReads);
+        if (commit && this.workflow !== undefined && this.cloudflare) {
             const { id, fleet, signal } = this;
             evidence = await collectQualification({
                 id,
                 fleet,
-                cloudflare,
+                cloudflare: this.cloudflare,
                 signal,
                 evidenceDirectory
             }).catch(() => undefined);
-            if (this.workflow && this.cloudflare?.complete && evidence) {
+            if (this.workflow && collection?.cloudflareCollectionComplete && evidence) {
                 this.stopReason = evidence.stopReason;
             }
         }
@@ -122,7 +122,7 @@ class HostedTrial {
             workflow: this.workflow,
             workflowFailure: this.workflowFailure,
             evidenceStopReason: this.workflow === false ? evidence?.stopReason : undefined,
-            cloudflareCollectionComplete: this.cloudflare?.complete,
+            ...collection,
             acquired,
             deleted,
             cleanup,

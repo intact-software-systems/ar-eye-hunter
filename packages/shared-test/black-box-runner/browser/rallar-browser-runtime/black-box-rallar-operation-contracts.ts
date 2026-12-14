@@ -289,7 +289,10 @@ export interface BlackBoxRallarSendScopeDiagnostics {
 export interface BlackBoxRallarRealtimeSelection {
     readonly source: 'explicit' | 'room-ready' | 'global-ready';
     /** Absent for unscoped sends or when an explicit send could not observe the room. */
-    readonly room?: Pick<RallarRtcRoomTransportStatus, 'state' | 'desiredPeerIds' | 'readyPeerIds'>;
+    readonly room?: Pick<
+        RallarRtcRoomTransportStatus,
+        'state' | 'desiredPeerIds' | 'readyPeerIds' | 'acceptedLayoutIdentity'
+    >;
 }
 
 export interface BlackBoxRallarRealtimeSendDiagnostics extends BlackBoxRallarSendScopeDiagnostics {

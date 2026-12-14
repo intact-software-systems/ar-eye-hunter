@@ -18,6 +18,7 @@ const connection = {
 };
 const roomRef = { applicationId: 'app', workspaceId: 'workspace', groupId: 'room' };
 const started = 'rallar.browser.realtime.send_started';
+const acceptedLayoutIdentity = { groupRevision: 35, presenceRevision: 7, version: 7, state: 'active' as const };
 const waitingSend = { roomRef, laneId: 'updates', data: 'control', waitForReadyPeersMs: 15000 };
 
 beforeEach(resetFacade);
@@ -35,7 +36,7 @@ it.each([20, 'application-field'])('keeps waitForReadyPeersMs=%s in bare applica
 function createRoomStatus(readyPeerIds: string[], desiredPeerIds = ['ready', 'late']) {
     const idle = facade.rallar.rtc.roomStatus(roomRef);
     const state = readyPeerIds.length === desiredPeerIds.length ? 'open' : 'connecting';
-    return { ...idle, roomRef, rtc: { ...idle.rtc, state, laneId: 'updates', desiredPeerIds, readyPeerIds } } as const;
+    return { ...idle, roomRef, rtc: { ...idle.rtc, state, laneId: 'updates', desiredPeerIds, readyPeerIds, acceptedLayoutIdentity } } as const;
 }
 
 it('waits for a late desired neighbor on the scoped lane before selecting and sending once', async () => {
@@ -62,11 +63,25 @@ it('waits for a late desired neighbor on the scoped lane before selecting and se
     const result = await sending;
     expect(facade.records.realtimeSends).toHaveLength(1);
     expect(facade.records.realtimeSends[0][0]).toMatchObject({ roomRef, laneId: 'updates', peerIds: ['ready', 'late'] });
-    expect(result).toMatchObject({ selection: { source: 'room-ready', room: { state: 'open' } }, peerIds: ['ready', 'late'] });
+    expect(result).toMatchObject({ selection: { source: 'room-ready', room: { state: 'open', acceptedLayoutIdentity } }, peerIds: ['ready', 'late'] });
     await runtime.close();
 });
 
-it.each(['timeout', 'stale', 'empty', 'replaced', 'wrong-lane', 'wrong-room', 'stale-room', 'stale-lane'] as const)(
+it.each(
+    [
+        'timeout',
+        'stale',
+        'empty',
+        'replaced',
+        'wrong-lane',
+        'wrong-room',
+        'stale-room',
+        'stale-lane',
+        'layout-changed',
+        'layout-absent',
+        'layout-removed'
+    ] as const
+)(
     'refuses to send to a partial or stale ready set on %s',
     async (scenario) => {
         const runtime = await loadRuntime();
@@ -75,11 +90,17 @@ it.each(['timeout', 'stale', 'empty', 'replaced', 'wrong-lane', 'wrong-room', 's
         const pending = createRoomStatus(['ready']);
         const wrongRoom = { ...open, roomRef: { ...roomRef, workspaceId: 'other' } };
         const wrongLane = { ...open, rtc: { ...open.rtc, laneId: 'messages' } };
+        const nextLayout = { ...open, rtc: { ...open.rtc, acceptedLayoutIdentity: { ...acceptedLayoutIdentity, groupRevision: 37 } } };
+        const missing = { ...open, rtc: { ...open.rtc, acceptedLayoutIdentity: undefined } };
+        const removed = { ...open, rtc: { ...open.rtc, acceptedLayoutIdentity: { ...acceptedLayoutIdentity, state: 'removed' as const } } };
         const [wait, current] = {
             timeout: [pending, open],
             stale: [open, pending],
             empty: [open, createRoomStatus([], [])],
             replaced: [open, createRoomStatus(['ready', 'other'], ['ready', 'other'])],
+            'layout-changed': [open, nextLayout],
+            'layout-absent': [missing, missing],
+            'layout-removed': [removed, removed],
             'wrong-room': [wrongRoom, open],
             'wrong-lane': [wrongLane, open],
             'stale-room': [open, wrongRoom],
@@ -180,22 +201,28 @@ it.each([
     await runtime.connect(connection);
     const idle = facade.rallar.rtc.roomStatus(roomRef);
     const desiredPeerIds = ['ready', 'pending'];
+    const observedLayout = { ...acceptedLayoutIdentity };
     const readyPeerIds = ['ready'];
     const reads: Array<{ room: typeof roomRef | string; laneId?: string; }> = [];
     facade.behavior.rtcRoomStatus.mockImplementation((room, options) => {
         reads.push({ room, laneId: options?.laneId });
-        return { ...idle, roomRef, rtc: { ...idle.rtc, laneId: 'updates', state: 'partial', desiredPeerIds, readyPeerIds } };
+        return {
+            ...idle,
+            roomRef,
+            rtc: { ...idle.rtc, laneId: 'updates', state: 'degraded', desiredPeerIds, readyPeerIds, acceptedLayoutIdentity: observedLayout }
+        };
     });
     const details = {
         roomRef,
         roomId: 'room',
         laneId: 'updates',
         peerIds: expected,
-        selection: { source, room: { state: 'partial', desiredPeerIds: ['ready', 'pending'], readyPeerIds: ['ready'] } }
+        selection: { source, room: { state: 'degraded', desiredPeerIds: ['ready', 'pending'], readyPeerIds: ['ready'], acceptedLayoutIdentity } }
     };
     facade.behavior.realtimeSend.mockImplementation(async () => {
         expect(events.find((event) => event.topic === started)?.data).toMatchObject(details);
         desiredPeerIds.length = 0;
+        observedLayout.version = 8;
         readyPeerIds.length = 0;
         requested?.push('later');
         return [{ peerId: expected[0], laneId: 'updates', result: { status: 'closed', bufferedAmount: 0, reason: 'revoked' } }];

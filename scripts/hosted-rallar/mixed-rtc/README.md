@@ -43,9 +43,12 @@ until the test releases them. Only the test controls that delay.
 | Room | While the last browser is held | After release |
 | --- | --- | --- |
 | Default | One ready neighbor receives the default send. A typed notification is admitted while the other lane is unavailable. | An explicit room wait observes both peers. A non-waiting send must reach both. |
+| Common layout | Hold the last handshake and verify agreement is incomplete. | Wait until all three report the same active identity and open, reciprocal, connected neighbor sets. Each sends without automatic waiting. Verify all six directed callbacks. |
 | Match | The elected manager plans and the current manager connects. The initial layout is still pending. A non-waiting room send has no targets. | All clients observe automatic activation. Send immediately without a lane wait, then submit the typed notification. |
 
-Both cases require an acknowledged notification and one matching callback per
+The common-layout experiment checks the identity before each public send and
+again on its returned transport status. It runs only in the local comparison.
+The default and match cases require an acknowledged notification and one matching callback per
 receiver at observation time. Check the reported carrier at each receiver.
 The raw lane callbacks independently verify sender, full room and marker.
 The summary measures elapsed milliseconds on the test runner through setup,
@@ -75,7 +78,7 @@ The CLI prints the resource limits before dispatch. At 5+5 allow one 15-minute j
 
 The CLI selects mixed-fleet-cli for more than two agents. For unattended fleets select mixed-fleet, set target_agent_count to the sum and agents_per_job to the GitHub count. For up to five agents per provider the runner allows 165 seconds for the exact roster. The CLI releases every acquired session even on partial startup. Check its deletion count separately from the runner outcome.
 
-Fleet agents first spend ten seconds settling. The fleet's `rtc.send` then allows up to 15 seconds for all desired neighbors on the scoped realtime lane to become ready. Its 18-second command budget includes the original three seconds for sending. The test adapter checks the current room again at selection. An empty, closed or partially ready room cannot produce a qualifying send. This per-agent wait cannot synchronize a changing roster, so the receipt check still requires reciprocal targets. The 1+1 recipe is unchanged.
+Fleet agents first spend ten seconds settling. The fleet's `rtc.send` then allows up to 15 seconds for all desired neighbors on the scoped realtime lane to become ready. Its 18-second command budget includes the original three seconds for sending. The test adapter checks the current room again at selection. If the accepted layout changes between the wait and selection, even with identical neighbors, the command stops before sending. An empty, closed or partially ready room cannot produce a qualifying send. This per-agent wait cannot synchronize a changing roster, so the receipt check still requires reciprocal targets. The 1+1 recipe is unchanged.
 
 The optional `send.waitForReadyPeersMs` accepts an integer from 1 through 15000 in an `rtc.send` envelope with implicit realtime room targets. A timeout or cancellation ends the wait without sending. A late successful wait cannot revive a cancelled command. The `rtc.stream` command rejects this option before scheduling frames. A field with that name inside application data is still ordinary data. Verify the deployed browser adapter supports this option before running a fleet.
 
@@ -126,6 +129,50 @@ Participant results count usable runtime identities. Invalid participants includ
 Inspect `oneWayTargets` in the fleet receipts for sender and receiver labels where the receiver did not target the sender. An unknown reverse declaration cannot establish a one-way link. `reachableAgents` counts known agents reachable by following declared targets from the first usable roster entry, including that entry. Full reachability alone does not establish reciprocity. Earlier reports without both fields can still be replayed, but cannot identify specific one-way links.
 
 Fleet receipts include sample counts, measured RTT counts, median and nearest-rank p95 by route. Missing measurements remain null. Samples are pooled across observed transports, with longer connections contributing more observations. ICE RTT does not measure application round-trip time.
+
+### Interpret layout agreement
+
+For fleets, inspect `diagnosis.sendLayouts` in the receipts and
+`delivery.sendLayouts` in the qualification result. Groups count senders
+by the full active identity (group revision, presence revision, version
+and state). The adapter records it with the selected neighbors in one
+room snapshot. `incomplete` means at least one sender lacks a usable active
+identity. `skew` means all are present but span multiple layouts. `agreed`
+is necessary for qualification, along with implicit room selection, open
+lanes and reciprocal delivery. The pair recipe uses its own two controls.
+
+A fleet receipt or offline replay can show successful delivery despite
+layout skew. Hosted qualification checks agreement after collection.
+It cannot make all agents start simultaneously. Inspect a failed run before
+retrying, especially when a new layout has the same presence revision.
+Deploy the updated test SPA before qualifying. Older reports without
+identity evidence cannot qualify.
+
+### Diagnose a Cloudflare collection
+
+With the evidence directory enabled, the private file and CLI result include
+`cloudflareReads`. The one-based observer number is the position in the
+combined roster. Observer 21 is the sixth Cloudflare browser in 15+15.
+Use the matching run ID and provider counts to verify a saved file offline.
+
+```sh
+node --import tsx scripts/hosted-rallar/mixed-rtc/diagnose.ts \
+  --cloudflare mixed-12345-1 15 15 /private/path/mixed-12345-1.cloudflare.json
+```
+
+| Status | Meaning |
+| --- | --- |
+| `success` | The read returned valid samples. Measurement still requires a known route and RTT. |
+| `empty` | The read succeeded with zero samples. Collection can be complete while coverage fails. |
+| `failed` | The browser command failed. |
+| `invalid` | The response or a sample was invalid. Valid samples from the same read are retained. |
+| `interrupted` | Cancellation or timeout stopped collection before this read completed. |
+
+The last three statuses make collection incomplete and block progression.
+The offline command checks the run, roster order, counts and observations.
+Exit 0 means the evidence was readable, including recorded failures. Exit 2
+means the input could not be validated. The summary omits raw responses,
+session identifiers and exception messages.
 
 ## Unattended GitHub dispatch
 

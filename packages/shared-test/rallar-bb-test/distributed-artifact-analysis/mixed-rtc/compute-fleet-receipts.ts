@@ -1,5 +1,6 @@
 import { computeCommandObservations, type CommandObservation } from './compute-command-observations.ts';
 import { computeFleetFormation, type FleetFormationComparison } from './compute-fleet-formation.ts';
+import { computeReachableCount } from './compute-layout-agreement.ts';
 import {
     computeParticipants,
     type Agent,
@@ -70,8 +71,8 @@ export function computeFleetReceipts(evidence: FleetEvidence): FleetReport {
     const received = computeReceived(evidence, index);
     const delivery = computeDelivery(index, received.counts);
     const { matrix, sentWithoutReceipt, unresolvedTargets, validTargets, oneWayTargets } = delivery;
-    const reachableAgents = computeReachableCount(index);
     const participants = [...index.byId.values()];
+    const reachableAgents = computeReachableCount(new Map(participants.map((agent) => [agent.session, agent.targets])));
     const invalidParticipants = participants.filter((agent) => !agent.succeeded).length;
     const valid = index.exactRoster && received.valid && validTargets && invalidParticipants === 0;
     const passed = valid && matrix.githubToCloudflare.received > 0 && matrix.cloudflareToGithub.received > 0 &&
@@ -89,7 +90,7 @@ export function computeFleetReceipts(evidence: FleetEvidence): FleetReport {
     );
     return {
         agents,
-        diagnosis: computeFleetDiagnosis(agents),
+        diagnosis: computeFleetDiagnosis(agents, planned),
         unavailableAgents,
         commandOnly: computeCommandObservations(evidence, index, unavailableAgents),
         planned,
@@ -204,22 +205,6 @@ function computeReceived(evidence: FleetEvidence, index: FleetIndex): Received {
         counts.set(key, (counts.get(key) ?? 0) + 1);
     }
     return { counts, valid };
-}
-
-function computeReachableCount(index: FleetIndex): number {
-    const first = index.bySession.keys().next().value;
-    if (!first) {
-        return 0;
-    }
-    const reached = new Set([first]);
-    for (const session of reached) {
-        for (const peer of index.bySession.get(session)?.targets ?? []) {
-            if (index.bySession.has(peer)) {
-                reached.add(peer);
-            }
-        }
-    }
-    return reached.size;
 }
 
 function createCounts(): Counts {

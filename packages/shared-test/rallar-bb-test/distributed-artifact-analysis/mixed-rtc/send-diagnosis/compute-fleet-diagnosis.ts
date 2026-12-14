@@ -1,4 +1,5 @@
 import type { FleetFormationAgreement } from '../compute-fleet-formation.ts';
+import { computeSendLayouts, type SendLayouts } from '../compute-layout-agreement.ts';
 import type { FleetSelectionEvidence, FleetSelectionRoom } from './compute-fleet-selection.ts';
 
 export interface FleetAgentOutcomes extends FleetSelectionEvidence {
@@ -13,6 +14,7 @@ export interface FleetAgentOutcomes extends FleetSelectionEvidence {
 type ReadinessCounts = Readonly<Record<FleetSelectionRoom['readiness'] | 'unknown-room', number>>;
 
 export interface FleetDiagnosis {
+    readonly sendLayouts: SendLayouts;
     readonly sendReadiness: ReadinessCounts;
     readonly noPeersReadiness: ReadinessCounts;
     readonly targets: number;
@@ -34,7 +36,7 @@ export interface FleetDiagnosis {
     readonly fleetFormationAgeMs: { readonly min: number; readonly max: number; } | null;
 }
 
-export function computeFleetDiagnosis(agents: readonly FleetAgentOutcomes[]): FleetDiagnosis {
+export function computeFleetDiagnosis(agents: readonly FleetAgentOutcomes[], planned = agents.length): FleetDiagnosis {
     const affected = agents.filter((agent) => agent.withoutResult > 0);
     const selectionAgents = { observed: 0, missing: 0, invalid: 0 };
     const omissions = { ready: 0, desiredNotReady: 0, outsideDesired: 0, unknownSelection: 0 };
@@ -49,7 +51,9 @@ export function computeFleetDiagnosis(agents: readonly FleetAgentOutcomes[]): Fl
             ages.push(formation.observationAgeMs);
         }
     }
+    const identities = agents.map(({ selection }) => selection.room?.acceptedLayoutIdentity);
     return {
+        sendLayouts: computeSendLayouts(identities, planned),
         targets: agents.reduce((total, agent) => total + agent.targets, 0),
         selectedResults: agents.reduce((total, agent) => total + (agent.selectedResults ?? 0), 0),
         invalidResultAgents: agents.filter((agent) => agent.selectedResults === null).length,

@@ -19,6 +19,7 @@ const room = {
     readyPeerIds: ['private-ready', 'private-sent']
 };
 const selection = { source: 'explicit', room };
+const layout = { groupRevision: 35, presenceRevision: 7, version: 7, state: 'active' };
 const peerIds = [...room.desiredPeerIds, 'private-outside'];
 const results = [
     { peerId: 'private-closed', laneId: 'realtime', result: { status: 'closed' } },
@@ -74,6 +75,37 @@ function replay(changes: JsonComparisonObject, envelope: JsonComparisonObject = 
         events: []
     });
 }
+
+it('retains the accepted identity at selection and counts missing participants separately in offline replay', () => {
+    const report = replay({ selection: { ...selection, room: { ...room, acceptedLayoutIdentity: layout } } });
+    expect(report.agents[0].selection.room).toMatchObject({ acceptedLayoutIdentity: layout });
+    expect(report.diagnosis.sendLayouts).toEqual({ status: 'incomplete', groups: [{ identity: layout, agents: 1 }], missing: 1 });
+    expect(diagnose({ runId: 'trial', ...report })).toEqual(report.diagnosis);
+});
+
+it('rejects a stored room-ready selection with more ready peers than declared targets', () => {
+    const selected = replay({
+        selection: { source: 'room-ready', room: { ...room, acceptedLayoutIdentity: layout } },
+        peerIds: room.readyPeerIds,
+        results: [{ ...results[0], peerId: 'private-ready' }, results[1]]
+    });
+    const [agent] = selected.agents;
+    expect(agent.selection.status).toBe('observed');
+    const altered = {
+        ...agent,
+        selection: { ...agent.selection, room: { ...agent.selection.room, readyPeers: 3 } }
+    };
+    diagnose({ runId: 'trial', ...selected, agents: [altered] }, 2);
+});
+
+it.each([{ ...layout, version: 1.5 }, { ...layout, session: 'private-secret' }])(
+    'rejects malformed layout evidence without exposing extra fields %#',
+    (acceptedLayoutIdentity) => {
+        const report = replay({ selection: { ...selection, room: { ...room, acceptedLayoutIdentity } } });
+        expect(report.agents[0].selection.status).toBe('invalid');
+        expect(JSON.stringify(report)).not.toContain('private-secret');
+    }
+);
 
 it('separates explicit send omissions from selected non-sends and unresolved recipients', () => {
     const report = replay({});

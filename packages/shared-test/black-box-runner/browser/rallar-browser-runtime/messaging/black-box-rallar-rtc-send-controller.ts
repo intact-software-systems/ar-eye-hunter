@@ -60,7 +60,7 @@ interface RealtimeSendContext extends BlackBoxRallarRuntimeDiagnostics.Context {
 interface ReadyRoom {
     readonly signal: AbortSignal;
     readonly deadlineEpochMs: number;
-    readonly peers: readonly string[];
+    readonly selection: BlackBoxRallarHealthReader.ReadySelection;
 }
 
 interface RtcMessageSendTarget {
@@ -150,7 +150,7 @@ export class BlackBoxRallarRtcSendController {
         }
         const { peerIds, selection } = this.#input.health.readRealtimeSelection(config, context, {
             explicit,
-            waitedPeers: waited?.peers
+            waited: waited?.selection
         });
         if (waited && this.#input.now() >= waited.deadlineEpochMs) {
             throw new Error('The command deadline expired before room peers were ready.');
@@ -198,8 +198,8 @@ export class BlackBoxRallarRtcSendController {
             timeoutMs: normalized.waitForReadyPeersMs,
             deadlineEpochMs: target.deadlineEpochMs
         }, now);
-        const peers = await this.#input.health.waitForReadyPeers(target.context, deadlineEpochMs - now, signal);
-        return { signal, deadlineEpochMs, peers };
+        const selection = await this.#input.health.waitForReadyPeers(target.context, deadlineEpochMs - now, signal);
+        return { signal, deadlineEpochMs, selection };
     }
 
     #emitRealtimeSendOutcome(

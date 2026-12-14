@@ -90,6 +90,7 @@ for (const { github, cloudflare } of fleets) {
         expect(passed, 'Connected reciprocal fleet delivery').toBe(true);
         expect(ready).toBe(fleet.total);
         expect(readiness.observed).toBe(fleet.total);
+        expect(diagnosis.sendLayouts.status, 'All sends must observe the same active layout').toBe('agreed');
         expect(diagnosis.selectionAgents).toEqual({ observed: fleet.total, missing: 0, invalid: 0 });
         expect(diagnosis.sendReadiness['fully-ready'], 'Every fleet sender waited for its current neighbors').toBe(
             fleet.total
@@ -111,6 +112,7 @@ for (const { github, cloudflare } of fleets) {
         const replay = computeFleetReceipts({ ...evidence, rows: remaining });
         expect(replay.passed).toBe(false);
         expect(replay.ready).toBe(2);
+        expect(replay.diagnosis.sendLayouts).toMatchObject({ status: 'incomplete', missing: fleet.total - 2 });
         expect(replay.commandOnly.length).toBe(fleet.total - 2);
 
         // The two retained agents may have no direct edge in the complete reciprocal graph.

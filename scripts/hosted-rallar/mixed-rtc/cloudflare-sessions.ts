@@ -7,13 +7,17 @@ import {
     decodeObservation,
     type MixedRtcObservation
 } from '../../../packages/shared-test/rallar-bb-test/distributed-artifact-analysis/mixed-rtc/compute-mixed-rtc-receipts.ts';
+import type {
+    CloudflareCollection,
+    CloudflareRead
+} from '../../../packages/shared-test/rallar-bb-test/distributed-artifact-analysis/mixed-rtc/decode-cloudflare-collection.ts';
 import { isJsonObject } from '../../../packages/shared-test/rallar-bb-test/distributed-artifact-analysis/mixed-rtc/decode-mixed-rtc-evidence.ts';
 
 import { createCloudflareLaunchScript, hostedEndpoints } from './join-mixed-rtc-agent.ts';
 
-export interface CloudflareCollection {
+interface ObserverRead {
+    readonly status: CloudflareRead['status'];
     readonly observations: readonly MixedRtcObservation[];
-    readonly complete: boolean;
 }
 
 const execute = promisify(execFile);
@@ -89,32 +93,45 @@ export class CloudflareSessions {
 
     async readObservations(signal: AbortSignal): Promise<CloudflareCollection> {
         const observations: MixedRtcObservation[] = [];
-        let complete = true;
+        const cloudflareReads: CloudflareRead[] = [];
         for (const [session, agentId] of this.sessions) {
-            if (signal.aborted) {
-                return { observations, complete: false };
-            }
-            const result = await runBrowserScript(session, readSamples, signal).catch(() => null);
-            if (
-                !isJsonObject(result) || result.runId !== this.runId || result.agentId !== agentId ||
-                !Array.isArray(result.samples)
-            ) {
-                complete = false;
-                continue;
-            }
-            for (const sample of result.samples) {
-                if (!isJsonObject(sample) || sample.agentId !== undefined || sample.runId !== undefined) {
-                    complete = false;
-                    continue;
-                }
-                const decoded = decodeObservation(this.runId, { ...sample, agentId, runId: this.runId }, this.roster);
-                if (!decoded.length) {
-                    complete = false;
-                }
-                observations.push(...decoded);
+            const observer = this.roster.github.length + cloudflareReads.length + 1;
+            const read = await this.readObserver(session, agentId, signal);
+            cloudflareReads.push({ observer, status: read.status, samples: read.observations.length });
+            observations.push(...read.observations);
+        }
+        return { runId: this.runId, observations, cloudflareReads };
+    }
+
+    private async readObserver(session: string, agentId: string, signal: AbortSignal): Promise<ObserverRead> {
+        if (signal.aborted) {
+            return { status: 'interrupted', observations: [] };
+        }
+        let result: JsonValue;
+        try {
+            result = await runBrowserScript(session, readSamples, signal);
+        }
+        catch {
+            return { status: signal.aborted ? 'interrupted' : 'failed', observations: [] };
+        }
+        if (
+            !isJsonObject(result) || result.runId !== this.runId || result.agentId !== agentId ||
+            !Array.isArray(result.samples)
+        ) {
+            return { status: 'invalid', observations: [] };
+        }
+        if (!result.samples.length) {
+            return { status: 'empty', observations: [] };
+        }
+        const observations: MixedRtcObservation[] = [];
+        for (const sample of result.samples) {
+            if (isJsonObject(sample) && sample.agentId === undefined && sample.runId === undefined) {
+                observations.push(
+                    ...decodeObservation(this.runId, { ...sample, agentId, runId: this.runId }, this.roster)
+                );
             }
         }
-        return { observations, complete };
+        return { status: observations.length === result.samples.length ? 'success' : 'invalid', observations };
     }
 
     async close(): Promise<number> {
@@ -146,7 +163,15 @@ async function runBrowserScript(session: string, script: string, signal: AbortSi
         '--code',
         script
     ], { signal, timeout: 50000, encoding: 'buffer' });
-    const body: JsonValue = JSON.parse(new TextDecoder('utf-8', { fatal: true }).decode(result.stdout));
+    try {
+        return decodeBrowserResult(JSON.parse(new TextDecoder('utf-8', { fatal: true }).decode(result.stdout)));
+    }
+    catch {
+        return null;
+    }
+}
+
+function decodeBrowserResult(body: JsonValue): JsonValue {
     if (
         !isJsonObject(body) || (body.success !== undefined && body.success !== true) || body.error ||
         body.errors && (!Array.isArray(body.errors) || body.errors.length)

@@ -6,6 +6,8 @@ import { computeMixedQualification } from '@shared-test/rallar-bb-test/distribut
 import { computeFleetDiagnosis } from '@shared-test/rallar-bb-test/distributed-artifact-analysis/mixed-rtc/send-diagnosis/compute-fleet-diagnosis.ts';
 import { decodeJsonValue } from '@shared-test/rallar-bb-test/runtime/decode-runtime-result-values.ts';
 
+import { createQualifiedAgent } from './qualified-agent-fixture.ts';
+
 const runId = 'mixed-10-1';
 const fleet = computeMixedFleet('5', '5');
 if (!fleet) {
@@ -21,26 +23,14 @@ const evidence = {
     cloudflare: fleet.roster.cloudflare.map(sample)
 };
 const delivered = (count: number) => ({ planned: count, sent: count, received: count, missing: 0, duplicates: 0 });
-const agents = [...fleet.roster.github, ...fleet.roster.cloudflare].map((agentId) => ({
-    agentId,
-    targets: 2,
-    noPeers: false,
-    withoutResult: 0,
-    notSent: 0,
-    sentWithoutReceipt: 0,
-    formation: { status: 'unknown' as const },
-    selectedResults: 2,
-    selection: {
-        status: 'missing' as const,
-        room: undefined,
-        omissions: { ready: 0, desiredNotReady: 0, outsideDesired: 0, unknownSelection: 0 }
-    }
-}));
+const agents = [...fleet.roster.github, ...fleet.roster.cloudflare].map((agentId) => createQualifiedAgent(agentId, 2));
 const receipts = {
     ...ice,
     passed: true,
     planned: 10,
     ready: 10,
+    reachableAgents: 10,
+    oneWayTargets: [],
     invalidParticipants: 0,
     unresolvedTargets: 0,
     unavailableAgents: [],
@@ -55,8 +45,51 @@ const receipts = {
 };
 const diagnosis = computeFleetDiagnosis(agents);
 
-it('allows a reciprocal ten-agent cycle with complete graph evidence or retained reports without it', () => {
-    for (const report of [receipts, { ...receipts, diagnosis }, { ...receipts, diagnosis, reachableAgents: 10, oneWayTargets: [] }]) {
+it('withholds qualification when send-time layout evidence is missing despite full delivery', () => {
+    expect(
+        computeMixedQualification({
+            ...evidence,
+            receipts: decodeJsonValue({
+                ...receipts,
+                agents: agents.map((agent) => ({ ...agent, selection: { status: 'missing', omissions: agent.selection.omissions } }))
+            })
+        })
+    ).toMatchObject({ stopReason: 'delivery', delivery: { passed: false, sent: 20, received: 20 } });
+});
+
+it('rejects an explicit send even if its chosen subset was ready', () => {
+    const explicit = structuredClone(agents);
+    Object.assign(explicit[0].selection.room, { source: 'explicit' });
+    const report = decodeJsonValue({ ...receipts, agents: explicit });
+    expect(computeMixedQualification({ ...evidence, receipts: report })).toMatchObject({
+        stopReason: 'delivery',
+        delivery: { passed: false, sent: 20, received: 20 }
+    });
+});
+
+it('requires full readiness even when every selected neighbor received a copy', () => {
+    const partial = structuredClone(agents);
+    Object.assign(partial[0].selection.room, { state: 'degraded', desiredPeers: 3, readiness: 'partially-ready' });
+    const report = decodeJsonValue({ ...receipts, agents: partial });
+    expect(computeMixedQualification({ ...evidence, receipts: report })).toMatchObject({
+        stopReason: 'delivery',
+        delivery: { passed: false, sent: 20, received: 20 }
+    });
+});
+
+it('rejects a fully delivered graph spanning two active layouts with the same roster', () => {
+    const skewed = structuredClone(agents);
+    skewed[0].selection.room.acceptedLayoutIdentity = { groupRevision: 35, presenceRevision: 7, version: 7, state: 'active' };
+    const report = { ...receipts, agents: skewed, diagnosis: computeFleetDiagnosis(skewed) };
+    expect(computeMixedQualification({ ...evidence, receipts: decodeJsonValue(report) })).toMatchObject({
+        stopReason: 'delivery',
+        delivery: { passed: false, sent: 20, received: 20, sendLayouts: { status: 'skew' } }
+    });
+    expect(computeMixedQualification({ ...evidence, receipts: decodeJsonValue({ ...report, diagnosis }) }).stopReason).toBe('evidence');
+});
+
+it('allows a reciprocal ten-agent cycle with a common accepted layout', () => {
+    for (const report of [receipts, { ...receipts, diagnosis }]) {
         expect(computeMixedQualification({ ...evidence, receipts: decodeJsonValue(report) })).toMatchObject({
             stopReason: undefined,
             measured: 10,
@@ -66,10 +99,11 @@ it('allows a reciprocal ten-agent cycle with complete graph evidence or retained
 });
 
 it.each([
+    { reachableAgents: undefined, oneWayTargets: undefined },
     { reachableAgents: 1, oneWayTargets: [] },
     { reachableAgents: 10, oneWayTargets: [{ sender: 'github-01', receiver: 'cloudflare-06' }] },
-    { reachableAgents: 10 },
-    { oneWayTargets: [] },
+    { reachableAgents: 10, oneWayTargets: undefined },
+    { oneWayTargets: [], reachableAgents: undefined },
     { reachableAgents: '10', oneWayTargets: [] },
     { reachableAgents: 10, oneWayTargets: { length: 0 } },
     { reachableAgents: null, oneWayTargets: null }
@@ -121,7 +155,7 @@ it.each([
 ])('rejects full delivery when $reason', ({ degrees, local, remote, cross, sent }) => {
     const impossible = agents.map((agent, index) => {
         const targets = degrees[index];
-        return { ...agent, targets, selectedResults: targets };
+        return createQualifiedAgent(agent.agentId, targets);
     });
     const delivery = {
         githubToGithub: delivered(local),

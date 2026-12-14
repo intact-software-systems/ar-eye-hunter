@@ -17,7 +17,7 @@ import {
     computeMixedQualification,
     type MixedQualification
 } from '../../../packages/shared-test/rallar-bb-test/distributed-artifact-analysis/mixed-rtc/compute-mixed-qualification.ts';
-import type { MixedRtcObservation } from '../../../packages/shared-test/rallar-bb-test/distributed-artifact-analysis/mixed-rtc/compute-mixed-rtc-receipts.ts';
+import type { CloudflareCollection } from '../../../packages/shared-test/rallar-bb-test/distributed-artifact-analysis/mixed-rtc/decode-cloudflare-collection.ts';
 import { TryWithExhaustedError, TryWithPolicy } from '../../../packages/shared/resilience/try-with-policy.ts';
 
 import type { DispatchPlan } from './qualification-plan.ts';
@@ -27,7 +27,7 @@ export interface HostedEvidence {
     readonly id: string;
     readonly evidenceDirectory: string | undefined;
     readonly fleet: MixedFleet;
-    readonly cloudflare: readonly MixedRtcObservation[];
+    readonly cloudflare: CloudflareCollection;
     readonly signal: AbortSignal;
 }
 
@@ -163,7 +163,10 @@ export async function collectQualification(
     { id, fleet, cloudflare, signal, evidenceDirectory }: HostedEvidence
 ): Promise<MixedQualification | undefined> {
     const runId = 'mixed-' + id + '-1';
-    if (evidenceDirectory && !await writeCloudflareEvidence(evidenceDirectory, runId, cloudflare)) {
+    if (
+        cloudflare.runId !== runId ||
+        (evidenceDirectory && !await writeCloudflareEvidence(evidenceDirectory, cloudflare))
+    ) {
         return undefined;
     }
     signal.throwIfAborted();
@@ -176,7 +179,7 @@ export async function collectQualification(
         const outcome = await readArtifact(directory, 'outcome.json');
         const receipts = await readArtifact(directory, 'receipts.json');
         const ice = await readArtifact(directory, 'ice.json');
-        return computeMixedQualification({ runId, fleet, outcome, receipts, ice, cloudflare });
+        return computeMixedQualification({ runId, fleet, outcome, receipts, ice, cloudflare: cloudflare.observations });
     }
     finally {
         await rm(directory, { recursive: true, force: true });
@@ -185,15 +188,14 @@ export async function collectQualification(
 
 async function writeCloudflareEvidence(
     directory: string,
-    runId: string,
-    observations: readonly MixedRtcObservation[]
+    cloudflare: CloudflareCollection
 ): Promise<boolean> {
     const destination = await lstat(directory);
     if (!destination.isDirectory() || (destination.mode & 0o777) !== 0o700) {
         return false;
     }
-    const path = join(directory, runId + '.cloudflare.json');
-    await writeFile(path, JSON.stringify({ runId, observations }), { flag: 'wx', mode: 0o600 });
+    const path = join(directory, cloudflare.runId + '.cloudflare.json');
+    await writeFile(path, JSON.stringify(cloudflare), { flag: 'wx', mode: 0o600 });
     return true;
 }
 

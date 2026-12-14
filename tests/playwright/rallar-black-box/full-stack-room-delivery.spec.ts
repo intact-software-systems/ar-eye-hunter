@@ -1,7 +1,9 @@
 import { expect, test, type Page } from '@playwright/test';
 import { fileURLToPath } from 'node:url';
 
+import { computeLayoutAgreement } from '@shared-test/rallar-bb-test/distributed-artifact-analysis/mixed-rtc/compute-layout-agreement.ts';
 import type { RallarMessage } from '@shared-web/browser/rallar.ts';
+import type { GroupLayoutIdentity } from '@shared/api/group-lifecycle/group-layout-identity.ts';
 import type { GroupRef } from '@shared/api/group-types.ts';
 
 import { readFullStackConfig, type FullStackUser } from './full-stack-helpers.ts';
@@ -25,14 +27,19 @@ interface OpenClientInput {
 test.skip(() => test.info().project.metadata.localMixedRtc !== true, 'Uses the local memory and ICE stack.');
 test.use({ trace: 'off', screenshot: 'off', video: 'off' });
 
-for (const mode of ['optimistic', 'match'] as const) {
+for (const mode of ['optimistic', 'agreement', 'match'] as const) {
     test(`room delivery with one late neighbor (${mode})`, async ({ browser, page, baseURL }) => {
         const started = performance.now();
         const roomRef = { applicationId: config.applicationId, workspaceId: 'default', groupId: crypto.randomUUID() };
         const second = await browser.newPage({ baseURL });
         const third = await browser.newPage({ baseURL });
         try {
-            const sender = await openClient({ page, user: config.userA, roomRef, action: mode });
+            const sender = await openClient({
+                page,
+                user: config.userA,
+                roomRef,
+                action: mode === 'match' ? 'match' : 'optimistic'
+            });
             const early = await openClient({ page: second, user: config.userB, roomRef, action: 'join' });
             const late = await openClient({ page: third, user: config.userC, roomRef, action: 'hold' });
             const clients = [sender, early, late];
@@ -51,6 +58,11 @@ for (const mode of ['optimistic', 'match'] as const) {
                 }), { timeout: 20_000 }).toEqual(
                     mode === 'match' ? { desired: [], ready: [] } : { desired, ready: [earlyId] }
                 );
+
+            if (mode === 'agreement') {
+                await verifyLayoutBarrier(clients, [senderId, earlyId, lateId], roomRef);
+                return;
+            }
 
             const initialAt = performance.now();
             const first = await sender.evaluate(
@@ -84,6 +96,7 @@ for (const mode of ['optimistic', 'match'] as const) {
                 return started;
             };
             let released: number;
+            let identity: GroupLayoutIdentity | undefined;
             if (mode === 'optimistic') {
                 const waiting = await sender.evaluateHandle(({ lane }) => ({
                     ready: lane.wait({ connect: false, timeoutMs: 15_000 })
@@ -91,22 +104,39 @@ for (const mode of ['optimistic', 'match'] as const) {
                 released = await release();
                 const opened = await waiting.evaluate(async ({ ready }) => {
                     const { rtc, roomRef } = await ready;
-                    return { roomRef, state: rtc.state, ready: [...rtc.readyPeerIds].sort() };
+                    return {
+                        roomRef,
+                        state: rtc.state,
+                        ready: [...rtc.readyPeerIds].sort(),
+                        identity: rtc.acceptedLayoutIdentity
+                    };
                 });
-                expect(opened).toEqual({ roomRef, state: 'open', ready: desired });
+                identity = opened.identity;
+                expect(opened).toMatchObject({ roomRef, state: 'open', ready: desired });
             }
             else {
                 released = await release();
                 const activation = await Promise.all(clients.map((client) =>
                     client.evaluate(async ({ formation }) => {
                         const result = await formation.waitForStage('active', { timeoutMs: 25_000 });
-                        return { status: result.status, stage: result.formation?.stage };
+                        return {
+                            status: result.status,
+                            stage: result.formation?.stage,
+                            identity: result.formation?.accepted?.identity
+                        };
                     })
                 ));
-                expect(activation).toEqual(clients.map(() => ({ status: 'ready', stage: 'active' })));
+                identity = activation[0].identity;
+                expect(activation).toEqual(clients.map(() => ({ status: 'ready', stage: 'active', identity })));
+            }
+            if (!identity) {
+                throw new Error('The room opened without an accepted layout');
             }
             const sending = performance.now();
-            const after = await sender.evaluate(({ send }) => send('after-wait', { waitForReady: false }));
+            const after = await sender.evaluate(
+                ({ send }, layout) => send('after-wait', { waitForReady: false }, layout),
+                identity
+            );
             expect(after).toEqual({ status: 'sent', desired, selected: desired, roomRef });
 
             const receipt = pending ?? await submit();
@@ -136,6 +166,7 @@ for (const mode of ['optimistic', 'match'] as const) {
             ]);
             console.log(JSON.stringify({
                 experiment: mode,
+                identity,
                 startupMs: Math.round(initialAt - started),
                 firstObservedMs: Math.round(firstObserved - initialAt),
                 recoveryMs: Math.round(sending - released),
@@ -150,6 +181,61 @@ for (const mode of ['optimistic', 'match'] as const) {
             await Promise.all([second.close(), third.close()]);
         }
     });
+}
+
+async function verifyLayoutBarrier(
+    clients: readonly Awaited<ReturnType<typeof openClient>>[],
+    roster: readonly string[],
+    roomRef: GroupRef
+) {
+    async function observe() {
+        const observations = await Promise.all(clients.map((client) =>
+            client.evaluate(({ sessionId, lane }) => {
+                const { state, acceptedLayoutIdentity, desiredPeerIds, readyPeerIds } = lane.status().rtc;
+                return { agentId: sessionId, state, acceptedLayoutIdentity, desiredPeerIds, readyPeerIds };
+            })
+        ));
+        return computeLayoutAgreement(roster, observations);
+    }
+    expect((await observe()).status).toBe('incomplete');
+    const released = performance.now();
+    await clients[2].evaluate(({ release }) => release());
+    let identity: GroupLayoutIdentity | undefined;
+    await expect.poll(async () => {
+        const agreement = await observe();
+        identity = agreement.identity;
+        return agreement.status;
+    }, { timeout: 15_000 }).toBe('ready');
+    if (!identity) {
+        throw new Error('Layout barrier opened without a common identity');
+    }
+    const sending = performance.now();
+    const sends = await Promise.all(
+        clients.map((client) =>
+            client.evaluate(({ send }, layout) => send('agreed', { waitForReady: false }, layout), identity)
+        )
+    );
+    const ordered = roster.toSorted();
+    const expected = roster.map((id) => ordered.filter((other) => other !== id));
+    expect(sends).toEqual(expected.map((peers) => ({ status: 'sent', desired: peers, selected: peers, roomRef })));
+    const callbacks = expected.map((peers) =>
+        peers.map((senderId) => ({ senderId, data: { roomRef, marker: 'agreed' } }))
+    );
+    await expect.poll(async () => {
+        const received = await Promise.all(clients.map((client) => client.evaluate(({ raw }) => raw)));
+        return received.map((rows) =>
+            rows.toSorted((left, right) => ordered.indexOf(left.senderId) - ordered.indexOf(right.senderId))
+        );
+    }).toEqual(callbacks);
+    console.log(
+        JSON.stringify({
+            experiment: 'agreement',
+            identity,
+            recoveryMs: Math.round(sending - released),
+            verifiedMs: Math.round(performance.now() - sending),
+            directedSends: sends.reduce((total, row) => total + row.selected.length, 0)
+        })
+    );
 }
 
 async function startMatch(clients: readonly Awaited<ReturnType<typeof openClient>>[]) {
@@ -192,6 +278,10 @@ async function openClient({ page, user, roomRef, action }: OpenClientInput) {
         const { AL_DELIVERY_ADMITTED_STATES, isALDeliveryAdmitted }:
             typeof import('@shared/alm/delivery/al-delivery-lifecycle.ts') = await import(
                 modules + 'shared/alm/delivery/al-delivery-lifecycle.ts'
+            );
+        const { isSameGroupLayoutIdentity }: typeof import('@shared/api/group-lifecycle/group-layout-identity.ts') =
+            await import(
+                modules + 'shared/api/group-lifecycle/group-layout-identity.ts'
             );
         const gate = Promise.withResolvers<void>();
         let holding = false;
@@ -248,6 +338,11 @@ async function openClient({ page, user, roomRef, action }: OpenClientInput) {
         else {
             await rallar.rooms.join(roomRef);
         }
+        function requireLayout(expected: GroupLayoutIdentity, observed: GroupLayoutIdentity | undefined) {
+            if (!observed || !isSameGroupLayoutIdentity(expected, observed)) {
+                throw new Error('Accepted layout changed during the room send');
+            }
+        }
         return {
             raw,
             typed,
@@ -257,8 +352,15 @@ async function openClient({ page, user, roomRef, action }: OpenClientInput) {
             roomRef,
             formation: rallar.rooms.formation(roomRef),
             lane,
-            async send(marker: string, options: { waitForReady?: boolean; } = {}) {
+            async send(marker: string, options: { waitForReady?: boolean; }, identity?: GroupLayoutIdentity) {
+                // The returned transport status is sampled after dispatch. Bracket the public call.
+                if (identity) {
+                    requireLayout(identity, lane.status().rtc.acceptedLayoutIdentity);
+                }
                 const result = await lane.send({ roomRef, marker }, options);
+                if (identity) {
+                    requireLayout(identity, result.transportStatus?.rtc.acceptedLayoutIdentity);
+                }
                 return {
                     status: result.status,
                     desired: [...result.desiredPeerIds].sort(),

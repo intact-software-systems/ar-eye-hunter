@@ -45,7 +45,7 @@ export function decodeFleetReceipts(artifact: JsonValue): Either<string, FleetDi
     if (!fleet || ![...fleet.roster.github, ...fleet.roster.cloudflare].every((id) => labels.includes(id))) {
         return Either.ofLeft('Invalid fleet roster');
     }
-    return Either.ofRight(computeFleetDiagnosis(agents));
+    return Either.ofRight(computeFleetDiagnosis(agents, labels.length));
 }
 
 function decodeAgentOutcomes(agent: JsonComparisonObject): FleetAgentOutcomes | undefined {
@@ -62,7 +62,7 @@ function decodeAgentOutcomes(agent: JsonComparisonObject): FleetAgentOutcomes | 
     if (!formation) {
         return undefined;
     }
-    const evidence = decodeSelectionEvidence(agent, targets - withoutResult, withoutResult);
+    const evidence = decodeSelectionEvidence(agent, targets, withoutResult);
     return evidence
         ? { noPeers, targets, withoutResult, notSent, sentWithoutReceipt, formation, ...evidence }
         : undefined;
@@ -70,9 +70,10 @@ function decodeAgentOutcomes(agent: JsonComparisonObject): FleetAgentOutcomes | 
 
 function decodeSelectionEvidence(
     agent: JsonComparisonObject,
-    coverage: number,
+    targets: number,
     withoutResult: number
 ): FleetSelectionEvidence | undefined {
+    const coverage = targets - withoutResult;
     if (agent.selection === undefined && agent.selectedResults === undefined) {
         return {
             selectedResults: coverage,
@@ -84,7 +85,7 @@ function decodeSelectionEvidence(
         };
     }
     const { selectedResults } = agent;
-    const selection = decodeSelectionSummary(agent.selection, withoutResult);
+    const selection = decodeSelectionSummary(agent.selection, withoutResult, targets);
     if (selection?.status === 'observed' && agent.noPeers !== (coverage === 0)) {
         return undefined;
     }
@@ -96,7 +97,8 @@ function decodeSelectionEvidence(
 
 function decodeSelectionSummary(
     value: JsonValue | undefined,
-    withoutResult: number
+    withoutResult: number,
+    targets: number
 ): FleetSelectionEvidence['selection'] | undefined {
     if (!isJsonObject(value) || !isJsonObject(value.omissions)) {
         return undefined;
@@ -119,11 +121,25 @@ function decodeSelectionSummary(
     }
     if (
         status !== 'observed' || !isJsonObject(snapshot) ||
-        !isClosedRecord(snapshot, ['state', 'desiredPeers', 'readyPeers', 'readiness'])
+        !isClosedRecord(snapshot, [
+            'source',
+            'state',
+            'desiredPeers',
+            'readyPeers',
+            'readiness',
+            'acceptedLayoutIdentity'
+        ])
     ) {
         return undefined;
     }
-    const room = toFleetSelectionRoom(snapshot.state, snapshot.desiredPeers, snapshot.readyPeers);
+    const room = toFleetSelectionRoom({
+        source: snapshot.source,
+        targets,
+        state: snapshot.state,
+        acceptedLayoutIdentity: snapshot.acceptedLayoutIdentity,
+        desiredPeers: snapshot.desiredPeers,
+        readyPeers: snapshot.readyPeers
+    });
     if (
         !room || room.readiness !== snapshot.readiness ||
         ready > room.readyPeers || desiredNotReady > room.desiredPeers - room.readyPeers

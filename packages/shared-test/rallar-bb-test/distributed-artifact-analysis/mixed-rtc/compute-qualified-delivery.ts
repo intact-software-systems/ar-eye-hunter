@@ -2,11 +2,13 @@ import { jsonEquals } from '../../../../shared/repository/state-utils.ts';
 
 import type { JsonComparisonObject, JsonValue } from '../../../json-compare/compare-json-values.ts';
 
+import type { SendLayouts } from './compute-layout-agreement.ts';
 import type { MixedFleet } from './compute-mixed-fleet.ts';
 import { isJsonObject } from './decode-mixed-rtc-evidence.ts';
 import { decodeFleetReceipts } from './send-diagnosis/decode-fleet-receipts.ts';
 
 export interface QualifiedDelivery {
+    readonly sendLayouts: SendLayouts | undefined;
     readonly passed: boolean;
     readonly sent: number | undefined;
     readonly received: number | undefined;
@@ -39,14 +41,15 @@ export function computeQualifiedDelivery(
     if (fleet.total === 2) {
         return computePairDelivery(receipts);
     }
+    const diagnosis = decodeFleetReceipts(receipts).right;
     const { delivery, agents, unavailableAgents, commandOnly } = receipts;
     if (
         receipts.githubToCloudflare !== undefined || receipts.cloudflareToGithub !== undefined ||
-        !isJsonObject(delivery) || Object.keys(delivery).length !== 4 || !Array.isArray(agents) ||
+        !diagnosis || !isJsonObject(delivery) || Object.keys(delivery).length !== 4 || !Array.isArray(agents) ||
         !Array.isArray(unavailableAgents) || !Array.isArray(commandOnly) ||
         (receipts.incomplete !== undefined && receipts.incomplete !== false) ||
         receipts.collectionFailure !== undefined ||
-        (receipts.diagnosis !== undefined && !jsonEquals(receipts.diagnosis, decodeFleetReceipts(receipts).right))
+        (receipts.diagnosis !== undefined && !jsonEquals(receipts.diagnosis, diagnosis))
     ) {
         return undefined;
     }
@@ -57,14 +60,15 @@ export function computeQualifiedDelivery(
     const outbound = decodeDirection(delivery.githubToCloudflare, github * cloudflare);
     const inbound = decodeDirection(delivery.cloudflareToGithub, github * cloudflare);
     if (!local || !remote || !outbound || !inbound) {
-        return { passed: false, sent: undefined, received: undefined };
+        return { sendLayouts: diagnosis.sendLayouts, passed: false, sent: undefined, received: undefined };
     }
     const sent = local.sent + remote.sent + outbound.sent + inbound.sent;
     const received = local.received + remote.received + outbound.received + inbound.received;
     const { reachableAgents, oneWayTargets } = receipts;
-    const graphConsistent = (reachableAgents === undefined && oneWayTargets === undefined) ||
-        (reachableAgents === fleet.total && Array.isArray(oneWayTargets) && oneWayTargets.length === 0);
-    const passed = receipts.passed && graphConsistent && receipts.planned === fleet.total &&
+    const { sendLayouts } = diagnosis;
+    const passed = receipts.passed && sendLayouts.status === 'agreed' &&
+        reachableAgents === fleet.total && Array.isArray(oneWayTargets) && oneWayTargets.length === 0 &&
+        receipts.planned === fleet.total &&
         receipts.ready === fleet.total &&
         receipts.invalidParticipants === 0 && receipts.unresolvedTargets === 0 && unavailableAgents.length === 0 &&
         commandOnly.length === 0 && sent >= 2 * (fleet.total - 1) &&
@@ -72,7 +76,7 @@ export function computeQualifiedDelivery(
         outbound.sent > 0 && outbound.sent === inbound.sent &&
         agents.length === fleet.total &&
         matchesAgentTargets(agents, fleet, { local: local.sent, remote: remote.sent, cross: outbound.sent });
-    return { passed, sent, received };
+    return { passed, sent, received, sendLayouts };
 }
 
 function computePairDelivery(receipts: JsonComparisonObject): QualifiedDelivery | undefined {
@@ -85,7 +89,12 @@ function computePairDelivery(receipts: JsonComparisonObject): QualifiedDelivery 
         return undefined;
     }
     const received = Number(githubToCloudflare) + Number(cloudflareToGithub);
-    return { passed: receipts.passed === true && received === 2, received, sent: received === 2 ? 2 : undefined };
+    return {
+        sendLayouts: undefined,
+        passed: receipts.passed === true && received === 2,
+        received,
+        sent: received === 2 ? 2 : undefined
+    };
 }
 
 function decodeDirection(counts: JsonValue | undefined, maximum: number): DirectionSummary | undefined {
@@ -150,6 +159,13 @@ function decodeTargets(agents: readonly JsonValue[], provider: readonly string[]
             sender.targets < 1 || sender.targets >= total || sender.noPeers !== false || sender.withoutResult !== 0 ||
             sender.notSent !== 0 || sender.sentWithoutReceipt !== 0
         ) {
+            return undefined;
+        }
+        if (!isJsonObject(sender.selection) || !isJsonObject(sender.selection.room)) {
+            return undefined;
+        }
+        const { source, state } = sender.selection.room;
+        if (source !== 'room-ready' || state !== 'open') {
             return undefined;
         }
         targets.push(sender.targets);

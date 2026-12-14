@@ -9,6 +9,10 @@ import type {
     RallarRtcDiagnosticsOptions
 } from '@shared-web/browser/rallar-rtc-facade.ts';
 import { isSameGroupRef } from '@shared/api/api-type-utils.ts';
+import {
+    isSameGroupLayoutIdentity,
+    type GroupLayoutIdentity
+} from '@shared/api/group-lifecycle/group-layout-identity.ts';
 import { toError } from '@shared/resilience/to-error.ts';
 
 import type { BlackBoxRallarRuntimeDiagnostics } from '../black-box-rallar-diagnostics.ts';
@@ -42,9 +46,14 @@ export namespace BlackBoxRallarHealthReader {
         readonly input: BlackBoxRallarHealthInput;
     }
 
+    export interface ReadySelection {
+        readonly readyPeerIds: readonly string[];
+        readonly acceptedLayoutIdentity: GroupLayoutIdentity;
+    }
+
     export interface Selection {
         readonly explicit: readonly string[] | undefined;
-        readonly waitedPeers: readonly string[] | undefined;
+        readonly waited: ReadySelection | undefined;
     }
 
     export interface Status {
@@ -87,7 +96,7 @@ export class BlackBoxRallarHealthReader {
         context: BlackBoxRallarRuntimeDiagnostics.Context,
         timeoutMs: number,
         signal: AbortSignal
-    ): Promise<readonly string[]> {
+    ): Promise<BlackBoxRallarHealthReader.ReadySelection> {
         if (!context.roomRef) {
             throw new TypeError('waitForReadyPeersMs requires an exact room.');
         }
@@ -100,16 +109,17 @@ export class BlackBoxRallarHealthReader {
             timeoutMs,
             signal
         });
-        if (!isReadyRoom(context, status)) {
+        const { acceptedLayoutIdentity, readyPeerIds } = status.rtc;
+        if (!isReadyRoom(context, status) || acceptedLayoutIdentity?.state !== 'active') {
             throw new Error('Realtime room peers were not ready before send.');
         }
-        return [...status.rtc.readyPeerIds];
+        return { readyPeerIds: [...readyPeerIds], acceptedLayoutIdentity: { ...acceptedLayoutIdentity } };
     }
 
     readRealtimeSelection(
         config: BlackBoxRallarConnectionConfig,
         context: BlackBoxRallarRuntimeDiagnostics.Context,
-        { explicit, waitedPeers }: BlackBoxRallarHealthReader.Selection
+        { explicit, waited }: BlackBoxRallarHealthReader.Selection
     ): Pick<BlackBoxRallarRealtimeSendDiagnostics, 'peerIds' | 'selection'> {
         const room = context.roomRef ?? context.roomId;
         if (room === undefined) {
@@ -121,11 +131,22 @@ export class BlackBoxRallarHealthReader {
 
         try {
             const status = this.#rallar.rtc.roomStatus(room, { laneId: context.laneId });
-            const { state, desiredPeerIds, readyPeerIds } = status.rtc;
-            if (waitedPeers && (!isReadyRoom(context, status) || !isSameIdentitySet(waitedPeers, readyPeerIds))) {
+            const { state, desiredPeerIds, readyPeerIds, acceptedLayoutIdentity } = status.rtc;
+            if (
+                waited && (
+                    !isReadyRoom(context, status) || !isSameIdentitySet(waited.readyPeerIds, readyPeerIds) ||
+                    !acceptedLayoutIdentity ||
+                    !isSameGroupLayoutIdentity(waited.acceptedLayoutIdentity, acceptedLayoutIdentity)
+                )
+            ) {
                 throw new Error('Realtime room peers are no longer ready for the requested send.');
             }
-            const snapshot = { state, desiredPeerIds: [...desiredPeerIds], readyPeerIds: [...readyPeerIds] };
+            const snapshot = {
+                state,
+                desiredPeerIds: [...desiredPeerIds],
+                readyPeerIds: [...readyPeerIds],
+                acceptedLayoutIdentity: acceptedLayoutIdentity && { ...acceptedLayoutIdentity }
+            };
             return {
                 peerIds: explicit === undefined ? snapshot.readyPeerIds : [...explicit],
                 selection: { source: explicit === undefined ? 'room-ready' : 'explicit', room: snapshot }

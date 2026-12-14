@@ -14,6 +14,11 @@ import { runInNewContext } from 'node:vm';
 import { load } from 'js-yaml';
 import { expect, it } from 'vitest';
 
+import { computeFleetIceReport } from '@shared-test/rallar-bb-test/distributed-artifact-analysis/mixed-rtc/compute-fleet-ice-report.ts';
+import { computeMixedFleet } from '@shared-test/rallar-bb-test/distributed-artifact-analysis/mixed-rtc/compute-mixed-fleet.ts';
+
+import { createQualifiedAgent } from '../shared-test/distributed-artifact-analysis/mixed-rtc/qualified-agent-fixture.ts';
+
 const commit = 'a'.repeat(40);
 const apiBuild = 'b'.repeat(40);
 const pins = ['--commit', commit, '--api-build', apiBuild, '--spa-asset', 'index-X_2.js'];
@@ -54,7 +59,7 @@ it.each(
     expect(result.events.filter((event) => event === 'cancel')).toHaveLength(cancels);
     expect(result.events.filter((event) => event.startsWith('dispatch'))).toEqual(['dispatch2']);
     expect(result.events).not.toContain('create');
-    const summary = JSON.parse(result.output.trim().split('\n').at(-1)!);
+    const { summary } = result;
     expect(summary).toMatchObject({
         stopReason: 'workflow',
         workflowFailure: { phase: 'runner', reason },
@@ -74,7 +79,7 @@ it.each(
 )('cancels only a still-active original attempt after %s', (scenario, reason, cancelRequested) => {
     const result = simulate(scenario, approval);
     expect(result.status).toBe(1);
-    const summary = JSON.parse(result.output.trim().split('\n').at(-1)!);
+    const { summary } = result;
     expect(summary).toMatchObject({ stopReason: 'workflow', workflowFailure: { phase: 'watch', reason }, deleted: 1 });
     expect(summary.cancelRequested).toBe(cancelRequested);
     expect(result.events.includes('cancel')).toBe(cancelRequested === true);
@@ -178,7 +183,7 @@ it.each([
     }
 ])('preserves the delivery diagnosis when all 26 sends arrived on $scenario', ({ scenario, workflow, stopReason, workflowFailure, evidenceStopReason }) => {
     const result = simulate(scenario, approval);
-    const summary = JSON.parse(result.output.trim().split('\n').at(-1)!);
+    const { summary } = result;
     expect(summary).toMatchObject({
         planned: 10,
         passed: false,
@@ -200,7 +205,7 @@ it.each(
     ] as const
 )('retains validated ICE and stops after incomplete Cloudflare collection on %s', (scenario, measured) => {
     const result = simulate(scenario, approval);
-    const summary = JSON.parse(result.output.trim().split('\n').at(-1)!);
+    const { summary } = result;
     expect(summary).toMatchObject({
         planned: 10,
         passed: false,
@@ -226,6 +231,50 @@ it('ends after the authorized 5+5 and accounts for setup across both cohorts', (
     expect(result.output).toContain('"cloudflareMinutes":90');
 });
 
+it('identifies empty, failed and invalid reads separately and keeps valid samples', () => {
+    const result = simulate('readOutcomes', approval);
+    const { summary } = result;
+    expect(summary).toMatchObject({
+        cloudflareCollectionComplete: false,
+        cloudflareReads: [
+            { observer: 6, status: 'empty', samples: 0 },
+            { observer: 7, status: 'failed', samples: 0 },
+            { observer: 8, status: 'invalid', samples: 0 },
+            { observer: 9, status: 'invalid', samples: 1 },
+            { observer: 10, status: 'success', samples: 1 }
+        ],
+        measured: 7,
+        stopReason: 'evidence',
+        deleted: 5
+    });
+    expect(result.events).not.toContain('dispatch30');
+});
+
+it('keeps empty distinct from collection failure but denies measurement credit', () => {
+    const result = simulate('expired', pairApproval);
+    expect(result.summary).toMatchObject({
+        cloudflareCollectionComplete: true,
+        cloudflareReads: [{ observer: 2, status: 'empty', samples: 0 }],
+        measured: 1,
+        stopReason: 'ice'
+    });
+});
+
+it('accounts for interrupted reads and unread observers without running additional scripts', () => {
+    const result = simulate('interruptRead', approval);
+    const { summary } = result;
+    expect(summary).toMatchObject({
+        cloudflareCollectionComplete: false,
+        cloudflareReads: [
+            { observer: 6, status: 'success', samples: 1 },
+            ...[7, 8, 9, 10].map((observer) => ({ observer, status: 'interrupted', samples: 0 }))
+        ],
+        stopReason: 'cancelled',
+        deleted: 5
+    });
+    expect(result.events.filter((event) => event.startsWith('read10'))).toEqual(['read10-1', 'read10-2']);
+});
+
 it('retains only private run-bound Cloudflare observations, including partial collections', () => {
     const root = mkdtempSync(join(tmpdir(), 'private-'));
     const directory = join(root, 'observations');
@@ -237,10 +286,27 @@ it('retains only private run-bound Cloudflare observations, including partial co
         for (const [id, agents] of [[2, ['02']], [10, ['06', '07', '08', '09']]] as const) {
             const path = join(directory, 'mixed-' + id + '-1.cloudflare.json');
             expect(statSync(path).mode & 0o777).toBe(0o600);
+            const cloudflareReads = agents.map((suffix) => ({ observer: Number(suffix), status: 'success', samples: 1 }));
+            if (id === 10) {
+                cloudflareReads.push({ observer: 10, status: 'failed', samples: 0 });
+            }
             expect(JSON.parse(readFileSync(path, 'utf8'))).toEqual({
                 runId: 'mixed-' + id + '-1',
-                observations: agents.map((suffix) => ({ agentId: 'cloudflare-' + suffix, route: 'TURN', iceRttMs: 10 }))
+                observations: agents.map((suffix) => ({ agentId: 'cloudflare-' + suffix, route: 'TURN', iceRttMs: 10 })),
+                cloudflareReads
             });
+            const replay = spawnSync(process.execPath, [
+                '--import',
+                'tsx',
+                'scripts/hosted-rallar/mixed-rtc/diagnose.ts',
+                '--cloudflare',
+                'mixed-' + id + '-1',
+                String(id / 2),
+                String(id / 2),
+                path
+            ], { encoding: 'utf8' });
+            expect(replay.status, replay.stderr).toBe(0);
+            expect(JSON.parse(replay.stdout)).toEqual({ cloudflareReads, cloudflareCollectionComplete: id === 2 });
         }
     }
     finally {
@@ -330,7 +396,8 @@ function simulate(scenario: string, args: string[], evidenceDirectory?: string) 
                 collect: readFileSync(join(root, 'collect'), 'utf8')
             }
             : undefined;
-        return { status: result.status, events, output, scripts };
+        const summary = JSON.parse(output.trim().split('\n').at(-1) ?? 'null');
+        return { status: result.status, events, output, scripts, summary };
     }
     finally {
         rmSync(root, { recursive: true, force: true });
@@ -382,30 +449,22 @@ function writeArtifacts(root: string, size: number, scenario: string) {
 }
 
 function createIceReport(size: number, scenario: string, runId: string) {
-    const label = (index: number) => (index < size / 2 ? 'github-' : 'cloudflare-') + String(index + 1).padStart(2, '0');
-    const routes = [{ route: 'TURN', measured: 1, samples: 1, medianMs: 10, p95Ms: 10 }];
-    const observers = Array.from({ length: size }, (_, index) => ({
-        agentId: label(index),
-        provider: index < size / 2 ? 'github' : 'cloudflare',
-        measured: index < size / 2,
-        routes: index < size / 2 ? routes : []
-    }));
-    const observations = observers.slice(0, size / 2).map(({ agentId }) => ({ agentId, route: 'TURN', iceRttMs: 10 }));
+    const fleet = computeMixedFleet(String(size / 2), String(size / 2));
+    if (!fleet) {
+        throw new Error('Invalid mixed qualification fixture');
+    }
+    const observations = fleet.roster.github.map((agentId) => ({ agentId, route: 'TURN' as const, iceRttMs: 10 }));
+    const report = computeFleetIceReport(runId, fleet.roster, observations);
     if (scenario === 'missingGithub') {
         observations.pop();
     }
     if (scenario === 'providerMismatch') {
-        observations[0].agentId = label(size / 2);
+        observations[0].agentId = fleet.roster.cloudflare[0];
     }
     if (scenario === 'wrongSampleRun') {
         Object.assign(observations[0], { runId: 'private' });
     }
-    return {
-        runId,
-        observations,
-        routes: [{ ...routes[0], samples: size / 2, measured: size / 2 }],
-        coverage: { planned: size, sampled: size / 2, measured: size / 2, observers }
-    };
+    return { ...report, observations };
 }
 
 function createFleetReceipt(size: number, scenario: string, observers: readonly { agentId: string; }[]) {
@@ -422,14 +481,9 @@ function createFleetReceipt(size: number, scenario: string, observers: readonly 
         unresolvedTargets: 0,
         commandOnly: [],
         unavailableAgents: [],
-        agents: observers.map(({ agentId }, i) => ({
-            agentId,
-            targets: scenario === 'impossible' && i < 2 ? [9, 1][i] : targets?.[i] ?? size / 2,
-            noPeers: false,
-            withoutResult: 0,
-            notSent: 0,
-            sentWithoutReceipt: 0
-        })),
+        reachableAgents: size,
+        oneWayTargets: [],
+        agents: observers.map(({ agentId }, i) => createQualifiedAgent(agentId, scenario === 'impossible' && i < 2 ? [9, 1][i] : targets?.[i] ?? size / 2)),
         delivery: {
             githubToGithub: delivered(disconnected ? 4 : 0),
             cloudflareToCloudflare: delivered(disconnected ? 20 : 0),
@@ -566,7 +620,12 @@ execute:*)
  if [ "$SCENARIO" = wrongAgent ]; then id=99; fi
  samples='[{"selected":true,"local":"relay","remote":"host","currentRoundTripTime":0.01}]'
  case "$SCENARIO:$4" in
- failedRead:10-5) echo private >&2; exit 1 ;;
+ readOutcomes:10-1) samples='[]' ;;
+ readOutcomes:10-2|failedRead:10-5) echo private >&2; exit 1 ;;
+ readOutcomes:10-3) echo private; exit 0 ;;
+ readOutcomes:10-4) samples='[{"selected":true,"local":"relay","currentRoundTripTime":0.01},{"runId":"private"}]' ;;
+ interruptRead:10-2) echo read$4 >> "$PATH/events"; kill -TERM "$PPID"; exec /bin/sleep 1 ;;
+ interruptRead:*) echo read$4 >> "$PATH/events" ;;
  malformedRead:10-2) samples='[{"selected":false}]' ;;
  mixedSamples:10-2) samples='[{"selected":false},{"selected":true,"local":"relay","remote":"host","currentRoundTripTime":0.01}]' ;;
  esac
@@ -657,7 +716,7 @@ it.each(['pairConflict', 'fleetConflict', 'impossible', 'missingFleet', 'loss'])
     const result = simulate(scenario, approval);
     expect(result.status).toBe(1);
     expect(result.events).not.toContain(scenario === 'pairConflict' ? 'dispatch10' : 'dispatch30');
-    const summary = JSON.parse(result.output.trim().split('\n').at(-1)!);
+    const { summary } = result;
     expect(summary.passed).toBe(false);
     if (scenario === 'loss') {
         expect(summary.delivery).toMatchObject({ passed: false, sent: 50, received: 49 });
