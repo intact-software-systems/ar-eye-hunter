@@ -5,12 +5,25 @@ import { eyeHeight } from '../play/visibility.ts';
 import type { FjordWorld, WorldObject } from '../world/fjord-world.ts';
 import { defaults, type Ability } from './ability.ts';
 
+import type { MotionRecipe } from './motion-recipe.ts';
+const recipeControls: Record<MotionRecipe['kind'], Ability | undefined> = {
+    Swim: undefined,
+    Fly: 'Fly',
+    Companion: 'Follow',
+    Vehicle: 'Drive',
+    Walk: 'Move',
+    Wander: undefined,
+    'Living plant': undefined,
+    Door: 'Open and close',
+    Portal: 'Teleport',
+    'Moving platform': 'Move'
+};
 function model(item: WorldObject) {
     const { swim, behavior, abilities, disabledRules, ...rest } = item;
     return { ...rest, rules: [] };
 }
 
-function demoInput(name: Ability, tick: number) {
+function demoInput(name: Ability | undefined, tick: number) {
     const input = { ...idleInput };
     if (tick < 24) {
         return input;
@@ -47,15 +60,22 @@ function demoInput(name: Ability, tick: number) {
 export class AbilityDemo {
     readonly world: FjordWorld;
     private readonly session: SoloPlay;
-    private readonly name: Ability;
+    private readonly name: Ability | undefined;
     private elapsed = 0;
     private frame: PlayFrame;
     private readonly size;
-    constructor(world: FjordWorld, source: WorldObject, name: Ability) {
+    constructor(world: FjordWorld, source: WorldObject, choice: Ability | MotionRecipe) {
+        const name = typeof choice === 'string' ? choice : recipeControls[choice.kind];
         this.name = name;
         this.size = computeSize(computeVolume(source.sketch));
         const settings = source.abilities ?? defaults;
-        const item = { ...model(source), abilities: { ...settings, enabled: [name] } };
+        const item = typeof choice === 'string'
+            ? { ...model(source), abilities: { ...settings, enabled: [choice] } }
+            : {
+                ...model(source),
+                ...(source.behavior ? { behavior: source.behavior } : {}),
+                ...(source.abilities ? { abilities: source.abilities } : {})
+            };
         const destination = world.objects.find((other) => other.id === settings.destination);
         const objects = name === 'Teleport' && destination ? [model(destination)] : [];
         this.world = createTestCourse({ ...world, objects }, item);

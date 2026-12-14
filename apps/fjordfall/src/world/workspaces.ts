@@ -1,6 +1,6 @@
 import { jsonEquals } from '@shared/repository/state-utils.ts';
 import type { Drawing } from '../layers/drawing-layers.ts';
-import { moveSource } from './collection.ts';
+import { moveSource, transformCollection } from './collection.ts';
 import {
     placeObject,
     type FjordWorld,
@@ -51,13 +51,13 @@ interface DraftEdit {
 
 export function withPlacement(item: WorldObject, source: WorldObject): WorldObject {
     const { height, ...rest } = item;
-    return {
+    return transformCollection({ pending: item }, {
         ...rest,
         x: source.x,
         z: source.z,
         turns: source.turns,
         ...(source.height === undefined ? {} : { height: source.height })
-    };
+    }).pending;
 }
 
 export class Workspaces {

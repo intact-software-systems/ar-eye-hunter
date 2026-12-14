@@ -747,7 +747,8 @@ export class Studio {
                 this.beginCollection(copy.right.objects);
             }
             else {
-                this.beginCopy({ ...copy.right.objects[0], name: item.name.slice(0, 42) + ' copy', x: item.x + 2 });
+                const clone = { ...copy.right.objects[0], name: item.name.slice(0, 42) + ' copy' };
+                this.beginCopy(withPlacement(clone, { ...clone, x: item.x + 2 }));
             }
             return;
         }
@@ -764,7 +765,7 @@ export class Studio {
                 return;
             }
         }
-        const proposal = original && this.view.companions
+        const proposal = original
             ? transformCollection({ pending: original, companions: this.view.companions }, pending)
             : { pending };
         const preview = computePlacementPreview(world, placement, proposal);

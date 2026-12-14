@@ -1,5 +1,6 @@
 import { Waves } from 'lucide-react';
 import { useMemo, useRef, useState } from 'react';
+import { RecipeEditor } from '../abilities/recipe-editor.tsx';
 import { designSwimmer, type SwimmerDesign } from '../drawing/swimmer-design.ts';
 import { saveAnimation } from '../parts/animation-track.ts';
 import { type Swimming, type SwimPoint } from '../play/swim.ts';
@@ -42,6 +43,8 @@ export function SwimWorkshop({ studio, item: source }: WorkshopProps) {
     const [personality, setPersonality] = useState<Swimming['personality']>('Curious');
     const [speed, setSpeed] = useState(2);
     const [paused, setPaused] = useState(false);
+    const [recipes, showRecipes] = useState(false);
+    const [radius, setRadius] = useState(6);
     const [near, setNear] = useState(false);
     const [open, setOpen] = useState(false);
     const [destination, setDestination] = useState<Destination>('Archipelago');
@@ -67,7 +70,7 @@ export function SwimWorkshop({ studio, item: source }: WorkshopProps) {
         const swim: Swimming = {
             mode: route.length ? 'Follow path' : near ? 'Stay nearby' : 'Free swim',
             personality,
-            radius: 6,
+            radius,
             route
         };
         const history = (step === 3 && placements.get(destination)) ||
@@ -80,7 +83,7 @@ export function SwimWorkshop({ studio, item: source }: WorkshopProps) {
             fish,
             world: { ...prepared.island, objects: [...prepared.island.objects, fish] }
         };
-    }, [prepared, speed, near, route, personality, step, placements, destination]);
+    }, [prepared, speed, near, radius, route, personality, step, placements, destination]);
     const world = trial?.world;
     const previewWorld = quick?.world ?? world;
     const issue = prepared?.error ?? (world && validateWorld(world)[0]);
@@ -102,6 +105,7 @@ export function SwimWorkshop({ studio, item: source }: WorkshopProps) {
                 className="primary"
                 onClick={() => {
                     chooseMotion(undefined);
+                    showRecipes(false);
                     changeRate(1);
                     setDesign(undefined);
                     setStep(0);
@@ -119,17 +123,37 @@ export function SwimWorkshop({ studio, item: source }: WorkshopProps) {
                 <div className="row">
                     <button
                         onClick={() => {
+                            if (recipes) {
+                                showRecipes(false);
+                                return;
+                            }
                             setDestination('Archipelago');
                             step ? setStep(step - 1) : dialog.current!.close();
                         }}
                     >
                         Back
                     </button>
-                    <strong>{steps[step]}</strong>
+                    <strong>{recipes ? 'Motion recipes' : steps[step]}</strong>
                     <button onClick={() => dialog.current!.close()}>Cancel</button>
                 </div>
-                {issue && <p role="alert">{issue}</p>}
-                {open && previewWorld && (
+                {open && recipes && (
+                    <RecipeEditor
+                        studio={studio}
+                        item={source}
+                        close={() => dialog.current?.close()}
+                        swim={(recipe) => {
+                            setSpeed(recipe.speed);
+                            setPersonality(recipe.personality);
+                            setNear(recipe.nearby);
+                            setRadius(recipe.radius);
+                            showRecipes(false);
+                            chooseMotion(undefined);
+                            setStep(1);
+                        }}
+                    />
+                )}
+                {!recipes && issue && <p role="alert">{issue}</p>}
+                {!recipes && open && previewWorld && (
                     <div className="swim-window">
                         {!issue && (
                             <SwimPreview
@@ -150,8 +174,9 @@ export function SwimWorkshop({ studio, item: source }: WorkshopProps) {
                         )}
                     </div>
                 )}
-                {open && step === 0 && (
+                {!recipes && open && step === 0 && (
                     <MotionPicker
+                        recipes={() => showRecipes(true)}
                         item={source}
                         paused={paused}
                         toggle={() => setPaused(!paused)}
@@ -176,7 +201,7 @@ export function SwimWorkshop({ studio, item: source }: WorkshopProps) {
                         }}
                     />
                 )}
-                {world && trial && (
+                {!recipes && world && trial && (
                     <>
                         {step === 1 && (
                             <>

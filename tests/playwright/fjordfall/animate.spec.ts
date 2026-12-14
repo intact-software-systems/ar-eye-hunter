@@ -192,3 +192,71 @@ test('try a different motion in landscape and return to Swim without replacing a
     await button(page, 'Cancel').click();
     await expect(button(page, 'Swing')).toHaveAttribute('aria-pressed', 'true');
 });
+
+test('preview a walking recipe, cancel safely, then keep both movement and animation in one undo', async ({ page }) => {
+    await page.goto('/#studio');
+    await button(page, 'Try the trout').click();
+    await button(page, 'Make 3D').click();
+    async function walk() {
+        await button(page, 'Bring to life').click();
+        await button(page, 'More recipes').click({ timeout: 2500 });
+        const recipes = page.getByLabel('Motion recipe', { exact: true });
+        await recipes.selectOption('Walk');
+        await page.getByLabel('Travel distance', { exact: true }).press('Home');
+        await expect(page.getByLabel('Walk preview')).toBeInViewport();
+    }
+    await walk();
+    await button(page, 'Cancel').click();
+    await button(page, 'Abilities').click();
+    await expect(button(page, 'Move')).toHaveAttribute('aria-pressed', 'false');
+    await walk();
+    const preview = await page.getByLabel('Walk preview').boundingBox();
+    const pause = await button(page, 'Pause preview').boundingBox();
+    expect(pause!.y >= preview!.y + preview!.height || pause!.x >= preview!.x + preview!.width).toBe(true);
+    await picture(page, 'walk-recipe');
+    await button(page, 'Keep Walk').click();
+    await expect(button(page, 'Move')).toHaveAttribute('aria-pressed', 'true');
+    await button(page, 'Undo').click();
+    await expect(button(page, 'Move')).toHaveAttribute('aria-pressed', 'false');
+    await button(page, 'Redo').click();
+    await button(page, 'Animate').click();
+    await expect(button(page, 'Preview clip')).toBeVisible();
+    await button(page, 'Place in world').click();
+    await page.getByRole('spinbutton', { name: 'X', exact: true }).fill('5');
+    await button(page, 'Place').click();
+    await expect(button(page, 'Saved')).toBeVisible();
+    const { world } = await worldFile(page);
+    expect(world.objects[0].parts?.[0].clip?.name).toBe('Walk');
+    expect(world.objects[0].abilities?.route[0].x).toBeCloseTo(world.objects[0].x + 1);
+});
+
+test('choose a compatible recipe and keep the swim range through release', async ({ page }) => {
+    await page.goto('/#studio');
+    for (const name of ['Try the trout', 'Make 3D', 'Bring to life', 'More recipes']) {
+        await button(page, name).click();
+    }
+    const list = page.getByLabel('Motion recipe', { exact: true });
+    for (const name of ['Vehicle', 'Door', 'Companion', 'Moving platform', 'Fly', 'Wander', 'Living plant']) {
+        await list.selectOption(name);
+        await expect(page.getByLabel(name + ' preview', { exact: true })).toBeVisible();
+        await expect(button(page, 'Keep ' + name)).toBeEnabled();
+    }
+    await list.selectOption('Portal');
+    await expect(button(page, 'Keep Portal')).toBeDisabled();
+    await expect(page.getByRole('alert')).toContainText('Place another creation');
+    await list.selectOption('Swim');
+    await page.getByLabel('Personality').selectOption('Social');
+    await page.getByLabel('Stay nearby').check();
+    await page.getByLabel('Home range', { exact: true }).press('Home');
+    await button(page, 'Continue to Swim').click();
+    await expect(page.getByLabel('Personality')).toHaveValue('Social');
+    await button(page, 'Choose world').click();
+    await button(page, 'Archipelago').click();
+    await button(page, 'Place and build').click();
+    await expect(button(page, 'Saved')).toBeVisible();
+    expect((await worldFile(page)).world.objects[0].swim).toMatchObject({
+        mode: 'Stay nearby',
+        radius: 1,
+        personality: 'Social'
+    });
+});

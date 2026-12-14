@@ -1196,3 +1196,24 @@ it('uses a plain drawing source for a library draft with only a painted model', 
     expect(studio.sketch.faceInks).toEqual({ 4: 3 });
     await studio.dispose();
 });
+
+it('keeps a solo path and patrol home relative to the creation through placement, turning and duplication', async () => {
+    const studio = await openStudio();
+    try {
+        const source = createObject(studio.snapshot().world, 'walker', { x: 0, z: 4 });
+        const mover = setAbility(source, 'Move', true);
+        studio.beginCollection([{ ...mover, abilities: { ...mover.abilities!, route: [{ x: 3, z: 4 }] } }]);
+        studio.preview({ ...studio.snapshot().pending!, x: 6, turns: 1 });
+        expect(studio.snapshot().pending?.abilities?.route).toEqual([{ x: 6, z: 1 }]);
+        studio.place();
+        studio.beginPlacement('copy');
+        expect(studio.snapshot().pending?.abilities?.route).toEqual([{ x: 8, z: 1 }]);
+        studio.cancelPlacement();
+        studio.beginCollection([{ ...source, id: 'wander', behavior: { ...defaultBehavior(source), kind: 'Wander' } }]);
+        studio.placeAt({ x: -5, z: 7 });
+        expect(studio.snapshot().pending?.behavior?.home).toEqual({ x: -5, z: 7 });
+    }
+    finally {
+        await studio.dispose();
+    }
+});

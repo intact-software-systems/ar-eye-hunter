@@ -1,0 +1,11 @@
+.recipe-editor, .recipe-fields { display: grid; align-content: start; gap: 10px; min-width: 0; }
+.recipe-editor .swim-window { min-height: min(30dvh, 50vw); }
+.recipe-fields input, .recipe-fields select { min-width: 0; max-width: 64%; }
+.recipe-fields input[type=range] { max-width: 100%; }
+.recipe-fields small { color: var(--soft); line-height: 1.45; }
+.recipe-fields button.primary { position: sticky; bottom: 0; }
+@media (min-width: 760px), (orientation: landscape) and (min-width: 560px) {
+    dialog.swim-workshop:has(.recipe-editor) { width: min(94vw, 1040px); }
+    .recipe-editor:has(.swim-window) { grid-template-columns: minmax(0, 1fr) min(44vw, 340px); }
+    .recipe-editor .swim-window { min-height: min(55dvh, 36vw); }
+}

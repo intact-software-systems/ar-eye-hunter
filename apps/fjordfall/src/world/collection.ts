@@ -60,13 +60,13 @@ export function collectionPlacement(items: readonly WorldObject[]): Placement {
 
 export function transformCollection(previous: Placement, next: WorldObject): Placement {
     const { pending, companions } = previous;
-    if (!companions?.length) {
+    if (!companions?.length && !next.abilities?.route.length && !next.behavior) {
         return { pending: next };
     }
     const turns = (next.turns - pending.turns + 4) % 4;
     const cos = [1, 0, -1, 0][turns];
     const sin = [0, 1, 0, -1][turns];
-    const heights = [pending, ...companions].map((item) => item.height ?? 0);
+    const heights = [pending, ...companions ?? []].map((item) => item.height ?? 0);
     const lift = Math.max(-Math.min(...heights), Math.min(64 - Math.max(...heights), (next.height ?? 0) - heights[0]));
     function transform(point: GroundPoint) {
         const dx = point.x - pending.x;
@@ -87,5 +87,5 @@ export function transformCollection(previous: Placement, next: WorldObject): Pla
                 : {})
         };
     }
-    return { pending: member(pending), companions: companions.map(member) };
+    return { pending: member(pending), companions: companions?.map(member) };
 }

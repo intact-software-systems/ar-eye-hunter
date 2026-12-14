@@ -37,6 +37,14 @@ The **Try** button tests those settings in a private session. For **Springboard*
 
 [Desktop Springboard](first-play/desktop-springboard.png) · [Phone Springboard](first-play/phone-springboard.png)
 
+### Motion recipes
+
+Use **Bring to life → More recipes** on any drawing. Try **Walk** for an editable stride and a two-way path or **Moving platform** for the path alone. Choose **Companion** to follow the nearest player or **Wander** to explore near home. **Living plant** sways around a low pivot. **Vehicle** and **Fly** have speed, lights and horn settings. **Door** can ring a bell. **Portal** needs another creation in the current world. **Swim** carries speed, personality and an optional home range into the water preview.
+
+Preview changes privately. **Keep** applies the settings together. Undo reverses them together. Use **Abilities**, **Animate** and **Shape → Autonomous behavior** to refine them. A conflict explains what to change first. Paths and patrol homes follow placements when moved or turned.
+
+[Desktop Walk](first-play/desktop-walk-recipe.png) · [Phone Walk](first-play/phone-walk-recipe.png)
+
 ## Release a swimmer
 
 Turquoise water marks shallows. Deep channels look darker blue. The colour follows terrain edits, and the surface stays transparent so you can see your swimmer. [Desktop preview](first-play/desktop-water-colour.png) · [Phone preview](first-play/phone-water-colour.png)
