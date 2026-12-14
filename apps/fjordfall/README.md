@@ -245,6 +245,19 @@ If someone changes the shape while you finish a face, check which side you want 
 
 [Desktop face finish](first-play/desktop-face-finish.png) · [Phone face finish](first-play/phone-face-finish.png)
 
+To give a fin a shine, tap one of its scales with **Finish**. Check the marker and face count before changing **Gloss**.
+
+- **One face** changes just the side you tapped.
+- **One block** includes the other exposed sides of that block.
+- **Connected colour** follows the same paint across the current view. A diagonal touch alone leaves two patches separate.
+- **Drawing layer** uses the layer that supplied the block. Choose it when the fin has its own layer. A covered block belongs to the layer that painted it last.
+
+**Mixed** means the selected faces have different settings. Changing **Gloss** keeps each face’s animation, reflection and transparency. Applying a preset replaces all four settings. **Undo edit** reverses the whole adjustment in one step.
+
+If the shape has changed too much to identify its layers, choose a smaller area or return to the original shape. Unlock protected layers in Draw before editing them. If a finish would take the draft or its placement preview over the 4 MiB limit, try **Connected colour** or **One block** instead.
+
+[Desktop layer selection](first-play/desktop-finish-layer.png) · [Phone layer selection](first-play/phone-finish-layer.png)
+
 Effects travel with the model in world and library files. A linked update keeps independent changes to other colours. If both copies changed the same effect differently, the preview explains the conflict before you update.
 
 [Desktop effects](first-play/desktop-surface-effects.png) · [Phone effects](first-play/phone-surface-effects.png)
@@ -305,7 +318,7 @@ Choose **Face** in **Edit six views** to paint just the side facing you. **Clear
 
 [Desktop face painting](first-play/desktop-face-paint.png) · [Phone face painting](first-play/phone-face-paint.png)
 
-In **Shape → Edit six views**, all six sides show the same model. Choose **Paint**, **Face**, **Raise** or **Remove**, then tap or drag over the blocks you see. Each gesture changes only the nearest visible blocks. Choose a view name to enlarge it. Focus a view and use the arrow keys and Enter to edit with a keyboard. Undo and redo work across the views and the main workshop. **Set as front** in the workshop also changes which side appears in each view.
+In **Shape → Edit six views**, all six sides show the same model. Choose **Paint**, **Face**, **Raise** or **Remove**, then tap or drag over the blocks you see. These tools change only the nearest visible blocks. Choose **Finish** to adjust the appearance of one or more faces. Choose a view name to enlarge it. Focus a view and use the arrow keys and Enter to edit with a keyboard. Undo and redo work across the views and the main workshop. **Set as front** in the workshop also changes which side appears in each view.
 
 Look for **Drawing side** to see your creation the way you drew it. A new drawing starts with that label on **Back**. Choose **Side → Set as front** and the label moves to **Right**. You can also find it in the camera angle, eyedropper and pixel pattern menus.
 

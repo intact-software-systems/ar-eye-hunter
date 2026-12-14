@@ -321,3 +321,16 @@
 - Code and tests: `apps/fjordfall/src/materials/face-paint.ts`, `apps/fjordfall/src/scene/voxel-mesh.ts`, `tests/playwright/fjordfall/face-finish.spec.ts`
 - Concurrent edits: A flip followed by repainting can leave both central blocks the same colour and move a finish to the wrong one. Reject concurrent redraws and ambiguous multi-block changes when merging a local finish. An independent single-block repaint can still merge. Snapshots cannot identify an operation that leaves no distinct trace.
 - Source: [Two-face experiment on PR #1181](https://github.com/intact-software-systems/ar-eye-hunter/pull/1181#issuecomment-7706193399).
+
+### FJ28
+
+- Date: 2026-12-14
+- Status: In force
+- Question: How can a player make the fin of a fish shine without changing all the scales of the same colour?
+- Options: Give every selection its own saved material or apply the same face finish to a group of visible surfaces.
+- Decision: Start with one face. Offer the exposed faces of its block, a connected patch of matching colour on the current view or the exposed faces belonging to its drawing layer. Show the player how many faces the choice affects. Apply one property at a time, keeping the other properties on each face. A named preset replaces the full finish. Undo one gesture at a time.
+- Reason: Two touching scales may have different gloss or animation. A selection should let the player change only reflection without flattening those differences. Determine the layer from the original composition so overlapping layers of identical paint remain independent. Reuse the face data in FJ27.
+- Code and tests: `apps/fjordfall/src/layers/drawing-layers.ts`, `apps/fjordfall/src/materials/surface-editor.tsx`, `tests/playwright/fjordfall/finish-area.spec.ts`
+- Storage: Check the solo draft and its new placement preview before adding a large finish to undo history. The preview stores a movable copy. A checkerboard with 700 occupied columns ten blocks deep could save in Create and exceed the workspace limit during placement. Allow removal of existing overrides to reduce storage.
+- Existing creations: Check the actual copy or reposition preview before entering Build. If it is too large, remain in Create with history intact. An immediate in-place update has no preview to resume.
+- Source: [Area selection and storage review on PR #1181](https://github.com/intact-software-systems/ar-eye-hunter/pull/1181#issuecomment-7707502252).
