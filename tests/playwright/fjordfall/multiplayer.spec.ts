@@ -953,10 +953,8 @@ test('builders see a friend hover over the same trout face without painting it',
     await leave(page);
 });
 
-test('a guest sees the host’s quick touch on a face and receives the paint edit', async ({ page, browser, baseURL }) => {
-    const host = await browser.newPage({ baseURL, viewport: { width: 1366, height: 768 }, hasTouch: true });
-    await joinPainters(host, page);
-    const landscape = page.getByLabel('Fjordfall landscape', { exact: true });
+async function expectFaceMarker(guest: Page, gesture: () => Promise<void>) {
+    const landscape = guest.getByLabel('Fjordfall landscape', { exact: true });
     await expect(landscape).toHaveAccessibleDescription('');
     // A slow scene rebuild can leave less than one Playwright polling interval before expiry.
     const feedback = await landscape.evaluateHandle((canvas) => {
@@ -968,17 +966,23 @@ test('a guest sees the host’s quick touch on a face and receives the paint edi
         return { first, observer };
     });
     try {
-        await host.touchscreen.tap(438, 427);
+        await gesture();
         await expect.poll(() => feedback.evaluate(({ first }) => first.description), { timeout: 3000 }).toMatch(
             /face.*friend/i
         );
-        await expect(button(page, 'Guest · 2')).toBeVisible();
     }
     finally {
         await feedback.evaluate(({ observer }) => observer.disconnect());
         await feedback.dispose();
     }
-    await expect(landscape).toHaveAccessibleDescription('');
+}
+
+test('a guest sees the host’s quick touch on a face and receives the paint edit', async ({ page, browser, baseURL }) => {
+    const host = await browser.newPage({ baseURL, viewport: { width: 1366, height: 768 }, hasTouch: true });
+    await joinPainters(host, page);
+    await expectFaceMarker(page, () => host.touchscreen.tap(438, 427));
+    await expect(button(page, 'Guest · 2')).toBeVisible();
+    await expect(page.getByLabel('Fjordfall landscape', { exact: true })).toHaveAccessibleDescription('');
     await leave(page);
     await leave(host);
 });
@@ -998,12 +1002,11 @@ test('shared Build drag brush merges a stroke held across another artist’s edi
     const touch = await visitor.context().newCDPSession(visitor);
     await touch.send('Input.dispatchTouchEvent', { type: 'touchStart', touchPoints: [{ x: 647, y: 465 }] });
     await touch.send('Input.dispatchTouchEvent', { type: 'touchMove', touchPoints: [{ x: 590, y: 455 }] });
-    await page.mouse.move(438, 427);
-    await page.mouse.down();
-    await page.mouse.move(500, 438, { steps: 5 });
-    await expect(visitor.getByLabel('Fjordfall landscape', { exact: true })).toHaveAccessibleDescription(
-        /face.*friend/i
-    );
+    await expectFaceMarker(visitor, async () => {
+        await page.mouse.move(438, 427);
+        await page.mouse.down();
+        await page.mouse.move(500, 438, { steps: 5 });
+    });
     await page.mouse.up();
     await expect(button(visitor, 'Guest · 2')).toBeVisible();
     await touch.send('Input.dispatchTouchEvent', { type: 'touchEnd', touchPoints: [] });
