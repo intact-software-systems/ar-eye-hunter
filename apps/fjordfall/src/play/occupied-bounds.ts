@@ -1,4 +1,10 @@
-import { AREA, BLOCK_SIZE, blockCenter, GRID_SIZE, type Volume } from '../drawing/extrusion.ts';
+import {
+    AREA,
+    BLOCK_SIZE,
+    blockCenter,
+    GRID_SIZE,
+    type Volume
+} from '../drawing/extrusion.ts';
 
 export interface OccupiedBounds {
     readonly x: number;
@@ -13,6 +19,7 @@ export interface OccupiedBounds {
 interface CollisionGrid {
     readonly volume: Volume;
     readonly unit: number;
+    readonly horizontalUnit: number;
 }
 
 interface Region {
@@ -24,14 +31,15 @@ interface Region {
 
 // Partition once per play object. Empty regions disappear and fully occupied
 // regions stay a single box, irrespective of their colours or materials.
-export function occupiedBounds(volume: Volume, scale = 1): OccupiedBounds {
+export function occupiedBounds(volume: Volume, scale = 1, halfTurn = false): OccupiedBounds {
     const region = {
         start: volume.minX + volume.minRow * GRID_SIZE + volume.minZ * AREA,
         columns: volume.maxX - volume.minX + 1,
         rows: volume.maxRow - volume.minRow + 1,
         layers: volume.maxZ - volume.minZ + 1
     };
-    return partition({ volume, unit: BLOCK_SIZE * scale }, region, volume.count);
+    const unit = BLOCK_SIZE * scale;
+    return partition({ volume, unit, horizontalUnit: halfTurn ? -unit : unit }, region, volume.count);
 }
 
 function countBlocks(volume: Volume, { start, columns, rows, layers }: Region) {
@@ -68,9 +76,9 @@ function partition(grid: CollisionGrid, region: Region, count: number): Occupied
     }
     const [x, y, z] = blockCenter(volume, start);
     return {
-        x: (x + (columns - 1) / 2) * unit,
+        x: (x + (columns - 1) / 2) * grid.horizontalUnit,
         y: (y - (rows - 1) / 2) * unit,
-        z: (z + (layers - 1) / 2) * unit,
+        z: (z + (layers - 1) / 2) * grid.horizontalUnit,
         width: columns * unit,
         height: rows * unit,
         depth: layers * unit,

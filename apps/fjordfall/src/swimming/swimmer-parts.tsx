@@ -1,4 +1,5 @@
 import { useMemo } from 'react';
+
 import { suggestSwimmer, type SwimmerDesign } from '../drawing/swimmer-design.ts';
 import type { WorldObject } from '../world/fjord-world.ts';
 
@@ -19,7 +20,7 @@ export function SwimmerParts({ item, design, change }: Props) {
             <button
                 onClick={() =>
                     change({
-                        flip: suggestion?.head === 'Right',
+                        flip: false,
                         rounded: false,
                         tail: !!suggestion,
                         fin: !!suggestion?.fin.length,
@@ -30,10 +31,7 @@ export function SwimmerParts({ item, design, change }: Props) {
             </button>
         );
     }
-    function option(key: keyof SwimmerDesign, label: string) {
-        if (!design) {
-            return;
-        }
+    const option = (key: keyof SwimmerDesign, label: string) => {
         return (
             <label>
                 <input
@@ -44,7 +42,7 @@ export function SwimmerParts({ item, design, change }: Props) {
                 {label}
             </label>
         );
-    }
+    };
     const facesLeft = (suggestion?.head === 'Left') !== design.flip;
     return (
         <fieldset className="swimmer-parts">
@@ -61,7 +59,7 @@ export function SwimmerParts({ item, design, change }: Props) {
                         { Wood: 'Wood · lighter', Metal: 'Metal · heavier', Glass: 'Glass · standard weight' }[material]
                     )}
             </div>
-            <small>Only the released copy changes. Swimmers move left in the preview.</small>
+            <small>Only the released copy changes. Flip it to face the other way.</small>
             <button onClick={() => change()}>Use whole shape</button>
         </fieldset>
     );

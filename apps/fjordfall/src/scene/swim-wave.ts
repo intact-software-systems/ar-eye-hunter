@@ -1,17 +1,24 @@
 import * as THREE from 'three';
-import { BLOCK_SIZE, type Sketch, type Volume } from '../drawing/extrusion.ts';
+
+import {
+    BLOCK_SIZE,
+    type Sketch,
+    type Volume
+} from '../drawing/extrusion.ts';
 import { fishProfile } from '../drawing/fish-profile.ts';
 import type { PlayFrame } from '../play/solo-play.ts';
 import type { VoxelMesh } from './voxel-mesh.ts';
 
 // Sample only displayed poses. Neither the shader nor the draw rate controls simulation.
 export class SwimWave {
+    readonly facesRight: boolean;
     private readonly fin;
     private readonly base;
     private readonly center;
     private readonly width;
     constructor(sketch: Sketch, volume: Volume) {
         const shape = fishProfile(sketch, volume);
+        this.facesRight = shape?.head === 'Right';
         this.width = (volume.maxX - volume.minX + 1) * BLOCK_SIZE;
         this.center = (volume.minX + volume.maxX) / 2;
         this.fin = new Set(shape?.fin.map((column) => column.x));
@@ -28,7 +35,7 @@ export class SwimWave {
         const cosine = new THREE.BufferAttribute(new Float32Array(vertices.count * 3), 3);
         const steering = new THREE.BufferAttribute(new Float32Array(vertices.count * 3), 3);
         for (let i = 0; i < vertices.count; i++) {
-            const along = vertices.getX(i) / width + .5;
+            const along = .5 + (this.facesRight ? -1 : 1) * vertices.getX(i) / width;
             const lag = along * Math.PI * 1.6;
             const amplitude = width * (.006 + .08 * along * along);
             const column = Math.round(vertices.getX(i) / BLOCK_SIZE + center - .5);
@@ -76,6 +83,6 @@ export class SwimWave {
         const strength = reduced ? 0 : .6 + Math.min(.4, this.speed * .14);
         weights[0] = strength * Math.sin(this.phase);
         weights[1] = strength * Math.cos(this.phase);
-        weights[2] = reduced ? 0 : this.turn;
+        weights[2] = reduced ? 0 : this.facesRight ? -this.turn : this.turn;
     }
 }

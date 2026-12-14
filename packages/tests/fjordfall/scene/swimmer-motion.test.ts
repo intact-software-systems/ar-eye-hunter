@@ -1,9 +1,14 @@
 import { MeshLambertMaterial, Vector3 } from 'three';
 import { expect, it } from 'vitest';
+
 import { createTrout } from '../../../../apps/fjordfall/src/drawing/create-trout.ts';
 import { designSwimmer } from '../../../../apps/fjordfall/src/drawing/swimmer-design.ts';
 import { CreationMesh } from '../../../../apps/fjordfall/src/scene/creation-mesh.ts';
-import { createObject, createWorld, type WorldObject } from '../../../../apps/fjordfall/src/world/fjord-world.ts';
+import {
+    createObject,
+    createWorld,
+    type WorldObject
+} from '../../../../apps/fjordfall/src/world/fjord-world.ts';
 
 const fish: WorldObject = {
     ...createObject(createWorld('bay'), 'fish', { x: 0, z: 0 }),
@@ -99,4 +104,55 @@ it('respects reduced motion on a whole swimmer while keeping player-triggered cl
     expect(mesh.root.children[0].rotation.x).toBe(0);
     expect(mesh.pieces[0].surface.mesh.rotation.y).not.toBe(0);
     mesh.dispose();
+});
+
+it('drives the wave from the head towards the tail on both sides of a flipped copy', () => {
+    for (const flip of [false, true]) {
+        const swimmer = designSwimmer(fish, { flip, rounded: false, eye: false, fin: false, tail: false });
+        const mesh = new CreationMesh(swimmer, new MeshLambertMaterial());
+        const geometry = mesh.pieces[0].surface.mesh.geometry;
+        const vertices = geometry.getAttribute('position');
+        const [sine, cosine] = geometry.morphAttributes.position!;
+        let head = 0, tail = 0;
+        for (let i = 1; i < vertices.count; i++) {
+            const x = vertices.getX(i);
+            if (flip ? x > vertices.getX(head) : x < vertices.getX(head)) {
+                head = i;
+            }
+            if (flip ? x < vertices.getX(tail) : x > vertices.getX(tail)) {
+                tail = i;
+            }
+        }
+        const amplitude = (index: number) => Math.hypot(sine.getZ(index), cosine.getZ(index));
+        expect(amplitude(tail)).toBeGreaterThan(amplitude(head) * 10);
+        expect(cosine.getZ(head)).toBeCloseTo(0);
+        mesh.dispose();
+    }
+});
+
+it('raises the nose on a jump and steers the tail in the same world direction for either drawing', () => {
+    for (const flip of [false, true]) {
+        const swimmer = designSwimmer(fish, { flip, rounded: false, eye: false, fin: false, tail: false });
+        const mesh = new CreationMesh(swimmer, new MeshLambertMaterial());
+        const body = mesh.pieces[0].surface.mesh;
+        const jump = { ...pose, rz: -.4 };
+        mesh.root.rotation.set(0, 0, jump.rz, 'YXZ');
+        mesh.play(jump, 0, false);
+        expect(body.localToWorld(new Vector3(flip ? 1 : -1, 0, 0)).y).toBeGreaterThan(0);
+        mesh.root.rotation.set(0, 0, 0);
+        const vertices = body.geometry.getAttribute('position');
+        let tail = 0;
+        for (let i = 1; i < vertices.count; i++) {
+            if (flip ? vertices.getX(i) < vertices.getX(tail) : vertices.getX(i) > vertices.getX(tail)) {
+                tail = i;
+            }
+        }
+        const tailZ = () => body.localToWorld(body.getVertexPosition(tail, new Vector3())).z;
+        mesh.play(pose, 10, false);
+        const straight = tailZ();
+        mesh.play({ ...pose, yaw: -.4 }, 0, false);
+        mesh.play(pose, 10, false);
+        expect(tailZ() - straight).toBeGreaterThan(.05);
+        mesh.dispose();
+    }
 });

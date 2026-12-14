@@ -5,10 +5,15 @@ import {
     computeVolume,
     GRID_SIZE
 } from '../drawing/extrusion.ts';
+import { fishProfile } from '../drawing/fish-profile.ts';
 import { animationRules } from '../parts/animation-rules.ts';
 import type { ObjectPart } from '../parts/part-selection.ts';
 import type { Terrain } from '../terrain/landscapes.ts';
-import { supportedTravel, surfaceAllows, type VehicleTravel } from '../terrain/travel-surface.ts';
+import {
+    supportedTravel,
+    surfaceAllows,
+    type VehicleTravel
+} from '../terrain/travel-surface.ts';
 import { groundLevel, supportAt } from '../terrain/voxel-world.ts';
 import { COVE_GROUND, SPAWN } from '../world/cove.ts';
 import type { GroundPoint, WorldObject } from '../world/fjord-world.ts';
@@ -78,6 +83,10 @@ export class PlayObject {
             rules: [...structuredClone(item.rules), ...this.abilityRules, ...animationRules(item)]
         };
         const volume = computeVolume(item.sketch);
+        // Swim yaw points along local -X. Recognise the whole sketch before hiding any parts.
+        const facesRight = !!item.swim && fishProfile(item.sketch, volume)?.head === 'Right';
+        const footprint = computeFootprint(item, volume);
+        this.box = facesRight ? { ...footprint, yaw: footprint.yaw + Math.PI } : footprint;
         this.material = materialFor(item);
         this.physics = physicsFor(item);
         const unit = BLOCK_SIZE * (item.scale ?? 1);
@@ -111,8 +120,7 @@ export class PlayObject {
         if (!count) {
             this.broken = true;
         }
-        this.bounds = occupiedBounds({ ...volume, count: count || volume.count }, item.scale);
-        this.box = computeFootprint(item, volume);
+        this.bounds = occupiedBounds({ ...volume, count: count || volume.count }, item.scale, facesRight);
     }
 }
 

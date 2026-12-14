@@ -1,6 +1,17 @@
 import * as THREE from 'three';
-import { BLOCK_SIZE, blockCenter, computeSize, computeVolume } from '../drawing/extrusion.ts';
-import { restPose, sampleAnimation, type PartPose } from '../parts/animation.ts';
+
+import {
+    BLOCK_SIZE,
+    blockCenter,
+    computeSize,
+    computeVolume,
+    type Volume
+} from '../drawing/extrusion.ts';
+import {
+    restPose,
+    sampleAnimation,
+    type PartPose
+} from '../parts/animation.ts';
 import type { ObjectPart, PartTool } from '../parts/part-selection.ts';
 import type { PlayFrame } from '../play/solo-play.ts';
 import type { WorldObject } from '../world/fjord-world.ts';
@@ -24,6 +35,7 @@ export class CreationMesh {
     readonly deckHeight?: number;
     readonly root = new THREE.Group();
     private readonly wave?: SwimWave;
+    private readonly orientation?: THREE.Group;
     private readonly motion = new THREE.Group();
     private readonly pivot = new THREE.Vector3();
     private readonly whole?: ObjectPart;
@@ -48,8 +60,18 @@ export class CreationMesh {
             model.position.copy(this.pivot).multiplyScalar(-1);
             this.motion.position.copy(this.pivot);
         }
-        this.root.add(this.motion);
+        // The play pose uses -X for the nose. Turn the drawing below that pose so pitch stays nose-up.
+        if (this.wave?.facesRight) {
+            this.orientation = new THREE.Group();
+            this.root.add(this.orientation);
+        }
+        (this.orientation ?? this.root).add(this.motion);
         this.motion.add(model);
+        this.addPieces(model, volume, material);
+    }
+
+    private addPieces(model: THREE.Group, volume: Volume, material: THREE.MeshLambertMaterial) {
+        const { item, tool } = this;
         const remaining = volume.cells.slice();
         const add = (cells: Uint8Array, part?: ObjectPart, selected = false) => {
             if (!cells.some(Boolean)) {
@@ -91,6 +113,9 @@ export class CreationMesh {
         }
     }
     build(tool?: PartTool) {
+        if (this.orientation) {
+            this.orientation.rotation.y = 0;
+        }
         this.wave?.reset();
         transform(
             this.motion,
@@ -107,6 +132,9 @@ export class CreationMesh {
         this.root.updateMatrixWorld(true);
     }
     play(pose: PlayFrame['poses'][number], tick: number, reduced: boolean) {
+        if (this.orientation) {
+            this.orientation.rotation.y = Math.PI;
+        }
         this.wave?.advance(pose, tick);
         const quiet = reduced && !!this.wave;
         function activeTrack(part?: ObjectPart) {

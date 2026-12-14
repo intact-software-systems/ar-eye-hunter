@@ -1,5 +1,24 @@
-import { expect, test } from '@playwright/test';
-import { button, hasTroutAndWater, loseGraphicsContext, picture, worldFile } from './studio-controls.ts';
+import {
+    expect,
+    test,
+    type Page
+} from '@playwright/test';
+
+import {
+    button,
+    hasTroutAndWater,
+    loseGraphicsContext,
+    picture,
+    worldFile
+} from './studio-controls.ts';
+
+async function expectTroutInWater(page: Page) {
+    const preview = page.getByLabel('Swimming preview');
+    await expect.poll(async () => {
+        const png = await preview.screenshot();
+        return page.evaluate(hasTroutAndWater, png.toString('base64'));
+    }, { timeout: 6000 }).toBe(true);
+}
 
 test('release a swimming copy and keep the original drawing private', async ({ page }) => {
     await page.goto('/');
@@ -442,6 +461,20 @@ test('tap the 3D preview at two depths and save the loop', async ({ page }) => {
     expect(route[2].z).toBeLessThan(fish.z);
 });
 
+test('keep a right-facing drawing facing right when trying suggested parts', async ({ page }) => {
+    await page.goto('/#studio');
+    await button(page, 'Try the trout').click();
+    await button(page, 'Drawing options').press('Enter');
+    await button(page, 'Select area').press('Enter');
+    await button(page, 'Flip').press('Space');
+    await button(page, 'Apply selection').press('Enter');
+    for (const name of ['Make 3D', 'Bring to life', 'Swim', 'Try suggested parts']) {
+        await button(page, name).click();
+    }
+    await expect(page.getByLabel('Flip copy')).not.toBeChecked();
+    await expect(page.getByText('Head on the right')).toBeVisible();
+});
+
 test('try suggested swimmer parts, revert and release only the chosen changes', async ({ page }) => {
     await page.goto('/');
     for (const name of ['Start drawing', 'Try the trout', 'Make 3D', 'Bring to life']) {
@@ -454,6 +487,11 @@ test('try suggested swimmer parts, revert and release only the chosen changes', 
     await expect(page.getByText('Head on the left')).toBeVisible();
     await page.getByLabel('Flip copy').check();
     await expect(page.getByText('Head on the right')).toBeVisible();
+    await expect(page.getByText('Only the released copy changes. Flip it to face the other way.', { exact: true }))
+        .toBeVisible();
+    await button(page, 'Pause preview').click();
+    await expectTroutInWater(page);
+    await picture(page, 'flipped-swimmer');
     await page.getByLabel('Flip copy').uncheck();
     await expect(button(page, 'Choose world')).toBeInViewport({ ratio: .95 });
     await page.getByLabel('Dorsal fin').uncheck();
@@ -734,11 +772,7 @@ test('the orange trout stays vivid against blue-green water in a paused preview'
     for (const action of ['Try the trout', 'Make 3D', 'Bring to life', 'Swim', 'Pause preview']) {
         await button(page, action).click();
     }
-    const preview = page.getByLabel('Swimming preview');
-    await expect.poll(async () => {
-        const png = await preview.screenshot();
-        return page.evaluate(hasTroutAndWater, png.toString('base64'));
-    }, { timeout: 6000 }).toBe(true);
+    await expectTroutInWater(page);
     await picture(page, 'water-colour');
 });
 

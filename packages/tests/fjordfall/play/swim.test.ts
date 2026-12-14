@@ -1,17 +1,28 @@
-import { MeshLambertMaterial, Vector3 } from 'three';
+import {
+    MeshLambertMaterial,
+    Quaternion,
+    Vector3
+} from 'three';
 import { expect, it } from 'vitest';
+
 import { setAbility } from '../../../../apps/fjordfall/src/abilities/ability.ts';
 import { createTrout } from '../../../../apps/fjordfall/src/drawing/create-trout.ts';
+import { designSwimmer } from '../../../../apps/fjordfall/src/drawing/swimmer-design.ts';
 import { moveObjects } from '../../../../apps/fjordfall/src/play/move-objects.ts';
 import { Participant } from '../../../../apps/fjordfall/src/play/participant.ts';
 import { PlayObject, walkingFootprint } from '../../../../apps/fjordfall/src/play/play-space.ts';
 import { idleInput, SoloPlay } from '../../../../apps/fjordfall/src/play/solo-play.ts';
 import { personalities } from '../../../../apps/fjordfall/src/play/swim.ts';
 import { frustum } from '../../../../apps/fjordfall/src/play/visibility.ts';
+import { visibleDistance } from '../../../../apps/fjordfall/src/play/visible-distance.ts';
 import { CreationMesh } from '../../../../apps/fjordfall/src/scene/creation-mesh.ts';
 import { createTerrain } from '../../../../apps/fjordfall/src/terrain/landscapes.ts';
 import { lagoonSites, swimmingWater } from '../../../../apps/fjordfall/src/terrain/swimming-water.ts';
-import { createObject, createWorld, type WorldObject } from '../../../../apps/fjordfall/src/world/fjord-world.ts';
+import {
+    createObject,
+    createWorld,
+    type WorldObject
+} from '../../../../apps/fjordfall/src/world/fjord-world.ts';
 import { validateWorld } from '../../../../apps/fjordfall/src/world/world-file.ts';
 
 const terrain = createTerrain('Archipelago', 256, 715);
@@ -354,4 +365,47 @@ it('keeps food visible when switching from fish follow to free flight during a m
     const walking = play.advance(1 / 60, idleInput);
     expect(walking.food).toBeDefined();
     expect(play.advance(0, idleInput, 'Fly').food).toEqual(walking.food);
+});
+
+it.each([false, true])('swims nose first at every placement rotation with Become controls (flip %s)', (flip) => {
+    const swimmer = designSwimmer(fish, { flip, rounded: false, tail: true, fin: true, eye: true });
+    for (const turns of [0, 1, 2, 3]) {
+        const item = { ...swimmer, turns };
+        const play = new SoloPlay({ ...world, objects: [item] });
+        const control = { id: fish.id, mode: 'Become' as const };
+        const start = play.advance(0, idleInput, control).poses[0];
+        const angle = turns * Math.PI / 2;
+        const frame = play.advance(1 / 60, { ...idleInput, move: 1 }, control);
+        const next = frame.poses[0];
+        const nose = new Vector3(flip ? 1 : -1, 0, 0);
+        const forward = nose.clone().applyAxisAngle(new Vector3(0, 1, 0), angle);
+        expect((next.x - start.x) * forward.x + (next.z - start.z) * forward.z).toBeGreaterThan(0);
+        expect((frame.camera.x - next.x) * forward.x + (frame.camera.z - next.z) * forward.z).toBeLessThan(0);
+        const mesh = new CreationMesh(item, new MeshLambertMaterial());
+        mesh.root.rotation.set(next.rx, next.yaw, next.rz, 'YXZ');
+        mesh.play(next, frame.tick, true);
+        const part = mesh.pieces[0].surface.mesh;
+        expect(nose.clone().applyQuaternion(part.getWorldQuaternion(new Quaternion())).dot(forward)).toBeCloseTo(1);
+        mesh.root.rotation.set(0, angle, 0);
+        mesh.build();
+        expect(nose.applyQuaternion(part.getWorldQuaternion(new Quaternion())).dot(forward)).toBeCloseTo(1);
+        mesh.dispose();
+    }
+});
+
+it('uses the full drawing to follow a route but only visible blocks for interaction', () => {
+    const right = designSwimmer(fish, { flip: true, rounded: false, tail: true, fin: false, eye: false });
+    const swimmer = {
+        ...right,
+        parts: right.parts!.map((part) => ({ ...part, hidden: true })),
+        swim: { ...fish.swim!, mode: 'Follow path' as const, route: [{ ...water, x: water.x + 1, depth: .12 }] }
+    };
+    const play = new SoloPlay({ ...world, objects: [swimmer] });
+    expect(play.advance(1 / 60, idleInput).poses[0].x).toBeGreaterThan(water.x);
+    const body = new PlayObject(swimmer);
+    const sight = { range: .3, objects: [body], planes: [] };
+    const head = { ...water, x: water.x + 2.3, y: .6 };
+    const tail = { ...water, x: water.x - 2.3, y: .6 };
+    expect(visibleDistance(body, { ...sight, player: head })).toBeCloseTo(.1);
+    expect(visibleDistance(body, { ...sight, player: tail })).toBe(Infinity);
 });
