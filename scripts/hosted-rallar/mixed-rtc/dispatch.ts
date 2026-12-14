@@ -22,6 +22,7 @@ import {
     matchesDeployment,
     type DispatchPlan
 } from './qualification-plan.ts';
+import type { WorkflowFailure } from './resolve-workflow-state.ts';
 
 type StopReason =
     | MixedQualification['stopReason']
@@ -75,6 +76,7 @@ class HostedTrial {
     private readonly signal: AbortSignal;
     private readonly sessions: CloudflareSessions;
     private workflow: boolean | undefined;
+    private workflowFailure: WorkflowFailure | undefined;
     private cloudflare: CloudflareCollection | undefined;
     private stopReason: StopReason = 'workflow';
 
@@ -94,7 +96,9 @@ class HostedTrial {
         }
         const deleted = await this.sessions.close();
         const acquired = this.sessions.acquired;
-        const cancelRequested = this.workflow ? undefined : await cancelWorkflow(this.id);
+        const cancelRequested = this.workflow || this.workflowFailure?.canCancel === false
+            ? undefined
+            : await cancelWorkflow(this.id);
         const idle = commit ? await isCloudflareIdle(AbortSignal.timeout(15000)) : undefined;
         const cleanup = deleted === acquired && idle !== false;
         let evidence: MixedQualification | undefined;
@@ -116,6 +120,7 @@ class HostedTrial {
             ...evidence,
             runId: this.id,
             workflow: this.workflow,
+            workflowFailure: this.workflowFailure,
             cloudflareCollectionComplete: this.cloudflare?.complete,
             acquired,
             deleted,
@@ -128,7 +133,8 @@ class HostedTrial {
 
     private async start(commit: string | undefined): Promise<void> {
         const { id, fleet, signal } = this;
-        if (!await waitForRunner(id, commit, signal)) {
+        this.workflowFailure = await waitForRunner(id, commit, signal);
+        if (this.workflowFailure) {
             return;
         }
         if (commit) {
@@ -143,7 +149,8 @@ class HostedTrial {
             return;
         }
         this.stopReason = 'workflow';
-        this.workflow = await watchWorkflow(id, commit, signal);
+        this.workflowFailure = await watchWorkflow(id, commit, signal);
+        this.workflow = !this.workflowFailure;
         if (!commit) {
             this.stopReason = this.workflow ? undefined : 'workflow';
             return;

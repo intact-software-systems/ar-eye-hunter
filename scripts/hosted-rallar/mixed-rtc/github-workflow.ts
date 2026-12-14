@@ -8,6 +8,7 @@ import {
 } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
+import { setTimeout as wait } from 'node:timers/promises';
 import { promisify } from 'node:util';
 
 import type { JsonValue } from '../../../packages/shared-test/json-compare/compare-json-values.ts';
@@ -17,9 +18,10 @@ import {
     type MixedQualification
 } from '../../../packages/shared-test/rallar-bb-test/distributed-artifact-analysis/mixed-rtc/compute-mixed-qualification.ts';
 import type { MixedRtcObservation } from '../../../packages/shared-test/rallar-bb-test/distributed-artifact-analysis/mixed-rtc/compute-mixed-rtc-receipts.ts';
-import { TryWithPolicy } from '../../../packages/shared/resilience/try-with-policy.ts';
+import { TryWithExhaustedError, TryWithPolicy } from '../../../packages/shared/resilience/try-with-policy.ts';
 
 import type { DispatchPlan } from './qualification-plan.ts';
+import { resolveWorkflowState, type WorkflowFailure } from './resolve-workflow-state.ts';
 
 export interface HostedEvidence {
     readonly id: string;
@@ -27,6 +29,13 @@ export interface HostedEvidence {
     readonly fleet: MixedFleet;
     readonly cloudflare: readonly MixedRtcObservation[];
     readonly signal: AbortSignal;
+}
+
+interface RunCheck {
+    readonly id: string;
+    readonly commit: string | undefined;
+    readonly signal: AbortSignal;
+    readonly phase: WorkflowFailure['phase'];
 }
 
 const execute = promisify(execFile);
@@ -70,57 +79,84 @@ export async function startWorkflow(
     )?.[1];
 }
 
-export async function waitForRunner(id: string, commit: string | undefined, signal: AbortSignal): Promise<boolean> {
-    return TryWithPolicy.defaults().maxAttempts(100).maxElapsedMsecs(300000).retryIntervalMsecs(3000)
+export async function waitForRunner(
+    id: string,
+    commit: string | undefined,
+    parent: AbortSignal
+): Promise<WorkflowFailure | undefined> {
+    const signal = AbortSignal.any([parent, AbortSignal.timeout(300000)]);
+    const policy = TryWithPolicy.defaults().maxAttempts(100).maxElapsedMsecs(300000).retryIntervalMsecs(3000)
         .maxRetryIntervalMsecs(5000).retryIf((error) => error instanceof PreparingRunner && !signal.aborted)
-        .run(() => readRunner(id, commit, signal));
-}
-
-async function readRunner(id: string, commit: string | undefined, signal: AbortSignal): Promise<boolean> {
-    const run = await readRun(id, signal);
-    if (run.status === 'completed' || run.attempt !== 1 || commit && run.headSha !== commit) {
-        return false;
+        .waitBeforeRetry(({ delayMsecs }) => wait(delayMsecs, undefined, { signal }));
+    try {
+        return await policy.run(() => readRun({ id, commit, signal, phase: 'runner' }));
     }
-    for (const job of run.jobs) {
-        for (const step of job.steps) {
-            if (
-                run.status === 'in_progress' && step.name === 'Run the hosted RTC pair' && step.status === 'in_progress'
-            ) {
-                return true;
-            }
-        }
+    catch {
+        return { phase: 'runner', reason: 'timeout', canCancel: true };
     }
-    throw new PreparingRunner();
 }
 
-async function readRun(id: string, signal: AbortSignal) {
-    const result = await execute('gh', [
-        'run',
-        'view',
-        id,
-        '--repo',
-        repo,
-        '--json',
-        'status,attempt,jobs,headSha,conclusion'
-    ], { signal, timeout: 15000 });
-    return JSON.parse(result.stdout);
-}
-
-export async function watchWorkflow(id: string, commit: string | undefined, signal: AbortSignal): Promise<boolean> {
+export async function watchWorkflow(
+    id: string,
+    commit: string | undefined,
+    signal: AbortSignal
+): Promise<WorkflowFailure | undefined> {
     const watched = await execute('gh', ['run', 'watch', id, '--repo', repo, '--exit-status', '--interval', '5'], {
         signal,
         timeout: 490000
     }).then(() => true, () => false);
-    if (!commit) {
-        return watched;
+    if (!commit || signal.aborted) {
+        return watched ? undefined : { phase: 'watch', reason: 'watch', canCancel: true };
     }
-    const run = await readRun(id, signal);
-    return watched && run.status === 'completed' && run.conclusion === 'success' && run.headSha === commit &&
-        run.attempt === 1;
+    const failure = await readRun({ id, commit, signal, phase: 'watch' });
+    return failure ?? (watched ? undefined : { phase: 'watch', reason: 'watch', canCancel: false });
+}
+
+async function readRun(check: RunCheck): Promise<WorkflowFailure | undefined> {
+    const { id, phase, commit } = check;
+    const signal = AbortSignal.any([check.signal, AbortSignal.timeout(15000)]);
+    const args = ['run', 'view', id, '--repo', repo, '--json', 'status,attempt,jobs,headSha,conclusion'];
+    let run: JsonValue;
+    try {
+        const result = await createGitHubRetryPolicy(signal).run(() => execute('gh', args, { signal }));
+        run = JSON.parse(result.stdout);
+    }
+    catch (error) {
+        if (signal.aborted && signal.reason?.name === 'TimeoutError') {
+            return { phase, reason: 'timeout', canCancel: true };
+        }
+        if (error instanceof SyntaxError) {
+            return { phase, reason: 'malformed', canCancel: true };
+        }
+        const cause = error instanceof TryWithExhaustedError ? error.cause : error;
+        return {
+            phase,
+            canCancel: true,
+            reason: cause instanceof Error && isTransientGitHubFailure(cause) ? 'unavailable' : 'read'
+        };
+    }
+    const state = resolveWorkflowState(run, phase, commit);
+    if (state === 'pending') {
+        throw new PreparingRunner();
+    }
+    return state;
+}
+
+function isTransientGitHubFailure(error: Error): boolean {
+    return 'stderr' in error &&
+        typeof error.stderr === 'string' && /\bHTTP (404|408|429|500|502|503|504)\b/.test(error.stderr);
+}
+
+function createGitHubRetryPolicy(signal: AbortSignal): TryWithPolicy {
+    return TryWithPolicy.defaults().maxAttempts(3)
+        .retryIf((error) => !signal.aborted && error instanceof Error && isTransientGitHubFailure(error))
+        .waitBeforeRetry(({ delayMsecs }) => wait(delayMsecs, undefined, { signal }));
 }
 
 export async function cancelWorkflow(id: string): Promise<boolean> {
-    return execute('gh', ['run', 'cancel', id, '--repo', repo], { timeout: 10000 }).then(() => true, () => false);
+    const signal = AbortSignal.timeout(10000);
+    return createGitHubRetryPolicy(signal).run(() => execute('gh', ['run', 'cancel', id, '--repo', repo], { signal }))
+        .then(() => true, () => false);
 }
 
 export async function collectQualification(

@@ -18,6 +18,68 @@ const commit = 'a'.repeat(40);
 const apiBuild = 'b'.repeat(40);
 const pins = ['--commit', commit, '--api-build', apiBuild, '--spa-asset', 'index-X_2.js'];
 const approval = ['--qualify', '15', ...pins, '--peak', '15', '--cloudflare-minutes', '315', '--allow-15'];
+const pairApproval = ['--qualify', '1', ...pins, '--peak', '1', '--cloudflare-minutes', '15'];
+
+it.each(['lateVisibility', 'lateFinalRead', 'gateway', 'pendingJobs', 'pendingSteps'])(
+    'recovers from %s without repeating dispatch or acquisition',
+    (scenario) => {
+        const result = simulate(scenario, pairApproval);
+        expect(result.status, result.output).toBe(0);
+        expect(result.events.filter((event) => event.startsWith('dispatch'))).toEqual(['dispatch2']);
+        expect(result.events.filter((event) => event === 'create')).toHaveLength(1);
+        expect(result.events).not.toContain('cancel');
+        expect(result.events.filter((event) => event === 'view2')).toHaveLength(3);
+    }
+);
+
+it.each(
+    [
+        ['invisible', 'unavailable', 3, 2, true],
+        ['readTimeout', 'timeout', 1, 1, true],
+        ['denied', 'read', 1, 1, false],
+        ['lateDenied', 'read', 3, 1, true],
+        ['badAttempt', 'malformed', 1, 1, true],
+        ['malformed', 'malformed', 1, 1, true],
+        ['invalidJobs', 'malformed', 1, 1, true],
+        ['invalidSteps', 'malformed', 1, 1, true],
+        ['wrongAttempt', 'attempt', 1, 0, undefined],
+        ['wrongHead', 'commit', 1, 1, true],
+        ['completed', 'completed', 1, 0, undefined],
+        ['cancelUnavailable', 'read', 1, 3, false]
+    ] as const
+)('reports the runner failure and bounded cancellation outcome on %s', (scenario, reason, reads, cancels, cancelRequested) => {
+    const result = simulate(scenario, approval);
+    expect(result.status).toBe(1);
+    expect(result.events.filter((event) => event === 'view2')).toHaveLength(reads);
+    expect(result.events.filter((event) => event === 'cancel')).toHaveLength(cancels);
+    expect(result.events.filter((event) => event.startsWith('dispatch'))).toEqual(['dispatch2']);
+    expect(result.events).not.toContain('create');
+    const summary = JSON.parse(result.output.trim().split('\n').at(-1)!);
+    expect(summary).toMatchObject({
+        stopReason: 'workflow',
+        workflowFailure: { phase: 'runner', reason },
+        acquired: 0,
+        idle: true,
+        cleanup: true
+    });
+    expect(summary.cancelRequested).toBe(cancelRequested);
+});
+
+it.each(
+    [
+        ['changedHead', 'commit', undefined],
+        ['watchInterrupted', 'watch', true],
+        ['rerun', 'attempt', undefined]
+    ] as const
+)('cancels only a still-active original attempt after %s', (scenario, reason, cancelRequested) => {
+    const result = simulate(scenario, approval);
+    expect(result.status).toBe(1);
+    const summary = JSON.parse(result.output.trim().split('\n').at(-1)!);
+    expect(summary).toMatchObject({ stopReason: 'workflow', workflowFailure: { phase: 'watch', reason }, deleted: 1 });
+    expect(summary.cancelRequested).toBe(cancelRequested);
+    expect(result.events.includes('cancel')).toBe(cancelRequested === true);
+    expect(result.events).not.toContain('dispatch10');
+});
 
 it.each([
     ['--qualify-15'],
@@ -53,8 +115,6 @@ it.each([
     ['busy', 'capacity'],
     ['invalid', 'capacity'],
     ['queued', 'capacity'],
-    ['wrongHead', 'workflow'],
-    ['changedHead', 'workflow'],
     ['missingGithub', 'ice'],
     ['providerMismatch', 'evidence'],
     ['wrongSampleRun', 'evidence'],
@@ -87,22 +147,23 @@ it.each([
     expect(result.events).not.toContain('dispatch30');
     if (['busy', 'invalid', 'wrongBuild', 'wrongAsset', 'redirect', 'moved'].includes(scenario)) {
         expect(result.events).not.toContain('dispatch2');
+        return;
     }
-    else if (['wrongHead', 'queued'].includes(scenario)) {
+    if (scenario === 'queued') {
         expect(result.events).toContain('cancel');
         expect(result.events).not.toContain('create');
+        return;
     }
-    else {
-        expect(result.events).toContain('deleted2-1');
-        expect(result.events.lastIndexOf('idle')).toBeGreaterThan(result.events.indexOf('deleted2-1'));
-        if (scenario === 'partial') {
-            expect(result.events).toContain('deleted10-1');
-            expect(result.events).toContain('deleted10-2');
-            expect(result.events).toContain('cancel');
-        }
-        else if (!['matrix', 'conflict'].includes(scenario)) {
-            expect(result.events).not.toContain('dispatch10');
-        }
+
+    expect(result.events).toContain('deleted2-1');
+    expect(result.events.lastIndexOf('idle')).toBeGreaterThan(result.events.indexOf('deleted2-1'));
+    if (scenario === 'partial') {
+        expect(result.events).toContain('deleted10-1');
+        expect(result.events).toContain('deleted10-2');
+        expect(result.events).toContain('cancel');
+    }
+    else if (!['matrix', 'conflict'].includes(scenario)) {
+        expect(result.events).not.toContain('dispatch10');
     }
 });
 
@@ -236,7 +297,8 @@ function simulate(scenario: string, args: string[], evidenceDirectory?: string) 
         for (const size of [2, 10, 30]) {
             writeArtifacts(root, size, scenario);
         }
-        const result = spawnSync(process.execPath, ['scripts/hosted-rallar/mixed-rtc/dispatch.ts', 'trial', ...args], {
+        const preload = scenario === 'readTimeout' ? writeReadTimeoutClock(root) : [];
+        const result = spawnSync(process.execPath, [...preload, 'scripts/hosted-rallar/mixed-rtc/dispatch.ts', 'trial', ...args], {
             encoding: 'utf8',
             env: {
                 CLOUDFLARE_ACCOUNT_ID: 'test',
@@ -260,6 +322,23 @@ function simulate(scenario: string, args: string[], evidenceDirectory?: string) 
     finally {
         rmSync(root, { recursive: true, force: true });
     }
+}
+
+function writeReadTimeoutClock(root: string): string[] {
+    const clock = join(root, 'clock.ts');
+    writeFileSync(
+        clock,
+        `
+        const timeout = AbortSignal.timeout.bind(AbortSignal);
+        const deadline = new AbortController();
+        process.once('SIGUSR2', () => {
+            AbortSignal.timeout = timeout;
+            deadline.abort(new DOMException('private', 'TimeoutError'));
+        });
+        AbortSignal.timeout = (ms) => ms === 15000 ? deadline.signal : timeout(ms);
+    `
+    );
+    return ['--import', clock];
 }
 
 function writeArtifacts(root: string, size: number, scenario: string) {
@@ -373,9 +452,39 @@ workflow:run)
  echo dispatch$n >> "$PATH/events"
  echo https://github.com/intact-software-systems/ar-eye-hunter/actions/runs/$n ;;
 run:view)
+ echo view$3 >> "$PATH/events"
+ case "$SCENARIO" in
+ lateVisibility|lateFinalRead|gateway|pendingJobs|pendingSteps)
+ if [ ! -f "$PATH/retried" ] && { [ "$SCENARIO" != lateFinalRead ] || [ -f "$PATH/watched$3" ]; }; then
+ echo yes > "$PATH/retried"
+ case "$SCENARIO" in
+ gateway) echo 'HTTP 502: private' >&2; exit 1 ;;
+ pendingJobs) echo '{"headSha":"${commit}","status":"queued","attempt":1,"jobs":null}'; exit 0 ;;
+ pendingSteps) echo '{"headSha":"${commit}","status":"queued","attempt":1,"jobs":[{"steps":null}]}'; exit 0 ;;
+ esac
+ echo 'HTTP 404: private' >&2
+ exit 1
+ fi ;;
+ invisible) echo 'HTTP 404: private' >&2; exit 1 ;;
+ readTimeout) kill -USR2 "$PPID"; exec /bin/sleep 2 ;;
+ lateDenied)
+ if [ -f "$PATH/twice" ]; then echo 'HTTP 403: private' >&2; exit 1; fi
+ if [ -f "$PATH/once" ]; then echo yes > "$PATH/twice"; fi
+ echo yes > "$PATH/once"
+ echo 'HTTP 502: private' >&2; exit 1 ;;
+ badAttempt) echo '{"headSha":"${commit}","status":"queued","attempt":"private","jobs":[]}'; exit 0 ;;
+ denied|cancelUnavailable) echo 'HTTP 403: private' >&2; exit 1 ;;
+ malformed) echo private; exit 0 ;;
+ invalidJobs) echo '{"headSha":"${commit}","status":"in_progress","attempt":1,"jobs":{}}'; exit 0 ;;
+ invalidSteps) echo '{"headSha":"${commit}","status":"in_progress","attempt":1,"jobs":[{"steps":{"name":"Run the hosted RTC pair","status":"in_progress"}}]}'; exit 0 ;;
+ wrongAttempt) echo '{"headSha":"${commit}","status":"in_progress","attempt":2,"jobs":[]}'; exit 0 ;;
+ completed) echo '{"headSha":"${commit}","status":"completed","attempt":1,"conclusion":"failure"}'; exit 0 ;;
+ esac
  sha=${commit}
  if [ "$SCENARIO" = wrongHead ]; then sha=private; fi
  if [ -f "$PATH/watched$3" ]; then
+ if [ "$SCENARIO" = watchInterrupted ]; then echo '{"headSha":"${commit}","status":"in_progress","attempt":1}'; exit 0; fi
+ if [ "$SCENARIO" = rerun ]; then echo '{"headSha":"${commit}","status":"in_progress","attempt":2}'; exit 0; fi
  if [ "$SCENARIO" = changedHead ]; then sha=private; fi
  echo '{"headSha":"'$sha'","status":"completed","attempt":1,"conclusion":"success"}'
  else
@@ -384,8 +493,15 @@ run:view)
 run:watch)
  if [ "$SCENARIO" = collision ]; then echo original > "$RALLAR_MIXED_RTC_EVIDENCE_DIR/mixed-$3-1.cloudflare.json"; fi
  echo yes > "$PATH/watched$3"
- if [ "$SCENARIO" = failedJob ]; then exit 1; fi ;;
-run:cancel) echo cancel >> "$PATH/events" ;;
+ if [ "$SCENARIO" = failedJob ] || [ "$SCENARIO" = watchInterrupted ]; then exit 1; fi ;;
+run:cancel)
+ echo cancel >> "$PATH/events"
+ if [ "$SCENARIO" = denied ]; then echo 'HTTP 403: private' >&2; exit 1; fi
+ if [ "$SCENARIO" = cancelUnavailable ] || { [ "$SCENARIO" = invisible ] && [ ! -f "$PATH/cancelled" ]; }; then
+ echo yes > "$PATH/cancelled"
+ echo 'HTTP 404: private' >&2
+ exit 1
+ fi ;;
 run:download)
  n=$3
  while [ "$1" != "--dir" ]; do shift; done
@@ -451,7 +567,7 @@ esac
 `;
 
 it('installs the real observer on the new ticket document and reads that page from a later script', async () => {
-    const result = simulate('scripts', ['--qualify', '1', ...pins, '--peak', '1', '--cloudflare-minutes', '15']);
+    const result = simulate('scripts', pairApproval);
     expect(result.status, result.output).toBe(0);
     expect(result.events).not.toContain('dispatch10');
     if (!result.scripts) {
