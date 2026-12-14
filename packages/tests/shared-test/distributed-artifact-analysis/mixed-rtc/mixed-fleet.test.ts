@@ -130,7 +130,7 @@ function createTrialStart(agentId: string, index: number, peers: readonly number
 it('checks every targeted neighbor in both directions without assuming a complete mesh', () => {
     const trial = createTrial();
     const report = computeFleetReceipts(trial);
-    expect(report.passed).toBe(true);
+    expect(report).toMatchObject({ passed: true, reachableAgents: 3, oneWayTargets: [] });
     expect(report.delivery.githubToGithub).toEqual({ planned: 2, sent: 2, received: 2, missing: 0, duplicates: 0 });
     expect(report.delivery.githubToCloudflare.received).toBe(1);
     expect(report.delivery.cloudflareToGithub.received).toBe(1);
@@ -177,16 +177,55 @@ it('rejects disconnected reciprocal pairs even when both provider directions pas
     const report = computeFleetReceipts(trial);
     expect(report.delivery.githubToCloudflare.received).toBe(2);
     expect(report.delivery.cloudflareToGithub.received).toBe(2);
-    expect(report.passed).toBe(false);
+    expect(report).toMatchObject({ passed: false, reachableAgents: 2, oneWayTargets: [] });
 });
 
-it('rejects unplanned participants, mismatched senders and asymmetric targets', () => {
+it('identifies one-way targets even when all messages arrive and cross-provider counts balance', () => {
+    const trial = createTrial([[2], [3], [1], [0]]);
+    const report = computeFleetReceipts({ ...trial, rows: trial.rows.toReversed() });
+    expect(report.delivery.githubToCloudflare.received).toBe(2);
+    expect(report.delivery.cloudflareToGithub.received).toBe(2);
+    expect(report).toMatchObject({ passed: false, reachableAgents: 4 });
+    expect(report.oneWayTargets).toEqual([
+        { sender: 'github-01', receiver: 'cloudflare-03' },
+        { sender: 'github-02', receiver: 'cloudflare-04' },
+        { sender: 'cloudflare-03', receiver: 'github-02' },
+        { sender: 'cloudflare-04', receiver: 'github-01' }
+    ]);
+    expect(JSON.stringify(report)).not.toMatch(/client-|session-/);
+});
+
+it('traverses known targets from the first available roster agent independently of result order', () => {
+    const trial = createTrial([[1], [2], [1], [1]]);
+    const report = computeFleetReceipts({ ...trial, rows: trial.rows.slice(1).toReversed() });
+    expect(report).toMatchObject({ passed: false, ready: 3, reachableAgents: 2 });
+    expect(report.oneWayTargets).toEqual([{ sender: 'cloudflare-04', receiver: 'github-02' }]);
+});
+
+it('excludes self targets and lists each one-way pair once on malformed declarations', () => {
+    const report = computeFleetReceipts(createTrial([[0, 1, 1], [2], [1]]));
+    expect(report.passed).toBe(false);
+    expect(report.oneWayTargets).toEqual([{ sender: 'github-01', receiver: 'github-02' }]);
+});
+
+it.each(['missing results', 'duplicate send'])('does not infer one-way targets from a reverse declaration with %s', (failure) => {
+    const trial = createTrial();
+    const commands = trial.rows[1].fullResult.value.results;
+    if (failure === 'missing results') {
+        Reflect.deleteProperty(commands[1].value, 'results');
+    }
+    else {
+        commands.push(commands[1]);
+    }
+    expect(computeFleetReceipts(trial)).toMatchObject({ passed: false, oneWayTargets: [] });
+});
+
+it('rejects unplanned participants and mismatched senders', () => {
     const trial = createTrial();
     const extra = { ...trial.rows[0], agentId: 'extra', commandId: 'distributed-dist-trial-start-extra-rtc-absence-wait-recipe' };
     expect(computeFleetReceipts({ ...trial, rows: [...trial.rows, extra] }).passed).toBe(false);
     trial.events[0].value.payload.data.actor = 'other';
     expect(computeFleetReceipts(trial).passed).toBe(false);
-    expect(computeFleetReceipts(createTrial([[1], [2], [1]])).passed).toBe(false);
 });
 
 it('allows only a balanced fifteen per provider beyond the smaller cap', () => {
@@ -240,7 +279,7 @@ it('counts failed send targets while keeping unknown sessions out of the provide
     expect(report).toMatchObject({ passed: false, invalidParticipants: 1, unresolvedTargets: 0 });
     expect(report.delivery.githubToGithub).toEqual({ planned: 2, sent: 1, received: 1, missing: 1, duplicates: 0 });
     trial.rows.pop();
-    expect(computeFleetReceipts(trial)).toMatchObject({ passed: false, ready: 2, unresolvedTargets: 1 });
+    expect(computeFleetReceipts(trial)).toMatchObject({ passed: false, ready: 2, unresolvedTargets: 1, reachableAgents: 2, oneWayTargets: [] });
 });
 
 it('separates a changed ready set and omitted send results from unconfirmed delivery', () => {

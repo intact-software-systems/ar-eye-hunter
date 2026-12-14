@@ -61,7 +61,11 @@ export function computeQualifiedDelivery(
     }
     const sent = local.sent + remote.sent + outbound.sent + inbound.sent;
     const received = local.received + remote.received + outbound.received + inbound.received;
-    const passed = receipts.passed && receipts.planned === fleet.total && receipts.ready === fleet.total &&
+    const { reachableAgents, oneWayTargets } = receipts;
+    const graphConsistent = (reachableAgents === undefined && oneWayTargets === undefined) ||
+        (reachableAgents === fleet.total && Array.isArray(oneWayTargets) && oneWayTargets.length === 0);
+    const passed = receipts.passed && graphConsistent && receipts.planned === fleet.total &&
+        receipts.ready === fleet.total &&
         receipts.invalidParticipants === 0 && receipts.unresolvedTargets === 0 && unavailableAgents.length === 0 &&
         commandOnly.length === 0 && sent >= 2 * (fleet.total - 1) &&
         [local, remote, outbound, inbound].every((direction) => direction.passed) &&

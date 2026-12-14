@@ -18,6 +18,11 @@ interface Received {
     readonly valid: boolean;
 }
 
+interface OneWayTarget {
+    readonly sender: string;
+    readonly receiver: string;
+}
+
 interface AgentReport extends FleetAgentOutcomes {
     readonly agentId: string;
     readonly targetChanges: { readonly added: number; readonly removed: number; } | null;
@@ -31,6 +36,8 @@ export interface FleetReport {
     readonly unavailableAgents: readonly string[];
     readonly planned: number;
     readonly ready: number;
+    readonly reachableAgents: number;
+    readonly oneWayTargets: readonly OneWayTarget[];
     readonly unresolvedTargets: number;
     readonly invalidParticipants: number;
     readonly delivery: Record<Direction, Counts>;
@@ -49,6 +56,7 @@ interface Counts {
 
 interface FleetDelivery {
     readonly matrix: FleetReport['delivery'];
+    readonly oneWayTargets: readonly OneWayTarget[];
     readonly sentWithoutReceipt: ReadonlyMap<string, number>;
     readonly unresolvedTargets: number;
     readonly validTargets: boolean;
@@ -60,7 +68,9 @@ export function computeFleetReceipts(evidence: FleetEvidence): FleetReport {
     const index = computeParticipants(evidence);
     const formation = computeFleetFormation(evidence, index);
     const received = computeReceived(evidence, index);
-    const { matrix, sentWithoutReceipt, unresolvedTargets, validTargets } = computeDelivery(index, received.counts);
+    const delivery = computeDelivery(index, received.counts);
+    const { matrix, sentWithoutReceipt, unresolvedTargets, validTargets, oneWayTargets } = delivery;
+    const reachableAgents = computeReachableCount(index);
     const participants = [...index.byId.values()];
     const invalidParticipants = participants.filter((agent) => !agent.succeeded).length;
     const valid = index.exactRoster && received.valid && validTargets && invalidParticipants === 0;
@@ -68,7 +78,7 @@ export function computeFleetReceipts(evidence: FleetEvidence): FleetReport {
         Object.values(matrix).every((counts) =>
             counts.sent === counts.planned && !counts.missing && !counts.duplicates
         ) &&
-        computeReachableCount(index) === planned;
+        reachableAgents === planned;
     const unavailableAgents = [...github, ...cloudflare].filter((id) => !index.byId.has(id));
     const agents = participants.map((sender) =>
         describeAgent(
@@ -84,6 +94,8 @@ export function computeFleetReceipts(evidence: FleetEvidence): FleetReport {
         commandOnly: computeCommandObservations(evidence, index, unavailableAgents),
         planned,
         ready: index.byId.size,
+        reachableAgents,
+        oneWayTargets,
         invalidParticipants,
         unresolvedTargets,
         delivery: matrix,
@@ -99,18 +111,23 @@ function computeDelivery(index: FleetIndex, received: Received['counts']): Fleet
         cloudflareToCloudflare: createCounts()
     };
     const sentWithoutReceipt = new Map<string, number>();
+    const oneWayTargets: OneWayTarget[] = [];
     let unresolvedTargets = 0;
-    let validTargets = true;
+    let hasSelfTarget = false;
     for (const sender of index.byId.values()) {
         let missingReceipts = 0;
+        const oneWayReceivers = new Set<string>();
         for (const session of sender.targets) {
             const receiver = index.bySession.get(session);
-            if (!receiver || sender === receiver || !receiver.targets.includes(sender.session)) {
-                validTargets = false;
-            }
             if (!receiver) {
                 unresolvedTargets++;
                 continue;
+            }
+            if (sender === receiver) {
+                hasSelfTarget = true;
+            }
+            else if (receiver.targetsConsistent && !receiver.targets.includes(sender.session)) {
+                oneWayReceivers.add(receiver.id);
             }
             const counts = matrix[resolveDirection(sender, receiver)];
             const sent = sender.sent.has(session);
@@ -119,19 +136,22 @@ function computeDelivery(index: FleetIndex, received: Received['counts']): Fleet
                 counts.sent++;
             }
             const matches = received.get(sender.id + '>' + receiver.id) ?? 0;
-            if (matches === 0) {
-                counts.missing++;
-                if (sent) {
-                    missingReceipts++;
-                }
-                continue;
+            if (matches > 0) {
+                counts.received++;
+                counts.duplicates += matches - 1;
             }
-            counts.received++;
-            counts.duplicates += matches - 1;
+            else {
+                counts.missing++;
+                missingReceipts += Number(sent);
+            }
+        }
+        for (const receiver of oneWayReceivers) {
+            oneWayTargets.push({ sender: sender.id, receiver });
         }
         sentWithoutReceipt.set(sender.id, missingReceipts);
     }
-    return { matrix, sentWithoutReceipt, unresolvedTargets, validTargets };
+    const validTargets = !hasSelfTarget && unresolvedTargets === 0 && oneWayTargets.length === 0;
+    return { matrix, sentWithoutReceipt, unresolvedTargets, validTargets, oneWayTargets };
 }
 
 function describeAgent(
@@ -194,7 +214,9 @@ function computeReachableCount(index: FleetIndex): number {
     const reached = new Set([first]);
     for (const session of reached) {
         for (const peer of index.bySession.get(session)?.targets ?? []) {
-            reached.add(peer);
+            if (index.bySession.has(peer)) {
+                reached.add(peer);
+            }
         }
     }
     return reached.size;

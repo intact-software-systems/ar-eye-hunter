@@ -121,6 +121,7 @@ class HostedTrial {
             runId: this.id,
             workflow: this.workflow,
             workflowFailure: this.workflowFailure,
+            evidenceStopReason: this.workflow === false ? evidence?.stopReason : undefined,
             cloudflareCollectionComplete: this.cloudflare?.complete,
             acquired,
             deleted,

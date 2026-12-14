@@ -95,7 +95,11 @@ The CLI prints a budget and a sanitized result per attempted cohort. Use the num
 
 A missing fleet receipt can still leave measured observers in the independent ICE artifact. A failed delivery can still report verified send and receipt counts. Neither diagnostic authorizes progression. The downloaded sanitized artifacts are read privately and removed after analysis. Their cohort, run, roster, delivery counts and fleet ICE summaries must agree. The runner owns correlation against the private controller streams. The CLI cannot replay those streams independently. Unknown routes and samples without RTT never establish measured coverage. Missing evidence, contradictory evidence or a failed check stops all later cohorts. Exit 0 means the requested progression passed, 1 means it stopped (see `stopReason`), and 2 means settings or budget were rejected before dispatch.
 
+When a failed GitHub workflow has analyzable artifacts, `evidenceStopReason` preserves the independent diagnosis alongside `stopReason`. For example, a failed workflow can report `delivery` even when every declared send arrived.
+
 Participant results count usable runtime identities. Invalid participants include failed commands and incomplete target results. Targets without a known recipient session stay outside the matrix and appear as unresolved. A missing receipt can mean that the intended send itself failed.
+
+Inspect `oneWayTargets` in the fleet receipts for sender and receiver labels where the receiver did not target the sender. An unknown reverse declaration cannot establish a one-way link. `reachableAgents` counts known agents reachable by following declared targets from the first usable roster entry, including that entry. Full reachability alone does not establish reciprocity. Earlier reports without both fields can still be replayed, but cannot identify specific one-way links.
 
 Fleet receipts include sample counts, measured RTT counts, median and nearest-rank p95 by route. Missing measurements remain null. Samples are pooled across observed transports, with longer connections contributing more observations. ICE RTT does not measure application round-trip time.
 

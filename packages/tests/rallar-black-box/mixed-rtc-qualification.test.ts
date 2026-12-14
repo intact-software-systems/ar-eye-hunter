@@ -167,14 +167,27 @@ it.each([
     }
 });
 
-it('rejects disconnected GitHub pairs even when all 26 directed sends arrived', () => {
-    const result = simulate('disconnected', approval);
+it.each([
+    { scenario: 'disconnected', workflow: true, stopReason: 'delivery', workflowFailure: undefined, evidenceStopReason: undefined },
+    {
+        scenario: 'failedDisconnected',
+        workflow: false,
+        stopReason: 'workflow',
+        workflowFailure: { phase: 'watch', reason: 'conclusion', canCancel: false },
+        evidenceStopReason: 'delivery'
+    }
+])('preserves the delivery diagnosis when all 26 sends arrived on $scenario', ({ scenario, workflow, stopReason, workflowFailure, evidenceStopReason }) => {
+    const result = simulate(scenario, approval);
     const summary = JSON.parse(result.output.trim().split('\n').at(-1)!);
     expect(summary).toMatchObject({
         planned: 10,
-        stopReason: 'delivery',
+        passed: false,
+        workflow,
+        stopReason,
         delivery: { passed: false, sent: 26, received: 26 }
     });
+    expect(summary.workflowFailure).toEqual(workflowFailure);
+    expect(summary.evidenceStopReason).toBe(evidenceStopReason);
     expect(result.status).toBe(1);
     expect(result.events).not.toContain('dispatch30');
 });
@@ -396,7 +409,7 @@ function createIceReport(size: number, scenario: string, runId: string) {
 }
 
 function createFleetReceipt(size: number, scenario: string, observers: readonly { agentId: string; }[]) {
-    const disconnected = scenario === 'disconnected' && size === 10;
+    const disconnected = ['disconnected', 'failedDisconnected'].includes(scenario) && size === 10;
     const targets = disconnected ? [1, 1, 1, 1, 1, 5, 4, 4, 4, 4] : undefined;
     const delivered = (count: number) => ({ planned: count, sent: count, received: count, missing: 0, duplicates: 0 });
     const cross = delivered(disconnected ? 1 : size * size / 4);
@@ -483,6 +496,7 @@ run:view)
  sha=${commit}
  if [ "$SCENARIO" = wrongHead ]; then sha=private; fi
  if [ -f "$PATH/watched$3" ]; then
+ if [ "$SCENARIO:$3" = failedDisconnected:10 ]; then echo '{"headSha":"${commit}","status":"completed","attempt":1,"conclusion":"failure"}'; exit 0; fi
  if [ "$SCENARIO" = watchInterrupted ]; then echo '{"headSha":"${commit}","status":"in_progress","attempt":1}'; exit 0; fi
  if [ "$SCENARIO" = rerun ]; then echo '{"headSha":"${commit}","status":"in_progress","attempt":2}'; exit 0; fi
  if [ "$SCENARIO" = changedHead ]; then sha=private; fi
@@ -493,6 +507,7 @@ run:view)
 run:watch)
  if [ "$SCENARIO" = collision ]; then echo original > "$RALLAR_MIXED_RTC_EVIDENCE_DIR/mixed-$3-1.cloudflare.json"; fi
  echo yes > "$PATH/watched$3"
+ if [ "$SCENARIO:$3" = failedDisconnected:10 ]; then exit 1; fi
  if [ "$SCENARIO" = failedJob ] || [ "$SCENARIO" = watchInterrupted ]; then exit 1; fi ;;
 run:cancel)
  echo cancel >> "$PATH/events"

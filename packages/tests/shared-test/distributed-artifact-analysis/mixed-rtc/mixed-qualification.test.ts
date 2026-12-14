@@ -55,14 +55,30 @@ const receipts = {
 };
 const diagnosis = computeFleetDiagnosis(agents);
 
-it('allows a reciprocal ten-agent cycle with or without a published diagnosis', () => {
-    for (const report of [receipts, { ...receipts, diagnosis }]) {
+it('allows a reciprocal ten-agent cycle with complete graph evidence or retained reports without it', () => {
+    for (const report of [receipts, { ...receipts, diagnosis }, { ...receipts, diagnosis, reachableAgents: 10, oneWayTargets: [] }]) {
         expect(computeMixedQualification({ ...evidence, receipts: decodeJsonValue(report) })).toMatchObject({
             stopReason: undefined,
             measured: 10,
             delivery: { passed: true, sent: 20, received: 20 }
         });
     }
+});
+
+it.each([
+    { reachableAgents: 1, oneWayTargets: [] },
+    { reachableAgents: 10, oneWayTargets: [{ sender: 'github-01', receiver: 'cloudflare-06' }] },
+    { reachableAgents: 10 },
+    { oneWayTargets: [] },
+    { reachableAgents: '10', oneWayTargets: [] },
+    { reachableAgents: 10, oneWayTargets: { length: 0 } },
+    { reachableAgents: null, oneWayTargets: null }
+])('rejects inconsistent graph evidence %j without erasing successful send and receipt counts', (graph) => {
+    const report = decodeJsonValue({ ...receipts, ...graph });
+    expect(computeMixedQualification({ ...evidence, receipts: report })).toMatchObject({
+        stopReason: 'delivery',
+        delivery: { passed: false, sent: 20, received: 20 }
+    });
 });
 
 it.each(
