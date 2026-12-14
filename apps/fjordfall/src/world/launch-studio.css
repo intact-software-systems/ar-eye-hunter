@@ -8,3 +8,11 @@
 .launch-adjust button:nth-child(n+5){grid-column:span 2;font-size:14px;padding:5px;}
 .swim-workshop:has(.launch-adjust) .swim-window {min-height:min(36dvh,53vw);}
 .motion-controls .row button {flex:1;padding:6px;}
+.area-picker { display:grid; gap:16px; align-items:center; grid-template-columns:minmax(0,1.5fr) minmax(220px,1fr); }
+.area-picker .map-surface { width:min(100%,66dvh); justify-self:center; }
+.area-picker .map-surface span { display:none; }
+.area-picker output { color:var(--mint); font-variant-numeric:tabular-nums; }
+@media (max-width:620px) and (orientation:portrait) {
+    .area-picker { grid-template-columns:1fr; gap:10px; }
+    .area-picker .map-surface { width:min(100%,42dvh); }
+}

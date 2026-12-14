@@ -1,9 +1,17 @@
 import { controlsMotion, setAbility } from '../abilities/ability.ts';
 import { copyWorld } from '../library/copy-world.ts';
 import { PlayObject } from '../play/play-space.ts';
+import { inside } from '../terrain/voxel-world.ts';
 import { findSpot, type Surface } from './find-spot.ts';
-import { createWorld, type FjordWorld, type GroundPoint, type WorldObject } from './fjord-world.ts';
+import {
+    createWorld,
+    type FjordWorld,
+    type GroundPoint,
+    type WorldObject
+} from './fjord-world.ts';
 import { validateWorld } from './world-file.ts';
+
+export const launchMapRadius = 4;
 export const launchTypes = ['Bird', 'Vehicle', 'Boat', 'Companion', 'Building'] as const;
 export type LaunchKind = typeof launchTypes[number];
 export const launches = {
@@ -33,23 +41,30 @@ export const launches = {
         hint: 'Start on foot facing your building.'
     }
 } as const;
-export interface Launch {
-    readonly world: FjordWorld;
+
+interface LaunchCopy {
+    readonly destination: FjordWorld;
     readonly item: WorldObject;
     readonly kind: LaunchKind;
+}
+
+export interface LaunchSearch extends LaunchCopy {
+    readonly issue: string;
+}
+
+export interface Launch extends LaunchCopy {
+    readonly world: FjordWorld;
     readonly surface: Surface;
 }
+
 interface LaunchInput {
     readonly source: WorldObject;
     readonly destination: FjordWorld;
     readonly kind: LaunchKind;
     readonly nextId: () => string;
 }
-function trial(destination: FjordWorld, launch: Omit<Launch, 'world'>): Launch | string {
-    const world = { ...destination, objects: [...destination.objects, launch.item] };
-    return validateWorld(world)[0] ?? { ...launch, world };
-}
-export function prepareLaunch({ source, destination, kind, nextId }: LaunchInput): Launch | string {
+
+export function prepareLaunch({ source, destination, kind, nextId }: LaunchInput): Launch | LaunchSearch | string {
     if (destination.game) {
         return 'Choose a world without an active game.';
     }
@@ -70,6 +85,7 @@ export function prepareLaunch({ source, destination, kind, nextId }: LaunchInput
     if (conflict) {
         return 'Remove ' + conflict + ' first to launch as ' + kind + '.';
     }
+
     const copy = copyWorld({ ...createWorld(destination.id), objects: [source] }, new Map(), nextId);
     if (!copy.right) {
         return copy.left!;
@@ -79,20 +95,55 @@ export function prepareLaunch({ source, destination, kind, nextId }: LaunchInput
     const pending = kind === 'Bird' && active.abilities && !source.abilities?.enabled.includes('Fly')
         ? { ...active, abilities: { ...active.abilities, horn: false, lights: false } }
         : active;
-    let surface: Surface = launches[kind].surface;
-    let item = findSpot(destination, { pending, clearAhead: kind === 'Boat' ? 4 : 0 }, surface);
-    if (typeof item === 'string' && kind === 'Vehicle') {
-        surface = 'Land';
-        item = findSpot(destination, { pending }, surface);
+
+    const copyToPlace = { destination, kind, item: pending };
+    const result = findLaunchSpot(copyToPlace, 'initial');
+    if (typeof result === 'string') {
+        return destination.terrain ? { ...copyToPlace, issue: result } : result;
     }
-    if (typeof item === 'string') {
-        return item;
-    }
-    return trial(destination, { item, kind, surface });
+    return trial(result);
 }
+
+export function launchNear(copy: LaunchCopy, point: GroundPoint): Launch | string {
+    const { destination, kind, item } = copy;
+    if (!destination.terrain || !inside(destination.terrain, point.x, point.z)) {
+        return 'Choose a point on the map.';
+    }
+    const result = findLaunchSpot({ destination, kind, item: { ...item, x: point.x, z: point.z } }, 'map');
+    return typeof result === 'string' ? result : trial(result);
+}
+
+function findLaunchSpot(
+    { destination, kind, item: pending }: LaunchCopy,
+    mode: 'initial' | 'map'
+): Omit<Launch, 'world'> | string {
+    const radius = mode === 'map' ? launchMapRadius : undefined;
+    const surface = launches[kind].surface;
+    const item = findSpot(destination, { pending, radius, clearAhead: kind === 'Boat' ? 4 : 0 }, surface);
+    if (kind === 'Vehicle' && (typeof item === 'string' || mode === 'map')) {
+        const land = findSpot(destination, { pending, radius }, 'Land');
+        if (
+            typeof land !== 'string' &&
+            (typeof item === 'string' || Math.hypot(land.x - pending.x, land.z - pending.z) <
+                    Math.hypot(item.x - pending.x, item.z - pending.z))
+        ) {
+            return { destination, kind, item: land, surface: 'Land' as const };
+        }
+        if (typeof item === 'string') {
+            return 'No clear road or land nearby. Try another area.';
+        }
+    }
+    return typeof item === 'string' ? item : { destination, kind, item, surface };
+}
+
+function trial(launch: Omit<Launch, 'world'>): Launch | string {
+    const { destination, item } = launch;
+    const world = { ...destination, objects: [...destination.objects, item] };
+    return validateWorld(world)[0] ?? { ...launch, world };
+}
+
 export function adjustLaunch(previous: Launch, position: GroundPoint & { turns: number; }): Launch | string {
-    const { world, kind, surface } = previous;
-    const destination = { ...world, objects: world.objects.filter((o) => o.id !== previous.item.id) };
+    const { destination, kind, surface } = previous;
     const pending = { ...previous.item, x: position.x, z: position.z, turns: position.turns };
     const turning = previous.item.turns !== pending.turns && pending.x === previous.item.x &&
         pending.z === previous.item.z;
@@ -100,5 +151,5 @@ export function adjustLaunch(previous: Launch, position: GroundPoint & { turns: 
     if (typeof item === 'string') {
         return item;
     }
-    return trial(destination, { item, kind, surface });
+    return trial({ destination, item, kind, surface });
 }

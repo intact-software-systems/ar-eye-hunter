@@ -1,200 +1,255 @@
-import { useCallback, useState } from 'react';
-import { computeSize, computeVolume } from '../drawing/extrusion.ts';
-import { idleInput, SoloPlay } from '../play/solo-play.ts';
+import { useState } from 'react';
+
+import { AreaPicker } from '../controls/area-picker.tsx';
 import { Thumbnail } from '../rules/rule-editor.tsx';
-import type { FjordScene } from '../scene/fjord-scene.ts';
-import { PreviewCanvas } from '../scene/preview-canvas.tsx';
 import { starterTerrain } from '../terrain/starter-terrain.ts';
 import { WorldChoices } from '../terrain/world-choices.tsx';
-import { createWorld, projectName, type WorldObject } from './fjord-world.ts';
-import { adjustLaunch, launches, launchTypes, prepareLaunch, type Launch, type LaunchKind } from './launch.ts';
+import {
+    createWorld,
+    projectName,
+    type GroundPoint,
+    type WorldObject
+} from './fjord-world.ts';
+import { LaunchPreview } from './launch-preview.tsx';
+import {
+    adjustLaunch,
+    launches,
+    launchMapRadius,
+    launchNear,
+    launchTypes,
+    prepareLaunch,
+    type Launch,
+    type LaunchKind,
+    type LaunchSearch
+} from './launch.ts';
 import { releaseCreation, type Destination } from './release-creation.ts';
 import type { Studio } from './studio.ts';
 import './launch-studio.css';
 
-interface Props {
+interface LaunchStudioProps {
     readonly source: WorldObject;
     readonly studio: Studio;
     readonly back: () => void;
     readonly cancel: () => void;
 }
-function LaunchPreview({ trial, studio }: { trial: Launch; studio: Studio; }) {
-    const [paused, pause] = useState(() => window.matchMedia('(prefers-reduced-motion: reduce)').matches);
-    const start = useCallback((scene: FjordScene) => {
-        const { world, item } = trial;
-        const size = computeSize(computeVolume(item.sketch), item.scale);
-        scene.show(world.objects, '', false, [item.id]);
-        function begin() {
-            const play = new SoloPlay(world);
-            play.startAtCreation(item.id, scene.aspect);
-            return play;
+
+interface LaunchChoice {
+    readonly destination: Destination;
+    readonly initial: LaunchSearch | Launch;
+}
+
+export function LaunchStudio({ studio, source, back, cancel }: LaunchStudioProps) {
+    const [kind, choose] = useState<LaunchKind>();
+    const [choice, setChoice] = useState<LaunchChoice>();
+    const [error, report] = useState('');
+    const view = studio.snapshot();
+    const worlds = [view.world, ...view.worlds.filter((o) => o.id !== view.world.id)].filter((o) => !o.game);
+    function select(destination: Destination) {
+        if (!kind) {
+            return;
         }
-        let play = begin();
-        let time = 0;
-        return (dt: number) => {
-            time += dt;
-            if (time > 4) {
-                play = begin();
-                time = 0;
+        const world = typeof destination === 'string'
+            ? {
+                ...createWorld(studio.nextId()),
+                name: projectName(destination, view.worlds),
+                terrain: starterTerrain(destination)
             }
-            const frame = play.advance(dt, { ...idleInput, move: time < 1 ? .35 : 0 });
-            const body = frame.poses.find((o) => o.id === item.id);
-            if (!body) {
-                play = begin();
-                time = 0;
-                return;
-            }
-            const distance = Math.max(
-                4,
-                size.height * 1.6,
-                Math.hypot(size.width, size.depth) * 1.35 / Math.min(1, scene.aspect)
-            );
-            const camera = {
-                x: body.x + distance * .38,
-                y: body.y + size.height / 2 + distance * .48,
-                z: body.z + distance * .93,
-                yaw: .39,
-                pitch: -.45
-            };
-            scene.play({ ...frame, camera }, dt);
-        };
-    }, [trial]);
+            : destination;
+        const initial = prepareLaunch({ source, kind, destination: world, nextId: () => studio.nextId() });
+        if (typeof initial === 'string') {
+            report(initial);
+            return;
+        }
+        report('');
+        setChoice({ destination, initial });
+    }
+    function previous() {
+        report('');
+        if (!kind) {
+            return back();
+        }
+        choose(undefined);
+    }
+    if (choice) {
+        return <LaunchPlacement {...choice} studio={studio} back={() => setChoice(undefined)} cancel={cancel} />;
+    }
     return (
-        <div className="swim-window">
-            <PreviewCanvas
-                world={trial.world}
-                label={trial.kind + ' placement preview'}
-                quality={studio.graphics.choice}
-                rate={paused ? 0 : 1}
-                start={start}
+        <>
+            <LaunchHeader
+                busy={view.busy}
+                back={previous}
+                title={kind ? 'Choose world' : 'Launch as…'}
+                cancel={cancel}
             />
-            <button onClick={() => pause(!paused)}>{paused ? 'Resume preview' : 'Pause preview'}</button>
+            <div className="launch-source">
+                <Thumbnail item={source} />
+                <strong>{source.name}</strong>
+                <small>{kind ?? 'Choose how to enter the world with a copy.'}</small>
+            </div>
+            {error && <small role="alert" className="warning">{error}</small>}
+            {kind
+                ? <WorldChoices worlds={worlds} locked={view.busy} open={select} create={select} />
+                : <LaunchTypes choose={choose} />}
+        </>
+    );
+}
+
+interface HeaderProps {
+    readonly busy: boolean;
+    readonly title: string;
+    readonly back: () => void;
+    readonly cancel: () => void;
+}
+
+function LaunchHeader({ busy, title, back, cancel }: HeaderProps) {
+    return (
+        <div className="row">
+            <button disabled={busy} onClick={back}>Back</button>
+            <strong>{title}</strong>
+            <button disabled={busy} onClick={cancel}>Cancel</button>
         </div>
     );
 }
 
-export function LaunchStudio({ studio, source, back, cancel }: Props) {
-    const [kind, choose] = useState<LaunchKind>();
-    const [destination, setDestination] = useState<Destination>();
-    const [history, change] = useState<readonly Launch[]>([]);
-    const [error, report] = useState('');
+function LaunchTypes({ choose }: { choose: (kind: LaunchKind) => void; }) {
+    return (
+        <div className="launch-types">
+            {launchTypes.map((name) => (
+                <button key={name} aria-label={name} onClick={() => choose(name)}>
+                    <strong>{name}</strong>
+                    <small>{launches[name].hint}</small>
+                </button>
+            ))}
+        </div>
+    );
+}
+
+interface PlacementProps extends LaunchChoice, Omit<LaunchStudioProps, 'source'> {}
+const center = { x: 0, z: 0 };
+
+function LaunchPlacement({ initial, destination, studio, back, cancel }: PlacementProps) {
+    const [history, change] = useState<readonly Launch[]>('issue' in initial ? [] : [initial]);
+    const [map, showMap] = useState(false);
+    const [feedback, report] = useState('');
     const trial = history.at(-1);
     const view = studio.snapshot();
-    const worlds = [view.world, ...view.worlds.filter((o) => o.id !== view.world.id)].filter((o) => !o.game);
-    function select(value: Destination) {
-        if (!kind) {
-            return;
-        }
-        const world = typeof value === 'string'
-            ? { ...createWorld(studio.nextId()), name: projectName(value, view.worlds), terrain: starterTerrain(value) }
-            : value;
-        const result = prepareLaunch({ source, kind, destination: world, nextId: () => studio.nextId() });
-        if (typeof result === 'string') {
-            report(result);
-            return;
-        }
-        report('');
-        setDestination(value);
-        change([result]);
+    const header = { busy: view.busy, cancel, back: map ? () => showMap(false) : back };
+    function place(next: Launch, point: GroundPoint) {
+        const distance = Math.hypot(next.item.x - point.x, next.item.z - point.z);
+        report(distance ? 'Moved ' + distance.toFixed(1) + ' m to the nearest clear spot.' : '');
+        change([...history.slice(-31), next]);
+        showMap(false);
     }
-    function move(dx: number, dz: number, turn = false) {
-        if (!trial) {
-            return;
+    function preview(point: GroundPoint) {
+        const next = launchNear(trial ?? initial, point);
+        if (typeof next === 'string') {
+            return next;
         }
-        const { x, z, turns } = trial.item;
-        const next = adjustLaunch(trial, { x: x + dx, z: z + dz, turns: turn ? (turns + 1) % 4 : turns });
+        place(next, point);
+    }
+    if (!trial || map) {
+        const surface = initial.kind === 'Vehicle' ? 'road or land' : launches[initial.kind].surface.toLowerCase();
+        return (
+            <>
+                <LaunchHeader {...header} title={initial.kind + ' · Location'} />
+                <AreaPicker
+                    world={initial.destination}
+                    start={trial?.item ?? center}
+                    issue={!trial && 'issue' in initial ? initial.issue : ''}
+                    hint={'Choose ' + surface + '. We’ll look for room within ' + launchMapRadius + ' m.'}
+                    preview={preview}
+                />
+            </>
+        );
+    }
+    function undo() {
+        report('');
+        change(history.slice(0, -1));
+    }
+    return (
+        <>
+            <LaunchHeader {...header} title={trial.kind} />
+            <LaunchPreview trial={trial} studio={studio} />
+            <LaunchAdjust
+                trial={trial}
+                place={place}
+                undo={history.length > 1 ? undo : undefined}
+                map={() => showMap(true)}
+                feedback={feedback}
+                report={report}
+            />
+            <LaunchActions trial={trial} studio={studio} destination={destination} />
+        </>
+    );
+}
+
+interface AdjustProps {
+    readonly trial: Launch;
+    readonly place: (next: Launch, point: GroundPoint) => void;
+    readonly undo: (() => void) | undefined;
+    readonly map: () => void;
+    readonly feedback: string;
+    readonly report: (feedback: string) => void;
+}
+
+function LaunchAdjust({ trial, place, undo, map, feedback, report }: AdjustProps) {
+    const { x, z, turns } = trial.item;
+    function move(dx: number, dz: number, turn = false) {
+        const point = { x: x + dx, z: z + dz, turns: turn ? (turns + 1) % 4 : turns };
+        const next = adjustLaunch(trial, point);
         if (typeof next === 'string') {
             report(next);
             return;
         }
-        report('');
-        change([...history.slice(-31), next]);
+        place(next, point);
     }
-    function previous() {
-        report('');
-        if (trial) {
-            change([]);
-            setDestination(undefined);
-        }
-        else if (kind) {
-            choose(undefined);
-        }
-        else {
-            back();
-        }
-    }
+    return (
+        <>
+            <div className="row">
+                <strong>{trial.world.name} · {trial.surface} · {x}, {z} · {turns * 90}°</strong>
+                {trial.world.terrain && <button onClick={map}>Choose on map</button>}
+            </div>
+            {feedback && <small role="status">{feedback}</small>}
+            <div className="launch-adjust">
+                <button aria-label="Move left" onClick={() => move(-1, 0)}>←</button>
+                <button aria-label="Move forward" onClick={() => move(0, -1)}>↑</button>
+                <button aria-label="Move back" onClick={() => move(0, 1)}>↓</button>
+                <button aria-label="Move right" onClick={() => move(1, 0)}>→</button>
+                <button onClick={() => move(0, 0, true)}>Turn creation</button>
+                <button disabled={!undo} onClick={undo}>Undo placement</button>
+            </div>
+        </>
+    );
+}
+
+interface ActionProps {
+    readonly trial: Launch;
+    readonly studio: Studio;
+    readonly destination: Destination;
+}
+
+function LaunchActions({ trial, studio, destination }: ActionProps) {
+    const view = studio.snapshot();
     const locked = view.busy || view.status !== 'Saved' || view.draftSaving;
     function release(play: boolean) {
-        if (!trial || !destination || locked || studio.snapshot().busy) {
+        if (locked || studio.snapshot().busy) {
             return;
         }
         void releaseCreation(studio, { destination, world: trial.world, item: trial.item, play });
     }
     return (
         <>
-            <div className="row">
-                <button disabled={view.busy} onClick={previous}>Back</button>
-                <strong>{trial ? trial.kind : kind ? 'Choose world' : 'Launch as…'}</strong>
-                <button disabled={view.busy} onClick={cancel}>Cancel</button>
+            <small>{launches[trial.kind].hint} Your original stays in {view.world.name}.</small>
+            {trial.item.disabledRules?.length
+                ? <small role="status">Reconnect missing rule targets in Build.</small>
+                : null}
+            {view.notice && <small role="status">{view.notice}</small>}
+            <div className="release-actions">
+                <button disabled={locked} className="primary" onClick={() => release(true)}>
+                    {launches[trial.kind].action}
+                </button>
+                <button disabled={locked} onClick={() => release(false)}>Place and build</button>
             </div>
-            {!trial && (
-                <div className="launch-source">
-                    <Thumbnail item={source} />
-                    <strong>{source.name}</strong>
-                    <small>{kind ?? 'Choose how to enter the world with a copy.'}</small>
-                </div>
-            )}
-            {!kind && (
-                <div className="launch-types">
-                    {launchTypes.map((name) => (
-                        <button
-                            key={name}
-                            aria-label={name}
-                            onClick={() => choose(name)}
-                        >
-                            <strong>{name}</strong>
-                            <small>{launches[name].hint}</small>
-                        </button>
-                    ))}
-                </div>
-            )}
-            {error && <small role="alert" className="warning">{error}</small>}
-            {kind && !trial && <WorldChoices worlds={worlds} locked={false} open={select} create={select} />}
-            {trial && (
-                <>
-                    <LaunchPreview trial={trial} studio={studio} />
-                    <strong>
-                        {trial.world.name} · {trial.surface} · {trial.item.x}, {trial.item.z} · {trial.item.turns * 90}°
-                    </strong>
-                    <small>{launches[trial.kind].hint} Your original stays in {view.world.name}.</small>
-                    {trial.item.disabledRules?.length
-                        ? <small role="status">Reconnect missing rule targets in Build.</small>
-                        : null}
-                    <div className="launch-adjust">
-                        <button aria-label="Move left" onClick={() => move(-1, 0)}>←</button>
-                        <button aria-label="Move forward" onClick={() => move(0, -1)}>↑</button>
-                        <button aria-label="Move back" onClick={() => move(0, 1)}>↓</button>
-                        <button aria-label="Move right" onClick={() => move(1, 0)}>→</button>
-                        <button onClick={() => move(0, 0, true)}>Turn creation</button>
-                        <button
-                            disabled={history.length < 2}
-                            onClick={() => {
-                                report('');
-                                change(history.slice(0, -1));
-                            }}
-                        >
-                            Undo placement
-                        </button>
-                    </div>
-                    {view.notice && <small role="status">{view.notice}</small>}
-                    <div className="release-actions">
-                        <button disabled={locked} className="primary" onClick={() => release(true)}>
-                            {launches[trial.kind].action}
-                        </button>
-                        <button disabled={locked} onClick={() => release(false)}>Place and build</button>
-                    </div>
-                </>
-            )}
         </>
     );
 }

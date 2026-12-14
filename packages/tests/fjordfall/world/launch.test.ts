@@ -1,20 +1,29 @@
 import { expect, it } from 'vitest';
+
 import { setAbility } from '../../../../apps/fjordfall/src/abilities/ability.ts';
 import { createTrout } from '../../../../apps/fjordfall/src/drawing/create-trout.ts';
 import { idleInput, SoloPlay } from '../../../../apps/fjordfall/src/play/solo-play.ts';
 import { frustum } from '../../../../apps/fjordfall/src/play/visibility.ts';
 import { starterTerrain } from '../../../../apps/fjordfall/src/terrain/starter-terrain.ts';
 import { createObject, createWorld } from '../../../../apps/fjordfall/src/world/fjord-world.ts';
-import { adjustLaunch, launchTypes, prepareLaunch } from '../../../../apps/fjordfall/src/world/launch.ts';
+import {
+    adjustLaunch,
+    launchNear,
+    prepareLaunch,
+    type LaunchKind
+} from '../../../../apps/fjordfall/src/world/launch.ts';
 import { validateWorld } from '../../../../apps/fjordfall/src/world/world-file.ts';
 
 const base = { ...createWorld('home'), sketch: createTrout() };
 const source = createObject(base, 'original', { x: 0, z: 7.6 });
-function prepare(kind: typeof launchTypes[number], destination = base) {
+function prepare(kind: LaunchKind, destination = base) {
     let n = 0;
     const trial = prepareLaunch({ source, kind, destination, nextId: () => 'new' + (++n) });
     if (typeof trial === 'string') {
         throw Error(trial);
+    }
+    if ('issue' in trial) {
+        throw Error(trial.issue);
     }
     return trial;
 }
@@ -57,7 +66,7 @@ it.each(['Bird', 'Vehicle', 'Boat', 'Companion', 'Building'] as const)('launches
     }
 });
 it('explains incompatible abilities, dry worlds and blocked manual positions', () => {
-    const input = { source, destination: base, nextId: () => crypto.randomUUID() };
+    const input = { source, destination: base, nextId: () => 'copy' };
     expect(prepareLaunch({ ...input, kind: 'Boat' })).toMatch(/water/i);
     expect(prepareLaunch({ ...input, source: setAbility(source, 'Drive', true), kind: 'Bird' })).toMatch(/Drive/);
     expect(prepareLaunch({ ...input, source: setAbility(source, 'Follow', true), kind: 'Building' })).toMatch(/Follow/);
@@ -118,7 +127,7 @@ it('explains a fully hidden creation before opening a preview without a pose', (
         light: source.light,
         ability: 'Manual' as const
     };
-    const result = prepareLaunch({ source: { ...source, sketch, parts: [part] }, destination: base, kind: 'Bird', nextId: () => crypto.randomUUID() });
+    const result = prepareLaunch({ source: { ...source, sketch, parts: [part] }, destination: base, kind: 'Bird', nextId: () => 'copy' });
     expect(typeof result === 'string' ? result : '').toMatch(/visible|hidden/i);
 });
 
@@ -126,9 +135,60 @@ it('keeps horn and lights opt-in for birds while respecting a preconfigured flye
     const bird = prepare('Bird');
     expect(bird.item.abilities).toMatchObject({ horn: false, lights: false });
     const configured = setAbility(source, 'Fly', true);
-    const result = prepareLaunch({ source: configured, destination: base, kind: 'Bird', nextId: () => crypto.randomUUID() });
+    const result = prepareLaunch({ source: configured, destination: base, kind: 'Bird', nextId: () => 'copy' });
     if (typeof result === 'string') {
         throw Error(result);
     }
     expect(result.item.abilities).toMatchObject({ horn: true, lights: true });
+});
+
+it('recovers a failed local search at a distant painted lake and sails through clear water', () => {
+    const edits: Record<string, 'Water'> = {};
+    for (let x = 52; x < 68; x++) {
+        for (let z = -8; z < 8; z++) {
+            for (let y = -4; y < 0; y++) {
+                edits[[x, y, z].join(',')] = 'Water';
+            }
+        }
+    }
+    const destination = { ...base, terrain: { ...starterTerrain('Blank world'), edits } };
+    expect(validateWorld(destination)).toEqual([]);
+    const search = prepareLaunch({ source, destination, kind: 'Boat', nextId: () => 'boat' });
+    expect(search).toMatchObject({ issue: expect.stringMatching(/water/i) });
+    if (typeof search === 'string') {
+        throw Error(search);
+    }
+    expect(launchNear(search, { x: 40, z: 0 })).toMatch(/water/i);
+    const trial = launchNear(search, { x: 60, z: 0 });
+    if (typeof trial === 'string') {
+        throw Error(trial);
+    }
+    expect(trial.item).toMatchObject({ id: 'boat', x: 60, z: 0 });
+    expect(adjustLaunch(trial, { x: 60, z: -5, turns: 0 })).toMatch(/water/i);
+    const shore = launchNear(trial, { x: 60, z: -5 });
+    expect(shore).toMatchObject({ item: { id: 'boat', x: 60, z: -3.5 } });
+    const play = new SoloPlay(trial.world);
+    play.startAtCreation(trial.item.id);
+    for (let i = 0; i < 60; i++) {
+        play.advance(1 / 60, { ...idleInput, move: 1, turn: .1 });
+    }
+    const frame = play.advance(0, idleInput);
+    expect(frame.occupied).toBe('boat');
+    expect(frame.poses[0].z).toBeLessThan(-3);
+    expect(frame.poses[0].x).not.toBe(60);
+    expect(destination.objects).toEqual([]);
+    expect(source.abilities).toBeUndefined();
+});
+
+it.each(['Bird', 'Vehicle', 'Companion', 'Building'] as const)('moves a valid %s preview to the chosen area without duplicating its copy', (kind) => {
+    const destination = { ...base, terrain: starterTerrain('Blank world') };
+    const trial = prepare(kind, destination);
+    const moved = launchNear(trial, { x: -76, z: 64 });
+    if (typeof moved === 'string') {
+        throw Error(moved);
+    }
+    expect(moved.item).toMatchObject({ id: trial.item.id, x: -76, z: 64 });
+    expect(moved.world.objects).toEqual([moved.item]);
+    expect(destination.objects).toEqual([]);
+    expect(launchNear(trial, { x: 129, z: 64 })).toMatch(/map/i);
 });
