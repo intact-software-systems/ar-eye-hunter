@@ -1,7 +1,16 @@
-import { expect, test, type Page } from '@playwright/test';
+import {
+    expect,
+    test,
+    type Page
+} from '@playwright/test';
 import { randomUUID } from 'node:crypto';
 
-import { button, loseGraphicsContext, place, worldFile } from './studio-controls.ts';
+import {
+    button,
+    loseGraphicsContext,
+    place,
+    worldFile
+} from './studio-controls.ts';
 
 interface Player {
     readonly page: Page;
@@ -603,9 +612,12 @@ test('keep a shared project locally and reopen it after leaving and reloading', 
     expect(await exported(visitor)).toEqual(original);
     await visitor.reload();
     await button(visitor, 'Worlds').tap();
-    await expect(visitor.getByRole('button', { name: /Room copy/ })).toBeVisible();
+    await expect(visitor.getByRole('button', { name: /^Room copy 1 · / })).toBeVisible();
+    const copyName = 'Room copy 1 · ' + source.name;
+    await expect(visitor.getByLabel('Name', { exact: true })).toHaveValue(copyName);
     await visitor.keyboard.press('Escape');
     const copy = await exported(visitor);
+    expect(copy.name).toBe(copyName);
     expect(copy.sketch).toEqual(source.sketch);
     expect(copy.id).not.toBe(source.id);
     expect(copy.id).not.toBe(original.id);
