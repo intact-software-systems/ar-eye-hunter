@@ -188,25 +188,55 @@ it('merges independent local and library finishes, including reset, without gues
     expect(preview({ ...cube, sketch: { ...cube.sketch, faceFinishes: { 10: lights } } }).issues[0]).toMatch(/finish/);
     expect(preview(reconcileCreation(finished, 2).after).world).toBeUndefined();
 });
-it('refuses a concurrent flip that swaps occupied blocks under a new finish in rooms and library updates', () => {
-    const grid = cube.sketch.grid.map((_, i) => i === 31 ? 8 : i === 32 ? 2 : 0);
-    const original = { ...cube, sketch: { ...cube.sketch, grid } };
-    const local = { ...original, libraryVersion: 'v1', sketch: { ...original.sketch, faceFinishes: { 190: lights } } };
+function row(start: number, colours: number[]) {
+    return cube.sketch.grid.map((_, i) => colours[i - start] ?? 0);
+}
+
+const symmetric = row(29, [3, 3, 3, 3, 3, 3]);
+it.each([
+    {
+        layer: 'two coloured blocks',
+        original: { grid: row(31, [8, 2]) },
+        redraw: { grid: row(31, [2, 7]) }
+    },
+    {
+        layer: 'grid',
+        original: { grid: row(29, [4, 1, 8, 8, 2, 5]) },
+        redraw: { grid: row(29, [7, 2, 8, 8, 1, 4]) }
+    },
+    {
+        layer: 'block overrides',
+        original: { grid: symmetric, overrides: { 29: 4, 30: 1, 31: 8, 32: 8, 33: 2, 34: 5 } },
+        redraw: { overrides: { 29: 7, 30: 2, 31: 8, 32: 8, 33: 1, 34: 4 } }
+    },
+    {
+        layer: 'face paint',
+        original: { grid: symmetric, faceInks: { 178: 4, 184: 1, 190: 8, 196: 8, 202: 2, 208: 5 } },
+        redraw: { faceInks: { 178: 7, 184: 2, 190: 8, 196: 8, 202: 1, 208: 4 } }
+    }
+])('refuses flip and repaint under a new finish in rooms and placements for $layer', ({ original, redraw }) => {
+    const item = { ...cube, sketch: { ...cube.sketch, ...original } };
+    const local = { ...item, libraryVersion: 'v1', sketch: { ...item.sketch, faceFinishes: { 190: lights } } };
     const flip = { flip: true, rounded: false, eye: false, tail: false, fin: false };
-    const flipped = designSwimmer(original, flip);
+    const flipped = designSwimmer(item, flip);
     expect(designSwimmer(local, flip).sketch.faceFinishes).toEqual({ 196: lights });
-    const source = { ...version, world: scene(original) };
-    const retouched = { ...flipped, sketch: { ...flipped.sketch, overrides: { 31: 8 } } };
-    const redrawn = { ...flipped, sketch: { ...flipped.sketch, grid: flipped.sketch.grid.map((ink, i) => i === 32 ? 7 : ink) } };
-    for (const changed of [flipped, retouched, redrawn]) {
+    const source = { ...version, world: scene(item) };
+    function preview(changed: WorldObject) {
         const target = { ...source, id: 'v2', parent: 'v1', world: scene(changed) };
-        const preview = previewUpdates({ world: scene(local), versions: [source, target], target, ids: [cube.id] });
-        expect.soft(preview.issues.join(' ')).toMatch(/finish/);
-        expect.soft(mergeWorld(scene(original), scene(local), scene(changed)).left).toBeTruthy();
-        expect.soft(mergeWorld(scene(original), scene(changed), scene(local)).left).toBeTruthy();
+        return previewUpdates({ world: scene(local), versions: [source, target], target, ids: [cube.id] });
     }
 
-    const repainted = { ...original, sketch: { ...original.sketch, overrides: { 32: 7 } } };
-    const merged = mergeWorld(scene(original), scene(local), scene(repainted));
-    expect(merged.right?.objects[0].sketch).toMatchObject({ overrides: { 32: 7 }, faceFinishes: { 190: lights } });
+    const retouched = { ...flipped, sketch: { ...flipped.sketch, overrides: { ...flipped.sketch.overrides, 31: 8 } } };
+    const redrawn = { ...flipped, sketch: { ...flipped.sketch, ...redraw } };
+    for (const changed of [flipped, retouched, redrawn]) {
+        expect.soft(preview(changed).issues.join(' ')).toMatch(/finish/);
+        expect.soft(mergeWorld(scene(item), scene(local), scene(changed)).left).toBeTruthy();
+        expect.soft(mergeWorld(scene(item), scene(changed), scene(local)).left).toBeTruthy();
+    }
+
+    const repainted = { ...item, sketch: { ...item.sketch, overrides: { ...item.sketch.overrides, 32: 7 } } };
+    const merged = mergeWorld(scene(item), scene(local), scene(repainted));
+    const expected = { overrides: { 32: 7 }, faceFinishes: { 190: lights } };
+    expect(merged.right?.objects[0].sketch).toMatchObject(expected);
+    expect(preview(repainted).world?.objects[0].sketch).toMatchObject(expected);
 });
