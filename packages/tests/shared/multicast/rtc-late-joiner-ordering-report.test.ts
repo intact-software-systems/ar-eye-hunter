@@ -13,7 +13,7 @@ import {
 } from '@shared/al-contracts/al-contract.ts';
 import { createInMemoryALAdmissionState, InMemoryAdmissionBackend } from '@shared/alm/al-admission-backend.ts';
 
-import { drainUntil } from '../advance-until.ts';
+import { advanceUntil, drainUntil } from '../advance-until.ts';
 import {
     createServerOrderingReport,
     createSharedHeadCarrierStores,
@@ -128,13 +128,14 @@ describe('RTC delivery to a fresh track after two WS broadcasts excluded the joi
             await vi.advanceTimersByTimeAsync(6_999 - (Date.now() - receivedAt));
             expect(joiner.delivered).toEqual([]);
 
-            // Keep the full release window so a delivery on a timer boundary can queue its ACK on the next tick.
+            // Observe the held delivery before allowing any additional turns for its ACK.
             await vi.advanceTimersByTimeAsync(10_999 - (Date.now() - receivedAt));
             await drainUntil(() => joiner.delivered.length > 0);
             expect(joiner.delivered.length).toBeGreaterThan(0);
         }
 
-        await drainUntil(async () => readOwnAcks(await joiner.readSentControls('a'), copy).length > 0);
+        // A signature completing on the last fake timer queues the ACK on the following tick.
+        await advanceUntil(async () => readOwnAcks(await joiner.readSentControls('a'), copy).length > 0, 1, 10);
         expect(readOwnAcks(await joiner.readSentControls('a'), copy)).toEqual(['delivered']);
         const requests = (await joiner.readSent('a')).map((control) => readGapRequestNumber(control, 'c'));
         expect(requests.filter((number) => number !== undefined)).toEqual(held ? [1, 2, 3] : []);
