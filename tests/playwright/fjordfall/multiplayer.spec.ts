@@ -246,12 +246,16 @@ test('a returning account keeps the role and team assigned by the host', async (
     await button(page, 'Worlds').click();
     await page.getByText(/Host controls/).click();
     const role = page.getByRole('combobox', { name: 'Role', exact: true });
+    const area = page.getByLabel('Build area');
+    await expect(area).toHaveValue('Anywhere', { timeout: 2000 });
+    await area.selectOption('West half');
     await role.selectOption('Spectator');
     await page.getByLabel('Team', { exact: true }).fill('Blue');
     await leave(guest.page);
     await expect(role).toHaveCount(0);
     await together(guest, code, { register: false });
     await expect(role).toHaveValue('Spectator');
+    await expect(area).toHaveValue('West half');
     await expect(page.getByLabel('Team', { exact: true })).toHaveValue('Blue');
     await leave(guest.page);
     await button(page, 'Leave room').click();

@@ -304,6 +304,14 @@ the original scene. A new rule can address any creation.
    Both respect the assigned owner and team. When access ends, the driver exits
    and any carried creation returns to where it was picked up. Guests see
    **Paused by host** while the host adjusts settings during a pause.
+   For Builders and Designers, set **Build area** to **West half** (negative X),
+   **East half** (positive X), **Near spawn** (12 units on each side of spawn)
+   or **Anywhere**. A limited guest can draw on the shared canvas. Changed
+   creations must fit entirely inside the area before and after editing.
+   Terrain cells and new rule targets must also fit. Only unrestricted builders
+   and the owner can change world settings or reorder creations. Changing the
+   area ends any workshop grant that no longer fits. These limits apply to
+   building. Players can still explore the whole landscape.
    Each avatar entering a touch trigger runs its actions.
 4. **Edit creation** asks the host for exclusive access to one creation. Other players can work elsewhere. They see a small live thumbnail when selecting the creation. Only accepted changes enter the shared document. Cancel or finish to release it. A room draft lasts only for that session. After loss of access, use **Save as new** while still connected if permitted.
 5. Keep the host tab active. **Worlds → Export** saves the accepted room copy.

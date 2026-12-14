@@ -484,3 +484,21 @@ it('explains a view-only refusal for both complete edits and transfers without w
         await host.close();
     }
 });
+
+it('cancels an active workshop grant and refuses queued work outside a changed area', async () => {
+    const host = await RoomSession.open(login, workshop);
+    try {
+        expect((await host.command('guest', claim(fish.id)))?.error).toBe('');
+        host.access.setArea('guest', 'East half');
+        expect(host.leases.list).toEqual([]);
+        expect((await host.command('guest', claim(fish.id, 2)))?.error).toBeTruthy();
+        expect((await host.command('guest', claim(dock.id, 3)))?.error).toBe('');
+        const data = await packWorld({ ...workshop, objects: [{ ...fish, x: -6 }, dock] });
+        const result = await host.command('guest', { kind: 'edit', round: 0, proposal: { id: 'outside', base: 1, data } });
+        expect(result?.error).toContain('East half');
+        expect(host.head.revision).toBe(1);
+    }
+    finally {
+        await host.close();
+    }
+});

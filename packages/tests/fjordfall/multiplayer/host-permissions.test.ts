@@ -103,7 +103,7 @@ it('a designer can draw and resculpt existing creations but cannot change world 
     const item = createObject(base, 'trout', { x: 0, z: 6 });
     const world = { ...base, objects: [item] };
     const painted = { ...item, sketch: createTrout(), light: '#112233' };
-    expect(access.canEditObject('artist', item.id)).toBe(true);
+    expect(access.canEditObject('artist', item)).toBe(true);
     expect(access.allows('artist', world, { ...world, sketch: createTrout(), objects: [painted] })).toBe(true);
     for (
         const next of [
@@ -121,7 +121,7 @@ it('a designer can draw and resculpt existing creations but cannot change world 
     }
     access.lock(item.id, { team: 'Red', owner: '', drive: false, carry: true });
     expect(access.allows('artist', world, { ...world, objects: [painted] })).toBe(false);
-    expect(access.canEditObject('artist', item.id)).toBe(false);
+    expect(access.canEditObject('artist', item)).toBe(false);
     access.locked = true;
     expect(access.allows('artist', world, { ...world, sketch: createTrout() })).toBe(false);
 });

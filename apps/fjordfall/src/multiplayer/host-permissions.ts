@@ -1,6 +1,7 @@
 import { jsonEquals } from '@shared/repository/state-utils.ts';
 
 import type { FjordWorld, WorldObject } from '../world/fjord-world.ts';
+import { fitsArea, withinBuildArea, type BuildArea } from './build-area.ts';
 
 export const roles = ['Builder', 'Designer', 'Player', 'Spectator'] as const;
 export const invitations = {
@@ -41,6 +42,7 @@ export class HostPermissions {
     readonly capacity: number;
     private readonly assignments = new Map<string, Membership>();
     private readonly restrictedPlayers = new Set<string>();
+    private readonly areas = new Map<string, BuildArea>();
     private readonly departed = new Set<string>();
     readonly members = new Map<
         string,
@@ -132,6 +134,10 @@ export class HostPermissions {
         if (!this.locked && (role === 'Spectator' || role === 'Player')) {
             return role + ' access. Ask the owner for Designer or Builder access to edit.';
         }
+        const area = this.area(id);
+        if (!this.locked && area !== 'Anywhere') {
+            return role + ' access · ' + area + '. Keep edits inside your area or ask the owner about restrictions.';
+        }
         if (!this.locked && role === 'Designer') {
             return 'Designer access. Draw or reshape unlocked creations. Ask the owner for Builder access to do more.';
         }
@@ -147,9 +153,21 @@ export class HostPermissions {
         const member = this.members.get(id);
         return (!lock.owner || lock.owner === member?.principalId) && (!lock.team || lock.team === member?.team);
     }
-    canEditObject(id: string, object: string) {
-        const lock = this.locks.get(object);
-        return this.canEdit(id) && (id === this.director || !lock || this.owns(id, lock));
+    area(id: string): BuildArea {
+        const member = this.members.get(id);
+        return member ? this.areas.get(member.principalId) ?? 'Anywhere' : 'Anywhere';
+    }
+    setArea(id: string, area: BuildArea) {
+        const member = this.members.get(id);
+        if (member && id !== this.director) {
+            this.areas.set(member.principalId, area);
+            this.permissionsChanged?.();
+        }
+    }
+    canEditObject(id: string, object: WorldObject) {
+        const lock = this.locks.get(object.id);
+        return this.canEdit(id) &&
+            (id === this.director || (!lock || this.owns(id, lock)) && fitsArea(this.area(id), object));
     }
     allowPossession(id: string, allowed: boolean) {
         const member = this.members.get(id);
@@ -201,6 +219,6 @@ export class HostPermissions {
                 return false;
             }
         }
-        return true;
+        return withinBuildArea(this.area(id), current, next);
     }
 }

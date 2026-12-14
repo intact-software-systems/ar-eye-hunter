@@ -1,4 +1,5 @@
 import { useState } from 'react';
+import { buildAreas, type BuildArea } from './build-area.ts';
 import { roles, type Membership, type ObjectAccess } from './host-permissions.ts';
 import type { RoomSession } from './room-session.ts';
 
@@ -50,6 +51,24 @@ export function HostControls({ room }: { room: RoomSession; }) {
                                 {roles.map((role) => <option key={role}>{role}</option>)}
                             </select>
                         </label>
+                        <label>
+                            Build area<select
+                                value={access.area(id)}
+                                disabled={member.role === 'Spectator' || member.role === 'Player'}
+                                onChange={(event) => {
+                                    access.setArea(id, event.target.value as BuildArea);
+                                    refresh();
+                                }}
+                            >
+                                {buildAreas.map((area) => <option key={area}>{area}</option>)}
+                            </select>
+                        </label>
+                        {access.area(id) !== 'Anywhere' && (
+                            <small>
+                                West covers negative X, east positive X. Near spawn extends 12 units in each direction.
+                                The whole creation must fit. World settings stay locked.
+                            </small>
+                        )}
                         <label>
                             Can drive and carry<input
                                 type="checkbox"

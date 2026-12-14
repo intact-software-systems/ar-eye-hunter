@@ -75,10 +75,14 @@ export class RoomLeases {
             return active.grant.token;
         }
     }
+    private canEdit(owner: string, object: string) {
+        const item = this.session.document.head?.world.objects.find((item) => item.id === object);
+        return !!item && this.session.access.canEditObject(owner, item);
+    }
     private valid(entry: Active) {
         const { grant, until } = entry;
         return this.session.available() &&
-            (!this.host || this.session.access.canEditObject(grant.owner, grant.object) &&
+            (!this.host || this.canEdit(grant.owner, grant.object) &&
                     (grant.owner === this.own || performance.now() < until));
     }
     async acquire(item: WorldObject) {
@@ -161,7 +165,7 @@ export class RoomLeases {
     }
     prune() {
         for (const [owner, request] of this.queued) {
-            if (!this.session.access.canEditObject(owner, request.object)) {
+            if (!this.canEdit(owner, request.object)) {
                 this.queued.delete(owner);
             }
         }
@@ -185,7 +189,7 @@ export class RoomLeases {
             }
             return true;
         }
-        if (!this.session.available() || !this.session.access.canEditObject(owner, object)) {
+        if (!this.session.available() || !this.canEdit(owner, object)) {
             return false;
         }
         this.queued.set(owner, request);
