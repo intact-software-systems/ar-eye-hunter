@@ -1,5 +1,8 @@
 import { expect, test } from '@playwright/test';
 
+import { composeDrawing, drawingLayer } from '../../../apps/fjordfall/src/layers/drawing-layers.ts';
+import { createWorld } from '../../../apps/fjordfall/src/world/fjord-world.ts';
+
 import { button, picture, worldFile } from './studio-controls.ts';
 
 test('sample a face, gloss its block and undo a whole layer in one step', async ({ page }, info) => {
@@ -91,4 +94,53 @@ test('sample a face, gloss its block and undo a whole layer in one step', async 
         9436: { effect: 'Lights', properties }
     });
     expect(item.sketch.faceInks).toBeUndefined();
+});
+
+test('recover from an oversized layer while scrolled to Reflection', async ({ page }, info) => {
+    const layer = drawingLayer('reef', 1);
+    const grid = layer.grid.map((_, i) => i < 1400 ? (i + Math.floor(i / 64)) % 2 : 0);
+    const sketch = composeDrawing([{ ...layer, grid, depth: 10 }]);
+    const world = { ...createWorld('reef'), name: 'Coral reef', sketch };
+    await page.goto('/#studio');
+    await button(page, 'Worlds').click();
+    await page.getByLabel('Import world').setInputFiles({
+        name: 'reef.json',
+        mimeType: 'application/json',
+        buffer: Buffer.from(JSON.stringify(world))
+    });
+    await expect(button(page, 'Worlds')).toHaveText('Coral reef');
+    for (const name of ['Make 3D', 'Edit six views', 'Expand Front', 'Finish']) {
+        await button(page, name).click();
+    }
+    if (info.project.name === 'phone') {
+        await page.setViewportSize({ width: 320, height: 568 });
+    }
+    if (info.project.name === 'tablet') {
+        await page.setViewportSize({ width: 568, height: 320 });
+    }
+    const front = page.getByLabel('Front blocks', { exact: true });
+    await front.press('Enter');
+    await button(page, 'Drawing layer').click();
+    const finish = page.getByRole('dialog', { name: 'Face finish' });
+    const reflection = finish.getByRole('slider', { name: 'Reflection' });
+    await reflection.scrollIntoViewIfNeeded();
+    await reflection.press('End');
+    const alert = finish.getByRole('alert');
+    await expect(alert).toContainText('4 MiB');
+    await picture(page, 'finish-refusal');
+    await expect(alert).toBeInViewport({ ratio: 1 });
+    const header = (await finish.getByRole('status').boundingBox())!;
+    expect((await alert.boundingBox())!.y).toBeGreaterThanOrEqual(header.y + header.height);
+    await expect(reflection).toHaveValue('0');
+    await button(page, 'Back to views').click();
+    await expect(button(page, 'Undo edit')).toBeDisabled();
+
+    await front.press('Enter');
+    await button(page, 'One block').click();
+    await reflection.press('End');
+    await expect(reflection).toHaveValue('100');
+    await expect(finish.getByRole('status')).toContainText('Custom finish');
+    await button(page, 'Back to views').click();
+    await button(page, 'Undo edit').click();
+    await expect(button(page, 'Undo edit')).toBeDisabled();
 });

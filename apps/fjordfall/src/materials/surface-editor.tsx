@@ -1,4 +1,9 @@
-import { useLayoutEffect, useMemo, useRef, useState } from 'react';
+import {
+    useLayoutEffect,
+    useMemo,
+    useRef,
+    useState
+} from 'react';
 
 import { computeVolume } from '../drawing/extrusion.ts';
 import {
@@ -120,6 +125,9 @@ function FinishControls({ current, disabled, clearEffect, mixed, change }: Finis
 interface FaceFinishProps extends RuleFocus, FaceSelection {
     readonly dismiss: () => void;
 }
+interface FinishRefusal {
+    readonly message: string;
+}
 export function FaceFinish(props: FaceFinishProps) {
     const { item, view, point, side, dismiss } = props;
     const dialog = useRef<HTMLDialogElement>(null);
@@ -155,7 +163,7 @@ export function FaceFinish(props: FaceFinishProps) {
 
 function FinishSelection({ studio, item, view, point }: FaceFinishProps) {
     const [scope, choose] = useState<FinishScope>('One face');
-    const [issue, report] = useState('');
+    const [issue, report] = useState<FinishRefusal>();
     const { draftSource } = studio.snapshot();
     const [source] = useState(draftSource);
     const [expected, accept] = useState(item);
@@ -169,20 +177,20 @@ function FinishSelection({ studio, item, view, point }: FaceFinishProps) {
     const stale = item !== expected || draftSource !== source;
     function save(change: FinishChange | 'reset') {
         if (studio.selection !== expected || studio.snapshot().draftSource !== source || area.issue) {
-            report('The draft changed. Pick a face again.');
+            report({ message: 'The draft changed. Pick a face again.' });
             return;
         }
         const next = applyFinish(area, change);
         if (next === expected.sketch) {
-            report('');
+            report(undefined);
             return;
         }
         if (!studio.paint(next)) {
-            report((studio.snapshot().notice || 'Cannot apply this finish.') + ' Try a smaller area.');
+            report({ message: (studio.snapshot().notice || 'Cannot apply this finish.') + ' Try a smaller area.' });
             return;
         }
         accept(studio.selection);
-        report('');
+        report(undefined);
     }
     return (
         <>
@@ -193,7 +201,7 @@ function FinishSelection({ studio, item, view, point }: FaceFinishProps) {
                         aria-pressed={scope === option}
                         onClick={() => {
                             choose(option);
-                            report('');
+                            report(undefined);
                         }}
                     >
                         {option}
@@ -210,9 +218,16 @@ interface AreaControlsProps {
     readonly area: ReturnType<typeof computeFinishArea>;
     readonly ink: number;
     readonly save: (change: FinishChange | 'reset') => void;
-    readonly issue: string;
+    readonly issue: FinishRefusal | undefined;
 }
 function AreaControls({ area, ink, save, issue }: AreaControlsProps) {
+    const alert = useRef<HTMLElement>(null);
+    useLayoutEffect(() => {
+        if (issue) {
+            alert.current?.focus({ preventScroll: true });
+            alert.current?.scrollIntoView({ block: 'center' });
+        }
+    }, [issue]);
     const { addresses, name, custom, sample, mixed } = area;
     const count = addresses.length;
     const origin = custom === 0
@@ -226,7 +241,7 @@ function AreaControls({ area, ink, save, issue }: AreaControlsProps) {
                 {name} · {count} {count === 1 ? 'face' : 'faces'}
                 <br />Sample · {colourNames[(ink - 1) % colours.length]} · {origin}
             </span>
-            {issue && <small role="alert">{issue}</small>}
+            {issue && <small role="alert" tabIndex={-1} ref={alert}>{issue.message}</small>}
             <FinishControls current={sample} mixed={mixed} disabled={false} clearEffect={true} change={save} />
             <button disabled={!custom} onClick={() => save('reset')}>Use paint finish</button>
         </>

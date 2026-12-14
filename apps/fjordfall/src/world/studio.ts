@@ -58,7 +58,7 @@ import {
     type StudioMode,
     type StudioView
 } from './studio-view.ts';
-import { fitsFinishWorkspace } from './workspace-slot.ts';
+import { fitsFinishWorkspace, fitsRevisionPreview } from './workspace-slot.ts';
 import { withPlacement, Workspaces } from './workspaces.ts';
 import { inspectWorld, validateWorld } from './world-file.ts';
 import type { WorldLibrary } from './world-library.ts';
@@ -119,7 +119,7 @@ export class Studio {
     get sketch() {
         return this.selection?.sketch ?? this.view.world.sketch;
     }
-    private publish(change: Partial<StudioView>) {
+    private publish(change: Partial<StudioView>, workspace: 'save' | 'transient' = 'save') {
         if (this.disposed) {
             return;
         }
@@ -132,7 +132,7 @@ export class Studio {
             this.room.leases.preview(this.view.draft);
         }
         this.tabs.remember(this.view);
-        if (!this.room && workspaceChanged(this.view, change)) {
+        if (!this.room && workspace === 'save' && workspaceChanged(this.view, change)) {
             this.saveWorkspace();
         }
         for (const listener of this.listeners) {
@@ -806,15 +806,23 @@ export class Studio {
             this.publish(preview);
             return;
         }
+        const inPlace = placement === 'move' && !preview.invalid;
+        const revision = { placement, selected: placement === 'move' ? item.id : '', pending: preview.pending };
+        if (
+            !this.room && !inPlace &&
+            !fitsRevisionPreview(this.tabs.snapshot(this.view), this.view.world.id, revision)
+        ) {
+            this.message('The placement preview would exceed 4 MiB. Undo an edit or clear some face finishes.');
+            return;
+        }
         this.publish({
             ...this.tabs.open('Build', this.view),
             ...preview,
-            selected: placement === 'move' ? item.id : '',
-            placement,
+            ...revision,
             tool: 'Move',
             partTool: undefined
-        });
-        if (placement === 'move' && !preview.invalid) {
+        }, inPlace ? 'transient' : 'save');
+        if (inPlace) {
             this.place();
         }
     }

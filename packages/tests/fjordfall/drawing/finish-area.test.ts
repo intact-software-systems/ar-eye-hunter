@@ -1,12 +1,26 @@
-import { expect, it, vi } from 'vitest';
+import {
+    expect,
+    it,
+    vi
+} from 'vitest';
 
+import { computeVolume, exposedFaces } from '../../../../apps/fjordfall/src/drawing/extrusion.ts';
 import { projectBlocks } from '../../../../apps/fjordfall/src/layers/block-projections.ts';
 import { composeDrawing, drawingLayer } from '../../../../apps/fjordfall/src/layers/drawing-layers.ts';
 import { readVersionFile } from '../../../../apps/fjordfall/src/library/library-version.ts';
-import { applyFinish, computeFinishArea, type FinishScope } from '../../../../apps/fjordfall/src/materials/finish-area.ts';
+import {
+    applyFinish,
+    computeFinishArea,
+    type FinishScope
+} from '../../../../apps/fjordfall/src/materials/finish-area.ts';
 import { CreationMesh } from '../../../../apps/fjordfall/src/scene/creation-mesh.ts';
 import { SurfaceAtlas } from '../../../../apps/fjordfall/src/scene/voxel-mesh.ts';
-import { createObject, createWorld, type WorldObject } from '../../../../apps/fjordfall/src/world/fjord-world.ts';
+import {
+    createObject,
+    createWorld,
+    type FjordWorld,
+    type WorldObject
+} from '../../../../apps/fjordfall/src/world/fjord-world.ts';
 import { Studio } from '../../../../apps/fjordfall/src/world/studio.ts';
 import type { WorkspaceSlot } from '../../../../apps/fjordfall/src/world/workspace-slot.ts';
 import { inspectWorld } from '../../../../apps/fjordfall/src/world/world-file.ts';
@@ -184,17 +198,22 @@ it('keeps the same sketch when applying an already saved preset across the area'
     expect(applyFinish(area({ ...item, sketch: next }, 'One block'), { preset: lights })).toBe(next);
 });
 
-async function checkerboard(length: number) {
-    const grid = lower.grid.map((_, i) => i < length ? (i + Math.floor(i / 64)) % 2 : 0);
-    const drawing = composeDrawing(Array.from({ length: 8 }, (_, i) => ({ ...lower, id: 'layer' + i, grid, depth: 10 })));
-    const slot = { world: { ...world, sketch: drawing }, savedAt: 1 };
+async function openStudio(world: FjordWorld) {
+    let slot = { world, savedAt: 1 };
     let saved: WorkspaceSlot | undefined;
     const nextId = () => 'reef';
     const library = new WorldLibrary({
         nextId,
         now: () => 1,
         exclusive: (operation) => operation(),
-        open: async () => ({ get: async () => slot, getAll: async () => [slot], set: async () => {}, close: async () => true }),
+        open: async () => ({
+            get: async () => slot,
+            getAll: async () => [slot],
+            set: async (_, value) => {
+                slot = value;
+            },
+            close: async () => true
+        }),
         openWorkspaces: async () => ({
             get: async () => saved,
             set: async (_, value) => {
@@ -205,6 +224,13 @@ async function checkerboard(length: number) {
     });
     const studio = new Studio({ library, nextId });
     await studio.files.start();
+    return studio;
+}
+
+async function checkerboard(length: number) {
+    const grid = lower.grid.map((_, i) => i < length ? (i + Math.floor(i / 64)) % 2 : 0);
+    const drawing = composeDrawing(Array.from({ length: 8 }, (_, i) => ({ ...lower, id: 'layer' + i, grid, depth: 10 })));
+    const studio = await openStudio({ ...world, sketch: drawing });
     studio.create();
     const draft = studio.selection!;
     const pick = { item: draft, source: drawing, view: projectBlocks(draft).Front, point: 0 };
@@ -223,5 +249,68 @@ it('maintains a writable workspace through pending placement', async () => {
     expect(studio.snapshot().draftNotice).toBe('');
     studio.place();
     expect(studio.snapshot().world.objects.length).toBe(1);
+    await studio.dispose();
+});
+
+it('keeps an oversized copy in Create with its undo history and allows applying in place', async () => {
+    const overrides: Record<number, number> = {};
+    for (let i = 4096; i < 4 * 4096; i++) {
+        if ((i + Math.floor(i / 64)) % 2) {
+            overrides[i] = 0;
+        }
+    }
+    const sketch = { ...item.sketch, grid: Array<number>(4096).fill(8), depth: 4, overrides };
+    const sides = Array.from(exposedFaces(computeVolume(sketch).cells)).filter(({ face }) => face !== 4);
+    const faceFinishes = Object.fromEntries(sides.slice(0, 13000).map(({ i, face }) => [6 * i + face, lights]));
+    const placed = { ...item, sketch: { ...sketch, faceFinishes } };
+    const obstacle = { ...item, id: 'rock', z: 7.65 };
+    const studio = await openStudio({ ...world, objects: [placed, obstacle] });
+    studio.select(placed.id);
+    await studio.editCreation();
+    const draft = studio.selection!;
+    const front = computeFinishArea({
+        item: draft,
+        source: studio.snapshot().draftSource,
+        view: projectBlocks(draft).Front,
+        point: 0,
+        scope: 'Connected colour'
+    });
+    expect(front.addresses).toHaveLength(4096);
+    const next = applyFinish(front, { preset: lights });
+    expect(studio.paint(next)).toBe(true);
+    await vi.waitFor(() => expect(studio.snapshot().draftSaving).toBe(false));
+    expect(studio.snapshot().draftNotice).toBe('');
+
+    studio.saveAsNew();
+    await vi.waitFor(() => expect(studio.snapshot().draftSaving).toBe(false));
+    expect(studio.snapshot().draftNotice).toBe('');
+    expect(studio.snapshot().notice).toContain('4 MiB');
+    expect(studio.snapshot().mode).toBe('Create');
+    expect(studio.snapshot().pending).toBeUndefined();
+    expect(studio.sketch).toBe(next);
+    expect(studio.canUndo).toBe(true);
+    expect(studio.paint({ ...next, depth: 16 })).toBe(true);
+    studio.applyChanges();
+    expect(studio.snapshot().mode).toBe('Create');
+    expect(studio.snapshot().notice).toContain('4 MiB');
+    expect(studio.snapshot().pending).toBeUndefined();
+    studio.history(false);
+    studio.history(false);
+    studio.saveAsNew();
+    await vi.waitFor(() => expect(studio.snapshot().draftSaving).toBe(false));
+    expect(studio.snapshot().draftNotice).toBe('');
+    expect(studio.snapshot().pending).toBeDefined();
+    studio.cancelPlacement();
+    studio.history(true);
+    const warnings = new Set<string>();
+    const unsubscribe = studio.subscribe(() => {
+        warnings.add(studio.snapshot().draftNotice);
+    });
+    studio.applyChanges();
+    await vi.waitFor(() => expect(studio.snapshot().status).toBe('Saved'));
+    await vi.waitFor(() => expect(studio.snapshot().draftSaving).toBe(false));
+    unsubscribe();
+    expect(warnings).toEqual(new Set(['']));
+    expect(studio.snapshot().world.objects[0].sketch.faceFinishes?.[4]).toEqual(lights);
     await studio.dispose();
 });

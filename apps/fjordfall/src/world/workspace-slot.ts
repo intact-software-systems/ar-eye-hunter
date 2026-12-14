@@ -106,16 +106,32 @@ const encoder = new TextEncoder();
 const drawingBytes = new WeakMap<Drawing, number>();
 
 // Drawing history is expendable. Reserve room for both counters before their exact values are assigned at save.
-export function fitsFinishWorkspace(state: WorkspaceState, worldId: string, draft: WorldObject) {
+function requiredWorkspace(state: WorkspaceState, worldId: string): WorkspaceSlot {
     const { drawingHistory, ...required } = state;
-    const candidate: WorkspaceSlot = {
+    return {
         ...required,
-        draft,
         worldId,
         version: 1,
         savedAt: Number.MAX_SAFE_INTEGER,
         revision: Number.MAX_SAFE_INTEGER
     };
+}
+
+export function fitsRevisionPreview(
+    state: WorkspaceState,
+    worldId: string,
+    preview: Pick<WorkspaceState, 'placement' | 'selected' | 'pending'>
+) {
+    return workspaceBytes({
+        ...requiredWorkspace(state, worldId),
+        mode: 'Build',
+        buildTool: 'Move',
+        ...preview
+    }) <= FILE_LIMIT;
+}
+
+export function fitsFinishWorkspace(state: WorkspaceState, worldId: string, draft: WorldObject) {
+    const candidate = { ...requiredWorkspace(state, worldId), draft };
     // A new placement keeps both the original draft and a movable preview until confirmation.
     const pending: WorkspaceSlot = { ...candidate, mode: 'Build', placement: 'new', pending: draft };
     const bytes = workspaceBytes(candidate);
