@@ -16,12 +16,14 @@ export type Objective =
         readonly object: string;
         readonly points: number;
         readonly item: string;
+        readonly dialogue?: string;
     }
     & (
         | { readonly kind: Exclude<typeof objectives[number], 'Craft'>; }
         | { readonly kind: 'Craft'; readonly ingredients: readonly [string, string]; }
     );
 export interface GameDefinition {
+    readonly quest?: boolean;
     readonly diving?: boolean;
     readonly instructions: string;
     readonly seconds: number;
@@ -31,6 +33,9 @@ export interface GameDefinition {
     readonly objectives: readonly Objective[];
 }
 export function gameIssues(game: GameDefinition, objects: readonly WorldObject[]) {
+    if (game.quest && game.objectives.some((goal) => goal.kind === 'Build' || goal.kind === 'Switch')) {
+        return ['Remove Build and Switch objectives before starting an ordered quest.'];
+    }
     const seen = new Set<string>();
     for (const goal of game.objectives) {
         const item = objects.find((candidate) => candidate.id === goal.object);
@@ -66,9 +71,7 @@ export interface GameStatus {
     readonly inventory: readonly string[];
 }
 
-// Start with independent sources. A station cannot depend on its own output, even through another station.
-export function ingredientChoices(objects: readonly WorldObject[], goals: readonly Objective[], station: string) {
-    const names = new Map(objects.map((item) => [item.id, item.name]));
+export function ruleGifts(objects: readonly WorldObject[]) {
     const available = new Set<string>();
     for (const item of objects) {
         for (const rule of item.rules) {
@@ -79,6 +82,13 @@ export function ingredientChoices(objects: readonly WorldObject[], goals: readon
             }
         }
     }
+    return available;
+}
+
+// Start with independent sources. A station cannot depend on its own output, even through another station.
+export function ingredientChoices(objects: readonly WorldObject[], goals: readonly Objective[], station: string) {
+    const names = new Map(objects.map((item) => [item.id, item.name]));
+    const available = ruleGifts(objects);
     const sources = goals.filter((goal) =>
         goal.object !== station && (goal.kind === 'Collect' || goal.kind === 'Craft')
     );

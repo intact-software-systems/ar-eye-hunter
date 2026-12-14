@@ -150,3 +150,30 @@ test('make a crafting station from two treasures and use the result', async ({ p
     await page.keyboard.up('w');
     await expect(page.getByText(/Sun charm/).first()).toBeVisible();
 });
+
+test('edit a rescue quest, rearrange its steps and read the trout dialogue', async ({ page }) => {
+    await page.goto('/#studio');
+    await button(page, 'Build').click();
+    await button(page, 'Games').click();
+    await button(page, 'Rescue').click();
+    await expect(page.getByLabel('Ordered quest')).toBeChecked({ timeout: 1800 });
+    await button(page, 'Move Bridge shelter earlier').click();
+    await button(page, 'Move Bridge shelter earlier').click();
+    await expect(page.getByText('Supply Trout before this step.')).toBeVisible({ timeout: 1500 });
+    await button(page, 'Move Bridge shelter later').click();
+    await button(page, 'Move Bridge shelter later').click();
+    await expect(page.getByText('Supply Trout before this step.')).toHaveCount(0);
+    await button(page, 'Move Safe bank earlier').click();
+    await expect(page.getByRole('list', { name: 'Quest steps' }).getByRole('listitem').first()).toContainText(
+        'Safe bank'
+    );
+    await button(page, 'Undo').click();
+    await page.getByLabel('Stranded trout dialogue').fill('I need a lift to the bridge!');
+    await button(page, 'Enter world').click();
+    await expect(page.getByText('Stranded trout says “I need a lift to the bridge!”')).toBeVisible();
+    await expect(page.getByText(/Quest 0 \/ 3 · Collect Stranded trout/)).toBeVisible();
+    await picture(page, 'quest');
+    await page.keyboard.down('w');
+    await expect(page.getByText(/Safe bank says/)).toBeVisible({ timeout: 14000 });
+    await page.keyboard.up('w');
+});

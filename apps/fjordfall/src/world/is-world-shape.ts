@@ -208,15 +208,16 @@ export const generationSchema = record({
     })
 });
 const objectiveFields = { object: id, points: integer(0, 999), item: { type: 'string', maxLength: 48 } };
+const speech = { dialogue: { type: 'string', maxLength: 112 } };
 const objective = {
     oneOf: [
-        record({ ...objectiveFields, kind: { enum: objectives.filter((kind) => kind !== 'Craft') } }),
+        record({ ...objectiveFields, kind: { enum: objectives.filter((kind) => kind !== 'Craft') } }, speech),
         record({
             ...objectiveFields,
             kind: { const: 'Craft' },
             item: { anyOf: [name, { const: '' }] },
             ingredients: { ...list(name, 2, 2), uniqueItems: true }
-        })
+        }, speech)
     ]
 };
 export const isWorldShape = new Ajv({ strict: true }).compile<FjordWorld>(record({
@@ -234,7 +235,7 @@ export const isWorldShape = new Ajv({ strict: true }).compile<FjordWorld>(record
         goal: integer(0, 99999),
         spawn: point,
         objectives: list(objective, 64)
-    }, { diving: { type: 'boolean' } }),
+    }, { diving: { type: 'boolean' }, quest: { type: 'boolean' } }),
     terrain: record({
         ...landscapeFields,
         fog: integer(0, 100),

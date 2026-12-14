@@ -8,16 +8,16 @@ const coursesOnLand = ['Race', 'Treasure', 'Escape', 'Obstacle course', 'Deliver
 export const templates = [...coursesOnLand, 'Underwater adventure', 'Cooperative building', 'Sandbox'] as const;
 interface Course {
     readonly instruction: string;
-    readonly steps: readonly [Exclude<Objective['kind'], 'Craft'>, string, string][];
+    readonly steps: readonly [Exclude<Objective['kind'], 'Craft'>, string, string, string?][];
 }
 const courses: Record<typeof coursesOnLand[number], Course> = {
     Rescue: {
         instruction: 'Rescue the trout. Walk through it, pass the blue gate and reach the bridge. Avoid red rocks.',
         steps: [
-            ['Collect', 'Stranded trout', 'Trout'],
-            ['Checkpoint', 'Safe bank', ''],
+            ['Collect', 'Stranded trout', 'Trout', 'Rescue the trout! Walk over to me and take me home.'],
+            ['Checkpoint', 'Safe bank', '', 'Walk through the blue gate. Watch out for red rocks!'],
             ['Hazard', 'Red rocks', ''],
-            ['Deliver', 'Bridge shelter', 'Trout']
+            ['Deliver', 'Bridge shelter', 'Trout', 'Bring the trout to me by the bridge.']
         ]
     },
     Race: {
@@ -100,7 +100,8 @@ function buildTemplate(world: FjordWorld, template: typeof templates[number]): F
             sketch: { ...base.sketch, depth: pad ? 10 : 4, grid: shape(kind, index) }
         };
     });
-    const objectives = course.steps.map(([kind, , item], i) => ({
+    const objectives = course.steps.map(([kind, , item, dialogue], i) => ({
+        ...(dialogue ? { dialogue } : {}),
         kind,
         object: objects[i].id,
         item,
@@ -111,6 +112,7 @@ function buildTemplate(world: FjordWorld, template: typeof templates[number]): F
         objects,
         game: {
             instructions: course.instruction,
+            ...(template === 'Rescue' ? { quest: true } : {}),
             seconds: 90,
             goal: template === 'Treasure' ? 30 : 0,
             teams: template === 'Together',

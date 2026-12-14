@@ -689,3 +689,26 @@ test('a room shares the crafting result while each player keeps a separate inven
     await leave(visitor);
     await leave(page);
 });
+
+test('quest dialogue stays personal as a host moves ahead of a phone guest', async ({ page, browser, baseURL }) => {
+    const host = await startPlayer(page);
+    const phone = await browser.newPage({ baseURL, viewport: { width: 390, height: 844 }, hasTouch: true });
+    const guest = await startPlayer(phone);
+    await button(page, 'Build').click();
+    await button(page, 'Games').click();
+    await button(page, 'Rescue').click();
+    await expect(button(page, 'Saved')).toBeVisible();
+    await together(guest, await share(host, 'Play together'));
+    await button(page, 'Enter world').click();
+    await expect(phone.getByText(/Stranded trout says/)).toBeVisible();
+    await page.keyboard.down('w');
+    await expect(page.getByText(/Bridge shelter says/)).toBeVisible({ timeout: 20000 });
+    await page.keyboard.up('w');
+    await expect(phone.getByText(/Quest 0 \/ 3/)).toBeVisible();
+    await expect(phone.getByText(/Stranded trout says/)).toBeVisible();
+    await expect(page.getByText(/Quest 2 \/ 3/)).toBeVisible();
+    await button(page, 'Edit world').click();
+    await expect(button(phone, 'Guest · 1')).toBeVisible();
+    await leave(phone);
+    await leave(page);
+});

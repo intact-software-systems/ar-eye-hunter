@@ -9,7 +9,7 @@ import {
     type PlayObject,
     type PlaySpace
 } from '../play/play-space.ts';
-import type { GroundPoint } from '../world/fjord-world.ts';
+import type { GroundPoint, WorldObject } from '../world/fjord-world.ts';
 import { overlaps } from '../world/footprint.ts';
 import type {
     GameDefinition,
@@ -17,6 +17,7 @@ import type {
     Objective,
     Score
 } from './game-definition.ts';
+import { questSteps } from './quest.ts';
 
 interface Run {
     readonly earned: Set<string>;
@@ -59,8 +60,10 @@ export class GameSession {
     private readonly sites: readonly Objective[];
     private readonly built = new Map<string, Score>();
     private readonly checkpoints: Objective[];
-    constructor(definition: GameDefinition) {
+    private readonly steps;
+    constructor(definition: GameDefinition, objects: readonly WorldObject[] = []) {
         this.definition = definition;
+        this.steps = definition.quest ? questSteps(definition, objects) : undefined;
         this.sites = definition.objectives.filter((goal) => goal.kind === 'Build');
         this.checkpoints = definition.objectives.filter((goal) => goal.kind === 'Checkpoint');
     }
@@ -148,7 +151,7 @@ export class GameSession {
             winners.add('Together');
         }
         for (const score of this.scores()) {
-            if (this.definition.goal && score.points >= this.definition.goal) {
+            if (!this.steps && this.definition.goal && score.points >= this.definition.goal) {
                 winners.add(score.name);
             }
         }
@@ -183,6 +186,9 @@ export class GameSession {
     }
     private contact({ player, goal, target, space, tick }: GameSession.Contact) {
         const run = this.run(player);
+        if (this.steps && this.steps[run.earned.size]?.goal !== goal) {
+            return false;
+        }
         if (goal.kind === 'Switch') {
             const occupants = this.switches.get(goal.object) ?? [];
             occupants.push(player.id);
@@ -196,7 +202,7 @@ export class GameSession {
             return false;
         }
         const finish = goal.kind === 'Finish' || goal.kind === 'Deliver';
-        if (finish && checkpoint) {
+        if (!this.steps && finish && checkpoint) {
             return false;
         }
         if (goal.kind === 'Deliver' && !player.inventory.delete(goal.item)) {
@@ -237,19 +243,20 @@ export class GameSession {
         run.earned.add(goal.object);
         run.points += goal.points;
         target.lit = true;
-        return finish;
+        return this.steps ? run.earned.size === this.steps.length : finish;
     }
     status(player: Participant, tick: number): GameStatus {
         const run = this.run(player);
         const scores = this.scores();
+        const next = this.steps?.[run.earned.size];
         const total = this.definition.objectives.filter((goal) => goal.kind !== 'Hazard').length;
         return {
             scores,
             seconds: Math.max(0, this.definition.seconds - Math.floor((this.endTick || tick) / 60)),
             result: this.winner,
-            instruction: this.definition.instructions,
+            instruction: next?.instruction ?? this.definition.instructions,
             place: scores.findIndex((score) => score.name === run.team) + 1,
-            progress: this.sites.length
+            progress: next ? next.progress : this.sites.length
                 ? 'Built ' + this.built.size + ' / ' + this.sites.length
                 : run.earned.size + ' / ' + total,
             inventory: [...player.inventory].slice(0, 64)

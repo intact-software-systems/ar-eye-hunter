@@ -2,6 +2,7 @@ import { useState } from 'react';
 import type { Studio } from '../world/studio.ts';
 import type { GameDefinition } from './game-definition.ts';
 import { ObjectiveEditor } from './objective-editor.tsx';
+import { QuestEditor } from './quest-editor.tsx';
 import { instantiate, templates } from './templates.ts';
 
 export function GameEditor({ studio }: { studio: Studio; }) {
@@ -82,6 +83,7 @@ export function GameEditor({ studio }: { studio: Studio; }) {
                         <label>
                             Winning score<input
                                 type="number"
+                                disabled={!!game.quest}
                                 value={game.goal}
                                 onChange={(e) => patch({ goal: Number(e.target.value) })}
                             />
@@ -113,7 +115,8 @@ export function GameEditor({ studio }: { studio: Studio; }) {
                                 />
                             </label>
                         ))}
-                        <p>Zero disables a limit. Checkpoints follow the order you assign them.</p>
+                        <QuestEditor game={game} objects={world.objects} patch={patch} />
+                        {!game.quest && <p>Zero disables a limit. Checkpoints follow the order you assign them.</p>}
                         {game.objectives.some((goal) => goal.kind === 'Build') && (
                             <p>
                                 Each build site starts as a low marker. Walk onto it with the matching item to raise it.
@@ -126,6 +129,7 @@ export function GameEditor({ studio }: { studio: Studio; }) {
                                 item={item}
                                 objects={world.objects}
                                 goals={game.objectives}
+                                quest={!!game.quest}
                                 update={(objectives) => patch({ objectives })}
                             />
                         ))}

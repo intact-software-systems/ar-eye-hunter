@@ -21,3 +21,23 @@
 .game-objective :is(p, [role="alert"]) {
     overflow-wrap: anywhere;
 }
+
+.quest-steps {
+    padding-left: 24px;
+    margin: 0;
+    overflow-wrap: anywhere;
+}
+
+.quest-steps li {
+    padding: 10px 0;
+    border-top: 1px solid var(--line);
+}
+
+.quest-steps .row {
+    margin: 8px 0;
+}
+
+.quest-steps input {
+    min-width: 0;
+    flex: 1;
+}

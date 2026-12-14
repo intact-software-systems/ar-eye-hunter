@@ -6,10 +6,11 @@ interface Props {
     readonly item: WorldObject;
     readonly objects: readonly WorldObject[];
     readonly goals: readonly Objective[];
+    readonly quest: boolean;
     readonly update: (next: readonly Objective[]) => void;
 }
 
-export function ObjectiveEditor({ item, objects, goals, update }: Props) {
+export function ObjectiveEditor({ item, objects, goals, quest, update }: Props) {
     const goal = goals.find((entry) => entry.object === item.id);
     const available = ingredientChoices(objects, goals, item.id);
     function save(next: Objective) {
@@ -21,7 +22,12 @@ export function ObjectiveEditor({ item, objects, goals, update }: Props) {
             update(goals.filter((entry) => entry !== goal));
             return;
         }
-        const fields = { object: item.id, points: goal?.points ?? 10, item: goal?.item ?? '' };
+        const fields = {
+            ...(goal?.dialogue ? { dialogue: goal.dialogue } : {}),
+            object: item.id,
+            points: goal?.points ?? 10,
+            item: goal?.item ?? ''
+        };
         if (kind === 'Craft') {
             if (available.length >= 2) {
                 save({ ...fields, kind, ingredients: [available[0], available[1]] });
@@ -42,7 +48,11 @@ export function ObjectiveEditor({ item, objects, goals, update }: Props) {
                 {objectives.map((kind) => {
                     const locked = kind === 'Craft' && available.length < 2 && goal?.kind !== 'Craft';
                     return (
-                        <option key={kind} value={kind} disabled={locked}>
+                        <option
+                            key={kind}
+                            value={kind}
+                            disabled={locked || (quest && (kind === 'Build' || kind === 'Switch'))}
+                        >
                             {locked ? 'Craft (add two supplies first)' : kind}
                         </option>
                     );

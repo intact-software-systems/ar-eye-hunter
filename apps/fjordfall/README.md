@@ -290,6 +290,25 @@ back to the last checkpoint. **Reset** starts another round.
 
 [Desktop course](first-play/desktop-rescue.png) · [Phone course](first-play/phone-rescue.png)
 
+## Tell a story with an ordered quest
+
+Choose **Build → Games → Rescue**. Enter the world, walk to the trout,
+pass through the blue gate and bring the trout to the bridge. Watch for
+red rocks. Each player sees the next step and its line of dialogue.
+
+Turn on **Ordered quest** in any course without Build sites or Switch pads.
+Assign objectives, then use **Earlier** and **Later** to change the order.
+Each creation can speak a line of up to 112 characters while its step is
+active. Leave it blank to show the game instructions. Dialogue is part of
+the saved course. There is no live text chat.
+
+Hazards stay active. The first player to complete every step wins. The time
+limit still applies. Turn off the quest to restore ordinary score and finish
+rules. Supply warnings help with crafting and delivery order. A rule gift
+counts as a possible source, so test its conditions before sharing.
+
+[Desktop quest](first-play/desktop-quest.png) · [Phone quest](first-play/phone-quest.png)
+
 ## Make a crafting station
 
 Choose **Build → Games → Treasure**. Set the Sunstone objective to **Craft**,

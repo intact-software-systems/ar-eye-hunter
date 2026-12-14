@@ -140,7 +140,7 @@ export class SoloPlay {
     constructor(world: FjordWorld, previewId?: string, previewMode: boolean | 'workshop' = false, test?: string) {
         this.spawn = world.game?.spawn ?? swimShore(world);
         if (world.game) {
-            this.game = new GameSession(world.game);
+            this.game = new GameSession(world.game, world.objects);
         }
         this.terrain = world.terrain;
         this.previewMode = previewMode;
