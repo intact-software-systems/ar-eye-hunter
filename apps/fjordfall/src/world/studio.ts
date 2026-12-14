@@ -194,14 +194,14 @@ export class Studio {
         this.publish(openStudioView(room.head.world, !!room.play));
     }
     private receive(change: RoomChange) {
-        if (change.peerBuild && !change.resetHistory) {
-            this.tabs.observeBuild(change.peerBuild);
+        if (change.resetHistory) {
+            this.tabs.resetSharedHistory();
+        }
+        else if (change.peerEdit) {
+            this.tabs.observePeerEdit(change.peerEdit);
             if (!change.world) {
                 return;
             }
-        }
-        if (change.resetHistory) {
-            this.tabs.resetSharedHistory();
         }
         else if (change.world) {
             this.tabs.observeDrawing(this.view.world.sketch, change.world.sketch);
@@ -560,7 +560,7 @@ export class Studio {
         ) {
             return;
         }
-        if (this.view.mode === 'Build' && this.room?.edits.saving) {
+        if (this.view.mode !== 'Create' && this.room?.edits.saving) {
             this.message('Wait for the room to save your edit, then try Undo or Redo again.');
             return;
         }

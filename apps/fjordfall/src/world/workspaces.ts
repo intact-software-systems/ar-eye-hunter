@@ -7,7 +7,7 @@ import {
     type ChangedBlocks
 } from '../materials/changed-blocks.ts';
 import { mergeWorld } from '../multiplayer/merge-world.ts';
-import type { BuildObservation } from '../multiplayer/room-edits.ts';
+import type { PeerEdit } from '../multiplayer/room-edits.ts';
 import { moveSource, transformCollection } from './collection.ts';
 import {
     placeObject,
@@ -64,6 +64,27 @@ function inkGrids(drawing: Drawing) {
     return new Map(drawing.layers?.map((layer) => [layer.id, layer.grid]) ?? [['', drawing.grid]]);
 }
 
+function computeChangedPixels(before: Drawing, after: Drawing) {
+    const original = inkGrids(before);
+    const changed = new Map<string, number[]>();
+    for (const [id, grid] of inkGrids(after)) {
+        const old = original.get(id);
+        if (!old || old === grid) {
+            continue;
+        }
+        const indices: number[] = [];
+        for (let index = 0; index < grid.length; index++) {
+            if (grid[index] !== old[index]) {
+                indices.push(index);
+            }
+        }
+        if (indices.length) {
+            changed.set(id, indices);
+        }
+    }
+    return changed;
+}
+
 interface DraftEdit {
     readonly draft: WorldObject;
     readonly draftSource: Drawing;
@@ -103,7 +124,16 @@ export class Workspaces {
         this.building = new History();
     }
 
-    observeBuild(observation: BuildObservation) {
+    observePeerEdit(observation: PeerEdit) {
+        if (observation === 'gap') {
+            for (const edit of [...this.drawing.past, ...this.drawing.future]) {
+                edit.superseded = true;
+            }
+        }
+        else {
+            this.observeDrawing(observation.before.sketch, observation.after.sketch);
+        }
+
         const { past, future } = this.building;
         if (!past.length && !future.length) {
             return;
@@ -118,26 +148,10 @@ export class Workspaces {
 
     // A later stroke can restore the same colour. Value comparison at undo time alone loses that edit.
     observeDrawing(before: Drawing, after: Drawing) {
-        if (before === after) {
+        if (before === after || (!this.drawing.past.length && !this.drawing.future.length)) {
             return;
         }
-        const original = inkGrids(before);
-        const changed = new Map<string, number[]>();
-        for (const [id, grid] of inkGrids(after)) {
-            const old = original.get(id);
-            if (!old || old === grid) {
-                continue;
-            }
-            const indices: number[] = [];
-            grid.forEach((ink, index) => {
-                if (ink !== old[index]) {
-                    indices.push(index);
-                }
-            });
-            if (indices.length) {
-                changed.set(id, indices);
-            }
-        }
+        const changed = computeChangedPixels(before, after);
         if (!changed.size) {
             return;
         }

@@ -77,6 +77,84 @@ async function openBuild() {
     return { studio, room };
 }
 
+function paintedPixels(first: number, second: number) {
+    const grid = original.sketch.grid.map((ink, index) => index === 1 ? first : index === 2 ? second : ink);
+    return { ...original, sketch: { ...original.sketch, grid } };
+}
+
+it.each(['undo', 'redo'])('skips Draw %s when missing peer revisions could hide a repaint', async (action) => {
+    const { studio, room } = await openBuild();
+    studio.mode('Draw');
+    const mine = paintedPixels(2, 0);
+    studio.paint(mine.sketch);
+    await room.accept(mine);
+    const redo = action === 'redo';
+    if (redo) {
+        studio.history(false);
+        await room.accept(original);
+    }
+    const restored = redo ? original : mine;
+    room.receive(restored, 'peer', room.head.revision + 2);
+    studio.history(redo);
+    expect(studio.snapshot().world).toEqual(restored);
+    expect(studio.snapshot().notice).toMatch(/skipped/i);
+    expect(room.edits.saving).toBe(false);
+    await studio.dispose();
+});
+
+it('protects a peer repaint behind a pending Draw stroke while keeping the disjoint stroke undoable', async () => {
+    const { studio, room } = await openBuild();
+    studio.mode('Draw');
+    const mine = paintedPixels(2, 0);
+    studio.paint(mine.sketch);
+    await room.accept(mine);
+    const both = paintedPixels(2, 4);
+    studio.paint(both.sketch);
+    room.receive(paintedPixels(3, 0));
+    room.receive(mine);
+    expect(studio.snapshot().world).toEqual(both);
+    await room.accept(both);
+    studio.history(false);
+    expect(studio.snapshot().world).toEqual(mine);
+    await room.accept(mine);
+    studio.history(false);
+    expect(studio.snapshot().world).toEqual(mine);
+    expect(studio.snapshot().notice).toMatch(/skipped/i);
+    expect(room.edits.saving).toBe(false);
+    await studio.dispose();
+});
+
+it('does not queue Draw undo while a peer could repaint an older stroke', async () => {
+    const { studio, room } = await openBuild();
+    studio.mode('Draw');
+    const mine = paintedPixels(2, 0);
+    studio.paint(mine.sketch);
+    await room.accept(mine);
+    const both = paintedPixels(2, 4);
+    studio.paint(both.sketch);
+    studio.history(false);
+    studio.history(false);
+    expect(studio.snapshot().notice).toMatch(/wait/i);
+    room.receive(paintedPixels(3, 0));
+    room.receive(mine);
+    await room.accept(both);
+    expect(studio.snapshot().world).toEqual(both);
+    expect(room.edits.saving).toBe(false);
+    await studio.dispose();
+});
+
+it('preserves Draw undo when only my acknowledgement is missing before a disjoint peer stroke', async () => {
+    const { studio, room } = await openBuild();
+    studio.mode('Draw');
+    studio.paint(paintedPixels(2, 0).sketch);
+    await expect.poll(() => room.proposals.length).toBe(1);
+    room.receive(paintedPixels(2, 4), 'peer', 3);
+    room.edits.verdict({ id: room.proposals[0].id, revision: 2, error: '' });
+    studio.history(false);
+    expect(studio.snapshot().world).toEqual(paintedPixels(0, 4));
+    await studio.dispose();
+});
+
 it('skips undo when a later artist returns a block to my colour', async () => {
     const { studio, room } = await openBuild();
     expect(studio.commit(paintedBlocks({ 0: 8 }))).toBe(true);

@@ -1,6 +1,65 @@
-import { expect, test } from '@playwright/test';
+import { expect, test, type Page } from '@playwright/test';
 
 import { button, picture } from './studio-controls.ts';
+
+async function visibleFaceFraction(bytes: string) {
+    const image = new Image();
+    image.src = 'data:image/png;base64,' + bytes;
+    await image.decode();
+    const canvas = document.createElement('canvas');
+    canvas.width = image.width;
+    canvas.height = image.height;
+    const context = canvas.getContext('2d')!;
+    context.drawImage(image, 0, 0);
+    const pixels = context.getImageData(0, 0, image.width, image.height).data;
+    let light = 0;
+    for (let offset = 0; offset < pixels.length; offset += 4) {
+        if (pixels[offset + 1] > 160 && pixels[offset + 2] > 160) {
+            light++;
+        }
+    }
+    return light / (image.width * image.height);
+}
+
+async function expectCubeFace(page: Page, side: string) {
+    const face = button(page, 'View ' + side);
+    const pixels = await face.screenshot();
+    expect.soft(await page.evaluate(visibleFaceFraction, pixels.toString('base64')), side).toBeGreaterThan(0.5);
+    // An opposite face can occlude the label even while the expected button has a bounding box.
+    const withoutLabel = await face.screenshot({
+        style: '[aria-label="View ' + side + '"] { color: transparent !important; }'
+    });
+    expect.soft(pixels.equals(withoutLabel), side + ' label must be painted').toBe(false);
+    const clickable = await face.evaluate((control) => {
+        const { x, y, width, height } = control.getBoundingClientRect();
+        return document.elementFromPoint(x + width / 2, y + height / 2)?.closest('button') === control;
+    });
+    expect.soft(clickable, side + ' must receive taps').toBe(true);
+}
+
+test('view cube shows the selected face and keeps its corners and drag controls', async ({ page }) => {
+    await page.emulateMedia({ reducedMotion: 'reduce' });
+    await page.goto('/');
+    for (const name of ['Start drawing', 'Try the trout', 'Make 3D']) {
+        await button(page, name).click();
+    }
+    const view = page.getByLabel('Camera view', { exact: true });
+    for (const side of ['Front', 'Left', 'Top', 'Bottom', 'Back', 'Right']) {
+        await page.getByLabel('Choose angle').selectOption(side);
+        await expect(view).toHaveText(side);
+        await picture(page, 'view-cube-' + side);
+        await expectCubeFace(page, side);
+    }
+    await button(page, 'View Front top right').click();
+    await expect(view).toHaveText('Front top right');
+    await button(page, 'Side').click();
+    const face = (await button(page, 'View Right').boundingBox())!;
+    await page.mouse.move(face.x + face.width / 2, face.y + face.height / 2);
+    await page.mouse.down();
+    await page.mouse.move(face.x + face.width, face.y, { steps: 4 });
+    await page.mouse.up();
+    await expect(view).toHaveText('Free');
+});
 
 test('drawing side stays with the sketch when a different face becomes front', async ({ page }) => {
     await page.emulateMedia({ reducedMotion: 'reduce' });
@@ -23,6 +82,7 @@ test('drawing side stays with the sketch when a different face becomes front', a
         await expect(page.getByLabel('Camera view', { exact: true })).toHaveText(side);
         await expect(cameraCue).toBeVisible();
         await picture(page, 'drawing-side-angle-' + side);
+        await expectCubeFace(page, side);
         const canvas = page.getByLabel('Creation workshop', { exact: true });
         // The trout spans 44 by 16 cells. Its upper tail occupies the last two columns of row 1.
         const hit = await canvas.evaluate((surface) => {
@@ -79,9 +139,13 @@ test('compact camera controls stay clear of the canvas and presets', async ({ pa
         for (const name of ['Turn forward left', 'Set as front', 'Turn forward right', 'Draw', 'Create', 'Build']) {
             const hit = await button(page, name).evaluate((control) => {
                 const { x, y, width, height } = control.getBoundingClientRect();
-                return [0.15, 0.5, 0.85].every((fraction) =>
-                    document.elementFromPoint(x + width * fraction, y + height / 2)?.closest('button') === control
-                ) && control.scrollWidth <= control.clientWidth;
+                for (const fraction of [0.15, 0.5, 0.85]) {
+                    const target = document.elementFromPoint(x + width * fraction, y + height / 2);
+                    if (target?.closest('button') !== control) {
+                        return false;
+                    }
+                }
+                return control.scrollWidth <= control.clientWidth;
             });
             expect.soft(hit, name + ' at ' + viewport.width).toBe(true);
         }

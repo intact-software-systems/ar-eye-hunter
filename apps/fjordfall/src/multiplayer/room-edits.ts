@@ -15,10 +15,10 @@ interface PendingEdit {
     expires: number;
     accepted?: number;
 }
-export type BuildObservation = 'gap' | { readonly before: FjordWorld; readonly after: FjordWorld; };
+export type PeerEdit = 'gap' | { readonly before: FjordWorld; readonly after: FjordWorld; };
 
 export interface RoomChange {
-    peerBuild?: BuildObservation;
+    peerEdit?: PeerEdit;
     world?: FjordWorld;
     notice?: string;
     playing?: boolean;
@@ -119,14 +119,14 @@ export class RoomEdits {
                 notice: 'The owner restored an earlier version.'
             });
         }
-        const peerBuild = resolvePeerBuild(previous, entry, edit);
+        const peerEdit = resolvePeerEdit(previous, entry, edit);
         if (!edit) {
-            return this.changed({ world: entry.world, resetHistory: false, peerBuild });
+            return this.changed({ world: entry.world, resetHistory: false, peerEdit });
         }
         if (edit.id !== entry.author && (!edit.accepted || entry.revision < edit.accepted)) {
             // Preserve the optimistic view but observe each accepted revision before a later one hides it.
-            if (peerBuild) {
-                this.changed({ peerBuild });
+            if (peerEdit) {
+                this.changed({ peerEdit });
             }
             return;
         }
@@ -136,7 +136,7 @@ export class RoomEdits {
             this.edit(rebased.right, edit.nextLease);
         }
         this.changed({
-            peerBuild,
+            peerEdit,
             world: rebased.right ?? entry.world,
             notice: rebased.left ?? '',
             resetHistory: !rebased.right
@@ -156,11 +156,11 @@ export class RoomEdits {
     }
 }
 
-function resolvePeerBuild(
+function resolvePeerEdit(
     previous: Revision | undefined,
     entry: Revision,
     edit: PendingEdit | undefined
-): BuildObservation | undefined {
+): PeerEdit | undefined {
     if (!previous || entry.revision <= previous.revision) {
         return;
     }

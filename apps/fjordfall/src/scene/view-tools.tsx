@@ -27,17 +27,29 @@ const rotations = [
     'rotateX(-90deg)'
 ];
 
+function orientCube(cube: HTMLDivElement, yaw: number, elevation: number) {
+    // WebKit culls an edge-on parent and can paint the rear buttons above the front ones.
+    // Rotate the children and expose only faces and corners on the camera-facing sides.
+    cube.style.setProperty('--orbit', 'rotateX(' + -elevation + 'rad) rotateY(' + -yaw + 'rad)');
+    cube.style.setProperty('--face-camera', 'rotateY(' + yaw + 'rad) rotateX(' + elevation + 'rad) translateZ(4px)');
+    const right = Math.sin(yaw) * Math.cos(elevation);
+    const front = Math.cos(yaw) * Math.cos(elevation);
+    const top = Math.sin(elevation);
+    const depth = [front, right, -front, -right, top, -top];
+    const facing = faces.filter((_, index) => depth[index] > 1e-8).map((face) => face.toLowerCase());
+    for (const button of Array.from(cube.querySelectorAll('button'))) {
+        const sides = button.dataset.sides!;
+        button.style.visibility = facing.some((face) => sides.includes(face)) ? 'visible' : 'hidden';
+    }
+}
+
 function useCameraView(scene: FjordScene, cube: RefObject<HTMLDivElement | null>) {
     const [view, setView] = useState(scene.view);
     useEffect(() => {
         const redraw = () => {
             const { yaw, elevation } = scene.angles;
             if (cube.current) {
-                cube.current.style.setProperty(
-                    '--face-camera',
-                    'rotateY(' + yaw + 'rad) rotateX(' + elevation + 'rad) translateZ(4px)'
-                );
-                cube.current.style.transform = 'rotateX(' + -elevation + 'rad) rotateY(' + -yaw + 'rad)';
+                orientCube(cube.current, yaw, elevation);
             }
             setView(scene.view);
         };
@@ -130,9 +142,10 @@ function CubeFaces({ scene, cube }: CubeProps) {
             {faces.map((name, index) => (
                 <button
                     key={name}
+                    data-sides={name.toLowerCase()}
                     tabIndex={-1}
                     aria-label={'View ' + name}
-                    style={{ transform: rotations[index] + ' translateZ(var(--half))' }}
+                    style={{ transform: 'var(--orbit) ' + rotations[index] + ' translateZ(var(--half))' }}
                     onClick={() => scene.snap(name)}
                 >
                     {name}
@@ -141,11 +154,12 @@ function CubeFaces({ scene, cube }: CubeProps) {
             {cameraViews.slice(7).map((name) => (
                 <button
                     className="corner"
+                    data-sides={name.toLowerCase()}
                     key={name}
                     aria-label={'View ' + name}
                     tabIndex={-1}
                     style={{
-                        transform: 'translate3d(' +
+                        transform: 'var(--orbit) translate3d(' +
                             [
                                 name.includes('left') ? -1 : 1,
                                 name.includes('top') ? -1 : 1,
