@@ -13,7 +13,7 @@ import {
 } from '@shared/al-contracts/al-contract.ts';
 import { createInMemoryALAdmissionState, InMemoryAdmissionBackend } from '@shared/alm/al-admission-backend.ts';
 
-import { drainUntil } from '../advance-until.ts';
+import { advanceUntil, drainUntil } from '../advance-until.ts';
 import {
     createServerOrderingReport,
     createSharedHeadCarrierStores,
@@ -92,6 +92,7 @@ describe('RTC delivery to a fresh track after two WS broadcasts excluded the joi
         const [copy] = copies;
         expect(copy.ordering?.seq).toBe(3);
         expect(copy.ordering?.priorSeqByRecipient).toEqual(held ? {} : { c: 0 });
+        const receivedAt = Date.now();
         await joiner.receive(copy, 'a');
         expect(joiner.diagnostics).toContainEqual(expect.objectContaining({
             kind: 'admission-outcome',
@@ -106,10 +107,11 @@ describe('RTC delivery to a fresh track after two WS broadcasts excluded the joi
                 expectedSeq: 1,
                 missingRanges: [{ from: 1, to: 2 }]
             });
-            expect(joiner.delivered).toEqual([]);
             expect(readOwnAcks(await joiner.readSentControls('a'), copy)).toEqual([]);
-            // Neither WS broadcast targeted c. Leave its requests unanswered through D713's bounded hold.
-            await vi.advanceTimersByTimeAsync(10_500);
+            // D713's 7–10.5 s hold starts at the gap. Reading controls can itself advance the fake clock.
+            await vi.advanceTimersByTimeAsync(6_999 - (Date.now() - receivedAt));
+            expect(joiner.delivered).toEqual([]);
+            await advanceUntil(() => joiner.delivered.length > 0, 500, 8);
         }
 
         await drainUntil(async () => readOwnAcks(await joiner.readSentControls('a'), copy).length > 0);
