@@ -620,7 +620,12 @@ Reduced motion keeps the ripples still.
    building. Players can still explore the whole landscape.
    **Undo** and **Redo** apply to your own edits in Draw and Build. Friends'
    independent strokes and creations remain in place. If a friend paints over
-   part of your stroke, Undo skips that stroke and explains why. Draft history
+   part of your stroke, Undo skips that stroke and explains why. In Build, two
+   artists can choose the same creation and paint different blocks. If a friend
+   repaints your block, their edit stays even if they choose your original colour.
+   Wait for the room to confirm a Build edit before using Undo or Redo. If the
+   room misses updates and cannot tell whose block changed, it skips the edit
+   and explains why. Draft history
    in Create stays private. Shared history is local to the current visit and
    resets after rejected edits or connection loss.
    The owner can open **Worlds → Room versions** outside Play to preview or

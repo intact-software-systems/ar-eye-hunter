@@ -334,3 +334,15 @@
 - Storage: Check the solo draft and its new placement preview before adding a large finish to undo history. The preview stores a movable copy. A checkerboard with 700 occupied columns ten blocks deep could save in Create and exceed the workspace limit during placement. Allow removal of existing overrides to reduce storage.
 - Existing creations: Check the actual copy or reposition preview before entering Build. If it is too large, remain in Create with history intact. An immediate in-place update has no preview to resume.
 - Source: [Area selection and storage review on PR #1181](https://github.com/intact-software-systems/ar-eye-hunter/pull/1181#issuecomment-7707502252).
+
+### FJ29
+
+- Date: 2026-12-14
+- Status: In force
+- Question: If a friend repaints my block and then returns it to the same colour, can my Undo safely erase it?
+- Options: Compare the current paint value with my edit or remember when later room revisions touch the same block.
+- Decision: Keep personal Build history local to the visit. A later edit to the same block supersedes that history entry even when the final colour matches. Protect both Undo and Redo. Independent block changes can still merge. When a gap makes ownership uncertain, skip the affected block history. Keep the private workshop separate.
+- Reason: After the host painted a trout Mint, the guest changed that block to Violet and back to Mint. Both browsers saw all three changes. Undo on the host still cleared the block. The final colour alone cannot establish who painted it last.
+- Code and tests: `apps/fjordfall/src/world/workspaces.ts`, `apps/fjordfall/src/multiplayer/room-edits.ts`, `packages/tests/fjordfall/world/shared-build-history.test.ts`, `tests/playwright/fjordfall/multiplayer.spec.ts`
+- Timing: Wait for the outstanding Build proposal before using Undo or Redo. A queued Undo could otherwise erase a friend's newer paint after confirmation. If the only missing update is confirmed as our own, compare the reconstructed local result with the following peer update so unrelated strokes remain undoable.
+- Source: [Two-artist reproduction](https://github.com/intact-software-systems/ar-eye-hunter/pull/1181#issuecomment-7707260802) and [queued Undo review](https://github.com/intact-software-systems/ar-eye-hunter/pull/1181#issuecomment-7707901428).

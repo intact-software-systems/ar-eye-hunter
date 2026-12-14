@@ -30,3 +30,4 @@ The [decision record](README.md) describes the format. The area uses the prefix 
 - [FJ26](fjordfall/fj1-onwards.md#fj26) Working drafts in My library — In force
 - [FJ27](fjordfall/fj1-onwards.md#fj27) Let a single face keep its own finish — In force
 - [FJ28](fjordfall/fj1-onwards.md#fj28) Select how much of a creation to finish — In force
+- [FJ29](fjordfall/fj1-onwards.md#fj29) Keep a later artist’s repaint when undoing in Build — In force
