@@ -1,4 +1,18 @@
-import { AREA, GRID_SIZE, type Sketch, type Volume } from './extrusion.ts';
+import {
+    AREA,
+    GRID_SIZE,
+    resolveFaceInk,
+    type Sketch,
+    type Volume
+} from './extrusion.ts';
+
+export interface FishProfile {
+    readonly head: 'Left' | 'Right';
+    readonly neck: number;
+    readonly eye: number | undefined;
+    readonly base: number;
+    readonly fin: readonly Column[];
+}
 
 interface Column {
     x: number;
@@ -15,13 +29,7 @@ function tailRoot(columns: Column[]) {
         : undefined;
 }
 
-function eyePixel(sketch: Sketch, volume: Volume, columns: Column[]) {
-    const ink = new Uint8Array(AREA);
-    volume.cells.forEach((value, i) => {
-        if (value) {
-            ink[i % AREA] = value;
-        }
-    });
+function eyePixel(sketch: Sketch, ink: Uint8Array, columns: Column[]) {
     function brightness(id: number) {
         const rgb = parseInt(sketch.palette[id - 1].colour.slice(1), 16);
         return .299 * (rgb >> 16) + .587 * ((rgb >> 8) & 255) + .114 * (rgb & 255);
@@ -43,16 +51,19 @@ function eyePixel(sketch: Sketch, volume: Volume, columns: Column[]) {
     }
 }
 
-export function fishProfile(sketch: Sketch, volume: Volume) {
+export function fishProfile(sketch: Sketch, volume: Volume): FishProfile | undefined {
     const width = volume.maxX - volume.minX + 1;
     if (width < 9 || width <= volume.maxRow - volume.minRow + 1) {
         return;
     }
     const columns = Array.from({ length: width }, (_, i) => ({ x: volume.minX + i, top: GRID_SIZE, bottom: -1 }));
+    const front = new Uint8Array(AREA);
     volume.cells.forEach((ink, i) => {
         if (!ink) {
             return;
         }
+        // Increasing depth leaves the nearest occupied +Z face at each drawing pixel.
+        front[i % AREA] = resolveFaceInk(volume, i, 5);
         const column = columns[i % GRID_SIZE - volume.minX];
         const y = Math.floor(i % AREA / GRID_SIZE);
         column.top = Math.min(column.top, y);
@@ -74,6 +85,6 @@ export function fishProfile(sketch: Sketch, volume: Volume) {
     const shoulder = body[Math.floor(body.length * .35)];
     const base = Math.min(shoulder.top, body.at(-1)!.top);
     const fin = body.slice(Math.floor(body.length * .35)).filter((c) => c.top < base);
-    const eye = eyePixel(sketch, volume, columns);
+    const eye = eyePixel(sketch, front, columns);
     return { head: left === undefined ? 'Left' : 'Right', neck, eye, base, fin };
 }

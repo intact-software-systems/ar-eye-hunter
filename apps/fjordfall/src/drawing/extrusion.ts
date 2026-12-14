@@ -87,6 +87,10 @@ export function blockCenter(volume: Volume, i: number) {
         Math.floor(i / AREA) - (volume.minZ + volume.maxZ) / 2
     ];
 }
+export function resolveFaceInk(volume: Volume, block: number, face: number) {
+    return volume.faceInks?.[block * 6 + face] ?? volume.cells[block];
+}
+
 export function* exposedFaces(cells: Uint8Array) {
     for (let i = 0; i < cells.length; i++) {
         if (!cells[i]) {

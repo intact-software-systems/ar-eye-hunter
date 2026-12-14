@@ -1,13 +1,19 @@
 import * as THREE from 'three';
-import { shadePaint } from '../materials/finish-shader.ts';
 
 import {
     BLOCK_SIZE,
     blockCenter,
     exposedFaces,
+    resolveFaceInk,
     type Volume
 } from '../drawing/extrusion.ts';
-import { colours, finishes, palette, surfaceEffects } from '../drawing/palette.ts';
+import {
+    colours,
+    finishes,
+    palette,
+    surfaceEffects
+} from '../drawing/palette.ts';
+import { shadePaint } from '../materials/finish-shader.ts';
 import type { WorldObject } from '../world/fjord-world.ts';
 
 const tiles = colours.length;
@@ -142,7 +148,7 @@ export function createVoxelMesh(
     const finishesByVertex: number[] | undefined = item?.paintProperties ? [] : undefined;
     let translucent = false, animated = false;
     for (const cell of exposedFaces(volume.cells)) {
-        const ink = volume.faceInks?.[cell.i * 6 + cell.face] ?? volume.cells[cell.i];
+        const ink = resolveFaceInk(volume, cell.i, cell.face);
         const effect = item?.surfaceEffects?.[ink];
         const finish = item?.paintProperties?.[ink];
         if (finishesByVertex) {

@@ -475,6 +475,40 @@ test('keep a right-facing drawing facing right when trying suggested parts', asy
     await expect(page.getByText('Head on the right')).toBeVisible();
 });
 
+test('painting over the trout pupil hides the Eye suggestion until Undo', async ({ page }) => {
+    await page.goto('/');
+    for (const name of ['Start drawing', 'Try the trout', 'Make 3D', 'Edit six views', 'Face']) {
+        await button(page, name).click();
+    }
+    const views = page.getByRole('dialog', { name: 'Edit six views' });
+    await views.getByRole('button', { name: 'Colour #12151c' }).click();
+    // With the default forward direction the drawing's +Z surface is the Back view.
+    const drawing = views.getByLabel('Back blocks', { exact: true });
+    // From the first block of the dorsal fin (31, 24) to the pupil (14, 33) on the drawing grid.
+    for (let step = 0; step < 17; step++) {
+        await drawing.press('ArrowLeft');
+    }
+    for (let step = 0; step < 9; step++) {
+        await drawing.press('ArrowDown');
+    }
+    await drawing.press('Enter');
+    await button(page, 'Done').click();
+
+    const eye = page.getByRole('checkbox', { name: 'Eye', exact: true });
+    for (const name of ['Bring to life', 'Swim', 'Try suggested parts']) {
+        await button(page, name).click();
+    }
+    await expect(page.getByLabel('Dorsal fin')).toBeChecked();
+    await expect(eye).toHaveCount(0);
+    await button(page, 'Pause preview').click();
+    await expectTroutInWater(page);
+    await picture(page, 'painted-eye');
+    for (const name of ['Cancel', 'Undo', 'Bring to life', 'Swim', 'Try suggested parts']) {
+        await button(page, name).click();
+    }
+    await expect(eye).toBeChecked();
+});
+
 test('try suggested swimmer parts, revert and release only the chosen changes', async ({ page }) => {
     await page.goto('/');
     for (const name of ['Start drawing', 'Try the trout', 'Make 3D', 'Bring to life']) {

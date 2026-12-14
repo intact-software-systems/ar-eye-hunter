@@ -1,9 +1,20 @@
-import { remapPull, visibleSurface, type BlockStroke } from '../drawing/block-stroke.ts';
-import { AREA, computeVolume, GRID_SIZE, type Volume } from '../drawing/extrusion.ts';
+import {
+    remapPull,
+    visibleSurface,
+    type BlockStroke
+} from '../drawing/block-stroke.ts';
+import {
+    AREA,
+    computeVolume,
+    GRID_SIZE,
+    resolveFaceInk,
+    type Volume
+} from '../drawing/extrusion.ts';
 import { sculptSurface } from '../drawing/sculpt-surface.ts';
 import { computeStroke } from '../drawing/stroke.ts';
 import { withFacePaint } from '../materials/face-paint.ts';
 import type { WorldObject } from '../world/fjord-world.ts';
+
 export const sides = ['Front', 'Right', 'Top', 'Back', 'Left', 'Bottom'] as const;
 export interface BlockProjection {
     readonly face: number;
@@ -50,9 +61,7 @@ export function projectBlocks(item: WorldObject) {
                 blocks[index] = i;
             }
         }
-        const inks = blocks.map((block) =>
-            block < 0 ? 0 : item.sketch.faceInks?.[block * 6 + face] ?? visible.cells[block]
-        );
+        const inks = blocks.map((block) => block < 0 ? 0 : resolveFaceInk(visible, block, face));
         return { width, height, face, blocks, visible, volume, inks };
     }
     return {
@@ -65,20 +74,24 @@ export function projectBlocks(item: WorldObject) {
     };
 }
 
-export function editProjection(item: WorldObject, view: BlockProjection, edit: ProjectionEdit): WorldObject | string {
-    const { width, face, blocks, volume, visible } = view;
+function computeProjectionHits({ width, face, blocks }: BlockProjection, edit: ProjectionEdit) {
     const points = edit.points.map((p) => p % width + Math.floor(p / width) * GRID_SIZE);
     const mask = computeStroke(Array(AREA).fill(0), { tool: 'Pencil', points, ink: 1 });
-    const hits = blocks.flatMap((block, i) =>
+    return blocks.flatMap((block, i) =>
         block >= 0 && mask[i % width + Math.floor(i / width) * GRID_SIZE] ? [{ block, face }] : []
     );
+}
+
+export function editProjection(item: WorldObject, view: BlockProjection, edit: ProjectionEdit): WorldObject | string {
+    const { volume, visible } = view;
+    const hits = computeProjectionHits(view, edit);
     if (!hits.length) {
         return item;
     }
     if (edit.action === 'Face' || edit.action === 'Clear face') {
         const paints = { ...item.sketch.faceInks };
         let changed = false;
-        for (const { block } of hits) {
+        for (const { block, face } of hits) {
             const key = block * 6 + face;
             if (edit.action === 'Clear face' || edit.ink === volume.cells[block]) {
                 if (!paints[key]) {

@@ -1,8 +1,16 @@
 import { restPose } from '../parts/animation.ts';
 import type { ObjectPart } from '../parts/part-selection.ts';
 import type { WorldObject } from '../world/fjord-world.ts';
-import { AREA, computeVolume, GRID_SIZE } from './extrusion.ts';
-import { fishProfile } from './fish-profile.ts';
+import {
+    AREA,
+    computeVolume,
+    exposedFaces,
+    GRID_SIZE,
+    resolveFaceInk,
+    type Sketch,
+    type Volume
+} from './extrusion.ts';
+import { fishProfile, type FishProfile } from './fish-profile.ts';
 import { roundSketch } from './round-sketch.ts';
 
 export interface SwimmerDesign {
@@ -23,18 +31,17 @@ export function suggestSwimmer(item: WorldObject) {
     if (!profile) {
         return;
     }
-    return { ...profile, material: suggestedMaterial(item, volume.cells) };
+    return { ...profile, material: suggestedMaterial(item, volume) };
 }
 
-function suggestedMaterial(item: WorldObject, cells: Uint8Array) {
+function suggestedMaterial(item: WorldObject, volume: Volume) {
     if (item.material || item.physics) {
         return;
     }
     const counts = { Paint: 0, Steel: 0, Timber: 0, Glass: 0 };
-    for (const ink of cells) {
-        if (ink) {
-            counts[item.sketch.palette[ink - 1].material]++;
-        }
+    for (const { i, face } of exposedFaces(volume.cells)) {
+        const ink = resolveFaceInk(volume, i, face);
+        counts[item.sketch.palette[ink - 1].material]++;
     }
     const most = Math.max(...Object.values(counts));
     if (counts.Steel === most) {
@@ -84,37 +91,38 @@ function makePart(name: string, blocks: number[], pivot: number): ObjectPart {
 }
 
 export function designSwimmer(item: WorldObject, options?: SwimmerDesign): WorldObject {
-    let sketch = item.sketch;
     if (!options || item.parts || item.camera) {
         return item;
     }
     const material = options.useMaterial && suggestSwimmer(item)?.material;
-    if (material) {
-        item = { ...item, material };
-    }
-    if (options.flip) {
-        const mirror = (offset: number) => offset + GRID_SIZE - 1 - 2 * (offset % GRID_SIZE);
-        const grid = sketch.grid.map((_, i) => sketch.grid[mirror(i)]);
-        const overrides = Object.fromEntries(
-            Object.entries(sketch.overrides).map(([key, value]) => [mirror(Number(key)), value])
-        );
-        const faceInks = Object.fromEntries(
-            Object.entries(sketch.faceInks ?? {}).map(([key, ink]) => {
-                const address = Number(key);
-                const face = address % 6;
-                return [mirror(Math.floor(address / 6)) * 6 + (face < 2 ? 1 - face : face), ink];
-            })
-        );
-        sketch = { ...sketch, grid, overrides, ...(sketch.faceInks ? { faceInks } : {}) };
-    }
+    let sketch = options.flip ? mirrorSketch(item.sketch) : item.sketch;
     if (options.rounded && !sketch.faceInks && !Object.keys(sketch.overrides).length) {
         sketch = roundSketch(sketch);
     }
+
     const volume = computeVolume(sketch);
     const shape = fishProfile(sketch, volume);
-    if (!shape) {
-        return { ...item, sketch };
-    }
+    const parts = shape ? computeSwimmerParts(volume, shape, options) : [];
+    return { ...item, sketch, ...(material ? { material } : {}), ...(parts.length ? { parts } : {}) };
+}
+
+function mirrorSketch(sketch: Sketch): Sketch {
+    const mirror = (offset: number) => offset + GRID_SIZE - 1 - 2 * (offset % GRID_SIZE);
+    const grid = sketch.grid.map((_, i) => sketch.grid[mirror(i)]);
+    const overrides = Object.fromEntries(
+        Object.entries(sketch.overrides).map(([key, value]) => [mirror(Number(key)), value])
+    );
+    const faceInks = Object.fromEntries(
+        Object.entries(sketch.faceInks ?? {}).map(([key, ink]) => {
+            const address = Number(key);
+            const face = address % 6;
+            return [mirror(Math.floor(address / 6)) * 6 + (face < 2 ? 1 - face : face), ink];
+        })
+    );
+    return { ...sketch, grid, overrides, ...(sketch.faceInks ? { faceInks } : {}) };
+}
+
+function computeSwimmerParts(volume: Volume, shape: FishProfile, options: SwimmerDesign) {
     const tail: number[] = [], fin: number[] = [], eye: number[] = [];
     const finColumns = new Set(shape.fin.map((c) => c.x));
     volume.cells.forEach((ink, i) => {
@@ -140,35 +148,23 @@ export function designSwimmer(item: WorldObject, options?: SwimmerDesign): World
     }
     if (options.tail && tail.length) {
         const center = (volume.minRow + volume.maxRow) / 2;
-        parts.push(
-            makePart(
-                'Tail',
-                tail,
-                nearest(
-                    tail,
-                    (i) =>
-                        GRID_SIZE * Math.abs(i % GRID_SIZE - shape.neck) +
-                        Math.abs(Math.floor(i % AREA / GRID_SIZE) - center)
-                )
-            )
+        const pivot = nearest(
+            tail,
+            (i) =>
+                GRID_SIZE * Math.abs(i % GRID_SIZE - shape.neck) + Math.abs(Math.floor(i % AREA / GRID_SIZE) - center)
         );
+        parts.push(makePart('Tail', tail, pivot));
     }
     if (options.fin && fin.length) {
         const center = shape.fin[Math.floor(shape.fin.length / 2)].x;
-        parts.push(
-            makePart(
-                'Dorsal fin',
-                fin,
-                nearest(
-                    fin,
-                    (i) =>
-                        Math.abs(i % GRID_SIZE - center) + GRID_SIZE * (shape.base - Math.floor(i % AREA / GRID_SIZE))
-                )
-            )
+        const pivot = nearest(
+            fin,
+            (i) => Math.abs(i % GRID_SIZE - center) + GRID_SIZE * (shape.base - Math.floor(i % AREA / GRID_SIZE))
         );
+        parts.push(makePart('Dorsal fin', fin, pivot));
     }
     if (options.eye && eye.length) {
         parts.push(makePart('Eye', eye, eye[Math.floor(eye.length / 2)]));
     }
-    return parts.length ? { ...item, sketch, parts } : { ...item, sketch };
+    return parts;
 }

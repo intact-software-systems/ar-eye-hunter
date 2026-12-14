@@ -1,6 +1,14 @@
 import { expect, it } from 'vitest';
+
 import { createTrout } from '../../../../apps/fjordfall/src/drawing/create-trout.ts';
-import { AREA, computeVolume, createSketch, GRID_SIZE, type Sketch } from '../../../../apps/fjordfall/src/drawing/extrusion.ts';
+import {
+    AREA,
+    computeVolume,
+    createSketch,
+    exposedFaces,
+    GRID_SIZE,
+    type Sketch
+} from '../../../../apps/fjordfall/src/drawing/extrusion.ts';
 import { designSwimmer, suggestSwimmer } from '../../../../apps/fjordfall/src/drawing/swimmer-design.ts';
 import { validateParts } from '../../../../apps/fjordfall/src/parts/part-selection.ts';
 import { createObject, createWorld } from '../../../../apps/fjordfall/src/world/fjord-world.ts';
@@ -66,6 +74,25 @@ it('uses visible light contrast for eyes even with a custom palette', () => {
     expect(eyeWith('#ffdd00', '#161616')).toBe(33 * GRID_SIZE + 14);
 });
 
+it('drops a painted-over pupil without borrowing the eye on the reverse side', () => {
+    const pupil = 33 * GRID_SIZE + 14;
+    const faceInks = { [(5 * AREA + pupil) * 6 + 5]: 15 };
+    const covered = { ...source, sketch: { ...source.sketch, faceInks } };
+    expect(suggestSwimmer(covered)).toMatchObject({ head: 'Left', eye: undefined });
+    expect(designSwimmer(covered, options).parts?.map((part) => part.name)).toEqual(['Tail', 'Dorsal fin']);
+});
+
+it('finds a face-painted pupil in a carved recess and mirrors it with the copy', () => {
+    const pupil = 33 * GRID_SIZE + 14;
+    const overrides = { [5 * AREA + pupil]: 0, [4 * AREA + pupil]: 15 };
+    const faceInks = { [(4 * AREA + pupil) * 6 + 5]: 1 };
+    const painted = { ...source, sketch: { ...source.sketch, overrides, faceInks } };
+    expect(suggestSwimmer(painted)?.eye).toBe(pupil);
+    const copy = designSwimmer(painted, { ...options, flip: true });
+    expect(copy.parts?.find((part) => part.name === 'Eye')?.blocks).toContain(4 * AREA + 33 * GRID_SIZE + 49);
+    expect(validateParts(copy)).toEqual([]);
+});
+
 it('mirrors custom layers including carved cells and hidden edits without rounding them', () => {
     const sketch = { ...source.sketch, overrides: { [7 * AREA + 8]: 3, [33 * GRID_SIZE + 14]: 0 } };
     const flipped = designSwimmer({ ...source, sketch }, { ...options, flip: true, rounded: true });
@@ -98,6 +125,19 @@ it('offers light wood for a painted fish and uses it only on request', () => {
     expect(model.sketch).toEqual(source.sketch);
     expect(source.material).toBeUndefined();
 });
+it('suggests the steel finish covering the exposed faces while leaving the underlying paint intact', () => {
+    const faceInks: Record<number, number> = {};
+    for (const { i, face } of exposedFaces(computeVolume(source.sketch).cells)) {
+        faceInks[i * 6 + face] = 35;
+    }
+    const coated = { ...source, sketch: { ...source.sketch, faceInks } };
+    expect(suggestSwimmer(coated)?.material).toBe('Metal');
+    expect(designSwimmer(coated, options).material).toBeUndefined();
+    const model = designSwimmer(coated, { ...options, useMaterial: true });
+    expect(model.material).toBe('Metal');
+    expect(model.sketch.grid).toEqual(source.sketch.grid);
+});
+
 it('matches the dominant visible finish and respects explicit physics or material', () => {
     const steel = { ...source, sketch: { ...source.sketch, grid: source.sketch.grid.map((ink, i) => ink && i >= 26 * GRID_SIZE ? ink + 32 : ink) } };
     expect(suggestSwimmer(steel)?.material).toBe('Metal');
