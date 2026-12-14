@@ -217,11 +217,12 @@ export class BlackBoxRallarConnectionRuntime {
     #messagingSurface(): Pick<BlackBoxRallarRuntime, BlackBoxRallarConnectionRuntime.MessagingMethod> {
         const { rtcSend, wsSend, deliveryLedger, topicSubscriptions } = this.#controllers;
         return {
-            send: async (input, deadlineEpochMs, signal) =>
+            send: async (input, deadlineEpochMs, signal, waitForLayout) =>
                 await rtcSend.send(
                     requireBlackBoxRallarInput(decodeBlackBoxRallarSendCommand(input)),
                     decodeBlackBoxCommandNumber(deadlineEpochMs),
-                    signal
+                    signal,
+                    waitForLayout
                 ),
             sendWs: async (input, capture = {}) => {
                 const captured = toRallarOperationOptions({

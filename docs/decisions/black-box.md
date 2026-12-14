@@ -1,0 +1,16 @@
+# Black-box testing decisions
+
+| Id          | Decision                                               | Status   |
+| ----------- | ------------------------------------------------------ | -------- |
+| [BB1](#bb1) | Coordinate mixed RTC sends through the test controller | In force |
+
+### BB1
+
+- Date: 2026-12-14
+- Status: In force
+- Question: When may the mixed RTC recipe send?
+- Options: A fixed settling delay followed by individual waits, or coordinated readiness.
+- Decision: “Agreed. Implement coordinated readiness in the distributed recipe, then run 1+1 → 5+5 → 15+15 capped at $2.50. Follow repo guidelines. Use sub-agents, strict TDD and evidence-first. Prove the bug before changing Rallar. Document in the PR.” Each observation round uses a fresh test barrier for all started agents. Only a common active layout with complete, connected, reciprocal ready sets authorizes a send. Each sender rechecks its own observation. Ordinary barriers retain their existing semantics.
+- Reason, as the plan states it: Different send layouts can deliver every attempted message and still omit reverse directions. Preserve round evidence and verify delivery separately.
+- Code and tests: `packages/shared-test/rallar-bb-test/barrier/wait-for-layout.ts`, `apps/rallar-black-box-control-server/src/recipe-barrier/compute-control-recipe-barrier.ts`, `tests/playwright/rallar-black-box/full-stack-local-mixed-rtc.spec.ts`
+- Source: [PR #1184](https://github.com/intact-software-systems/ar-eye-hunter/pull/1184)

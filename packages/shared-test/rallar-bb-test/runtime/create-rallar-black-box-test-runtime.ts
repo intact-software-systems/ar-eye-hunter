@@ -2,7 +2,8 @@ import { notifyListener } from '@shared-web/browser/messages/rallar-listener-del
 import type { ALCongestionCounters } from '@shared/alm/outbound/al-outbound-message-runtime.ts';
 
 import { computeAssertCommandOutcome } from '../assert/compute-assert-command-outcome.ts';
-import { waitForBarrier } from '../barrier/wait-for-barrier.ts';
+import { waitForBarrier, type WaitForBarrierInput } from '../barrier/wait-for-barrier.ts';
+import { createLayoutWait } from '../barrier/wait-for-layout.ts';
 import type { ControlClientIdentity, ControlCommandEnvelope } from '../control-protocol.ts';
 import { toRallarBlackBoxRuntimeDiagnostic } from '../diagnostics.ts';
 import { LoopCommandExecution } from '../loop/loop-command-execution.ts';
@@ -944,7 +945,11 @@ class InMemoryRallarBlackBoxTestRuntime implements RallarBlackBoxTestRuntime {
         const captureSequence = admission.captureSequence;
         const outcome = await this.dependencies.commandRunner?.(
             command,
-            this.toCommandContext(admission, captureSequence)
+            this.toCommandContext(
+                admission,
+                captureSequence,
+                command.kind === 'rtc.send' ? command.commandId : undefined
+            )
         );
         if (outcome) {
             return outcome;
@@ -966,7 +971,7 @@ class InMemoryRallarBlackBoxTestRuntime implements RallarBlackBoxTestRuntime {
             case 'wait':
                 return await waitForEvent({ command, ...this.toWaitPorts() });
             case 'barrier':
-                return await this.waitAtBarrier(command, admission);
+                return await waitForBarrier({ command, ...this.toBarrierPorts(admission) });
             case 'assert':
                 return computeAssertCommandOutcome({ command, state: this.currentState, config: this.currentConfig });
             case 'health':
@@ -988,12 +993,10 @@ class InMemoryRallarBlackBoxTestRuntime implements RallarBlackBoxTestRuntime {
         }
     }
 
-    private async waitAtBarrier(
-        command: CommandOfKind<'barrier'>,
-        admission: InMemoryRallarBlackBoxTestRuntime.CommandAdmission
-    ): Promise<RallarBlackBoxTestCommandOutcome> {
-        return await waitForBarrier({
-            command,
+    private toBarrierPorts(
+        admission: InMemoryRallarBlackBoxTestRuntime.EventOwnership
+    ): Omit<WaitForBarrierInput, 'command' | 'layout'> {
+        return {
             reserveBarrier: (barrierId) => {
                 if (this.usedBarrierIds.has(barrierId)) {
                     return false;
@@ -1005,7 +1008,7 @@ class InMemoryRallarBlackBoxTestRuntime implements RallarBlackBoxTestRuntime {
                 this.appendEvent(event, admission);
             },
             ...this.toWaitPorts()
-        });
+        };
     }
 
     private toWaitPorts(): Omit<WaitForEventInput, 'command'> {
@@ -1088,11 +1091,13 @@ class InMemoryRallarBlackBoxTestRuntime implements RallarBlackBoxTestRuntime {
 
     private toCommandContext(
         ownership: InMemoryRallarBlackBoxTestRuntime.EventOwnership,
-        captureSequence?: RecipeCaptureSequence
+        captureSequence?: RecipeCaptureSequence,
+        sendCommandId?: string
     ): RallarBlackBoxTestCommandContext {
         const admittedState = this.currentState;
         return {
             rtcCapture: captureSequence?.get(),
+            waitForLayout: sendCommandId ? createLayoutWait(sendCommandId, this.toBarrierPorts(ownership)) : undefined,
             state: () => this.currentState,
             config: () => this.currentConfig,
             abortSignal: () => this.cancellationController.signal,

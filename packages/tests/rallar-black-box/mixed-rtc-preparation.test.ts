@@ -5,6 +5,15 @@ import { join } from 'node:path';
 
 import { expect, it } from 'vitest';
 
+function coordinatedControl(groupId: string) {
+    return {
+        kind: 'rtc.send',
+        commandId: 'rtc-absence-send-control',
+        timeoutMs: 18000,
+        send: { waitForReadyPeersMs: 15000, layoutBarrierId: 'mixed-layout', roomRef: { groupId } }
+    };
+}
+
 it('prepares separate rooms with one browser per provider and refuses unsafe or reused runs', () => {
     const root = mkdtempSync(join(tmpdir(), 'mixed-rtc-'));
     const prepare = (runId: string) =>
@@ -35,8 +44,7 @@ it('prepares separate rooms with one browser per provider and refuses unsafe or 
             const commands = manifest.recipes[0].recipe.commands;
             expect(commands[1].request.path).toContain('/groups/' + runId + '/members/');
             expect(commands[2]).toMatchObject({ roomId: runId, readiness: { timeoutMs: 30000 } });
-            expect(commands[3]).toMatchObject({ kind: 'rtc.send', timeoutMs: 3000, send: { roomRef: { groupId: runId } } });
-            expect(commands[3].send).not.toHaveProperty('waitForReadyPeersMs');
+            expect(commands[3]).toMatchObject(coordinatedControl(runId));
             expect(commands[4].match.equals).toEqual(commands[3].send.data.topic);
         }
         for (const invalid of ['mixed-1', '../escape', 'a'.repeat(65)]) {
@@ -58,12 +66,7 @@ it('materializes the complete fleet in one isolated room and rejects unbounded c
         const manifest = JSON.parse(readFileSync(join(root, 'trial', 'manifest.json'), 'utf8'));
         expect(manifest.targetPolicy.expectedParticipantCount).toBe(10);
         const commands = manifest.recipes[0].recipe.commands;
-        expect(commands[3]).toMatchObject({ kind: 'loop', commandId: 'mixed-settle' });
-        expect(commands[4]).toMatchObject({
-            kind: 'rtc.send',
-            timeoutMs: 18000,
-            send: { waitForReadyPeersMs: 15000, roomRef: { groupId: 'trial' } }
-        });
+        expect(commands[3]).toMatchObject(coordinatedControl('trial'));
     }
     finally {
         rmSync(root, { recursive: true, force: true });
@@ -79,6 +82,7 @@ it('scopes the qualification manifest to thirty agents and refuses implicit larg
         const manifest = JSON.parse(readFileSync(join(root, 'large', 'manifest.json'), 'utf8'));
         expect(manifest.targetPolicy.expectedParticipantCount).toBe(30);
         expect(manifest.group.groupId).toBe('large');
+        expect(manifest.recipes[0].recipe.commands[3]).toMatchObject(coordinatedControl('large'));
         const result = spawnSync(process.execPath, [directory + 'dispatch.ts', 'trial', '15', '15'], { env: { CLOUDFLARE_ACCOUNT_ID: 'test', PATH: root } });
         expect(result.status).toBe(2);
     }

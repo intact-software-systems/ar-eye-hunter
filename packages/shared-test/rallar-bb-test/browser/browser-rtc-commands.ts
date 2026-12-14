@@ -162,7 +162,12 @@ export class BrowserRtcCommands {
         try {
             const result = decodeRtcSendResult(
                 await withBrowserCommandAbort(
-                    requireBrowserCommandRuntime(this.environment).send(send, deadlineEpochMs, abort.signal),
+                    requireBrowserCommandRuntime(this.environment).send(
+                        send,
+                        deadlineEpochMs,
+                        abort.signal,
+                        context.waitForLayout
+                    ),
                     abort.signal
                 )
             );

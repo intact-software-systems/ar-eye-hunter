@@ -13,6 +13,7 @@ import type { ScriptedTransportFault, TransportFaultRewrite } from '@shared/tran
 import type { RtcSignalingDiagnostics } from '@shared/webrtc/rtc-signaling-diagnostics.ts';
 import type { AlmFaultRewrite } from './alm/decode-alm-fault-rewrite.ts';
 import type { RallarBlackBoxTestAssertComparisonOperator } from './assert/is-assert-comparison.ts';
+import type { WaitForLayout } from './barrier/wait-for-layout.ts';
 import type { RecipeEventHistorySelection } from './recipe/validate-recipe-event-history.ts';
 import type {
     ResultCaptureIdentity,
@@ -1128,6 +1129,7 @@ export interface RallarBlackBoxTestCommandOutcome {
 }
 
 export interface RallarBlackBoxTestCommandContext {
+    readonly waitForLayout?: WaitForLayout;
     /** Absent for a command runner invoked outside an owned runtime sequence. */
     readonly rtcCapture?: RecipeCaptureSequence.Selection;
     state(): RallarBlackBoxTestState;

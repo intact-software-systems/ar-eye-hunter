@@ -93,9 +93,9 @@ function createRecipeChildren(sendError: RallarBlackBoxTestError) {
         { ...success, commandId: 'rtc-absence-connect', kind: 'rtc.connect' },
         {
             ...success,
-            commandId: 'mixed-settle',
+            commandId: 'probe-loop',
             kind: 'loop',
-            value: { commandId: 'mixed-settle', iterations: 0, childResultCount: 0, passed: 0, failed: 0, cancelled: false, results: [] }
+            value: { commandId: 'probe-loop', iterations: 0, childResultCount: 0, passed: 0, failed: 0, cancelled: false, results: [] }
         },
         { commandId, kind: 'rtc.send', ok: false, status: 'failed', startedAtEpochMs: 4, endedAtEpochMs: 5, durationMs: 1, error: sendError }
     ];
@@ -132,7 +132,7 @@ function computeNestedSendAnalysis(sendError: RallarBlackBoxTestError) {
     return computeFailedDistributedRunAnalysis(artifacts, 123);
 }
 
-it('retains the structured RTC failure of a nested send after the settling loop', () => {
+it('retains the structured RTC failure of a nested send after a successful loop', () => {
     const analysis = computeNestedSendAnalysis(error);
     expect(analysis.failure).toMatchObject({
         category: 'command',

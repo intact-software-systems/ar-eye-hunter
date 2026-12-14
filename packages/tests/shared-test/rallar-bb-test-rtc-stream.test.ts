@@ -14,6 +14,7 @@ const roomRef = { applicationId: 'app', workspaceId: 'workspace', groupId: 'room
 const applicationData = { waitForReadyPeersMs: 15000, position: 1 };
 
 it.each([
+    { send: { layoutBarrierId: 'room', data: 'frame' }, scope: {}, allowed: false },
     { send: { waitForReadyPeersMs: 15000, data: 'frame' }, scope: {}, allowed: false },
     { send: { waitForReadyPeersMs: 15000, roomRef, data: 'frame' }, scope: {}, allowed: false },
     { send: applicationData, scope: { roomRef }, allowed: false },

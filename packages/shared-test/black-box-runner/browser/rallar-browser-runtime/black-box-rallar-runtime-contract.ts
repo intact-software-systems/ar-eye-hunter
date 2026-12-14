@@ -1,3 +1,4 @@
+import type { WaitForLayout } from '@shared-test/rallar-bb-test/barrier/wait-for-layout.ts';
 import type { RallarBlackBoxTestAlmUsage } from '@shared-test/rallar-bb-test/rallar-black-box-test-contracts.ts';
 import type { RallarMessagePayload } from '@shared-web/browser/messages/rallar-message-contracts.ts';
 import type { RallarOperationOptions } from '@shared-web/browser/rallar-operation-options.ts';
@@ -79,7 +80,12 @@ export interface BlackBoxRallarRuntime {
         config: BlackBoxRallarConnectionConfig
     ): Promise<BlackBoxRallarConnectDiagnostics>;
     /** A command deadline bounds typed admission and any requested realtime room wait. */
-    send(input: unknown, deadlineEpochMs?: number, signal?: AbortSignal): Promise<BlackBoxRallarSendDiagnostics>;
+    send(
+        input: unknown,
+        deadlineEpochMs?: number,
+        signal?: AbortSignal,
+        waitForLayout?: WaitForLayout
+    ): Promise<BlackBoxRallarSendDiagnostics>;
     sendWs(
         input: unknown,
         capture?: Pick<RallarOperationOptions, 'rtcCaptureMode' | 'rtcCaptureContext'>

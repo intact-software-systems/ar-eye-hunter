@@ -139,14 +139,15 @@ export class BrowserRtcStream {
     private async runFrames(payload: RallarMessagePayload): Promise<RallarBlackBoxTestCommandOutcome> {
         const send = toScopedRtcSend(this.command, payload);
         if (
-            isBlackBoxCommandRecord(send) && send.waitForReadyPeersMs !== undefined &&
+            isBlackBoxCommandRecord(send) &&
+            (send.waitForReadyPeersMs !== undefined || send.layoutBarrierId !== undefined) &&
             (this.command.transport === 'messages.rtc' || isRealtimeSendEnvelope(send))
         ) {
             return {
                 status: 'failed',
                 error: {
                     code: 'RALLAR_BB_RTC_INVALID_SEND_PAYLOAD',
-                    message: 'waitForReadyPeersMs is only supported by rtc.send.'
+                    message: 'waitForReadyPeersMs and layoutBarrierId are only supported by rtc.send.'
                 },
                 nextStatus: 'failed'
             };

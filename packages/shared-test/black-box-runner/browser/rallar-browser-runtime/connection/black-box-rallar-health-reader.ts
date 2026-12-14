@@ -1,3 +1,4 @@
+import type { WaitForLayout } from '@shared-test/rallar-bb-test/barrier/wait-for-layout.ts';
 import {
     isIdentityList,
     isSameIdentitySet
@@ -46,7 +47,16 @@ export namespace BlackBoxRallarHealthReader {
         readonly input: BlackBoxRallarHealthInput;
     }
 
+    export interface RoomWait {
+        readonly signal: AbortSignal;
+        readonly timeoutMs: number;
+        readonly deadlineEpochMs: number;
+        readonly layoutBarrierId: string | undefined;
+        readonly waitForLayout: WaitForLayout | undefined;
+    }
+
     export interface ReadySelection {
+        readonly sessionId: string | undefined;
         readonly readyPeerIds: readonly string[];
         readonly acceptedLayoutIdentity: GroupLayoutIdentity;
     }
@@ -94,26 +104,47 @@ export class BlackBoxRallarHealthReader {
 
     async waitForReadyPeers(
         context: BlackBoxRallarRuntimeDiagnostics.Context,
-        timeoutMs: number,
-        signal: AbortSignal
+        { timeoutMs, deadlineEpochMs, signal, layoutBarrierId, waitForLayout }: BlackBoxRallarHealthReader.RoomWait
     ): Promise<BlackBoxRallarHealthReader.ReadySelection> {
-        if (!context.roomRef) {
+        const { roomRef, laneId } = context;
+        if (!roomRef) {
             throw new TypeError('waitForReadyPeersMs requires an exact room.');
         }
         if (timeoutMs <= 0) {
             throw new Error('The command deadline expired before room peers were ready.');
         }
-        const status = await this.#rallar.rtc.waitForRoom(context.roomRef, {
-            laneId: context.laneId,
-            connect: false,
-            timeoutMs,
-            signal
-        });
+        if (layoutBarrierId !== undefined) {
+            if (!waitForLayout) {
+                throw new TypeError('layoutBarrierId requires a distributed layout barrier.');
+            }
+            const read = () => {
+                const agentId = this.#rallar.session()?.sessionId;
+                const status = this.#rallar.rtc.roomStatus(roomRef, { laneId });
+                if (!agentId || !matchesRoomLane(context, status)) {
+                    throw new Error('Layout observation requires a session on the requested room lane.');
+                }
+                return { agentId, ...toRoomSelection(status.rtc) };
+            };
+            const agreed = await waitForLayout(layoutBarrierId, read, deadlineEpochMs, signal);
+            if (agreed.acceptedLayoutIdentity?.state !== 'active') {
+                throw new Error('The layout barrier did not release an active layout.');
+            }
+            return {
+                sessionId: agreed.agentId,
+                readyPeerIds: agreed.readyPeerIds,
+                acceptedLayoutIdentity: agreed.acceptedLayoutIdentity
+            };
+        }
+        const status = await this.#rallar.rtc.waitForRoom(roomRef, { laneId, connect: false, timeoutMs, signal });
         const { acceptedLayoutIdentity, readyPeerIds } = status.rtc;
         if (!isReadyRoom(context, status) || acceptedLayoutIdentity?.state !== 'active') {
             throw new Error('Realtime room peers were not ready before send.');
         }
-        return { readyPeerIds: [...readyPeerIds], acceptedLayoutIdentity: { ...acceptedLayoutIdentity } };
+        return {
+            sessionId: undefined,
+            readyPeerIds: [...readyPeerIds],
+            acceptedLayoutIdentity: { ...acceptedLayoutIdentity }
+        };
     }
 
     readRealtimeSelection(
@@ -131,9 +162,10 @@ export class BlackBoxRallarHealthReader {
 
         try {
             const status = this.#rallar.rtc.roomStatus(room, { laneId: context.laneId });
-            const { state, desiredPeerIds, readyPeerIds, acceptedLayoutIdentity } = status.rtc;
+            const { readyPeerIds, acceptedLayoutIdentity } = status.rtc;
             if (
                 waited && (
+                    (waited.sessionId !== undefined && waited.sessionId !== this.#rallar.session()?.sessionId) ||
                     !isReadyRoom(context, status) || !isSameIdentitySet(waited.readyPeerIds, readyPeerIds) ||
                     !acceptedLayoutIdentity ||
                     !isSameGroupLayoutIdentity(waited.acceptedLayoutIdentity, acceptedLayoutIdentity)
@@ -141,12 +173,7 @@ export class BlackBoxRallarHealthReader {
             ) {
                 throw new Error('Realtime room peers are no longer ready for the requested send.');
             }
-            const snapshot = {
-                state,
-                desiredPeerIds: [...desiredPeerIds],
-                readyPeerIds: [...readyPeerIds],
-                acceptedLayoutIdentity: acceptedLayoutIdentity && { ...acceptedLayoutIdentity }
-            };
+            const snapshot = toRoomSelection(status.rtc);
             return {
                 peerIds: explicit === undefined ? snapshot.readyPeerIds : [...explicit],
                 selection: { source: explicit === undefined ? 'room-ready' : 'explicit', room: snapshot }
@@ -221,10 +248,28 @@ export class BlackBoxRallarHealthReader {
     };
 }
 
-function isReadyRoom(context: BlackBoxRallarRuntimeDiagnostics.Context, status: RallarRoomTransportStatus): boolean {
+function toRoomSelection(
+    { state, desiredPeerIds, readyPeerIds, acceptedLayoutIdentity }: RallarRoomTransportStatus['rtc']
+) {
+    return {
+        state,
+        desiredPeerIds: [...desiredPeerIds],
+        readyPeerIds: [...readyPeerIds],
+        acceptedLayoutIdentity: acceptedLayoutIdentity && { ...acceptedLayoutIdentity }
+    };
+}
+
+function matchesRoomLane(
+    context: BlackBoxRallarRuntimeDiagnostics.Context,
+    status: RallarRoomTransportStatus
+): boolean {
     const { roomRef, rtc } = status;
-    return !!roomRef && !!context.roomRef && isSameGroupRef(roomRef, context.roomRef) &&
-        rtc.laneId === context.laneId && rtc.state === 'open' && rtc.readyPeerIds.length > 0 &&
+    return !!roomRef && !!context.roomRef && isSameGroupRef(roomRef, context.roomRef) && rtc.laneId === context.laneId;
+}
+
+function isReadyRoom(context: BlackBoxRallarRuntimeDiagnostics.Context, status: RallarRoomTransportStatus): boolean {
+    const { rtc } = status;
+    return matchesRoomLane(context, status) && rtc.state === 'open' && rtc.readyPeerIds.length > 0 &&
         isIdentityList(rtc.desiredPeerIds) && isIdentityList(rtc.readyPeerIds) &&
         isSameIdentitySet(rtc.desiredPeerIds, rtc.readyPeerIds);
 }

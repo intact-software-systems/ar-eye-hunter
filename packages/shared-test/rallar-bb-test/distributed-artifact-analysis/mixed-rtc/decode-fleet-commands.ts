@@ -122,8 +122,6 @@ function matchesSuccessValue(command: FleetCommand, value: JsonComparisonObject)
     switch (command.kind) {
         case 'wait':
             return matchesIfRecorded(value.cancelled, false) && matchesIfRecorded(value.timedOut, false);
-        case 'loop':
-            return true;
         case 'rtc.connect':
             return matchesMixedConnection(value);
     }

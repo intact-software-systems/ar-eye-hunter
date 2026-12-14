@@ -1,17 +1,33 @@
 import { expect, test } from '@playwright/test';
 import { isDeepStrictEqual } from 'node:util';
 
+import type { JsonValue } from '@shared-test/json-compare/compare-json-values.ts';
+import {
+    decodeBarrierResolution,
+    RALLAR_BLACK_BOX_BARRIER_RESOLVED_TOPIC
+} from '@shared-test/rallar-bb-test/barrier/control-barrier-protocol.ts';
 import { computeFleetIceReport } from '@shared-test/rallar-bb-test/distributed-artifact-analysis/mixed-rtc/compute-fleet-ice-report.ts';
 import { computeFleetReceipts } from '@shared-test/rallar-bb-test/distributed-artifact-analysis/mixed-rtc/compute-fleet-receipts.ts';
 import { computeFleetReplay } from '@shared-test/rallar-bb-test/distributed-artifact-analysis/mixed-rtc/compute-fleet-replay.ts';
 import { computeIceSummary } from '@shared-test/rallar-bb-test/distributed-artifact-analysis/mixed-rtc/compute-ice-summary.ts';
-import { computeMixedFleet } from '@shared-test/rallar-bb-test/distributed-artifact-analysis/mixed-rtc/compute-mixed-fleet.ts';
+import {
+    computeMixedFleet,
+    type MixedRoster
+} from '@shared-test/rallar-bb-test/distributed-artifact-analysis/mixed-rtc/compute-mixed-fleet.ts';
 import {
     computeMixedRtcReceipts,
     decodeObservation
 } from '@shared-test/rallar-bb-test/distributed-artifact-analysis/mixed-rtc/compute-mixed-rtc-receipts.ts';
 import { computeParticipants } from '@shared-test/rallar-bb-test/distributed-artifact-analysis/mixed-rtc/compute-participants.ts';
-import { toMixedStartCommandId } from '@shared-test/rallar-bb-test/distributed-artifact-analysis/mixed-rtc/decode-mixed-rtc-evidence.ts';
+import {
+    decodeFleetCommandRuntime,
+    matchesFleetCommandRuntime
+} from '@shared-test/rallar-bb-test/distributed-artifact-analysis/mixed-rtc/decode-fleet-command-runtime.ts';
+import { REALTIME_SEND_STARTED } from '@shared-test/rallar-bb-test/distributed-artifact-analysis/mixed-rtc/decode-fleet-formation-diagnostic.ts';
+import {
+    isJsonObject,
+    toMixedStartCommandId
+} from '@shared-test/rallar-bb-test/distributed-artifact-analysis/mixed-rtc/decode-mixed-rtc-evidence.ts';
 import { mixedRtcRoster } from '@shared-test/rallar-bb-test/distributed-artifact-analysis/mixed-rtc/mixed-rtc-pair.ts';
 
 import { runLocalMixedRtc } from './distributed-recipes/run-local-mixed-rtc.ts';
@@ -20,7 +36,8 @@ test.skip(() => test.info().project.metadata.localMixedRtc !== true, 'Requires t
 test.use({ trace: 'off', screenshot: 'off', video: 'off' });
 
 test('local mixed RTC pair delivers both controls and measures a selected ICE route', async ({ browser, request }) => {
-    const { runId, rows, samples } = await runLocalMixedRtc({ browser, request }, mixedRtcRoster);
+    const { runId, rows, events, samples } = await runLocalMixedRtc({ browser, request }, mixedRtcRoster);
+    expectLayoutRelease(runId, mixedRtcRoster, events);
     const { githubToCloudflare, cloudflareToGithub, passed, observations } = computeMixedRtcReceipts(
         runId,
         rows,
@@ -52,6 +69,7 @@ for (const { github, cloudflare } of fleets) {
         }
         const { roster } = fleet;
         const { runId, rows, events, samples } = await runLocalMixedRtc({ browser, request }, roster);
+        expectLayoutRelease(runId, roster, events);
         const ice = computeFleetIceReport(
             runId,
             roster,
@@ -135,10 +153,9 @@ for (const { github, cloudflare } of fleets) {
             if (!diagnostic || !final) {
                 throw new Error('A withheld agent needs both final and command-only evidence');
             }
-            expect(diagnostic.recipe).toEqual({ status: 'success', childResultCount: 9, passed: 9, failed: 0 });
+            expect(diagnostic.recipe).toEqual({ status: 'success', childResultCount: 8, passed: 8, failed: 0 });
             expect(diagnostic.steps).toEqual([
                 { commandId: 'rtc-absence-connect', status: 'success' },
-                { commandId: 'mixed-settle', status: 'success' },
                 { commandId: 'rtc-absence-send-control', status: 'success' },
                 { commandId: 'rtc-absence-positive-control', status: 'success' },
                 { commandId: 'rtc-absence-no-leak-probe', status: 'success' },
@@ -154,4 +171,44 @@ for (const { github, cloudflare } of fleets) {
             expect(diagnostic.commandPeerReceipts).toEqual({ outbound: partialPeers, inbound: partialPeers });
         }
     });
+}
+
+function expectLayoutRelease(runId: string, roster: MixedRoster, events: readonly JsonValue[]): void {
+    const agents = [...roster.github, ...roster.cloudflare].sort();
+    const rounds = new Set<string>();
+    for (const agentId of agents) {
+        const scope = { runId, agentId, rootCommandId: toMixedStartCommandId(runId, agentId) };
+        const releases = [];
+        const sends = [];
+        for (const row of events) {
+            if (!isJsonObject(row) || row.agentId !== agentId || !isJsonObject(row.value)) {
+                continue;
+            }
+            const event = row.value;
+            const { topic, payload } = event;
+            if (topic === REALTIME_SEND_STARTED) {
+                sends.push(decodeFleetCommandRuntime(event, undefined, scope));
+            }
+            if (topic !== RALLAR_BLACK_BOX_BARRIER_RESOLVED_TOPIC || !isJsonObject(payload)) {
+                continue;
+            }
+            const resolution = decodeBarrierResolution(payload.resolution).right;
+            if (resolution?.outcome === 'released' && resolution.layoutStatus === 'ready') {
+                expect(resolution.arrivedAgentIds.toSorted()).toEqual(agents);
+                if (typeof payload.barrierId !== 'string' || !payload.barrierId.startsWith('mixed-layout-')) {
+                    throw new Error('Unexpected layout release for ' + agentId);
+                }
+                rounds.add(payload.barrierId);
+                releases.push(decodeFleetCommandRuntime(event, undefined, scope));
+            }
+        }
+        const [release] = releases;
+        const [send] = sends;
+        if (!release || !send || releases.length !== 1 || sends.length !== 1) {
+            throw new Error('Expected one ready release and one send for ' + agentId);
+        }
+        expect(matchesFleetCommandRuntime(release, send), agentId).toBe(true);
+        expect(release.eventOrdinal, agentId).toBeLessThan(send.eventOrdinal);
+    }
+    expect(rounds.size, 'Every agent starts sending from the same ready round').toBe(1);
 }

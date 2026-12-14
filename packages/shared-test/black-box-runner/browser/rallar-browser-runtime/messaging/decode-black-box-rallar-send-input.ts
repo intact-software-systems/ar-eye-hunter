@@ -68,7 +68,13 @@ export function decodeBlackBoxRallarSendInput(
     if (transport === 'realtime' && !isRealtimeSendEnvelope(envelope)) {
         return Either.ofRight({ data: envelope });
     }
-    const waitForReadyPeersMs = envelope.waitForReadyPeersMs;
+    const { waitForReadyPeersMs, layoutBarrierId } = envelope;
+    if (
+        layoutBarrierId !== undefined &&
+        (typeof layoutBarrierId !== 'string' || !layoutBarrierId.trim() || waitForReadyPeersMs === undefined)
+    ) {
+        return Either.ofLeft({ message: 'layoutBarrierId requires a nonempty string and waitForReadyPeersMs.' });
+    }
     if (
         waitForReadyPeersMs !== undefined && (
             transport !== 'realtime' || typeof waitForReadyPeersMs !== 'number' ||
@@ -82,6 +88,7 @@ export function decodeBlackBoxRallarSendInput(
     return decodeMessageFields(envelope).mapRight((fields) => ({
         ...fields,
         waitForReadyPeersMs,
+        layoutBarrierId,
         laneId: decodeBlackBoxCommandString(envelope.laneId),
         peerIds: decodePeerIds(envelope.peerIds),
         nextHopPeerIds: decodePeerIds(envelope.nextHopPeerIds),

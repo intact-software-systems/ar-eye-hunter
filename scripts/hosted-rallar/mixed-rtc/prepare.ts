@@ -31,22 +31,15 @@ for (const command of commands) {
     }
 }
 
+const control = commands.find((command: { kind: string; }) => command.kind === 'rtc.send');
+if (!control || control.commandId !== 'rtc-absence-send-control') {
+    throw new Error('Missing positive control send in RTC recipe');
+}
+control.send.waitForReadyPeersMs = 15000;
+control.send.layoutBarrierId = 'mixed-layout';
+control.timeoutMs += control.send.waitForReadyPeersMs;
+
 if (fleet.total > 2) {
-    const sendIndex = commands.findIndex((command: { kind: string; }) => command.kind === 'rtc.send');
-    if (sendIndex < 1) {
-        throw new Error('Missing send in RTC recipe');
-    }
-    const control = commands[sendIndex];
-    control.send.waitForReadyPeersMs = 15000;
-    control.timeoutMs += control.send.waitForReadyPeersMs;
-    commands.splice(sendIndex, 0, {
-        kind: 'loop',
-        commandId: 'mixed-settle',
-        count: 11,
-        intervalMs: 1000,
-        maxCommands: 11,
-        commands: [{ kind: 'stats', commandId: 'mixed-settle-stats' }]
-    });
     manifest.targetPolicy.expectedParticipantCount = fleet.total;
     manifest.barrier.timeoutMs = 60000;
     manifest.displayName = 'Mixed RTC ' + fleet.total + ' agents';

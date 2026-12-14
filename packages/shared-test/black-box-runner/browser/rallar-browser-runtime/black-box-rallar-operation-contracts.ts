@@ -175,6 +175,8 @@ export interface BlackBoxRallarConnectionConfig {
 export interface BlackBoxRallarSendInput {
     /** Only an implicit, scoped realtime send can wait for the current room's full ready set. */
     readonly waitForReadyPeersMs?: number;
+    /** Use the controller's layout agreement in place of a local room wait. */
+    readonly layoutBarrierId?: string;
     readonly data?: RallarMessagePayload;
     readonly payload?: RallarMessagePayload;
     readonly laneId?: string;

@@ -147,9 +147,6 @@ function matchesSuccessfulStep(
         case 'rtc-absence-connect':
         case 'rtc-absence-stats':
             return true;
-        case 'mixed-settle':
-            return value.commandId === commandId && value.iterations === 11 && value.childResultCount === 11 &&
-                value.passed === 11 && value.failed === 0 && value.cancelled === false;
         case 'rtc-absence-send-control':
             return identity.sent !== undefined;
         case 'rtc-absence-positive-control': {

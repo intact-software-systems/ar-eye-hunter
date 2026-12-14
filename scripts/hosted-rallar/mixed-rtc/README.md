@@ -40,11 +40,11 @@ In the local command above, replace `full-stack-local-mixed-rtc.spec.ts` with
 isolated clients join a fresh room. The last browser holds remote descriptions
 until the test releases them. Only the test controls that delay.
 
-| Room | While the last browser is held | After release |
-| --- | --- | --- |
-| Default | One ready neighbor receives the default send. A typed notification is admitted while the other lane is unavailable. | An explicit room wait observes both peers. A non-waiting send must reach both. |
-| Common layout | Hold the last handshake and verify agreement is incomplete. | Wait until all three report the same active identity and open, reciprocal, connected neighbor sets. Each sends without automatic waiting. Verify all six directed callbacks. |
-| Match | The elected manager plans and the current manager connects. The initial layout is still pending. A non-waiting room send has no targets. | All clients observe automatic activation. Send immediately without a lane wait, then submit the typed notification. |
+| Room          | While the last browser is held                                                                                                           | After release                                                                                                                                                                |
+| ------------- | ---------------------------------------------------------------------------------------------------------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Default       | One ready neighbor receives the default send. A typed notification is admitted while the other lane is unavailable.                      | An explicit room wait observes both peers. A non-waiting send must reach both.                                                                                               |
+| Common layout | Hold the last handshake and verify agreement is incomplete.                                                                              | Wait until all three report the same active identity and open, reciprocal, connected neighbor sets. Each sends without automatic waiting. Verify all six directed callbacks. |
+| Match         | The elected manager plans and the current manager connects. The initial layout is still pending. A non-waiting room send has no targets. | All clients observe automatic activation. Send immediately without a lane wait, then submit the typed notification.                                                          |
 
 The common-layout experiment checks the identity before each public send and
 again on its returned transport status. It runs only in the local comparison.
@@ -78,7 +78,9 @@ The CLI prints the resource limits before dispatch. At 5+5 allow one 15-minute j
 
 The CLI selects mixed-fleet-cli for more than two agents. For unattended fleets select mixed-fleet, set target_agent_count to the sum and agents_per_job to the GitHub count. For up to five agents per provider the runner allows 165 seconds for the exact roster. The CLI releases every acquired session even on partial startup. Check its deletion count separately from the runner outcome.
 
-Fleet agents first spend ten seconds settling. The fleet's `rtc.send` then allows up to 15 seconds for all desired neighbors on the scoped realtime lane to become ready. Its 18-second command budget includes the original three seconds for sending. The test adapter checks the current room again at selection. If the accepted layout changes between the wait and selection, even with identical neighbors, the command stops before sending. An empty, closed or partially ready room cannot produce a qualifying send. This per-agent wait cannot synchronize a changing roster, so the receipt check still requires reciprocal targets. The 1+1 recipe is unchanged.
+Both pair and fleet sends set `send.layoutBarrierId` to `mixed-layout` and use one 15-second readiness deadline inside an 18-second command. Every started agent reports its own session, room layout and desired and ready neighbors. The test controller uses the frozen roster and requires one active layout, distinct sessions, open lanes and a connected reciprocal graph. This allows sparse layouts. The first qualifying graph can have fewer links than a later one.
+
+An incomplete or divergent round triggers fresh observations after 250 ms. The wait subscribes before publishing each single-use arrival. Inspect `rallar.bb.barrier.arrived` and `rallar.bb.barrier.resolved` in the controller event log. A released round only authorizes a send when `layoutStatus` is `ready`. A missing verdict, failure, cancellation or timeout stops the send. The adapter rechecks the released session, identity and neighbor set immediately before sending. A change after release may stop an individual sender. The receipt checks still require actual reciprocal delivery.
 
 The optional `send.waitForReadyPeersMs` accepts an integer from 1 through 15000 in an `rtc.send` envelope with implicit realtime room targets. A timeout or cancellation ends the wait without sending. A late successful wait cannot revive a cancelled command. The `rtc.stream` command rejects this option before scheduling frames. A field with that name inside application data is still ordinary data. Verify the deployed browser adapter supports this option before running a fleet.
 
@@ -142,10 +144,10 @@ is necessary for qualification, along with implicit room selection, open
 lanes and reciprocal delivery. The pair recipe uses its own two controls.
 
 A fleet receipt or offline replay can show successful delivery despite
-layout skew. Hosted qualification checks agreement after collection.
+layout skew. Hosted qualification rechecks send-time agreement after collection.
 It cannot make all agents start simultaneously. Inspect a failed run before
 retrying, especially when a new layout has the same presence revision.
-Deploy the updated test SPA before qualifying. Older reports without
+Deploy both the test controller and SPA before qualifying. Older reports without
 identity evidence cannot qualify.
 
 ### Diagnose a Cloudflare collection
@@ -160,13 +162,13 @@ node --import tsx scripts/hosted-rallar/mixed-rtc/diagnose.ts \
   --cloudflare mixed-12345-1 15 15 /private/path/mixed-12345-1.cloudflare.json
 ```
 
-| Status | Meaning |
-| --- | --- |
-| `success` | The read returned valid samples. Measurement still requires a known route and RTT. |
-| `empty` | The read succeeded with zero samples. Collection can be complete while coverage fails. |
-| `failed` | The browser command failed. |
-| `invalid` | The response or a sample was invalid. Valid samples from the same read are retained. |
-| `interrupted` | Cancellation or timeout stopped collection before this read completed. |
+| Status        | Meaning                                                                                |
+| ------------- | -------------------------------------------------------------------------------------- |
+| `success`     | The read returned valid samples. Measurement still requires a known route and RTT.     |
+| `empty`       | The read succeeded with zero samples. Collection can be complete while coverage fails. |
+| `failed`      | The browser command failed.                                                            |
+| `invalid`     | The response or a sample was invalid. Valid samples from the same read are retained.   |
+| `interrupted` | Cancellation or timeout stopped collection before this read completed.                 |
 
 The last three statuses make collection incomplete and block progression.
 The offline command checks the run, roster order, counts and observations.
@@ -292,11 +294,11 @@ For a `noPeers` result, check `selection.room` first, then compare `formation.re
 
 `unavailableAgents` lists planned labels without a usable final connection result. `commandOnly` includes a planned agent only when its final start row is absent. A present but invalid start stays out of this diagnostic.
 
-Each `commandOnly` entry reports `recipe` from the runtime's own `recipe.run` result for that run, agent and distributed start. A `success` or `failed` observation includes `childResultCount`, `passed` and `failed`. The fleet recipe has nine top-level commands. Two prepare the group and membership, then the seven steps below run in order. The settling loop counts once. Success requires all nine to pass. The first failure stops execution. A deadline or cancellation can also end the recipe before any child fails.
+Each `commandOnly` entry reports `recipe` from the runtime's own `recipe.run` result for that run, agent and distributed start. A `success` or `failed` observation includes `childResultCount`, `passed` and `failed`. The fleet recipe has eight top-level commands. Two prepare the group and membership, then the six steps below run in order. Success requires all eight to pass. The first failure stops execution. A deadline or cancellation can also end the recipe before any child fails.
 
-A `missing` summary means no matching root event was observed. An `ambiguous` summary means a duplicate, replay, malformed result or contradiction prevented attribution. Neither includes counts. The verifier checks runtime history and compares the summary with available child results, independently of file order. A summary can survive missing child events. Even nine passes cannot prove the controller received a final result or explain why it is absent. The summary leaves step statuses, receipt counts and qualification unchanged.
+A `missing` summary means no matching root event was observed. An `ambiguous` summary means a duplicate, replay, malformed result or contradiction prevented attribution. Neither includes counts. The verifier checks runtime history and compares the summary with available child results, independently of file order. A summary can survive missing child events. Even eight passes cannot prove the controller received a final result or explain why it is absent. The summary leaves step statuses, receipt counts and qualification unchanged.
 
-Each entry's `steps` lists the command ID and status in recipe order, regardless of event arrival order. Look for `rtc-absence-connect`, the `mixed-settle` loop summary, `rtc-absence-send-control`, `rtc-absence-positive-control`, the two absence checks (`rtc-absence-no-leak-probe` and `rtc-absence-no-send-failures`) and `rtc-absence-stats`. The loop's individual stats samples are excluded.
+Each entry's `steps` lists the command ID and status in recipe order, regardless of event arrival order. Look for `rtc-absence-connect`, `rtc-absence-send-control`, `rtc-absence-positive-control`, the two absence checks (`rtc-absence-no-leak-probe` and `rtc-absence-no-send-failures`) and `rtc-absence-stats`.
 
 - `success` means one matching successful result was observed.
 - `failed` means one matching non-success result was observed, including cancellation or a skipped command. A failure can lack a value.

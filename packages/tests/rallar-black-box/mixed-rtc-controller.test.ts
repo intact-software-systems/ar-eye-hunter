@@ -49,7 +49,18 @@ it('streams fleet evidence across UTF-8 chunks, including malformed correlation 
         { value: { kind: 'message', topic: 'other' } },
         { value: { ...message.value, payload: { ...message.value.payload, roomId: 'other' } } }
     ];
-    const recorded = [...discarded, message, snapshot, sendStarted, message];
+    const release = {
+        agentId: 'github-01',
+        value: {
+            kind: 'event',
+            topic: 'rallar.bb.barrier.resolved',
+            payload: {
+                barrierId: 'mixed-layout-1',
+                resolution: { outcome: 'released', layoutStatus: 'ready', arrivedAgentIds: ['github-01', 'cloudflare-02'] }
+            }
+        }
+    };
+    const recorded = [...discarded, message, snapshot, release, sendStarted, message];
     const bytes = new TextEncoder().encode(recorded.map((row) => JSON.stringify(row)).join('\r\n'));
     const stream = new ReadableStream<Uint8Array>({
         start(controller) {
@@ -59,7 +70,7 @@ it('streams fleet evidence across UTF-8 chunks, including malformed correlation 
             controller.close();
         }
     });
-    expect(await readFleetEvents(new Response(stream), 'trial')).toEqual([message, snapshot, sendStarted, message]);
+    expect(await readFleetEvents(new Response(stream), 'trial', ['rallar.bb.barrier.resolved'])).toEqual([message, snapshot, release, sendStarted, message]);
     await expect(readFleetEvents(new Response('{"value":'), 'trial')).rejects.toThrow();
     await expect(readFleetEvents(new Response('denied', { status: 403 }), 'trial')).rejects.toThrow('Missing recorded events');
 });
@@ -105,7 +116,6 @@ it('discards definitively foreign diagnostics while keeping conflicting scope ev
 it('streams only top-level mixed recipe command results and keeps conflicting evidence for analysis', async () => {
     const ids = [
         'rtc-absence-connect',
-        'mixed-settle',
         'rtc-absence-send-control',
         'rtc-absence-positive-control',
         'rtc-absence-no-leak-probe',
@@ -120,7 +130,7 @@ it('streams only top-level mixed recipe command results and keeps conflicting ev
     const selected = [...ids.map(result), { ...result('rtc-absence-stats'), commandId: 'other' }, result('rtc-absence-stats')];
     const rows = [
         result('rtc-absence-ensure-group'),
-        result('mixed-settle:i1:c1:mixed-settle-stats'),
+        result('other-loop:i1:c1:rtc-absence-stats'),
         result('other'),
         { commandId: 'rtc-absence-stats', value: { kind: 'stats', topic: 'rallar.bb.stats' } },
         ...selected

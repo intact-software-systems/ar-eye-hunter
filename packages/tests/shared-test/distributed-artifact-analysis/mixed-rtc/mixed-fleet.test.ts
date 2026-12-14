@@ -519,30 +519,29 @@ const control = { runId: 'trial', agentId, rootCommandId: 'distributed-dist-tria
 
 const runtime = { runtimeId: 'private-runtime', generation: 1 };
 const ordinals: Record<string, { event: number; result: number | undefined; }> = {
-    [control.rootCommandId]: { event: 34, result: undefined },
+    [control.rootCommandId]: { event: 13, result: undefined },
     'rtc-absence-ensure-group': { event: 1, result: 1 },
     'rtc-absence-ensure-member': { event: 2, result: 2 },
     'rtc-absence-connect': { event: 3, result: 3 },
-    'mixed-settle': { event: 26, result: undefined },
-    'rtc-absence-send-control': { event: 28, result: 16 },
-    'rtc-absence-positive-control': { event: 29, result: 17 },
-    'rtc-absence-no-leak-probe': { event: 30, result: 18 },
-    'rtc-absence-no-send-failures': { event: 31, result: 19 },
-    'rtc-absence-stats': { event: 33, result: 20 }
+    'rtc-absence-send-control': { event: 7, result: 4 },
+    'rtc-absence-positive-control': { event: 8, result: 5 },
+    'rtc-absence-no-leak-probe': { event: 9, result: 6 },
+    'rtc-absence-no-send-failures': { event: 10, result: 7 },
+    'rtc-absence-stats': { event: 12, result: 8 }
 };
 const statsSnapshot = {
     atEpochMs: 15,
     status: 'running',
-    counters: { commands: 19, events: 31, failures: 0, messages: 1, diagnostics: 0, reconnects: 0 },
-    resultRetention: { retainedResults: 19, releasedResults: 0 },
+    counters: { commands: 7, events: 10, failures: 0, messages: 1, diagnostics: 0, reconnects: 0 },
+    resultRetention: { retainedResults: 7, releasedResults: 0 },
     eventHistory: {
         ...runtime,
         policy: { mode: 'full' },
-        totalEvents: 31,
-        retainedEvents: 31,
+        totalEvents: 10,
+        retainedEvents: 10,
         evictedEvents: 0,
         reconnects: 0,
-        countsByKind: { event: 0, diagnostic: 0, message: 1, stats: 11, report: 0, result: 19, state: 0 },
+        countsByKind: { event: 2, diagnostic: 0, message: 1, stats: 0, report: 0, result: 7, state: 0 },
         capture: { status: 'unattached' }
     }
 };
@@ -600,7 +599,6 @@ function createPartialTrial(): PartialTrial {
     const positive = trial.events.find((row) => row.agentId === agentId);
     const commands = [
         createCommandRow(connect.commandId, 'rtc.connect', connect.value),
-        createCommandRow('mixed-settle', 'loop', { commandId: 'mixed-settle', iterations: 11, childResultCount: 11, passed: 11, failed: 0, cancelled: false }),
         createCommandRow(send.commandId, 'rtc.send', { ...send.value, sendObservation }),
         createCommandRow('rtc-absence-positive-control', 'wait', { matched: true, event: positive?.value }),
         createCommandRow('rtc-absence-no-leak-probe', 'wait', { matched: false, absent: true }),
@@ -630,7 +628,6 @@ it('shows the complete recipe in recipe order without completing the missing sta
         inboundReceipts: 1,
         steps: [
             { commandId: 'rtc-absence-connect', status: 'success' },
-            { commandId: 'mixed-settle', status: 'success' },
             { commandId: 'rtc-absence-send-control', status: 'success' },
             { commandId: 'rtc-absence-positive-control', status: 'success' },
             { commandId: 'rtc-absence-no-leak-probe', status: 'success' },
@@ -646,7 +643,7 @@ it('shows the complete recipe in recipe order without completing the missing sta
         sent: 0,
         outboundReceipts: 0,
         inboundReceipts: 0,
-        steps: Array(7).fill({ status: 'missing' })
+        steps: Array(6).fill({ status: 'missing' })
     }]);
     expect(report).toMatchObject({ passed: false, ready: 2, unavailableAgents: [agentId], delivery: { githubToCloudflare: { received: 0 } } });
     expect(JSON.stringify(report)).not.toMatch(/session-|client-|private-|trial/);
@@ -667,7 +664,7 @@ it('excludes present invalid final starts and ignores command evidence for parti
 
 it('reports an explicit failed wait without a value separately from absent commands and matching receipts', () => {
     const trial = createPartialTrial();
-    const [connect, , send] = trial.commands;
+    const [connect, send] = trial.commands;
     const failure = createCommandRow('rtc-absence-positive-control', 'wait', undefined);
     const events = [failure, send, connect, ...trial.events.slice(trial.commands.length)];
     const report = computeFleetReceipts({ ...trial, events });
@@ -688,7 +685,6 @@ it('reports an explicit failed wait without a value separately from absent comma
         inboundReceipts: 1,
         steps: [
             { commandId: 'rtc-absence-connect', status: 'success' },
-            { commandId: 'mixed-settle', status: 'missing' },
             { commandId: 'rtc-absence-send-control', status: 'success' },
             { commandId: 'rtc-absence-positive-control', status: 'failed' },
             { commandId: 'rtc-absence-no-leak-probe', status: 'missing' },
@@ -702,18 +698,18 @@ it('reports an explicit failed wait without a value separately from absent comma
 const recipeSummary = {
     recipeId: 'rtc-absence-wait-recipe',
     invocation: { invocationId: 'private-invocation', recipeBodyId: 'private-body', eventHistory: { mode: 'full' } },
-    childResultCount: 9,
-    passed: 9,
+    childResultCount: 8,
+    passed: 8,
     failed: 0
 };
 
-it('reports the nine-command runtime outcome even if all seven displayed child events are absent', () => {
+it('reports the eight-command runtime outcome even if all six displayed child events are absent', () => {
     const trial = createPartialTrial();
     const root = createCommandRow(control.rootCommandId, 'recipe.run', recipeSummary);
     const report = computeFleetReceipts({ ...trial, events: [root] });
     expect(report.commandOnly[0]).toMatchObject({
-        recipe: { status: 'success', childResultCount: 9, passed: 9, failed: 0 },
-        steps: Array(7).fill({ status: 'missing' }),
+        recipe: { status: 'success', childResultCount: 8, passed: 8, failed: 0 },
+        steps: Array(6).fill({ status: 'missing' }),
         sent: 0
     });
     expect(report).toMatchObject({ passed: false, ready: 2, unavailableAgents: [agentId] });
@@ -723,15 +719,15 @@ it('reports the nine-command runtime outcome even if all seven displayed child e
 it('reports a failed recipe alongside its failed wait without changing receipt or delivery evidence', () => {
     const trial = createPartialTrial();
     const wait = createCommandRow('rtc-absence-positive-control', 'wait', undefined);
-    const events = [...trial.commands.slice(0, 3), wait, ...trial.events.slice(trial.commands.length)];
+    const events = [...trial.commands.slice(0, 2), wait, ...trial.events.slice(trial.commands.length)];
     const root = createCommandRow(control.rootCommandId, 'recipe.run', undefined);
-    const value = { ...recipeSummary, childResultCount: 6, passed: 5, failed: 1 };
+    const value = { ...recipeSummary, childResultCount: 5, passed: 4, failed: 1 };
     const failed = { ...root, value: { ...root.value, payload: { ...root.value.payload, value } } };
     const report = computeFleetReceipts({ ...trial, events: [failed, ...events] });
     const baseline = computeFleetReceipts({ ...trial, events });
     expect(report).toEqual({
         ...baseline,
-        commandOnly: [{ ...baseline.commandOnly[0], recipe: { status: 'failed', childResultCount: 6, passed: 5, failed: 1 } }]
+        commandOnly: [{ ...baseline.commandOnly[0], recipe: { status: 'failed', childResultCount: 5, passed: 4, failed: 1 } }]
     });
     expect(JSON.stringify(report)).not.toMatch(/private-|trial/);
     const impossible = createCommandRow(control.rootCommandId, 'recipe.run', recipeSummary);
@@ -764,7 +760,7 @@ it('preserves conflicting step IDs without retaining a setup response', async ()
     const retained = await readFleetEvents(new Response(rows.map((row) => JSON.stringify(row)).join('\n')), 'trial');
     expect(JSON.stringify(retained)).not.toContain('private-http');
     const direct = computeFleetReceipts({ ...trial, events: rows });
-    expect(direct.commandOnly[0].steps[3].status).toBe('ambiguous');
+    expect(direct.commandOnly[0].steps[2].status).toBe('ambiguous');
     expect(computeFleetReceipts({ ...trial, events: retained })).toEqual(direct);
 });
 
@@ -789,7 +785,7 @@ it('keeps an early membership failure and discards HTTP bodies and unrelated set
     for (const events of [rows, retained.toReversed()]) {
         expect(computeFleetReceipts({ ...trial, events }).commandOnly[0]).toMatchObject({
             recipe: { status: 'failed', ...counts },
-            steps: Array(7).fill({ status: 'missing' }),
+            steps: Array(6).fill({ status: 'missing' }),
             sent: 0
         });
     }
@@ -797,12 +793,12 @@ it('keeps an early membership failure and discards HTTP bodies and unrelated set
 
 it.each([
     { connect: false, ordinal: 1, status: 'ambiguous' },
-    { connect: false, ordinal: 9, status: 'ambiguous' },
-    { connect: false, ordinal: 10, status: 'success' },
-    { connect: true, ordinal: 21, status: 'ambiguous' },
-    { connect: true, ordinal: 26, status: 'ambiguous' },
-    { connect: true, ordinal: 27, status: 'success' }
-])('requires room for all nine child results before ordinal $ordinal with connect=$connect', async ({ connect, ordinal, status }) => {
+    { connect: false, ordinal: 8, status: 'ambiguous' },
+    { connect: false, ordinal: 9, status: 'success' },
+    { connect: true, ordinal: 20, status: 'ambiguous' },
+    { connect: true, ordinal: 25, status: 'ambiguous' },
+    { connect: true, ordinal: 26, status: 'success' }
+])('requires room for all eight child results before ordinal $ordinal with connect=$connect', async ({ connect, ordinal, status }) => {
     const trial = createPartialTrial();
     const root = createCommandRow(control.rootCommandId, 'recipe.run', recipeSummary);
     const first = trial.commands[0];
@@ -820,10 +816,10 @@ it('keeps a duplicated failed wait from disappearing behind a successful recipe 
     const trial = createPartialTrial();
     const wait = createCommandRow('rtc-absence-positive-control', 'wait', undefined);
     const root = createCommandRow(control.rootCommandId, 'recipe.run', recipeSummary);
-    const events = [...trial.commands.slice(0, 3), wait, wait, ...trial.events.slice(trial.commands.length), root];
+    const events = [...trial.commands.slice(0, 2), wait, wait, ...trial.events.slice(trial.commands.length), root];
     for (const rows of [events, await readFleetEvents(new Response(events.toReversed().map((row) => JSON.stringify(row)).join('\n')), 'trial')]) {
         const observed = computeFleetReceipts({ ...trial, events: rows }).commandOnly[0];
-        expect(observed.steps[3].status).toBe('ambiguous');
+        expect(observed.steps[2].status).toBe('ambiguous');
         expect(observed).toMatchObject({ sent: 1, outboundReceipts: 1, inboundReceipts: 1 });
         expect.soft(observed.recipe).toEqual({ status: 'ambiguous' });
     }
@@ -844,8 +840,8 @@ it('rejects a recipe summary carrying an otherwise valid and unused result captu
 });
 
 it.each([
-    { completedCommands: 2, totalCommands: 9, expected: { status: 'failed', childResultCount: 2, passed: 2, failed: 0 } },
-    { completedCommands: 3, totalCommands: 9, expected: { status: 'ambiguous' } },
+    { completedCommands: 2, totalCommands: 8, expected: { status: 'failed', childResultCount: 2, passed: 2, failed: 0 } },
+    { completedCommands: 3, totalCommands: 8, expected: { status: 'ambiguous' } },
     { completedCommands: 2, totalCommands: 7, expected: { status: 'ambiguous' } }
 ])(
     'checks recorded deadline counts $completedCommands/$totalCommands before dropping timeout details',
@@ -871,13 +867,13 @@ it('isolates replayed, duplicate, conflicting and malformed recipe evidence from
     const payload = event.payload;
     const invalidValues = [
         { recipeId: 'other' },
-        { passed: 8 },
-        { passed: 8, failed: 1 },
+        { passed: 7 },
+        { passed: 7, failed: 1 },
         { childResultCount: 7, passed: 7 },
         { childResultCount: 10, passed: 10 },
-        { childResultCount: '9' },
-        { passed: 10, failed: -1 },
-        { failed: 0.5, passed: 8.5 },
+        { childResultCount: '8' },
+        { passed: 9, failed: -1 },
+        { failed: 0.5, passed: 7.5 },
         { cancelled: true },
         { timedOut: true },
         { replayed: true },
@@ -906,10 +902,10 @@ it('isolates replayed, duplicate, conflicting and malformed recipe evidence from
         { history: undefined },
         { history: { ...event.history, runtimeId: 'other' } },
         { history: { ...event.history, generation: 0 } },
-        { history: trial.commands[2].value.history },
+        { history: trial.commands[1].value.history },
         { commandId: 'rtc-absence-send-control' },
         { rootCommandId: 'other' },
-        { history: { ...event.history, ordinal: 32 } },
+        { history: { ...event.history, ordinal: 11 } },
         { recipeId: 'other' },
         ...invalidPayloads.map((fields) => ({ payload: { ...payload, ...fields } }))
     ];
@@ -941,7 +937,7 @@ it('allows a deadline or cancellation before a child fails but never counts mult
             ['cancelled', { cancelled: true }, failed],
             ['failed', {}, ambiguous],
             ['failed', { passed: 0, failed: 2 }, ambiguous],
-            ['failed', { timedOut: true, passed: 9, childResultCount: 9 }, ambiguous]
+            ['failed', { timedOut: true, passed: 8, childResultCount: 8 }, ambiguous]
         ] as const
     ) {
         const value = { ...recipeSummary, ...counts, ...flags };
@@ -977,7 +973,7 @@ it('requires one successful local connection with a unique identity before attri
 
 it('isolates malformed, replayed, duplicate and mismatched results without losing independent receipt evidence', () => {
     const trial = createPartialTrial();
-    const [connect, settle, send, positive, leak, failures, stats] = trial.commands;
+    const [connect, send, positive, leak, failures, stats] = trial.commands;
     const receipts = trial.events.slice(trial.commands.length);
     const malformed = [
         { replayed: true },
@@ -1004,17 +1000,17 @@ it('isolates malformed, replayed, duplicate and mismatched results without losin
         ...malformed.map((fields) => ({ ...leak, value: { ...leak.value, payload: { ...leak.value.payload, ...fields } } }))
     ];
     for (const invalid of invalidRows) {
-        const events = [invalid, connect, settle, send, positive, failures, stats, ...receipts];
+        const events = [invalid, connect, send, positive, failures, stats, ...receipts];
         const observed = computeFleetReceipts({ ...trial, events }).commandOnly[0];
         expect(observed).toMatchObject({ sent: 1, outboundReceipts: 1, inboundReceipts: 1 });
-        expect(observed.steps.map((step) => step.status)).toEqual(['success', 'success', 'success', 'success', 'ambiguous', 'success', 'success']);
+        expect(observed.steps.map((step) => step.status)).toEqual(['success', 'success', 'success', 'ambiguous', 'success', 'success']);
     }
     const duplicate = computeFleetReceipts({ ...trial, events: [...trial.events, positive] });
     expect(duplicate.commandOnly[0]).toMatchObject({ sent: 1, outboundReceipts: 1, inboundReceipts: 1 });
-    expect(duplicate.commandOnly[0].steps[3].status).toBe('ambiguous');
+    expect(duplicate.commandOnly[0].steps[2].status).toBe('ambiguous');
     const duplicateSend = computeFleetReceipts({ ...trial, events: [...trial.events, send] });
     expect(duplicateSend.commandOnly[0]).toMatchObject({ sent: 0, outboundReceipts: 0, inboundReceipts: 1 });
-    expect(duplicateSend.commandOnly[0].steps[2].status).toBe('ambiguous');
+    expect(duplicateSend.commandOnly[0].steps[1].status).toBe('ambiguous');
 });
 
 it.each([
@@ -1023,7 +1019,7 @@ it.each([
     { statuses: ['sent', undefined], sent: 1 }
 ])('reports a successful browser send for $statuses and credits only explicitly sent peers', async ({ statuses, sent }) => {
     const trial = createPartialTrial();
-    const [connect, , send] = trial.commands;
+    const [connect, send] = trial.commands;
     const peerIds = ['session-1', 'session-0'].slice(0, statuses.length);
     const diagnostics = {
         status: 'sent',
@@ -1059,22 +1055,22 @@ it.each([
     const row = createCommandRow(result.commandId, result.kind, value);
     const events = [connect, row, ...trial.events.slice(trial.commands.length)];
     const report = computeFleetReceipts({ ...trial, events });
-    expect.soft(report.commandOnly[0].steps[2].status).toBe('success');
+    expect.soft(report.commandOnly[0].steps[1].status).toBe('success');
     expect(report.commandOnly[0]).toMatchObject({ sent, outboundReceipts: sent, inboundReceipts: 1 });
     expect(report).toMatchObject({ passed: false, ready: 2, delivery: { cloudflareToGithub: { sent: 0, received: 0 } } });
 });
 
 it.each(['closed', 'dropped', 'unknown'])('rejects a claimed successful command with a %s peer', (status) => {
     const trial = createPartialTrial();
-    const [connect, , send] = trial.commands;
+    const [connect, send] = trial.commands;
     const value = { ...send.value.payload.value, results: [{ peerId: 'session-1', result: { status } }] };
     const events = [connect, createCommandRow(send.commandId, 'rtc.send', value), ...trial.events.slice(trial.commands.length)];
-    expect(computeFleetReceipts({ ...trial, events }).commandOnly[0].steps[2].status).toBe('ambiguous');
+    expect(computeFleetReceipts({ ...trial, events }).commandOnly[0].steps[1].status).toBe('ambiguous');
 });
 
 it('never credits sends with contradictory result metadata or another agent’s provenance', () => {
     const trial = createPartialTrial();
-    const [connect, , send] = trial.commands;
+    const [connect, send] = trial.commands;
     const receipts = trial.events.slice(trial.commands.length);
     for (
         const value of [
@@ -1092,11 +1088,11 @@ it('never credits sends with contradictory result metadata or another agent’s 
 
 it('requires a timed, identified result event with matching recorder copies when present', () => {
     const trial = createPartialTrial();
-    const [connect, , send] = trial.commands;
+    const [connect, send] = trial.commands;
     const receipts = trial.events.slice(trial.commands.length);
     const minimal = { ...send, name: undefined, atEpochMs: undefined };
     const observed = computeFleetReceipts({ ...trial, events: [connect, minimal, ...receipts] }).commandOnly[0];
-    expect(observed.steps[2].status).toBe('success');
+    expect(observed.steps[1].status).toBe('success');
 
     const event = send.value;
     for (
@@ -1113,42 +1109,42 @@ it('requires a timed, identified result event with matching recorder copies when
     ) {
         const events = [connect, invalid, ...receipts];
         const observation = computeFleetReceipts({ ...trial, events }).commandOnly[0];
-        expect.soft(observation.steps[2].status).toBe('ambiguous');
+        expect.soft(observation.steps[1].status).toBe('ambiguous');
         expect.soft(observation).toMatchObject({ sent: 0, outboundReceipts: 0, inboundReceipts: 1 });
     }
 });
 
 it.each(['event', 'result'])('disqualifies both steps reusing one %s ordinal regardless of arrival order', (sequence) => {
     const trial = createPartialTrial();
-    const [connect, settle, send, positive, ...rest] = trial.commands;
+    const [connect, send, positive, ...rest] = trial.commands;
     const conflict = sequence === 'event'
         ? { ...positive.value, history: send.value.history }
         : { ...positive.value, payload: { ...positive.value.payload, capture: send.value.payload.capture } };
-    const rows = [connect, settle, send, { ...positive, value: conflict }, ...rest, ...trial.events.slice(trial.commands.length)];
+    const rows = [connect, send, { ...positive, value: conflict }, ...rest, ...trial.events.slice(trial.commands.length)];
     for (const events of [rows, rows.toReversed(), [...rows, positive], [positive, ...rows]]) {
         const observed = computeFleetReceipts({ ...trial, events }).commandOnly[0];
-        expect(observed.steps.map((step) => step.status)).toEqual(['success', 'success', 'ambiguous', 'ambiguous', 'success', 'success', 'success']);
+        expect(observed.steps.map((step) => step.status)).toEqual(['success', 'ambiguous', 'ambiguous', 'success', 'success', 'success']);
         expect(observed).toMatchObject({ sent: 0, outboundReceipts: 0, inboundReceipts: 1 });
     }
 });
 
 it('rejects contradictory connection and wait values and does not count replayed receipt evidence', () => {
     const trial = createPartialTrial();
-    const [connect, settle, send, positive] = trial.commands;
+    const [connect, send, positive] = trial.commands;
     const wrongActor = createCommandRow(connect.commandId, 'rtc.connect', { ...connect.value.payload.value, actor: 'other' });
     const conflict = computeFleetReceipts({ ...trial, events: [wrongActor, ...trial.events.slice(1)] });
     expect(conflict.commandOnly[0]).toMatchObject({ sent: 0, outboundReceipts: 0, inboundReceipts: 0 });
     const receipt = createTrial().events.find((row) => row.agentId === agentId);
     const replay = { ...receipt?.value, replayed: true };
     const replayed = createCommandRow(positive.commandId, 'wait', { matched: true, event: replay });
-    const report = computeFleetReceipts({ ...trial, events: [connect, settle, send, replayed, { agentId, value: replay }] });
-    expect(report.commandOnly[0].steps[3].status).toBe('ambiguous');
+    const report = computeFleetReceipts({ ...trial, events: [connect, send, replayed, { agentId, value: replay }] });
+    expect(report.commandOnly[0].steps[2].status).toBe('ambiguous');
     expect(report.commandOnly[0].inboundReceipts).toBe(0);
 });
 
 it('withholds outbound credit when a send belongs to another runtime or conflicts with its event history', () => {
     const trial = createPartialTrial();
-    const [connect, settle, send] = trial.commands;
+    const [connect, send] = trial.commands;
     const otherRuntime = { ...runtime, runtimeId: 'foreign' };
     const otherGeneration = { ...runtime, generation: 0 };
     const conflicts = [
@@ -1168,11 +1164,11 @@ it('withholds outbound credit when a send belongs to another runtime or conflict
                 capture: { ...send.value.payload.capture, ...capture }
             }
         };
-        const events = [connect, settle, { ...send, value }, ...trial.events.slice(3)];
+        const events = [connect, { ...send, value }, ...trial.events.slice(2)];
         const observed = computeFleetReceipts({ ...trial, events }).commandOnly[0];
         expect(observed).toMatchObject({ sent: 0, outboundReceipts: 0, inboundReceipts: 1 });
-        expect(observed.steps[2].status).toBe('ambiguous');
-        expect(observed.steps[3].status).toBe('success');
+        expect(observed.steps[1].status).toBe('ambiguous');
+        expect(observed.steps[2].status).toBe('success');
     }
 });
 
@@ -1191,7 +1187,7 @@ it('attributes attached stats to this agent across resets and rejects malformed 
         { ...continuous, start: { ...start, runtimeId: 'foreign' } },
         { ...continuous, start: { ...start, generation: 2 } },
         { ...continuous, start: { ...start, ordinal: 0 } },
-        { ...continuous, start: { ...start, ordinal: 33 } },
+        { ...continuous, start: { ...start, ordinal: 12 } },
         { ...gap, reason: ' ' },
         { ...gap, reason: undefined },
         { ...continuous, status: 'unattached' }
@@ -1199,9 +1195,9 @@ it('attributes attached stats to this agent across resets and rejects malformed 
     for (const capture of [continuous, gap, afterReset, ...invalid]) {
         const value = { ...statsSnapshot, eventHistory: { ...statsSnapshot.eventHistory, capture } };
         const stats = createCommandRow('rtc-absence-stats', 'stats', value);
-        const events = trial.events.with(6, stats);
+        const events = trial.events.with(5, stats);
         const observed = computeFleetReceipts({ ...trial, events }).commandOnly[0];
-        expect.soft(observed.steps[6].status).toBe(invalid.includes(capture) ? 'ambiguous' : 'success');
+        expect.soft(observed.steps[5].status).toBe(invalid.includes(capture) ? 'ambiguous' : 'success');
         expect(observed).toMatchObject({ sent: 1, outboundReceipts: 1, inboundReceipts: 1 });
         expect(JSON.stringify(observed)).not.toContain('private-');
     }
@@ -1212,35 +1208,35 @@ it('requires complete runtime stats with nonnegative, consistent counts', () => 
     const { eventHistory, counters } = statsSnapshot;
     const values = [
         { ...statsSnapshot, counters: { ...counters, reconnects: 2 } },
-        { ...statsSnapshot, eventHistory: { ...eventHistory, retainedEvents: 30 } },
+        { ...statsSnapshot, eventHistory: { ...eventHistory, retainedEvents: 9 } },
         { ...statsSnapshot, eventHistory: { ...eventHistory, evictedEvents: 1 } },
         { ...statsSnapshot, eventHistory: { ...eventHistory, countsByKind: { ...eventHistory.countsByKind, result: 100 } } },
         { atEpochMs: 15, counters: { commands: -1 } },
         { ...statsSnapshot, counters: { ...statsSnapshot.counters, commands: -1 } },
-        { ...statsSnapshot, counters: { commands: 19 } },
+        { ...statsSnapshot, counters: { commands: 7 } },
         { ...statsSnapshot, status: 'unknown' },
         { ...statsSnapshot, eventHistory: undefined },
         { ...statsSnapshot, eventHistory: { ...statsSnapshot.eventHistory, runtimeId: 'foreign' } },
-        { ...statsSnapshot, resultRetention: { retainedResults: 19 } }
+        { ...statsSnapshot, resultRetention: { retainedResults: 7 } }
     ];
     for (const value of values) {
         const stats = createCommandRow('rtc-absence-stats', 'stats', value);
-        const events = trial.events.with(6, stats);
+        const events = trial.events.with(5, stats);
         const observed = computeFleetReceipts({ ...trial, events }).commandOnly[0];
-        expect(observed.steps[6].status).toBe('ambiguous');
+        expect(observed.steps[5].status).toBe('ambiguous');
         expect(observed).toMatchObject({ sent: 1, outboundReceipts: 1, inboundReceipts: 1 });
     }
 });
 
 it('rejects send observations that contradict successful peer diagnostics', () => {
     const trial = createPartialTrial();
-    const [connect, , send] = trial.commands;
+    const [connect, send] = trial.commands;
     for (const conflict of [{ ok: false }, { commandId: 'other' }, { kind: 'ws.send' }, { transport: 'messages.rtc' }, { status: 'no-peers' }]) {
         const value = { ...send.value.payload.value, sendObservation: { ...sendObservation, ...conflict } };
         const events = [connect, createCommandRow(send.commandId, 'rtc.send', value), ...trial.events.slice(trial.commands.length)];
         const observed = computeFleetReceipts({ ...trial, events }).commandOnly[0];
         expect(observed).toMatchObject({ sent: 0, outboundReceipts: 0, inboundReceipts: 1 });
-        expect(observed.steps[2].status).toBe('ambiguous');
+        expect(observed.steps[1].status).toBe('ambiguous');
     }
 });
 
@@ -1338,7 +1334,7 @@ function createFormation(
 
 it('correlates unique partial peers without moving commands into final delivery', async () => {
     const trial = createPartialTrial();
-    const [connect, , send] = trial.commands;
+    const [connect, send] = trial.commands;
     const other = 'github-02';
     const peerCommands = [connect, send].map((row, i) => {
         const value = createTrial().rows[1].fullResult.value.results[i].value;
@@ -1421,7 +1417,7 @@ it.each([
     }
 ])('keeps command-only selection and gaps separate from send credit %#', ({ outcome, room, status, results, sent, expected }) => {
     const trial = createPartialTrial();
-    const [connect, , send] = trial.commands;
+    const [connect, send] = trial.commands;
     const value = {
         actor: 'client-2',
         roomId: 'trial',
@@ -1453,7 +1449,7 @@ it('does not attribute diagnostic receipts to colliding final connections or con
         rows: [trial.rows[1], duplicate]
     });
     expect(conflict.commandOnly[0]).toMatchObject({ sent: 1, inboundReceipts: 0, outboundReceipts: 0 });
-    const [connect, , send] = trial.commands;
+    const [connect, send] = trial.commands;
     for (const invalid of [{ ...send, rootCommandId: 'other' }, { ...send, value: { ...send.value, rootCommandId: 'other' } }]) {
         const report = computeFleetReceipts({ ...trial, events: [connect, invalid, ...createTrial().events] });
         expect(report.commandOnly[0]).toMatchObject({ sent: 0, inboundReceipts: 1, outboundReceipts: 0 });

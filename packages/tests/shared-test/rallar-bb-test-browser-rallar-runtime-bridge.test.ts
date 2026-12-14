@@ -1,4 +1,11 @@
-import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import {
+    afterEach,
+    beforeEach,
+    describe,
+    expect,
+    it,
+    vi
+} from 'vitest';
 
 import type {
     BlackBoxRallarConnectionConfig,
@@ -17,6 +24,7 @@ import {
 } from '../../shared-test/rallar-bb-test/browser-rallar-runtime-bridge.ts';
 import type {
     RallarBlackBoxBrowserRallarEvent,
+    RallarBlackBoxBrowserRallarRuntime,
     RallarBlackBoxBrowserTestRuntime,
     RallarBlackBoxBrowserWebSocketEvent
 } from '../../shared-test/rallar-bb-test/browser/browser-command-contracts.ts';
@@ -89,6 +97,28 @@ describe('browser Rallar runtime bridge', () => {
         vi.stubGlobal('window', { __blackBoxRallar: { readCongestionCounters: async () => counters } });
 
         expect(await createSpaBrowserRallarRuntime().readCongestionCounters()).toBe(counters);
+    });
+
+    it('propagates a coordinated send refusal through the installed browser runtime', async () => {
+        const send: RallarBlackBoxBrowserRallarRuntime['send'] = async (_, deadline, signal, waitForLayout) => {
+            if (!waitForLayout || !signal || !deadline) {
+                throw new Error('Missing layout wait, signal or deadline');
+            }
+            return await waitForLayout(
+                'layout',
+                () => {
+                    throw new Error('No observation after refusal');
+                },
+                deadline,
+                signal
+            );
+        };
+        vi.stubGlobal('window', { __blackBoxRallar: { send } });
+        const bridge = createSpaBrowserRallarRuntime();
+        const refusal = new Error('Controller refused layout');
+        await expect(bridge.send({ data: 'control' }, 15000, new AbortController().signal, async () => {
+            throw refusal;
+        })).rejects.toBe(refusal);
     });
 
     it('cancels an active rtc.send inside the SPA runtime while preserving the command deadline', async () => {

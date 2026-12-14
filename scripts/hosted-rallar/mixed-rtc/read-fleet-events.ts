@@ -9,7 +9,11 @@ import { mixedRtcRoomScope } from '../../../packages/shared-test/rallar-bb-test/
 
 import { streamMixedRtcRows } from './read-mixed-rtc-rows.ts';
 
-export async function readFleetEvents(response: Response, runId: string): Promise<JsonValue[]> {
+export async function readFleetEvents(
+    response: Response,
+    runId: string,
+    additionalEventTopics: readonly string[] = []
+): Promise<JsonValue[]> {
     const events: JsonValue[] = [];
     const roomRef = { ...mixedRtcRoomScope, groupId: runId };
     for await (const row of streamMixedRtcRows(response, 'events')) {
@@ -21,7 +25,10 @@ export async function readFleetEvents(response: Response, runId: string): Promis
         if (command) {
             events.push(command);
         }
-        else if (isFleetFormationCandidate(event, roomRef) || decodeReceipt(runId, event) !== undefined) {
+        else if (
+            isFleetFormationCandidate(event, roomRef) || decodeReceipt(runId, event) !== undefined ||
+            (event.kind === 'event' && typeof event.topic === 'string' && additionalEventTopics.includes(event.topic))
+        ) {
             events.push(row);
         }
     }

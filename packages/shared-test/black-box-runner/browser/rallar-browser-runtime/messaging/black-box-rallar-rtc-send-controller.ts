@@ -1,3 +1,4 @@
+import type { WaitForLayout } from '@shared-test/rallar-bb-test/barrier/wait-for-layout.ts';
 import { computeWaitDeadlineEpochMs } from '@shared-test/rallar-bb-test/wait/wait-for-event.ts';
 import type { RallarMessagePayload } from '@shared-web/browser/messages/rallar-message-contracts.ts';
 import type { RallarRealtimeSendResult, RallarRtcSendInput } from '@shared-web/browser/rallar.ts';
@@ -51,6 +52,7 @@ interface RealtimeSendTarget {
     readonly lease: BlackBoxRallarMessagingLease;
     readonly deadlineEpochMs: number | undefined;
     readonly signal: AbortSignal | undefined;
+    readonly waitForLayout: WaitForLayout | undefined;
 }
 
 interface RealtimeSendContext extends BlackBoxRallarRuntimeDiagnostics.Context {
@@ -91,7 +93,8 @@ export class BlackBoxRallarRtcSendController {
     send = async (
         command: BlackBoxRallarSendCommand,
         deadlineEpochMs: number | undefined,
-        signal: AbortSignal | undefined
+        signal: AbortSignal | undefined,
+        waitForLayout: WaitForLayout | undefined
     ): Promise<BlackBoxRallarSendDiagnostics> => {
         const config = this.#input.requireConfig();
         const lease = this.#input.resources.lease();
@@ -118,7 +121,14 @@ export class BlackBoxRallarRtcSendController {
                 roomId: scope.roomRef?.groupId ?? normalized.roomId ?? config.roomId,
                 laneId: normalized.laneId ?? resolveBlackBoxRallarLaneId(config)
             };
-            return await this.#sendRealtime(normalized, { config, context, lease, deadlineEpochMs, signal });
+            return await this.#sendRealtime(normalized, {
+                config,
+                context,
+                lease,
+                deadlineEpochMs,
+                signal,
+                waitForLayout
+            });
         }
         catch (caught) {
             const error = toError(caught);
@@ -198,7 +208,13 @@ export class BlackBoxRallarRtcSendController {
             timeoutMs: normalized.waitForReadyPeersMs,
             deadlineEpochMs: target.deadlineEpochMs
         }, now);
-        const selection = await this.#input.health.waitForReadyPeers(target.context, deadlineEpochMs - now, signal);
+        const selection = await this.#input.health.waitForReadyPeers(target.context, {
+            signal,
+            timeoutMs: deadlineEpochMs - now,
+            deadlineEpochMs,
+            layoutBarrierId: normalized.layoutBarrierId,
+            waitForLayout: target.waitForLayout
+        });
         return { signal, deadlineEpochMs, selection };
     }
 

@@ -20,13 +20,14 @@ const roomRef = { applicationId: 'app', workspaceId: 'workspace', groupId: 'room
 const started = 'rallar.browser.realtime.send_started';
 const acceptedLayoutIdentity = { groupRevision: 35, presenceRevision: 7, version: 7, state: 'active' as const };
 const waitingSend = { roomRef, laneId: 'updates', data: 'control', waitForReadyPeersMs: 15000 };
+const coordinatedSend = { ...waitingSend, layoutBarrierId: 'mixed-layout' };
 
 beforeEach(resetFacade);
 
 it.each([20, 'application-field'])('keeps waitForReadyPeersMs=%s in bare application data', async (waitForReadyPeersMs) => {
     const runtime = await loadRuntime();
     await runtime.connect(connection);
-    const data = { domain: 1, waitForReadyPeersMs };
+    const data = { domain: 1, waitForReadyPeersMs, layoutBarrierId: 42 };
     await runtime.send(data);
     expect(facade.records.realtimeSends[0][0].data).toEqual(data);
     expect(facade.records.rtcRoomWaits).toEqual([]);
@@ -38,6 +39,105 @@ function createRoomStatus(readyPeerIds: string[], desiredPeerIds = ['ready', 'la
     const state = readyPeerIds.length === desiredPeerIds.length ? 'open' : 'connecting';
     return { ...idle, roomRef, rtc: { ...idle.rtc, state, laneId: 'updates', desiredPeerIds, readyPeerIds, acceptedLayoutIdentity } } as const;
 }
+
+it('samples each barrier round and sends only after release on the agreed layout', async () => {
+    const runtime = await loadRuntime();
+    await runtime.connect(connection);
+    const pending = createRoomStatus(['ready']);
+    const open = createRoomStatus(['ready', 'late']);
+    facade.behavior.rtcRoomStatus.mockReturnValue(pending);
+    const deadline = Date.now() + 10000;
+    const release = Promise.withResolvers<void>();
+    const sending = runtime.send(coordinatedSend, deadline, undefined, async (id, read, until, signal) => {
+        expect(id).toBe('mixed-layout');
+        expect(until).toBe(deadline);
+        expect(signal.aborted).toBe(false);
+        const first = read();
+        expect(first).toEqual({
+            agentId: 'session-1',
+            state: 'connecting',
+            acceptedLayoutIdentity,
+            desiredPeerIds: ['ready', 'late'],
+            readyPeerIds: ['ready']
+        });
+        facade.behavior.rtcRoomStatus.mockReturnValue(open);
+        await release.promise;
+        return read();
+    });
+    expect(facade.records.realtimeSends).toEqual([]);
+    expect(facade.records.rtcRoomWaits).toEqual([]);
+    release.resolve();
+    await expect(sending).resolves.toMatchObject({ peerIds: ['ready', 'late'] });
+    expect(facade.records.realtimeSends).toHaveLength(1);
+    await runtime.close();
+});
+
+it.each(
+    [
+        ['missing-port', /layoutBarrierId/],
+        ['timeout', /timed out/],
+        ['cancelled', /abort/i],
+        ['changed', /no longer ready/],
+        ['different-session', /no longer ready/],
+        ['inactive', /active layout/],
+        ['wrong-room', /room lane/],
+        ['wrong-lane', /room lane/]
+    ] as const
+)(
+    'cannot bypass coordinated readiness on %s even when the local room is ready',
+    async (scenario, failure) => {
+        const runtime = await loadRuntime();
+        await runtime.connect(connection);
+        const open = createRoomStatus(['ready', 'late']);
+        facade.behavior.rtcWaitForRoom.mockResolvedValue(open);
+        const nextLayout = { ...open.rtc, acceptedLayoutIdentity: { ...acceptedLayoutIdentity, presenceRevision: 8 } };
+        facade.behavior.rtcRoomStatus.mockReturnValue(scenario === 'changed' ? { ...open, rtc: nextLayout } : open);
+        const observed = {
+            ...open,
+            roomRef: scenario === 'wrong-room' ? { ...roomRef, workspaceId: 'other' } : roomRef,
+            rtc: scenario === 'wrong-lane' ? { ...open.rtc, laneId: 'other' } : open.rtc
+        };
+        facade.behavior.rtcRoomStatus.mockReturnValueOnce(observed);
+        const cancellation = new AbortController();
+        const send = runtime.send(
+            coordinatedSend,
+            undefined,
+            cancellation.signal,
+            scenario === 'missing-port' ? undefined : async (_, read) => {
+                if (scenario === 'timeout') {
+                    throw new Error('Barrier timed out');
+                }
+                const observation = read();
+                if (scenario === 'different-session') {
+                    return { ...observation, agentId: 'another-session' };
+                }
+                if (scenario === 'inactive') {
+                    return { ...observation, acceptedLayoutIdentity: undefined };
+                }
+                if (scenario === 'cancelled') {
+                    cancellation.abort();
+                }
+                return observation;
+            }
+        );
+        await expect(send).rejects.toThrow(failure);
+        expect(facade.records.realtimeSends).toEqual([]);
+        expect(events.some((event) => event.topic === started)).toBe(false);
+        await runtime.close();
+    }
+);
+
+it.each([{ layoutBarrierId: '' }, { layoutBarrierId: ' ' }, { layoutBarrierId: 1 }, { waitForReadyPeersMs: undefined }])(
+    'rejects invalid layout barrier configuration %o before any wait or send',
+    async (invalid) => {
+        const runtime = await loadRuntime();
+        await runtime.connect(connection);
+        await expect(runtime.send({ ...coordinatedSend, ...invalid })).rejects.toThrow(/layoutBarrierId/);
+        expect(facade.records.rtcRoomWaits).toEqual([]);
+        expect(facade.records.realtimeSends).toEqual([]);
+        await runtime.close();
+    }
+);
 
 it('waits for a late desired neighbor on the scoped lane before selecting and sending once', async () => {
     const runtime = await loadRuntime();

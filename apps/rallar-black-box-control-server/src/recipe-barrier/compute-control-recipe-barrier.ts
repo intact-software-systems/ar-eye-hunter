@@ -10,6 +10,7 @@ import {
     RALLAR_BLACK_BOX_CONTROL_PROTOCOL_VERSION,
     type ControlEventEnvelope
 } from '@shared-test/rallar-bb-test/control-protocol.ts';
+import { computeLayoutAgreement } from '@shared-test/rallar-bb-test/distributed-artifact-analysis/mixed-rtc/qualification/compute-layout-agreement.ts';
 import { Either } from '@shared/resilience/Either.ts';
 
 import type {
@@ -65,6 +66,7 @@ export function computeControlRecipeBarrierArrival(
     const arrived = {
         ...barrier,
         arrivedAgentIds: [...barrier.arrivedAgentIds, agentId],
+        layouts: barrier.layouts && arrival.layout ? [...barrier.layouts, arrival.layout] : barrier.layouts,
         lastArrivedAtEpochMs: read.nowEpochMs
     };
     if (barrier.resolution === undefined || issue === undefined) {
@@ -125,14 +127,25 @@ function computeControlRecipeBarrierResolution(
     }
     const arrived = new Set(barrier.arrivedAgentIds);
     const missing = barrier.participants.filter((participant) => !arrived.has(participant.agentId));
-    if (barrier.issue === undefined && missing.length === 0) {
-        return { outcome: 'released', arrivedAgentIds: barrier.arrivedAgentIds };
+    const layoutRound = barrier.layouts !== undefined;
+    const required = layoutRound ? barrier.participants : missing;
+    const participantFailed = required.some(({ agentId, startCommandId }) =>
+        read.run.results.get(startCommandId)?.ok === false ||
+        (layoutRound && !read.run.agents.get(agentId)?.connected)
+    );
+    const expired = read.nowEpochMs >= barrier.openedAtEpochMs + barrier.timeoutMs;
+    // Layout observations must still be fresh when the common verdict is issued, even between deadline sweeps.
+    const reason = barrier.issue ?? (participantFailed ? 'participant-failed' : undefined) ??
+        (expired && (layoutRound || missing.length > 0) ? 'timed-out' : undefined);
+    if (reason === undefined && missing.length === 0) {
+        const { arrivedAgentIds, layouts } = barrier;
+        if (layouts === undefined) {
+            return { outcome: 'released', arrivedAgentIds };
+        }
+        const sessions = layouts.map((layout) => layout.agentId);
+        const agreement = computeLayoutAgreement(sessions, layouts);
+        return { outcome: 'released', arrivedAgentIds, layoutStatus: agreement.status };
     }
-    const reason = barrier.issue ??
-        (missing.some((participant) => read.run.results.get(participant.startCommandId)?.ok === false)
-            ? 'participant-failed'
-            : undefined) ??
-        (read.nowEpochMs >= barrier.openedAtEpochMs + barrier.timeoutMs ? 'timed-out' : undefined);
     return reason === undefined ? undefined : {
         outcome: 'failed',
         reason,
@@ -156,6 +169,7 @@ function toOpenedBarrier(
         participants: participants.right ?? [],
         openedAtEpochMs: read.nowEpochMs,
         arrivedAgentIds: [],
+        layouts: arrival.layout === undefined ? undefined : [],
         lastArrivedAtEpochMs: read.nowEpochMs,
         issue: participants.left,
         resolution: undefined,
@@ -171,6 +185,7 @@ function resolveArrivalIssue(
 ): ControlBarrierFailureReason | undefined {
     if (
         barrier.timeoutMs !== arrival.timeoutMs ||
+        (barrier.layouts === undefined) !== (arrival.layout === undefined) ||
         barrier.authoredParticipants !== toAuthoredParticipants(arrival.participants)
     ) {
         return 'conflicting-arrival';

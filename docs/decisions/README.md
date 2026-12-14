@@ -10,6 +10,7 @@ says why, and where it is carried out.
 | Fjordfall, the creative sandbox            | [fjordfall.md](fjordfall.md)     | [`fjordfall/`](fjordfall/)     | `FJ1` onwards             |
 | Game assets                                | [game-assets.md](game-assets.md) | [`game-assets/`](game-assets/) | `GA1` onwards             |
 | Tournaments                                | [tournaments.md](tournaments.md) | [`tournaments/`](tournaments/) | `TN1` onwards             |
+| Black-box testing                          | [black-box.md](black-box.md)     | [black-box.md](black-box.md)   | `BB1` onwards             |
 
 ## Looking a decision up
 
