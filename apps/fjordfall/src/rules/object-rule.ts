@@ -88,6 +88,14 @@ export function* resolvedActions(item: WorldObject) {
     }
 }
 
+export function animationIssue(action: RuleAction, item: WorldObject, objects: readonly WorldObject[]) {
+    if (action.kind !== 'Start animation' && action.kind !== 'Stop animation') {
+        return '';
+    }
+    const target = action.target === SELF ? item : objects.find((other) => other.id === action.target);
+    return target?.parts?.some((part) => part.id === action.name && part.clip) ? '' : 'Choose an animated part.';
+}
+
 export function teleportIssue(item: WorldObject, objects: readonly WorldObject[]): string {
     for (const action of resolvedActions(item)) {
         if (action.kind !== 'Teleport') {

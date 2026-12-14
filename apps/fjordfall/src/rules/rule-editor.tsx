@@ -11,9 +11,10 @@ import { AREA, computeVolume } from '../drawing/extrusion.ts';
 import type { WorldObject } from '../world/fjord-world.ts';
 import type { Studio } from '../world/studio.ts';
 import { removeRule, ruleCount } from './linked-rules.ts';
-import { SELF, type RuleAction } from './object-rule.ts';
+import { SELF, type ObjectRule, type RuleAction } from './object-rule.ts';
 import {
     computeRuleCandidate,
+    copyRuleDraft,
     createRuleDraft,
     targetLabel,
     toRuleSentence,
@@ -46,6 +47,7 @@ interface TargetPickerProps extends RuleFocus {
 
 export function RuleEditor({ studio, item }: RuleFocus) {
     const [editing, edit] = useState<Editing>();
+    const [picker, showPicker] = useState<'open' | 'return'>();
     const { objects } = studio.snapshot().world;
     function close() {
         studio.pickTarget();
@@ -72,6 +74,18 @@ export function RuleEditor({ studio, item }: RuleFocus) {
             />
         );
     }
+    if (picker === 'open') {
+        return (
+            <ReuseRule
+                objects={objects}
+                close={() => showPicker('return')}
+                choose={(source, rule) => {
+                    showPicker('return');
+                    edit({ draft: copyRuleDraft({ source, rule, id: studio.nextId() }), source: item });
+                }}
+            />
+        );
+    }
     return (
         <section className="rules">
             <button
@@ -81,6 +95,15 @@ export function RuleEditor({ studio, item }: RuleFocus) {
                 <Plus />Add rule
             </button>
             {ruleCount(item) >= 8 && <p>Remove a rule to add another.</p>}
+            {objects.some((other) => other.rules.length) && (
+                <button
+                    disabled={ruleCount(item) >= 8}
+                    autoFocus={picker === 'return'}
+                    onClick={() => showPicker('open')}
+                >
+                    Reuse rule
+                </button>
+            )}
             {item.rules.map((rule) => (
                 <fieldset key={rule.id}>
                     <p className="sentence">{toRuleSentence(rule, item, objects)}</p>
@@ -94,6 +117,48 @@ export function RuleEditor({ studio, item }: RuleFocus) {
                     </div>
                 </fieldset>
             ))}
+        </section>
+    );
+}
+
+interface ReuseProps {
+    readonly objects: readonly WorldObject[];
+    readonly close: () => void;
+    readonly choose: (source: WorldObject, rule: ObjectRule) => void;
+}
+
+function ReuseRule({ objects, close, choose }: ReuseProps) {
+    const sources = objects.filter((item) => item.rules.length);
+    const [id, select] = useState(sources[0]?.id);
+    const source = sources.find((item) => item.id === id);
+    return (
+        <section
+            className="rules"
+            onKeyDown={(event) => {
+                if (event.key === 'Escape') {
+                    event.stopPropagation();
+                    close();
+                }
+            }}
+        >
+            <h3>Reuse rule</h3>
+            <p>Take a copy. Choose linked objects and animated parts again before saving.</p>
+            <label>
+                Copy from
+                <select autoFocus value={source?.id ?? ''} onChange={(event) => select(event.target.value)}>
+                    {!source && <option value="">Choose a creation</option>}
+                    {sources.map((item) => (
+                        <option key={item.id} value={item.id}>{targetLabel(item.id, item, objects)}</option>
+                    ))}
+                </select>
+            </label>
+            {source?.rules.map((rule) => (
+                <fieldset key={rule.id}>
+                    <p className="sentence">{toRuleSentence(rule, source, objects)}</p>
+                    <button onClick={() => choose(source, rule)}>Use this rule</button>
+                </fieldset>
+            ))}
+            <button onClick={close}>Cancel</button>
         </section>
     );
 }
@@ -219,7 +284,7 @@ function TargetPicker({ studio, item, action, change }: TargetPickerProps) {
     return (
         <div className="target">
             <button aria-expanded={active} onClick={() => studio.pickTarget(active ? undefined : action)}>
-                Which object · {targetLabel(action.target, item, objects)}
+                {action.target ? 'Which object · ' + targetLabel(action.target, item, objects) : 'Choose target'}
             </button>
             {active && (
                 <>

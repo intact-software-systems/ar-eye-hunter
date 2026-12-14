@@ -2,6 +2,7 @@ import { abilityConflict } from '../abilities/ability.ts';
 import type { WorldObject } from '../world/fjord-world.ts';
 import { validateLinkedRules } from './linked-rules.ts';
 import {
+    animationIssue,
     SELF,
     teleportIssue,
     type ObjectRule,
@@ -39,6 +40,23 @@ export function createRuleDraft(rule: ObjectRule | string): RuleDraft {
     return { id, condition, actions, when };
 }
 
+interface CopyInput {
+    readonly source: WorldObject;
+    readonly rule: ObjectRule;
+    readonly id: string;
+}
+
+export function copyRuleDraft({ source, rule, id }: CopyInput): RuleDraft {
+    const actions = rule.actions.map((action) => {
+        const target = action.target === SELF || action.target === source.id ? SELF : '';
+        if (action.kind === 'Start animation' || action.kind === 'Stop animation') {
+            return { ...action, target, name: '' };
+        }
+        return { ...action, target };
+    });
+    return createRuleDraft({ ...rule, id, actions });
+}
+
 export function computeRuleCandidate(
     draft: RuleDraft,
     item: WorldObject,
@@ -51,6 +69,15 @@ export function computeRuleCandidate(
     const actions = draft.actions.filter((action) => action !== undefined);
     if (!actions.length || actions.length !== draft.actions.length) {
         return { issue: 'Choose what happens next.', item: undefined };
+    }
+    for (const [index, action] of actions.entries()) {
+        if (!action.target) {
+            return { issue: 'Choose a target for action ' + (index + 1) + '.', item: undefined };
+        }
+        const issue = animationIssue(action, item, objects);
+        if (issue) {
+            return { issue, item: undefined };
+        }
     }
     const fields = [when, condition, ...actions];
     for (const field of fields) {

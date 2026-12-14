@@ -4,6 +4,7 @@ import { defaults } from '../../../../apps/fjordfall/src/abilities/ability.ts';
 import { actions } from '../../../../apps/fjordfall/src/rules/object-rule.ts';
 import {
     computeRuleCandidate,
+    copyRuleDraft,
     createRuleDraft,
     toRuleSentence
 } from '../../../../apps/fjordfall/src/rules/rule-draft.ts';
@@ -60,4 +61,37 @@ it('requires the selected teleporter to have a destination that still exists', (
     const self = createRuleDraft({ id: 'travel', trigger: 'Interact', actions: [{ kind: 'Teleport', target: 'self' }] });
     expect(computeRuleCandidate(self, portal, [portal]).item).toBeUndefined();
     expect(computeRuleCandidate(self, portal, [source, portal]).item?.rules).toHaveLength(1);
+});
+
+it('copies a conditional sequence onto another creation without silently linking to the old world targets', () => {
+    const original = {
+        id: 'original',
+        trigger: 'Timer',
+        seconds: 4,
+        condition: { kind: 'Count at least', amount: 3 },
+        actions: [
+            { kind: 'Light up', target: 'self' },
+            { kind: 'Wait', seconds: 2, target: 'self' },
+            { kind: 'Flash lights', target: source.id },
+            { kind: 'Open', target: target.id }
+        ]
+    } as const;
+    const copy = copyRuleDraft({ source, rule: original, id: 'new' });
+    expect(copy.id).toBe('new');
+    expect(copy.when).toEqual({ trigger: 'Timer', seconds: 4 });
+    expect(copy.condition).toEqual(original.condition);
+    expect(copy.actions.map((action) => action?.target)).toEqual(['self', 'self', 'self', '']);
+    expect(computeRuleCandidate(copy, target, objects).issue).toContain('Choose a target for action 4');
+    const linked = { ...copy, actions: copy.actions.toSpliced(3, 1, { kind: 'Open' as const, target: source.id }) };
+    const result = computeRuleCandidate(linked, target, objects);
+    expect(result.item?.rules[0]).toMatchObject({ ...original, id: 'new', actions: linked.actions });
+    expect(original.actions[3].target).toBe(target.id);
+});
+
+it('requires an explicit animated part for a copied rule and validates the chosen target before preview', () => {
+    const rule = { id: 'wave', trigger: 'Interact', actions: [{ kind: 'Start animation', target: 'self', name: 'tail' }] } as const;
+    const copy = copyRuleDraft({ rule, source, id: 'nod' });
+    expect(copy.actions[0]).toEqual({ ...rule.actions[0], name: '' });
+    expect(computeRuleCandidate(copy, target, objects).issue).toContain('Choose an animated part');
+    expect(computeRuleCandidate({ ...copy, actions: rule.actions }, target, objects).item).toBeUndefined();
 });

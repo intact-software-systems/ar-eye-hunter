@@ -290,6 +290,21 @@ back to the last checkpoint. **Reset** starts another round.
 
 [Desktop course](first-play/desktop-rescue.png) · [Phone course](first-play/phone-rescue.png)
 
+## Reuse a rule
+
+Select the creation that needs a rule. Choose **Abilities → Advanced rules →
+Reuse rule**. Pick a creation in **Copy from**, read the rule and choose
+**Use this rule**. The list includes active rules in this world, including
+rules on the selected creation.
+
+Actions on the original creation now apply to the selected one. For links to
+other creations, choose and confirm each target. Select animated parts again.
+Use **Try rule** or **Save rule** when the sentence reads the way you want.
+Cancel leaves both creations unchanged. Editing a saved copy leaves the
+original rule intact.
+
+[Desktop picker](first-play/desktop-reuse.png) · [Phone picker](first-play/phone-reuse.png)
+
 ## Tell a story with an ordered quest
 
 Choose **Build → Games → Rescue**. Enter the world, walk to the trout,
