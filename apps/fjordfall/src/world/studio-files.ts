@@ -1,6 +1,7 @@
 import { rallar } from '@shared-web/browser/rallar.ts';
 import { Either } from '@shared/resilience/Either.ts';
 
+import type { BackupPreview } from '../library/library-backup.ts';
 import {
     isVersion,
     readVersionFile,
@@ -162,6 +163,11 @@ export class StudioFiles {
     }
     readVersions() {
         return this.dependencies.library.readVersions(openVersions);
+    }
+    async restoreVersions(preview: BackupPreview, choice: 'both' | 'local') {
+        const result = await this.dependencies.library.restoreVersions(openVersions, preview, choice);
+        this.versionWrites++;
+        return result;
     }
     async writeVersion(draft: Omit<LibraryVersion, 'id'>, current?: () => boolean) {
         const result = await this.dependencies.library.writeVersion(openVersions, draft, current);

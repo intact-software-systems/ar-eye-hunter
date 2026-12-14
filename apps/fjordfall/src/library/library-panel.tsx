@@ -8,6 +8,7 @@ import type { Either } from '@shared/resilience/Either.ts';
 import { createWorld } from '../world/fjord-world.ts';
 import type { Studio } from '../world/studio.ts';
 import { LibraryAccount } from './library-account.tsx';
+import { LibraryBackup } from './library-backup-panel.tsx';
 import { LibraryCard } from './library-card.tsx';
 import { versionHeads, type LibraryVersion } from './library-version.ts';
 import './library.css';
@@ -43,11 +44,14 @@ export function LibraryPanel({ studio, close, children, expanded }: LibraryProps
             active = false;
         };
     }, [studio, revision]);
-    async function change(work: Promise<Either<string, LibraryVersion[]>>) {
+    async function change(work: Promise<Either<string, LibraryVersion[]>>, success = '') {
         setBusy(true);
         message('');
         const result = await work;
-        result.fold(message, setVersions);
+        result.fold(message, (entries) => {
+            setVersions(entries);
+            message(success);
+        });
         setBusy(false);
     }
     const actions = {
@@ -65,6 +69,14 @@ export function LibraryPanel({ studio, close, children, expanded }: LibraryProps
                 </summary>
                 <p>Versions stay in this browser. Open a copy to try changes.</p>
                 <fieldset disabled={busy}>
+                    <LibraryBackup
+                        studio={studio}
+                        empty={!versions.length}
+                        clearNotice={() => message('')}
+                        restore={(preview, choice, success) =>
+                            void change(studio.files.restoreVersions(preview, choice), success)}
+                    />
+                    {notice && <p role="alert">{notice}</p>}
                     <PatternLibrary />
                     <FinishLibrary />
                     <RecipeLibrary />
@@ -73,7 +85,6 @@ export function LibraryPanel({ studio, close, children, expanded }: LibraryProps
                         versions={versions}
                         importFile={(file) => change(studio.files.importVersion(file))}
                     />
-                    {notice && <p role="alert">{notice}</p>}
                     <LibraryAccount versions={versions} actions={actions} setAccount={setAccount} />
                     <FolderList versions={versions} actions={actions} />
                 </fieldset>

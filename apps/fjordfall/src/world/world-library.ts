@@ -2,6 +2,7 @@ import type { RallarDataStore } from '@shared-web/browser/rallar-data.ts';
 import { jsonEquals } from '@shared/repository/state-utils.ts';
 import { Either } from '@shared/resilience/Either.ts';
 import { KeyedSerialRuns } from '@shared/resilience/keyed-serial-runs.ts';
+import { previewBackup, type BackupPreview } from '../library/library-backup.ts';
 
 import {
     isVersion,
@@ -325,6 +326,47 @@ export class WorldLibrary {
         }
         catch {
             return Either.ofLeft('Could not save this version. Check available storage.');
+        }
+    }
+    async restoreVersions(
+        open: WorldLibrary.OpenVersions,
+        preview: BackupPreview,
+        choice: 'both' | 'local'
+    ): Promise<Either<string, LibraryVersion[]>> {
+        let written = 0;
+        const count = preview.add.length + (choice === 'both' ? preview.copies.length : 0);
+        try {
+            return await this.dependencies.exclusive(async () => {
+                const store = await open();
+                try {
+                    const entries = await store.getEntries();
+                    if (entries.some(([id, v]) => !isVersion(v) || id !== v.id) || !validAncestry(new Map(entries))) {
+                        return Either.ofLeft('Invalid library. No copies changed.');
+                    }
+                    const local = entries.map(([, v]) => v);
+                    const checked = (await previewBackup(preview.versions, local)).right;
+                    if (!checked || !jsonEquals(preview, checked)) {
+                        return Either.ofLeft('Library changed. Reopen the backup to review it again.');
+                    }
+                    const writes = choice === 'both' ? [...checked.add, ...checked.copies] : checked.add;
+                    for (const version of writes) {
+                        if (this.disposed) {
+                            throw Error('Library closed');
+                        }
+                        await store.set(version.id, version);
+                        written++;
+                    }
+                    return Either.ofRight([...local, ...writes]);
+                }
+                finally {
+                    await store.close();
+                }
+            });
+        }
+        catch {
+            return Either.ofLeft(
+                `Restored ${written} of ${count} versions. Check storage and reopen the backup to resume.`
+            );
         }
     }
     async dispose() {
