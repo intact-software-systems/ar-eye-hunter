@@ -264,7 +264,21 @@ In Build, select a creation or group and choose **Repeat**. Drag a **Line** or t
 
 Line on [desktop](first-play/desktop-repeat-line.png) and [phone](first-play/phone-repeat-line.png) · Scatter on [desktop](first-play/desktop-repeat-scatter.png) and [phone](first-play/phone-repeat-scatter.png)
 
-Open **Help** or press **?** for a replayable tour, keyboard help and boat, flight and door challenges. Hold a creation or focus the canvas and press **Shift + F10** for actions. **Worlds → Graphics quality** offers Automatic and four manual levels. Automatic adapts during play. Recovering WebGL starts at Low in Automatic. The cove uses approximate reflections of the environment.
+## Try a challenge
+
+Open **Help** or press **?** for a replayable tour, keyboard help and six
+optional challenges. Search for Boat, Flight, Door, Car, House or Companion.
+The previews show what each ability does. They stay still when your device
+requests reduced motion.
+
+For example, search for **fox** and choose **Start companion**. Edit the
+drawing, choose **Make 3D → Abilities → Follow → Keep ability**, then
+**Place in world → Place**. The challenge counts once the fox with Follow
+is saved on this device. Enter the world and walk away to see it follow you.
+
+[Desktop guide](first-play/desktop-companion-guide.png) · [Phone guide](first-play/phone-companion-guide.png)
+
+Hold a creation or focus the canvas and press **Shift + F10** for actions. **Worlds → Graphics quality** offers Automatic and four manual levels. Automatic adapts during play. Recovering WebGL starts at Low in Automatic. The cove uses approximate reflections of the environment.
 
 A local draft stays with its world on this device. Export includes placed creations and the drawing, excluding the private workshop. An already loaded solo session works without a network connection. Reloading requires the app assets to be available. Export before switching builds. Older readers may reject height, groups or disabled rules. Keep backups and roll back related client and room changes together.
 

@@ -3,7 +3,7 @@
 .field-guide input{width:100%;min-height:44px}
 .field-guide article,.field-guide section{padding:14px;background:#1c3143;border:1px solid #385569;border-radius:12px}
 .field-guide article{display:flex;align-items:center;gap:16px}
-.field-guide article svg{flex:none;background:#122431;border-radius:10px}
+.field-guide article svg{width:80px;height:74px;flex:none;background:#122431;border-radius:10px}
 .field-guide strong{color:var(--mint)}
 .field-guide p{margin:6px 0 10px;line-height:1.45}
 header nav:has(.challenge){position:static;transform:none;flex-wrap:wrap;width:min(390px,100%);margin-left:auto}
@@ -27,3 +27,23 @@ header nav button.challenge{flex:1 0 100%;background:#173448;color:var(--mint);f
 @media(max-width:960px){header nav .help-button svg{display:block}}
 @media(max-width:700px){header nav button.help-button{flex:0 0 42px}}
 @media(min-width:901px) and (max-width:1170px){header .brand span{max-width:12vw}header{gap:6px}header nav{position:static;transform:none}}
+
+.field-guide [data-ability="Follow"] {transform:translate(0,10px) scale(.69)}
+@media (prefers-reduced-motion:no-preference) {
+    .field-guide [data-ability="Drive"] {animation:drive-demo 3s ease-in-out infinite}
+    .field-guide [data-ability="Light up"] {animation:cabin-demo 3s steps(1) infinite}
+    .field-guide .guide-walker {animation:follow-demo 3s ease-in-out infinite}
+    .field-guide [data-ability="Follow"] {animation:follow-demo 3s .45s ease-in-out infinite}
+    .field-guide [data-ability="Fly"] {animation:flight-demo 3s linear infinite}
+    .field-guide [data-ability="Float"] {animation:float-demo 2s ease-in-out infinite alternate}
+    .field-guide [data-ability="Open and close"] {animation:door-demo 3s ease-in-out infinite;transform-origin:12px center}
+}
+@keyframes drive-demo {from{translate:-64px}40%,60%{translate:0}to{translate:64px}}
+@keyframes cabin-demo {0%{filter:brightness(.5)}50%{filter:brightness(1.4)}}
+@keyframes follow-demo {0%,100%{translate:-5px}50%,65%{translate:2px}}
+@keyframes flight-demo {from{translate:0 55px}to{translate:0 -55px}}
+@keyframes float-demo {to{translate:0 -6px}}
+@keyframes door-demo {40%,60%{transform:scaleX(.15)}}
+@media (max-width:360px) {
+    .field-guide article {flex-direction:column;gap:6px;text-align:center}
+}

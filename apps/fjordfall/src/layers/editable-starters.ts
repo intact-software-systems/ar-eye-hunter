@@ -1,42 +1,16 @@
 import { createTrout } from '../drawing/create-trout.ts';
 import { GRID_SIZE, type Sketch } from '../drawing/extrusion.ts';
-import { challenges, starter } from '../drawing/starters.ts';
+import { starter, starterPatterns } from '../drawing/starters.ts';
 import { composeDrawing, drawingLayer, layerLimit, type Drawing } from './drawing-layers.ts';
 export const starterNames = ['Trout', 'Boat', 'Plane', 'Door', 'Car', 'House', 'Tree'] as const;
 
 const patterns = {
     Trout: createTrout(),
-    Boat: starter(challenges[0].rows),
-    Plane: starter(challenges[1].rows),
-    Door: starter(challenges[2].rows),
-    Car: starter([
-        '     NNNNNNN',
-        '    NBBBNBBBN',
-        '   NBBWBNBBWBN',
-        '  NBBBBBNBBBBBN',
-        ' NRRRRRRRRRRRRRNNN',
-        'NRRRRRYRRRRRRRRRWWN',
-        'NYRNNNRRRRRRRNNNRRN',
-        'NNNWWWNNNNNNNWWWNNN',
-        '  NWNWN     NWNWN',
-        '   NNN       NNN'
-    ]),
-    House: starter([
-        '         RR   NN',
-        '       RRRRRR NN',
-        '     RRRRYYRRRRN',
-        '   RRRRYYYYYYRRRR',
-        ' RRRRYYYYYYYYYYRRRR',
-        'NNNNNNNNNNNNNNNNNNNN',
-        '  WYYYYYYYYYYYYYYW',
-        '  WYNNNNYNNNNNNYYW',
-        '  WYNBBNYNBBBBNYYW',
-        '  WYNBBNYNNNNNNYYW',
-        '  WYNNNNYNWWWWNYYW',
-        '  WYYYYYYNWWWYNYYW',
-        '  WYYYYYYNWWWWNYYW',
-        '  NNNNNNNNNNNNNNNN'
-    ]),
+    Boat: starter(starterPatterns.Boat),
+    Plane: starter(starterPatterns.Plane),
+    Door: starter(starterPatterns.Door),
+    Car: starter(starterPatterns.Car),
+    House: starter(starterPatterns.House),
     Tree: starter([
         '        B',
         '       BBB',

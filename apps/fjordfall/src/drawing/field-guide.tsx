@@ -45,24 +45,29 @@ async function progress(keys: readonly string[]) {
     }
 }
 
-function Illustration({ rows }: { rows: readonly string[]; }) {
-    const { grid } = starter(rows);
+function Illustration({ entry }: { entry: typeof challenges[number]; }) {
+    const { grid } = starter(entry.rows);
     return (
-        <svg width="80" height="74" viewBox="0 0 64 64" aria-hidden="true">
-            {grid.map((ink, i) =>
-                ink
-                    ? (
-                        <rect
-                            key={i}
-                            fill={palette[ink - 1].colour}
-                            x={i % 64}
-                            y={Math.floor(i / 64)}
-                            width="1.08"
-                            height="1.08"
-                        />
-                    )
-                    : null
+        <svg width="80" height="74" viewBox="0 0 64 64" role="img" aria-label={entry.name + ' demonstration'}>
+            {entry.ability === 'Follow' && (
+                <path className="guide-walker" fill="white" d="M53 22h6v6h-6zM52 29h8v10h-8z" />
             )}
+            <g data-ability={entry.ability}>
+                {grid.map((ink, i) =>
+                    ink
+                        ? (
+                            <rect
+                                key={i}
+                                fill={palette[ink - 1].colour}
+                                x={i % 64}
+                                y={Math.floor(i / 64)}
+                                width="1.08"
+                                height="1.08"
+                            />
+                        )
+                        : null
+                )}
+            </g>
         </svg>
     );
 }
@@ -130,6 +135,7 @@ export function useChallenge(view: StudioView, solo: boolean) {
 export function FieldGuide(
     { studio, challengeState }: { studio: Studio; challengeState: ReturnType<typeof useChallenge>; }
 ) {
+    const [visible, setVisible] = useState(false);
     const guide = useRef<HTMLDialogElement>(null);
     const [search, find] = useState('');
     const [step, tour] = useState<number>();
@@ -138,6 +144,7 @@ export function FieldGuide(
     function open() {
         find('');
         tour(undefined);
+        setVisible(true);
         guide.current?.showModal();
     }
     useEffect(() => {
@@ -184,7 +191,7 @@ export function FieldGuide(
                     {done ? challenge.name + ' complete' : challenge.name + ' · ' + hint}
                 </button>
             )}
-            <dialog className="field-guide" aria-label="Field guide" ref={guide}>
+            <dialog className="field-guide" aria-label="Field guide" ref={guide} onClose={() => setVisible(false)}>
                 <div className="row">
                     <h2>Field guide</h2>
                     <button onClick={() => guide.current?.close()}>Close guide</button>
@@ -217,11 +224,14 @@ export function FieldGuide(
                             {(studio.room || draft || editing || pending) && (
                                 <small>Start challenges in a solo world after placing your current creation.</small>
                             )}
-                            {challenges.filter((entry) => matches(entry.name + ' ' + entry.ability)).map((entry) => (
+                            {visible && challenges.filter((entry) =>
+                                matches([entry.name, entry.ability, entry.objective].join(' '))
+                            ).map((entry) => (
                                 <article key={entry.name}>
-                                    <Illustration rows={entry.rows} />
+                                    <Illustration entry={entry} />
                                     <div>
                                         <strong>{entry.name}{completed.includes(entry.name) ? ' complete' : ''}</strong>
+                                        <p>{entry.objective}</p>
                                         <p>Make 3D · Add {entry.ability} · Place</p>
                                         <button
                                             disabled={!!studio.room || !!draft || !!editing || !!pending}
