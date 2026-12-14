@@ -254,3 +254,25 @@
 - Reason: Choosing an island first should lead back to that island. Reloading the project would discard in-memory undo history. Active multiplayer sessions and game worlds keep their existing rules.
 - Code and tests: `apps/fjordfall/src/swimming/swim-workshop.tsx`, `apps/fjordfall/src/world/studio.ts`, `apps/fjordfall/src/world/studio-files.ts`, `packages/tests/fjordfall/world/studio.test.ts`, `tests/playwright/fjordfall/first-swim.spec.ts`
 - Source: [First play plan on PR #1181](https://github.com/intact-software-systems/ar-eye-hunter/blob/4481df6c52ca096b7e82b96af6bcffcbc3ef3aef/plans/active/fjordfall-first-play.md).
+
+### FJ22
+
+- Date: 2026-12-14
+- Status: In force
+- Question: How can a player use a lake beyond the automatic placement search?
+- Options: Search the entire landscape, or let the player choose an area after the initial search.
+- Decision: Keep the automatic preview. Use the same terrain map for explicit location choices in Launch as and for saved swimming destinations. Search within four metres for a launch and sixteen metres for a swimmer with a suitable bank. Allow a heading change before previewing. Keep terrain turns within four metres of the preview and manual nudges exact. Remember the swimmer’s placement and path together when comparing worlds.
+- Reason: A valid lake 60 metres from the centre could leave a boat without a preview to move. The automatic bank search also missed a lake 110 metres away. A bounded local search lets players choose the lake and preserves clearance checks.
+- Code and tests: `apps/fjordfall/src/controls/area-picker.tsx`, `apps/fjordfall/src/world/launch.ts`, `apps/fjordfall/src/swimming/release-position.tsx`, `apps/fjordfall/src/terrain/swimming-water.ts`, `tests/playwright/fjordfall/launch-area.spec.ts`
+- Source: [Launch and swimmer placement evidence on PR #1181](https://github.com/intact-software-systems/ar-eye-hunter/pull/1181#issuecomment-7698836230).
+
+### FJ23
+
+- Date: 2026-12-14
+- Status: In force
+- Question: Which creation should appear in My library when a player releases a swimmer or launches an object?
+- Options: not recorded
+- Decision: Save the source drawing and the model the player chose, including accepted shape and part suggestions. Give each placed copy a fresh identity and pin it to the saved draft. Keep the swim route, launch role and location with the placement. Reuse an unchanged draft after checking its content with regenerated identifiers. Record one undoable placement in the destination. Tell players about missing rule targets before release. Keep private drafts out of shared room placements.
+- Reason: The first-play plan calls for a versioned copy. The release flow previously left no entry in Review placements, so a player could not update the design while preserving the route.
+- Code and tests: `apps/fjordfall/src/world/release-creation.ts`, `apps/fjordfall/src/world/world-library.ts`, `packages/tests/fjordfall/world/release-creation.test.ts`, `tests/playwright/fjordfall/library.spec.ts`
+- Source: [Release comparison on PR #1181](https://github.com/intact-software-systems/ar-eye-hunter/pull/1181#issuecomment-7703321442), [First playable milestone](https://github.com/intact-software-systems/ar-eye-hunter/blob/2104b90bbe9ae25991ec264d456a5d648ac7a9b3/plans/active/fjordfall-first-play.md#first-playable-milestone).
