@@ -147,7 +147,12 @@ export function adjustLaunch(previous: Launch, position: GroundPoint & { turns: 
     const pending = { ...previous.item, x: position.x, z: position.z, turns: position.turns };
     const turning = previous.item.turns !== pending.turns && pending.x === previous.item.x &&
         pending.z === previous.item.z;
-    const item = findSpot(destination, { pending, exact: !turning, clearAhead: kind === 'Boat' ? 4 : 0 }, surface);
+    const radius = destination.terrain ? launchMapRadius : undefined;
+    const item = findSpot(
+        destination,
+        { pending, exact: !turning, radius, clearAhead: kind === 'Boat' ? 4 : 0 },
+        surface
+    );
     if (typeof item === 'string') {
         return item;
     }

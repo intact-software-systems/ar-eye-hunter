@@ -11,6 +11,7 @@
 .area-picker { display:grid; gap:16px; align-items:center; grid-template-columns:minmax(0,1.5fr) minmax(220px,1fr); }
 .area-picker .map-surface { width:min(100%,66dvh); justify-self:center; }
 .area-picker .map-surface span { display:none; }
+.area-picker .map-surface b { background:transparent; border:3px solid #ffbc32; box-shadow:0 0 0 2px #122232,inset 0 0 0 1px #122232; }
 .area-picker output { color:var(--mint); font-variant-numeric:tabular-nums; }
 @media (max-width:620px) and (orientation:portrait) {
     .area-picker { grid-template-columns:1fr; gap:10px; }

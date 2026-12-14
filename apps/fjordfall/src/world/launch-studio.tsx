@@ -140,25 +140,11 @@ function LaunchPlacement({ initial, destination, studio, back, cancel }: Placeme
         change([...history.slice(-31), next]);
         showMap(false);
     }
-    function preview(point: GroundPoint) {
-        const next = launchNear(trial ?? initial, point);
-        if (typeof next === 'string') {
-            return next;
-        }
-        place(next, point);
-    }
     if (!trial || map) {
-        const surface = initial.kind === 'Vehicle' ? 'road or land' : launches[initial.kind].surface.toLowerCase();
         return (
             <>
                 <LaunchHeader {...header} title={initial.kind + ' · Location'} />
-                <AreaPicker
-                    world={initial.destination}
-                    start={trial?.item ?? center}
-                    issue={!trial && 'issue' in initial ? initial.issue : ''}
-                    hint={'Choose ' + surface + '. We’ll look for room within ' + launchMapRadius + ' m.'}
-                    preview={preview}
-                />
+                <LaunchMap copy={trial ?? initial} place={place} />
             </>
         );
     }
@@ -180,6 +166,37 @@ function LaunchPlacement({ initial, destination, studio, back, cancel }: Placeme
             />
             <LaunchActions trial={trial} studio={studio} destination={destination} />
         </>
+    );
+}
+
+interface LaunchMapProps {
+    readonly copy: LaunchSearch | Launch;
+    readonly place: (next: Launch, point: GroundPoint) => void;
+}
+
+function LaunchMap({ copy, place }: LaunchMapProps) {
+    const { destination, item, kind } = copy;
+    const [turns, setTurns] = useState(item.turns);
+    const surface = kind === 'Vehicle' ? 'road or land' : launches[kind].surface.toLowerCase();
+    const prompt = kind === 'Bird' ? 'Choose where to fly above the landscape.' : 'Choose ' + surface + '.';
+
+    function preview(point: GroundPoint) {
+        const next = launchNear({ destination, kind, item: { ...item, turns } }, point);
+        if (typeof next === 'string') {
+            return next;
+        }
+        place(next, point);
+    }
+
+    return (
+        <AreaPicker
+            world={destination}
+            start={'issue' in copy ? center : item}
+            issue={'issue' in copy ? copy.issue : ''}
+            hint={prompt + ' We’ll look for room within ' + launchMapRadius + ' m.'}
+            heading={{ degrees: turns * 90, turn: () => setTurns((turns + 1) % 4) }}
+            preview={preview}
+        />
     );
 }
 

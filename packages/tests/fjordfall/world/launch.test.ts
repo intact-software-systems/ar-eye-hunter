@@ -192,3 +192,27 @@ it.each(['Bird', 'Vehicle', 'Companion', 'Building'] as const)('moves a valid %s
     expect(destination.objects).toEqual([]);
     expect(launchNear(trial, { x: 129, z: 64 })).toMatch(/map/i);
 });
+
+it('refuses to turn a boat into a separate lake when the selected channel is too narrow', () => {
+    const edits: Record<string, 'Water'> = {};
+    for (const x of [60, 72, 73, 74, 75, 76, 77, 78, 79]) {
+        for (let z = -5; z <= 3; z++) {
+            for (let y = -4; y < 0; y++) {
+                edits[[x, y, z].join(',')] = 'Water';
+            }
+        }
+    }
+    const destination = { ...base, terrain: { ...starterTerrain('Blank world'), edits } };
+    const sketch = { ...source.sketch, grid: source.sketch.grid.map((_, index) => Number(index === 0)) };
+    const search = prepareLaunch({ source: { ...source, sketch }, destination, kind: 'Boat', nextId: () => 'boat' });
+    if (typeof search === 'string') {
+        throw Error(search);
+    }
+    const point = { x: 60.5, z: 0 };
+    const trial = launchNear(search, point);
+    if (typeof trial === 'string') {
+        throw Error(trial);
+    }
+    expect(trial.item).toMatchObject({ ...point, turns: 0 });
+    expect(adjustLaunch(trial, { ...point, turns: 1 })).toMatch(/water.*4 m/i);
+});

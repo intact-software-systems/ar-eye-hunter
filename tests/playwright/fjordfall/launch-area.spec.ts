@@ -1,4 +1,4 @@
-import { expect, test } from '@playwright/test';
+import { expect, test, type Page } from '@playwright/test';
 
 import { createTerrain, type TerrainMaterial } from '../../../apps/fjordfall/src/terrain/landscapes.ts';
 import { createWorld } from '../../../apps/fjordfall/src/world/fjord-world.ts';
@@ -9,10 +9,10 @@ import {
     worldFile
 } from './studio-controls.ts';
 
-test('launch a boat in a distant painted lake and undo a second map choice', async ({ page, hasTouch }) => {
+async function openLake(page: Page, halfWidth: number) {
     const edits: Record<string, TerrainMaterial> = {};
     for (let x = 52; x < 68; x++) {
-        for (let z = -8; z < 8; z++) {
+        for (let z = -halfWidth; z < halfWidth; z++) {
             for (let y = -4; y < 0; y++) {
                 edits[[x, y, z].join(',')] = 'Water';
             }
@@ -28,9 +28,25 @@ test('launch a boat in a distant painted lake and undo a second map choice', asy
         buffer: Buffer.from(JSON.stringify(lake))
     });
     await expect(button(page, 'Worlds')).toHaveText('Moon lake');
+    await button(page, 'Create').click();
+    return terrain;
+}
+
+async function waterAtSelection(bytes: string) {
+    const image = new Image();
+    image.src = 'data:image/png;base64,' + bytes;
+    await image.decode();
+    const canvas = document.createElement('canvas');
+    const context = canvas.getContext('2d')!;
+    context.drawImage(image, -Math.floor(image.width / 2), -Math.floor(image.height / 2));
+    const [red, green, blue] = context.getImageData(0, 0, 1, 1).data;
+    return blue > green && green > red;
+}
+
+test('launch a boat in a distant painted lake and undo a second map choice', async ({ page, hasTouch }) => {
+    const terrain = await openLake(page, 8);
     for (
         const name of [
-            'Create',
             'Try the trout',
             'Make 3D',
             'Bring to life',
@@ -62,6 +78,11 @@ test('launch a boat in a distant painted lake and undo a second map choice', asy
         }
     }
     await picture(page, 'launch-area');
+    const workshop = page.getByRole('dialog', { name: 'Bring to life' });
+    await workshop.getByRole('button', { name: 'Zoom in' }).click();
+    await picture(page, 'launch-area-zoom');
+    const selected = await workshop.locator('.map-surface b').screenshot();
+    expect(await page.evaluate(waterAtSelection, selected.toString('base64'))).toBe(true);
     await button(page, 'Preview here').click();
     const preview = page.getByLabel('Boat placement preview');
     await expect(preview).toBeVisible();
@@ -82,6 +103,54 @@ test('launch a boat in a distant painted lake and undo a second map choice', asy
     expect(Math.abs(world.objects[0].x - 60)).toBeLessThan(2);
     expect(Math.abs(world.objects[0].z)).toBeLessThan(2);
     expect(world.terrain).toEqual(terrain);
+});
+
+test('turn before the first preview to launch along a narrow channel', async ({ page }) => {
+    await openLake(page, 1);
+    await page.getByLabel('Drawing canvas').click();
+    for (const name of ['Make 3D', 'Bring to life', 'Launch as…', 'Boat', 'Moon lake · 0 objects']) {
+        await button(page, name).click();
+    }
+    const map = page.getByLabel('World map', { exact: true });
+    for (let i = 0; i < 6; i++) {
+        await map.press('Shift+ArrowRight');
+    }
+    const workshop = page.getByRole('dialog', { name: 'Bring to life' });
+    await workshop.getByRole('button', { name: 'Zoom in' }).click();
+    await button(page, 'Preview here').click();
+    await expect(page.getByRole('alert')).toContainText(/water/i);
+    await expect(button(page, 'Set sail')).toHaveCount(0);
+    await button(page, 'Turn creation').click();
+    await expect(workshop.getByText(/90°/)).toBeVisible();
+    await expect(workshop.getByText(/Water · 60, 0/)).toBeVisible();
+    await expect(button(page, 'Whole world')).toBeVisible();
+    await button(page, 'Preview here').click();
+    await expect(page.getByText(/Moon lake · Water · 60, 0 · 90°/)).toBeVisible();
+    await expect(button(page, 'Set sail')).toBeEnabled();
+});
+
+test('choose a grassy area to fly above as a bird', async ({ page }) => {
+    await page.goto('/#studio');
+    for (
+        const name of [
+            'Try the trout',
+            'Make 3D',
+            'Bring to life',
+            'Launch as…',
+            'Bird',
+            'Blank world',
+            'Choose on map'
+        ]
+    ) {
+        await button(page, name).click();
+    }
+    await page.getByLabel('World map', { exact: true }).press('Shift+ArrowRight');
+    const workshop = page.getByRole('dialog', { name: 'Bring to life' });
+    await expect(workshop.getByText(/Grass · 10,/)).toBeVisible();
+    await expect(workshop.getByText(/fly above the landscape/i)).toBeVisible();
+    await button(page, 'Preview here').click();
+    await expect(page.getByText(/Blank world · Air · 10,/)).toBeVisible();
+    await expect(button(page, 'Take flight')).toBeEnabled();
 });
 
 test('try a distant building site, back out of a map change and cancel without creating the world', async ({ page }) => {

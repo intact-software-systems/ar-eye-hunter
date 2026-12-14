@@ -16,9 +16,10 @@ interface AreaPickerProps {
     readonly hint: string;
     readonly issue: string;
     readonly preview: (point: GroundPoint) => string | undefined;
+    readonly heading?: { readonly degrees: number; readonly turn: () => void; };
 }
 
-export function AreaPicker({ world, start, hint, issue, preview }: AreaPickerProps) {
+export function AreaPicker({ world, start, hint, issue, preview, heading }: AreaPickerProps) {
     const [selected, mark] = useState<Waypoint>({ x: start.x, z: start.z, name: 'Preview' });
     const [zoom, setZoom] = useState<GroundPoint>();
     const [error, report] = useState(issue);
@@ -51,11 +52,23 @@ export function AreaPicker({ world, start, hint, issue, preview }: AreaPickerPro
                 <strong>{world.name}</strong>
                 <span>{hint}</span>
                 <small>Tap the map or use arrows to move 1 m. Hold Shift for 10 m.</small>
-                <output>{mapSurface(world, selected)} · {x}, {z}</output>
+                <output>{mapSurface(world, selected)} · {x}, {z}{heading && ' · ' + heading.degrees + '°'}</output>
                 {error && <small className="warning" role="alert">{error}</small>}
-                <button onClick={() => setZoom(zoom ? undefined : selected)}>
-                    {zoom ? 'Whole world' : 'Zoom in'}
-                </button>
+                <div className="row">
+                    <button onClick={() => setZoom(zoom ? undefined : selected)}>
+                        {zoom ? 'Whole world' : 'Zoom in'}
+                    </button>
+                    {heading && (
+                        <button
+                            onClick={() => {
+                                report('');
+                                heading.turn();
+                            }}
+                        >
+                            Turn creation
+                        </button>
+                    )}
+                </div>
                 <button className="primary" onClick={() => report(preview(selected) ?? '')}>Preview here</button>
             </div>
         </section>
