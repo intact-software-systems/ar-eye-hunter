@@ -6,6 +6,7 @@ import template from '../../../apps/rallar-black-box/manifests/hetzner/16-rtc-ab
 };
 import { computeMixedFleet } from '../../../packages/shared-test/rallar-bb-test/distributed-artifact-analysis/mixed-rtc/compute-mixed-fleet.ts';
 import { validateMixedRtcRunId } from '../../../packages/shared-test/rallar-bb-test/distributed-artifact-analysis/mixed-rtc/mixed-rtc-pair.ts';
+import { computeDistributedRunTerminalTimeoutSeconds } from '../../../packages/shared-test/rallar-bb-test/distributed-recipe-targeting/compute-distributed-run-terminal-timeout-seconds.ts';
 import {
     toEffectiveHetznerRunManifestScope,
     validateHetznerRunManifestScope
@@ -31,10 +32,18 @@ for (const command of commands) {
     }
 }
 
-const control = commands.find((command: { kind: string; }) => command.kind === 'rtc.send');
-if (!control || control.commandId !== 'rtc-absence-send-control') {
-    throw new Error('Missing positive control send in RTC recipe');
+const sendIndex = commands.findIndex((command: { kind: string; }) => command.kind === 'rtc.send');
+const control = commands[sendIndex];
+if (commands[sendIndex - 1]?.kind !== 'rtc.connect' || control?.commandId !== 'rtc-absence-send-control') {
+    throw new Error('Expected the RTC positive control immediately after connect.');
 }
+// Account for connection stagger before starting any sender's layout deadline.
+commands.splice(sendIndex, 0, {
+    kind: 'barrier',
+    commandId: 'mixed-connected',
+    barrierId: 'mixed-connected',
+    timeoutMs: 60000
+});
 control.send.waitForReadyPeersMs = 15000;
 control.send.layoutBarrierId = 'mixed-layout';
 control.timeoutMs += control.send.waitForReadyPeersMs;
@@ -44,6 +53,11 @@ if (fleet.total > 2) {
     manifest.barrier.timeoutMs = 60000;
     manifest.displayName = 'Mixed RTC ' + fleet.total + ' agents';
 }
+manifest.metadata.recommendedTerminalTimeoutSeconds = computeDistributedRunTerminalTimeoutSeconds({
+    recipes: [manifest.recipes[0].recipe],
+    ackTimeoutMs: manifest.ackTimeoutMs,
+    barrier: manifest.barrier
+});
 if (
     validateHetznerRunManifestScope(manifest, group).length ||
     manifest.targetPolicy.expectedParticipantCount !== fleet.total

@@ -10,6 +10,7 @@ import {
     decodeMixedStart,
     decodeReceipt,
     isJsonObject,
+    matchesConnectionRelease,
     resolveMixedStarts,
     toMixedStartCommandId,
     type Receipt
@@ -52,8 +53,8 @@ export interface FleetIndex {
 }
 
 interface AgentEvidence {
+    readonly roster: MixedRoster;
     readonly id: string;
-    readonly github: boolean;
     readonly runId: string;
     readonly starts: readonly JsonComparisonObject[];
 }
@@ -78,7 +79,7 @@ export function computeParticipants(evidence: Pick<FleetEvidence, 'roster' | 'ru
     const bySession = new Map<string, Agent>();
     const byId = new Map<string, Agent>();
     for (const id of planned) {
-        const agent = decodeAgent({ runId: evidence.runId, id, starts, github: github.includes(id) });
+        const agent = decodeAgent({ runId: evidence.runId, id, starts, roster: evidence.roster });
         if (!agent) {
             continue;
         }
@@ -95,7 +96,7 @@ export function computeParticipants(evidence: Pick<FleetEvidence, 'roster' | 'ru
     return { connections, bySession, byId, exactRoster };
 }
 
-function decodeAgent({ id, github, runId, starts }: AgentEvidence): Agent | undefined {
+function decodeAgent({ id, runId, starts, roster }: AgentEvidence): Agent | undefined {
     const start = decodeMixedStart(runId, id, starts);
     if (!start) {
         return undefined;
@@ -117,6 +118,12 @@ function decodeAgent({ id, github, runId, starts }: AgentEvidence): Agent | unde
     const scopedConnection = start.scoped && connection.scoped
         ? decodeFleetChildScope(connection.command, scope, undefined)
         : undefined;
+    const barrier = decodeCommand(start.results, 'mixed-connected');
+    const barrierIndex = barrier ? start.results.indexOf(barrier.record) : -1;
+    const released = barrier?.record.kind === 'barrier' && matchesConnectionRelease(barrier.value, roster) &&
+        start.results[barrierIndex - 1] === connection.command.record &&
+        send !== undefined && start.results[barrierIndex + 1] === send.record &&
+        decodeFleetChildScope(barrier, scope, scopedConnection?.runtime) !== undefined;
     const scopedSend = send && scopedConnection && decodeFleetChildScope(send, scope, scopedConnection.runtime);
     return {
         scopedConnection,
@@ -131,7 +138,7 @@ function decodeAgent({ id, github, runId, starts }: AgentEvidence): Agent | unde
             scoped: scopedSend !== undefined && targetsConsistent
         }),
         id,
-        github,
+        github: roster.github.includes(id),
         client: connection.clientId,
         session: connection.sessionId,
         targets: targets.peers,
@@ -143,7 +150,7 @@ function decodeAgent({ id, github, runId, starts }: AgentEvidence): Agent | unde
         sent: targets.sent,
         sendSucceeded,
         positiveControl: wait?.ok ? decodeReceipt(runId, wait.value.event) : undefined,
-        succeeded: start.succeeded && sendSucceeded
+        succeeded: start.succeeded && released && sendSucceeded
     };
 }
 

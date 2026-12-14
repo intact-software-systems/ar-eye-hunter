@@ -5,13 +5,26 @@ import { join } from 'node:path';
 
 import { expect, it } from 'vitest';
 
-function coordinatedControl(groupId: string) {
-    return {
+import type { RallarBlackBoxTestRecipe } from '@shared-test/rallar-bb-test/rallar-black-box-test-contracts.ts';
+
+function expectCoordinatedControl(commands: RallarBlackBoxTestRecipe['commands'], groupId: string): void {
+    expect(commands[2]).toMatchObject({
+        kind: 'rtc.connect',
+        roomId: groupId,
+        readiness: { minReadyPeers: 1, timeoutMs: 30000 }
+    });
+    expect(commands[3]).toEqual({
+        kind: 'barrier',
+        commandId: 'mixed-connected',
+        barrierId: 'mixed-connected',
+        timeoutMs: 60000
+    });
+    expect(commands[4]).toMatchObject({
         kind: 'rtc.send',
         commandId: 'rtc-absence-send-control',
         timeoutMs: 18000,
         send: { waitForReadyPeersMs: 15000, layoutBarrierId: 'mixed-layout', roomRef: { groupId } }
-    };
+    });
 }
 
 it('prepares separate rooms with one browser per provider and refuses unsafe or reused runs', () => {
@@ -39,13 +52,13 @@ it('prepares separate rooms with one browser per provider and refuses unsafe or 
                 distributedRunId: 'dist-' + runId,
                 group: { groupId: runId },
                 rtcCaptureMode: 'native',
+                metadata: { recommendedTerminalTimeoutSeconds: 374 },
                 targetPolicy: { expectedParticipantCount: 2 }
             });
             const commands = manifest.recipes[0].recipe.commands;
             expect(commands[1].request.path).toContain('/groups/' + runId + '/members/');
-            expect(commands[2]).toMatchObject({ roomId: runId, readiness: { timeoutMs: 30000 } });
-            expect(commands[3]).toMatchObject(coordinatedControl(runId));
-            expect(commands[4].match.equals).toEqual(commands[3].send.data.topic);
+            expectCoordinatedControl(commands, runId);
+            expect(commands[5].match.equals).toEqual(commands[4].send.data.topic);
         }
         for (const invalid of ['mixed-1', '../escape', 'a'.repeat(65)]) {
             expect(prepare(invalid).status).not.toBe(0);
@@ -65,8 +78,9 @@ it('materializes the complete fleet in one isolated room and rejects unbounded c
         expect(prepare('5').status).toBe(0);
         const manifest = JSON.parse(readFileSync(join(root, 'trial', 'manifest.json'), 'utf8'));
         expect(manifest.targetPolicy.expectedParticipantCount).toBe(10);
+        expect(manifest.metadata.recommendedTerminalTimeoutSeconds).toBe(419);
         const commands = manifest.recipes[0].recipe.commands;
-        expect(commands[3]).toMatchObject(coordinatedControl('trial'));
+        expectCoordinatedControl(commands, 'trial');
     }
     finally {
         rmSync(root, { recursive: true, force: true });
@@ -81,8 +95,9 @@ it('scopes the qualification manifest to thirty agents and refuses implicit larg
         expect(prepare.status, prepare.stderr).toBe(0);
         const manifest = JSON.parse(readFileSync(join(root, 'large', 'manifest.json'), 'utf8'));
         expect(manifest.targetPolicy.expectedParticipantCount).toBe(30);
+        expect(manifest.metadata.recommendedTerminalTimeoutSeconds).toBe(419);
         expect(manifest.group.groupId).toBe('large');
-        expect(manifest.recipes[0].recipe.commands[3]).toMatchObject(coordinatedControl('large'));
+        expectCoordinatedControl(manifest.recipes[0].recipe.commands, 'large');
         const result = spawnSync(process.execPath, [directory + 'dispatch.ts', 'trial', '15', '15'], { env: { CLOUDFLARE_ACCOUNT_ID: 'test', PATH: root } });
         expect(result.status).toBe(2);
     }

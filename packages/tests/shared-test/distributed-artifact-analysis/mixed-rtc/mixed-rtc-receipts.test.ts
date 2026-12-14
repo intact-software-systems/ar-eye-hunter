@@ -42,12 +42,66 @@ function createStart(agentId: string, local: string, remote: string): TrialStart
     };
     const results = [
         { commandId: 'rtc-absence-connect', ok: true, value: connection },
+        {
+            commandId: 'mixed-connected',
+            kind: 'barrier',
+            ok: true,
+            value: { barrierId: 'mixed-connected', outcome: 'released', arrivedAgentIds: ['github-01', 'cloudflare-02'] }
+        },
         { commandId: 'rtc-absence-send-control', ok: true, value: send },
         { commandId: 'rtc-absence-positive-control', ok: true, value: { event } }
     ];
     const row = { agentId, commandId, ok: true, status: 'SUCCESS', replayed: false, fullResult: { commandId, ok: true, value: { results } } };
     return { row, event, send, connection };
 }
+
+it.each(['failed', 'incomplete', 'missing', 'duplicate', 'late', 'wrong kind', 'foreign root', 'foreign runtime'])(
+    'preserves both deliveries but rejects invalid final connection barrier evidence (%s)',
+    (scenario) => {
+        const github = createStart('github-01', 'a', 'b');
+        const cloudflare = createStart('cloudflare-02', 'b', 'a');
+        const rows = [github.row, cloudflare.row];
+        const roster = { github: ['github-01'], cloudflare: ['cloudflare-02'] };
+        const events = [github, cloudflare].map(({ row, event }) => ({ agentId: row.agentId, value: event }));
+        const results = github.row.fullResult.value.results;
+        const [barrier] = results.splice(1, 1);
+        const value = { barrierId: 'mixed-connected', outcome: 'released', arrivedAgentIds: ['github-01'] };
+        switch (scenario) {
+            case 'failed':
+                results.splice(1, 0, { ...barrier, value: { ...value, outcome: 'failed', arrivedAgentIds: [] } });
+                break;
+            case 'incomplete':
+                results.splice(1, 0, { ...barrier, value });
+                break;
+            case 'duplicate':
+                results.splice(1, 0, barrier, barrier);
+                break;
+            case 'late':
+                results.push(barrier);
+                break;
+            case 'wrong kind':
+                results.splice(1, 0, { ...barrier, kind: 'wait' });
+                break;
+            case 'foreign root':
+                results.splice(1, 0, { ...barrier, capture: { rootCommandId: 'other' } });
+                break;
+            case 'foreign runtime':
+                Object.assign(results[0], { capture: { runtimeId: 'local', generation: 1 } });
+                results.splice(1, 0, { ...barrier, capture: { runtimeId: 'other', generation: 1 } });
+                break;
+        }
+        expect.soft(computeMixedRtcReceipts('trial', rows, [])).toMatchObject({
+            passed: false,
+            githubToCloudflare: true,
+            cloudflareToGithub: true
+        });
+        expect(computeFleetReceipts({ runId: 'trial', rows, roster, events })).toMatchObject({
+            passed: false,
+            invalidParticipants: 1,
+            delivery: { githubToCloudflare: { received: 1 }, cloudflareToGithub: { received: 1 } }
+        });
+    }
+);
 
 it('requires exactly the two planned starts and binds both directions to the connected sessions', () => {
     const github = createStart('github-01', 'a', 'b');
@@ -190,6 +244,6 @@ it.each([{ status: 'failed' }, { replayed: true }])('rejects a contradictory suc
     const withStats = [{ ...github.row, fullResult }, cloudflare.row];
     expect.soft(computeMixedRtcReceipts('trial', withStats, [])).toMatchObject({ passed: false, githubToCloudflare: true, cloudflareToGithub: true });
 
-    Object.assign(results[1], contradiction);
+    Object.assign(results[2], contradiction);
     expect(computeMixedRtcReceipts('trial', rows, [])).toMatchObject({ passed: false, githubToCloudflare: false, cloudflareToGithub: true });
 });

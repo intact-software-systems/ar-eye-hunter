@@ -25,6 +25,8 @@ The 1+1 pair requires both successful recipes, both correlated positive controls
 
 To exercise larger fleets, add `RALLAR_BLACK_BOX_LOCAL_MIXED_RTC_SCALE=1` alongside `RALLAR_BLACK_BOX_LOCAL_MIXED_RTC=1` above and omit `--repeat-each=2`. Run the whole file with one worker. Playwright runs 1+1, 2+1, 5+5 and 15+15 in order with retries disabled. A failure skips the remaining cases. Allow for 30 concurrent Chromium contexts on the same machine.
 
+For a controlled 14-second arrival stagger, add `RALLAR_BLACK_BOX_LOCAL_MIXED_RTC_STAGGER=1` and select `--grep "14s stagger"` with one worker. The 2+1 case holds one real control arrival for 14 seconds and delays the first layout verdict by two seconds. RTC traffic and command budgets stay unchanged.
+
 Each fleet streams controller events and requires a connected set of reciprocal deliveries, observed formation, usable send-time selection and complete per-target results. The summary shows the delivery matrix, send diagnosis and counts of ready peers and declared targets. The test checks that both sets give the same overlap after accounting for their differences. Asynchronous snapshots can lag the send, so a difference alone cannot disqualify delivery.
 
 Every fleet browser must observe a selected direct or TURN route with a measured ICE RTT. The test serializes the sanitized ICE artifact in memory and runs the verifier's offline analysis on it and the same controller evidence. Coverage, routes and receipts must match.
@@ -77,6 +79,12 @@ node scripts/hosted-rallar/mixed-rtc/dispatch.ts codex/mixed-provider-rtc 5 5
 The CLI prints the resource limits before dispatch. At 5+5 allow one 15-minute job, five concurrent Browser Run sessions, up to 150 combined browser minutes and at most 90 directed sends. These are planning bounds. Check account usage separately. All GitHub browsers share one runner. Geographic spread is unverified.
 
 The CLI selects mixed-fleet-cli for more than two agents. For unattended fleets select mixed-fleet, set target_agent_count to the sum and agents_per_job to the GitHub count. For up to five agents per provider the runner allows 165 seconds for the exact roster. The CLI releases every acquired session even on partial startup. Check its deletion count separately from the runner outcome.
+
+All cohorts use two phases after `rtc.connect`. An agent enters `mixed-connected` when its connection has at least one ready peer. The controller waits up to 60 seconds from the first arrival for every started agent. Its release lets each browser start its own layout deadline. A failed rendezvous stops the recipe.
+
+The generated manifest budgets 374 seconds for the pair and 419 seconds for a fleet using the shared distributed recipe calculation. The remote shell has a 460-second limit. Startup, roster checks, execution and collection share the existing 480-second pilot deadline. A slow startup can reduce the time left for later stages.
+
+Qualification requires exactly one successful `mixed-connected` result with the complete roster between connection and send in each final recipe. Older recordings without it can still show delivery counts but cannot qualify under this recipe.
 
 Both pair and fleet sends set `send.layoutBarrierId` to `mixed-layout` and use one 15-second readiness deadline inside an 18-second command. Every started agent reports its own session, room layout and desired and ready neighbors. The test controller uses the frozen roster and requires one active layout, distinct sessions, open lanes and a connected reciprocal graph. This allows sparse layouts. The first qualifying graph can have fewer links than a later one.
 
@@ -294,11 +302,11 @@ For a `noPeers` result, check `selection.room` first, then compare `formation.re
 
 `unavailableAgents` lists planned labels without a usable final connection result. `commandOnly` includes a planned agent only when its final start row is absent. A present but invalid start stays out of this diagnostic.
 
-Each `commandOnly` entry reports `recipe` from the runtime's own `recipe.run` result for that run, agent and distributed start. A `success` or `failed` observation includes `childResultCount`, `passed` and `failed`. The fleet recipe has eight top-level commands. Two prepare the group and membership, then the six steps below run in order. Success requires all eight to pass. The first failure stops execution. A deadline or cancellation can also end the recipe before any child fails.
+Each `commandOnly` entry reports `recipe` from the runtime's own `recipe.run` result for that run, agent and distributed start. A `success` or `failed` observation includes `childResultCount`, `passed` and `failed`. The fleet recipe has nine top-level commands. Two prepare the group and membership, then the seven steps below run in order. Success requires all nine to pass. The first failure stops execution. A deadline or cancellation can also end the recipe before any child fails.
 
-A `missing` summary means no matching root event was observed. An `ambiguous` summary means a duplicate, replay, malformed result or contradiction prevented attribution. Neither includes counts. The verifier checks runtime history and compares the summary with available child results, independently of file order. A summary can survive missing child events. Even eight passes cannot prove the controller received a final result or explain why it is absent. The summary leaves step statuses, receipt counts and qualification unchanged.
+A `missing` summary means no matching root event was observed. An `ambiguous` summary means a duplicate, replay, malformed result or contradiction prevented attribution. Neither includes counts. The verifier checks runtime history and compares the summary with available child results, independently of file order. A summary can survive missing child events. Even nine passes cannot prove the controller received a final result or explain why it is absent. The summary leaves step statuses, receipt counts and qualification unchanged.
 
-Each entry's `steps` lists the command ID and status in recipe order, regardless of event arrival order. Look for `rtc-absence-connect`, `rtc-absence-send-control`, `rtc-absence-positive-control`, the two absence checks (`rtc-absence-no-leak-probe` and `rtc-absence-no-send-failures`) and `rtc-absence-stats`.
+Each entry's `steps` lists the command ID and status in recipe order, regardless of event arrival order. Look for `rtc-absence-connect`, `mixed-connected`, `rtc-absence-send-control`, `rtc-absence-positive-control`, the two absence checks (`rtc-absence-no-leak-probe` and `rtc-absence-no-send-failures`) and `rtc-absence-stats`.
 
 - `success` means one matching successful result was observed.
 - `failed` means one matching non-success result was observed, including cancellation or a skipped command. A failure can lack a value.

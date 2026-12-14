@@ -1,5 +1,7 @@
 import type { JsonComparisonObject, JsonValue } from '../../../json-compare/compare-json-values.ts';
+import { isIdentityList, isSameIdentitySet } from '../../browser/diagnostic-recording/routine-diagnostic-values.ts';
 
+import type { MixedRoster } from './compute-mixed-fleet.ts';
 import { matchesFleetRoom } from './decode-fleet-formation-diagnostic.ts';
 import { mixedRtcRoomScope } from './mixed-rtc-pair.ts';
 
@@ -107,6 +109,12 @@ export function decodeConnection(runId: string, results: readonly JsonComparison
         sessionId: connection.sessionId,
         readyPeerIds: isJsonObject(connection.readiness) ? connection.readiness.readyPeerIds : undefined
     };
+}
+
+export function matchesConnectionRelease(value: JsonComparisonObject, roster: MixedRoster): boolean {
+    return value.barrierId === 'mixed-connected' && value.outcome === 'released' &&
+        value.layoutStatus === undefined && isIdentityList(value.arrivedAgentIds) &&
+        isSameIdentitySet(value.arrivedAgentIds, [...roster.github, ...roster.cloudflare]);
 }
 
 export function matchesMixedConnection(value: JsonComparisonObject): boolean {

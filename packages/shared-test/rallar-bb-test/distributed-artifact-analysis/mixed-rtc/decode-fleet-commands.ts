@@ -1,6 +1,7 @@
 import type { JsonComparisonObject } from '../../../json-compare/compare-json-values.ts';
 import { isNonnegativeNumber } from '../../browser/diagnostic-recording/routine-diagnostic-values.ts';
 
+import type { MixedRoster } from './compute-mixed-fleet.ts';
 import type { FleetEvidence } from './compute-participants.ts';
 import {
     decodeFleetCommandCandidates,
@@ -22,6 +23,7 @@ import {
 } from './decode-fleet-recipe.ts';
 import {
     isJsonObject,
+    matchesConnectionRelease,
     matchesMixedConnection,
     toMixedStartCommandId
 } from './decode-mixed-rtc-evidence.ts';
@@ -71,7 +73,7 @@ export function decodeFleetCommands(
             }
             continue;
         }
-        const result = decodeFleetCommand(envelope, command, scope);
+        const result = decodeFleetCommand({ envelope, command, scope, roster: evidence.roster });
         const { commandId } = command;
         if (result.status !== 'ambiguous') {
             observedSteps.push({ commandId, status: result.status, runtime: result.runtime });
@@ -95,11 +97,14 @@ export function decodeFleetCommands(
     return { results, recipe: decodeFleetRecipe(recipe, observedSteps) };
 }
 
-function decodeFleetCommand(
-    envelope: FleetCommandEnvelope | undefined,
-    command: FleetCommand,
-    scope: FleetCommandScope
-): FleetCommandResult {
+interface DecodeFleetCommandInput {
+    readonly envelope: FleetCommandEnvelope | undefined;
+    readonly command: FleetCommand;
+    readonly scope: FleetCommandScope;
+    readonly roster: MixedRoster;
+}
+
+function decodeFleetCommand({ envelope, command, scope, roster }: DecodeFleetCommandInput): FleetCommandResult {
     if (!envelope) {
         return { status: 'ambiguous' };
     }
@@ -112,14 +117,16 @@ function decodeFleetCommand(
     }
     const valid = command.kind === 'stats'
         ? matchesFleetStats(value, runtime, scope)
-        : matchesSuccessValue(command, value);
+        : matchesSuccessValue(command, value, roster);
     return valid
         ? { status: 'success', runtime, payload, value }
         : { status: 'ambiguous' };
 }
 
-function matchesSuccessValue(command: FleetCommand, value: JsonComparisonObject): boolean {
+function matchesSuccessValue(command: FleetCommand, value: JsonComparisonObject, roster: MixedRoster): boolean {
     switch (command.kind) {
+        case 'barrier':
+            return matchesConnectionRelease(value, roster);
         case 'wait':
             return matchesIfRecorded(value.cancelled, false) && matchesIfRecorded(value.timedOut, false);
         case 'rtc.connect':

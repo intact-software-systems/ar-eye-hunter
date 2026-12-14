@@ -145,6 +145,7 @@ function matchesSuccessfulStep(
 ): boolean {
     switch (commandId) {
         case 'rtc-absence-connect':
+        case 'mixed-connected':
         case 'rtc-absence-stats':
             return true;
         case 'rtc-absence-send-control':

@@ -48,6 +48,10 @@ export interface HostedRecipeOutcome {
 
 type FleetReceipts = FleetReport & FleetIceReport;
 
+// Browser startup, readiness, SSH and evidence share one clock. The pilot can expire before the shell ceiling.
+export const MIXED_RTC_PILOT_TIMEOUT_MS = 480_000;
+const controllerTimeoutSeconds = MIXED_RTC_PILOT_TIMEOUT_MS / 1_000 - 20;
+
 class WaitingForFleet extends Error {}
 
 export async function runHostedRecipe(
@@ -253,7 +257,7 @@ async function startController(config: HostedRecipeConfig, deadline: number): Pr
         ' RALLAR_BLACK_BOX_WORKSPACE_ID=' + mixedRtcRoomScope.workspaceId,
         'export RALLAR_DISTRIBUTED_RUN_ID=dist-' + runId + ' RALLAR_DISTRIBUTED_CONTROL_RUN_ID=' + runId +
         ' RALLAR_BLACK_BOX_ROOM_ID=' + runId,
-        'exec timeout 360 bash scripts/hosted-rallar/controller/14-run-distributed-recipe.sh > "$dir/log" 2>&1'
+        `exec timeout ${controllerTimeoutSeconds} bash scripts/hosted-rallar/controller/14-run-distributed-recipe.sh > "$dir/log" 2>&1`
     ].join('\n');
     const args = [
         '-o',
@@ -274,7 +278,6 @@ async function startController(config: HostedRecipeConfig, deadline: number): Pr
     return new Promise((resolve) => {
         const ssh = execFile('ssh', args, {
             signal,
-            timeout: 380000,
             env: { PATH: process.env.PATH, HOME: process.env.HOME }
         }, (error) => resolve(!error));
         ssh.stdin?.on('error', () => resolve(false));

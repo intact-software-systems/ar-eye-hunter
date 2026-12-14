@@ -7,7 +7,7 @@ import { validateMixedRtcRunId } from '../../../packages/shared-test/rallar-bb-t
 
 import { joinMixedRtcAgent } from './join-mixed-rtc-agent.ts';
 import { launchCloudflare, type PilotSession } from './launch-cloudflare.ts';
-import { runHostedRecipe } from './run-hosted-recipe.ts';
+import { MIXED_RTC_PILOT_TIMEOUT_MS, runHostedRecipe } from './run-hosted-recipe.ts';
 import { startMixedRtcFleet } from './start-mixed-rtc-fleet.ts';
 
 const {
@@ -35,7 +35,7 @@ if (
 const cancellation = new AbortController();
 process.once('SIGTERM', () => cancellation.abort());
 process.once('SIGINT', () => cancellation.abort());
-const signal = AbortSignal.any([cancellation.signal, AbortSignal.timeout(480000)]);
+const signal = AbortSignal.any([cancellation.signal, AbortSignal.timeout(MIXED_RTC_PILOT_TIMEOUT_MS)]);
 const config = { roster: fleet.roster, runId, directory, host, user, readToken, signal };
 const outcome = await startMixedRtcFleet(fleet.roster, {
     launchGithub: async (): Promise<PilotSession> => {

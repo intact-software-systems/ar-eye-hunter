@@ -1,4 +1,4 @@
-import { spawnSync } from 'node:child_process';
+import { spawnSync, type ExecFileOptions } from 'node:child_process';
 import {
     mkdtemp,
     readFile,
@@ -33,11 +33,19 @@ interface Trial {
 vi.mock('node:fs/promises', { spy: true });
 vi.mock('node:timers/promises', { spy: true });
 
-const controller = vi.hoisted((): { launched: boolean; error: Error | null; } => ({ launched: false, error: null }));
+interface Controller {
+    error: Error | null;
+    launch: { readonly command: string; readonly options: ExecFileOptions; } | undefined;
+}
+
+const controller = vi.hoisted((): Controller => ({
+    error: null,
+    launch: undefined
+}));
 vi.mock('node:child_process', async (importOriginal) => ({
     ...await importOriginal<typeof import('node:child_process')>(),
-    execFile(_file: string, _args: string[], _options: object, callback: (error: Error | null) => void) {
-        controller.launched = true;
+    execFile(_file: string, args: string[], options: ExecFileOptions, callback: (error: Error | null) => void) {
+        controller.launch = { command: args.at(-1) ?? '', options };
         return { stdin: { on() {}, end: () => callback(controller.error) } };
     }
 }));
@@ -57,7 +65,7 @@ async function prepareRun(roster: MixedRoster): Promise<Trial> {
     onTestFinished(() => {
         vi.unstubAllGlobals();
         vi.restoreAllMocks();
-        controller.launched = false;
+        controller.launch = undefined;
         controller.error = null;
     });
     await writeFile(join(directory, 'manifest.json'), '{}');
@@ -228,6 +236,30 @@ it.each(
     await expect(readFile(join(config.directory, 'receipts.json'))).rejects.toMatchObject({ code: 'ENOENT' });
 });
 
+it('keeps the fleet controller inside the original pilot signal without truncating the recipe', async () => {
+    const { config } = await prepareRun(fleet);
+    const prepare = spawnSync(process.execPath, [
+        'scripts/hosted-rallar/mixed-rtc/prepare.ts',
+        'trial',
+        config.directory,
+        '2',
+        '1'
+    ]);
+    expect(prepare.status).toBe(0);
+    const directory = join(config.directory, 'trial');
+    const manifest = JSON.parse(await readFile(join(directory, 'manifest.json'), 'utf8'));
+    await runTrial({ ...config, directory });
+    if (!controller.launch) {
+        throw new Error('Expected the distributed controller to start.');
+    }
+    const { command, options } = controller.launch;
+    const shellSeconds = Number(/exec timeout (\d+) bash/.exec(command)?.[1]);
+    expect(shellSeconds).toBeGreaterThan(manifest.metadata.recommendedTerminalTimeoutSeconds);
+    expect(shellSeconds).toBeLessThanOrEqual(480 - 20);
+    expect(options.signal).toBe(config.signal);
+    expect(options.timeout).toBeUndefined();
+});
+
 it('omits the controller result if the manifest cannot be read', async () => {
     const { config } = await prepareRun(pair);
     await rm(join(config.directory, 'manifest.json'));
@@ -341,7 +373,15 @@ it('preserves an abort over an interrupted stream and still cleans up', async ()
 it('qualifies a pair using results and the surviving ICE sample alone', async () => {
     const { config, responses } = await prepareRun(pair);
     responses.delete('events.jsonl');
-    responses.set('results.jsonl', new Response([createStart('github-01', 'a', ['b']), createStart('cloudflare-02', 'b', ['a'])].join('\n')));
+    responses.set(
+        'results.jsonl',
+        new Response(
+            [
+                createStart({ roster: pair, agentId: 'github-01', peerId: 'a', peerIds: ['b'] }),
+                createStart({ roster: pair, agentId: 'cloudflare-02', peerId: 'b', peerIds: ['a'] })
+            ].join('\n')
+        )
+    );
     expect(await runTrial(config)).toEqual({ stage: 'complete', cleanup: true, throttled: false, controllerSucceeded: true });
     const receipts = await readFile(join(config.directory, 'receipts.json'), 'utf8');
     expect(receipts).not.toContain('private');
@@ -350,8 +390,13 @@ it('qualifies a pair using results and the surviving ICE sample alone', async ()
 });
 
 it('qualifies a fleet with just one measured observer and writes the same ICE evidence to both artifacts', async () => {
-    const { config, responses } = await prepareRun({ github: ['github-01'], cloudflare: ['cloudflare-02', 'cloudflare-03'] });
-    const starts = [createStart('github-01', 'a', ['b', 'c']), createStart('cloudflare-02', 'b', ['a']), createStart('cloudflare-03', 'c', ['a'])];
+    const roster = { github: ['github-01'], cloudflare: ['cloudflare-02', 'cloudflare-03'] };
+    const { config, responses } = await prepareRun(roster);
+    const starts = [
+        createStart({ roster, agentId: 'github-01', peerId: 'a', peerIds: ['b', 'c'] }),
+        createStart({ roster, agentId: 'cloudflare-02', peerId: 'b', peerIds: ['a'] }),
+        createStart({ roster, agentId: 'cloudflare-03', peerId: 'c', peerIds: ['a'] })
+    ];
     const events = [
         { agentId: 'github-01', value: createReceipt('a', 'b') },
         { agentId: 'github-01', value: createReceipt('a', 'c') },
@@ -412,11 +457,24 @@ function createReceipt(peerId: string, remotePeerId: string): JsonComparisonObje
     };
 }
 
-function createStart(agentId: string, peerId: string, peerIds: string[]) {
+interface StartInput {
+    readonly roster: MixedRoster;
+    readonly agentId: string;
+    readonly peerId: string;
+    readonly peerIds: readonly string[];
+}
+
+function createStart({ roster, agentId, peerId, peerIds }: StartInput) {
     const commandId = 'distributed-dist-trial-start-' + agentId + '-rtc-absence-wait-recipe';
     const roomId = 'trial';
     const results = [
         { commandId: 'rtc-absence-connect', ok: true, value: { roomId, clientId: peerId, sessionId: peerId } },
+        {
+            commandId: 'mixed-connected',
+            kind: 'barrier',
+            ok: true,
+            value: { barrierId: 'mixed-connected', outcome: 'released', arrivedAgentIds: [...roster.github, ...roster.cloudflare] }
+        },
         {
             commandId: 'rtc-absence-send-control',
             ok: true,
@@ -436,7 +494,7 @@ it('withholds controller launch if the readiness deadline expires while reading 
         return manifest;
     });
     expect.soft(await runTrial(config)).toEqual({ stage: 'readiness', cleanup: true, throttled: false });
-    expect(controller.launched).toBe(false);
+    expect(controller.launch).toBeUndefined();
 });
 
 it('cancels a final readiness request at the remaining deadline and rejects a late ready response', async () => {
@@ -480,16 +538,16 @@ it('cancels a final readiness request at the remaining deadline and rejects a la
     expect.soft(signal.aborted).toBe(true);
     ready.resolve();
     expect.soft(await outcome).toEqual({ stage: 'readiness', cleanup: true, throttled: false });
-    expect(controller.launched).toBe(false);
+    expect(controller.launch).toBeUndefined();
 });
 
 it.each(['complete', 'interrupted'])('drains late starts after controller failure with a %s refresh before reading events', async (mode) => {
     const { config } = await prepareRun(fleet);
     controller.error = new Error('private-failure');
     const starts = [
-        createStart('github-01', 'private-a', ['private-b']),
-        createStart('github-02', 'private-b', ['private-a']),
-        createStart('cloudflare-03', 'private-c', ['private-a'])
+        createStart({ roster: fleet, agentId: 'github-01', peerId: 'private-a', peerIds: ['private-b'] }),
+        createStart({ roster: fleet, agentId: 'github-02', peerId: 'private-b', peerIds: ['private-a'] }),
+        createStart({ roster: fleet, agentId: 'cloudflare-03', peerId: 'private-c', peerIds: ['private-a'] })
     ];
     vi.useFakeTimers({ toFake: ['Date', 'performance'] });
     onTestFinished(() => {
@@ -529,7 +587,7 @@ it.each(['complete', 'interrupted'])('drains late starts after controller failur
 
 it.each(['events', 'results'])('keeps sanitized fleet diagnostics when %s fails', async (source) => {
     const { config, responses } = await prepareRun(fleet);
-    responses.set('results.jsonl', new Response(createStart('github-01', 'private-a', ['private-b'])));
+    responses.set('results.jsonl', new Response(createStart({ roster: fleet, agentId: 'github-01', peerId: 'private-a', peerIds: ['private-b'] })));
     const commandId = 'rtc-absence-connect';
     const payload = {
         commandId,
@@ -573,7 +631,7 @@ it('stops pending result retries at cancellation and keeps the first snapshot', 
     vi.stubGlobal('fetch', async (url: string) => {
         calls.push(url.split('/').at(-1) ?? '');
         if (url.endsWith('results.jsonl')) {
-            return new Response(createStart('github-01', 'private-a', ['private-b']));
+            return new Response(createStart({ roster: fleet, agentId: 'github-01', peerId: 'private-a', peerIds: ['private-b'] }));
         }
         return request(url);
     });

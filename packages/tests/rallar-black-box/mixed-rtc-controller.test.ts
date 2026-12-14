@@ -116,6 +116,7 @@ it('discards definitively foreign diagnostics while keeping conflicting scope ev
 it('streams only top-level mixed recipe command results and keeps conflicting evidence for analysis', async () => {
     const ids = [
         'rtc-absence-connect',
+        'mixed-connected',
         'rtc-absence-send-control',
         'rtc-absence-positive-control',
         'rtc-absence-no-leak-probe',

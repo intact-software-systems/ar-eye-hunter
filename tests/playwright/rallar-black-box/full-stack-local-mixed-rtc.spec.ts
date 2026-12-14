@@ -1,9 +1,11 @@
 import { expect, test } from '@playwright/test';
 import { isDeepStrictEqual } from 'node:util';
 
-import type { JsonValue } from '@shared-test/json-compare/compare-json-values.ts';
+import type { JsonComparisonObject, JsonValue } from '@shared-test/json-compare/compare-json-values.ts';
 import {
+    decodeBarrierArrival,
     decodeBarrierResolution,
+    RALLAR_BLACK_BOX_BARRIER_ARRIVED_TOPIC,
     RALLAR_BLACK_BOX_BARRIER_RESOLVED_TOPIC
 } from '@shared-test/rallar-bb-test/barrier/control-barrier-protocol.ts';
 import { computeFleetIceReport } from '@shared-test/rallar-bb-test/distributed-artifact-analysis/mixed-rtc/compute-fleet-ice-report.ts';
@@ -49,6 +51,27 @@ test('local mixed RTC pair delivers both controls and measures a selected ICE ro
     expect(passed, 'Both correlated receipts and both successful recipes are required').toBe(true);
     expect(routes.some((route) => route.route !== 'unknown' && route.measured > 0), 'Measured ICE path').toBe(true);
 });
+
+if (process.env.RALLAR_BLACK_BOX_LOCAL_MIXED_RTC_STAGGER === '1') {
+    test('local mixed RTC preserves convergence after a 14s stagger', async ({ browser, request }) => {
+        const fleet = computeMixedFleet('2', '1');
+        if (!fleet) {
+            throw new Error('Expected a supported 2+1 fleet');
+        }
+        const { roster } = fleet;
+        const { runId, rows, events, timing } = await runLocalMixedRtc({ browser, request, stagger: true }, roster);
+        expect(timing.arrivalMs).toHaveLength(1);
+        expect(timing.verdictMs).toHaveLength(fleet.total);
+        // Allow for sub-millisecond timer rounding on the host.
+        expect(timing.arrivalMs[0]).toBeGreaterThanOrEqual(13_999);
+        expect(Math.min(...timing.verdictMs)).toBeGreaterThanOrEqual(1_999);
+        const elapsed = expectLayoutRelease(runId, roster, events);
+        expect(elapsed).toBeGreaterThan(15_000);
+        const report = computeFleetReceipts({ runId, roster, rows, events });
+        expect(report.passed).toBe(true);
+        console.log(JSON.stringify({ timing, elapsed, delivery: report.delivery }));
+    });
+}
 
 const fleets = [{ github: '2', cloudflare: '1' }];
 if (process.env.RALLAR_BLACK_BOX_LOCAL_MIXED_RTC_SCALE === '1') {
@@ -153,9 +176,10 @@ for (const { github, cloudflare } of fleets) {
             if (!diagnostic || !final) {
                 throw new Error('A withheld agent needs both final and command-only evidence');
             }
-            expect(diagnostic.recipe).toEqual({ status: 'success', childResultCount: 8, passed: 8, failed: 0 });
+            expect(diagnostic.recipe).toEqual({ status: 'success', childResultCount: 9, passed: 9, failed: 0 });
             expect(diagnostic.steps).toEqual([
                 { commandId: 'rtc-absence-connect', status: 'success' },
+                { commandId: 'mixed-connected', status: 'success' },
                 { commandId: 'rtc-absence-send-control', status: 'success' },
                 { commandId: 'rtc-absence-positive-control', status: 'success' },
                 { commandId: 'rtc-absence-no-leak-probe', status: 'success' },
@@ -173,42 +197,77 @@ for (const { github, cloudflare } of fleets) {
     });
 }
 
-function expectLayoutRelease(runId: string, roster: MixedRoster, events: readonly JsonValue[]): void {
+function expectLayoutRelease(runId: string, roster: MixedRoster, events: readonly JsonValue[]): number {
     const agents = [...roster.github, ...roster.cloudflare].sort();
     const rounds = new Set<string>();
+    const elapsed = [];
     for (const agentId of agents) {
         const scope = { runId, agentId, rootCommandId: toMixedStartCommandId(runId, agentId) };
-        const releases = [];
-        const sends = [];
+        const phases = [];
         for (const row of events) {
             if (!isJsonObject(row) || row.agentId !== agentId || !isJsonObject(row.value)) {
                 continue;
             }
             const event = row.value;
-            const { topic, payload } = event;
-            if (topic === REALTIME_SEND_STARTED) {
-                sends.push(decodeFleetCommandRuntime(event, undefined, scope));
-            }
-            if (topic !== RALLAR_BLACK_BOX_BARRIER_RESOLVED_TOPIC || !isJsonObject(payload)) {
+            const name = checkPhase(event, agents, rounds);
+            if (!name) {
                 continue;
             }
-            const resolution = decodeBarrierResolution(payload.resolution).right;
-            if (resolution?.outcome === 'released' && resolution.layoutStatus === 'ready') {
-                expect(resolution.arrivedAgentIds.toSorted()).toEqual(agents);
-                if (typeof payload.barrierId !== 'string' || !payload.barrierId.startsWith('mixed-layout-')) {
-                    throw new Error('Unexpected layout release for ' + agentId);
-                }
-                rounds.add(payload.barrierId);
-                releases.push(decodeFleetCommandRuntime(event, undefined, scope));
+            const runtime = decodeFleetCommandRuntime(event, undefined, scope);
+            if (!runtime || typeof event.atEpochMs !== 'number') {
+                throw new Error('Missing phase history for ' + agentId);
             }
+            expect(matchesFleetCommandRuntime(runtime, phases[0]?.runtime), agentId).toBe(true);
+            phases.push({ name, runtime, atEpochMs: event.atEpochMs });
         }
-        const [release] = releases;
-        const [send] = sends;
-        if (!release || !send || releases.length !== 1 || sends.length !== 1) {
-            throw new Error('Expected one ready release and one send for ' + agentId);
+        phases.sort((a, b) => a.runtime.eventOrdinal - b.runtime.eventOrdinal);
+        for (let i = 1; i < phases.length; i++) {
+            expect(phases[i].runtime.eventOrdinal).toBeGreaterThan(phases[i - 1].runtime.eventOrdinal);
         }
-        expect(matchesFleetCommandRuntime(release, send), agentId).toBe(true);
-        expect(release.eventOrdinal, agentId).toBeLessThan(send.eventOrdinal);
+        expect(phases.map((phase) => phase.name), agentId).toEqual([
+            'mixed-connected',
+            'connected',
+            'mixed-layout-1',
+            'ready',
+            'send'
+        ]);
+        elapsed.push(phases[4].atEpochMs - phases[0].atEpochMs);
     }
     expect(rounds.size, 'Every agent starts sending from the same ready round').toBe(1);
+    return Math.max(...elapsed);
+}
+
+function checkPhase(event: JsonComparisonObject, agents: readonly string[], rounds: Set<string>): string | undefined {
+    const { topic, payload } = event;
+    if (topic === REALTIME_SEND_STARTED) {
+        return 'send';
+    }
+    if (topic === RALLAR_BLACK_BOX_BARRIER_ARRIVED_TOPIC) {
+        const arrival = decodeBarrierArrival(event).right;
+        if (arrival?.barrierId === 'mixed-connected' || arrival?.barrierId === 'mixed-layout-1') {
+            expect(Boolean(arrival.layout)).toBe(arrival.barrierId === 'mixed-layout-1');
+            return arrival.barrierId;
+        }
+        return undefined;
+    }
+    if (topic !== RALLAR_BLACK_BOX_BARRIER_RESOLVED_TOPIC || !isJsonObject(payload)) {
+        return undefined;
+    }
+    const resolution = decodeBarrierResolution(payload.resolution).right;
+    if (resolution?.outcome !== 'released') {
+        throw new Error('Missing barrier release');
+    }
+    expect(resolution.arrivedAgentIds.toSorted()).toEqual(agents);
+    if (payload.barrierId === 'mixed-connected') {
+        expect(resolution.layoutStatus).toBeUndefined();
+        return 'connected';
+    }
+    if (resolution.layoutStatus !== 'ready') {
+        return undefined;
+    }
+    if (typeof payload.barrierId !== 'string' || !payload.barrierId.startsWith('mixed-layout-')) {
+        throw new Error('Unexpected layout release');
+    }
+    rounds.add(payload.barrierId);
+    return 'ready';
 }

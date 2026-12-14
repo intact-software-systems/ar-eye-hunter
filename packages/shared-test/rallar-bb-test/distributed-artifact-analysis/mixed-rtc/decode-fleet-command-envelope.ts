@@ -14,6 +14,7 @@ import { mixedRtcRoomScope } from './mixed-rtc-pair.ts';
 
 export const FLEET_COMMANDS = [
     { commandId: 'rtc-absence-connect', kind: 'rtc.connect' },
+    { commandId: 'mixed-connected', kind: 'barrier' },
     { commandId: 'rtc-absence-send-control', kind: 'rtc.send' },
     { commandId: 'rtc-absence-positive-control', kind: 'wait' },
     { commandId: 'rtc-absence-no-leak-probe', kind: 'wait' },

@@ -3,7 +3,8 @@ import {
     test,
     type APIRequestContext,
     type Browser,
-    type BrowserContext
+    type BrowserContext,
+    type Page
 } from '@playwright/test';
 import { execFileSync } from 'node:child_process';
 import { randomUUID } from 'node:crypto';
@@ -14,13 +15,20 @@ import {
 } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
+import { setTimeout as delay } from 'node:timers/promises';
 import { isDeepStrictEqual } from 'node:util';
 
 import type { JsonComparisonObject, JsonValue } from '@shared-test/json-compare/compare-json-values.ts';
-import { RALLAR_BLACK_BOX_BARRIER_RESOLVED_TOPIC } from '@shared-test/rallar-bb-test/barrier/control-barrier-protocol.ts';
+import {
+    decodeBarrierArrival,
+    decodeControlBarrierEnvelope,
+    RALLAR_BLACK_BOX_BARRIER_ARRIVED_TOPIC,
+    RALLAR_BLACK_BOX_BARRIER_RESOLVED_TOPIC
+} from '@shared-test/rallar-bb-test/barrier/control-barrier-protocol.ts';
 import { BROWSER_TEST_HARNESS_MARGIN_MS } from '@shared-test/rallar-bb-test/browser-test-budgets/browser-test-harness-margin-ms.ts';
 import { CONTROL_AGENT_OPENING_TIMEOUT_MS } from '@shared-test/rallar-bb-test/browser-test-budgets/control-agent-opening-timeout-ms.ts';
 import { CONTROL_REQUEST_TIMEOUT_MS } from '@shared-test/rallar-bb-test/browser-test-budgets/control-request-timeout-ms.ts';
+import { parseControlClientMessage, type ControlClientIdentity } from '@shared-test/rallar-bb-test/control-protocol.ts';
 import type { MixedRoster } from '@shared-test/rallar-bb-test/distributed-artifact-analysis/mixed-rtc/compute-mixed-fleet.ts';
 import { isJsonObject } from '@shared-test/rallar-bb-test/distributed-artifact-analysis/mixed-rtc/decode-mixed-rtc-evidence.ts';
 import { decodeDistributedRunManifest } from '@shared-test/rallar-bb-test/distributed-run-validation.ts';
@@ -50,9 +58,16 @@ import {
 interface LocalMixedRtcStack {
     readonly browser: Browser;
     readonly request: APIRequestContext;
+    readonly stagger?: boolean;
+}
+
+interface StaggerTiming {
+    readonly arrivalMs: number[];
+    readonly verdictMs: number[];
 }
 
 interface LocalMixedRtcEvidence {
+    readonly timing: StaggerTiming;
     readonly runId: string;
     readonly rows: readonly JsonComparisonObject[];
     readonly events: readonly JsonValue[];
@@ -60,11 +75,11 @@ interface LocalMixedRtcEvidence {
 }
 
 export async function runLocalMixedRtc(
-    { browser, request }: LocalMixedRtcStack,
+    { browser, request, stagger }: LocalMixedRtcStack,
     roster: MixedRoster
 ): Promise<LocalMixedRtcEvidence> {
     const runId = 'local-' + randomUUID();
-    const browsers = new LocalMixedRtcBrowsers();
+    const browsers = new LocalMixedRtcBrowsers(stagger ? roster.cloudflare[0] : undefined);
     let phase = 'preparation';
     try {
         const manifest = prepareMixedRtc(runId, roster);
@@ -83,11 +98,14 @@ export async function runLocalMixedRtc(
         const [rows, events, samples] = await Promise.all([
             readLocalControl(runId, '/results.jsonl').then((response) => readMixedRtcRows(response, 'results')),
             readLocalControl(runId, '/events.jsonl').then((response) =>
-                readFleetEvents(response, runId, [RALLAR_BLACK_BOX_BARRIER_RESOLVED_TOPIC])
+                readFleetEvents(response, runId, [
+                    RALLAR_BLACK_BOX_BARRIER_ARRIVED_TOPIC,
+                    RALLAR_BLACK_BOX_BARRIER_RESOLVED_TOPIC
+                ])
             ),
             Promise.all(agents.map((agent) => readSelectedPairs(agent, runId)))
         ]);
-        return { runId, rows, events, samples: samples.flat() };
+        return { runId, rows, events, samples: samples.flat(), timing: browsers.timing };
     }
     catch {
         // Launch and controller errors can contain tickets, URLs and complete snapshots.
@@ -101,6 +119,13 @@ export async function runLocalMixedRtc(
 class LocalMixedRtcBrowsers {
     private readonly contexts: BrowserContext[] = [];
 
+    readonly timing: StaggerTiming = { arrivalMs: [], verdictMs: [] };
+    private readonly lateAgentId: string | undefined;
+
+    constructor(lateAgentId: string | undefined) {
+        this.lateAgentId = lateAgentId;
+    }
+
     async open(browser: Browser, runId: string, roster: MixedRoster): Promise<MixedRtcAgent[]> {
         const endpoints = {
             apiBaseUrl: readFullStackApiBaseUrl(),
@@ -113,6 +138,9 @@ class LocalMixedRtcBrowsers {
                 const context = await browser.newContext();
                 this.contexts.push(context);
                 const page = await context.newPage();
+                if (this.lateAgentId) {
+                    await this.staggerControlTraffic(page, { runId, agentId });
+                }
                 const signal = AbortSignal.timeout(CONTROL_AGENT_OPENING_TIMEOUT_MS);
                 agents.push(await joinMixedRtcPage(page, endpoints, { runId, agentId, provider, signal }));
             }
@@ -125,6 +153,40 @@ class LocalMixedRtcBrowsers {
         if (closed.some((result) => result.status === 'rejected')) {
             throw new Error('Local mixed RTC browser cleanup failed');
         }
+    }
+
+    /** Delay real frames without changing their payloads, recipe budgets or the RTC data path. */
+    private async staggerControlTraffic(page: Page, identity: ControlClientIdentity): Promise<void> {
+        const control = new URL(FULL_STACK_CONTROL_WS_URL);
+        async function hold(ms: number): Promise<number> {
+            const start = performance.now();
+            await delay(ms);
+            return performance.now() - start;
+        }
+        await page.routeWebSocket((url) => url.host === control.host && url.pathname === control.pathname, (socket) => {
+            const server = socket.connectToServer();
+            let first = true;
+            if (identity.agentId === this.lateAgentId) {
+                socket.onMessage(async (frame) => {
+                    const message = parseControlClientMessage(frame.toString());
+                    if (
+                        first && message.ok && message.envelope.kind === 'event' &&
+                        decodeBarrierArrival(message.envelope.payload).right
+                    ) {
+                        first = false;
+                        this.timing.arrivalMs.push(await hold(14_000));
+                    }
+                    server.send(frame);
+                });
+            }
+            server.onMessage(async (frame) => {
+                const verdict = decodeControlBarrierEnvelope(frame.toString(), identity).right;
+                if (verdict?.barrierId === 'mixed-layout-1') {
+                    this.timing.verdictMs.push(await hold(2_000));
+                }
+                socket.send(frame);
+            });
+        });
     }
 }
 

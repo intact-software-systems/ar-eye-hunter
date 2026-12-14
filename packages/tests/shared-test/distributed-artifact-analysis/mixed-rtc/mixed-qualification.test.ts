@@ -169,3 +169,25 @@ it.each([
         delivery: { passed: false, sent, received: sent }
     });
 });
+
+it('limits each provider independently and computes the resource envelope', () => {
+    for (const count of ['', '0', '-1', '6', '1.5', '02', 'NaN']) {
+        expect(computeMixedFleet(count, '1')).toBeUndefined();
+        expect(computeMixedFleet('1', count)).toBeUndefined();
+    }
+    const plan = computeMixedFleet('5', '5');
+    expect(plan?.roster.github).toHaveLength(5);
+    expect(plan?.roster.cloudflare).toHaveLength(5);
+    expect(plan?.budget).toMatchObject({ cloudflarePeak: 5, maxDirectedMessages: 90, jobMinutes: 15 });
+});
+
+it('allows only a balanced fifteen per provider beyond the smaller cap', () => {
+    for (const [local, remote] of [['6', '6'], ['15', '5'], ['14', '16'], ['5', '15'], ['16', '16'], ['015', '15']]) {
+        expect(computeMixedFleet(local, remote)).toBeUndefined();
+    }
+    const fleet = computeMixedFleet('15', '15');
+    expect(fleet?.budget).toMatchObject({ cloudflarePeak: 15, cloudflareMinutes: 225, browserMinutes: 450, maxDirectedMessages: 870 });
+    expect(fleet?.roster.github.at(-1)).toBe('github-15');
+    expect(fleet?.roster.cloudflare[0]).toBe('cloudflare-16');
+    expect(fleet?.roster.cloudflare.at(-1)).toBe('cloudflare-30');
+});
