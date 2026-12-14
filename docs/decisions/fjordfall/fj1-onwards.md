@@ -309,3 +309,15 @@
 - Reason: The original River marker survived reload in its own world. Switching to another world left no way to use that work without returning to the first world and saving or placing it. Reading the saved workspaces avoids duplicating every edit in the library.
 - Code and tests: `apps/fjordfall/src/library/working-drafts.ts`, `apps/fjordfall/src/library/library-panel.tsx`, `apps/fjordfall/src/world/world-library.ts`, `tests/playwright/fjordfall/cross-world-copy.spec.ts`
 - Source: [Workspace evidence on PR #1181](https://github.com/intact-software-systems/ar-eye-hunter/pull/1181#issuecomment-7705606930).
+
+### FJ27
+
+- Date: 2026-12-14
+- Status: In force
+- Question: Can two spots painted the same colour have different reflections or animations?
+- Options: Create another paint for each combination or keep a finish directly on the selected face.
+- Decision: Give the player a Finish tool in Edit six views. The selected face inherits the current paint until the player edits its finish. Store the chosen animation, transparency, gloss and reflection together at the face address used for painting. No effect is an explicit choice. Use paint finish removes the override. A colour change leaves the local choice in place. Keep physical behaviour on the creation.
+- Reason: Painting two faces Mint and adding Lights lit both. The exported model contained two face addresses and only one shared animation. A local finish lets a player light an eye without lighting every matching scale. Reuse the existing controls, presets, undo history and geometry.
+- Code and tests: `apps/fjordfall/src/materials/face-paint.ts`, `apps/fjordfall/src/scene/voxel-mesh.ts`, `tests/playwright/fjordfall/face-finish.spec.ts`
+- Concurrent edits: A flip followed by repainting can leave both central blocks the same colour and move a finish to the wrong one. Reject concurrent redraws and ambiguous multi-block changes when merging a local finish. An independent single-block repaint can still merge. Snapshots cannot identify an operation that leaves no distinct trace.
+- Source: [Two-face experiment on PR #1181](https://github.com/intact-software-systems/ar-eye-hunter/pull/1181#issuecomment-7706193399).

@@ -28,3 +28,4 @@ The [decision record](README.md) describes the format. The area uses the prefix 
 - [FJ24](fjordfall/fj1-onwards.md#fj24) A brief view of a released swimmer — In force
 - [FJ25](fjordfall/fj1-onwards.md#fj25) Revise the swimming route on a placed fish — In force
 - [FJ26](fjordfall/fj1-onwards.md#fj26) Working drafts in My library — In force
+- [FJ27](fjordfall/fj1-onwards.md#fj27) Let a single face keep its own finish — In force

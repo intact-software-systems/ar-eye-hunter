@@ -235,7 +235,15 @@ In Pixel patterns, open **My patterns** to name and save the current tile on thi
 
 Use the **eyedropper** beside the colours to pick both the colour and surface from a drawing or model. Tap the preview or choose a swatch below it. In 3D, choose the side to sample. **Use material** changes your brush. **Save favourite** keeps the combination on this device across worlds, even if you cancel the brush change. It stays out of world files and multiplayer messages.
 
-Under **Shape → Surface effects**, pick a colour and surface from the model, then choose **Water**, **Lava** or **Lights**. The effect follows every matching block on this creation, including new blocks with the same paint. Choose **No effect** to stop its animation. If a locked or hidden part uses that paint, unlock or show the part first. The effects are visual. Use Physics or Abilities for behaviour. Reduced motion shows a still texture.
+Under **Shape → Surface effects**, pick a colour and surface from the model, then choose **Water**, **Lava** or **Lights**. This sets the default for matching paint, including new blocks. Choose **No effect** to stop its animation. If a locked or hidden part uses that paint, unlock or show the part first. The effects are visual. Use Physics or Abilities for behaviour. Reduced motion shows a still texture.
+
+To make just one eye glow, open **Edit six views**, expand the side with the eye and choose **Finish**. Tap the eye and choose **Lights**. You can also change its gloss, transparency and reflection or use a preset from **My finishes**. Choose **Back to views** to try another spot. The other scales keep their finish, even if they share the eye’s colour.
+
+Choose **No effect** to keep that face still when you animate the rest of the paint. Choose **Use paint finish** to make it follow the paint again. **Undo edit** reverses the last change.
+
+If someone changes the shape while you finish a face, check which side you want before trying again. A redraw or a change to several blocks can make the right spot uncertain. In a library update you can keep the current copy or detach it.
+
+[Desktop face finish](first-play/desktop-face-finish.png) · [Phone face finish](first-play/phone-face-finish.png)
 
 Effects travel with the model in world and library files. A linked update keeps independent changes to other colours. If both copies changed the same effect differently, the preview explains the conflict before you update.
 
