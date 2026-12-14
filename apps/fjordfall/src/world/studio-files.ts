@@ -202,7 +202,8 @@ function openVersions() {
     return rallar.data.open<LibraryVersion>('library', {
         dbName: 'fjordfall-library',
         scope: 'app',
-        hydrate: 'eager',
+        // getEntries reads disk. Open first so a failed read still reaches the caller's finally and closes the store.
+        hydrate: 'lazy',
         sync: false,
         durability: 'write-through',
         isValid: isVersion
