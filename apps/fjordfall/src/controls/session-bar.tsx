@@ -1,5 +1,5 @@
 import { RotateCcw, Volume2, VolumeX } from 'lucide-react';
-import { useState } from 'react';
+import { useState, type ReactNode } from 'react';
 
 import { abilities, abilityLabel, controlsMotion, type Ability } from '../abilities/ability.ts';
 import type { Studio } from '../world/studio.ts';
@@ -99,13 +99,14 @@ export function PlayControls({ studio, reset }: { studio: Studio; reset?: () => 
 }
 
 interface SessionBarProps {
+    readonly children?: ReactNode;
     readonly backHome?: () => void;
     readonly studio: Studio;
     readonly audio: SoundBank;
     readonly hud: Display;
     readonly restart: () => void;
 }
-export function SessionBar({ studio, audio, hud, restart, backHome }: SessionBarProps) {
+export function SessionBar({ studio, audio, hud, restart, backHome, children }: SessionBarProps) {
     const [muted, setMuted] = useState(audio.muted);
     return (
         <div className="hud top">
@@ -131,6 +132,7 @@ export function SessionBar({ studio, audio, hud, restart, backHome }: SessionBar
             >
                 {muted ? <VolumeX /> : <Volume2 />}
             </button>
+            {children}
             <TrialInstructions studio={studio} hud={hud} muted={muted} />
         </div>
     );

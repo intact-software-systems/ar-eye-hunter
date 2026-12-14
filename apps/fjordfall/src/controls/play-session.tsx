@@ -43,6 +43,15 @@ export function PlaySession(props: SessionProps) {
     const { studio, audio } = props;
     const { input, hud, restart, remember, feed } = usePlaySession(props);
     const { world, testing, portals, worlds, returnWorld } = props.demo ?? studio.snapshot();
+    const [rate, setRate] = useState(1);
+    const canAdjust = !studio.room && !testing && !props.demo;
+    function speed(value: 0 | .25 | 1) {
+        input.changeSpeed(value);
+        setRate(value);
+        if (value === 0) {
+            audio.stop();
+        }
+    }
     const destination = portals.find((link) => link.object === hud.portal)?.world;
     const target = worlds.find((slot) => slot.id === destination);
     const back = worlds.find((slot) => slot.id === returnWorld);
@@ -58,18 +67,48 @@ export function PlaySession(props: SessionProps) {
         input.swimmer = swimmer && next ? { id: swimmer.id, mode: next } : undefined;
         setMode(next);
     }
+    const bar = (
+        <SessionBar
+            backHome={props.backHome}
+            studio={studio}
+            audio={audio}
+            hud={hud}
+            restart={() => {
+                speed(1);
+                watch();
+                restart();
+            }}
+        >
+            {canAdjust && (
+                <select
+                    aria-label="Play speed"
+                    value={rate}
+                    onChange={(event) => {
+                        const next = event.target.value;
+                        speed(next === '0' ? 0 : next === '0.25' ? .25 : 1);
+                    }}
+                >
+                    <option value="1">1×</option>
+                    <option value="0.25">¼× Slow</option>
+                    <option value="0">Freeze</option>
+                </select>
+            )}
+        </SessionBar>
+    );
+    if (canAdjust && rate === 0) {
+        return (
+            <>
+                {bar}
+                <div className="play-status" role="status">
+                    <strong>Frozen</strong>
+                    <button onClick={() => speed(1)}>Resume</button>
+                </div>
+            </>
+        );
+    }
     return (
         <>
-            <SessionBar
-                backHome={props.backHome}
-                studio={studio}
-                audio={audio}
-                hud={hud}
-                restart={() => {
-                    watch();
-                    restart();
-                }}
-            />
+            {bar}
             {!studio.snapshot().testing && studio.room?.host && studio.room.access.paused && (
                 <div className="paused-host">
                     <HostControls room={studio.room} />

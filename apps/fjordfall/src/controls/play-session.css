@@ -94,3 +94,15 @@
 }
 .hud.portal-actions button {overflow-wrap:anywhere;}
 .hud.portal-actions button.primary {background:var(--mint);}
+
+.play-status button {
+    pointer-events: auto;
+}
+
+.hud.top select {
+    appearance: none;
+    height: 44px;
+    padding: 0 6px;
+    text-align: center;
+    font-weight: 600;
+}

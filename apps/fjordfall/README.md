@@ -116,6 +116,8 @@ Turquoise water marks shallows. Deep channels look darker blue. The colour follo
 
 As a swimmer speeds up, the body bends farther and beats faster. The tail and dorsal fin deflect on turns. Reduced motion holds automatic swimming clips and waves still. Player-triggered animations continue to work.
 
+In solo Play, open **1×** beside the sound button. Choose **¼× Slow** to watch movement closely or **Freeze** to stop the simulation. **Resume** returns to normal speed. You can also select a speed while frozen. Reset restores normal speed. These controls do not change multiplayer rooms or ability trials. [Desktop](first-play/desktop-frozen.png) · [Phone](first-play/phone-frozen.png)
+
 Release starts a single splash above the new swimmer. Moving swimmers leave a wake near the surface. Bubbles rise underwater. Low graphics quality and reduced motion turn these effects off. [Phone release](first-play/phone-release.png)
 
 [Desktop preview](first-play/desktop-swim.png) · [Phone preview](first-play/phone-swim.png) · [Desktop landing](first-play/desktop-shore.png) · [Tablet shoreline](first-play/tablet-shore.png) · [Phone landing](first-play/phone-shore.png) · [Phone rotated](first-play/phone-shore-landscape.png) · [Phone path controls](first-play/phone-route.png)

@@ -2,6 +2,16 @@ import type { PlayInput } from '../play/solo-play.ts';
 import type { SwimmerView } from '../play/swimmer-view.ts';
 
 export class PlayerInput {
+    private speed = 1;
+    changeSpeed(speed: 0 | .25 | 1) {
+        if (speed === 0 || this.speed === 0) {
+            this.clear();
+        }
+        this.speed = speed;
+    }
+    soloElapsed(seconds: number) {
+        return seconds * this.speed;
+    }
     previewing = false;
     swimmer?: SwimmerView;
     private readonly keys = new Set<string>();

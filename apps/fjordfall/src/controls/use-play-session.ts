@@ -154,9 +154,10 @@ function startSession(
     let previous = '';
     let lastFrame: PlayFrame | undefined;
     function render(now: number) {
-        const elapsed = Math.max(0, (now - then) / 1000);
+        const seconds = Math.max(0, (now - then) / 1000);
+        const elapsed = play && !view.testing && !props.demo && !studio.room ? input.soloElapsed(seconds) : seconds;
         then = now;
-        if (play && input.previewing) {
+        if (play && (input.previewing || elapsed === 0 && lastFrame)) {
             input.clear();
             handle = requestAnimationFrame(render);
             return;
