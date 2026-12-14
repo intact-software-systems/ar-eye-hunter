@@ -1,6 +1,7 @@
 import { useState } from 'react';
 import type { Studio } from '../world/studio.ts';
-import { objectives, type GameDefinition, type Objective } from './game-definition.ts';
+import type { GameDefinition } from './game-definition.ts';
+import { ObjectiveEditor } from './objective-editor.tsx';
 import { instantiate, templates } from './templates.ts';
 
 export function GameEditor({ studio }: { studio: Studio; }) {
@@ -11,18 +12,6 @@ export function GameEditor({ studio }: { studio: Studio; }) {
         if (game) {
             studio.commit({ ...world, game: { ...game, ...edit } });
         }
-    }
-    function assign(object: string, change: Partial<Objective>) {
-        if (!game) {
-            return;
-        }
-        const current = game.objectives.find((goal) => goal.object === object);
-        const objective: Objective = { object, points: 10, kind: 'Collect', item: '', ...current, ...change };
-        patch({
-            objectives: current
-                ? game.objectives.map((goal) => goal === current ? objective : goal)
-                : [...game.objectives, objective]
-        });
     }
     if (!open) {
         return <button onClick={() => toggle(true)}>Games</button>;
@@ -131,46 +120,15 @@ export function GameEditor({ studio }: { studio: Studio; }) {
                                 Finish every site together to win. Leave Item empty to build without supplies.
                             </p>
                         )}
-                        {world.objects.map((item) => {
-                            const goal = game.objectives.find((entry) => entry.object === item.id);
-                            return (
-                                <fieldset key={item.id}>
-                                    <legend>{item.name}</legend>
-                                    <select
-                                        aria-label={item.name + ' objective'}
-                                        value={goal?.kind ?? ''}
-                                        onChange={(e) =>
-                                            e.target.value
-                                                ? assign(item.id, { kind: e.target.value as Objective['kind'] })
-                                                : patch({
-                                                    objectives: game.objectives.filter((entry) => entry !== goal)
-                                                })}
-                                    >
-                                        <option value="">No objective</option>
-                                        {objectives.map((kind) => <option key={kind}>{kind}</option>)}
-                                    </select>
-                                    {goal && (
-                                        <>
-                                            <label>
-                                                Points<input
-                                                    type="number"
-                                                    value={goal.points}
-                                                    onChange={(e) =>
-                                                        assign(item.id, { points: Number(e.target.value) })}
-                                                />
-                                            </label>
-                                            <label>
-                                                Item<input
-                                                    maxLength={48}
-                                                    value={goal.item}
-                                                    onChange={(e) => assign(item.id, { item: e.target.value })}
-                                                />
-                                            </label>
-                                        </>
-                                    )}
-                                </fieldset>
-                            );
-                        })}
+                        {world.objects.map((item) => (
+                            <ObjectiveEditor
+                                key={item.id}
+                                item={item}
+                                objects={world.objects}
+                                goals={game.objectives}
+                                update={(objectives) => patch({ objectives })}
+                            />
+                        ))}
                         <button
                             onClick={() => {
                                 const { game: removed, ...free } = world;

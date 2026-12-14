@@ -290,6 +290,21 @@ back to the last checkpoint. **Reset** starts another round.
 
 [Desktop course](first-play/desktop-rescue.png) · [Phone course](first-play/phone-rescue.png)
 
+## Make a crafting station
+
+Choose **Build → Games → Treasure**. Set the Sunstone objective to **Craft**,
+keep Amber and Topaz as the ingredients and enter **Sun charm** as the crafted
+item. Change the instructions to tell players what to make. Enter the world,
+collect the first two gems and walk into the third. The station trades both
+ingredients for one charm and awards its points once per player.
+
+For a custom recipe, supply two different items through **Collect**, a
+**Give item** rule or another station. A missing source appears beside the
+ingredient. Players keep their own inventory. If an ingredient is missing or
+you already carry the result, the station leaves your items alone.
+
+[Desktop recipe](first-play/desktop-recipe.png) · [Phone recipe](first-play/phone-recipe.png)
+
 ## Explore the island playground
 
 Choose **Build → Games → Sandbox** to start an editable island without a

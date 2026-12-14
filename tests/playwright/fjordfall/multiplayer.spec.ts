@@ -664,3 +664,28 @@ test('builders see one gate as a guest builds first and the host finishes', asyn
     await leave(visitor);
     await leave(page);
 });
+
+test('a room shares the crafting result while each player keeps a separate inventory', async ({ page, browser, baseURL }) => {
+    const host = await startPlayer(page);
+    const visitor = await browser.newPage({ baseURL });
+    const guest = await startPlayer(visitor);
+    await button(page, 'Build').click();
+    await button(page, 'Games').click();
+    await button(page, 'Treasure').click();
+    await page.getByLabel('Sunstone objective').selectOption('Craft');
+    await page.getByLabel('Crafted item').fill('Sun charm');
+    await expect(button(page, 'Saved')).toBeVisible();
+    await together(guest, await share(host, 'Play together'));
+    await button(page, 'Enter world').click();
+    await expect(visitor.getByText(/Collect the three/)).toBeVisible();
+    await page.keyboard.down('w');
+    await expect(visitor.getByText(/won$/)).toBeVisible({ timeout: 20000 });
+    await page.keyboard.up('w');
+    await expect(page.getByText(/Sun charm/).first()).toBeVisible();
+    await expect(visitor.getByText(/Sun charm/)).toHaveCount(0);
+    await expect(visitor.getByText(/0 \/ 3/)).toBeVisible();
+    await button(page, 'Edit world').click();
+    await expect(button(visitor, 'Guest · 1')).toBeVisible();
+    await leave(visitor);
+    await leave(page);
+});

@@ -1,12 +1,26 @@
 import { controlsMotion } from '../abilities/ability.ts';
 import type { GroundPoint, WorldObject } from '../world/fjord-world.ts';
-export const objectives = ['Checkpoint', 'Collect', 'Finish', 'Deliver', 'Build', 'Switch', 'Hazard', 'Spawn'] as const;
-export interface Objective {
-    readonly object: string;
-    readonly kind: typeof objectives[number];
-    readonly points: number;
-    readonly item: string;
-}
+export const objectives = [
+    'Checkpoint',
+    'Collect',
+    'Craft',
+    'Finish',
+    'Deliver',
+    'Build',
+    'Switch',
+    'Hazard',
+    'Spawn'
+] as const;
+export type Objective =
+    & {
+        readonly object: string;
+        readonly points: number;
+        readonly item: string;
+    }
+    & (
+        | { readonly kind: Exclude<typeof objectives[number], 'Craft'>; }
+        | { readonly kind: 'Craft'; readonly ingredients: readonly [string, string]; }
+    );
 export interface GameDefinition {
     readonly diving?: boolean;
     readonly instructions: string;
@@ -22,6 +36,9 @@ export function gameIssues(game: GameDefinition, objects: readonly WorldObject[]
         const item = objects.find((candidate) => candidate.id === goal.object);
         if (seen.has(goal.object) || !item) {
             return ['Each objective needs a different existing creation.'];
+        }
+        if (goal.kind === 'Craft' && goal.ingredients.includes(goal.item || item.name)) {
+            return ['Choose a crafted item different from both ingredients.'];
         }
         if (goal.kind === 'Build') {
             const moves = item.abilities?.enabled.some((name) =>
@@ -47,4 +64,37 @@ export interface GameStatus {
     readonly place: number;
     readonly progress: string;
     readonly inventory: readonly string[];
+}
+
+// Start with independent sources. A station cannot depend on its own output, even through another station.
+export function ingredientChoices(objects: readonly WorldObject[], goals: readonly Objective[], station: string) {
+    const names = new Map(objects.map((item) => [item.id, item.name]));
+    const available = new Set<string>();
+    for (const item of objects) {
+        for (const rule of item.rules) {
+            for (const action of rule.actions) {
+                if (action.kind === 'Give item') {
+                    available.add(action.name);
+                }
+            }
+        }
+    }
+    const sources = goals.filter((goal) =>
+        goal.object !== station && (goal.kind === 'Collect' || goal.kind === 'Craft')
+    );
+    let before;
+    do {
+        before = available.size;
+        for (const goal of sources) {
+            if (goal.kind === 'Craft' && !goal.ingredients.every((part) => available.has(part))) {
+                continue;
+            }
+            const label = goal.item || names.get(goal.object);
+            if (label?.trim()) {
+                available.add(label);
+            }
+        }
+    }
+    while (before < available.size);
+    return [...available];
 }

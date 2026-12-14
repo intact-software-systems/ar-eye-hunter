@@ -8,7 +8,7 @@ const coursesOnLand = ['Race', 'Treasure', 'Escape', 'Obstacle course', 'Deliver
 export const templates = [...coursesOnLand, 'Underwater adventure', 'Cooperative building', 'Sandbox'] as const;
 interface Course {
     readonly instruction: string;
-    readonly steps: readonly [Objective['kind'], string, string][];
+    readonly steps: readonly [Exclude<Objective['kind'], 'Craft'>, string, string][];
 }
 const courses: Record<typeof coursesOnLand[number], Course> = {
     Rescue: {

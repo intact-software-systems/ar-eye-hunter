@@ -111,3 +111,42 @@ test('cancel, undo and enter an untimed Sandbox with quick building', async ({ p
     await button(page, 'Quick build').click();
     await expect(button(page, 'Edit terrain')).toBeEnabled();
 });
+
+test('make a crafting station from two treasures and use the result', async ({ page }) => {
+    await page.goto('/#studio');
+    await button(page, 'Build').click();
+    await button(page, 'Games').click();
+    await button(page, 'Treasure').click();
+    const station = page.getByLabel('Sunstone objective');
+    await expect(station.locator('option[value="Craft"]')).toHaveCount(1, { timeout: 1500 });
+    await station.selectOption('Craft');
+    await expect(page.getByLabel('First ingredient')).toHaveValue('Amber');
+    await expect(page.getByLabel('Second ingredient')).toHaveValue('Topaz');
+    await page.getByLabel('Crafted item').fill('Sun charm');
+    if (test.info().project.name === 'phone') {
+        await button(page, 'Expand tools').click();
+        await page.getByRole('group', { name: 'Sunstone' }).scrollIntoViewIfNeeded();
+    }
+    const recipe = page.getByText('Amber + Topaz → Sun charm');
+    await recipe.scrollIntoViewIfNeeded();
+    await expect(recipe).toBeInViewport();
+    await picture(page, 'recipe');
+    for (const field of ['First ingredient', 'Second ingredient']) {
+        expect((await page.getByLabel(field).boundingBox())!.height).toBeGreaterThanOrEqual(44);
+    }
+    await page.getByLabel('Amber objective').selectOption('');
+    await expect(page.getByText('Add a source for Amber or choose a different ingredient.')).toBeVisible({
+        timeout: 1500
+    });
+    await button(page, 'Undo').click();
+    await expect(page.getByText(/Add a source for Amber/)).toHaveCount(0);
+    await station.selectOption('Collect');
+    await expect(page.getByLabel('First ingredient')).toHaveCount(0);
+    await button(page, 'Undo').click();
+    await expect(page.getByLabel('Crafted item')).toHaveValue('Sun charm');
+    await button(page, 'Enter world').click();
+    await page.keyboard.down('w');
+    await expect(page.getByText(/solo won/)).toBeVisible({ timeout: 18000 });
+    await page.keyboard.up('w');
+    await expect(page.getByText(/Sun charm/).first()).toBeVisible();
+});

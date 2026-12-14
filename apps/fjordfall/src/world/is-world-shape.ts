@@ -207,6 +207,18 @@ export const generationSchema = record({
         blend: integer(0, 100)
     })
 });
+const objectiveFields = { object: id, points: integer(0, 999), item: { type: 'string', maxLength: 48 } };
+const objective = {
+    oneOf: [
+        record({ ...objectiveFields, kind: { enum: objectives.filter((kind) => kind !== 'Craft') } }),
+        record({
+            ...objectiveFields,
+            kind: { const: 'Craft' },
+            item: { anyOf: [name, { const: '' }] },
+            ingredients: { ...list(name, 2, 2), uniqueItems: true }
+        })
+    ]
+};
 export const isWorldShape = new Ajv({ strict: true }).compile<FjordWorld>(record({
     version: { const: 1 },
     landscape: { const: 'cove' },
@@ -221,15 +233,7 @@ export const isWorldShape = new Ajv({ strict: true }).compile<FjordWorld>(record
         teams: { type: 'boolean' },
         goal: integer(0, 99999),
         spawn: point,
-        objectives: list(
-            record({
-                object: id,
-                kind: { enum: objectives },
-                points: integer(0, 999),
-                item: { type: 'string', maxLength: 48 }
-            }),
-            64
-        )
+        objectives: list(objective, 64)
     }, { diving: { type: 'boolean' } }),
     terrain: record({
         ...landscapeFields,

@@ -42,6 +42,7 @@ export namespace GameSession {
     }
 
     export interface Contact {
+        readonly tick: number;
         readonly player: Participant;
         readonly goal: Objective;
         readonly target: PlayObject;
@@ -134,7 +135,7 @@ export class GameSession {
                     player.leaveSeat(landing);
                     break;
                 }
-                if (this.contact({ player, goal: objective, target, space })) {
+                if (this.contact({ player, goal: objective, target, space, tick })) {
                     winners.add(run.team);
                 }
             }
@@ -180,7 +181,7 @@ export class GameSession {
         }
         return true;
     }
-    private contact({ player, goal, target, space }: GameSession.Contact) {
+    private contact({ player, goal, target, space, tick }: GameSession.Contact) {
         const run = this.run(player);
         if (goal.kind === 'Switch') {
             const occupants = this.switches.get(goal.object) ?? [];
@@ -209,6 +210,23 @@ export class GameSession {
             target.altitude = 0;
             target.lit = true;
             return false;
+        }
+        if (goal.kind === 'Craft') {
+            const output = goal.item || target.item.name;
+            if (player.inventory.has(output)) {
+                player.hint('Already carrying ' + output, tick);
+                return false;
+            }
+            const missing = goal.ingredients.filter((item) => !player.inventory.has(item));
+            if (missing.length) {
+                player.hint('Find ' + missing.join(' and '), tick);
+                return false;
+            }
+            for (const ingredient of goal.ingredients) {
+                player.inventory.delete(ingredient);
+            }
+            player.inventory.add(output);
+            player.hint('Made ' + output, tick);
         }
         if (goal.kind === 'Collect') {
             player.inventory.add(goal.item || target.item.name);
