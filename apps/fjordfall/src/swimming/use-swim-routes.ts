@@ -1,27 +1,39 @@
 import { useState } from 'react';
+
 import type { SwimPoint } from '../play/swim.ts';
 import type { Destination } from '../world/release-creation.ts';
 import { moveLoop, type ReleasePosition } from './release-position.tsx';
 
-const empty: readonly SwimPoint[] = [];
+interface SwimHistory {
+    readonly placements: readonly ReleasePosition[];
+    readonly loops: readonly (readonly SwimPoint[])[];
+}
+
+const empty: SwimHistory = { placements: [], loops: [] };
+const emptyRoute: readonly SwimPoint[] = [];
+
 export function useSwimRoutes(destination: Destination) {
-    const [routes, setRoutes] = useState(new Map<Destination, readonly (readonly SwimPoint[])[]>());
-    const history = routes.get(destination) ?? [];
-    function save(next: readonly (readonly SwimPoint[])[]) {
-        setRoutes((previous) => new Map(previous).set(destination, next));
+    const [worlds, setWorlds] = useState(new Map<Destination, SwimHistory>());
+    const current = worlds.get(destination) ?? empty;
+    function save(name: Destination, history: SwimHistory) {
+        setWorlds((previous) => new Map(previous).set(name, history));
     }
     return {
-        route: history.at(-1) ?? empty,
-        has: (name: Destination) => !!routes.get(name)?.length,
-        reset: () => setRoutes(new Map()),
+        route: current.loops.at(-1) ?? emptyRoute,
+        placements: (name: Destination) => worlds.get(name)?.placements ?? empty.placements,
+        has: (name: Destination) => !!worlds.get(name)?.loops.length,
         change(points: readonly SwimPoint[]) {
-            save(points.length ? [...history.slice(-63), points] : []);
+            save(destination, { ...current, loops: points.length ? [...current.loops.slice(-63), points] : [] });
         },
         undo() {
-            save(history.slice(0, -1));
+            save(destination, { ...current, loops: current.loops.slice(0, -1) });
         },
-        move(from: ReleasePosition, to: ReleasePosition) {
-            save(history.map((points) => moveLoop(points, from, to)));
+        move(name: Destination, placements: readonly ReleasePosition[]) {
+            const previous = worlds.get(name) ?? empty;
+            const from = previous.placements.at(-1) ?? placements.at(-2);
+            const to = placements.at(-1)!;
+            const loops = from ? previous.loops.map((points) => moveLoop(points, from, to)) : previous.loops;
+            save(name, { placements, loops });
         }
     };
 }

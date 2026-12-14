@@ -87,3 +87,27 @@ it('frames the starter lagoon with an editable cabin, pines and a timber landing
     expect(swimStarter('Archipelago')).toEqual(world);
     expect(island.edits).toEqual({});
 });
+
+it('finds clear sites near a distant lake without searching the whole world or relaxing clearance', () => {
+    const edits: Record<string, 'Water'> = {};
+    for (let x = 102; x < 118; x++) {
+        for (let z = -8; z < 8; z++) {
+            for (let y = -4; y < 0; y++) {
+                edits[[x, y, z].join(',')] = 'Water';
+            }
+        }
+    }
+    const lake = { ...createTerrain('Blank world', 256, 123), edits };
+    const near = { x: 110.5, z: -1.5 };
+    const search = { ...fish, near };
+    expect(lagoonSites(lake, fish)).toEqual([]);
+    expect(lagoonSites(lake, { ...fish, near: { x: 80, z: 0 } })).toEqual([]);
+    const sites = lagoonSites(lake, search);
+    expect(sites[0]).toEqual({ water: near, shore: { x: 110.5, z: 8.5 } });
+    expect(sites.length).toBeGreaterThan(1);
+    for (const { water } of sites) {
+        expect(water.x).toBeGreaterThanOrEqual(105.5);
+        expect(water.x).toBeLessThanOrEqual(114.5);
+    }
+    expect(lagoonSites(lake, search, [{ x: 110.5, z: 4, radius: 5 }])).toEqual([]);
+});

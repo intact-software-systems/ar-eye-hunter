@@ -1,9 +1,10 @@
 import { useMemo, useRef, useState } from 'react';
+
 import type { PlayerInput } from '../controls/player-input.ts';
-import type { WorldObject } from '../world/fjord-world.ts';
+import type { FjordWorld, WorldObject } from '../world/fjord-world.ts';
 import type { Studio } from '../world/studio.ts';
 import { validateWorld } from '../world/world-file.ts';
-import { prepareIsland } from './prepare-island.ts';
+import { prepareIsland, releaseSites } from './prepare-island.ts';
 import { moveLoop, ReleaseControls, type ReleasePosition } from './release-position.tsx';
 import { SwimPreview } from './swim-preview.tsx';
 
@@ -57,29 +58,17 @@ export function RepeatSwimmer({ studio, item, restart, input }: RepeatProps & { 
 
 function RepeatPreview({ studio, item, restart }: RepeatProps) {
     const [source] = useState(() => studio.snapshot().world);
-    const [prepared] = useState(() => prepareIsland({ studio, item }, source));
+    const [prepared] = useState(() => {
+        const nearby = releaseSites(source, item, item);
+        return prepareIsland({ studio, item, sites: nearby.length ? nearby : undefined }, source);
+    });
     const [history, change] = useState<readonly ReleasePosition[]>(() =>
-        prepared.fish ? [{ x: prepared.fish.x, z: prepared.fish.z, turns: item.turns, site: 0 }] : []
+        prepared.fish ? [{ ...prepared.sites[0].water, turns: item.turns, site: 0, sites: prepared.sites }] : []
     );
     const [paused, setPaused] = useState(() => matchMedia('(prefers-reduced-motion: reduce)').matches);
     const view = studio.snapshot();
-    const preview = useMemo(() => {
-        if (!prepared.fish || !item.swim) {
-            return;
-        }
-        const position = history.at(-1)!;
-        const route = moveLoop(item.swim.route, { x: item.x, z: item.z, turns: item.turns, site: 0 }, position);
-        const fish = {
-            ...prepared.fish,
-            x: position.x,
-            z: position.z,
-            turns: position.turns,
-            swim: { ...item.swim, route }
-        };
-        const world = { ...source, objects: [...source.objects, fish] };
-        return { world, fish, issue: validateWorld(world)[0] };
-    }, [source, item, history, prepared]);
-    if (!preview || !prepared.sites) {
+    const preview = useMemo(() => repeatTrial({ source, item, history, prepared }), [source, item, history, prepared]);
+    if (!preview) {
         return <p role="alert">{prepared.error ?? 'Choose a swimmer.'}</p>;
     }
     const { world, fish, issue } = preview;
@@ -102,7 +91,7 @@ function RepeatPreview({ studio, item, restart }: RepeatProps) {
                     <button onClick={() => setPaused(!paused)}>{paused ? 'Resume preview' : 'Pause preview'}</button>
                 </div>
             )}
-            <ReleaseControls world={world} history={history} sites={prepared.sites} change={change} />
+            <ReleaseControls world={world} history={history} change={change} />
             <small>Release a copy and restart Play from shore. Undo in Edit world.</small>
             <button
                 className="primary"
@@ -113,4 +102,28 @@ function RepeatPreview({ studio, item, restart }: RepeatProps) {
             </button>
         </>
     );
+}
+
+interface RepeatTrialInput {
+    readonly source: FjordWorld;
+    readonly item: WorldObject;
+    readonly history: readonly ReleasePosition[];
+    readonly prepared: ReturnType<typeof prepareIsland>;
+}
+
+function repeatTrial({ source, item, history, prepared }: RepeatTrialInput) {
+    if (!prepared.fish || !item.swim) {
+        return;
+    }
+    const position = history.at(-1)!;
+    const route = moveLoop(item.swim.route, item, position);
+    const fish = {
+        ...prepared.fish,
+        x: position.x,
+        z: position.z,
+        turns: position.turns,
+        swim: { ...item.swim, route }
+    };
+    const world = { ...source, objects: [...source.objects, fish] };
+    return { world, fish, issue: validateWorld(world)[0] };
 }

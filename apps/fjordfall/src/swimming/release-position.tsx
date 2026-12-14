@@ -1,13 +1,21 @@
 import { useState } from 'react';
+
+import { AreaPicker } from '../controls/area-picker.tsx';
 import type { SwimPoint } from '../play/swim.ts';
-import type { FjordWorld, GroundPoint } from '../world/fjord-world.ts';
+import { lagoonSearchRadius } from '../terrain/swimming-water.ts';
+import type { FjordWorld, GroundPoint, WorldObject } from '../world/fjord-world.ts';
+import { releaseSites } from './prepare-island.ts';
 import { ReleaseMap } from './release-map.tsx';
 
-export interface ReleasePosition extends GroundPoint {
-    readonly site: number;
+interface Heading extends GroundPoint {
     readonly turns: number;
 }
-export function moveLoop(route: readonly SwimPoint[], from: ReleasePosition, to: ReleasePosition) {
+
+export interface ReleasePosition extends Heading {
+    readonly site: number;
+    readonly sites: readonly { readonly water: GroundPoint; }[];
+}
+export function moveLoop(route: readonly SwimPoint[], from: Heading, to: Heading) {
     const turn = (to.turns - from.turns + 4) % 4;
     return route.map((point) => {
         let x = point.x - from.x, z = point.z - from.z;
@@ -20,12 +28,13 @@ export function moveLoop(route: readonly SwimPoint[], from: ReleasePosition, to:
 interface PositionProps {
     readonly world: FjordWorld;
     readonly history: readonly ReleasePosition[];
-    readonly sites: readonly { water: GroundPoint; }[];
+    readonly chooseArea?: () => void;
     readonly change: (history: readonly ReleasePosition[]) => void;
 }
-export function ReleaseControls({ world, history, sites, change }: PositionProps) {
+export function ReleaseControls({ world, history, chooseArea, change }: PositionProps) {
     const [map, setMap] = useState(false);
     const current = history.at(-1)!;
+    const { sites } = current;
     const next = (current.site + 1) % sites.length;
     function place(position: ReleasePosition) {
         change([...history.slice(-31), position]);
@@ -37,6 +46,7 @@ export function ReleaseControls({ world, history, sites, change }: PositionProps
                     {current.site < 0 ? 'Custom spot' : 'Spot ' + (current.site + 1) + ' of ' + sites.length} ·{' '}
                     {current.x}, {current.z} · {current.turns * 90}°
                 </output>
+                {chooseArea && <button onClick={chooseArea}>Choose area</button>}
                 <button aria-expanded={map} onClick={() => setMap(!map)}>{map ? 'Close map' : 'Choose spot'}</button>
             </div>
             {map && <ReleaseMap world={world} move={(water) => place({ ...current, ...water, site: -1 })} />}
@@ -53,5 +63,40 @@ export function ReleaseControls({ world, history, sites, change }: PositionProps
                 </button>
             </div>
         </section>
+    );
+}
+
+interface SwimAreaProps {
+    readonly world: FjordWorld;
+    readonly item: WorldObject;
+    readonly history: readonly ReleasePosition[];
+    readonly place: (history: readonly ReleasePosition[]) => void;
+}
+
+const center = { x: 0, z: 0 };
+
+export function SwimArea({ world, item, history, place }: SwimAreaProps) {
+    const last = history.at(-1);
+    function preview(point: GroundPoint) {
+        const sites = releaseSites(world, item, point);
+        if (!sites.length) {
+            return 'No clear water nearby. Try deeper water with a clear bank to the south.';
+        }
+        const position = { ...sites[0].water, site: 0, sites, turns: last?.turns ?? item.turns };
+        if (last?.x !== position.x || last.z !== position.z) {
+            place([...history.slice(-31), position]);
+        }
+        else {
+            place(history);
+        }
+    }
+    return (
+        <AreaPicker
+            world={world}
+            start={last ?? center}
+            issue=""
+            hint={'Pick water. We’ll look for a clear spot within ' + lagoonSearchRadius + ' m.'}
+            preview={preview}
+        />
     );
 }

@@ -85,3 +85,6 @@ dialog:has(.world-choices) {
     background:var(--ui-selected,#173838);
 }
 .saved-world button.world-star { position:absolute;bottom:6px;right:5px; }
+.saved-world:has(> .choose-area) { gap: 6px; grid-template-rows: 1fr 44px; }
+.saved-world:has(> .choose-area) .world-star { bottom: 56px; }
+.saved-world > .choose-area { color: var(--mint); padding: 4px; }

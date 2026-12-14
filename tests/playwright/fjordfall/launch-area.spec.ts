@@ -9,9 +9,9 @@ import {
     worldFile
 } from './studio-controls.ts';
 
-async function openLake(page: Page, halfWidth: number) {
+async function openLake(page: Page, halfWidth: number, center = 60) {
     const edits: Record<string, TerrainMaterial> = {};
-    for (let x = 52; x < 68; x++) {
+    for (let x = center - 8; x < center + 8; x++) {
         for (let z = -halfWidth; z < halfWidth; z++) {
             for (let y = -4; y < 0; y++) {
                 edits[[x, y, z].join(',')] = 'Water';
@@ -202,4 +202,69 @@ test('try a distant building site, back out of a map change and cancel without c
     expect(world.objects).toEqual([]);
     expect(world.sketch.grid.some(Boolean)).toBe(true);
     await expect(button(page, 'Blank world · 0 objects')).toHaveCount(0);
+});
+
+test('release a swimmer at a distant lake and return to its shore', async ({ page, hasTouch }) => {
+    const terrain = await openLake(page, 8, 110);
+    for (const name of ['Try the trout', 'Make 3D', 'Bring to life', 'Swim', 'Choose world', 'My worlds']) {
+        await button(page, name).click();
+    }
+    const area = page.getByRole('button', { name: /^Choose area in .*Moon lake/ });
+    await expect(area).toBeVisible();
+    await expect(page.getByRole('button', { name: /^(This world · )?Moon lake/ })).toBeDisabled();
+    await area.click();
+    const map = page.getByLabel('World map', { exact: true });
+    await button(page, 'Preview here').click();
+    await expect(page.getByRole('alert')).toContainText(/water/i);
+    await expect(button(page, 'Release fish')).toHaveCount(0);
+    if (hasTouch) {
+        const box = await map.boundingBox();
+        if (!box) {
+            throw Error('Missing map');
+        }
+        await map.tap({ position: { x: box.width * 233 / 256, y: box.height / 2 } });
+    }
+    else {
+        for (let i = 0; i < 10; i++) {
+            await map.press('Shift+ArrowRight');
+        }
+    }
+    await picture(page, 'swim-area');
+    await button(page, 'Preview here').click();
+    const position = page.getByLabel('Release position');
+    const first = await position.innerText();
+    await button(page, 'Set swim path').click();
+    await button(page, 'Add right').click();
+    await button(page, 'Next spot').click();
+    await expect(position).not.toHaveText(first);
+    await button(page, 'Undo placement').click();
+    await expect(position).toHaveText(first);
+    await button(page, 'Choose area').click();
+    await map.press('Shift+ArrowRight');
+    await button(page, 'Preview here').click();
+    await expect(position).not.toHaveText(first);
+    await button(page, 'Undo placement').click();
+    await expect(position).toHaveText(first);
+    await picture(page, 'swim-lake-preview');
+    await button(page, 'Release fish').click();
+    await expect(button(page, 'Follow fish')).toBeVisible();
+    await button(page, 'Map').click();
+    await expect(page.getByText(/You · 10[6-9], 9/)).toBeVisible();
+    await button(page, 'Back').click();
+    await picture(page, 'swim-lake-shore');
+    await button(page, 'Follow fish').click();
+    await button(page, 'Return to shore').click();
+    await button(page, 'Add another').click();
+    await expect(button(page, 'Release fish')).toBeEnabled();
+    await button(page, 'Cancel').click();
+    await button(page, 'Edit world').click();
+    const { world } = await worldFile(page);
+    expect(world.objects).toHaveLength(1);
+    const fish = world.objects[0];
+    expect(first).toContain(fish.x + ', ' + fish.z);
+    expect(fish.swim?.route).toEqual([{ x: fish.x + 1, z: fish.z, depth: .12 }]);
+    expect(world.terrain).toEqual(terrain);
+    await button(page, 'Close').click();
+    await button(page, 'Undo').click();
+    expect((await worldFile(page)).world.objects).toEqual([]);
 });
