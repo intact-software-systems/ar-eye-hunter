@@ -117,6 +117,14 @@ function App({ studio, audio }: { studio: Studio; audio: SoundBank; }) {
         setHome(showHome);
     }
     const view = useSyncExternalStore(studio.subscribe, studio.snapshot);
+    const previous = useRef(view.mode);
+    useEffect(() => {
+        const from = previous.current;
+        previous.current = view.mode;
+        if (!home && !view.busy && from !== view.mode && from !== 'Play' && view.mode !== 'Play') {
+            audio.cue(view.mode);
+        }
+    }, [view.mode, home, view.busy, audio]);
     useEffect(() => {
         if (view.busy || studio.room || (view.mode === 'Draw' && !returnToPlay.buildSpot(view.world))) {
             returnToPlay.clear();
@@ -137,7 +145,14 @@ function App({ studio, audio }: { studio: Studio; audio: SoundBank; }) {
         return <HomeScreen studio={studio} audio={audio} enter={() => navigate(false)} />;
     }
     return (
-        <div className={'studio ' + (view.mode === 'Create' ? 'build workshop' : view.mode.toLowerCase())}>
+        <div
+            onClickCapture={() => {
+                if (view.mode !== 'Play') {
+                    audio.unlock();
+                }
+            }}
+            className={'studio ' + (view.mode === 'Create' ? 'build workshop' : view.mode.toLowerCase())}
+        >
             {view.mode !== 'Play' && (
                 <Header
                     resume={!studio.room &&
@@ -176,11 +191,13 @@ function App({ studio, audio }: { studio: Studio; audio: SoundBank; }) {
 
 const library = createLocalLibrary();
 const studio = new Studio({ library, nextId: () => crypto.randomUUID() });
+const audio = new SoundBank();
+audio.configure({ muted: true, cues: true });
 const root = createRoot(document.getElementById('root')!);
 root.render(
-    <DevicePreferences>
+    <DevicePreferences audio={audio}>
         <FavouriteWorlds>
-            <App studio={studio} audio={new SoundBank()} />
+            <App studio={studio} audio={audio} />
         </FavouriteWorlds>
     </DevicePreferences>
 );

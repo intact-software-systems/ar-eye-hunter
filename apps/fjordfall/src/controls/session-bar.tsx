@@ -1,9 +1,9 @@
 import { RotateCcw, Volume2, VolumeX } from 'lucide-react';
-import { useState, type ReactNode } from 'react';
+import { type ReactNode } from 'react';
 
 import { abilities, abilityLabel, controlsMotion, type Ability } from '../abilities/ability.ts';
 import type { Studio } from '../world/studio.ts';
-import type { SoundBank } from './sound-bank.ts';
+import { useSoundSettings } from './device-settings.tsx';
 import { type Display } from './use-play-session.ts';
 
 const instructions: Record<Ability, string> = {
@@ -107,12 +107,12 @@ interface SessionBarProps {
     readonly children?: ReactNode;
     readonly backHome?: () => void;
     readonly studio: Studio;
-    readonly audio: SoundBank;
     readonly hud: Display;
     readonly restart: () => void;
 }
-export function SessionBar({ studio, audio, hud, restart, backHome, children }: SessionBarProps) {
-    const [muted, setMuted] = useState(audio.muted);
+export function SessionBar({ studio, hud, restart, backHome, children }: SessionBarProps) {
+    const { sound, change, busy } = useSoundSettings();
+    const { muted } = sound;
     return (
         <div className="hud top">
             {backHome ? <button onClick={backHome}>Back home</button> : (
@@ -124,16 +124,8 @@ export function SessionBar({ studio, audio, hud, restart, backHome, children }: 
             <button
                 aria-label="Mute"
                 aria-pressed={muted}
-                onClick={() => {
-                    audio.muted = !muted;
-                    setMuted(!muted);
-                    if (audio.muted) {
-                        audio.stop();
-                    }
-                    else {
-                        audio.unlock();
-                    }
-                }}
+                disabled={busy}
+                onClick={() => change({ ...sound, muted: !muted })}
             >
                 {muted ? <VolumeX /> : <Volume2 />}
             </button>

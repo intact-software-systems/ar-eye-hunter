@@ -2,6 +2,7 @@ import { rallar } from '@shared-web/browser/rallar.ts';
 import { createContext, useContext, useEffect, useRef, useState, type ReactNode } from 'react';
 import { qualities } from '../scene/graphics-quality.ts';
 import type { Studio } from '../world/studio.ts';
+import { readSoundSettings, type SoundBank, type SoundSettings } from './sound-bank.ts';
 import {
     actionSizes,
     defaultLayout,
@@ -17,9 +18,11 @@ import { WorkspaceSettings } from './workspace-settings.tsx';
 import './device-settings.css';
 import './themes.css';
 
-type DeviceChange = { touch: TouchLayout; } | { theme: Theme; } | { workspace: WorkspaceLayout; };
+type DeviceChange = { sound: SoundSettings; } | { touch: TouchLayout; } | { theme: Theme; } | {
+    workspace: WorkspaceLayout;
+};
 async function deviceSettings(change?: DeviceChange) {
-    const store = await rallar.data.open<TouchLayout | Theme | WorkspaceLayout>('controls', {
+    const store = await rallar.data.open<TouchLayout | Theme | WorkspaceLayout | SoundSettings>('controls', {
         dbName: 'fjordfall-controls',
         scope: 'app',
         durability: 'write-through',
@@ -28,6 +31,10 @@ async function deviceSettings(change?: DeviceChange) {
     });
     try {
         if (change) {
+            if ('sound' in change) {
+                await store.set('sound', change.sound);
+                return;
+            }
             if ('touch' in change) {
                 await store.set('touch', change.touch);
             }
@@ -40,6 +47,7 @@ async function deviceSettings(change?: DeviceChange) {
             return;
         }
         return {
+            sound: readSoundSettings(await store.get('sound')),
             workspace: readWorkspace(await store.get('workspace')),
             layout: readTouchLayout(await store.get('touch')),
             theme: readTheme(await store.get('theme'))
@@ -51,6 +59,7 @@ async function deviceSettings(change?: DeviceChange) {
 }
 
 interface Settings {
+    readonly sound: SoundSettings;
     readonly layout: TouchLayout;
     readonly theme: Theme;
     readonly busy: boolean;
@@ -63,7 +72,15 @@ const DeviceContext = createContext<Settings | null>(null);
 export function useWorkspaceLayout() {
     return useContext(DeviceContext)?.workspace ?? defaultWorkspace;
 }
-export function DevicePreferences({ children }: { children: ReactNode; }) {
+export function useSoundSettings() {
+    const settings = useContext(DeviceContext);
+    if (!settings) {
+        throw new Error('Sound controls need device preferences.');
+    }
+    return { sound: settings.sound, busy: settings.busy, change: (sound: SoundSettings) => settings.save({ sound }) };
+}
+export function DevicePreferences({ children, audio }: { children: ReactNode; audio: SoundBank; }) {
+    const [sound, setSound] = useState<SoundSettings>({ muted: true, cues: true });
     const [workspace, setWorkspace] = useState(defaultWorkspace);
     const [theme, setTheme] = useState<Theme>('Dark');
     const [layout, apply] = useState(defaultLayout);
@@ -73,12 +90,17 @@ export function DevicePreferences({ children }: { children: ReactNode; }) {
         let active = true;
         void deviceSettings().then((value) => {
             if (active && value) {
+                audio.configure(value.sound);
+                setSound(value.sound);
                 apply(value.layout);
                 setTheme(value.theme);
                 setWorkspace(value.workspace);
             }
         }).catch(() => {
             if (active) {
+                const defaults = readSoundSettings(undefined);
+                audio.configure(defaults);
+                setSound(defaults);
                 message('Could not load device settings. Using defaults.');
             }
         }).finally(() => {
@@ -89,12 +111,21 @@ export function DevicePreferences({ children }: { children: ReactNode; }) {
         return () => {
             active = false;
         };
-    }, []);
+    }, [audio]);
     async function save(next: DeviceChange) {
         wait(true);
         message('');
         let saved, failure;
-        if ('theme' in next) {
+        if ('sound' in next) {
+            audio.configure(next.sound);
+            setSound(next.sound);
+            if (!next.sound.muted) {
+                audio.unlock();
+            }
+            saved = 'Sound saved on this device.';
+            failure = 'Could not save. Sound settings last for this session.';
+        }
+        else if ('theme' in next) {
             setTheme(next.theme);
             saved = 'Theme saved on this device.';
             failure = 'Could not save. This theme lasts for this session.';
@@ -121,7 +152,7 @@ export function DevicePreferences({ children }: { children: ReactNode; }) {
         }
     }
     return (
-        <DeviceContext.Provider value={{ layout, workspace, theme, busy, notice, save }}>
+        <DeviceContext.Provider value={{ sound, layout, workspace, theme, busy, notice, save }}>
             <div
                 className="touch-layout"
                 data-theme={theme}
@@ -151,6 +182,7 @@ export function DeviceSettings({ studio, compact = false }: { studio: Studio; co
                     {qualities.map((choice) => <option key={choice}>{choice}</option>)}
                 </select>
             </label>
+            <SoundChoice />
             <Appearance />
             <FullScreen />
             {compact
@@ -162,6 +194,25 @@ export function DeviceSettings({ studio, compact = false }: { studio: Studio; co
                 )
                 : <TouchSettings />}
         </>
+    );
+}
+function SoundChoice() {
+    const { sound, busy, change } = useSoundSettings();
+    return (
+        <label className="quality-choice">
+            Sound<select
+                disabled={busy}
+                value={sound.muted ? 'Muted' : sound.cues ? 'All sounds' : 'Game sounds only'}
+                onChange={(event) => {
+                    const value = event.target.value;
+                    change({ muted: value === 'Muted', cues: value === 'Muted' ? sound.cues : value === 'All sounds' });
+                }}
+            >
+                <option>All sounds</option>
+                <option>Game sounds only</option>
+                <option>Muted</option>
+            </select>
+        </label>
     );
 }
 function Appearance() {

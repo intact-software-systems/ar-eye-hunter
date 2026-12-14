@@ -160,6 +160,7 @@ function startSession(
         props.returnToPlay?.clear();
         if (world.objects.some((item) => item.id === released && item.swim)) {
             scene.water.release(released);
+            audio.cue('Release');
         }
         else {
             play?.startAtCreation(released, scene.aspect);

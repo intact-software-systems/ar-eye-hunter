@@ -1,5 +1,6 @@
 import { Check, ChevronRight, X } from 'lucide-react';
 import { useRef, useState } from 'react';
+import { useSoundSettings } from '../controls/device-settings.tsx';
 import type { SoundBank } from '../controls/sound-bank.ts';
 import { sounds } from '../rules/object-rule.ts';
 import { RuleEditor, type RuleFocus } from '../rules/rule-editor.tsx';
@@ -131,6 +132,7 @@ interface SettingsProps extends AbilityFocus {
     readonly close: () => void;
 }
 function Settings({ item, studio, name, close, audio }: SettingsProps) {
+    const { sound, busy, change: changeSound } = useSoundSettings();
     const [draft, change] = useState(() => setAbility(item, name, true));
     const settings = draft.abilities!;
     const active = item.abilities?.enabled.includes(name);
@@ -205,12 +207,18 @@ function Settings({ item, studio, name, close, audio }: SettingsProps) {
             )}
             {name === 'Play sound' && (
                 <button
+                    disabled={busy}
                     onClick={() => {
-                        audio.unlock();
+                        if (sound.muted) {
+                            changeSound({ ...sound, muted: false });
+                        }
+                        else {
+                            audio.unlock();
+                        }
                         audio.play(settings.sound);
                     }}
                 >
-                    {audio.muted ? 'Muted' : 'Listen to ' + settings.sound}
+                    {(sound.muted ? 'Unmute and listen to ' : 'Listen to ') + settings.sound}
                 </button>
             )}
             {name === 'Bounce' && (

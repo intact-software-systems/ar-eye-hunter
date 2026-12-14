@@ -86,7 +86,6 @@ export function PlaySession(props: SessionProps) {
         <SessionBar
             backHome={props.backHome}
             studio={studio}
-            audio={audio}
             hud={hud}
             restart={() => {
                 speed(1);

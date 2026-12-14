@@ -19,6 +19,14 @@ Tap the trout or choose **Explore lagoon** to try swimming. **Back home** exits 
 
 [Desktop Home](first-play/desktop-home.png) · [Returning on tablet](first-play/tablet-returning.png) · [Phone Home](first-play/phone-home.png)
 
+### Sound
+
+Use **Home → Settings → Sound** or **Worlds → Sound**. **All sounds** adds short tones when you switch between Draw, Create and Build or release a swimmer. **Game sounds only** keeps sounds from creations and their previews. **Muted** silences both. Your choice stays on this device.
+
+In Play, tap the speaker to mute or restore your last sound choice. In **Play sound**, choose **Unmute and listen** to restore sound and preview the selected tone. This leaves the ability unsaved until you choose **Keep ability**.
+
+[Desktop sound settings](first-play/desktop-sound-settings.png) · [Phone sound settings](first-play/phone-sound-settings.png)
+
 ## Design a world
 
 From **Home → Choose world**, pick a **Quick world** to start immediately or open **Design your world** to experiment. You can compare the two tabs without losing your settings. Closing the picker discards the preview. **Create world** starts a separate save and leaves your other projects alone.
