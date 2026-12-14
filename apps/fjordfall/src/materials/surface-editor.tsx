@@ -4,6 +4,7 @@ import { colourNames, colours, palette, surfaceEffects } from '../drawing/palett
 import type { RuleFocus } from '../rules/rule-editor.tsx';
 import type { WorldObject } from '../world/fjord-world.ts';
 import { MaterialSlider } from './material-slider.tsx';
+import { FinishLibrary } from './pattern-library.tsx';
 export function effectTargets(item: WorldObject) {
     const { cells } = computeVolume(item.sketch);
     const counts = new Map<number, number>();
@@ -70,7 +71,7 @@ function Choices({ item, studio }: RuleFocus) {
         delete remaining[ink];
         studio.update(Object.keys(remaining).length ? { ...withoutFinish, paintProperties: remaining } : withoutFinish);
     }
-    function change(effect?: typeof surfaceEffects[number]) {
+    function change(effect?: typeof surfaceEffects[number], properties?: typeof finish) {
         const next = { ...existing };
         if (effect) {
             next[ink] = effect;
@@ -78,7 +79,10 @@ function Choices({ item, studio }: RuleFocus) {
         else {
             delete next[ink];
         }
-        studio.update(Object.keys(next).length ? { ...plain, surfaceEffects: next } : plain);
+        const changed = Object.keys(next).length ? { ...plain, surfaceEffects: next } : plain;
+        studio.update(
+            properties ? { ...changed, paintProperties: { ...paintProperties, [ink]: properties } } : changed
+        );
     }
     return (
         <>
@@ -138,6 +142,13 @@ function Choices({ item, studio }: RuleFocus) {
                             })}
                     />
                 ))}
+            {!protectedBy && count > 0 && (
+                <FinishLibrary
+                    key={ink}
+                    current={{ properties: finish, effect: effect ?? 'None' }}
+                    apply={(file) => change(file.effect === 'None' ? undefined : file.effect, file.properties)}
+                />
+            )}
             {custom && !protectedBy && <button onClick={reset}>Reset finish</button>}
         </>
     );

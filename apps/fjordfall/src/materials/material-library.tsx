@@ -1,0 +1,218 @@
+import { useEffect, useRef, useState, type ReactNode } from 'react';
+import { downloadJson } from '../library/download-json.ts';
+import { localMaterials, type MaterialChange, type SavedMaterial } from './local-materials.ts';
+import './pattern-library.css';
+interface LibraryProps<T> {
+    readonly collection: 'patterns' | 'finishes';
+    readonly validate: (value: unknown) => value is T;
+    readonly readFile: (file: File) => Promise<T | string>;
+    readonly create?: ((name: string) => T) | undefined;
+    readonly apply?: ((file: T) => void) | undefined;
+    readonly describe: (file: T) => ReactNode;
+}
+function Contents<T extends { readonly name: string; }>(
+    { collection, validate, readFile, create, apply, describe, close }: LibraryProps<T> & {
+        close: () => void;
+    }
+) {
+    const kind = collection === 'patterns' ? 'pattern' : 'finish';
+    const label = collection === 'patterns' ? 'Pattern' : 'Finish';
+    const [entries, refresh] = useState<SavedMaterial<T>[]>([]);
+    const [name, rename] = useState('');
+    const [pending, busy] = useState(true);
+    const [status, report] = useState('');
+    const [issue, warn] = useState('');
+    const [imported, preview] = useState<T>();
+    const [deleting, confirm] = useState('');
+    useEffect(() => {
+        let active = true;
+        void localMaterials(collection, validate).then((data) => {
+            if (active) {
+                refresh(data);
+            }
+        }).catch(() => {
+            if (active) {
+                warn('Could not read ' + collection + ' on this device.');
+            }
+        }).finally(() => {
+            if (active) {
+                busy(false);
+            }
+        });
+        return () => {
+            active = false;
+        };
+    }, [collection, validate]);
+    async function update(change: MaterialChange<T>, savingCurrent = false) {
+        busy(true);
+        report('');
+        warn('');
+        try {
+            refresh(await localMaterials(collection, validate, change));
+            report('remove' in change ? label + ' deleted.' : label + ' saved.');
+            preview(undefined);
+            confirm('');
+            if (savingCurrent) {
+                rename('');
+            }
+        }
+        catch {
+            warn('Could not update the ' + kind + ' library. Check device storage.');
+        }
+        finally {
+            busy(false);
+        }
+    }
+    async function read(file: File) {
+        busy(true);
+        report('');
+        preview(undefined);
+        warn('');
+        confirm('');
+        const entry = await readFile(file);
+        if (typeof entry === 'string') {
+            warn(entry);
+        }
+        else {
+            preview(entry);
+        }
+        busy(false);
+    }
+    const next = create?.(name.trim());
+    return (
+        <>
+            <div className="row">
+                <strong>My {collection}</strong>
+                <button onClick={close}>Close</button>
+            </div>
+            <small>Saved on this device. Export a {kind} to use it elsewhere.</small>
+            {next && (
+                <div className="row">
+                    <input
+                        aria-label={label + ' name'}
+                        placeholder={label + ' name'}
+                        disabled={pending}
+                        value={name}
+                        maxLength={40}
+                        onChange={(e) => rename(e.target.value)}
+                    />
+                    <button disabled={pending || !validate(next)} onClick={() => void update({ add: next }, true)}>
+                        Save {kind}
+                    </button>
+                </div>
+            )}
+            <label>
+                Import {kind}
+                <input
+                    type="file"
+                    accept=".json"
+                    disabled={pending}
+                    onChange={(event) => {
+                        const file = event.target.files?.[0];
+                        event.target.value = '';
+                        if (file) {
+                            void read(file);
+                        }
+                    }}
+                />
+            </label>
+            {status && <small role="status">{status}</small>}
+            {issue && <small role="alert">{issue}</small>}
+            {imported && (
+                <div className="pattern-card">
+                    <div className={collection === 'finishes' ? 'finish-details' : 'row'}>
+                        <strong>Preview · {imported.name}</strong>
+                        {describe(imported)}
+                    </div>
+                    <div className="row">
+                        <button disabled={pending} onClick={() => preview(undefined)}>Discard</button>
+                        <button className="primary" disabled={pending} onClick={() => void update({ add: imported })}>
+                            Save a copy
+                        </button>
+                    </div>
+                </div>
+            )}
+            {!entries.length && !pending && (
+                <small>
+                    {kind === 'pattern'
+                        ? 'Make a tile in Pixel patterns or import one here.'
+                        : 'Save a finish in Surface effects or import one here.'}
+                </small>
+            )}
+            {entries.map(({ id, file }) => (
+                <div key={id} className="pattern-card">
+                    <div className={collection === 'finishes' ? 'finish-details' : 'row'}>
+                        <strong>{file.name}</strong>
+                        {describe(file)}
+                    </div>
+                    {deleting === id
+                        ? (
+                            <div className="row">
+                                <button onClick={() => confirm('')}>Keep</button>
+                                <button disabled={pending} onClick={() => void update({ remove: id })}>
+                                    Confirm delete
+                                </button>
+                            </div>
+                        )
+                        : (
+                            <div className="row">
+                                {apply && (
+                                    <button
+                                        className="primary"
+                                        aria-label={'Use ' + file.name}
+                                        onClick={() => {
+                                            apply(file);
+                                            close();
+                                        }}
+                                    >
+                                        Use
+                                    </button>
+                                )}
+                                <button
+                                    aria-label={'Export ' + file.name}
+                                    onClick={() => downloadJson(file.name + '.' + kind + '.json', JSON.stringify(file))}
+                                >
+                                    Export
+                                </button>
+                                <button
+                                    disabled={pending}
+                                    aria-label={'Delete ' + file.name}
+                                    onClick={() => confirm(id)}
+                                >
+                                    Delete
+                                </button>
+                            </div>
+                        )}
+                </div>
+            ))}
+        </>
+    );
+}
+export function MaterialLibrary<T extends { readonly name: string; }>(props: LibraryProps<T>) {
+    const dialog = useRef<HTMLDialogElement>(null);
+    const [open, show] = useState(false);
+    return (
+        <>
+            <button
+                aria-haspopup="dialog"
+                onClick={() => {
+                    show(true);
+                    dialog.current?.showModal();
+                }}
+            >
+                My {props.collection}
+            </button>
+            <dialog
+                className="pattern-library"
+                ref={dialog}
+                aria-label={'My ' + props.collection}
+                onClose={(e) => {
+                    e.stopPropagation();
+                    show(false);
+                }}
+            >
+                {open && <Contents {...props} close={() => dialog.current?.close()} />}
+            </dialog>
+        </>
+    );
+}

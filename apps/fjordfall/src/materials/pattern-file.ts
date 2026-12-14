@@ -1,7 +1,7 @@
-import type { ApiJsonValue } from '@shared/api/api-json-value.ts';
 import Ajv from 'ajv';
 import { palette } from '../drawing/palette.ts';
 import { record } from '../world/is-world-shape.ts';
+import { readMaterialFile } from './local-materials.ts';
 import type { PixelPattern } from './pixel-pattern.ts';
 
 export interface PatternFile {
@@ -27,15 +27,6 @@ const valid = new Ajv({ strict: true }).compile<PatternFile>(record({
 export function isPatternFile(value: unknown): value is PatternFile {
     return valid(value) && value.pattern.tile.some(Boolean);
 }
-export async function readPatternFile(file: Pick<File, 'size' | 'text'>): Promise<PatternFile | string> {
-    if (file.size > 4096) {
-        return 'Pattern files must fit in 4 KiB.';
-    }
-    try {
-        const value: ApiJsonValue = JSON.parse(await file.text());
-        return isPatternFile(value) ? value : 'Invalid or unsupported pattern.';
-    }
-    catch {
-        return 'Could not read the pattern file.';
-    }
+export function readPatternFile(file: Pick<File, 'size' | 'text'>) {
+    return readMaterialFile(file, 'pattern', isPatternFile);
 }

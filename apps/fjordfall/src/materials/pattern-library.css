@@ -17,3 +17,5 @@ dialog.pattern-library[open] {
     .pattern-actions { gap: 2px; }
     .pattern-actions > button { font-size: 13px; padding-inline: 4px; }
 }
+
+.finish-details { display: grid; gap: 6px; }

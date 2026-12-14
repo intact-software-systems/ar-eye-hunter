@@ -1,6 +1,6 @@
 import { BookOpen } from 'lucide-react';
 import { useEffect, useState, type ReactNode } from 'react';
-import { PatternLibrary } from '../materials/pattern-library.tsx';
+import { FinishLibrary, PatternLibrary } from '../materials/pattern-library.tsx';
 
 import type { Either } from '@shared/resilience/Either.ts';
 
@@ -65,6 +65,7 @@ export function LibraryPanel({ studio, close, children, expanded }: LibraryProps
                 <p>Versions stay in this browser. Open a copy to try changes.</p>
                 <fieldset disabled={busy}>
                     <PatternLibrary />
+                    <FinishLibrary />
                     <SaveControls
                         actions={actions}
                         versions={versions}

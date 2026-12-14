@@ -35,6 +35,11 @@ export function record(properties: Record<string, object>, optional: Record<stri
 function integer(minimum: number, maximum: number) {
     return { type: 'integer', minimum, maximum };
 }
+export const paintPropertiesSchema = record({
+    transparency: integer(0, 100),
+    gloss: integer(0, 100),
+    reflection: integer(0, 100)
+});
 function list(items: object, maxItems: number, minItems = 0) {
     return { type: 'array', items, maxItems, minItems };
 }
@@ -134,11 +139,7 @@ export const worldObject = record({
         type: 'object',
         minProperties: 1,
         propertyNames: { enum: palette.map((_, index) => String(index + 1)) },
-        additionalProperties: record({
-            transparency: integer(0, 100),
-            gloss: integer(0, 100),
-            reflection: integer(0, 100)
-        })
+        additionalProperties: paintPropertiesSchema
     },
     surfaceEffects: {
         type: 'object',

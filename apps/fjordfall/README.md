@@ -77,6 +77,10 @@ Adjust **Transparency**, **Gloss** and **Reflection** for the selected paint. Re
 
 [Desktop finish](first-play/desktop-paint-finish.png) · [Phone finish](first-play/phone-paint-finish.png)
 
+Open **My finishes** under **Surface effects** to save a named mix of animation, transparency, gloss and reflection. Pick another paint and choose **Use** to apply the mix in one undoable change. It keeps the target colour and physical material. Use **My library → My finishes** to export, preview an import, save a copy or delete a preset. Files contain only the named finish. Deleting one leaves creations unchanged.
+
+[Desktop saved finishes](first-play/desktop-finish-library.png) · [Phone saved finishes](first-play/phone-finish-library.png)
+
 [Desktop eyedropper](first-play/desktop-material-picker.png) · [Phone eyedropper](first-play/phone-material-picker.png)
 
 Choose **More starters** on a blank canvas or **Options → Starters** while drawing. Pick a trout, boat, plane, door, car, house or tree. **Shuffle** changes the colours and proportions. **Original** restores the first design. Use it as an editable drawing or add it as a new layer above your artwork. Cancel leaves your drawing and undo history untouched.
