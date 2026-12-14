@@ -191,18 +191,26 @@ const findStep = (job: WorkflowJob, name: string): WorkflowStep =>
         `step ${name}`
     );
 
+function manualJobSelected(job: WorkflowJob, executionMode: string, attempt: number, planSucceeded: boolean): boolean {
+    if (job.if === undefined) {
+        return true;
+    }
+    const expression = /^\$\{\{([\s\S]+)\}\}$/.exec(job.if)?.[1] ?? job.if;
+    const selected: unknown = runInNewContext(expression, {
+        inputs: { execution_mode: executionMode, target_agent_count: 10 },
+        github: { run_attempt: String(attempt) },
+        cancelled: () => false,
+        needs: { 'mixed-plan': { result: planSucceeded ? 'success' : 'skipped' } }
+    }, { timeout: 1000 });
+    if (typeof selected !== 'boolean') {
+        throw new Error('Manual execution-mode condition did not return a boolean');
+    }
+    return selected;
+}
+
 function resolveManualModeJobs(jobs: Readonly<Record<string, WorkflowJob>>, executionMode: string): readonly string[] {
-    return Object.entries(jobs).filter(([, job]) => {
-        if (job.if === undefined) {
-            return true;
-        }
-        const expression = /^\$\{\{([\s\S]+)\}\}$/.exec(job.if)?.[1] ?? job.if;
-        const selected: unknown = runInNewContext(expression, { inputs: { execution_mode: executionMode } }, { timeout: 1000 });
-        if (typeof selected !== 'boolean') {
-            throw new Error('Manual execution-mode condition did not return a boolean');
-        }
-        return selected;
-    }).map(([name]) => name).toSorted();
+    const planSelected = manualJobSelected(jobs['mixed-plan'], executionMode, 1, false);
+    return Object.keys(jobs).filter((key) => manualJobSelected(jobs[key], executionMode, 1, planSelected)).toSorted();
 }
 
 async function existingUsernameRegistrationResponse(): Promise<string> {
@@ -316,23 +324,41 @@ node -e 'console.log(JSON.stringify({wsCapture: process.env.RALLAR_BLACK_BOX_CAP
         }
     });
 
-    it('admits thirty agents only for the exact workstation allocation', async () => {
+    it('rejects rerunning only a failed CLI runner when its original plan succeeded', async () => {
         const jobs = required((await readWorkflow()).jobs, 'jobs');
-        const script = required(findStep(jobs['mixed-rtc'], 'Validate fleet allocation').run, 'allocation');
+        for (const mode of ['mixed-rtc-cli', 'mixed-fleet-cli']) {
+            expect(manualJobSelected(jobs['mixed-rtc'], mode, 2, true)).toBe(false);
+        }
+    });
+
+    it('admits the complete pinned scale ladder and rejects unsupported or unbalanced job allocations', async () => {
+        const jobs = required((await readWorkflow()).jobs, 'jobs');
+        const script = required(findStep(jobs['mixed-plan'], 'Validate fleet allocation').run, 'allocation');
         const directory = await mkdtemp(path.join(tmpdir(), 'rtc-allocation-'));
-        const output = path.join(directory, 'env');
+        const output = path.join(directory, 'outputs');
         try {
             const allocate = (mode: string, total: string, local: string) =>
                 spawnSync('bash', ['-e', '-c', script], {
                     encoding: 'utf8',
-                    env: { ...osEnvironment, MODE: mode, TOTAL: total, LOCAL_COUNT: local, GITHUB_ENV: output }
+                    env: {
+                        ...osEnvironment,
+                        MODE: mode,
+                        TOTAL: total,
+                        LOCAL_COUNT: local,
+                        GITHUB_OUTPUT: output,
+                        PILOT_ID: 'mixed-123-1',
+                        MAX_PARALLEL_JOBS: '5'
+                    }
                 });
-            expect(allocate('mixed-fleet-cli', '30', '15').status).toBe(0);
-            expect(await readFile(output, 'utf8')).toBe('LOCAL_AGENT_COUNT=15\nCLOUDFLARE_COUNT=15\n');
-            expect(allocate('mixed-fleet', '30', '15').status).toBe(2);
-            expect(allocate('mixed-fleet-cli', '30', '14').status).toBe(2);
+            for (const count of [15, 25, 50]) {
+                expect(allocate('mixed-fleet-cli', String(count * 2), String(count)).status).toBe(0);
+                expect(allocate('mixed-fleet', String(count * 2), String(count)).status).toBe(2);
+                expect(allocate('mixed-fleet-cli', String(count * 2), String(count - 1)).status).toBe(2);
+            }
             expect(allocate('mixed-fleet-cli', '11', '5').status).toBe(2);
             expect(allocate('mixed-fleet', '8', '3').status).toBe(0);
+            const sizes = (await readFile(output, 'utf8')).trim().split('\n').map((line) => JSON.parse(line.slice('matrix='.length)).length);
+            expect(sizes).toEqual([1, 3, 5, 1]);
         }
         finally {
             await rm(directory, { recursive: true, force: true });
@@ -340,10 +366,10 @@ node -e 'console.log(JSON.stringify({wsCapture: process.env.RALLAR_BLACK_BOX_CAP
     });
 
     it.each([
-        { executionMode: 'mixed-fleet', selectedJobs: ['mixed-rtc'] },
-        { executionMode: 'mixed-fleet-cli', selectedJobs: ['mixed-rtc'] },
-        { executionMode: 'mixed-rtc', selectedJobs: ['mixed-rtc'] },
-        { executionMode: 'mixed-rtc-cli', selectedJobs: ['mixed-rtc'] },
+        { executionMode: 'mixed-fleet', selectedJobs: ['mixed-plan', 'mixed-rtc'] },
+        { executionMode: 'mixed-fleet-cli', selectedJobs: ['mixed-plan', 'mixed-rtc'] },
+        { executionMode: 'mixed-rtc', selectedJobs: ['mixed-plan', 'mixed-rtc'] },
+        { executionMode: 'mixed-rtc-cli', selectedJobs: ['mixed-plan', 'mixed-rtc'] },
         { executionMode: 'all-local', selectedJobs: ['all-local'] },
         { executionMode: 'all-local-postgres', selectedJobs: ['all-local'] },
         { executionMode: 'hetzner-control', selectedJobs: ['github-agents', 'operator', 'plan', 'prepare-hetzner'] }

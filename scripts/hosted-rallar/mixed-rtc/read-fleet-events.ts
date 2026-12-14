@@ -6,13 +6,13 @@ import {
     isJsonObject
 } from '../../../packages/shared-test/rallar-bb-test/distributed-artifact-analysis/mixed-rtc/decode-mixed-rtc-evidence.ts';
 import { mixedRtcRoomScope } from '../../../packages/shared-test/rallar-bb-test/distributed-artifact-analysis/mixed-rtc/mixed-rtc-pair.ts';
+import { isFleetBarrierEvent } from '../../../packages/shared-test/rallar-bb-test/distributed-artifact-analysis/mixed-rtc/timing/compute-receiver-histories.ts';
 
 import { streamMixedRtcRows } from './read-mixed-rtc-rows.ts';
 
 export async function readFleetEvents(
     response: Response,
-    runId: string,
-    additionalEventTopics: readonly string[] = []
+    runId: string
 ): Promise<JsonValue[]> {
     const events: JsonValue[] = [];
     const roomRef = { ...mixedRtcRoomScope, groupId: runId };
@@ -27,7 +27,7 @@ export async function readFleetEvents(
         }
         else if (
             isFleetFormationCandidate(event, roomRef) || decodeReceipt(runId, event) !== undefined ||
-            (event.kind === 'event' && typeof event.topic === 'string' && additionalEventTopics.includes(event.topic))
+            isFleetBarrierEvent(event)
         ) {
             events.push(row);
         }

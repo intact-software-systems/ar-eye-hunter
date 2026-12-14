@@ -4,6 +4,7 @@
 | ----------- | ------------------------------------------------------ | ------------------------ |
 | [BB1](#bb1) | Coordinate mixed RTC sends through the test controller | In force, amended by BB2 |
 | [BB2](#bb2) | Separate initial connection from layout convergence    | In force                 |
+| [BB3](#bb3) | Require independent trials before scaling the roster | In force |
 
 ### BB1
 
@@ -27,3 +28,14 @@
 - Reason, as the plan states it: The first agent spent over 14 seconds waiting for the other arrivals, leaving too little time to observe another layout round.
 - Code and tests: `scripts/hosted-rallar/mixed-rtc/prepare.ts`, `tests/playwright/rallar-black-box/full-stack-local-mixed-rtc.spec.ts`
 - Source: [PR #1184](https://github.com/intact-software-systems/ar-eye-hunter/pull/1184), [hosted timing](https://github.com/intact-software-systems/ar-eye-hunter/issues/1189#issuecomment-7710758062)
+
+### BB3
+
+- Date: 2026-12-14
+- Status: In force
+- Question: How can the mixed pilot test repeatability and scale to 100 agents?
+- Options: Increase one job's browser count, or share the roster across multiple GitHub runners.
+- Decision: “Agreed. Plan and implement slices 42 and 43 completely.” After smaller gates, require three independent 15+15 successes before 25+25 and 50+50. Partition GitHub browsers across jobs and keep one room, one controller and the two BB2 phases for the entire cohort. Require all measured observers and verified cleanup. Preserve failed attempts. Record observed egress and edge separately from physical placement.
+- Reason: One success does not measure repeatability. Independent jobs must still exercise the same distributed graph.
+- Code and tests: `scripts/hosted-rallar/mixed-rtc/dispatch.ts`, `.github/workflows/github-free-distributed-recipe.yml`, `packages/tests/rallar-black-box/mixed-rtc-qualification.test.ts`, `packages/tests/rallar-black-box/mixed-rtc-shards.test.ts`
+- Source: [PR #1184](https://github.com/intact-software-systems/ar-eye-hunter/pull/1184)

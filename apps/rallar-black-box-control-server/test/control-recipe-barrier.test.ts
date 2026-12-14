@@ -15,6 +15,7 @@ import {
     toControlEventEnvelope,
     type ControlEventEnvelope
 } from '@shared-test/rallar-bb-test/control-protocol.ts';
+import { computeMixedFleet } from '@shared-test/rallar-bb-test/distributed-artifact-analysis/mixed-rtc/compute-mixed-fleet.ts';
 import type { LayoutObservation } from '@shared-test/rallar-bb-test/distributed-artifact-analysis/mixed-rtc/qualification/compute-layout-agreement.ts';
 import type { RallarBlackBoxDistributedRunManifest } from '@shared-test/rallar-bb-test/distributed-run.ts';
 import type { RallarBlackBoxTestRuntime } from '@shared-test/rallar-bb-test/rallar-black-box-test-contracts.ts';
@@ -159,6 +160,48 @@ test('a recipe barrier releases every started agent once each arrived, once per 
 
     service.receiveClientEnvelope(toRegisterEnvelope({ runId: 'run-1', agentId: 'agent-1' }));
     expect(toResolutions(service, 'run-1', 'agent-1')).toEqual([released]);
+});
+
+test('both mixed RTC barriers wait for the hundredth browser and release one common roster', () => {
+    const fleet = computeMixedFleet('50', '50');
+    assert(fleet);
+    const agents = [...fleet.roster.github, ...fleet.roster.cloudflare];
+    const runId = 'run-1';
+    const service = createRallarBlackBoxControlService(toControlServiceInput({ now: () => 10_000 }));
+    for (const agentId of agents) {
+        service.receiveClientEnvelope(toRegisterEnvelope({ runId, agentId, identity: toFleetIdentity(agentId) }));
+    }
+    const manifest = toDistributedManifest({
+        targetPolicy: { mode: 'all-online-group-members', expectedParticipantCount: 100 },
+        barrier: { enabled: true, timeoutMs: 60_000 }
+    });
+    assertRight(service.createDistributedRun(manifest));
+    assertRight(service.stageDistributedRun('dist-1'));
+    acknowledgeDispatched(service, runId, agents);
+    acknowledgeDispatched(service, runId, agents);
+    assertRight(service.startDistributedRun('dist-1'));
+
+    const connected = agents.map((agentId) => toArrival({ agentId, barrierId: 'mixed-connected' }));
+    const layouts = agents.map((agentId, index) => {
+        const peers = [agents[(index + 99) % 100], agents[(index + 1) % 100]];
+        const layout = { ...toOpenLayout(agentId, peers[0], 8), desiredPeerIds: peers, readyPeerIds: peers };
+        return toLayoutArrival(agentId, 'mixed-layout-1', layout);
+    });
+    const released: ControlBarrierResolution = { outcome: 'released', arrivedAgentIds: agents };
+    for (const [arrivals, resolution] of [[connected, released], [layouts, { ...released, layoutStatus: 'ready' }]] as const) {
+        for (const arrival of arrivals.slice(0, -1)) {
+            service.receiveClientEnvelope(arrival);
+        }
+        expect(toResolutions(service, runId, 'github-01')).toEqual([]);
+        const last = arrivals.at(-1);
+        assert(last?.agentId === 'cloudflare-100');
+        service.receiveClientEnvelope(last);
+        for (const agentId of agents) {
+            const [frame] = service.takeBarrierResolutions(runId, agentId);
+            const received = decodeControlBarrierEnvelope(JSON.stringify(frame), { runId, agentId });
+            expect(received.right?.resolution).toEqual(resolution);
+        }
+    }
 });
 
 test('layout rounds collect distinct session observations from every started agent and return one verdict over the wire', () => {

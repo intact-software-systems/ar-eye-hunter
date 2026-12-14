@@ -1,5 +1,11 @@
 import type { JsonValue } from '../../../packages/shared-test/json-compare/compare-json-values.ts';
+import {
+    computeGithubShardCount,
+    type MixedFleet
+} from '../../../packages/shared-test/rallar-bb-test/distributed-artifact-analysis/mixed-rtc/compute-mixed-fleet.ts';
 import { isJsonObject } from '../../../packages/shared-test/rallar-bb-test/distributed-artifact-analysis/mixed-rtc/decode-mixed-rtc-evidence.ts';
+
+import { resolveRunnerState } from './github-shards/resolve-runner-state.ts';
 
 export interface WorkflowFailure {
     readonly phase: 'runner' | 'watch';
@@ -16,10 +22,15 @@ export interface WorkflowFailure {
         | 'conclusion';
 }
 
+interface WorkflowPin {
+    readonly commit: string | undefined;
+    readonly fleet: MixedFleet | undefined;
+}
+
 export function resolveWorkflowState(
     run: JsonValue,
     phase: WorkflowFailure['phase'],
-    commit: string | undefined
+    { commit, fleet }: WorkflowPin
 ): 'pending' | WorkflowFailure | undefined {
     if (!isJsonObject(run)) {
         return { phase, reason: 'malformed', canCancel: true };
@@ -43,36 +54,13 @@ export function resolveWorkflowState(
     if (phase === 'watch') {
         return { phase, reason: 'watch', canCancel };
     }
-    const state = resolveRunnerState(run.status, run.jobs);
+    const shards = fleet ? computeGithubShardCount(fleet.roster.github.length) : 1;
+    const state = resolveRunnerState(run.status, run.jobs, shards);
+    if (state === 'completed') {
+        return { phase, reason: 'completed', canCancel };
+    }
     if (state === 'pending') {
         return 'pending';
     }
     return state === 'ready' ? undefined : { phase, reason: 'malformed', canCancel };
-}
-
-function resolveRunnerState(
-    status: JsonValue | undefined,
-    jobs: JsonValue | undefined
-): 'ready' | 'pending' | 'malformed' {
-    const queued = typeof status === 'string' && ['queued', 'waiting', 'requested', 'pending'].includes(status);
-    if (!queued && status !== 'in_progress') {
-        return 'malformed';
-    }
-    if (!Array.isArray(jobs)) {
-        return queued && jobs === null ? 'pending' : 'malformed';
-    }
-    const steps = jobs.map((job) => isJsonObject(job) ? job.steps : undefined);
-    if (!steps.every((list) => Array.isArray(list) || queued && list === null)) {
-        return 'malformed';
-    }
-    const allSteps = steps.flatMap((list) => list ?? []);
-    if (
-        !allSteps.every(isJsonObject) ||
-        !allSteps.every((step) => typeof step.name === 'string' && typeof step.status === 'string')
-    ) {
-        return 'malformed';
-    }
-    const ready = !queued &&
-        allSteps.some((step) => step.name === 'Run the hosted RTC pair' && step.status === 'in_progress');
-    return ready ? 'ready' : 'pending';
 }

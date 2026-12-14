@@ -99,6 +99,93 @@ it.each([
     expect(result.events).toEqual([]);
 });
 
+const repeat = [...approval.map((value) => value === '315' ? '765' : value), '--repeat-15', '3'];
+
+it.each(['repeat', 'secondFailure', 'sameRun', 'noTiming'])('preserves separate attempts and stops on %s', (scenario) => {
+    const root = mkdtempSync(join(tmpdir(), 'trials-'));
+    const directory = join(root, 'evidence');
+    try {
+        const result = simulate(scenario, repeat, directory);
+        expect(result.status, result.output).toBe(scenario === 'repeat' ? 0 : 1);
+        const report = JSON.parse(readFileSync(join(directory, 'comparison.json'), 'utf8'));
+        expect(report.passed).toBe(scenario === 'repeat');
+        expect(report.attempts).toHaveLength(scenario === 'repeat' ? 5 : scenario === 'noTiming' ? 3 : 4);
+        expect(report.attempts[2]).toMatchObject({ planned: 30, runId: '30', cleanup: true });
+        if (scenario === 'repeat') {
+            expect(report.attempts.slice(2).map((item: { runId: string; }) => item.runId)).toEqual(['30', '31', '32']);
+            expect(report.repeatability).toMatchObject({ passed: 3, attempted: 3, required: 3 });
+            expect(report.attempts[4]).toMatchObject({ timing: { layoutMs: { measured: 30, max: 500 } }, startupMs: expect.any(Number) });
+            expect(report.reservedMinutes).toBe(765);
+        }
+        else {
+            expect(report.attempts.at(-1).passed).toBe(false);
+            expect(report.attempts.at(-1).failure).toBe(scenario === 'secondFailure' ? 'delivery' : scenario === 'noTiming' ? 'evidence' : 'infrastructure');
+        }
+        expect(JSON.stringify(report)).not.toMatch(/private|https?:|sessionId/);
+    }
+    finally {
+        rmSync(root, { recursive: true, force: true });
+    }
+});
+
+it('rejects repeated trials without persistence or full aggregate approval before contacting providers', () => {
+    for (const args of [repeat, repeat.map((v) => v === '765' ? '764' : v), [...repeat, '--repeat-15', '3']]) {
+        const result = simulate('deny', args);
+        expect(result.status).toBe(2);
+        expect(result.events).toEqual([]);
+    }
+});
+
+const scale = ['--qualify', '50', ...pins, '--peak', '50', '--cloudflare-minutes', '1890', '--allow-15', '--repeat-15', '3', '--allow-25', '--allow-50'];
+
+it('requires every size approval and a complete 1,890 minute budget before any dispatch', () => {
+    const root = mkdtempSync(join(tmpdir(), 'scale-'));
+    try {
+        for (
+            const args of [
+                scale.slice(0, -1),
+                scale.filter((v) => v !== '--allow-25'),
+                scale.map((v) => v === '1890' ? '1889' : v),
+                scale.map((v, i) => i === 9 ? '49' : v),
+                scale.filter((_, i) => i !== 13 && i !== 14)
+            ]
+        ) {
+            const result = simulate('deny', args, join(root, 'output'));
+            expect(result.events).toEqual([]);
+            expect(result.status).toBe(2);
+        }
+    }
+    finally {
+        rmSync(root, { recursive: true, force: true });
+    }
+});
+
+it.each(['scale', 'partialScale'])('drains paid sessions during %s and admits only verified cohorts', (scenario) => {
+    const root = mkdtempSync(join(tmpdir(), 'campaign-'));
+    const directory = join(root, 'evidence');
+    try {
+        const result = simulate(scenario, scale, directory);
+        const report = JSON.parse(readFileSync(join(directory, 'comparison.json'), 'utf8'));
+        const complete = scenario === 'scale';
+        expect(result.status, JSON.stringify(result.summary)).toBe(complete ? 0 : 1);
+        expect(report.passed).toBe(complete);
+        expect(report.reservedMinutes).toBe(complete ? 1890 : 1140);
+        expect(report.attempts.map((item: { planned: number; }) => item.planned)).toEqual(complete ? [2, 10, 30, 30, 30, 50, 100] : [2, 10, 30, 30, 30, 50]);
+        if (complete) {
+            expect(result.summary).toMatchObject({ planned: 100, measured: 100, acquired: 50, deleted: 50, cleanup: true });
+            expect(result.summary.githubPlacement).toHaveLength(5);
+            expect(result.summary.cloudflarePlacement).toHaveLength(50);
+        }
+        else {
+            expect(result.summary).toMatchObject({ planned: 50, stopReason: 'acquisition', acquired: 3, deleted: 3, cleanup: true });
+            expect(result.events).not.toContain('dispatch100');
+        }
+    }
+    finally {
+        rmSync(root, { recursive: true, force: true });
+    }
+}, 90000);
+
 it('qualifies only after every smaller cohort passes with both providers measured and idle', () => {
     const result = simulate('success', approval);
     expect(result.status, result.output).toBe(0);
@@ -373,10 +460,21 @@ function simulate(scenario: string, args: string[], evidenceDirectory?: string) 
         for (const [command, script] of Object.entries({ gh, cf, curl })) {
             writeFileSync(join(root, command), '#!/bin/sh\nset -e\n' + script, { mode: 0o700 });
         }
-        for (const size of [2, 10, 30]) {
+        for (const size of args.includes('--allow-50') ? [2, 10, 30, 50, 100] : [2, 10, 30]) {
             writeArtifacts(root, size, scenario);
         }
-        const preload = scenario === 'readTimeout' ? writeReadTimeoutClock(root) : [];
+        if (args.includes('--repeat-15')) {
+            for (const id of [31, 32]) {
+                for (const file of ['outcome', 'receipts', 'ice']) {
+                    const content = readFileSync(join(root, '30' + file), 'utf8').replaceAll('mixed-30-1', 'mixed-' + id + '-1');
+                    writeFileSync(
+                        join(root, id + file),
+                        scenario === 'secondFailure' && id === 31 && file === 'receipts' ? content.replace('"passed":true', '"passed":false') : content
+                    );
+                }
+            }
+        }
+        const preload = scenario === 'readTimeout' ? writeReadTimeoutClock(root) : writeCampaignClock(root);
         const result = spawnSync(process.execPath, [...preload, 'scripts/hosted-rallar/mixed-rtc/dispatch.ts', 'trial', ...args], {
             encoding: 'utf8',
             env: {
@@ -385,7 +483,7 @@ function simulate(scenario: string, args: string[], evidenceDirectory?: string) 
                 SCENARIO: scenario,
                 RALLAR_MIXED_RTC_EVIDENCE_DIR: evidenceDirectory
             },
-            timeout: 10000
+            timeout: args.includes('--allow-50') ? 80000 : 10000
         });
         const output = result.stdout + result.stderr;
         expect(output).not.toMatch(/private|https?:|cloudflare-0|github-0|sessionId/);
@@ -402,6 +500,27 @@ function simulate(scenario: string, args: string[], evidenceDirectory?: string) 
     finally {
         rmSync(root, { recursive: true, force: true });
     }
+}
+
+function writeCampaignClock(root: string): string[] {
+    const clock = join(root, 'clock.ts');
+    writeFileSync(
+        clock,
+        `
+        import { syncBuiltinESMExports } from 'node:module';
+        import timers from 'node:timers/promises';
+        let elapsed = 0;
+        const now = performance.now.bind(performance);
+        performance.now = () => now() + elapsed;
+        timers.setTimeout = async (ms, value, options) => {
+            options?.signal?.throwIfAborted();
+            elapsed += ms;
+            return value;
+        };
+        syncBuiltinESMExports();
+    `
+    );
+    return ['--import', clock];
 }
 
 function writeReadTimeoutClock(root: string): string[] {
@@ -423,8 +542,25 @@ function writeReadTimeoutClock(root: string): string[] {
 
 function writeArtifacts(root: string, size: number, scenario: string) {
     const runId = 'mixed-' + size + '-1';
+    const githubPlacement = Array.from({ length: size === 100 ? 5 : size === 50 ? 3 : 1 }, (_, index) => ({
+        shardIndex: index + 1,
+        country: 'unknown',
+        edge: 'unknown',
+        agentIds: Array.from(
+            { length: size <= 30 ? size / 2 : Math.min(10, size / 2 - 10 * index) },
+            (_, i) => 'github-' + String(10 * index + i + 1).padStart(2, '0')
+        )
+    }));
+    const jobs = githubPlacement.map(({ shardIndex }) => ({
+        name: 'Verify GitHub and Cloudflare RTC delivery (' + shardIndex + ')',
+        status: 'in_progress',
+        steps: [{ name: 'Run the hosted RTC pair', status: 'in_progress' }]
+    }));
+    writeFileSync(join(root, size + 'jobs'), JSON.stringify({ jobs, headSha: commit, status: 'in_progress', attempt: 1 }) + '\n');
     const outcome = {
         runId,
+        githubPlacement,
+        ...(size > 30 ? { failedShards: [] } : {}),
         github: size / 2,
         cloudflare: size / 2,
         cloudflareOwner: 'cli',
@@ -442,9 +578,11 @@ function writeArtifacts(root: string, size: number, scenario: string) {
         githubToCloudflare: scenario !== 'direction',
         cloudflareToGithub: true
     };
+    const duration = { measured: size, median: 300, p95: 400, max: 500 };
+    const timing = scenario === 'noTiming' && size === 30 ? undefined : { connectionMs: duration, layoutMs: duration, deliveryMs: duration };
     const fleet = createFleetReceipt(size, scenario, ice.coverage.observers);
     writeFileSync(join(root, size + 'outcome'), JSON.stringify(outcome) + '\n');
-    writeFileSync(join(root, size + 'receipts'), JSON.stringify(size === 2 ? pair : { ...ice, ...fleet }) + '\n');
+    writeFileSync(join(root, size + 'receipts'), JSON.stringify(size === 2 ? pair : { ...ice, ...fleet, timing }) + '\n');
     writeFileSync(join(root, size + 'ice'), JSON.stringify(scenario === 'conflict' ? { ...ice, observations: [] } : ice) + '\n');
 }
 
@@ -514,6 +652,9 @@ api:*)
 workflow:run)
  case "$*" in *"run_id=${commit}"*) echo pinned >> "$PATH/events" ;; esac
  for arg in "$@"; do case "$arg" in target_agent_count=*) n=${'\${arg#*=}'} ;; esac; done
+ if [ "$n" = 30 ] && [ "$SCENARIO" != sameRun ]; then
+ if [ -f "$PATH/watched31" ]; then n=32; elif [ -f "$PATH/watched30" ]; then n=31; fi
+ fi
  echo "$n" > "$PATH/current"
  echo 0 > "$PATH/count"
  echo dispatch$n >> "$PATH/events"
@@ -555,6 +696,9 @@ run:view)
  if [ "$SCENARIO" = rerun ]; then echo '{"headSha":"${commit}","status":"in_progress","attempt":2}'; exit 0; fi
  if [ "$SCENARIO" = changedHead ]; then sha=private; fi
  echo '{"headSha":"'$sha'","status":"completed","attempt":1,"conclusion":"success"}'
+ elif [ "$3" = 50 ] || [ "$3" = 100 ]; then
+ read -r jobs < "$PATH/$3jobs"
+ echo "$jobs"
  else
  echo '{"headSha":"'$sha'","status":"in_progress","attempt":1,"jobs":[{"steps":[{"name":"Run the hosted RTC pair","status":"in_progress"}]}]}'
  fi ;;
@@ -597,6 +741,7 @@ session:list)
  esac ;;
 browser:create)
  read n < "$PATH/current"
+ if [ "$n" -ge 50 ]; then echo '{"sessionId":"'$n'-'$$'"}'; exit 0; fi
  read i < "$PATH/count"
  i=$((i+1))
  echo "$i" > "$PATH/count"
@@ -609,6 +754,11 @@ browser:delete)
 execute:*)
  read n < "$PATH/current"
  if [ ! -f "$PATH/watched$n" ]; then
+ if [ "$n" -ge 50 ]; then
+   id=$(printf '%s' "$9" | /usr/bin/sed -nE 's/.*"agentId":"cloudflare-([0-9]+)".*/\\1/p' | /usr/bin/head -1)
+   echo "$id" > "$PATH/observer$4"
+   if [ "$SCENARIO:$id" = partialScale:27 ]; then exit 1; fi
+ fi
  if [ "$SCENARIO" = scripts ]; then printf "%s" "$9" > "$PATH/launch"; fi
  if [ "$SCENARIO" = partial ] && [ "$4" = 10-2 ]; then exit 1; fi
  if [ "$SCENARIO" = cancel ]; then kill -TERM "$PPID"; fi
@@ -616,7 +766,9 @@ execute:*)
  else
  i=${'\${4#*-}'}
  if [ "$SCENARIO" = scripts ]; then printf "%s" "$9" > "$PATH/collect"; fi
+ if [ "$n" = 31 ] || [ "$n" = 32 ]; then i=$((i+15-n/2)); fi
  id=$(printf '%02d' $((n/2+i)))
+ if [ "$n" -ge 50 ]; then read id < "$PATH/observer$4"; fi
  if [ "$SCENARIO" = wrongAgent ]; then id=99; fi
  samples='[{"selected":true,"local":"relay","remote":"host","currentRoundTripTime":0.01}]'
  case "$SCENARIO:$4" in
@@ -686,12 +838,15 @@ it('installs the real observer on the new ticket document and reads that page fr
         await tick();
     }
 
-    const agent = { url: () => 'https://blackbox.rallar.intactss.com/' + location.search, evaluate };
+    const trace = 'ip=private\nloc=NO\ncolo=OSL\n';
+    const probe = { goto: async () => ({ ok: () => true, text: async () => trace }), close: async () => {} };
+    const agent = { context: () => ({ newPage: async () => probe }), url: () => 'https://blackbox.rallar.intactss.com/' + location.search, evaluate };
     const nextPage = { context: () => ({ browser: () => null, pages: () => [{ url: () => 'about:blank' }, agent] }) };
     const resultBody = await runInNewContext('(' + result.scripts.collect + ')', environment)({ page: nextPage });
     expect(resultBody).toEqual({
         runId: 'mixed-2-1',
         agentId: 'cloudflare-02',
+        placement: { country: 'NO', edge: 'OSL' },
         samples: [{
             selected: true,
             local: 'relay',
@@ -732,18 +887,18 @@ it('checks the requested mixed CLI revision before admitting the production job'
     if (!workflow || typeof workflow !== 'object') {
         throw new Error('Missing workflow');
     }
-    const condition = Reflect.get(workflow, 'jobs')['mixed-rtc'].if;
+    const condition = Reflect.get(workflow, 'jobs')['mixed-plan'].if;
     const expression = condition.trim().replace(/^\$\{\{([\s\S]*)\}\}$/, '$1');
     const admits = (mode: string, total: number, pin: string) =>
         runInNewContext(expression, {
             inputs: { execution_mode: mode, target_agent_count: total, run_id: pin },
-            github: { sha: commit }
+            github: { sha: commit, run_attempt: '1' }
         }, { timeout: 1000 });
-    for (const total of [2, 10, 30]) {
+    for (const total of [2, 10, 30, 50, 100]) {
         const mode = total === 2 ? 'mixed-rtc-cli' : 'mixed-fleet-cli';
         expect(admits(mode, total, apiBuild)).toBe(false);
         expect(admits(mode, total, commit)).toBe(true);
-        expect(admits(mode, total, '')).toBe(total !== 30);
+        expect(admits(mode, total, '')).toBe(total <= 10);
     }
     expect(admits('mixed-rtc', 2, 'other')).toBe(true);
     expect(admits('mixed-fleet', 10, 'other')).toBe(true);

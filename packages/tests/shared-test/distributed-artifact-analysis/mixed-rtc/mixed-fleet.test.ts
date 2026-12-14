@@ -11,50 +11,13 @@ import { expect, it } from 'vitest';
 import type { JsonComparisonObject } from '@shared-test/json-compare/compare-json-values.ts';
 import { createDefaultRallarBlackBoxBrowserTestRuntime } from '@shared-test/rallar-bb-test/create-rallar-black-box-browser-test-runtime.ts';
 import { computeFleetReceipts } from '@shared-test/rallar-bb-test/distributed-artifact-analysis/mixed-rtc/compute-fleet-receipts.ts';
-import { computeMixedFleet } from '@shared-test/rallar-bb-test/distributed-artifact-analysis/mixed-rtc/compute-mixed-fleet.ts';
 import type { FleetEvidence } from '@shared-test/rallar-bb-test/distributed-artifact-analysis/mixed-rtc/compute-participants.ts';
 import { decodeJsonValue } from '@shared-test/rallar-bb-test/runtime/decode-runtime-result-values.ts';
 import { isApiJsonObject } from '@shared/api/api-json-value.ts';
 
 import { readFleetEvents } from '../../../../../scripts/hosted-rallar/mixed-rtc/read-fleet-events.ts';
 import { createBrowserRallarRequiredMethodsTestDouble } from '../../browser-rallar-required-methods-test-double.ts';
-
-interface TrialStart extends JsonComparisonObject {
-    ok: boolean;
-    fullResult: {
-        commandId: string;
-        ok: boolean;
-        value: {
-            results: [
-                { ok: boolean; commandId: string; value: JsonComparisonObject; },
-                { ok: boolean; commandId: string; kind: string; value: JsonComparisonObject; },
-                {
-                    ok: boolean;
-                    commandId: string;
-                    value: {
-                        roomId: string;
-                        actor: string;
-                        status: string;
-                        peerIds: string[];
-                        results: { peerId: string; result: { status: string; }; }[];
-                    };
-                }
-            ];
-        };
-    };
-}
-
-interface TrialReceipt extends JsonComparisonObject {
-    readonly agentId: string;
-    readonly value: JsonComparisonObject & {
-        readonly payload: JsonComparisonObject & { roomId: string; readonly remotePeerId: string; data: JsonComparisonObject & { actor: string; }; };
-    };
-}
-
-interface Trial extends FleetEvidence {
-    readonly rows: TrialStart[];
-    events: TrialReceipt[];
-}
+import { createTrial } from './create-trial.ts';
 
 interface TrialCommand extends JsonComparisonObject {
     readonly commandId: string;
@@ -67,60 +30,6 @@ interface TrialCommand extends JsonComparisonObject {
 interface PartialTrial extends FleetEvidence {
     readonly commands: readonly TrialCommand[];
     readonly events: readonly JsonComparisonObject[];
-}
-
-function createTrial(edges = [[1], [0, 2], [1]], local = 2): Trial {
-    const plan = computeMixedFleet(String(local), String(edges.length - local));
-    if (!plan) {
-        throw new Error('Invalid fixture');
-    }
-    const agents = [...plan.roster.github, ...plan.roster.cloudflare];
-    const rows = agents.map((_, index) => createTrialStart(agents, index, edges[index]));
-    const events = edges.flatMap((peers, sender) =>
-        peers.map((receiver) => ({
-            agentId: agents[receiver],
-            value: {
-                kind: 'message',
-                transport: 'realtime',
-                connection: 'absenceRtc',
-                topic: 'rallar.browser.realtime.message',
-                payload: {
-                    roomId: 'trial',
-                    peerId: 'session-' + receiver,
-                    remotePeerId: 'session-' + sender,
-                    data: { marker: 'same-room-positive-control', topic: 'black-box.absence.control', actor: 'client-' + sender }
-                }
-            }
-        }))
-    );
-    return { runId: 'trial', roster: plan.roster, rows, events };
-}
-
-function createTrialStart(agents: string[], index: number, peers: readonly number[]): TrialStart {
-    const agentId = agents[index];
-    const commandId = 'distributed-dist-trial-start-' + agentId + '-rtc-absence-wait-recipe';
-    const peerIds = peers.map((peer) => 'session-' + peer);
-    const results: TrialStart['fullResult']['value']['results'] = [
-        { ok: true, commandId: 'rtc-absence-connect', value: { clientId: 'client-' + index, sessionId: 'session-' + index, roomId: 'trial' } },
-        {
-            commandId: 'mixed-connected',
-            kind: 'barrier',
-            ok: true,
-            value: { barrierId: 'mixed-connected', outcome: 'released', arrivedAgentIds: agents }
-        },
-        {
-            ok: true,
-            commandId: 'rtc-absence-send-control',
-            value: {
-                roomId: 'trial',
-                actor: 'client-' + index,
-                status: 'sent',
-                peerIds,
-                results: peerIds.map((peerId) => ({ peerId, result: { status: 'sent' } }))
-            }
-        }
-    ];
-    return { agentId, commandId, replayed: false, status: 'SUCCESS', ok: true, fullResult: { commandId, ok: true, value: { results } } };
 }
 
 it('checks every targeted neighbor in both directions without assuming a complete mesh', () => {

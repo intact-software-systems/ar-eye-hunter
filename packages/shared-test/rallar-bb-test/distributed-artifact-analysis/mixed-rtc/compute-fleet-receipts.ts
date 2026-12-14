@@ -13,9 +13,10 @@ import {
     type FleetAgentOutcomes,
     type FleetDiagnosis
 } from './send-diagnosis/compute-fleet-diagnosis.ts';
+import { computeFleetTiming, type FleetTiming, type RecordedDelivery } from './timing/compute-fleet-timing.ts';
 
 interface Received {
-    readonly counts: ReadonlyMap<string, number>;
+    readonly receipts: ReadonlyMap<string, RecordedDelivery>;
     readonly valid: boolean;
 }
 
@@ -31,6 +32,7 @@ interface AgentReport extends FleetAgentOutcomes {
 }
 
 export interface FleetReport {
+    readonly timing: FleetTiming;
     readonly diagnosis: FleetDiagnosis;
     readonly commandOnly: readonly CommandObservation[];
     readonly agents: readonly AgentReport[];
@@ -69,7 +71,7 @@ export function computeFleetReceipts(evidence: FleetEvidence): FleetReport {
     const index = computeParticipants(evidence);
     const formation = computeFleetFormation(evidence, index);
     const received = computeReceived(evidence, index);
-    const delivery = computeDelivery(index, received.counts);
+    const delivery = computeDelivery(index, received.receipts);
     const { matrix, sentWithoutReceipt, unresolvedTargets, validTargets, oneWayTargets } = delivery;
     const participants = [...index.byId.values()];
     const reachableAgents = computeReachableCount(new Map(participants.map((agent) => [agent.session, agent.targets])));
@@ -90,6 +92,7 @@ export function computeFleetReceipts(evidence: FleetEvidence): FleetReport {
     );
     return {
         agents,
+        timing: computeFleetTiming(evidence, index, received.receipts),
         diagnosis: computeFleetDiagnosis(agents, planned),
         unavailableAgents,
         commandOnly: computeCommandObservations(evidence, index, unavailableAgents),
@@ -104,7 +107,7 @@ export function computeFleetReceipts(evidence: FleetEvidence): FleetReport {
     };
 }
 
-function computeDelivery(index: FleetIndex, received: Received['counts']): FleetDelivery {
+function computeDelivery(index: FleetIndex, received: Received['receipts']): FleetDelivery {
     const matrix = {
         githubToGithub: createCounts(),
         githubToCloudflare: createCounts(),
@@ -136,7 +139,7 @@ function computeDelivery(index: FleetIndex, received: Received['counts']): Fleet
             if (sent) {
                 counts.sent++;
             }
-            const matches = received.get(sender.id + '>' + receiver.id) ?? 0;
+            const matches = received.get(sender.id + '>' + receiver.id)?.count ?? 0;
             if (matches > 0) {
                 counts.received++;
                 counts.duplicates += matches - 1;
@@ -181,7 +184,7 @@ function describeAgent(
 }
 
 function computeReceived(evidence: FleetEvidence, index: FleetIndex): Received {
-    const counts = new Map<string, number>();
+    const receipts = new Map<string, RecordedDelivery>();
     let valid = true;
     for (const row of evidence.events) {
         if (!isJsonObject(row)) {
@@ -202,9 +205,9 @@ function computeReceived(evidence: FleetEvidence, index: FleetIndex): Received {
             continue;
         }
         const key = sender.id + '>' + receiver.id;
-        counts.set(key, (counts.get(key) ?? 0) + 1);
+        receipts.set(key, { row, count: (receipts.get(key)?.count ?? 0) + 1 });
     }
-    return { counts, valid };
+    return { receipts, valid };
 }
 
 function createCounts(): Counts {

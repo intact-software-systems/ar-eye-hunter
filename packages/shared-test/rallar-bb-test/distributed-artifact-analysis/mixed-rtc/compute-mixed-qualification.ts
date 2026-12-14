@@ -7,7 +7,10 @@ import type { IceRouteSummary } from './compute-ice-summary.ts';
 import type { MixedFleet } from './compute-mixed-fleet.ts';
 import type { MixedRtcObservation } from './compute-mixed-rtc-receipts.ts';
 import { isJsonObject } from './decode-mixed-rtc-evidence.ts';
+import { decodeGithubLocations, type GithubLocation } from './qualification/compute-github-shard-report.ts';
 import { computeQualifiedDelivery, type QualifiedDelivery } from './qualification/compute-qualified-delivery.ts';
+import type { FleetTiming } from './timing/compute-fleet-timing.ts';
+import { decodeFleetTiming } from './timing/decode-fleet-timing.ts';
 
 export interface QualificationEvidence {
     readonly runId: string;
@@ -19,6 +22,8 @@ export interface QualificationEvidence {
 }
 
 export interface MixedQualification {
+    readonly githubPlacement: readonly GithubLocation[] | undefined;
+    readonly timing: FleetTiming | undefined;
     readonly controller: boolean | undefined;
     readonly runnerCleanup: boolean | undefined;
     readonly delivery: QualifiedDelivery | undefined;
@@ -46,7 +51,18 @@ export function computeMixedQualification(evidence: QualificationEvidence): Mixe
     const ice = computeFleetIceReport(runId, fleet.roster, [...github ?? [], ...cloudflare]);
     const { sampled, measured } = ice.coverage;
     const delivery = matching ? computeQualifiedDelivery(fleet, matching) : undefined;
-    const summary = { controller, runnerCleanup, delivery, sampled, measured, routes: ice.routes };
+    const timing = fleet.total === 2 ? undefined : decodeFleetTiming(matching?.timing, fleet.total);
+    const githubPlacement = decodeGithubLocations(fleet.roster, runner);
+    const summary = {
+        githubPlacement,
+        controller,
+        runnerCleanup,
+        delivery,
+        sampled,
+        measured,
+        routes: ice.routes,
+        timing
+    };
     if (controller === false) {
         return { ...summary, stopReason: 'controller' };
     }
@@ -54,7 +70,7 @@ export function computeMixedQualification(evidence: QualificationEvidence): Mixe
         return { ...summary, stopReason: 'cleanup' };
     }
     if (
-        !runner || !controller || !runnerCleanup || runner.throttled !== false ||
+        !runner || !githubPlacement || !controller || !runnerCleanup || runner.throttled !== false ||
         runner.collectionFailure !== undefined ||
         runner.providerHttpStatus !== undefined || !matching || !fromReceipts || !delivery || !consistent
     ) {

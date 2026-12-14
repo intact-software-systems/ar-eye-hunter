@@ -32,6 +32,7 @@ export interface HostedEvidence {
 }
 
 interface RunCheck {
+    readonly fleet: MixedFleet | undefined;
     readonly id: string;
     readonly commit: string | undefined;
     readonly signal: AbortSignal;
@@ -80,8 +81,7 @@ export async function startWorkflow(
 }
 
 export async function waitForRunner(
-    id: string,
-    commit: string | undefined,
+    { id, commit, fleet }: Pick<RunCheck, 'id' | 'commit' | 'fleet'>,
     parent: AbortSignal
 ): Promise<WorkflowFailure | undefined> {
     const signal = AbortSignal.any([parent, AbortSignal.timeout(300000)]);
@@ -89,7 +89,7 @@ export async function waitForRunner(
         .maxRetryIntervalMsecs(5000).retryIf((error) => error instanceof PreparingRunner && !signal.aborted)
         .waitBeforeRetry(({ delayMsecs }) => wait(delayMsecs, undefined, { signal }));
     try {
-        return await policy.run(() => readRun({ id, commit, signal, phase: 'runner' }));
+        return await policy.run(() => readRun({ id, commit, fleet, signal, phase: 'runner' }));
     }
     catch {
         return { phase: 'runner', reason: 'timeout', canCancel: true };
@@ -108,7 +108,7 @@ export async function watchWorkflow(
     if (!commit || signal.aborted) {
         return watched ? undefined : { phase: 'watch', reason: 'watch', canCancel: true };
     }
-    const failure = await readRun({ id, commit, signal, phase: 'watch' });
+    const failure = await readRun({ id, commit, fleet: undefined, signal, phase: 'watch' });
     return failure ?? (watched ? undefined : { phase: 'watch', reason: 'watch', canCancel: false });
 }
 
@@ -135,7 +135,7 @@ async function readRun(check: RunCheck): Promise<WorkflowFailure | undefined> {
             reason: cause instanceof Error && isTransientGitHubFailure(cause) ? 'unavailable' : 'read'
         };
     }
-    const state = resolveWorkflowState(run, phase, commit);
+    const state = resolveWorkflowState(run, phase, { commit, fleet: check.fleet });
     if (state === 'pending') {
         throw new PreparingRunner();
     }

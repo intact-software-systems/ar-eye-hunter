@@ -165,7 +165,7 @@ export function decodeFleetChildScope(
     return { runtime };
 }
 
-function matchesCommandScope(record: JsonComparisonObject, scope: FleetCommandScope): boolean {
+export function matchesCommandScope(record: JsonComparisonObject, scope: FleetCommandScope): boolean {
     return matchesIfRecorded(record.rootCommandId, scope.rootCommandId) && matchesIfRecorded(record.replayed, false) &&
         matchesIfRecorded(record.runId, scope.runId) &&
         matchesIfRecorded(record.agentId, scope.agentId) &&

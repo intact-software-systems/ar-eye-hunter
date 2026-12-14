@@ -4,7 +4,6 @@ import { join } from 'node:path';
 
 import type { JsonComparisonObject } from '../../../packages/shared-test/json-compare/compare-json-values.ts';
 import {
-    computeFleetIceReport,
     isMeasuredKnownRoute,
     type FleetIceReport
 } from '../../../packages/shared-test/rallar-bb-test/distributed-artifact-analysis/mixed-rtc/compute-fleet-ice-report.ts';
@@ -15,7 +14,6 @@ import {
 import type { MixedRoster } from '../../../packages/shared-test/rallar-bb-test/distributed-artifact-analysis/mixed-rtc/compute-mixed-fleet.ts';
 import {
     computeMixedRtcReceipts,
-    decodeObservation,
     type MixedRtcReceipts
 } from '../../../packages/shared-test/rallar-bb-test/distributed-artifact-analysis/mixed-rtc/compute-mixed-rtc-receipts.ts';
 import {
@@ -25,7 +23,8 @@ import {
 import { Either } from '../../../packages/shared/resilience/Either.ts';
 import { TryWithPolicy } from '../../../packages/shared/resilience/try-with-policy.ts';
 
-import { readSelectedPairs, type MixedRtcAgent } from './join-mixed-rtc-agent.ts';
+import { readIceSamples, writeFleetIce } from './github-shards/read-ice-samples.ts';
+import type { MixedRtcAgent } from './join-mixed-rtc-agent.ts';
 import {
     readControl,
     readEvidence,
@@ -34,8 +33,11 @@ import {
     type HostedControl
 } from './read-hosted-evidence.ts';
 
-export interface HostedRecipeConfig extends HostedControl {
+export interface HostedJob extends HostedControl {
     readonly directory: string;
+}
+
+export interface HostedRecipeConfig extends HostedJob {
     readonly host: string;
     readonly user: string;
 }
@@ -58,9 +60,10 @@ export async function runHostedRecipe(
     config: HostedRecipeConfig,
     agents: readonly MixedRtcAgent[]
 ): Promise<HostedRecipeOutcome> {
-    const budgetMs = config.roster.cloudflare.length === 15 ? 240000 : 165000;
+    const remote = config.roster.cloudflare.length;
+    const budgetMs = remote > 15 ? 300000 : remote === 15 ? 240000 : 165000;
     const deadline = performance.now() + budgetMs;
-    const policy = TryWithPolicy.defaults().maxAttempts(180).maxElapsedMsecs(budgetMs).maxRetryIntervalMsecs(1500)
+    const policy = TryWithPolicy.defaults().maxAttempts(300).maxElapsedMsecs(budgetMs).maxRetryIntervalMsecs(1500)
         .retryIf((error) => error instanceof WaitingForFleet && !config.signal.aborted);
     const ready = await policy.run(() => readFleetReadiness(config, deadline));
     let controllerSucceeded: boolean | undefined;
@@ -91,28 +94,6 @@ export async function runHostedRecipe(
     );
 }
 
-async function readIceSamples(
-    config: HostedRecipeConfig,
-    agents: readonly MixedRtcAgent[]
-): Promise<JsonComparisonObject[] | undefined> {
-    const { signal, runId } = config;
-    if (signal.aborted) {
-        return undefined;
-    }
-    // Browser cleanup can release a pending page evaluation only after the run returns.
-    const stopped = Promise.withResolvers<undefined>();
-    const onAbort = () => stopped.resolve(undefined);
-    signal.addEventListener('abort', onAbort, { once: true });
-    try {
-        const pending = Promise.allSettled(agents.map((agent) => readSelectedPairs(agent, runId)));
-        const readings = await Promise.race([pending, stopped.promise]);
-        return readings?.flatMap((result) => result.status === 'fulfilled' ? result.value : []);
-    }
-    finally {
-        signal.removeEventListener('abort', onAbort);
-    }
-}
-
 async function collectReceipts(
     config: HostedRecipeConfig,
     samples: readonly JsonComparisonObject[],
@@ -122,19 +103,11 @@ async function collectReceipts(
     const pair = roster.github.length + roster.cloudflare.length === 2;
     let step: CollectionFailure['step'] = 'report-analysis';
     try {
-        const ice = pair
-            ? undefined
-            : computeFleetIceReport(
-                runId,
-                roster,
-                samples.flatMap((sample) => decodeObservation(runId, sample, roster))
-            );
-        if (ice) {
-            step = 'ice-write';
-            await writeFile(join(directory, 'ice.json'), JSON.stringify(ice), { flag: 'wx' });
+        const recorded = pair ? undefined : await writeFleetIce(config, samples);
+        if (recorded?.left) {
+            return Either.ofLeft(recorded.left);
         }
-
-        step = 'report-analysis';
+        const ice = recorded?.right;
         let receipts: MixedRtcReceipts | FleetReceipts;
         let failure: CollectionFailure | undefined;
         if (!ice) {

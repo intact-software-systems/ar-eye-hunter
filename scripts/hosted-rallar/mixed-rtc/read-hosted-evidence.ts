@@ -124,7 +124,11 @@ export async function readEvidence(
 }
 
 export function readControl(config: HostedControl, suffix: string, timeoutMs: number): Promise<Response> {
-    return fetch('https://control.rallar.intactss.com/runs/' + config.runId + suffix, {
+    return readControlResource(config, '/runs/' + config.runId + suffix, timeoutMs);
+}
+
+export function readControlResource(config: HostedControl, path: string, timeoutMs: number): Promise<Response> {
+    return fetch('https://control.rallar.intactss.com' + path, {
         headers: { authorization: 'Bearer ' + config.readToken },
         redirect: 'error',
         signal: AbortSignal.any([config.signal, AbortSignal.timeout(timeoutMs)])

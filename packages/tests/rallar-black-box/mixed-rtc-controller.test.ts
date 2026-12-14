@@ -70,7 +70,7 @@ it('streams fleet evidence across UTF-8 chunks, including malformed correlation 
             controller.close();
         }
     });
-    expect(await readFleetEvents(new Response(stream), 'trial', ['rallar.bb.barrier.resolved'])).toEqual([message, snapshot, release, sendStarted, message]);
+    expect(await readFleetEvents(new Response(stream), 'trial')).toEqual([message, snapshot, release, sendStarted, message]);
     await expect(readFleetEvents(new Response('{"value":'), 'trial')).rejects.toThrow();
     await expect(readFleetEvents(new Response('denied', { status: 403 }), 'trial')).rejects.toThrow('Missing recorded events');
 });

@@ -21,9 +21,7 @@ import { isDeepStrictEqual } from 'node:util';
 import type { JsonComparisonObject, JsonValue } from '@shared-test/json-compare/compare-json-values.ts';
 import {
     decodeBarrierArrival,
-    decodeControlBarrierEnvelope,
-    RALLAR_BLACK_BOX_BARRIER_ARRIVED_TOPIC,
-    RALLAR_BLACK_BOX_BARRIER_RESOLVED_TOPIC
+    decodeControlBarrierEnvelope
 } from '@shared-test/rallar-bb-test/barrier/control-barrier-protocol.ts';
 import { BROWSER_TEST_HARNESS_MARGIN_MS } from '@shared-test/rallar-bb-test/browser-test-budgets/browser-test-harness-margin-ms.ts';
 import { CONTROL_AGENT_OPENING_TIMEOUT_MS } from '@shared-test/rallar-bb-test/browser-test-budgets/control-agent-opening-timeout-ms.ts';
@@ -97,12 +95,7 @@ export async function runLocalMixedRtc(
         phase = 'evidence';
         const [rows, events, samples] = await Promise.all([
             readLocalControl(runId, '/results.jsonl').then((response) => readMixedRtcRows(response, 'results')),
-            readLocalControl(runId, '/events.jsonl').then((response) =>
-                readFleetEvents(response, runId, [
-                    RALLAR_BLACK_BOX_BARRIER_ARRIVED_TOPIC,
-                    RALLAR_BLACK_BOX_BARRIER_RESOLVED_TOPIC
-                ])
-            ),
+            readLocalControl(runId, '/events.jsonl').then((response) => readFleetEvents(response, runId)),
             Promise.all(agents.map((agent) => readSelectedPairs(agent, runId)))
         ]);
         return { runId, rows, events, samples: samples.flat(), timing: browsers.timing };

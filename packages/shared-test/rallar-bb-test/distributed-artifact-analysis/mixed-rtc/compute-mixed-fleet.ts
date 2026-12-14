@@ -15,8 +15,15 @@ export interface MixedFleet {
     };
 }
 
+export const MIXED_QUALIFICATION_SIZES = ['1', '5', '15', '25', '50'] as const;
+export const MIXED_GITHUB_SHARD_SIZE = 10;
+
+export function computeGithubShardCount(github: number): number {
+    return github > 15 ? Math.ceil(github / MIXED_GITHUB_SHARD_SIZE) : 1;
+}
+
 export function computeMixedFleet(github: string, cloudflare: string): MixedFleet | undefined {
-    const qualification = github === '15' && cloudflare === '15';
+    const qualification = github === cloudflare && MIXED_QUALIFICATION_SIZES.some((size) => size === github);
     const bounded = /^[1-5]$/.test(github) && /^[1-5]$/.test(cloudflare);
     if (!bounded && !qualification) {
         return undefined;
@@ -24,6 +31,7 @@ export function computeMixedFleet(github: string, cloudflare: string): MixedFlee
     const local = Number(github);
     const remote = Number(cloudflare);
     const total = local + remote;
+    const jobMinutes = 15;
     return {
         roster: {
             github: Array.from({ length: local }, (_, index) => 'github-' + String(index + 1).padStart(2, '0')),
@@ -34,10 +42,10 @@ export function computeMixedFleet(github: string, cloudflare: string): MixedFlee
         },
         total,
         budget: {
-            jobMinutes: 15,
+            jobMinutes,
             cloudflarePeak: remote,
-            cloudflareMinutes: remote * 15,
-            browserMinutes: total * 15,
+            cloudflareMinutes: remote * jobMinutes,
+            browserMinutes: total * jobMinutes,
             maxDirectedMessages: total * (total - 1)
         }
     };

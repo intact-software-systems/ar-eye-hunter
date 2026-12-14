@@ -76,7 +76,7 @@ Append the GitHub count followed by the Cloudflare count, each from 1 through 5.
 node scripts/hosted-rallar/mixed-rtc/dispatch.ts codex/mixed-provider-rtc 5 5
 ```
 
-The CLI prints the resource limits before dispatch. At 5+5 allow one 15-minute job, five concurrent Browser Run sessions, up to 150 combined browser minutes and at most 90 directed sends. These are planning bounds. Check account usage separately. All GitHub browsers share one runner. Geographic spread is unverified.
+The CLI prints the resource limits before dispatch. At 5+5 allow one 15-minute job, five concurrent Browser Run sessions, up to 150 combined browser minutes and at most 90 directed sends. These are planning bounds. Check account usage separately. At this size the GitHub browsers share one runner. Geographic spread is unverified.
 
 The CLI selects mixed-fleet-cli for more than two agents. For unattended fleets select mixed-fleet, set target_agent_count to the sum and agents_per_job to the GitHub count. For up to five agents per provider the runner allows 165 seconds for the exact roster. The CLI releases every acquired session even on partial startup. Check its deletion count separately from the runner outcome.
 
@@ -112,19 +112,42 @@ To keep the workstation's ICE evidence for offline comparison, set `RALLAR_MIXED
 
 For each workflow that reaches evidence collection, the CLI writes `mixed-<runId>-1.cloudflare.json` with mode `0600` and refuses to overwrite files. It contains the mixed run ID and sanitized Cloudflare observations. Save the CLI output and matching GitHub artifact separately. Check `cloudflareCollectionComplete` and cleanup in the CLI result even when a file exists. Partial samples help diagnose failure but never authorize another cohort. A write failure stops progression. Without the option, samples remain in memory only.
 
-Choose the whole progression before dispatch. Each invocation starts from a fresh pair. The last row also requires a separate `--allow-15` flag.
+Choose the whole progression before dispatch. The table lists GitHub browsers per stage. Each stage has an equal number of Cloudflare browsers, a new workflow ID and a fresh room. Job limits include the two-minute planning job, 15 minutes per browser job and three minutes for each multi-runner merge.
 
-| Target                  | Cohorts in order | --peak | --cloudflare-minutes | Total job minutes | Maximum directed sends |
-| ----------------------- | ---------------- | -----: | -------------------: | ----------------: | ---------------------: |
-| --qualify 1             | 1+1              |      1 |                   15 |                15 |                      2 |
-| --qualify 5             | 1+1, 5+5         |      5 |                   90 |                30 |                     92 |
-| --qualify 15 --allow-15 | 1+1, 5+5, 15+15  |     15 |                  315 |                45 |                    962 |
+| Target | Stages per provider | Peak | Cloudflare minutes | GitHub job minutes | Maximum directed sends |
+| --- | --- | ---: | ---: | ---: | ---: |
+| 1 | 1 | 1 | 15 | 17 | 2 |
+| 5 | 1, 5 | 5 | 90 | 34 | 92 |
+| 15 with `--allow-15` | 1, 5, 15 | 15 | 315 | 51 | 962 |
+| 15 with three trials | 1, 5, 15 × 3 | 15 | 765 | 85 | 2,702 |
+| 25 | 1, 5, 15 × 3, 25 | 25 | 1,140 | 135 | 5,152 |
+| 50 | 1, 5, 15 × 3, 25, 50 | 50 | 1,890 | 215 | 15,052 |
+
+### Repeatability and scale
+
+Only run a paid progression after approval for its peak and cumulative spend. For three trials add `--allow-15 --repeat-15 3` and set a fresh evidence directory. For larger fleets include each additional size flag up to the chosen target. The following example includes every stage.
+
+```sh
+RALLAR_MIXED_RTC_EVIDENCE_DIR="$(mktemp -d)/campaign" \
+node scripts/hosted-rallar/mixed-rtc/dispatch.ts codex/mixed-provider-rtc \
+  --qualify 50 --allow-15 --repeat-15 3 --allow-25 --allow-50 \
+  --commit "$WORKFLOW_SHA" --api-build "$API_BUILD" --spa-asset "$SPA_ASSET" \
+  --peak 50 --cloudflare-minutes 1890
+```
+
+[dispatch.ts](dispatch.ts) checks the [plan](qualification-plan.ts) before funding a workflow. [HostedTrial](hosted-trial.ts) waits for the matching runner steps, acquires sessions, watches the workflow, collects observations and verifies cleanup. The first failed cohort ends the command. Each finished stage produces a private cumulative checkpoint, `through-N.json`, or a final `comparison.json` on completion or failure. Keep prior campaigns including failures. A new invocation starts from 1+1 with no credit for prior runs.
+
+[Trial comparison](../../../packages/shared-test/rallar-bb-test/distributed-artifact-analysis/mixed-rtc/qualification/compute-trial-comparison.ts) distinguishes three successful 15+15 trials from completion of the requested ladder. Compare startup and per-run p95 timings across successful repetitions. Each attempt includes total elapsed time. Startup runs from waiting for GitHub after dispatch until Cloudflare launch completes. [Receiver timing](../../../packages/shared-test/rallar-bb-test/distributed-artifact-analysis/mixed-rtc/timing/compute-fleet-timing.ts) uses each browser's own history. Connection measures arrival to release. Layout measures first layout arrival to the common ready round. Delivery measures time from that local release until the last expected inbound control, zero if all were already present. This is a completion interval, not an application RTT. Repeated campaigns require full timing coverage from 15+15 onward. Pair runs have no event timings.
+
+[Job planning](github-shards/plan-mixed-jobs.ts) keeps one GitHub job through 15+15. At 25+25 it assigns 10, 10 and 5 GitHub browsers. At 50+50 five jobs each run ten. Only the primary starts the global recipe. [Workers](github-shards/run-github-worker.ts) stay connected through the shared terminal state. [Merge](github-shards/merge-github-shards.ts) validates each assignment, ICE coverage and cleanup before publishing combined results. The frozen roster and both barriers cover all browsers.
+
+The placement probe reads Cloudflare's public trace once per GitHub runner and from a separate page per Cloudflare browser. Only the exit country and Cloudflare edge code are retained. Unknown values remain explicit. These observations cannot establish physical browser location, network independence or the remote endpoint of an ICE sample.
 
 These are planning limits including setup. Combined browser minutes are twice the Cloudflare minutes. Relay bytes, actual charges and billing allowances are unmeasured. Account idleness cannot reserve capacity. A hard interruption or failed deletion can incur additional cost until the nine-minute inactivity expiry. Verify residual sessions and remaining budget before any retry.
 
-Before each dispatch, the CLI checks the branch head, API build, SPA entry asset and idle Browser Run account. The qualification CLI passes the expected SHA in the existing `run_id` workflow input. In mixed CLI modes the production job rejects a mismatched SHA before setup and requires a pin for 30 agents. The actual mixed run ID always comes from the GitHub run number and attempt. Manual small runs omit the pin. The workstation checks the first attempt's workflow commit before acquisition and at completion. It requires an empty account again before acquisition and after deleting owned sessions. A version check is a point-in-time observation and cannot prevent a deployment during the run.
+Before each dispatch, the CLI checks the branch head, API build, SPA entry asset and idle Browser Run account. The qualification CLI passes the expected SHA in the existing `run_id` workflow input. In mixed CLI modes the production job rejects a mismatched SHA before setup and requires a pin above ten agents. The actual mixed run ID always comes from the GitHub run number and attempt. Manual small runs omit the pin. The workstation checks the first attempt's workflow commit before acquisition and at completion. It requires an empty account again before acquisition and after deleting owned sessions. A version check is a point-in-time observation and cannot prevent a deployment during the run.
 
-Each cohort has a 14-minute workstation deadline, leaving time for bounded cleanup. The runner gets up to five minutes to reach the hosted step. Browser startup runs serially for up to 150 seconds (225 seconds for 15+15). Cleanup attempts up to five deletions at a time.
+Each cohort has a 14-minute workstation deadline, leaving time for bounded cleanup. The runner gets up to five minutes to reach the hosted step. Cloudflare startup is serial through 15+15, with a 150-second deadline below 15+15 and 225 seconds from 15+15 onward. Larger cohorts launch in groups of up to three separated by at least one second and collect observations in groups of five. Cleanup attempts up to five deletions at a time.
 
 The CLI dispatches each workflow once. It makes up to three attempts on transient HTTP errors during GitHub status reads and cancellation. If supervision fails, inspect `workflowFailure.phase` (runner startup or final watch) and `workflowFailure.reason`. A completed run or a detected rerun is left alone. For an unfinished run, `cancelRequested` reports whether GitHub accepted cancellation. Verify the terminal state in Actions before retrying, even when the request succeeded.
 
@@ -222,7 +245,7 @@ When only one stream is usable, the runner saves `receipts.json` if it can repor
 
 ### Fleet ICE coverage
 
-`ice.json` and completed fleet receipts share the same `runId`, selected `observations`, pooled `routes` and `coverage`. Compare `coverage.planned` with `sampled` (at least one selected sample) and `measured` (at least one direct or TURN sample with a valid RTT). These count browsers once each. One measured browser still satisfies the hosted ICE check, even when others have no samples. Delivery is evaluated separately.
+`ice.json` and completed fleet receipts share the same `runId`, selected `observations`, pooled `routes` and `coverage`. Compare `coverage.planned` with `sampled` (at least one selected sample) and `measured` (at least one direct or TURN sample with a valid RTT). These count browsers once each. The single-runner job checks for at least one measured browser. Sharded jobs require full GitHub observer coverage at merge and qualification requires every observer on both providers. Delivery is evaluated separately.
 
 `coverage.observers` follows roster order, GitHub then Cloudflare. The provider identifies the observing browser. Empty routes mean no selected sample was available. An unknown route can have a measured RTT, and a known route can lack one. Route summaries count repeated samples, include zero milliseconds and show null median and p95 when no RTT was measured. Samples cannot identify the remote provider, location, individual transport, route changes or application latency.
 

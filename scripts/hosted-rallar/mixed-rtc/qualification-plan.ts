@@ -3,6 +3,7 @@ import { parseArgs, promisify } from 'node:util';
 
 import {
     computeMixedFleet,
+    MIXED_QUALIFICATION_SIZES,
     type MixedFleet
 } from '../../../packages/shared-test/rallar-bb-test/distributed-artifact-analysis/mixed-rtc/compute-mixed-fleet.ts';
 
@@ -18,6 +19,7 @@ export interface Qualification {
     readonly commit: string;
     readonly apiBuild: string;
     readonly spaAsset: string;
+    readonly repeat15: number;
     readonly peak: number;
     readonly cloudflareMinutes: number;
 }
@@ -38,17 +40,23 @@ export function decodeDispatchPlan([ref, ...args]: string[]): DispatchPlan | und
     }
     const fleets: MixedFleet[] = [];
     let minutes = 0;
-    for (const count of ['1', '5', '15']) {
+    for (const count of MIXED_QUALIFICATION_SIZES) {
         const fleet = computeMixedFleet(count, count);
         if (!fleet) {
             return undefined;
         }
-        minutes += fleet.budget.cloudflareMinutes;
+        const attempts = count === '15' ? qualification.repeat15 : 1;
+        minutes += fleet.budget.cloudflareMinutes * attempts;
         if (fleet.budget.cloudflarePeak > qualification.peak || minutes > qualification.cloudflareMinutes) {
             return undefined;
         }
-        fleets.push(fleet);
+        for (let attempt = 0; attempt < attempts; attempt++) {
+            fleets.push(fleet);
+        }
         if (count === args[1]) {
+            if (qualification.repeat15 === 3 && minutes !== qualification.cloudflareMinutes) {
+                return undefined;
+            }
             return { ref, fleets, qualification };
         }
     }
@@ -70,20 +78,34 @@ function decodeQualification(args: string[]): Qualification | undefined {
                 'spa-asset': { type: 'string' },
                 peak: { type: 'string' },
                 'cloudflare-minutes': { type: 'string' },
-                'allow-15': { type: 'boolean' }
+                'allow-15': { type: 'boolean' },
+                'repeat-15': { type: 'string' },
+                'allow-25': { type: 'boolean' },
+                'allow-50': { type: 'boolean' }
             }
         });
         const { commit, 'api-build': apiBuild, 'spa-asset': spaAsset, peak, 'cloudflare-minutes': minutes } = values;
+        const target = Number(values.qualify);
+        const repeat = values['repeat-15'];
         if (
-            tokens.length !== Object.keys(values).length || !!values['allow-15'] !== (values.qualify === '15') ||
+            tokens.length !== Object.keys(values).length || !!values['allow-15'] !== (target >= 15) ||
+            !!values['allow-25'] !== (target >= 25) || !!values['allow-50'] !== (target >= 50) ||
+            (repeat !== undefined && (repeat !== '3' || target < 15)) || (target > 15 && !repeat) ||
             !commit || !/^[a-f0-9]{40}$/.test(commit) || !apiBuild || !/^[a-f0-9]{40}$/.test(apiBuild) ||
             !spaAsset || !/^index-[a-zA-Z0-9_-]{1,64}\.js$/.test(spaAsset) ||
-            !peak || !minutes || !/^([1-9]|1[0-5])$/.test(peak) || !/^[1-9]\d{0,2}$/.test(minutes) ||
-            Number(minutes) > 315
+            !peak || !minutes || !/^[1-9]\d?$/.test(peak) || !/^[1-9]\d{0,3}$/.test(minutes) ||
+            Number(peak) > Math.max(15, target) || (!repeat && Number(minutes) > 315)
         ) {
             return undefined;
         }
-        return { commit, apiBuild, spaAsset, peak: Number(peak), cloudflareMinutes: Number(minutes) };
+        return {
+            commit,
+            apiBuild,
+            spaAsset,
+            repeat15: repeat ? 3 : 1,
+            peak: Number(peak),
+            cloudflareMinutes: Number(minutes)
+        };
     }
     catch {
         return undefined;

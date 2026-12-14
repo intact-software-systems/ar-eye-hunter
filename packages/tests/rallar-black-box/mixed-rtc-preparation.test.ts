@@ -5,6 +5,7 @@ import { join } from 'node:path';
 
 import { expect, it } from 'vitest';
 
+import { decodeDistributedRunManifest } from '@shared-test/rallar-bb-test/distributed-run-validation.ts';
 import type { RallarBlackBoxTestRecipe } from '@shared-test/rallar-bb-test/rallar-black-box-test-contracts.ts';
 
 function expectCoordinatedControl(commands: RallarBlackBoxTestRecipe['commands'], groupId: string): void {
@@ -87,18 +88,20 @@ it('materializes the complete fleet in one isolated room and rejects unbounded c
     }
 });
 
-it('scopes the qualification manifest to thirty agents and refuses implicit large dispatch', () => {
+it.each([15, 25, 50])('scopes the %i per provider manifest and refuses implicit large dispatch', (count) => {
+    const size = String(count);
     const root = mkdtempSync(join(tmpdir(), 'qualification-'));
     const directory = 'scripts/hosted-rallar/mixed-rtc/';
     try {
-        const prepare = spawnSync(process.execPath, [directory + 'prepare.ts', 'large', root, '15', '15'], { encoding: 'utf8' });
+        const prepare = spawnSync(process.execPath, [directory + 'prepare.ts', 'large', root, size, size], { encoding: 'utf8' });
         expect(prepare.status, prepare.stderr).toBe(0);
         const manifest = JSON.parse(readFileSync(join(root, 'large', 'manifest.json'), 'utf8'));
-        expect(manifest.targetPolicy.expectedParticipantCount).toBe(30);
+        expect(decodeDistributedRunManifest(manifest).left).toBeUndefined();
+        expect(manifest.targetPolicy.expectedParticipantCount).toBe(count * 2);
         expect(manifest.metadata.recommendedTerminalTimeoutSeconds).toBe(419);
         expect(manifest.group.groupId).toBe('large');
         expectCoordinatedControl(manifest.recipes[0].recipe.commands, 'large');
-        const result = spawnSync(process.execPath, [directory + 'dispatch.ts', 'trial', '15', '15'], { env: { CLOUDFLARE_ACCOUNT_ID: 'test', PATH: root } });
+        const result = spawnSync(process.execPath, [directory + 'dispatch.ts', 'trial', size, size], { env: { CLOUDFLARE_ACCOUNT_ID: 'test', PATH: root } });
         expect(result.status).toBe(2);
     }
     finally {

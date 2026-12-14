@@ -4,9 +4,12 @@ import { chromium } from 'playwright';
 
 import { computeMixedFleet } from '../../../packages/shared-test/rallar-bb-test/distributed-artifact-analysis/mixed-rtc/compute-mixed-fleet.ts';
 import { validateMixedRtcRunId } from '../../../packages/shared-test/rallar-bb-test/distributed-artifact-analysis/mixed-rtc/mixed-rtc-pair.ts';
+import { computeGithubPlacement } from '../../../packages/shared-test/rallar-bb-test/distributed-artifact-analysis/mixed-rtc/qualification/compute-github-shard-report.ts';
 
+import { runGithubWorker } from './github-shards/run-github-worker.ts';
 import { joinMixedRtcAgent } from './join-mixed-rtc-agent.ts';
 import { launchCloudflare, type PilotSession } from './launch-cloudflare.ts';
+import { readNetworkPlacement } from './read-network-placement.ts';
 import { MIXED_RTC_PILOT_TIMEOUT_MS, runHostedRecipe } from './run-hosted-recipe.ts';
 import { startMixedRtcFleet } from './start-mixed-rtc-fleet.ts';
 
@@ -20,11 +23,14 @@ const {
     HOME,
     PATH
 } = process.env;
-const [runId, directory, github, cloudflare] = process.argv.slice(2);
+const [runId, directory, github, cloudflare, shardIndex] = process.argv.slice(2);
 const fleet = computeMixedFleet(github, cloudflare);
+const placement = fleet && computeGithubPlacement(fleet.roster).find((job) => String(job.shardIndex) === shardIndex);
+const controller = placement?.shardIndex === 1 && host && user ? { host, user } : undefined;
 if (
-    !fleet || (fleet.total === 30 && mode !== 'mixed-rtc-cli') || !directory || validateMixedRtcRunId(runId).length ||
-    !readToken || !host || !user ||
+    !fleet || !placement || (fleet.total > 10 && mode !== 'mixed-rtc-cli') || !directory ||
+    validateMixedRtcRunId(runId).length ||
+    !readToken || (placement.shardIndex === 1 && !controller) ||
     (mode !== 'mixed-rtc-cli' &&
         (mode !== 'mixed-rtc' || !accountId || !/^[a-f0-9]{32}$/i.test(accountId) || !apiToken))
 ) {
@@ -36,8 +42,9 @@ const cancellation = new AbortController();
 process.once('SIGTERM', () => cancellation.abort());
 process.once('SIGINT', () => cancellation.abort());
 const signal = AbortSignal.any([cancellation.signal, AbortSignal.timeout(MIXED_RTC_PILOT_TIMEOUT_MS)]);
-const config = { roster: fleet.roster, runId, directory, host, user, readToken, signal };
-const outcome = await startMixedRtcFleet(fleet.roster, {
+const config = { roster: fleet.roster, runId, directory, readToken, signal };
+const assignment = { github: placement.agentIds, cloudflare: fleet.roster.cloudflare };
+const outcome = await startMixedRtcFleet(assignment, {
     launchGithub: async (): Promise<PilotSession> => {
         const browser = await chromium.launch({ env: { HOME, PATH }, handleSIGINT: false, handleSIGTERM: false });
         return { connect: async () => browser, close: () => browser.close() };
@@ -47,10 +54,12 @@ const outcome = await startMixedRtcFleet(fleet.roster, {
         : undefined,
     join: async (session, provider, agentId) =>
         joinMixedRtcAgent(await session.connect(), provider, { runId, agentId, signal }),
-    run: (agents) => runHostedRecipe(config, agents)
+    run: (agents) =>
+        controller ? runHostedRecipe({ ...config, ...controller }, agents) : runGithubWorker(config, agents)
 }, signal);
 const report = {
     ...outcome,
+    githubPlacement: [{ ...placement, ...await readNetworkPlacement() }],
     runId,
     github: fleet.roster.github.length,
     cloudflare: fleet.roster.cloudflare.length,

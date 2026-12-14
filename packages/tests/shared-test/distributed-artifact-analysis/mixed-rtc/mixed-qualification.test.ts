@@ -181,13 +181,40 @@ it('limits each provider independently and computes the resource envelope', () =
     expect(plan?.budget).toMatchObject({ cloudflarePeak: 5, maxDirectedMessages: 90, jobMinutes: 15 });
 });
 
-it('allows only a balanced fifteen per provider beyond the smaller cap', () => {
-    for (const [local, remote] of [['6', '6'], ['15', '5'], ['14', '16'], ['5', '15'], ['16', '16'], ['015', '15']]) {
-        expect(computeMixedFleet(local, remote)).toBeUndefined();
+it.each([
+    ['6', '6'],
+    ['15', '5'],
+    ['14', '16'],
+    ['5', '15'],
+    ['16', '16'],
+    ['015', '15'],
+    ['25', '15'],
+    ['25', '50'],
+    ['50', '25'],
+    ['51', '51'],
+    ['050', '050']
+])('rejects unsupported or unbalanced %s+%s cohorts', (local, remote) => {
+    expect(computeMixedFleet(local, remote)).toBeUndefined();
+});
+
+it.each([
+    { size: '15', last: 'github-15', firstRemote: 'cloudflare-16', lastRemote: 'cloudflare-30', minutes: 225, sends: 870 },
+    { size: '25', last: 'github-25', firstRemote: 'cloudflare-26', lastRemote: 'cloudflare-50', minutes: 375, sends: 2450 },
+    { size: '50', last: 'github-50', firstRemote: 'cloudflare-51', lastRemote: 'cloudflare-100', minutes: 750, sends: 9900 }
+])('budgets $size per provider with unique identities across all jobs', ({ size, last, firstRemote, lastRemote, minutes, sends }) => {
+    const fleet = computeMixedFleet(size, size);
+    if (!fleet) {
+        throw new Error('Expected a supported size');
     }
-    const fleet = computeMixedFleet('15', '15');
-    expect(fleet?.budget).toMatchObject({ cloudflarePeak: 15, cloudflareMinutes: 225, browserMinutes: 450, maxDirectedMessages: 870 });
-    expect(fleet?.roster.github.at(-1)).toBe('github-15');
-    expect(fleet?.roster.cloudflare[0]).toBe('cloudflare-16');
-    expect(fleet?.roster.cloudflare.at(-1)).toBe('cloudflare-30');
+    expect(fleet.budget).toEqual({
+        jobMinutes: 15,
+        cloudflarePeak: Number(size),
+        cloudflareMinutes: minutes,
+        browserMinutes: 2 * minutes,
+        maxDirectedMessages: sends
+    });
+    expect(fleet.roster.github.at(-1)).toBe(last);
+    expect(fleet.roster.cloudflare[0]).toBe(firstRemote);
+    expect(fleet.roster.cloudflare.at(-1)).toBe(lastRemote);
+    expect(new Set([...fleet.roster.github, ...fleet.roster.cloudflare]).size).toBe(2 * Number(size));
 });

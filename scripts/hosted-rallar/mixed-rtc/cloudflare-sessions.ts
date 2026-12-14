@@ -1,4 +1,5 @@
 import { execFile } from 'node:child_process';
+import { setTimeout as delay } from 'node:timers/promises';
 import { promisify } from 'node:util';
 
 import type { JsonValue } from '../../../packages/shared-test/json-compare/compare-json-values.ts';
@@ -13,7 +14,14 @@ import type {
     CloudflareRead
 } from '../../../packages/shared-test/rallar-bb-test/distributed-artifact-analysis/mixed-rtc/qualification/decode-cloudflare-collection.ts';
 
+import {
+    decodeNetworkPlacement,
+    toNetworkPlacement,
+    type NetworkPlacement
+} from '../../../packages/shared-test/rallar-bb-test/distributed-artifact-analysis/mixed-rtc/qualification/decode-network-placement.ts';
+
 import { createCloudflareLaunchScript, hostedEndpoints } from './join-mixed-rtc-agent.ts';
+import { NETWORK_TRACE_URL } from './read-network-placement.ts';
 
 interface ObserverRead {
     readonly status: CloudflareRead['status'];
@@ -26,12 +34,24 @@ const readSamples = `async ({page})=>{
     const pages=browser ? browser.contexts().flatMap(context=>context.pages()) : page.context().pages();
     const agents=pages.filter(candidate=>new URL(candidate.url()).origin===${JSON.stringify(hostedEndpoints.origin)});
     if(agents.length!==1){throw new Error('Missing or ambiguous agent');}
-    return agents[0].evaluate(()=>{
+    const evidence=await agents[0].evaluate(()=>{
         const query=new URLSearchParams(location.search);
         const samples=window.mixedRtcSamples.map(({selected,local,remote,currentRoundTripTime})=>
             ({selected,local,remote,currentRoundTripTime}));
         return {runId:query.get('runId'),agentId:query.get('agentId'),samples};
     });
+    let trace='';
+    let probe;
+    try {
+        probe=await agents[0].context().newPage();
+        const response=await probe.goto(${
+    JSON.stringify(NETWORK_TRACE_URL)
+},{timeout:3000,waitUntil:'domcontentloaded'});
+        if(response?.ok()){trace=await response.text();}
+    } catch {} finally {
+        await probe?.close().catch(()=>undefined);
+    }
+    return {...evidence,placement:(${toNetworkPlacement.toString()})(trace)};
 }`;
 
 export async function isCloudflareIdle(signal: AbortSignal): Promise<boolean> {
@@ -49,6 +69,7 @@ export async function isCloudflareIdle(signal: AbortSignal): Promise<boolean> {
 }
 
 export class CloudflareSessions {
+    private readonly locations = new Map<string, NetworkPlacement>();
     private readonly sessions = new Map<string, string>();
     private readonly runId: string;
     private readonly roster: MixedRoster;
@@ -62,50 +83,83 @@ export class CloudflareSessions {
         return this.sessions.size;
     }
 
+    get placement(): readonly NetworkPlacement[] {
+        return this.roster.cloudflare.map((agent) => this.locations.get(agent) ?? toNetworkPlacement(''));
+    }
+
     async start(signal: AbortSignal): Promise<boolean> {
-        for (const agentId of this.roster.cloudflare) {
-            signal.throwIfAborted();
-            // Finish an in-flight create even on cancellation so its session can be deleted.
-            const acquired = await execute('cf', [
-                'browser-run',
-                'devtools',
-                'browser',
-                'create',
-                '--keep-alive',
-                '540000'
-            ], { timeout: 30000 });
-            const session = JSON.parse(acquired.stdout).sessionId;
-            if (
-                typeof session !== 'string' || !/^[a-zA-Z0-9_][a-zA-Z0-9_-]{0,127}$/.test(session) ||
-                this.sessions.has(session)
-            ) {
-                return false;
+        const agents = this.roster.cloudflare;
+        const createsPerSecond = 3;
+        const width = agents.length > 15 ? createsPerSecond : 1;
+        const nextStartMs: number[] = [];
+        for (let offset = 0; offset < agents.length; offset += width) {
+            const waitMs = (nextStartMs[offset] ?? 0) - performance.now();
+            if (waitMs > 0) {
+                await delay(Math.ceil(waitMs), undefined, { signal });
             }
-            this.sessions.set(session, agentId);
-            const script = createCloudflareLaunchScript(this.runId, agentId);
-            const launch = await runBrowserScript(session, script, signal);
-            if (!isJsonObject(launch) || launch.launched !== true) {
+            const batch = agents.slice(offset, offset + width);
+            const launches = batch.map((agentId) => this.launch(agentId, signal));
+            // Reuse each create slot after one second plus 50 ms of scheduling margin.
+            nextStartMs[offset + createsPerSecond] = performance.now() + 1050;
+            const results = await Promise.allSettled(launches);
+            if (!results.every((result) => result.status === 'fulfilled' && result.value)) {
                 return false;
             }
         }
         return true;
     }
 
+    private async launch(agentId: string, signal: AbortSignal): Promise<boolean> {
+        signal.throwIfAborted();
+        // A create can finish after cancellation. Register its session before observing the abort.
+        const acquired = await execute(
+            'cf',
+            ['browser-run', 'devtools', 'browser', 'create', '--keep-alive', '540000'],
+            { timeout: 30000 }
+        );
+        const session = JSON.parse(acquired.stdout).sessionId;
+        if (
+            typeof session !== 'string' || !/^[a-zA-Z0-9_][a-zA-Z0-9_-]{0,127}$/.test(session) ||
+            this.sessions.has(session)
+        ) {
+            return false;
+        }
+        this.sessions.set(session, agentId);
+        signal.throwIfAborted();
+        const script = createCloudflareLaunchScript(this.runId, agentId);
+        const launch = await runBrowserScript(session, script, signal);
+        return isJsonObject(launch) && launch.launched === true;
+    }
+
     async readObservations(signal: AbortSignal): Promise<CloudflareCollection> {
         const observations: MixedRtcObservation[] = [];
         const cloudflareReads: CloudflareRead[] = [];
-        for (const [session, agentId] of this.sessions) {
-            const observer = this.roster.github.length + cloudflareReads.length + 1;
-            const read = await this.readObserver(session, agentId, signal);
-            cloudflareReads.push({ observer, status: read.status, samples: read.observations.length });
-            observations.push(...read.observations);
+        const byAgent = new Map(Array.from(this.sessions, ([session, agent]) => [agent, session]));
+        const width = this.roster.cloudflare.length > 15 ? 5 : 1;
+        for (let offset = 0; offset < this.roster.cloudflare.length; offset += width) {
+            const agents = this.roster.cloudflare.slice(offset, offset + width);
+            const batch = await Promise.all(
+                agents.map((agent) => this.readObserver(byAgent.get(agent), agent, signal))
+            );
+            for (const read of batch) {
+                const observer = this.roster.github.length + cloudflareReads.length + 1;
+                cloudflareReads.push({ observer, status: read.status, samples: read.observations.length });
+                observations.push(...read.observations);
+            }
         }
         return { runId: this.runId, observations, cloudflareReads };
     }
 
-    private async readObserver(session: string, agentId: string, signal: AbortSignal): Promise<ObserverRead> {
+    private async readObserver(
+        session: string | undefined,
+        agentId: string,
+        signal: AbortSignal
+    ): Promise<ObserverRead> {
         if (signal.aborted) {
             return { status: 'interrupted', observations: [] };
+        }
+        if (!session) {
+            return { status: 'failed', observations: [] };
         }
         let result: JsonValue;
         try {
@@ -119,6 +173,10 @@ export class CloudflareSessions {
             !Array.isArray(result.samples)
         ) {
             return { status: 'invalid', observations: [] };
+        }
+        const placement = decodeNetworkPlacement(result.placement);
+        if (placement) {
+            this.locations.set(agentId, placement);
         }
         if (!result.samples.length) {
             return { status: 'empty', observations: [] };
