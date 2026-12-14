@@ -19,6 +19,7 @@ export interface SessionProps {
 }
 export interface Display {
     trialSuccess?: SoloPlay['trialSuccess'];
+    portal?: string;
     feeding?: boolean;
     jumping?: boolean;
     game?: PlayFrame['game'];
@@ -158,6 +159,7 @@ function startSession(
         if (!play && studio.room?.access.paused) {
             input.clear();
         }
+        const travel = input.takeTravel();
         const sample = input.sample(driving, scene.aspect);
         const frame = play ? play.advance(elapsed, sample, input.swimmer) : studio.room?.play?.advance(elapsed, sample);
         handle = requestAnimationFrame(render);
@@ -178,6 +180,15 @@ function startSession(
         }
         const display = displayFor(frame, now);
         display.trialSuccess = play?.trialSuccess;
+        if (play && !view.testing && !props.demo && !input.swimmer && view.portals.length) {
+            display.portal = play.nearbyPortal(view.portals);
+        }
+        if (
+            travel && play && !props.demo && !view.testing && !input.swimmer && !frame.occupied &&
+            (display.portal || view.returnWorld)
+        ) {
+            void studio.travel(display.portal);
+        }
         display.feeding = play?.feeding;
         display.jumping = input.swimmer && play?.jumping(input.swimmer.id);
         driving = display.driving;

@@ -73,7 +73,7 @@ export class StudioFiles {
                 : this.snapshot().notice
         });
     }
-    async switchWorld(destination: FjordWorld | string) {
+    async switchWorld(destination: FjordWorld | string, via: 'menu' | 'portal' = 'menu') {
         if (this.snapshot().busy || this.snapshot().status !== 'Saved') {
             return;
         }
@@ -85,6 +85,13 @@ export class StudioFiles {
         }
 
         const { state, draftNotice } = await this.dependencies.library.readWorkspace(world);
+        if (via === 'portal' && draftNotice) {
+            this.publish({
+                busy: false,
+                notice: 'This world needs attention. Open it from Worlds to check the saved workspace.'
+            });
+            return;
+        }
         this.publish({
             world,
             worlds: [world, ...this.snapshot().worlds.filter((item) => item.id !== world.id)],

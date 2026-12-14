@@ -49,6 +49,14 @@ To move a template, choose **Export**. On the other device select **Import templ
 
 [Desktop templates](first-play/desktop-templates.png) · [Phone templates](first-play/phone-templates.png)
 
+### Connect saved worlds
+
+In **Build**, select a placed creation. Under **Abilities → World portal**, choose another saved world. Enter Play, walk within three metres and face the creation. Tap **Travel to** or press **T** to arrive at the other world's starting point. Use **Back to** to return to the previous world. When both buttons appear, **T** takes the nearby portal. Set the picker to **Off** to disconnect it.
+
+Links stay in your private workspace on this device. They are absent from exports, library copies and multiplayer rooms. **Teleport** still connects creations inside one world. If the destination needs recovery, open it from **Worlds** before trying again.
+
+[Desktop linking](first-play/desktop-portal-link.png) · [Desktop travel](first-play/desktop-portal-travel.png) · [Phone linking](first-play/phone-portal-link.png) · [Phone travel](first-play/phone-portal-travel.png)
+
 ## Preview motion before placing a creation
 
 In the solo workshop, choose **Bring to life** after **Make 3D**. Choose **Swim** for a moving swimmer or try one of three animations on the whole model.

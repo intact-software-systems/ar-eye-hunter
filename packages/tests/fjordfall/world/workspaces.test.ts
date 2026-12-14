@@ -620,3 +620,78 @@ it('never restores a cutting stroke under the Paint tool', async () => {
     expect(restored.snapshot().brush).toEqual({ shape: 'Brush', size: 5, strength: 2, mirror: 'Width' });
     await restored.dispose();
 });
+
+async function portalPair(device: Device) {
+    const studio = await device.startDraft();
+    const destination = studio.snapshot().world.id;
+    const draft = studio.selection;
+    await expect.poll(() => studio.snapshot().draftSaving).toBe(false);
+    await studio.files.newWorld();
+    studio.paint(createTrout());
+    await studio.files.save();
+    studio.create();
+    studio.beginPlacement('new');
+    studio.place();
+    const source = studio.snapshot().world.id;
+    const gate = studio.selection!.id;
+    await expect.poll(() => studio.snapshot().status).toBe('Saved');
+    studio.linkPortal(gate, destination);
+    await expect.poll(() => studio.snapshot().draftSaving).toBe(false);
+    return { studio, source, destination, gate, draft };
+}
+it('persists a world portal privately, enters Play across worlds and restores the destination draft on return', async () => {
+    const device = new Device();
+    const { studio, source, destination, gate, draft } = await portalPair(device);
+    expect(JSON.stringify(studio.snapshot().world)).not.toContain('"portals"');
+    await studio.dispose();
+    const restored = await device.open();
+    expect(restored.snapshot().portals).toEqual([{ object: gate, world: destination }]);
+    restored.mode('Play');
+    await restored.travel(gate);
+    expect(restored.snapshot()).toMatchObject({ world: { id: destination }, mode: 'Play', draft, returnWorld: source });
+    await restored.travel();
+    expect(restored.snapshot().returnWorld).toBeUndefined();
+    expect(restored.snapshot()).toMatchObject({ world: { id: source }, mode: 'Play' });
+    restored.mode('Build');
+    restored.linkPortal(gate, '');
+    await restored.dispose();
+    expect(device.workspaces.get(source)?.portals ?? []).toEqual([]);
+});
+it('keeps the active world when a world portal is invalid, missing or used outside Play', async () => {
+    const device = new Device();
+    const { studio, source, destination, gate } = await portalPair(device);
+    studio.linkPortal(gate, source);
+    studio.linkPortal('missing', destination);
+    await studio.travel(gate);
+    expect(studio.snapshot()).toMatchObject({ world: { id: source }, mode: 'Build', portals: [{ object: gate, world: destination }] });
+    device.worlds.delete(destination);
+    studio.mode('Play');
+    await studio.travel(gate);
+    expect(studio.snapshot()).toMatchObject({ world: { id: source }, mode: 'Play', busy: false });
+    expect(studio.snapshot().notice).toContain('Cannot open');
+    await studio.dispose();
+});
+
+it('forgets the world portal return route on a normal project switch', async () => {
+    const { studio, gate } = await portalPair(new Device());
+    studio.mode('Play');
+    await studio.travel(gate);
+    expect(studio.snapshot().returnWorld).toBeTruthy();
+    studio.mode('Build');
+    await studio.files.newWorld();
+    expect(studio.snapshot().returnWorld).toBeUndefined();
+    await studio.dispose();
+});
+
+it('stays at the world portal if the destination workspace needs recovery', async () => {
+    const device = new Device();
+    const { studio, gate, source, destination } = await portalPair(device);
+    const corrupt = { ...device.workspaces.get(destination)!, drawInk: -1 };
+    device.workspaces.set(destination, corrupt);
+    studio.mode('Play');
+    await studio.travel(gate);
+    expect(studio.snapshot()).toMatchObject({ mode: 'Play', busy: false, world: { id: source } });
+    expect(studio.snapshot().notice).toContain('Open it from Worlds');
+    expect(device.workspaces.get(destination)).toEqual(corrupt);
+    await studio.dispose();
+});

@@ -186,7 +186,7 @@ export class Participant {
         }
     }
 
-    private get eyes() {
+    get eyes() {
         return { x: this.pedestrian.x, y: this.floor + this.altitude + eyeHeight, z: this.pedestrian.z };
     }
 

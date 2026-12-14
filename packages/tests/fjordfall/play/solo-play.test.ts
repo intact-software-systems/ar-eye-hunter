@@ -493,3 +493,15 @@ it('shows the breakage hint for a late impact and clears it two seconds later', 
     }
     throw new Error('The glass never broke.');
 });
+
+it('offers a world portal only to a nearby walker looking at the linked creation', () => {
+    const play = new SoloPlay({ ...world, objects: [fish, gate] });
+    const links = [{ object: fish.id, world: 'bay' }, { object: gate.id, world: 'ridge' }];
+    play.advance(1 / 60, idleInput);
+    expect(play.nearbyPortal(links)).toBe(fish.id);
+    expect(play.nearbyPortal([links[1]])).toBeUndefined();
+    play.advance(1 / 60, { ...idleInput, interact: true });
+    expect(play.nearbyPortal(links)).toBeUndefined();
+    play.restoreWalk({ x: 0, z: 10, yaw: Math.PI, pitch: -.25, thirdPerson: false });
+    expect(play.nearbyPortal(links)).toBeUndefined();
+});

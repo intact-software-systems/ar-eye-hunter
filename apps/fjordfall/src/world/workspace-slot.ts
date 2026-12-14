@@ -23,7 +23,12 @@ import {
 } from './studio-view.ts';
 import { FILE_LIMIT, inspectWorld } from './world-file.ts';
 
+export interface WorldPortal {
+    readonly object: string;
+    readonly world: string;
+}
 export interface WorkspaceState {
+    readonly portals?: readonly WorldPortal[];
     readonly mode: Exclude<StudioMode, 'Play'>;
     readonly brush?: Omit<Brush, 'strength'> & { readonly strength?: number; };
     readonly drawInk: number;
@@ -75,6 +80,14 @@ const valid = new Ajv({ strict: true }).compile<WorkspaceSlot>(record({
     pending: object,
     placement: { enum: ['new', 'copy', 'move'] }
 }, {
+    portals: {
+        type: 'array',
+        maxItems: 64,
+        items: record({
+            object: { type: 'string', minLength: 1, maxLength: 64 },
+            world: { type: 'string', minLength: 1, maxLength: 64 }
+        })
+    },
     brush: record({ shape: { enum: shapes }, size: { enum: [1, 3, 5, 7] }, mirror: { enum: mirrorAxes } }, {
         strength: { enum: [1, 2, 3, 4] }
     }),
@@ -91,6 +104,15 @@ export function validWorkspace(slot: WorkspaceSlot, world: FjordWorld) {
     }
     if (
         (slot.draftSource && !validDrawing(slot.draftSource)) || (slot.parked && !validDrawing(slot.parked.draftSource))
+    ) {
+        return false;
+    }
+    if (
+        slot.portals &&
+        (new Set(slot.portals.map((link) => link.object)).size !== slot.portals.length ||
+            slot.portals.some((link) =>
+                link.world === world.id || !world.objects.some((item) => item.id === link.object)
+            ))
     ) {
         return false;
     }

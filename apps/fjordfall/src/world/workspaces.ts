@@ -94,6 +94,7 @@ export class Workspaces {
         });
         const restored = {
             ...view,
+            portals: state.portals ?? [],
             brush: state.brush ? { ...state.brush, strength: state.brush.strength ?? 1 } : view.brush,
             drawTool: state.drawTool,
             draft: state.draft ?? undefined,
@@ -106,6 +107,9 @@ export class Workspaces {
     snapshot(view: StudioView): WorkspaceState {
         return {
             mode: this.active,
+            ...(view.portals.length
+                ? { portals: view.portals.filter((link) => view.world.objects.some((item) => item.id === link.object)) }
+                : {}),
             brush: view.brush,
             drawTool: view.drawTool,
             drawInk: this.drawInk,

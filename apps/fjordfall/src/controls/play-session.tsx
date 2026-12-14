@@ -1,5 +1,6 @@
 import { useState, type PointerEvent } from 'react';
 import { RepeatSwimmer } from '../swimming/repeat-swimmer.tsx';
+import { portalLabel } from '../world/studio-view.ts';
 import { ActionButtons } from './action-buttons.tsx';
 
 import { HostControls } from '../multiplayer/host-controls.tsx';
@@ -41,7 +42,10 @@ function Stick({ input }: { input: PlayerInput; }) {
 export function PlaySession(props: SessionProps) {
     const { studio, audio } = props;
     const { input, hud, restart, remember, feed } = usePlaySession(props);
-    const { world, testing } = props.demo ?? studio.snapshot();
+    const { world, testing, portals, worlds, returnWorld } = props.demo ?? studio.snapshot();
+    const destination = portals.find((link) => link.object === hud.portal)?.world;
+    const target = worlds.find((slot) => slot.id === destination);
+    const back = worlds.find((slot) => slot.id === returnWorld);
     const vehicle = (testing?.world ?? world).objects.find((o) => o.id === hud.occupied)?.abilities;
     const riding = vehicle?.rideable;
     const swimmer = !studio.room && !testing && !world.game && !hud.driving
@@ -82,6 +86,22 @@ export function PlaySession(props: SessionProps) {
                 </section>
             )}
             <span className="reticle" />
+            {!studio.room && !props.demo && !testing && !mode && !hud.driving && (target || back) && (
+                <div className="hud portal-actions">
+                    <kbd aria-hidden="true">T</kbd>
+                    {target && (
+                        <button
+                            className="primary"
+                            onClick={() => void studio.travel(hud.portal)}
+                        >
+                            Travel to {portalLabel(target, worlds)}
+                        </button>
+                    )}
+                    {back && back !== target && (
+                        <button onClick={() => void studio.travel()}>Back to {portalLabel(back, worlds)}</button>
+                    )}
+                </div>
+            )}
             <div className={hud.glow ? 'play-status lit' : 'play-status'} style={{ color: hud.glow }} role="status">
                 {(hud.message || hud.lit) && <span>{hud.message || 'Lights on'}</span>}
             </div>

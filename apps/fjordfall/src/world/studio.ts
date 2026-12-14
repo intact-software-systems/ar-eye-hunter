@@ -311,6 +311,59 @@ export class Studio {
             this.commit(testing.world);
         }
     }
+    linkPortal(object: string, world: string) {
+        const view = this.view;
+        if (
+            this.room || view.mode !== 'Build' || view.busy || view.pending ||
+            !view.world.objects.some((item) => item.id === object)
+        ) {
+            return;
+        }
+        if (world && (world === view.world.id || !view.worlds.some((slot) => slot.id === world))) {
+            return;
+        }
+        const portals = view.portals.filter((link) => link.object !== object);
+        if (world) {
+            portals.push({ object, world });
+        }
+        this.publish({ portals });
+    }
+    async travel(object?: string) {
+        const view = this.view;
+        if (this.room || view.mode !== 'Play' || view.testing || view.busy || view.status !== 'Saved') {
+            return;
+        }
+        const destination = object === undefined
+            ? view.returnWorld
+            : view.portals.find((link) => link.object === object)?.world;
+        if (
+            !destination || destination === view.world.id ||
+            (object && !view.world.objects.some((item) => item.id === object))
+        ) {
+            return;
+        }
+        if (view.draftSaving) {
+            await this.draftSave;
+        }
+        if (
+            this.disposed || this.room || this.view.world !== view.world || this.view.mode !== 'Play' ||
+            this.view.testing || this.view.busy || this.view.draftSaving
+        ) {
+            return;
+        }
+        if (this.view.draftNotice) {
+            this.message('Check the workspace warning before travelling.');
+            return;
+        }
+        await this.files.switchWorld(destination, 'portal');
+        if (this.disposed || this.view.world.id !== destination) {
+            return;
+        }
+        this.publish({
+            ...this.tabs.open('Play', this.view),
+            returnWorld: object === undefined ? undefined : view.world.id
+        });
+    }
     private released?: string;
     takeRelease() {
         const released = this.released;

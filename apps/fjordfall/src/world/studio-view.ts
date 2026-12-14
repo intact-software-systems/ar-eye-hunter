@@ -5,6 +5,7 @@ import type { Drawing } from '../layers/drawing-layers.ts';
 import type { PartTool } from '../parts/part-selection.ts';
 import type { TerrainTool } from '../terrain/terrain-editor.tsx';
 import type { RevisionPreview } from './revision-preview.ts';
+import type { WorldPortal } from './workspace-slot.ts';
 
 import type { RoomChange } from '../multiplayer/room-edits.ts';
 import type { RuleAction } from '../rules/object-rule.ts';
@@ -21,6 +22,8 @@ export type StudioMode = 'Draw' | 'Create' | 'Build' | 'Play';
 export const buildTools = ['Orbit', 'Pan', 'Add', 'Remove', 'Paint', 'Move', 'Camera'] as const;
 export type BuildTool = typeof buildTools[number];
 export interface StudioView {
+    readonly portals: readonly WorldPortal[];
+    readonly returnWorld: string | undefined;
     readonly world: FjordWorld;
     readonly testing?: {
         readonly candidate?: WorldObject;
@@ -55,10 +58,19 @@ export interface StudioView {
     readonly invalid: string;
 }
 
+export function portalLabel(slot: FjordWorld, worlds: readonly FjordWorld[]) {
+    if (!worlds.some((other) => other.id !== slot.id && other.name === slot.name)) {
+        return slot.name;
+    }
+    return slot.name + ' · ' + slot.objects.length + ' objects · ' +
+        (worlds.findIndex((other) => other.id === slot.id) + 1);
+}
 export function openStudioView(world: FjordWorld, playing = false): StudioView {
     return {
         world,
         worlds: [],
+        portals: [],
+        returnWorld: undefined,
         testing: undefined,
         target: undefined,
         selected: '',
@@ -97,7 +109,8 @@ export function workspaceChanged(view: StudioView, change: Partial<StudioView>) 
     ) {
         return false;
     }
-    return change.status === 'Saved' || change.mode !== undefined || change.drawTool !== undefined ||
+    return change.portals !== undefined || change.status === 'Saved' || change.mode !== undefined ||
+        change.drawTool !== undefined ||
         change.brush !== undefined || change.ink !== undefined || change.tool !== undefined ||
         change.selected !== undefined ||
         change.pending !== undefined || change.draft !== undefined;

@@ -84,3 +84,13 @@
         max-width: calc(100% - 200px);
     }
 }
+
+.hud.portal-actions {
+    top: 22%;
+    left: 50%;
+    transform: translateX(-50%);
+    width: max-content;
+    max-width: calc(100% - 24px);
+}
+.hud.portal-actions button {overflow-wrap:anywhere;}
+.hud.portal-actions button.primary {background:var(--mint);}

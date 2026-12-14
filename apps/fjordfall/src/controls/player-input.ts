@@ -34,6 +34,9 @@ export class PlayerInput {
             this.stickY =
                 0;
     }
+    takeTravel() {
+        return this.edges.delete('KeyT');
+    }
     sample(driving: boolean, aspect: number): PlayInput {
         const axis = (positive: string, negative: string, analog: number) =>
             Math.min(1, Math.max(-1, Number(this.keys.has(positive)) - Number(this.keys.has(negative)) + analog));

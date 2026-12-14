@@ -1,5 +1,7 @@
 import { FixedStepClock } from '@shared/resilience/timing/fixed-step-clock.ts';
+import type { WorldPortal } from '../world/workspace-slot.ts';
 import { FishMeal, type SoloFrame } from './fish-meal.ts';
+import { nearestVisible } from './nearest-interaction.ts';
 import { swimShore } from './swim.ts';
 import { syncParticipants } from './sync-participants.ts';
 
@@ -159,6 +161,18 @@ export class SoloPlay {
         }
         this.meal = FishMeal.start(this.byId.get(id), this.space(), this.tick);
         return !!this.meal;
+    }
+    nearbyPortal(links: readonly WorldPortal[]) {
+        const player = this.players.get('solo');
+        if (!links.length || !player || player.driver || player.spectating || player.held) {
+            return;
+        }
+        return nearestVisible({
+            player: player.eyes,
+            view: player,
+            space: this.space(),
+            eligible: (object) => links.some((link) => link.object === object.item.id)
+        })?.item.id;
     }
     walkingView(): WalkingView | undefined {
         const player = this.players.get('solo');

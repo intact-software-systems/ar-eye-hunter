@@ -1,8 +1,9 @@
 import { Check, ChevronRight, X } from 'lucide-react';
-import { useState } from 'react';
+import { useRef, useState } from 'react';
 import type { SoundBank } from '../controls/sound-bank.ts';
 import { sounds } from '../rules/object-rule.ts';
 import { RuleEditor, type RuleFocus } from '../rules/rule-editor.tsx';
+import { portalLabel } from '../world/studio-view.ts';
 import { AbilityIcon } from './ability-icon.tsx';
 import {
     abilities,
@@ -31,6 +32,45 @@ const help: Record<Ability, string> = {
 };
 interface AbilityFocus extends RuleFocus {
     readonly audio: SoundBank;
+}
+function PortalPicker({ item, studio }: RuleFocus) {
+    const hint = useRef<HTMLElement>(null);
+    const { world, worlds, portals, mode } = studio.snapshot();
+    if (studio.room || mode !== 'Build') {
+        return null;
+    }
+    const options = worlds.filter((slot) => slot.id !== world.id);
+    const link = portals.find((p) => p.object === item.id);
+    const target = options.find((slot) => slot.id === link?.world);
+    return (
+        <>
+            <label>
+                World portal<select
+                    aria-label="World portal"
+                    style={{ maxWidth: '60%' }}
+                    value={link?.world ?? ''}
+                    onChange={(event) => {
+                        const picker = event.currentTarget;
+                        studio.linkPortal(item.id, picker.value);
+                        requestAnimationFrame(() => hint.current?.scrollIntoView({ block: 'nearest' }));
+                    }}
+                >
+                    <option value="">Off</option>
+                    {link && !target && <option value={link.world}>Missing world</option>}
+                    {options.map((slot) => <option key={slot.id} value={slot.id}>{portalLabel(slot, worlds)}</option>)}
+                </select>
+            </label>
+            <small ref={hint}>
+                {target
+                    ? 'Face this creation in Play and choose Travel to ' + portalLabel(target, worlds) + '.'
+                    : link
+                    ? 'Choose another world or turn the portal off.'
+                    : options.length
+                    ? 'Link to another saved world on this device.'
+                    : 'Save another world to link it here.'}
+            </small>
+        </>
+    );
 }
 export function AbilityEditor(focus: AbilityFocus) {
     const [choice, select] = useState<{ name: Ability; item: RuleFocus['item']; }>();
@@ -78,6 +118,7 @@ export function AbilityEditor(focus: AbilityFocus) {
                     );
                 })}
             </div>
+            <PortalPicker {...focus} />
             <button onClick={() => open(true)}>
                 Advanced rules · {item.rules.length}
                 <ChevronRight />
