@@ -38,6 +38,7 @@ export class PlayObject {
     readonly cameraTracks: { part: ObjectPart; pivot: number[]; }[] = [];
     broken = false;
     readonly bounds: OccupiedBounds;
+    private readonly swimYawOffset: number;
     box: Footprint;
     open = false;
     lit = false;
@@ -50,6 +51,12 @@ export class PlayObject {
     breach?: { readonly start: number; readonly altitude: number; pitch: number; };
     readonly animations = new Map<string, number>();
     flashTick = -Infinity;
+    modelYaw(boxYaw: number) {
+        return boxYaw - this.swimYawOffset;
+    }
+    driveYaw(boxYaw: number) {
+        return this.modelYaw(boxYaw) + this.item.forward * Math.PI / 2;
+    }
     get baseElevation() {
         return this.floor + this.placementHeight + this.altitude;
     }
@@ -86,7 +93,8 @@ export class PlayObject {
         // Swim yaw points along local -X. Recognise the whole sketch before hiding any parts.
         const facesRight = !!item.swim && fishProfile(item.sketch, volume)?.head === 'Right';
         const footprint = computeFootprint(item, volume);
-        this.box = facesRight ? { ...footprint, yaw: footprint.yaw + Math.PI } : footprint;
+        this.swimYawOffset = facesRight ? Math.PI : 0;
+        this.box = { ...footprint, yaw: footprint.yaw + this.swimYawOffset };
         this.material = materialFor(item);
         this.physics = physicsFor(item);
         const unit = BLOCK_SIZE * (item.scale ?? 1);

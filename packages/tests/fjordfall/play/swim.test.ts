@@ -15,6 +15,7 @@ import { idleInput, SoloPlay } from '../../../../apps/fjordfall/src/play/solo-pl
 import { personalities } from '../../../../apps/fjordfall/src/play/swim.ts';
 import { frustum } from '../../../../apps/fjordfall/src/play/visibility.ts';
 import { visibleDistance } from '../../../../apps/fjordfall/src/play/visible-distance.ts';
+import { SELF } from '../../../../apps/fjordfall/src/rules/object-rule.ts';
 import { CreationMesh } from '../../../../apps/fjordfall/src/scene/creation-mesh.ts';
 import { createTerrain } from '../../../../apps/fjordfall/src/terrain/landscapes.ts';
 import { lagoonSites, swimmingWater } from '../../../../apps/fjordfall/src/terrain/swimming-water.ts';
@@ -391,6 +392,31 @@ it.each([false, true])('swims nose first at every placement rotation with Become
         expect(nose.applyQuaternion(part.getWorldQuaternion(new Quaternion())).dot(forward)).toBeCloseTo(1);
         mesh.dispose();
     }
+});
+
+it('keeps the camera mount and Drive forward aligned with the drawing on a right-facing swimmer', () => {
+    const swimmer: WorldObject = {
+        ...designSwimmer(fish, { flip: true, rounded: false, tail: false, fin: false, eye: false }),
+        turns: 0,
+        material: 'Wood',
+        forward: 3,
+        swim: { ...fish.swim!, mode: 'Follow path', route: [{ ...water, depth: .32 }] },
+        camera: { block: 1769, yaw: 0, pitch: 0 },
+        rules: [{ id: 'ride', trigger: 'Interact', actions: [{ kind: 'Drive', target: SELF }] }]
+    };
+    const scene = { ...world, objects: [swimmer] };
+    expect(validateWorld(scene)).toEqual([]);
+    const play = new SoloPlay(scene);
+    play.restoreWalk({ ...water, z: water.z + 1.5, yaw: 0, pitch: -1, thirdPerson: false });
+    const entered = play.advance(1 / 60, { ...idleInput, interact: true });
+    expect(entered.occupied).toBe(swimmer.id);
+    expect.soft(Math.sin(entered.camera.yaw)).toBeCloseTo(-1);
+    play.advance(0, { ...idleInput, camera: true });
+    const mounted = play.advance(0, { ...idleInput, camera: true });
+    expect.soft(mounted.camera.x - water.x).toBeCloseTo(.85);
+    expect.soft(mounted.camera.yaw).toBeCloseTo(0);
+    const driving = play.advance(1 / 60, { ...idleInput, move: 1 });
+    expect(driving.poses[0].x).toBeGreaterThan(water.x);
 });
 
 it('uses the full drawing to follow a route but only visible blocks for interaction', () => {

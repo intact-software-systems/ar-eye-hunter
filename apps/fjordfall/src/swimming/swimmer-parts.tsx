@@ -59,7 +59,7 @@ export function SwimmerParts({ item, design, change }: Props) {
                         { Wood: 'Wood · lighter', Metal: 'Metal · heavier', Glass: 'Glass · standard weight' }[material]
                     )}
             </div>
-            <small>Only the released copy changes. Flip it to face the other way.</small>
+            <small>Flip mirrors the copy. Your drawing stays the same.</small>
             <button onClick={() => change()}>Use whole shape</button>
         </fieldset>
     );

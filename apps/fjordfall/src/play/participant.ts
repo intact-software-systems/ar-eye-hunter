@@ -304,7 +304,7 @@ export class Participant {
         }
         this.driver = target;
         this.thirdPerson = !!target.item.abilities;
-        this.yaw = target.box.yaw + target.item.forward * Math.PI / 2;
+        this.yaw = target.driveYaw(target.box.yaw);
         this.pitch = 0;
     }
 
@@ -401,7 +401,7 @@ export class Participant {
             );
             orientation.premultiply(turn);
         }
-        const parent = new Quaternion().setFromEuler(new Euler(0, driver.box.yaw, 0));
+        const parent = new Quaternion().setFromEuler(new Euler(0, driver.modelYaw(driver.box.yaw), 0));
         position.applyQuaternion(parent);
         const angles = new Euler().setFromQuaternion(orientation.premultiply(parent), 'YXZ');
         return {
@@ -429,7 +429,7 @@ export class Participant {
         this.speed += Math.sign(target - this.speed) * Math.min(Math.abs(target - this.speed), acceleration * step);
         const turn = Math.max(-1, Math.min(1, input.turn));
         const yaw = driver.box.yaw - 2 * step * turn * Math.sign(this.speed);
-        const facing = yaw + driver.item.forward * Math.PI / 2;
+        const facing = driver.driveYaw(yaw);
         return {
             ...driver.box,
             yaw,

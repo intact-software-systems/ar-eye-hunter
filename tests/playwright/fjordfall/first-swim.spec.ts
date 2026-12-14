@@ -484,11 +484,31 @@ test('try suggested swimmer parts, revert and release only the chosen changes', 
     await button(page, 'Swim').click();
     await button(page, 'Try suggested parts').click();
     await expect(page.getByLabel('Wood · lighter')).not.toBeChecked();
+    const choose = button(page, 'Choose world');
+    await expect(choose).toBeInViewport({ ratio: 1 });
+    const primary = (await choose.boundingBox())!;
+    expect(primary.height).toBeGreaterThanOrEqual(44);
+    for (const name of ['Free swim', 'Stay nearby']) {
+        const mode = button(page, name);
+        await expect(mode).toBeInViewport({ ratio: 1 });
+        const bounds = (await mode.boundingBox())!;
+        expect(bounds.height).toBeGreaterThanOrEqual(44);
+        expect.soft(bounds.y + bounds.height, name).toBeLessThanOrEqual(primary.y);
+    }
+    const viewport = page.viewportSize()!;
+    if (viewport.width === 390) {
+        await page.setViewportSize({ width: 320, height: 568 });
+        await button(page, 'Stay nearby').click();
+        await expect(button(page, 'Stay nearby')).toHaveAttribute('aria-pressed', 'true');
+        await button(page, 'Free swim').click();
+        await expect(button(page, 'Free swim')).toHaveAttribute('aria-pressed', 'true');
+        await choose.click({ trial: true });
+        await page.setViewportSize(viewport);
+    }
     await expect(page.getByText('Head on the left')).toBeVisible();
     await page.getByLabel('Flip copy').check();
     await expect(page.getByText('Head on the right')).toBeVisible();
-    await expect(page.getByText('Only the released copy changes. Flip it to face the other way.', { exact: true }))
-        .toBeVisible();
+    await expect(page.getByText('Flip mirrors the copy. Your drawing stays the same.')).toBeVisible();
     await button(page, 'Pause preview').click();
     await expectTroutInWater(page);
     await picture(page, 'flipped-swimmer');
