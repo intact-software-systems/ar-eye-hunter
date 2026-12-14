@@ -60,7 +60,11 @@ export class TerrainMesh extends THREE.Group {
         if (!point || !this.current) {
             return false;
         }
-        const mesh = new THREE.Mesh(buildChunk(this.current, point), [this.material, this.water]);
+        const { land, water } = buildChunk(this.current, point);
+        const mesh = new THREE.Mesh(land, this.material);
+        if (water) {
+            mesh.add(new THREE.Mesh(water, this.water));
+        }
         this.resident.set(chunkKey(point.x, point.z), mesh);
         this.add(mesh);
         return true;
@@ -68,7 +72,11 @@ export class TerrainMesh extends THREE.Group {
     private clearChunks(keep = new Set<string>()) {
         for (const [id, mesh] of this.resident) {
             if (!keep.has(id)) {
-                mesh.geometry.dispose();
+                mesh.traverse((node) => {
+                    if (node instanceof THREE.Mesh) {
+                        node.geometry.dispose();
+                    }
+                });
                 this.remove(mesh);
                 this.resident.delete(id);
             }

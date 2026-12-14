@@ -256,3 +256,71 @@ it('keeps the chosen flight height while dragging over open ground', () => {
         scene.dispose();
     }
 });
+
+it('shadows streamed solid terrain but lets sunlight through the lagoon at every quality', () => {
+    const { frames, graphics, scene } = openScene();
+    try {
+        graphics.choose('High');
+        scene.environment(starterTerrain('Archipelago'));
+        scene.draw();
+        while (frames.length) {
+            frames.shift()!(0);
+        }
+        const ground = frame.mock.lastCall![0].children.find((node) => node instanceof TerrainMesh)!;
+        const ray = new THREE.Raycaster(new THREE.Vector3(13.5, 40, 27.5), new THREE.Vector3(0, -1, 0));
+        const hits = ray.intersectObjects(ground.children);
+        const water = hits[0].object;
+        const floor = hits.find((hit) => hit.point.y < 0)!.object;
+        for (const quality of ['High', 'Low', 'Ultra', 'Medium'] as const) {
+            graphics.choose(quality);
+            scene.draw();
+            const shadows = quality === 'High' || quality === 'Ultra';
+            expect(floor.castShadow, quality).toBe(shadows);
+            expect(floor.receiveShadow, quality).toBe(shadows);
+            expect(water.castShadow, quality).toBe(false);
+            expect(water.receiveShadow, quality).toBe(shadows);
+            expect(ray.intersectObjects(ground.children)[0].object).toBe(water);
+        }
+    }
+    finally {
+        scene.dispose();
+    }
+});
+
+it('shadows the first nine chunks even when a preview freezes before streaming starts', () => {
+    const { graphics, scene } = openScene();
+    try {
+        graphics.choose('Ultra');
+        scene.environment(createTerrain('Blank world', 256, 1));
+        scene.draw();
+        scene.freezePreview();
+        const ground = frame.mock.lastCall![0].children.find((node) => node instanceof TerrainMesh)!;
+        expect(ground.children).toHaveLength(9);
+        expect(ground.children.every((chunk) => chunk.castShadow && chunk.receiveShadow)).toBe(true);
+    }
+    finally {
+        scene.dispose();
+    }
+});
+
+it('casts the shadow of a newly placed creation without waiting for another chunk or quality change', () => {
+    const { graphics, scene } = openScene();
+    const world = createWorld('meadow');
+    const item = { ...createObject(world, 'trout', { x: 2, z: 3 }), sketch: createTrout() };
+    try {
+        graphics.choose('High');
+        scene.environment(createTerrain('Blank world', 256, 1));
+        scene.freezePreview();
+        const rendered = frame.mock.lastCall![0];
+        const previous = new Set(rendered.children);
+        scene.show([item], '', false);
+        scene.draw();
+        const creation = rendered.children.find((node) => !previous.has(node))!;
+        const surface = creation.getObjectByProperty('type', 'Mesh')!;
+        expect(surface.castShadow).toBe(true);
+        expect(surface.receiveShadow).toBe(true);
+    }
+    finally {
+        scene.dispose();
+    }
+});

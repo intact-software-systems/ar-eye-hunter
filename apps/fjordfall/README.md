@@ -692,7 +692,7 @@ The first depth-colour implementation walked water columns even in procedurally 
 On the same host, building and disposing 49 Archipelago chunks took a median of 67 ms with the scan and 54 ms with direct height lookup (ten runs each after three warm-ups). This measures terrain generation in Node. Frame delivery also includes GPU work, simulation and scheduling.
 
 ```sh
-npx tsx -e "import {buildChunk} from './apps/fjordfall/src/scene/build-chunk.ts';import {createTerrain} from './apps/fjordfall/src/terrain/landscapes.ts'; const world=createTerrain('Archipelago',256,715);const samples=[];for(let run=0;run<13;run++){const t=performance.now();for(let x=-48;x<=48;x+=16)for(let z=-16;z<=80;z+=16)buildChunk(world,{x,z}).dispose();if(run>=3)samples.push(Math.round(performance.now()-t))} console.log(samples)"
+npx tsx -e "import {buildChunk} from './apps/fjordfall/src/scene/build-chunk.ts';import {createTerrain} from './apps/fjordfall/src/terrain/landscapes.ts'; const world=createTerrain('Archipelago',256,715);const samples=[];for(let run=0;run<13;run++){const t=performance.now();for(let x=-48;x<=48;x+=16)for(let z=-16;z<=80;z+=16){const chunk=buildChunk(world,{x,z});chunk.land.dispose();chunk.water?.dispose()}if(run>=3)samples.push(Math.round(performance.now()-t))} console.log(samples)"
 ```
 
 In another 24 browser runs with depth shading enabled, the dense desktop 95th percentile frame interval measured 28.8–30.7 ms and the edited island measured 18.0–18.2 ms. The dense result overlaps the original measurements. The local chunk timing improvement does not establish an improvement in browser frame rate.
@@ -704,3 +704,12 @@ Voxel terrain receives ambient occlusion when a chunk is built. Each exposed cor
 On this development machine, 49 detailed Archipelago chunks took 71.5 ms median process CPU time at `fdb7b99d4e` and 75.5 ms with corner lighting. The first implementation took 88 ms. Reusing face orientations and corner offsets reduced that cost. These measurements cover generation and disposal, not GPU frame times. Wall-clock timings varied under load.
 
 To compare, run the same 49-chunk loop above with `starterTerrain('Archipelago')` from `terrain/starter-terrain.ts`. Alternate the old and new builders in each pair, reversing order on alternate pairs. Discard four warm-up pairs, then record twelve. Sum the user and system deltas from `process.cpuUsage()` per pass and divide by 1,000 for milliseconds.
+
+### Island shadows
+
+Choose **Worlds → Graphics quality → High** or **Ultra** to see the cabin roof shade the wall and the trout cast a moving shadow on the lagoon floor. Water receives shadows and lets sunlight reach the seabed. Low and Medium keep corner shading and depth colours without the shadow pass.
+
+| Screen | Low | High |
+| --- | --- | --- |
+| Desktop | [Shore](first-play/desktop-shore-Low.png) | [Shore with shadows](first-play/desktop-shore-High.png) |
+| Phone | [Shore](first-play/phone-shore-Low.png) | [Shore with shadows](first-play/phone-shore-High.png) |

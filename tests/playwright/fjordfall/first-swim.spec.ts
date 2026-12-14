@@ -800,3 +800,36 @@ test('keep fish actions clear of the island skyline, reticle and movement contro
     }
     await picture(page, 'shore-landscape');
 });
+
+for (const quality of ['Low', 'High']) {
+    test('keep the island shore playable with terrain shadows set by ' + quality, async ({ page }) => {
+        const errors: string[] = [];
+        page.on('console', (message) => {
+            if (message.type() === 'error' && /shader|WebGL/i.test(message.text())) {
+                errors.push(message.text());
+            }
+        });
+        await page.goto('/#studio');
+        await button(page, 'Worlds').click();
+        await page.getByLabel('Graphics quality').selectOption(quality);
+        await button(page, 'Close').click();
+        for (
+            const name of [
+                'Try the trout',
+                'Make 3D',
+                'Bring to life',
+                'Swim',
+                'Choose world',
+                'Archipelago',
+                'Release fish'
+            ]
+        ) {
+            await button(page, name).click();
+        }
+        await expect(button(page, 'Follow fish')).toBeVisible();
+        await picture(page, 'shore-' + quality);
+        await button(page, 'Follow fish').click();
+        await expect(button(page, 'Return to shore')).toBeVisible();
+        expect(errors).toEqual([]);
+    });
+}

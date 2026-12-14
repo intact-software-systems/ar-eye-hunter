@@ -17,7 +17,7 @@ it('picks the transparent lagoon surface above an opaque seabed', () => {
     const materials = [surface.object.material].flat();
     expect(materials[surface.face!.materialIndex]).toMatchObject({ transparent: true, depthWrite: false });
     const floor = hits.find((hit) => hit.point.y < 0)!;
-    expect(materials[floor.face!.materialIndex].transparent).toBe(false);
+    expect([floor.object.material].flat()[floor.face!.materialIndex].transparent).toBe(false);
     mesh.dispose();
 });
 
@@ -80,8 +80,13 @@ it('matches the scanned column colours when an edit leaves actual water depth un
         const mesh = new TerrainMesh();
         mesh.update({ ...terrain, edits }, position, 0);
         mesh.buildNext();
-        const surface = mesh.children[0] as THREE.Mesh;
-        const result = surface.geometry.getAttribute('color').array;
+        const result: number[][] = [];
+        mesh.traverse((node) => {
+            if (node instanceof THREE.Mesh) {
+                result.push(Array.from(node.geometry.getAttribute('color').array));
+            }
+        });
+        expect(result).toHaveLength(2);
         mesh.dispose();
         return result;
     }

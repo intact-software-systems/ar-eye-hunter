@@ -86,7 +86,6 @@ class Faces {
     readonly coordinates: number[] = [];
     readonly colors: number[] = [];
     readonly indices: number[] = [];
-    readonly water: number[] = [];
     add(
         cell: Cell,
         axes: typeof directions[number],
@@ -103,7 +102,7 @@ class Faces {
             this.coordinates.push(cell.x + offset.x, cell.y + offset.y, cell.z + offset.z);
             this.colors.push(color.r * light[i], color.g * light[i], color.b * light[i]);
         }
-        const indices = material === 'Water' ? this.water : this.indices;
+        const indices = this.indices;
         // Join the darker pair so a single shaded corner fades naturally across the face.
         if (light[0] + light[2] > light[1] + light[3]) {
             indices.push(base, base + 1, base + 3, base + 1, base + 2, base + 3);
@@ -116,11 +115,7 @@ class Faces {
         const geometry = new THREE.BufferGeometry();
         geometry.setAttribute('position', new THREE.Float32BufferAttribute(this.coordinates, 3));
         geometry.setAttribute('color', new THREE.Float32BufferAttribute(this.colors, 3));
-        geometry.setIndex(this.indices.concat(this.water));
-        geometry.addGroup(0, this.indices.length, 0);
-        if (this.water.length) {
-            geometry.addGroup(this.indices.length, this.water.length, 1);
-        }
+        geometry.setIndex(this.indices);
         geometry.computeVertexNormals();
         return geometry;
     }
@@ -145,11 +140,12 @@ function column(world: Terrain, x: number, z: number) {
     }
     return candidates;
 }
-function addCellFaces(faces: Faces, world: Terrain, cell: Cell) {
+function addCellFaces(chunk: { land: Faces; water: Faces; }, world: Terrain, cell: Cell) {
     const material = terrainCell(world, cell);
     if (material === 'Air') {
         return;
     }
+    const faces = material === 'Water' ? chunk.water : chunk.land;
     const { x, y, z } = cell;
     for (const axes of directions) {
         const { x: dx, y: dy, z: dz } = axes.normal;
@@ -174,16 +170,16 @@ function addCellFaces(faces: Faces, world: Terrain, cell: Cell) {
 }
 
 export function buildChunk(world: Terrain, origin: GroundPoint) {
-    const faces = new Faces(world);
+    const chunk = { land: new Faces(world), water: new Faces(world) };
     for (let x = origin.x; x < origin.x + 16; x++) {
         for (let z = origin.z; z < origin.z + 16; z++) {
             if (!inside(world, x, z)) {
                 continue;
             }
             for (const y of column(world, x, z)) {
-                addCellFaces(faces, world, { x, y, z });
+                addCellFaces(chunk, world, { x, y, z });
             }
         }
     }
-    return faces.geometry();
+    return { land: chunk.land.geometry(), water: chunk.water.indices.length ? chunk.water.geometry() : undefined };
 }

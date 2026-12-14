@@ -263,6 +263,7 @@ export class FjordScene {
             this.partTool?.object === item.id ? this.partTool : undefined
         );
         this.scene.add(entry.root);
+        this.level = -1;
         this.objects.set(item.id, entry);
         return entry;
     }
@@ -401,7 +402,7 @@ export class FjordScene {
     }
     ground(point: GroundPoint): GroundPoint | undefined {
         if (this.chunks) {
-            const hit = this.ray(point).intersectObjects(this.chunks.children, false)[0];
+            const hit = this.ray(point).intersectObjects(this.chunks.children)[0];
             if (hit) {
                 return { x: hit.point.x, z: hit.point.z };
             }
@@ -441,6 +442,7 @@ export class FjordScene {
         for (let i = 0; i < 9; i++) {
             this.chunks?.buildNext();
         }
+        this.level = -1;
         this.draw();
     }
     play(frame: PlayFrame, elapsed: number, focus?: string) {
@@ -465,6 +467,7 @@ export class FjordScene {
             for (let i = 0; i < 9; i++) {
                 this.chunks.buildNext();
             }
+            this.level = -1;
         }
         this.camera.rotation.set(pitch, yaw, 0, 'YXZ');
         for (const entry of this.objects.values()) {
@@ -558,7 +561,8 @@ export class FjordScene {
                 shadow.camera.updateProjectionMatrix();
             }
             if (node instanceof THREE.Mesh && node.material instanceof THREE.MeshLambertMaterial) {
-                node.castShadow = level >= 2;
+                // Water receives shadows without blocking light to the seabed.
+                node.castShadow = level >= 2 && node.material.depthWrite;
                 node.receiveShadow = level >= 2;
             }
         });
