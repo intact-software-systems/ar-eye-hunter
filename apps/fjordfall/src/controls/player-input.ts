@@ -3,6 +3,21 @@ import type { PlayInput } from '../play/solo-play.ts';
 import type { SwimmerView } from '../play/swimmer-view.ts';
 import { GameController } from './game-controller.ts';
 
+const binding = {
+    forward: 'KeyW',
+    backward: 'KeyS',
+    left: 'KeyA',
+    right: 'KeyD',
+    rise: 'KeyR',
+    descend: 'KeyQ',
+    camera: 'KeyC',
+    interact: 'KeyE',
+    honk: 'KeyH',
+    lights: 'KeyF',
+    travel: 'KeyT'
+};
+const gameplayKeys = new Set(Object.values(binding));
+
 export class PlayerInput {
     readonly controller = new GameController();
     private speed = 1;
@@ -45,6 +60,7 @@ export class PlayerInput {
         this.activate(code);
     }
     activate(code: string) {
+        this.manualControl ||= gameplayKeys.has(code);
         this.edges.add(code);
     }
     release(code: string, source: number | 'keyboard' = 'keyboard') {
@@ -68,18 +84,16 @@ export class PlayerInput {
         this.controller.clear();
         this.keys.clear();
         this.edges.clear();
-        this.horizontal =
-            this.vertical =
-            this.stickX =
-            this.stickY =
-                0;
+        this.horizontal = 0;
+        this.vertical = 0;
+        this.stickX = 0;
+        this.stickY = 0;
     }
     takeTravel() {
-        return this.edges.delete('KeyT');
+        return this.edges.delete(binding.travel);
     }
     sample(driving: boolean, aspect: number): PlayInput {
         const axis = (positive: string, negative: string, analog: number) => {
-            this.manualControl ||= this.edges.has(positive) || this.edges.has(negative);
             return Math.min(
                 1,
                 Math.max(-1, Number(this.keys.has(positive)) - Number(this.keys.has(negative)) + analog)
@@ -87,22 +101,23 @@ export class PlayerInput {
         };
         const pad = this.controller;
         const actions = pad.take();
-        const sideways = axis('KeyD', 'KeyA', this.stickX + pad.sideways);
+        const sideways = axis(binding.right, binding.left, this.stickX + pad.sideways);
         const input = {
             aspect,
-            camera: this.edges.has('KeyC') || actions.camera,
-            lift: axis('KeyR', 'KeyQ', pad.lift),
-            move: axis('KeyW', 'KeyS', driving ? pad.pedals : this.stickY + pad.forward),
+            camera: this.edges.has(binding.camera) || actions.camera,
+            lift: axis(binding.rise, binding.descend, pad.lift),
+            move: axis(binding.forward, binding.backward, driving ? pad.pedals : this.stickY + pad.forward),
             turn: driving ? sideways : 0,
             strafe: driving ? 0 : sideways,
             lookX: this.horizontal + actions.lookX,
             lookY: this.vertical + actions.lookY,
-            interact: this.edges.has('KeyE') || actions.interact,
-            honk: this.edges.has('KeyH') || actions.honk,
-            lights: this.edges.has('KeyF') || actions.lights
+            interact: this.edges.has(binding.interact) || actions.interact,
+            honk: this.edges.has(binding.honk) || actions.honk,
+            lights: this.edges.has(binding.lights) || actions.lights
         };
         this.edges.clear();
-        this.horizontal = this.vertical = 0;
+        this.horizontal = 0;
+        this.vertical = 0;
         return input;
     }
     bind(canvas: HTMLCanvasElement) {

@@ -68,6 +68,18 @@
         width: max-content;
         max-width: calc(100% - 12px);
     }
+
+    .play:has(.swim-actions) {
+        --shore-help-top: max(202px, 34%);
+    }
+
+    .swim-actions ~ .quick-build ~ .show-controls {
+        top: var(--shore-help-top);
+    }
+
+    .swim-actions ~ .quick-build:has(~ .show-controls) {
+        top: calc(var(--shore-help-top) - 50px);
+    }
 }
 
 @media (max-width: 700px) and (orientation: landscape) {

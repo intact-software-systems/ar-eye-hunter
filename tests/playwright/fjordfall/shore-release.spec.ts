@@ -66,6 +66,35 @@ test('reduced motion keeps the shore still as the trout swims left', async ({ pa
     await expect(await guideToFish(page)).toContainText('Ahead left');
 });
 
+test('a tap before opening Map stops the pan even when Map clears movement', async ({ page }) => {
+    await releaseTrout(page);
+    await page.keyboard.press('d');
+    const guide = await guideToFish(page);
+    await advanceFrames(page, 32);
+    await expect(guide).toContainText('Ahead left');
+});
+
+test('phone shore controls stay above the released trout', async ({ page }) => {
+    await page.setViewportSize({ width: 390, height: 844 });
+    await releaseTrout(page);
+    await advanceFrames(page, 14);
+    const quick = button(page, 'Quick build');
+    const help = button(page, 'Show controls');
+    await expect(quick).toBeInViewport({ ratio: 1 });
+    await expect(help).toBeInViewport({ ratio: 1 });
+    const buildBox = (await quick.boundingBox())!;
+    const helpBox = (await help.boundingBox())!;
+    expect(buildBox.y + buildBox.height).toBeLessThanOrEqual(helpBox.y);
+    // The moving trout's outline reaches y=357 in this portrait projection.
+    expect(helpBox.y + helpBox.height).toBeLessThanOrEqual(357);
+    for (const box of [buildBox, helpBox]) {
+        expect(Math.min(box.width, box.height)).toBeGreaterThanOrEqual(44);
+    }
+    await help.click();
+    await expect(button(page, 'Hide controls')).toBeVisible();
+    await quick.click({ trial: true });
+});
+
 for (const interruption of ['a quick movement tap', 'Follow and return', 'a reduced motion change']) {
     test(interruption + ' stops automatic panning between frames', async ({ page }) => {
         await releaseTrout(page);

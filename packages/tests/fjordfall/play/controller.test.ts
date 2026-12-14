@@ -1,4 +1,5 @@
 import { expect, it } from 'vitest';
+
 import { PlayerInput } from '../../../../apps/fjordfall/src/controls/player-input.ts';
 
 function pad(axes = [0, 0, 0, 0], pressed: number[] = []) {
@@ -10,6 +11,7 @@ function pad(axes = [0, 0, 0, 0], pressed: number[] = []) {
         buttons: Array.from({ length: 17 }, (_, index) => ({ pressed: pressed.includes(index), value: Number(pressed.includes(index)) }))
     };
 }
+
 it('filters drift and combines look, movement and lift with independent touch and keyboard input', () => {
     const input = new PlayerInput();
     input.controller.update(pad(), 0);
@@ -21,6 +23,7 @@ it('filters drift and combines look, movement and lift with independent touch an
     input.controller.update(undefined, .05);
     expect(input.sample(false, 1)).toMatchObject({ move: 1, strafe: -.5, lift: 0, lookY: 0 });
 });
+
 it('steers and uses analog pedals while driving and only fires on a fresh press', () => {
     const input = new PlayerInput();
     const held = pad([-1, -1, 0, 0], [0, 1, 2, 3]);
@@ -35,6 +38,7 @@ it('steers and uses analog pedals while driving and only fires on a fresh press'
     input.controller.update(held, .02);
     expect(input.sample(false, 1)).toMatchObject({ move: 1, strafe: -1, interact: true });
 });
+
 it('requires neutral after attach, focus loss, replacement or freeze', () => {
     const input = new PlayerInput();
     const held = pad([0, -1, 0, 0], [0]);
@@ -54,6 +58,7 @@ it('requires neutral after attach, focus loss, replacement or freeze', () => {
     input.controller.update(held, .02);
     expect(input.sample(false, 1)).toMatchObject({ move: 0, interact: false });
 });
+
 it('bounds camera deltas and ignores malformed axes and missing buttons', () => {
     const input = new PlayerInput();
     input.controller.update(pad(), 0);
@@ -74,4 +79,22 @@ it('lets go of each pedal source independently, including two fingers and a phys
     expect(input.sample(true, 1).move).toBe(1);
     input.clear();
     expect(input.sample(true, 1).move).toBe(0);
+});
+
+it.each(['KeyD', 'KeyC', 'KeyE', 'KeyT'])('remembers %s intent once even when focus loss clears the tap', (code) => {
+    const input = new PlayerInput();
+    input.press(code);
+    input.release(code);
+    input.clear();
+    expect(input.takeTravel()).toBe(false);
+    expect(input.sample(false, 1)).toMatchObject({ strafe: 0, camera: false, interact: false });
+    expect(input.takeControl()).toBe(true);
+    expect(input.takeControl()).toBe(false);
+});
+
+it('leaves the view alone when opening the map without a gameplay key', () => {
+    const input = new PlayerInput();
+    input.press('KeyM');
+    input.clear();
+    expect(input.takeControl()).toBe(false);
 });
