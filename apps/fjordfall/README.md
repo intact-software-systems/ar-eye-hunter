@@ -278,6 +278,22 @@ is saved on this device. Enter the world and walk away to see it follow you.
 
 [Desktop guide](first-play/desktop-companion-guide.png) · [Phone guide](first-play/phone-companion-guide.png)
 
+### Practise in a new world
+
+Finish placing your creation first. Each adventure below opens its own
+editable world. Choose **Worlds** to return to your original project.
+Dismiss the hint at any time. The guide remembers completed tasks on
+this device once their changes are saved.
+
+| Search in Help | Try it |
+| --- | --- |
+| Fish | Edit the trout, choose **Make 3D → Bring to life → Swim → Choose world**, then **This world** and **Release fish**. |
+| Island | Choose **Terrain**, keep **Raise** and **Grass**, enter X 16 and Z 34 and choose **Apply brush**. |
+| Racing | In **Games**, set **Rounds** to 2. Enter the world and pass through both gates to reach the finish. |
+| Escape room | In **Games**, turn on **Ordered quest** and write a clue in **Blue key dialogue**. Enter the world to try the puzzle. |
+
+[Desktop adventures](first-play/desktop-island-guide.png) · [Phone adventures](first-play/phone-island-guide.png)
+
 Hold a creation or focus the canvas and press **Shift + F10** for actions. **Worlds → Graphics quality** offers Automatic and four manual levels. Automatic adapts during play. Recovering WebGL starts at Low in Automatic. The cove uses approximate reflections of the environment.
 
 A local draft stays with its world on this device. Export includes placed creations and the drawing, excluding the private workshop. An already loaded solo session works without a network connection. Reloading requires the app assets to be available. Export before switching builds. Older readers may reject height, groups or disabled rules. Keep backups and roll back related client and room changes together.

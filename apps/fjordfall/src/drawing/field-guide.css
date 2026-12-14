@@ -47,3 +47,13 @@ header nav button.challenge{flex:1 0 100%;background:#173448;color:var(--mint);f
 @media (max-width:360px) {
     .field-guide article {flex-direction:column;gap:6px;text-align:center}
 }
+@media (prefers-reduced-motion:no-preference) {
+    .guide-swimmer {animation:swim-demo 2s ease-in-out infinite alternate}
+    .guide-rise {animation:rise-demo 3s ease-in-out infinite}
+    .guide-run {animation:run-demo 2s linear infinite}
+    .guide-key {animation:key-demo 3s ease-in-out infinite}
+}
+@keyframes swim-demo {from{translate:-8px 6px}to{translate:13px -4px}}
+@keyframes rise-demo {0%,100%{translate:0 18px}35%,80%{translate:0 0}}
+@keyframes run-demo {from{translate:-20px}to{translate:70px}}
+@keyframes key-demo {40%,70%{translate:21px}}

@@ -1,5 +1,5 @@
 import { expect, test } from '@playwright/test';
-import { button, picture, worldFile } from './studio-controls.ts';
+import { button, holdWorldSave, picture, worldFile } from './studio-controls.ts';
 
 test('a private workshop survives workspace changes and reload before a single placement', async ({ page }) => {
     await page.goto('/#studio');
@@ -478,7 +478,7 @@ test('hold completion until durable and never count an unrelated duplicate', asy
     await button(page, 'Keep ability').click();
     await button(page, 'Place in world').click();
     await expect(button(page, 'Saved')).toBeVisible();
-    await page.evaluate(holdWorldSave);
+    await page.evaluate(holdWorldSave, false);
     await button(page, 'Place').click();
     await expect(button(page, 'Saving')).toBeVisible();
     await expect(button(page, 'Boat complete')).toHaveCount(0);
@@ -496,17 +496,6 @@ test('hold completion until durable and never count an unrelated duplicate', asy
     await expect(button(page, 'Boat complete')).toHaveCount(0);
 });
 
-async function holdWorldSave() {
-    const acquired = Promise.withResolvers<void>();
-    const unlocked = Promise.withResolvers<void>();
-    document.addEventListener('release-save', () => unlocked.resolve(), { once: true });
-    void navigator.locks.request('fjordfall-worlds', () => {
-        acquired.resolve();
-        return unlocked.promise;
-    });
-    await acquired.promise;
-}
-
 for (const dismiss of [false, true]) {
     test(
         'retain a saving challenge when leaving for Play ' +
@@ -521,8 +510,12 @@ for (const dismiss of [false, true]) {
             await button(page, 'Keep ability').click();
             await button(page, 'Place in world').click();
             await expect(button(page, 'Saved')).toBeVisible();
-            await page.evaluate(holdWorldSave);
+            await page.evaluate(holdWorldSave, false);
             await button(page, 'Place').click();
+            await expect(button(page, 'Saving')).toBeVisible();
+            await expect(button(page, 'Enter world')).toBeDisabled();
+            await page.evaluate(holdWorldSave, true);
+            await expect(button(page, 'Enter world')).toBeEnabled();
             await expect(button(page, 'Saving')).toBeVisible();
             if (dismiss) {
                 await page.getByTitle('Dismiss challenge').click();

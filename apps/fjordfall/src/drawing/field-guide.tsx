@@ -4,6 +4,8 @@ import { useEffect, useRef, useState } from 'react';
 import type { FjordWorld } from '../world/fjord-world.ts';
 import type { StudioView } from '../world/studio-view.ts';
 import type { Studio } from '../world/studio.ts';
+import { AdventureDemo } from './adventure-demo.tsx';
+import { achieved, adventures, adventureWorld, type Adventure } from './adventures.ts';
 import { palette } from './palette.ts';
 import {
     challengeCreation,
@@ -76,6 +78,10 @@ interface ChallengeTask {
     world: string;
     creation?: string;
 }
+interface Practice {
+    readonly world: string;
+    readonly entry: Adventure;
+}
 
 function hasCreation(world: FjordWorld, task: ChallengeTask) {
     return world.id === task.world &&
@@ -85,12 +91,16 @@ function hasCreation(world: FjordWorld, task: ChallengeTask) {
 }
 
 export function useChallenge(view: StudioView, solo: boolean) {
+    const [practice, guide] = useState<Practice>();
     const [task, begin] = useState<ChallengeTask>();
     const [completed, setCompleted] = useState<string[]>([]);
     const [warning, warn] = useState('');
-    const waiting = useRef(new Map<string, ChallengeTask>());
+    const waiting = useRef(new Map<string, ChallengeTask | Practice>());
     const loaded = useRef(false);
     const { world, worlds, status } = view;
+    const adventure = solo && practice?.world === world.id ? practice.entry : undefined;
+    const finished = adventure && achieved(adventure.name, world);
+    const learned = finished && completed.includes(adventure.name);
     const challenge = solo && task?.world === world.id ? task.challenge : undefined;
     const creation = challengeCreation(task?.creation, view);
     useEffect(() => {
@@ -104,14 +114,21 @@ export function useChallenge(view: StudioView, solo: boolean) {
         if (placed && task?.creation && !done) {
             waiting.current.set(task.creation, task);
         }
-    }, [task, placed, done]);
+        if (practice && finished && !learned) {
+            waiting.current.set(practice.world, practice);
+        }
+    }, [task, placed, done, practice, finished, learned]);
     useEffect(() => {
         const keys = new Set<string>();
         // Dismissing a hint or entering Play must not discard credit waiting on the world save.
         if (solo && status === 'Saved') {
             for (const [id, candidate] of waiting.current) {
-                if (worlds.some((saved) => hasCreation(saved, candidate))) {
-                    keys.add(candidate.challenge.name);
+                const saved = worlds.find((slot) => slot.id === candidate.world);
+                if (
+                    saved &&
+                    ('entry' in candidate ? achieved(candidate.entry.name, saved) : hasCreation(saved, candidate))
+                ) {
+                    keys.add('entry' in candidate ? candidate.entry.name : candidate.challenge.name);
                     waiting.current.delete(id);
                 }
                 else if (candidate.world === world.id && worlds.includes(world)) {
@@ -129,8 +146,8 @@ export function useChallenge(view: StudioView, solo: boolean) {
         }).catch(() => {
             warn('Progress is unavailable on this device. You can still practise.');
         });
-    }, [world, worlds, status, solo]);
-    return { begin, challenge, placed, done, completed, warning };
+    }, [world, worlds, status, solo, practice, finished, learned]);
+    return { begin, challenge, placed, done, completed, warning, adventure, guide, learned };
 }
 export function FieldGuide(
     { studio, challengeState }: { studio: Studio; challengeState: ReturnType<typeof useChallenge>; }
@@ -139,8 +156,8 @@ export function FieldGuide(
     const guide = useRef<HTMLDialogElement>(null);
     const [search, find] = useState('');
     const [step, tour] = useState<number>();
-    const { begin, challenge, placed, done, completed, warning } = challengeState;
-    const { mode, world, draft, editing, pending } = studio.snapshot();
+    const { begin, challenge, placed, done, completed, warning, adventure, learned } = challengeState;
+    const { mode, world, draft, editing, pending, status, draftSaving, worlds } = studio.snapshot();
     function open() {
         find('');
         tour(undefined);
@@ -171,9 +188,24 @@ export function FieldGuide(
         if (!studio.paint(starter(entry.rows))) {
             return;
         }
+        challengeState.guide(undefined);
         begin({ challenge: entry, world: world.id });
         guide.current?.close();
     }
+    async function startAdventure(entry: Adventure) {
+        const project = adventureWorld(entry.name, studio.nextId(), worlds);
+        guide.current?.close();
+        await studio.files.switchWorld(project);
+        if (studio.snapshot().world.id !== project.id) {
+            return;
+        }
+        begin(undefined);
+        challengeState.guide({ world: project.id, entry });
+        if (entry.name !== 'Fish') {
+            studio.mode('Build');
+        }
+    }
+    const locked = !!studio.room || !!draft || !!editing || !!pending;
     const hint = placed ? 'Saving progress…' : mode === 'Draw'
         ? 'Choose Make 3D'
         : pending
@@ -186,6 +218,20 @@ export function FieldGuide(
             <button className="help-button" aria-label="Help" title="Help (?)" onClick={open}>
                 <CircleHelp />
             </button>
+            {adventure && (
+                <button
+                    className="challenge"
+                    onClick={() => challengeState.guide(undefined)}
+                    title="Dismiss adventure"
+                >
+                    {adventure.name}
+                    {learned
+                        ? ' complete'
+                        : ' · ' + (adventure.name === 'Fish' && mode === 'Create'
+                            ? 'Bring to life → Swim → This world'
+                            : adventure.steps)}
+                </button>
+            )}
             {challenge && (
                 <button className="challenge" onClick={() => begin(undefined)} title="Dismiss challenge">
                     {done ? challenge.name + ' complete' : challenge.name + ' · ' + hint}
@@ -221,27 +267,54 @@ export function FieldGuide(
                                 onChange={(event) => find(event.target.value)}
                             />
                             <button onClick={() => tour(0)}>Play quick tour</button>
-                            {(studio.room || draft || editing || pending) && (
+                            {locked && (
                                 <small>Start challenges in a solo world after placing your current creation.</small>
                             )}
-                            {visible && challenges.filter((entry) =>
-                                matches([entry.name, entry.ability, entry.objective].join(' '))
-                            ).map((entry) => (
-                                <article key={entry.name}>
-                                    <Illustration entry={entry} />
-                                    <div>
-                                        <strong>{entry.name}{completed.includes(entry.name) ? ' complete' : ''}</strong>
-                                        <p>{entry.objective}</p>
-                                        <p>Make 3D · Add {entry.ability} · Place</p>
-                                        <button
-                                            disabled={!!studio.room || !!draft || !!editing || !!pending}
-                                            onClick={() => start(entry)}
-                                        >
-                                            Start {entry.name.toLowerCase()}
-                                        </button>
-                                    </div>
-                                </article>
-                            ))}
+                            {visible &&
+                                adventures.filter((entry) => matches(entry.name + ' ' + entry.goal + ' ' + entry.steps))
+                                    .sort((a, b) => Number(matches(b.name)) - Number(matches(a.name)))
+                                    .map((entry) => (
+                                        <article key={entry.name}>
+                                            <AdventureDemo name={entry.name} />
+                                            <div>
+                                                <strong>
+                                                    {entry.name}
+                                                    {completed.includes(entry.name) ? ' complete' : ''}
+                                                </strong>
+                                                <p>{entry.goal}</p>
+                                                <p>{entry.steps}</p>
+                                                <small>Opens a new world.</small>
+                                                <button
+                                                    disabled={locked || draftSaving || status !== 'Saved'}
+                                                    onClick={() => startAdventure(entry)}
+                                                >
+                                                    Start {entry.name.toLowerCase()}
+                                                </button>
+                                            </div>
+                                        </article>
+                                    ))}
+                            {visible &&
+                                challenges.filter((entry) =>
+                                    matches([entry.name, entry.ability, entry.objective].join(' '))
+                                ).map((entry) => (
+                                    <article key={entry.name}>
+                                        <Illustration entry={entry} />
+                                        <div>
+                                            <strong>
+                                                {entry.name}
+                                                {completed.includes(entry.name) ? ' complete' : ''}
+                                            </strong>
+                                            <p>{entry.objective}</p>
+                                            <p>Make 3D · Add {entry.ability} · Place</p>
+                                            <button
+                                                disabled={locked}
+                                                onClick={() => start(entry)}
+                                            >
+                                                Start {entry.name.toLowerCase()}
+                                            </button>
+                                        </div>
+                                    </article>
+                                ))}
                             {tips.filter((tip) => matches(tip.join(' '))).map(([name, body]) => (
                                 <section key={name}>
                                     <strong>{name}</strong>
