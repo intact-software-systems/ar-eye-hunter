@@ -952,3 +952,16 @@ test('builders see a friend hover over the same trout face without painting it',
     await leave(visitor);
     await leave(page);
 });
+
+test('a guest sees the host’s quick touch on a painted face after the edit arrives', async ({ page, browser, baseURL }) => {
+    const host = await browser.newPage({ baseURL, viewport: { width: 1366, height: 768 }, hasTouch: true });
+    await joinPainters(host, page);
+    const landscape = page.getByLabel('Fjordfall landscape', { exact: true });
+    await expect(landscape).toHaveAccessibleDescription('');
+    await host.touchscreen.tap(438, 427);
+    await expect(button(page, 'Guest · 2')).toBeVisible();
+    await expect(landscape).toHaveAccessibleDescription(/face.*friend/i, { timeout: 3000 });
+    await expect(landscape).toHaveAccessibleDescription('');
+    await leave(page);
+    await leave(host);
+});

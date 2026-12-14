@@ -237,6 +237,8 @@ export class RoomPointers {
     private scheduleRelay() {
         // Conflate the full set for each viewer, so one artist's motion never displaces another's.
         this.cancelRelay ??= this.room.timers.schedule(() => {
+            // Recheck principals while removals can still join this relay.
+            this.prune();
             this.cancelRelay = undefined;
             this.relay();
         }, 80);

@@ -1,5 +1,7 @@
-import { Either } from '@shared/resilience/Either.ts';
 import { afterEach, beforeEach, expect, it, vi } from 'vitest';
+
+import { Either } from '@shared/resilience/Either.ts';
+
 import { createTrout } from '../../../../apps/fjordfall/src/drawing/create-trout.ts';
 import type { RoomChange } from '../../../../apps/fjordfall/src/multiplayer/room-edits.ts';
 import { isCommand, isTransmission } from '../../../../apps/fjordfall/src/multiplayer/room-protocol.ts';
@@ -10,6 +12,7 @@ import { idleInput } from '../../../../apps/fjordfall/src/play/solo-play.ts';
 import { createObject, createWorld } from '../../../../apps/fjordfall/src/world/fjord-world.ts';
 
 const room = vi.hoisted(() => ({
+    disconnected: new Set<string>(),
     ref: { applicationId: 'fjordfall', workspaceId: 'default', groupId: 'cove' },
     listen: vi.fn(),
     send: vi.fn(),
@@ -18,7 +21,7 @@ const room = vi.hoisted(() => ({
 }));
 
 vi.mock('../../../../apps/fjordfall/src/multiplayer/connect-room.ts', () => ({
-    resolvePrincipal: (_room: object, session: string) => session,
+    resolvePrincipal: (_room: object, session: string) => room.disconnected.has(session) ? undefined : session,
     connectRoom: async ({ username }: { username: string; }) => ({ own: username, director: 'host', epoch: 1, roomRef: room.ref }),
     disconnectRoom: async () => {}
 }));
@@ -46,6 +49,7 @@ beforeEach(() => {
     room.listen.mockReturnValue(() => {});
 });
 afterEach(() => {
+    room.disconnected.clear();
     vi.useRealTimers();
     vi.unstubAllGlobals();
     vi.clearAllMocks();
@@ -869,6 +873,27 @@ it('displays only fresh director markers in this guest session and never echoes 
     }
     finally {
         await guest.close();
+    }
+});
+
+it('drops an artist who loses their principal between aiming and relay while preserving other markers', async () => {
+    vi.useFakeTimers();
+    const host = await RoomSession.open(login, workshop);
+    try {
+        host.signal('artist', { kind: 'presence' });
+        host.signal('viewer', { kind: 'presence' });
+        host.signal('artist', aim);
+        expect(host.pointers.faces()).toMatchObject([cheek]);
+        host.pointers.pointFace({ ...cheek, id: 'dock' });
+        room.disconnected.add('artist');
+        await vi.advanceTimersByTimeAsync(100);
+
+        const snapshots = room.send.mock.calls.filter(([sent]) => sent.recipient === 'viewer' && sent.data.markers);
+        expect(snapshots.map(([sent]) => sent.data.markers)).toMatchObject([[{ artist: 'host', hit: { id: 'dock' } }]]);
+        expect(host.pointers.faces()).toEqual([]);
+    }
+    finally {
+        await host.close();
     }
 });
 

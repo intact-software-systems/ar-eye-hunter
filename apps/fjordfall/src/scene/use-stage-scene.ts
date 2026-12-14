@@ -2,7 +2,7 @@ import { useEffect, useLayoutEffect, useRef, useState, type RefObject } from 're
 
 import type { StudioView } from '../world/studio-view.ts';
 import type { Studio } from '../world/studio.ts';
-import { bindBuildPointers } from './bind-build-pointers.ts';
+import { bindBuildAim, bindBuildPointers } from './bind-build-pointers.ts';
 import { FjordScene } from './fjord-scene.ts';
 
 interface SceneSurface {
@@ -13,8 +13,11 @@ interface SceneSurface {
     readonly retry: () => void;
 }
 
-interface StageScene extends SceneSurface {
+interface StageScene extends SceneSurface, SceneContents {
     readonly overlay: RefObject<SVGSVGElement | null>;
+}
+
+interface SceneContents {
     readonly from: Studio['selection'];
     readonly to: Studio['selection'];
     readonly draft: StudioView['draft'];
@@ -66,11 +69,29 @@ function useScene(studio: Studio): SceneSurface {
 export function useStageScene(studio: Studio, view: StudioView): StageScene {
     const surface = useScene(studio);
     const { scene } = surface;
+    const overlay = useRef<SVGSVGElement>(null);
+    const { from, to, draft, world } = useSceneContents(scene, studio, view);
+    useBuildPointers(surface, studio, view);
+
+    const choice = studio.graphics.choice;
+    useEffect(() => scene?.draw(), [choice, scene]);
+    useEffect(() => {
+        if (scene && overlay.current && from && to) {
+            scene.link = { from, to, overlay: overlay.current };
+            scene.draw();
+            return () => {
+                scene.link = undefined;
+            };
+        }
+    }, [scene, from, to]);
+    return { ...surface, overlay, from, to, draft, world };
+}
+
+function useSceneContents(scene: FjordScene | undefined, studio: Studio, view: StudioView): SceneContents {
     const { mode, selected, pending, invalid, target } = view;
     const world = view.testing?.world ?? view.world;
     const to = world.objects.find((item) => item.id === target?.candidate);
     const highlight = to?.id;
-    const overlay = useRef<SVGSVGElement>(null);
     const from = studio.selection;
     const draft = mode === 'Create' && !target ? from : undefined;
     const picking = !!target;
@@ -112,27 +133,27 @@ export function useStageScene(studio: Studio, view: StudioView): StageScene {
         view.terrainTool
     ]);
 
-    const sharedBuild = mode === 'Build' && !pending && !view.testing && !picking && !view.multi && !view.terrainTool
-        ? studio.room
-        : undefined;
-    useLayoutEffect(() => {
-        if (sharedBuild && scene && surface.canvas.current) {
-            return bindBuildPointers(surface.canvas.current, scene, studio);
-        }
-    }, [scene, sharedBuild, selected, view.tool, view.partTool, world, surface.canvas, studio]);
+    return { from, to, draft, world };
+}
 
-    const choice = studio.graphics.choice;
-    useEffect(() => scene?.draw(), [choice, scene]);
-    useEffect(() => {
-        if (scene && overlay.current && from && to) {
-            scene.link = { from, to, overlay: overlay.current };
-            scene.draw();
-            return () => {
-                scene.link = undefined;
-            };
+function useBuildPointers({ scene, canvas }: SceneSurface, studio: Studio, view: StudioView) {
+    const { selected, world } = view;
+    const sharedBuild =
+        view.mode === 'Build' && !view.pending && !view.testing && !view.target && !view.multi && !view.terrainTool
+            ? studio.room
+            : undefined;
+    useLayoutEffect(() => {
+        if (sharedBuild && scene && canvas.current) {
+            return bindBuildPointers(canvas.current, scene, studio);
         }
-    }, [scene, from, to]);
-    return { ...surface, overlay, from, to, draft, world };
+    }, [scene, sharedBuild, selected, view.partTool, world, canvas, studio]);
+
+    // Rebuilding meshes after a paint tap must not cancel the pending face relay.
+    useLayoutEffect(() => {
+        if (sharedBuild && scene && canvas.current) {
+            return bindBuildAim(canvas.current, scene, studio);
+        }
+    }, [scene, sharedBuild, selected, view.tool, view.partTool, world.id, canvas, studio]);
 }
 
 interface CameraSelection {
@@ -146,21 +167,25 @@ interface CameraSelection {
 }
 
 function openCamera(scene: FjordScene, { mode, pending, companions, picking, worldId, room, from }: CameraSelection) {
-    if (mode === 'Build' || mode === 'Create') {
-        const purpose = picking ? 'target' : pending ? 'placement' : undefined;
-        const opened = scene.edit({
-            purpose,
-            companions: purpose === 'placement' ? companions : undefined,
-            mode: picking ? 'Build' : mode,
-            worldId,
-            room,
-            item: picking ? undefined : pending ?? from
-        });
-        if (purpose === 'placement' && opened === 'fresh') {
-            scene.orbit(0, 0.35, companions?.length ? 1.2 : 2.5);
-        }
-        if (picking && opened === 'fresh') {
-            scene.focus(undefined);
-        }
+    if (mode !== 'Build' && mode !== 'Create') {
+        return;
+    }
+    const purpose = picking ? 'target' : pending ? 'placement' : undefined;
+    const opened = scene.edit({
+        purpose,
+        companions: purpose === 'placement' ? companions : undefined,
+        mode: picking ? 'Build' : mode,
+        worldId,
+        room,
+        item: picking ? undefined : pending ?? from
+    });
+    if (opened !== 'fresh') {
+        return;
+    }
+    if (purpose === 'placement') {
+        scene.orbit(0, 0.35, companions?.length ? 1.2 : 2.5);
+    }
+    if (picking) {
+        scene.focus(undefined);
     }
 }

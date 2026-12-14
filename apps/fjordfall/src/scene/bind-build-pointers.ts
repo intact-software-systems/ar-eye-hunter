@@ -6,8 +6,6 @@ export function bindBuildPointers(canvas: HTMLCanvasElement, scene: FjordScene, 
     if (!room || room.offline) {
         return;
     }
-    const controller = new AbortController();
-    const { signal } = controller;
     let frame = 0;
     const redraw = () => {
         frame = 0;
@@ -28,15 +26,12 @@ export function bindBuildPointers(canvas: HTMLCanvasElement, scene: FjordScene, 
     const stop = room.pointers.subscribe(() => {
         frame ||= requestAnimationFrame(redraw);
     });
-    const clear = bindAim({ canvas, scene, studio, signal });
     if (room.pointers.faces().length) {
         redraw();
     }
     return () => {
-        controller.abort();
         stop();
         cancelAnimationFrame(frame);
-        clear();
         if (canvas.hasAttribute('aria-description')) {
             canvas.removeAttribute('aria-description');
             scene.showPointers([]);
@@ -44,15 +39,14 @@ export function bindBuildPointers(canvas: HTMLCanvasElement, scene: FjordScene, 
     };
 }
 
-interface Aim {
-    readonly canvas: HTMLCanvasElement;
-    readonly scene: FjordScene;
-    readonly studio: Studio;
-    readonly signal: AbortSignal;
-}
-
-function bindAim({ canvas, scene, studio, signal }: Aim) {
-    const room = studio.room!;
+export function bindBuildAim(canvas: HTMLCanvasElement, scene: FjordScene, studio: Studio) {
+    const room = studio.room;
+    if (!room || room.offline) {
+        return;
+    }
+    const { pointers } = room;
+    const controller = new AbortController();
+    const { signal } = controller;
     let active = false;
     let pending: PointerEvent | undefined;
     let timer: ReturnType<typeof setTimeout> | undefined;
@@ -61,28 +55,18 @@ function bindAim({ canvas, scene, studio, signal }: Aim) {
         timer = undefined;
         if (active) {
             active = false;
-            room.pointers.pointFace(false);
+            pointers.pointFace(false);
         }
     }
-    function point(event: PointerEvent) {
-        const view = studio.snapshot();
-        const { tool, selected } = view;
-        if (
-            event.shiftKey || view.mode !== 'Build' || !selected || view.pending || view.testing ||
-            view.target || view.multi || view.partTool || view.terrainTool || room.edits.saving ||
-            (tool !== 'Paint' && tool !== 'Add' && tool !== 'Remove')
-        ) {
+    const point = (event: PointerEvent) => {
+        const hit = pickBuildFace(event, scene, studio);
+        if (!hit) {
             clear();
             return;
         }
-        const hit = scene.pick({ x: event.clientX, z: event.clientY });
-        if (hit?.id !== selected) {
-            clear();
-            return;
-        }
-        room.pointers.pointFace(hit);
+        pointers.pointFace(hit);
         active = true;
-    }
+    };
     canvas.addEventListener('pointermove', (event) => {
         if (event.buttons || event.pointerType === 'touch') {
             return;
@@ -111,5 +95,22 @@ function bindAim({ canvas, scene, studio, signal }: Aim) {
     canvas.addEventListener('pointercancel', clear, { signal });
     canvas.addEventListener('wheel', clear, { signal });
     document.addEventListener('visibilitychange', clear, { signal });
-    return clear;
+    return () => {
+        controller.abort();
+        clear();
+    };
+}
+
+function pickBuildFace(event: PointerEvent, scene: FjordScene, studio: Studio) {
+    const view = studio.snapshot();
+    const { tool, selected } = view;
+    if (
+        event.shiftKey || view.mode !== 'Build' || !selected || view.pending || view.testing ||
+        view.target || view.multi || view.partTool || view.terrainTool || studio.room?.edits.saving ||
+        (tool !== 'Paint' && tool !== 'Add' && tool !== 'Remove')
+    ) {
+        return;
+    }
+    const hit = scene.pick({ x: event.clientX, z: event.clientY });
+    return hit?.id === selected ? hit : undefined;
 }
