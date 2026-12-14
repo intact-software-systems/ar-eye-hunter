@@ -128,6 +128,9 @@ export namespace RoomPlay {
 }
 
 export class RoomPlay {
+    private readonly sharedBuild = Promise.withResolvers<void>();
+    readonly builtTogether = this.sharedBuild.promise;
+    private reportedBuild = false;
     private readonly stream = new PoseStream();
     private readonly capacity: number;
     private paused = false;
@@ -193,6 +196,10 @@ export class RoomPlay {
         }
 
         const frames = this.simulation.advanceRoom(elapsed, this.playerInputs(input));
+        if (!this.reportedBuild && this.simulation.builtTogether(this.identity.own)) {
+            this.reportedBuild = true;
+            this.sharedBuild.resolve();
+        }
         const own = frames.get(this.identity.own)!;
         this.queueSounds(own.sounds);
         if (due) {

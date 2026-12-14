@@ -455,6 +455,7 @@ it('raises two halves of a gate as different builders deliver their materials, t
         play.advanceRoom(1 / 60, inputs);
     }
     const partial = play.advanceRoom(0, inputs);
+    expect(play.builtTogether('a')).toBe(false);
     expect(partial.get('a')?.game).toMatchObject({ progress: 'Built 1 / 2', inventory: [], result: '' });
     expect(partial.get('b')?.game).toMatchObject({ progress: 'Built 1 / 2', inventory: ['Copper'] });
     expect(partial.get('a')?.poses.find((pose) => pose.id === gates[0].object)?.y).toBe(0);
@@ -474,6 +475,9 @@ it('raises two halves of a gate as different builders deliver their materials, t
             expect(frame.poses.find((pose) => pose.id === gate.object)).toMatchObject({ y: 0, lit: true });
         }
     }
+    expect(play.builtTogether('a')).toBe(true);
+    expect(play.builtTogether('b')).toBe(true);
+    expect(play.builtTogether('watcher')).toBe(false);
     expect(JSON.stringify(world)).toBe(saved);
     expect(new SoloPlay(world).advance(0, idleInput).game?.progress).toBe('Built 0 / 2');
 });
@@ -519,4 +523,46 @@ it('explains why a moving or airborne creation cannot be used as a stationary bu
         const objects = world.objects.map((object) => object === tower ? changed : object);
         expect(validateWorld({ ...world, objects })).toContain('Timber tower needs to stay on the ground and still to be a build site.');
     }
+});
+
+it('gives each builder a supply lane regardless of session order or who starts walking first', () => {
+    for (const guest of ['a', 'z']) {
+        for (const first of [guest, 'host']) {
+            const world = instantiate(createWorld('gate'), 'Cooperative building');
+            const play = new SoloPlay(world);
+            play.access = new HostPermissions('host', 4, (id) => id, 'Play together');
+            play.access.admit(guest, false);
+            const forward = { ...idleInput, move: 1 };
+            const inputs = new Map([['host', idleInput], [guest, idleInput]]);
+            inputs.set(first, forward);
+            for (let i = 0; i < 180; i++) {
+                play.advanceRoom(1 / 60, inputs);
+            }
+            expect(play.advanceRoom(0, inputs).get('host')!.game?.progress).toBe('Built 1 / 2');
+            inputs.set(first, idleInput);
+            inputs.set(first === guest ? 'host' : guest, forward);
+            for (let i = 0; i < 180; i++) {
+                play.advanceRoom(1 / 60, inputs);
+            }
+            expect(play.builtTogether('host')).toBe(true);
+        }
+    }
+});
+
+it('reserves the second supply lane when a friend joins after the host has already built', () => {
+    const play = new SoloPlay(instantiate(createWorld('gate'), 'Cooperative building'));
+    play.access = new HostPermissions('host', 4, (id) => id, 'Play together');
+    const forward = { ...idleInput, move: 1 };
+    const inputs = new Map([['host', forward]]);
+    for (let tick = 0; tick < 180; tick++) {
+        play.advanceRoom(1 / 60, inputs);
+    }
+    expect(play.advanceRoom(0, inputs).get('host')!.game?.progress).toBe('Built 1 / 2');
+    inputs.set('host', idleInput);
+    play.access.admit('guest', true);
+    inputs.set('guest', forward);
+    for (let tick = 0; tick < 180; tick++) {
+        play.advanceRoom(1 / 60, inputs);
+    }
+    expect(play.builtTogether('host')).toBe(true);
 });

@@ -7,7 +7,7 @@ interface Roster {
     readonly members: Map<string, Participant>;
     readonly inputs: ReadonlyMap<string, PlayInput | TickInput>;
     readonly access: HostPermissions | undefined;
-    readonly spawn: () => WalkingPosition;
+    readonly spawn: (id: string) => WalkingPosition;
     readonly enterPreview: (player: Participant) => void;
 }
 
@@ -23,7 +23,7 @@ export function syncParticipants({ members, inputs, access, spawn, enterPreview 
             members.delete(id);
         }
         else if (player.driver && access && !access.canDrive(id, player.driver.item.id)) {
-            player.leaveSeat(spawn());
+            player.leaveSeat(spawn(id));
             player.clearEdges();
         }
     }
@@ -31,7 +31,7 @@ export function syncParticipants({ members, inputs, access, spawn, enterPreview 
     for (const id of ids) {
         let player = members.get(id);
         if (!player) {
-            player = new Participant(id, spawn());
+            player = new Participant(id, spawn(id));
             members.set(id, player);
             enterPreview(player);
         }

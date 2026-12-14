@@ -220,6 +220,9 @@ it('refreshes participant controls without replacing an unconfirmed edit', async
         host.edits.edit({ ...world, name: 'Draft' });
         host.signal('guest', { kind: 'presence' });
         expect(refresh).toHaveBeenCalledWith({});
+        refresh.mockClear();
+        host.access.assign('guest', { role: 'Player', team: '' });
+        expect(refresh).toHaveBeenCalledWith({});
     }
     finally {
         await host.close();

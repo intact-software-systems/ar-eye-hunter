@@ -264,14 +264,20 @@ function resolveLanding(point: Footprint, space: PlaySpace): WalkingPosition | u
     }
 }
 
-export function resolveSpawn(space: PlaySpace, origin: GroundPoint = SPAWN): WalkingPosition {
+export function resolveSpawn(
+    space: PlaySpace,
+    origin: GroundPoint = SPAWN,
+    lane: 'center' | 'left' | 'right' = 'center'
+): WalkingPosition {
     const spacing = 2 * radius + 0.04;
+    const startX = origin.x + (lane === 'center' ? 0 : lane === 'left' ? -spacing / 2 : spacing / 2);
     const bank = COVE_GROUND[0];
     const columns = Math.ceil((bank.maxX - bank.minX) / spacing);
     for (let row = 0; row < 2 * (bank.maxZ - bank.minZ) / spacing; row++) {
         const z = origin.z + spacing * Math.ceil(row / 2) * (row % 2 ? -1 : 1);
         for (let col = 0; col < columns; col++) {
-            const x = origin.x + spacing * Math.ceil(col / 2) * (col % 2 ? 1 : -1);
+            const offset = Math.ceil(col / 2) * (col % 2 ? 1 : -1);
+            const x = startX + spacing * offset;
             const landing = resolveLanding(walkingFootprint({ x, z }), space);
             if (landing) {
                 return landing;

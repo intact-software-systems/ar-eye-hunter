@@ -3,6 +3,16 @@ import type { Adventure } from './adventures.ts';
 export function AdventureDemo({ name }: { name: Adventure['name']; }) {
     return (
         <svg role="img" aria-label={name + ' demonstration'} viewBox="0 0 80 74">
+            {name === 'Collaboration' && (
+                <>
+                    <path fill="#418a86" d="M0 56h80v18H0z" />
+                    <path fill="#65ebc7" className="guide-rise" d="M10 56V14h29v12H23v30z" />
+                    <path fill="#ffad3c" className="guide-rise" d="M70 56V14H41v12h16v30z" />
+                    <path fill="#102030" d="M0 56h80v18H0z" />
+                    <path fill="#65ebc7" d="M11 58h11v11H11z" />
+                    <path fill="#ffad3c" d="M58 58h11v11H58z" />
+                </>
+            )}
             {name === 'Fish' && (
                 <>
                     <path fill="#237597" d="M0 30h80v44H0z" />

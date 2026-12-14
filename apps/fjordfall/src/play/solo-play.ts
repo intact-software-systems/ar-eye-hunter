@@ -159,6 +159,9 @@ export class SoloPlay {
     }
 
     private meal?: FishMeal;
+    builtTogether(id: string) {
+        return this.game?.builtTogether(id) ?? false;
+    }
     jumping(id: string) {
         return !!this.byId.get(id)?.breach;
     }
@@ -291,7 +294,13 @@ export class SoloPlay {
             members: this.players,
             inputs,
             access: this.access,
-            spawn: () => resolveSpawn(this.space(), this.spawn),
+            // Start on opposite sides of the supply lane even if one room member arrives later.
+            spawn: (id) => {
+                const lane = this.access && this.game?.pairedBuild
+                    ? id === this.access.director ? 'left' : 'right'
+                    : 'center';
+                return resolveSpawn(this.space(), this.spawn, lane);
+            },
             enterPreview: (player) => this.enterPreview(player)
         });
         const players = everyone.filter((player) => !player.spectating);

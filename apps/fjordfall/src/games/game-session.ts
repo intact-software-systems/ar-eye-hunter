@@ -60,6 +60,7 @@ export class GameSession {
     private readonly switches = new Map<string, string[]>();
     private readonly sites: readonly Objective[];
     private readonly built = new Map<string, Score>();
+    private readonly builders = new Set<string>();
     private readonly checkpoints: Objective[];
     private readonly steps;
     private readonly series?: GameSeries;
@@ -75,6 +76,12 @@ export class GameSession {
     get diving() {
         return this.definition.diving;
     }
+    get pairedBuild() {
+        return this.definition.teams && this.sites.length === 2;
+    }
+    builtTogether(id: string) {
+        return this.built.size === this.sites.length && this.builders.size > 1 && this.builders.has(id);
+    }
     get intermission() {
         return this.series?.intermission;
     }
@@ -85,6 +92,7 @@ export class GameSession {
         this.runs.clear();
         this.switches.clear();
         this.built.clear();
+        this.builders.clear();
         this.winner = '';
         this.endTick = 0;
         return true;
@@ -234,6 +242,7 @@ export class GameSession {
                 return false;
             }
             this.built.set(goal.object, { name: run.team, points: goal.points });
+            this.builders.add(player.id);
             target.altitude = 0;
             target.lit = true;
             return false;

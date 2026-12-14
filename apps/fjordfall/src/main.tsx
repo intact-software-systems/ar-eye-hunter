@@ -15,7 +15,8 @@ import {
 } from 'react';
 import { createRoot } from 'react-dom/client';
 import { ReturnToPlay } from './controls/return-to-play.ts';
-import { FieldGuide, useChallenge } from './drawing/field-guide.tsx';
+import { FieldGuide } from './drawing/field-guide.tsx';
+import { useChallenge } from './drawing/use-challenge.ts';
 import { HomeScreen } from './home/home-screen.tsx';
 import { LibraryMenu } from './library/library-menu.tsx';
 import { QuickMessages, RoomNote } from './multiplayer/quick-messages.tsx';
@@ -108,7 +109,7 @@ function App({ studio, audio }: { studio: Studio; audio: SoundBank; }) {
             returnToPlay.clear();
         }
     }, [returnToPlay, view.busy, studio.room, view.mode, view.world]);
-    const challengeState = useChallenge(view, !studio.room);
+    const challengeState = useChallenge(view, studio.room);
     useEffect(() => {
         void studio.files.start();
         return () => {

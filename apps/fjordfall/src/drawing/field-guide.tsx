@@ -1,17 +1,14 @@
-import { rallar } from '@shared-web/browser/rallar.ts';
 import { CircleHelp } from 'lucide-react';
 import { useEffect, useRef, useState } from 'react';
-import type { FjordWorld } from '../world/fjord-world.ts';
-import type { StudioView } from '../world/studio-view.ts';
 import type { Studio } from '../world/studio.ts';
 import { AdventureDemo } from './adventure-demo.tsx';
-import { achieved, adventures, adventureWorld, type Adventure } from './adventures.ts';
+import { adventures, adventureWorld, type Adventure } from './adventures.ts';
 import { palette } from './palette.ts';
 import {
-    challengeCreation,
     challenges,
     starter
 } from './starters.ts';
+import type { useChallenge } from './use-challenge.ts';
 import './field-guide.css';
 
 const tips = [
@@ -28,25 +25,6 @@ const tips = [
     ],
     ['Play', 'Enter world to explore. Use WASD to walk or drag the stick. Drag to look around.']
 ];
-async function progress(keys: readonly string[]) {
-    const store = await rallar.data.open<boolean>('learning', {
-        dbName: 'fjordfall-learning',
-        scope: 'app',
-        durability: 'write-through',
-        hydrate: 'lazy',
-        sync: false
-    });
-    try {
-        for (const key of keys) {
-            await store.set(key, true);
-        }
-        return (await store.getEntries()).filter(([, done]) => done).map(([name]) => name);
-    }
-    finally {
-        await store.close();
-    }
-}
-
 function Illustration({ entry }: { entry: typeof challenges[number]; }) {
     const { grid } = starter(entry.rows);
     return (
@@ -72,82 +50,6 @@ function Illustration({ entry }: { entry: typeof challenges[number]; }) {
             </g>
         </svg>
     );
-}
-interface ChallengeTask {
-    challenge: typeof challenges[number];
-    world: string;
-    creation?: string;
-}
-interface Practice {
-    readonly world: string;
-    readonly entry: Adventure;
-}
-
-function hasCreation(world: FjordWorld, task: ChallengeTask) {
-    return world.id === task.world &&
-        world.objects.some((item) =>
-            item.id === task.creation && item.abilities?.enabled.includes(task.challenge.ability)
-        );
-}
-
-export function useChallenge(view: StudioView, solo: boolean) {
-    const [practice, guide] = useState<Practice>();
-    const [task, begin] = useState<ChallengeTask>();
-    const [completed, setCompleted] = useState<string[]>([]);
-    const [warning, warn] = useState('');
-    const waiting = useRef(new Map<string, ChallengeTask | Practice>());
-    const loaded = useRef(false);
-    const { world, worlds, status } = view;
-    const adventure = solo && practice?.world === world.id ? practice.entry : undefined;
-    const finished = adventure && achieved(adventure.name, world);
-    const learned = finished && completed.includes(adventure.name);
-    const challenge = solo && task?.world === world.id ? task.challenge : undefined;
-    const creation = challengeCreation(task?.creation, view);
-    useEffect(() => {
-        if (task && challenge && creation !== task.creation) {
-            begin({ ...task, creation });
-        }
-    }, [task, challenge, creation, begin]);
-    const placed = !!(task && challenge && hasCreation(world, task));
-    const done = placed && challenge && completed.includes(challenge.name);
-    useEffect(() => {
-        if (placed && task?.creation && !done) {
-            waiting.current.set(task.creation, task);
-        }
-        if (practice && finished && !learned) {
-            waiting.current.set(practice.world, practice);
-        }
-    }, [task, placed, done, practice, finished, learned]);
-    useEffect(() => {
-        const keys = new Set<string>();
-        // Dismissing a hint or entering Play must not discard credit waiting on the world save.
-        if (solo && status === 'Saved') {
-            for (const [id, candidate] of waiting.current) {
-                const saved = worlds.find((slot) => slot.id === candidate.world);
-                if (
-                    saved &&
-                    ('entry' in candidate ? achieved(candidate.entry.name, saved) : hasCreation(saved, candidate))
-                ) {
-                    keys.add('entry' in candidate ? candidate.entry.name : candidate.challenge.name);
-                    waiting.current.delete(id);
-                }
-                else if (candidate.world === world.id && worlds.includes(world)) {
-                    // The placement was undone before the final save.
-                    waiting.current.delete(id);
-                }
-            }
-        }
-        if (loaded.current && !keys.size) {
-            return;
-        }
-        loaded.current = true;
-        void progress([...keys]).then((names) => {
-            setCompleted((previous) => [...new Set([...previous, ...names])]);
-        }).catch(() => {
-            warn('Progress is unavailable on this device. You can still practise.');
-        });
-    }, [world, worlds, status, solo, practice, finished, learned]);
-    return { begin, challenge, placed, done, completed, warning, adventure, guide, learned };
 }
 export function FieldGuide(
     { studio, challengeState }: { studio: Studio; challengeState: ReturnType<typeof useChallenge>; }
@@ -206,6 +108,22 @@ export function FieldGuide(
         }
     }
     const locked = !!studio.room || !!draft || !!editing || !!pending;
+    function instructions(entry: Adventure) {
+        if (entry.name === 'Fish' && mode === 'Create') {
+            return 'Bring to life → Swim → This world';
+        }
+        if (entry.name !== 'Collaboration' || !studio.room) {
+            return entry.steps;
+        }
+        const members = studio.room.access.members;
+        if (members.size === 1) {
+            return 'Worlds → Share the room code with a friend';
+        }
+        if ([...members.values()].every((member) => member.role === 'Owner' || member.role === 'Spectator')) {
+            return 'Worlds → Host controls → Player';
+        }
+        return 'Enter world → Carry one crate each';
+    }
     const hint = placed ? 'Saving progress…' : mode === 'Draw'
         ? 'Choose Make 3D'
         : pending
@@ -221,15 +139,11 @@ export function FieldGuide(
             {adventure && (
                 <button
                     className="challenge"
-                    onClick={() => challengeState.guide(undefined)}
+                    onClick={challengeState.hideAdventure}
                     title="Dismiss adventure"
                 >
                     {adventure.name}
-                    {learned
-                        ? ' complete'
-                        : ' · ' + (adventure.name === 'Fish' && mode === 'Create'
-                            ? 'Bring to life → Swim → This world'
-                            : adventure.steps)}
+                    {learned ? ' complete' : ' · ' + instructions(adventure)}
                 </button>
             )}
             {challenge && (
@@ -284,6 +198,9 @@ export function FieldGuide(
                                                 <p>{entry.goal}</p>
                                                 <p>{entry.steps}</p>
                                                 <small>Opens a new world.</small>
+                                                {entry.name === 'Collaboration' && (
+                                                    <p>Hosting needs an account. Only share the code with friends.</p>
+                                                )}
                                                 <button
                                                     disabled={locked || draftSaving || status !== 'Saved'}
                                                     onClick={() => startAdventure(entry)}

@@ -89,7 +89,10 @@ export class RoomSession {
             }
         });
         this.reviews = new WorkshopReviews(this.leases, document, () => this.refreshControls());
-        this.access.permissionsChanged = () => this.leases.prune();
+        this.access.permissionsChanged = () => {
+            this.leases.prune();
+            this.refreshControls();
+        };
         this.edits = new RoomEdits(
             () => this.head,
             (proposal) => this.submit(proposal),

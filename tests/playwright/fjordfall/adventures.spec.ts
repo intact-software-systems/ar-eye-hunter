@@ -109,3 +109,29 @@ test('finish a pending placement before leaving for a practice world and find it
     await expect(button(page, 'Creation 1')).toBeVisible();
     await expect(page.getByTitle('Dismiss adventure')).toHaveCount(0);
 });
+
+test('preview collaboration before choosing to share', async ({ page }) => {
+    await page.goto('/#studio');
+    await button(page, 'Help').click();
+    await page.getByRole('searchbox').fill('collaboration');
+    await expect(page.getByText('Hosting needs an account. Only share the code with friends.')).toBeVisible({
+        timeout: 1500
+    });
+    await picture(page, 'collaboration-guide');
+    await button(page, 'Start collaboration').click();
+    await expect(page.getByTitle('Dismiss adventure')).toContainText('Together');
+    await expect(button(page, 'Saved')).toBeVisible();
+    await expect(page.getByLabel('Password')).toHaveCount(0);
+});
+
+test('hiding the hint keeps tracking the adventure', async ({ page }) => {
+    await start(page, 'Racing');
+    await page.getByTitle('Dismiss adventure').click();
+    await button(page, 'Games').click();
+    await page.getByLabel('Rounds').selectOption('2');
+    await expect(button(page, 'Saved')).toBeVisible();
+    await button(page, 'Help').click();
+    await expect(page.getByText('Racing complete', { exact: true })).toBeVisible({ timeout: 1500 });
+    await button(page, 'Close guide').click();
+    await expect(page.getByTitle('Dismiss adventure')).toHaveCount(0);
+});

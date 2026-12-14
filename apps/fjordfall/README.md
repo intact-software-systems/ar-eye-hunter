@@ -294,6 +294,21 @@ this device once their changes are saved.
 
 [Desktop adventures](first-play/desktop-island-guide.png) · [Phone adventures](first-play/phone-island-guide.png)
 
+### Build a gate with a friend
+
+Choose **Help → Start collaboration**. You can inspect the course alone.
+To host, use **Worlds → Together → Play together → Share copy**. Both
+players need an account. Share the code privately with a friend and wait
+for them to join before choosing **Enter world**.
+
+Walk through different crates and carry each one to its matching tower.
+The host earns **Collaboration complete** when both players contribute
+to the finished gate in the same round. Spectators can watch. To let one
+play, choose **Worlds → Host controls → Player**. Room edits stay in the
+shared copy. Export before leaving to keep those changes.
+
+[Desktop collaboration](first-play/desktop-collaboration-guide.png) · [Phone collaboration](first-play/phone-collaboration-guide.png)
+
 Hold a creation or focus the canvas and press **Shift + F10** for actions. **Worlds → Graphics quality** offers Automatic and four manual levels. Automatic adapts during play. Recovering WebGL starts at Low in Automatic. The cove uses approximate reflections of the environment.
 
 A local draft stays with its world on this device. Export includes placed creations and the drawing, excluding the private workshop. An already loaded solo session works without a network connection. Reloading requires the app assets to be available. Export before switching builds. Older readers may reject height, groups or disabled rules. Keep backups and roll back related client and room changes together.
