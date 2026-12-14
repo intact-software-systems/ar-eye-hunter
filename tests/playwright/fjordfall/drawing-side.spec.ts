@@ -3,6 +3,7 @@ import { expect, test } from '@playwright/test';
 import { button, picture } from './studio-controls.ts';
 
 test('drawing side stays with the sketch when a different face becomes front', async ({ page }) => {
+    await page.emulateMedia({ reducedMotion: 'reduce' });
     await page.goto('/');
     for (const name of ['Start drawing', 'Try the trout', 'Make 3D']) {
         await button(page, name).click();
