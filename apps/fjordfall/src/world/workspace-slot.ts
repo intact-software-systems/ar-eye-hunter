@@ -27,7 +27,9 @@ export interface WorldPortal {
     readonly object: string;
     readonly world: string;
 }
+export const historyLimit = 50;
 export interface WorkspaceState {
+    readonly drawingHistory?: { readonly past: readonly Drawing[]; readonly future: readonly Drawing[]; };
     readonly portals?: readonly WorldPortal[];
     readonly mode: Exclude<StudioMode, 'Play'>;
     readonly brush?: Omit<Brush, 'strength'> & { readonly strength?: number; };
@@ -62,6 +64,7 @@ export interface WorkspaceSlot extends WorkspaceState {
 const ink = { type: 'integer', minimum: 1, maximum: palette.length };
 const object = { anyOf: [worldObject, { type: 'null' }] };
 const revision = { type: 'integer', minimum: 0, maximum: Number.MAX_SAFE_INTEGER };
+const stack = { type: 'array', items: drawing, maxItems: historyLimit };
 const valid = new Ajv({ strict: true }).compile<WorkspaceSlot>(record({
     version: { const: 1 },
     worldId: { type: 'string', maxLength: 64 },
@@ -80,6 +83,7 @@ const valid = new Ajv({ strict: true }).compile<WorkspaceSlot>(record({
     pending: object,
     placement: { enum: ['new', 'copy', 'move'] }
 }, {
+    drawingHistory: record({ past: stack, future: stack }),
     portals: {
         type: 'array',
         maxItems: 64,
@@ -96,11 +100,46 @@ const valid = new Ajv({ strict: true }).compile<WorkspaceSlot>(record({
     parked: record({ draft: worldObject, draftSource: drawing, ink, tool: { enum: buildTools } })
 }));
 
+const encoder = new TextEncoder();
+const drawingBytes = new WeakMap<Drawing, number>();
+
+// History holds immutable sketches. Spend the remaining bytes from the cursor outwards.
+export function fitDrawingHistory(slot: WorkspaceSlot): WorkspaceSlot {
+    const { drawingHistory, ...base } = slot;
+    if (!drawingHistory) {
+        return slot;
+    }
+    const kept = { past: [] as Drawing[], future: [] as Drawing[] };
+    let remaining = FILE_LIMIT - encoder.encode(JSON.stringify({ ...base, drawingHistory: kept })).length;
+    for (let distance = 1; distance <= historyLimit; distance++) {
+        for (const side of ['past', 'future'] as const) {
+            const sketch = drawingHistory[side].at(-distance);
+            if (!sketch || kept[side].length !== distance - 1) {
+                continue;
+            }
+            const bytes = drawingBytes.get(sketch) ?? encoder.encode(JSON.stringify(sketch)).length;
+            drawingBytes.set(sketch, bytes);
+            const cost = bytes + (distance > 1 ? 1 : 0);
+            if (cost <= remaining) {
+                kept[side].unshift(sketch);
+                remaining -= cost;
+            }
+        }
+    }
+    return kept.past.length || kept.future.length ? { ...base, drawingHistory: kept } : base;
+}
+
 export function validWorkspace(slot: WorkspaceSlot, world: FjordWorld) {
     if (
-        !valid(slot) || slot.worldId !== world.id || new TextEncoder().encode(JSON.stringify(slot)).length > FILE_LIMIT
+        !valid(slot) || slot.worldId !== world.id || encoder.encode(JSON.stringify(slot)).length > FILE_LIMIT
     ) {
         return false;
+    }
+    if (slot.drawingHistory) {
+        const { past, future } = slot.drawingHistory;
+        if (past.length + future.length > historyLimit || !past.every(validDrawing) || !future.every(validDrawing)) {
+            return false;
+        }
     }
     if (
         (slot.draftSource && !validDrawing(slot.draftSource)) || (slot.parked && !validDrawing(slot.parked.draftSource))

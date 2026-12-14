@@ -7,16 +7,19 @@ import {
 import { createTrout } from '../../../../apps/fjordfall/src/drawing/create-trout.ts';
 import { RoomSession } from '../../../../apps/fjordfall/src/multiplayer/room-session.ts';
 import { Studio } from '../../../../apps/fjordfall/src/world/studio.ts';
-import type { WorkspaceSlot } from '../../../../apps/fjordfall/src/world/workspace-slot.ts';
+import { validWorkspace, type WorkspaceSlot } from '../../../../apps/fjordfall/src/world/workspace-slot.ts';
+import { Workspaces } from '../../../../apps/fjordfall/src/world/workspaces.ts';
 import { WorldLibrary, type WorldSlot } from '../../../../apps/fjordfall/src/world/world-library.ts';
 
 const openSession = vi.hoisted(() => vi.fn());
 vi.mock('../../../../apps/fjordfall/src/multiplayer/room-session.ts', () => ({ RoomSession: { open: openSession } }));
 
 class Device {
+    library!: WorldLibrary;
     readonly worlds = new Map<string, WorldSlot>();
     readonly workspaces = new Map<string, WorkspaceSlot>();
     full = false;
+    draftOnly = false;
     writing?: Promise<void>;
     private sequence = 0;
     async open() {
@@ -39,12 +42,16 @@ class Device {
                     if (this.full) {
                         throw new Error('Quota exceeded');
                     }
+                    if (this.draftOnly && slot.drawingHistory) {
+                        throw new DOMException('Storage full', 'QuotaExceededError');
+                    }
                     await this.writing;
                     this.workspaces.set(id, structuredClone(slot));
                 },
                 close: async () => true
             })
         });
+        this.library = library;
         const studio = new Studio({ library, nextId });
         await studio.files.start();
         return studio;
@@ -694,4 +701,109 @@ it('stays at the world portal if the destination workspace needs recovery', asyn
     expect(studio.snapshot().notice).toContain('Open it from Worlds');
     expect(device.workspaces.get(destination)).toEqual(corrupt);
     await studio.dispose();
+});
+
+it('restores both sides of solo Draw history and discards redo after a new stroke', async () => {
+    const device = new Device();
+    const studio = await device.open();
+    const blank = studio.sketch;
+    const trout = createTrout();
+    studio.paint(trout);
+    await studio.files.save();
+    const marked = { ...trout, grid: trout.grid.map((ink, i) => i === 0 ? 5 : ink) };
+    studio.paint(marked);
+    await studio.files.save();
+    studio.history(false);
+    await studio.files.save();
+    await studio.dispose();
+    const reopened = await device.open();
+    expect(reopened.sketch).toEqual(trout);
+    expect(reopened.canUndo).toBe(true);
+    expect(reopened.canRedo).toBe(true);
+    reopened.history(true);
+    expect(reopened.sketch).toEqual(marked);
+    reopened.history(false);
+    reopened.history(false);
+    expect(reopened.sketch).toEqual(blank);
+    reopened.paint(marked);
+    await reopened.files.save();
+    await reopened.dispose();
+    const last = await device.open();
+    expect(last.canRedo).toBe(false);
+    last.history(false);
+    expect(last.sketch).toEqual(blank);
+});
+
+it('keeps Draw undo independent of the restored 3D draft', async () => {
+    const device = new Device();
+    const studio = await device.startDraft();
+    await studio.dispose();
+    const reopened = await device.open();
+    reopened.mode('Draw');
+    reopened.history(false);
+    expect(reopened.sketch.grid.some(Boolean)).toBe(false);
+    reopened.mode('Create');
+    expect(reopened.sketch.depth).toBe(3);
+});
+
+it('never carries private drawing edits into or out of a room workspace', async () => {
+    const device = new Device();
+    const studio = await device.startDraft();
+    const view = studio.snapshot();
+    await studio.dispose();
+    const slot = device.workspaces.get(view.world.id)!;
+    expect(slot.drawingHistory?.past).toHaveLength(1);
+    const room = new Workspaces('room');
+    room.restore(view, slot);
+    expect(room.drawing.past).toHaveLength(0);
+    room.drawing.record({ sketch: view.world.sketch, expected: createTrout() });
+    expect(room.snapshot(view)).not.toHaveProperty('drawingHistory');
+});
+
+it('does not restore drawing history from a different world revision when recovering a draft', async () => {
+    const device = new Device();
+    const studio = await device.startDraft();
+    const id = studio.snapshot().world.id;
+    await studio.dispose();
+    const slot = device.workspaces.get(id)!;
+    expect(slot.drawingHistory).toBeDefined();
+    device.workspaces.set(id, { ...slot, savedAt: slot.savedAt - 1 });
+    const recovered = await device.open();
+    expect(recovered.snapshot().draft).toEqual(slot.draft);
+    recovered.mode('Draw');
+    expect(recovered.canUndo).toBe(false);
+});
+
+it('prioritises the draft and nearest edits when history would overflow the workspace', async () => {
+    const device = new Device();
+    const studio = await device.startDraft();
+    const { world } = studio.snapshot();
+    await expect.poll(() => studio.snapshot().draftSaving).toBeFalsy();
+    const slot = device.workspaces.get(world.id)!;
+    const overrides = Object.fromEntries(Array.from({ length: 12000 }, (_, i) => [i, 1]));
+    const heavy = { ...createTrout(), overrides };
+    const past = [...Array(24).fill(heavy), { ...createTrout(), depth: 4 }];
+    const future = [...Array(24).fill(heavy), { ...createTrout(), depth: 7 }];
+    const result = await device.library.saveWorkspace(world, { ...slot, drawingHistory: { past, future } });
+    expect(result).toBe('');
+    const saved = device.workspaces.get(world.id)!;
+    expect(validWorkspace(saved, world)).toBe(true);
+    expect(saved.draft).toEqual(slot.draft);
+    expect(saved.drawingHistory?.past.at(-1)?.depth).toBe(4);
+    expect(saved.drawingHistory?.future.at(-1)?.depth).toBe(7);
+    expect(saved.drawingHistory!.past.length).toBeLessThan(25);
+    expect(past).toHaveLength(25);
+});
+
+it('saves the draft without optional history when device quota only fits the draft', async () => {
+    const device = new Device();
+    device.draftOnly = true;
+    const studio = await device.startDraft();
+    await studio.dispose();
+    const reopened = await device.open();
+    expect(reopened.snapshot().draftNotice).toBe('');
+    expect(reopened.sketch.depth).toBe(3);
+    reopened.mode('Draw');
+    expect(reopened.sketch).toEqual(createTrout());
+    expect(reopened.canUndo).toBe(false);
 });

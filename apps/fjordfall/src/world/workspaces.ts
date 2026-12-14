@@ -12,7 +12,7 @@ import {
     type StudioMode,
     type StudioView
 } from './studio-view.ts';
-import type { WorkspaceState } from './workspace-slot.ts';
+import { historyLimit, type WorkspaceState } from './workspace-slot.ts';
 import { inspectWorld, validateWorld } from './world-file.ts';
 
 class History<T> {
@@ -25,7 +25,7 @@ class History<T> {
 
     record(value: T) {
         this.past.push(value);
-        if (this.past.length > 50) {
+        if (this.past.length > historyLimit) {
             this.past.shift();
         }
         this.future.length = 0;
@@ -135,6 +135,14 @@ export class Workspaces {
     }
 
     restore(view: StudioView, state: WorkspaceState): StudioView {
+        if (!this.shared && state.drawingHistory) {
+            for (const side of ['past', 'future'] as const) {
+                const stack = state.drawingHistory[side];
+                stack.forEach((sketch, index) => {
+                    this.drawing[side].push({ sketch, expected: stack[index + 1] ?? view.world.sketch });
+                });
+            }
+        }
         this.drawInk = state.drawInk;
         this.parked = state.parked;
         this.create = { ink: state.createInk, tool: state.createTool };
@@ -161,8 +169,14 @@ export class Workspaces {
     }
 
     snapshot(view: StudioView): WorkspaceState {
+        const { past, future } = this.drawing;
         return {
             mode: this.active,
+            ...(!this.shared && (past.length || future.length)
+                ? {
+                    drawingHistory: { past: past.map((edit) => edit.sketch), future: future.map((edit) => edit.sketch) }
+                }
+                : {}),
             ...(view.portals.length
                 ? { portals: view.portals.filter((link) => view.world.objects.some((item) => item.id === link.object)) }
                 : {}),

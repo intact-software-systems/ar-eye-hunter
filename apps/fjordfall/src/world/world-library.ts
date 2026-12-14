@@ -11,6 +11,7 @@ import {
 } from '../library/library-version.ts';
 import { createWorld, type FjordWorld } from './fjord-world.ts';
 import {
+    fitDrawingHistory,
     validWorkspace,
     type WorkspaceSlot,
     type WorkspaceState
@@ -131,9 +132,10 @@ export class WorldLibrary {
                         jsonEquals(slot.draftSource, world.sketch)
                     ) {
                         this.workspaces.set(world.id, { slot, writable: true });
+                        const { drawingHistory, ...recovered } = slot;
                         return {
                             state: {
-                                ...slot,
+                                ...recovered,
                                 mode: 'Create' as const,
                                 selected: '',
                                 buildInk: 3,
@@ -193,17 +195,27 @@ export class WorldLibrary {
             if (!jsonEquals(previous, await store.get(world.id))) {
                 return conflict;
             }
-            const slot: WorkspaceSlot = {
+            let slot = fitDrawingHistory({
                 ...state,
                 version: 1,
                 worldId: world.id,
                 savedAt,
                 revision: (previous?.revision ?? 0) + 1
-            };
+            });
             if (!validWorkspace(slot, world)) {
                 return 'Could not save this workspace. Check the draft and its size.';
             }
-            await store.set(world.id, slot);
+            try {
+                await store.set(world.id, slot);
+            }
+            catch (error) {
+                if (!slot.drawingHistory || !(error instanceof Error) || error.name !== 'QuotaExceededError') {
+                    throw error;
+                }
+                const { drawingHistory, ...draft } = slot;
+                slot = draft;
+                await store.set(world.id, slot);
+            }
             this.workspaces.set(world.id, { slot, writable: true });
             return '';
         }
