@@ -8,6 +8,7 @@ import type { SwimmerView } from './swimmer-view.ts';
 export interface Waypoint extends GroundPoint {
     readonly name: string;
     readonly object?: string;
+    readonly pin?: string;
 }
 interface Location extends GroundPoint {
     readonly id: string;

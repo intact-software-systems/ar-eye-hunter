@@ -81,7 +81,7 @@ export function MapSurface(props: Props) {
                     let target: Waypoint = { ...point, name: 'Map pin' };
                     for (const place of places) {
                         const d = Math.hypot(point.x - place.x, point.z - place.z);
-                        if (d < radius) {
+                        if (d <= radius) {
                             target = place;
                             radius = d;
                         }
@@ -89,7 +89,9 @@ export function MapSurface(props: Props) {
                     mark(target);
                 }}
             />
-            {places.map((place, i) => <i aria-hidden="true" key={i} style={position(place)} />)}
+            {places.map((place, i) => (
+                <i className={place.pin ? 'saved-pin' : undefined} aria-hidden="true" key={i} style={position(place)} />
+            ))}
             {selected && <b aria-hidden="true" style={position(selected)} />}
             <span
                 aria-hidden="true"

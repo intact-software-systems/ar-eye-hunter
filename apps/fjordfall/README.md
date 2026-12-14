@@ -125,6 +125,10 @@ Choose **Guide me** to see the direction and straight-line distance as you move.
 | Nearby map | [Desktop](first-play/desktop-exploration-map.png) | [Phone](first-play/phone-exploration-map.png) |
 | Follow directions | [Desktop](first-play/desktop-guide.png) | [Phone](first-play/phone-guide.png) |
 
+Use **Mark here** to save your position. To remember a different location, select it and choose **Save this spot**. Give it a unique name and choose **Save pin**. A saved pin keeps those coordinates even if the creation moves away. Tap the gold diamond or pick the starred name under **Landmark**. Select **Remove pin** and confirm to forget it.
+
+Each world can have 32 personal pins per landscape, size and seed on this device. Pins stay out of world exports and multiplayer rooms. [Desktop](first-play/desktop-saved-pin.png) · [Phone](first-play/phone-saved-pin.png)
+
 While on foot in a solo sandbox, choose **Free flight** to explore with a detached camera. Move with the stick or WASD and drag to look. Hold **Ascend** (R) to climb or **Descend** (Q) to dive over water. The readout switches from elevation to depth below the local water surface. The camera stops above the seabed and at the edge of the landscape. **Return to avatar** restores your walking view. The world keeps running unless you freeze it.
 
 | Explore | Desktop | Phone |

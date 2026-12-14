@@ -3,6 +3,7 @@ import { mapArea, type MapSnapshot, type Navigation, type Waypoint } from '../pl
 import { COVE_GROUND } from '../world/cove.ts';
 import type { FjordWorld, GroundPoint } from '../world/fjord-world.ts';
 import { MapSurface } from './map-surface.tsx';
+import { PinControls, usePins } from './pin-controls.tsx';
 import type { PlayerInput } from './player-input.ts';
 import './exploration-map.css';
 
@@ -20,14 +21,21 @@ function MapPanel({ world, navigation, snapshot, close }: {
     snapshot: MapSnapshot;
     close: () => void;
 }) {
-    const { places, here } = snapshot;
+    const { here } = snapshot;
+    const state = usePins(world);
+    const places = [...snapshot.places, ...state.pins];
     const [near, zoom] = useState(false);
     const [selected, choose] = useState<Waypoint | undefined>(() =>
         navigation.target?.object ? places.find((p) => p.object === navigation.target?.object) : navigation.target
     );
     const area = useMemo(() => mapArea(world, here, near), [world, here, near]);
     const outside = selected && !world.terrain && Math.abs(selected.x) > COVE_GROUND[0].maxX;
-    const index = selected ? places.indexOf(selected) : -1;
+    const index = selected
+        ? places.findIndex((p) =>
+            p === selected || (selected.pin && p.pin === selected.pin) ||
+            (!selected.pin && !selected.object && p.name === selected.name && p.x === selected.x && p.z === selected.z)
+        )
+        : -1;
     return (
         <>
             <div className="row">
@@ -37,7 +45,7 @@ function MapPanel({ world, navigation, snapshot, close }: {
             <div className="map-layout">
                 <MapSurface
                     world={world}
-                    snapshot={snapshot}
+                    snapshot={{ here, places }}
                     area={area}
                     selected={selected}
                     mark={choose}
@@ -63,6 +71,20 @@ function MapPanel({ world, navigation, snapshot, close }: {
                         ? <small role="alert">Outside the cove. Choose a point closer to the bridge.</small>
                         : <small>Tap the map or use the arrow keys to drop a pin.</small>}
                     <strong>{selected ? selected.name + ' · ' + coordinates(selected) : 'Choose a destination'}</strong>
+                    {!outside && (
+                        <PinControls
+                            key={selected?.name}
+                            here={here}
+                            selected={selected}
+                            state={state}
+                            choose={(place) => {
+                                if (!place && selected?.pin && selected.pin === navigation.target?.pin) {
+                                    navigation.target = undefined;
+                                }
+                                choose((current) => current === selected ? place : current);
+                            }}
+                        />
+                    )}
                     <button
                         className="primary"
                         disabled={!selected || outside}

@@ -94,3 +94,67 @@ test('tap the bridge marker or place a keyboard pin, with reachable controls aft
     await button(page, 'Guide me').click();
     await expect(page.getByLabel('Waypoint directions')).toContainText('Map pin');
 });
+
+test('save a private pin, reload, navigate back and forget it', async ({ page }) => {
+    await page.goto('/#studio');
+    await button(page, 'Enter world').click();
+    await button(page, 'Map').click();
+    await button(page, 'Mark here').click({ timeout: 1500 });
+    const name = page.getByLabel('Pin name');
+    await name.fill('Camp');
+    await button(page, 'Save pin').click();
+    const places = page.getByLabel('Landmark');
+    await expect(places).toContainText('★ Camp');
+    await picture(page, 'saved-pin');
+    await button(page, 'Guide me').click();
+    await expect(page.getByLabel('Waypoint directions')).toHaveText('★ Camp · Arrived');
+    await page.reload();
+    await button(page, 'Enter world').click();
+    await button(page, 'Map').click();
+    await expect(places).toContainText('★ Camp');
+    const surface = page.getByLabel('World map');
+    const bounds = (await surface.boundingBox())!;
+    await surface.click({ position: { x: bounds.width / 2, y: bounds.height * 52 / 60 } });
+    await expect(places.locator('option:checked')).toHaveText('★ Camp', { timeout: 1200 });
+    await button(page, 'Remove pin').click();
+    await button(page, 'Keep pin').click();
+    await expect(places).toContainText('★ Camp');
+    await button(page, 'Remove pin').click();
+    await button(page, 'Confirm removal').click();
+    await expect(places).not.toContainText('★ Camp');
+    await button(page, 'Back').click();
+    await button(page, 'Map').click();
+    await expect(places).not.toContainText('★ Camp');
+});
+
+test('a pending pin save cannot overwrite a newer selection', async ({ page }) => {
+    await page.goto('/#studio');
+    await button(page, 'Enter world').click();
+    await button(page, 'Map').click();
+    await button(page, 'Mark here').click();
+    await page.getByLabel('Pin name').fill('Home');
+    await page.evaluate(async () => {
+        const acquired = Promise.withResolvers<void>();
+        const held = Promise.withResolvers<void>();
+        document.addEventListener('unlock-pins', () => held.resolve(), { once: true });
+        void navigator.locks.request('fjordfall-pins', () => {
+            acquired.resolve();
+            return held.promise;
+        });
+        await acquired.promise;
+    });
+    await button(page, 'Save pin').click();
+    const places = page.getByLabel('Landmark');
+    await places.selectOption({ label: 'Bridge' });
+    await page.evaluate(() => document.dispatchEvent(new Event('unlock-pins')));
+    await expect(places).toContainText('★ Home');
+    await expect(places.locator('option:checked')).toHaveText('Bridge', { timeout: 1200 });
+    await button(page, 'Save this spot').click();
+    await page.getByLabel('Pin name').fill('home');
+    await button(page, 'Save pin').click();
+    await expect(page.getByRole('alert')).toContainText('different');
+    await button(page, 'Cancel').click();
+    await expect(page.getByRole('alert')).toHaveCount(0, { timeout: 1200 });
+    await button(page, 'Guide me').click();
+    await expect(page.getByLabel('Waypoint directions')).toContainText('Bridge');
+});

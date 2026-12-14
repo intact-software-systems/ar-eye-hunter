@@ -28,3 +28,11 @@
  .map-surface {max-height:70dvh;justify-self:center;}
  .map-options {gap:4px;}
 }
+
+.map-surface i.saved-pin {
+    background: #ffcc51;
+    border-radius: 2px;
+    width: 16px;
+    height: 16px;
+    transform: translate(-50%,-50%) rotate(45deg);
+}
