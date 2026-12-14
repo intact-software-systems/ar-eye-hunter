@@ -20,7 +20,7 @@ import { createWorld } from '../../../../apps/fjordfall/src/world/fjord-world.ts
 import { computeFootprint } from '../../../../apps/fjordfall/src/world/footprint.ts';
 import { readWorldFile, validateWorld } from '../../../../apps/fjordfall/src/world/world-file.ts';
 
-for (const template of templates) {
+for (const template of templates.filter((name) => name !== 'Sandbox')) {
     it('plays ' + template + ' to completion without editing the original', () => {
         const source = createWorld('original');
         const world = instantiate(source, template);

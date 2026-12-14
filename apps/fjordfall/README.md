@@ -290,6 +290,19 @@ back to the last checkpoint. **Reset** starts another round.
 
 [Desktop course](first-play/desktop-rescue.png) · [Phone course](first-play/phone-rescue.png)
 
+## Explore the island playground
+
+Choose **Build → Games → Sandbox** to start an editable island without a
+timer or score. If you already have a course, **Free play** keeps its scenery
+and removes the game. **Sandbox** replaces the scene after confirmation.
+**Undo** restores the previous scene. Both options keep your drawing.
+
+Choose **Enter world**. Walk onto the striped pad to jump. Approach the yellow
+plane on the left to fly or the red car on the right to drive. Use **＋** for
+Quick build while walking solo. Return to **Edit world** to change any prop.
+
+[Desktop playground](first-play/desktop-playground.png) · [Phone playground](first-play/phone-playground.png)
+
 ## Raise a gate together
 
 Choose **Build → Games → Cooperative building → Enter world**. Walk through

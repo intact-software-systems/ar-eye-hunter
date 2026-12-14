@@ -3,8 +3,9 @@ import { createObject, createWorld, type FjordWorld } from '../world/fjord-world
 import type { Objective } from './game-definition.ts';
 import { cooperativeBuilding } from './gate.ts';
 import { underwaterAdventure } from './reef.ts';
+import { playground } from './sandbox.ts';
 const coursesOnLand = ['Race', 'Treasure', 'Escape', 'Obstacle course', 'Delivery', 'Together', 'Rescue'] as const;
-export const templates = [...coursesOnLand, 'Underwater adventure', 'Cooperative building'] as const;
+export const templates = [...coursesOnLand, 'Underwater adventure', 'Cooperative building', 'Sandbox'] as const;
 interface Course {
     readonly instruction: string;
     readonly steps: readonly [Objective['kind'], string, string][];
@@ -69,12 +70,19 @@ function shape(kind: Objective['kind'], index: number) {
 }
 export function instantiate(source: FjordWorld, template: typeof templates[number]): FjordWorld {
     const world = createWorld(source.id);
-    const project = { ...world, sketch: source.sketch, name: source.name === world.name ? template : source.name };
+    const name = source.name === world.name ? template : source.name;
+    return { ...buildTemplate(world, template), name, sketch: source.sketch };
+}
+
+function buildTemplate(world: FjordWorld, template: typeof templates[number]): FjordWorld {
+    if (template === 'Sandbox') {
+        return playground(world);
+    }
     if (template === 'Cooperative building') {
-        return { ...cooperativeBuilding(world), name: project.name, sketch: source.sketch };
+        return cooperativeBuilding(world);
     }
     if (template === 'Underwater adventure') {
-        return { ...underwaterAdventure(world), name: project.name, sketch: source.sketch };
+        return underwaterAdventure(world);
     }
     const course = courses[template];
     const objects = course.steps.map(([kind, name], index) => {
@@ -99,7 +107,7 @@ export function instantiate(source: FjordWorld, template: typeof templates[numbe
         points: kind === 'Hazard' ? 0 : 10
     }));
     return {
-        ...project,
+        ...world,
         objects,
         game: {
             instructions: course.instruction,

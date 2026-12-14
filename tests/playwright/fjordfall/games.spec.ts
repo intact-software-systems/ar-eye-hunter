@@ -87,3 +87,27 @@ test('edit and try cooperative building with shared construction progress', asyn
     await expect(page.getByText(/Built 0 \/ 2/)).toBeVisible();
     await picture(page, 'gate-start');
 });
+
+test('cancel, undo and enter an untimed Sandbox with quick building', async ({ page }) => {
+    await page.goto('/#studio');
+    await button(page, 'Build').click();
+    await button(page, 'Games').click();
+    await button(page, 'Race').click();
+    const sandbox = button(page, 'Sandbox');
+    await expect(sandbox).toBeVisible({ timeout: 2000 });
+    page.once('dialog', (dialog) => dialog.dismiss());
+    await sandbox.click();
+    await expect(page.getByLabel('Time limit')).toHaveValue('90');
+    page.once('dialog', (dialog) => dialog.accept());
+    await sandbox.click();
+    await expect(page.getByLabel('Time limit')).toHaveCount(0);
+    await button(page, 'Undo').click();
+    await expect(page.getByLabel('Time limit')).toHaveValue('90');
+    await button(page, 'Redo').click();
+    await button(page, 'Enter world').click();
+    await expect(button(page, 'Quick build')).toBeVisible();
+    await expect(page.getByText('Leaderboard')).toHaveCount(0);
+    await picture(page, 'playground');
+    await button(page, 'Quick build').click();
+    await expect(button(page, 'Edit terrain')).toBeEnabled();
+});
