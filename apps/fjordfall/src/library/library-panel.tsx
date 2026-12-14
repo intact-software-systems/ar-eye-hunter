@@ -28,6 +28,11 @@ export interface LibraryActions {
     readonly message: (notice: string) => void;
 }
 
+interface LoadedLibrary {
+    readonly studio: Studio;
+    readonly revision: number;
+}
+
 export function LibraryPanel({ studio, close, children, expanded, visible }: LibraryProps) {
     const [open, setOpen] = useState(expanded ?? false);
     const active = open && (visible ?? true);
@@ -76,35 +81,42 @@ export function LibraryPanel({ studio, close, children, expanded, visible }: Lib
 function useVersions(studio: Studio, active: boolean) {
     const [versions, setVersions] = useState<LibraryVersion[]>([]);
     const [notice, message] = useState('');
-    const [busy, setBusy] = useState(true);
+    const [loaded, setLoaded] = useState<LoadedLibrary>();
+    const [saving, setSaving] = useState(false);
     const revision = studio.files.libraryRevision;
+    const ready = loaded?.studio === studio && loaded.revision === revision;
     useEffect(() => {
         if (!active) {
+            setLoaded(undefined);
+            return;
+        }
+        if (saving || ready) {
             return;
         }
         let current = true;
-        setBusy(true);
         void studio.files.readVersions().then((result) => {
             if (current) {
                 result.fold(message, setVersions);
-                setBusy(false);
+                setLoaded({ studio, revision });
             }
         });
         return () => {
             current = false;
         };
-    }, [studio, revision, active]);
+    }, [studio, revision, active, saving, ready]);
     async function change(work: Promise<Either<string, LibraryVersion[]>>, success = '') {
-        setBusy(true);
+        setSaving(true);
         message('');
         const result = await work;
         result.fold(message, (entries) => {
             setVersions(entries);
+            // The result covers this write only. Reopening or a concurrent revision still needs a fresh read.
+            setLoaded((previous) => previous && { studio, revision: revision + 1 });
             message(success);
         });
-        setBusy(false);
+        setSaving(false);
     }
-    return { versions, notice, message, busy, change };
+    return { versions, notice, message, busy: saving || !ready, change };
 }
 
 function WorkingDrafts({ versions, actions }: { versions: LibraryVersion[]; actions: LibraryActions; }) {

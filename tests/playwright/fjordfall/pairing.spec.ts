@@ -1,5 +1,12 @@
-import { chromium, expect, test as base, type Page } from '@playwright/test';
+import {
+    chromium,
+    expect,
+    test as base,
+    type Page
+} from '@playwright/test';
+
 import { button, picture } from './studio-controls.ts';
+
 const test = base.extend<{ other: Page; }>({
     other: async ({ browser, browserName, baseURL }, use) => {
         const desktop = browserName === 'webkit'
@@ -22,11 +29,38 @@ async function openLibrary(page: Page) {
     await button(page, 'Worlds').click();
     await page.getByText('My library', { exact: true }).click();
 }
-test('pairing controls fit the library before any code exists', async ({ page }) => {
+
+function observeAvailability(element: Element) {
+    const states: string[] = [];
+    const observer = new MutationObserver(() => {
+        const state = element.matches(':disabled') ? 'disabled' : 'enabled';
+        if (states.at(-1) !== state) {
+            states.push(state);
+        }
+    });
+    for (let target: Element | null = element; target; target = target.parentElement) {
+        observer.observe(target, { attributes: true, attributeFilter: ['disabled'] });
+    }
+    return { observer, states };
+}
+
+test('transfer stays available after saving a world and opens on the first tap', async ({ page }) => {
     await openLibrary(page);
     await page.getByLabel('Save in folder').fill('Island lagoon');
+    const transfer = button(page, 'Transfer between devices');
+    await expect(transfer).toBeEnabled();
+    const availability = await transfer.evaluateHandle(observeAvailability);
     await button(page, 'Save world').click();
-    await button(page, 'Transfer between devices').click();
+    await transfer.click();
+    const states = await availability.evaluate(({ observer, states }) => {
+        observer.disconnect();
+        return states;
+    });
+    await availability.dispose();
+    expect(states).toEqual(['disabled', 'enabled']);
+    const picker = page.getByLabel('Send a copy');
+    await expect(picker).toBeEnabled();
+    await expect(picker).toContainText('Island lagoon / Fjordfall');
     const panel = page.getByRole('region', { name: 'Transfer between devices' });
     await button(page, 'Cancel transfer').scrollIntoViewIfNeeded();
     await expect(button(page, 'Make pairing code')).toBeInViewport();
@@ -34,6 +68,25 @@ test('pairing controls fit the library before any code exists', async ({ page })
     expect(await panel.evaluate((element) => element.scrollWidth <= element.clientWidth)).toBe(true);
     await picture(page, 'device-transfer');
 });
+
+test('transfer offers saves made in another tab while the library was closed', async ({ page, context }) => {
+    await openLibrary(page);
+    await expect(button(page, 'Transfer between devices')).toBeEnabled();
+    await expect(button(page, 'Back up library')).toBeDisabled();
+    await button(page, 'Close').click();
+
+    const other = await context.newPage();
+    await openLibrary(other);
+    await other.getByLabel('Save in folder').fill('Other tab');
+    await button(other, 'Save world').click();
+    await expect(button(other, 'Open a copy')).toBeVisible();
+    await other.close();
+
+    await button(page, 'Worlds').click();
+    await button(page, 'Transfer between devices').click();
+    await expect(page.getByLabel('Send a copy')).toContainText('Other tab / Fjordfall');
+});
+
 async function pair(sender: Page, receiver: Page, choice: 'world' | 'all' | 'creation' = 'world') {
     await button(sender, 'Transfer between devices').click({ timeout: 2000 });
     await button(receiver, 'Transfer between devices').click();
