@@ -6,7 +6,7 @@ import { AREA, computeSize, computeVolume, GRID_SIZE } from './extrusion.ts';
 function Profile({ item, title }: { item: WorldObject; title: string; }) {
     const { sketch } = item;
     const volume = computeVolume(sketch);
-    const size = computeSize(volume);
+    const size = computeSize(volume, item.scale);
     const paths = new Map<number, string>();
     const hidden = new Set(item.parts?.filter((p) => p.hidden).flatMap((p) => p.blocks));
     const pixels = new Map<number, number>();

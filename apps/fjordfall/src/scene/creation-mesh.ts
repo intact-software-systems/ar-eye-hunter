@@ -32,10 +32,11 @@ export class CreationMesh {
     readonly tool?: PartTool;
     constructor(item: WorldObject, material: THREE.MeshLambertMaterial, tool?: PartTool) {
         this.item = item;
+        this.root.scale.setScalar(item.scale ?? 1);
         this.tool = tool;
         const volume = computeVolume(item.sketch);
         if (item.abilities?.rideable) {
-            this.deckHeight = computeSize(volume).height;
+            this.deckHeight = computeSize(volume, item.scale).height;
         }
         if (item.swim) {
             this.wave = new SwimWave(item.sketch, volume);

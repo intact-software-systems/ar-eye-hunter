@@ -80,17 +80,18 @@ export class PlayObject {
         const volume = computeVolume(item.sketch);
         this.material = materialFor(item);
         this.physics = physicsFor(item);
+        const unit = BLOCK_SIZE * (item.scale ?? 1);
         if (item.camera) {
             const block = item.camera.block;
             const part = item.parts?.find((p) => p.blocks.includes(block));
             if (!part?.hidden) {
-                this.mount = blockCenter(volume, block).map((value) => value * BLOCK_SIZE);
+                this.mount = blockCenter(volume, block).map((value) => value * unit);
                 const whole = item.parts?.find((track) => track.whole);
                 for (const track of [part, whole]) {
                     if (track) {
                         this.cameraTracks.push({
                             part: track,
-                            pivot: blockCenter(volume, track.pivot).map((value) => value * BLOCK_SIZE)
+                            pivot: blockCenter(volume, track.pivot).map((value) => value * unit)
                         });
                     }
                 }
@@ -110,7 +111,7 @@ export class PlayObject {
         if (!count) {
             this.broken = true;
         }
-        this.bounds = occupiedBounds({ ...volume, count: count || volume.count });
+        this.bounds = occupiedBounds({ ...volume, count: count || volume.count }, item.scale);
         this.box = computeFootprint(item, volume);
     }
 }

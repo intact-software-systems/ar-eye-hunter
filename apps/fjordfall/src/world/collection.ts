@@ -66,11 +66,12 @@ export function transformCollection(previous: Placement, next: WorldObject): Pla
     const turns = (next.turns - pending.turns + 4) % 4;
     const cos = [1, 0, -1, 0][turns];
     const sin = [0, 1, 0, -1][turns];
-    const heights = [pending, ...companions ?? []].map((item) => item.height ?? 0);
+    const ratio = (next.scale ?? 1) / (pending.scale ?? 1);
+    const heights = [pending, ...companions ?? []].map((item) => (item.height ?? 0) * ratio);
     const lift = Math.max(-Math.min(...heights), Math.min(64 - Math.max(...heights), (next.height ?? 0) - heights[0]));
     function transform(point: GroundPoint) {
-        const dx = point.x - pending.x;
-        const dz = point.z - pending.z;
+        const dx = (point.x - pending.x) * ratio;
+        const dz = (point.z - pending.z) * ratio;
         return { x: next.x + dx * cos + dz * sin, z: next.z - dx * sin + dz * cos };
     }
     function member(source: WorldObject): WorldObject {
@@ -80,7 +81,8 @@ export function transformCollection(previous: Placement, next: WorldObject): Pla
             ...item,
             ...transform(source),
             turns: (source.turns + turns) % 4,
-            ...(lift || item.height !== undefined ? { height: (source.height ?? 0) + lift } : {}),
+            ...(ratio !== 1 && source !== pending ? { scale: (source.scale ?? 1) * ratio } : {}),
+            ...(lift || item.height !== undefined ? { height: (source.height ?? 0) * ratio + lift } : {}),
             ...(abilities ? { abilities: { ...abilities, route: abilities.route.map(transform) } } : {}),
             ...(swim
                 ? { swim: { ...swim, route: swim.route.map((point) => ({ ...point, ...transform(point) })) } }

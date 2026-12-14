@@ -48,6 +48,15 @@ function Placement({ studio, item }: { studio: Studio; item: WorldObject; }) {
         }
     }
     const saving = studio.savingPlacement;
+    const scale = item.scale ?? 1;
+    const sizes = [...new Set([.5, .75, 1, 1.25, 1.5, 1.75, 2, scale])].sort((a, b) => a - b);
+    function fitsGroup(size: number) {
+        const ratio = size / scale;
+        return !companions?.some((member) => {
+            const value = (member.scale ?? 1) * ratio;
+            return value < .5 || value > 2;
+        });
+    }
     return (
         <>
             <h2>Place {item.name}</h2>
@@ -83,6 +92,20 @@ function Placement({ studio, item }: { studio: Studio; item: WorldObject; }) {
                 </button>
             </div>
 
+            <label>
+                {companions?.length ? 'Group size' : 'Creation size'}
+                <select
+                    value={scale}
+                    disabled={saving}
+                    onChange={(event) => studio.preview({ ...item, scale: Number(event.target.value) })}
+                >
+                    {sizes.map((size) => (
+                        <option value={size} disabled={!fitsGroup(size)} key={size}>
+                            {Number((size * 100).toFixed(2))}%
+                        </option>
+                    ))}
+                </select>
+            </label>
             <strong>Fine adjustments</strong>
             <div className="row">
                 {(['x', 'z'] as const).map((axis) => (

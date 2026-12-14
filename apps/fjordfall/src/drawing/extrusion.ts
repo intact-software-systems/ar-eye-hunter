@@ -71,11 +71,12 @@ interface BlockDimensions {
     readonly height: number;
     readonly depth: number;
 }
-export function computeSize(volume: Volume): BlockDimensions {
+export function computeSize(volume: Volume, scale = 1): BlockDimensions {
+    const unit = BLOCK_SIZE * scale;
     return {
-        width: (volume.maxX - volume.minX + 1) * BLOCK_SIZE,
-        height: (volume.maxRow - volume.minRow + 1) * BLOCK_SIZE,
-        depth: (volume.maxZ - volume.minZ + 1) * BLOCK_SIZE
+        width: (volume.maxX - volume.minX + 1) * unit,
+        height: (volume.maxRow - volume.minRow + 1) * unit,
+        depth: (volume.maxZ - volume.minZ + 1) * unit
     };
 }
 // Local block coordinates in grid units, anchored at the bottom centre.

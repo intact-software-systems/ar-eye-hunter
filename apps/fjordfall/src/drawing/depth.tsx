@@ -32,7 +32,7 @@ export function Depth({ studio, item }: { studio: Studio; item: WorldObject; }) 
         change((match ?? fallback ?? resized[0]).sketch);
     }
     const volume = computeVolume(sketch);
-    const size = computeSize(volume);
+    const size = computeSize(volume, item.scale);
     return (
         <>
             <label>

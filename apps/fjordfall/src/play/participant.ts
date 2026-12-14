@@ -365,7 +365,7 @@ export class Participant {
             const turn = new Quaternion().setFromEuler(new Euler(x * radians, y * radians, z * radians));
             position.sub(pivot).multiplyScalar(pose.scale).applyQuaternion(turn).add(pivot).addScaledVector(
                 new Vector3(...pose.translation),
-                BLOCK_SIZE
+                BLOCK_SIZE * (driver.item.scale ?? 1)
             );
             orientation.premultiply(turn);
         }

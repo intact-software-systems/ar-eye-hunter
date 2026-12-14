@@ -71,7 +71,7 @@ export class Workshop extends THREE.Group {
         this.add(this.platform, this.grid, this.shadow, this.arrow);
     }
     frame(item: WorldObject) {
-        const { width, height, depth } = computeSize(computeVolume(item.sketch));
+        const { width, height, depth } = computeSize(computeVolume(item.sketch), item.scale);
         const span = Math.max(width, height, depth);
         this.position.set(item.x, 0, item.z);
         this.rotation.y = item.turns * Math.PI / 2;

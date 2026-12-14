@@ -269,11 +269,15 @@ export class FjordScene {
     private base(item: WorldObject) {
         return (this.terrain ? groundLevel(this.terrain, item) : 0) + (item.height ?? 0);
     }
-    edit(options: BuildCamera.Workspace) {
+    edit(options: Omit<BuildCamera.Workspace, 'companions'> & { companions?: readonly WorldObject[]; }) {
         this.playing = false;
         const { item, mode } = options;
         const floor = item && mode !== 'Create' ? this.base(item) : 0;
-        const opened = this.build.open({ ...options, floor });
+        const opened = this.build.open({
+            ...options,
+            floor,
+            companions: options.companions?.map((member) => ({ item: member, floor: this.base(member) }))
+        });
         if (mode === 'Create' && item) {
             if (!this.workshop) {
                 this.workshop = new Workshop();
@@ -291,7 +295,7 @@ export class FjordScene {
             const mesh = this.objects.get(item.id)?.root;
             if (opened === 'fresh' && mesh) {
                 this.animate(800, (progress) => {
-                    mesh.scale.z = Math.max(0.015, progress);
+                    mesh.scale.z = (item.scale ?? 1) * Math.max(0.015, progress);
                     this.build.reveal(progress);
                 });
             }

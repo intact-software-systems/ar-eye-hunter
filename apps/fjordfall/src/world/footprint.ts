@@ -8,7 +8,7 @@ export interface Footprint extends GroundPoint {
     readonly yaw: number;
 }
 export function computeFootprint(item: WorldObject, volume = computeVolume(item.sketch)): Footprint {
-    const { width, depth } = computeSize(volume);
+    const { width, depth } = computeSize(volume, item.scale);
     return { x: item.x, z: item.z, width, depth, yaw: item.turns * Math.PI / 2 };
 }
 export const spawnPad: Footprint = { ...SPAWN, width: 2, depth: 2, yaw: 0 };

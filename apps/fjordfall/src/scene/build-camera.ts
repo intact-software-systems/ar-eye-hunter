@@ -54,7 +54,36 @@ export namespace BuildCamera {
         readonly mode: 'Create' | 'Build';
         readonly item?: WorldObject;
         readonly floor?: number;
+        readonly companions?: readonly { item: WorldObject; floor: number; }[];
     }
+}
+
+function frameBounds(anchor: WorldObject, floor: number, companions: BuildCamera.Workspace['companions']) {
+    const size = cameraBounds(anchor);
+    if (!companions?.length) {
+        return { ...size, x: anchor.x, y: floor + size.height / 2, z: anchor.z };
+    }
+    let left = anchor.x - size.width / 2, right = anchor.x + size.width / 2;
+    let near = anchor.z - size.depth / 2, far = anchor.z + size.depth / 2;
+    let bottom = floor, top = floor + size.height;
+    for (const member of companions) {
+        const { item } = member;
+        const box = cameraBounds(item);
+        left = Math.min(left, item.x - box.width / 2);
+        right = Math.max(right, item.x + box.width / 2);
+        near = Math.min(near, item.z - box.depth / 2);
+        far = Math.max(far, item.z + box.depth / 2);
+        bottom = Math.min(bottom, member.floor);
+        top = Math.max(top, member.floor + box.height);
+    }
+    return {
+        x: (left + right) / 2,
+        y: (bottom + top) / 2,
+        z: (near + far) / 2,
+        width: right - left,
+        height: top - bottom,
+        depth: far - near
+    };
 }
 
 export class BuildCamera {
@@ -68,7 +97,8 @@ export class BuildCamera {
     private mapVisible = false;
     private item?: WorldObject;
     private floor = 0;
-    private bounds?: ReturnType<typeof cameraBounds>;
+    private companions?: BuildCamera.Workspace['companions'];
+    private bounds?: ReturnType<typeof frameBounds>;
     private mode: 'Create' | 'Build' = 'Build';
     private key = '';
     private readonly poses: CameraPoses;
@@ -89,7 +119,16 @@ export class BuildCamera {
     }
     open(workspace: BuildCamera.Workspace): 'fresh' | 'restored' | 'unchanged' {
         const { mode, worldId, room, purpose, item, floor = 0 } = workspace;
-        const key = 'fjordfall.camera.v1.' + JSON.stringify([worldId, room, mode, purpose, item?.id]);
+        this.companions = workspace.companions;
+        const key = 'fjordfall.camera.v1.' +
+            JSON.stringify([
+                worldId,
+                room,
+                mode,
+                purpose,
+                item?.id,
+                ...(this.companions ?? []).map((member) => member.item.id)
+            ]);
         if (key === this.key) {
             this.refresh(item, floor);
             this.resize();
@@ -103,7 +142,7 @@ export class BuildCamera {
         this.revealing = false;
         const pose = this.poses.read(key, cameraViews);
         if (pose && (item || pose.framing !== 'object')) {
-            this.bounds = pose.framing === 'object' && item ? cameraBounds(item) : undefined;
+            this.bounds = pose.framing === 'object' && item ? frameBounds(item, floor, this.companions) : undefined;
             this.view = pose.view;
             this.yaw = pose.yaw;
             this.elevation = pose.elevation;
@@ -112,7 +151,7 @@ export class BuildCamera {
             this.mapVisible = pose.framing === 'map';
             this.center.set(pose.x, pose.y, pose.z);
             if (this.bounds && item) {
-                this.center.add(new THREE.Vector3(item.x, floor + this.bounds.height / 2, item.z));
+                this.center.add(new THREE.Vector3(this.bounds.x, this.bounds.y, this.bounds.z));
             }
             this.resize();
             return 'restored';
@@ -139,12 +178,12 @@ export class BuildCamera {
             return;
         }
         if (this.bounds) {
-            const size = previous.sketch === item.sketch && previous.turns === item.turns
+            const size = previous === item && floor === this.floor && !this.companions?.length
                 ? this.bounds
-                : cameraBounds(item);
-            this.center.x += item.x - previous.x;
-            this.center.y += floor - this.floor + (size.height - this.bounds.height) / 2;
-            this.center.z += item.z - previous.z;
+                : frameBounds(item, floor, this.companions);
+            this.center.x += size.x - this.bounds.x;
+            this.center.y += size.y - this.bounds.y;
+            this.center.z += size.z - this.bounds.z;
             this.bounds = size;
         }
         this.item = item;
@@ -169,7 +208,7 @@ export class BuildCamera {
         }
         const center = this.center.clone();
         if (this.bounds && this.item) {
-            center.sub(new THREE.Vector3(this.item.x, this.floor + this.bounds.height / 2, this.item.z));
+            center.sub(new THREE.Vector3(this.bounds.x, this.bounds.y, this.bounds.z));
         }
         // A named view can keep its screen orientation when forward changes. Only an unfinished
         // transition needs the target angles instead of the actual ones.
@@ -222,7 +261,7 @@ export class BuildCamera {
         if (item) {
             this.item = item;
             this.floor = floor;
-            this.bounds = cameraBounds(item);
+            this.bounds = frameBounds(item, floor, this.companions);
             this.snap('3D');
             return;
         }
@@ -254,11 +293,11 @@ export class BuildCamera {
             return;
         }
         const start = this.start ?? { yaw: this.yaw, elevation: this.elevation };
-        this.bounds ??= cameraBounds(this.item);
+        this.bounds ??= frameBounds(this.item, this.floor, this.companions);
         this.view = view;
         this.mapVisible = false;
         this.zoom = 1;
-        this.center.set(this.item.x, this.floor + this.bounds.height / 2, this.item.z);
+        this.center.set(this.bounds.x, this.bounds.y, this.bounds.z);
         const angles = direction(view, this.item);
         this.yaw = angles.yaw;
         this.elevation = angles.elevation;

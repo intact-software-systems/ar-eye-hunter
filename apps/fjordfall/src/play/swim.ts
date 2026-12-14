@@ -34,7 +34,7 @@ export interface SwimContext {
     readonly players: readonly Participant[];
 }
 export function swimClearance(item: WorldObject) {
-    const size = computeSize(computeVolume(item.sketch));
+    const size = computeSize(computeVolume(item.sketch), item.scale);
     return { radius: Math.hypot(size.width, size.depth) / 2, height: size.height + .32 };
 }
 

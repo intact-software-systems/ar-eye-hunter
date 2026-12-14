@@ -64,7 +64,7 @@ export function placementBounds(
     return {
         ...computeFootprint(item, volume),
         bottom,
-        top: bottom + computeSize(volume).height,
+        top: bottom + computeSize(volume, item.scale).height,
         floats: materialFor(item) === 'Wood' || item.abilities?.enabled.includes('Float') === true
     };
 }

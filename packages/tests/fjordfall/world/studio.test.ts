@@ -1217,3 +1217,40 @@ it('keeps a solo path and patrol home relative to the creation through placement
         await studio.dispose();
     }
 });
+
+it('previews resizing a group, cancels without edits and undoes a confirmed resize in one step', async () => {
+    const { studio, gate, button } = await openWorkshop();
+    studio.cancelEdit();
+    studio.update({ ...button, x: 6, height: 2 });
+    studio.group([gate.id, button.id], gate.id);
+    const before = studio.snapshot().world;
+    studio.beginPlacement('move');
+    studio.preview({ ...studio.snapshot().pending!, scale: 1.5 });
+    expect(studio.snapshot().companions).toMatchObject([{ x: 7.5, height: 3, scale: 1.5 }]);
+    studio.cancelPlacement();
+    expect(studio.snapshot().world).toEqual(before);
+    studio.beginPlacement('move');
+    studio.preview({ ...studio.snapshot().pending!, scale: .5 });
+    await studio.confirmPlacement();
+    expect(studio.snapshot().world.objects).toMatchObject([{ scale: .5 }, { x: 4.5, height: 1, scale: .5 }]);
+    studio.history(false);
+    expect(studio.snapshot().world).toEqual(before);
+    await studio.dispose();
+});
+
+it('keeps size with placement across workspace switches without resizing the draft on cancel', async () => {
+    const studio = await openStudio();
+    studio.create();
+    studio.beginPlacement('new');
+    const item = studio.snapshot().pending!;
+    studio.preview({ ...item, scale: 1.5 });
+    studio.mode('Create');
+    expect(studio.selection!.scale).toBeUndefined();
+    studio.mode('Build');
+    expect(studio.snapshot().pending?.scale).toBe(1.5);
+    studio.preview({ ...studio.snapshot().pending!, sketch: { ...item.sketch, depth: 3 } });
+    studio.cancelPlacement();
+    expect(studio.selection!.sketch.depth).toBe(3);
+    expect(studio.selection!.scale).toBeUndefined();
+    await studio.dispose();
+});

@@ -85,7 +85,7 @@ export function useStageScene(studio: Studio, view: StudioView): StageScene {
         scene.environment(draft ? undefined : world.terrain, view.terrainTool);
         scene.partTool = view.testing ? undefined : view.partTool;
         scene.show(draft ? [draft] : items, pending?.id || highlight || selected, !!invalid, ids, !!draft, view.multi);
-        openCamera(scene, { mode, pending, picking, worldId: world.id, room, from });
+        openCamera(scene, { mode, pending, companions: view.companions, picking, worldId: world.id, room, from });
     }, [
         scene,
         room,
@@ -121,6 +121,7 @@ export function useStageScene(studio: Studio, view: StudioView): StageScene {
 
 interface CameraSelection {
     readonly mode: StudioView['mode'];
+    readonly companions: StudioView['companions'];
     readonly pending: StudioView['pending'];
     readonly picking: boolean;
     readonly worldId: string;
@@ -128,18 +129,19 @@ interface CameraSelection {
     readonly from: Studio['selection'];
 }
 
-function openCamera(scene: FjordScene, { mode, pending, picking, worldId, room, from }: CameraSelection) {
+function openCamera(scene: FjordScene, { mode, pending, companions, picking, worldId, room, from }: CameraSelection) {
     if (mode === 'Build' || mode === 'Create') {
         const purpose = picking ? 'target' : pending ? 'placement' : undefined;
         const opened = scene.edit({
             purpose,
+            companions: purpose === 'placement' ? companions : undefined,
             mode: picking ? 'Build' : mode,
             worldId,
             room,
             item: picking ? undefined : pending ?? from
         });
         if (purpose === 'placement' && opened === 'fresh') {
-            scene.orbit(0, 0.35, 2.5);
+            scene.orbit(0, 0.35, companions?.length ? 1.2 : 2.5);
         }
         if (picking && opened === 'fresh') {
             scene.focus(undefined);

@@ -202,6 +202,10 @@ Search uses half-metre steps or whole metres with **Grid snap**. If a surface is
 
 [Desktop air](first-play/desktop-air-spot.png) · [Phone air](first-play/phone-air-spot.png) · [Desktop water](first-play/desktop-water-spot.png) · [Phone water](first-play/phone-water-spot.png)
 
+During placement, choose **Creation size** to resize without changing the drawing or its blocks. For a group choose **Move group** and use **Group size**. The percentage is the anchor's size. The other members keep their proportions, including spacing and height offsets. Sizes that put a member outside 50–200% are unavailable. **Rotate** turns the group around the anchor and **Focus** brings the group into view. **Place** applies the changes in one undo step. Worlds saved before sizing use 100%.
+
+Resizing a group on [desktop](first-play/desktop-resize-group.png) and [phone](first-play/phone-resize-group.png)
+
 In Build, select a creation or group and choose **Repeat**. Drag a **Line** or tap its two ends. **Paint** follows a drag or a series of taps. **Scatter** spreads copies around a tapped centre. Choose the spacing, use **Shuffle** for another arrangement, or expand **Place by coordinates** to type X and Z. The arrows move the preview one metre. Blocked positions are skipped. Check the count before placing. **Cancel** leaves the world unchanged, and one **Undo** removes a confirmed batch. Each world holds up to 64 creations, counting group members individually.
 
 Line on [desktop](first-play/desktop-repeat-line.png) and [phone](first-play/phone-repeat-line.png) · Scatter on [desktop](first-play/desktop-repeat-scatter.png) and [phone](first-play/phone-repeat-scatter.png)

@@ -6,7 +6,7 @@ export const tangent = Math.tan(verticalFovDegrees * Math.PI / 360);
 const coverage = 0.7;
 
 export function cameraBounds(item: WorldObject) {
-    const size = computeSize(computeVolume(item.sketch));
+    const size = computeSize(computeVolume(item.sketch), item.scale);
     return item.turns % 2 ? { width: size.depth, height: size.height, depth: size.width } : size;
 }
 

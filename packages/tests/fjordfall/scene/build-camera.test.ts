@@ -277,3 +277,25 @@ it('preserves the original Build view before selection, then fits the entire map
         }
     }
 });
+
+it('frames the entire group when placing, rotating, resizing and refocusing on a phone', () => {
+    const build = new BuildCamera(perspective(.65), tab());
+    for (const turns of [0, 1]) {
+        const anchor = { ...item, turns, scale: turns ? .5 : 1 };
+        const other = { ...anchor, id: 'other', x: turns ? 2 : 12, z: turns ? -1 : 4 };
+        build.open({ worldId: world.id, mode: 'Build', purpose: 'placement', item: anchor, companions: [{ item: other, floor: 3 }] });
+        for (const focus of [false, true]) {
+            if (focus) {
+                build.focus(anchor);
+            }
+            for (const member of [anchor, other]) {
+                for (const sign of [-1, 1]) {
+                    const point = new THREE.Vector3(member.x + (turns ? .1 : 1.6) * sign, member === anchor ? 0 : 4, member.z + (turns ? .8 : .2) * sign)
+                        .project(build.camera);
+                    expect(Math.abs(point.x)).toBeLessThan(1);
+                    expect(Math.abs(point.y)).toBeLessThan(1);
+                }
+            }
+        }
+    }
+});

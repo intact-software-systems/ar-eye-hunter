@@ -67,7 +67,7 @@ export class AbilityDemo {
     constructor(world: FjordWorld, source: WorldObject, choice: Ability | MotionRecipe) {
         const name = typeof choice === 'string' ? choice : recipeControls[choice.kind];
         this.name = name;
-        this.size = computeSize(computeVolume(source.sketch));
+        this.size = computeSize(computeVolume(source.sketch), source.scale);
         const settings = source.abilities ?? defaults;
         const { rideable, ...otherSettings } = settings;
         const item = typeof choice === 'string'

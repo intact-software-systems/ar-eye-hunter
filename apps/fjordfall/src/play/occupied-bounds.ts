@@ -10,6 +10,11 @@ export interface OccupiedBounds {
     readonly children: readonly OccupiedBounds[];
 }
 
+interface CollisionGrid {
+    readonly volume: Volume;
+    readonly unit: number;
+}
+
 interface Region {
     start: number;
     columns: number;
@@ -19,14 +24,14 @@ interface Region {
 
 // Partition once per play object. Empty regions disappear and fully occupied
 // regions stay a single box, irrespective of their colours or materials.
-export function occupiedBounds(volume: Volume): OccupiedBounds {
+export function occupiedBounds(volume: Volume, scale = 1): OccupiedBounds {
     const region = {
         start: volume.minX + volume.minRow * GRID_SIZE + volume.minZ * AREA,
         columns: volume.maxX - volume.minX + 1,
         rows: volume.maxRow - volume.minRow + 1,
         layers: volume.maxZ - volume.minZ + 1
     };
-    return partition(volume, region, volume.count);
+    return partition({ volume, unit: BLOCK_SIZE * scale }, region, volume.count);
 }
 
 function countBlocks(volume: Volume, { start, columns, rows, layers }: Region) {
@@ -44,7 +49,8 @@ function countBlocks(volume: Volume, { start, columns, rows, layers }: Region) {
     return count;
 }
 
-function partition(volume: Volume, region: Region, count: number): OccupiedBounds {
+function partition(grid: CollisionGrid, region: Region, count: number): OccupiedBounds {
+    const { volume, unit } = grid;
     const { start, columns, rows, layers } = region;
     const children: OccupiedBounds[] = [];
     if (count < columns * rows * layers) {
@@ -56,18 +62,18 @@ function partition(volume: Volume, region: Region, count: number): OccupiedBound
         const second = { ...region, start: start + half * stride, [axis]: longest - half };
         const left = countBlocks(volume, first);
         if (!left || left === count) {
-            return partition(volume, left ? first : second, count);
+            return partition(grid, left ? first : second, count);
         }
-        children.push(partition(volume, first, left), partition(volume, second, count - left));
+        children.push(partition(grid, first, left), partition(grid, second, count - left));
     }
     const [x, y, z] = blockCenter(volume, start);
     return {
-        x: (x + (columns - 1) / 2) * BLOCK_SIZE,
-        y: (y - (rows - 1) / 2) * BLOCK_SIZE,
-        z: (z + (layers - 1) / 2) * BLOCK_SIZE,
-        width: columns * BLOCK_SIZE,
-        height: rows * BLOCK_SIZE,
-        depth: layers * BLOCK_SIZE,
+        x: (x + (columns - 1) / 2) * unit,
+        y: (y - (rows - 1) / 2) * unit,
+        z: (z + (layers - 1) / 2) * unit,
+        width: columns * unit,
+        height: rows * unit,
+        depth: layers * unit,
         children
     };
 }

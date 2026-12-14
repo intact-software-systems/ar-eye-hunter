@@ -50,12 +50,13 @@ interface DraftEdit {
 }
 
 export function withPlacement(item: WorldObject, source: WorldObject): WorldObject {
-    const { height, ...rest } = item;
+    const { height, scale, ...rest } = item;
     return transformCollection({ pending: item }, {
         ...rest,
         x: source.x,
         z: source.z,
         turns: source.turns,
+        ...(source.scale === undefined ? {} : { scale: source.scale }),
         ...(source.height === undefined ? {} : { height: source.height })
     }).pending;
 }
