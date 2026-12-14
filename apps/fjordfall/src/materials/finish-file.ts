@@ -1,7 +1,7 @@
 import Ajv from 'ajv';
 import { surfaceEffects, type PaintProperties } from '../drawing/palette.ts';
+import { readPresetFile } from '../library/local-presets.ts';
 import { paintPropertiesSchema, record } from '../world/is-world-shape.ts';
-import { readMaterialFile } from './local-materials.ts';
 
 export interface FinishFile {
     readonly format: 'fjordfall-finish-v1';
@@ -16,5 +16,5 @@ export const isFinishFile = new Ajv({ strict: true }).compile<FinishFile>(record
     properties: paintPropertiesSchema
 }));
 export function readFinishFile(file: Pick<File, 'size' | 'text'>) {
-    return readMaterialFile(file, 'finish', isFinishFile);
+    return readPresetFile(file, 'finish', isFinishFile);
 }

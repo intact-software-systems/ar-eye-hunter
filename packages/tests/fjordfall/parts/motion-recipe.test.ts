@@ -2,6 +2,7 @@ import { expect, it } from 'vitest';
 import { AbilityDemo } from '../../../../apps/fjordfall/src/abilities/ability-demo.ts';
 import { setAbility } from '../../../../apps/fjordfall/src/abilities/ability.ts';
 import { applyRecipe, createRecipe, recipeNames } from '../../../../apps/fjordfall/src/abilities/motion-recipe.ts';
+import { isRecipeFile, readRecipeFile } from '../../../../apps/fjordfall/src/abilities/recipe-file.ts';
 import { createTrout } from '../../../../apps/fjordfall/src/drawing/create-trout.ts';
 import { defaultBehavior } from '../../../../apps/fjordfall/src/play/autonomy.ts';
 import { idleInput, SoloPlay } from '../../../../apps/fjordfall/src/play/solo-play.ts';
@@ -94,4 +95,31 @@ it('demonstrates the actual edited movement and retains the chosen whole track',
             expect(moved, kind).toBe(true);
         }
     }
+});
+
+it('round trips every recipe without artwork, world links or partial settings', async () => {
+    const pack = (recipe: object) => ({ format: 'fjordfall-recipe-v1', name: 'My motion', recipe });
+    for (const name of recipeNames) {
+        const file = pack(createRecipe(name));
+        const text = JSON.stringify(file);
+        expect(await readRecipeFile({ size: text.length, text: async () => text })).toEqual(file);
+        expect(isRecipeFile({ ...file, world: 'other' })).toBe(false);
+        expect(isRecipeFile({ ...file, name: '  ' })).toBe(false);
+        expect(isRecipeFile(pack({ ...file.recipe, destination: 'link' }))).toBe(false);
+    }
+    for (
+        const bad of [
+            { kind: 'Walk' },
+            { ...createRecipe('Swim'), radius: 0 },
+            { ...createRecipe('Walk'), direction: 'Elsewhere' },
+            { ...createRecipe('Wander'), distance: 1.5 },
+            { ...createRecipe('Living plant'), duration: 0 },
+            { ...createRecipe('Vehicle'), speed: 17 },
+            { ...createRecipe('Swim'), personality: 'Unknown' },
+            { kind: 'Portal', solid: 1 }
+        ]
+    ) {
+        expect(isRecipeFile(pack(bad))).toBe(false);
+    }
+    expect(typeof await readRecipeFile({ size: 4097, text: async () => JSON.stringify(pack(createRecipe('Swim'))) })).toBe('string');
 });

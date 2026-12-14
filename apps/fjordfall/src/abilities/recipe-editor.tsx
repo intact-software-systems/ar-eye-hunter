@@ -7,6 +7,7 @@ import type { WorldObject } from '../world/fjord-world.ts';
 import type { Studio } from '../world/studio.ts';
 import { AbilityDemo } from './ability-demo.ts';
 import { applyRecipe, createRecipe, recipeNames, type MotionRecipe } from './motion-recipe.ts';
+import { RecipeLibrary } from './recipe-library.tsx';
 import './recipe-editor.css';
 
 const help: Record<MotionRecipe['kind'], string> = {
@@ -242,6 +243,13 @@ export function RecipeEditor({ item, studio, close, swim }: EditorProps) {
                     </select>
                 </label>
                 <small>{help[recipe.kind]}</small>
+                <RecipeLibrary
+                    current={recipe}
+                    apply={(next) => {
+                        link('');
+                        change(next);
+                    }}
+                />
                 {demo && <button onClick={() => pause(!paused)}>{paused ? 'Resume preview' : 'Pause preview'}</button>}
                 <RecipeFields recipe={recipe} change={change} />
                 {recipe.kind === 'Portal' && (

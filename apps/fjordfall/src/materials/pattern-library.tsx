@@ -1,6 +1,6 @@
 import { palette } from '../drawing/palette.ts';
+import { PresetLibrary } from '../library/preset-library.tsx';
 import { isFinishFile, readFinishFile, type FinishFile } from './finish-file.ts';
-import { MaterialLibrary } from './material-library.tsx';
 import { isPatternFile, readPatternFile, type PatternFile } from './pattern-file.ts';
 import type { PixelPattern } from './pixel-pattern.ts';
 
@@ -31,7 +31,7 @@ function Thumbnail({ pattern }: { pattern: PixelPattern; }) {
 
 export function PatternLibrary({ current, usePattern }: LibraryProps) {
     return (
-        <MaterialLibrary<PatternFile>
+        <PresetLibrary<PatternFile>
             collection="patterns"
             validate={isPatternFile}
             readFile={readPatternFile}
@@ -55,7 +55,7 @@ interface FinishLibraryProps {
 }
 export function FinishLibrary({ current, apply }: FinishLibraryProps) {
     return (
-        <MaterialLibrary<FinishFile>
+        <PresetLibrary<FinishFile>
             collection="finishes"
             validate={isFinishFile}
             readFile={readFinishFile}

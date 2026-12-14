@@ -45,6 +45,14 @@ Preview changes privately. **Keep** applies the settings together. Undo reverses
 
 [Desktop Walk](first-play/desktop-walk-recipe.png) · [Phone Walk](first-play/phone-walk-recipe.png)
 
+In **Bring to life → More recipes → My recipes**, name your settings and choose **Save recipe**.
+Reopen **My recipes** after a reload and choose **Use** to preview the settings on another creation.
+Choose **Keep** to apply them or **Cancel** to leave the creation alone.
+You can also export and import recipes from **My library**. Check the preview and choose **Save a copy**.
+Files contain the name and recipe settings only. Pick a new destination when reusing a Portal.
+
+[Desktop recipes](first-play/desktop-recipe-library.png) · [Phone recipes](first-play/phone-recipe-library.png)
+
 ## Release a swimmer
 
 Turquoise water marks shallows. Deep channels look darker blue. The colour follows terrain edits, and the surface stays transparent so you can see your swimmer. [Desktop preview](first-play/desktop-water-colour.png) · [Phone preview](first-play/phone-water-colour.png)

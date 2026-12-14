@@ -260,3 +260,48 @@ test('choose a compatible recipe and keep the swim range through release', async
         personality: 'Social'
     });
 });
+
+test('save a custom recipe, export, preview and reuse a copy without changing the draft', async ({ page }) => {
+    await page.goto('/#studio');
+    await button(page, 'Try the trout').click();
+    await button(page, 'Make 3D').click();
+    const open = async () => {
+        await button(page, 'Bring to life').click();
+        await button(page, 'More recipes').click();
+    };
+    await open();
+    const kind = page.getByLabel('Motion recipe', { exact: true });
+    await kind.selectOption('Living plant');
+    const sway = page.getByRole('slider', { name: 'Sway' });
+    await sway.press('End');
+    await button(page, 'My recipes').click({ timeout: 2500 });
+    await page.getByLabel('Recipe name').fill('Sea grass');
+    await button(page, 'Save recipe').click();
+    await expect(button(page, 'Use Sea grass')).toBeVisible();
+    await picture(page, 'recipe-library');
+    const download = page.waitForEvent('download');
+    await button(page, 'Export Sea grass').click();
+    const file = await (await download).path();
+    await page.reload();
+    await button(page, 'Worlds').click();
+    await page.getByText('My library', { exact: true }).click();
+    await button(page, 'My recipes').click();
+    await expect(button(page, 'Export Sea grass')).toBeVisible();
+    await page.getByLabel('Import recipe').setInputFiles(file);
+    await expect(page.getByText('Preview · Sea grass')).toBeVisible();
+    await expect(button(page, 'Export Sea grass')).toHaveCount(1);
+    await button(page, 'Save a copy').click();
+    await expect(button(page, 'Export Sea grass')).toHaveCount(2);
+    await button(page, 'Delete Sea grass').first().click();
+    await button(page, 'Confirm delete').click();
+    await expect(page.getByText('Recipe deleted.')).toBeVisible();
+    await page.reload();
+    await open();
+    await button(page, 'My recipes').click();
+    await button(page, 'Use Sea grass').click();
+    await expect(kind).toHaveValue('Living plant');
+    await expect(sway).toHaveValue('45');
+    await button(page, 'Cancel').click();
+    await button(page, 'Animate').click();
+    await expect(button(page, 'Preview clip')).toHaveCount(0);
+});

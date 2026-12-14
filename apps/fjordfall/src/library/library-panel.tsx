@@ -1,5 +1,6 @@
 import { BookOpen } from 'lucide-react';
 import { useEffect, useState, type ReactNode } from 'react';
+import { RecipeLibrary } from '../abilities/recipe-library.tsx';
 import { FinishLibrary, PatternLibrary } from '../materials/pattern-library.tsx';
 
 import type { Either } from '@shared/resilience/Either.ts';
@@ -66,6 +67,7 @@ export function LibraryPanel({ studio, close, children, expanded }: LibraryProps
                 <fieldset disabled={busy}>
                     <PatternLibrary />
                     <FinishLibrary />
+                    <RecipeLibrary />
                     <SaveControls
                         actions={actions}
                         versions={versions}

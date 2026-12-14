@@ -1,16 +1,16 @@
 import { rallar } from '@shared-web/browser/rallar.ts';
 import type { ApiJsonValue } from '@shared/api/api-json-value.ts';
 
-export interface SavedMaterial<T> {
+export interface SavedPreset<T> {
     readonly id: string;
     readonly file: T;
 }
-export type MaterialChange<T> = { readonly add: T; } | { readonly remove: string; };
-export async function localMaterials<T extends { readonly name: string; }>(
-    collection: 'patterns' | 'finishes',
+export type PresetChange<T> = { readonly add: T; } | { readonly remove: string; };
+export async function localPresets<T extends { readonly name: string; }>(
+    collection: 'patterns' | 'finishes' | 'recipes',
     isValid: (value: unknown) => value is T,
-    change?: MaterialChange<T>
-): Promise<SavedMaterial<T>[]> {
+    change?: PresetChange<T>
+): Promise<SavedPreset<T>[]> {
     const store = await rallar.data.open<T>(collection, {
         dbName: 'fjordfall-' + collection,
         scope: 'app',
@@ -34,7 +34,7 @@ export async function localMaterials<T extends { readonly name: string; }>(
     }
 }
 
-export async function readMaterialFile<T>(
+export async function readPresetFile<T>(
     file: Pick<File, 'size' | 'text'>,
     kind: string,
     validate: (value: unknown) => value is T

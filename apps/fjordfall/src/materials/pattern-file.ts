@@ -1,7 +1,7 @@
 import Ajv from 'ajv';
 import { palette } from '../drawing/palette.ts';
+import { readPresetFile } from '../library/local-presets.ts';
 import { record } from '../world/is-world-shape.ts';
-import { readMaterialFile } from './local-materials.ts';
 import type { PixelPattern } from './pixel-pattern.ts';
 
 export interface PatternFile {
@@ -28,5 +28,5 @@ export function isPatternFile(value: unknown): value is PatternFile {
     return valid(value) && value.pattern.tile.some(Boolean);
 }
 export function readPatternFile(file: Pick<File, 'size' | 'text'>) {
-    return readMaterialFile(file, 'pattern', isPatternFile);
+    return readPresetFile(file, 'pattern', isPatternFile);
 }

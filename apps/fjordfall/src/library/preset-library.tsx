@@ -1,9 +1,9 @@
 import { useEffect, useRef, useState, type ReactNode } from 'react';
-import { downloadJson } from '../library/download-json.ts';
-import { localMaterials, type MaterialChange, type SavedMaterial } from './local-materials.ts';
-import './pattern-library.css';
+import { downloadJson } from './download-json.ts';
+import { localPresets, type PresetChange, type SavedPreset } from './local-presets.ts';
+import './preset-library.css';
 interface LibraryProps<T> {
-    readonly collection: 'patterns' | 'finishes';
+    readonly collection: 'patterns' | 'finishes' | 'recipes';
     readonly validate: (value: unknown) => value is T;
     readonly readFile: (file: File) => Promise<T | string>;
     readonly create?: ((name: string) => T) | undefined;
@@ -15,9 +15,9 @@ function Contents<T extends { readonly name: string; }>(
         close: () => void;
     }
 ) {
-    const kind = collection === 'patterns' ? 'pattern' : 'finish';
-    const label = collection === 'patterns' ? 'Pattern' : 'Finish';
-    const [entries, refresh] = useState<SavedMaterial<T>[]>([]);
+    const kind = { patterns: 'pattern', finishes: 'finish', recipes: 'recipe' }[collection];
+    const label = kind[0].toUpperCase() + kind.slice(1);
+    const [entries, refresh] = useState<SavedPreset<T>[]>([]);
     const [name, rename] = useState('');
     const [pending, busy] = useState(true);
     const [status, report] = useState('');
@@ -26,7 +26,7 @@ function Contents<T extends { readonly name: string; }>(
     const [deleting, confirm] = useState('');
     useEffect(() => {
         let active = true;
-        void localMaterials(collection, validate).then((data) => {
+        void localPresets(collection, validate).then((data) => {
             if (active) {
                 refresh(data);
             }
@@ -43,12 +43,12 @@ function Contents<T extends { readonly name: string; }>(
             active = false;
         };
     }, [collection, validate]);
-    async function update(change: MaterialChange<T>, savingCurrent = false) {
+    async function update(change: PresetChange<T>, savingCurrent = false) {
         busy(true);
         report('');
         warn('');
         try {
-            refresh(await localMaterials(collection, validate, change));
+            refresh(await localPresets(collection, validate, change));
             report('remove' in change ? label + ' deleted.' : label + ' saved.');
             preview(undefined);
             confirm('');
@@ -119,8 +119,8 @@ function Contents<T extends { readonly name: string; }>(
             {status && <small role="status">{status}</small>}
             {issue && <small role="alert">{issue}</small>}
             {imported && (
-                <div className="pattern-card">
-                    <div className={collection === 'finishes' ? 'finish-details' : 'row'}>
+                <div className="preset-card">
+                    <div className={collection !== 'patterns' ? 'preset-details' : 'row'}>
                         <strong>Preview · {imported.name}</strong>
                         {describe(imported)}
                     </div>
@@ -136,12 +136,14 @@ function Contents<T extends { readonly name: string; }>(
                 <small>
                     {kind === 'pattern'
                         ? 'Make a tile in Pixel patterns or import one here.'
+                        : kind === 'recipe'
+                        ? 'Save a recipe in Bring to life or import one here.'
                         : 'Save a finish in Surface effects or import one here.'}
                 </small>
             )}
             {entries.map(({ id, file }) => (
-                <div key={id} className="pattern-card">
-                    <div className={collection === 'finishes' ? 'finish-details' : 'row'}>
+                <div key={id} className="preset-card">
+                    <div className={collection !== 'patterns' ? 'preset-details' : 'row'}>
                         <strong>{file.name}</strong>
                         {describe(file)}
                     </div>
@@ -188,7 +190,7 @@ function Contents<T extends { readonly name: string; }>(
         </>
     );
 }
-export function MaterialLibrary<T extends { readonly name: string; }>(props: LibraryProps<T>) {
+export function PresetLibrary<T extends { readonly name: string; }>(props: LibraryProps<T>) {
     const dialog = useRef<HTMLDialogElement>(null);
     const [open, show] = useState(false);
     return (
@@ -203,7 +205,7 @@ export function MaterialLibrary<T extends { readonly name: string; }>(props: Lib
                 My {props.collection}
             </button>
             <dialog
-                className="pattern-library"
+                className="preset-library"
                 ref={dialog}
                 aria-label={'My ' + props.collection}
                 onClose={(e) => {
