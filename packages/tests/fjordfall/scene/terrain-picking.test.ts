@@ -8,6 +8,7 @@ import {
 import { createTrout } from '../../../../apps/fjordfall/src/drawing/create-trout.ts';
 import { computeVolume, exposedFaces } from '../../../../apps/fjordfall/src/drawing/extrusion.ts';
 import { idleInput, SoloPlay } from '../../../../apps/fjordfall/src/play/solo-play.ts';
+import { verticalFovDegrees } from '../../../../apps/fjordfall/src/play/visibility.ts';
 import { FjordScene } from '../../../../apps/fjordfall/src/scene/fjord-scene.ts';
 import { GraphicsQuality } from '../../../../apps/fjordfall/src/scene/graphics-quality.ts';
 import { TerrainMesh } from '../../../../apps/fjordfall/src/scene/terrain-mesh.ts';
@@ -441,6 +442,91 @@ it('shows the underside of a raised water surface from below and restores top pi
         const down = new THREE.Raycaster(new THREE.Vector3(.5, 3, .5), new THREE.Vector3(0, -1, 0));
         expect(down.intersectObjects(ground.children)[0]?.point.y).toBe(2);
         expect(up.intersectObjects(ground.children)).toHaveLength(0);
+    }
+    finally {
+        scene.dispose();
+    }
+});
+
+it('renders bounded weather in play, synchronized with the clock and clipped by terrain and water', () => {
+    const { scene, graphics } = openScene();
+    const base = createTerrain('Blank world', 256, 7);
+    const start = new SoloPlay(createWorld('weather')).advance(0, idleInput);
+    function precipitation() {
+        return frame.mock.lastCall![0].children.find((n): n is THREE.InstancedMesh =>
+            n instanceof THREE.InstancedMesh && n.visible && n.name === 'Precipitation'
+        );
+    }
+    function view(tick: number, y = 4) {
+        scene.play({ ...start, tick, camera: { ...start.camera, x: .5, y, z: .5 } }, .01);
+        const mesh = precipitation();
+        const points: number[][] = [];
+        if (mesh) {
+            const m = new THREE.Matrix4();
+            for (let i = 0; i < mesh.count; i++) {
+                mesh.getMatrixAt(i, m);
+                const [x, y, z] = m.elements.slice(12, 15);
+                points.push([x, y, z, m.elements[0], m.elements[5]]);
+            }
+        }
+        return points;
+    }
+    try {
+        scene.environment({ ...base, weather: 'Snow', edits: { '0,1,0': 'Water' } });
+        let count = 0;
+        for (const quality of ['Low', 'Medium', 'High', 'Ultra'] as const) {
+            graphics.choose(quality);
+            const snow = view(0);
+            expect(snow.length).toBeGreaterThan(count);
+            count = snow.length;
+            expect(snow.every(([, y, , w, h]) => y >= h / 2 && w === h)).toBe(true);
+            expect(view(60)).not.toEqual(snow);
+            expect(view(0)).toEqual(snow);
+            scene.drawPhoto();
+            expect(precipitation()?.count).toBe(count);
+            expect(view(0, 1.5)).toEqual([]);
+        }
+        scene.environment({ ...base, weather: 'Rain' });
+        const rain = view(60);
+        expect(rain.length).toBeGreaterThan(0);
+        expect(rain.every(([, y, , w, h]) => y >= h / 2 && h > 5 * w)).toBe(true);
+        scene.edit({ mode: 'Build', worldId: 'weather' });
+        expect(precipitation()).toBeUndefined();
+        scene.environment(base);
+        expect(view(60)).toEqual([]);
+    }
+    finally {
+        scene.dispose();
+    }
+});
+
+it('keeps precipitation visible through a narrow phone viewport at Low quality', () => {
+    const { graphics, scene } = openScene();
+    graphics.choose('Low');
+    const start = new SoloPlay(createWorld('snow')).advance(0, idleInput);
+    const camera = { x: .5, y: 1.6, z: .5, yaw: 0, pitch: 0 };
+    const vertical = Math.tan(verticalFovDegrees * Math.PI / 360);
+    const horizontal = vertical * 390 / 844;
+    const matrix = new THREE.Matrix4();
+    try {
+        for (const weather of ['Snow', 'Rain'] as const) {
+            scene.environment({ ...createTerrain('Blank world', 256, 7), weather });
+            for (let tick = 0; tick < 720; tick += 12) {
+                scene.play({ ...start, camera, tick }, .01);
+                const mesh = frame.mock.lastCall![0].children.find((n): n is THREE.InstancedMesh =>
+                    n instanceof THREE.InstancedMesh && n.name === 'Precipitation'
+                )!;
+                let visible = 0;
+                for (let i = 0; i < mesh.count; i++) {
+                    mesh.getMatrixAt(i, matrix);
+                    const distance = camera.z - matrix.elements[14];
+                    if (Math.abs(matrix.elements[12] - camera.x) < distance * horizontal && Math.abs(matrix.elements[13] - camera.y) < distance * vertical) {
+                        visible++;
+                    }
+                }
+                expect(visible, weather + ' tick ' + tick).toBeGreaterThanOrEqual(4);
+            }
+        }
     }
     finally {
         scene.dispose();

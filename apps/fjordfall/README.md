@@ -25,6 +25,13 @@ From **Home → Choose world**, pick a **Quick world** to start immediately or o
 
 Choose one of seven landscapes and a size from 256 to 2,000 metres. Enter a seed or shuffle it. Drag the preview to orbit or use the rotation and zoom buttons. An illustration covers the view while the 3D terrain around the start loads. Pick a climate, day or night, and clear skies, rain or snow.
 
+Choose **Weather → Rain** or **Snow** and enter the world. In Play, drops and flakes fall around you, stop at the terrain and disappear when you dive. **Freeze** stops them for **Photo mode**. Reduced motion holds them still.
+
+| Screen | Snow | Rain |
+| --- | --- | --- |
+| Desktop | [Snow](first-play/desktop-play-Snow.png) | [Rain](first-play/desktop-play-Rain.png) |
+| Phone | [Snow](first-play/phone-play-Snow.png) | [Rain](first-play/phone-play-Rain.png) |
+
 **Day cycle** starts off. Choose 2, 10 or 30 minutes for a full day and night in Play. **Time of day** sets the starting light. Try **Preview light** to see sunrise, noon, sunset or midnight without changing that start. Choose **Start** to check how the world will look when you enter.
 
 In an existing landscape, open **Build → Terrain** to change the cycle. Check **Night** to start at midnight. Pausing solo play stops the light, and shared worlds use the room clock. Worlds and templates save the starting light and cycle length. Choose **Off** to keep the light fixed.

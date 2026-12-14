@@ -34,7 +34,7 @@ export function Stage({ studio, view, audio, backHome, returnToPlay }: StageProp
 
     return (
         <div className="stage">
-            {!draft && world.terrain && world.terrain.weather !== 'Clear' && (
+            {mode !== 'Play' && !draft && world.terrain && world.terrain.weather !== 'Clear' && (
                 <div className={'weather ' + world.terrain.weather} />
             )}
             <canvas

@@ -7,6 +7,7 @@ import { computeFootprint } from '../world/footprint.ts';
 import { observePower, type GraphicsQuality } from './graphics-quality.ts';
 import type { Daylight } from './landscape/daylight.ts';
 import { LandscapeEffects } from './landscape/landscape-effects.ts';
+import { Precipitation } from './landscape/precipitation.ts';
 import { TerrainMesh } from './terrain-mesh.ts';
 
 import { type SceneHit } from '../drawing/extrusion.ts';
@@ -36,6 +37,7 @@ export class FjordScene {
     private readonly selection = new THREE.Box3Helper(new THREE.Box3(), 0x50ffd2);
     private readonly avatars = new PlayerAvatars(disposeTree);
     readonly water = new SwimEffects(this.scene);
+    private readonly weather = new Precipitation(this.scene);
     private readonly objects = new Map<string, CreationMesh>();
     private readonly atlas = new SurfaceAtlas();
     private animatedPaint = false;
@@ -533,10 +535,13 @@ export class FjordScene {
             level
         });
         this.daylight.fog.density = (this.terrain ? this.terrain.fog / 1000 : .012) * [1.45, 1.15, 1, .9][level];
+        const depth = this.playing && this.terrain ? cameraDepth(this.terrain, center) : 0;
+        const seconds = reduced ? 0 : this.playTime;
+        this.weather.draw(this.playing && !depth ? this.terrain : undefined, { center, seconds, level });
         if (this.chunks && this.terrain) {
             this.chunks.lightWater(this.daylight, {
-                depth: this.playing ? cameraDepth(this.terrain, center) : 0,
-                seconds: reduced ? 0 : this.playTime,
+                depth,
+                seconds,
                 level,
                 clear: this.terrain.weather === 'Clear'
             });
