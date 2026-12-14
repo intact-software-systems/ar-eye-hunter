@@ -1,6 +1,9 @@
 import { expect, it } from 'vitest';
 
-import { computeLayoutAgreement, computeSendLayouts } from '@shared-test/rallar-bb-test/distributed-artifact-analysis/mixed-rtc/compute-layout-agreement.ts';
+import {
+    computeLayoutAgreement,
+    computeSendLayouts
+} from '@shared-test/rallar-bb-test/distributed-artifact-analysis/mixed-rtc/qualification/compute-layout-agreement.ts';
 
 const previous = { groupRevision: 35, presenceRevision: 7, version: 7, state: 'active' } as const;
 const current = { ...previous, groupRevision: 37, version: 8 };

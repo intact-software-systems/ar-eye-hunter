@@ -1,9 +1,9 @@
 import {
     isSameGroupLayoutIdentity,
     type GroupLayoutIdentity
-} from '../../../../shared/api/group-lifecycle/group-layout-identity.ts';
+} from '../../../../../shared/api/group-lifecycle/group-layout-identity.ts';
 
-import { isSameIdentitySet } from '../../browser/diagnostic-recording/routine-diagnostic-values.ts';
+import { isSameIdentitySet } from '../../../browser/diagnostic-recording/routine-diagnostic-values.ts';
 
 export interface SendLayouts {
     readonly status: 'agreed' | 'skew' | 'incomplete';

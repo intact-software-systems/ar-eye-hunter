@@ -6,7 +6,7 @@ import { computeMixedQualification } from '@shared-test/rallar-bb-test/distribut
 import { computeFleetDiagnosis } from '@shared-test/rallar-bb-test/distributed-artifact-analysis/mixed-rtc/send-diagnosis/compute-fleet-diagnosis.ts';
 import { decodeJsonValue } from '@shared-test/rallar-bb-test/runtime/decode-runtime-result-values.ts';
 
-import { createQualifiedAgent } from './qualified-agent-fixture.ts';
+import { createQualifiedAgent } from './qualification/qualified-agent-fixture.ts';
 
 const runId = 'mixed-10-1';
 const fleet = computeMixedFleet('5', '5');

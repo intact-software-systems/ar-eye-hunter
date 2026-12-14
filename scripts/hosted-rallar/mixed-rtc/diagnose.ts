@@ -3,8 +3,8 @@ import { readFile } from 'node:fs/promises';
 import type { JsonValue } from '../../../packages/shared-test/json-compare/compare-json-values.ts';
 import { computeMixedFleet } from '../../../packages/shared-test/rallar-bb-test/distributed-artifact-analysis/mixed-rtc/compute-mixed-fleet.ts';
 import { computeMixedRtcDiagnosis } from '../../../packages/shared-test/rallar-bb-test/distributed-artifact-analysis/mixed-rtc/compute-mixed-rtc-diagnosis.ts';
-import { decodeCloudflareCollection } from '../../../packages/shared-test/rallar-bb-test/distributed-artifact-analysis/mixed-rtc/decode-cloudflare-collection.ts';
 import { validateMixedRtcRunId } from '../../../packages/shared-test/rallar-bb-test/distributed-artifact-analysis/mixed-rtc/mixed-rtc-pair.ts';
+import { decodeCloudflareCollection } from '../../../packages/shared-test/rallar-bb-test/distributed-artifact-analysis/mixed-rtc/qualification/decode-cloudflare-collection.ts';
 import { decodeFleetReceipts } from '../../../packages/shared-test/rallar-bb-test/distributed-artifact-analysis/mixed-rtc/send-diagnosis/decode-fleet-receipts.ts';
 
 try {

@@ -1,5 +1,5 @@
 import type { FleetFormationAgreement } from '../compute-fleet-formation.ts';
-import { computeSendLayouts, type SendLayouts } from '../compute-layout-agreement.ts';
+import { computeSendLayouts, type SendLayouts } from '../qualification/compute-layout-agreement.ts';
 import type { FleetSelectionEvidence, FleetSelectionRoom } from './compute-fleet-selection.ts';
 
 export interface FleetAgentOutcomes extends FleetSelectionEvidence {

@@ -1,7 +1,7 @@
 import { expect, test, type Page } from '@playwright/test';
 import { fileURLToPath } from 'node:url';
 
-import { computeLayoutAgreement } from '@shared-test/rallar-bb-test/distributed-artifact-analysis/mixed-rtc/compute-layout-agreement.ts';
+import { computeLayoutAgreement } from '@shared-test/rallar-bb-test/distributed-artifact-analysis/mixed-rtc/qualification/compute-layout-agreement.ts';
 import type { RallarMessage } from '@shared-web/browser/rallar.ts';
 import type { GroupLayoutIdentity } from '@shared/api/group-lifecycle/group-layout-identity.ts';
 import type { GroupRef } from '@shared/api/group-types.ts';

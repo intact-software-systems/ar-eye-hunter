@@ -17,7 +17,7 @@ import { expect, it } from 'vitest';
 import { computeFleetIceReport } from '@shared-test/rallar-bb-test/distributed-artifact-analysis/mixed-rtc/compute-fleet-ice-report.ts';
 import { computeMixedFleet } from '@shared-test/rallar-bb-test/distributed-artifact-analysis/mixed-rtc/compute-mixed-fleet.ts';
 
-import { createQualifiedAgent } from '../shared-test/distributed-artifact-analysis/mixed-rtc/qualified-agent-fixture.ts';
+import { createQualifiedAgent } from '../shared-test/distributed-artifact-analysis/mixed-rtc/qualification/qualified-agent-fixture.ts';
 
 const commit = 'a'.repeat(40);
 const apiBuild = 'b'.repeat(40);

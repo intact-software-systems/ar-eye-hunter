@@ -6,8 +6,8 @@ import { decodeFleetObservations } from './compute-fleet-replay.ts';
 import type { IceRouteSummary } from './compute-ice-summary.ts';
 import type { MixedFleet } from './compute-mixed-fleet.ts';
 import type { MixedRtcObservation } from './compute-mixed-rtc-receipts.ts';
-import { computeQualifiedDelivery, type QualifiedDelivery } from './compute-qualified-delivery.ts';
 import { isJsonObject } from './decode-mixed-rtc-evidence.ts';
+import { computeQualifiedDelivery, type QualifiedDelivery } from './qualification/compute-qualified-delivery.ts';
 
 export interface QualificationEvidence {
     readonly runId: string;

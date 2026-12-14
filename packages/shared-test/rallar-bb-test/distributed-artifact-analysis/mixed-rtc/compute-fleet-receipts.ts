@@ -1,6 +1,5 @@
 import { computeCommandObservations, type CommandObservation } from './compute-command-observations.ts';
 import { computeFleetFormation, type FleetFormationComparison } from './compute-fleet-formation.ts';
-import { computeReachableCount } from './compute-layout-agreement.ts';
 import {
     computeParticipants,
     type Agent,
@@ -8,6 +7,7 @@ import {
     type FleetIndex
 } from './compute-participants.ts';
 import { decodeReceipt, isJsonObject } from './decode-mixed-rtc-evidence.ts';
+import { computeReachableCount } from './qualification/compute-layout-agreement.ts';
 import {
     computeFleetDiagnosis,
     type FleetAgentOutcomes,

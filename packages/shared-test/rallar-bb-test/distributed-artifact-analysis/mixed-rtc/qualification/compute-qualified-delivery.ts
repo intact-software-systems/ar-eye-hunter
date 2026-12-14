@@ -1,11 +1,11 @@
-import { jsonEquals } from '../../../../shared/repository/state-utils.ts';
+import { jsonEquals } from '../../../../../shared/repository/state-utils.ts';
 
-import type { JsonComparisonObject, JsonValue } from '../../../json-compare/compare-json-values.ts';
+import type { JsonComparisonObject, JsonValue } from '../../../../json-compare/compare-json-values.ts';
 
+import type { MixedFleet } from '../compute-mixed-fleet.ts';
+import { isJsonObject } from '../decode-mixed-rtc-evidence.ts';
+import { decodeFleetReceipts } from '../send-diagnosis/decode-fleet-receipts.ts';
 import type { SendLayouts } from './compute-layout-agreement.ts';
-import type { MixedFleet } from './compute-mixed-fleet.ts';
-import { isJsonObject } from './decode-mixed-rtc-evidence.ts';
-import { decodeFleetReceipts } from './send-diagnosis/decode-fleet-receipts.ts';
 
 export interface QualifiedDelivery {
     readonly sendLayouts: SendLayouts | undefined;

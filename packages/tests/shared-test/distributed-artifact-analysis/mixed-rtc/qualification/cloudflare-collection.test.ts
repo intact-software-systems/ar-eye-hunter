@@ -1,7 +1,7 @@
 import { expect, it } from 'vitest';
 
 import { computeMixedFleet } from '@shared-test/rallar-bb-test/distributed-artifact-analysis/mixed-rtc/compute-mixed-fleet.ts';
-import { decodeCloudflareCollection } from '@shared-test/rallar-bb-test/distributed-artifact-analysis/mixed-rtc/decode-cloudflare-collection.ts';
+import { decodeCloudflareCollection } from '@shared-test/rallar-bb-test/distributed-artifact-analysis/mixed-rtc/qualification/decode-cloudflare-collection.ts';
 
 const runId = 'mixed-10-1';
 const fleet = computeMixedFleet('5', '5');

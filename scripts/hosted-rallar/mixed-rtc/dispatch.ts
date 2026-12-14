@@ -6,7 +6,7 @@ import type { MixedQualification } from '../../../packages/shared-test/rallar-bb
 import {
     summarizeCloudflareReads,
     type CloudflareCollection
-} from '../../../packages/shared-test/rallar-bb-test/distributed-artifact-analysis/mixed-rtc/decode-cloudflare-collection.ts';
+} from '../../../packages/shared-test/rallar-bb-test/distributed-artifact-analysis/mixed-rtc/qualification/decode-cloudflare-collection.ts';
 
 import { CloudflareSessions, isCloudflareIdle } from './cloudflare-sessions.ts';
 import {
