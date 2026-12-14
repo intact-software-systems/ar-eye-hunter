@@ -1,4 +1,5 @@
 import * as THREE from 'three';
+import { shadePaint } from '../materials/finish-shader.ts';
 
 import {
     BLOCK_SIZE,
@@ -135,14 +136,28 @@ export interface VoxelMesh {
 export function createVoxelMesh(
     volume: Volume,
     material: THREE.MeshLambertMaterial,
-    effects?: WorldObject['surfaceEffects']
+    item?: WorldObject
 ): VoxelMesh {
     const surface: Surface = { positions: [], indices: [], uv: [], normals: [], faces: [] };
+    const finishesByVertex: number[] | undefined = item?.paintProperties ? [] : undefined;
     let translucent = false, animated = false;
     for (const cell of exposedFaces(volume.cells)) {
         const ink = volume.faceInks?.[cell.i * 6 + cell.face] ?? volume.cells[cell.i];
-        const effect = effects?.[ink];
-        translucent ||= effect === 'Water' || (!effect && palette[ink - 1].material === 'Glass');
+        const effect = item?.surfaceEffects?.[ink];
+        const finish = item?.paintProperties?.[ink];
+        if (finishesByVertex) {
+            for (let corner = 0; corner < 4; corner++) {
+                if (finish) {
+                    finishesByVertex.push(1 - finish.transparency / 100, finish.gloss / 100, finish.reflection / 100);
+                }
+                else {
+                    finishesByVertex.push(-1, 0, 0);
+                }
+            }
+        }
+        translucent ||= finish
+            ? finish.transparency > 0
+            : effect === 'Water' || (!effect && palette[ink - 1].material === 'Glass');
         animated ||= !!effect;
         const tile = effect ? palette.length + surfaceEffects.indexOf(effect) * tiles + (ink - 1) % tiles : ink - 1;
         appendFace(surface, volume, { ...cell, tile });
@@ -151,6 +166,10 @@ export function createVoxelMesh(
     geometry.setAttribute('position', new THREE.Float32BufferAttribute(surface.positions, 3));
     geometry.setAttribute('normal', new THREE.Float32BufferAttribute(surface.normals, 3));
     geometry.setAttribute('uv', new THREE.Float32BufferAttribute(surface.uv, 2));
+    if (finishesByVertex) {
+        geometry.setAttribute('paintFinish', new THREE.Float32BufferAttribute(finishesByVertex, 3));
+        shadePaint(material);
+    }
     geometry.setIndex(surface.indices);
     return { mesh: new THREE.Mesh(geometry, material), faces: surface.faces, translucent, animated };
 }

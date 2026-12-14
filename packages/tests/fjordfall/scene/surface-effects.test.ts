@@ -84,3 +84,38 @@ it('protects inks used on locked or hidden parts and lets players remove effects
         expect(choices.find((entry) => entry.ink === 45)?.count).toBe(0);
     }
 });
+
+const finish = { transparency: 60, gloss: 75, reflection: 30 };
+it('round trips complete paint properties and rejects invalid percentages and pigments', () => {
+    const read = (paintProperties: object) => inspectWorld(JSON.parse(JSON.stringify({ ...world, objects: [{ ...fish, paintProperties }] })));
+    expect(read({ 3: finish }).issues).toEqual([]);
+    for (
+        const invalid of [{}, { 65: finish }, { '02': finish }, { 3: { gloss: 10 } }, { 3: { ...finish, foo: 1 } }, { 3: { ...finish, transparency: 101 } }, {
+            3: { ...finish, reflection: -1 }
+        }, { 3: { ...finish, gloss: 1.5 } }]
+    ) {
+        expect(read(invalid).world).toBeUndefined();
+    }
+});
+it('assigns optical properties only to matching faces including a painted face on a different block', () => {
+    const atlas = new SurfaceAtlas();
+    const sketch = { ...fish.sketch, depth: 1, grid: fish.sketch.grid.map((_, i) => [1, 3][i] ?? 0), faceInks: { 5: 3 } };
+    const model = new CreationMesh({ ...fish, sketch, paintProperties: { 3: finish } }, atlas.material);
+    const { faces, mesh, translucent } = model.pieces[0].surface;
+    expect(translucent).toBe(true);
+    const optics = mesh.geometry.getAttribute('paintFinish');
+    faces.forEach((address, i) => {
+        const match = address === 5 || address >= 6;
+        for (let vertex = i * 4; vertex < i * 4 + 4; vertex++) {
+            expect(optics.getX(vertex)).toBeCloseTo(match ? .4 : -1);
+            expect(optics.getY(vertex)).toBeCloseTo(match ? .75 : 0);
+            expect(optics.getZ(vertex)).toBeCloseTo(match ? .3 : 0);
+        }
+    });
+    model.dispose();
+    atlas.material.dispose();
+    atlas.map.dispose();
+});
+it('keeps a reset target when only a stored finish remains after repainting', () => {
+    expect(effectTargets({ ...fish, paintProperties: { 61: finish } }).find((t) => t.ink === 61)?.count).toBe(0);
+});

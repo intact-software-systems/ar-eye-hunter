@@ -821,3 +821,76 @@ test('paint a face and a face pattern, reopen the placed model and recover the e
     await button(page, 'Colours and surfaces').click();
     await expect(button(page, 'Used Paint #56e5b4')).toBeVisible();
 });
+
+test('change the finish of orange paint in the live workshop and save independent optical settings', async ({ page }) => {
+    await page.emulateMedia({ reducedMotion: 'reduce' });
+    const errors: string[] = [];
+    page.on('console', (message) => {
+        if (message.type() === 'error' && /shader|webgl/i.test(message.text())) {
+            errors.push(message.text());
+        }
+    });
+    await page.goto('/#studio');
+    await button(page, 'Try the trout').click();
+    await button(page, 'Make 3D').click();
+    await page.getByText('Surface effects', { exact: true }).click();
+    const ink = page.getByLabel('Paint to animate', { exact: true });
+    await ink.selectOption({ label: 'Orange · Paint' });
+    const canvas = page.getByLabel('Creation workshop', { exact: true });
+    const slider = (name: string) => page.getByRole('slider', { name, exact: true });
+    await expect(slider('Gloss')).toHaveValue('0');
+    await expect(button(page, 'Saved')).toBeVisible();
+    const original = await canvas.screenshot();
+    let previous = original;
+    for (const name of ['Gloss', 'Reflection', 'Transparency']) {
+        await slider(name).press('End');
+        await expect(slider(name)).toHaveValue('100');
+        await expect(button(page, 'Saved')).toBeVisible();
+        await expect.poll(async () => previous.equals(await canvas.screenshot())).toBe(false);
+        previous = await canvas.screenshot();
+    }
+    expect(errors).toEqual([]);
+    await button(page, 'Reset finish').click();
+    await expect(slider('Transparency')).toHaveValue('0');
+    await expect.poll(async () => original.equals(await canvas.screenshot())).toBe(true);
+    await button(page, 'Undo').click();
+    await expect(slider('Reflection')).toHaveValue('100');
+    await slider('Transparency').press('Home');
+    await slider('Reflection').press('PageDown');
+    await picture(page, 'paint-finish');
+    await ink.selectOption({ label: 'Gold · Paint' });
+    await expect(slider('Reflection')).toHaveValue('0');
+    await button(page, 'Place in world').click();
+    await button(page, 'Place').click();
+    await expect(button(page, 'Saved')).toBeVisible();
+    await page.reload();
+    const item = (await worldFile(page)).world.objects[0];
+    expect(item.paintProperties).toEqual({ 3: { transparency: 0, gloss: 100, reflection: 90 } });
+});
+
+test('show the same placement silhouette even when paint is invisible', async ({ browser, baseURL }) => {
+    async function preview(transparency: string) {
+        const page = await browser.newPage({ baseURL, reducedMotion: 'reduce' });
+        try {
+            await page.goto('/#studio');
+            await button(page, 'Try the trout').click();
+            await button(page, 'Make 3D').click();
+            await page.getByText('Surface effects', { exact: true }).click();
+            await page.getByLabel('Paint to animate', { exact: true }).selectOption({ label: 'Orange · Paint' });
+            const slider = page.getByRole('slider', { name: 'Transparency' });
+            await slider.press('End');
+            if (transparency === '0') {
+                await slider.press('Home');
+            }
+            await expect(slider).toHaveValue(transparency);
+            await button(page, 'Place in world').click();
+            await expect(button(page, 'Place')).toBeVisible();
+            return await page.getByLabel('Fjordfall landscape', { exact: true }).screenshot();
+        }
+        finally {
+            await page.close();
+        }
+    }
+    const visible = await preview('0');
+    expect(visible.equals(await preview('100'))).toBe(true);
+});

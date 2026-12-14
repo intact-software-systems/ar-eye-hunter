@@ -1,4 +1,4 @@
-import { useState } from 'react';
+import { MaterialSlider } from '../materials/material-slider.tsx';
 import { materialFor, materials, physicsFor } from '../play/material-physics.ts';
 import type { RuleFocus } from '../rules/rule-editor.tsx';
 const effects = {
@@ -38,6 +38,7 @@ const controls = [
     }
 ] as const;
 export function PhysicalProperties({ item, studio }: RuleFocus) {
+    const physics = physicsFor(item);
     const { physics: override, ...preset } = item;
     const { material, ...automatic } = preset;
     const { camera, ...withoutCamera } = item;
@@ -65,7 +66,14 @@ export function PhysicalProperties({ item, studio }: RuleFocus) {
                 <summary>Physics</summary>
                 <small>These settings change movement. Your colours and textures stay the same.</small>
                 {controls.map((control) => (
-                    <PhysicsSlider key={control.field} control={control} item={item} studio={studio} />
+                    <MaterialSlider
+                        key={control.field}
+                        {...control}
+                        step={0.01}
+                        current={physics[control.field]}
+                        onCommit={(value) =>
+                            studio.update({ ...item, physics: { ...physics, [control.field]: value } })}
+                    />
                 ))}
                 <button disabled={!override} onClick={() => studio.update(preset)}>Reset physics</button>
             </details>
@@ -92,52 +100,5 @@ export function PhysicalProperties({ item, studio }: RuleFocus) {
                 </>
             )}
         </>
-    );
-}
-
-function PhysicsSlider({ item, studio, control }: RuleFocus & { control: typeof controls[number]; }) {
-    const { field, name, min, max, unit, hint } = control;
-    const physics = physicsFor(item);
-    const [drag, setDrag] = useState<number>();
-    function commit(value: number) {
-        if (value !== physics[field]) {
-            studio.update({ ...item, physics: { ...physics, [field]: value } });
-        }
-    }
-    return (
-        <div>
-            <label style={{ display: 'grid', gridTemplateColumns: '1fr' }}>
-                {name} · {drag ?? physics[field]}
-                {unit}
-                <input
-                    type="range"
-                    style={{ width: '100%', margin: 0 }}
-                    aria-label={name}
-                    min={min}
-                    max={max}
-                    step="0.01"
-                    value={drag ?? physics[field]}
-                    onPointerDown={(event) => {
-                        event.currentTarget.setPointerCapture(event.pointerId);
-                        setDrag(physics[field]);
-                    }}
-                    onChange={(event) => {
-                        const value = event.target.valueAsNumber;
-                        if (drag === undefined) {
-                            commit(value);
-                        }
-                        else {
-                            setDrag(value);
-                        }
-                    }}
-                    onPointerUp={(event) => {
-                        setDrag(undefined);
-                        commit(event.currentTarget.valueAsNumber);
-                    }}
-                    onLostPointerCapture={() => setDrag(undefined)}
-                />
-            </label>
-            <small>{hint}</small>
-        </div>
     );
 }

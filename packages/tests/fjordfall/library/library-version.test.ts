@@ -307,3 +307,27 @@ it('merges independent animated surfaces on a linked update and rejects collisio
     const world = { ...base, objects: [{ ...source, parts: locked, libraryVersion: pinned.id }, portal] };
     expect(previewUpdates({ world, versions: [pinned, target], target, ids: ['gate'] }).world).toBeUndefined();
 });
+
+it('updates finishes independently by paint and protects locked blocks and faces', () => {
+    const glass = { transparency: 60, gloss: 12, reflection: 30 };
+    const steel = { transparency: 0, gloss: 80, reflection: 65 };
+    function review(original: WorldObject, placed: WorldObject, updated: WorldObject) {
+        const source = { ...entry, world: { ...base, objects: [original] } };
+        const target = { ...source, id: 'v2', parent: source.id, world: { ...base, objects: [updated] } };
+        return previewUpdates({
+            world: { ...base, objects: [{ ...placed, libraryVersion: source.id }, portal] },
+            versions: [source, target],
+            target,
+            ids: ['gate']
+        });
+    }
+    const local = { ...gate, paintProperties: { 2: steel } };
+    const next = { ...gate, paintProperties: { 1: glass } };
+    expect(review(gate, local, next).world?.objects[0].paintProperties).toEqual({ 1: glass, 2: steel });
+    expect(review(gate, { ...gate, paintProperties: { 1: steel } }, next).issues.join(' ')).toMatch(/finish/i);
+    expect(review(next, next, gate).world?.objects[0]).not.toHaveProperty('paintProperties');
+    const locked = { ...gate, parts: gate.parts!.map((p) => ({ ...p, locked: true })), sketch: { ...gate.sketch, faceInks: { 4: 2 } } };
+    for (const ink of [1, 2]) {
+        expect(review(locked, locked, { ...locked, paintProperties: { [ink]: glass } }).issues.join(' ')).toMatch(/unlock/i);
+    }
+});

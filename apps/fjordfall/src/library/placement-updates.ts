@@ -16,6 +16,29 @@ interface Preview {
     readonly issues: readonly string[];
 }
 
+function mergePaint<T>(
+    local: Readonly<Partial<Record<number, T>>> = {},
+    source: Readonly<Partial<Record<number, T>>> = {},
+    target: Readonly<Partial<Record<number, T>>> = {}
+) {
+    const merged = { ...local };
+    for (let ink = 1; ink <= palette.length; ink++) {
+        const prior = source[ink], incoming = target[ink];
+        if (jsonEquals(prior, incoming) || jsonEquals(local[ink], incoming)) {
+            continue;
+        }
+        if (!jsonEquals(local[ink], prior)) {
+            return;
+        }
+        if (incoming === undefined) {
+            delete merged[ink];
+        }
+        else {
+            merged[ink] = incoming;
+        }
+    }
+    return merged;
+}
 // Part IDs are scoped to a placement. Preserve those referenced by rules here and elsewhere in the world.
 function updateModel(placed: WorldObject, source: WorldObject, target: WorldObject): WorldObject | string {
     if (!jsonEquals(placed.sketch, source.sketch) && !jsonEquals(placed.sketch, target.sketch)) {
@@ -29,23 +52,14 @@ function updateModel(placed: WorldObject, source: WorldObject, target: WorldObje
     ) {
         return 'The parts were edited here. Keep this copy or detach it.';
     }
-    const { parts: removed, surfaceEffects: localEffects, ...rest } = placed;
-    const effects = { ...localEffects };
-    for (let ink = 1; ink <= palette.length; ink++) {
-        const prior = source.surfaceEffects?.[ink];
-        const incoming = target.surfaceEffects?.[ink];
-        if (prior === incoming || effects[ink] === incoming) {
-            continue;
-        }
-        if (effects[ink] !== prior) {
-            return 'The same surface effect changed here and in My library. Keep this copy or detach it.';
-        }
-        if (incoming) {
-            effects[ink] = incoming;
-        }
-        else {
-            delete effects[ink];
-        }
+    const { parts: removed, surfaceEffects, paintProperties, ...rest } = placed;
+    const effects = mergePaint(surfaceEffects, source.surfaceEffects, target.surfaceEffects);
+    if (!effects) {
+        return 'The same surface effect changed here and in My library. Keep this copy or detach it.';
+    }
+    const finishes = mergePaint(paintProperties, source.paintProperties, target.paintProperties);
+    if (!finishes) {
+        return 'The same finish changed here and in My library. Keep this copy or detach it.';
     }
     const matched = new Set<number>();
     const parts = target.parts?.map((part) => {
@@ -64,6 +78,7 @@ function updateModel(placed: WorldObject, source: WorldObject, target: WorldObje
     const updated = {
         ...rest,
         sketch: target.sketch,
+        ...(Object.keys(finishes).length ? { paintProperties: finishes } : {}),
         ...(Object.keys(effects).length ? { surfaceEffects: effects } : {}),
         name: placed.name === source.name ? target.name : placed.name,
         ...(parts ? { parts } : {})

@@ -1,3 +1,4 @@
+import { jsonEquals } from '@shared/repository/state-utils.ts';
 import type { Sketch } from '../drawing/extrusion.ts';
 import type { WorldObject } from '../world/fjord-world.ts';
 
@@ -29,16 +30,23 @@ interface FaceComparison {
     readonly after: Sketch;
     readonly block: number;
     readonly moved?: number;
-    readonly previousEffects?: WorldObject['surfaceEffects'];
-    readonly nextEffects?: WorldObject['surfaceEffects'];
+    readonly original?: WorldObject;
+    readonly updated?: WorldObject;
 }
-export function sameFaces({ before, after, block, moved = block, previousEffects, nextEffects }: FaceComparison) {
+export function sameFinish(before: WorldObject, after: WorldObject, ink: number) {
+    return before.surfaceEffects?.[ink] === after.surfaceEffects?.[ink] &&
+        jsonEquals(before.paintProperties?.[ink], after.paintProperties?.[ink]);
+}
+export function sameFaces({ before, after, block, moved = block, original, updated }: FaceComparison) {
     if (!before.faceInks && !after.faceInks) {
         return true;
     }
     for (let face = 0; face < 6; face++) {
         const ink = before.faceInks?.[block * 6 + face];
-        if (ink !== after.faceInks?.[moved * 6 + face] || (ink && previousEffects?.[ink] !== nextEffects?.[ink])) {
+        if (
+            ink !== after.faceInks?.[moved * 6 + face] ||
+            (ink && original && updated && !sameFinish(original, updated, ink))
+        ) {
             return false;
         }
     }

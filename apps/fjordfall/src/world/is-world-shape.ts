@@ -130,6 +130,16 @@ export const worldObject = record({
     }),
     disabledRules: list(record({ rule, missing: list(integer(0, 3), 4, 1) }, { position: integer(0, 7) }), 8),
     group: id,
+    paintProperties: {
+        type: 'object',
+        minProperties: 1,
+        propertyNames: { enum: palette.map((_, index) => String(index + 1)) },
+        additionalProperties: record({
+            transparency: integer(0, 100),
+            gloss: integer(0, 100),
+            reflection: integer(0, 100)
+        })
+    },
     surfaceEffects: {
         type: 'object',
         minProperties: 1,

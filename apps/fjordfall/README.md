@@ -67,11 +67,15 @@ In Pixel patterns, open **My patterns** to name and save the current tile on thi
 
 Use the **eyedropper** beside the colours to pick both the colour and surface from a drawing or model. Tap the preview or choose a swatch below it. In 3D, choose the side to sample. **Use material** changes your brush. **Save favourite** keeps the combination on this device across worlds, even if you cancel the brush change. It stays out of world files and multiplayer messages.
 
-Under **Shape → Surface effects**, pick a colour and surface from the model, then choose **Water**, **Lava** or **Lights**. The effect follows every matching block on this creation, including new blocks with the same paint. Choose **No effect** to restore its plain finish. If a locked or hidden part uses that paint, unlock or show the part first. The effects are visual. Use Physics or Abilities for behaviour. Reduced motion shows a still texture.
+Under **Shape → Surface effects**, pick a colour and surface from the model, then choose **Water**, **Lava** or **Lights**. The effect follows every matching block on this creation, including new blocks with the same paint. Choose **No effect** to stop its animation. If a locked or hidden part uses that paint, unlock or show the part first. The effects are visual. Use Physics or Abilities for behaviour. Reduced motion shows a still texture.
 
 Effects travel with the model in world and library files. A linked update keeps independent changes to other colours. If both copies changed the same effect differently, the preview explains the conflict before you update.
 
 [Desktop effects](first-play/desktop-surface-effects.png) · [Phone effects](first-play/phone-surface-effects.png)
+
+Adjust **Transparency**, **Gloss** and **Reflection** for the selected paint. Release a slider to apply one undoable change. Reflection shows a stylised sky and ground, without nearby creations. **Reset finish** restores this paint’s defaults and keeps its animation. Even fully transparent paint shows up in the placement preview. The finish travels with the creation and leaves collisions unchanged.
+
+[Desktop finish](first-play/desktop-paint-finish.png) · [Phone finish](first-play/phone-paint-finish.png)
 
 [Desktop eyedropper](first-play/desktop-material-picker.png) · [Phone eyedropper](first-play/phone-material-picker.png)
 

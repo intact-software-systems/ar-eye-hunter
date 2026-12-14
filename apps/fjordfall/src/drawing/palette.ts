@@ -38,3 +38,9 @@ export const colourNames = [
     'Charcoal',
     'White'
 ];
+
+export interface PaintProperties {
+    readonly transparency: number;
+    readonly gloss: number;
+    readonly reflection: number;
+}

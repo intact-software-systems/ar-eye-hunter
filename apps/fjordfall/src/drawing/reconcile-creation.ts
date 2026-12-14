@@ -1,5 +1,5 @@
 import type { Drawing } from '../layers/drawing-layers.ts';
-import { moveFacePaint, sameFaces } from '../materials/face-paint.ts';
+import { moveFacePaint, sameFaces, sameFinish } from '../materials/face-paint.ts';
 import type { ObjectPart } from '../parts/part-selection.ts';
 import { orderedRules, withRules } from '../rules/linked-rules.ts';
 import { SELF } from '../rules/object-rule.ts';
@@ -30,15 +30,15 @@ export function protectedPartIssue(before: WorldObject, after: WorldObject) {
             part.blocks.some((block, index) => {
                 const ink = previous.cells[block];
                 return !sameFaces({
-                    previousEffects: before.surfaceEffects,
-                    nextEffects: after.surfaceEffects,
+                    original: before,
+                    updated: after,
                     before: before.sketch,
                     after: after.sketch,
                     block,
                     moved: moved.blocks[index]
                 }) ||
                     ink !== next.cells[moved.blocks[index]] ||
-                    before.surfaceEffects?.[ink] !== after.surfaceEffects?.[ink];
+                    !sameFinish(before, after, ink);
             })
         ) {
             return 'Unlock or show ' + part.name + ' before changing these blocks.';

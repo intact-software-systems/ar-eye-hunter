@@ -3,6 +3,7 @@ import { computeVolume } from '../drawing/extrusion.ts';
 import { colourNames, colours, palette, surfaceEffects } from '../drawing/palette.ts';
 import type { RuleFocus } from '../rules/rule-editor.tsx';
 import type { WorldObject } from '../world/fjord-world.ts';
+import { MaterialSlider } from './material-slider.tsx';
 export function effectTargets(item: WorldObject) {
     const { cells } = computeVolume(item.sketch);
     const counts = new Map<number, number>();
@@ -35,7 +36,7 @@ export function effectTargets(item: WorldObject) {
             }
         }
     }
-    for (const key of Object.keys(item.surfaceEffects ?? {})) {
+    for (const key of Object.keys({ ...item.surfaceEffects, ...item.paintProperties })) {
         if (!counts.has(Number(key))) {
             counts.set(Number(key), 0);
         }
@@ -55,6 +56,20 @@ function Choices({ item, studio }: RuleFocus) {
     }
     const { ink, count, protectedBy } = target;
     const { surfaceEffects: existing, ...plain } = item;
+    const { paintProperties, ...withoutFinish } = item;
+    const custom = paintProperties?.[ink];
+    const effect = existing?.[ink];
+    const defaults = {
+        gloss: 0,
+        reflection: 0,
+        transparency: effect === 'Water' ? 16 : !effect && palette[ink - 1].material === 'Glass' ? 39 : 0
+    };
+    const finish = custom ?? defaults;
+    function reset() {
+        const remaining = { ...paintProperties };
+        delete remaining[ink];
+        studio.update(Object.keys(remaining).length ? { ...withoutFinish, paintProperties: remaining } : withoutFinish);
+    }
     function change(effect?: typeof surfaceEffects[number]) {
         const next = { ...existing };
         if (effect) {
@@ -106,6 +121,24 @@ function Choices({ item, studio }: RuleFocus) {
                     No effect
                 </button>
             </div>
+            {!protectedBy && count > 0 &&
+                (['transparency', 'gloss', 'reflection'] as const).map((field) => (
+                    <MaterialSlider
+                        key={ink + '-' + field}
+                        name={field[0].toUpperCase() + field.slice(1)}
+                        min={0}
+                        max={100}
+                        step={1}
+                        unit="%"
+                        current={finish[field]}
+                        onCommit={(value) =>
+                            studio.update({
+                                ...item,
+                                paintProperties: { ...paintProperties, [ink]: { ...finish, [field]: value } }
+                            })}
+                    />
+                ))}
+            {custom && !protectedBy && <button onClick={reset}>Reset finish</button>}
         </>
     );
 }
