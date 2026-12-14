@@ -1,5 +1,6 @@
 import type { ReactNode } from 'react';
 import { PersonalityPicker } from '../swimming/personality-picker.tsx';
+import { RestControls } from '../swimming/rest-controls.tsx';
 import { SwimWorkshop } from '../swimming/swim-workshop.tsx';
 import type { WorldObject } from '../world/fjord-world.ts';
 import type { Studio } from '../world/studio.ts';
@@ -47,10 +48,19 @@ export function WorkshopPanel({ studio, audio, item, children }: WorkshopProps) 
             </div>
             <div className="workshop-tools">
                 {!studio.room && item.swim && (
-                    <PersonalityPicker
-                        value={item.swim.personality}
-                        choose={(personality) => studio.update({ ...item, swim: { ...item.swim!, personality } })}
-                    />
+                    <>
+                        <PersonalityPicker
+                            value={item.swim.personality}
+                            choose={(personality) => studio.update({ ...item, swim: { ...item.swim!, personality } })}
+                        />
+                        <RestControls
+                            schedule={item.swim.schedule}
+                            change={(schedule) => {
+                                const { schedule: previous, ...swim } = item.swim!;
+                                studio.update({ ...item, swim: schedule ? { ...swim, schedule } : swim });
+                            }}
+                        />
+                    </>
                 )}
                 {children}
             </div>

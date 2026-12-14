@@ -123,3 +123,16 @@ it('round trips every recipe without artwork, world links or partial settings', 
     }
     expect(typeof await readRecipeFile({ size: 4097, text: async () => JSON.stringify(pack(createRecipe('Swim'))) })).toBe('string');
 });
+
+it('keeps a complete rest schedule when transferring and applying a Swim recipe', () => {
+    const swim = createRecipe('Swim');
+    if (swim.kind !== 'Swim') {
+        throw Error();
+    }
+    const schedule = { activeSeconds: 4, restSeconds: 2 };
+    const recipe = { ...swim, schedule };
+    const file = { format: 'fjordfall-recipe-v1', name: 'Reef', recipe };
+    expect(isRecipeFile(file)).toBe(true);
+    expect(isRecipeFile({ ...file, recipe: { ...recipe, schedule: { restSeconds: 1 } } })).toBe(false);
+    expect(applyRecipe({ world: scene, item: fish, recipe, trackId: 'track', destination: '' })).toMatchObject({ swim: { schedule } });
+});

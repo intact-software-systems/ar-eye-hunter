@@ -35,6 +35,7 @@ export function record(properties: Record<string, object>, optional: Record<stri
 function integer(minimum: number, maximum: number) {
     return { type: 'integer', minimum, maximum };
 }
+export const swimScheduleSchema = record({ activeSeconds: integer(1, 120), restSeconds: integer(1, 120) });
 export const paintPropertiesSchema = record({
     transparency: integer(0, 100),
     gloss: integer(0, 100),
@@ -132,7 +133,7 @@ export const worldObject = record({
         personality: { enum: personalities },
         radius: integer(1, 50),
         route: list(record({ x: coordinate, z: coordinate, depth: { type: 'number', minimum: 0, maximum: 32 } }), 32)
-    }),
+    }, { schedule: swimScheduleSchema }),
     disabledRules: list(record({ rule, missing: list(integer(0, 3), 4, 1) }, { position: integer(0, 7) }), 8),
     group: id,
     paintProperties: {

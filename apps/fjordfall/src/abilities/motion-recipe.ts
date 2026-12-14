@@ -3,7 +3,7 @@ import { wholeCreation } from '../parts/animation-track.ts';
 import { createClip, type AnimationKey } from '../parts/animation.ts';
 import { movementPath } from '../parts/movement-path.ts';
 import { defaultBehavior } from '../play/autonomy.ts';
-import type { Swimming } from '../play/swim.ts';
+import type { Swimming, SwimSchedule } from '../play/swim.ts';
 import type { FjordWorld, WorldObject } from '../world/fjord-world.ts';
 import { abilityConflict, abilityLabel, controlsMotion, setAbility } from './ability.ts';
 
@@ -22,6 +22,7 @@ export const recipeNames = [
 export type MotionRecipe =
     | {
         readonly kind: 'Swim';
+        readonly schedule?: SwimSchedule;
         readonly speed: number;
         readonly personality: Swimming['personality'];
         readonly nearby: boolean;
@@ -137,6 +138,7 @@ export function applyRecipe({ world, item, recipe, trackId, destination }: Recip
         case 'Swim': {
             const swim: Swimming = {
                 personality: recipe.personality,
+                ...(recipe.schedule ? { schedule: recipe.schedule } : {}),
                 mode: recipe.nearby ? 'Stay nearby' : 'Free swim',
                 radius: recipe.radius,
                 route: []

@@ -32,7 +32,6 @@ function schoolHeading(body: PlayObject, others: readonly PlayObject['box'][]) {
 function turn(body: PlayObject, settings: Swimming, context: SwimContext) {
     const { x, z, yaw } = body.box;
     const time = context.tick * context.step;
-    const player = context.players[0]?.pedestrian;
     function towards(angle: number) {
         const delta = angle - yaw;
         return Math.max(-.04, Math.min(.04, Math.atan2(Math.sin(delta), Math.cos(delta))));
@@ -47,7 +46,19 @@ function turn(body: PlayObject, settings: Swimming, context: SwimContext) {
         case 'Friendly':
         case 'Shy': {
             const shy = settings.personality === 'Shy';
-            if (player && Math.hypot(player.x - x, player.z - z) < 12) {
+            let nearest = 12;
+            let player: PlayObject['box'] | undefined;
+            let id = '';
+            for (const candidate of context.players) {
+                const position = candidate.driver?.box ?? candidate.pedestrian;
+                const distance = Math.hypot(position.x - x, position.z - z);
+                if (distance < nearest || (distance === nearest && candidate.id < id)) {
+                    player = position;
+                    nearest = distance;
+                    id = candidate.id;
+                }
+            }
+            if (player) {
                 const bearing = Math.atan2(player.z - z, x - player.x);
                 return towards(shy ? bearing + Math.PI : bearing);
             }

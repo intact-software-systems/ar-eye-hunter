@@ -2,6 +2,9 @@ import { MeshLambertMaterial, Vector3 } from 'three';
 import { expect, it } from 'vitest';
 import { setAbility } from '../../../../apps/fjordfall/src/abilities/ability.ts';
 import { createTrout } from '../../../../apps/fjordfall/src/drawing/create-trout.ts';
+import { moveObjects } from '../../../../apps/fjordfall/src/play/move-objects.ts';
+import { Participant } from '../../../../apps/fjordfall/src/play/participant.ts';
+import { PlayObject, walkingFootprint } from '../../../../apps/fjordfall/src/play/play-space.ts';
 import { idleInput, SoloPlay } from '../../../../apps/fjordfall/src/play/solo-play.ts';
 import { personalities } from '../../../../apps/fjordfall/src/play/swim.ts';
 import { frustum } from '../../../../apps/fjordfall/src/play/visibility.ts';
@@ -291,4 +294,55 @@ it('declines a meal when the swimmer is blocked by a solid object or shallow edi
     const key = [Math.floor(fish.x), -2, Math.floor(fish.z)].join(',');
     const edited = { ...terrain, edits: { [key]: 'Rock' as const } };
     expect(new SoloPlay({ ...world, terrain: edited }).feed(fish.id)).toBe(false);
+});
+
+it.each(['Friendly', 'Shy'] as const)('%s reacts to the closest player and resolves ties by id regardless of join order', (personality) => {
+    const a = new Participant('a', { floor: 0, point: walkingFootprint({ x: water.x, z: water.z - 3 }) });
+    const b = new Participant('b', { floor: 0, point: walkingFootprint({ x: water.x, z: water.z + 3 }) });
+    function turn(players: Participant[]) {
+        const body = new PlayObject({ ...fish, swim: { ...fish.swim!, personality } });
+        moveObjects(players, { terrain, objects: [body], walkers: [], occupied: new Set() }, 1);
+        return Math.sign(body.box.yaw);
+    }
+    const towardsA = personality === 'Friendly' ? -1 : 1;
+    expect(turn([a, b])).toBe(towardsA);
+    expect(turn([b, a])).toBe(towardsA);
+    b.driver = new PlayObject(createObject(base, 'boat', { x: water.x, z: water.z + 2 }));
+    expect(turn([a, b])).toBe(-towardsA);
+    b.driver.box = { ...b.driver.box, z: water.z - 2 };
+    expect(turn([b])).toBe(towardsA);
+});
+
+it('rests for the exact scheduled interval then resumes the same route', () => {
+    const swim = {
+        ...fish.swim!,
+        schedule: { activeSeconds: 1, restSeconds: 2 },
+        mode: 'Follow path' as const,
+        route: [{ ...water, x: water.x - 3, depth: .12 }]
+    };
+    const scene = { ...world, objects: [{ ...fish, swim }] };
+    const play = new SoloPlay(scene);
+    function advance(ticks: number) {
+        for (let i = 0; i < ticks; i++) {
+            play.advance(1 / 60, idleInput);
+        }
+        return play.advance(0, idleInput).poses[0];
+    }
+    const first = advance(60);
+    expect(first.x).toBeCloseTo(water.x - 2);
+    expect(advance(120)).toEqual(first);
+    expect(advance(1).x).toBeLessThan(first.x);
+});
+it('accepts complete bounded schedules and rejects malformed timing', () => {
+    const valid = { activeSeconds: 120, restSeconds: 1 };
+    const issues = (schedule: object) => validateWorld(JSON.parse(JSON.stringify({ ...world, objects: [{ ...fish, swim: { ...fish.swim!, schedule } }] })));
+    expect(issues(valid)).toEqual([]);
+    for (
+        const value of [{ activeSeconds: 2 }, { ...valid, restSeconds: 0 }, { ...valid, activeSeconds: 121 }, { ...valid, restSeconds: 1.2 }, {
+            ...valid,
+            extra: true
+        }]
+    ) {
+        expect(issues(value)).not.toEqual([]);
+    }
 });

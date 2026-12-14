@@ -18,6 +18,7 @@ import {
     type Destination
 } from './prepare-island.ts';
 import { ReleaseControls, type ReleasePosition } from './release-position.tsx';
+import { RestControls } from './rest-controls.tsx';
 import { SwimPath } from './swim-path.tsx';
 import { SwimPreview } from './swim-preview.tsx';
 import { SwimmerParts } from './swimmer-parts.tsx';
@@ -41,6 +42,7 @@ export function SwimWorkshop({ studio, item: source }: WorkshopProps) {
     const [drawingLoop, setDrawingLoop] = useState(false);
     const [step, setStep] = useState(0);
     const [personality, setPersonality] = useState<Swimming['personality']>('Curious');
+    const [schedule, setSchedule] = useState<Swimming['schedule']>();
     const [speed, setSpeed] = useState(2);
     const [paused, setPaused] = useState(false);
     const [recipes, showRecipes] = useState(false);
@@ -70,6 +72,7 @@ export function SwimWorkshop({ studio, item: source }: WorkshopProps) {
         const swim: Swimming = {
             mode: route.length ? 'Follow path' : near ? 'Stay nearby' : 'Free swim',
             personality,
+            ...(schedule ? { schedule } : {}),
             radius,
             route
         };
@@ -83,7 +86,7 @@ export function SwimWorkshop({ studio, item: source }: WorkshopProps) {
             fish,
             world: { ...prepared.island, objects: [...prepared.island.objects, fish] }
         };
-    }, [prepared, speed, near, radius, route, personality, step, placements, destination]);
+    }, [prepared, speed, near, radius, route, personality, schedule, step, placements, destination]);
     const world = trial?.world;
     const previewWorld = quick?.world ?? world;
     const issue = prepared?.error ?? (world && validateWorld(world)[0]);
@@ -144,6 +147,7 @@ export function SwimWorkshop({ studio, item: source }: WorkshopProps) {
                         swim={(recipe) => {
                             setSpeed(recipe.speed);
                             setPersonality(recipe.personality);
+                            setSchedule(recipe.schedule);
                             setNear(recipe.nearby);
                             setRadius(recipe.radius);
                             showRecipes(false);
@@ -204,13 +208,14 @@ export function SwimWorkshop({ studio, item: source }: WorkshopProps) {
                 {!recipes && world && trial && (
                     <>
                         {step === 1 && (
-                            <>
+                            <div className="swim-settings">
                                 <SwimmerParts
                                     item={source}
                                     design={design}
                                     change={setDesign}
                                 />
                                 <PersonalityPicker value={personality} choose={setPersonality} />
+                                <RestControls schedule={schedule} change={setSchedule} />
                                 <label>
                                     Speed{' '}
                                     <input
@@ -227,7 +232,7 @@ export function SwimWorkshop({ studio, item: source }: WorkshopProps) {
                                     <button aria-pressed={near} onClick={() => setNear(true)}>Stay nearby</button>
                                 </div>
                                 <button className="primary" onClick={() => setStep(2)}>Choose world</button>
-                            </>
+                            </div>
                         )}
                         {step === 2 && (
                             <WorldChoices

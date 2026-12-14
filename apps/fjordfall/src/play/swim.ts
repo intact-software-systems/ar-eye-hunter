@@ -13,7 +13,12 @@ export const personalities = ['Curious', 'Shy', 'Friendly', 'Playful', 'Territor
 export interface SwimPoint extends GroundPoint {
     readonly depth: number;
 }
+export interface SwimSchedule {
+    readonly activeSeconds: number;
+    readonly restSeconds: number;
+}
 export interface Swimming {
+    readonly schedule?: SwimSchedule;
     readonly mode: typeof swimModes[number];
     readonly personality: typeof personalities[number];
     readonly radius: number;
@@ -143,6 +148,14 @@ export function swim(body: PlayObject, context: SwimContext) {
     if (!space.terrain || !settings) {
         return;
     }
+    const { schedule } = settings;
+    if (schedule && !body.breach && context.steering?.id !== body.item.id && context.feeding !== body.item.id) {
+        const active = Math.round(schedule.activeSeconds / step);
+        const rest = Math.round(schedule.restSeconds / step);
+        if ((context.tick - 1) % (active + rest) >= active) {
+            return;
+        }
+    }
     if (breach(body, context, settings)) {
         return;
     }
@@ -158,7 +171,8 @@ export function swim(body: PlayObject, context: SwimContext) {
         return;
     }
     const feeding = context.feeding === body.item.id;
-    const resting = settings.mode !== 'Follow path' && settings.personality === 'Lazy' && context.tick % 600 >= 360 &&
+    const resting = !schedule && settings.mode !== 'Follow path' && settings.personality === 'Lazy' &&
+        context.tick % 600 >= 360 &&
         context.tick % 600 < 480;
     if (feeding || resting) {
         const depth = feeding ? .035 : .16 + .04 * Math.sin(context.tick * step * 2);

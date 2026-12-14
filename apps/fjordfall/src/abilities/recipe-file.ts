@@ -1,7 +1,7 @@
 import Ajv from 'ajv';
 import { readPresetFile } from '../library/local-presets.ts';
 import { personalities } from '../play/swim.ts';
-import { record } from '../world/is-world-shape.ts';
+import { record, swimScheduleSchema } from '../world/is-world-shape.ts';
 import type { MotionRecipe } from './motion-recipe.ts';
 
 export interface RecipeFile {
@@ -24,7 +24,7 @@ export const isRecipeFile = new Ajv({ strict: true }).compile<RecipeFile>(record
                 nearby: flag,
                 radius: { type: 'integer', minimum: 1, maximum: 50 },
                 speed: { ...speed, maximum: 8 }
-            }),
+            }, { schedule: swimScheduleSchema }),
             record({ kind: { enum: ['Vehicle', 'Fly'] }, speed, horn: flag, lights: flag }),
             record({ kind: { enum: ['Wander', 'Companion'] }, speed, distance }),
             record({

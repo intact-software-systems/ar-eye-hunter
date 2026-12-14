@@ -3,6 +3,7 @@ import { MaterialSlider } from '../materials/material-slider.tsx';
 import type { FjordScene } from '../scene/fjord-scene.ts';
 import { PreviewCanvas } from '../scene/preview-canvas.tsx';
 import { PersonalityPicker } from '../swimming/personality-picker.tsx';
+import { RestControls } from '../swimming/rest-controls.tsx';
 import type { WorldObject } from '../world/fjord-world.ts';
 import type { Studio } from '../world/studio.ts';
 import { AbilityDemo } from './ability-demo.ts';
@@ -146,6 +147,13 @@ function RecipeFields({ recipe, change }: Fields) {
                     <PersonalityPicker
                         value={recipe.personality}
                         choose={(personality) => change({ ...recipe, personality })}
+                    />
+                    <RestControls
+                        schedule={recipe.schedule}
+                        change={(schedule) => {
+                            const { schedule: previous, ...settings } = recipe;
+                            change(schedule ? { ...settings, schedule } : settings);
+                        }}
                     />
                     <label>
                         Stay nearby<input

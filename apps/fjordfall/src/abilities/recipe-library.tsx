@@ -23,7 +23,13 @@ function details(value: MotionRecipe) {
         case 'Moving platform':
             return [value.direction, value.distance + ' m'];
         case 'Swim':
-            return [value.personality, value.nearby ? 'Within ' + value.radius + ' m' : 'Free swim'];
+            return [
+                value.personality,
+                value.nearby ? 'Within ' + value.radius + ' m' : 'Free swim',
+                ...(value.schedule
+                    ? ['Swim ' + value.schedule.activeSeconds + ' s', 'Rest ' + value.schedule.restSeconds + ' s']
+                    : [])
+            ];
     }
 }
 export function RecipeLibrary({ current, apply }: RecipeProps) {
