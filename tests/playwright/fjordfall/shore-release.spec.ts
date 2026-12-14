@@ -4,7 +4,13 @@ import {
     type Page
 } from '@playwright/test';
 
-import { button, picture } from './studio-controls.ts';
+import type { GroundPoint } from '../../../apps/fjordfall/src/world/fjord-world.ts';
+
+import {
+    button,
+    picture,
+    worldFile
+} from './studio-controls.ts';
 
 async function releaseTrout(page: Page) {
     const start = new Date('2026-01-01T12:00:00Z');
@@ -34,6 +40,46 @@ async function guideToFish(page: Page) {
     await advanceFrames(page, 2);
     return page.getByLabel('Waypoint directions');
 }
+
+async function readLandmark(page: Page, label: string): Promise<GroundPoint> {
+    const map = page.getByRole('dialog', { name: 'Exploration map' });
+    await map.getByLabel('Landmark').selectOption({ label });
+    const location = await map.getByText(label + ' · ').innerText();
+    const coordinates = / · (-?\d+), (-?\d+)$/.exec(location);
+    if (!coordinates) {
+        throw new Error('Expected map coordinates for ' + location);
+    }
+    return { x: Number(coordinates[1]), z: Number(coordinates[2]) };
+}
+
+test('the saved trout swims across the map after reload', async ({ page }) => {
+    await releaseTrout(page);
+    await button(page, 'Edit world').click();
+    const { world } = await worldFile(page);
+    expect(world.objects).toHaveLength(1);
+    const [fish] = world.objects;
+    expect(fish.swim?.mode).toBe('Free swim');
+
+    await page.reload();
+    expect((await worldFile(page)).world).toEqual(world);
+    await button(page, 'Close').click();
+    await button(page, 'Enter world').click();
+    await expect(button(page, 'Follow fish')).toBeVisible();
+    await advanceFrames(page, 1);
+    await button(page, 'Map').click();
+    const spawn = await readLandmark(page, 'Spawn');
+    const start = await readLandmark(page, fish.name);
+    // The map rounds to whole metres and the first frame has already advanced.
+    expect(Math.hypot(start.x - fish.x, start.z - fish.z)).toBeLessThan(1);
+    await button(page, 'Back').click();
+    await expect(page.getByLabel('Landmark')).toHaveCount(0);
+
+    await advanceFrames(page, 32);
+    await button(page, 'Map').click();
+    expect(await readLandmark(page, 'Spawn')).toEqual(spawn);
+    const end = await readLandmark(page, fish.name);
+    expect(Math.hypot(end.x - start.x, end.z - start.z)).toBeGreaterThan(2);
+});
 
 test('watch the released trout from shore and follow it after walking', async ({ page }) => {
     await releaseTrout(page);
