@@ -80,6 +80,17 @@ export function GameEditor({ studio }: { studio: Studio; }) {
                                 onChange={(e) => patch({ seconds: Number(e.target.value) })}
                             />
                         </label>
+                        <label className="game-rounds">
+                            Rounds<select
+                                value={game.rounds ?? 1}
+                                onChange={(e) => patch({ rounds: Number(e.target.value) })}
+                            >
+                                {Array.from({ length: 9 }, (_, i) => <option key={i}>{i + 1}</option>)}
+                            </select>
+                        </label>
+                        {(game.rounds ?? 1) > 1 && (
+                            <p>Take a three-second break between rounds. The highest total score wins the series.</p>
+                        )}
                         <label>
                             Winning score<input
                                 type="number"

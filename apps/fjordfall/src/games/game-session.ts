@@ -17,6 +17,7 @@ import type {
     Objective,
     Score
 } from './game-definition.ts';
+import { GameSeries } from './game-series.ts';
 import { questSteps } from './quest.ts';
 
 interface Run {
@@ -61,14 +62,32 @@ export class GameSession {
     private readonly built = new Map<string, Score>();
     private readonly checkpoints: Objective[];
     private readonly steps;
+    private readonly series?: GameSeries;
     constructor(definition: GameDefinition, objects: readonly WorldObject[] = []) {
         this.definition = definition;
+        if (definition.rounds && definition.rounds > 1) {
+            this.series = new GameSeries(definition.rounds);
+        }
         this.steps = definition.quest ? questSteps(definition, objects) : undefined;
         this.sites = definition.objectives.filter((goal) => goal.kind === 'Build');
         this.checkpoints = definition.objectives.filter((goal) => goal.kind === 'Checkpoint');
     }
     get diving() {
         return this.definition.diving;
+    }
+    get intermission() {
+        return this.series?.intermission;
+    }
+    restart(tick: number) {
+        if (!this.series?.restart(tick)) {
+            return false;
+        }
+        this.runs.clear();
+        this.switches.clear();
+        this.built.clear();
+        this.winner = '';
+        this.endTick = 0;
+        return true;
     }
     syncPlayers(players: readonly Participant[]) {
         for (const id of this.runs.keys()) {
@@ -112,6 +131,7 @@ export class GameSession {
         if (this.definition.seconds && tick >= this.definition.seconds * 60) {
             this.winner = 'Time is up';
             this.endTick = tick;
+            this.series?.finish(tick, this.scores());
             return;
         }
         this.switches.clear();
@@ -158,6 +178,7 @@ export class GameSession {
         if (winners.size) {
             this.winner = [...winners].sort().join(' + ') + ' won';
             this.endTick = tick;
+            this.series?.finish(tick, this.scores());
         }
     }
     private hasDistinctPlayers() {
@@ -247,18 +268,20 @@ export class GameSession {
     }
     status(player: Participant, tick: number): GameStatus {
         const run = this.run(player);
-        const scores = this.scores();
+        const current = this.scores();
+        const scores = this.series?.standings(current) ?? current;
         const next = this.steps?.[run.earned.size];
         const total = this.definition.objectives.filter((goal) => goal.kind !== 'Hazard').length;
+        const progress = next ? next.progress : this.sites.length
+            ? 'Built ' + this.built.size + ' / ' + this.sites.length
+            : run.earned.size + ' / ' + total;
         return {
             scores,
             seconds: Math.max(0, this.definition.seconds - Math.floor((this.endTick || tick) / 60)),
-            result: this.winner,
+            result: this.series?.result(this.winner, tick) ?? this.winner,
             instruction: next?.instruction ?? this.definition.instructions,
             place: scores.findIndex((score) => score.name === run.team) + 1,
-            progress: next ? next.progress : this.sites.length
-                ? 'Built ' + this.built.size + ' / ' + this.sites.length
-                : run.earned.size + ' / ' + total,
+            progress: this.series?.progress(progress) ?? progress,
             inventory: [...player.inventory].slice(0, 64)
         };
     }

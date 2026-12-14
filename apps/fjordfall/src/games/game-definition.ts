@@ -23,6 +23,7 @@ export type Objective =
         | { readonly kind: 'Craft'; readonly ingredients: readonly [string, string]; }
     );
 export interface GameDefinition {
+    readonly rounds?: number;
     readonly quest?: boolean;
     readonly diving?: boolean;
     readonly instructions: string;
@@ -107,4 +108,8 @@ export function ingredientChoices(objects: readonly WorldObject[], goals: readon
     }
     while (before < available.size);
     return [...available];
+}
+
+export function standingLabel(game: GameStatus) {
+    return game.progress + ' · ' + game.seconds + 's' + (game.place ? ' · Place ' + game.place : '');
 }

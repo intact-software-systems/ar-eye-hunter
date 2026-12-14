@@ -177,3 +177,33 @@ test('edit a rescue quest, rearrange its steps and read the trout dialogue', asy
     await expect(page.getByText(/Safe bank says/)).toBeVisible({ timeout: 14000 });
     await page.keyboard.up('w');
 });
+
+test('play two rounds, read cumulative standings and reset the series', async ({ page }) => {
+    await page.goto('/#studio');
+    await button(page, 'Build').click();
+    await button(page, 'Games').click();
+    await button(page, 'Treasure').click();
+    const rounds = page.getByRole('combobox', { name: 'Rounds' });
+    await expect(rounds).toBeVisible({ timeout: 1500 });
+    expect((await rounds.boundingBox())!.height).toBeGreaterThanOrEqual(44);
+    await rounds.selectOption('2');
+    await page.getByLabel('Winning score').fill('10');
+    await page.getByLabel('Instructions', { exact: true }).fill('Collect one gem each round.');
+    await button(page, 'Enter world').click();
+    await expect(page.getByText(/Round 1 of 2/)).toBeVisible();
+    await page.keyboard.down('w');
+    await expect(page.getByText(/Next round in/)).toBeVisible({ timeout: 18000 });
+    await page.keyboard.up('w');
+    await expect(page.getByText(/Round 2 of 2/)).toBeVisible({ timeout: 18000 });
+    await page.getByText('Leaderboard').click();
+    await expect(page.getByText('solo · 10')).toBeVisible();
+    await expect(page.getByText('Lights on', { exact: true })).toHaveCount(0);
+    await picture(page, 'series');
+    await page.keyboard.down('w');
+    await expect(page.getByText('solo won the series')).toBeVisible({ timeout: 18000 });
+    await page.keyboard.up('w');
+    await expect(page.getByText('solo · 20')).toBeVisible();
+    await button(page, 'Reset').click();
+    await expect(page.getByText(/Round 1 of 2/)).toBeVisible();
+    await expect(page.getByText('solo · 20')).toHaveCount(0);
+});

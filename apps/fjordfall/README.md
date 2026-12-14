@@ -337,6 +337,22 @@ original rule intact.
 
 [Desktop picker](first-play/desktop-reuse.png) · [Phone picker](first-play/phone-reuse.png)
 
+## Play a series
+
+Choose **Build → Games → Treasure**, set **Rounds** to 2 and **Winning score**
+to 10. Change **Instructions** to “Collect one gem each round.” Enter the
+world and walk into the first gem. After a three-second
+countdown everyone returns to the start. Open **Leaderboard** to see the
+10 points you kept. Collect the gem again to finish with 20 points.
+
+Choose one to nine rounds. Each round starts with fresh objectives, timer,
+inventory, creations and rules. The winning score applies to each round.
+The highest combined score wins the series, with ties shown as a draw.
+Solo players must finish the final round before time runs out to win.
+**Reset** starts the entire series again. Existing games play one round.
+
+[Desktop standings](first-play/desktop-series.png) · [Phone standings](first-play/phone-series.png)
+
 ## Tell a story with an ordered quest
 
 Choose **Build → Games → Rescue**. Enter the world, walk to the trout,

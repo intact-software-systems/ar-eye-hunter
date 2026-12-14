@@ -712,3 +712,32 @@ test('quest dialogue stays personal as a host moves ahead of a phone guest', asy
     await leave(phone);
     await leave(page);
 });
+
+test('a phone guest sees both rounds and the host total', async ({ page, browser, baseURL }) => {
+    const host = await startPlayer(page);
+    const phone = await browser.newPage({ baseURL, viewport: { width: 390, height: 844 }, hasTouch: true });
+    const guest = await startPlayer(phone);
+    await button(page, 'Build').click();
+    await button(page, 'Games').click();
+    await button(page, 'Treasure').click();
+    await page.getByLabel('Rounds').selectOption('2');
+    await page.getByLabel('Winning score').fill('10');
+    await expect(button(page, 'Saved')).toBeVisible();
+    await together(guest, await share(host, 'Play together'));
+    await button(page, 'Enter world').click();
+    await expect(phone.getByText(/Round 1 of 2/)).toBeVisible();
+    await page.keyboard.down('w');
+    await expect(phone.getByText(/Next round in/)).toBeVisible({ timeout: 20000 });
+    await page.keyboard.up('w');
+    await expect(phone.getByText(/Round 2 of 2/)).toBeVisible({ timeout: 20000 });
+    await phone.getByText('Leaderboard').click();
+    await expect(phone.getByText(/ · 10$/)).toBeVisible();
+    await page.keyboard.down('w');
+    await expect(phone.getByText(/won the series/)).toBeVisible({ timeout: 20000 });
+    await page.keyboard.up('w');
+    await expect(phone.getByText(/ · 20$/)).toBeVisible();
+    await button(page, 'Edit world').click();
+    await expect(button(phone, 'Guest · 1')).toBeVisible();
+    await leave(phone);
+    await leave(page);
+});

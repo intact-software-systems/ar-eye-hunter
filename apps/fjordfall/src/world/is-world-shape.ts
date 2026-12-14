@@ -239,7 +239,7 @@ export const isWorldShape = new Ajv({ strict: true }).compile<FjordWorld>(record
         goal: integer(0, 99999),
         spawn: point,
         objectives: list(objective, 64)
-    }, { diving: { type: 'boolean' }, quest: { type: 'boolean' } }),
+    }, { diving: { type: 'boolean' }, quest: { type: 'boolean' }, rounds: integer(1, 9) }),
     terrain: record({
         ...landscapeFields,
         fog: integer(0, 100),

@@ -1,4 +1,5 @@
 import { useState, type PointerEvent } from 'react';
+import { standingLabel } from '../games/game-definition.ts';
 import { QuickMessages, RoomNote } from '../multiplayer/quick-messages.tsx';
 import { RepeatSwimmer } from '../swimming/repeat-swimmer.tsx';
 import { portalLabel } from '../world/studio-view.ts';
@@ -141,7 +142,7 @@ export function PlaySession(props: SessionProps) {
                     <section className="game-score">
                         {hud.underwater && <div>{hud.flightHeight}</div>}
                         <strong>{hud.game.result || hud.game.instruction}</strong>
-                        <div>{hud.game.progress} · {hud.game.seconds}s · Place {hud.game.place}</div>
+                        <div>{standingLabel(hud.game)}</div>
                         <details>
                             <summary>Leaderboard</summary>
                             {hud.game.scores.map((score) => <div key={score.name}>{score.name} · {score.points}</div>)}

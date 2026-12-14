@@ -111,10 +111,12 @@ export class SoloPlay {
     // One nanosecond of tolerance keeps exact frame splits from losing a step to rounding.
     private readonly clock = new FixedStepClock({ stepSeconds: step, maxFrameSeconds: 5 * step }, -0.000001);
     private elapsedMs = 0;
-    private readonly timeline = new RuleTimeline();
+    private timeline = new RuleTimeline();
+    private readonly world: FjordWorld;
+    private completedTicks = 0;
     private tick = 0;
-    private readonly objects: PlayObject[];
-    private readonly byId: Map<string, PlayObject>;
+    private objects: PlayObject[];
+    private byId: Map<string, PlayObject>;
 
     private readonly players = new Map<string, Participant>();
     private pendingLookSeconds = 0;
@@ -138,6 +140,7 @@ export class SoloPlay {
         return this.trial?.success;
     }
     constructor(world: FjordWorld, previewId?: string, previewMode: boolean | 'workshop' = false, test?: string) {
+        this.world = world;
         this.spawn = world.game?.spawn ?? swimShore(world);
         if (world.game) {
             this.game = new GameSession(world.game, world.objects);
@@ -283,12 +286,7 @@ export class SoloPlay {
     advanceRoom(elapsedSeconds: number, inputs: ReadonlyMap<string, PlayInput | TickInput>) {
         return this.simulate(elapsedSeconds, inputs);
     }
-    private simulate(
-        elapsedSeconds: number,
-        inputs: ReadonlyMap<string, PlayInput | TickInput>,
-        steering?: Steering
-    ): ReadonlyMap<string, PlayFrame> {
-        this.cues = [];
+    private roster(inputs: ReadonlyMap<string, PlayInput | TickInput>) {
         const everyone = syncParticipants({
             members: this.players,
             inputs,
@@ -298,6 +296,29 @@ export class SoloPlay {
         });
         const players = everyone.filter((player) => !player.spectating);
         this.game?.syncPlayers(players);
+        return { everyone, players };
+    }
+    private resetRound(inputs: ReadonlyMap<string, PlayInput | TickInput>) {
+        this.completedTicks += this.tick;
+        this.tick = 0;
+        this.players.clear();
+        this.cues = [];
+        this.timeline = new RuleTimeline();
+        this.objects = createPlayObjects(this.world);
+        this.byId = new Map(this.objects.map((object) => [object.item.id, object]));
+        const idle = new Map<string, PlayInput>();
+        for (const [id, input] of inputs) {
+            idle.set(id, { ...idleInput, aspect: input.aspect });
+        }
+        return this.roster(idle);
+    }
+    private simulate(
+        elapsedSeconds: number,
+        inputs: ReadonlyMap<string, PlayInput | TickInput>,
+        steering?: Steering
+    ): ReadonlyMap<string, PlayFrame> {
+        this.cues = [];
+        let { everyone, players } = this.roster(inputs);
         this.elapsedMs += elapsedSeconds * 1000;
         const frameSeconds = this.clock.advance(this.elapsedMs);
         this.pendingLookSeconds += frameSeconds;
@@ -306,6 +327,17 @@ export class SoloPlay {
             this.pendingLookSeconds = Math.max(0, this.pendingLookSeconds - step);
             const tail = frameSeconds > 0 ? this.pendingLookSeconds / frameSeconds : 0;
             this.tick++;
+            if (this.game?.intermission) {
+                for (const input of inputs.values()) {
+                    if ('sample' in input) {
+                        input.sample();
+                    }
+                }
+                if (this.game.restart(this.tick)) {
+                    ({ everyone, players } = this.resetRound(inputs));
+                }
+                continue;
+            }
             for (const player of everyone) {
                 if (player.spectating) {
                     player.explore(inputs.get(player.id)!);
@@ -518,7 +550,7 @@ export class SoloPlay {
             z: box.z,
             yaw: box.yaw,
             y: elevation,
-            animations: [...animations].map(([id, start]) => ({ id, start })),
+            animations: [...animations].map(([id, start]) => ({ id, start: this.completedTicks + start })),
             rx: this.spin(item, 'x'),
             rz: breach?.pitch ?? this.spin(item, 'z'),
             lit: lit || this.tick - flashTick < 15
@@ -537,7 +569,7 @@ export class SoloPlay {
             frames.set(player.id, {
                 ...player.view(space, this.tick),
                 ...(this.game && !player.spectating ? { game: this.game.status(player, this.tick) } : {}),
-                tick: this.tick,
+                tick: this.completedTicks + this.tick,
                 poses,
                 sounds: this.cues,
                 players: walkers.filter((walker) => walker.id !== player.id)
