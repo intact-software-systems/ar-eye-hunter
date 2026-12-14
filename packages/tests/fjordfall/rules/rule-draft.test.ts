@@ -7,7 +7,8 @@ import {
     computeRuleCandidate,
     copyRuleDraft,
     createRuleDraft,
-    toRuleSentence
+    toRuleSentence,
+    variableNames
 } from '../../../../apps/fjordfall/src/rules/rule-draft.ts';
 import {
     createObject,
@@ -111,4 +112,44 @@ it('explains an incomplete visual sequence without leaking NaN or losing the tar
         'Then 2 · open Bridge Gate',
         'Then 3 · Choose an action'
     ]);
+});
+
+it('describes a named variable on the right creation in both rule views', () => {
+    const rule = {
+        id: 'lock',
+        trigger: 'Touch begins',
+        condition: { kind: 'Variable at least', name: 'Keys', amount: 2 },
+        actions: [{ kind: 'Add to variable', target: target.id, name: 'Power', amount: 3 }]
+    } as const;
+    const draft = createRuleDraft(rule);
+    expect(toRuleSentence(rule, source, objects)).toBe('When I touch this creation, if Keys on Trout is at least 2, add 3 to Power on Bridge Gate.');
+    expect(blockLabels(draft, source, objects)).toContain('Then 1 · add 3 to Power on Bridge Gate');
+    const action = { ...rule.actions[0], name: '   ' };
+    expect(computeRuleCandidate({ ...draft, actions: [action] }, source, objects).item).toBeUndefined();
+});
+
+it('suggests variable names on the checked creation, including writes from other creations', () => {
+    const author = {
+        ...source,
+        rules: [{
+            id: 'write',
+            trigger: 'Interact',
+            actions: [
+                { kind: 'Set variable', target: target.id, name: 'Power', amount: 2 },
+                { kind: 'Set variable', target: 'self', name: 'Private', amount: 5 },
+                { kind: 'Set state', target: target.id, name: 'Busy' }
+            ]
+        }]
+    } as const;
+    const reader = {
+        ...target,
+        rules: [{
+            id: 'check',
+            trigger: 'Interact',
+            condition: { kind: 'Variable equals', name: 'Charge', amount: 0 },
+            actions: [{ kind: 'Add to variable', target: 'self', name: 'Power', amount: 3 }]
+        }]
+    } as const;
+    expect(variableNames(reader, [author, reader])).toEqual(['Charge', 'Power']);
+    expect(variableNames(author, [author, reader])).toEqual(['Private']);
 });

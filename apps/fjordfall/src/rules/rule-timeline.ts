@@ -4,7 +4,8 @@ import type {
     inputTriggers,
     ObjectRule,
     RuleAction,
-    RuleCondition
+    RuleCondition,
+    VariableWrite
 } from './object-rule.ts';
 
 interface RuleEvent {
@@ -29,6 +30,7 @@ export class RuleTimeline {
     private readonly due = new Map<ObjectRule, Continuation[]>();
     private readonly states = new Map<PlayObject, string>();
     private readonly counts = new Map<PlayObject, number>();
+    private readonly variables = new Map<PlayObject, Map<string, number>>();
 
     beginTick(tick: number, players: readonly Participant[]) {
         this.tick = tick;
@@ -73,6 +75,13 @@ export class RuleTimeline {
         this.counts.set(target, (this.counts.get(target) ?? 0) + amount);
     }
 
+    writeVariable(target: PlayObject, action: VariableWrite) {
+        const values = this.variables.get(target) ?? new Map<string, number>();
+        const current = action.kind === 'Set variable' ? 0 : values.get(action.name) ?? 0;
+        values.set(action.name, Math.max(-9999, Math.min(9999, current + action.amount)));
+        this.variables.set(target, values);
+    }
+
     private triggered(rule: ObjectRule, { source, player, events, firstPlayer }: RuleEvent) {
         switch (rule.trigger) {
             case 'Timer':
@@ -111,6 +120,15 @@ export class RuleTimeline {
                 return this.states.get(source) === condition.name;
             case 'Count at least':
                 return (this.counts.get(source) ?? 0) >= condition.amount;
+            case 'Variable equals':
+            case 'Variable below':
+            case 'Variable at least': {
+                const value = this.variables.get(source)?.get(condition.name) ?? 0;
+                if (condition.kind === 'Variable equals') {
+                    return value === condition.amount;
+                }
+                return condition.kind === 'Variable below' ? value < condition.amount : value >= condition.amount;
+            }
         }
     }
 

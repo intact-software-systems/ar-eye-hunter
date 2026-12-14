@@ -142,6 +142,12 @@ function conditionPhrase(condition: RuleCondition, name: string) {
             return name + ' has a count of at least ' + condition.amount;
         case 'State is':
             return name + ' is ' + condition.name;
+        case 'Variable equals':
+            return condition.name + ' on ' + name + ' equals ' + condition.amount;
+        case 'Variable below':
+            return condition.name + ' on ' + name + ' is below ' + condition.amount;
+        case 'Variable at least':
+            return condition.name + ' on ' + name + ' is at least ' + condition.amount;
         default:
             return name + ' is ' + condition.kind.toLowerCase();
     }
@@ -156,6 +162,10 @@ function actionPhrase(action: RuleAction, item: WorldObject, objects: readonly W
             return 'play ' + action.sound + ' on ' + name;
         case 'Set state':
             return 'set ' + name + ' to ' + action.name;
+        case 'Set variable':
+            return 'set ' + action.name + ' on ' + name + ' to ' + action.amount;
+        case 'Add to variable':
+            return 'add ' + action.amount + ' to ' + action.name + ' on ' + name;
         case 'Add count':
             return 'add ' + action.amount + ' to the count on ' + name;
         case 'Give item':
@@ -213,4 +223,25 @@ export function blockLabels(draft: RuleDraft, item: WorldObject, objects: readon
         labels.push('Then ' + (index + 1) + ' · ' + label);
     }
     return labels;
+}
+
+export function variableNames(target: WorldObject, objects: readonly WorldObject[]) {
+    const names = new Set<string>();
+    for (const source of objects) {
+        for (const rule of source.rules) {
+            const check = rule.condition;
+            if (source.id === target.id && check && 'amount' in check && 'name' in check) {
+                names.add(check.name);
+            }
+            for (const action of rule.actions) {
+                if (action.kind !== 'Set variable' && action.kind !== 'Add to variable') {
+                    continue;
+                }
+                if ((action.target === SELF ? source.id : action.target) === target.id) {
+                    names.add(action.name);
+                }
+            }
+        }
+    }
+    return [...names].sort();
 }

@@ -20,6 +20,7 @@ import {
     createRuleDraft,
     targetLabel,
     toRuleSentence,
+    variableNames,
     type RuleDraft
 } from './rule-draft.ts';
 import { ActionFields, ConditionFields, TriggerFields } from './rule-fields.tsx';
@@ -225,7 +226,11 @@ function RuleForm(props: RuleFormProps) {
                     <TriggerFields draft={draft} change={change} />
                 </Block>
                 <Block view={blocks} index={1}>
-                    <ConditionFields draft={draft} change={change} />
+                    <ConditionFields
+                        draft={draft}
+                        change={change}
+                        names={draft.condition && 'amount' in draft.condition ? variableNames(item, world.objects) : []}
+                    />
                 </Block>
                 <ActionList {...props} blocks={blocks} />
                 {draft.actions.length < 4 && (
@@ -299,7 +304,8 @@ function Block({ view, index, children }: { view?: BlockView; index: number; chi
 
 function ActionList({ studio, item, editing: { draft }, change, blocks }: RuleFormProps & { blocks?: BlockView; }) {
     const actions = draft.actions;
-    const animated = studio.snapshot().world.objects.some((other) => other.parts?.some((p) => p.clip));
+    const { objects } = studio.snapshot().world;
+    const animated = objects.some((other) => other.parts?.some((p) => p.clip));
     function move(from: number, to: number) {
         const reordered = actions.slice();
         reordered.splice(to, 0, ...reordered.splice(from, 1));
@@ -309,6 +315,7 @@ function ActionList({ studio, item, editing: { draft }, change, blocks }: RuleFo
     return (
         <>
             {actions.map((action, index) => {
+                const target = action?.target === SELF ? item : objects.find((other) => other.id === action?.target);
                 function replace(next: RuleAction | undefined) {
                     change({ ...draft, actions: actions.toSpliced(index, 1, next) });
                 }
@@ -317,9 +324,10 @@ function ActionList({ studio, item, editing: { draft }, change, blocks }: RuleFo
                         <div className="action">
                             <ActionFields
                                 animated={animated}
-                                parts={(action?.target === SELF
-                                    ? item
-                                    : studio.snapshot().world.objects.find((o) => o.id === action?.target))?.parts}
+                                parts={target?.parts}
+                                names={target && (action?.kind === 'Set variable' || action?.kind === 'Add to variable')
+                                    ? variableNames(target, objects)
+                                    : []}
                                 action={action}
                                 change={replace}
                             />

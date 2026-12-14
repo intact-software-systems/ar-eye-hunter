@@ -16,11 +16,28 @@ export const simpleActions = [
 export const nonAnimationActions = ['Give item', 'Join team', 'Set state'] as const;
 export const animationActions = ['Start animation', 'Stop animation'] as const;
 export const namedActions = [...nonAnimationActions, ...animationActions] as const;
-export const actions = [...simpleActions, 'Play sound', ...nonAnimationActions, 'Add count', 'Wait'] as const;
+export const variableActions = ['Set variable', 'Add to variable'] as const;
+export const variableChecks = ['Variable equals', 'Variable at least', 'Variable below'] as const;
+export const actions = [
+    ...simpleActions,
+    'Play sound',
+    ...nonAnimationActions,
+    'Add count',
+    ...variableActions,
+    'Wait'
+] as const;
 export const sounds = ['Horn', 'Bell', 'Chime'] as const;
 export const SELF = 'self';
 
+export interface VariableWrite {
+    readonly kind: typeof variableActions[number];
+    readonly target: string;
+    readonly name: string;
+    readonly amount: number;
+}
+
 export type RuleAction =
+    | VariableWrite
     | { readonly kind: typeof simpleActions[number]; readonly target: string; }
     | { readonly kind: typeof namedActions[number]; readonly target: string; readonly name: string; }
     | { readonly kind: 'Wait'; readonly target: string; readonly seconds: number; }
@@ -28,6 +45,7 @@ export type RuleAction =
     | { readonly kind: 'Play sound'; readonly target: string; readonly sound: typeof sounds[number]; };
 
 export type RuleCondition =
+    | { readonly kind: typeof variableChecks[number]; readonly name: string; readonly amount: number; }
     | { readonly kind: 'Has item' | 'On team' | 'State is'; readonly name: string; }
     | { readonly kind: 'Count at least'; readonly amount: number; }
     | { readonly kind: 'Open' | 'Closed' | 'Driving'; };

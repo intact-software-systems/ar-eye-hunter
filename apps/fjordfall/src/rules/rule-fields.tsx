@@ -7,6 +7,7 @@ import {
     simpleActions,
     sounds,
     triggers,
+    variableChecks,
     type RuleAction,
     type RuleCondition,
     type RuleTrigger
@@ -25,6 +26,7 @@ interface NumberFieldProps {
 }
 
 interface ActionFieldsProps {
+    readonly names: readonly string[];
     readonly animated: boolean;
     readonly parts?: readonly ObjectPart[];
     readonly action: RuleAction | undefined;
@@ -37,6 +39,7 @@ const conditions: readonly RuleCondition['kind'][] = [
     'Driving',
     'State is',
     'Count at least',
+    ...variableChecks,
     'Open',
     'Closed'
 ];
@@ -73,30 +76,45 @@ export function TriggerFields({ draft, change }: RuleFieldsProps) {
     );
 }
 
-export function ConditionFields({ draft, change }: RuleFieldsProps) {
+export function ConditionFields({ draft, change, names }: RuleFieldsProps & { names: readonly string[]; }) {
     const { condition } = draft;
     return (
         <>
             <label>
                 If<select
                     value={condition?.kind ?? ''}
-                    onChange={(event) => change({ ...draft, condition: toCondition(event.target.value) })}
+                    onChange={(event) => change({ ...draft, condition: toCondition(event.target.value, condition) })}
                 >
                     <option value="">Always</option>
                     {conditions.map((kind) => <option key={kind}>{kind}</option>)}
                 </select>
             </label>
-            {condition && 'name' in condition && (
-                <label>
-                    {condition.kind}
-                    <input
-                        maxLength={48}
-                        value={condition.name}
-                        onChange={(event) =>
-                            change({ ...draft, condition: { ...condition, name: event.target.value } })}
-                    />
-                </label>
-            )}
+            {condition && 'name' in condition && 'amount' in condition
+                ? (
+                    <>
+                        <VariableName
+                            names={names}
+                            value={condition.name}
+                            change={(name) => change({ ...draft, condition: { ...condition, name } })}
+                        />
+                        <NumberField
+                            label="Compare with"
+                            value={condition.amount}
+                            change={(amount) => change({ ...draft, condition: { ...condition, amount } })}
+                        />
+                    </>
+                )
+                : condition && 'name' in condition && (
+                    <label>
+                        {condition.kind}
+                        <input
+                            maxLength={48}
+                            value={condition.name}
+                            onChange={(event) =>
+                                change({ ...draft, condition: { ...condition, name: event.target.value } })}
+                        />
+                    </label>
+                )}
             {condition?.kind === 'Count at least' && (
                 <NumberField
                     label="Minimum count"
@@ -108,13 +126,13 @@ export function ConditionFields({ draft, change }: RuleFieldsProps) {
     );
 }
 
-export function ActionFields({ action, change, parts, animated }: ActionFieldsProps) {
+export function ActionFields({ action, change, parts, animated, names }: ActionFieldsProps) {
     return (
         <>
             <label>
                 Then<select
                     value={action?.kind ?? ''}
-                    onChange={(event) => change(toAction(event.target.value, action?.target ?? SELF))}
+                    onChange={(event) => change(toAction(event.target.value, action))}
                 >
                     <option value="">Choose an action</option>
                     {(animated ? [...actions, ...animationActions] : actions).map((kind) => (
@@ -146,6 +164,21 @@ export function ActionFields({ action, change, parts, animated }: ActionFieldsPr
                         </select>
                     </label>
                 )
+                : action && (action.kind === 'Set variable' || action.kind === 'Add to variable')
+                ? (
+                    <>
+                        <VariableName
+                            names={names}
+                            value={action.name}
+                            change={(name) => change({ ...action, name })}
+                        />
+                        <NumberField
+                            label={action.kind === 'Set variable' ? 'Value' : 'Amount'}
+                            value={action.amount}
+                            change={(amount) => change({ ...action, amount })}
+                        />
+                    </>
+                )
                 : action && 'name' in action && (
                     <label>
                         {action.kind}
@@ -170,6 +203,37 @@ export function ActionFields({ action, change, parts, animated }: ActionFieldsPr
                     change={(amount) => change({ ...action, amount })}
                 />
             )}
+        </>
+    );
+}
+
+interface VariableNameProps {
+    readonly names: readonly string[];
+    readonly value: string;
+    readonly change: (name: string) => void;
+}
+
+function VariableName({ names, value, change }: VariableNameProps) {
+    return (
+        <>
+            <label>
+                Variable name<input
+                    value={value}
+                    maxLength={48}
+                    placeholder="Power"
+                    onChange={(event) => change(event.target.value)}
+                />
+            </label>
+            {names.length > 0 && (
+                <div className="targets">
+                    {names.map((name) => (
+                        <button key={name} aria-pressed={value === name} onClick={() => change(name)}>
+                            Use {name}
+                        </button>
+                    ))}
+                </div>
+            )}
+            <p>Each creation starts with zero. Values stay between −9999 and 9999.</p>
         </>
     );
 }
@@ -201,7 +265,7 @@ function toTrigger(value: string): RuleTrigger | undefined {
     }
 }
 
-function toCondition(value: string): RuleCondition | undefined {
+function toCondition(value: string, previous: RuleCondition | undefined): RuleCondition | undefined {
     const kind = conditions.find((entry) => entry === value);
     switch (kind) {
         case undefined:
@@ -212,12 +276,20 @@ function toCondition(value: string): RuleCondition | undefined {
             return { kind, name: '' };
         case 'Count at least':
             return { kind, amount: 1 };
+        case 'Variable equals':
+        case 'Variable below':
+        case 'Variable at least':
+            if (previous && 'name' in previous && 'amount' in previous) {
+                return { ...previous, kind };
+            }
+            return { kind, name: '', amount: 1 };
         default:
             return { kind };
     }
 }
 
-function toAction(value: string, target: string): RuleAction | undefined {
+function toAction(value: string, previous: RuleAction | undefined): RuleAction | undefined {
+    const target = previous?.target ?? SELF;
     switch (value) {
         case 'Drive':
             return { kind: value, target: SELF };
@@ -227,6 +299,12 @@ function toAction(value: string, target: string): RuleAction | undefined {
             return { kind: value, target: SELF, seconds: 5 };
         case 'Add count':
             return { kind: value, target, amount: 1 };
+        case 'Set variable':
+        case 'Add to variable':
+            if (previous?.kind === 'Set variable' || previous?.kind === 'Add to variable') {
+                return { ...previous, kind: value };
+            }
+            return { kind: value, target, name: '', amount: 1 };
     }
     const kind = namedActions.find((entry) => entry === value);
     if (kind) {

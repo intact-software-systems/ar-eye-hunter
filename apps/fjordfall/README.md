@@ -290,6 +290,23 @@ back to the last checkpoint. **Reset** starts another round.
 
 [Desktop course](first-play/desktop-rescue.png) · [Phone course](first-play/phone-rescue.png)
 
+## Track a number on a creation
+
+In **Abilities → Advanced rules**, add a rule for **I touch this creation**.
+Choose **Set variable**, name it **Power** and enter **3**. Save the rule.
+Add another touch rule on the same creation. Choose **Variable at least**,
+select **Use Power**, compare with **2** and choose **Open**. The second rule
+sees the value set by the first.
+
+Each creation has its own variables. Use **Which object** to change one on
+another creation. **Add to variable** accepts negative amounts too. Checks
+read the number on the creation that owns the rule. Names are case sensitive.
+All players in a round share the same values. Numbers start at zero, stop at
+−9,999 or 9,999, and reset when the round restarts. The world file keeps
+the rules, so replay starts fresh.
+
+[Desktop variables](first-play/desktop-variable.png) · [Phone variables](first-play/phone-variable.png)
+
 ## Build a rule with logic blocks
 
 Open **Abilities → Advanced rules**, add or edit a rule and choose

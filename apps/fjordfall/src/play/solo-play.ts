@@ -417,6 +417,10 @@ export class SoloPlay {
             case 'Set state':
                 this.timeline.setState(target, action.name);
                 break;
+            case 'Set variable':
+            case 'Add to variable':
+                this.timeline.writeVariable(target, action);
+                break;
             case 'Add count':
                 this.timeline.addCount(target, action.amount);
                 break;

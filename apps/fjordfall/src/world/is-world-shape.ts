@@ -21,7 +21,9 @@ import {
     nonAnimationActions,
     SELF,
     simpleActions,
-    sounds
+    sounds,
+    variableActions,
+    variableChecks
 } from '../rules/object-rule.ts';
 import type { FjordWorld } from './fjord-world.ts';
 
@@ -94,6 +96,7 @@ const action = {
         record({ kind: { enum: animationActions }, target, name: partIdSchema }),
         record({ kind: { const: 'Wait' }, target, seconds }),
         record({ kind: { const: 'Add count' }, target, amount }),
+        record({ kind: { enum: variableActions }, target, name, amount }),
         record({ kind: { const: 'Play sound' }, target, sound: { enum: sounds } })
     ]
 };
@@ -101,6 +104,7 @@ const condition = {
     oneOf: [
         record({ kind: { enum: ['Has item', 'On team', 'State is'] }, name }),
         record({ kind: { const: 'Count at least' }, amount }),
+        record({ kind: { enum: variableChecks }, name, amount }),
         record({ kind: { enum: ['Open', 'Closed', 'Driving'] } })
     ]
 };

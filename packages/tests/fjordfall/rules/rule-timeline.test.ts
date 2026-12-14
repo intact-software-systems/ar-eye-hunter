@@ -7,7 +7,7 @@ import {
     createWorld,
     type WorldObject
 } from '../../../../apps/fjordfall/src/world/fjord-world.ts';
-import { validateWorld } from '../../../../apps/fjordfall/src/world/world-file.ts';
+import { readWorldFile, validateWorld } from '../../../../apps/fjordfall/src/world/world-file.ts';
 
 const world = createWorld('world');
 const sketch = { ...world.sketch, depth: 1, grid: world.sketch.grid.map((_, index) => Number(index === 0)) };
@@ -226,4 +226,110 @@ it('finishes a shared timer when the first player leaves without giving another 
         players.set(leaves ? 'b' : 'a', interact);
         expect(play.advanceRoom(step, players).get('b')?.sounds).toEqual(leaves ? [] : ['Bell']);
     }
+});
+
+it('reads independent named variables in rule order across targets and resets all values on replay', async () => {
+    const sender = {
+        ...gate,
+        id: 'button',
+        x: 4,
+        rules: [{
+            id: 'remote',
+            trigger: 'Timer',
+            seconds: 1,
+            actions: [
+                { kind: 'Set variable', name: 'Keys', amount: 2, target: 'gate' },
+                { kind: 'Add to variable', name: 'Power', amount: -1, target: 'gate' },
+                { kind: 'Set variable', name: 'Keys', amount: 6, target: SELF }
+            ]
+        }, {
+            id: 'isolated',
+            trigger: 'Timer',
+            seconds: 1,
+            condition: { kind: 'Variable equals', name: 'Power', amount: 0 },
+            actions: [{ kind: 'Play sound', sound: 'Horn', target: SELF }]
+        }]
+    } as const;
+    const receiver = {
+        ...gate,
+        rules: [{
+            id: 'check',
+            trigger: 'Timer',
+            seconds: 1,
+            condition: { kind: 'Variable equals', name: 'Keys', amount: 2 },
+            actions: [{ kind: 'Play sound', sound: 'Bell', target: SELF }]
+        }, {
+            id: 'low',
+            trigger: 'Timer',
+            seconds: 1,
+            condition: { kind: 'Variable below', name: 'Power', amount: -1 },
+            actions: [{ kind: 'Play sound', sound: 'Chime', target: SELF }]
+        }, {
+            id: 'reset',
+            trigger: 'Timer',
+            seconds: 1,
+            condition: { kind: 'Variable at least', name: 'Power', amount: -1 },
+            actions: [{ kind: 'Open', target: SELF }]
+        }]
+    } as const;
+    const scene = { ...world, objects: [receiver, sender] };
+    expect(validateWorld(scene)).toEqual([]);
+    const saved = JSON.stringify(scene);
+    const loaded = await readWorldFile(new File([saved], 'variables.json'));
+    for (const project of [loaded.right!, scene]) {
+        const play = new SoloPlay(project);
+        advance(play, 59);
+        const first = play.advance(step, idleInput);
+        expect(first.sounds).toEqual(['Horn', 'Bell']);
+        expect(first.poses.find((p) => p.id === gate.id)?.y).toBeGreaterThan(0);
+        advance(play, 59);
+        expect(play.advance(step, idleInput).sounds).toEqual(['Horn', 'Bell', 'Chime']);
+    }
+    expect(JSON.stringify(scene)).toBe(saved);
+});
+
+it('rejects invalid names and out-of-range amounts in imported variable rules', async () => {
+    for (const [name, amount] of [['   ', 2], ['x'.repeat(49), 1], ['Power', 10000], ['Power', 1.5]]) {
+        const actions = [{ kind: 'Set variable', name, amount, target: SELF }];
+        const scene = { ...world, objects: [{ ...gate, rules: [{ id: 'bad', trigger: 'Interact', actions }] }] };
+        expect((await readWorldFile(new File([JSON.stringify(scene)], 'bad.json'))).left).toBeTruthy();
+    }
+});
+
+it('limits addition without wrapping a variable past either end of its range', () => {
+    for (const limit of [-9999, 9999]) {
+        const rules: ObjectRule[] = [{
+            id: 'write',
+            trigger: 'Interact',
+            actions: [
+                { kind: 'Set variable', name: 'Heat', target: SELF, amount: limit },
+                { kind: 'Add to variable', name: 'Heat', target: SELF, amount: Math.sign(limit) }
+            ]
+        }, {
+            id: 'read',
+            trigger: 'Interact',
+            condition: { kind: 'Variable equals', name: 'Heat', amount: limit },
+            actions: [{ kind: 'Play sound', sound: 'Bell', target: SELF }]
+        }];
+        const play = new SoloPlay({ ...world, objects: [{ ...gate, rules }] });
+        expect(play.advance(step, interact).sounds).toEqual(['Bell']);
+    }
+});
+
+it('shares variable changes between participants and evaluates a timer just once per room', () => {
+    const rules: ObjectRule[] = [
+        { id: 'charge', trigger: 'Timer', seconds: 1, actions: [{ kind: 'Add to variable', target: SELF, name: 'Charge', amount: 1 }] },
+        { id: 'unlock', trigger: 'Interact', condition: { kind: 'Variable equals', name: 'Charge', amount: 1 }, actions: [{ kind: 'Open', target: SELF }] }
+    ];
+    const scene = { ...world, objects: [{ ...gate, rules }] };
+    const play = new SoloPlay(scene);
+    const inputs = new Map([['a', idleInput], ['b', idleInput]]);
+    for (let i = 0; i < 60; i++) {
+        play.advanceRoom(step, inputs);
+    }
+    inputs.set('a', interact);
+    const frames = play.advanceRoom(step, inputs);
+    expect(frames.get('a')?.poses[0].y).toBeGreaterThan(0);
+    expect(frames.get('b')?.poses[0].y).toBe(frames.get('a')?.poses[0].y);
+    expect(new SoloPlay(scene).advance(step, interact).poses[0].y).toBe(0);
 });
