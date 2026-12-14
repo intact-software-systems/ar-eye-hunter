@@ -382,3 +382,14 @@
 - Source: [Layered eye investigation on PR #1181](https://github.com/intact-software-systems/ar-eye-hunter/pull/1181#issuecomment-7709255903).
 - Matching: Check the active private draft, valid drawing, depth, grid and ownership of the surviving blocks at the original pupil pixel. Removing a front or back block preserves the remaining layers. A new block in an unowned gap uses the column fallback. Checking every override also rejected Paint and Remove on unrelated body blocks. Both regressions now keep the shallow eye.
 - Code and tests: `apps/fjordfall/src/drawing/swimmer-design.ts`, `apps/fjordfall/src/layers/resolve-visible-layer-blocks.ts`, `apps/fjordfall/src/swimming/swim-workshop.tsx`, `packages/tests/fjordfall/drawing/layered-eye.test.ts`, `tests/playwright/fjordfall/layered-eye.spec.ts`.
+
+### FJ33
+
+- Date: 2026-12-14
+- Status: In force
+- Question: Can Undo remove a pixel when a friend restored its colour during a missed revision?
+- Options: Compare the latest colours alone or reuse the room’s accepted revision history.
+- Decision: Apply the same peer changes to personal Draw and Build history, even when local confirmation is pending. Protect both Undo and Redo. Preserve disjoint edits when the change can be reconstructed. Ask players to wait for confirmation and skip uncertain entries after an unexplained gap.
+- Reason: A peer changed ink 2 to 3 and back to 2. After a skipped update Undo erased their stroke because the final ink matched. Uncertain history can cost an otherwise safe undo, but a friend’s work is preserved.
+- Source: [Review of PR #1181](https://github.com/intact-software-systems/ar-eye-hunter/pull/1181#issuecomment-7709804266).
+- Code and tests: `apps/fjordfall/src/multiplayer/room-edits.ts`, `apps/fjordfall/src/world/workspaces.ts`, `packages/tests/fjordfall/world/shared-build-history.test.ts`.

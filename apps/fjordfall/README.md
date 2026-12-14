@@ -331,7 +331,7 @@ Choose **Face** in **Edit six views** to paint just the side facing you. **Clear
 
 In **Shape → Edit six views**, all six sides show the same model. Choose **Paint**, **Face**, **Raise** or **Remove**, then tap or drag over the blocks you see. These tools change only the nearest visible blocks. Choose **Finish** to adjust the appearance of one or more faces. Choose a view name to enlarge it. Focus a view and use the arrow keys and Enter to edit with a keyboard. Undo and redo work across the views and the main workshop. **Set as front** in the workshop also changes which side appears in each view.
 
-Look for **Drawing side** to see your creation the way you drew it. A new drawing starts with that label on **Back**. Choose **Side → Set as front** and the label moves to **Right**. You can also find it in the camera angle, eyedropper and pixel pattern menus.
+Look for **Drawing side** to see your creation the way you drew it. A new drawing starts with that label on **Back**. Choose **Side → Set as front** and the label moves to **Right**. You can also find it in the camera angle, eyedropper and pixel pattern menus. [Right view on a phone](first-play/phone-right-cube.png)
 
 [Desktop](first-play/desktop-drawing-side.png) · [Phone](first-play/phone-drawing-side.png) · [Desktop after changing front](first-play/desktop-drawing-side-new-front.png) · [Phone after changing front](first-play/phone-drawing-side-new-front.png)
 
@@ -634,10 +634,10 @@ Reduced motion keeps the ripples still.
    part of your stroke, Undo skips that stroke and explains why. In Build, two
    artists can choose the same creation and paint different blocks. If a friend
    repaints your block, their edit stays even if they choose your original colour.
-   Wait for the room to confirm a Build edit before using Undo or Redo. If the
-   room misses updates and cannot tell whose block changed, it skips the edit
-   and explains why. Draft history
-   in Create stays private. Shared history is local to the current visit and
+   In Draw and Build, wait for the room to confirm an edit before using Undo
+   or Redo. If the room misses updates and cannot tell who changed a pixel or
+   block, it skips the uncertain edit and explains why. Draft history in
+   Create stays private. Shared history is local to the current visit and
    resets after rejected edits or connection loss.
 
    In **Build**, select the same creation as a friend. Open **Shape** and choose

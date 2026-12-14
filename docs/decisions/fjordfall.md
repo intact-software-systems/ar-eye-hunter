@@ -34,3 +34,4 @@ The [decision record](README.md) describes the format. The area uses the prefix 
 - [FJ30](fjordfall/fj1-onwards.md#fj30) Show a friend’s current face in shared Build — In force
 - [FJ31](fjordfall/fj1-onwards.md#fj31) Drag painting in Build — In force
 - [FJ32](fjordfall/fj1-onwards.md#fj32) Keep the body behind a layered eye — In force
+- [FJ33](fjordfall/fj1-onwards.md#fj33) Shared drawing history across missed changes — In force
