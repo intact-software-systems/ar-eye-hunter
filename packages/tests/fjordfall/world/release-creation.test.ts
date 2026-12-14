@@ -421,3 +421,32 @@ it('explains why Play was withheld after recovering a placement in a saved works
     expect(studio.snapshot().notice).toMatch(/recover.*placement.*Build/i);
     await studio.dispose();
 });
+
+it.each(['current', 'reopened'] as const)('reuses the %s revision when its selection carries an earlier pin', async (source) => {
+    const { studio, versions } = await workshop();
+    await releaseCreation(studio, { ...launch(studio, studio.snapshot().world), play: false });
+    const [first] = versions.values();
+    await studio.files.newWorld();
+    expect(studio.openDraftCopy(first, new Map())).toBe('');
+    expect(studio.update({ ...studio.selection!, name: 'Kestrel' })).toBe(true);
+    await studio.files.save();
+    await vi.waitFor(() => expect(studio.snapshot().draftSaving).toBe(false));
+    const selection = studio.selection!;
+    const revision = (await studio.files.writeVersion({
+        ...first,
+        parent: first.id,
+        world: { ...first.world, name: selection.name, sketch: studio.snapshot().draftSource!, objects: [selection] }
+    })).right!;
+    expect(revision.world.objects[0].libraryVersion).toBe(first.id);
+
+    if (source === 'reopened') {
+        await studio.files.newWorld();
+        expect(studio.openDraftCopy(revision, new Map())).toBe('');
+        await studio.files.save();
+        await vi.waitFor(() => expect(studio.snapshot().draftSaving).toBe(false));
+    }
+    await releaseCreation(studio, launch(studio, studio.snapshot().world));
+    expect(studio.snapshot().world.objects).toMatchObject([{ name: 'Kestrel', libraryVersion: revision.id }]);
+    expect(versions.size).toBe(2);
+    await studio.dispose();
+});

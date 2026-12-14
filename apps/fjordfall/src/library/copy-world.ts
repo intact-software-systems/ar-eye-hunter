@@ -92,9 +92,12 @@ export function copyWorld(
     });
 }
 
-export function matchesDraftCopy(original: FjordWorld, draft: FjordWorld) {
-    const [source] = original.objects;
+export function matchesDraftCopy(original: FjordWorld, draft: FjordWorld, identity: 'pinned' | 'exact') {
+    const { libraryVersion, ...source } = original.objects[0];
     const [copy] = draft.objects;
+    if (identity === 'exact') {
+        return jsonEquals(source, copy) && jsonEquals(original.sketch, draft.sketch);
+    }
     const rules = orderedRules(copy);
     if (
         !jsonEquals(original.sketch, draft.sketch) || source.parts?.length !== copy.parts?.length ||

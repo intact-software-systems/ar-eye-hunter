@@ -165,7 +165,7 @@ test('keep the layered drawing in My library after placement and reopen a fresh 
     await expect(page.getByText('2 versions')).toBeVisible();
 });
 
-test('preview a linked update, cancel, apply and detach with undo', async ({ page }) => {
+async function saveDeeperTroutRevision(page: Page) {
     await page.goto('/#studio');
     await button(page, 'Try the trout').click();
     await button(page, 'Make 3D').click();
@@ -184,6 +184,28 @@ test('preview a linked update, cancel, apply and detach with undo', async ({ pag
     }
     await button(page, 'Save next version').click();
     await expect(page.getByText('2 versions')).toBeVisible();
+}
+
+test('release a revised draft and review the current version without duplicating the design', async ({ page }) => {
+    await saveDeeperTroutRevision(page);
+    for (
+        const action of ['Close', 'Bring to life', 'Swim', 'Choose world', 'Archipelago', 'Release fish', 'Edit world']
+    ) {
+        await button(page, action).click();
+    }
+    await expect(button(page, 'Saved')).toBeVisible();
+    await button(page, 'Worlds').click();
+    if (!await button(page, 'Save world').isVisible()) {
+        await page.getByText('My library', { exact: true }).click();
+    }
+    await expect(button(page, 'Edit a copy')).toHaveCount(1);
+    await button(page, 'Review placements').click();
+    const placements = page.getByRole('group', { name: 'Placements in Archipelago' });
+    await expect(placements.getByRole('checkbox', { name: /v2 · current/ })).toBeVisible();
+});
+
+test('preview a linked update, cancel, apply and detach with undo', async ({ page }) => {
+    await saveDeeperTroutRevision(page);
     await button(page, 'Review placements').click({ timeout: 2000 });
     await button(page, 'Select all placements').click();
     await button(page, 'Cancel update').click();

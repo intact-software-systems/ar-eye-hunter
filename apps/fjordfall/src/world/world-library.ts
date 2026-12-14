@@ -377,14 +377,14 @@ export class WorldLibrary {
         if (intent === 'placement') {
             const source = write.sourceVersion && versions.get(write.sourceVersion);
             if (
-                source && source !== version && source.kind === 'Draft' && matchesDraftCopy(source.world, version.world)
+                source && source !== version && source.kind === 'Draft' &&
+                matchesDraftCopy(source.world, version.world, 'pinned')
             ) {
                 return Either.ofRight(source);
             }
             const match = entries.find(([, entry]) =>
                 entry.kind === 'Draft' && entry.folder === version.folder &&
-                jsonEquals(entry.world.objects, version.world.objects) &&
-                jsonEquals(entry.world.sketch, version.world.sketch)
+                matchesDraftCopy(entry.world, version.world, 'exact')
             );
             if (match) {
                 return Either.ofRight(match[1]);
