@@ -13,7 +13,7 @@ import {
 } from '@shared/al-contracts/al-contract.ts';
 import { createInMemoryALAdmissionState, InMemoryAdmissionBackend } from '@shared/alm/al-admission-backend.ts';
 
-import { advanceUntil, drainUntil } from '../advance-until.ts';
+import { drainUntil } from '../advance-until.ts';
 import {
     createServerOrderingReport,
     createSharedHeadCarrierStores,
@@ -76,12 +76,20 @@ describe('RTC delivery to a fresh track after two WS broadcasts excluded the joi
             return { outcome, elapsedMs: Date.now() - waitStartedAt };
         });
 
+        // Let real WebCrypto complete at the expected admission checkpoint without advancing fake time.
+        const admitted = async () => (await floor.readSentMessage(message.id.msgId)) !== undefined;
         await vi.advanceTimersByTimeAsync(999);
+        if (!held) {
+            await drainUntil(admitted);
+        }
         const beforeDeadline = await floor.readSentMessage(message.id.msgId);
         expect(beforeDeadline?.msg.ordering?.seq).toBe(held ? undefined : 3);
 
         // D1099 bounds the wait at one second. Admission and dispatch then run on their own turns.
         await vi.advanceTimersByTimeAsync(101);
+        if (held) {
+            await drainUntil(admitted);
+        }
         expect((await floor.readSentMessage(message.id.msgId))?.msg.ordering?.seq).toBe(3);
         await vi.advanceTimersByTimeAsync(1_637 - (Date.now() - waitStartedAt));
         expect(await reportCommit).toEqual({ outcome: { kind: 'committed' }, elapsedMs: reportDelayMs });
@@ -108,10 +116,22 @@ describe('RTC delivery to a fresh track after two WS broadcasts excluded the joi
                 missingRanges: [{ from: 1, to: 2 }]
             });
             expect(readOwnAcks(await joiner.readSentControls('a'), copy)).toEqual([]);
+            // Drain each real signature at D713's maximum stretch (1.5x) before advancing to the next renewal.
+            for (const [request, dueBy] of [[2, 1_500], [3, 4_500]] as const) {
+                await vi.advanceTimersByTimeAsync(dueBy - (Date.now() - receivedAt));
+                await drainUntil(async () => {
+                    const controls = await joiner.readSent('a');
+                    return controls.some((control) => readGapRequestNumber(control, 'c') === request);
+                });
+            }
             // D713's 7–10.5 s hold starts at the gap. Reading controls can itself advance the fake clock.
             await vi.advanceTimersByTimeAsync(6_999 - (Date.now() - receivedAt));
             expect(joiner.delivered).toEqual([]);
-            await advanceUntil(() => joiner.delivered.length > 0, 500, 8);
+
+            // Keep the full release window so a delivery on a timer boundary can queue its ACK on the next tick.
+            await vi.advanceTimersByTimeAsync(10_999 - (Date.now() - receivedAt));
+            await drainUntil(() => joiner.delivered.length > 0);
+            expect(joiner.delivered.length).toBeGreaterThan(0);
         }
 
         await drainUntil(async () => readOwnAcks(await joiner.readSentControls('a'), copy).length > 0);
