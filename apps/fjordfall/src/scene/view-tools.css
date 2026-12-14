@@ -91,6 +91,8 @@
     .workshop .view-tools { left: 2px; padding: 2px; }
     .workshop header .primary { font-size: 0; padding: 6px; gap: 0; }
     .workshop header .brand svg:last-child { display: none; }
+}
+@media (min-width: 701px) and (max-width: 760px) and (min-height: 561px) {
     .camera-angle { font-size: 11px; max-width: 80px; padding: 3px; }
     .orientation { padding: 0; }
     .cube-zone { --half: 17px; height: 56px; width: 64px; }
@@ -98,11 +100,38 @@
 }
 @media(max-width:700px) and (orientation:portrait) {
     .workshop .stage:has(.presets) canvas { top: 61px; height: calc(100% - 122px); }
-    .workshop .stage:has(.presets) { background: #21364c; }
 }
 @media (max-height: 560px) and (orientation: landscape) {
     .workshop .stage:has(.presets) canvas { top: 59px; height: calc(100% - 118px); }
+}
+@media (max-width: 700px) and (orientation: portrait), (max-height: 560px) and (orientation: landscape) {
     .workshop .stage:has(.presets) { background: #21364c; }
+    .orientation { flex-direction: row; padding: 0; right: 2px; top: 2px; }
+    .cube-zone { --half: 17px; width: 54px; height: 54px; }
+    .angle-cube button { font-size: 8px; }
+    .camera-angle, .orientation select { width: 80px; height: 48px; }
+    .camera-angle {
+        display: grid;
+        align-content: center;
+        padding: 2px;
+        font-size: 12px;
+        line-height: 1.2;
+    }
+    .orientation select { right: 0; bottom: 3px; }
+    .presets { top: 3px; left: 2px; padding: 4px 0; }
+    .presets button { width: 44px; padding-inline: 0; }
+}
+@media (max-width: 567px) and (orientation: landscape) {
+    .presets { display: grid; grid-template-columns: repeat(2,44px); top: 0; padding: 0; }
+    .presets button { min-height: 29px; padding: 0; }
+    .workshop .stage:has(.presets) .view-tools button, .forward-tools button {
+        min-width: 32px;
+        padding-inline: 0;
+    }
+    .forward-tools button:not([aria-label]) { width: 44px; }
+    .studio.workshop > header nav { gap: 2px; padding-inline: 2px; }
+    .studio.workshop > header nav > button[aria-pressed] { padding-inline: 0; font-size: 13px; }
+    .studio.workshop > header nav > button[aria-pressed] svg { display: none; }
 }
 @media (max-width: 600px) and (orientation: landscape) {
     .studio.workshop:not(:has(.inspector.collapsed)) { grid-template-columns: minmax(0,1fr) 252px; }

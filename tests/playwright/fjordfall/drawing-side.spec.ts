@@ -23,6 +23,15 @@ test('drawing side stays with the sketch when a different face becomes front', a
         await expect(page.getByLabel('Camera view', { exact: true })).toHaveText(side);
         await expect(cameraCue).toBeVisible();
         await picture(page, 'drawing-side-angle-' + side);
+        const canvas = page.getByLabel('Creation workshop', { exact: true });
+        // The trout spans 44 by 16 cells. Its upper tail occupies the last two columns of row 1.
+        const hit = await canvas.evaluate((surface) => {
+            const { x, y, width, height } = surface.getBoundingClientRect();
+            const cell = 0.7 * Math.min(width / 44, height / 16);
+            const target = document.elementFromPoint(x + width / 2 + 21 * cell, y + height / 2 - 6.5 * cell);
+            return target?.getAttribute('aria-label');
+        });
+        expect(hit).toBe('Creation workshop');
 
         await button(page, 'Pixel patterns').click();
         const pattern = page.getByRole('combobox', { name: 'View', exact: true });
@@ -46,6 +55,36 @@ test('drawing side stays with the sketch when a different face becomes front', a
         await sample.selectOption(side);
         await button(page, 'Cancel').click();
         await button(page, 'Done').click();
+    }
+});
+
+test('compact camera controls stay clear of the canvas and presets', async ({ page }) => {
+    await page.emulateMedia({ reducedMotion: 'reduce' });
+    await page.goto('/');
+    for (const name of ['Start drawing', 'Try the trout', 'Make 3D']) {
+        await button(page, name).click();
+    }
+    const angle = page.getByLabel('Choose angle');
+    await angle.selectOption('Back');
+    for (const viewport of [{ width: 320, height: 568 }, { width: 480, height: 320 }, { width: 568, height: 320 }]) {
+        await page.setViewportSize(viewport);
+        const canvas = (await page.getByLabel('Creation workshop', { exact: true }).boundingBox())!;
+        const cube = (await page.getByRole('group', { name: 'View cube' }).boundingBox())!;
+        const menu = (await angle.boundingBox())!;
+        const top = (await button(page, 'Top').boundingBox())!;
+        expect(cube.y + cube.height).toBeLessThanOrEqual(canvas.y);
+        expect(menu.y + menu.height).toBeLessThanOrEqual(canvas.y);
+        expect(top.x + top.width).toBeLessThanOrEqual(cube.x);
+        await picture(page, 'drawing-side-controls-' + viewport.width);
+        for (const name of ['Turn forward left', 'Set as front', 'Turn forward right', 'Draw', 'Create', 'Build']) {
+            const hit = await button(page, name).evaluate((control) => {
+                const { x, y, width, height } = control.getBoundingClientRect();
+                return [0.15, 0.5, 0.85].every((fraction) =>
+                    document.elementFromPoint(x + width * fraction, y + height / 2)?.closest('button') === control
+                ) && control.scrollWidth <= control.clientWidth;
+            });
+            expect.soft(hit, name + ' at ' + viewport.width).toBe(true);
+        }
     }
 });
 
