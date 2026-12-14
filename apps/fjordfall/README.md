@@ -312,6 +312,11 @@ the original scene. A new rule can address any creation.
    and the owner can change world settings or reorder creations. Changing the
    area ends any workshop grant that no longer fits. These limits apply to
    building. Players can still explore the whole landscape.
+   **Undo** and **Redo** apply to your own edits in Draw and Build. Friends'
+   independent strokes and creations remain in place. If a friend paints over
+   part of your stroke, Undo skips that stroke and explains why. Draft history
+   in Create stays private. Shared history is local to the current visit and
+   resets after rejected edits or connection loss.
    Each avatar entering a touch trigger runs its actions.
 4. **Edit creation** asks the host for exclusive access to one creation. Other players can work elsewhere. They see a small live thumbnail when selecting the creation. Only accepted changes enter the shared document. Cancel or finish to release it. A room draft lasts only for that session. After loss of access, use **Save as new** while still connected if permitted.
 5. Keep the host tab active. **Worlds → Export** saves the accepted room copy.

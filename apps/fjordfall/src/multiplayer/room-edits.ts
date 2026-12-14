@@ -84,7 +84,7 @@ export class RoomEdits {
     receive(entry: Revision) {
         const edit = this.pending;
         if (!edit) {
-            return this.changed({ world: entry.world, resetHistory: true });
+            return this.changed({ world: entry.world, resetHistory: false });
         }
         if (edit.id !== entry.author && (!edit.accepted || entry.revision < edit.accepted)) {
             return;
@@ -97,7 +97,7 @@ export class RoomEdits {
         this.changed({
             world: rebased.right ?? entry.world,
             notice: rebased.left ?? '',
-            resetHistory: !rebased.right || entry.author !== edit.id || entry.revision !== edit.base + 1
+            resetHistory: !rebased.right
         });
     }
     verdict(result: Verdict) {

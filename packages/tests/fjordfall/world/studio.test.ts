@@ -1291,3 +1291,51 @@ it.each([true, false])('clears a shared draft only when the room accepts its att
     expect(studio.snapshot().draft).toEqual(accepted ? undefined : draft);
     await studio.dispose();
 });
+
+it('undoes a personal build while retaining a different creation added by a friend', async () => {
+    const studio = await openStudio();
+    const world = studio.snapshot().world;
+    const report = await joinRoom(studio, world);
+    studio.mode('Build');
+    const mine = createObject(world, 'mine', { x: -5, z: 4 });
+    const theirs = createObject(world, 'theirs', { x: 5, z: 4 });
+    expect(studio.commit({ ...world, objects: [mine] })).toBe(true);
+    report({ world: { ...world, objects: [mine, theirs] }, resetHistory: false });
+    studio.history(false);
+    expect(studio.snapshot().world.objects).toEqual([theirs]);
+    report({ world: { ...world, objects: [theirs], name: 'Renamed' }, resetHistory: false });
+    studio.history(true);
+    expect(studio.snapshot().world.name).toBe('Renamed');
+    expect(studio.snapshot().world.objects).toEqual([mine, theirs]);
+    await studio.dispose();
+});
+
+it('refuses personal undo after a friend repaints the same pixel and sends no replacement', async () => {
+    const studio = await openStudio();
+    const world = studio.snapshot().world;
+    const edit = vi.fn();
+    const report = await joinRoom(studio, world, { leases: leaseSession(), edit });
+    const painted = (ink: number) => ({ ...world.sketch, grid: world.sketch.grid.map((v, i) => i === 1 ? ink : v) });
+    studio.paint(painted(2));
+    report({ world: { ...world, sketch: painted(3) }, resetHistory: false });
+    studio.history(false);
+    expect(studio.sketch.grid[1]).toBe(3);
+    expect(edit).toHaveBeenCalledTimes(1);
+    expect(studio.snapshot().notice).toMatch(/another player/i);
+    expect(studio.canRedo).toBe(false);
+    await studio.dispose();
+});
+
+it('leaves a friend’s fresh stroke alone when it returns a pixel to my old colour', async () => {
+    const studio = await openStudio();
+    const world = studio.snapshot().world;
+    const report = await joinRoom(studio, world);
+    const painted = (ink: number) => ({ ...world.sketch, grid: world.sketch.grid.map((v, i) => i === 1 ? ink : v) });
+    studio.paint(painted(2));
+    report({ world: { ...world, sketch: painted(3) }, resetHistory: false });
+    report({ world: { ...world, sketch: painted(2) }, resetHistory: false });
+    studio.history(false);
+    expect(studio.sketch.grid[1]).toBe(2);
+    expect(studio.canRedo).toBe(false);
+    await studio.dispose();
+});

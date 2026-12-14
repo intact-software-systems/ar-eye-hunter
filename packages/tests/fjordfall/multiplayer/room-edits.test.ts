@@ -43,7 +43,7 @@ it('rebases rapid local changes even when the server skips a visible revision', 
     await expect.poll(() => proposals.length).toBe(2);
     expect(proposals[1].base).toBe(3);
     expect((await unpackWorld(proposals[1].data)).right).toEqual({ ...other, name: 'Workshop 2' });
-    expect(messages[0].resetHistory).toBe(true);
+    expect(messages[0].resetHistory).toBe(false);
 });
 it('rolls back refused edits to the latest accepted revision and ignores a stale response', async () => {
     const { edits, messages, proposals, receive } = editor();
@@ -80,4 +80,10 @@ it('displays the accepted order while retaining a queued rename and an unplaced 
     expect(shown.pending).toEqual(pending);
     await expect.poll(() => proposals.length).toBe(2);
     expect((await unpackWorld(proposals[1].data)).right).toEqual(shown.world);
+});
+
+it('keeps personal history on an independently accepted edit', () => {
+    const { receive, messages } = editor();
+    receive({ world: { ...world, name: 'A friend' }, revision: 2, author: 'guest' });
+    expect(messages[0].resetHistory).toBe(false);
 });

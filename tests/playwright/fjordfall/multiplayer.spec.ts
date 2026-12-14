@@ -379,3 +379,37 @@ test('an owner can revoke carrying during play and grant it again', async ({ pag
     await leave(guest.page);
     await leave(page);
 });
+
+test('personal undo and redo preserve another artist’s strokes across concurrent and later edits', async ({ page, browser, baseURL }) => {
+    const host = await startPlayer(page);
+    const guest = await startPlayer(await browser.newPage({ baseURL }));
+    await drawDot(page, 0);
+    await expect(button(page, 'Saved')).toBeVisible();
+    const seed = await exported(page);
+    await together(guest, await share(host));
+    await expect(button(guest.page, 'Guest · 1')).toBeVisible();
+    await Promise.all([drawDot(page, -80), drawDot(guest.page, 80)]);
+    async function settled(revision: number) {
+        await expect(button(page, 'Host · ' + revision)).toBeVisible();
+        await expect(button(guest.page, 'Guest · ' + revision)).toBeVisible();
+    }
+    await settled(3);
+    const togetherWorld = await exported(page);
+    await expect(button(page, 'Undo')).toBeEnabled({ timeout: 2000 });
+    await expect(button(guest.page, 'Undo')).toBeEnabled({ timeout: 2000 });
+    await button(guest.page, 'Undo').click();
+    await settled(4);
+    const hostOnly = await exported(page);
+    expect(hostOnly.sketch.grid.filter(Boolean)).toHaveLength(2);
+    await button(page, 'Undo').click();
+    await settled(5);
+    expect((await exported(guest.page)).sketch).toEqual(seed.sketch);
+    await button(guest.page, 'Redo').click();
+    await settled(6);
+    expect((await exported(page)).sketch).not.toEqual(hostOnly.sketch);
+    await button(page, 'Redo').click();
+    await settled(7);
+    expect((await exported(guest.page)).sketch).toEqual(togetherWorld.sketch);
+    await leave(guest.page);
+    await leave(page);
+});

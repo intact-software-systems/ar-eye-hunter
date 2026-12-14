@@ -179,7 +179,7 @@ export class Studio {
             return;
         }
         this.solo = { view: { ...this.view, busy: false }, tabs: this.tabs };
-        this.tabs = new Workspaces();
+        this.tabs = new Workspaces('room');
         this.room = room;
         room.attach((change) => {
             if (this.room === room) {
@@ -191,6 +191,9 @@ export class Studio {
     private receive(change: RoomChange) {
         if (change.resetHistory) {
             this.tabs.resetSharedHistory();
+        }
+        else if (change.world) {
+            this.tabs.observeDrawing(this.view.world.sketch, change.world.sketch);
         }
         const next = receiveRoomView(this.view, change);
         const submitted = this.tabs.submittedDraft;

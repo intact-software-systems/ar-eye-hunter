@@ -1,5 +1,6 @@
 import { jsonEquals } from '@shared/repository/state-utils.ts';
 import type { Drawing } from '../layers/drawing-layers.ts';
+import { mergeWorld } from '../multiplayer/merge-world.ts';
 import { moveSource, transformCollection } from './collection.ts';
 import {
     placeObject,
@@ -41,7 +42,17 @@ class History<T> {
 
 interface WorldEdit {
     readonly world: FjordWorld;
+    readonly expected: FjordWorld;
     readonly replacedSketch?: Drawing;
+}
+interface DrawingEdit {
+    readonly sketch: Drawing;
+    readonly expected: Drawing;
+    superseded?: boolean;
+}
+
+function inkGrids(drawing: Drawing) {
+    return new Map(drawing.layers?.map((layer) => [layer.id, layer.grid]) ?? [['', drawing.grid]]);
 }
 
 interface DraftEdit {
@@ -70,13 +81,57 @@ export class Workspaces {
     submittedDraft?: WorldObject;
     private parked?: WorkspaceState['parked'];
     private parkedHistory?: History<DraftEdit>;
-    drawing = new History<Drawing>();
+    drawing = new History<DrawingEdit>();
     private creation = new History<DraftEdit>();
     building = new History<WorldEdit>();
+    private readonly shared: boolean;
+    constructor(scope: 'solo' | 'room' = 'solo') {
+        this.shared = scope === 'room';
+    }
 
     resetSharedHistory() {
         this.drawing = new History();
         this.building = new History();
+    }
+
+    // A later stroke can restore the same colour. Value comparison at undo time alone loses that edit.
+    observeDrawing(before: Drawing, after: Drawing) {
+        if (before === after) {
+            return;
+        }
+        const original = inkGrids(before);
+        const changed = new Map<string, number[]>();
+        for (const [id, grid] of inkGrids(after)) {
+            const old = original.get(id);
+            if (!old || old === grid) {
+                continue;
+            }
+            const indices: number[] = [];
+            grid.forEach((ink, index) => {
+                if (ink !== old[index]) {
+                    indices.push(index);
+                }
+            });
+            if (indices.length) {
+                changed.set(id, indices);
+            }
+        }
+        if (!changed.size) {
+            return;
+        }
+        for (const edit of [...this.drawing.past, ...this.drawing.future]) {
+            if (edit.superseded) {
+                continue;
+            }
+            const start = inkGrids(edit.sketch), end = inkGrids(edit.expected);
+            for (const [id, indices] of changed) {
+                const a = start.get(id), b = end.get(id);
+                if (indices.some((i) => a?.[i] !== b?.[i])) {
+                    edit.superseded = true;
+                    break;
+                }
+            }
+        }
     }
 
     restore(view: StudioView, state: WorkspaceState): StudioView {
@@ -141,11 +196,11 @@ export class Workspaces {
 
     record(view: StudioView, world: FjordWorld) {
         if (view.mode === 'Draw' && view.world.sketch !== world.sketch) {
-            this.drawing.record(view.world.sketch);
+            this.drawing.record({ sketch: view.world.sketch, expected: world.sketch });
         }
         else {
             const replacedSketch = world.sketch !== view.world.sketch ? world.sketch : undefined;
-            this.building.record({ world: view.world, replacedSketch });
+            this.building.record({ world: view.world, expected: world, replacedSketch });
             if (replacedSketch) {
                 this.drawing = new History();
             }
@@ -197,16 +252,23 @@ export class Workspaces {
             return { ...edit, partTool: undefined, notice: '' };
         }
         if (view.mode === 'Draw') {
-            const sketch = this.drawing.peek(redo);
-            if (!sketch) {
+            const edit = this.drawing.peek(redo);
+            if (!edit) {
                 return;
             }
-            const previous = { ...world, sketch };
+            const previous = !edit.superseded && this.restoreEdit({ ...world, sketch: edit.expected }, world, {
+                ...world,
+                sketch: edit.sketch
+            });
+            if (!previous) {
+                (redo ? this.drawing.future : this.drawing.past).pop();
+                return { notice: 'Another player changed this drawing. Skipped this edit.' };
+            }
             const notice = this.worldIssue(view, previous);
             if (notice) {
                 return { notice };
             }
-            this.drawing.step(redo, world.sketch);
+            this.drawing.step(redo, { sketch: world.sketch, expected: previous.sketch });
             return { world: previous };
         }
         const entry = this.building.peek(redo);
@@ -215,13 +277,31 @@ export class Workspaces {
         }
         // Undoing placement may restore its consumed drawing, never overwrite a later one.
         const replace = entry.replacedSketch && jsonEquals(entry.replacedSketch, world.sketch);
-        const previous = replace ? entry.world : { ...entry.world, sketch: world.sketch };
+        const target = replace ? entry.world : { ...entry.world, sketch: world.sketch };
+        const expected = replace ? entry.expected : { ...entry.expected, sketch: world.sketch };
+        const previous = this.restoreEdit(expected, world, target);
+        if (!previous) {
+            (redo ? this.building.future : this.building.past).pop();
+            return { notice: 'Another player changed this build. Skipped this edit.' };
+        }
         const notice = this.worldIssue(view, previous);
         if (notice) {
             return { notice };
         }
-        this.building.step(redo, { world, replacedSketch: replace ? entry.world.sketch : undefined });
+        this.building.step(redo, {
+            world,
+            expected: previous,
+            replacedSketch: replace ? entry.world.sketch : undefined
+        });
         return { world: previous };
+    }
+
+    private restoreEdit(expected: FjordWorld, current: FjordWorld, target: FjordWorld) {
+        if (!this.shared) {
+            return target;
+        }
+        const result = mergeWorld(expected, current, target);
+        return result.right && !jsonEquals(result.right, current) ? result.right : undefined;
     }
 
     remember(view: StudioView) {
