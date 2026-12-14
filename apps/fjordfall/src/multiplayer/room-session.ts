@@ -10,6 +10,7 @@ import { RoomPlay } from './room-play.ts';
 import { RoomPointers } from './room-pointers.ts';
 import type { Command, Signal, Verdict } from './room-protocol.ts';
 import { ProposalInbox, splitTransfer } from './transfer.ts';
+import { WorkshopReviews } from './workshop-reviews.ts';
 import { packetLimit } from './world-packet.ts';
 
 export class RoomSession {
@@ -20,6 +21,7 @@ export class RoomSession {
     readonly edits: RoomEdits;
     readonly pointers: RoomPointers;
     readonly leases: RoomLeases;
+    readonly reviews: WorkshopReviews;
     private readonly inbox = new ProposalInbox();
     private readonly seen = new Set<string>();
     private readonly identity: RoomIdentity;
@@ -60,7 +62,10 @@ export class RoomSession {
             access: this.access,
             round: () => this.round,
             available: () => !this.closed && !this.offline && !this.play,
-            changed: () => this.refreshControls(),
+            changed: () => {
+                this.reviews.prune();
+                this.refreshControls();
+            },
             live: (data) => void this.link.send(data).catch(() => this.pause()),
             command: async (request) => {
                 if (this.host) {
@@ -74,6 +79,7 @@ export class RoomSession {
                 }
             }
         });
+        this.reviews = new WorkshopReviews(this.leases, document, () => this.refreshControls());
         this.access.permissionsChanged = () => this.leases.prune();
         this.edits = new RoomEdits(
             () => this.head,
@@ -236,7 +242,21 @@ export class RoomSession {
             this.seen.delete(this.seen.values().next().value!);
         }
         let refusal = '';
+        const review = this.reviews.required && sender !== this.identity.own && !!command.proposal.lease;
+        if (review) {
+            const error = await this.reviews.request(sender, command.proposal);
+            if (error) {
+                return { id: command.proposal.id, revision: this.head.revision, error };
+            }
+        }
         const error = await this.document.propose(command.proposal, (world) => {
+            if (
+                !review && this.reviews.required && sender !== this.identity.own &&
+                (command.proposal.lease || this.reviews.requiresApproval(world))
+            ) {
+                refusal = 'Use Edit creation to submit shape changes for owner review.';
+                return false;
+            }
             if (this.closed || this.offline || this.play || command.round !== this.round) {
                 return false;
             }
@@ -319,6 +339,7 @@ export class RoomSession {
         }
         if (data.round === this.round && !this.play) {
             this.leases.pulse(data.stamp ?? 0, data.leases ?? []);
+            this.edits.reviewing(data.reviews ?? []);
         }
         if (this.access.paused !== !!data.paused) {
             this.access.paused = !!data.paused;
@@ -369,6 +390,7 @@ export class RoomSession {
     }
     private transition(round: number, playing: boolean) {
         this.leases.clear();
+        this.reviews.prune();
         this.inbox.clear();
         this.round = round;
         this.access.paused = false;
@@ -410,10 +432,13 @@ export class RoomSession {
         }
         this.leases.beat();
         if (this.host) {
+            this.reviews.prune();
+            const reviews = this.reviews.pending.map((submission) => submission.proposal.id);
             void this.link.send({
                 kind: 'pulse',
                 stamp: Math.floor(now),
                 leases: this.leases.snapshot(),
+                ...(reviews.length ? { reviews } : {}),
                 digest: this.document.digest,
                 ...(this.document.lastRestore ? { restoredAt: this.document.lastRestore } : {}),
                 revision: this.head.revision,
@@ -429,6 +454,7 @@ export class RoomSession {
         }
         this.offline = true;
         this.leases.clear();
+        this.reviews.prune();
         this.pendingPulse = undefined;
         this.firstRound.resolve();
         this.play = undefined;
@@ -443,6 +469,7 @@ export class RoomSession {
     async close() {
         this.closed = true;
         this.leases.clear();
+        this.reviews.prune();
         this.pendingPulse = undefined;
         this.edits.clear();
         this.changed = () => {};

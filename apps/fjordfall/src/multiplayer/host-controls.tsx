@@ -1,7 +1,28 @@
 import { useState } from 'react';
+import { Thumbnail } from '../rules/rule-editor.tsx';
 import { buildAreas, type BuildArea } from './build-area.ts';
 import { roles, type Membership, type ObjectAccess } from './host-permissions.ts';
 import type { RoomSession } from './room-session.ts';
+
+export function ReviewDrafts({ room }: { room: RoomSession; }) {
+    return room.reviews.pending.map((submission) => {
+        const { original, item, sender } = submission;
+        return (
+            <fieldset key={sender}>
+                <legend>Guest {sender.slice(-6)} · {item.name}</legend>
+                <div className="row">
+                    <Thumbnail item={original} /> → <Thumbnail item={item} />
+                </div>
+                <p>
+                    Depth {original.sketch.depth} → {item.sketch.depth} · Rules {original.rules.length} →{' '}
+                    {item.rules.length}
+                </p>
+                <button onClick={() => room.reviews.decide(submission, true)}>Approve changes</button>
+                <button onClick={() => room.reviews.decide(submission, false)}>Return draft</button>
+            </fieldset>
+        );
+    });
+}
 
 export function HostControls({ room }: { room: RoomSession; }) {
     const { access } = room;
@@ -12,6 +33,19 @@ export function HostControls({ room }: { room: RoomSession; }) {
         <details>
             <summary>Host controls · {access.members.size}/{access.capacity}</summary>
             <p>You are the owner. New guests join with {access.invitation}.</p>
+            <label>
+                Review workshop changes<input
+                    type="checkbox"
+                    checked={room.reviews.required}
+                    onChange={(event) => {
+                        room.reviews.required = event.target.checked;
+                        refresh();
+                    }}
+                />
+            </label>
+            <small>
+                You have one minute to review a guest’s Apply changes request. Drawing and placement stay live.
+            </small>
             <label>
                 Allow late joins<input
                     type="checkbox"

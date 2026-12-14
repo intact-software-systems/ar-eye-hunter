@@ -87,3 +87,18 @@ it('keeps personal history on an independently accepted edit', () => {
     receive({ world: { ...world, name: 'A friend' }, revision: 2, author: 'guest' });
     expect(messages[0].resetHistory).toBe(false);
 });
+
+it('allows time for owner review only for the pending workshop submission', async () => {
+    const { edits, proposals } = editor();
+    const start = performance.now();
+    edits.edit({ ...world, name: 'Guest draft' }, 'lease');
+    await expect.poll(() => proposals.length).toBe(1);
+    edits.reviewing([proposals[0].id]);
+    edits.expire(start + 10000);
+    expect(edits.saving).toBe(true);
+    expect(edits.waitingForOwner).toBe(true);
+    edits.reviewing([proposals[0].id]);
+    edits.expire(start + 75000);
+    expect(edits.saving).toBe(false);
+    expect(edits.waitingForOwner).toBe(false);
+});

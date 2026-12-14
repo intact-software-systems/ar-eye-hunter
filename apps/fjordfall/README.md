@@ -326,6 +326,12 @@ the original scene. A new rule can address any creation.
    updates include the revision where history restarted.
    Each avatar entering a touch trigger runs its actions.
 4. **Edit creation** asks the host for exclusive access to one creation. Other players can work elsewhere. They see a small live thumbnail when selecting the creation. Only accepted changes enter the shared document. Cancel or finish to release it. A room draft lasts only for that session. After loss of access, use **Save as new** while still connected if permitted.
+   Owners can enable **Host controls → Review workshop changes**. The guest
+   selects **Apply changes** and waits for the owner. Open **Review** on the
+   owner’s screen to compare the two thumbnails, depths and rule counts.
+   Choose **Approve changes** or **Return draft** within one minute. The guest
+   can return to **Create** to revise a returned draft. Shared drawing and new
+   placements stay live for other players.
 5. Keep the host tab active. **Worlds → Export** saves the accepted room copy.
    **Leave room** restores the private studio. Rejoin with the same account and code
    after a disconnect while the original host is present. If the host leaves,

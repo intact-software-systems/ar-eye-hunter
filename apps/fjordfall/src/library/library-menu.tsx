@@ -1,6 +1,6 @@
 import { ChevronDown, Download, Mountain, Upload, X } from 'lucide-react';
 import { useRef } from 'react';
-import { HostControls } from '../multiplayer/host-controls.tsx';
+import { HostControls, ReviewDrafts } from '../multiplayer/host-controls.tsx';
 import { RoomVersions } from '../multiplayer/room-versions.tsx';
 import { Together } from '../multiplayer/together.tsx';
 import { qualities } from '../scene/graphics-quality.ts';
@@ -57,6 +57,7 @@ export function LibraryMenu(
                             <label>
                                 Room code<input readOnly value={room.code} onFocus={(e) => e.target.select()} />
                             </label>
+                            {room.host && <ReviewDrafts room={room} />}
                             {room.host && <HostControls room={room} />}
                             {room.host && !room.play && <RoomVersions room={room} />}
                             <button disabled={room.edits.saving} onClick={() => download(room.head.world)}>

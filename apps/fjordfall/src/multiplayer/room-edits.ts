@@ -5,6 +5,7 @@ import type { Verdict } from './room-protocol.ts';
 import { packWorld, transferLimit } from './world-packet.ts';
 
 interface PendingEdit {
+    reviewing?: boolean;
     lease?: string;
     nextLease?: string;
     id: string;
@@ -45,6 +46,18 @@ export class RoomEdits {
     }
     get saving() {
         return !!this.pending;
+    }
+    get waitingForOwner() {
+        return !!this.pending?.reviewing;
+    }
+    reviewing(ids: readonly string[]) {
+        const edit = this.pending;
+        if (!edit?.lease || edit.reviewing || !ids.includes(edit.id)) {
+            return;
+        }
+        edit.reviewing = true;
+        edit.expires = performance.now() + 65000;
+        this.changed({});
     }
     edit(world: FjordWorld, lease?: string) {
         if (this.pending) {

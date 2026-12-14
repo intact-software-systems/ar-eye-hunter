@@ -66,7 +66,11 @@ function Header(
             {room
                 ? (
                     <button className="save" onClick={() => menu.current?.showModal()}>
-                        {room.offline ? 'Offline' : (room.host ? 'Host' : 'Guest') + ' · ' + room.head.revision}
+                        {room.offline ? 'Offline' : room.edits.waitingForOwner
+                            ? 'Awaiting owner'
+                            : room.reviews.pending.length
+                            ? 'Review ' + room.reviews.pending.length
+                            : (room.host ? 'Host' : 'Guest') + ' · ' + room.head.revision}
                     </button>
                 )
                 : (

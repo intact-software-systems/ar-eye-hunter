@@ -64,6 +64,7 @@ export type Signal =
         digest: string;
         paused?: boolean;
         restoredAt?: number;
+        reviews?: readonly string[];
         revision: number;
         round: number;
         playing: boolean;
@@ -185,6 +186,7 @@ export const isTransmission = validator.compile<Transmission>(fields({
                     digest: { type: 'string', pattern: '^[A-Za-z0-9_-]{43}$' },
                     revision: seq,
                     restoredAt: seq,
+                    reviews: { type: 'array', maxItems: 16, items: id },
                     stamp: seq,
                     leases: {
                         type: 'array',
@@ -197,6 +199,7 @@ export const isTransmission = validator.compile<Transmission>(fields({
                 },
                 'paused',
                 'restoredAt',
+                'reviews',
                 'stamp',
                 'leases'
             ),

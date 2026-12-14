@@ -1339,3 +1339,22 @@ it('leaves a friend’s fresh stroke alone when it returns a pixel to my old col
     expect(studio.canRedo).toBe(false);
     await studio.dispose();
 });
+
+it('prevents queuing more changes behind a submitted workshop draft until the owner replies', async () => {
+    const studio = await openStudio();
+    const gate = createObject(studio.snapshot().world, 'gate', { x: 3, z: 2 });
+    const world = { ...createWorld('shared'), objects: [gate] };
+    const edit = vi.fn();
+    const report = await joinRoom(studio, world, { leases: leaseSession(), edit });
+    studio.select(gate.id);
+    await studio.editCreation();
+    studio.update({ ...gate, name: 'Revised' });
+    studio.applyChanges();
+    expect.soft(studio.canUndo).toBe(false);
+    studio.history(false);
+    expect.soft(studio.commit({ ...studio.snapshot().world, name: 'More' })).toBe(false);
+    expect(edit).toHaveBeenCalledTimes(1);
+    report({ world, resetHistory: true, notice: 'Returned' });
+    expect(studio.commit({ ...world, name: 'More' })).toBe(true);
+    await studio.dispose();
+});

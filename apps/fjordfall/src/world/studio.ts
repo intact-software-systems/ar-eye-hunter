@@ -100,10 +100,10 @@ export class Studio {
     };
     readonly snapshot = () => this.view;
     get canUndo() {
-        return this.tabs.history(this.view.mode).past.length > 0;
+        return !this.tabs.submittedDraft && this.tabs.history(this.view.mode).past.length > 0;
     }
     get canRedo() {
-        return this.tabs.history(this.view.mode).future.length > 0;
+        return !this.tabs.submittedDraft && this.tabs.history(this.view.mode).future.length > 0;
     }
     get selection() {
         if (this.view.mode === 'Create') {
@@ -483,6 +483,10 @@ export class Studio {
         return this.commitEdit(world, token, this.view);
     }
     private commitEdit(world: FjordWorld, token: string | undefined, view: StudioView) {
+        if (this.tabs.submittedDraft) {
+            this.message('Wait for the room to confirm your draft before making another change.');
+            return false;
+        }
         if (this.room?.offline || this.view.busy || this.view.mode === 'Play') {
             return false;
         }
@@ -496,7 +500,9 @@ export class Studio {
         return true;
     }
     history(redo: boolean) {
-        if ((this.room?.offline && this.view.mode !== 'Create') || this.view.mode === 'Play') {
+        if (
+            this.tabs.submittedDraft || (this.room?.offline && this.view.mode !== 'Create') || this.view.mode === 'Play'
+        ) {
             return;
         }
         const previous = this.tabs.step(this.view, redo);

@@ -592,3 +592,57 @@ it('rejects stale workshop requests after restoration even for identical objects
         await host.close();
     }
 });
+
+it('holds a workshop draft until owner approval and rechecks the grant on acceptance', async () => {
+    const host = await RoomSession.open(login, workshop);
+    try {
+        host.reviews.required = true;
+        await host.command('guest', claim(fish.id));
+        const lease = host.leases.snapshot()[0].token;
+        const data = await packWorld({ ...workshop, objects: [{ ...fish, name: 'New fish' }, dock] });
+        const request = (id: string) => host.command('guest', { kind: 'edit', round: 0, proposal: { id, base: 1, data, lease } });
+        const declined = request('one');
+        await expect.poll(() => host.reviews.pending.length).toBe(1);
+        expect(host.head.world).toEqual(workshop);
+        expect(host.reviews.pending[0].item.name).toBe('New fish');
+        host.reviews.decide(host.reviews.pending[0], false);
+        expect((await declined)?.error).toMatch(/returned/i);
+        const second = request('two');
+        await expect.poll(() => host.reviews.pending.length).toBe(1);
+        const stale = host.reviews.pending[0];
+        host.access.locked = true;
+        host.access.locked = false;
+        host.reviews.decide(stale, true);
+        expect((await second)?.error).toBeTruthy();
+        expect(host.head.revision).toBe(1);
+        await host.command('guest', claim(fish.id, 2));
+        const next = host.leases.snapshot()[0].token;
+        const third = host.command('guest', { kind: 'edit', round: 0, proposal: { id: 'three', base: 1, data, lease: next } });
+        await expect.poll(() => host.reviews.pending.length).toBe(1);
+        host.reviews.decide(stale, true);
+        expect(host.reviews.pending.length).toBe(1);
+        host.reviews.decide(host.reviews.pending[0], true);
+        expect((await third)?.error).toBe('');
+        expect(host.head.world.objects[0].name).toBe('New fish');
+    }
+    finally {
+        await host.close();
+    }
+});
+
+it('cannot bypass workshop review by sending a changed shape without the grant', async () => {
+    const host = await RoomSession.open(login, workshop);
+    try {
+        host.reviews.required = true;
+        const changed = { ...fish, sketch: { ...fish.sketch, depth: 3 } };
+        const data = await packWorld({ ...workshop, objects: [changed, dock] });
+        const result = await host.command('guest', { kind: 'edit', round: 0, proposal: { id: 'skip', base: 1, data } });
+        expect(result?.error).toContain('Edit creation');
+        const move = await packWorld({ ...workshop, objects: [{ ...fish, x: -6 }, dock] });
+        expect((await host.command('guest', { kind: 'edit', round: 0, proposal: { id: 'move', base: 1, data: move } }))?.error).toBe('');
+        expect(host.head.world.objects[0].sketch.depth).toBe(fish.sketch.depth);
+    }
+    finally {
+        await host.close();
+    }
+});
