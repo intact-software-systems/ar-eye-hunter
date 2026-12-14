@@ -164,6 +164,16 @@ Turquoise water marks shallows. Deep channels look darker blue. The colour follo
    | Swimming away | [Desktop](first-play/desktop-shore-moving.png) | [Phone](first-play/phone-shore-moving.png) |
    | Draw mine, made offline | [Desktop](first-play/desktop-original-swimmer.png) | [Phone](first-play/phone-original-swimmer.png) |
 
+   To try the whole journey offline after installation, choose **Start drawing → Draw mine**. Draw a closed outline and fill it. Choose **Make 3D → Bring to life → Swim**, keep **Free swim**, then choose **Choose world → Archipelago → Release fish**.
+
+   | One original fish | Desktop | Phone |
+   | --- | --- | --- |
+   | Draw and fill | [Drawing](first-play/desktop-offline-drawing.png) | [Drawing](first-play/phone-offline-drawing.png) |
+   | Preview swimming | [Preview](first-play/desktop-offline-swim.png) | [Preview](first-play/phone-offline-swim.png) |
+   | Watch from shore | [Release](first-play/desktop-offline-shore.png) | [Release](first-play/phone-offline-shore.png) |
+
+   To check movement after reopening a save, enter the world and open **Map**. Pick the fish under **Landmark**, note its coordinates, close the map and let it swim. The fish’s coordinates should change while **Spawn** stays fixed.
+
 6. On a phone in portrait, fish controls sit just above the movement stick. Turn the phone sideways to move them to the top right. Choose **Add another** in solo Play to preview a copy of the last swimmer. Turn the copy or move it to another clear spot. Cancel returns to the paused scene. **Release fish** restarts Play on shore. To remove the copy, choose **Edit world → Undo**. [Phone preview](first-play/phone-repeat.png)
 7. In solo Play, **Follow fish** tracks the most recently placed swimmer. Choose **Feed fish** while following to drop food. Watch the swimmer rise, eat and rest before it continues its path. Taking control cancels feeding. Lazy swimmers also pause to float when roaming. Playful swimmers jump out of the water and splash down when there is room. Wait for landing to feed or steer. Swimmers on a path stay underwater. [Feeding on a phone](first-play/phone-feeding.png) **Become fish** steers it with the stick or WASD. Hold **Dive** (Q) or **Rise** (R) to change depth. Release to settle at a depth that depends on the material’s weight. Gentle currents carry roaming swimmers and grow stronger in rain. Swimmers following a path stay on course. **Return to shore** restores the avatar view. **Edit fish** opens the last swimmer in Create. Change its personality, choose **Apply changes**, then **Resume play** to return to your previous position and view. If something blocks the spot, you start on safe ground nearby. The simulation starts over. Leaving for Home, Draw or another world clears this shortcut. If you walked before following the fish, you return to that position.
 
