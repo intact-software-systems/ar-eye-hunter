@@ -2,6 +2,7 @@ import { useState, type PointerEvent } from 'react';
 import { RepeatSwimmer } from '../swimming/repeat-swimmer.tsx';
 import { portalLabel } from '../world/studio-view.ts';
 import { ActionButtons } from './action-buttons.tsx';
+import { PhotoMode } from './photo-mode.tsx';
 
 import { HostControls } from '../multiplayer/host-controls.tsx';
 import type { PlayerInput } from './player-input.ts';
@@ -104,6 +105,7 @@ export function PlaySession(props: SessionProps) {
                 <div className="play-status" role="status">
                     <strong>Frozen</strong>
                     {mode === 'Fly' && <div>{hud.flightHeight}</div>}
+                    <PhotoMode canvas={props.canvas} scene={props.scene} underwater={!!hud.underwater} />
                     <button onClick={() => speed(1)}>Resume</button>
                 </div>
             </>

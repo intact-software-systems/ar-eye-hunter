@@ -1,0 +1,46 @@
+.play-status:has(.photo-mode) {
+    pointer-events: auto;
+    display: grid;
+    gap: 6px;
+    min-width: 180px;
+}
+.photo-mode[open] {
+    width: min(92vw, 720px);
+    max-height: 94dvh;
+    gap: 4px;
+    color: inherit;
+}
+.photo-mode canvas {
+    position: static;
+    width: auto;
+    height: auto;
+    max-width: 100%;
+    max-height: 46dvh;
+    object-fit: contain;
+    align-self: center;
+}
+.photo-mode label, .photo-mode .row {
+    justify-content: space-between;
+    flex-wrap: wrap;
+}
+.photo-mode input { width: 48%; }
+.photo-mode > * {flex-shrink:0;}
+
+.photo-mode select { appearance:none; height:44px; }
+
+@media (orientation: landscape) and (max-height: 600px) {
+    .photo-mode[open] {
+        display: grid;
+        grid-template-columns: minmax(0, 1fr) minmax(300px, 1fr);
+        width: 96vw;
+        padding: 8px;
+        font-size: 13px;
+    }
+    .photo-mode canvas {
+        grid-column: 1;
+        grid-row: 1 / span 6;
+        max-height: 84dvh;
+        justify-self: center;
+    }
+    .photo-mode > :not(canvas) {grid-column: 2;}
+}

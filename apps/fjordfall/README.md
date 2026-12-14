@@ -125,6 +125,8 @@ While on foot in a solo sandbox, choose **Free flight** to explore with a detach
 
 In solo Play, open **1×** beside the sound button. Choose **¼× Slow** to watch movement closely or **Freeze** to stop the simulation. **Resume** returns to normal speed. You can also select a speed while frozen. Reset restores normal speed. These controls do not change multiplayer rooms or ability trials. [Desktop](first-play/desktop-frozen.png) · [Phone](first-play/phone-frozen.png)
 
+To save a picture, choose **1× → Freeze → Photo mode**. Use the original view or choose a square, portrait or landscape frame. Zoom in and adjust the horizontal and vertical positions. The numbers beside the shape show the exported pixel dimensions. **Save PNG** saves the framed image on this device. It includes the underwater tint and omits the controls and screen overlays such as weather particles. **Back to freeze** returns to the paused game. [Desktop](first-play/desktop-photo-mode.png) · [Phone](first-play/phone-photo-mode.png)
+
 Release starts a single splash above the new swimmer. Moving swimmers leave a wake near the surface. Bubbles rise underwater. Low graphics quality and reduced motion turn these effects off. [Phone release](first-play/phone-release.png)
 
 [Desktop preview](first-play/desktop-swim.png) · [Phone preview](first-play/phone-swim.png) · [Desktop landing](first-play/desktop-shore.png) · [Tablet shoreline](first-play/tablet-shore.png) · [Phone landing](first-play/phone-shore.png) · [Phone rotated](first-play/phone-shore-landscape.png) · [Phone path controls](first-play/phone-route.png)
