@@ -5,7 +5,8 @@ import {
     Plus,
     Trash2
 } from 'lucide-react';
-import { useState } from 'react';
+import { useLayoutEffect, useRef, useState, type ReactNode } from 'react';
+import './logic-blocks.css';
 import { AREA, computeVolume } from '../drawing/extrusion.ts';
 
 import type { WorldObject } from '../world/fjord-world.ts';
@@ -13,6 +14,7 @@ import type { Studio } from '../world/studio.ts';
 import { removeRule, ruleCount } from './linked-rules.ts';
 import { SELF, type ObjectRule, type RuleAction } from './object-rule.ts';
 import {
+    blockLabels,
     computeRuleCandidate,
     copyRuleDraft,
     createRuleDraft,
@@ -20,7 +22,7 @@ import {
     toRuleSentence,
     type RuleDraft
 } from './rule-draft.ts';
-import { ActionFields, RuleFields } from './rule-fields.tsx';
+import { ActionFields, ConditionFields, TriggerFields } from './rule-fields.tsx';
 
 export interface RuleFocus {
     readonly studio: Studio;
@@ -167,6 +169,18 @@ function RuleForm(props: RuleFormProps) {
     const { studio, item, editing, close, change } = props;
     const { draft, source } = editing;
     const { target, world } = studio.snapshot();
+    const [layout, setLayout] = useState<'form' | 'blocks'>('form');
+    const [expanded, expand] = useState<number>();
+    const blocks = layout === 'blocks'
+        ? {
+            labels: blockLabels(draft, item, world.objects),
+            expanded,
+            select: (index?: number) => {
+                studio.pickTarget();
+                expand(index);
+            }
+        }
+        : undefined;
     const { item: candidate, issue } = computeRuleCandidate(draft, item, world.objects);
     const rule = candidate?.rules.find((entry) => entry.id === draft.id);
     const message = source !== item
@@ -190,12 +204,39 @@ function RuleForm(props: RuleFormProps) {
             }}
         >
             <h3>Rule for {item.name}</h3>
-            <fieldset>
-                <RuleFields draft={draft} change={change} />
-                <ActionList {...props} />
+            <div className="row">
+                <button disabled={!!target} aria-pressed={!blocks} onClick={() => setLayout('form')}>Form</button>
+                <button
+                    disabled={!!target}
+                    aria-pressed={!!blocks}
+                    onClick={() => {
+                        setLayout('blocks');
+                        expand(undefined);
+                    }}
+                >
+                    Logic blocks
+                </button>
+            </div>
+            <fieldset
+                className={blocks ? 'logic-stack' : undefined}
+                aria-label={blocks ? 'Logic blocks' : 'Rule fields'}
+            >
+                <Block view={blocks} index={0}>
+                    <TriggerFields draft={draft} change={change} />
+                </Block>
+                <Block view={blocks} index={1}>
+                    <ConditionFields draft={draft} change={change} />
+                </Block>
+                <ActionList {...props} blocks={blocks} />
                 {draft.actions.length < 4 && (
-                    <button onClick={() => change({ ...draft, actions: [...draft.actions, undefined] })}>
-                        <Plus />Add another action
+                    <button
+                        onClick={() => {
+                            blocks?.select(draft.actions.length + 2);
+                            change({ ...draft, actions: [...draft.actions, undefined] });
+                        }}
+                    >
+                        <Plus />
+                        {blocks ? 'Add action block' : 'Add another action'}
                     </button>
                 )}
             </fieldset>
@@ -223,12 +264,46 @@ function RuleForm(props: RuleFormProps) {
     );
 }
 
-function ActionList({ studio, item, editing: { draft }, change }: RuleFormProps) {
+interface BlockView {
+    readonly labels: readonly string[];
+    readonly expanded: number | undefined;
+    readonly select: (index?: number) => void;
+}
+
+function Block({ view, index, children }: { view?: BlockView; index: number; children: ReactNode; }) {
+    const header = useRef<HTMLButtonElement>(null);
+    const open = view?.expanded === index;
+    useLayoutEffect(() => {
+        if (open && index >= 2) {
+            header.current?.focus();
+            header.current?.scrollIntoView({ block: 'nearest' });
+        }
+    }, [open, index, view?.labels.length]);
+    if (!view) {
+        return <>{children}</>;
+    }
+    return (
+        <div className="logic-block">
+            <button
+                ref={header}
+                aria-expanded={open}
+                onClick={() => view.select(open ? undefined : index)}
+            >
+                {view.labels[index]}
+                <span aria-hidden>{open ? '−' : '+'}</span>
+            </button>
+            {open && <div className="logic-fields">{children}</div>}
+        </div>
+    );
+}
+
+function ActionList({ studio, item, editing: { draft }, change, blocks }: RuleFormProps & { blocks?: BlockView; }) {
     const actions = draft.actions;
     const animated = studio.snapshot().world.objects.some((other) => other.parts?.some((p) => p.clip));
     function move(from: number, to: number) {
         const reordered = actions.slice();
         reordered.splice(to, 0, ...reordered.splice(from, 1));
+        blocks?.select(to + 2);
         change({ ...draft, actions: reordered });
     }
     return (
@@ -238,38 +313,47 @@ function ActionList({ studio, item, editing: { draft }, change }: RuleFormProps)
                     change({ ...draft, actions: actions.toSpliced(index, 1, next) });
                 }
                 return (
-                    <div key={index} className="action">
-                        <ActionFields
-                            animated={animated}
-                            parts={(action?.target === SELF
-                                ? item
-                                : studio.snapshot().world.objects.find((o) => o.id === action?.target))?.parts}
-                            action={action}
-                            change={replace}
-                        />
-                        {action && !['Drive', 'Wait', 'Give item', 'Join team'].includes(action.kind) &&
-                            <TargetPicker studio={studio} item={item} action={action} change={replace} />}
-                        {actions.length > 1 && (
-                            <div className="row">
-                                <button aria-label="Earlier" disabled={!index} onClick={() => move(index, index - 1)}>
-                                    <ArrowUp />
-                                </button>
-                                <button
-                                    aria-label="Later"
-                                    disabled={index === actions.length - 1}
-                                    onClick={() => move(index, index + 1)}
-                                >
-                                    <ArrowDown />
-                                </button>
-                                <button
-                                    aria-label="Delete action"
-                                    onClick={() => change({ ...draft, actions: actions.toSpliced(index, 1) })}
-                                >
-                                    <Trash2 />
-                                </button>
-                            </div>
-                        )}
-                    </div>
+                    <Block key={index} view={blocks} index={index + 2}>
+                        <div className="action">
+                            <ActionFields
+                                animated={animated}
+                                parts={(action?.target === SELF
+                                    ? item
+                                    : studio.snapshot().world.objects.find((o) => o.id === action?.target))?.parts}
+                                action={action}
+                                change={replace}
+                            />
+                            {action && !['Drive', 'Wait', 'Give item', 'Join team'].includes(action.kind) &&
+                                <TargetPicker studio={studio} item={item} action={action} change={replace} />}
+                            {actions.length > 1 && (
+                                <div className="row">
+                                    <button
+                                        aria-label="Earlier"
+                                        disabled={!index}
+                                        onClick={() => move(index, index - 1)}
+                                    >
+                                        <ArrowUp />
+                                    </button>
+                                    <button
+                                        aria-label="Later"
+                                        disabled={index === actions.length - 1}
+                                        onClick={() => move(index, index + 1)}
+                                    >
+                                        <ArrowDown />
+                                    </button>
+                                    <button
+                                        aria-label="Delete action"
+                                        onClick={() => {
+                                            blocks?.select(Math.min(index, actions.length - 2) + 2);
+                                            change({ ...draft, actions: actions.toSpliced(index, 1) });
+                                        }}
+                                    >
+                                        <Trash2 />
+                                    </button>
+                                </div>
+                            )}
+                        </div>
+                    </Block>
                 );
             })}
         </>

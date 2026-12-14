@@ -41,8 +41,8 @@ const conditions: readonly RuleCondition['kind'][] = [
     'Closed'
 ];
 
-export function RuleFields({ draft, change }: RuleFieldsProps) {
-    const { when, condition } = draft;
+export function TriggerFields({ draft, change }: RuleFieldsProps) {
+    const { when } = draft;
     return (
         <>
             <label>
@@ -69,6 +69,14 @@ export function RuleFields({ draft, change }: RuleFieldsProps) {
                     change={(radius) => change({ ...draft, when: { ...when, radius } })}
                 />
             )}
+        </>
+    );
+}
+
+export function ConditionFields({ draft, change }: RuleFieldsProps) {
+    const { condition } = draft;
+    return (
+        <>
             <label>
                 If<select
                     value={condition?.kind ?? ''}

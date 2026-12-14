@@ -290,6 +290,21 @@ back to the last checkpoint. **Reset** starts another round.
 
 [Desktop course](first-play/desktop-rescue.png) · [Phone course](first-play/phone-rescue.png)
 
+## Build a rule with logic blocks
+
+Open **Abilities → Advanced rules**, add or edit a rule and choose
+**Logic blocks**. Open **When** to choose a trigger. **If** starts at Always.
+Open a numbered **Then** block to choose an action and its target. Use
+**Add action block** for up to four actions, then use the arrows to change
+their order. Each block shows what it does when collapsed.
+
+For example, choose **I touch this creation**, **Closed**, **Play sound**
+with Chime and **Light up**. Read the sentence below the stack. Switch
+to **Form** at any time after confirming or canceling target selection.
+Both views edit the same draft. Choose **Try rule** or **Save rule**.
+
+[Desktop blocks](first-play/desktop-logic.png) · [Phone blocks](first-play/phone-logic.png)
+
 ## Reuse a rule
 
 Select the creation that needs a rule. Choose **Abilities → Advanced rules →

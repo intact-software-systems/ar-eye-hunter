@@ -3,6 +3,7 @@ import { expect, it } from 'vitest';
 import { defaults } from '../../../../apps/fjordfall/src/abilities/ability.ts';
 import { actions } from '../../../../apps/fjordfall/src/rules/object-rule.ts';
 import {
+    blockLabels,
     computeRuleCandidate,
     copyRuleDraft,
     createRuleDraft,
@@ -94,4 +95,20 @@ it('requires an explicit animated part for a copied rule and validates the chose
     expect(copy.actions[0]).toEqual({ ...rule.actions[0], name: '' });
     expect(computeRuleCandidate(copy, target, objects).issue).toContain('Choose an animated part');
     expect(computeRuleCandidate({ ...copy, actions: rule.actions }, target, objects).item).toBeUndefined();
+});
+
+it('explains an incomplete visual sequence without leaking NaN or losing the target', () => {
+    const draft = {
+        ...createRuleDraft('blocks'),
+        when: { trigger: 'Proximity', radius: NaN },
+        condition: { kind: 'Has item', name: '' },
+        actions: [{ kind: 'Wait', seconds: 2, target: 'self' }, { kind: 'Open', target: 'gate' }, undefined]
+    } as const;
+    expect(blockLabels(draft, source, objects)).toEqual([
+        'When · Choose a distance',
+        'If · Has item',
+        'Then 1 · wait 2 s',
+        'Then 2 · open Bridge Gate',
+        'Then 3 · Choose an action'
+    ]);
 });
