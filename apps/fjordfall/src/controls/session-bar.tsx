@@ -1,7 +1,7 @@
 import { RotateCcw, Volume2, VolumeX } from 'lucide-react';
 import { useState } from 'react';
 
-import { abilities, controlsMotion, type Ability } from '../abilities/ability.ts';
+import { abilities, abilityLabel, controlsMotion, type Ability } from '../abilities/ability.ts';
 import type { Studio } from '../world/studio.ts';
 import type { SoundBank } from './sound-bank.ts';
 import { type Display } from './use-play-session.ts';
@@ -21,6 +21,20 @@ const instructions: Record<Ability, string> = {
     Spin: 'Watch your creation turn. Walk around it to see the spin from another angle.'
 };
 
+const outcomes: Record<Ability, string> = {
+    Drive: 'You drove your creation.',
+    Fly: 'You lifted off!',
+    Float: 'You sailed on water.',
+    'Light up': 'You switched the light.',
+    'Play sound': 'You triggered the sound.',
+    Bounce: 'You launched into the air!',
+    'Open and close': 'You moved the gate.',
+    Follow: 'Your creation followed you.',
+    Move: 'Your creation moved along its path.',
+    'Pick up': 'You picked it up.',
+    Teleport: 'You reached the destination.',
+    Spin: 'Your creation is spinning.'
+};
 function TrialInstructions({ studio, hud, muted }: { studio: Studio; hud: Display; muted: boolean; }) {
     const trial = studio.snapshot().testing;
     const ability = abilities.find((name) => name === trial?.label);
@@ -37,7 +51,12 @@ function TrialInstructions({ studio, hud, muted }: { studio: Studio; hud: Displa
     if (ability === 'Play sound' && muted) {
         hint = 'Turn sound on first. ' + hint;
     }
-    return <div className="trial-instruction" role="note" aria-label={'How to try ' + ability}>{hint}</div>;
+    return (
+        <div className="trial-instruction" role="note" aria-label={'How to try ' + abilityLabel(ability)}>
+            {hud.trialSuccess === ability && <div role="status" aria-label="Ability worked">✓ {outcomes[ability]}</div>}
+            {hint}
+        </div>
+    );
 }
 
 export function PlayControls({ studio, reset }: { studio: Studio; reset?: () => void; }) {
@@ -46,7 +65,7 @@ export function PlayControls({ studio, reset }: { studio: Studio; reset?: () => 
         return (
             <>
                 <button onClick={() => studio.finishTest(false)}>Back</button>
-                <strong>Testing {trial.label}</strong>
+                <strong>Testing {abilityLabel(trial.label)}</strong>
                 {reset && <button onClick={reset}>Restart</button>}
                 {trial.label !== 'Camera' && trial.label !== 'creation' && (
                     <button

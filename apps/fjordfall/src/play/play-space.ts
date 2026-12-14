@@ -26,6 +26,7 @@ const gateLift = GRID_SIZE * BLOCK_SIZE + 1;
 
 export class PlayObject {
     readonly item: WorldObject;
+    readonly abilityRules;
     readonly material;
     readonly physics;
     readonly mount?: number[];
@@ -56,9 +57,10 @@ export class PlayObject {
 
     constructor(item: WorldObject) {
         this.placementHeight = item.height ?? 0;
+        this.abilityRules = abilityRules(item);
         this.item = {
             ...item,
-            rules: structuredClone([...item.rules, ...abilityRules(item), ...animationRules(item)])
+            rules: [...structuredClone(item.rules), ...this.abilityRules, ...animationRules(item)]
         };
         const volume = computeVolume(item.sketch);
         this.material = materialFor(item);

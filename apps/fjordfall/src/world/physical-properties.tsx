@@ -34,7 +34,7 @@ const controls = [
         min: 0,
         max: 30,
         unit: ' m/s²',
-        hint: 'Higher gravity pulls you down faster after using Bounce.'
+        hint: 'Higher gravity pulls you down faster after using Springboard.'
     }
 ] as const;
 export function PhysicalProperties({ item, studio }: RuleFocus) {

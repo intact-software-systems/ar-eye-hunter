@@ -1,5 +1,5 @@
 import { expect, it } from 'vitest';
-import { defaults } from '../../../../apps/fjordfall/src/abilities/ability.ts';
+import { abilities, defaults } from '../../../../apps/fjordfall/src/abilities/ability.ts';
 import { createTrout } from '../../../../apps/fjordfall/src/drawing/create-trout.ts';
 import { idleInput, SoloPlay } from '../../../../apps/fjordfall/src/play/solo-play.ts';
 import { createTestCourse } from '../../../../apps/fjordfall/src/play/test-course.ts';
@@ -121,4 +121,59 @@ it('previews lights and the chosen sound once per workshop restart while leaving
     const build = new SoloPlay(trial, source.id).advance(0, idleInput);
     expect(build.sounds).toEqual([]);
     expect(build.poses[0].lit).toBe(false);
+});
+
+for (const name of abilities) {
+    it('records actual ' + name + ' results in private trials only', () => {
+        const destination = { ...fish, id: 'other', x: 7 };
+        const source = { ...fish, abilities: { ...defaults, enabled: [name], destination: destination.id, route: [{ x: 4, z: fish.z }] } };
+        const course = createTestCourse({ ...world, objects: [destination] }, source);
+        const play = new SoloPlay(course, source.id, 'workshop', name);
+        play.advance(0, idleInput);
+        expect(play.trialSuccess).toBeUndefined();
+        for (let i = 0; i < 120 && !play.trialSuccess; i++) {
+            play.advance(1 / 60, {
+                ...idleInput,
+                move: name === 'Follow' ? -1 : 1,
+                lift: 1,
+                interact: i === 0 && ['Light up', 'Play sound', 'Pick up', 'Open and close'].includes(name)
+            });
+        }
+        expect(play.trialSuccess).toBe(name);
+        play.advance(1 / 60, idleInput);
+        expect(play.trialSuccess).toBe(name);
+        const normal = new SoloPlay(course, source.id, 'workshop');
+        normal.advance(1 / 60, { ...idleInput, interact: true });
+        expect(normal.trialSuccess).toBeUndefined();
+    });
+}
+it('never credits automatic previews, unrelated sounds, stopped spin or reaching a dry road in Float', () => {
+    const source = { ...fish, abilities: { ...defaults, enabled: ['Play sound', 'Light up', 'Spin'] as const, spin: 0 } };
+    const other = {
+        ...source,
+        id: 'speaker',
+        x: 8,
+        rules: [{ id: 'bell', trigger: 'Timer', seconds: 0.5, actions: [{ kind: 'Play sound', target: 'self', sound: 'Bell' }] }]
+    } as const;
+    for (const name of source.abilities.enabled) {
+        const play = new SoloPlay({ ...world, objects: [source, other] }, source.id, 'workshop', name);
+        for (let i = 0; i < 60; i++) {
+            play.advance(1 / 60, idleInput);
+        }
+        expect(play.trialSuccess).toBeUndefined();
+    }
+    const car = { ...fish, abilities: { ...defaults, enabled: ['Drive', 'Float'] as const } };
+    const drive = new SoloPlay(createTestCourse(world, car), car.id, 'workshop', 'Float');
+    for (let i = 0; i < 60; i++) {
+        drive.advance(1 / 60, { ...idleInput, move: 1 });
+    }
+    expect(drive.trialSuccess).toBeUndefined();
+});
+
+it('does not count a vehicle horn as an interaction even when both use the same sound', () => {
+    const source = { ...fish, abilities: { ...defaults, enabled: ['Drive', 'Play sound'] as const, sound: 'Horn' as const } };
+    const play = new SoloPlay({ ...world, objects: [source] }, source.id, false, 'Play sound');
+    const result = play.advance(1 / 60, { ...idleInput, honk: true });
+    expect(result.sounds).toEqual(['Horn']);
+    expect(play.trialSuccess).toBeUndefined();
 });

@@ -16,6 +16,10 @@ export const abilities = [
     'Spin'
 ] as const;
 export type Ability = typeof abilities[number];
+// Keep the stored action name stable across shared worlds and older files.
+export function abilityLabel(name: string) {
+    return name === 'Bounce' ? 'Springboard' : name;
+}
 export interface AbilitySettings {
     readonly enabled: readonly Ability[];
     readonly horn: boolean;

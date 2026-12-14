@@ -7,6 +7,7 @@ import { AbilityIcon } from './ability-icon.tsx';
 import {
     abilities,
     abilityConflict,
+    abilityLabel,
     controlsMotion,
     setAbility,
     type Ability,
@@ -19,7 +20,7 @@ const help: Record<Ability, string> = {
     Float: 'Sail across water.',
     'Light up': 'Switch a coloured light on and off.',
     'Play sound': 'Play a sound when someone uses this creation.',
-    Bounce: 'Launch players when they touch this creation.',
+    Bounce: 'Launch players on contact. To move the creation up and down, choose Bring to life → Bob.',
     'Open and close': 'Lift this creation to let someone through.',
     Follow: 'Follow the nearest player.',
     Move: 'Travel between points on a path.',
@@ -65,12 +66,12 @@ export function AbilityEditor(focus: AbilityFocus) {
                     return (
                         <button
                             key={ability}
-                            aria-label={ability}
+                            aria-label={abilityLabel(ability)}
                             aria-pressed={active}
                             onClick={() => select({ name: ability, item })}
                         >
                             <AbilityIcon name={ability} />
-                            {ability}
+                            {abilityLabel(ability)}
                             {active && <Check className="check" />}
                         </button>
                     );
@@ -94,13 +95,25 @@ function Settings({ item, studio, name, close, audio }: SettingsProps) {
     function patch(values: Partial<AbilitySettings>) {
         change({ ...draft, abilities: { ...settings, ...values } });
     }
-    const conflict = abilityConflict(draft);
+    const destinations = studio.snapshot().world.objects.filter((other) => other.id !== item.id);
+    const missingRoute = name === 'Move' && !settings.route.length;
+    const missingTarget = name === 'Teleport' && !destinations.some((other) => other.id === settings.destination);
+    const conflict = abilityConflict(draft) ||
+        (missingRoute && 'Add a point to tell your creation where to go.') ||
+        (missingTarget &&
+            (destinations.length
+                ? 'Choose a destination first.'
+                : 'Place another creation in the world first. Then choose it as the destination.'));
+    const trialIssue = conflict ||
+        (name === 'Spin' && !settings.spin && 'Choose a speed above or below zero to try spinning.') ||
+        (item.behavior && (name === 'Move' || name === 'Follow') &&
+            'Turn off autonomous behavior in Shape before testing this movement.');
 
     return (
         <>
             <div className="row">
                 <AbilityIcon name={name} />
-                <h2>{name}</h2>
+                <h2>{abilityLabel(name)}</h2>
                 <button autoFocus onClick={close} aria-label="Close settings">
                     <X />
                 </button>
@@ -175,9 +188,7 @@ function Settings({ item, studio, name, close, audio }: SettingsProps) {
                         onChange={(e) => patch({ destination: e.target.value })}
                     >
                         <option value="">Choose a creation</option>
-                        {studio.snapshot().world.objects.filter((other) => other.id !== item.id).map((other) => (
-                            <option key={other.id} value={other.id}>{other.name}</option>
-                        ))}
+                        {destinations.map((other) => <option key={other.id} value={other.id}>{other.name}</option>)}
                     </select>
                 </label>
             )}
@@ -238,7 +249,7 @@ function Settings({ item, studio, name, close, audio }: SettingsProps) {
                     </button>
                 </>
             )}
-            {conflict && <p role="alert">{conflict}</p>}
+            {trialIssue && <p role="alert">{trialIssue}</p>}
             {active && (
                 <button
                     onClick={() => {
@@ -252,13 +263,13 @@ function Settings({ item, studio, name, close, audio }: SettingsProps) {
             )}
             <div className="row try-actions">
                 <button
-                    disabled={!!conflict}
+                    disabled={!!trialIssue}
                     onClick={() => {
                         audio.unlock();
                         studio.tryObject(draft, name);
                     }}
                 >
-                    Try {name}
+                    Try {abilityLabel(name)}
                 </button>
                 <button
                     className="primary"

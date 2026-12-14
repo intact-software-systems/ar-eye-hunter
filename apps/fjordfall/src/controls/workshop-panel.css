@@ -14,6 +14,7 @@
     grid-column: 1;
     grid-row: 1;
 }
+.workshop-info:has(+ .workshop-tools .try-actions) button { display: none; }
 .workshop-info small { color: var(--soft); }
 .inspector:has(.workshop-actions) > .sheet[aria-expanded=true] {
     position: static;

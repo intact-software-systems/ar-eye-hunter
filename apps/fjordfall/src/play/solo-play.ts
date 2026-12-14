@@ -3,6 +3,7 @@ import { FishMeal, type SoloFrame } from './fish-meal.ts';
 import { swimShore } from './swim.ts';
 import { syncParticipants } from './sync-participants.ts';
 
+import { AbilityTrial } from '../abilities/ability-trial.ts';
 import { controlsMotion } from '../abilities/ability.ts';
 import type { GameStatus } from '../games/game-definition.ts';
 import { GameSession } from '../games/game-session.ts';
@@ -123,7 +124,11 @@ export class SoloPlay {
     }
     private readonly previewId?: string;
     private readonly previewMode: boolean | 'workshop';
-    constructor(world: FjordWorld, previewId?: string, previewMode: boolean | 'workshop' = false) {
+    private readonly trial?: AbilityTrial;
+    get trialSuccess() {
+        return this.trial?.success;
+    }
+    constructor(world: FjordWorld, previewId?: string, previewMode: boolean | 'workshop' = false, test?: string) {
         this.spawn = world.game?.spawn ?? swimShore(world);
         if (world.game) {
             this.game = new GameSession(world.game);
@@ -134,6 +139,11 @@ export class SoloPlay {
         this.clock.advance(0);
         this.objects = createPlayObjects(world);
         this.byId = new Map(this.objects.map((object) => [object.item.id, object]));
+        const target = previewId ? this.byId.get(previewId) : undefined;
+        const name = target?.item.abilities?.enabled.find((ability) => ability === test);
+        if (target && name) {
+            this.trial = new AbilityTrial(target, name);
+        }
     }
 
     private meal?: FishMeal;
@@ -222,6 +232,7 @@ export class SoloPlay {
                 this.evaluate(source, players);
             }
             for (const player of players) {
+                this.trial?.motion(player, this.terrain, this.tick);
                 player.clearEdges();
             }
         }
@@ -268,7 +279,10 @@ export class SoloPlay {
             for (
                 const action of this.timeline.actions({ source, player, events, firstPlayer: player === players[0] })
             ) {
+                const wasOpen = source.open;
+                const previousTeleport = player.teleportUntil;
                 this.apply(player, source, action);
+                this.trial?.performed(action, player, wasOpen, previousTeleport);
             }
         }
     }

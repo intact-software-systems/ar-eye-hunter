@@ -134,6 +134,7 @@ test('preview Bob, Swing and Spin privately, then keep a single editable motion'
     await speed.focus();
     await speed.press('ArrowRight');
     await button(page, 'Pause preview').click();
+    await expect(picker.getByText(/creation rises.*Springboard/i)).toBeVisible();
     const bob = picker.getByLabel('Bob preview');
     const hero = (await bob.boundingBox())!;
     const resume = (await button(page, 'Resume preview').boundingBox())!;

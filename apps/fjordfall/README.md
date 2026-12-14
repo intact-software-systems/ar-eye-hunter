@@ -23,11 +23,15 @@ Tap the trout or choose **Explore lagoon** to try swimming. **Back home** exits 
 
 In the solo workshop, choose **Bring to life** after **Make 3D**. Choose **Swim** for a moving swimmer or try one of three animations on the whole model.
 
-- **Bob** rises and settles gently. It works even when nobody touches the object. The **Bounce** ability still launches a player who touches it.
+- **Bob** rises and settles gently. It works even when nobody touches the object. The **Springboard** ability launches a player who touches it.
 - **Swing** rocks the model about its pivot. **Spin** turns it around its vertical axis.
 - Pause, adjust speed from 0.25× to 3× and resume. Cancel leaves your draft untouched. **Keep** adds one undoable animation, replacing the previous whole-creation clip if there is one. It leaves separate part animations in place. Use **Animate** to refine keyframes, triggers or the pivot, then **Place in world**.
 
 [Desktop motion picker](first-play/desktop-quick-motion.png) · [Phone motion picker](first-play/phone-quick-motion.png) · [Landscape replacement warning](first-play/phone-quick-landscape.png)
+
+Open **Abilities** and choose an ability to see its settings. The **Try** button tests those settings in a private session. For **Springboard**, walk into the creation. A tick confirms the launch. **Restart** clears the result. **Back** returns to the settings without applying them. **Keep ability** saves your changes. The other eleven trials also show what to do and confirm the result. The general **Try it** button returns when you close settings.
+
+[Desktop Springboard](first-play/desktop-springboard.png) · [Phone Springboard](first-play/phone-springboard.png)
 
 ## Release a swimmer
 

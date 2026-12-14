@@ -18,6 +18,7 @@ export interface SessionProps {
     readonly audio: SoundBank;
 }
 export interface Display {
+    trialSuccess?: SoloPlay['trialSuccess'];
     feeding?: boolean;
     jumping?: boolean;
     game?: PlayFrame['game'];
@@ -129,7 +130,7 @@ function startSession(
     const world = view.testing?.world ?? view.world;
     const play = studio.room && !view.testing
         ? undefined
-        : new SoloPlay(world, view.testing?.source, previewMode(view));
+        : new SoloPlay(world, view.testing?.source, previewMode(view), view.testing?.label);
     const released = studio.takeRelease();
     solo.current = play;
     if (released) {
@@ -176,6 +177,7 @@ function startSession(
             audio.play(sound);
         }
         const display = displayFor(frame, now);
+        display.trialSuccess = play?.trialSuccess;
         display.feeding = play?.feeding;
         display.jumping = input.swimmer && play?.jumping(input.swimmer.id);
         driving = display.driving;

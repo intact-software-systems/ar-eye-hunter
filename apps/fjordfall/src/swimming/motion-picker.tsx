@@ -64,6 +64,11 @@ export function MotionPicker({ item, swim, choice, choose, speed, changeSpeed, k
             </span>}
             {choice && (
                 <>
+                    {choice === 'Bob' && (
+                        <small>
+                            Your creation rises and falls on its own. To launch players, choose Abilities → Springboard.
+                        </small>
+                    )}
                     <label>
                         Speed<input
                             aria-label="Motion speed"
