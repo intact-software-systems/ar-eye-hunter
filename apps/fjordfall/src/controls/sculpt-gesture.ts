@@ -1,0 +1,130 @@
+import { jsonEquals } from '@shared/repository/state-utils.ts';
+
+import {
+    remapPull,
+    sculptStroke,
+    type BlockStroke
+} from '../drawing/block-stroke.ts';
+import type { SceneHit, Sketch } from '../drawing/extrusion.ts';
+import { blocksOverlap, computeChangedBlocks } from '../materials/changed-blocks.ts';
+import { mergeWorld } from '../multiplayer/merge-world.ts';
+import {
+    replaceObject,
+    type FjordWorld,
+    type WorldObject
+} from '../world/fjord-world.ts';
+import type { StudioView } from '../world/studio-view.ts';
+import type { Studio } from '../world/studio.ts';
+
+type SculptStudio = Pick<Studio, 'snapshot' | 'selection' | 'message' | 'paint' | 'reshape' | 'room'>;
+
+export interface SculptGesture {
+    readonly item: WorldObject;
+    readonly room: Studio['room'];
+    readonly revision: number;
+    readonly base: StudioView;
+    readonly stroke: BlockStroke;
+    readonly hits: SceneHit[];
+}
+
+interface StrokeRevision {
+    readonly current: FjordWorld;
+    readonly selected: WorldObject;
+    readonly next: Sketch;
+}
+
+const conflict = 'The creation or tools changed. Try the stroke again.';
+
+export function startSculpting(studio: SculptStudio, hit: SceneHit): SculptGesture | undefined {
+    const base = studio.snapshot();
+    const { mode, ink, tool, partTool } = base;
+    const brush = mode === 'Create' ? base.brush : mode === 'Build' ? base.dragBrush : undefined;
+    const item = studio.selection;
+    if (!brush || !item || hit.id !== item.id || partTool) {
+        return;
+    }
+    if (tool !== 'Add' && tool !== 'Paint' && tool !== 'Remove') {
+        return;
+    }
+    const hits = [hit];
+    return {
+        base,
+        item,
+        hits,
+        room: studio.room,
+        revision: studio.room?.head.revision ?? 0,
+        stroke: { ...brush, tool, ink, hits }
+    };
+}
+
+export function finishSculpting(studio: SculptStudio, edit: SculptGesture, hit?: SceneHit) {
+    const { item, stroke, hits, base } = edit;
+    const view = studio.snapshot();
+    const selected = studio.selection;
+    if (
+        !selected || selected.id !== item.id || view.mode !== base.mode || view.tool !== base.tool ||
+        view.brush !== base.brush || view.dragBrush !== base.dragBrush || view.ink !== base.ink || view.busy ||
+        view.pending || view.partTool || view.target || view.testing || view.revision || view.multi
+    ) {
+        studio.message(conflict);
+        return;
+    }
+    if (base.mode === 'Build' && !canFinishBuildStroke(studio, edit)) {
+        studio.message('The room changed or the workshop is busy. Check the creation and try again.');
+        return;
+    }
+    if (hit?.id === item.id) {
+        hits.push(hit);
+    }
+    const next = sculptStroke(item.sketch, stroke, item.parts);
+    if (typeof next === 'string') {
+        studio.message(next);
+        return;
+    }
+    if (next === item.sketch) {
+        return;
+    }
+    if (selected !== item) {
+        const merged = base.mode === 'Build' ? rebaseStroke(edit, { current: view.world, selected, next }) : conflict;
+        if (typeof merged === 'string') {
+            studio.message(merged);
+            return;
+        }
+        studio.paint(merged);
+    }
+    else if (next.depth !== item.sketch.depth) {
+        studio.reshape(remapPull(item, next, stroke));
+    }
+    else {
+        studio.paint(next);
+    }
+}
+
+function canFinishBuildStroke(studio: SculptStudio, edit: SculptGesture) {
+    const { room } = studio;
+    if (room !== edit.room) {
+        return false;
+    }
+    if (!room) {
+        return true;
+    }
+    // Two revisions can hide an edit and a deliberate return to the starting colour.
+    return !room.offline && !room.edits.saving && room.head.revision - edit.revision <= 1 &&
+        !room.leases.list.some((lease) => lease.object === edit.item.id);
+}
+
+function rebaseStroke(edit: SculptGesture, { current, selected, next }: StrokeRevision) {
+    const { item, base } = edit;
+    const { sketch: before, ...original } = item;
+    const { sketch: accepted, ...latest } = selected;
+    if (!jsonEquals(original, latest) || !jsonEquals(before.palette, accepted.palette)) {
+        return conflict;
+    }
+    const proposal = replaceObject(base.world, { ...item, sketch: next });
+    const changes = computeChangedBlocks(base.world, current);
+    if (blocksOverlap(computeChangedBlocks(base.world, proposal), changes)) {
+        return conflict;
+    }
+    const merged = mergeWorld(base.world, current, proposal);
+    return merged.right?.objects.find((object) => object.id === item.id)?.sketch ?? merged.left ?? conflict;
+}

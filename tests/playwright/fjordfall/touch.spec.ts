@@ -120,3 +120,28 @@ test('interaction follows the visible landscape when rotating during play', asyn
     await drive.tap();
     await expect(button(page, 'Gas')).toBeVisible();
 });
+
+test('solo Build drag brush supports touch taps and resets on leaving Build', async ({ page }) => {
+    await page.goto('/#studio');
+    await button(page, 'Try the trout').tap();
+    await place(page);
+    await button(page, 'Shape').tap();
+    await button(page, 'Paint').tap();
+    await button(page, 'Colour #56e5b4').tap();
+    const toggle = button(page, 'Drag brush');
+    await toggle.tap();
+    await expect(toggle).toHaveAttribute('aria-pressed', 'true');
+    await page.getByLabel('Brush size').selectOption('3');
+    await page.getByText(/drag the background to orbit/i).scrollIntoViewIfNeeded();
+    await picture(page, 'drag-brush');
+    const canvas = page.getByLabel('Fjordfall landscape', { exact: true });
+    await canvas.tap();
+    await button(page, 'Undo').tap();
+    await expect(button(page, 'Creation 1')).toBeAttached();
+    await page.getByRole('navigation').getByRole('button', { name: 'Draw', exact: true }).tap();
+    await button(page, 'Build').tap();
+    await button(page, 'Creation 1').tap();
+    await button(page, 'Shape').tap();
+    await button(page, 'Paint').tap();
+    await expect(toggle).toHaveAttribute('aria-pressed', 'false');
+});

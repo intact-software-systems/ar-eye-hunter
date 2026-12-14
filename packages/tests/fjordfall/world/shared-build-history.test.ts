@@ -4,6 +4,7 @@ import {
     vi
 } from 'vitest';
 
+import { finishSculpting, startSculpting } from '../../../../apps/fjordfall/src/controls/sculpt-gesture.ts';
 import type { Proposal, Revision } from '../../../../apps/fjordfall/src/multiplayer/room-document.ts';
 import { RoomEdits, type RoomChange } from '../../../../apps/fjordfall/src/multiplayer/room-edits.ts';
 import { RoomSession } from '../../../../apps/fjordfall/src/multiplayer/room-session.ts';
@@ -28,6 +29,7 @@ function paintedBlocks(overrides: Record<number, number>) {
 }
 
 class TestRoom {
+    readonly leases = { list: [] };
     head: Revision = { world: original, revision: 1, author: 'seed' };
     readonly proposals: Proposal[] = [];
     private changed?: (change: RoomChange) => void;
@@ -327,5 +329,21 @@ it.each(['before', 'after'])('keeps undo when only my snapshot is missing and my
     expect(room.edits.saving).toBe(false);
     studio.history(false);
     expect(studio.snapshot().world.objects[0].sketch.overrides).toEqual({ 1: 7 });
+    await studio.dispose();
+});
+
+it('does not paint over a peer restoring the original block during a held stroke', async () => {
+    const { studio, room } = await openBuild();
+    studio.select('fish');
+    studio.tool('Paint');
+    studio.ink(8);
+    studio.dragBrush({ shape: 'Brush', size: 1, strength: 1, mirror: 'Off' });
+    const held = startSculpting(studio, { id: 'fish', block: 0, face: 4 })!;
+    room.receive(paintedBlocks({ 0: 5 }));
+    room.receive(original);
+    finishSculpting(studio, held, { id: 'fish', block: 1, face: 4 });
+    expect(studio.sketch.overrides).toEqual({});
+    expect(studio.snapshot().notice).toMatch(/changed/i);
+    expect(room.edits.saving).toBe(false);
     await studio.dispose();
 });

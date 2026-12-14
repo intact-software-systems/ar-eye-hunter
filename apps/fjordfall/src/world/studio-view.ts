@@ -1,20 +1,24 @@
 import { jsonEquals } from '@shared/repository/state-utils.ts';
+
 import { allowsShape, type Brush } from '../drawing/block-stroke.ts';
 import type { Stroke } from '../drawing/stroke.ts';
 import type { Drawing } from '../layers/drawing-layers.ts';
-import type { PartTool } from '../parts/part-selection.ts';
-import type { TerrainTool } from '../terrain/terrain-editor.tsx';
-import type { RevisionPreview } from './revision-preview.ts';
-import type { WorldPortal } from './workspace-slot.ts';
-
 import type { RoomChange } from '../multiplayer/room-edits.ts';
+import type { PartTool } from '../parts/part-selection.ts';
 import type { RuleAction } from '../rules/object-rule.ts';
-import { moveSource, placementWorld, type Placement } from './collection.ts';
+import type { TerrainTool } from '../terrain/terrain-editor.tsx';
+import {
+    moveSource,
+    placementWorld,
+    type Placement
+} from './collection.ts';
 import {
     type FjordWorld,
     type PlacementKind,
     type WorldObject
 } from './fjord-world.ts';
+import type { RevisionPreview } from './revision-preview.ts';
+import type { WorldPortal } from './workspace-slot.ts';
 import { inspectWorld } from './world-file.ts';
 import type { WorldLibrary } from './world-library.ts';
 
@@ -38,6 +42,7 @@ export interface StudioView {
     readonly companions?: readonly WorldObject[];
     readonly mode: StudioMode;
     readonly brush: Brush;
+    readonly dragBrush: Brush | undefined;
     readonly drawTool: Stroke['tool'];
     readonly draft?: WorldObject;
     readonly draftCopyOf?: string;
@@ -75,6 +80,7 @@ export function openStudioView(world: FjordWorld, playing = false): StudioView {
         target: undefined,
         selected: '',
         mode: playing ? 'Play' : world.objects.length ? 'Build' : 'Draw',
+        dragBrush: undefined,
         brush: { shape: 'Brush', strength: 1, size: 1, mirror: 'Off' },
         drawTool: 'Pencil',
         draft: undefined,
@@ -191,6 +197,15 @@ export function updateStudioView(view: StudioView, change: Partial<StudioView>) 
         target: clearTarget ? undefined : view.target,
         ...change
     };
+    if (
+        next.dragBrush && (
+            next.mode !== 'Build' || next.busy || next.selected !== view.selected || next.pending ||
+            next.partTool || next.multi || next.target || next.revision ||
+            (next.tool !== 'Add' && next.tool !== 'Remove' && next.tool !== 'Paint')
+        )
+    ) {
+        next.dragBrush = undefined;
+    }
     if (next.mode === 'Create' && !allowsShape(next.tool, next.brush.shape)) {
         next.brush = { ...next.brush, shape: 'Brush' };
     }

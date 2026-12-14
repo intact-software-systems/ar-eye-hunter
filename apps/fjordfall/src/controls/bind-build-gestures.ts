@@ -1,55 +1,19 @@
-import { remapPull, sculptStroke, type BlockStroke } from '../drawing/block-stroke.ts';
 import type { SceneHit } from '../drawing/extrusion.ts';
 import { computeFaceSelection, type PartTool } from '../parts/part-selection.ts';
 import { SELF } from '../rules/object-rule.ts';
 import type { FjordScene } from '../scene/fjord-scene.ts';
-import type { WorldObject } from '../world/fjord-world.ts';
 import { toggleMember } from '../world/group-tools.tsx';
 import type { Studio } from '../world/studio.ts';
+import {
+    finishSculpting,
+    startSculpting,
+    type SculptGesture
+} from './sculpt-gesture.ts';
 
 interface FaceStroke {
     readonly tool: PartTool;
     readonly hits: SceneHit[];
 }
-interface Sculpting {
-    readonly item: WorldObject;
-    readonly stroke: BlockStroke;
-    readonly hits: SceneHit[];
-}
-
-function startSculpting(studio: GestureOptions['studio'], hit: SceneHit): Sculpting | undefined {
-    const { mode, ink, brush, tool, partTool } = studio.snapshot();
-    const item = studio.selection;
-    if (mode !== 'Create' || !item || hit.id !== item.id || partTool) {
-        return;
-    }
-    if (tool !== 'Add' && tool !== 'Paint' && tool !== 'Remove') {
-        return;
-    }
-    const hits = [hit];
-    return { item, hits, stroke: { ...brush, tool, ink, hits } };
-}
-
-function finishSculpting(studio: GestureOptions['studio'], edit: Sculpting, hit?: SceneHit) {
-    const { item, stroke, hits } = edit;
-    if (studio.selection !== item) {
-        return;
-    }
-    if (hit?.id === item.id) {
-        hits.push(hit);
-    }
-    const next = sculptStroke(item.sketch, stroke, item.parts);
-    if (typeof next === 'string') {
-        studio.message(next);
-    }
-    else if (next.depth !== item.sketch.depth) {
-        studio.reshape(remapPull(item, next, stroke));
-    }
-    else if (next !== item.sketch) {
-        studio.paint(next);
-    }
-}
-
 function tap(event: PointerEvent, { scene, studio }: GestureOptions, pressedId?: string) {
     const view = studio.snapshot();
     const point = { x: event.clientX, z: event.clientY };
@@ -115,6 +79,7 @@ interface GestureOptions {
     >;
     studio: Pick<
         Studio,
+        | 'room'
         | 'snapshot'
         | 'selection'
         | 'sculpt'
@@ -150,74 +115,101 @@ function selectForActions(studio: GestureOptions['studio'], id: string) {
 }
 
 export function bindBuildGestures(gestures: GestureOptions) {
-    const { canvas, scene, studio, actions } = gestures;
-    const contacts = new Map<number, PointerEvent>();
+    const { canvas, studio, scene } = gestures;
+    const pointer = new BuildGestures(gestures);
     const controller = new AbortController();
     const options = { signal: controller.signal };
-    const rectangle = document.createElement('div');
-    rectangle.style.cssText =
-        'position:fixed;pointer-events:none;border:2px solid #54ffd2;background:#54ffd224;z-index:12';
-    let start: PointerEvent | undefined;
-    let pressedId: string | undefined;
-    let originX = 0, originY = 0;
-    let distance = 0;
-    let lastTap: PointerEvent | undefined;
-    let sculpting: Sculpting | undefined;
-    let stroke: FaceStroke | undefined;
-    let hold: ReturnType<typeof setTimeout> | undefined;
-    function clearHold() {
-        clearTimeout(hold);
-        hold = undefined;
-    }
-    function resetStroke() {
-        clearHold();
-        rectangle.remove();
-        start = undefined;
-        pressedId = undefined;
-        stroke = undefined;
-        sculpting = undefined;
-    }
-    function cancelGesture() {
-        resetStroke();
-        contacts.clear();
-        lastTap = undefined;
-    }
-    function showActions(id: string) {
-        if (!selectForActions(studio, id)) {
-            return;
-        }
-        cancelGesture();
-        actions(id);
-    }
     canvas.addEventListener('keydown', (event) => {
         if (event.key === 'ContextMenu' || event.key === 'F10' && event.shiftKey) {
             event.preventDefault();
             const item = studio.selection;
             if (item) {
-                showActions(item.id);
+                pointer.showActions(item.id);
             }
         }
     }, options);
     canvas.addEventListener('contextmenu', (event) => event.preventDefault(), options);
-    canvas.addEventListener('pointerdown', (event) => {
+    canvas.addEventListener('pointerdown', (event) => pointer.press(event), options);
+    canvas.addEventListener('pointermove', (event) => pointer.move(event), options);
+    canvas.addEventListener('pointerup', (event) => pointer.release(event), options);
+    canvas.addEventListener('pointercancel', (event) => pointer.cancel(event), options);
+    canvas.addEventListener('lostpointercapture', (event) => pointer.cancel(event), options);
+    canvas.addEventListener('wheel', (event) => {
+        event.preventDefault();
+        pointer.cancelGesture();
+        scene.orbit(0, 0, Math.exp(event.deltaY / 600));
+    }, { ...options, passive: false });
+    return () => {
+        pointer.cancelGesture();
+        controller.abort();
+    };
+}
+
+class BuildGestures {
+    private readonly gestures: GestureOptions;
+    private readonly contacts = new Map<number, PointerEvent>();
+    private readonly rectangle = document.createElement('div');
+    private start: PointerEvent | undefined;
+    private pressedId: string | undefined;
+    private originX = 0;
+    private originY = 0;
+    private distance = 0;
+    private lastTap: PointerEvent | undefined;
+    private sculpting: SculptGesture | undefined;
+    private stroke: FaceStroke | undefined;
+    private hold: ReturnType<typeof setTimeout> | undefined;
+
+    constructor(gestures: GestureOptions) {
+        this.gestures = gestures;
+        this.rectangle.style.cssText =
+            'position:fixed;pointer-events:none;border:2px solid #54ffd2;background:#54ffd224;z-index:12';
+    }
+    private clearHold() {
+        clearTimeout(this.hold);
+        this.hold = undefined;
+    }
+    private resetStroke() {
+        this.clearHold();
+        this.rectangle.remove();
+        this.start = undefined;
+        this.pressedId = undefined;
+        this.stroke = undefined;
+        this.sculpting = undefined;
+    }
+    cancelGesture() {
+        this.resetStroke();
+        this.contacts.clear();
+        this.lastTap = undefined;
+    }
+    showActions(id: string) {
+        const { studio, actions } = this.gestures;
+        if (!selectForActions(studio, id)) {
+            return;
+        }
+        this.cancelGesture();
+        actions(id);
+    }
+
+    press(event: PointerEvent) {
+        const { canvas, scene, studio } = this.gestures;
         if (event.button !== 0) {
             return;
         }
         scene.finishMotion();
         canvas.setPointerCapture(event.pointerId);
-        contacts.set(event.pointerId, event);
-        resetStroke();
-        if (contacts.size > 1) {
-            distance = Infinity;
-            lastTap = undefined;
+        this.contacts.set(event.pointerId, event);
+        this.resetStroke();
+        if (this.contacts.size > 1) {
+            this.distance = Infinity;
+            this.lastTap = undefined;
             return;
         }
-        distance = 0;
-        originX = event.clientX;
-        originY = event.clientY;
+        this.distance = 0;
+        this.originX = event.clientX;
+        this.originY = event.clientY;
         const { multi, target, pending, terrainTool, partTool } = studio.snapshot();
         if (multi) {
-            start = event;
+            this.start = event;
             return;
         }
         if (target || pending || terrainTool || event.shiftKey) {
@@ -227,69 +219,77 @@ export function bindBuildGestures(gestures: GestureOptions) {
         if (!hit) {
             return;
         }
-        pressedId = hit.id;
-        hold = setTimeout(() => showActions(hit.id), 550);
-        sculpting = startSculpting(studio, hit);
+        this.pressedId = hit.id;
+        this.hold = setTimeout(() => this.showActions(hit.id), 550);
+        this.sculpting = startSculpting(studio, hit);
         if (partTool && partTool.object === hit.id && partTool.shape !== 'Orbit' && !partTool.pose) {
-            stroke = { tool: partTool, hits: [hit] };
+            this.stroke = { tool: partTool, hits: [hit] };
         }
-    }, options);
-    canvas.addEventListener('pointermove', (event) => {
-        const previous = contacts.get(event.pointerId);
+    }
+
+    move(event: PointerEvent) {
+        const { scene, studio } = this.gestures;
+        const previous = this.contacts.get(event.pointerId);
         if (!previous) {
             return;
         }
-        const other = [...contacts.values()].find((point) => point.pointerId !== event.pointerId);
-        contacts.set(event.pointerId, event);
+        const other = [...this.contacts.values()].find((point) => point.pointerId !== event.pointerId);
+        this.contacts.set(event.pointerId, event);
         const { dx, dy, zoom } = orbitGesture(previous, event, other);
-        distance = Math.max(distance, Math.hypot(event.clientX - originX, event.clientY - originY));
-        if (distance > 4) {
-            clearHold();
+        this.distance = Math.max(this.distance, Math.hypot(event.clientX - this.originX, event.clientY - this.originY));
+        if (this.distance > 4) {
+            this.clearHold();
         }
-        if (sculpting) {
+        if (this.sculpting) {
             const hit = scene.pick({ x: event.clientX, z: event.clientY });
-            if (hit?.id === sculpting.item.id && hit.block !== sculpting.hits.at(-1)?.block) {
-                sculpting.hits.push(hit);
+            if (hit?.id === this.sculpting.item.id && hit.block !== this.sculpting.hits.at(-1)?.block) {
+                this.sculpting.hits.push(hit);
             }
             return;
         }
-        if (stroke) {
-            extendStroke(stroke, event, scene);
+        if (this.stroke) {
+            extendStroke(this.stroke, event, scene);
             return;
         }
-        if (start && distance > 4) {
-            const x = start.clientX, y = start.clientY;
-            Object.assign(rectangle.style, {
-                left: Math.min(x, event.clientX) + 'px',
-                top: Math.min(y, event.clientY) + 'px',
-                width: Math.abs(x - event.clientX) + 'px',
-                height: Math.abs(y - event.clientY) + 'px'
-            });
-            document.body.append(rectangle);
+        if (this.start && this.distance > 4) {
+            this.drawRectangle(this.start, event);
             return;
         }
         if (other) {
             scene.pinch(dx / 2, dy / 2, zoom);
         }
-        else if (distance > 4 && (studio.snapshot().tool === 'Pan' || event.shiftKey)) {
+        else if (this.distance > 4 && (studio.snapshot().tool === 'Pan' || event.shiftKey)) {
             scene.pinch(dx, dy, 1);
         }
-        else if (distance > 4 && distance !== Infinity && studio.snapshot().pending) {
-            tap(event, gestures);
+        else if (this.distance > 4 && this.distance !== Infinity && studio.snapshot().pending) {
+            tap(event, this.gestures);
         }
-        else if (distance > 4) {
+        else if (this.distance > 4) {
             scene.orbit(-dx / 150, dy / 150, 1);
         }
-    }, options);
-    canvas.addEventListener('pointerup', (event) => {
-        if (!contacts.delete(event.pointerId)) {
+    }
+
+    private drawRectangle(start: PointerEvent, event: PointerEvent) {
+        const x = start.clientX, y = start.clientY;
+        Object.assign(this.rectangle.style, {
+            left: Math.min(x, event.clientX) + 'px',
+            top: Math.min(y, event.clientY) + 'px',
+            width: Math.abs(x - event.clientX) + 'px',
+            height: Math.abs(y - event.clientY) + 'px'
+        });
+        document.body.append(this.rectangle);
+    }
+
+    release(event: PointerEvent) {
+        const { scene, studio } = this.gestures;
+        if (!this.contacts.delete(event.pointerId)) {
             return;
         }
-        clearHold();
-        start = undefined;
-        if (rectangle.isConnected) {
-            const ids = scene.inRectangle(rectangle.getBoundingClientRect());
-            rectangle.remove();
+        this.clearHold();
+        this.start = undefined;
+        if (this.rectangle.isConnected) {
+            const ids = scene.inRectangle(this.rectangle.getBoundingClientRect());
+            this.rectangle.remove();
             const { multi } = studio.snapshot();
             if (multi) {
                 studio.multi([...new Set([...multi, ...ids])]);
@@ -297,49 +297,46 @@ export function bindBuildGestures(gestures: GestureOptions) {
             return;
         }
         const item = studio.selection;
-        if (sculpting) {
-            const edit = sculpting;
-            sculpting = undefined;
+        if (this.sculpting) {
+            const edit = this.sculpting;
+            this.sculpting = undefined;
             finishSculpting(studio, edit, scene.pick({ x: event.clientX, z: event.clientY }));
             return;
         }
-        if (stroke && item && studio.snapshot().partTool === stroke.tool) {
-            extendStroke(stroke, event, scene);
-            studio.partTool({ ...stroke.tool, blocks: computeFaceSelection(item, stroke.tool, stroke.hits) });
+        if (this.stroke && item && studio.snapshot().partTool === this.stroke.tool) {
+            extendStroke(this.stroke, event, scene);
+            studio.partTool({
+                ...this.stroke.tool,
+                blocks: computeFaceSelection(item, this.stroke.tool, this.stroke.hits)
+            });
         }
-        else if (!stroke && distance <= 4) {
-            const view = studio.snapshot();
-            if (view.tool === 'Orbit' && !view.multi && !view.target && !view.terrainTool && !view.partTool) {
-                if (
-                    lastTap && event.timeStamp - lastTap.timeStamp < 360 &&
-                    Math.hypot(lastTap.clientX - event.clientX, lastTap.clientY - event.clientY) < 16 &&
-                    studio.selection
-                ) {
-                    scene.focus(studio.selection);
-                    lastTap = undefined;
-                    return;
-                }
-                lastTap = event;
+        else if (!this.stroke && this.distance <= 4) {
+            this.tapSelection(event);
+        }
+        this.stroke = undefined;
+    }
+    private tapSelection(event: PointerEvent) {
+        const { scene, studio } = this.gestures;
+        const view = studio.snapshot();
+        if (view.tool === 'Orbit' && !view.multi && !view.target && !view.terrainTool && !view.partTool) {
+            if (
+                this.lastTap && event.timeStamp - this.lastTap.timeStamp < 360 &&
+                Math.hypot(this.lastTap.clientX - event.clientX, this.lastTap.clientY - event.clientY) < 16 &&
+                studio.selection
+            ) {
+                scene.focus(studio.selection);
+                this.lastTap = undefined;
+                return;
             }
-            tap(event, gestures, pressedId);
+            this.lastTap = event;
         }
-        stroke = undefined;
-    }, options);
-    function cancel(event: PointerEvent) {
-        if (contacts.delete(event.pointerId)) {
-            resetStroke();
-            lastTap = undefined;
+        tap(event, this.gestures, this.pressedId);
+    }
+
+    cancel(event: PointerEvent) {
+        if (this.contacts.delete(event.pointerId)) {
+            this.resetStroke();
+            this.lastTap = undefined;
         }
     }
-    canvas.addEventListener('pointercancel', cancel, options);
-    canvas.addEventListener('lostpointercapture', cancel, options);
-    canvas.addEventListener('wheel', (event) => {
-        event.preventDefault();
-        cancelGesture();
-        scene.orbit(0, 0, Math.exp(event.deltaY / 600));
-    }, { ...options, passive: false });
-    return () => {
-        cancelGesture();
-        controller.abort();
-    };
 }

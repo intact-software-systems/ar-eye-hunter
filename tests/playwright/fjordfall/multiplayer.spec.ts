@@ -982,3 +982,69 @@ test('a guest sees the host’s quick touch on a face and receives the paint edi
     await leave(page);
     await leave(host);
 });
+
+test('shared Build drag brush merges a stroke held across another artist’s edit', async ({ page, browser, baseURL }) => {
+    const visitor = await browser.newPage({ baseURL, viewport: { width: 1366, height: 768 }, hasTouch: true });
+    const original = await joinPainters(page, visitor);
+    const toggle = button(page, 'Drag brush');
+    await expect(toggle).toHaveAttribute('aria-pressed', 'false');
+    await toggle.press('Space');
+    await button(visitor, 'Drag brush').tap();
+    for (const artist of [page, visitor]) {
+        await expect(button(artist, 'Drag brush')).toHaveAttribute('aria-pressed', 'true');
+        await expect(artist.getByText(/drag the background to orbit/i)).toBeVisible();
+    }
+
+    const touch = await visitor.context().newCDPSession(visitor);
+    await touch.send('Input.dispatchTouchEvent', { type: 'touchStart', touchPoints: [{ x: 647, y: 465 }] });
+    await touch.send('Input.dispatchTouchEvent', { type: 'touchMove', touchPoints: [{ x: 590, y: 455 }] });
+    await page.mouse.move(438, 427);
+    await page.mouse.down();
+    await page.mouse.move(500, 438, { steps: 5 });
+    await expect(visitor.getByLabel('Fjordfall landscape', { exact: true })).toHaveAccessibleDescription(
+        /face.*friend/i
+    );
+    await page.mouse.up();
+    await expect(button(visitor, 'Guest · 2')).toBeVisible();
+    await touch.send('Input.dispatchTouchEvent', { type: 'touchEnd', touchPoints: [] });
+    const merged = await sharedCreation(page, visitor, 3);
+    expect(merged.id).toBe(original.id);
+    const colours = Object.values(merged.sketch.overrides);
+    const mint = colours.filter((ink) => ink === 8);
+    const violet = colours.filter((ink) => ink === 5);
+    expect(mint.length).toBeGreaterThan(1);
+    expect(violet.length).toBeGreaterThan(1);
+    await Promise.all([
+        page.screenshot({ path: test.info().outputPath('brush-host.png') }),
+        visitor.screenshot({ path: test.info().outputPath('brush-guest.png') })
+    ]);
+
+    await button(page, 'Undo').click();
+    expect(Object.values((await sharedCreation(page, visitor, 4)).sketch.overrides)).toEqual(violet);
+    await button(visitor, 'Undo').click();
+    expect(await sharedCreation(page, visitor, 5)).toEqual(original);
+    await button(page, 'Redo').click();
+    expect(Object.values((await sharedCreation(page, visitor, 6)).sketch.overrides)).toEqual(mint);
+    await button(visitor, 'Redo').click();
+    expect(await sharedCreation(page, visitor, 7)).toEqual(merged);
+    await leave(visitor);
+    await leave(page);
+});
+
+test('shared Build drag brush respects a demotion during a touch stroke', async ({ page, browser, baseURL }) => {
+    const visitor = await browser.newPage({ baseURL, viewport: { width: 1366, height: 768 }, hasTouch: true });
+    const original = await joinPainters(page, visitor);
+    await button(visitor, 'Drag brush').tap();
+    const touch = await visitor.context().newCDPSession(visitor);
+    await touch.send('Input.dispatchTouchEvent', { type: 'touchStart', touchPoints: [{ x: 647, y: 465 }] });
+    await touch.send('Input.dispatchTouchEvent', { type: 'touchMove', touchPoints: [{ x: 590, y: 455 }] });
+    await button(page, 'Worlds').click();
+    await page.getByText(/Host controls/).click();
+    await page.getByRole('combobox', { name: 'Role', exact: true }).selectOption('Spectator');
+    await page.keyboard.press('Escape');
+    await touch.send('Input.dispatchTouchEvent', { type: 'touchEnd', touchPoints: [] });
+    await expect(visitor.getByRole('alert')).toContainText('Spectator access');
+    expect(await sharedCreation(page, visitor, 1)).toEqual(original);
+    await leave(visitor);
+    await leave(page);
+});

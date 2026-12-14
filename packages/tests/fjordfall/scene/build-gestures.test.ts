@@ -204,3 +204,15 @@ it('opens actions from the keyboard on the selected creation', () => {
     canvas.dispatchEvent(Object.assign(new Event('keydown'), { key: 'F10', shiftKey: true }));
     expect(actions).toHaveBeenCalledWith(item.id);
 });
+
+it('paints a selected Build face when the drag brush is active', () => {
+    const { pointer, studio, scene } = workshop({
+        mode: 'Build',
+        dragBrush: { shape: 'Brush', size: 1, mirror: 'Off', strength: 1 }
+    });
+    pointer('pointerdown');
+    pointer('pointermove', 20);
+    pointer('pointerup', 20);
+    expect(studio.paint).toHaveBeenCalledWith(expect.objectContaining({ overrides: { 1567: 3 } }));
+    expect(scene.orbit).not.toHaveBeenCalled();
+});

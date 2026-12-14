@@ -471,6 +471,9 @@ export class Studio {
     brush(brush: StudioView['brush']) {
         this.publish({ brush });
     }
+    dragBrush(dragBrush: StudioView['dragBrush']) {
+        this.publish({ dragBrush }, 'transient');
+    }
     ink(ink: number) {
         this.publish({ ink });
     }
