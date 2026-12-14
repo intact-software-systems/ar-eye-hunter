@@ -1,5 +1,9 @@
 import { Waves } from 'lucide-react';
-import { useMemo, useRef, useState } from 'react';
+import {
+    useMemo,
+    useRef,
+    useState
+} from 'react';
 
 import { RecipeEditor } from '../abilities/recipe-editor.tsx';
 import { designSwimmer, type SwimmerDesign } from '../drawing/swimmer-design.ts';
@@ -10,10 +14,24 @@ import type { FjordWorld, WorldObject } from '../world/fjord-world.ts';
 import { LaunchStudio } from '../world/launch-studio.tsx';
 import { releaseCreation, type Destination } from '../world/release-creation.ts';
 import type { Studio } from '../world/studio.ts';
-import { MotionPicker, motionPreview, type QuickMotion } from './motion-picker.tsx';
+import {
+    MotionPicker,
+    motionPreview,
+    type QuickMotion
+} from './motion-picker.tsx';
 import { PersonalityPicker } from './personality-picker.tsx';
-import { prepareIsland, releaseDestinations, releaseSites, swimTrial, type SwimRecipe } from './prepare-island.ts';
-import { ReleaseControls, SwimArea, type ReleasePosition } from './release-position.tsx';
+import {
+    prepareIsland,
+    releaseDestinations,
+    releaseSites,
+    swimTrial,
+    type SwimRecipe
+} from './prepare-island.ts';
+import {
+    ReleaseControls,
+    SwimArea,
+    type ReleasePosition
+} from './release-position.tsx';
 import { RestControls } from './rest-controls.tsx';
 import { SwimPath } from './swim-path.tsx';
 import { SwimPreview } from './swim-preview.tsx';
@@ -264,7 +282,9 @@ function WorkshopPreview(
                 paused={paused}
                 quality={studio.graphics.choice}
                 placement={step === 3}
-                editLoop={step === 3 && drawingLoop ? routes.change : undefined}
+                editLoop={step === 3 && drawingLoop && trial
+                    ? (points) => routes.change(points, trial.history)
+                    : undefined}
             />
             {step !== 0 && (
                 <button onClick={() => setPaused(!paused)}>{paused ? 'Resume preview' : 'Pause preview'}</button>
@@ -378,7 +398,7 @@ function SwimRelease(
                 setEditing={setDrawingLoop}
                 fish={fish}
                 route={route}
-                change={routes.change}
+                change={(points) => routes.change(points, history)}
                 undo={routes.undo}
             />
             <span>{world.name} · {fish.swim.mode}</span>

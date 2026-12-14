@@ -3,7 +3,11 @@ import { useState } from 'react';
 import { AreaPicker } from '../controls/area-picker.tsx';
 import type { SwimPoint } from '../play/swim.ts';
 import { lagoonSearchRadius } from '../terrain/swimming-water.ts';
-import type { FjordWorld, GroundPoint, WorldObject } from '../world/fjord-world.ts';
+import type {
+    FjordWorld,
+    GroundPoint,
+    WorldObject
+} from '../world/fjord-world.ts';
 import { releaseSites } from './prepare-island.ts';
 import { ReleaseMap } from './release-map.tsx';
 
@@ -15,6 +19,7 @@ export interface ReleasePosition extends Heading {
     readonly site: number;
     readonly sites: readonly { readonly water: GroundPoint; }[];
 }
+
 export function moveLoop(route: readonly SwimPoint[], from: Heading, to: Heading) {
     const turn = (to.turns - from.turns + 4) % 4;
     return route.map((point) => {
@@ -25,12 +30,14 @@ export function moveLoop(route: readonly SwimPoint[], from: Heading, to: Heading
         return { x: to.x + x, z: to.z + z, depth: point.depth };
     });
 }
+
 interface PositionProps {
     readonly world: FjordWorld;
     readonly history: readonly ReleasePosition[];
     readonly chooseArea?: () => void;
     readonly change: (history: readonly ReleasePosition[]) => void;
 }
+
 export function ReleaseControls({ world, history, chooseArea, change }: PositionProps) {
     const [map, setMap] = useState(false);
     const current = history.at(-1)!;
@@ -87,7 +94,7 @@ export function SwimArea({ world, item, history, place }: SwimAreaProps) {
             place([...history.slice(-31), position]);
         }
         else {
-            place(history);
+            place([...history.slice(0, -1), position]);
         }
     }
     return (

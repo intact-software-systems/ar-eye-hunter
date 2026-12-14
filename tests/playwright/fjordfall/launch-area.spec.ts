@@ -1,4 +1,8 @@
-import { expect, test, type Page } from '@playwright/test';
+import {
+    expect,
+    test,
+    type Page
+} from '@playwright/test';
 
 import { createTerrain, type TerrainMaterial } from '../../../apps/fjordfall/src/terrain/landscapes.ts';
 import { createWorld } from '../../../apps/fjordfall/src/world/fjord-world.ts';
@@ -9,12 +13,14 @@ import {
     worldFile
 } from './studio-controls.ts';
 
-async function openLake(page: Page, halfWidth: number, center = 60) {
+async function openLake(page: Page, halfLength: number, { halfWidth, centers } = { halfWidth: 8, centers: [60] }) {
     const edits: Record<string, TerrainMaterial> = {};
-    for (let x = center - 8; x < center + 8; x++) {
-        for (let z = -halfWidth; z < halfWidth; z++) {
-            for (let y = -4; y < 0; y++) {
-                edits[[x, y, z].join(',')] = 'Water';
+    for (const center of centers) {
+        for (let x = center - halfWidth; x < center + halfWidth; x++) {
+            for (let z = -halfLength; z < halfLength; z++) {
+                for (let y = -4; y < 0; y++) {
+                    edits[[x, y, z].join(',')] = 'Water';
+                }
             }
         }
     }
@@ -204,14 +210,66 @@ test('try a distant building site, back out of a map change and cancel without c
     await expect(button(page, 'Blank world · 0 objects')).toHaveCount(0);
 });
 
-test('release a swimmer at a distant lake and return to its shore', async ({ page, hasTouch }) => {
-    const terrain = await openLake(page, 8, 110);
+async function chooseLake(page: Page) {
     for (const name of ['Try the trout', 'Make 3D', 'Bring to life', 'Swim', 'Choose world', 'My worlds']) {
         await button(page, name).click();
     }
+}
+
+test('reselect a lake after drawing a path at the automatic spot, undo and release at the distant lake', async ({ page }) => {
+    await openLake(page, 8, { halfWidth: 4, centers: [0, 110] });
+    await chooseLake(page);
+    await page.getByRole('button', { name: /^(This world · )?Moon lake/ }).click();
+    const position = page.getByLabel('Release position');
+    const first = await position.innerText();
+    await button(page, 'Set swim path').click();
+    await button(page, 'Add right').click();
+    await button(page, 'Back').click();
+    await button(page, 'My worlds').click();
+    await page.getByRole('button', { name: /^Choose area in .*Moon lake/ }).click();
+    const map = page.getByLabel('World map', { exact: true });
+    for (let i = 0; i < 11; i++) {
+        await map.press('Shift+ArrowRight');
+    }
+    await button(page, 'Preview here').click();
+    await expect(position).not.toHaveText(first);
+    await expect(button(page, 'Undo placement')).toBeEnabled();
+    await expect(button(page, 'Release fish')).toBeEnabled();
+    await button(page, 'Undo placement').click();
+    await expect(position).toHaveText(first);
+    await button(page, 'Choose area').click();
+    for (let i = 0; i < 11; i++) {
+        await map.press('Shift+ArrowRight');
+    }
+    await button(page, 'Preview here').click();
+    await button(page, 'Release fish').click();
+    await button(page, 'Edit world').click();
+    const { world } = await worldFile(page);
+    const fish = world.objects[0];
+    expect(Math.abs(fish.x - 110)).toBeLessThan(2);
+    expect(fish.swim?.route).toEqual([{ x: fish.x + 1, z: fish.z, depth: .12 }]);
+});
+
+test('previewing the same lake limits Next spot to the selected area without a redundant undo', async ({ page }) => {
+    await openLake(page, 8, { halfWidth: 4, centers: [0, 50] });
+    await chooseLake(page);
+    await page.getByRole('button', { name: /^(This world · )?Moon lake/ }).click();
+    await expect(button(page, 'Next spot')).toBeEnabled();
+    await button(page, 'Choose area').click();
+    await button(page, 'Preview here').click();
+    await expect(button(page, 'Next spot')).toBeDisabled();
+    await expect(button(page, 'Undo placement')).toBeDisabled();
+});
+
+test('release a swimmer at a distant lake and return to its shore', async ({ page, hasTouch }) => {
+    const terrain = await openLake(page, 8, { halfWidth: 8, centers: [110] });
+    await chooseLake(page);
     const area = page.getByRole('button', { name: /^Choose area in .*Moon lake/ });
     await expect(area).toBeVisible();
-    await expect(page.getByRole('button', { name: /^(This world · )?Moon lake/ })).toBeDisabled();
+    const automatic = page.getByRole('button', { name: /^(This world · )?Moon lake/ });
+    await expect(automatic).toContainText('No clear water');
+    await expect(automatic).toBeDisabled();
+    await picture(page, 'swim-area-chooser');
     await area.click();
     const map = page.getByLabel('World map', { exact: true });
     await button(page, 'Preview here').click();
@@ -254,16 +312,30 @@ test('release a swimmer at a distant lake and return to its shore', async ({ pag
     await picture(page, 'swim-lake-shore');
     await button(page, 'Follow fish').click();
     await button(page, 'Return to shore').click();
+    await button(page, 'Map').click();
+    await map.press('Shift+ArrowDown');
+    await button(page, 'Guide me').click();
+    const guide = page.getByLabel('Waypoint directions');
+    await expect(guide).toContainText('10 m');
+    await page.keyboard.down('s');
+    await expect(guide).toContainText(/[4-8] m/);
+    await page.keyboard.up('s');
     await button(page, 'Add another').click();
-    await expect(button(page, 'Release fish')).toBeEnabled();
-    await button(page, 'Cancel').click();
+    await button(page, 'Release fish').click();
+    await expect(page.getByRole('dialog')).toBeHidden();
     await button(page, 'Edit world').click();
     const { world } = await worldFile(page);
-    expect(world.objects).toHaveLength(1);
-    const fish = world.objects[0];
+    expect(world.objects).toHaveLength(2);
+    const [fish, copy] = world.objects;
     expect(first).toContain(fish.x + ', ' + fish.z);
     expect(fish.swim?.route).toEqual([{ x: fish.x + 1, z: fish.z, depth: .12 }]);
+    expect(Math.abs(copy.x - 110)).toBeLessThan(8);
+    expect(copy.x).not.toBe(fish.x);
+    expect(copy.swim?.route).toEqual([{ x: copy.x + 1, z: copy.z, depth: .12 }]);
     expect(world.terrain).toEqual(terrain);
+    await button(page, 'Close').click();
+    await button(page, 'Undo').click();
+    expect((await worldFile(page)).world.objects).toEqual([fish]);
     await button(page, 'Close').click();
     await button(page, 'Undo').click();
     expect((await worldFile(page)).world.objects).toEqual([]);
