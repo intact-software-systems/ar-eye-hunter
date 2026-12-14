@@ -172,17 +172,17 @@ it('keeps a single platform seat under host control and shows its passenger to o
     play.access = access;
     access.admit('guest', false);
     const interact = { ...idleInput, interact: true };
-    access.lock(item.id, { owner: 'host', team: '', drive: true });
+    access.lock(item.id, { owner: 'host', team: '', drive: true, carry: true });
     const denied = play.advanceRoom(1 / 60, new Map([['guest', interact]]));
     expect(denied.get('guest')?.message).toContain('reserved');
-    access.lock(item.id, { owner: 'guest', team: '', drive: true });
+    access.lock(item.id, { owner: 'guest', team: '', drive: true, carry: true });
     const seats = play.advanceRoom(1 / 60, new Map([['guest', interact], ['host', interact]]));
     expect(seats.get('guest')?.occupied).toBe(item.id);
     expect(seats.get('host')?.occupied).toBeUndefined();
     const host = seats.get('host')!;
     expect(host.players[0]).toMatchObject({ id: 'guest', x: host.poses[0].x, z: item.z });
     expect(host.players[0].y).toBeGreaterThan(1);
-    access.lock(item.id, { owner: 'host', team: '', drive: true });
+    access.lock(item.id, { owner: 'host', team: '', drive: true, carry: true });
     expect(play.advanceRoom(1 / 60, new Map([['guest', idleInput]])).get('guest')?.occupied).toBeUndefined();
 });
 it('keeps boarding specific to an active platform path across save and removal', () => {

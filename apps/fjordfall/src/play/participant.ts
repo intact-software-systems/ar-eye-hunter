@@ -57,7 +57,27 @@ export class Participant {
     }
     team = '';
     assignedTeam = '';
-    held?: PlayObject;
+    private carrying?: {
+        target: PlayObject;
+        origin: Pick<PlayObject, 'box' | 'floor' | 'altitude' | 'placementHeight'>;
+    };
+    get held() {
+        return this.carrying?.target;
+    }
+    pickUp(target: PlayObject) {
+        const { box, floor, altitude, placementHeight } = target;
+        this.carrying = { target, origin: { box, floor, altitude, placementHeight } };
+        target.heldBy = this.id;
+        target.placementHeight = 0;
+    }
+    cancelCarry() {
+        if (this.carrying) {
+            const { target, origin } = this.carrying;
+            Object.assign(target, origin);
+            target.heldBy = '';
+            this.carrying = undefined;
+        }
+    }
     floor = 0;
     altitude = 0;
     impulse = 0;
@@ -210,7 +230,7 @@ export class Participant {
             target.floor = floor;
             target.heldBy = '';
             target.altitude = 0;
-            this.held = undefined;
+            this.carrying = undefined;
             return;
         }
         if (!this.driver) {

@@ -120,7 +120,7 @@ it('keeps the collected Escape key when the host revokes driving', () => {
     const driving = play.advanceRoom(1 / 60, enter).get('guest')!;
     expect(driving.occupied).toBe(exit.id);
     expect(driving.game?.inventory).toEqual(['Key']);
-    access.lock(exit.id, { owner: 'host', team: '', drive: true });
+    access.lock(exit.id, { owner: 'host', team: '', drive: true, carry: true });
     const walking = play.advanceRoom(1 / 60, walk).get('guest')!;
     expect(walking.occupied).toBeUndefined();
     expect(walking.game?.inventory).toEqual(['Key']);

@@ -13,7 +13,7 @@ it('enforces owner, builder, player and spectator roles and locked objects at ac
     expect(access.canEdit('b')).toBe(true);
     access.assign('b', { role: 'Player', team: 'Blue' });
     expect(access.canEdit('b')).toBe(false);
-    access.lock('boat', { owner: '', team: 'Red', drive: true });
+    access.lock('boat', { owner: '', team: 'Red', drive: true, carry: true });
     expect(access.canDrive('b', 'boat')).toBe(false);
     access.assign('b', { role: 'Player', team: 'Red' });
     expect(access.canDrive('b', 'boat')).toBe(true);
@@ -49,7 +49,7 @@ it('waits for trusted membership and restores assignments and ownership across s
     const access = new HostPermissions('host', 2, (id) => sessions.get(id));
     access.admit('guest', false);
     access.assign('guest', { role: 'Spectator', team: 'Blue' });
-    access.lock('boat', { owner: 'account', team: '', drive: true });
+    access.lock('boat', { owner: 'account', team: '', drive: true, carry: true });
     access.remove('guest');
     expect(access.admit('new', false)).toBeUndefined();
     expect(access.canEdit('new')).toBe(false);
@@ -119,7 +119,7 @@ it('a designer can draw and resculpt existing creations but cannot change world 
     ) {
         expect(access.allows('artist', world, next)).toBe(false);
     }
-    access.lock(item.id, { team: 'Red', owner: '', drive: false });
+    access.lock(item.id, { team: 'Red', owner: '', drive: false, carry: true });
     expect(access.allows('artist', world, { ...world, objects: [painted] })).toBe(false);
     expect(access.canEditObject('artist', item.id)).toBe(false);
     access.locked = true;

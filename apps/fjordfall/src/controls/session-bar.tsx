@@ -79,7 +79,12 @@ export function PlayControls({ studio, reset }: { studio: Studio; reset?: () => 
         );
     }
     if (studio.room && !studio.room.host) {
-        return <button onClick={() => void studio.leave()}>Leave room</button>;
+        return (
+            <>
+                {studio.room.access.paused && <strong role="status">Paused by host</strong>}
+                <button onClick={() => void studio.leave()}>Leave room</button>
+            </>
+        );
     }
     return (
         <>

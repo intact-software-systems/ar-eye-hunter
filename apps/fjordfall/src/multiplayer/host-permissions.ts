@@ -20,6 +20,7 @@ export interface ObjectAccess {
     readonly owner: string;
     readonly team: string;
     readonly drive: boolean;
+    readonly carry: boolean;
 }
 
 function protectedDesignFields({ sketch, light, paintProperties, surfaceEffects, ...protectedFields }: WorldObject) {
@@ -39,6 +40,7 @@ export class HostPermissions {
     readonly director: string;
     readonly capacity: number;
     private readonly assignments = new Map<string, Membership>();
+    private readonly restrictedPlayers = new Set<string>();
     private readonly departed = new Set<string>();
     readonly members = new Map<
         string,
@@ -149,14 +151,37 @@ export class HostPermissions {
         const lock = this.locks.get(object);
         return this.canEdit(id) && (id === this.director || !lock || this.owns(id, lock));
     }
+    allowPossession(id: string, allowed: boolean) {
+        const member = this.members.get(id);
+        if (!member || id === this.director) {
+            return;
+        }
+        if (allowed) {
+            this.restrictedPlayers.delete(member.principalId);
+        }
+        else {
+            this.restrictedPlayers.add(member.principalId);
+        }
+        this.permissionsChanged?.();
+    }
+    possessionAllowed(id: string) {
+        const member = this.members.get(id);
+        return !!member && member.role !== 'Spectator' && !this.restrictedPlayers.has(member.principalId);
+    }
     canDrive(id: string, object: string) {
+        return this.canPossess(id, object, 'drive');
+    }
+    canCarry(id: string, object: string) {
+        return this.canPossess(id, object, 'carry');
+    }
+    private canPossess(id: string, object: string, action: 'drive' | 'carry') {
         if (id === this.director) {
             return true;
         }
         const role = this.members.get(id);
         const lock = this.locks.get(object);
-        return !!role && this.resolvePrincipal(id) === role.principalId && role.role !== 'Spectator' &&
-            (!lock || lock.drive && this.owns(id, lock));
+        return !!role && this.resolvePrincipal(id) === role.principalId && this.possessionAllowed(id) &&
+            (!lock || lock[action] && this.owns(id, lock));
     }
     allows(id: string, current: FjordWorld, next: FjordWorld) {
         if (!this.canEdit(id)) {

@@ -293,8 +293,8 @@ it('revokes only the affected queued claim when object permissions change during
         const writing = host.command('host', { kind: 'edit', round: 0, proposal: { id: 'rename', data, base: 1 } });
         const revoked = host.command('guest', claim(fish.id));
         const allowed = host.command('other', claim(dock.id));
-        host.access.lock(fish.id, { owner: 'host', team: '', drive: true });
-        host.access.lock(fish.id, { owner: '', team: '', drive: true });
+        host.access.lock(fish.id, { owner: 'host', team: '', drive: true, carry: true });
+        host.access.lock(fish.id, { owner: '', team: '', drive: true, carry: true });
         expect((await writing)?.error).toBe('');
         expect((await revoked)?.error).toBeTruthy();
         expect((await allowed)?.error).toBe('');

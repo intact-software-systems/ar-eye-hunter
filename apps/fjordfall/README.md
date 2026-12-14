@@ -299,6 +299,11 @@ the original scene. A new rule can address any creation.
    objects and change terrain and rules. Players can play and drive. Spectators can
    explore without driving or scoring. The room remembers assigned roles and teams
    when guests reconnect with the same account while the host remains online.
+   Clear **Can drive and carry** to restrict a guest across all creations. Under
+   each creation, **Allow driving** and **Allow carrying** work independently.
+   Both respect the assigned owner and team. When access ends, the driver exits
+   and any carried creation returns to where it was picked up. Guests see
+   **Paused by host** while the host adjusts settings during a pause.
    Each avatar entering a touch trigger runs its actions.
 4. **Edit creation** asks the host for exclusive access to one creation. Other players can work elsewhere. They see a small live thumbnail when selecting the creation. Only accepted changes enter the shared document. Cancel or finish to release it. A room draft lasts only for that session. After loss of access, use **Save as new** while still connected if permitted.
 5. Keep the host tab active. **Worlds → Export** saves the accepted room copy.

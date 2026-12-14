@@ -50,6 +50,17 @@ export function HostControls({ room }: { room: RoomSession; }) {
                                 {roles.map((role) => <option key={role}>{role}</option>)}
                             </select>
                         </label>
+                        <label>
+                            Can drive and carry<input
+                                type="checkbox"
+                                disabled={member.role === 'Spectator'}
+                                checked={access.possessionAllowed(id)}
+                                onChange={(event) => {
+                                    access.allowPossession(id, event.target.checked);
+                                    refresh();
+                                }}
+                            />
+                        </label>
                         {member.role === 'Designer' && (
                             <small>
                                 Can draw, reshape and paint existing creations. Builders place objects and change rules
@@ -75,7 +86,7 @@ function ObjectLocks({ room, refresh }: { room: RoomSession; refresh(): void; })
     const { access } = room;
     const guests = [...access.members].filter(([id]) => id !== access.director);
     return room.head.world.objects.map((item) => {
-        const lock = access.locks.get(item.id) ?? { owner: '', team: '', drive: true };
+        const lock = access.locks.get(item.id) ?? { owner: '', team: '', drive: true, carry: true };
         function change(patch: Partial<ObjectAccess>) {
             access.lock(item.id, { ...lock, ...patch });
             refresh();
@@ -111,6 +122,13 @@ function ObjectLocks({ room, refresh }: { room: RoomSession; refresh(): void; })
                         type="checkbox"
                         checked={lock.drive}
                         onChange={() => change({ drive: !lock.drive })}
+                    />
+                </label>
+                <label>
+                    Allow carrying<input
+                        type="checkbox"
+                        checked={lock.carry}
+                        onChange={() => change({ carry: !lock.carry })}
                     />
                 </label>
             </fieldset>

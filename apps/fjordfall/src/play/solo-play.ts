@@ -440,13 +440,15 @@ export class SoloPlay {
             return;
         }
         if (kind === 'Pick up') {
+            if (this.access && !this.access.canCarry(player.id, target.item.id)) {
+                player.hint('The host has reserved this creation.', this.tick);
+                return;
+            }
             if (
                 !player.driver && !player.held && !target.broken && !target.heldBy && !target.carrier &&
                 ![...this.players.values()].some((p) => p.driver === target)
             ) {
-                target.heldBy = player.id;
-                target.placementHeight = 0;
-                player.held = target;
+                player.pickUp(target);
             }
             return;
         }

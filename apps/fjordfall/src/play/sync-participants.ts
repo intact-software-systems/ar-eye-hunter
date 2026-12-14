@@ -15,11 +15,11 @@ export function syncParticipants({ members, inputs, access, spawn, enterPreview 
     const ids = [...inputs.keys()].sort();
     for (const [id, player] of members) {
         const spectating = access?.members.get(id)?.role === 'Spectator';
-        if (!inputs.has(id) || player.spectating !== spectating) {
-            if (player.held) {
-                player.held.heldBy = '';
-                player.held.altitude = 0;
-            }
+        const leaving = !inputs.has(id) || player.spectating !== spectating;
+        if (player.held && (leaving || access && !access.canCarry(id, player.held.item.id))) {
+            player.cancelCarry();
+        }
+        if (leaving) {
             members.delete(id);
         }
         else if (player.driver && access && !access.canDrive(id, player.driver.item.id)) {
