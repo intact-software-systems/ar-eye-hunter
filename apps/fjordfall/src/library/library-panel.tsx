@@ -71,7 +71,7 @@ export function LibraryPanel({ studio, close, children, expanded }: LibraryProps
                 <fieldset disabled={busy}>
                     <LibraryBackup
                         studio={studio}
-                        empty={!versions.length}
+                        versions={versions}
                         clearNotice={() => message('')}
                         restore={(preview, choice, success) =>
                             void change(studio.files.restoreVersions(preview, choice), success)}

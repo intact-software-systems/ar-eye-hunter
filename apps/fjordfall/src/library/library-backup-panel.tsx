@@ -2,14 +2,16 @@ import { useState } from 'react';
 import type { Studio } from '../world/studio.ts';
 import { downloadJson } from './download-json.ts';
 import { libraryBackup, previewBackup, readBackup, type BackupPreview } from './library-backup.ts';
+import type { LibraryVersion } from './library-version.ts';
+import { TransferPanel } from './transfer-panel.tsx';
 
 interface BackupProps {
     readonly studio: Studio;
-    readonly empty: boolean;
+    readonly versions: readonly LibraryVersion[];
     readonly clearNotice: () => void;
     readonly restore: (preview: BackupPreview, choice: 'local' | 'both', success: string) => void;
 }
-export function LibraryBackup({ studio, empty, restore, clearNotice }: BackupProps) {
+export function LibraryBackup({ studio, versions, restore, clearNotice }: BackupProps) {
     const [reading, setReading] = useState(false);
     const [error, report] = useState('');
     const [preview, review] = useState<BackupPreview>();
@@ -55,7 +57,8 @@ export function LibraryBackup({ studio, empty, restore, clearNotice }: BackupPro
     return (
         <fieldset disabled={reading}>
             <p>Back up folders and saved versions. Save your current world first. Presets are separate.</p>
-            <button disabled={empty} onClick={() => void read()}>Back up library</button>
+            <button disabled={!versions.length} onClick={() => void read()}>Back up library</button>
+            {!preview && <TransferPanel versions={versions} receive={(file) => void read(file)} />}
             {!preview && (
                 <label>
                     Restore library backup<input
