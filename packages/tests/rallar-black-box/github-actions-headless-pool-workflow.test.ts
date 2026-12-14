@@ -27,6 +27,7 @@ import {
     toApiMutationRouteFailure
 } from '../../../apps/api-v1/src/routes/api-mutation-route-failure.ts';
 import { admitAllLocalAlmManifest } from '../../../apps/rallar-black-box/scripts/select-all-local-alm-manifest.mjs';
+import { decodeBoolean } from '../../shared-test/rallar-bb-test/distributed-artifact-analysis/decode-artifact-json-values.ts';
 import {
     formatJsonSchemaValidationErrors,
     validateJsonSchema,
@@ -196,13 +197,14 @@ function manualJobSelected(job: WorkflowJob, executionMode: string, attempt: num
         return true;
     }
     const expression = /^\$\{\{([\s\S]+)\}\}$/.exec(job.if)?.[1] ?? job.if;
-    const selected: unknown = runInNewContext(expression, {
+    const context = {
         inputs: { execution_mode: executionMode, target_agent_count: 10 },
         github: { run_attempt: String(attempt) },
         cancelled: () => false,
         needs: { 'mixed-plan': { result: planSucceeded ? 'success' : 'skipped' } }
-    }, { timeout: 1000 });
-    if (typeof selected !== 'boolean') {
+    };
+    const selected = decodeBoolean(runInNewContext(expression, context, { timeout: 1000 }));
+    if (selected === undefined) {
         throw new Error('Manual execution-mode condition did not return a boolean');
     }
     return selected;
