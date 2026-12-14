@@ -577,3 +577,36 @@ test('a shared meeting point offers optional directions and clears on a new roun
     await leave(guest.page);
     await leave(page);
 });
+
+test('keep a shared project locally and reopen it after leaving and reloading', async ({ page, browser, baseURL }) => {
+    const host = await startPlayer(page);
+    const visitor = await browser.newPage({ baseURL, viewport: { width: 390, height: 844 }, hasTouch: true });
+    const guest = await startPlayer(visitor);
+    await drawDot(visitor, 0);
+    await expect(button(visitor, 'Saved')).toBeVisible();
+    const original = await exported(visitor);
+    await button(page, 'Try the trout').click();
+    await expect(button(page, 'Saved')).toBeVisible();
+    const source = await exported(page);
+    await together(guest, await share(host));
+    await button(visitor, 'Worlds').tap();
+    await expect(button(visitor, 'Save local copy')).toBeVisible({ timeout: 2500 });
+    await button(visitor, 'Save local copy').tap();
+    await expect(button(visitor, 'Saved locally')).toBeDisabled();
+    await drawDot(page, -80);
+    await expect(button(page, 'Host · 2')).toBeVisible();
+    await expect(button(visitor, 'Save local copy')).toBeEnabled();
+    await expect(visitor.getByText('Version 1 saved locally.')).toBeVisible({ timeout: 2000 });
+    await button(visitor, 'Leave room').tap();
+    await expect(button(visitor, 'Saved')).toBeVisible();
+    expect(await exported(visitor)).toEqual(original);
+    await visitor.reload();
+    await button(visitor, 'Worlds').tap();
+    await expect(visitor.getByRole('button', { name: /Room copy/ })).toBeVisible();
+    await visitor.keyboard.press('Escape');
+    const copy = await exported(visitor);
+    expect(copy.sketch).toEqual(source.sketch);
+    expect(copy.id).not.toBe(source.id);
+    expect(copy.id).not.toBe(original.id);
+    await leave(page);
+});

@@ -10,6 +10,7 @@ import {
 import { protectedPartIssue } from '../drawing/reconcile-creation.ts';
 import { copyWorld } from '../library/copy-world.ts';
 import { isVersion, type LibraryVersion } from '../library/library-version.ts';
+import { RoomCopies } from '../library/room-copies.ts';
 import { moveFacePaint } from '../materials/face-paint.ts';
 import type { RoomChange } from '../multiplayer/room-edits.ts';
 import type { RoomSession } from '../multiplayer/room-session.ts';
@@ -71,7 +72,7 @@ export class Studio {
     private view: StudioView;
     room?: RoomSession;
     gridSnap = false;
-    private solo?: { view: StudioView; tabs: Workspaces; };
+    private solo?: { view: StudioView; tabs: Workspaces; copies: RoomCopies; };
     private tabs = new Workspaces();
     private draftSave?: Promise<string>;
     readonly files: StudioFiles;
@@ -178,7 +179,7 @@ export class Studio {
             await room.close();
             return;
         }
-        this.solo = { view: { ...this.view, busy: false }, tabs: this.tabs };
+        this.solo = { view: { ...this.view, busy: false }, tabs: this.tabs, copies: new RoomCopies() };
         this.tabs = new Workspaces('room');
         this.room = room;
         room.attach((change) => {
@@ -206,6 +207,24 @@ export class Studio {
         }
         this.publish(next);
     }
+    get roomCopyStatus() {
+        return this.room && this.solo?.copies.status(this.room.head.revision);
+    }
+    get roomCopyNotice() {
+        return this.solo?.copies.notice;
+    }
+    async saveRoomCopy() {
+        const { room, solo } = this;
+        if (!solo || !room || room.edits.saving || this.disposed) {
+            return;
+        }
+        const saving = solo.copies.save(room.head, this.dependencies);
+        this.publish({});
+        await saving;
+        if (this.room === room) {
+            this.publish({});
+        }
+    }
     async leave() {
         if (!this.room || !this.solo) {
             return;
@@ -215,6 +234,10 @@ export class Studio {
         this.room = undefined;
         this.publish({ busy: true });
         this.tabs = solo.tabs;
+        await solo.copies.pending;
+        if (solo.copies.worlds.length) {
+            solo.view = { ...solo.view, worlds: [...solo.view.worlds, ...solo.copies.worlds] };
+        }
         try {
             await room.close();
             this.publish(solo.view);

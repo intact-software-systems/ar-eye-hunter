@@ -30,7 +30,7 @@ const openVersions = vi.hoisted(() => vi.fn());
 vi.mock('@shared-web/browser/rallar.ts', () => ({ rallar: { data: { open: openVersions } } }));
 vi.mock('../../../../apps/fjordfall/src/multiplayer/room-session.ts', () => ({ RoomSession: { open: openSession } }));
 
-async function openStudio() {
+async function openStudio(beforeWrite?: () => void) {
     let next = 0;
     const nextId = () => String(++next);
     const slots = new Map<string, WorldSlot>();
@@ -41,6 +41,7 @@ async function openStudio() {
         open: async () => ({
             get: async (id) => slots.get(id),
             set: async (id, slot) => {
+                beforeWrite?.();
                 slots.set(id, slot);
             },
             getAll: async () => [...slots.values()],
@@ -1356,5 +1357,58 @@ it('prevents queuing more changes behind a submitted workshop draft until the ow
     expect(edit).toHaveBeenCalledTimes(1);
     report({ world, resetHistory: true, notice: 'Returned' });
     expect(studio.commit({ ...world, name: 'More' })).toBe(true);
+    await studio.dispose();
+});
+
+it('retries a failed room copy without leaving or overwriting the private slot', async () => {
+    const write = vi.fn();
+    const studio = await openStudio(write);
+    const original = studio.snapshot().world;
+    await joinRoom(studio, createWorld('shared'));
+    write.mockImplementationOnce(() => {
+        throw new Error('quota');
+    });
+    await studio.saveRoomCopy();
+    expect(studio.roomCopyStatus).toBe('Retry');
+    expect(studio.room).toBeDefined();
+    await studio.saveRoomCopy();
+    expect(studio.roomCopyStatus).toBe('Saved');
+    await studio.leave();
+    expect(studio.snapshot().world).toBe(original);
+    expect(studio.snapshot().worlds).toHaveLength(2);
+    await studio.dispose();
+});
+
+it('keeps one detached project per accepted room revision through concurrent save and leave', async () => {
+    const studio = await openStudio();
+    const original = studio.snapshot().world;
+    const item = { ...createObject(original, 'boat', { x: 5, z: 2 }), libraryVersion: 'private' };
+    const shared = { ...createWorld('shared'), objects: [item] };
+    await joinRoom(studio, shared);
+    await Promise.all([studio.saveRoomCopy(), studio.saveRoomCopy()]);
+    expect(studio.roomCopyStatus).toBe('Saved');
+    await studio.saveRoomCopy();
+    expect(studio.snapshot().world).toBe(shared);
+    expect(item.libraryVersion).toBe('private');
+    await studio.leave();
+    expect(studio.snapshot().world).toBe(original);
+    expect(studio.snapshot().worlds).toHaveLength(2);
+    const copy = studio.snapshot().worlds.find((world) => world.id !== original.id)!;
+    expect(copy.id).not.toBe(shared.id);
+    expect(copy.objects[0].libraryVersion).toBeUndefined();
+    await studio.files.switchWorld(copy.id);
+    expect(studio.snapshot().world).toEqual(copy);
+    await studio.dispose();
+});
+
+it('can leave while a project is saving without losing either local project', async () => {
+    const studio = await openStudio();
+    const original = studio.snapshot().world;
+    await joinRoom(studio, createWorld('shared'));
+    const saving = studio.saveRoomCopy();
+    expect(studio.roomCopyStatus).toBe('Saving');
+    await Promise.all([studio.leave(), saving]);
+    expect(studio.snapshot().world).toBe(original);
+    expect(studio.snapshot().worlds).toHaveLength(2);
     await studio.dispose();
 });

@@ -346,10 +346,16 @@ the original scene. A new rule can address any creation.
    The point stays put when the sender moves. New messages leave your route
    alone until you choose another. Clear it with **×** or reset the round.
    [Tablet meeting point](first-play/tablet-meeting.png)
-5. Keep the host tab active. **Worlds → Export** saves the accepted room copy.
+5. Keep the host tab active. Choose **Worlds → Save local copy** to keep
+   the current accepted version on this device, even after a disconnect.
+   The saved version stays independent of private library links, drafts
+   and later room edits. A newer version can be saved as another project.
+   **Worlds → Export** downloads a file instead.
    **Leave room** restores the private studio. Rejoin with the same account and code
    after a disconnect while the original host is present. If the host leaves,
    export the last copy and share it again as a new room.
+   On reload the most recently saved project opens. Find both projects in
+   [Local worlds on a phone](first-play/phone-room-copy.png).
 
 Use only with trusted collaborators. Rooms are unlisted and open to signed-in players
 with the code. The host validates normal edits and runs play. Room members have

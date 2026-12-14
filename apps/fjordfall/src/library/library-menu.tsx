@@ -17,6 +17,7 @@ export function LibraryMenu(
 ) {
     const { world, worlds, status } = studio.snapshot();
     const room = studio.room;
+    const copy = studio.roomCopyStatus;
     const locked = status !== 'Saved';
     return (
         <>
@@ -51,8 +52,9 @@ export function LibraryMenu(
                     ? (
                         <>
                             <p>
-                                {room.offline ? 'Connection lost. ' : ''}Export before leaving to keep the shared copy.
-                                Leaving restores your solo world.
+                                {room.offline ? 'Connection lost. ' : ''}Keep version {room.head.revision}{' '}
+                                in Worlds on this device. Anyone using this browser profile can open it. Leaving
+                                restores your solo world.
                             </p>
                             <label>
                                 Room code<input readOnly value={room.code} onFocus={(e) => e.target.select()} />
@@ -60,10 +62,24 @@ export function LibraryMenu(
                             {room.host && <ReviewDrafts room={room} />}
                             {room.host && <HostControls room={room} />}
                             {room.host && !room.play && <RoomVersions room={room} />}
+                            <button
+                                disabled={room.edits.saving || copy === 'Saving' || copy === 'Saved'}
+                                onClick={() => void studio.saveRoomCopy()}
+                            >
+                                {copy === 'Saved'
+                                    ? 'Saved locally'
+                                    : copy === 'Saving'
+                                    ? 'Saving copy…'
+                                    : 'Save local copy'}
+                            </button>
+                            {studio.roomCopyNotice && (
+                                <p role={copy === 'Retry' ? 'alert' : 'status'}>{studio.roomCopyNotice}</p>
+                            )}
                             <button disabled={room.edits.saving} onClick={() => download(room.head.world)}>
                                 <Download />Export
                             </button>
                             <button
+                                disabled={copy === 'Saving'}
                                 onClick={() => {
                                     menu.current?.close();
                                     void studio.leave();
