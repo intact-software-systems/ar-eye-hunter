@@ -15,6 +15,7 @@ import { computeStroke } from '../drawing/stroke.ts';
 import { withFacePaint } from '../materials/face-paint.ts';
 import type { WorldObject } from '../world/fjord-world.ts';
 
+export const horizontalSides = ['Front', 'Right', 'Back', 'Left'] as const;
 export const sides = ['Front', 'Right', 'Top', 'Back', 'Left', 'Bottom'] as const;
 export interface BlockProjection {
     readonly face: number;
@@ -31,6 +32,15 @@ export interface ProjectionEdit {
     readonly ink: number;
 }
 
+// Horizontal index zero looks at the drawing's +Z face. The default front looks at −Z.
+function computeHorizontalIndex(forward: number, turn: number) {
+    return (forward + 2 + turn) % horizontalSides.length;
+}
+
+export function resolveDrawingSide(forward: number) {
+    return horizontalSides.find((_, turn) => computeHorizontalIndex(forward, turn) === 0)!;
+}
+
 export function projectBlocks(item: WorldObject) {
     const volume = computeVolume(item.sketch);
     const visible = visibleSurface(volume, item.parts ?? []);
@@ -41,14 +51,14 @@ export function projectBlocks(item: WorldObject) {
         { face: 4, width: maxX - minX + 1, at: (block: number) => maxX - block % GRID_SIZE },
         { face: 0, width: maxZ - minZ + 1, at: (block: number) => Math.floor(block / AREA) - minZ }
     ];
-    // With forward 0, Front shows the −Z face and Back shows the drawing's +Z face.
-    const front = (item.forward + 2) % 4;
-    function project(turn: number, vertical?: 'Top' | 'Bottom'): BlockProjection {
-        const across = horizontal[(front + turn) % 4];
-        const down = horizontal[(front + (vertical === 'Top' ? 3 : 1)) % 4];
+    function project(side: typeof sides[number]): BlockProjection {
+        const vertical = side === 'Top' || side === 'Bottom';
+        const turn = vertical ? 0 : horizontalSides.indexOf(side);
+        const across = horizontal[computeHorizontalIndex(item.forward, turn)];
+        const down = horizontal[computeHorizontalIndex(item.forward, side === 'Top' ? 3 : 1)];
         const width = across.width;
         const height = vertical ? down.width : maxRow - minRow + 1;
-        const face = vertical === 'Top' ? 2 : vertical === 'Bottom' ? 3 : across.face;
+        const face = side === 'Top' ? 2 : side === 'Bottom' ? 3 : across.face;
         const blocks = Array<number>(width * height).fill(-1);
         // Block indices increase along every axis. Negative faces keep the first hit and positive faces take the last.
         for (let i = 0; i < visible.cells.length; i++) {
@@ -65,12 +75,12 @@ export function projectBlocks(item: WorldObject) {
         return { width, height, face, blocks, visible, volume, inks };
     }
     return {
-        Front: project(0),
-        Right: project(1),
-        Back: project(2),
-        Left: project(3),
-        Top: project(0, 'Top'),
-        Bottom: project(0, 'Bottom')
+        Front: project('Front'),
+        Right: project('Right'),
+        Back: project('Back'),
+        Left: project('Left'),
+        Top: project('Top'),
+        Bottom: project('Bottom')
     };
 }
 
@@ -84,30 +94,12 @@ function computeProjectionHits({ width, face, blocks }: BlockProjection, edit: P
 
 export function editProjection(item: WorldObject, view: BlockProjection, edit: ProjectionEdit): WorldObject | string {
     const { volume, visible } = view;
+    if (edit.action === 'Face' || edit.action === 'Clear face') {
+        return paintFaces(item, view, edit);
+    }
     const hits = computeProjectionHits(view, edit);
     if (!hits.length) {
         return item;
-    }
-    if (edit.action === 'Face' || edit.action === 'Clear face') {
-        const paints = { ...item.sketch.faceInks };
-        let changed = false;
-        for (const { block, face } of hits) {
-            const key = block * 6 + face;
-            if (edit.action === 'Clear face' || edit.ink === volume.cells[block]) {
-                if (!paints[key]) {
-                    continue;
-                }
-                delete paints[key];
-            }
-            else {
-                if (paints[key] === edit.ink) {
-                    continue;
-                }
-                paints[key] = edit.ink;
-            }
-            changed = true;
-        }
-        return changed ? { ...item, sketch: withFacePaint(item.sketch, paints) } : item;
     }
     if (edit.action === 'Paint') {
         const overrides = { ...item.sketch.overrides };
@@ -139,4 +131,27 @@ export function editProjection(item: WorldObject, view: BlockProjection, edit: P
         return item;
     }
     return sketch.depth === item.sketch.depth ? { ...item, sketch } : remapPull(item, sketch, stroke);
+}
+
+function paintFaces(item: WorldObject, view: BlockProjection, edit: ProjectionEdit) {
+    const hits = computeProjectionHits(view, edit);
+    const paints = { ...item.sketch.faceInks };
+    let changed = false;
+    for (const { block, face } of hits) {
+        const key = block * 6 + face;
+        if (edit.action === 'Clear face' || edit.ink === view.volume.cells[block]) {
+            if (!paints[key]) {
+                continue;
+            }
+            delete paints[key];
+        }
+        else {
+            if (paints[key] === edit.ink) {
+                continue;
+            }
+            paints[key] = edit.ink;
+        }
+        changed = true;
+    }
+    return changed ? { ...item, sketch: withFacePaint(item.sketch, paints) } : item;
 }

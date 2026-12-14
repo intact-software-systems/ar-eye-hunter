@@ -1,4 +1,7 @@
-import { useEffect, useRef, useState } from 'react';
+import { useEffect, useRef, useState, type RefObject } from 'react';
+
+import { horizontalSides } from '../layers/block-projections.ts';
+import { ViewOptions } from '../layers/view-options.tsx';
 import type { Studio } from '../world/studio.ts';
 import { cameraViews, type CameraView } from './build-camera.ts';
 import type { FjordScene } from './fjord-scene.ts';
@@ -9,7 +12,7 @@ interface Props {
     readonly studio: Studio;
 }
 
-const faces = ['Front', 'Right', 'Back', 'Left', 'Top', 'Bottom'] as const;
+const faces = [...horizontalSides, 'Top', 'Bottom'] as const;
 const rotations = [
     'rotateY(0deg)',
     'rotateY(90deg)',
@@ -21,7 +24,6 @@ const rotations = [
 
 function ViewCube({ scene, studio }: Props) {
     const cube = useRef<HTMLDivElement>(null);
-    const drag = useRef<{ x: number; y: number; distance: number; } | null>(null);
     const [view, setView] = useState(scene.view);
     useEffect(() => {
         const redraw = () => {
@@ -56,64 +58,7 @@ function ViewCube({ scene, studio }: Props) {
                 ))}
             </div>
             <div className="orientation" role="group" aria-label="View cube">
-                <div
-                    className="cube-zone"
-                    onPointerDown={(event) => {
-                        drag.current = { x: event.clientX, y: event.clientY, distance: 0 };
-                    }}
-                    onPointerMove={(event) => {
-                        const point = drag.current;
-                        if (!point || !event.buttons) {
-                            return;
-                        }
-                        const x = event.clientX - point.x;
-                        const y = event.clientY - point.y;
-                        point.x = event.clientX;
-                        point.y = event.clientY;
-                        point.distance += Math.hypot(x, y);
-                        if (point.distance > 4) {
-                            event.currentTarget.setPointerCapture(event.pointerId);
-                            scene.orbit(-x / 65, y / 65, 1);
-                        }
-                    }}
-                    onClickCapture={(event) => {
-                        if (event.detail && (drag.current?.distance ?? 0) > 4) {
-                            event.stopPropagation();
-                        }
-                    }}
-                >
-                    <div className="angle-cube" ref={cube}>
-                        {faces.map((name, index) => (
-                            <button
-                                key={name}
-                                tabIndex={-1}
-                                aria-label={'View ' + name}
-                                style={{ transform: rotations[index] + ' translateZ(var(--half))' }}
-                                onClick={() => scene.snap(name)}
-                            >
-                                {name}
-                            </button>
-                        ))}
-                        {cameraViews.slice(7).map((name) => (
-                            <button
-                                className="corner"
-                                key={name}
-                                aria-label={'View ' + name}
-                                tabIndex={-1}
-                                style={{
-                                    transform: 'translate3d(' +
-                                        [
-                                            name.includes('left') ? -1 : 1,
-                                            name.includes('top') ? -1 : 1,
-                                            name.startsWith('Back') ? -1 : 1
-                                        ].map((sign) => 'calc(var(--half) * ' + sign + ')').join(',') +
-                                        ') var(--face-camera)'
-                                }}
-                                onClick={() => scene.snap(name)}
-                            />
-                        ))}
-                    </div>
-                </div>
+                <CubeDrag scene={scene} cube={cube} />
                 <output aria-label="Camera view">{view}</output>
                 <select
                     aria-label="Choose angle"
@@ -121,10 +66,84 @@ function ViewCube({ scene, studio }: Props) {
                     onChange={(event) => scene.snap(event.target.value as CameraView)}
                 >
                     {view === 'Free' && <option disabled>Free</option>}
-                    {cameraViews.map((angle) => <option key={angle}>{angle}</option>)}
+                    <ViewOptions views={cameraViews} forward={studio.selection?.forward} />
                 </select>
             </div>
         </>
+    );
+}
+
+interface CubeProps {
+    readonly scene: FjordScene;
+    readonly cube: RefObject<HTMLDivElement | null>;
+}
+function CubeDrag({ scene, cube }: CubeProps) {
+    const drag = useRef<{ x: number; y: number; distance: number; } | null>(null);
+    return (
+        <div
+            className="cube-zone"
+            onPointerDown={(event) => {
+                drag.current = { x: event.clientX, y: event.clientY, distance: 0 };
+            }}
+            onPointerMove={(event) => {
+                const point = drag.current;
+                if (!point || !event.buttons) {
+                    return;
+                }
+                const x = event.clientX - point.x;
+                const y = event.clientY - point.y;
+                point.x = event.clientX;
+                point.y = event.clientY;
+                point.distance += Math.hypot(x, y);
+                if (point.distance > 4) {
+                    event.currentTarget.setPointerCapture(event.pointerId);
+                    scene.orbit(-x / 65, y / 65, 1);
+                }
+            }}
+            onClickCapture={(event) => {
+                if (event.detail && (drag.current?.distance ?? 0) > 4) {
+                    event.stopPropagation();
+                }
+            }}
+        >
+            <CubeFaces cube={cube} scene={scene} />
+        </div>
+    );
+}
+
+function CubeFaces({ scene, cube }: CubeProps) {
+    return (
+        <div className="angle-cube" ref={cube}>
+            {faces.map((name, index) => (
+                <button
+                    key={name}
+                    tabIndex={-1}
+                    aria-label={'View ' + name}
+                    style={{ transform: rotations[index] + ' translateZ(var(--half))' }}
+                    onClick={() => scene.snap(name)}
+                >
+                    {name}
+                </button>
+            ))}
+            {cameraViews.slice(7).map((name) => (
+                <button
+                    className="corner"
+                    key={name}
+                    aria-label={'View ' + name}
+                    tabIndex={-1}
+                    style={{
+                        transform: 'translate3d(' +
+                            [
+                                name.includes('left') ? -1 : 1,
+                                name.includes('top') ? -1 : 1,
+                                name.startsWith('Back') ? -1 : 1
+                            ].map((sign) => 'calc(var(--half) * ' + sign + ')').join(',') +
+                            ') var(--face-camera)'
+                    }}
+                    onClick={() => scene.snap(name)}
+                />
+            ))}
+        </div>
     );
 }
 

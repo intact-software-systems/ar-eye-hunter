@@ -1,7 +1,9 @@
 import { Pipette } from 'lucide-react';
 import { useEffect, useMemo, useRef, useState } from 'react';
+
 import { colourNames, colours, palette } from '../drawing/palette.ts';
 import { sides } from '../layers/block-projections.ts';
+import { ViewOptions } from '../layers/view-options.tsx';
 import type { Studio } from '../world/studio.ts';
 import { materialFavourites } from './material-favourites.ts';
 import { materialSample } from './material-sample.ts';
@@ -37,12 +39,114 @@ function Strip({ title, inks, selected, choose }: StripProps) {
     );
 }
 
+export function MaterialPicker({ studio }: { studio: Studio; }) {
+    const dialog = useRef<HTMLDialogElement>(null);
+    const [open, setOpen] = useState(false);
+    return (
+        <>
+            <button
+                className="open-materials"
+                aria-label="Colours and surfaces"
+                title="Eyedropper and favourites"
+                aria-haspopup="dialog"
+                onClick={() => {
+                    setOpen(true);
+                    dialog.current?.showModal();
+                }}
+            >
+                <Pipette />
+            </button>
+            <dialog
+                ref={dialog}
+                className="ink-picker"
+                aria-label="Colours and surfaces"
+                onClose={(event) => {
+                    event.stopPropagation();
+                    setOpen(false);
+                }}
+            >
+                {open && <Picker studio={studio} close={() => dialog.current?.close()} />}
+            </dialog>
+        </>
+    );
+}
+
 function Picker({ studio, close }: { studio: Studio; close: () => void; }) {
+    const [ink, choose] = useState(studio.snapshot().ink);
+    return (
+        <>
+            <Eyedropper studio={studio} ink={ink} choose={choose} />
+            <Favourites ink={ink} choose={choose} />
+            <div className="row">
+                <button onClick={close}>Cancel</button>
+                <button
+                    className="primary"
+                    onClick={() => {
+                        studio.ink(ink);
+                        close();
+                    }}
+                >
+                    Use material
+                </button>
+            </div>
+        </>
+    );
+}
+interface InkChoiceProps {
+    readonly ink: number;
+    readonly choose: (ink: number) => void;
+}
+
+function Eyedropper({ studio, ink, choose }: InkChoiceProps & { readonly studio: Studio; }) {
     const item = studio.snapshot().mode === 'Draw' ? undefined : studio.selection;
     const sketch = studio.sketch;
     const [side, look] = useState<typeof sides[number]>('Front');
     const sample = useMemo(() => materialSample(sketch, item, side), [item, sketch, side]);
-    const [ink, choose] = useState(studio.snapshot().ink);
+    return (
+        <>
+            <div className="row">
+                <strong>Eyedropper</strong>
+                {item && (
+                    <select
+                        aria-label="Sample view"
+                        value={side}
+                        onChange={(event) => look(event.target.value as typeof side)}
+                    >
+                        <ViewOptions views={sides} forward={item.forward} />
+                    </select>
+                )}
+            </div>
+            <small>Pick a colour and surface from your {item ? 'model' : 'drawing'}.</small>
+            {!!sample.used.length && (
+                <>
+                    <svg
+                        aria-label="Eyedropper preview"
+                        className="ink-preview"
+                        viewBox={'-1 -1 ' + (sample.width + 2) + ' ' + (sample.height + 2)}
+                    >
+                        {sample.inks.map((n, i) =>
+                            n
+                                ? (
+                                    <rect
+                                        key={i}
+                                        x={i % sample.width}
+                                        y={Math.floor(i / sample.width)}
+                                        width={1}
+                                        height={1}
+                                        fill={palette[n - 1].colour}
+                                        onClick={() => choose(n)}
+                                    />
+                                )
+                                : null
+                        )}
+                    </svg>
+                    <Strip title="Used" inks={sample.used} selected={ink} choose={choose} />
+                </>
+            )}
+        </>
+    );
+}
+function Favourites({ ink, choose }: InkChoiceProps) {
     const [saved, replace] = useState<number[]>([]);
     const [pending, busy] = useState(true);
     const [issue, warn] = useState('');
@@ -82,45 +186,6 @@ function Picker({ studio, close }: { studio: Studio; close: () => void; }) {
     return (
         <>
             <div className="row">
-                <strong>Eyedropper</strong>
-                {item && (
-                    <select
-                        aria-label="Sample view"
-                        value={side}
-                        onChange={(event) => look(event.target.value as typeof side)}
-                    >
-                        {sides.map((name) => <option key={name}>{name}</option>)}
-                    </select>
-                )}
-            </div>
-            <small>Pick a colour and surface from your {item ? 'model' : 'drawing'}.</small>
-            {!!sample.used.length && (
-                <>
-                    <svg
-                        aria-label="Eyedropper preview"
-                        className="ink-preview"
-                        viewBox={'-1 -1 ' + (sample.width + 2) + ' ' + (sample.height + 2)}
-                    >
-                        {sample.inks.map((n, i) =>
-                            n
-                                ? (
-                                    <rect
-                                        key={i}
-                                        x={i % sample.width}
-                                        y={Math.floor(i / sample.width)}
-                                        width={1}
-                                        height={1}
-                                        fill={palette[n - 1].colour}
-                                        onClick={() => choose(n)}
-                                    />
-                                )
-                                : null
-                        )}
-                    </svg>
-                    <Strip title="Used" inks={sample.used} selected={ink} choose={choose} />
-                </>
-            )}
-            <div className="row">
                 <strong>{colourNames[(ink - 1) % colours.length]} · {palette[ink - 1].material}</strong>
                 <button disabled={pending} onClick={() => void toggle()}>
                     {favourite ? 'Remove favourite' : 'Save favourite'}
@@ -131,49 +196,6 @@ function Picker({ studio, close }: { studio: Studio; close: () => void; }) {
                 ? <Strip title="Favourite" inks={saved} selected={ink} choose={choose} />
                 : <small>Save a favourite to use it again in any world.</small>}
             {issue && <small role="alert">{issue}</small>}
-            <div className="row">
-                <button onClick={close}>Cancel</button>
-                <button
-                    className="primary"
-                    onClick={() => {
-                        studio.ink(ink);
-                        close();
-                    }}
-                >
-                    Use material
-                </button>
-            </div>
-        </>
-    );
-}
-export function MaterialPicker({ studio }: { studio: Studio; }) {
-    const dialog = useRef<HTMLDialogElement>(null);
-    const [open, setOpen] = useState(false);
-    return (
-        <>
-            <button
-                className="open-materials"
-                aria-label="Colours and surfaces"
-                title="Eyedropper and favourites"
-                aria-haspopup="dialog"
-                onClick={() => {
-                    setOpen(true);
-                    dialog.current?.showModal();
-                }}
-            >
-                <Pipette />
-            </button>
-            <dialog
-                ref={dialog}
-                className="ink-picker"
-                aria-label="Colours and surfaces"
-                onClose={(event) => {
-                    event.stopPropagation();
-                    setOpen(false);
-                }}
-            >
-                {open && <Picker studio={studio} close={() => dialog.current?.close()} />}
-            </dialog>
         </>
     );
 }

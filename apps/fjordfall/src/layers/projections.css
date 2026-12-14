@@ -28,7 +28,7 @@ dialog.projections[open] {
 }
 .projection-grid section > div { position: relative; }
 .projection-grid canvas { cursor: crosshair; }
-.inspector .projection-grid button { background: transparent; border: none; color: var(--mint); }
+.inspector .projection-grid button { flex-direction: column; gap: 1px; background: transparent; border: none; color: var(--mint); }
 @media(orientation:portrait) {
     .projection-grid { grid-template-columns: repeat(2,minmax(0,1fr)); grid-template-rows: repeat(3,minmax(0,1fr)); min-height: 300px; }
 }
@@ -42,7 +42,7 @@ dialog.projections[open] {
 @media(max-height: 490px) and (orientation: landscape) {
     dialog.projections[open] {
         display: grid;
-        grid-template-columns: 172px minmax(0,1fr);
+        grid-template-columns: 202px minmax(0,1fr);
         grid-template-rows: auto auto auto auto 1fr;
         align-content: start;
     }
@@ -53,4 +53,13 @@ dialog.projections[open] {
     .projections .projection-grid { grid-column: 2; grid-row: 1/-1; min-height: 0; }
     .inspector .projections .projection-tools button { padding-inline: 1px; font-size: 12px; }
     .projection-tools { gap: 2px; }
+}
+.projection-grid .drawing-side {
+    color: var(--ui-text, white);
+    background: var(--ui-selected, #21534e);
+    border-radius: 6px;
+    padding: 1px 5px;
+    font-size: 12px;
+    line-height: 1.2;
+    white-space: nowrap;
 }

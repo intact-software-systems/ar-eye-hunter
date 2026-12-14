@@ -482,7 +482,9 @@ test('painting over the trout pupil hides the Eye suggestion until Undo', async 
     }
     const views = page.getByRole('dialog', { name: 'Edit six views' });
     await views.getByRole('button', { name: 'Colour #12151c' }).click();
-    // With the default forward direction the drawing's +Z surface is the Back view.
+    const expand = button(page, 'Expand Back');
+    await expect(expand).toContainText('Drawing side');
+    await expand.click();
     const drawing = views.getByLabel('Back blocks', { exact: true });
     // From the first block of the dorsal fin (31, 24) to the pupil (14, 33) on the drawing grid.
     for (let step = 0; step < 17; step++) {
