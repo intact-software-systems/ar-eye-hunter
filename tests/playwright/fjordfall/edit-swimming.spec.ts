@@ -18,7 +18,9 @@ import {
     worldFile
 } from './studio-controls.ts';
 
-async function openLagoon(page: Page) {
+const shortLoop = [{ x: 12.5, z: 27.5, depth: .12 }, { x: 12.5, z: 26.5, depth: .12 }];
+
+async function openLagoon(page: Page, route = shortLoop) {
     const world = { ...createWorld('bay'), name: 'Trout bay', terrain: starterTerrain('Archipelago') };
     const trout: WorldObject = {
         ...createObject(world, 'trout', { x: 13.5, z: 27.5 }),
@@ -30,7 +32,7 @@ async function openLagoon(page: Page) {
             radius: 4,
             personality: 'Social',
             schedule: { activeSeconds: 8, restSeconds: 7 },
-            route: [{ x: 12.5, z: 27.5, depth: .12 }, { x: 12.5, z: 26.5, depth: .12 }]
+            route
         }
     };
     const obstacle = { ...createObject(world, 'rock', { x: 19, z: 27.5 }), sketch: createTrout() };
@@ -157,4 +159,26 @@ test('move points by drag and tap on a narrow screen, keeping the preview and un
     expect(Math.abs(moved.z - 27.5)).toBeLessThan(.11);
     expect(moved.depth).toBe(.12);
     expect(unchanged).toEqual([{ x: 12.5, z: 26.5, depth: .12 }]);
+});
+
+test('shorten a saved 32-point loop and undo removal on a narrow screen', async ({ page }) => {
+    await page.setViewportSize({ width: 320, height: 568 });
+    const route = Array.from({ length: 32 }, (_, index) => shortLoop[index % 2]);
+    await openLagoon(page, route);
+    const undo = button(page, 'Undo point');
+    const remove = button(page, 'Remove last point');
+    await expect(undo).toBeDisabled();
+    await page.getByLabel('Edit loop in 3D').click({ position: { x: 20, y: 20 } });
+    await expect(page.getByText('Remove the last point to make room.')).toBeVisible();
+    await expect(remove).toBeInViewport({ ratio: 1 });
+    await expect(undo).toBeInViewport({ ratio: 1 });
+    await remove.press('Enter');
+    await expect(button(page, 'Add left')).toBeEnabled();
+    await undo.click();
+    await expect(button(page, 'Move point 32')).toBeVisible();
+    await remove.click();
+    await button(page, 'Done').click();
+    await button(page, 'Apply changes').click();
+    await expect(button(page, 'Saved')).toBeVisible();
+    expect((await worldFile(page)).world.objects[0].swim?.route).toEqual(route.slice(0, -1));
 });

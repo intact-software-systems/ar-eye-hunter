@@ -15,6 +15,7 @@ import {
     type WorldObject
 } from '../../../../apps/fjordfall/src/world/fjord-world.ts';
 import { Studio } from '../../../../apps/fjordfall/src/world/studio.ts';
+import { inspectWorld } from '../../../../apps/fjordfall/src/world/world-file.ts';
 import { WorldLibrary, type WorldSlot } from '../../../../apps/fjordfall/src/world/world-library.ts';
 
 const bay = { ...createWorld('bay'), terrain: starterTerrain('Archipelago') };
@@ -29,8 +30,8 @@ const item: WorldObject = {
 const rock = { ...createObject(bay, 'rock', { x: 19, z: 27.5 }), sketch: createTrout() };
 const world = { ...bay, objects: [item, rock] };
 
-async function openEditor() {
-    let slot: WorldSlot = { world, savedAt: 1 };
+async function openEditor(fish = item) {
+    let slot: WorldSlot = { world: { ...bay, objects: [fish, rock] }, savedAt: 1 };
     const nextId = () => 'initial';
     const library = new WorldLibrary({
         nextId,
@@ -47,9 +48,9 @@ async function openEditor() {
     });
     const studio = new Studio({ library, nextId });
     await studio.files.start();
-    studio.select(item.id);
+    studio.select(fish.id);
     await studio.editCreation();
-    expect(studio.snapshot().editing).toEqual(item);
+    expect(studio.snapshot().editing).toEqual(fish);
 
     const panel = document.body.appendChild(document.createElement('div'));
     const root = createRoot(panel);
@@ -112,18 +113,17 @@ it('lets a player leave the optional release path editor before placing any poin
     const root = createRoot(panel);
     let editing = true;
     try {
-        flushSync(() =>
-            root.render(createElement(SwimPath, {
-                fish: item,
-                route: [],
-                editing,
-                setEditing: (open) => {
-                    editing = open;
-                },
-                change: () => {},
-                undo: () => {}
-            }))
-        );
+        const path = createElement(SwimPath, {
+            fish: item,
+            route: [],
+            editing,
+            setEditing: (open) => {
+                editing = open;
+            },
+            change: () => {},
+            undo: () => {}
+        });
+        flushSync(() => root.render(path));
         const clear = [...panel.querySelectorAll('button')].find((node) => node.textContent === 'Clear path');
         clear!.click();
         expect(editing).toBe(false);
@@ -133,14 +133,64 @@ it('lets a player leave the optional release path editor before placing any poin
     }
 });
 
-it('does not consume draft undo when previewing another mode then returning to the original', async () => {
-    const { studio, click, close } = await openEditor();
+it.each(
+    [
+        { mode: 'Free swim', preview: false },
+        { mode: 'Free swim', preview: true },
+        { mode: 'Stay nearby', preview: true }
+    ] as const
+)('preserves an unused $mode route with path preview $preview', async ({ mode, preview }) => {
+    const route = [{ x: 12.5, z: 27.5, depth: .12 }];
+    const fish = { ...item, swim: { ...item.swim!, mode, route } };
+    expect(inspectWorld({ ...bay, objects: [fish, rock] }).issues).toEqual([]);
+    const { studio, click, close } = await openEditor(fish);
     try {
         click('Edit swimming');
-        click('Stay nearby');
-        click('Free swim');
+        if (preview) {
+            click('Follow path');
+            click('Dive');
+            click(mode);
+        }
         click('Done');
+        expect(studio.selection).toEqual(fish);
         expect(studio.canUndo).toBe(false);
+    }
+    finally {
+        await close();
+    }
+});
+
+it('replaces just the last point of a full saved path after undoing removal', async () => {
+    const route = Array.from({ length: 32 }, (_, index) => ({ x: 12.5, z: 27.5 - index % 2, depth: .12 }));
+    const fish: WorldObject = { ...item, swim: { ...item.swim!, mode: 'Follow path', route } };
+    const { studio, panel, click, close } = await openEditor(fish);
+    try {
+        click('Edit swimming');
+        click('Remove last point');
+        expect(panel.textContent).toContain('31/32 points');
+        click('Undo point');
+        expect(panel.textContent).toContain('32/32 points');
+        click('Remove last point');
+        click('Dive');
+        click('Done');
+        expect(studio.selection?.swim?.route).toEqual([...route.slice(0, -1), { x: 12.5, z: 27.5, depth: .32 }]);
+    }
+    finally {
+        await close();
+    }
+});
+
+it.each(['Free swim', 'Stay nearby'] as const)('clears the saved loop on switching from Follow path to %s', async (mode) => {
+    const fish: WorldObject = {
+        ...item,
+        swim: { ...item.swim!, mode: 'Follow path', route: [{ x: 12.5, z: 27.5, depth: .12 }] }
+    };
+    const { studio, click, close } = await openEditor(fish);
+    try {
+        click('Edit swimming');
+        click(mode);
+        click('Done');
+        expect(studio.selection?.swim).toEqual({ ...fish.swim, mode, route: [] });
     }
     finally {
         await close();

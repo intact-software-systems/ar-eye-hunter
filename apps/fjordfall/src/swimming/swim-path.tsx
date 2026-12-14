@@ -37,6 +37,7 @@ export function SwimPath({ fish, route, change, undo, editing, setEditing }: Pat
 
 export function SwimLoop({ fish, route, change, clear, undo }: LoopProps) {
     const last = route.at(-1) ?? { x: fish.x, z: fish.z, depth: .12 };
+    const full = route.length >= 32;
     const radius = Math.max(1, ...route.map((point) => Math.hypot(point.x - fish.x, point.z - fish.z)));
     const scale = 6 / radius;
     const points = [fish, ...route, fish].map((p) => (p.x - fish.x) * scale + ',' + (p.z - fish.z) * scale).join(' ');
@@ -49,7 +50,10 @@ export function SwimLoop({ fish, route, change, clear, undo }: LoopProps) {
                     <circle r=".75" fill="white" />
                     <circle cx={(last.x - fish.x) * scale} cy={(last.z - fish.z) * scale} r=".6" fill="orange" />
                 </svg>
-                <span>Tap to add. Drag a point or select it and tap to move. Depth {last.depth} m</span>
+                <span>
+                    {full ? 'Remove the last point to add another.' : 'Tap to add.'}{' '}
+                    Drag a point or select it and tap to move. Depth {last.depth} m
+                </span>
             </div>
             <div className="row">
                 {directions.map((direction) => {
@@ -58,7 +62,7 @@ export function SwimLoop({ fish, route, change, clear, undo }: LoopProps) {
                     return (
                         <button
                             key={direction.label}
-                            disabled={depth < 0 || route.length >= 32}
+                            disabled={depth < 0 || full}
                             onClick={() =>
                                 change([...route, { x: last.x + direction.x, z: last.z + direction.z, depth }])}
                         >
@@ -67,6 +71,7 @@ export function SwimLoop({ fish, route, change, clear, undo }: LoopProps) {
                     );
                 })}
                 <button disabled={!undo} onClick={undo}>Undo point</button>
+                {route.length > 1 && <button onClick={() => change(route.slice(0, -1))}>Remove last point</button>}
                 <button disabled={!clear} onClick={clear}>Clear path</button>
             </div>
         </fieldset>

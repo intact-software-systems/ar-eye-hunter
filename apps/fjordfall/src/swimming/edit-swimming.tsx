@@ -70,11 +70,15 @@ function useSwimEdit({ studio, item, close }: SessionProps): SwimEdit {
     const [history, record] = useState<readonly (readonly SwimPoint[])[]>([item.swim!.route]);
     const [notice, report] = useState('');
     const route = history.at(-1)!;
-    const following = mode === 'Follow path';
     const fish = useMemo(() => {
-        const swim: Swimming = { ...item.swim!, mode, route: following ? route : [] };
+        const original = item.swim!;
+        const swim: Swimming = {
+            ...original,
+            mode,
+            route: mode === 'Follow path' ? route : mode === original.mode ? original.route : []
+        };
         return { ...item, swim };
-    }, [item, mode, following, route]);
+    }, [item, mode, route]);
     // SwimPreview and its overlay frame the last model. Only reorder the private trial.
     const world = useMemo(() => ({
         ...source,

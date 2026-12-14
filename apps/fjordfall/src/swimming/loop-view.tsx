@@ -1,5 +1,10 @@
-import { useEffect, useRef, useState } from 'react';
+import {
+    useEffect,
+    useRef,
+    useState
+} from 'react';
 import * as THREE from 'three';
+
 import { swimIssue } from '../play/swim-issue.ts';
 import type { SwimPoint } from '../play/swim.ts';
 import { nearClip, verticalFovDegrees } from '../play/visibility.ts';
@@ -11,10 +16,17 @@ export function loopView(fish: WorldObject) {
     return { x: fish.x, y: radius * 2 - .12, z: fish.z + radius * 1.5, pitch: -Math.atan2(2, 1.5), yaw: 0 };
 }
 
-export function LoopOverlay({ world, change }: { world: FjordWorld; change: (points: readonly SwimPoint[]) => void; }) {
-    const fish = world.objects.at(-1)!;
-    const [notice, setNotice] = useState('');
+interface LoopProps {
+    readonly world: FjordWorld;
+    readonly change: (points: readonly SwimPoint[]) => void;
+}
 
+interface ScreenPoint {
+    readonly x: number;
+    readonly y: number;
+}
+
+function useLoopCamera(fish: WorldObject) {
     const overlay = useRef<SVGSVGElement>(null);
     const [size, resize] = useState({ width: 1, height: 1 });
     useEffect(() => {
@@ -22,7 +34,6 @@ export function LoopOverlay({ world, change }: { world: FjordWorld; change: (poi
         observer.observe(overlay.current!);
         return () => observer.disconnect();
     }, []);
-    const route = fish.swim!.route;
     const view = loopView(fish);
     const camera = new THREE.PerspectiveCamera(verticalFovDegrees, size.width / size.height, nearClip, 300);
     camera.position.set(view.x, view.y, view.z);
@@ -30,6 +41,15 @@ export function LoopOverlay({ world, change }: { world: FjordWorld; change: (poi
     camera.updateMatrixWorld();
     const start = { x: fish.x, z: fish.z, depth: .12 };
 
+    return { overlay, size, camera, start };
+}
+
+function useLoopEditor({ world, change }: LoopProps) {
+    const fish = world.objects.at(-1)!;
+    const [notice, setNotice] = useState('');
+
+    const route = fish.swim!.route;
+    const { overlay, size, camera, start } = useLoopCamera(fish);
     const [selected, select] = useState<number>();
     const [drag, preview] = useState<{ index: number; x: number; y: number; }>();
     useEffect(() => {
@@ -39,7 +59,7 @@ export function LoopOverlay({ world, change }: { world: FjordWorld; change: (poi
     }, [fish]);
     function commit(point: SwimPoint, index?: number) {
         if (index === undefined && route.length >= 32) {
-            setNotice('Move a point or undo one to make room.');
+            setNotice('Remove the last point to make room.');
             return;
         }
         const points = [...route];
@@ -67,6 +87,15 @@ export function LoopOverlay({ world, change }: { world: FjordWorld; change: (poi
         const pos = new THREE.Vector3(p.x, -p.depth, p.z).project(camera);
         return { x: (1 + pos.x) * size.width / 2, y: (1 - pos.y) * size.height / 2 };
     });
+    function choose(index: number | undefined) {
+        setNotice('');
+        select(index);
+    }
+    return { route, overlay, selected, notice, points, choose, preview, commit, place };
+}
+
+export function LoopOverlay(props: LoopProps) {
+    const { route, overlay, selected, notice, points, choose, preview, commit, place } = useLoopEditor(props);
     return (
         <>
             {(notice || selected !== undefined) && (
@@ -81,40 +110,14 @@ export function LoopOverlay({ world, change }: { world: FjordWorld; change: (poi
                     place(event.clientX - rect.left, event.clientY - rect.top, selected);
                 }}
             >
-                <polygon
-                    points={points.map((p) => p.x + ',' + p.y).join(' ')}
-                    stroke="white"
-                    strokeDasharray="5 4"
-                    strokeWidth="2.5"
-                    fill="none"
-                />
-                {points.map((p, i) => {
-                    const next = points[(i + 1) % points.length];
-                    const dx = next.x - p.x, dy = next.y - p.y;
-                    if (Math.hypot(dx, dy) < 28) {
-                        return null;
-                    }
-                    return (
-                        <path
-                            key={i}
-                            fill="white"
-                            d="M-5,-5 L6,0 L-5,5 L-2,0Z"
-                            transform={'translate(' + (p.x + dx / 2) + ' ' + (p.y + dy / 2) + ') rotate(' +
-                                Math.atan2(dy, dx) * 180 / Math.PI + ')'}
-                        />
-                    );
-                })}
-                <circle cx={points[0].x} cy={points[0].y} r="5" stroke="#102033" strokeWidth="2" fill="white" />
+                <LoopLine points={points} />
                 {route.map((point, index) => (
                     <LoopHandle
                         key={index}
                         index={index}
                         position={points[index + 1]}
                         selected={selected === index}
-                        choose={() => {
-                            setNotice('');
-                            select(selected === index ? undefined : index);
-                        }}
+                        choose={() => choose(selected === index ? undefined : index)}
                         nudge={(x, z) => commit({ ...point, x: point.x + x, z: point.z + z }, index)}
                         move={(x, y) => preview({ index, x, y })}
                         cancel={() => preview(undefined)}
@@ -131,8 +134,7 @@ export function LoopOverlay({ world, change }: { world: FjordWorld; change: (poi
                     aria-label="Point to move"
                     value={selected ?? ''}
                     onChange={(event) => {
-                        setNotice('');
-                        select(event.target.value === '' ? undefined : Number(event.target.value));
+                        choose(event.target.value === '' ? undefined : Number(event.target.value));
                     }}
                 >
                     <option value="">Move point…</option>
@@ -141,6 +143,38 @@ export function LoopOverlay({ world, change }: { world: FjordWorld; change: (poi
                     ))}
                 </select>
             )}
+        </>
+    );
+}
+
+function LoopLine({ points }: { readonly points: readonly ScreenPoint[]; }) {
+    return (
+        <>
+            <polygon
+                points={points.map((p) => p.x + ',' + p.y).join(' ')}
+                stroke="white"
+                strokeDasharray="5 4"
+                strokeWidth="2.5"
+                fill="none"
+            />
+            {points.map((p, i) => {
+                const next = points[(i + 1) % points.length];
+                const dx = next.x - p.x;
+                const dy = next.y - p.y;
+                if (Math.hypot(dx, dy) < 28) {
+                    return null;
+                }
+                return (
+                    <path
+                        key={i}
+                        fill="white"
+                        d="M-5,-5 L6,0 L-5,5 L-2,0Z"
+                        transform={'translate(' + (p.x + dx / 2) + ' ' + (p.y + dy / 2) + ') rotate(' +
+                            Math.atan2(dy, dx) * 180 / Math.PI + ')'}
+                    />
+                );
+            })}
+            <circle cx={points[0].x} cy={points[0].y} r="5" stroke="#102033" strokeWidth="2" fill="white" />
         </>
     );
 }
