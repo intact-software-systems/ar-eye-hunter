@@ -1,4 +1,5 @@
 import { useLayoutEffect, useRef, type RefObject } from 'react';
+
 import type { Sketch } from '../drawing/extrusion.ts';
 import type { BlockProjection } from './block-projections.ts';
 
@@ -47,50 +48,55 @@ interface CanvasBinding {
     readonly cursor: RefObject<number>;
     readonly apply: RefObject<CanvasProps['apply']>;
 }
-function bind(canvas: HTMLCanvasElement, { view, palette, cursor, apply }: CanvasBinding) {
+
+function paintProjection(
+    canvas: HTMLCanvasElement,
+    { view, palette, cursor }: CanvasBinding,
+    points: readonly number[]
+) {
     const pen = canvas.getContext('2d')!;
-    const controller = new AbortController();
-    const { signal } = controller;
+    const { step, x, y } = fit(canvas, view);
+    const scale = Math.min(devicePixelRatio, 2);
+    const width = Math.round(canvas.clientWidth * scale), height = Math.round(canvas.clientHeight * scale);
+    if (canvas.width !== width || canvas.height !== height) {
+        canvas.width = width;
+        canvas.height = height;
+    }
+    pen.resetTransform();
+    pen.clearRect(0, 0, width, height);
+    pen.setTransform(scale, 0, 0, scale, x * scale, y * scale);
+    const gap = step > 7 ? 0.7 : 0;
+    view.blocks.forEach((block, i) => {
+        if (block < 0) {
+            return;
+        }
+        pen.fillStyle = palette[view.inks[i] - 1].colour;
+        pen.fillRect(i % view.width * step, Math.floor(i / view.width) * step, step - gap, step - gap);
+    });
+    outlineBlocks(pen, view, step);
+    pen.fillStyle = '#60edc390';
+    for (const i of points) {
+        pen.fillRect(i % view.width * step, Math.floor(i / view.width) * step, step, step);
+    }
+    if (cursor.current >= 0) {
+        pen.strokeStyle = '#fff';
+        pen.lineWidth = 2;
+        pen.strokeRect(
+            cursor.current % view.width * step,
+            Math.floor(cursor.current / view.width) * step,
+            step,
+            step
+        );
+    }
+}
+
+interface ProjectionGesture extends CanvasBinding {
+    readonly signal: AbortSignal;
+    readonly paint: () => void;
+    readonly points: number[];
+}
+function bindPointer(canvas: HTMLCanvasElement, { view, apply, cursor, points, paint, signal }: ProjectionGesture) {
     let drag: { id: number; commit: CanvasProps['apply']; } | undefined;
-    let points: number[] = [];
-    if (cursor.current >= view.blocks.length) {
-        cursor.current = -1;
-    }
-    function paint() {
-        const { step, x, y } = fit(canvas, view);
-        const scale = Math.min(devicePixelRatio, 2);
-        const width = Math.round(canvas.clientWidth * scale), height = Math.round(canvas.clientHeight * scale);
-        if (canvas.width !== width || canvas.height !== height) {
-            canvas.width = width;
-            canvas.height = height;
-        }
-        pen.resetTransform();
-        pen.clearRect(0, 0, width, height);
-        pen.setTransform(scale, 0, 0, scale, x * scale, y * scale);
-        const gap = step > 7 ? 0.7 : 0;
-        view.blocks.forEach((block, i) => {
-            if (block < 0) {
-                return;
-            }
-            pen.fillStyle = palette[view.inks[i] - 1].colour;
-            pen.fillRect(i % view.width * step, Math.floor(i / view.width) * step, step - gap, step - gap);
-        });
-        outlineBlocks(pen, view, step);
-        pen.fillStyle = '#60edc390';
-        for (const i of points) {
-            pen.fillRect(i % view.width * step, Math.floor(i / view.width) * step, step, step);
-        }
-        if (cursor.current >= 0) {
-            pen.strokeStyle = '#fff';
-            pen.lineWidth = 2;
-            pen.strokeRect(
-                cursor.current % view.width * step,
-                Math.floor(cursor.current / view.width) * step,
-                step,
-                step
-            );
-        }
-    }
     function extend(e: PointerEvent) {
         const { step, x, y } = fit(canvas, view);
         const col = Math.floor((e.offsetX - x) / step), row = Math.floor((e.offsetY - y) / step);
@@ -107,6 +113,10 @@ function bind(canvas: HTMLCanvasElement, { view, palette, cursor, apply }: Canva
         if (!e.isPrimary || e.button !== 0 || drag !== undefined) {
             return;
         }
+        // A touch may open a dialog on release. Suppress the synthetic mouse press on its controls.
+        if (e.pointerType === 'touch') {
+            e.preventDefault();
+        }
         canvas.setPointerCapture(e.pointerId);
         cursor.current = -1;
         drag = { id: e.pointerId, commit: apply.current };
@@ -118,7 +128,7 @@ function bind(canvas: HTMLCanvasElement, { view, palette, cursor, apply }: Canva
         }
     }, { signal });
     function stop() {
-        points = [];
+        points.length = 0;
         drag = undefined;
         paint();
     }
@@ -128,7 +138,7 @@ function bind(canvas: HTMLCanvasElement, { view, palette, cursor, apply }: Canva
         }
         extend(e);
         const commit = drag.commit;
-        const stroke = points;
+        const stroke = points.slice();
         stop();
         if (stroke.length) {
             commit(stroke);
@@ -139,8 +149,22 @@ function bind(canvas: HTMLCanvasElement, { view, palette, cursor, apply }: Canva
             stop();
         }
     }, { signal });
+
+    return () => drag !== undefined;
+}
+
+function bind(canvas: HTMLCanvasElement, binding: CanvasBinding) {
+    const { view, cursor, apply } = binding;
+    const controller = new AbortController();
+    const { signal } = controller;
+    const points: number[] = [];
+    if (cursor.current >= view.blocks.length) {
+        cursor.current = -1;
+    }
+    const paint = () => paintProjection(canvas, binding, points);
+    const dragging = bindPointer(canvas, { ...binding, signal, points, paint });
     canvas.addEventListener('keydown', (e) => {
-        if (drag !== undefined) {
+        if (dragging()) {
             return;
         }
         const dx = Number(e.key === 'ArrowRight') - Number(e.key === 'ArrowLeft');

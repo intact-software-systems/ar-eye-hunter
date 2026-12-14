@@ -96,7 +96,7 @@ export function designSwimmer(item: WorldObject, options?: SwimmerDesign): World
     }
     const material = options.useMaterial && suggestSwimmer(item)?.material;
     let sketch = options.flip ? mirrorSketch(item.sketch) : item.sketch;
-    if (options.rounded && !sketch.faceInks && !Object.keys(sketch.overrides).length) {
+    if (options.rounded && !sketch.faceInks && !sketch.faceFinishes && !Object.keys(sketch.overrides).length) {
         sketch = roundSketch(sketch);
     }
 
@@ -112,14 +112,22 @@ function mirrorSketch(sketch: Sketch): Sketch {
     const overrides = Object.fromEntries(
         Object.entries(sketch.overrides).map(([key, value]) => [mirror(Number(key)), value])
     );
-    const faceInks = Object.fromEntries(
-        Object.entries(sketch.faceInks ?? {}).map(([key, ink]) => {
-            const address = Number(key);
-            const face = address % 6;
-            return [mirror(Math.floor(address / 6)) * 6 + (face < 2 ? 1 - face : face), ink];
-        })
-    );
-    return { ...sketch, grid, overrides, ...(sketch.faceInks ? { faceInks } : {}) };
+    function mirrorFaces<T>(values: Readonly<Record<number, T>>) {
+        return Object.fromEntries(
+            Object.entries(values).map(([key, ink]) => {
+                const address = Number(key);
+                const face = address % 6;
+                return [mirror(Math.floor(address / 6)) * 6 + (face < 2 ? 1 - face : face), ink];
+            })
+        );
+    }
+    return {
+        ...sketch,
+        grid,
+        overrides,
+        ...(sketch.faceInks ? { faceInks: mirrorFaces(sketch.faceInks) } : {}),
+        ...(sketch.faceFinishes ? { faceFinishes: mirrorFaces(sketch.faceFinishes) } : {})
+    };
 }
 
 function computeSwimmerParts(volume: Volume, shape: FishProfile, options: SwimmerDesign) {

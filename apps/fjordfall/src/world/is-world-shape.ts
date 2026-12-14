@@ -62,14 +62,22 @@ const sketchFields = {
         maxProperties: AREA * MAX_DEPTH
     }
 };
-export const sketch = record(sketchFields, {
-    faceInks: {
+export const finishFields = {
+    effect: { enum: [...surfaceEffects, 'None'] },
+    properties: paintPropertiesSchema
+};
+function faceMap(additionalProperties: object) {
+    return {
         type: 'object',
         minProperties: 1,
         maxProperties: AREA * MAX_DEPTH * 6,
         propertyNames: { pattern: '^(0|[1-9][0-9]{0,5})$' },
-        additionalProperties: integer(1, palette.length)
-    }
+        additionalProperties
+    };
+}
+export const sketch = record(sketchFields, {
+    faceInks: faceMap(integer(1, palette.length)),
+    faceFinishes: faceMap(record(finishFields))
 });
 export const drawing = record(sketchFields, {
     layers: list(

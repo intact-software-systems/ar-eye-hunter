@@ -133,15 +133,22 @@ export function reconcileCreation(before: WorldObject, change: number | Drawing,
     const layered = typeof change !== 'number' && (change.layers || source?.layers);
     const { sketch: reshaped, move, lost } = reshapeSketch(before.sketch, change, source);
     const volume = computeVolume(reshaped);
-    const sketch = before.sketch.faceInks
+    const sketch = before.sketch.faceInks || before.sketch.faceFinishes
         ? moveFacePaint(
-            { ...reshaped, faceInks: before.sketch.faceInks },
+            { ...before.sketch, ...reshaped },
             volume.cells,
             (block, face) => before.sketch.depth === 1 && face === 4 ? block : move(block)
         )
         : reshaped;
     const { parts, blocked: pivotIssue, details } = reconcileParts(before, volume.cells, move);
     const lostFaces = Object.keys(before.sketch.faceInks ?? {}).length - Object.keys(sketch.faceInks ?? {}).length;
+    const lostFinishes = Object.keys(before.sketch.faceFinishes ?? {}).length -
+        Object.keys(sketch.faceFinishes ?? {}).length;
+    if (lostFinishes > 0) {
+        details.push(
+            lostFinishes + (lostFinishes === 1 ? ' face finish will be lost.' : ' face finishes will be lost.')
+        );
+    }
     if (lostFaces > 0) {
         details.push(lostFaces + (lostFaces === 1 ? ' painted face will be lost.' : ' painted faces will be lost.'));
     }

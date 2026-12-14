@@ -39,6 +39,11 @@ export const colourNames = [
     'White'
 ];
 
+export interface SurfaceFinish {
+    readonly effect: typeof surfaceEffects[number] | 'None';
+    readonly properties: PaintProperties;
+}
+
 export interface PaintProperties {
     readonly transparency: number;
     readonly gloss: number;

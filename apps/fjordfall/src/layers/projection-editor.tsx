@@ -2,6 +2,7 @@ import { Redo2, Undo2 } from 'lucide-react';
 import { useMemo, useRef, useState } from 'react';
 
 import { Swatches } from '../drawing/drawing-tools.tsx';
+import { FaceFinish } from '../materials/surface-editor.tsx';
 import type { WorldObject } from '../world/fjord-world.ts';
 import type { Studio } from '../world/studio.ts';
 import { editProjection, projectBlocks, resolveDrawingSide, sides, type ProjectionEdit } from './block-projections.ts';
@@ -33,14 +34,46 @@ export function ProjectionEditor({ studio, item }: Props) {
     );
 }
 
+type ViewTool = ProjectionEdit['action'] | 'Finish';
+
+const strokeHint = 'Tap or drag on a view. Use arrows and Enter for one block.';
+const toolHints: Record<ViewTool, string> = {
+    Finish: 'Pick one face. Tap a block or use arrows and Enter.',
+    Face: 'Paint only the side you see.',
+    'Clear face': 'Tap a painted side to reveal the block underneath.',
+    Paint: strokeHint,
+    Raise: strokeHint,
+    Remove: strokeHint
+};
+
+interface FaceSelection {
+    readonly address: number;
+    readonly ink: number;
+    readonly side: string;
+}
+
 function Views({ studio, item }: Props) {
-    const [action, choose] = useState<ProjectionEdit['action']>('Paint');
+    const [action, choose] = useState<ViewTool>('Paint');
+    const [selection, select] = useState<FaceSelection>();
     const erase = action === 'Clear face';
     const [issue, notify] = useState('');
     const views = useMemo(() => projectBlocks(item), [item]);
     const { ink } = studio.snapshot();
     function apply(side: typeof sides[number], points: number[]) {
         if (studio.selection !== item) {
+            return;
+        }
+        if (action === 'Finish') {
+            const view = views[side];
+            const point = points[points.length - 1];
+            const block = view.blocks[point];
+            const locked = item.parts?.find((part) => (part.locked || part.hidden) && part.blocks.includes(block));
+            if (block < 0 || locked) {
+                notify(locked ? 'Unlock or show ' + locked.name + ' first.' : 'Choose a visible block.');
+                return;
+            }
+            notify('');
+            select({ side, address: block * 6 + view.face, ink: view.inks[point] });
             return;
         }
         const result = editProjection(item, views[side], { points, action, ink });
@@ -57,22 +90,9 @@ function Views({ studio, item }: Props) {
             : studio.reshape(result);
         notify(changed ? '' : studio.snapshot().notice || 'Cannot change these blocks.');
     }
-    function history(redo: boolean) {
-        studio.history(redo);
-        notify('');
-    }
     return (
         <>
-            <div className="row view-history">
-                <strong>{views.Front.volume.count} blocks</strong>
-                <button aria-label="Undo edit" disabled={!studio.canUndo} onClick={() => history(false)}>
-                    <Undo2 />
-                </button>
-                <button aria-label="Redo edit" disabled={!studio.canRedo} onClick={() => history(true)}>
-                    <Redo2 />
-                </button>
-                <button className="primary" onClick={(e) => e.currentTarget.closest('dialog')?.close()}>Done</button>
-            </div>
+            <ProjectionHistory studio={studio} count={views.Front.volume.count} notify={notify} />
             <ProjectionTools
                 studio={studio}
                 action={erase ? 'Face' : action}
@@ -81,20 +101,43 @@ function Views({ studio, item }: Props) {
                 notify={notify}
             />
             <small role="status">
-                {issue || (action === 'Face' || erase
-                    ? erase ? 'Tap a painted side to reveal the block underneath.' : 'Paint only the side you see.'
-                    : 'Tap or drag on a view. Use arrows and Enter for one block.')}
+                {issue || toolHints[action]}
             </small>
             <ProjectionGrid item={item} views={views} apply={apply} />
+            {selection && <FaceFinish {...selection} item={item} studio={studio} dismiss={() => select(undefined)} />}
         </>
+    );
+}
+
+interface ProjectionHistoryProps {
+    readonly studio: Studio;
+    readonly count: number;
+    readonly notify: (issue: string) => void;
+}
+function ProjectionHistory({ studio, count, notify }: ProjectionHistoryProps) {
+    function history(redo: boolean) {
+        studio.history(redo);
+        notify('');
+    }
+    return (
+        <div className="row view-history">
+            <strong>{count} blocks</strong>
+            <button aria-label="Undo edit" disabled={!studio.canUndo} onClick={() => history(false)}>
+                <Undo2 />
+            </button>
+            <button aria-label="Redo edit" disabled={!studio.canRedo} onClick={() => history(true)}>
+                <Redo2 />
+            </button>
+            <button className="primary" onClick={(e) => e.currentTarget.closest('dialog')?.close()}>Done</button>
+        </div>
     );
 }
 
 interface ProjectionToolsProps {
     readonly studio: Studio;
-    readonly action: ProjectionEdit['action'];
+    readonly action: ViewTool;
     readonly erase: boolean;
-    readonly choose: (action: ProjectionEdit['action']) => void;
+    readonly choose: (action: ViewTool) => void;
     readonly notify: (issue: string) => void;
 }
 
@@ -102,7 +145,7 @@ function ProjectionTools({ studio, action, erase, choose, notify }: ProjectionTo
     return (
         <>
             <div className="projection-tools">
-                {(['Paint', 'Face', 'Raise', 'Remove'] as const).map((tool) => (
+                {(['Paint', 'Face', 'Finish', 'Raise', 'Remove'] as const).map((tool) => (
                     <button
                         key={tool}
                         aria-pressed={tool === action}

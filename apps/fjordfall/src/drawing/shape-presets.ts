@@ -11,7 +11,7 @@ export function shapePresets(sketch: Sketch) {
         active: !edits.length
     }];
     function add(name: string, model: Sketch) {
-        if (model.faceInks && !validFacePaint(model, computeVolume(model).cells)) {
+        if ((model.faceInks || model.faceFinishes) && !validFacePaint(model, computeVolume(model).cells)) {
             return;
         }
         const offsets = Object.keys(model.overrides);

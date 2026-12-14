@@ -11,7 +11,7 @@ interface Props {
 export function SwimmerParts({ item, design, change }: Props) {
     const suggestion = useMemo(() => suggestSwimmer(item), [item]);
     const material = suggestion?.material;
-    const fresh = !item.sketch.faceInks && !Object.keys(item.sketch.overrides).length;
+    const fresh = !item.sketch.faceInks && !item.sketch.faceFinishes && !Object.keys(item.sketch.overrides).length;
     if (item.parts || item.camera) {
         return <small>Your existing parts and camera settings stay in place.</small>;
     }

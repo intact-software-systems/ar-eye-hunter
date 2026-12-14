@@ -1,8 +1,17 @@
-import { useMemo, useState } from 'react';
+import { useLayoutEffect, useMemo, useRef, useState } from 'react';
+
 import { computeVolume } from '../drawing/extrusion.ts';
-import { colourNames, colours, palette, surfaceEffects } from '../drawing/palette.ts';
+import {
+    colourNames,
+    colours,
+    palette,
+    surfaceEffects,
+    type PaintProperties,
+    type SurfaceFinish
+} from '../drawing/palette.ts';
 import type { RuleFocus } from '../rules/rule-editor.tsx';
 import type { WorldObject } from '../world/fjord-world.ts';
+import { withFaceFinishes } from './face-paint.ts';
 import { MaterialSlider } from './material-slider.tsx';
 import { FinishLibrary } from './pattern-library.tsx';
 export function effectTargets(item: WorldObject) {
@@ -48,6 +57,137 @@ export function effectTargets(item: WorldObject) {
     ) => b.count - a.count);
 }
 
+interface FinishControlsProps {
+    readonly current: SurfaceFinish;
+    readonly disabled: boolean;
+    readonly clearEffect: boolean;
+    readonly change: (effect: SurfaceFinish['effect'], properties?: PaintProperties) => void;
+}
+function FinishControls({ current, disabled, clearEffect, change }: FinishControlsProps) {
+    const { properties, effect } = current;
+    return (
+        <>
+            <div className="row" style={{ flexWrap: 'wrap' }}>
+                {surfaceEffects.map((option) => (
+                    <button
+                        key={option}
+                        aria-pressed={effect === option}
+                        disabled={disabled}
+                        onClick={() => change(option)}
+                    >
+                        {option}
+                    </button>
+                ))}
+                <button aria-pressed={effect === 'None'} disabled={!clearEffect} onClick={() => change('None')}>
+                    No effect
+                </button>
+            </div>
+            {!disabled && (['transparency', 'gloss', 'reflection'] as const).map((field) => (
+                <MaterialSlider
+                    key={field}
+                    name={field[0].toUpperCase() + field.slice(1)}
+                    min={0}
+                    max={100}
+                    step={1}
+                    unit="%"
+                    current={properties[field]}
+                    onCommit={(value) => change(effect, { ...properties, [field]: value })}
+                />
+            ))}
+            {!disabled && <FinishLibrary current={current} apply={(file) => change(file.effect, file.properties)} />}
+        </>
+    );
+}
+function resolvePaintFinish(item: WorldObject, ink: number): SurfaceFinish {
+    const effect = item.surfaceEffects?.[ink] ?? 'None';
+    const glass = effect === 'None' && palette[ink - 1].material === 'Glass';
+    const properties = item.paintProperties?.[ink] ?? {
+        gloss: 0,
+        reflection: 0,
+        transparency: effect === 'Water' ? 16 : glass ? 39 : 0
+    };
+    return { effect, properties };
+}
+
+interface FaceFinishProps extends RuleFocus {
+    readonly address: number;
+    readonly ink: number;
+    readonly side: string;
+    readonly dismiss: () => void;
+}
+export function FaceFinish({ item, studio, address, ink, side, dismiss }: FaceFinishProps) {
+    const dialog = useRef<HTMLDialogElement>(null);
+    useLayoutEffect(() => {
+        dialog.current?.showModal();
+    }, []);
+    const [issue, report] = useState('');
+    const local = item.sketch.faceFinishes?.[address];
+    const current = local ?? resolvePaintFinish(item, ink);
+    function save(finish?: SurfaceFinish) {
+        if (studio.selection !== item) {
+            return;
+        }
+        const finishes = { ...item.sketch.faceFinishes };
+        if (finish) {
+            finishes[address] = finish;
+        }
+        else {
+            delete finishes[address];
+        }
+        const changed = studio.paint(withFaceFinishes(item.sketch, finishes));
+        report(changed ? '' : studio.snapshot().notice || 'Cannot finish this face.');
+    }
+    return (
+        <dialog
+            className="face-finish"
+            ref={dialog}
+            aria-label="Face finish"
+            onClose={(event) => {
+                event.stopPropagation();
+                dismiss();
+            }}
+        >
+            <strong>Face finish · {side}</strong>
+            <span role="status">
+                {colourNames[(ink - 1) % colours.length]} · {local ? 'Custom finish' : 'Follows paint'}
+            </span>
+            <FinishControls
+                current={current}
+                disabled={false}
+                clearEffect={true}
+                change={(effect, properties = current.properties) => save({ effect, properties })}
+            />
+            {issue && <small role="alert">{issue}</small>}
+            <button disabled={!local} onClick={() => save()}>Use paint finish</button>
+            <button
+                className="primary"
+                onClick={() => {
+                    dialog.current?.close();
+                    dismiss();
+                }}
+            >
+                Back to views
+            </button>
+        </dialog>
+    );
+}
+function withPaintFinish(
+    item: WorldObject,
+    ink: number,
+    { effect, properties }: { effect: SurfaceFinish['effect']; properties: PaintProperties | undefined; }
+): WorldObject {
+    const { surfaceEffects, ...plain } = item;
+    const next = { ...surfaceEffects };
+    if (effect === 'None') {
+        delete next[ink];
+    }
+    else {
+        next[ink] = effect;
+    }
+    const changed = Object.keys(next).length ? { ...plain, surfaceEffects: next } : plain;
+    return properties ? { ...changed, paintProperties: { ...item.paintProperties, [ink]: properties } } : changed;
+}
+
 function Choices({ item, studio }: RuleFocus) {
     const targets = useMemo(() => effectTargets(item), [item]);
     const [chosen, choose] = useState(0);
@@ -56,34 +196,15 @@ function Choices({ item, studio }: RuleFocus) {
         return null;
     }
     const { ink, count, protectedBy } = target;
-    const { surfaceEffects: existing, ...plain } = item;
     const { paintProperties, ...withoutFinish } = item;
     const custom = paintProperties?.[ink];
-    const effect = existing?.[ink];
-    const defaults = {
-        gloss: 0,
-        reflection: 0,
-        transparency: effect === 'Water' ? 16 : !effect && palette[ink - 1].material === 'Glass' ? 39 : 0
-    };
-    const finish = custom ?? defaults;
+    const effect = item.surfaceEffects?.[ink];
     function reset() {
         const remaining = { ...paintProperties };
         delete remaining[ink];
         studio.update(Object.keys(remaining).length ? { ...withoutFinish, paintProperties: remaining } : withoutFinish);
     }
-    function change(effect?: typeof surfaceEffects[number], properties?: typeof finish) {
-        const next = { ...existing };
-        if (effect) {
-            next[ink] = effect;
-        }
-        else {
-            delete next[ink];
-        }
-        const changed = Object.keys(next).length ? { ...plain, surfaceEffects: next } : plain;
-        studio.update(
-            properties ? { ...changed, paintProperties: { ...paintProperties, [ink]: properties } } : changed
-        );
-    }
+
     return (
         <>
             <label>
@@ -106,49 +227,15 @@ function Choices({ item, studio }: RuleFocus) {
                     ? 'Changes all ' + count + ' matching blocks on this creation.'
                     : 'This paint is no longer in use.'}
             </small>
-            <div className="row" style={{ flexWrap: 'wrap' }}>
-                {surfaceEffects.map((effect) => (
-                    <button
-                        key={effect}
-                        aria-pressed={existing?.[ink] === effect}
-                        disabled={!!protectedBy || !count}
-                        onClick={() => change(effect)}
-                    >
-                        {effect}
-                    </button>
-                ))}
-                <button
-                    aria-pressed={!existing?.[ink]}
-                    disabled={!!protectedBy || !existing?.[ink]}
-                    onClick={() => change()}
-                >
-                    No effect
-                </button>
-            </div>
-            {!protectedBy && count > 0 &&
-                (['transparency', 'gloss', 'reflection'] as const).map((field) => (
-                    <MaterialSlider
-                        key={ink + '-' + field}
-                        name={field[0].toUpperCase() + field.slice(1)}
-                        min={0}
-                        max={100}
-                        step={1}
-                        unit="%"
-                        current={finish[field]}
-                        onCommit={(value) =>
-                            studio.update({
-                                ...item,
-                                paintProperties: { ...paintProperties, [ink]: { ...finish, [field]: value } }
-                            })}
-                    />
-                ))}
-            {!protectedBy && count > 0 && (
-                <FinishLibrary
-                    key={ink}
-                    current={{ properties: finish, effect: effect ?? 'None' }}
-                    apply={(file) => change(file.effect === 'None' ? undefined : file.effect, file.properties)}
-                />
-            )}
+
+            {item.sketch.faceFinishes && <small>Custom face finishes stay as they are.</small>}
+            <FinishControls
+                key={ink}
+                current={resolvePaintFinish(item, ink)}
+                disabled={!!protectedBy || !count}
+                clearEffect={!protectedBy && !!effect}
+                change={(effect, properties) => studio.update(withPaintFinish(item, ink, { effect, properties }))}
+            />
             {custom && !protectedBy && <button onClick={reset}>Reset finish</button>}
         </>
     );

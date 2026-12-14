@@ -1,5 +1,7 @@
 import { jsonEquals } from '@shared/repository/state-utils.ts';
+
 import type { Sketch } from '../drawing/extrusion.ts';
+import type { SurfaceFinish } from '../drawing/palette.ts';
 import type { WorldObject } from '../world/fjord-world.ts';
 
 // The same block × 6 + side address is used for picking triangles in the scene.
@@ -8,22 +10,32 @@ export function withFacePaint(sketch: Sketch, faceInks: Record<number, number>):
     return Object.keys(faceInks).length ? { ...plain, faceInks } : plain;
 }
 
+export function withFaceFinishes(sketch: Sketch, finishes: Record<number, SurfaceFinish>): Sketch {
+    const { faceFinishes, ...plain } = sketch;
+    return Object.keys(finishes).length ? { ...plain, faceFinishes: finishes } : plain;
+}
+
 export function moveFacePaint(sketch: Sketch, cells: Uint8Array, move: (block: number, face: number) => number) {
-    if (!sketch.faceInks) {
+    if (!sketch.faceInks && !sketch.faceFinishes) {
         return sketch;
     }
-    const next: Record<number, number> = {};
-    for (const [key, ink] of Object.entries(sketch.faceInks)) {
-        const address = Number(key);
-        const block = move(Math.floor(address / 6), address % 6);
-        if (cells[block]) {
-            next[block * 6 + address % 6] = ink;
+    function remap<T>(values: Readonly<Record<number, T>> = {}) {
+        const next: Record<number, T> = {};
+        for (const [key, value] of Object.entries(values)) {
+            const address = Number(key);
+            const block = move(Math.floor(address / 6), address % 6);
+            if (cells[block]) {
+                next[block * 6 + address % 6] = value;
+            }
         }
+        return next;
     }
-    return withFacePaint(sketch, next);
+    return withFaceFinishes(withFacePaint(sketch, remap(sketch.faceInks)), remap(sketch.faceFinishes));
 }
 export function validFacePaint(sketch: Sketch, cells: Uint8Array) {
-    return !sketch.faceInks || Object.keys(sketch.faceInks).every((key) => cells[Math.floor(Number(key) / 6)]);
+    return [sketch.faceInks, sketch.faceFinishes].every((values) =>
+        !values || Object.keys(values).every((key) => cells[Math.floor(Number(key) / 6)])
+    );
 }
 interface FaceComparison {
     readonly before: Sketch;
@@ -38,12 +50,13 @@ export function sameFinish(before: WorldObject, after: WorldObject, ink: number)
         jsonEquals(before.paintProperties?.[ink], after.paintProperties?.[ink]);
 }
 export function sameFaces({ before, after, block, moved = block, original, updated }: FaceComparison) {
-    if (!before.faceInks && !after.faceInks) {
+    if (!before.faceInks && !after.faceInks && !before.faceFinishes && !after.faceFinishes) {
         return true;
     }
     for (let face = 0; face < 6; face++) {
         const ink = before.faceInks?.[block * 6 + face];
         if (
+            !jsonEquals(before.faceFinishes?.[block * 6 + face], after.faceFinishes?.[moved * 6 + face]) ||
             ink !== after.faceInks?.[moved * 6 + face] ||
             (ink && original && updated && !sameFinish(original, updated, ink))
         ) {

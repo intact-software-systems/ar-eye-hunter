@@ -145,12 +145,13 @@ export function createVoxelMesh(
     item?: WorldObject
 ): VoxelMesh {
     const surface: Surface = { positions: [], indices: [], uv: [], normals: [], faces: [] };
-    const finishesByVertex: number[] | undefined = item?.paintProperties ? [] : undefined;
+    const finishesByVertex: number[] | undefined = item?.paintProperties || item?.sketch.faceFinishes ? [] : undefined;
     let translucent = false, animated = false;
     for (const cell of exposedFaces(volume.cells)) {
         const ink = resolveFaceInk(volume, cell.i, cell.face);
-        const effect = item?.surfaceEffects?.[ink];
-        const finish = item?.paintProperties?.[ink];
+        const local = item?.sketch.faceFinishes?.[cell.i * 6 + cell.face];
+        const effect = local?.effect === 'None' ? undefined : local?.effect ?? item?.surfaceEffects?.[ink];
+        const finish = local?.properties ?? item?.paintProperties?.[ink];
         if (finishesByVertex) {
             for (let corner = 0; corner < 4; corner++) {
                 if (finish) {

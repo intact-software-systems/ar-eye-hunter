@@ -59,7 +59,8 @@ dialog.projections[open] {
     .projections .swatches > * { max-width: 100%; }
     .projections .projection-grid { grid-column: 2; grid-row: 1/-1; min-height: 0; }
     .inspector .projections .projection-tools button { padding-inline: 1px; font-size: 12px; }
-    .projection-tools { gap: 2px; }
+    .projection-tools { gap: 3px; flex-wrap: wrap; }
+    .projection-tools button { flex-basis: 30%; }
 }
 .projection-grid .drawing-side {
     color: var(--ui-text, white);
@@ -68,4 +69,12 @@ dialog.projections[open] {
     padding: 1px 5px;
     font-size: 12px;
     line-height: 1.2;
+}
+
+.face-finish > * { flex-shrink: 0; }
+.face-finish > strong { font-size: 20px; }
+.face-finish > span { color: var(--mint); }
+.face-finish > .row button { flex: 1 0 auto; }
+@media (max-width: 380px) {
+    .inspector .projection-tools button { padding-inline: 2px; font-size: 13px; }
 }

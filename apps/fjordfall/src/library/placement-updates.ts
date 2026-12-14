@@ -1,6 +1,9 @@
 import { jsonEquals } from '@shared/repository/state-utils.ts';
+
 import { palette } from '../drawing/palette.ts';
 import { protectedPartIssue } from '../drawing/reconcile-creation.ts';
+import { withFaceFinishes } from '../materials/face-paint.ts';
+import { mergeFaceFinishes } from '../materials/merge-face-finishes.ts';
 import type { FjordWorld, WorldObject } from '../world/fjord-world.ts';
 import { validateWorld } from '../world/world-file.ts';
 import { versionHistory, type LibraryVersion } from './library-version.ts';
@@ -41,8 +44,15 @@ function mergePaint<T>(
 }
 // Part IDs are scoped to a placement. Preserve those referenced by rules here and elsewhere in the world.
 function updateModel(placed: WorldObject, source: WorldObject, target: WorldObject): WorldObject | string {
-    if (!jsonEquals(placed.sketch, source.sketch) && !jsonEquals(placed.sketch, target.sketch)) {
+    const { faceFinishes: localFaces, ...localBlocks } = placed.sketch;
+    const { faceFinishes: priorFaces, ...priorBlocks } = source.sketch;
+    const { faceFinishes: nextFaces, ...nextBlocks } = target.sketch;
+    if (!jsonEquals(localBlocks, priorBlocks) && !jsonEquals(localBlocks, nextBlocks)) {
         return 'The blocks were edited here. Keep this copy or detach it.';
+    }
+    const faces = mergeFaceFinishes(source.sketch, placed.sketch, target.sketch);
+    if (!faces) {
+        return 'Face finishes conflict with the new design. Keep this copy or detach it.';
     }
     const local = placed.parts ?? [];
     const previous = source.parts ?? [];
@@ -77,7 +87,7 @@ function updateModel(placed: WorldObject, source: WorldObject, target: WorldObje
     }
     const updated = {
         ...rest,
-        sketch: target.sketch,
+        sketch: withFaceFinishes(target.sketch, faces),
         ...(Object.keys(finishes).length ? { paintProperties: finishes } : {}),
         ...(Object.keys(effects).length ? { surfaceEffects: effects } : {}),
         name: placed.name === source.name ? target.name : placed.name,

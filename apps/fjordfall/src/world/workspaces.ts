@@ -369,7 +369,7 @@ export class Workspaces {
             this.parkedHistory = this.creation;
         }
         this.resetCreation();
-        const { faceInks, ...draftSource } = original.sketch;
+        const { faceInks, faceFinishes, ...draftSource } = original.sketch;
         return {
             ...this.open('Create', view),
             selected: original.id,

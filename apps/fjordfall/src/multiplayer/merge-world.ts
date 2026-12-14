@@ -1,6 +1,8 @@
 import { arrayEquals, jsonEquals } from '@shared/repository/state-utils.ts';
 import { Either } from '@shared/resilience/Either.ts';
-import { withFacePaint } from '../materials/face-paint.ts';
+
+import { withFaceFinishes, withFacePaint } from '../materials/face-paint.ts';
+import { mergeFaceFinishes } from '../materials/merge-face-finishes.ts';
 import { computeSketchEdit } from '../parts/part-selection.ts';
 import type { Terrain, TerrainMaterial } from '../terrain/landscapes.ts';
 
@@ -78,12 +80,18 @@ class Merge {
         }
         const overrides = this.paints(base.overrides, current.overrides, next.overrides);
         const faces = this.paints(base.faceInks, current.faceInks, next.faceInks);
-        return withFacePaint({
+        const finishes = mergeFaceFinishes(base, current, next);
+        if (!finishes) {
+            this.conflict = true;
+            return current;
+        }
+        const sketch = withFacePaint({
             ...current,
             depth: this.choose(base.depth, current.depth, next.depth),
             grid: current.grid.map((ink, i) => this.choose(base.grid[i], ink, next.grid[i])),
             overrides
         }, faces);
+        return withFaceFinishes(sketch, finishes);
     }
     paints(base: Sketch['overrides'] = {}, current: Sketch['overrides'] = {}, next: Sketch['overrides'] = {}) {
         const result: Record<number, number> = {};

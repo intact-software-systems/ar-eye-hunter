@@ -702,7 +702,9 @@ export class Studio {
         }
         const next = { ...sketch, overrides: { ...sketch.overrides, [index]: tool === 'Remove' ? 0 : ink } };
         this.paint(
-            tool === 'Remove' && next.faceInks ? moveFacePaint(next, computeVolume(next).cells, (block) => block) : next
+            tool === 'Remove' && (next.faceInks || next.faceFinishes)
+                ? moveFacePaint(next, computeVolume(next).cells, (block) => block)
+                : next
         );
     }
     remove() {
@@ -922,7 +924,7 @@ export class Studio {
         const item = entry.kind === 'Autosave'
             ? result.right.objects[0]
             : { ...result.right.objects[0], libraryVersion: entry.id };
-        const { faceInks, ...plain } = item.sketch;
+        const { faceInks, faceFinishes, ...plain } = item.sketch;
         const sketch = entry.world.sketch.grid.some(Boolean) ? entry.world.sketch : plain;
         const world = { ...view.world, sketch };
         const check = inspectWorld(placeObject(world, item, 'new'));

@@ -1,4 +1,4 @@
-import { finishes, palette } from './palette.ts';
+import { finishes, palette, type SurfaceFinish } from './palette.ts';
 export const GRID_SIZE = 64;
 export const AREA = GRID_SIZE ** 2;
 export const MAX_DEPTH = 16;
@@ -6,6 +6,7 @@ export const BLOCK_SIZE = 0.1;
 export interface Sketch {
     readonly grid: readonly number[];
     readonly palette: readonly { readonly colour: string; readonly material: typeof finishes[number]; }[];
+    readonly faceFinishes?: Readonly<Record<number, SurfaceFinish>>;
     readonly faceInks?: Readonly<Record<number, number>>;
     readonly overrides: Readonly<Record<number, number>>;
     readonly depth: number;
