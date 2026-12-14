@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
-import { mapArea, type MapSnapshot, type Navigation, type Waypoint } from '../play/exploration-map.ts';
+import { mapArea, mapPosition, type MapSnapshot, type Navigation, type Waypoint } from '../play/exploration-map.ts';
 import { COVE_GROUND } from '../world/cove.ts';
 import type { FjordWorld, GroundPoint } from '../world/fjord-world.ts';
 import { MapSurface } from './map-surface.tsx';
@@ -24,11 +24,16 @@ function MapPanel({ world, navigation, snapshot, close }: {
     const { here } = snapshot;
     const state = usePins(world);
     const places = [...snapshot.places, ...state.pins];
-    const [near, zoom] = useState(false);
+    const [view, zoom] = useState<'Whole world' | 'Nearby' | 'Destination'>('Whole world');
     const [selected, choose] = useState<Waypoint | undefined>(() =>
         navigation.target?.object ? places.find((p) => p.object === navigation.target?.object) : navigation.target
     );
-    const area = useMemo(() => mapArea(world, here, near), [world, here, near]);
+    const center = view === 'Destination' && selected ? selected : here;
+    const area = useMemo(() => mapArea(world, center, view !== 'Whole world'), [world, center, view]);
+    function offMap(point: GroundPoint) {
+        const { u, v } = mapPosition(area, point);
+        return u < 0 || v < 0 || u > 1 || v > 1;
+    }
     const outside = selected && !world.terrain && Math.abs(selected.x) > COVE_GROUND[0].maxX;
     const index = selected
         ? places.findIndex((p) =>
@@ -48,7 +53,12 @@ function MapPanel({ world, navigation, snapshot, close }: {
                     snapshot={{ here, places }}
                     area={area}
                     selected={selected}
-                    mark={choose}
+                    mark={(point) => {
+                        if (view === 'Nearby' && offMap(point)) {
+                            zoom('Destination');
+                        }
+                        choose(point);
+                    }}
                 />
                 <div className="map-options">
                     <div className="row">
@@ -57,9 +67,17 @@ function MapPanel({ world, navigation, snapshot, close }: {
                         </span>
                         <span>↑ North · {area.span} m</span>
                     </div>
-                    <div className="row">
-                        <button aria-pressed={!near} onClick={() => zoom(false)}>Whole world</button>
-                        <button aria-pressed={near} onClick={() => zoom(true)}>Nearby</button>
+                    <div className="row map-zoom">
+                        {(['Whole world', 'Nearby', 'Destination'] as const).map((name) => (
+                            <button
+                                key={name}
+                                disabled={name === 'Destination' && !selected}
+                                aria-pressed={view === name}
+                                onClick={() => zoom(name)}
+                            >
+                                {name}
+                            </button>
+                        ))}
                     </div>
                     <label>
                         Landmark<select value={index} onChange={(event) => choose(places[Number(event.target.value)])}>
@@ -69,7 +87,15 @@ function MapPanel({ world, navigation, snapshot, close }: {
                     </label>
                     {outside
                         ? <small role="alert">Outside the cove. Choose a point closer to the bridge.</small>
-                        : <small>Tap the map or use the arrow keys to drop a pin.</small>}
+                        : (
+                            <small role="status">
+                                {selected && offMap(selected)
+                                    ? 'Destination off map. Choose Destination to see it.'
+                                    : offMap(here)
+                                    ? 'You are off map. Choose Nearby to find yourself.'
+                                    : 'Tap the map or use the arrow keys to drop a pin.'}
+                            </small>
+                        )}
                     <strong>{selected ? selected.name + ' · ' + coordinates(selected) : 'Choose a destination'}</strong>
                     {!outside && (
                         <PinControls
@@ -80,6 +106,9 @@ function MapPanel({ world, navigation, snapshot, close }: {
                             choose={(place) => {
                                 if (!place && selected?.pin && selected.pin === navigation.target?.pin) {
                                     navigation.target = undefined;
+                                }
+                                if (!place && view === 'Destination') {
+                                    zoom('Nearby');
                                 }
                                 choose((current) => current === selected ? place : current);
                             }}

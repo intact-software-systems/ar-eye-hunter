@@ -27,7 +27,8 @@ import {
     computePlaySpace,
     resolveExit,
     resolveSpawn,
-    type PlayObject
+    type PlayObject,
+    type WalkingPosition
 } from './play-space.ts';
 import { swimmerControls, swimmerFrame, type Steering, type SwimmerView } from './swimmer-view.ts';
 
@@ -199,6 +200,16 @@ export class SoloPlay {
             eligible: (object) => links.some((link) => link.object === object.item.id)
         })?.item.id;
     }
+    private initialLanding?: WalkingPosition;
+    // Resolve once before resuming a saved view or entering a vehicle. An avatar
+    // already standing on this landing would otherwise displace its own marker.
+    private soloStart() {
+        return this.initialLanding ??= resolveSpawn(this.space(), this.spawn);
+    }
+    resetPoint(): GroundPoint {
+        const { x, z } = this.soloStart().point;
+        return { x, z };
+    }
     startAtCreation(id: string, aspect = 1) {
         const body = this.byId.get(id);
         if (!body || body.item.swim || this.players.size || body.broken) {
@@ -294,8 +305,11 @@ export class SoloPlay {
             members: this.players,
             inputs,
             access: this.access,
-            // Start on opposite sides of the supply lane even if one room member arrives later.
             spawn: (id) => {
+                if (id === 'solo' && !this.access && !this.game && !this.previewId && !this.players.size) {
+                    return this.soloStart();
+                }
+                // Start on opposite sides of the supply lane even if one room member arrives later.
                 const lane = this.access && this.game?.pairedBuild
                     ? id === this.access.director ? 'left' : 'right'
                     : 'center';

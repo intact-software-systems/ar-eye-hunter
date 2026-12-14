@@ -158,3 +158,60 @@ test('a pending pin save cannot overwrite a newer selection', async ({ page }) =
     await button(page, 'Guide me').click();
     await expect(page.getByLabel('Waypoint directions')).toContainText('Bridge');
 });
+
+test('guide back to the real shore spawn after releasing a fish', async ({ page }) => {
+    await page.goto('/#studio');
+    for (
+        const name of [
+            'Try the trout',
+            'Make 3D',
+            'Bring to life',
+            'Swim',
+            'Choose world',
+            'Archipelago',
+            'Release fish',
+            'Map'
+        ]
+    ) {
+        await button(page, name).click();
+    }
+    await page.getByLabel('Landmark').selectOption({ label: 'Spawn' });
+    await button(page, 'Guide me').click();
+    await expect(page.getByLabel('Waypoint directions')).toHaveText('Spawn · Arrived', { timeout: 1800 });
+});
+
+test('inspect a distant landmark then return to Nearby without moving the waypoint', async ({ page }) => {
+    await page.goto('/#studio');
+    for (const name of ['Enter world', 'Map', 'Nearby']) {
+        await button(page, name).click();
+    }
+    const places = page.getByLabel('Landmark');
+    await places.selectOption({ label: 'Far bank' });
+    const target = button(page, 'Destination');
+    await expect(target).toBeInViewport({ timeout: 1500 });
+    await expect(page.getByText(/Destination off map/)).toBeVisible();
+    await target.click();
+    await expect(target).toHaveAttribute('aria-pressed', 'true');
+    await expect(page.getByText(/You are off map/)).toBeVisible();
+    await expect(page.getByText('Far bank · 0, -30')).toBeVisible();
+    await picture(page, 'destination-map');
+    await button(page, 'Nearby').click();
+    await expect(page.getByText(/Destination off map/)).toBeVisible();
+    await button(page, 'Guide me').click();
+    await expect(page.getByLabel('Waypoint directions')).toHaveText('Far bank · Ahead · 40 m');
+});
+
+test('nudge a distant landmark by one metre from Nearby without jumping to the viewport edge', async ({ page }) => {
+    await page.goto('/#studio');
+    for (const name of ['Enter world', 'Map', 'Nearby']) {
+        await button(page, name).click();
+    }
+    await page.getByLabel('Landmark').selectOption({ label: 'Far bank' });
+    await page.getByLabel('World map').press('ArrowRight');
+    await expect(page.getByText('Map pin · 1, -30', { exact: true })).toBeVisible({ timeout: 1000 });
+    await expect(button(page, 'Destination')).toHaveAttribute('aria-pressed', 'true');
+    await page.getByLabel('World map').press('Shift+ArrowUp');
+    await expect(page.getByText('Map pin · 1, -40', { exact: true })).toBeVisible();
+    await button(page, 'Guide me').click();
+    await expect(page.getByLabel('Waypoint directions')).toHaveText('Map pin · Ahead · 50 m');
+});

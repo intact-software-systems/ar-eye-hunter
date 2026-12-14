@@ -154,6 +154,9 @@ function startSession(
         ? undefined
         : new SoloPlay(world, view.testing?.source, previewMode(view), view.testing?.label);
     const sandbox = !view.testing && !props.demo && !world.game && !studio.room ? play : undefined;
+    if (sandbox) {
+        input.navigation.spawn = sandbox.resetPoint();
+    }
     const released = studio.takeRelease();
     solo.current = play;
     if (released) {

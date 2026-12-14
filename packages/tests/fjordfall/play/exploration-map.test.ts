@@ -1,5 +1,14 @@
 import { expect, it } from 'vitest';
-import { landmarks, mapArea, mapPosition, mapSurface, navigate, observer, pointOnMap } from '../../../../apps/fjordfall/src/play/exploration-map.ts';
+import {
+    landmarks,
+    mapArea,
+    mapPosition,
+    mapSurface,
+    navigate,
+    Navigation,
+    observer,
+    pointOnMap
+} from '../../../../apps/fjordfall/src/play/exploration-map.ts';
 import { idleInput, SoloPlay } from '../../../../apps/fjordfall/src/play/solo-play.ts';
 import { frustum } from '../../../../apps/fjordfall/src/play/visibility.ts';
 import { createTerrain } from '../../../../apps/fjordfall/src/terrain/landscapes.ts';
@@ -78,4 +87,34 @@ it('disambiguates creation names including a name shared with a landmark', () =>
     const two = { ...one, id: 'b' };
     const places = landmarks({ ...home, objects: [one, two] }, [{ ...one, z: 2 }, { ...two, z: 3 }]);
     expect(new Set(places.map((p) => p.name)).size).toBe(places.length);
+});
+
+it('uses the resolved swimmer shore for Spawn even when a solid creation blocks the first landing', () => {
+    const terrain = starterTerrain('Archipelago');
+    const grid = Array(4096).fill(0);
+    grid.fill(2, 0, 32);
+    const fish = {
+        ...createObject(home, 'fish', { x: 17.5, z: 27.5 }),
+        solid: false,
+        sketch: { ...home.sketch, grid },
+        swim: { mode: 'Stay nearby', personality: 'Playful', radius: 4, route: [] } as const
+    };
+    const wall = { ...createObject(home, 'wall', { x: 17.5, z: 37.5 }), sketch: { ...home.sketch, grid: Array(4096).fill(1), depth: 16 } };
+    for (const objects of [[fish], [wall, fish]]) {
+        const world = { ...home, terrain, objects };
+        const play = new SoloPlay(world);
+        const map = new Navigation();
+        map.spawn = play.resetPoint();
+        const frame = play.advance(0, idleInput);
+        expect(play.resetPoint()).toEqual(map.spawn);
+        const walk = play.walkingView()!;
+        expect(walk.z).toBeGreaterThan(30);
+        if (objects.length === 2) {
+            expect(walk.x).not.toBe(17.5);
+        }
+        map.update(frame, walk, undefined);
+        expect(map.snapshot(world)?.places[0]).toEqual({ name: 'Spawn', x: walk.x, z: walk.z });
+        map.update(frame, { ...walk, x: 0, z: 10 }, undefined);
+        expect(map.snapshot(world)?.places[0]).toEqual({ name: 'Spawn', x: walk.x, z: walk.z });
+    }
 });

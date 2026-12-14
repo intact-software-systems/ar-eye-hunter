@@ -63,8 +63,8 @@ export function mapSurface(world: FjordWorld, point: GroundPoint): TerrainMateri
     return terrainCell(terrain, { x: Math.floor(point.x), z: Math.floor(point.z), y });
 }
 
-export function landmarks(world: FjordWorld, poses: readonly Location[]) {
-    const places: Waypoint[] = [{ name: 'Spawn', ...SPAWN }];
+export function landmarks(world: FjordWorld, poses: readonly Location[], spawn: GroundPoint = SPAWN) {
+    const places: Waypoint[] = [{ name: 'Spawn', x: spawn.x, z: spawn.z }];
     if (!world.terrain) {
         places.push({ name: 'Bridge', x: 0, z: -14 }, { name: 'Far bank', x: 0, z: -30 });
     }
@@ -112,6 +112,7 @@ export interface MapSnapshot {
     readonly places: readonly Waypoint[];
 }
 export class Navigation {
+    spawn: GroundPoint = SPAWN;
     target?: Waypoint;
     private here?: Bearing;
     private poses: PlayFrame['poses'] = [];
@@ -126,6 +127,6 @@ export class Navigation {
         if (!this.here) {
             return;
         }
-        return { here: this.here, places: landmarks(world, this.poses) };
+        return { here: this.here, places: landmarks(world, this.poses, this.spawn) };
     }
 }

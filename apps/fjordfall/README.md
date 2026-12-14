@@ -149,11 +149,14 @@ As a swimmer speeds up, the body bends farther and beats faster. The tail and do
 
 In solo sandbox Play, press **M** or choose **Map**. Opening the map pauses movement. The mint triangle shows your location and heading. White dots mark places and creations. Choose **Nearby** to zoom around you. Tap a dot or use **Landmark** to choose a destination. Tap elsewhere or focus the map and use the arrow keys to drop a pin. Hold Shift to move ten metres at a time.
 
+**Spawn** marks where Reset puts you, including the safe shore beside a released fish. Select **Destination** to zoom in on a distant landmark or pin. Switch back to **Nearby** to see yourself. Moving a pin with the keyboard brings it into view.
+
 Choose **Guide me** to see the direction and straight-line distance as you move. An orange ring marks the destination on the map. A moving creation takes its marker with it. Use **×** to clear directions or **Back** to leave the map without changing them. Use **Camera** or C to switch between first and third person. In third person, directions start at your avatar.
 
 | Navigation | Desktop | Phone |
 | --- | --- | --- |
 | Nearby map | [Desktop](first-play/desktop-exploration-map.png) | [Phone](first-play/phone-exploration-map.png) |
+| Destination map | [Desktop](first-play/desktop-destination-map.png) | [Phone](first-play/phone-destination-map.png) |
 | Follow directions | [Desktop](first-play/desktop-guide.png) | [Phone](first-play/phone-guide.png) |
 
 Use **Mark here** to save your position. To remember a different location, select it and choose **Save this spot**. Give it a unique name and choose **Save pin**. A saved pin keeps those coordinates even if the creation moves away. Tap the gold diamond or pick the starred name under **Landmark**. Select **Remove pin** and confirm to forget it.

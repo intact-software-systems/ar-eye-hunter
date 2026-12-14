@@ -1,5 +1,6 @@
 import { useLayoutEffect, useRef, type KeyboardEvent } from 'react';
 import {
+    mapArea,
     mapPosition,
     mapSurface,
     pointOnMap,
@@ -29,7 +30,9 @@ interface Props {
     readonly mark: (point: Waypoint) => void;
 }
 function move(event: KeyboardEvent<HTMLCanvasElement>, props: Props) {
-    const { area, selected, snapshot, mark } = props;
+    const { world, selected, snapshot, mark } = props;
+    // The pin can be outside the zoomed view. Only the world edges constrain a nudge.
+    const area = mapArea(world, snapshot.here, false);
     const { u, v } = mapPosition(area, selected ?? snapshot.here);
     const step = (event.shiftKey ? 10 : 1) / area.span;
     const dx = Number(event.key === 'ArrowRight') - Number(event.key === 'ArrowLeft');
