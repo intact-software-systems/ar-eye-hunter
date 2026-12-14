@@ -11,6 +11,8 @@ export const surfaces = ['Land', 'Road', 'Water', 'Air'] as const;
 export type Surface = typeof surfaces[number];
 interface SpotSearch extends Placement {
     readonly gridSnap?: boolean;
+    readonly exact?: boolean;
+    readonly clearAhead?: number;
 }
 const reach = 24;
 function offsets() {
@@ -77,9 +79,23 @@ function terrainTest(terrain: Terrain, surface: Surface) {
         return true;
     };
 }
+function travelBounds(item: WorldObject, metres: number) {
+    const box = computeFootprint(item);
+    if (!metres) {
+        return box;
+    }
+    const angle = (item.turns + item.forward) % 4;
+    return {
+        ...box,
+        x: box.x - [0, 1, 0, -1][angle] * metres / 2,
+        z: box.z - [1, 0, -1, 0][angle] * metres / 2,
+        width: box.width + (item.forward % 2 ? metres : 0),
+        depth: box.depth + (item.forward % 2 ? 0 : metres)
+    };
+}
 export function findSpot(
     world: FjordWorld,
-    { pending, companions, gridSnap }: SpotSearch,
+    { pending, companions, gridSnap, exact, clearAhead = 0 }: SpotSearch,
     surface: Surface
 ): WorldObject | string {
     const members = [pending, ...companions ?? []];
@@ -91,7 +107,7 @@ export function findSpot(
     }
     const fits = world.terrain ? terrainTest(world.terrain, surface) : (box: Footprint) => fitsCove(box, surface);
     const shapes = members.map((item) => ({
-        box: computeFootprint(item),
+        box: travelBounds(item, clearAhead),
         clearance: item.swim ? swimClearance(item) : undefined
     }));
     const obstacles = world.objects.filter((item) => !members.some((member) => member.id === item.id)).map((item) =>
@@ -117,6 +133,11 @@ export function findSpot(
             }
         }
         return true;
+    }
+    if (exact) {
+        return clear(pending)
+            ? { ...pending, height: heights[0] + lift }
+            : 'Choose a clear ' + surface.toLowerCase() + ' spot away from other creations and spawn.';
     }
     const unit = gridSnap ? 1 : 2;
     for (const delta of nearby) {

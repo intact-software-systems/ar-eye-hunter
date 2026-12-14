@@ -4,6 +4,7 @@ import { FishMeal, type SoloFrame } from './fish-meal.ts';
 import { nearestVisible } from './nearest-interaction.ts';
 import { swimShore } from './swim.ts';
 import { syncParticipants } from './sync-participants.ts';
+import { verticalFovDegrees } from './visibility.ts';
 
 import { AbilityTrial } from '../abilities/ability-trial.ts';
 import { controlsMotion } from '../abilities/ability.ts';
@@ -173,6 +174,29 @@ export class SoloPlay {
             space: this.space(),
             eligible: (object) => links.some((link) => link.object === object.item.id)
         })?.item.id;
+    }
+    startAtCreation(id: string, aspect = 1) {
+        const body = this.byId.get(id);
+        if (!body || body.item.swim || this.players.size || body.broken) {
+            return;
+        }
+        const { x, z, width, depth } = body.box;
+        const radius = Math.hypot(width, depth) / 2;
+        const fit = radius / (Math.max(.25, aspect) * Math.tan(verticalFovDegrees * Math.PI / 360) * .9);
+        const distance = Math.max(4, fit + radius, body.bounds.height * 1.4);
+        const space = this.space();
+        let spawn = resolveSpawn(space, { x, z: z + distance });
+        if (Math.hypot(spawn.point.x - x, spawn.point.z - z) < distance - .01) {
+            spawn = resolveSpawn(space, { x: x + (x > 0 ? -distance : distance), z });
+        }
+        const player = new Participant('solo', spawn);
+        const dx = player.pedestrian.x - x, dz = player.pedestrian.z - z;
+        player.yaw = Math.atan2(dx, dz);
+        player.pitch = Math.atan2(body.bottom + body.bounds.height / 2 - player.eyes.y, Math.hypot(dx, dz));
+        if (body.item.abilities?.enabled.some(controlsMotion)) {
+            player.enter(body, this.space(), this.tick);
+        }
+        this.players.set('solo', player);
     }
     walkingView(): WalkingView | undefined {
         const player = this.players.get('solo');

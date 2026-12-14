@@ -208,6 +208,16 @@ To join two creations, open **Snap to creation** while placing, moving or copyin
 
 Point selection on [desktop](first-play/desktop-snap-points.png) and [phone](first-play/phone-snap-points.png) · Attachment preview on [desktop](first-play/desktop-attach.png) and [phone](first-play/phone-attach.png)
 
+In a solo draft, choose **Bring to life → Launch as…**. Pick **Bird** to fly, **Vehicle** to drive, **Boat** to sail, **Companion** to have your creation follow you, or **Building** to walk up to it. Choose a new landscape or a saved world without an active game. If the drawing already moves in a different way, remove that movement first.
+
+Preview the copy, move it with the arrows, or choose **Turn creation**. A turn can move the copy to the nearest clear spot. Boats need open water ahead. **Undo placement** restores the last position and direction. Choose the highlighted action to enter Play or **Place and build** to keep editing the world. The original drawing stays in its project.
+
+| Launch step | Desktop | Phone |
+| --- | --- | --- |
+| Choose how to play | [Desktop](first-play/desktop-launch-types.png) | [Phone](first-play/phone-launch-types.png) |
+| Preview a boat | [Desktop](first-play/desktop-launch-boat.png) | [Phone](first-play/phone-launch-boat.png) |
+| Take flight | [Desktop](first-play/desktop-launch-flight.png) | [Phone](first-play/phone-launch-flight.png) |
+
 During placement, choose **Creation size** to resize without changing the drawing or its blocks. For a group choose **Move group** and use **Group size**. The percentage is the anchor's size. The other members keep their proportions, including spacing and height offsets. Sizes that put a member outside 50–200% are unavailable. **Rotate** turns the group around the anchor and **Focus** brings the group into view. **Place** applies the changes in one undo step. Worlds saved before sizing use 100%.
 
 Resizing a group on [desktop](first-play/desktop-resize-group.png) and [phone](first-play/phone-resize-group.png)

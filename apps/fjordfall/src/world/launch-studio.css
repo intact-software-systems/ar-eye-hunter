@@ -1,0 +1,10 @@
+.launch-source,.launch-adjust,.launch-types {display:grid;gap:8px;}
+.launch-source {grid-template-columns:auto 1fr;align-items:center;}
+.launch-source svg {width:64px;height:64px;grid-row:span 2;}
+.launch-source small,.launch-types small {color:var(--soft);}
+.launch-types button{display:grid;text-align:left;grid-template-columns:minmax(105px,25%) 1fr;gap:8px;padding:12px;}
+.launch-types strong {color:var(--mint);}
+.launch-adjust {grid-template-columns:repeat(4,minmax(0,1fr));}
+.launch-adjust button:nth-child(n+5){grid-column:span 2;font-size:14px;padding:5px;}
+.swim-workshop:has(.launch-adjust) .swim-window {min-height:min(36dvh,53vw);}
+.motion-controls .row button {flex:1;padding:6px;}

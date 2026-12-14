@@ -46,7 +46,8 @@ export function PlaySession(props: SessionProps) {
     const destination = portals.find((link) => link.object === hud.portal)?.world;
     const target = worlds.find((slot) => slot.id === destination);
     const back = worlds.find((slot) => slot.id === returnWorld);
-    const vehicle = (testing?.world ?? world).objects.find((o) => o.id === hud.occupied)?.abilities;
+    const occupied = (testing?.world ?? world).objects.find((o) => o.id === hud.occupied);
+    const vehicle = occupied?.abilities;
     const riding = vehicle?.rideable;
     const swimmer = !studio.room && !testing && !world.game && !hud.driving
         ? world.objects.findLast((item) => item.swim)
@@ -139,9 +140,12 @@ export function PlaySession(props: SessionProps) {
             <ActionButtons
                 input={input}
                 hud={hud}
-                vehicle={vehicle}
+                occupied={occupied}
             />
             {mode === 'Become' && <span className="key-hint">W/S swim · A/D turn · Q dive · R rise</span>}
+            {!mode && hud.driving && vehicle?.enabled.includes('Fly') && (
+                <span className="key-hint">W/S fly · A/D steer · R ascend · Q descend</span>
+            )}
             {!mode && !hud.driving && (
                 <span className="key-hint">WASD move · Drag to look · Double-click to lock · Esc release</span>
             )}

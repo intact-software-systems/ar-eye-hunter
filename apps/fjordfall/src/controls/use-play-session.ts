@@ -136,7 +136,12 @@ function startSession(
     solo.current = play;
     if (released) {
         props.returnToPlay?.clear();
-        scene.water.release(released);
+        if (world.objects.some((item) => item.id === released && item.swim)) {
+            scene.water.release(released);
+        }
+        else {
+            play?.startAtCreation(released, scene.aspect);
+        }
     }
     else if (play && !view.testing && !props.demo) {
         props.returnToPlay?.resume(world, play);

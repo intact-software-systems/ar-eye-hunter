@@ -291,13 +291,15 @@ export class Participant {
             return 0;
         }
         const driver = this.driver;
-        if (driver?.item.abilities?.rideable) {
+        if (driver) {
             const radius = Math.hypot(driver.box.width, driver.box.depth) / 2;
             const tangent = Math.tan(verticalFovDegrees * Math.PI / 360);
             const widthFit = radius / (Math.max(.25, this.aspect) * tangent * .9);
-            return Math.max(4, driver.bounds.height + 2, widthFit + radius);
+            return driver.item.abilities?.rideable
+                ? Math.max(4, driver.bounds.height + 2, widthFit + radius)
+                : Math.max(3, driver.bounds.height * 2 + 2, widthFit + radius);
         }
-        return Math.max(3, (driver?.bounds.height ?? 1) * 2 + 2);
+        return 4;
     }
 
     view(space: PlaySpace, tick: number): Omit<PlayFrame, 'tick' | 'poses' | 'players' | 'sounds'> {

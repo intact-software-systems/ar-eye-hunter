@@ -24,6 +24,7 @@ export function motionPreview(item: WorldObject, name: QuickMotion) {
 
 interface PickerProps {
     readonly item: WorldObject;
+    readonly launch: () => void;
     readonly recipes: () => void;
     readonly swim: () => void;
     readonly choice?: QuickMotion;
@@ -36,7 +37,7 @@ interface PickerProps {
 }
 
 export function MotionPicker(
-    { item, swim, recipes, choice, choose, speed, changeSpeed, keep, paused, toggle }: PickerProps
+    { item, swim, recipes, launch, choice, choose, speed, changeSpeed, keep, paused, toggle }: PickerProps
 ) {
     const suggestion = useMemo(() => suggestSwimmer(item), [item]);
     const previous = item.parts?.find((part) => part.whole);
@@ -62,7 +63,10 @@ export function MotionPicker(
                     </button>
                 ))}
             </div>
-            <button onClick={recipes}>More recipes</button>
+            <div className="row">
+                <button onClick={launch}>Launch as…</button>
+                <button onClick={recipes}>More recipes</button>
+            </div>
             <button onClick={toggle}>{paused ? 'Resume preview' : 'Pause preview'}</button>
             {!choice && <span>{suggestion ? 'That tail looks ready to swim.' : 'Choose how your creation moves.'}
             </span>}

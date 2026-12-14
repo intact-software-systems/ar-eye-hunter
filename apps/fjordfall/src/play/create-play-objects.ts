@@ -6,6 +6,10 @@ import { PlayObject } from './play-space.ts';
 export function createPlayObjects(world: FjordWorld) {
     const bodies = world.objects.map((item) => {
         const body = new PlayObject(item);
+        if (item.abilities?.enabled.includes('Fly')) {
+            body.altitude = body.placementHeight;
+            body.placementHeight = 0;
+        }
         if (world.terrain) {
             body.floor = groundLevel(world.terrain, body.box);
             if (item.swim) {

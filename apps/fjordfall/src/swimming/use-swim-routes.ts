@@ -1,6 +1,6 @@
 import { useState } from 'react';
 import type { SwimPoint } from '../play/swim.ts';
-import type { Destination } from './prepare-island.ts';
+import type { Destination } from '../world/release-creation.ts';
 import { moveLoop, type ReleasePosition } from './release-position.tsx';
 
 const empty: readonly SwimPoint[] = [];

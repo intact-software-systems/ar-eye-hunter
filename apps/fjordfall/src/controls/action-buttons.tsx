@@ -1,10 +1,14 @@
-import type { AbilitySettings } from '../abilities/ability.ts';
+import type { WorldObject } from '../world/fjord-world.ts';
 import type { PlayerInput } from './player-input.ts';
 import type { Display } from './use-play-session.ts';
 
 export function ActionButtons(
-    { input, hud, vehicle }: { input: PlayerInput; hud: Display; vehicle: AbilitySettings | undefined; }
+    { input, hud, occupied }: { input: PlayerInput; hud: Display; occupied: WorldObject | undefined; }
 ) {
+    const vehicle = occupied?.abilities;
+    const flying = vehicle?.enabled.includes('Fly');
+    const horn = vehicle?.horn !== false || occupied?.rules.some((rule) => rule.trigger === 'Honk input');
+    const lights = vehicle?.lights !== false || occupied?.rules.some((rule) => rule.trigger === 'Lights input');
     function button(code: string, label: string) {
         return (
             <button
@@ -35,13 +39,16 @@ export function ActionButtons(
     return (
         <div className="hud bottom">
             {button('KeyC', 'Camera')}
-            {vehicle?.enabled.includes('Fly') && <>{button('KeyR', 'Ascend')}{button('KeyQ', 'Descend')}</>}
+            {flying && <>{button('KeyR', 'Ascend')}{button('KeyQ', 'Descend')}</>}
             {hud.driving && !vehicle?.rideable && (
                 <>
                     <strong>{hud.speed} km/h</strong>
-                    {button('KeyH', 'Honk')}
-                    {button('KeyF', 'Lights')}
-                    <span className="pedals">{button('KeyW', 'Gas')}{button('KeyS', 'Brake')}</span>
+                    {horn && button('KeyH', 'Honk')}
+                    {lights && button('KeyF', 'Lights')}
+                    <span className="pedals">
+                        {button('KeyW', flying ? 'Forward' : 'Gas')}
+                        {button('KeyS', 'Brake')}
+                    </span>
                 </>
             )}
             {hud.prompt && button('KeyE', hud.prompt)}

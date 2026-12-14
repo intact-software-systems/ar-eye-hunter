@@ -1,11 +1,11 @@
 import { copyWorld } from '../library/copy-world.ts';
 import { swimClearance } from '../play/swim.ts';
-import type { Terrain } from '../terrain/landscapes.ts';
 import { swimStarter } from '../terrain/starter-terrain.ts';
 import { lagoonSites } from '../terrain/swimming-water.ts';
 import { createWorld, projectName, type FjordWorld, type WorldObject } from '../world/fjord-world.ts';
+import type { Destination } from '../world/release-creation.ts';
 import type { Studio } from '../world/studio.ts';
-export type Destination = Terrain['landscape'] | FjordWorld;
+
 export function releaseDestinations(worlds: readonly FjordWorld[], current: FjordWorld, allowCurrent: boolean) {
     const saved = worlds.filter((slot) => slot.terrain && !slot.game && slot.id !== current.id);
     if (allowCurrent && current.terrain && !current.game) {
@@ -50,27 +50,4 @@ export function prepareIsland({ studio, item }: { studio: Studio; item: WorldObj
             : destination,
         fish
     };
-}
-
-interface Release {
-    readonly destination: Destination;
-    readonly world: FjordWorld;
-    readonly fish: WorldObject;
-    readonly play: boolean;
-}
-export async function releaseSwimmer(studio: Studio, { destination, world, fish, play }: Release) {
-    if (typeof destination === 'string') {
-        await studio.files.switchWorld(world);
-    }
-    else if (destination === studio.snapshot().world) {
-        if (!await studio.releaseHere(destination, fish)) {
-            return;
-        }
-    }
-    else {
-        await studio.files.addCreation(destination, fish);
-    }
-    if (play && studio.snapshot().world.id === world.id) {
-        studio.mode('Play', fish.id);
-    }
 }
