@@ -50,7 +50,13 @@ export function DrawingTools({ studio }: { studio: Studio; }) {
     const [start, setStart] = useState<{ world: string; trace: boolean; }>();
     const world = studio.snapshot().world.id;
     const tracing = start?.world === world && start.trace && !studio.selection;
-    const [options, change] = useState<DrawingOptions>({ width: 0, symmetry: 'Off', grid: true, live: false });
+    const [options, change] = useState<DrawingOptions>({
+        width: 0,
+        symmetry: 'Off',
+        grid: true,
+        live: false,
+        pressure: false
+    });
     const [starters, showStarters] = useState(false);
     const [frame, fit] = useState(0);
     const [selected, select] = useState('');

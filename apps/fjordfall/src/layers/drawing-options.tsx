@@ -6,6 +6,7 @@ import { RepairPreview } from './repair-preview.tsx';
 import { SelectionEditor } from './selection-editor.tsx';
 
 export interface DrawingOptions {
+    readonly pressure: boolean;
     readonly width: number;
     readonly symmetry: typeof symmetries[number];
     readonly grid: boolean;
@@ -28,7 +29,7 @@ export function DrawingOptionsMenu({ starters, studio, layer, options, change, f
                 aria-label="Drawing options"
                 aria-haspopup="dialog"
                 className="drawing-options"
-                data-custom={options.width !== 0 || options.symmetry !== 'Off'}
+                data-custom={options.pressure || options.width !== 0 || options.symmetry !== 'Off'}
                 onClick={() => {
                     edit('options');
                     panel.current?.showModal();
@@ -89,6 +90,22 @@ export function DrawingOptionsMenu({ starters, studio, layer, options, change, f
                                 </select>
                             </label>
                             <small>Sets the brush, eraser and shape outlines. Pencil always draws one pixel.</small>
+                            <label>
+                                Pen pressure<input
+                                    type="checkbox"
+                                    checked={options.pressure}
+                                    onChange={(event) => change({ ...options, pressure: event.target.checked })}
+                                />
+                            </label>
+                            {options.pressure && (
+                                <small>
+                                    {options.width === 1
+                                        ? 'Choose a wider stroke to vary pen pressure.'
+                                        : `Press harder to widen Brush or Eraser strokes from 1 to ${
+                                            options.width || 9
+                                        } pixels.`}
+                                </small>
+                            )}
                             <label>
                                 Drawing symmetry<select
                                     value={options.symmetry}

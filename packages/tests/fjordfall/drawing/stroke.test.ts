@@ -1,7 +1,7 @@
 import { expect, it } from 'vitest';
 
 import { createSketch } from '../../../../apps/fjordfall/src/drawing/extrusion.ts';
-import { computeStroke } from '../../../../apps/fjordfall/src/drawing/stroke.ts';
+import { computeStroke, StrokePath } from '../../../../apps/fjordfall/src/drawing/stroke.ts';
 
 it('joins fast strokes and flood fills without crossing an edge', () => {
     const grid = computeStroke(createSketch().grid, { tool: 'Pencil', ink: 1, points: [64, 127] });
@@ -51,4 +51,40 @@ it('widens lines and outlines but keeps the pencil precise', () => {
         const grid = computeStroke(createSketch().grid, { tool, points: [650], size: 5, ink: 4 });
         expect(grid.filter(Boolean)).toHaveLength(tool === 'Pencil' ? 1 : 25);
     }
+});
+
+it('interpolates pen pressure over sparse brush samples, including mirrored erasure', () => {
+    const points = [8 + 16 * 64, 48 + 16 * 64];
+    const stroke = { tool: 'Brush', points, ink: 3, size: 9, pressures: [.02, 1], symmetry: 'Top and bottom' } as const;
+    const painted = computeStroke(createSketch().grid, stroke);
+    const count = (x: number) => painted.filter((value, index) => index % 64 === x && value).length;
+    expect([count(8), count(28), count(48)]).toEqual([2, 10, 18]);
+    expect(painted.slice(points[0], points[1] + 1).every(Boolean)).toBe(true);
+    expect(computeStroke(painted, { ...stroke, tool: 'Eraser' }).some(Boolean)).toBe(false);
+    expect(computeStroke(createSketch().grid, { ...stroke, points: points.slice().reverse(), pressures: [1, .02] })).toEqual(painted);
+});
+
+it('uses a nine pixel default maximum for pressure, bounds samples and keeps fixed tools precise', () => {
+    const grid = createSketch().grid;
+    const dab = { tool: 'Brush', points: [32 * 64 + 32], ink: 4 } as const;
+    for (const [pressure, count] of [[0, 1], [.5, 25], [1, 81], [-1, 1], [2, 81]]) {
+        expect(computeStroke(grid, { ...dab, pressures: [pressure] }).filter(Boolean)).toHaveLength(count);
+    }
+    for (const tool of ['Pencil', 'Line', 'Rectangle', 'Ellipse', 'Fill'] as const) {
+        const stroke = { ...dab, tool, size: 7 };
+        expect(computeStroke(grid, { ...stroke, pressures: [0] })).toEqual(computeStroke(grid, stroke));
+    }
+    expect(computeStroke(grid, { ...dab, size: 1, pressures: [1] }).filter(Boolean)).toHaveLength(1);
+});
+
+it('bounds samples while resting the pen without losing arrival, peak or departure width', () => {
+    const path = new StrokePath(1000, .1);
+    path.append(1020, .2);
+    path.append(1020, 1);
+    for (let index = 0; index < 200; index++) {
+        path.append(1020, index % 2 ? .3 : .5);
+    }
+    path.append(1040, .4);
+    expect(path.points).toEqual([1000, 1020, 1020, 1020, 1040]);
+    expect(path.pressures).toEqual([.1, .2, 1, .3, .4]);
 });

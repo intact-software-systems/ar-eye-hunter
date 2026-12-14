@@ -7,7 +7,7 @@ import { mergeWorld } from '../multiplayer/merge-world.ts';
 import { replaceObject, type FjordWorld } from '../world/fjord-world.ts';
 import type { Studio } from '../world/studio.ts';
 import { GRID_SIZE, type Sketch } from './extrusion.ts';
-import type { Stroke } from './stroke.ts';
+import { StrokePath, type Stroke } from './stroke.ts';
 
 interface BoardProps {
     readonly feed: RefObject<DrawingFeed>;
@@ -134,7 +134,8 @@ class BoardGesture {
     private readonly contacts = new Map<number, Contact>();
     private readonly object: string;
     private readonly pointers;
-    private points: number[] = [];
+    private path?: StrokePath;
+    private penPointer?: number;
     private markerPointer?: number;
     private base: FjordWorld | undefined;
 
@@ -178,6 +179,9 @@ class BoardGesture {
     private readonly hidePointer = () => this.pointers?.point(this.object, -1);
 
     private readonly start = (event: PointerEvent) => {
+        if (this.penPointer !== undefined) {
+            return;
+        }
         const room = this.studio.room;
         const index = cell(this.canvas, this.view, event);
         if (room?.signals.marking) {
@@ -188,23 +192,31 @@ class BoardGesture {
             return;
         }
         this.canvas.setPointerCapture(event.pointerId);
+        if (event.pointerType === 'pen') {
+            this.contacts.clear();
+            this.penPointer = event.pointerId;
+        }
         this.contacts.set(event.pointerId, { x: event.offsetX, y: event.offsetY });
-        this.points = this.contacts.size === 1 && index >= 0 ? [index] : [];
+        this.path = undefined;
         const active = this.studio.snapshot().world.sketch.layers?.find((l) => l.id === this.layer);
         if (!this.object && active && (active.locked || !active.visible)) {
-            this.points = [];
             this.studio.message(
                 active.locked ? 'Unlock this layer before drawing.' : 'Show this layer before drawing.'
             );
         }
-        this.base = this.points.length ? this.studio.snapshot().world : undefined;
-        this.pointers?.point(this.object, this.points[0] ?? -1);
+        else if (this.contacts.size === 1 && index >= 0) {
+            const varyWidth = this.penPointer !== undefined && this.options.pressure &&
+                (this.tool === 'Brush' || this.tool === 'Eraser');
+            this.path = new StrokePath(index, varyWidth ? event.pressure : undefined);
+        }
+        this.base = this.path ? this.studio.snapshot().world : undefined;
+        this.pointers?.point(this.object, this.path ? index : -1);
         this.redraw();
     };
 
     private readonly move = (event: PointerEvent) => {
         const index = cell(this.canvas, this.view, event);
-        if (this.contacts.size < 2) {
+        if (!this.contacts.size || this.contacts.size === 1 && this.contacts.has(event.pointerId)) {
             this.pointers?.point(this.object, index);
         }
         if (!this.contacts.has(event.pointerId)) {
@@ -222,8 +234,7 @@ class BoardGesture {
             this.view.y += after.y - before.y;
             this.redraw();
         }
-        else if (this.base && index >= 0 && this.points.at(-1) !== index) {
-            this.points.push(index);
+        else if (index >= 0 && this.path?.append(index, event.pressure)) {
             this.redraw();
         }
     };
@@ -242,21 +253,26 @@ class BoardGesture {
             return;
         }
         const base = this.base;
+        this.penPointer = undefined;
         this.base = undefined;
         if (base && event.type === 'pointerup' && this.object === this.studio.snapshot().selected) {
             this.commit(base);
         }
-        this.points = [];
+        this.path = undefined;
         this.redraw();
     };
 
     private preview(sketch: Drawing): Drawing {
+        if (!this.path) {
+            return sketch;
+        }
         const stroke = {
             symmetry: this.options.symmetry,
             size: this.options.width || undefined,
             tool: this.tool,
             ink: this.studio.snapshot().ink,
-            points: this.points
+            pressures: this.path.pressures,
+            points: this.path.points
         };
         return drawOnLayer(sketch, this.layer, stroke);
     }
