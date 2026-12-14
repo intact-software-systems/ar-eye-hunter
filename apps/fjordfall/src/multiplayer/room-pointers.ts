@@ -224,12 +224,20 @@ export class RoomPointers {
         if (this.closed) {
             return;
         }
+        let activeFace = false;
         for (const [sender, { position }] of this.peers) {
-            if ('hit' in position && !(this.host ? this.allowed(sender, position.hit) : this.exposed(position.hit))) {
+            if (!('hit' in position)) {
+                continue;
+            }
+            if (this.host ? this.allowed(sender, position.hit) : this.exposed(position.hit)) {
+                activeFace = true;
+            }
+            else {
                 this.removeFace(sender);
             }
         }
-        if (this.recipients.size) {
+        // A builder's first presence can arrive after the first relay.
+        if (this.host && (activeFace || this.recipients.size)) {
             this.scheduleRelay();
         }
     }

@@ -876,6 +876,24 @@ it('displays only fresh director markers in this guest session and never echoes 
     }
 });
 
+it('shows a still-live host tap to a builder whose first presence arrives after the initial relay', async () => {
+    vi.useFakeTimers();
+    const host = await RoomSession.open(login, workshop);
+    try {
+        host.pointers.pointFace(cheek);
+        await vi.advanceTimersByTimeAsync(200);
+        host.signal('viewer', { kind: 'presence' });
+        await vi.advanceTimersByTimeAsync(500);
+        const latest = () => room.send.mock.calls.findLast(([sent]) => sent.recipient === 'viewer' && sent.data.markers)?.[0];
+        expect(latest()?.data.markers).toMatchObject([{ artist: 'host', hit: cheek, stamp: 0 }]);
+        await vi.advanceTimersByTimeAsync(1200);
+        expect(latest()?.data.markers).toEqual([]);
+    }
+    finally {
+        await host.close();
+    }
+});
+
 it('drops an artist who loses their principal between aiming and relay while preserving other markers', async () => {
     vi.useFakeTimers();
     const host = await RoomSession.open(login, workshop);
