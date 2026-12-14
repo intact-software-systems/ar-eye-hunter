@@ -3,6 +3,7 @@ import {
     isIdentityList,
     isSameIdentitySet
 } from '@shared-test/rallar-bb-test/browser/diagnostic-recording/routine-diagnostic-values.ts';
+import type { LayoutObservation } from '@shared-test/rallar-bb-test/distributed-artifact-analysis/mixed-rtc/qualification/compute-layout-agreement.ts';
 import type { RallarRealtimeLaneHealth } from '@shared-web/browser/rallar-realtime-facade.ts';
 import type {
     RallarRoomTransportStatus,
@@ -22,6 +23,7 @@ import type {
     BlackBoxRallarDocumentFacts,
     BlackBoxRallarHealthDiagnostics,
     BlackBoxRallarHealthInput,
+    BlackBoxRallarRealtimeSelection,
     BlackBoxRallarRealtimeSendDiagnostics
 } from '../black-box-rallar-operation-contracts.ts';
 import { blackBoxRallarScopeDiagnosticsOf } from '../black-box-rallar-operation-policy.ts';
@@ -117,7 +119,7 @@ export class BlackBoxRallarHealthReader {
             if (!waitForLayout) {
                 throw new TypeError('layoutBarrierId requires a distributed layout barrier.');
             }
-            const read = () => {
+            const read = (): LayoutObservation => {
                 const agentId = this.#rallar.session()?.sessionId;
                 const status = this.#rallar.rtc.roomStatus(roomRef, { laneId });
                 if (!agentId || !matchesRoomLane(context, status)) {
@@ -250,7 +252,7 @@ export class BlackBoxRallarHealthReader {
 
 function toRoomSelection(
     { state, desiredPeerIds, readyPeerIds, acceptedLayoutIdentity }: RallarRoomTransportStatus['rtc']
-) {
+): NonNullable<BlackBoxRallarRealtimeSelection['room']> & Omit<LayoutObservation, 'agentId'> {
     return {
         state,
         desiredPeerIds: [...desiredPeerIds],

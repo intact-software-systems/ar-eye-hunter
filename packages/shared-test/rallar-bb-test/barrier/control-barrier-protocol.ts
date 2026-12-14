@@ -9,8 +9,10 @@ import type {
 } from '../distributed-artifact-analysis/mixed-rtc/qualification/compute-layout-agreement.ts';
 import type {
     RallarBlackBoxTestBarrierCommand,
+    RallarBlackBoxTestRecord,
     RallarBlackBoxTestRuntimeEventInput
 } from '../rallar-black-box-test-contracts.ts';
+import { decodeRecord } from '../runtime/decode-runtime-result-values.ts';
 import { isJsonRecordValue } from '../schema/json-schema-validation.ts';
 
 export const RALLAR_BLACK_BOX_BARRIER_ARRIVED_TOPIC = 'rallar.bb.barrier.arrived';
@@ -136,10 +138,11 @@ export function decodeBarrierResolution(value: unknown): Either<string, ControlB
         }
         return Either.ofRight({ outcome: 'released', arrivedAgentIds, layoutStatus });
     }
-    if (value.outcome === 'failed' && isFailureReason(value.reason) && isTextList(value.missingAgentIds)) {
+    const reason = CONTROL_BARRIER_FAILURE_REASONS.find((candidate) => candidate === value.reason);
+    if (value.outcome === 'failed' && reason !== undefined && isTextList(value.missingAgentIds)) {
         return Either.ofRight({
             outcome: 'failed',
-            reason: value.reason,
+            reason,
             arrivedAgentIds,
             missingAgentIds: value.missingAgentIds
         });
@@ -171,10 +174,9 @@ export function decodeControlBarrierEnvelope(
     }));
 }
 
-function decodeJsonRecord(message: unknown): Readonly<Record<string, unknown>> | undefined {
+function decodeJsonRecord(message: unknown): RallarBlackBoxTestRecord | undefined {
     try {
-        const decoded: unknown = typeof message === 'string' ? JSON.parse(message) : message;
-        return isJsonRecordValue(decoded) ? decoded : undefined;
+        return decodeRecord(typeof message === 'string' ? JSON.parse(message) : message);
     }
     catch {
         return undefined;
@@ -183,8 +185,4 @@ function decodeJsonRecord(message: unknown): Readonly<Record<string, unknown>> |
 
 function isTextList(value: unknown): value is readonly string[] {
     return Array.isArray(value) && value.every(isIdentity);
-}
-
-function isFailureReason(value: unknown): value is ControlBarrierFailureReason {
-    return CONTROL_BARRIER_FAILURE_REASONS.some((reason) => reason === value);
 }
