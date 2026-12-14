@@ -6,6 +6,9 @@ import { editTerrain, modes, touchesCreation, type Brush, type Cell } from './vo
 export interface TerrainTool extends Brush {
     readonly center: Cell;
 }
+export function openTerrain(studio: Studio) {
+    studio.terrainTool({ center: { x: 3, y: 0, z: 4 }, mode: 'Raise', radius: 1, material: 'Grass' });
+}
 export function TerrainEditor({ studio }: { studio: Studio; }) {
     const { world, terrainTool: tool } = studio.snapshot();
     const terrain = world.terrain;
@@ -13,10 +16,7 @@ export function TerrainEditor({ studio }: { studio: Studio; }) {
     const [size, setSize] = useState<Terrain['size']>(terrain?.size ?? 256);
     if (!tool) {
         return (
-            <button
-                onClick={() =>
-                    studio.terrainTool({ center: { x: 3, y: 0, z: 4 }, mode: 'Raise', radius: 1, material: 'Grass' })}
-            >
+            <button onClick={() => openTerrain(studio)}>
                 Terrain
             </button>
         );

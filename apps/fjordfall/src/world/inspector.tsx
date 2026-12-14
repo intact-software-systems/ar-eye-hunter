@@ -7,6 +7,7 @@ import {
 } from 'lucide-react';
 import { useLayoutEffect, useRef, useState } from 'react';
 import { ObjectCommands } from '../controls/object-commands.tsx';
+import { PinnedTools } from '../controls/pinned-tools.tsx';
 import { WorkshopPanel } from '../controls/workshop-panel.tsx';
 import { Depth } from '../drawing/depth.tsx';
 import { SurfaceEditor } from '../materials/surface-editor.tsx';
@@ -19,12 +20,11 @@ import type { SoundBank } from '../controls/sound-bank.ts';
 import { allowsShape, mirrorAxes, shapes, type Brush } from '../drawing/block-stroke.ts';
 import { Swatches } from '../drawing/drawing-tools.tsx';
 
-import { GameEditor } from '../games/game-editor.tsx';
+import { BuildTools } from '../controls/build-tools.tsx';
 import { AnimateEditor } from '../parts/animate-editor.tsx';
 import { PartEditor } from '../parts/part-editor.tsx';
 import { BehaviorEditor } from '../play/behavior-editor.tsx';
 import { Thumbnail, type RuleFocus } from '../rules/rule-editor.tsx';
-import { TerrainEditor } from '../terrain/terrain-editor.tsx';
 import type { GroundPoint, WorldObject } from './fjord-world.ts';
 import { PhysicalProperties } from './physical-properties.tsx';
 import type { Studio } from './studio.ts';
@@ -213,6 +213,8 @@ function Properties({ studio, item }: RuleFocus) {
     );
 }
 function ObjectPanel(focus: RuleFocus & { audio: SoundBank; }) {
+    const { studio } = focus;
+    const view = studio.snapshot();
     const [tabName, openTab] = useState(focus.studio.snapshot().mode === 'Create' ? 'Shape' : 'Abilities');
     function tab(name: string) {
         focus.studio.tool('Orbit');
@@ -221,6 +223,29 @@ function ObjectPanel(focus: RuleFocus & { audio: SoundBank; }) {
     return (
         <>
             <Reconnect studio={focus.studio} item={focus.item} />
+            {view.mode === 'Create' && (
+                <PinnedTools
+                    mode="Create"
+                    disabled={() => !!view.partTool?.gesture || !!view.target}
+                    active={(pin) =>
+                        pin === tabName || tabName === 'Shape' && (pin === view.tool ||
+                                (view.tool === 'Add' || view.tool === 'Remove') && pin === view.brush.shape)}
+                    choose={(pin) => {
+                        if (pin === 'Shape' || pin === 'Abilities' || pin === 'Animate' || pin === 'Parts') {
+                            tab(pin);
+                            return;
+                        }
+                        openTab('Shape');
+                        if (pin === 'Raise' || pin === 'Carve' || pin === 'Smooth') {
+                            studio.tool(pin === 'Carve' ? 'Remove' : 'Add');
+                            studio.brush({ ...view.brush, shape: pin });
+                        }
+                        else {
+                            studio.tool(pin);
+                        }
+                    }}
+                />
+            )}
             <div className="row object-tabs">
                 {['Shape', 'Abilities', 'Parts', 'Animate'].map((name) => (
                     <button
@@ -380,8 +405,7 @@ function WorkspaceTools({ studio, audio, buildSpot }: InspectorProps) {
                     <Plus />Draw
                 </button>
             </div>
-            {!item && <GameEditor studio={studio} />}
-            {!item && <TerrainEditor studio={studio} />}
+            <BuildTools key={world.id} studio={studio} />
             <GroupTools studio={studio} />
             <div className="objects">
                 {world.objects.map((object) => (

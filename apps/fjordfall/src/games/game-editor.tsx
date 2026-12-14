@@ -1,13 +1,13 @@
-import { useState } from 'react';
 import type { Studio } from '../world/studio.ts';
 import type { GameDefinition } from './game-definition.ts';
 import { ObjectiveEditor } from './objective-editor.tsx';
 import { QuestEditor } from './quest-editor.tsx';
 import { instantiate, templates } from './templates.ts';
 
-export function GameEditor({ studio }: { studio: Studio; }) {
+export function GameEditor(
+    { studio, open, toggle }: { studio: Studio; open: boolean; toggle: (open: boolean) => void; }
+) {
     const { world } = studio.snapshot();
-    const [open, toggle] = useState(false);
     const game = world.game;
     function patch(edit: Partial<GameDefinition>) {
         if (game) {

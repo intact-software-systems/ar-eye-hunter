@@ -12,11 +12,14 @@ import {
     type Theme,
     type TouchLayout
 } from './touch-layout.ts';
+import { defaultWorkspace, readWorkspace, type WorkspaceLayout } from './workspace-layout.ts';
+import { WorkspaceSettings } from './workspace-settings.tsx';
 import './device-settings.css';
 import './themes.css';
 
-async function deviceSettings(change?: TouchLayout | Theme) {
-    const store = await rallar.data.open<TouchLayout | Theme>('controls', {
+type DeviceChange = { touch: TouchLayout; } | { theme: Theme; } | { workspace: WorkspaceLayout; };
+async function deviceSettings(change?: DeviceChange) {
+    const store = await rallar.data.open<TouchLayout | Theme | WorkspaceLayout>('controls', {
         dbName: 'fjordfall-controls',
         scope: 'app',
         durability: 'write-through',
@@ -25,10 +28,22 @@ async function deviceSettings(change?: TouchLayout | Theme) {
     });
     try {
         if (change) {
-            await store.set(typeof change === 'string' ? 'theme' : 'touch', change);
+            if ('touch' in change) {
+                await store.set('touch', change.touch);
+            }
+            else if ('workspace' in change) {
+                await store.set('workspace', change.workspace);
+            }
+            else {
+                await store.set('theme', change.theme);
+            }
             return;
         }
-        return { layout: readTouchLayout(await store.get('touch')), theme: readTheme(await store.get('theme')) };
+        return {
+            workspace: readWorkspace(await store.get('workspace')),
+            layout: readTouchLayout(await store.get('touch')),
+            theme: readTheme(await store.get('theme'))
+        };
     }
     finally {
         await store.close();
@@ -40,11 +55,16 @@ interface Settings {
     readonly theme: Theme;
     readonly busy: boolean;
     readonly notice: string;
-    readonly save: (change: TouchLayout | Theme) => void;
+    readonly workspace: WorkspaceLayout;
+    readonly save: (change: DeviceChange) => void;
 }
 const DeviceContext = createContext<Settings | null>(null);
 
+export function useWorkspaceLayout() {
+    return useContext(DeviceContext)?.workspace ?? defaultWorkspace;
+}
 export function DevicePreferences({ children }: { children: ReactNode; }) {
+    const [workspace, setWorkspace] = useState(defaultWorkspace);
     const [theme, setTheme] = useState<Theme>('Dark');
     const [layout, apply] = useState(defaultLayout);
     const [busy, wait] = useState(true);
@@ -55,6 +75,7 @@ export function DevicePreferences({ children }: { children: ReactNode; }) {
             if (active && value) {
                 apply(value.layout);
                 setTheme(value.theme);
+                setWorkspace(value.workspace);
             }
         }).catch(() => {
             if (active) {
@@ -69,33 +90,38 @@ export function DevicePreferences({ children }: { children: ReactNode; }) {
             active = false;
         };
     }, []);
-    async function save(next: TouchLayout | Theme) {
+    async function save(next: DeviceChange) {
         wait(true);
         message('');
-        const appearance = typeof next === 'string';
-        if (appearance) {
-            setTheme(next);
+        let saved, failure;
+        if ('theme' in next) {
+            setTheme(next.theme);
+            saved = 'Theme saved on this device.';
+            failure = 'Could not save. This theme lasts for this session.';
+        }
+        else if ('workspace' in next) {
+            setWorkspace(next.workspace);
+            saved = 'Layout saved on this device.';
+            failure = 'Could not save. This layout lasts for this session.';
         }
         else {
-            apply(next);
+            apply(next.touch);
+            saved = 'Touch controls saved on this device.';
+            failure = 'Could not save. These controls last for this session.';
         }
         try {
             await deviceSettings(next);
-            message(appearance ? 'Theme saved on this device.' : 'Touch controls saved on this device.');
+            message(saved);
         }
         catch {
-            message(
-                appearance
-                    ? 'Could not save. This theme lasts for this session.'
-                    : 'Could not save. These controls last for this session.'
-            );
+            message(failure);
         }
         finally {
             wait(false);
         }
     }
     return (
-        <DeviceContext.Provider value={{ layout, theme, busy, notice, save }}>
+        <DeviceContext.Provider value={{ layout, workspace, theme, busy, notice, save }}>
             <div
                 className="touch-layout"
                 data-theme={theme}
@@ -149,11 +175,16 @@ function Appearance() {
                 Interface theme<select
                     value={settings.theme}
                     disabled={settings.busy}
-                    onChange={(event) => settings.save(readTheme(event.target.value))}
+                    onChange={(event) => settings.save({ theme: readTheme(event.target.value) })}
                 >
                     {themes.map((theme) => <option key={theme}>{theme}</option>)}
                 </select>
             </label>
+            <WorkspaceSettings
+                current={settings.workspace}
+                busy={settings.busy}
+                apply={(workspace) => settings.save({ workspace })}
+            />
             {settings.notice && <small role="status">{settings.notice}</small>}
         </>
     );
@@ -216,7 +247,8 @@ function TouchSettings() {
     if (!settings) {
         return null;
     }
-    const { layout, busy, save } = settings;
+    const { layout, busy } = settings;
+    const save = (touch: TouchLayout) => settings.save({ touch });
     return (
         <fieldset className="touch-settings" disabled={busy}>
             <legend>Touch controls</legend>
