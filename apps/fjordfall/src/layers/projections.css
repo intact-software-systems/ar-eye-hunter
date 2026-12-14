@@ -73,6 +73,13 @@ dialog.projections[open] {
 
 .face-finish > * { flex-shrink: 0; }
 .face-finish > strong { font-size: 20px; }
+.face-finish > canvas {
+    position: static;
+    height: clamp(64px, 12dvh, 104px);
+    border-radius: 10px;
+    background: var(--ui-panel, #0c1721);
+    touch-action: auto;
+}
 .face-finish > span { color: var(--mint); }
 .face-finish > .row button { flex: 1 0 auto; }
 @media (max-width: 380px) {

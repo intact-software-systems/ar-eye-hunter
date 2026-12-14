@@ -31,6 +31,7 @@ test('two Mint faces keep separate finishes through undo, reload and placement',
     await pick(.5);
     await expect(finish).toContainText('Mint');
     await expect(finish).toContainText('Follows paint');
+    await expect.soft(finish.getByRole('img', { name: /Front.*column 23, row 9/i })).toBeInViewport();
     await button(page, 'Lights').click();
     await gloss.press('End');
     await finish.getByRole('slider', { name: 'Reflection' }).press('PageUp');
@@ -44,6 +45,7 @@ test('two Mint faces keep separate finishes through undo, reload and placement',
     await button(page, 'Back to views').click();
     await pick(3.5);
     await expect(gloss).toHaveValue('0');
+    await expect.soft(finish.getByRole('img', { name: /Front.*column 26, row 9/i })).toBeInViewport();
     await button(page, 'My finishes').click();
     await button(page, 'Use Glow').click();
     await expect(gloss).toHaveValue('100');
@@ -59,6 +61,7 @@ test('two Mint faces keep separate finishes through undo, reload and placement',
 
     await page.getByText('Surface effects', { exact: true }).click();
     await page.getByLabel('Paint to animate').selectOption('8');
+    await expect(page.getByText(/2 blocks use this paint.*custom faces keep their finish/i)).toBeVisible();
     await button(page, 'Lava').click();
     await expect(button(page, 'Saved')).toBeVisible();
     await page.reload();

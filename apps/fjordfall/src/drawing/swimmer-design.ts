@@ -106,7 +106,7 @@ export function designSwimmer(item: WorldObject, options?: SwimmerDesign): World
     return { ...item, sketch, ...(material ? { material } : {}), ...(parts.length ? { parts } : {}) };
 }
 
-function mirrorSketch(sketch: Sketch): Sketch {
+export function mirrorSketch(sketch: Sketch): Sketch {
     const mirror = (offset: number) => offset + GRID_SIZE - 1 - 2 * (offset % GRID_SIZE);
     const grid = sketch.grid.map((_, i) => sketch.grid[mirror(i)]);
     const overrides = Object.fromEntries(

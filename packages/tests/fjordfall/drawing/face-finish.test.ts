@@ -188,3 +188,25 @@ it('merges independent local and library finishes, including reset, without gues
     expect(preview({ ...cube, sketch: { ...cube.sketch, faceFinishes: { 10: lights } } }).issues[0]).toMatch(/finish/);
     expect(preview(reconcileCreation(finished, 2).after).world).toBeUndefined();
 });
+it('refuses a concurrent flip that swaps occupied blocks under a new finish in rooms and library updates', () => {
+    const grid = cube.sketch.grid.map((_, i) => i === 31 ? 8 : i === 32 ? 2 : 0);
+    const original = { ...cube, sketch: { ...cube.sketch, grid } };
+    const local = { ...original, libraryVersion: 'v1', sketch: { ...original.sketch, faceFinishes: { 190: lights } } };
+    const flip = { flip: true, rounded: false, eye: false, tail: false, fin: false };
+    const flipped = designSwimmer(original, flip);
+    expect(designSwimmer(local, flip).sketch.faceFinishes).toEqual({ 196: lights });
+    const source = { ...version, world: scene(original) };
+    const retouched = { ...flipped, sketch: { ...flipped.sketch, overrides: { 31: 8 } } };
+    const redrawn = { ...flipped, sketch: { ...flipped.sketch, grid: flipped.sketch.grid.map((ink, i) => i === 32 ? 7 : ink) } };
+    for (const changed of [flipped, retouched, redrawn]) {
+        const target = { ...source, id: 'v2', parent: 'v1', world: scene(changed) };
+        const preview = previewUpdates({ world: scene(local), versions: [source, target], target, ids: [cube.id] });
+        expect.soft(preview.issues.join(' ')).toMatch(/finish/);
+        expect.soft(mergeWorld(scene(original), scene(local), scene(changed)).left).toBeTruthy();
+        expect.soft(mergeWorld(scene(original), scene(changed), scene(local)).left).toBeTruthy();
+    }
+
+    const repainted = { ...original, sketch: { ...original.sketch, overrides: { 32: 7 } } };
+    const merged = mergeWorld(scene(original), scene(local), scene(repainted));
+    expect(merged.right?.objects[0].sketch).toMatchObject({ overrides: { 32: 7 }, faceFinishes: { 190: lights } });
+});

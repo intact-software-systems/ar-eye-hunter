@@ -3,11 +3,21 @@ import { useLayoutEffect, useRef, type RefObject } from 'react';
 import type { Sketch } from '../drawing/extrusion.ts';
 import type { BlockProjection } from './block-projections.ts';
 
-interface CanvasProps {
+interface ProjectionProps {
     readonly side: string;
     readonly view: BlockProjection;
     readonly palette: Sketch['palette'];
+}
+interface CanvasProps extends ProjectionProps {
     readonly apply: (points: number[]) => void;
+}
+export interface FaceSelection {
+    readonly view: BlockProjection;
+    readonly side: string;
+    readonly point: number;
+}
+interface FacePreviewProps extends FaceSelection {
+    readonly palette: Sketch['palette'];
 }
 function fit(canvas: HTMLCanvasElement, view: BlockProjection) {
     const step = Math.min(canvas.clientWidth / (view.width + 2), canvas.clientHeight / (view.height + 2));
@@ -42,6 +52,11 @@ function outlineBlocks(pen: CanvasRenderingContext2D, view: BlockProjection, ste
     });
     pen.stroke();
 }
+interface ProjectionFrame {
+    readonly view: BlockProjection;
+    readonly palette: Sketch['palette'];
+    readonly cursor: number;
+}
 interface CanvasBinding {
     readonly view: BlockProjection;
     readonly palette: Sketch['palette'];
@@ -51,7 +66,7 @@ interface CanvasBinding {
 
 function paintProjection(
     canvas: HTMLCanvasElement,
-    { view, palette, cursor }: CanvasBinding,
+    { view, palette, cursor }: ProjectionFrame,
     points: readonly number[]
 ) {
     const pen = canvas.getContext('2d')!;
@@ -78,16 +93,32 @@ function paintProjection(
     for (const i of points) {
         pen.fillRect(i % view.width * step, Math.floor(i / view.width) * step, step, step);
     }
-    if (cursor.current >= 0) {
+    if (cursor >= 0) {
+        const size = Math.max(6, step);
+        const left = (cursor % view.width + .5) * step - size / 2;
+        const top = (Math.floor(cursor / view.width) + .5) * step - size / 2;
+        pen.strokeStyle = '#091720';
+        pen.lineWidth = 4;
+        pen.strokeRect(left, top, size, size);
         pen.strokeStyle = '#fff';
         pen.lineWidth = 2;
-        pen.strokeRect(
-            cursor.current % view.width * step,
-            Math.floor(cursor.current / view.width) * step,
-            step,
-            step
-        );
+        pen.strokeRect(left, top, size, size);
     }
+}
+
+export function FacePreview({ side, view, palette, point }: FacePreviewProps) {
+    const ref = useRef<HTMLCanvasElement>(null);
+    useLayoutEffect(() => {
+        const canvas = ref.current!;
+        const paint = () => paintProjection(canvas, { view, palette, cursor: point }, []);
+        const resize = new ResizeObserver(paint);
+        resize.observe(canvas);
+        paint();
+        return () => resize.disconnect();
+    }, [view, palette, point]);
+    const column = point % view.width + 1;
+    const row = Math.floor(point / view.width) + 1;
+    return <canvas role="img" aria-label={`${side} · column ${column}, row ${row}`} ref={ref} />;
 }
 
 interface ProjectionGesture extends CanvasBinding {
@@ -161,7 +192,7 @@ function bind(canvas: HTMLCanvasElement, binding: CanvasBinding) {
     if (cursor.current >= view.blocks.length) {
         cursor.current = -1;
     }
-    const paint = () => paintProjection(canvas, binding, points);
+    const paint = () => paintProjection(canvas, { view, palette: binding.palette, cursor: cursor.current }, points);
     const dragging = bindPointer(canvas, { ...binding, signal, points, paint });
     canvas.addEventListener('keydown', (e) => {
         if (dragging()) {

@@ -2,14 +2,42 @@ import { jsonEquals } from '@shared/repository/state-utils.ts';
 
 import { computeVolume, type Sketch } from '../drawing/extrusion.ts';
 import type { SurfaceFinish } from '../drawing/palette.ts';
+import { mirrorSketch } from '../drawing/swimmer-design.ts';
 
 // A shape change can move a face to a different address even if the old cell remains occupied.
-function changedShape(before: Sketch, after: Sketch) {
+function mayMoveFaces(before: Sketch, after: Sketch, edited: Sketch) {
+    if (jsonEquals(before.faceFinishes, edited.faceFinishes) || jsonEquals(before, after)) {
+        return false;
+    }
     if (before.depth !== after.depth) {
         return true;
     }
     const original = computeVolume(before).cells;
-    return computeVolume(after).cells.some((ink, block) => Boolean(ink) !== Boolean(original[block]));
+    const updated = computeVolume(after).cells;
+    if (updated.some((ink, block) => Boolean(ink) !== Boolean(original[block]))) {
+        return true;
+    }
+
+    // A symmetric silhouette can hide a flip. Another edit may have repainted one of the layers.
+    const mirrored = mirrorSketch(before);
+    for (const key of ['grid', 'overrides', 'faceInks', 'faceFinishes'] as const) {
+        if (!jsonEquals(before[key], after[key]) && jsonEquals(mirrored[key], after[key])) {
+            return true;
+        }
+    }
+
+    const faces = new Set([...Object.keys(before.faceFinishes ?? {}), ...Object.keys(edited.faceFinishes ?? {})]);
+    for (const key of faces) {
+        const address = Number(key);
+        if (jsonEquals(before.faceFinishes?.[address], edited.faceFinishes?.[address])) {
+            continue;
+        }
+        const block = Math.floor(address / 6);
+        if (original[block] !== updated[block] || before.faceInks?.[address] !== after.faceInks?.[address]) {
+            return true;
+        }
+    }
+    return false;
 }
 
 export function mergeFaceFinishes(base: Sketch, current: Sketch, next: Sketch) {
@@ -19,10 +47,7 @@ export function mergeFaceFinishes(base: Sketch, current: Sketch, next: Sketch) {
     if (jsonEquals(current, next)) {
         return current.faceFinishes ?? {};
     }
-    if (
-        (!jsonEquals(base.faceFinishes, current.faceFinishes) && changedShape(base, next)) ||
-        (!jsonEquals(base.faceFinishes, next.faceFinishes) && changedShape(base, current))
-    ) {
+    if (mayMoveFaces(base, next, current) || mayMoveFaces(base, current, next)) {
         return;
     }
 

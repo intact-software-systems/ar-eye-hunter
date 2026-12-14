@@ -6,7 +6,7 @@ import { FaceFinish } from '../materials/surface-editor.tsx';
 import type { WorldObject } from '../world/fjord-world.ts';
 import type { Studio } from '../world/studio.ts';
 import { editProjection, projectBlocks, resolveDrawingSide, sides, type ProjectionEdit } from './block-projections.ts';
-import { ProjectionCanvas } from './projection-canvas.tsx';
+import { ProjectionCanvas, type FaceSelection } from './projection-canvas.tsx';
 import './projections.css';
 
 interface Props {
@@ -46,12 +46,6 @@ const toolHints: Record<ViewTool, string> = {
     Remove: strokeHint
 };
 
-interface FaceSelection {
-    readonly address: number;
-    readonly ink: number;
-    readonly side: string;
-}
-
 function Views({ studio, item }: Props) {
     const [action, choose] = useState<ViewTool>('Paint');
     const [selection, select] = useState<FaceSelection>();
@@ -73,7 +67,7 @@ function Views({ studio, item }: Props) {
                 return;
             }
             notify('');
-            select({ side, address: block * 6 + view.face, ink: view.inks[point] });
+            select({ side, view, point });
             return;
         }
         const result = editProjection(item, views[side], { points, action, ink });

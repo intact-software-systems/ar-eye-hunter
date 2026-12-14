@@ -9,6 +9,7 @@ import {
     type PaintProperties,
     type SurfaceFinish
 } from '../drawing/palette.ts';
+import { FacePreview, type FaceSelection } from '../layers/projection-canvas.tsx';
 import type { RuleFocus } from '../rules/rule-editor.tsx';
 import type { WorldObject } from '../world/fjord-world.ts';
 import { withFaceFinishes } from './face-paint.ts';
@@ -109,18 +110,17 @@ function resolvePaintFinish(item: WorldObject, ink: number): SurfaceFinish {
     return { effect, properties };
 }
 
-interface FaceFinishProps extends RuleFocus {
-    readonly address: number;
-    readonly ink: number;
-    readonly side: string;
+interface FaceFinishProps extends RuleFocus, FaceSelection {
     readonly dismiss: () => void;
 }
-export function FaceFinish({ item, studio, address, ink, side, dismiss }: FaceFinishProps) {
+export function FaceFinish({ item, studio, view, point, side, dismiss }: FaceFinishProps) {
     const dialog = useRef<HTMLDialogElement>(null);
     useLayoutEffect(() => {
         dialog.current?.showModal();
     }, []);
     const [issue, report] = useState('');
+    const address = view.blocks[point] * 6 + view.face;
+    const ink = view.inks[point];
     const local = item.sketch.faceFinishes?.[address];
     const current = local ?? resolvePaintFinish(item, ink);
     function save(finish?: SurfaceFinish) {
@@ -148,6 +148,7 @@ export function FaceFinish({ item, studio, address, ink, side, dismiss }: FaceFi
             }}
         >
             <strong>Face finish · {side}</strong>
+            <FacePreview side={side} view={view} point={point} palette={item.sketch.palette} />
             <span role="status">
                 {colourNames[(ink - 1) % colours.length]} · {local ? 'Custom finish' : 'Follows paint'}
             </span>
@@ -224,11 +225,11 @@ function Choices({ item, studio }: RuleFocus) {
                 {protectedBy
                     ? 'Unlock or show ' + protectedBy + ' to change this paint.'
                     : count
-                    ? 'Changes all ' + count + ' matching blocks on this creation.'
+                    ? count + (count === 1 ? ' block uses this paint.' : ' blocks use this paint.') +
+                        (item.sketch.faceFinishes ? ' Custom faces keep their finish.' : '')
                     : 'This paint is no longer in use.'}
             </small>
 
-            {item.sketch.faceFinishes && <small>Custom face finishes stay as they are.</small>}
             <FinishControls
                 key={ink}
                 current={resolvePaintFinish(item, ink)}
