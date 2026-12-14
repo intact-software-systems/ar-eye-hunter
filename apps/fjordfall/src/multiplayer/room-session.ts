@@ -88,7 +88,7 @@ export class RoomSession {
             const doc = await RoomDocument.open(
                 identity.roomRef,
                 identity.epoch,
-                (entry) => session?.edits.receive(entry)
+                (entry, restored) => session?.edits.receive(entry, restored)
             );
             session = new RoomSession(identity, doc, login.capacity ?? 4, login.roomId ? undefined : login.invitation);
             await session.start(world);
@@ -130,6 +130,22 @@ export class RoomSession {
     }
     get head() {
         return this.document.head!;
+    }
+    get versions() {
+        return this.host ? this.document.versions : [];
+    }
+    restoreVersion(revision: number, expected: number) {
+        return this.document.restore(revision, expected, () => {
+            if (!this.host || this.closed || this.offline) {
+                return 'Only the connected owner can restore versions.';
+            }
+            if (this.play) {
+                return 'End play before restoring a version.';
+            }
+            if (this.edits.saving || this.leases.list.length) {
+                return 'Wait for pending edits and workshops to finish.';
+            }
+        });
     }
     private async submit(proposal: Proposal) {
         const intent = { kind: 'edit', round: this.round, proposal } as const;
@@ -281,7 +297,7 @@ export class RoomSession {
         this.lastPulse = performance.now();
         this.pendingPulse = data;
         if (!this.document.head || data.revision > this.head.revision) {
-            void this.document.confirm(data.revision, data.digest).catch(() => this.pause());
+            void this.document.confirm(data.revision, data.digest, data.restoredAt).catch(() => this.pause());
         }
         if (!this.document.head) {
             return;
@@ -399,6 +415,7 @@ export class RoomSession {
                 stamp: Math.floor(now),
                 leases: this.leases.snapshot(),
                 digest: this.document.digest,
+                ...(this.document.lastRestore ? { restoredAt: this.document.lastRestore } : {}),
                 revision: this.head.revision,
                 round: this.round,
                 paused: this.access.paused,

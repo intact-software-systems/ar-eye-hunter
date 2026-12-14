@@ -317,6 +317,13 @@ the original scene. A new rule can address any creation.
    part of your stroke, Undo skips that stroke and explains why. Draft history
    in Create stays private. Shared history is local to the current visit and
    resets after rejected edits or connection loss.
+   The owner can open **Worlds → Room versions** outside Play to preview or
+   export an earlier revision. The room keeps up to 16 versions including
+   the current one, in memory only. **Restore version** publishes a new
+   revision for everyone and resets shared undo. If another edit lands during
+   preview, cancel and review again. Finish active workshops before restoring.
+   Use the same app build for all participants. After restoration, host
+   updates include the revision where history restarted.
    Each avatar entering a touch trigger runs its actions.
 4. **Edit creation** asks the host for exclusive access to one creation. Other players can work elsewhere. They see a small live thumbnail when selecting the creation. Only accepted changes enter the shared document. Cancel or finish to release it. A room draft lasts only for that session. After loss of access, use **Save as new** while still connected if permitted.
 5. Keep the host tab active. **Worlds → Export** saves the accepted room copy.

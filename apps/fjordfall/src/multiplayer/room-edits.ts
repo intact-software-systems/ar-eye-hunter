@@ -81,7 +81,15 @@ export class RoomEdits {
         this.pending = undefined;
         this.changed({ world: this.current().world, notice, resetHistory: true });
     }
-    receive(entry: Revision) {
+    receive(entry: Revision, restored = false) {
+        if (restored) {
+            this.clear();
+            return this.changed({
+                world: entry.world,
+                resetHistory: true,
+                notice: 'The owner restored an earlier version.'
+            });
+        }
         const edit = this.pending;
         if (!edit) {
             return this.changed({ world: entry.world, resetHistory: false });

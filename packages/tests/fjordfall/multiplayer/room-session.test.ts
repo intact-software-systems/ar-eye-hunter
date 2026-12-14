@@ -1,6 +1,7 @@
 import { Either } from '@shared/resilience/Either.ts';
 import { afterEach, beforeEach, expect, it, vi } from 'vitest';
 import { createTrout } from '../../../../apps/fjordfall/src/drawing/create-trout.ts';
+import type { RoomChange } from '../../../../apps/fjordfall/src/multiplayer/room-edits.ts';
 import { isCommand, isTransmission } from '../../../../apps/fjordfall/src/multiplayer/room-protocol.ts';
 import { RoomSession } from '../../../../apps/fjordfall/src/multiplayer/room-session.ts';
 import { revisionDigest } from '../../../../apps/fjordfall/src/multiplayer/transfer.ts';
@@ -497,6 +498,95 @@ it('cancels an active workshop grant and refuses queued work outside a changed a
         const result = await host.command('guest', { kind: 'edit', round: 0, proposal: { id: 'outside', base: 1, data } });
         expect(result?.error).toContain('East half');
         expect(host.head.revision).toBe(1);
+    }
+    finally {
+        await host.close();
+    }
+});
+
+it('restores only a reviewed version as a new revision and rejects edits based on the old timeline', async () => {
+    const host = await RoomSession.open(login, workshop);
+    try {
+        const data = await packWorld({ ...workshop, name: 'New build' });
+        await host.command('guest', { kind: 'edit', round: 0, proposal: { base: 1, id: 'name', data } });
+        expect(host.versions.map((entry) => entry.revision)).toEqual([2, 1]);
+        expect(await host.restoreVersion(1, 1)).toMatch(/changed/i);
+        expect(await host.restoreVersion(0, 2)).toMatch(/expired/i);
+        expect(host.head.revision).toBe(2);
+        const changes: RoomChange[] = [];
+        host.attach((change) => changes.push(change));
+        expect(await host.restoreVersion(1, 2)).toBeUndefined();
+        expect(host.head.revision).toBe(3);
+        expect(host.head.world).toEqual(workshop);
+        expect(changes.at(-1)?.resetHistory).toBe(true);
+        const late = await packWorld({ ...workshop, name: 'New build', objects: [{ ...fish, x: -7 }, dock] });
+        const result = await host.command('guest', { kind: 'edit', round: 0, proposal: { base: 2, id: 'late', data: late } });
+        expect(result?.error).toBeTruthy();
+        expect(host.head.revision).toBe(3);
+        expect(await host.restoreVersion(2, 3)).toBeUndefined();
+        expect(host.head.world.name).toBe('New build');
+    }
+    finally {
+        await host.close();
+    }
+});
+
+it('keeps restoration out of active workshops and play and expires old versions', async () => {
+    const host = await RoomSession.open(login, workshop);
+    try {
+        for (let base = 1; base <= 16; base++) {
+            const data = await packWorld({ ...workshop, name: 'v' + base });
+            await host.command('host', { kind: 'edit', round: 0, proposal: { base, id: 'edit' + base, data } });
+        }
+        expect(host.versions).toHaveLength(16);
+        expect(await host.restoreVersion(1, 17)).toMatch(/expired/i);
+        expect((await host.command('guest', { ...claim(fish.id), base: 17 }))?.error).toBe('');
+        expect(await host.restoreVersion(2, 17)).toMatch(/workshop/i);
+        host.setPlaying(true);
+        expect(await host.restoreVersion(2, 17)).toMatch(/play/i);
+        expect(host.head.revision).toBe(17);
+    }
+    finally {
+        await host.close();
+    }
+});
+
+it('resets guest undo once even when the first snapshot after restoration has another edit', async () => {
+    vi.useFakeTimers();
+    const { joining, snapshot } = await startGuest();
+    await vi.advanceTimersByTimeAsync(500);
+    pulse(1, 2, false);
+    const guest = await joining;
+    try {
+        expect(guest.versions).toEqual([]);
+        expect(await guest.restoreVersion(1, 2)).toMatch(/owner/i);
+        const changes: RoomChange[] = [];
+        guest.attach((change) => changes.push(change));
+        for (const revision of [4, 5]) {
+            const data = { kind: 'pulse', revision, digest: digests[revision], playing: false, round: 2, restoredAt: 3 };
+            const packet = { epoch: 1, seq: revision, recipient: '', data };
+            expect.soft(isTransmission(packet)).toBe(true);
+            room.listen.mock.calls[0][0](packet, { senderId: 'host', raw: { targets: { mode: 'broadcast', scope: 'room', groupRef: room.ref } } });
+            await snapshot(revision);
+            await vi.advanceTimersByTimeAsync(50);
+        }
+        expect(changes.filter((change) => change.world).map((change) => change.resetHistory)).toEqual([true, false]);
+    }
+    finally {
+        await guest.close();
+    }
+});
+
+it('rejects stale workshop requests after restoration even for identical objects', async () => {
+    const host = await RoomSession.open(login, workshop);
+    try {
+        const data = await packWorld({ ...workshop, name: 'Edited' });
+        const spoof = await host.command('guest', { kind: 'edit', round: 0, proposal: { base: 1, id: 'restore', data } });
+        expect(spoof?.error).toBeTruthy();
+        await host.command('host', { kind: 'edit', round: 0, proposal: { base: 1, id: 'rename', data } });
+        expect(await host.restoreVersion(1, 2)).toBeUndefined();
+        expect((await host.command('guest', claim(fish.id)))?.error).toBeTruthy();
+        expect((await host.command('guest', { ...claim(fish.id, 2), base: 3 }))?.error).toBe('');
     }
     finally {
         await host.close();

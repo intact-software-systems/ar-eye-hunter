@@ -1,6 +1,7 @@
 import { ChevronDown, Download, Mountain, Upload, X } from 'lucide-react';
 import { useRef } from 'react';
 import { HostControls } from '../multiplayer/host-controls.tsx';
+import { RoomVersions } from '../multiplayer/room-versions.tsx';
 import { Together } from '../multiplayer/together.tsx';
 import { qualities } from '../scene/graphics-quality.ts';
 import type { FjordWorld } from '../world/fjord-world.ts';
@@ -57,6 +58,7 @@ export function LibraryMenu(
                                 Room code<input readOnly value={room.code} onFocus={(e) => e.target.select()} />
                             </label>
                             {room.host && <HostControls room={room} />}
+                            {room.host && !room.play && <RoomVersions room={room} />}
                             <button disabled={room.edits.saving} onClick={() => download(room.head.world)}>
                                 <Download />Export
                             </button>

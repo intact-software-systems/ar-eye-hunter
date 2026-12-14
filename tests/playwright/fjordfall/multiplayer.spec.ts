@@ -413,3 +413,36 @@ test('personal undo and redo preserve another artist’s strokes across concurre
     await leave(guest.page);
     await leave(page);
 });
+
+test('only the owner restores a reviewed room version and both artists see the new revision', async ({ page, browser, baseURL }) => {
+    const host = await startPlayer(page);
+    const guest = await startPlayer(await browser.newPage({ baseURL }));
+    await drawDot(page, 0);
+    await expect(button(page, 'Saved')).toBeVisible();
+    const seed = await exported(page);
+    await together(guest, await share(host));
+    await expect(button(guest.page, 'Guest · 1')).toBeVisible();
+    await drawDot(guest.page, 80);
+    await expect(button(page, 'Host · 2')).toBeVisible();
+    await expect(button(guest.page, 'Guest · 2')).toBeVisible();
+    await button(guest.page, 'Worlds').click();
+    await expect(guest.page.getByText('Room versions')).toHaveCount(0);
+    await guest.page.keyboard.press('Escape');
+    await button(page, 'Worlds').click();
+    const versions = page.getByText('Room versions');
+    await expect(versions).toBeVisible({ timeout: 2000 });
+    await versions.click();
+    await button(page, 'Preview version 1').click();
+    await expect(page.getByText(/1 painted cell/)).toBeVisible();
+    await button(page, 'Cancel restore').click();
+    await expect(button(page, 'Host · 2')).toBeAttached();
+    await button(page, 'Preview version 1').click();
+    await button(page, 'Restore version 1').click();
+    await expect(page.getByText(/Restored as version 3/)).toBeVisible();
+    await page.keyboard.press('Escape');
+    await expect(button(guest.page, 'Guest · 3')).toBeVisible();
+    await expect(button(guest.page, 'Undo')).toBeDisabled();
+    expect((await exported(guest.page)).sketch).toEqual(seed.sketch);
+    await leave(guest.page);
+    await leave(page);
+});

@@ -45,25 +45,33 @@ export class RoomDocument {
     private readonly waiting = new Set<ExpectedHead>();
     private interrupted = false;
     private readonly history = new Map<number, FjordWorld>();
+    private restoredAt = 0;
     private readonly queue = new KeyedSerialRuns<string>();
     private readonly document: RallarCrdtDocument<Board>;
     private readonly epoch: number;
-    private advertised?: { revision: number; digest: string; };
+    private advertised?: { revision: number; digest: string; restoredAt: number; };
+    get lastRestore() {
+        return this.restoredAt;
+    }
     private pending?: Board;
     private fingerprint = '';
     get digest() {
         return this.fingerprint;
     }
     private current: Revision | undefined;
-    private readonly receive: (entry: Revision) => void;
+    private readonly receive: (entry: Revision, restored: boolean) => void;
     private stop: (() => void) | undefined;
     private closed = false;
-    private constructor(document: RallarCrdtDocument<Board>, epoch: number, receive: (entry: Revision) => void) {
+    private constructor(
+        document: RallarCrdtDocument<Board>,
+        epoch: number,
+        receive: (entry: Revision, restored: boolean) => void
+    ) {
         this.document = document;
         this.epoch = epoch;
         this.receive = receive;
     }
-    static async open(roomRef: GroupRef, epoch: number, receive: (entry: Revision) => void) {
+    static async open(roomRef: GroupRef, epoch: number, receive: (entry: Revision, restored: boolean) => void) {
         const doc = await rallar.crdt.open<Board>('fjordfall', {
             documentType: 'fjordfall',
             documentId: roomRef.groupId,
@@ -78,9 +86,28 @@ export class RoomDocument {
     get head() {
         return this.current;
     }
+    get versions() {
+        return Array.from(this.history, ([revision, world]) => ({ revision, world })).reverse();
+    }
+    restore(revision: number, expected: number, unavailable: () => string | undefined) {
+        return this.queue.run('edits', async () => {
+            const issue = unavailable();
+            if (issue) {
+                return issue;
+            }
+            if (this.current?.revision !== expected) {
+                return 'The room changed. Preview the version again.';
+            }
+            const world = this.history.get(revision);
+            if (!world || revision >= expected) {
+                return 'That version expired or is already current.';
+            }
+            return this.write(world, 'restore', () => !unavailable());
+        });
+    }
     unchangedSince(object: string, base: number) {
         const current = this.current?.world.objects.find((item) => item.id === object);
-        if (!current || !this.history.has(base)) {
+        if (base < this.restoredAt || !current || !this.history.has(base)) {
             return false;
         }
         for (const [revision, world] of this.history) {
@@ -130,11 +157,14 @@ export class RoomDocument {
     }
 
     // Room members can write to the shared map. Only a matching director heartbeat authorizes a head.
-    async confirm(revision: number, digest: string) {
-        if (revision <= (this.current?.revision ?? 0) || revision < (this.advertised?.revision ?? 0)) {
+    async confirm(revision: number, digest: string, restoredAt = 0) {
+        if (
+            restoredAt > revision || revision <= (this.current?.revision ?? 0) ||
+            revision < (this.advertised?.revision ?? 0)
+        ) {
             return;
         }
-        this.advertised = { revision, digest };
+        this.advertised = { revision, digest, restoredAt };
         if (this.pending) {
             await this.read(this.pending);
         }
@@ -190,12 +220,17 @@ export class RoomDocument {
         if (this.closed || this.failed) {
             return;
         }
+        const restore = entry.author === 'restore' ? entry.revision : this.advertised?.restoredAt ?? 0;
+        const replaced = restore > this.restoredAt;
+        if (replaced) {
+            this.restoredAt = restore;
+        }
         this.current = entry;
         this.history.set(entry.revision, entry.world);
         if (this.history.size > 16) {
             this.history.delete(this.history.keys().next().value!);
         }
-        this.receive(entry);
+        this.receive(entry, replaced);
         for (const expected of this.waiting) {
             if (entry.revision >= expected.revision) {
                 expected.ready.resolve();
@@ -210,6 +245,9 @@ export class RoomDocument {
     }
 
     private async applyProposal(proposal: Proposal, canEdit: (world: FjordWorld) => boolean) {
+        if (proposal.id === 'restore' || proposal.base < this.restoredAt) {
+            return 'The room has been restored. Check the current version and try again.';
+        }
         const base = this.history.get(proposal.base);
         if (!base || !this.current) {
             return 'That revision expired. Repeat the edit.';
