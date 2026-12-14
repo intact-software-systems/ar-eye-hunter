@@ -77,7 +77,7 @@
     .forward-tools { right: 6px; bottom: 6px; }
     .workshop .view-tools { gap: 1px; inset: auto auto 6px 6px; }
 }
-@media(max-width: 370px), (min-width:701px) and (max-width:760px) {
+@media(max-width: 370px), (max-height:560px) and (max-width:760px), (min-width:701px) and (max-width:760px) {
     .workshop .view-tools button, .forward-tools button { padding-inline: 2px; font-size: 11px; }
     .forward-tools { right: 2px; padding: 2px; }
     .workshop .view-tools { left: 2px; padding: 2px; }
@@ -91,4 +91,11 @@
 @media(max-width:700px) and (orientation:portrait) {
     .workshop .stage:has(.presets) canvas { top: 61px; height: calc(100% - 122px); }
     .workshop .stage:has(.presets) { background: #21364c; }
+}
+@media (max-height: 560px) and (orientation: landscape) {
+    .workshop .stage:has(.presets) canvas { top: 59px; height: calc(100% - 118px); }
+    .workshop .stage:has(.presets) { background: #21364c; }
+}
+@media (max-width: 600px) and (orientation: landscape) {
+    .studio.workshop:not(:has(.inspector.collapsed)) { grid-template-columns: minmax(0,1fr) 252px; }
 }

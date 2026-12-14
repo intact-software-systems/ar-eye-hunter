@@ -891,3 +891,65 @@ dialog input {
     header nav button svg { display: none; }
     header nav button { padding-inline: 8px; }
 }
+
+/* Keep the same controls mounted across rotation and input changes. */
+.studio-bar { display: contents; }
+.studio-bar > :is(.save, .primary) { order: 1; }
+
+@media (max-width: 700px), (max-height: 560px) and (orientation: landscape) {
+    .studio > header { display: contents; }
+    .studio-bar {
+        display: flex;
+        align-items: center;
+        gap: 4px;
+        flex: none;
+        padding: 4px 8px;
+        background: var(--panel);
+        border-bottom: 1px solid var(--line);
+        grid-column: 1/-1;
+        z-index: 1;
+    }
+    .studio > header nav {
+        position: static;
+        transform: none;
+        flex: none;
+        width: 100%;
+        order: 5;
+        padding: 4px 6px;
+        border-top: 1px solid var(--line);
+        background: var(--panel);
+        z-index: 1;
+    }
+    .studio > header nav > button { flex: 1; padding: 4px; gap: 5px; }
+    .studio > header nav > :is(.help-button,.quick-open) { flex: 0 0 44px; }
+    .studio > header nav > .challenge { order: -1; flex: 1 0 100%; }
+    .studio > header nav > button:focus-visible { outline-offset: -4px; }
+    .studio:not(.play) .draft-warning { bottom: 60px; }
+    .studio-bar .brand span { display: none; }
+}
+@media (max-width: 370px) {
+    .studio-bar > button.primary { font-size: 0; gap: 0; padding-inline: 8px; }
+    .studio > header nav > button[aria-pressed] svg { display: none; }
+}
+@media (max-height: 560px) and (orientation: landscape) {
+    .studio.build { grid-template-rows: auto minmax(0, 1fr) auto; }
+    .studio.build > .inspector { grid-column: 2; grid-row: 2/4; }
+    .studio.build > header nav { grid-column: 1; grid-row: 3; }
+    .studio.build .inspector:not(.collapsed) > .expand { display: block; }
+    .studio.build:has(.inspector.expanded) {
+        grid-template-columns: minmax(0, 1fr) min(50%, 480px);
+    }
+    .studio.build .inspector:has(.workshop-actions) > :is(.sheet, .expand) {
+        max-width: 60px;
+        font-size: 12px;
+        line-height: 1.1;
+        padding: 4px;
+    }
+    .studio.build .workshop-info button { white-space: nowrap; padding-inline: 3px; }
+    .studio.build .workshop-info small { overflow-wrap: anywhere; }
+}
+@media (max-width: 639px) and (orientation: landscape) and (max-height: 560px) {
+    .studio.build:has(.inspector.expanded) > .stage { visibility: hidden; }
+    .studio.build > .inspector.expanded { grid-column: 1/-1; grid-row: 2; }
+    .studio.build:has(.inspector.expanded) > header nav { grid-column: 1/-1; }
+}

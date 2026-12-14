@@ -70,105 +70,111 @@ function Placement({ studio, item }: { studio: Studio; item: WorldObject; }) {
     }
     return (
         <>
-            <h2>Place {item.name}</h2>
-            <div className="spot-tools">
-                <strong>Find a spot</strong>
-                <div className="spot-options">
-                    {surfaces.map((surface) => (
-                        <button
-                            key={surface}
-                            disabled={saving}
-                            aria-pressed={current?.surface === surface}
-                            onClick={() => snap(surface)}
-                        >
-                            {surface}
-                        </button>
-                    ))}
+            <div className="placement-tools">
+                <h2>Place {item.name}</h2>
+                <div className="spot-tools">
+                    <strong>Find a spot</strong>
+                    <div className="spot-options">
+                        {surfaces.map((surface) => (
+                            <button
+                                key={surface}
+                                disabled={saving}
+                                aria-pressed={current?.surface === surface}
+                                onClick={() => snap(surface)}
+                            >
+                                {surface}
+                            </button>
+                        ))}
+                    </div>
+                    <small role="status">
+                        {aligned
+                            ? 'Aligned with ' + aligned.snap.target.name + ' · ' + aligned.snap.face + '. ' +
+                                (attachment ? 'Adjusting clears the link.' : 'Place separately.')
+                            : current?.message ?? (!invalid && 'Tap or drag to move. Tap a creation to stack.')}
+                    </small>
                 </div>
-                <small role="status">
-                    {aligned
-                        ? 'Aligned with ' + aligned.snap.target.name + ' · ' + aligned.snap.face + '. ' +
-                            (attachment ? 'Adjusting clears the link.' : 'Place separately.')
-                        : current?.message ?? (!invalid && 'Tap or drag to move. Tap a creation to stack.')}
-                    {invalid && <span className="warning">{invalid}</span>}
-                </small>
-            </div>
-            {!studio.room && placement === 'new' && <small>Placing saves an editable copy in My library.</small>}
+                {!studio.room && placement === 'new' && <small>Placing saves an editable copy in My library.</small>}
 
-            <div className="row">
-                <button onClick={() => studio.cancelPlacement()}>Cancel</button>
-                <button
-                    className="primary"
-                    ref={confirm}
-                    disabled={!!invalid || saving}
-                    onClick={() => void studio.confirmPlacement(attachment)}
-                >
-                    {saving ? 'Saving…' : attachment ? 'Attach & place' : 'Place'}
-                </button>
-            </div>
-
-            <SnapTools studio={studio} item={item} onPreview={attach} />
-            <label>
-                {companions?.length ? 'Group size' : 'Creation size'}
-                <select
-                    value={scale}
-                    disabled={saving}
-                    onChange={(event) => studio.preview({ ...item, scale: Number(event.target.value) })}
-                >
-                    {sizes.map((size) => (
-                        <option value={size} disabled={!fitsGroup(size)} key={size}>
-                            {Number((size * 100).toFixed(2))}%
-                        </option>
+                <SnapTools studio={studio} item={item} onPreview={attach} />
+                <label>
+                    {companions?.length ? 'Group size' : 'Creation size'}
+                    <select
+                        value={scale}
+                        disabled={saving}
+                        onChange={(event) => studio.preview({ ...item, scale: Number(event.target.value) })}
+                    >
+                        {sizes.map((size) => (
+                            <option value={size} disabled={!fitsGroup(size)} key={size}>
+                                {Number((size * 100).toFixed(2))}%
+                            </option>
+                        ))}
+                    </select>
+                </label>
+                <strong>Fine adjustments</strong>
+                <div className="row">
+                    {(['x', 'z'] as const).map((axis) => (
+                        <label key={axis}>
+                            {axis.toUpperCase()}
+                            <input
+                                type="number"
+                                value={item[axis]}
+                                step="0.1"
+                                onChange={(event) =>
+                                    studio.placeAt({
+                                        ...item,
+                                        [axis]: studio.gridSnap
+                                            ? Math.round(event.target.valueAsNumber || 0)
+                                            : Number(event.target.value)
+                                    })}
+                            />
+                        </label>
                     ))}
-                </select>
-            </label>
-            <strong>Fine adjustments</strong>
-            <div className="row">
-                {(['x', 'z'] as const).map((axis) => (
-                    <label key={axis}>
-                        {axis.toUpperCase()}
-                        <input
-                            type="number"
-                            value={item[axis]}
-                            step="0.1"
-                            onChange={(event) =>
-                                studio.placeAt({
-                                    ...item,
-                                    [axis]: studio.gridSnap
-                                        ? Math.round(event.target.valueAsNumber || 0)
-                                        : Number(event.target.value)
-                                })}
-                        />
-                    </label>
-                ))}
-                <button aria-label="Rotate" onClick={() => studio.preview({ ...item, turns: (item.turns + 1) % 4 })}>
-                    <RotateCw />
-                </button>
+                    <button
+                        aria-label="Rotate"
+                        onClick={() => studio.preview({ ...item, turns: (item.turns + 1) % 4 })}
+                    >
+                        <RotateCw />
+                    </button>
+                </div>
+                <label>
+                    Height (m)<input
+                        type="number"
+                        min="0"
+                        max="64"
+                        step="0.1"
+                        value={item.height ?? 0}
+                        onChange={(event) =>
+                            studio.preview({ ...item, height: Math.min(64, Math.max(0, Number(event.target.value))) })}
+                    />
+                </label>
+                <label>
+                    <input
+                        type="checkbox"
+                        checked={studio.gridSnap}
+                        onChange={(event) => {
+                            studio.gridSnap = event.target.checked;
+                            studio.preview(
+                                studio.gridSnap ? { ...item, x: Math.round(item.x), z: Math.round(item.z) } : item
+                            );
+                        }}
+                    />Grid snap
+                </label>
+                <Depth studio={studio} item={item} />
             </div>
-            <label>
-                Height (m)<input
-                    type="number"
-                    min="0"
-                    max="64"
-                    step="0.1"
-                    value={item.height ?? 0}
-                    onChange={(event) =>
-                        studio.preview({ ...item, height: Math.min(64, Math.max(0, Number(event.target.value))) })}
-                />
-            </label>
-            <label>
-                <input
-                    type="checkbox"
-                    checked={studio.gridSnap}
-                    onChange={(event) => {
-                        studio.gridSnap = event.target.checked;
-                        studio.preview(
-                            studio.gridSnap ? { ...item, x: Math.round(item.x), z: Math.round(item.z) } : item
-                        );
-                    }}
-                />Grid snap
-            </label>
-            <Depth studio={studio} item={item} />
+            <div className="placement-actions">
+                {invalid && <small role="status" className="warning">{invalid}</small>}
+                <div className="row">
+                    <button onClick={() => studio.cancelPlacement()}>Cancel</button>
+                    <button
+                        className="primary"
+                        ref={confirm}
+                        disabled={!!invalid || saving}
+                        onClick={() => void studio.confirmPlacement(attachment)}
+                    >
+                        {saving ? 'Saving…' : attachment ? 'Attach & place' : 'Place'}
+                    </button>
+                </div>
+            </div>
         </>
     );
 }

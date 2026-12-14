@@ -225,9 +225,19 @@ For a coloured eye, give the body six blocks of depth and draw the eye on a new 
 
 **Make 3D** opens a private, fitted view. Drag empty space to orbit, pinch to zoom and slide two fingers to pan. On desktop, use Shift and drag to pan. Press **F** or use **Focus** to find the creation. The cube selects faces and corners. **Set as front** changes travel direction. It leaves the blocks intact.
 
-In a new solo draft, **Bring to life** opens the motion picker. **Place in world** skips motion and goes straight to placement. Both stay visible while you scroll through tools. **Hide tools** gives the model more room. **Show tools** restores the same tool and edits. On phones in portrait, **Expand tools** makes more room for settings.
+In a new solo draft, **Bring to life** opens the motion picker. **Place in world** skips motion and goes straight to placement. Both stay visible while you scroll through tools. **Hide tools** gives the model more room. **Show tools** restores the same tool and edits.
 
 [Desktop workshop](first-play/desktop-create-actions.png) · [Phone workshop](first-play/phone-create-actions.png)
+
+On phones, switch between **Draw**, **Create** and **Build** at the bottom of the screen. Tap **?** for the field guide. **Expand tools** opens a larger panel. On short landscape screens the expanded panel can fill the workspace. Choose **Shrink tools** to see the model again. Rotating the phone keeps your tool selected.
+
+During placement, **Place** and **Cancel** stay in reach even when you hide the tools. If **Place** is disabled, check the message above the buttons and move your creation. Choose **Show tools** to try a different spot or edit the coordinates.
+
+| Phone workspace | Portrait | Landscape |
+| --- | --- | --- |
+| [Draw](first-play/phone-bottom-draw.png) and model | [Create](first-play/phone-bottom-create.png) | [Expanded tools](first-play/phone-expanded-844.png) |
+| Guided fish | [Compact phone](first-play/phone-guided-320.png) | [Rotated](first-play/phone-guided-568.png) · [Full panel](first-play/phone-expanded-568.png) |
+| Placement | [Adjust position](first-play/phone-bottom-place.png) · [Conflict](first-play/phone-bottom-invalid.png) | [Pick a spot](first-play/phone-bottom-landscape.png) |
 
 Choose **Shape** for depth, surface tools and mirror controls. Redraw in **Draw** and choose **Make 3D** again to compare changes. **Create a copy** stores the original under **Workshop originals**. **Try it** runs a disposable course. **Restart** resets the trial. Back returns to the workshop. Saving a tested ability changes the draft.
 
