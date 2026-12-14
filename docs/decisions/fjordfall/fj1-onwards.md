@@ -276,3 +276,14 @@
 - Reason: The first-play plan calls for a versioned copy. The release flow previously left no entry in Review placements, so a player could not update the design while preserving the route.
 - Code and tests: `apps/fjordfall/src/world/release-creation.ts`, `apps/fjordfall/src/world/world-library.ts`, `packages/tests/fjordfall/world/release-creation.test.ts`, `tests/playwright/fjordfall/library.spec.ts`
 - Source: [Release comparison on PR #1181](https://github.com/intact-software-systems/ar-eye-hunter/pull/1181#issuecomment-7703321442), [First playable milestone](https://github.com/intact-software-systems/ar-eye-hunter/blob/2104b90bbe9ae25991ec264d456a5d648ac7a9b3/plans/active/fjordfall-first-play.md#first-playable-milestone).
+
+### FJ24
+
+- Date: 2026-12-14
+- Status: In force
+- Question: How can players see their fish swim away before they start moving?
+- Options: Keep looking at the release point or briefly turn toward the swimmer from the same shore position.
+- Decision: For a fresh solo release, look toward the moving swimmer for up to three seconds of simulation. Yield immediately to the player's movement, look or camera choice. Keep the last direction when the introduction ends. Skip the turn with reduced motion, when reopening a world and when returning from an edit.
+- Reason: On a portrait phone the trout began leaving the frame at tick 11. By two seconds the projected model had only 19 pixels left in view. The first three seconds fit both tested shapes when looking at them from shore. Later the trout can span more than the width of the screen. Keep the player's position, field of view and swimming behaviour intact.
+- Code and tests: `apps/fjordfall/src/controls/use-play-session.ts`, `apps/fjordfall/src/play/solo-play.ts`, `packages/tests/fjordfall/play/shore-release.test.ts`, `tests/playwright/fjordfall/shore-release.spec.ts`
+- Source: [Projection evidence on PR #1181](https://github.com/intact-software-systems/ar-eye-hunter/pull/1181#issuecomment-7705001479).
