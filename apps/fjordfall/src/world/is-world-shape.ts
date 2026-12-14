@@ -6,6 +6,7 @@ import { behaviors } from '../play/autonomy.ts';
 import { materials } from '../play/material-physics.ts';
 import { personalities, swimModes } from '../play/swim.ts';
 import {
+    climates,
     landscapes,
     sizes,
     terrainMaterials
@@ -222,5 +223,13 @@ export const isWorldShape = new Ajv({ strict: true }).compile<FjordWorld>(record
             propertyNames: { pattern: '^-?[0-9]{1,4},-?[0-9]{1,3},-?[0-9]{1,4}$' },
             additionalProperties: { enum: terrainMaterials }
         }
+    }, {
+        generation: record({
+            mountains: integer(0, 100),
+            water: integer(0, 100),
+            islands: integer(0, 100),
+            vegetation: integer(0, 100),
+            climate: { enum: climates }
+        })
     })
 }));

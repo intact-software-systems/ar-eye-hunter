@@ -42,6 +42,7 @@ export class FjordScene {
     private animation = 0;
     private settle?: () => void;
     onView?: () => void;
+    onTerrainReady?: (terrain: Terrain) => void;
     get view() {
         return this.build.view;
     }
@@ -135,8 +136,15 @@ export class FjordScene {
                 this.pendingChunk = 0;
                 if (this.chunks?.buildNext()) {
                     this.level = -1;
-                    this.draw();
+                    // The designer covers incomplete terrain with an illustration until the last chunk.
+                    if (!this.onTerrainReady) {
+                        this.draw();
+                    }
                     this.scheduleChunk();
+                }
+                else if (this.terrain && this.onTerrainReady) {
+                    this.draw();
+                    this.onTerrainReady(this.terrain);
                 }
             });
         }

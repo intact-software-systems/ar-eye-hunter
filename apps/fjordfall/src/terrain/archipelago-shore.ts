@@ -1,6 +1,6 @@
 import { baseLevel, type Terrain, type TerrainMaterial } from './landscapes.ts';
 
-function pine(edits: Record<string, TerrainMaterial>, spot: { x: number; z: number; base: number; }) {
+export function pine(edits: Record<string, TerrainMaterial>, spot: { x: number; z: number; base: number; }) {
     const { x, z, base } = spot;
     edits[[x, base, z].join(',')] = 'Wood';
     edits[[x, base + 1, z].join(',')] = 'Wood';

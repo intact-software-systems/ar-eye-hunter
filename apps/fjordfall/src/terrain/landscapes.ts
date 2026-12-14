@@ -10,7 +10,16 @@ export const landscapes = [
 export const sizes = [256, 512, 1000, 2000] as const;
 export const terrainMaterials = ['Grass', 'Rock', 'Sand', 'Snow', 'Road', 'Water', 'Wood', 'Leaves', 'Air'] as const;
 export type TerrainMaterial = typeof terrainMaterials[number];
+export const climates = ['Mild', 'Polar', 'Dry'] as const;
+export interface Generation {
+    readonly mountains: number;
+    readonly water: number;
+    readonly islands: number;
+    readonly vegetation: number;
+    readonly climate: typeof climates[number];
+}
 export interface Terrain {
+    readonly generation?: Generation;
     readonly landscape: typeof landscapes[number];
     readonly size: typeof sizes[number];
     readonly seed: number;
@@ -23,26 +32,35 @@ export function createTerrain(landscape: Terrain['landscape'], size: Terrain['si
     return { landscape, size, seed, edits: {}, night: false, weather: 'Clear', fog: 20 };
 }
 export function baseLevel(world: Terrain, x: number, z: number) {
-    const flat = Math.max(Math.abs(x), Math.abs(z - 5));
-    if (flat <= 12) {
+    const flat = world.generation ? Math.sqrt(x * x + (z - 10) * (z - 10)) : Math.max(Math.abs(x), Math.abs(z - 5));
+    const clearing = world.generation ? 6 : 12;
+    if (flat <= clearing) {
         return 0;
     }
-    const blend = Math.min(1, (flat - 12) / 14);
+    const blend = Math.min(1, (flat - clearing) / 14);
+    const settings = world.generation;
+    if (settings) {
+        const frequency = .5 + settings.islands / 100;
+        x *= frequency;
+        z *= frequency;
+    }
     const field = Math.sin((x + world.seed) / 14) + Math.cos((z - world.seed) / 17) + Math.sin((x + z) / 8) * 0.3;
+    const relief = settings ? settings.mountains / 50 : 1;
+    const sea = settings ? (settings.water - 50) / 5 : 0;
     switch (world.landscape) {
         case 'Blank world':
             return 0;
         case 'Fjordfall':
-            return Math.floor(blend * (Math.min(27, Math.abs(x) * 0.68) - 6 + field * 3));
+            return Math.floor(blend * ((Math.min(27, Math.abs(x) * 0.68) - 6 + field * 3) * relief - sea));
         case 'Archipelago':
-            return Math.floor(blend * (field * 5 - 2));
+            return Math.floor(blend * (field * 5 * relief - 2 - sea));
         case 'Highlands':
-            return Math.floor(blend * (12 + field * 6));
+            return Math.floor(blend * ((12 + field * 6) * relief - sea));
         case 'Snowlands':
-            return Math.floor(blend * (7 + field * 5));
+            return Math.floor(blend * ((7 + field * 5) * relief - sea));
         case 'Grasslands':
-            return Math.round(blend * field);
+            return Math.round(blend * (field * relief - sea));
         case 'Sky Islands':
-            return field > 0.4 || flat < 18 ? Math.round(blend * field * 5) : -256;
+            return field > 0.4 + sea / 8 || flat < 18 ? Math.round(blend * field * 5 * relief) : -256;
     }
 }

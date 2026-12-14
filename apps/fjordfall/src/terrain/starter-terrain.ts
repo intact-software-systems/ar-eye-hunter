@@ -1,5 +1,6 @@
-import { archipelagoShore } from './archipelago-shore.ts';
-import { createTerrain, type Terrain, type TerrainMaterial } from './landscapes.ts';
+import { createSeededRandom } from '@shared/random/create-seeded-random.ts';
+import { archipelagoShore, pine } from './archipelago-shore.ts';
+import { baseLevel, createTerrain, type Generation, type Terrain, type TerrainMaterial } from './landscapes.ts';
 export function starterTerrain(name: Terrain['landscape']) {
     const terrain = createTerrain(name, 256, name === 'Fjordfall' ? 7 : 715);
     return name === 'Archipelago' ? { ...terrain, edits: archipelagoShore(terrain) } : terrain;
@@ -23,4 +24,27 @@ export function swimStarter(name: Terrain['landscape']): Terrain {
         }
     }
     return { ...terrain, edits };
+}
+
+export function designTerrain(template: Terrain & { readonly generation: Generation; }): Terrain {
+    const edits: Record<string, TerrainMaterial> = {};
+    const random = createSeededRandom(template.seed);
+    // Spend half the tree budget near the start and spread the rest across the map.
+    const planted = new Set<string>();
+    for (let i = 0; i < template.generation.vegetation * 3; i++) {
+        const extent = i % 2 === 0 ? 48 : template.size / 2 - 3;
+        const x = Math.floor((2 * random() - 1) * extent);
+        const z = Math.floor((2 * random() - 1) * extent);
+        const plot = [Math.floor(x / 6), Math.floor(z / 6)].join(',');
+        if (Math.hypot(x, z - 8) < 9 || planted.has(plot)) {
+            continue;
+        }
+        const base = baseLevel(template, x, z);
+        if (base < 0) {
+            continue;
+        }
+        planted.add(plot);
+        pine(edits, { x, z, base });
+    }
+    return { ...template, edits };
 }

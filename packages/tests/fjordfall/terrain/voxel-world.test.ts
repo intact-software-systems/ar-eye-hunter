@@ -2,7 +2,8 @@ import { expect, it } from 'vitest';
 import { createTrout } from '../../../../apps/fjordfall/src/drawing/create-trout.ts';
 import { idleInput, SoloPlay } from '../../../../apps/fjordfall/src/play/solo-play.ts';
 import { TerrainMesh } from '../../../../apps/fjordfall/src/scene/terrain-mesh.ts';
-import { createTerrain, landscapes, sizes } from '../../../../apps/fjordfall/src/terrain/landscapes.ts';
+import { baseLevel, createTerrain, landscapes, sizes } from '../../../../apps/fjordfall/src/terrain/landscapes.ts';
+import { designTerrain } from '../../../../apps/fjordfall/src/terrain/starter-terrain.ts';
 import { chunkKey, editTerrain, groundLevel, terrainCell, touchesCreation } from '../../../../apps/fjordfall/src/terrain/voxel-world.ts';
 import { createObject, createWorld } from '../../../../apps/fjordfall/src/world/fjord-world.ts';
 import { validateWorld } from '../../../../apps/fjordfall/src/world/world-file.ts';
@@ -76,4 +77,64 @@ it('protects the full footprint and a custom spawn from terrain strokes', () => 
     expect(touchesCreation({ ...world, game: { instructions: '', goal: 1, seconds: 10, teams: false, objectives: [], spawn: { x: 4, z: 0 } } }, brush)).toBe(
         true
     );
+});
+
+const generation = { mountains: 50, water: 50, islands: 50, vegetation: 0, climate: 'Mild' as const };
+it('changes relief, shoreline, island scale and climate without moving the flat spawn', () => {
+    const original = createTerrain('Archipelago', 512, 42);
+    const mild = { ...original, generation };
+    const points = Array.from({ length: 141 }, (_, i) => ({ x: i - 70, z: -44 }));
+    const heights = (terrain: typeof original) => points.map((p) => baseLevel(terrain, p.x, p.z));
+    expect(heights(mild)).toEqual(heights(original));
+    const wet = { ...original, generation: { ...generation, water: 100 } };
+    expect(heights(wet).filter((y) => y < 0).length).toBeGreaterThan(heights(mild).filter((y) => y < 0).length);
+    const peaks = { ...original, generation: { ...generation, mountains: 100 } };
+    expect(Math.max(...heights(peaks))).toBeGreaterThan(Math.max(...heights(mild)));
+    const islands = { ...original, generation: { ...generation, islands: 100 } };
+    expect(heights(islands)).not.toEqual(heights(mild));
+    for (const terrain of [wet, peaks, islands]) {
+        expect(groundLevel(terrain, { x: 0, z: 10 })).toBe(0);
+        expect(validateWorld({ ...createWorld('design'), terrain })).toEqual([]);
+    }
+    for (const [climate, material] of [['Polar', 'Snow'], ['Dry', 'Sand'], ['Mild', 'Grass']] as const) {
+        const design = { ...original, generation: { ...generation, climate } };
+        expect(terrainCell(design, { x: 0, y: -1, z: 10 })).toBe(material);
+    }
+});
+it('recreates bounded, editable trees for a seed on every designed landscape', () => {
+    for (const landscape of landscapes) {
+        const template = { ...createTerrain(landscape, 2000, 42), generation: { ...generation, vegetation: 100 } };
+        const forest = designTerrain(template);
+        expect(forest).toEqual(designTerrain(structuredClone(template)));
+        expect(Object.values(forest.edits)).toContain('Wood');
+        expect(Object.keys(forest.edits).length).toBeLessThan(20000);
+        expect(validateWorld({ ...createWorld('design'), terrain: forest })).toEqual([]);
+        expect(designTerrain({ ...template, generation }).edits).toEqual({});
+        expect(groundLevel(forest, { x: 0, z: 10 })).toBe(0);
+    }
+});
+it('rejects malformed generation controls while retaining old worlds', () => {
+    const terrain = createTerrain('Highlands', 256, 0);
+    const world = { ...createWorld('design'), terrain };
+    expect(validateWorld(world)).toEqual([]);
+    expect(validateWorld({ ...world, terrain: { ...terrain, generation } })).toEqual([]);
+    for (
+        const options of [{ mountains: 20 }, { ...generation, water: 101 }, { ...generation, vegetation: -1 }, { ...generation, islands: 0.5 }, {
+            ...generation,
+            climate: 'Unknown'
+        }, { ...generation, extra: true }]
+    ) {
+        expect(validateWorld(JSON.parse(JSON.stringify({ ...world, terrain: { ...terrain, generation: options } })))).not.toEqual([]);
+    }
+});
+
+it('keeps a safe starting clearing while bringing a designed shoreline close to the player', () => {
+    const custom = { ...createTerrain('Archipelago', 256, 715), generation: { ...generation, water: 100 } };
+    for (let x = -4; x <= 4; x++) {
+        for (let z = 6; z <= 14; z++) {
+            expect(terrainCell(custom, { x, z, y: -1 })).toBe('Grass');
+        }
+    }
+    expect(terrainCell(custom, { x: 0, z: 0, y: -1 })).toBe('Water');
+    expect(terrainCell(createTerrain('Archipelago', 256, 715), { x: 0, z: 0, y: -1 })).toBe('Grass');
 });

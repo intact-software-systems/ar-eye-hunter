@@ -57,6 +57,15 @@ export function terrainCell(world: Terrain, { x, y, z }: Cell): TerrainMaterial 
     if (y < level - 1) {
         return 'Rock';
     }
+    if (world.generation) {
+        if (level < 0 || world.generation.climate === 'Dry') {
+            return 'Sand';
+        }
+        if (world.generation.climate === 'Polar') {
+            return 'Snow';
+        }
+        return level > 18 ? 'Snow' : 'Grass';
+    }
     if (world.landscape === 'Snowlands' || level > 18) {
         return 'Snow';
     }

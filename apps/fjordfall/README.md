@@ -19,6 +19,16 @@ Tap the trout or choose **Explore lagoon** to try swimming. **Back home** exits 
 
 [Desktop Home](first-play/desktop-home.png) · [Returning on tablet](first-play/tablet-returning.png) · [Phone Home](first-play/phone-home.png)
 
+## Design a world
+
+From **Home → Choose world**, pick a **Quick world** to start immediately or open **Design your world** to experiment. You can compare the two tabs without losing your settings. Closing the picker discards the preview. **Create world** starts a separate save and leaves your other projects alone.
+
+Choose one of seven landscapes and a size from 256 to 2,000 metres. Enter a seed or shuffle it. Drag the preview to orbit or use the rotation and zoom buttons. An illustration covers the view while the 3D terrain around the start loads. Pick a climate, day or night, and clear skies, rain or snow.
+
+**Mountains** changes relief. Raise **Water** for more shoreline or **Island gaps** for more open sky. Increase **Islands** or **Ridges** for more closely spaced features. **Vegetation** plants editable trees, with extra trees near the starting area. A blank world starts flat. The world file stores the settings and terrain edits. Earlier worlds keep their original terrain.
+
+[Desktop islands](first-play/desktop-design-islands.png) · [Phone islands](first-play/phone-design-islands.png) · [Snow at night](first-play/desktop-world-design.png) · [Phone night view](first-play/phone-world-design.png) · [Phone quick choices](first-play/phone-landscapes.png)
+
 ## Preview motion before placing a creation
 
 In the solo workshop, choose **Bring to life** after **Make 3D**. Choose **Swim** for a moving swimmer or try one of three animations on the whole model.

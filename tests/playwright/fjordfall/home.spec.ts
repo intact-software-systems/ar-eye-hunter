@@ -1,5 +1,5 @@
 import { expect, test } from '@playwright/test';
-import { button, loseGraphicsContext, picture } from './studio-controls.ts';
+import { button, loseGraphicsContext, picture, worldFile } from './studio-controls.ts';
 
 test('open the lagoon and start a sketch or continue without replacing it', async ({ page }) => {
     await page.goto('/');
@@ -142,4 +142,121 @@ test('compare illustrated landscapes before starting and recognise a saved world
     await expect(saved.getByRole('img')).toBeVisible();
     await saved.click();
     await expect(button(page, 'Try the trout')).toBeVisible();
+});
+
+test('design a new world in a live preview and keep the previous world', async ({ page }) => {
+    await page.goto('/');
+    await button(page, 'Choose world').click();
+    await button(page, 'Grasslands').click();
+    await button(page, 'Worlds').click();
+    await button(page, 'Home').click();
+    await button(page, 'Choose world').click();
+    await button(page, 'Design your world').click();
+    await button(page, 'Quick world').click();
+    await expect(button(page, 'Grasslands · 0 objects')).toBeVisible();
+    await button(page, 'Design your world').click();
+    const landscape = page.getByLabel('Landscape type');
+    await expect(landscape.getByRole('option')).toHaveCount(7);
+    await landscape.selectOption('Archipelago');
+    await page.getByLabel('World size').selectOption('512');
+    const seed = page.getByLabel('World seed');
+    const original = await seed.inputValue();
+    await button(page, 'Randomize seed').click();
+    await expect(seed).not.toHaveValue(original);
+    await seed.fill('2147483648');
+    await expect(button(page, 'Create world')).toBeDisabled();
+    await seed.fill('42');
+    const survey = page.getByRole('region', { name: 'Landscape preview' });
+    await expect(survey).toHaveAttribute('aria-busy', 'false', { timeout: 12000 });
+    await picture(page, 'design-islands');
+    await page.getByLabel('Climate').selectOption('Polar');
+    await page.getByLabel('Weather').selectOption('Snow');
+    await page.getByLabel('Time of day').selectOption('Night');
+    await page.getByLabel('Mountains', { exact: true }).press('End');
+    await page.getByLabel('Vegetation', { exact: true }).press('Home');
+    await page.getByLabel('Islands', { exact: true }).press('End');
+    const preview = page.getByLabel('World preview', { exact: true });
+    await button(page, 'Rotate right').click();
+    await button(page, 'Zoom in').click();
+    await expect(preview).toBeInViewport();
+    await expect(button(page, 'Create world')).toBeInViewport();
+    await expect(survey).toHaveAttribute('aria-busy', 'false', { timeout: 12000 });
+    await picture(page, 'world-design');
+    await button(page, 'Create world').click();
+    await expect(button(page, 'Try the trout')).toBeVisible();
+    const { world } = await worldFile(page);
+    expect(world.terrain).toMatchObject({
+        landscape: 'Archipelago',
+        size: 512,
+        seed: 42,
+        night: true,
+        weather: 'Snow',
+        generation: { climate: 'Polar', mountains: 100, vegetation: 0, islands: 100 }
+    });
+    await button(page, 'Home').click();
+    await button(page, 'Open Grasslands').click();
+    expect((await worldFile(page)).world.terrain?.landscape).toBe('Grasslands');
+});
+
+test('compare the quick choices without losing a design or showing selection handles', async ({ page }) => {
+    await page.goto('/');
+    await button(page, 'Choose world').click();
+    await button(page, 'Design your world').click();
+    await page.getByLabel('World seed').fill('423');
+    const preview = page.getByLabel('World preview', { exact: true });
+    await page.getByLabel('Landscape type').selectOption('Blank world');
+    await button(page, 'Zoom in').click();
+    await expect(page.getByRole('region', { name: 'Landscape preview' })).toHaveAttribute('aria-busy', 'false', {
+        timeout: 12000
+    });
+    const pixels = await preview.screenshot();
+    const selected = await page.evaluate(async (bytes) => {
+        const image = new Image();
+        image.src = 'data:image/png;base64,' + bytes;
+        await image.decode();
+        const canvas = document.createElement('canvas');
+        canvas.width = image.width;
+        canvas.height = image.height;
+        const ctx = canvas.getContext('2d')!;
+        ctx.drawImage(image, 0, 0);
+        const rgba = ctx.getImageData(0, 0, image.width, image.height).data;
+        let count = 0;
+        for (let i = 0; i < rgba.length; i += 4) {
+            if (rgba[i + 1] > rgba[i] + 48 && rgba[i + 2] > rgba[i] + 38 && rgba[i + 1] > rgba[i + 2] + 12) {
+                count++;
+            }
+        }
+        return count;
+    }, pixels.toString('base64'));
+    expect(selected).toBe(0);
+    await page.getByLabel('Weather').selectOption('Rain');
+    await expect(page.getByRole('img', { name: 'Rain preview' })).toBeVisible({ timeout: 1000 });
+    await button(page, 'Quick world').click();
+    await button(page, 'Design your world').click();
+    await expect(page.getByLabel('World seed')).toHaveValue('423', { timeout: 1200 });
+    await button(page, 'Close').click();
+    await expect(button(page, 'Start drawing')).toBeVisible();
+});
+
+test('switch landscapes without overwriting custom settings on a small screen', async ({ page }) => {
+    await page.setViewportSize({ width: 320, height: 568 });
+    await page.goto('/');
+    await button(page, 'Choose world').click();
+    await button(page, 'Design your world').click();
+    const seed = page.getByLabel('World seed');
+    await seed.fill('2147483647');
+    await expect(seed.evaluate((input) => input.scrollWidth <= input.clientWidth)).resolves.toBe(true);
+    await page.getByLabel('Climate').selectOption('Dry');
+    await page.getByLabel('Vegetation', { exact: true }).press('End');
+    const type = page.getByLabel('Landscape type');
+    await type.selectOption('Snowlands');
+    await type.selectOption('Blank world');
+    await type.selectOption('Grasslands');
+    await expect(page.getByLabel('Climate')).toHaveValue('Dry', { timeout: 1000 });
+    await expect(page.getByLabel('Vegetation', { exact: true })).toHaveValue('100', { timeout: 1000 });
+    await page.setViewportSize({ width: 568, height: 320 });
+    await expect(button(page, 'Create world')).toBeInViewport({ ratio: 1 });
+    await expect(button(page, 'Zoom in')).toBeInViewport({ ratio: 1 });
+    await expect(page.getByLabel('World preview', { exact: true })).toBeInViewport({ ratio: .98 });
+    await expect(page.getByRole('dialog').evaluate((d) => d.scrollWidth <= d.clientWidth)).resolves.toBe(true);
 });

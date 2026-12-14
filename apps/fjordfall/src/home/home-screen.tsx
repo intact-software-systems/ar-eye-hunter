@@ -5,8 +5,10 @@ import { LibraryPanel } from '../library/library-panel.tsx';
 import { Together } from '../multiplayer/together.tsx';
 import { Thumbnail } from '../rules/rule-editor.tsx';
 import { qualities } from '../scene/graphics-quality.ts';
+import type { Terrain } from '../terrain/landscapes.ts';
 import { starterTerrain } from '../terrain/starter-terrain.ts';
 import { WorldChoices } from '../terrain/world-choices.tsx';
+import { WorldDesigner } from '../terrain/world-designer.tsx';
 import { createObject, createWorld, projectName, type FjordWorld } from '../world/fjord-world.ts';
 import type { Studio } from '../world/studio.ts';
 import { LagoonDemo } from './lagoon-demo.tsx';
@@ -21,6 +23,7 @@ interface HomeProps {
     readonly enter: () => void;
 }
 export function HomeScreen({ studio, audio, enter }: HomeProps) {
+    const [design, setDesign] = useState(false);
     const [demo, setDemo] = useState(false);
     const [panel, setPanel] = useState<Panel>();
     const dialog = useRef<HTMLDialogElement>(null);
@@ -40,6 +43,9 @@ export function HomeScreen({ studio, audio, enter }: HomeProps) {
         if (studio.snapshot().world.id === id) {
             enter();
         }
+    }
+    function create(terrain: Terrain) {
+        void open({ ...createWorld(studio.nextId()), name: projectName(terrain.landscape, view.worlds), terrain });
     }
     function explore() {
         audio.unlock();
@@ -113,25 +119,44 @@ export function HomeScreen({ studio, audio, enter }: HomeProps) {
                 </button>
             )}
             {panel && (
-                <dialog ref={dialog} aria-label={panel} onClose={() => setPanel(undefined)}>
+                <dialog
+                    ref={dialog}
+                    aria-label={panel}
+                    onClose={() => {
+                        setDesign(false);
+                        setPanel(undefined);
+                    }}
+                >
                     <div className="row">
-                        <strong>{panel}</strong>
+                        {panel === 'Choose world'
+                            ? (
+                                <div className="world-modes">
+                                    <button aria-pressed={!design} onClick={() => setDesign(false)}>Quick world</button>
+                                    <button aria-pressed={design} onClick={() => setDesign(true)}>
+                                        Design your world
+                                    </button>
+                                </div>
+                            )
+                            : <strong>{panel}</strong>}
                         <button aria-label="Close" onClick={() => dialog.current?.close()}>
                             <X />
                         </button>
                     </div>
                     {panel === 'Choose world' && (
+                        <WorldDesigner
+                            active={design}
+                            quality={studio.graphics.choice}
+                            locked={locked}
+                            create={create}
+                        />
+                    )}
+                    {panel === 'Choose world' && !design && (
                         <WorldChoices
                             worlds={view.worlds}
                             current={view.world.id}
                             locked={locked}
                             open={(slot) => open(slot.id)}
-                            create={(name) =>
-                                open({
-                                    ...createWorld(studio.nextId()),
-                                    name: projectName(name, view.worlds),
-                                    terrain: starterTerrain(name)
-                                })}
+                            create={(name) => create(starterTerrain(name))}
                         />
                     )}
                     {panel === 'My library' && (
