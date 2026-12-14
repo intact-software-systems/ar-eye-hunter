@@ -40,3 +40,48 @@ dialog:has(.world-choices) {
     .swim-workshop:has(.world-choices) .swim-window { min-height: 27dvh; }
     .world-choices canvas { max-height: 66px; }
 }
+
+.world-choices .world-filters {
+    position: sticky;
+    top: -3px;
+    z-index: 1;
+    display: grid;
+    grid-template-columns: repeat(3,minmax(0,1fr));
+    gap: 5px;
+    padding: 3px 0 8px;
+    background: var(--ui-panel, #121c26);
+}
+.world-choices .world-filters button {
+    padding: 4px;
+    font-size: 14px;
+    line-height: 1.15;
+}
+.world-choices .world-filters button[aria-pressed=true] {
+    color: var(--mint);
+    background: var(--ui-selected, #163838);
+    border-color: var(--mint);
+}
+.world-choices {scroll-padding-top: 58px;}
+.saved-world {position: relative;display: grid;min-width:0;}
+.saved-world > button:first-child { min-height: 112px; justify-content: flex-start; }
+.saved-world > button:first-child span { padding-right: 44px; min-height: 38px; text-align:left; }
+.saved-world > button:first-child small { padding-right: 44px; text-align:left; }
+.world-entry { display:grid;grid-template-columns:minmax(0,1fr) 44px;gap:6px; }
+.world-entry > button:first-child {overflow-wrap:anywhere;}
+.world-entry button.world-star,.saved-world button.world-star {
+    height:44px;
+    width:44px;
+    padding:0;
+    align-items:center;
+    font-size:24px;
+    line-height:1;
+    color:var(--soft);
+    background:var(--ui-control,#203542);
+    border:1px solid var(--line);
+}
+.world-entry button.world-star[aria-pressed=true],.saved-world button.world-star[aria-pressed=true] {
+    color:var(--ui-text,#ffcf57);
+    border-color:var(--mint);
+    background:var(--ui-selected,#173838);
+}
+.saved-world button.world-star { position:absolute;bottom:6px;right:5px; }

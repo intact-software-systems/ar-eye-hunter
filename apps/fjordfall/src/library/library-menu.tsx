@@ -1,9 +1,10 @@
 import { ChevronDown, Download, Mountain, Upload, X } from 'lucide-react';
-import { useRef } from 'react';
+import { useRef, useState } from 'react';
 import { DeviceSettings } from '../controls/device-settings.tsx';
 import { HostControls, ReviewDrafts } from '../multiplayer/host-controls.tsx';
 import { RoomVersions } from '../multiplayer/room-versions.tsx';
 import { Together } from '../multiplayer/together.tsx';
+import { FavouriteNotice, useFavouriteWorlds, WorldStar } from '../terrain/world-star.tsx';
 import type { FjordWorld } from '../world/fjord-world.ts';
 import type { Studio } from '../world/studio.ts';
 import { downloadJson } from './download-json.ts';
@@ -15,6 +16,8 @@ function download(world: FjordWorld) {
 export function LibraryMenu(
     { studio, menu, home }: { home: () => void; studio: Studio; menu: React.RefObject<HTMLDialogElement | null>; }
 ) {
+    const [list, show] = useState<'All' | 'Favourites'>();
+    const favourites = useRef<HTMLButtonElement>(null);
     const { world, worlds, status } = studio.snapshot();
     const room = studio.room;
     const copy = studio.roomCopyStatus;
@@ -26,7 +29,15 @@ export function LibraryMenu(
                 <span>{world.name}</span>
                 <ChevronDown />
             </button>
-            <dialog ref={menu} aria-label={room ? 'Shared world' : 'Local worlds'}>
+            <dialog
+                onClose={(event) => {
+                    if (event.target === event.currentTarget) {
+                        show(undefined);
+                    }
+                }}
+                ref={menu}
+                aria-label={room ? 'Shared world' : 'Local worlds'}
+            >
                 <div className="row">
                     {!room && <button onClick={home}>Home</button>}
                     <h2>{room ? 'Shared world' : 'Local worlds'}</h2>
@@ -34,6 +45,27 @@ export function LibraryMenu(
                         <X />
                     </button>
                 </div>
+                {!room && !!worlds.length && (
+                    <>
+                        <button
+                            aria-pressed={list === 'Favourites'}
+                            ref={favourites}
+                            onClick={() => show(list === 'Favourites' ? undefined : 'Favourites')}
+                        >
+                            Favourite worlds
+                        </button>
+                        <FavouriteNotice />
+                        {list && (
+                            <WorldList
+                                studio={studio}
+                                filter={list === 'Favourites'
+                                    ? { button: favourites, showAll: () => show('All') }
+                                    : undefined}
+                                close={() => menu.current?.close()}
+                            />
+                        )}
+                    </>
+                )}
                 <DeviceSettings studio={studio} compact />
                 {room
                     ? (
@@ -106,18 +138,12 @@ export function LibraryMenu(
                                     <Download />Download recovery copy {index + 1}
                                 </button>
                             ))}
-                            {worlds.map((slot, index) => (
-                                <button
-                                    key={slot.id}
-                                    disabled={locked || slot.id === world.id}
-                                    onClick={() => {
-                                        menu.current?.close();
-                                        void studio.files.switchWorld(slot.id);
-                                    }}
-                                >
-                                    {slot.name} · {slot.objects.length} objects · {index + 1}
-                                </button>
-                            ))}
+                            {!list && (
+                                <WorldList
+                                    studio={studio}
+                                    close={() => menu.current?.close()}
+                                />
+                            )}
                         </>
                     )}
             </dialog>
@@ -166,6 +192,48 @@ function WorldFiles({ studio, close }: { studio: Studio; close: () => void; }) {
                     event.target.value = '';
                 }}
             />
+        </>
+    );
+}
+
+interface WorldListProps {
+    readonly studio: Studio;
+    readonly filter?: { readonly button: React.RefObject<HTMLButtonElement | null>; readonly showAll: () => void; };
+    readonly close: () => void;
+}
+function WorldList({ studio, filter, close }: WorldListProps) {
+    const { world, worlds, status } = studio.snapshot();
+    const { ids, busy } = useFavouriteWorlds();
+    const empty = filter && !busy && !worlds.some((slot) => ids.has(slot.id));
+    return (
+        <>
+            {worlds.map((slot, index) => {
+                if (filter && !ids.has(slot.id)) {
+                    return null;
+                }
+                const label = slot.name + ' · ' + slot.objects.length + ' objects · ' + (index + 1);
+                return (
+                    <div className="world-entry" key={slot.id}>
+                        <button
+                            disabled={status !== 'Saved' || slot.id === world.id}
+                            onClick={() => {
+                                close();
+                                void studio.files.switchWorld(slot.id);
+                            }}
+                        >
+                            {label}
+                        </button>
+                        <WorldStar id={slot.id} label={slot.name + ' · ' + (index + 1)} returnFocus={filter?.button} />
+                    </div>
+                );
+            })}
+            {empty && (
+                <>
+                    <p>No favourite worlds yet.</p>
+                    <small>Tap the star next to a saved world to keep it here.</small>
+                </>
+            )}
+            {filter && <button onClick={filter.showAll}>Show all saved worlds</button>}
         </>
     );
 }

@@ -87,7 +87,13 @@ export function HomeScreen({ studio, audio, enter }: HomeProps) {
                             </>
                         )}
                 </button>
-                <button onClick={() => setPanel('Choose world')}>
+                <button
+                    onClick={(event) => {
+                        // Give the dialog a return target when a touch user switches to a keyboard.
+                        event.currentTarget.focus({ preventScroll: true });
+                        setPanel('Choose world');
+                    }}
+                >
                     <Image />Choose world
                 </button>
                 <button className="explore" onClick={explore}>

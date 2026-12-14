@@ -26,6 +26,7 @@ import { SoundBank } from './controls/sound-bank.ts';
 import { DrawingTools } from './drawing/drawing-tools.tsx';
 import { RevisionPreview } from './drawing/revision-preview.tsx';
 import { Stage } from './scene/stage.tsx';
+import { FavouriteWorlds } from './terrain/world-star.tsx';
 import { createLocalLibrary } from './world/create-local-library.ts';
 import { Inspector } from './world/inspector.tsx';
 import { Studio } from './world/studio.ts';
@@ -162,7 +163,9 @@ const studio = new Studio({ library, nextId: () => crypto.randomUUID() });
 const root = createRoot(document.getElementById('root')!);
 root.render(
     <DevicePreferences>
-        <App studio={studio} audio={new SoundBank()} />
+        <FavouriteWorlds>
+            <App studio={studio} audio={new SoundBank()} />
+        </FavouriteWorlds>
     </DevicePreferences>
 );
 if (import.meta.hot) {
