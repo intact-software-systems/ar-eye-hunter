@@ -638,6 +638,19 @@ Reduced motion keeps the ripples still.
 
    [Desktop marker](first-play/desktop-build-marker.png) · [Phone marker](first-play/phone-build-marker.png)
 
+   To paint a stripe, choose **Shape → Paint → Drag brush**. Drag over the
+   creation to paint and drag the background to turn the camera. Try **Line**
+   or **Rectangle**, choose a brush size or mirror your marks. You can also
+   tap a face. Turn **Drag brush** off to orbit by dragging anywhere.
+   **Add** and **Remove** use the same controls.
+
+   Release to apply the whole stroke. One **Undo** reverses it. If a friend
+   changes a different block while you draw, both strokes can stay. If the
+   strokes conflict or the room advances by two or more edits while you draw,
+   check what changed and try again.
+
+   [Two artists on desktop](first-play/desktop-drag-brush.png) · [Phone brush controls](first-play/phone-drag-brush.png)
+
    The owner can open **Worlds → Room versions** outside Play to preview or
    export an earlier revision. The room keeps up to 16 versions including
    the current one, in memory only. **Restore version** publishes a new

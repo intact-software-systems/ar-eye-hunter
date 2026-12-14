@@ -358,3 +358,15 @@
 - Code and tests: `apps/fjordfall/src/multiplayer/room-pointers.ts`, `packages/tests/fjordfall/multiplayer/room-session.test.ts`, `tests/playwright/fjordfall/multiplayer.spec.ts`
 - Display: Use an outlined ring centred on the face. Scale its diameter with camera depth because the original block-sized ring measured just six pixels across on the phone.
 - Source: [Shared Build investigation on PR #1181](https://github.com/intact-software-systems/ar-eye-hunter/pull/1181#issuecomment-7708181940).
+
+### FJ31
+
+- Date: 2026-12-14
+- Status: In force
+- Question: How should artists paint several blocks on a placed creation without losing the familiar way to look around?
+- Options: Replace camera dragging for every artist, keep single taps only or let artists turn on a brush in Shape.
+- Decision: Keep tap to edit and drag to orbit as the default. Offer **Drag brush** for the selected creation. Let the background turn the camera and keep a single stroke together for Undo. Keep tool preferences local. Check the stroke against the accepted creation and protect changes from other artists.
+- Reason: Two artists painted different blocks on one trout with taps. Their drags rotated both cameras and left both exports unchanged. A deliberate choice preserves the existing controls for people who only want to look around.
+- Source: [Two-player Build evidence on PR #1181](https://github.com/intact-software-systems/ar-eye-hunter/pull/1181#issuecomment-7708741925).
+- Conflict handling: Reconcile one intervening revision using the existing world merge for disjoint strokes. Ask the artist to retry after two or more revisions. The held-stroke regression showed that a friend painting and then restoring a block can leave it looking untouched. This can also interrupt a stroke after unrelated edits in a busy room.
+- Code and tests: `apps/fjordfall/src/controls/sculpt-gesture.ts`, `packages/tests/fjordfall/world/shared-build-history.test.ts`, `tests/playwright/fjordfall/multiplayer.spec.ts`, `tests/playwright/fjordfall/touch.spec.ts`.
