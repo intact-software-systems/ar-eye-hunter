@@ -298,11 +298,18 @@ Point selection on [desktop](first-play/desktop-snap-points.png) and [phone](fir
 
 In a solo draft, choose **Bring to life → Launch as…**. Pick **Bird** to fly, **Vehicle** to drive, **Boat** to sail, **Companion** to have your creation follow you, or **Building** to walk up to it. Choose a new landscape or a saved world without an active game. If the drawing already moves in a different way, remove that movement first.
 
-Preview the copy, move it with the arrows, or choose **Turn creation**. A turn can move the copy to the nearest clear spot. Boats need open water ahead. **Undo placement** restores the last position and direction. Choose the highlighted action to enter Play or **Place and build** to keep editing the world. The original drawing stays in its project.
+To sail on a particular lake, choose **Boat** and a landscape. If there’s no clear water nearby, the map opens automatically. From any launch preview in a landscape, choose **Choose on map** to try a different area.
+
+Tap the lake or focus the map and use the arrow keys. Hold Shift to move ten metres at a time. **Zoom in** helps with small lakes. In a narrow channel, use **Turn creation** to point along the water. Choose **Preview here** to look for a clear spot within four metres. The preview tells you if the copy moved. **Back** leaves the map without applying your choice.
+
+Move the preview with the arrows or choose **Turn creation**. A turn can move the copy to the nearest clear spot. Boats need four metres of open water ahead. **Undo placement** restores the last position and direction. Choose **Set sail** to start aboard or **Place and build** to keep editing the world. The original drawing stays in its project.
 
 | Launch step | Desktop | Phone |
 | --- | --- | --- |
 | Choose how to play | [Desktop](first-play/desktop-launch-types.png) | [Phone](first-play/phone-launch-types.png) |
+| Pick a distant lake | [Desktop](first-play/desktop-launch-area.png) | [Phone](first-play/phone-launch-area.png) |
+| Zoom in to see the shore | [Desktop](first-play/desktop-launch-area-zoom.png) | [Phone](first-play/phone-launch-area-zoom.png) |
+| Check the boat on the lake | [Desktop](first-play/desktop-launch-lake-preview.png) | [Phone](first-play/phone-launch-lake-preview.png) |
 | Preview a boat | [Desktop](first-play/desktop-launch-boat.png) | [Phone](first-play/phone-launch-boat.png) |
 | Take flight | [Desktop](first-play/desktop-launch-flight.png) | [Phone](first-play/phone-launch-flight.png) |
 
