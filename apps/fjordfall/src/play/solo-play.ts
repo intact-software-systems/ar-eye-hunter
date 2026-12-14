@@ -215,6 +215,14 @@ export class SoloPlay {
         }
         this.players.set('solo', player);
     }
+    meetingPoint(id: string): GroundPoint | undefined {
+        const player = this.players.get(id);
+        if (!player) {
+            return;
+        }
+        const { x, z } = player.driver?.box ?? player.pedestrian;
+        return { x, z };
+    }
     walkingView(): WalkingView | undefined {
         const player = this.players.get('solo');
         if (!player || player.driver || player.spectating) {

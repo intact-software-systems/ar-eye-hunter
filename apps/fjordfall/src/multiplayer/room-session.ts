@@ -33,6 +33,7 @@ export class RoomSession {
     round = 0;
     private readonly firstRound = Promise.withResolvers<void>();
     private lastPulse = 0;
+    private lastBeat = 0;
     private closed = false;
     private syncing = false;
     private pendingPulse?: Extract<Signal, { kind: 'pulse'; }>;
@@ -58,7 +59,12 @@ export class RoomSession {
         this.host = identity.own === identity.director;
         this.link = new RoomLink(identity, this);
         this.pointers = new RoomPointers(this.link);
-        this.signals = new RoomSignals(identity, this.link, () => this.refreshControls());
+        this.signals = new RoomSignals({
+            identity,
+            link: this.link,
+            changed: () => this.refreshControls(),
+            meetingPoint: (id) => this.play?.meetingPoint(id)
+        });
         this.leases = new RoomLeases({
             identity,
             document,
@@ -435,7 +441,13 @@ export class RoomSession {
             return;
         }
         const now = performance.now();
-        if (this.document.failed || !this.host && now - this.lastPulse > 6000) {
+        const silence = now - this.lastPulse;
+        // A long first render can queue the timer ahead of already arrived socket events.
+        // Allow one delayed play beat to drain them, bounded even on a throttled tab.
+        const stalled = this.play && now - this.lastBeat > 1500 && this.lastBeat - this.lastPulse <= 6000 &&
+            silence <= 12000;
+        this.lastBeat = now;
+        if (this.document.failed || !this.host && silence > 6000 && !stalled) {
             return this.pause();
         }
         this.edits.expire(now);

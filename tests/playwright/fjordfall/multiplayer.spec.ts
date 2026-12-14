@@ -544,3 +544,36 @@ test('drawing markers support keyboard placement and end on escape or changing w
     await expect(button(page, 'Host · 1')).toBeVisible();
     await leave(page);
 });
+
+test('a shared meeting point offers optional directions and clears on a new round', async ({ page, browser, baseURL }) => {
+    const host = await startPlayer(page);
+    const guest = await startPlayer(
+        await browser.newPage({ baseURL, viewport: { width: 820, height: 1024 }, hasTouch: true })
+    );
+    await together(guest, await share(host, 'View only'));
+    await expect(button(guest.page, 'Guest · 1')).toBeVisible();
+    await button(page, 'Enter world').click();
+    await expect(button(guest.page, 'Leave room')).toBeVisible();
+    await button(page, 'Quick messages').click();
+    await expect(button(page, 'Meet here')).toBeVisible({ timeout: 2000 });
+    await button(page, 'Meet here').click();
+    await expect(button(page, 'Show directions')).toBeVisible({ timeout: 2500 });
+    const guide = guest.page.getByLabel('Waypoint directions');
+    await expect(button(guest.page, 'Show directions')).toBeVisible();
+    await expect(guide).toHaveCount(0);
+    await button(guest.page, 'Show directions').tap();
+    await expect(guide).toContainText('Meeting point');
+    await button(guest.page, 'Quick messages').tap();
+    await button(guest.page, 'Meet here').tap();
+    await expect(page.getByLabel('Room message')).toContainText('Guest', { timeout: 5000 });
+    await expect(guest.page.getByLabel('Room message')).toContainText('Guest');
+    const note = await guest.page.getByLabel('Room message').boundingBox();
+    const route = await button(guest.page, 'Clear waypoint').boundingBox();
+    expect(note!.y).toBeGreaterThanOrEqual(route!.y + route!.height);
+    await button(page, 'Reset').click();
+    await expect(guide).toHaveCount(0);
+    await button(page, 'Edit world').click();
+    await expect(button(guest.page, 'Guest · 1')).toBeVisible();
+    await leave(guest.page);
+    await leave(page);
+});

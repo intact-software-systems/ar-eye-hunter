@@ -203,6 +203,9 @@ function startSession(
             display.focus = focus;
             display.directions = input.navigation.update(frame, sandbox.walkingView(), input.view);
         }
+        else if (!play && input.navigation.target) {
+            display.directions = input.navigation.update(frame, undefined, undefined);
+        }
         display.trialSuccess = play?.trialSuccess;
         if (play && !view.testing && !props.demo && !input.view && view.portals.length) {
             display.portal = play.nearbyPortal(view.portals);

@@ -143,7 +143,7 @@ function App({ studio, audio }: { studio: Studio; audio: SoundBank; }) {
                 <Inspector studio={studio} audio={audio} buildSpot={returnToPlay.buildSpot(view.world)} />
             )}
             <RevisionPreview studio={studio} />
-            {studio.room && <RoomNote room={studio.room} drawing={view.mode === 'Draw'} />}
+            {studio.room && view.mode !== 'Play' && <RoomNote room={studio.room} drawing={view.mode === 'Draw'} />}
             {view.draftNotice && <div role="status" className="draft-warning">{view.draftNotice}</div>}
             {view.notice && (
                 <button role="alert" className="notice" onClick={() => studio.message('')}>

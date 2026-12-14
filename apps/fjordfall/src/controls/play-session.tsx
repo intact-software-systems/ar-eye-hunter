@@ -1,5 +1,5 @@
 import { useState, type PointerEvent } from 'react';
-import { QuickMessages } from '../multiplayer/quick-messages.tsx';
+import { QuickMessages, RoomNote } from '../multiplayer/quick-messages.tsx';
 import { RepeatSwimmer } from '../swimming/repeat-swimmer.tsx';
 import { portalLabel } from '../world/studio-view.ts';
 import { ActionButtons } from './action-buttons.tsx';
@@ -147,12 +147,17 @@ export function PlaySession(props: SessionProps) {
                     {hud.game.inventory.join(' · ')}
                 </section>
             )}
-            {hud.directions && (
-                <div className="hud waypoint">
-                    <span aria-label="Waypoint directions">{hud.directions}</span>
-                    <button aria-label="Clear waypoint" onClick={() => input.navigation.target = undefined}>×</button>
-                </div>
-            )}
+            <div className="play-guidance">
+                {hud.directions && (
+                    <div className="hud waypoint">
+                        <span aria-label="Waypoint directions">{hud.directions}</span>
+                        <button aria-label="Clear waypoint" onClick={() => input.navigation.target = undefined}>
+                            ×
+                        </button>
+                    </div>
+                )}
+                {studio.room && !testing && <RoomNote room={studio.room} navigation={input.navigation} />}
+            </div>
             <span className="reticle" />
             {!studio.room && !props.demo && !testing && !mode && !hud.driving && (target || back) && (
                 <div className="hud portal-actions">

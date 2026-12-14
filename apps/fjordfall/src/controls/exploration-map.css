@@ -17,7 +17,26 @@
 .map-surface i, .map-surface b {width:11px;height:11px;border-radius:50%;border:2px solid #122232;background:#fff;}
 .map-surface b {width:22px;height:22px;background:#ffbc32;box-shadow:0 0 0 2px #fff;}
 .map-surface span {font-size:21px;color:var(--mint);text-shadow:0 1px 4px #000;-webkit-text-stroke:1.5px #122232;}
-.hud.waypoint {top:78px;left:50%;transform:translateX(-50%);max-width:95%;width:max-content;overflow-wrap:anywhere;}
+.play-guidance {
+    position: absolute;
+    top: 78px;
+    left: 50%;
+    transform: translateX(-50%);
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    gap: 8px;
+    max-width: 95%;
+    width: max-content;
+    pointer-events: none;
+}
+.play-guidance .hud.waypoint, .play-guidance .room-note {
+    position: static;
+    transform: none;
+    max-width: 100%;
+    overflow-wrap: anywhere;
+}
+.play-guidance button { pointer-events: auto; }
 @media (max-width:650px) and (orientation:portrait){
  .map-layout {grid-template-columns:1fr;gap:10px;}
  .map-surface {width:min(100%,40dvh);justify-self:center;}

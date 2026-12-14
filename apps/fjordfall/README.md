@@ -339,6 +339,13 @@ the original scene. A new rule can address any creation.
    history and exports untouched. The host accepts one preset per sender
    per second. There is no text entry or voice chat.
    [Phone messages](first-play/phone-messages.png) · [Desktop marker](first-play/desktop-marker.png)
+
+   During play, choose **Quick messages → Meet here** to share your current
+   spot, even while watching as a spectator. The host takes the position from
+   the simulation. Choose **Show directions** on a message to navigate there.
+   The point stays put when the sender moves. New messages leave your route
+   alone until you choose another. Clear it with **×** or reset the round.
+   [Tablet meeting point](first-play/tablet-meeting.png)
 5. Keep the host tab active. **Worlds → Export** saves the accepted room copy.
    **Leave room** restores the private studio. Rejoin with the same account and code
    after a disconnect while the original host is present. If the host leaves,

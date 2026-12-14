@@ -1,6 +1,7 @@
 import { MessageCircle, X } from 'lucide-react';
 import { useRef } from 'react';
 import { GRID_SIZE } from '../drawing/extrusion.ts';
+import type { Navigation } from '../play/exploration-map.ts';
 import { annotations, reactions } from './room-protocol.ts';
 import type { RoomSession } from './room-session.ts';
 import './quick-messages.css';
@@ -39,6 +40,16 @@ export function QuickMessages({ room, drawing = false }: { room: RoomSession; dr
                         </button>
                     ))}
                 </div>
+                {room.play && (
+                    <button
+                        onClick={() => {
+                            dialog.current?.close();
+                            room.signals.send(room.round, 'Meet here');
+                        }}
+                    >
+                        Meet here
+                    </button>
+                )}
                 {drawing && (
                     <>
                         <strong>Mark the drawing</strong>
@@ -63,7 +74,9 @@ export function QuickMessages({ room, drawing = false }: { room: RoomSession; dr
     );
 }
 
-export function RoomNote({ room, drawing }: { room: RoomSession; drawing: boolean; }) {
+export function RoomNote(
+    { room, drawing, navigation }: { room: RoomSession; drawing?: boolean; navigation?: Navigation; }
+) {
     const { latest, marking } = room.signals;
     if (drawing && marking) {
         return (
@@ -86,10 +99,21 @@ export function RoomNote({ room, drawing }: { room: RoomSession; drawing: boolea
     return (
         <div className="room-note" role="status" aria-label="Room message">
             <span>
-                {name} · {phrase} {cell < 0
+                {name} · {phrase} {phrase === 'Meet here' ? null : cell < 0
                     ? icons[reactions.findIndex((value) => value === phrase)]
                     : ' · Draw (' + (cell % GRID_SIZE + 1) + ', ' + (Math.floor(cell / GRID_SIZE) + 1) + ')'}
             </span>
+            {navigation && latest.phrase === 'Meet here' && (
+                <button
+                    className="meeting-route"
+                    onClick={() => {
+                        navigation.target = { ...latest.point, name: 'Meeting point' };
+                        room.signals.dismiss();
+                    }}
+                >
+                    Show directions
+                </button>
+            )}
             <button aria-label="Dismiss message" onClick={() => room.signals.dismiss()}>
                 <X />
             </button>

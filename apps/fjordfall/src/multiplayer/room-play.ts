@@ -162,6 +162,12 @@ export class RoomPlay {
         }
     }
 
+    meetingPoint(id: string) {
+        if (this.departed.has(id)) {
+            return;
+        }
+        return this.simulation?.meetingPoint(id);
+    }
     pause(value: boolean) {
         this.paused = value;
         for (const guest of this.guests.values()) {

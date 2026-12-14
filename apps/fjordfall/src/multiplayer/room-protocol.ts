@@ -3,6 +3,7 @@ import Ajv from 'ajv';
 import { AREA } from '../drawing/extrusion.ts';
 import type { PlayFrame } from '../play/solo-play.ts';
 import { sounds } from '../rules/object-rule.ts';
+import type { GroundPoint } from '../world/fjord-world.ts';
 import type { Proposal } from './room-document.ts';
 import type { ProposalChunk } from './transfer.ts';
 import { packetLimit } from './world-packet.ts';
@@ -59,8 +60,9 @@ export const annotations = ['Paint here', 'Build here', 'Check this'] as const;
 export type Phrase = typeof reactions[number] | typeof annotations[number];
 export type Signal =
     | Snapshot
-    | { kind: 'quick'; round: number; phrase: Phrase; cell: number; }
+    | { kind: 'quick'; round: number; phrase: Phrase | 'Meet here'; cell: number; }
     | { kind: 'announcement'; round: number; phrase: Phrase; cell: number; sender: string; }
+    | { kind: 'announcement'; round: number; phrase: 'Meet here'; cell: number; sender: string; point: GroundPoint; }
     | { kind: 'presence'; }
     | { kind: 'refused'; }
     | { kind: 'lease-live'; round: number; token: string; stamp: number; preview?: LeasePreview; }
@@ -168,6 +170,12 @@ const snapshot = fields({
 function quickMessage(kind: 'quick' | 'announcement') {
     const common = { kind: { const: kind }, round: seq, ...(kind === 'announcement' ? { sender: lease } : {}) };
     return [
+        fields({
+            ...common,
+            phrase: { const: 'Meet here' },
+            cell: { const: -1 },
+            ...(kind === 'announcement' ? { point: fields({ x: number, z: number }) } : {})
+        }),
         fields({ ...common, phrase: { enum: reactions }, cell: { const: -1 } }),
         fields({ ...common, phrase: { enum: annotations }, cell: { type: 'integer', minimum: 0, maximum: AREA - 1 } })
     ];

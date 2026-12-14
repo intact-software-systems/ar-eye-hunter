@@ -6,6 +6,7 @@ import { isCommand, isTransmission } from '../../../../apps/fjordfall/src/multip
 import { RoomSession } from '../../../../apps/fjordfall/src/multiplayer/room-session.ts';
 import { revisionDigest } from '../../../../apps/fjordfall/src/multiplayer/transfer.ts';
 import { packWorld } from '../../../../apps/fjordfall/src/multiplayer/world-packet.ts';
+import { idleInput } from '../../../../apps/fjordfall/src/play/solo-play.ts';
 import { createObject, createWorld } from '../../../../apps/fjordfall/src/world/fjord-world.ts';
 
 const room = vi.hoisted(() => ({
@@ -694,6 +695,64 @@ it('only displays the director’s quick messages for the current round', async 
         expect(guest.signals.latest).toBeUndefined();
     }
     finally {
+        await guest.close();
+    }
+});
+
+it('derives meeting points from the room simulation and never accepts guest coordinates', async () => {
+    const host = await RoomSession.open(login, workshop);
+    try {
+        const request = { kind: 'quick', phrase: 'Meet here', cell: -1, round: 1 } as const;
+        const packet = { epoch: 1, seq: 1, recipient: 'host', data: request };
+        expect.soft(isTransmission(packet)).toBe(true);
+        expect(isTransmission({ ...packet, data: { ...request, point: { x: 1, z: 4 } } })).toBe(false);
+        host.signal('guest', { ...request, round: 0 });
+        expect(host.signals.latest).toBeUndefined();
+        host.setPlaying(true);
+        await expect.poll(() => host.play).toBeDefined();
+        host.signal('guest', request);
+        expect(host.signals.latest).toBeUndefined();
+        host.signal('guest', { kind: 'move', round: 1, move: 1, strafe: 0, turn: 0, lookX: 0, lookY: 0, aspect: 1 });
+        const frame = host.play!.advance(1 / 60, idleInput)!;
+        const guest = frame.players.find((player) => player.id === 'guest')!;
+        expect(guest).toBeDefined();
+        host.signal('guest', request);
+        expect(host.signals.latest).toMatchObject({ phrase: 'Meet here', point: { x: guest.x, z: guest.z } });
+        const announced = room.send.mock.calls.find(([packet]) => packet.data.kind === 'announcement')![0];
+        expect(isTransmission(announced)).toBe(true);
+        expect(isTransmission({ ...announced, data: { ...announced.data, point: { x: Infinity, z: 3 } } })).toBe(false);
+        host.signal('viewer', { kind: 'presence' });
+        host.access.assign('viewer', { role: 'Spectator', team: '' });
+        host.signal('viewer', { kind: 'move', round: 1, move: 0, strafe: 0, turn: 0, lookX: 0, lookY: 0, aspect: 1 });
+        const next = host.play!.advance(1 / 60, idleInput)!;
+        expect(next.players.some((player) => player.id === 'viewer')).toBe(false);
+        host.signal('viewer', request);
+        expect(host.signals.latest).toMatchObject({ phrase: 'Meet here', sender: 'viewer' });
+    }
+    finally {
+        await host.close();
+    }
+});
+
+it.each([true, false])('gives queued host packets one turn after a stalled play frame (pulse arrives %s)', async (recovered) => {
+    vi.useFakeTimers();
+    const { joining } = await startGuest();
+    await vi.advanceTimersByTimeAsync(500);
+    pulse(1, 2, true);
+    const guest = await joining;
+    const clock = vi.spyOn(performance, 'now').mockReturnValue(8900);
+    try {
+        await vi.advanceTimersByTimeAsync(500);
+        expect(guest.offline).toBe(false);
+        if (recovered) {
+            pulse(2, 2, true);
+        }
+        clock.mockReturnValue(9400);
+        await vi.advanceTimersByTimeAsync(500);
+        expect(guest.offline).toBe(!recovered);
+    }
+    finally {
+        clock.mockRestore();
         await guest.close();
     }
 });
