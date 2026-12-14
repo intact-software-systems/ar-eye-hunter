@@ -1,8 +1,10 @@
 import { Navigation } from '../play/exploration-map.ts';
 import type { PlayInput } from '../play/solo-play.ts';
 import type { SwimmerView } from '../play/swimmer-view.ts';
+import { GameController } from './game-controller.ts';
 
 export class PlayerInput {
+    readonly controller = new GameController();
     private speed = 1;
     changeSpeed(speed: 0 | .25 | 1) {
         if (speed === 0 || this.speed === 0) {
@@ -16,18 +18,27 @@ export class PlayerInput {
     readonly navigation = new Navigation();
     previewing = false;
     view?: SwimmerView | 'Fly';
-    private readonly keys = new Set<string>();
+    private readonly keys = new Map<string, Set<number | 'keyboard'>>();
     private readonly edges = new Set<string>();
     private horizontal = 0;
     private vertical = 0;
     private stickX = 0;
     private stickY = 0;
-    press(code: string) {
-        this.keys.add(code);
+    press(code: string, source: number | 'keyboard' = 'keyboard') {
+        const held = this.keys.get(code) ?? new Set<number | 'keyboard'>();
+        held.add(source);
+        this.keys.set(code, held);
+        this.activate(code);
+    }
+    activate(code: string) {
         this.edges.add(code);
     }
-    release(code: string) {
-        this.keys.delete(code);
+    release(code: string, source: number | 'keyboard' = 'keyboard') {
+        const held = this.keys.get(code);
+        held?.delete(source);
+        if (!held?.size) {
+            this.keys.delete(code);
+        }
     }
     look(x: number, y: number) {
         this.horizontal += x * 0.004;
@@ -38,6 +49,7 @@ export class PlayerInput {
         this.stickY = y;
     }
     clear() {
+        this.controller.clear();
         this.keys.clear();
         this.edges.clear();
         this.horizontal =
@@ -52,19 +64,21 @@ export class PlayerInput {
     sample(driving: boolean, aspect: number): PlayInput {
         const axis = (positive: string, negative: string, analog: number) =>
             Math.min(1, Math.max(-1, Number(this.keys.has(positive)) - Number(this.keys.has(negative)) + analog));
-        const sideways = axis('KeyD', 'KeyA', this.stickX);
+        const pad = this.controller;
+        const actions = pad.take();
+        const sideways = axis('KeyD', 'KeyA', this.stickX + pad.sideways);
         const input = {
             aspect,
-            camera: this.edges.has('KeyC'),
-            lift: axis('KeyR', 'KeyQ', 0),
-            move: axis('KeyW', 'KeyS', driving ? 0 : this.stickY),
+            camera: this.edges.has('KeyC') || actions.camera,
+            lift: axis('KeyR', 'KeyQ', pad.lift),
+            move: axis('KeyW', 'KeyS', driving ? pad.pedals : this.stickY + pad.forward),
             turn: driving ? sideways : 0,
             strafe: driving ? 0 : sideways,
-            lookX: this.horizontal,
-            lookY: this.vertical,
-            interact: this.edges.has('KeyE'),
-            honk: this.edges.has('KeyH'),
-            lights: this.edges.has('KeyF')
+            lookX: this.horizontal + actions.lookX,
+            lookY: this.vertical + actions.lookY,
+            interact: this.edges.has('KeyE') || actions.interact,
+            honk: this.edges.has('KeyH') || actions.honk,
+            lights: this.edges.has('KeyF') || actions.lights
         };
         this.edges.clear();
         this.horizontal = this.vertical = 0;

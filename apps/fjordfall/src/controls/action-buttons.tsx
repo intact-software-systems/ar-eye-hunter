@@ -25,13 +25,12 @@ export function ActionButtons(
                 aria-label={label}
                 onPointerDown={(event) => {
                     event.currentTarget.setPointerCapture(event.pointerId);
-                    input.press(code);
+                    input.press(code, event.pointerId);
                 }}
-                onLostPointerCapture={() => input.release(code)}
+                onLostPointerCapture={(event) => input.release(code, event.pointerId)}
                 onClick={(event) => {
                     if (!event.detail) {
-                        input.press(code);
-                        input.release(code);
+                        input.activate(code);
                     }
                 }}
             >

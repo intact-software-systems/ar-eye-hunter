@@ -1,0 +1,77 @@
+import { expect, it } from 'vitest';
+import { PlayerInput } from '../../../../apps/fjordfall/src/controls/player-input.ts';
+
+function pad(axes = [0, 0, 0, 0], pressed: number[] = []) {
+    return {
+        index: 0,
+        connected: true,
+        mapping: 'standard' as const,
+        axes,
+        buttons: Array.from({ length: 17 }, (_, index) => ({ pressed: pressed.includes(index), value: Number(pressed.includes(index)) }))
+    };
+}
+it('filters drift and combines look, movement and lift with independent touch and keyboard input', () => {
+    const input = new PlayerInput();
+    input.controller.update(pad(), 0);
+    input.stick(-.5, .5);
+    input.press('KeyW');
+    input.look(10, -10);
+    input.controller.update(pad([1, -1, .12, -1], [5]), .05);
+    expect(input.sample(false, 1)).toMatchObject({ move: 1, strafe: .5, turn: 0, lift: 1, lookX: .04, lookY: -.14 });
+    input.controller.update(undefined, .05);
+    expect(input.sample(false, 1)).toMatchObject({ move: 1, strafe: -.5, lift: 0, lookY: 0 });
+});
+it('steers and uses analog pedals while driving and only fires on a fresh press', () => {
+    const input = new PlayerInput();
+    const held = pad([-1, -1, 0, 0], [0, 1, 2, 3]);
+    held.buttons[7].value = .75;
+    held.buttons[6].value = .25;
+    input.controller.update(pad(), 0);
+    input.controller.update(held, .02);
+    expect(input.sample(true, 1)).toMatchObject({ move: .5, turn: -1, strafe: 0, camera: true, lights: true, honk: true, interact: true });
+    input.controller.update(held, .02);
+    expect(input.sample(true, 1)).toMatchObject({ camera: false, lights: false, honk: false, interact: false });
+    input.controller.update(pad(), .02);
+    input.controller.update(held, .02);
+    expect(input.sample(false, 1)).toMatchObject({ move: 1, strafe: -1, interact: true });
+});
+it('requires neutral after attach, focus loss, replacement or freeze', () => {
+    const input = new PlayerInput();
+    const held = pad([0, -1, 0, 0], [0]);
+    for (
+        const clear of [() => input.clear(), () => {
+            input.changeSpeed(0);
+            input.changeSpeed(1);
+        }, () => input.controller.update({ ...pad(), index: 2 }, 0)]
+    ) {
+        input.controller.update(held, .02);
+        expect(input.sample(false, 1)).toMatchObject({ move: 0, interact: false });
+        input.controller.update(pad(), 0);
+        input.controller.update(held, .02);
+        expect(input.sample(false, 1)).toMatchObject({ move: 1, interact: true });
+        clear();
+    }
+    input.controller.update(held, .02);
+    expect(input.sample(false, 1)).toMatchObject({ move: 0, interact: false });
+});
+it('bounds camera deltas and ignores malformed axes and missing buttons', () => {
+    const input = new PlayerInput();
+    input.controller.update(pad(), 0);
+    input.controller.update({ ...pad([NaN, Infinity, 2, -2]), buttons: [] }, 30);
+    expect(input.sample(false, 1)).toMatchObject({ move: 0, strafe: 0, lookX: .2, lookY: -.2, interact: false });
+});
+
+it('lets go of each pedal source independently, including two fingers and a physical key', () => {
+    const input = new PlayerInput();
+    input.press('KeyW');
+    input.press('KeyW', 1);
+    input.release('KeyW', 1);
+    expect(input.sample(true, 1).move).toBe(1);
+    input.press('KeyW', 1);
+    input.press('KeyW', 2);
+    input.release('KeyW');
+    input.release('KeyW', 2);
+    expect(input.sample(true, 1).move).toBe(1);
+    input.clear();
+    expect(input.sample(true, 1).move).toBe(0);
+});

@@ -1,5 +1,6 @@
 import { useState } from 'react';
 import type { PlayerInput } from './player-input.ts';
+import type { Display } from './use-play-session.ts';
 import './movement-hints.css';
 
 function directions(view: PlayerInput['view'], driving: boolean, flying: boolean) {
@@ -32,7 +33,20 @@ function directions(view: PlayerInput['view'], driving: boolean, flying: boolean
         touch: 'Move with the stick. Drag to look. Tap Camera to change view.'
     };
 }
-export function useMovementHints(view: PlayerInput['view'], driving: boolean, flying: boolean) {
+function controllerHint(view: PlayerInput['view'], driving: boolean, flying: boolean) {
+    if (view === 'Fly') {
+        return 'Left stick move · Right stick look · RB rise · LB dive';
+    }
+    if (view?.mode === 'Become') {
+        return 'Left stick swim and turn · RB rise · LB dive';
+    }
+    if (driving) {
+        return 'Left stick steer · RT gas · LT brake · A exit · X honk · B lights · Y camera' +
+            (flying ? ' · RB rise · LB descend' : '');
+    }
+    return 'Left stick move · Right stick look · A interact · Y camera';
+}
+export function useMovementHints(view: PlayerInput['view'], { driving, controller }: Display, flying: boolean) {
     const [visible, show] = useState(() => !window.matchMedia('(pointer: coarse), (max-width: 900px)').matches);
     if (!visible) {
         return <button className="show-controls" aria-label="Show controls" onClick={() => show(true)}>?</button>;
@@ -40,8 +54,12 @@ export function useMovementHints(view: PlayerInput['view'], driving: boolean, fl
     const hint = directions(view, driving, flying);
     return (
         <div role="note" aria-label="Movement controls" className="key-hint">
-            <span className="keyboard-directions">{hint.keyboard}</span>
-            <span className="stick-directions">{hint.touch}</span>
+            {controller ? <span>{controllerHint(view, driving, flying)}</span> : (
+                <>
+                    <span className="keyboard-directions">{hint.keyboard}</span>
+                    <span className="stick-directions">{hint.touch}</span>
+                </>
+            )}
             <button aria-label="Hide controls" onClick={() => show(false)}>×</button>
         </div>
     );

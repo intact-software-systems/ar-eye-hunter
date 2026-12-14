@@ -20,6 +20,7 @@ export interface SessionProps {
     readonly audio: SoundBank;
 }
 export interface Display {
+    controller?: boolean;
     trialSuccess?: SoloPlay['trialSuccess'];
     portal?: string;
     directions?: string;
@@ -190,6 +191,12 @@ function startSession(
         if (!play && studio.room?.access.paused) {
             input.clear();
         }
+        else if (document.hidden || !document.hasFocus() || document.querySelector('dialog[open]')) {
+            input.controller.clear();
+        }
+        else {
+            input.controller.poll(seconds);
+        }
         const travel = input.takeTravel();
         const sample = input.sample(driving, scene.aspect);
         const frame = play ? play.advance(elapsed, sample, input.view) : studio.room?.play?.advance(elapsed, sample);
@@ -211,6 +218,7 @@ function startSession(
             audio.play(sound);
         }
         const display = displayFor(frame, now);
+        display.controller = input.controller.connected;
         if (sandbox) {
             display.focus = focus;
             display.directions = input.navigation.update(frame, sandbox.walkingView(), input.view);

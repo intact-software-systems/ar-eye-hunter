@@ -80,7 +80,7 @@ export function PlaySession(props: SessionProps) {
         studio.select(id);
         void studio.editCreation();
     }
-    const hints = useMovementHints(input.view, hud.driving, !!vehicle?.enabled.includes('Fly'));
+    const hints = useMovementHints(input.view, hud, !!vehicle?.enabled.includes('Fly'));
     const bar = (
         <SessionBar
             backHome={props.backHome}
