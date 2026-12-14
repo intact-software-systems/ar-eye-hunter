@@ -298,3 +298,14 @@
 - Reason: The route remained in the world after a personality edit, but only the release preview offered a path editor. Releasing another copy would leave the first fish on the old route.
 - Code and tests: `apps/fjordfall/src/controls/workshop-panel.tsx`, `apps/fjordfall/src/swimming/edit-swimming.tsx`, `apps/fjordfall/src/swimming/swim-path.tsx`, `tests/playwright/fjordfall/edit-swimming.spec.ts`
 - Source: [Editing after release on PR #1181](https://github.com/intact-software-systems/ar-eye-hunter/pull/1181#issuecomment-7705606930).
+
+### FJ26
+
+- Date: 2026-12-14
+- Status: In force
+- Question: How does a player reuse an unfinished creation before placing it?
+- Options: Write an additional version for each edit or list the latest saved private workspace snapshots alongside versions.
+- Decision: Show valid unplaced solo creations in Working drafts. When editing an existing placement, show the saved draft that was put aside. Edit autosaved copy gives the player an independent creation. Keep as version stores a design in My creations for backup, sharing or placement. Suppress an unchanged working draft when the same design already has a saved version. Never link a placement to a mutable workspace.
+- Reason: The original River marker survived reload in its own world. Switching to another world left no way to use that work without returning to the first world and saving or placing it. Reading the saved workspaces avoids duplicating every edit in the library.
+- Code and tests: `apps/fjordfall/src/library/working-drafts.ts`, `apps/fjordfall/src/library/library-panel.tsx`, `apps/fjordfall/src/world/world-library.ts`, `tests/playwright/fjordfall/cross-world-copy.spec.ts`
+- Source: [Workspace evidence on PR #1181](https://github.com/intact-software-systems/ar-eye-hunter/pull/1181#issuecomment-7705606930).

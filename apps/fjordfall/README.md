@@ -656,6 +656,12 @@ document policy shown in [the local launcher](start-rallar.ts).
 **Worlds → My library** saves creations, worlds and editable game templates in named folders.
 A solo placement keeps its saved version even if you later choose **Save next version**. If the draft cannot be saved, the placement preview stays open so you can retry. Export a library file to transfer a draft with its layers. Restoring an earlier version creates another revision.
 
+After **Make 3D**, your unplaced model appears under **Working drafts** once it autosaves on this device. Open a new world, choose **Worlds → My library**, then **Edit autosaved copy**. Change the copy’s layers or shape without changing the original. Each card shows the world where you started it.
+
+Choose **Keep as version** to save the design under **My creations**. Use **Save draft** in Create to choose a different folder. Working drafts stay out of backups and account transfers until you save a version. When the saved version matches your working draft, the library shows one card. Editing the original again leaves the saved version intact.
+
+[Desktop working drafts](first-play/desktop-autosaved-library.png) · [Phone working drafts](first-play/phone-autosaved-library.png)
+
 After **Release fish**, choose **Edit world → Worlds → My library**. Under **My creations**, choose **Review placements** to see the fish in this world and its saved version. The design includes the shape and parts you accepted. Each swimmer keeps its own location and swim path. If a rule needs a target in the new world, reconnect it in Build.
 
 To remove the fish you just placed, choose **Undo** in Build, even if you switched worlds to place it. **Redo** brings back the same fish and route. Your design stays in **My creations**.
