@@ -58,6 +58,7 @@ import {
     type StudioMode,
     type StudioView
 } from './studio-view.ts';
+import { fitsFinishWorkspace } from './workspace-slot.ts';
 import { withPlacement, Workspaces } from './workspaces.ts';
 import { inspectWorld, validateWorld } from './world-file.ts';
 import type { WorldLibrary } from './world-library.ts';
@@ -599,6 +600,13 @@ export class Studio {
             const preview = inspectWorld(placeObject(this.view.world, item, this.view.editing ? 'move' : 'new'));
             if (!preview.world || !computeVolume(item.sketch).count) {
                 this.message(preview.issues[0] ?? 'Keep at least one block.');
+                return false;
+            }
+            if (
+                !this.room && item.sketch.faceFinishes !== this.view.draft?.sketch.faceFinishes &&
+                !fitsFinishWorkspace(this.tabs.snapshot(this.view), this.view.world.id, item)
+            ) {
+                this.message('Saving or placing this draft would exceed 4 MiB.');
                 return false;
             }
             this.tabs.recordCreation(this.view);

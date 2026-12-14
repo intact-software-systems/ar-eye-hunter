@@ -51,7 +51,7 @@ export function modelTarget(item: WorldObject, side: typeof sides[number], faces
         error: ''
     };
 }
-function connected({ inks, width }: Target, start: number) {
+export function connected({ inks, width }: Pick<Target, 'inks' | 'width'>, start: number) {
     const seen = new Set([start]);
     for (const point of seen) {
         const neighbours = [point - width, point + width];

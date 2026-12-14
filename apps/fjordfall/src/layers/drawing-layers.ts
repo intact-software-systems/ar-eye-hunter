@@ -1,4 +1,5 @@
 import { jsonEquals } from '@shared/repository/state-utils.ts';
+
 import { AREA, createSketch, MAX_DEPTH, type Sketch } from '../drawing/extrusion.ts';
 import { computeStroke, type Stroke } from '../drawing/stroke.ts';
 
@@ -36,9 +37,16 @@ function span(layer: DrawingLayer) {
 export function offsetLimit(depth: number, direction: DrawingLayer['direction']) {
     return direction === 'Centre' ? Math.floor((MAX_DEPTH - depth) / 2) : MAX_DEPTH - depth;
 }
-export function composeDrawing(layers: readonly DrawingLayer[]): Drawing {
+interface DrawingComposition {
+    readonly owners: readonly (DrawingLayer | undefined)[];
+    readonly drawing: Drawing;
+}
+export function composeDrawing(layers: readonly DrawingLayer[]): Drawing;
+export function composeDrawing(layers: readonly DrawingLayer[], include: 'owners'): DrawingComposition;
+export function composeDrawing(layers: readonly DrawingLayer[], include?: 'owners'): Drawing | DrawingComposition {
     const depth = Math.max(1, ...layers.filter((layer) => layer.visible && layer.grid.some(Boolean)).map(span));
     const cells = new Uint8Array(depth * AREA);
+    const owners = include === 'owners' ? new Array<DrawingLayer | undefined>(cells.length) : undefined;
     const grid = Array<number>(AREA).fill(0);
     for (const layer of layers) {
         if (!layer.visible) {
@@ -56,6 +64,9 @@ export function composeDrawing(layers: readonly DrawingLayer[]): Drawing {
             grid[i] = ink;
             for (let z = start; z < start + layer.depth; z++) {
                 cells[z * AREA + i] = ink;
+                if (owners) {
+                    owners[z * AREA + i] = layer;
+                }
             }
         });
     }
@@ -65,7 +76,8 @@ export function composeDrawing(layers: readonly DrawingLayer[]): Drawing {
             overrides[i] = ink;
         }
     });
-    return { ...createSketch(), grid, depth, overrides, layers };
+    const drawing = { ...createSketch(), grid, depth, overrides, layers };
+    return owners ? { drawing, owners } : drawing;
 }
 export function bakedSketch(drawing: Drawing): Sketch {
     if (!drawing.layers) {

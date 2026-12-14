@@ -12,7 +12,17 @@ import {
 import { FacePreview, type FaceSelection } from '../layers/projection-canvas.tsx';
 import type { RuleFocus } from '../rules/rule-editor.tsx';
 import type { WorldObject } from '../world/fjord-world.ts';
-import { withFaceFinishes } from './face-paint.ts';
+import {
+    applyFinish,
+    computeFinish,
+    computeFinishArea,
+    finishFields,
+    finishScopes,
+    resolvePaintFinish,
+    type FinishChange,
+    type FinishScope,
+    type MixedFinish
+} from './finish-area.ts';
 import { MaterialSlider } from './material-slider.tsx';
 import { FinishLibrary } from './pattern-library.tsx';
 export function effectTargets(item: WorldObject) {
@@ -62,28 +72,34 @@ interface FinishControlsProps {
     readonly current: SurfaceFinish;
     readonly disabled: boolean;
     readonly clearEffect: boolean;
-    readonly change: (effect: SurfaceFinish['effect'], properties?: PaintProperties) => void;
+    readonly mixed?: MixedFinish;
+    readonly change: (change: FinishChange) => void;
 }
-function FinishControls({ current, disabled, clearEffect, change }: FinishControlsProps) {
+function FinishControls({ current, disabled, clearEffect, mixed, change }: FinishControlsProps) {
     const { properties, effect } = current;
     return (
         <>
+            {mixed?.effect && <small>Mixed effects · Sample {effect}</small>}
             <div className="row" style={{ flexWrap: 'wrap' }}>
                 {surfaceEffects.map((option) => (
                     <button
                         key={option}
-                        aria-pressed={effect === option}
+                        aria-pressed={!mixed?.effect && effect === option}
                         disabled={disabled}
-                        onClick={() => change(option)}
+                        onClick={() => change({ effect: option })}
                     >
                         {option}
                     </button>
                 ))}
-                <button aria-pressed={effect === 'None'} disabled={!clearEffect} onClick={() => change('None')}>
+                <button
+                    aria-pressed={!mixed?.effect && effect === 'None'}
+                    disabled={!clearEffect}
+                    onClick={() => change({ effect: 'None' })}
+                >
                     No effect
                 </button>
             </div>
-            {!disabled && (['transparency', 'gloss', 'reflection'] as const).map((field) => (
+            {!disabled && finishFields.map((field) => (
                 <MaterialSlider
                     key={field}
                     name={field[0].toUpperCase() + field.slice(1)}
@@ -92,51 +108,24 @@ function FinishControls({ current, disabled, clearEffect, change }: FinishContro
                     step={1}
                     unit="%"
                     current={properties[field]}
-                    onCommit={(value) => change(effect, { ...properties, [field]: value })}
+                    mixed={!!mixed?.[field]}
+                    onCommit={(value) => change({ field, value })}
                 />
             ))}
-            {!disabled && <FinishLibrary current={current} apply={(file) => change(file.effect, file.properties)} />}
+            {!disabled && <FinishLibrary current={current} apply={(file) => change({ preset: file })} />}
         </>
     );
-}
-function resolvePaintFinish(item: WorldObject, ink: number): SurfaceFinish {
-    const effect = item.surfaceEffects?.[ink] ?? 'None';
-    const glass = effect === 'None' && palette[ink - 1].material === 'Glass';
-    const properties = item.paintProperties?.[ink] ?? {
-        gloss: 0,
-        reflection: 0,
-        transparency: effect === 'Water' ? 16 : glass ? 39 : 0
-    };
-    return { effect, properties };
 }
 
 interface FaceFinishProps extends RuleFocus, FaceSelection {
     readonly dismiss: () => void;
 }
-export function FaceFinish({ item, studio, view, point, side, dismiss }: FaceFinishProps) {
+export function FaceFinish(props: FaceFinishProps) {
+    const { item, view, point, side, dismiss } = props;
     const dialog = useRef<HTMLDialogElement>(null);
     useLayoutEffect(() => {
         dialog.current?.showModal();
     }, []);
-    const [issue, report] = useState('');
-    const address = view.blocks[point] * 6 + view.face;
-    const ink = view.inks[point];
-    const local = item.sketch.faceFinishes?.[address];
-    const current = local ?? resolvePaintFinish(item, ink);
-    function save(finish?: SurfaceFinish) {
-        if (studio.selection !== item) {
-            return;
-        }
-        const finishes = { ...item.sketch.faceFinishes };
-        if (finish) {
-            finishes[address] = finish;
-        }
-        else {
-            delete finishes[address];
-        }
-        const changed = studio.paint(withFaceFinishes(item.sketch, finishes));
-        report(changed ? '' : studio.snapshot().notice || 'Cannot finish this face.');
-    }
     return (
         <dialog
             className="face-finish"
@@ -149,17 +138,8 @@ export function FaceFinish({ item, studio, view, point, side, dismiss }: FaceFin
         >
             <strong>Face finish · {side}</strong>
             <FacePreview side={side} view={view} point={point} palette={item.sketch.palette} />
-            <span role="status">
-                {colourNames[(ink - 1) % colours.length]} · {local ? 'Custom finish' : 'Follows paint'}
-            </span>
-            <FinishControls
-                current={current}
-                disabled={false}
-                clearEffect={true}
-                change={(effect, properties = current.properties) => save({ effect, properties })}
-            />
-            {issue && <small role="alert">{issue}</small>}
-            <button disabled={!local} onClick={() => save()}>Use paint finish</button>
+
+            <FinishSelection {...props} />
             <button
                 className="primary"
                 onClick={() => {
@@ -170,6 +150,86 @@ export function FaceFinish({ item, studio, view, point, side, dismiss }: FaceFin
                 Back to views
             </button>
         </dialog>
+    );
+}
+
+function FinishSelection({ studio, item, view, point }: FaceFinishProps) {
+    const [scope, choose] = useState<FinishScope>('One face');
+    const [issue, report] = useState('');
+    const { draftSource } = studio.snapshot();
+    const [source] = useState(draftSource);
+    const [expected, accept] = useState(item);
+    const area = useMemo(() => computeFinishArea({ item: expected, source, scope, view, point }), [
+        expected,
+        source,
+        scope,
+        view,
+        point
+    ]);
+    const stale = item !== expected || draftSource !== source;
+    function save(change: FinishChange | 'reset') {
+        if (studio.selection !== expected || studio.snapshot().draftSource !== source || area.issue) {
+            report('The draft changed. Pick a face again.');
+            return;
+        }
+        const next = applyFinish(area, change);
+        if (next === expected.sketch) {
+            report('');
+            return;
+        }
+        if (!studio.paint(next)) {
+            report((studio.snapshot().notice || 'Cannot apply this finish.') + ' Try a smaller area.');
+            return;
+        }
+        accept(studio.selection);
+        report('');
+    }
+    return (
+        <>
+            <div className="finish-scopes" role="group" aria-label="Finish area">
+                {finishScopes.map((option) => (
+                    <button
+                        key={option}
+                        aria-pressed={scope === option}
+                        onClick={() => {
+                            choose(option);
+                            report('');
+                        }}
+                    >
+                        {option}
+                    </button>
+                ))}
+            </div>
+            {stale ? <small role="alert">The draft changed. Pick a face again.</small> : area.issue
+                ? <small role="alert">{area.issue}</small>
+                : <AreaControls area={area} ink={view.inks[point]} save={save} issue={issue} />}
+        </>
+    );
+}
+interface AreaControlsProps {
+    readonly area: ReturnType<typeof computeFinishArea>;
+    readonly ink: number;
+    readonly save: (change: FinishChange | 'reset') => void;
+    readonly issue: string;
+}
+function AreaControls({ area, ink, save, issue }: AreaControlsProps) {
+    const { addresses, name, custom, sample, mixed } = area;
+    const count = addresses.length;
+    const origin = custom === 0
+        ? 'Follows paint'
+        : custom === count
+        ? 'Custom finish'
+        : 'Mixed · ' + custom + ' custom';
+    return (
+        <>
+            <span role="status">
+                {name} · {count} {count === 1 ? 'face' : 'faces'}
+                <br />Sample · {colourNames[(ink - 1) % colours.length]} · {origin}
+            </span>
+            {issue && <small role="alert">{issue}</small>}
+            <FinishControls current={sample} mixed={mixed} disabled={false} clearEffect={true} change={save} />
+            <button disabled={!custom} onClick={() => save('reset')}>Use paint finish</button>
+        </>
     );
 }
 function withPaintFinish(
@@ -198,6 +258,7 @@ function Choices({ item, studio }: RuleFocus) {
     }
     const { ink, count, protectedBy } = target;
     const { paintProperties, ...withoutFinish } = item;
+    const current = resolvePaintFinish(item, ink);
     const custom = paintProperties?.[ink];
     const effect = item.surfaceEffects?.[ink];
     function reset() {
@@ -232,10 +293,15 @@ function Choices({ item, studio }: RuleFocus) {
 
             <FinishControls
                 key={ink}
-                current={resolvePaintFinish(item, ink)}
+                current={current}
                 disabled={!!protectedBy || !count}
                 clearEffect={!protectedBy && !!effect}
-                change={(effect, properties) => studio.update(withPaintFinish(item, ink, { effect, properties }))}
+                change={(change) => {
+                    const { effect, properties } = computeFinish(current, change);
+                    studio.update(
+                        withPaintFinish(item, ink, { effect, properties: 'effect' in change ? undefined : properties })
+                    );
+                }}
             />
             {custom && !protectedBy && <button onClick={reset}>Reset finish</button>}
         </>
