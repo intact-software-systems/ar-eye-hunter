@@ -14,7 +14,7 @@ import type { GroundPoint, WorldObject } from '../world/fjord-world.ts';
 import { BuildCamera, type CameraView } from './build-camera.ts';
 import { CreationMesh } from './creation-mesh.ts';
 import { createLandscape } from './landscape/create-landscape.ts';
-import { PlayerAvatars } from './player-avatars.ts';
+import { PlayerAvatars, visiblePlayers } from './player-avatars.ts';
 import { SwimEffects } from './swim-effects.ts';
 import { SurfaceAtlas } from './voxel-mesh.ts';
 import { Workshop } from './workshop.ts';
@@ -403,7 +403,9 @@ export class FjordScene {
         this.playTime = frame.tick / 60;
         this.scene.fog = this.fog;
         this.selection.visible = false;
-        this.avatars.show(frame.players);
+        this.avatars.show(
+            visiblePlayers(frame, frame.occupied ? this.objects.get(frame.occupied)?.deckHeight : undefined)
+        );
         this.water.play(frame, this.graphics.level, this.reducedMotion.matches);
         const { x, y, z, yaw, pitch } = frame.camera;
         this.camera.position.set(x, y, z);
@@ -425,7 +427,7 @@ export class FjordScene {
                 continue;
             }
             const mesh = entry.root;
-            mesh.visible = pose.id !== frame.occupied ||
+            mesh.visible = entry.deckHeight !== undefined || pose.id !== frame.occupied ||
                 Math.hypot(frame.camera.x - pose.x, frame.camera.z - pose.z) > 0.2;
             mesh.position.set(pose.x, pose.y, pose.z);
             mesh.rotation.set(pose.rx, pose.yaw, pose.rz, 'YXZ');

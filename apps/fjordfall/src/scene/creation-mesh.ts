@@ -1,5 +1,5 @@
 import * as THREE from 'three';
-import { BLOCK_SIZE, blockCenter, computeVolume } from '../drawing/extrusion.ts';
+import { BLOCK_SIZE, blockCenter, computeSize, computeVolume } from '../drawing/extrusion.ts';
 import { restPose, sampleAnimation, type PartPose } from '../parts/animation.ts';
 import type { ObjectPart, PartTool } from '../parts/part-selection.ts';
 import type { PlayFrame } from '../play/solo-play.ts';
@@ -21,6 +21,7 @@ function transform(mesh: THREE.Object3D, pivot: THREE.Vector3, pose: PartPose) {
     mesh.scale.setScalar(pose.scale);
 }
 export class CreationMesh {
+    readonly deckHeight?: number;
     readonly root = new THREE.Group();
     private readonly wave?: SwimWave;
     private readonly motion = new THREE.Group();
@@ -33,6 +34,9 @@ export class CreationMesh {
         this.item = item;
         this.tool = tool;
         const volume = computeVolume(item.sketch);
+        if (item.abilities?.rideable) {
+            this.deckHeight = computeSize(volume).height;
+        }
         if (item.swim) {
             this.wave = new SwimWave(item.sketch, volume);
         }

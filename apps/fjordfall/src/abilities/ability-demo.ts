@@ -69,8 +69,9 @@ export class AbilityDemo {
         this.name = name;
         this.size = computeSize(computeVolume(source.sketch));
         const settings = source.abilities ?? defaults;
+        const { rideable, ...otherSettings } = settings;
         const item = typeof choice === 'string'
-            ? { ...model(source), abilities: { ...settings, enabled: [choice] } }
+            ? { ...model(source), abilities: { ...(choice === 'Move' ? settings : otherSettings), enabled: [choice] } }
             : {
                 ...model(source),
                 ...(source.behavior ? { behavior: source.behavior } : {}),
@@ -93,7 +94,11 @@ export class AbilityDemo {
         const sounds: PlayFrame['sounds'][number][] = [];
         while (!this.complete && this.elapsed >= 1 / 60) {
             this.elapsed -= 1 / 60;
-            this.frame = this.session.advance(1 / 60, demoInput(this.name, this.frame.tick));
+            const input = demoInput(this.name, this.frame.tick);
+            if (this.name === 'Move' && this.world.objects[0].abilities?.rideable) {
+                input.interact = this.frame.tick === 0;
+            }
+            this.frame = this.session.advance(1 / 60, input);
             sounds.push(...this.frame.sounds);
         }
         const frame = this.frame;
@@ -108,7 +113,9 @@ export class AbilityDemo {
         const pose = frame.poses.find((p) => p.id === source.id) ?? { ...source, y: 0 };
         const subject = this.result === 'Teleport' ? actor : pose;
         const bottom = frame.occupied ? pose.y : Math.min(subject.y, actor.y);
-        const top = frame.occupied ? pose.y + this.size.height : Math.max(subject.y + this.size.height, actor.y + 1.8);
+        const top = frame.occupied
+            ? pose.y + this.size.height + (source.abilities?.rideable ? 1.8 : 0)
+            : Math.max(subject.y + this.size.height, actor.y + 1.8);
         const span = frame.occupied ? 0 : Math.hypot(subject.x - actor.x, subject.z - actor.z);
         const distance = Math.max(5, span + 2, (top - bottom) * 1.4 + 1, Math.hypot(this.size.width, this.size.depth));
         const yaw = .7;

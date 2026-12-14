@@ -305,3 +305,33 @@ test('save a custom recipe, export, preview and reuse a copy without changing th
     await button(page, 'Animate').click();
     await expect(button(page, 'Preview clip')).toHaveCount(0);
 });
+
+test('board a platform from the workshop and step off without vehicle pedals', async ({ page }) => {
+    await page.goto('/#studio');
+    for (const name of ['Try the trout', 'Make 3D', 'Bring to life', 'More recipes']) {
+        await button(page, name).click();
+    }
+    await page.getByLabel('Motion recipe', { exact: true }).selectOption('Moving platform');
+    await page.getByLabel('Travel distance', { exact: true }).press('Home');
+    await button(page, 'Keep Moving platform').click();
+    await button(page, 'Abilities').click();
+    await button(page, 'Move').click();
+    await expect(page.getByLabel('Allow a rider')).toBeChecked({ timeout: 2500 });
+    await button(page, 'Close settings').click();
+    await button(page, 'Place in world').click();
+    for (const [name, value] of [['X', '0'], ['Z', '8']]) {
+        await page.getByRole('spinbutton', { name, exact: true }).fill(value);
+    }
+    await button(page, 'Place').click();
+    await button(page, 'Enter world').click();
+    await page.getByRole('button', { name: /^Ride / }).click();
+    const exit = page.getByRole('button', { name: /^Step off / });
+    await expect(exit).toBeInViewport();
+    await expect(button(page, 'Gas')).toHaveCount(0);
+    await expect(button(page, 'Movement stick')).toHaveCount(0);
+    await picture(page, 'ride-platform');
+    await exit.click();
+    await expect(exit).toHaveCount(0);
+    await expect(page.getByText(/WASD move/).or(button(page, 'Movement stick')).filter({ visible: true }))
+        .toBeVisible();
+});

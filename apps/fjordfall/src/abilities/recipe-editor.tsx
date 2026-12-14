@@ -21,7 +21,7 @@ const help: Record<MotionRecipe['kind'], string> = {
     'Living plant': 'Sway gently from the base. Edit the keyframes in Animate.',
     Door: 'Interact to raise the door. Interact again to close it.',
     Portal: 'Touch the portal to travel to a creation in this world.',
-    'Moving platform': 'Move out and back. Edit the path in Abilities → Move.'
+    'Moving platform': 'Choose Ride to travel along the path, then Step off. Edit the path in Abilities → Move.'
 };
 interface EditorProps {
     readonly studio: Studio;

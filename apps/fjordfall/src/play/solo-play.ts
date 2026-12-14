@@ -273,7 +273,12 @@ export class SoloPlay {
                 }
             }
             if (events.Interact && players.some((other) => other.driver === source)) {
-                player.hint('Someone else is driving ' + source.item.name + '.', this.tick);
+                player.hint(
+                    source.item.abilities?.rideable
+                        ? 'Someone is already riding.'
+                        : 'Someone else is driving ' + source.item.name + '.',
+                    this.tick
+                );
                 events.Interact = false;
             }
             for (
@@ -419,13 +424,13 @@ export class SoloPlay {
             rz: breach?.pitch ?? this.spin(item, 'z'),
             lit: lit || this.tick - flashTick < 15
         }));
-        const walkers = players.filter((player) => !player.driver && !player.spectating).map((
-            { id, pedestrian, yaw, floor, altitude }
-        ) => ({
+        const walkers = players.filter((player) =>
+            !player.spectating && (!player.driver || player.driver.item.abilities?.rideable)
+        ).map(({ id, pedestrian, yaw, floor, altitude, driver }) => ({
             id,
-            x: pedestrian.x,
-            y: floor + altitude,
-            z: pedestrian.z,
+            x: driver?.box.x ?? pedestrian.x,
+            z: driver?.box.z ?? pedestrian.z,
+            y: driver ? driver.deck : floor + altitude,
             yaw
         }));
         const frames = new Map<string, PlayFrame>();

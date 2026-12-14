@@ -217,6 +217,13 @@ function Settings({ item, studio, name, close, audio }: SettingsProps) {
             )}
             {name === 'Move' && (
                 <>
+                    <label>
+                        Allow a rider<input
+                            type="checkbox"
+                            checked={!!settings.rideable}
+                            onChange={(e) => patch({ rideable: e.target.checked })}
+                        />
+                    </label>
                     {settings.route.map((point, index) => (
                         <div className="row" key={index}>
                             {(['x', 'z'] as const).map((axis) => (

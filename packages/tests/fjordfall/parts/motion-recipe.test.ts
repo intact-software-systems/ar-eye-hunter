@@ -4,8 +4,11 @@ import { setAbility } from '../../../../apps/fjordfall/src/abilities/ability.ts'
 import { applyRecipe, createRecipe, recipeNames } from '../../../../apps/fjordfall/src/abilities/motion-recipe.ts';
 import { isRecipeFile, readRecipeFile } from '../../../../apps/fjordfall/src/abilities/recipe-file.ts';
 import { createTrout } from '../../../../apps/fjordfall/src/drawing/create-trout.ts';
+import { HostPermissions } from '../../../../apps/fjordfall/src/multiplayer/host-permissions.ts';
 import { defaultBehavior } from '../../../../apps/fjordfall/src/play/autonomy.ts';
 import { idleInput, SoloPlay } from '../../../../apps/fjordfall/src/play/solo-play.ts';
+import { frustum } from '../../../../apps/fjordfall/src/play/visibility.ts';
+import { visiblePlayers } from '../../../../apps/fjordfall/src/scene/player-avatars.ts';
 import { createObject, createWorld, type WorldObject } from '../../../../apps/fjordfall/src/world/fjord-world.ts';
 import { validateWorld } from '../../../../apps/fjordfall/src/world/world-file.ts';
 const world = { ...createWorld('bay'), sketch: createTrout() };
@@ -135,4 +138,145 @@ it('keeps a complete rest schedule when transferring and applying a Swim recipe'
     expect(isRecipeFile(file)).toBe(true);
     expect(isRecipeFile({ ...file, recipe: { ...recipe, schedule: { restSeconds: 1 } } })).toBe(false);
     expect(applyRecipe({ world: scene, item: fish, recipe, trackId: 'track', destination: '' })).toMatchObject({ swim: { schedule } });
+});
+
+function platform() {
+    const value = build('Moving platform', { ...fish, name: 'Ferry' });
+    if (typeof value === 'string') {
+        throw Error(value);
+    }
+    return value;
+}
+it('rides a moving platform without steering it and steps off safely', () => {
+    const item = platform();
+    const play = new SoloPlay({ ...world, objects: [item] });
+    expect(play.advance(0, idleInput).prompt).toBe('Ride Ferry');
+    const start = play.advance(1 / 60, { ...idleInput, interact: true });
+    expect(start.occupied).toBe(item.id);
+    expect(start.prompt).toBe('Step off Ferry');
+    for (let i = 0; i < 60; i++) {
+        play.advance(1 / 60, { ...idleInput, move: 1, turn: 1 });
+    }
+    const next = play.advance(0, idleInput);
+    expect(next.poses[0].x - start.poses[0].x).toBeCloseTo(2);
+    expect(next.camera.x - start.camera.x).toBeCloseTo(2);
+    expect(next.poses[0].z).toBe(item.z);
+    expect(next.poses[0].yaw).toBe(start.poses[0].yaw);
+    expect(play.advance(1 / 60, { ...idleInput, interact: true }).occupied).toBeUndefined();
+    expect(play.walkingView()).toBeDefined();
+});
+it('keeps a single platform seat under host control and shows its passenger to others', () => {
+    const item = platform();
+    const play = new SoloPlay({ ...world, objects: [item] });
+    const access = new HostPermissions('host', 3, (id) => id);
+    play.access = access;
+    access.admit('guest', false);
+    const interact = { ...idleInput, interact: true };
+    access.lock(item.id, { owner: 'host', team: '', drive: true });
+    const denied = play.advanceRoom(1 / 60, new Map([['guest', interact]]));
+    expect(denied.get('guest')?.message).toContain('reserved');
+    access.lock(item.id, { owner: 'guest', team: '', drive: true });
+    const seats = play.advanceRoom(1 / 60, new Map([['guest', interact], ['host', interact]]));
+    expect(seats.get('guest')?.occupied).toBe(item.id);
+    expect(seats.get('host')?.occupied).toBeUndefined();
+    const host = seats.get('host')!;
+    expect(host.players[0]).toMatchObject({ id: 'guest', x: host.poses[0].x, z: item.z });
+    expect(host.players[0].y).toBeGreaterThan(1);
+    access.lock(item.id, { owner: 'host', team: '', drive: true });
+    expect(play.advanceRoom(1 / 60, new Map([['guest', idleInput]])).get('guest')?.occupied).toBeUndefined();
+});
+it('keeps boarding specific to an active platform path across save and removal', () => {
+    const ferry = platform();
+    expect(ferry.abilities?.rideable).toBe(true);
+    const loaded = JSON.parse(JSON.stringify({ ...world, objects: [ferry] }));
+    expect(validateWorld(loaded)).toEqual([]);
+    expect(new SoloPlay(loaded).advance(0, idleInput).prompt).toBe('Ride Ferry');
+    const stopped = setAbility(setAbility(ferry, 'Light up', true), 'Move', false);
+    expect(stopped.abilities?.rideable).toBeUndefined();
+    expect(validateWorld({ ...world, objects: [{ ...stopped, abilities: { ...stopped.abilities!, rideable: true } }] })).not.toEqual([]);
+    const walk = build('Walk');
+    if (typeof walk === 'string') {
+        throw Error(walk);
+    }
+    expect(new SoloPlay({ ...world, objects: [walk] }).advance(0, idleInput).prompt).toBe('');
+});
+
+it('requires headroom to board and protects a rider under low ceilings', () => {
+    const item = platform();
+    const roof = { ...fish, id: 'roof', height: 2, solid: true };
+    const under = new SoloPlay({ ...world, objects: [item, roof] });
+    const denied = under.advance(1 / 60, { ...idleInput, interact: true });
+    expect(denied.occupied).toBeUndefined();
+    expect(denied.message).toContain('room');
+    const course = { ...world, objects: [item, { ...roof, x: 5 }] };
+    const ride = new SoloPlay(course);
+    expect(ride.advance(1 / 60, { ...idleInput, interact: true }).occupied).toBe(item.id);
+    for (let i = 0; i < 120; i++) {
+        ride.advance(1 / 60, idleInput);
+    }
+    const stopped = ride.advance(0, idleInput).poses[0].x;
+    expect(stopped).toBeGreaterThan(0);
+    expect(stopped).toBeLessThan(2.55);
+    const empty = new SoloPlay(course);
+    for (let i = 0; i < 120; i++) {
+        empty.advance(1 / 60, idleInput);
+    }
+    expect(empty.advance(0, idleInput).poses[0].x).toBeCloseTo(4);
+});
+
+it('shows the rider on deck in chase view and clears the view at eye level', () => {
+    const item = platform();
+    const play = new SoloPlay({ ...world, objects: [item] });
+    const chase = play.advance(1 / 60, { ...idleInput, interact: true });
+    const passengers = visiblePlayers(chase, 1.6);
+    expect(passengers).toHaveLength(1);
+    expect(passengers[0]).toMatchObject({ x: chase.poses[0].x, y: 1.6, z: item.z });
+    const eyes = play.advance(1 / 60, { ...idleInput, camera: true });
+    expect(visiblePlayers(eyes, 1.6)).toHaveLength(0);
+    expect(visiblePlayers(chase, undefined)).toHaveLength(0);
+});
+
+it('frames the full platform and passenger on a portrait phone', () => {
+    const item = platform();
+    const play = new SoloPlay({ ...world, objects: [item] });
+    const aspect = 390 / 844;
+    const { camera, poses } = play.advance(1 / 60, { ...idleInput, aspect, interact: true });
+    for (const dx of [-2.2, 2.2]) {
+        for (const y of [0, 3.4]) {
+            const relative = { x: poses[0].x + dx - camera.x, y: y - camera.y, z: item.z + .3 - camera.z };
+            expect(frustum({ ...camera, aspect: aspect * .95 }).every((test) => test(relative) > 0)).toBe(true);
+        }
+    }
+});
+it('previews the ride while keeping unrelated ability demonstrations on foot', () => {
+    const item = setAbility(platform(), 'Light up', true);
+    const demo = new AbilityDemo(world, item, createRecipe('Moving platform'));
+    const lights = new AbilityDemo(world, item, 'Light up');
+    for (let i = 0; i < 30; i++) {
+        demo.advance(1 / 30);
+        lights.advance(1 / 30);
+    }
+    expect(lights.advance(0).occupied).toBeUndefined();
+    expect(lights.result).toBe('Light up');
+    expect(demo.advance(0).occupied).toBe(item.id);
+});
+
+it('stops an approaching elevated obstacle before it reaches the passenger', () => {
+    const item = platform();
+    const roof = {
+        ...item,
+        id: 'roof',
+        height: 2,
+        x: 6,
+        speed: 4,
+        solid: true,
+        abilities: { ...item.abilities!, rideable: false, route: [{ x: 0, z: item.z }] }
+    };
+    const play = new SoloPlay({ ...world, objects: [item, roof] });
+    expect(play.advance(1 / 60, { ...idleInput, interact: true }).occupied).toBe(item.id);
+    for (let i = 0; i < 60; i++) {
+        play.advance(1 / 60, idleInput);
+    }
+    const [deck, overhang] = play.advance(0, idleInput).poses;
+    expect(overhang.x - deck.x).toBeGreaterThanOrEqual(2.52 - 1e-8);
 });

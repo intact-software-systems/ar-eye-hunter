@@ -22,6 +22,7 @@ export function abilityLabel(name: string) {
 }
 export interface AbilitySettings {
     readonly enabled: readonly Ability[];
+    readonly rideable?: boolean;
     readonly horn: boolean;
     readonly lights: boolean;
     readonly sound: typeof sounds[number];
@@ -52,10 +53,17 @@ export function setAbility(item: WorldObject, name: Ability, on: boolean): World
         const { abilities: removed, ...rest } = item;
         return rest;
     }
+    if (!on && name === 'Move') {
+        const { rideable, ...remaining } = settings;
+        return { ...item, abilities: { ...remaining, enabled } };
+    }
     return { ...item, abilities: { ...settings, enabled } };
 }
 export function abilityConflict(item: WorldObject): string {
     const enabled = item.abilities?.enabled ?? [];
+    if (item.abilities?.rideable && (!enabled.includes('Move') || item.behavior)) {
+        return 'A rider needs a Move path without another behaviour.';
+    }
     const control = enabled.find(controlsMotion);
     const owners = enabled.filter((name) => ['Follow', 'Move', 'Pick up', 'Spin', 'Open and close'].includes(name));
     if (control) {
@@ -86,6 +94,9 @@ export function abilityRules(item: WorldObject): ObjectRule[] {
     }
     const rules: ObjectRule[] = [];
     const controls = settings.enabled.some(controlsMotion);
+    if (settings.rideable) {
+        rules.push({ id: 'ride', trigger: 'Interact', actions: [{ kind: 'Drive', target: SELF }] });
+    }
     if (controls) {
         rules.push({ id: 'control', trigger: 'Interact', actions: [{ kind: 'Drive', target: SELF }] });
         if (settings.horn) {

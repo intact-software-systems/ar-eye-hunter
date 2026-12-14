@@ -1,7 +1,10 @@
+import type { AbilitySettings } from '../abilities/ability.ts';
 import type { PlayerInput } from './player-input.ts';
 import type { Display } from './use-play-session.ts';
 
-export function ActionButtons({ input, hud, fly }: { input: PlayerInput; hud: Display; fly: boolean; }) {
+export function ActionButtons(
+    { input, hud, vehicle }: { input: PlayerInput; hud: Display; vehicle: AbilitySettings | undefined; }
+) {
     function button(code: string, label: string) {
         return (
             <button
@@ -32,8 +35,8 @@ export function ActionButtons({ input, hud, fly }: { input: PlayerInput; hud: Di
     return (
         <div className="hud bottom">
             {button('KeyC', 'Camera')}
-            {fly && <>{button('KeyR', 'Ascend')}{button('KeyQ', 'Descend')}</>}
-            {hud.driving && (
+            {vehicle?.enabled.includes('Fly') && <>{button('KeyR', 'Ascend')}{button('KeyQ', 'Descend')}</>}
+            {hud.driving && !vehicle?.rideable && (
                 <>
                     <strong>{hud.speed} km/h</strong>
                     {button('KeyH', 'Honk')}

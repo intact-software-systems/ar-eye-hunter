@@ -39,11 +39,17 @@ The **Try** button tests those settings in a private session. For **Springboard*
 
 ### Motion recipes
 
-Use **Bring to life → More recipes** on any drawing. Try **Walk** for an editable stride and a two-way path or **Moving platform** for the path alone. Choose **Companion** to follow the nearest player or **Wander** to explore near home. **Living plant** sways around a low pivot. **Vehicle** and **Fly** have speed, lights and horn settings. **Door** can ring a bell. **Portal** needs another creation in the current world. **Swim** carries speed, personality and an optional home range into the water preview.
+Use **Bring to life → More recipes** on any drawing. Try **Walk** for an editable stride and a two-way path or **Moving platform** to carry one rider. Choose **Companion** to follow the nearest player or **Wander** to explore near home. **Living plant** sways around a low pivot. **Vehicle** and **Fly** have speed, lights and horn settings. **Door** can ring a bell. **Portal** needs another creation in the current world. **Swim** carries speed, personality and an optional home range into the water preview.
 
 Preview changes privately. **Keep** applies the settings together. Undo reverses them together. Use **Abilities**, **Animate** and **Shape → Autonomous behavior** to refine them. A conflict explains what to change first. Paths and patrol homes follow placements when moved or turned.
 
 [Desktop Walk](first-play/desktop-walk-recipe.png) · [Phone Walk](first-play/phone-walk-recipe.png)
+
+Place a **Moving platform** near your starting point and choose **Enter world**. Look at it from within three metres, then tap **Ride** or press **E**. The platform follows its path automatically. Drag to look around and choose **Camera** to change view. Use **Step off** or **E** to leave at a clear spot. If a low ceiling stops the ride, step off to let the empty platform pass.
+
+In **Abilities → Move**, change the path or switch **Allow a rider** on or off. Existing Move paths keep their previous behaviour. In a shared world the host’s driving permissions also control boarding.
+
+[Desktop ride](first-play/desktop-ride-platform.png) · [Phone ride](first-play/phone-ride-platform.png)
 
 In **Bring to life → More recipes → My recipes**, name your settings and choose **Save recipe**.
 Reopen **My recipes** after a reload and choose **Use** to preview the settings on another creation.

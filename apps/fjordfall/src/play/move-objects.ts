@@ -33,7 +33,7 @@ export function moveObjects(
             body.altitude = 0;
         }
         const options = body.item.abilities;
-        if (body.carrier || body.broken || space.occupied.has(body)) {
+        if (body.carrier || body.broken || (space.occupied.has(body) && !options?.rideable)) {
             continue;
         }
         if (body.item.swim) {

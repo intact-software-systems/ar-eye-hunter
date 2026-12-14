@@ -10,6 +10,9 @@ export function computePrompt(target: PlayObject | undefined) {
     if (!target) {
         return '';
     }
+    if (target.item.abilities?.rideable) {
+        return 'Ride ' + target.item.name;
+    }
     const drives = target.item.rules.some((rule) => rule.actions.some((action) => action.kind === 'Drive'));
     return (drives ? 'Drive ' : 'Interact with ') + target.item.name;
 }

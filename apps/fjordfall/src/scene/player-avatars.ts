@@ -11,6 +11,22 @@ const wool = 0xfff1ce;
 const leather = 0x613c32;
 const navy = 0x253248;
 
+export function visiblePlayers(frame: PlayFrame, deckHeight: number | undefined): PlayFrame['players'] {
+    if (deckHeight === undefined) {
+        return frame.players;
+    }
+    const platform = frame.poses.find((p) => p.id === frame.occupied);
+    if (!platform || Math.hypot(frame.camera.x - platform.x, frame.camera.z - platform.z) < .5) {
+        return frame.players;
+    }
+    return [...frame.players, {
+        id: '@local-rider',
+        x: platform.x,
+        y: platform.y + deckHeight,
+        z: platform.z,
+        yaw: frame.camera.yaw
+    }];
+}
 export class PlayerAvatars extends THREE.Group {
     private readonly release: ReleaseAvatar;
 

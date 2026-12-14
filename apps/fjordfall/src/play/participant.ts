@@ -30,7 +30,7 @@ import type {
     PlayInput,
     TickInput
 } from './solo-play.ts';
-import { eyeHeight } from './visibility.ts';
+import { eyeHeight, verticalFovDegrees } from './visibility.ts';
 
 export const step = 1 / 60;
 
@@ -131,6 +131,11 @@ export class Participant {
         this.pendingLookY = remainingY;
 
         const driver = this.driver;
+        if (driver?.item.abilities?.rideable) {
+            this.previousContacts = this.contacts;
+            this.contacts = new Set();
+            return;
+        }
         if (driver?.item.abilities?.enabled.includes('Fly')) {
             driver.altitude = Math.min(256, Math.max(0, driver.altitude + (input.lift ?? 0) * 6 * step));
         }
@@ -217,7 +222,12 @@ export class Participant {
         }
         const exit = resolveExit(this.driver, space);
         if (!exit) {
-            this.hint('No space to exit. Drive to a clear spot.', tick);
+            this.hint(
+                this.driver.item.abilities?.rideable
+                    ? 'Wait for a clear spot to step off.'
+                    : 'No space to exit. Drive to a clear spot.',
+                tick
+            );
             return;
         }
         this.leaveSeat(exit);
@@ -253,6 +263,10 @@ export class Participant {
         if (this.held || target.heldBy || target.carrier) {
             return;
         }
+        if (target.item.abilities?.rideable && target.riderBlocked(target.box, space)) {
+            this.hint('No room above the platform. Wait for a clear spot.', tick);
+            return;
+        }
         if (target.open) {
             this.hint('Close ' + target.item.name + ' before driving.', tick);
             return;
@@ -272,10 +286,29 @@ export class Participant {
         this.messageUntil = tick + 120;
     }
 
+    private chaseDistance() {
+        if (!this.thirdPerson) {
+            return 0;
+        }
+        const driver = this.driver;
+        if (driver?.item.abilities?.rideable) {
+            const radius = Math.hypot(driver.box.width, driver.box.depth) / 2;
+            const tangent = Math.tan(verticalFovDegrees * Math.PI / 360);
+            const widthFit = radius / (Math.max(.25, this.aspect) * tangent * .9);
+            return Math.max(4, driver.bounds.height + 2, widthFit + radius);
+        }
+        return Math.max(3, (driver?.bounds.height ?? 1) * 2 + 2);
+    }
+
     view(space: PlaySpace, tick: number): Omit<PlayFrame, 'tick' | 'poses' | 'players' | 'sounds'> {
         const { x, z } = this.driver?.box ?? this.pedestrian;
-        const y = this.driver ? this.driver.elevation + this.driver.bounds.height + 0.35 : this.eyes.y;
-        const distance = this.thirdPerson ? Math.max(3, (this.driver?.bounds.height ?? 1) * 2 + 2) : 0;
+        const riding = this.driver?.item.abilities?.rideable;
+        const y = this.driver && riding
+            ? this.driver.deck + eyeHeight
+            : this.driver
+            ? this.driver.elevation + this.driver.bounds.height + 0.35
+            : this.eyes.y;
+        const distance = this.chaseDistance();
         let offset = 0;
         for (let d = 0.1; d <= distance; d += 0.1) {
             const point = walkingFootprint({ x: x + Math.sin(this.yaw) * d, z: z + Math.cos(this.yaw) * d });
@@ -292,18 +325,23 @@ export class Participant {
         const camera = this.mounted && this.driver?.mount && this.driver.item.camera
             ? this.mountedView(this.driver, tick)
             : undefined;
+        const tilt = riding && this.driver && offset
+            ? Math.atan2(offset * .35 + (this.driver.bounds.height + eyeHeight) / 2, offset)
+            : offset
+            ? .45
+            : 0;
         return {
             camera: camera ?? {
                 x: x + Math.sin(this.yaw) * offset,
                 z: z + Math.cos(this.yaw) * offset,
                 y: y + offset * 0.35,
                 yaw: this.yaw,
-                pitch: this.pitch - (offset ? 0.45 : 0)
+                pitch: this.pitch - tilt
             },
             occupied: this.driver?.item.id,
             speed: this.speed,
             prompt: this.spectating ? '' : this.held ? 'Drop ' + this.held.item.name : this.driver
-                ? 'Exit ' + this.driver.item.name
+                ? (riding ? 'Step off ' : 'Exit ') + this.driver.item.name
                 : computePrompt(nearestInteraction(this.eyes, this, space)),
             message: tick < this.messageUntil ? this.message : ''
         };

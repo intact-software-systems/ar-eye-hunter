@@ -42,6 +42,8 @@ export function PlaySession(props: SessionProps) {
     const { studio, audio } = props;
     const { input, hud, restart, remember, feed } = usePlaySession(props);
     const { world, testing } = props.demo ?? studio.snapshot();
+    const vehicle = (testing?.world ?? world).objects.find((o) => o.id === hud.occupied)?.abilities;
+    const riding = vehicle?.rideable;
     const swimmer = !studio.room && !testing && !world.game && !hud.driving
         ? world.objects.findLast((item) => item.swim)
         : undefined;
@@ -113,12 +115,11 @@ export function PlaySession(props: SessionProps) {
                     )}
                 </div>
             )}
-            {mode !== 'Follow' && <Stick input={input} />}
+            {!riding && mode !== 'Follow' && <Stick input={input} />}
             <ActionButtons
                 input={input}
                 hud={hud}
-                fly={!!(testing?.world ?? world).objects.find((o) => o.id === hud.occupied)?.abilities?.enabled
-                    .includes('Fly')}
+                vehicle={vehicle}
             />
             {mode === 'Become' && <span className="key-hint">W/S swim · A/D turn · Q dive · R rise</span>}
             {!mode && !hud.driving && (

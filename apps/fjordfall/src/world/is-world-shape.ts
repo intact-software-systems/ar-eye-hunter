@@ -183,7 +183,7 @@ export const worldObject = record({
             }),
             32
         )
-    })
+    }, { rideable: { type: 'boolean' } })
 });
 export const isWorldShape = new Ajv({ strict: true }).compile<FjordWorld>(record({
     version: { const: 1 },

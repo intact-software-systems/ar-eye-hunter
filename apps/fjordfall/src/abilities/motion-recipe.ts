@@ -190,7 +190,9 @@ export function applyRecipe({ world, item, recipe, trackId, destination }: Recip
             if (!result.item) {
                 return result.problem;
             }
-            return recipe.kind === 'Walk' ? animate(result.item, trackId, recipe) : result.item;
+            return recipe.kind === 'Walk'
+                ? animate(result.item, trackId, recipe)
+                : { ...result.item, abilities: { ...result.item.abilities, rideable: true } };
         }
     }
 }

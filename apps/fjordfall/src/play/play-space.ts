@@ -9,7 +9,7 @@ import { animationRules } from '../parts/animation-rules.ts';
 import type { ObjectPart } from '../parts/part-selection.ts';
 import type { Terrain } from '../terrain/landscapes.ts';
 import { supportedTravel, surfaceAllows, type VehicleTravel } from '../terrain/travel-surface.ts';
-import { groundLevel } from '../terrain/voxel-world.ts';
+import { groundLevel, supportAt } from '../terrain/voxel-world.ts';
 import { COVE_GROUND, SPAWN } from '../world/cove.ts';
 import type { GroundPoint, WorldObject } from '../world/fjord-world.ts';
 import {
@@ -50,6 +50,21 @@ export class PlayObject {
     }
     get elevation() {
         return this.baseElevation + (this.open ? gateLift : 0);
+    }
+    get deck() {
+        return this.bottom + this.bounds.height;
+    }
+    riderBlocked(point: Footprint, space: PlaySpace) {
+        const floor = space.terrain ? supportAt(space.terrain, point, this.floor) : undefined;
+        const elevation = this.deck + ((floor ?? this.floor) - this.floor);
+        return obstructed({
+            body: walkingFootprint(point),
+            space,
+            feet: elevation,
+            height: 1.8,
+            driving: false,
+            platform: this
+        });
     }
     get bottom() {
         return this.elevation + this.bounds.y - this.bounds.height / 2;
@@ -196,21 +211,43 @@ export function blocked(
     if (!supportedTravel(body, space, travel)) {
         return true;
     }
+    return obstructed({ body, space, feet, height, driving });
+}
+
+interface ObstructedInput {
+    readonly body: Footprint;
+    readonly space: PlaySpace;
+    readonly feet: number;
+    readonly height: number;
+    readonly driving: boolean;
+    readonly platform?: PlayObject;
+}
+function obstructed({ body, space, feet, height, driving, platform }: ObstructedInput) {
+    function meetsPlayer(point: Footprint, elevation: number) {
+        return overlapsWalker({ elevation }, feet, height) &&
+            (driving ? intersects(point, body, true) : Math.hypot(body.x - point.x, body.z - point.z) < 2 * radius);
+    }
     for (const walker of space.walkers) {
+        if (meetsPlayer(walker, walker.elevation)) {
+            return true;
+        }
+    }
+    for (const object of space.objects) {
+        if (object === platform || object.open || object.broken || object.heldBy || object.carrier) {
+            continue;
+        }
+        const occupied = space.occupied.has(object);
+        if (occupied && object.item.abilities?.rideable && meetsPlayer(object.box, object.deck)) {
+            return true;
+        }
         if (
-            overlapsWalker(walker, feet, height) &&
-            (driving
-                ? intersects(walker, body, true)
-                : Math.hypot(body.x - walker.x, body.z - walker.z) < 2 * radius)
+            (object.item.solid || occupied) && overlapsHeight(object, feet, height) &&
+            intersects(body, object.box, !driving)
         ) {
             return true;
         }
     }
-    return space.objects.some((object) =>
-        !object.open && !object.broken && !object.heldBy && !object.carrier &&
-        overlapsHeight(object, feet, height) && (object.item.solid || space.occupied.has(object)) &&
-        intersects(body, object.box, !driving)
-    );
+    return false;
 }
 
 export interface WalkingPosition {
@@ -251,6 +288,9 @@ function canAdvance(candidate: Footprint, driver: PlayObject | undefined, space:
     }
     if (!driver) {
         return !blocked(candidate, space, false);
+    }
+    if (driver.item.abilities?.rideable && space.occupied.has(driver) && driver.riderBlocked(candidate, space)) {
+        return false;
     }
     if (!surfaceAllows(driver, candidate, space)) {
         return false;
