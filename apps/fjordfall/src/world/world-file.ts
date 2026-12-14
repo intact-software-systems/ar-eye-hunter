@@ -9,7 +9,7 @@ import { groupIssue } from './collection.ts';
 import { objectIssues } from './object-issues.ts';
 
 import { AREA, computeSize, computeVolume, exposedFaces, MAX_DEPTH } from '../drawing/extrusion.ts';
-import type { FjordWorld } from './fjord-world.ts';
+import type { FjordWorld, WorldObject } from './fjord-world.ts';
 import { computeFootprint, onGround, overlaps, projectedRadius, spawnPad, type Footprint } from './footprint.ts';
 import { isWorldShape } from './is-world-shape.ts';
 
@@ -55,7 +55,24 @@ interface PlacementBounds extends Footprint {
     readonly floats: boolean;
 }
 
-function placementIssue(box: PlacementBounds, bounds: readonly PlacementBounds[], terrain?: FjordWorld['terrain']) {
+export function placementBounds(
+    item: WorldObject,
+    terrain?: FjordWorld['terrain'],
+    volume = computeVolume(item.sketch)
+): PlacementBounds {
+    const bottom = (terrain ? groundLevel(terrain, item) : 0) + (item.height ?? 0);
+    return {
+        ...computeFootprint(item, volume),
+        bottom,
+        top: bottom + computeSize(volume).height,
+        floats: materialFor(item) === 'Wood' || item.abilities?.enabled.includes('Float') === true
+    };
+}
+export function placementIssue(
+    box: PlacementBounds,
+    bounds: readonly PlacementBounds[],
+    terrain?: FjordWorld['terrain']
+) {
     if (box.width <= 0) {
         return 'Draw some blocks first.';
     }
@@ -132,13 +149,7 @@ export function inspectWorld(value: ApiJsonValue | FjordWorld, slotId?: string) 
         }
         if (item) {
             issues.push(...objectIssues(item, volume.cells, world));
-            const bottom = (world.terrain ? groundLevel(world.terrain, item) : 0) + (item.height ?? 0);
-            bounds.push({
-                ...computeFootprint(item, volume),
-                bottom,
-                top: bottom + computeSize(volume).height,
-                floats: materialFor(item) === 'Wood' || item.abilities?.enabled.includes('Float') === true
-            });
+            bounds.push(placementBounds(item, world.terrain, volume));
         }
     }
     if (issues.length) {

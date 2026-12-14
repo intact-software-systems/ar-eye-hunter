@@ -1,4 +1,5 @@
 import { externalReferences } from '../library/copy-world.ts';
+import { RepeatButton } from './repeat-editor.tsx';
 import type { Studio } from './studio.ts';
 
 export function toggleMember(ids: readonly string[], id: string) {
@@ -10,29 +11,32 @@ export function GroupTools({ studio }: { studio: Studio; }) {
     const item = studio.selection;
     if (!multi) {
         return (
-            <div className="row">
-                {world.objects.length > 1 && (
-                    <button onClick={() => studio.multi(selected ? [selected] : [])}>Select multiple</button>
-                )}
-                {item?.group && (
-                    <>
-                        <button onClick={() => studio.ungroup()}>Ungroup</button>
-                        {item.group !== item.id && (
-                            <button
-                                onClick={() =>
-                                    studio.group(
-                                        world.objects.filter((o) => o.group === item.group).map((o) => o.id),
-                                        item.id
-                                    )}
-                            >
-                                Set anchor
-                            </button>
-                        )}
-                        <button onClick={() => studio.beginPlacement('move')}>Move group</button>
-                        <button onClick={() => studio.beginPlacement('copy')}>Duplicate group</button>
-                    </>
-                )}
-            </div>
+            <>
+                {item && !studio.snapshot().editing && <RepeatButton studio={studio} item={item} />}
+                <div className="row">
+                    {world.objects.length > 1 && (
+                        <button onClick={() => studio.multi(selected ? [selected] : [])}>Select multiple</button>
+                    )}
+                    {item?.group && (
+                        <>
+                            <button onClick={() => studio.ungroup()}>Ungroup</button>
+                            {item.group !== item.id && (
+                                <button
+                                    onClick={() =>
+                                        studio.group(
+                                            world.objects.filter((o) => o.group === item.group).map((o) => o.id),
+                                            item.id
+                                        )}
+                                >
+                                    Set anchor
+                                </button>
+                            )}
+                            <button onClick={() => studio.beginPlacement('move')}>Move group</button>
+                            <button onClick={() => studio.beginPlacement('copy')}>Duplicate group</button>
+                        </>
+                    )}
+                </div>
+            </>
         );
     }
     const members = world.objects.filter((o) => multi.includes(o.id));

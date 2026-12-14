@@ -60,7 +60,7 @@ export function collectionPlacement(items: readonly WorldObject[]): Placement {
 
 export function transformCollection(previous: Placement, next: WorldObject): Placement {
     const { pending, companions } = previous;
-    if (!companions?.length && !next.abilities?.route.length && !next.behavior) {
+    if (!companions?.length && !next.abilities?.route.length && !next.swim?.route.length && !next.behavior) {
         return { pending: next };
     }
     const turns = (next.turns - pending.turns + 4) % 4;
@@ -75,13 +75,16 @@ export function transformCollection(previous: Placement, next: WorldObject): Pla
     }
     function member(source: WorldObject): WorldObject {
         const item = source === pending ? next : source;
-        const { abilities, behavior } = item;
+        const { abilities, behavior, swim } = item;
         return {
             ...item,
             ...transform(source),
             turns: (source.turns + turns) % 4,
             ...(lift || item.height !== undefined ? { height: (source.height ?? 0) + lift } : {}),
             ...(abilities ? { abilities: { ...abilities, route: abilities.route.map(transform) } } : {}),
+            ...(swim
+                ? { swim: { ...swim, route: swim.route.map((point) => ({ ...point, ...transform(point) })) } }
+                : {}),
             ...(behavior
                 ? { behavior: { ...behavior, home: transform(behavior.home), route: behavior.route.map(transform) } }
                 : {})

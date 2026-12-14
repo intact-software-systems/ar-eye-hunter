@@ -202,6 +202,10 @@ Search uses half-metre steps or whole metres with **Grid snap**. If a surface is
 
 [Desktop air](first-play/desktop-air-spot.png) · [Phone air](first-play/phone-air-spot.png) · [Desktop water](first-play/desktop-water-spot.png) · [Phone water](first-play/phone-water-spot.png)
 
+In Build, select a creation or group and choose **Repeat**. Drag a **Line** or tap its two ends. **Paint** follows a drag or a series of taps. **Scatter** spreads copies around a tapped centre. Choose the spacing, use **Shuffle** for another arrangement, or expand **Place by coordinates** to type X and Z. The arrows move the preview one metre. Blocked positions are skipped. Check the count before placing. **Cancel** leaves the world unchanged, and one **Undo** removes a confirmed batch. Each world holds up to 64 creations, counting group members individually.
+
+Line on [desktop](first-play/desktop-repeat-line.png) and [phone](first-play/phone-repeat-line.png) · Scatter on [desktop](first-play/desktop-repeat-scatter.png) and [phone](first-play/phone-repeat-scatter.png)
+
 Open **Help** or press **?** for a replayable tour, keyboard help and boat, flight and door challenges. Hold a creation or focus the canvas and press **Shift + F10** for actions. **Worlds → Graphics quality** offers Automatic and four manual levels. Automatic adapts during play. Recovering WebGL starts at Low in Automatic. The cove uses approximate reflections of the environment.
 
 A local draft stays with its world on this device. Export includes placed creations and the drawing, excluding the private workshop. An already loaded solo session works without a network connection. Reloading requires the app assets to be available. Export before switching builds. Older readers may reject height, groups or disabled rules. Keep backups and roll back related client and room changes together.
