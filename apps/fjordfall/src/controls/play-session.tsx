@@ -4,6 +4,7 @@ import { portalLabel } from '../world/studio-view.ts';
 import { ActionButtons } from './action-buttons.tsx';
 import { ContextActions } from './context-actions.tsx';
 import { ExplorationMap } from './exploration-map.tsx';
+import { useMovementHints } from './movement-hints.tsx';
 import { PhotoMode } from './photo-mode.tsx';
 
 import { HostControls } from '../multiplayer/host-controls.tsx';
@@ -77,6 +78,7 @@ export function PlaySession(props: SessionProps) {
         studio.select(id);
         void studio.editCreation();
     }
+    const hints = useMovementHints(input.view, hud.driving, !!vehicle?.enabled.includes('Fly'));
     const bar = (
         <SessionBar
             backHome={props.backHome}
@@ -205,14 +207,7 @@ export function PlaySession(props: SessionProps) {
             >
                 {focus && <ContextActions item={focus} input={input} prompt={hud.prompt} edit={() => edit(focus.id)} />}
             </ActionButtons>
-            {mode === 'Fly' && <span className="key-hint">WASD fly · Drag to look · R ascend · Q descend or dive</span>}
-            {mode === 'Become' && <span className="key-hint">W/S swim · A/D turn · Q dive · R rise</span>}
-            {!mode && hud.driving && vehicle?.enabled.includes('Fly') && (
-                <span className="key-hint">W/S fly · A/D steer · R ascend · Q descend</span>
-            )}
-            {!mode && !hud.driving && (
-                <span className="key-hint">WASD move · Drag to look · Double-click to lock · Esc release</span>
-            )}
+            {!riding && mode !== 'Follow' && hints}
         </>
     );
 }

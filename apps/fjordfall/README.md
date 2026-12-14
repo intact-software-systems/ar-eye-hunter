@@ -133,6 +133,8 @@ Walk within three metres of a creation and look toward it. A mint frame shows th
 
 [Desktop wheel](first-play/desktop-actions.png) · [Desktop list](first-play/desktop-actions-list.png) · [Phone wheel](first-play/phone-actions.png) · [Phone list](first-play/phone-actions-list.png)
 
+Choose **?** to see movement controls. Close them with **×**. The instructions change when you swim, drive or fly. Your choice lasts through view changes and freezing until you leave Play. Instructions start open on large keyboard screens and closed on touch and narrow screens.
+
 While on foot in a solo sandbox, choose **Free flight** to explore with a detached camera. Move with the stick or WASD and drag to look. Hold **Ascend** (R) to climb or **Descend** (Q) to dive over water. The readout switches from elevation to depth below the local water surface. The camera stops above the seabed and at the edge of the landscape. **Return to avatar** restores your walking view. The world keeps running unless you freeze it.
 
 | Explore | Desktop | Phone |

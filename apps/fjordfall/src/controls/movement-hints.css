@@ -1,0 +1,29 @@
+.play .key-hint {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    width: max-content;
+    max-width: calc(100% - 32px);
+    padding: 4px 4px 4px 14px;
+}
+.show-controls {
+    position: absolute;
+    left: 16px;
+    bottom: 16px;
+    border-radius: 50%;
+    background: #101821de;
+}
+.stick-directions { display: none; }
+
+@media (pointer: coarse), (max-width: 900px) {
+    .show-controls { top: 46%; bottom: auto; left: 8px; }
+    .play .key-hint {
+        bottom: auto;
+        top: 33%;
+        width: min(360px, calc(100% - 16px));
+        font-size: 14px;
+        z-index: 1;
+    }
+    .stick-directions { display: block; }
+    .keyboard-directions { display: none; }
+}
