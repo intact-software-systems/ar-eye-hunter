@@ -78,8 +78,8 @@ export interface BlackBoxRallarRuntime {
     connect(
         config: BlackBoxRallarConnectionConfig
     ): Promise<BlackBoxRallarConnectDiagnostics>;
-    /** An absent deadline gives typed-message admission its default wait budget; realtime sends ignore it. */
-    send(input: unknown, deadlineEpochMs?: number): Promise<BlackBoxRallarSendDiagnostics>;
+    /** A command deadline bounds typed admission and any requested realtime room wait. */
+    send(input: unknown, deadlineEpochMs?: number, signal?: AbortSignal): Promise<BlackBoxRallarSendDiagnostics>;
     sendWs(
         input: unknown,
         capture?: Pick<RallarOperationOptions, 'rtcCaptureMode' | 'rtcCaptureContext'>

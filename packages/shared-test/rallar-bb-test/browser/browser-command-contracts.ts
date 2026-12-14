@@ -77,8 +77,8 @@ export interface RallarBlackBoxBrowserRallarRuntime {
     readonly rtcCaptureSupport?: RallarBlackBoxRtcCaptureSupport;
     authenticate(config: RallarBlackBoxBrowserRallarConnectionConfig): Promise<unknown>;
     connect(config: RallarBlackBoxBrowserRallarConnectionConfig): Promise<unknown>;
-    /** The deadline bounds typed-message admission; absence uses the page default budget. */
-    send(input: RallarMessagePayload, deadlineEpochMs?: number): Promise<unknown>;
+    /** The deadline bounds admission. The signal cancels pending work when the owning command stops. */
+    send(input: RallarMessagePayload, deadlineEpochMs?: number, signal?: AbortSignal): Promise<unknown>;
     sendWs?(
         input: RallarMessagePayload,
         capture?: Pick<RallarOperationOptions, 'rtcCaptureMode' | 'rtcCaptureContext'>

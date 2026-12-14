@@ -36,6 +36,9 @@ if (fleet.total > 2) {
     if (sendIndex < 1) {
         throw new Error('Missing send in RTC recipe');
     }
+    const control = commands[sendIndex];
+    control.send.waitForReadyPeersMs = 15000;
+    control.timeoutMs += control.send.waitForReadyPeersMs;
     commands.splice(sendIndex, 0, {
         kind: 'loop',
         commandId: 'mixed-settle',

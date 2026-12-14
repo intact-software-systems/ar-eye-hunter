@@ -1,4 +1,7 @@
+import { isBlackBoxCommandRecord } from '@shared-test/black-box-runner/browser/rallar-browser-runtime/decode-black-box-rallar-command-input.ts';
+import { isRealtimeSendEnvelope } from '@shared-test/black-box-runner/browser/rallar-browser-runtime/messaging/decode-black-box-rallar-send-input.ts';
 import type { RallarMessagePayload } from '@shared-web/browser/messages/rallar-message-contracts.ts';
+
 import { toRallarBlackBoxRuntimeDiagnostic } from '../diagnostics.ts';
 import type {
     RallarBlackBoxTestCommandContext,
@@ -122,16 +125,32 @@ export class BrowserRtcStream {
 
     /** A stream whose send no transport can carry fails before any frame is scheduled. */
     async start(): Promise<RallarBlackBoxTestCommandOutcome> {
-        return await decodeRtcSendPayload(this.command.send).fold<Promise<RallarBlackBoxTestCommandOutcome>>(
-            async (error) => {
-                this.abort.cleanup();
-                return { status: 'failed', error, nextStatus: 'failed' };
-            },
-            async (payload) => await this.runFrames(payload)
-        );
+        try {
+            return await decodeRtcSendPayload(this.command.send).fold<Promise<RallarBlackBoxTestCommandOutcome>>(
+                async (error) => ({ status: 'failed', error, nextStatus: 'failed' }),
+                async (payload) => await this.runFrames(payload)
+            );
+        }
+        finally {
+            this.abort.cleanup();
+        }
     }
 
     private async runFrames(payload: RallarMessagePayload): Promise<RallarBlackBoxTestCommandOutcome> {
+        const send = toScopedRtcSend(this.command, payload);
+        if (
+            isBlackBoxCommandRecord(send) && send.waitForReadyPeersMs !== undefined &&
+            (this.command.transport === 'messages.rtc' || isRealtimeSendEnvelope(send))
+        ) {
+            return {
+                status: 'failed',
+                error: {
+                    code: 'RALLAR_BB_RTC_INVALID_SEND_PAYLOAD',
+                    message: 'waitForReadyPeersMs is only supported by rtc.send.'
+                },
+                nextStatus: 'failed'
+            };
+        }
         this.recordDiagnostic('rallar.bb.rtc.stream_started', {
             plannedFrames: this.plan.frames.length,
             intervalMs: this.plan.intervalMs,
@@ -139,13 +158,8 @@ export class BrowserRtcStream {
             maxInFlight: this.maxInFlight,
             drainTimeoutMs: this.drainTimeoutMs
         });
-        try {
-            await this.scheduleFrames(payload);
-            await this.drain();
-        }
-        finally {
-            this.abort.cleanup();
-        }
+        await this.scheduleFrames(payload);
+        await this.drain();
         this.recordProgress(true);
         return this.toOutcome();
     }

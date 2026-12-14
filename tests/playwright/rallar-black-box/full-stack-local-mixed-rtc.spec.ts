@@ -91,6 +91,9 @@ for (const { github, cloudflare } of fleets) {
         expect(ready).toBe(fleet.total);
         expect(readiness.observed).toBe(fleet.total);
         expect(diagnosis.selectionAgents).toEqual({ observed: fleet.total, missing: 0, invalid: 0 });
+        expect(diagnosis.sendReadiness['fully-ready'], 'Every fleet sender waited for its current neighbors').toBe(
+            fleet.total
+        );
         expect(diagnosis.selectedResults).toBe(Object.values(delivery).reduce((total, row) => total + row.planned, 0));
         expect(diagnosis.omissions).toEqual({ ready: 0, desiredNotReady: 0, outsideDesired: 0, unknownSelection: 0 });
 

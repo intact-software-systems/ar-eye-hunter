@@ -30,7 +30,8 @@ export function createSpaBrowserRallarRuntime(): RallarBlackBoxBrowserRallarRunt
             await (await readBrowserRallarRuntime()).authenticate(decodeBlackBoxRallarConnectionConfig(config)),
         connect: async (config) =>
             await (await readBrowserRallarRuntime()).connect(decodeBlackBoxRallarConnectionConfig(config)),
-        send: async (input, deadlineEpochMs) => await (await readBrowserRallarRuntime()).send(input, deadlineEpochMs),
+        send: async (input, deadlineEpochMs, signal) =>
+            await (await readBrowserRallarRuntime()).send(input, deadlineEpochMs, signal),
         sendWs: async (input, capture = {}) => {
             const captured = toRallarOperationOptions({
                 rtcCaptureMode: capture.rtcCaptureMode,

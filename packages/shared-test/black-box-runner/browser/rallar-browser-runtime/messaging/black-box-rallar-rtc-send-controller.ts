@@ -49,10 +49,18 @@ interface RealtimeSendTarget {
     readonly config: BlackBoxRallarConnectionConfig;
     readonly context: RealtimeSendContext;
     readonly lease: BlackBoxRallarMessagingLease;
+    readonly deadlineEpochMs: number | undefined;
+    readonly signal: AbortSignal | undefined;
 }
 
 interface RealtimeSendContext extends BlackBoxRallarRuntimeDiagnostics.Context {
     readonly transport: BlackBoxRallarRealtimeSendDiagnostics['transport'];
+}
+
+interface ReadyRoom {
+    readonly signal: AbortSignal;
+    readonly deadlineEpochMs: number;
+    readonly peers: readonly string[];
 }
 
 interface RtcMessageSendTarget {
@@ -82,7 +90,8 @@ export class BlackBoxRallarRtcSendController {
     /** A send whose fields do not decode fails like a transport failure, with its send_failed diagnostic. */
     send = async (
         command: BlackBoxRallarSendCommand,
-        deadlineEpochMs: number | undefined
+        deadlineEpochMs: number | undefined,
+        signal: AbortSignal | undefined
     ): Promise<BlackBoxRallarSendDiagnostics> => {
         const config = this.#input.requireConfig();
         const lease = this.#input.resources.lease();
@@ -109,7 +118,7 @@ export class BlackBoxRallarRtcSendController {
                 roomId: scope.roomRef?.groupId ?? normalized.roomId ?? config.roomId,
                 laneId: normalized.laneId ?? resolveBlackBoxRallarLaneId(config)
             };
-            return await this.#sendRealtime(normalized, { config, context, lease });
+            return await this.#sendRealtime(normalized, { config, context, lease, deadlineEpochMs, signal });
         }
         catch (caught) {
             const error = toError(caught);
@@ -132,7 +141,20 @@ export class BlackBoxRallarRtcSendController {
         const { roomId, roomRef, laneId } = context;
         const scoped = roomRef !== undefined || roomId !== undefined;
         const explicit = resolveExplicitRealtimePeerIds(normalized, config);
-        const { peerIds, selection } = this.#input.health.readRealtimeSelection(config, context, explicit);
+        const waited = normalized.waitForReadyPeersMs === undefined
+            ? undefined
+            : await this.#waitForReadyPeers(normalized, target, explicit);
+        if (waited) {
+            this.#input.resources.assertCurrent(lease, LATE_SEND_MESSAGE);
+            waited.signal.throwIfAborted();
+        }
+        const { peerIds, selection } = this.#input.health.readRealtimeSelection(config, context, {
+            explicit,
+            waitedPeers: waited?.peers
+        });
+        if (waited && this.#input.now() >= waited.deadlineEpochMs) {
+            throw new Error('The command deadline expired before room peers were ready.');
+        }
         const destination = { roomId, roomRef, laneId, peerIds };
         const details = { ...context, peerIds, selection };
 
@@ -154,6 +176,30 @@ export class BlackBoxRallarRtcSendController {
         this.#emitRealtimeSendOutcome(context, diagnostics);
         this.#input.diagnostics.emitDiagnostic(context, 'rallar.browser.realtime.send_completed', diagnostics);
         return diagnostics;
+    }
+
+    async #waitForReadyPeers(
+        normalized: BlackBoxRallarSendInput,
+        target: RealtimeSendTarget,
+        explicit: readonly string[] | undefined
+    ): Promise<ReadyRoom> {
+        const { roomRef, transport } = target.context;
+        if (
+            transport !== 'realtime' || explicit !== undefined ||
+            (normalized.roomId !== undefined && normalized.roomId !== roomRef?.groupId)
+        ) {
+            throw new TypeError('waitForReadyPeersMs requires an implicit realtime send to an exact room.');
+        }
+        const operation = this.#input.operationSignal();
+        const signal = target.signal ? AbortSignal.any([operation, target.signal]) : operation;
+        signal.throwIfAborted();
+        const now = this.#input.now();
+        const deadlineEpochMs = computeWaitDeadlineEpochMs({
+            timeoutMs: normalized.waitForReadyPeersMs,
+            deadlineEpochMs: target.deadlineEpochMs
+        }, now);
+        const peers = await this.#input.health.waitForReadyPeers(target.context, deadlineEpochMs - now, signal);
+        return { signal, deadlineEpochMs, peers };
     }
 
     #emitRealtimeSendOutcome(

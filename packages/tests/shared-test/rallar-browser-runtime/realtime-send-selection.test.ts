@@ -1,7 +1,8 @@
 import {
     beforeEach,
     expect,
-    it
+    it,
+    vi
 } from 'vitest';
 
 import {
@@ -17,8 +18,159 @@ const connection = {
 };
 const roomRef = { applicationId: 'app', workspaceId: 'workspace', groupId: 'room' };
 const started = 'rallar.browser.realtime.send_started';
+const waitingSend = { roomRef, laneId: 'updates', data: 'control', waitForReadyPeersMs: 15000 };
 
 beforeEach(resetFacade);
+
+it.each([20, 'application-field'])('keeps waitForReadyPeersMs=%s in bare application data', async (waitForReadyPeersMs) => {
+    const runtime = await loadRuntime();
+    await runtime.connect(connection);
+    const data = { domain: 1, waitForReadyPeersMs };
+    await runtime.send(data);
+    expect(facade.records.realtimeSends[0][0].data).toEqual(data);
+    expect(facade.records.rtcRoomWaits).toEqual([]);
+    await runtime.close();
+});
+
+function createRoomStatus(readyPeerIds: string[], desiredPeerIds = ['ready', 'late']) {
+    const idle = facade.rallar.rtc.roomStatus(roomRef);
+    const state = readyPeerIds.length === desiredPeerIds.length ? 'open' : 'connecting';
+    return { ...idle, roomRef, rtc: { ...idle.rtc, state, laneId: 'updates', desiredPeerIds, readyPeerIds } } as const;
+}
+
+it('waits for a late desired neighbor on the scoped lane before selecting and sending once', async () => {
+    const runtime = await loadRuntime();
+    await runtime.connect(connection);
+    const pending = createRoomStatus(['ready']);
+    const open = createRoomStatus(['ready', 'late']);
+    const ready = Promise.withResolvers<typeof open>();
+    facade.behavior.rtcRoomStatus.mockReturnValue(pending);
+    facade.behavior.rtcWaitForRoom.mockReturnValue(ready.promise);
+
+    const sending = runtime.send(waitingSend, Date.now() + 18000);
+    expect(facade.records.realtimeSends).toEqual([]);
+    expect(events.some((event) => event.topic === started)).toBe(false);
+    expect(facade.records.rtcRoomWaits).toEqual([[roomRef, {
+        laneId: 'updates',
+        connect: false,
+        timeoutMs: 15000,
+        signal: expect.any(AbortSignal)
+    }]]);
+    facade.behavior.rtcRoomStatus.mockReturnValue(open);
+    ready.resolve(open);
+
+    const result = await sending;
+    expect(facade.records.realtimeSends).toHaveLength(1);
+    expect(facade.records.realtimeSends[0][0]).toMatchObject({ roomRef, laneId: 'updates', peerIds: ['ready', 'late'] });
+    expect(result).toMatchObject({ selection: { source: 'room-ready', room: { state: 'open' } }, peerIds: ['ready', 'late'] });
+    await runtime.close();
+});
+
+it.each(['timeout', 'stale', 'empty', 'replaced', 'wrong-lane', 'wrong-room', 'stale-room', 'stale-lane'] as const)(
+    'refuses to send to a partial or stale ready set on %s',
+    async (scenario) => {
+        const runtime = await loadRuntime();
+        await runtime.connect(connection);
+        const open = createRoomStatus(['ready', 'late']);
+        const pending = createRoomStatus(['ready']);
+        const wrongRoom = { ...open, roomRef: { ...roomRef, workspaceId: 'other' } };
+        const wrongLane = { ...open, rtc: { ...open.rtc, laneId: 'messages' } };
+        const [wait, current] = {
+            timeout: [pending, open],
+            stale: [open, pending],
+            empty: [open, createRoomStatus([], [])],
+            replaced: [open, createRoomStatus(['ready', 'other'], ['ready', 'other'])],
+            'wrong-room': [wrongRoom, open],
+            'wrong-lane': [wrongLane, open],
+            'stale-room': [open, wrongRoom],
+            'stale-lane': [open, wrongLane]
+        }[scenario];
+        facade.behavior.rtcWaitForRoom.mockResolvedValue(wait);
+        facade.behavior.rtcRoomStatus.mockReturnValue(current);
+
+        await expect(runtime.send(waitingSend)).rejects.toThrow(/ready/i);
+        expect(facade.records.realtimeSends).toEqual([]);
+        expect(events.some((event) => event.topic === started)).toBe(false);
+        expect(events.some((event) => event.topic === 'rallar.browser.realtime.send_failed')).toBe(true);
+        await runtime.close();
+    }
+);
+
+it.each(['command', 'close'])('fences a late successful room wait after %s cancellation', async (source) => {
+    const runtime = await loadRuntime();
+    await runtime.connect(connection);
+    const open = createRoomStatus(['ready', 'late']);
+    const ready = Promise.withResolvers<typeof open>();
+    const cancellation = new AbortController();
+    facade.behavior.rtcWaitForRoom.mockReturnValue(ready.promise);
+    facade.behavior.rtcRoomStatus.mockReturnValue(open);
+    const sending = runtime.send(waitingSend, undefined, cancellation.signal);
+    if (source === 'command') {
+        cancellation.abort();
+    }
+    else {
+        await runtime.close();
+    }
+    ready.resolve(open);
+    await expect(sending).rejects.toThrow();
+    expect(facade.records.rtcRoomWaits[0][1]?.signal?.aborted).toBe(true);
+    expect(facade.records.realtimeSends).toEqual([]);
+    await runtime.close();
+});
+
+it('caps the wait at the remaining command budget and refuses a late open result', async () => {
+    vi.useFakeTimers({ toFake: ['Date'] });
+    try {
+        const runtime = await loadRuntime();
+        await runtime.connect(connection);
+        const open = createRoomStatus(['ready', 'late']);
+        facade.behavior.rtcRoomStatus.mockReturnValue(open);
+        const deadline = Date.now() + 500;
+        facade.behavior.rtcWaitForRoom.mockImplementation(async () => {
+            vi.setSystemTime(deadline);
+            return open;
+        });
+        await expect(runtime.send(waitingSend, deadline)).rejects.toThrow(/ready/i);
+        expect(facade.records.rtcRoomWaits[0][1]?.timeoutMs).toBe(500);
+        await expect(runtime.send(waitingSend, deadline)).rejects.toThrow(/ready/i);
+        expect(facade.records.realtimeSends).toEqual([]);
+        await runtime.close();
+    }
+    finally {
+        vi.useRealTimers();
+    }
+});
+
+it.each([
+    { waitForReadyPeersMs: 0 },
+    { waitForReadyPeersMs: 15001 },
+    { waitForReadyPeersMs: 0.5 },
+    { waitForReadyPeersMs: '15000' },
+    { roomRef: undefined },
+    { roomId: 'other' },
+    { peerIds: ['chosen'] },
+    { remotePeerId: 'chosen' },
+    { nextHopPeerIds: ['chosen'] }
+])('rejects an invalid implicit room wait before sending %o', async (invalid) => {
+    const runtime = await loadRuntime();
+    await runtime.connect(connection);
+    await expect(runtime.send({ ...waitingSend, ...invalid })).rejects.toThrow(/waitForReadyPeersMs/);
+    expect(facade.records.rtcRoomWaits).toEqual([]);
+    expect(facade.records.realtimeSends).toEqual([]);
+    await runtime.close();
+});
+
+it.each([{ transport: 'messages.rtc' }, { transport: 'messages.ws' }, { peerIds: ['explicit'] }] as const)(
+    'rejects readiness for a connection with incompatible routing %o',
+    async (routing) => {
+        const runtime = await loadRuntime();
+        await runtime.connect({ ...connection, rallar: { ...connection.rallar, typeId: 'test', ...routing } });
+        await expect(runtime.send(waitingSend)).rejects.toThrow(/waitForReadyPeersMs/);
+        expect(facade.records.rtcRoomWaits).toEqual([]);
+        expect(facade.records.realtimeSends).toEqual([]);
+        await runtime.close();
+    }
+);
 
 it.each([
     { source: 'room-ready', requested: undefined, expected: ['ready'] },
@@ -52,6 +204,7 @@ it.each([
     const result = await runtime.send({ roomRef, laneId: 'updates', peerIds: requested, data: 'message' });
 
     expect(reads).toEqual([{ room: roomRef, laneId: 'updates' }]);
+    expect(facade.records.rtcRoomWaits).toEqual([]);
     expect(facade.records.realtimeSends[0][0].peerIds).toEqual(expected);
     expect(events.find((event) => event.topic === started)?.data).toMatchObject(details);
     expect(result).toMatchObject({ ...details, results: [{ peerId: expected[0], result: { status: 'closed' } }] });

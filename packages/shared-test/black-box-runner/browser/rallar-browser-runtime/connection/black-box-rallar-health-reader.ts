@@ -1,5 +1,14 @@
+import {
+    isIdentityList,
+    isSameIdentitySet
+} from '@shared-test/rallar-bb-test/browser/diagnostic-recording/routine-diagnostic-values.ts';
 import type { RallarRealtimeLaneHealth } from '@shared-web/browser/rallar-realtime-facade.ts';
-import type { RallarRtcDiagnostics, RallarRtcDiagnosticsOptions } from '@shared-web/browser/rallar-rtc-facade.ts';
+import type {
+    RallarRoomTransportStatus,
+    RallarRtcDiagnostics,
+    RallarRtcDiagnosticsOptions
+} from '@shared-web/browser/rallar-rtc-facade.ts';
+import { isSameGroupRef } from '@shared/api/api-type-utils.ts';
 import { toError } from '@shared/resilience/to-error.ts';
 
 import type { BlackBoxRallarRuntimeDiagnostics } from '../black-box-rallar-diagnostics.ts';
@@ -31,6 +40,11 @@ export namespace BlackBoxRallarHealthReader {
         readonly director: BlackBoxRallarHealthDiagnostics['director'];
         readonly formation: BlackBoxRallarHealthDiagnostics['formation'];
         readonly input: BlackBoxRallarHealthInput;
+    }
+
+    export interface Selection {
+        readonly explicit: readonly string[] | undefined;
+        readonly waitedPeers: readonly string[] | undefined;
     }
 
     export interface Status {
@@ -69,10 +83,33 @@ export class BlackBoxRallarHealthReader {
 
     getWsStatus = (): ReturnType<BlackBoxBrowserRallarRuntimeDependency['ws']['status']> => this.#rallar.ws.status();
 
+    async waitForReadyPeers(
+        context: BlackBoxRallarRuntimeDiagnostics.Context,
+        timeoutMs: number,
+        signal: AbortSignal
+    ): Promise<readonly string[]> {
+        if (!context.roomRef) {
+            throw new TypeError('waitForReadyPeersMs requires an exact room.');
+        }
+        if (timeoutMs <= 0) {
+            throw new Error('The command deadline expired before room peers were ready.');
+        }
+        const status = await this.#rallar.rtc.waitForRoom(context.roomRef, {
+            laneId: context.laneId,
+            connect: false,
+            timeoutMs,
+            signal
+        });
+        if (!isReadyRoom(context, status)) {
+            throw new Error('Realtime room peers were not ready before send.');
+        }
+        return [...status.rtc.readyPeerIds];
+    }
+
     readRealtimeSelection(
         config: BlackBoxRallarConnectionConfig,
         context: BlackBoxRallarRuntimeDiagnostics.Context,
-        explicit: readonly string[] | undefined
+        { explicit, waitedPeers }: BlackBoxRallarHealthReader.Selection
     ): Pick<BlackBoxRallarRealtimeSendDiagnostics, 'peerIds' | 'selection'> {
         const room = context.roomRef ?? context.roomId;
         if (room === undefined) {
@@ -83,8 +120,11 @@ export class BlackBoxRallarHealthReader {
         }
 
         try {
-            const { state, desiredPeerIds, readyPeerIds } =
-                this.#rallar.rtc.roomStatus(room, { laneId: context.laneId }).rtc;
+            const status = this.#rallar.rtc.roomStatus(room, { laneId: context.laneId });
+            const { state, desiredPeerIds, readyPeerIds } = status.rtc;
+            if (waitedPeers && (!isReadyRoom(context, status) || !isSameIdentitySet(waitedPeers, readyPeerIds))) {
+                throw new Error('Realtime room peers are no longer ready for the requested send.');
+            }
             const snapshot = { state, desiredPeerIds: [...desiredPeerIds], readyPeerIds: [...readyPeerIds] };
             return {
                 peerIds: explicit === undefined ? snapshot.readyPeerIds : [...explicit],
@@ -158,6 +198,14 @@ export class BlackBoxRallarHealthReader {
             ...(read.formation !== undefined ? { formation: read.formation } : {})
         };
     };
+}
+
+function isReadyRoom(context: BlackBoxRallarRuntimeDiagnostics.Context, status: RallarRoomTransportStatus): boolean {
+    const { roomRef, rtc } = status;
+    return !!roomRef && !!context.roomRef && isSameGroupRef(roomRef, context.roomRef) &&
+        rtc.laneId === context.laneId && rtc.state === 'open' && rtc.readyPeerIds.length > 0 &&
+        isIdentityList(rtc.desiredPeerIds) && isIdentityList(rtc.readyPeerIds) &&
+        isSameIdentitySet(rtc.desiredPeerIds, rtc.readyPeerIds);
 }
 
 function resolveConnectionRtcLaneId(config: BlackBoxRallarConnectionConfig): string | undefined {

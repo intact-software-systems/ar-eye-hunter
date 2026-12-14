@@ -35,7 +35,8 @@ it('prepares separate rooms with one browser per provider and refuses unsafe or 
             const commands = manifest.recipes[0].recipe.commands;
             expect(commands[1].request.path).toContain('/groups/' + runId + '/members/');
             expect(commands[2]).toMatchObject({ roomId: runId, readiness: { timeoutMs: 30000 } });
-            expect(commands[3]).toMatchObject({ kind: 'rtc.send', send: { roomRef: { groupId: runId } } });
+            expect(commands[3]).toMatchObject({ kind: 'rtc.send', timeoutMs: 3000, send: { roomRef: { groupId: runId } } });
+            expect(commands[3].send).not.toHaveProperty('waitForReadyPeersMs');
             expect(commands[4].match.equals).toEqual(commands[3].send.data.topic);
         }
         for (const invalid of ['mixed-1', '../escape', 'a'.repeat(65)]) {
@@ -56,7 +57,13 @@ it('materializes the complete fleet in one isolated room and rejects unbounded c
         expect(prepare('5').status).toBe(0);
         const manifest = JSON.parse(readFileSync(join(root, 'trial', 'manifest.json'), 'utf8'));
         expect(manifest.targetPolicy.expectedParticipantCount).toBe(10);
-        expect(manifest.recipes[0].recipe.commands.map((command: { kind: string; }) => command.kind)).toContain('loop');
+        const commands = manifest.recipes[0].recipe.commands;
+        expect(commands[3]).toMatchObject({ kind: 'loop', commandId: 'mixed-settle' });
+        expect(commands[4]).toMatchObject({
+            kind: 'rtc.send',
+            timeoutMs: 18000,
+            send: { waitForReadyPeersMs: 15000, roomRef: { groupId: 'trial' } }
+        });
     }
     finally {
         rmSync(root, { recursive: true, force: true });

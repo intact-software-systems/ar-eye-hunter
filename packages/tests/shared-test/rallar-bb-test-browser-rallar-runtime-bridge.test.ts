@@ -1,12 +1,15 @@
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+
 import type {
     BlackBoxRallarConnectionConfig,
     BlackBoxRallarHealthInput
 } from '@shared-test/black-box-runner/browser/rallar-browser-runtime/black-box-rallar-operation-contracts.ts';
+import type { RallarMessagePayload } from '@shared-web/browser/messages/rallar-message-contracts.ts';
 import {
     AL_VOLATILE_SESSION_MAX_AGE_MS,
     AL_VOLATILE_SESSION_MAX_TRACKS
 } from '@shared/alm/volatile-budget/al-volatile-session-budget.ts';
-import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+
 import {
     createBrowserWebSocketFactory,
     createSpaBrowserRallarRuntime,
@@ -17,6 +20,7 @@ import type {
     RallarBlackBoxBrowserTestRuntime,
     RallarBlackBoxBrowserWebSocketEvent
 } from '../../shared-test/rallar-bb-test/browser/browser-command-contracts.ts';
+import { createDefaultRallarBlackBoxBrowserTestRuntime } from '../../shared-test/rallar-bb-test/create-rallar-black-box-browser-test-runtime.ts';
 import { SimulatedWebSocket } from '../shared/native-websocket-fixture.ts';
 
 const runtimeModuleLoads = vi.hoisted(() => ({ count: 0 }));
@@ -85,6 +89,32 @@ describe('browser Rallar runtime bridge', () => {
         vi.stubGlobal('window', { __blackBoxRallar: { readCongestionCounters: async () => counters } });
 
         expect(await createSpaBrowserRallarRuntime().readCongestionCounters()).toBe(counters);
+    });
+
+    it('cancels an active rtc.send inside the SPA runtime while preserving the command deadline', async () => {
+        const started = Promise.withResolvers<{ deadline: number | undefined; signal: AbortSignal | undefined; }>();
+        const pending = Promise.withResolvers<void>();
+        vi.stubGlobal('window', {
+            __blackBoxRallar: {
+                send: (_payload: RallarMessagePayload, deadline?: number, signal?: AbortSignal) => {
+                    started.resolve({ deadline, signal });
+                    return pending.promise;
+                },
+                close: async () => undefined
+            }
+        });
+        const runtime = createDefaultRallarBlackBoxBrowserTestRuntime({ readSession: () => undefined, rallarRuntime: createSpaBrowserRallarRuntime() });
+        const deadlineEpochMs = Date.now() + 30_000;
+        const sending = runtime.run({ kind: 'rtc.send', commandId: 'sending', transport: 'realtime', send: { data: 'test' }, deadlineEpochMs });
+        const { deadline, signal } = await started.promise;
+        const beforeCancel = signal?.aborted;
+        await runtime.run({ kind: 'recipe.cancel', targetCommandId: 'sending', reason: 'stop pending send' });
+        pending.resolve();
+        expect((await sending).ok).toBe(false);
+        expect(deadline).toBe(deadlineEpochMs);
+        expect(beforeCancel).toBe(false);
+        expect(signal?.aborted).toBe(true);
+        expect(signal?.reason).toBe('stop pending send');
     });
 
     it('normalizes the optional health diagnostics request at the page boundary', async () => {

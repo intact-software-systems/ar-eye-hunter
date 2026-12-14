@@ -55,7 +55,11 @@ The CLI prints the resource limits before dispatch. At 5+5 allow one 15-minute j
 
 The CLI selects mixed-fleet-cli for more than two agents. For unattended fleets select mixed-fleet, set target_agent_count to the sum and agents_per_job to the GitHub count. For up to five agents per provider the runner allows 165 seconds for the exact roster. The CLI releases every acquired session even on partial startup. Check its deletion count separately from the runner outcome.
 
-Each agent sends to its ready neighbors after a settling interval. The delivery matrix counts targeted sessions, successful sends, unique confirmed receipts, missing receipts and duplicates by provider direction. A connected tree can pass with fewer sends than a mesh. Every link must work both ways, including at least one cross-provider link. A failed recipe, extra start, ambiguous identity or unexpected matching delivery fails verification. ICE observations are samples from browsers, so they do not establish the route for every delivery.
+Fleet agents first spend ten seconds settling. The fleet's `rtc.send` then allows up to 15 seconds for all desired neighbors on the scoped realtime lane to become ready. Its 18-second command budget includes the original three seconds for sending. The test adapter checks the current room again at selection. An empty, closed or partially ready room cannot produce a qualifying send. This per-agent wait cannot synchronize a changing roster, so the receipt check still requires reciprocal targets. The 1+1 recipe is unchanged.
+
+The optional `send.waitForReadyPeersMs` accepts an integer from 1 through 15000 in an `rtc.send` envelope with implicit realtime room targets. A timeout or cancellation ends the wait without sending. A late successful wait cannot revive a cancelled command. The `rtc.stream` command rejects this option before scheduling frames. A field with that name inside application data is still ordinary data. Verify the deployed browser adapter supports this option before running a fleet.
+
+The delivery matrix counts targeted sessions, successful sends, unique confirmed receipts, missing receipts and duplicates by provider direction. A connected tree can pass with fewer sends than a mesh. Every link must work both ways, including at least one cross-provider link. A failed recipe, extra start, ambiguous identity or unexpected matching delivery fails verification. ICE observations are samples from browsers, so they do not establish the route for every delivery.
 
 ## Progressive hosted qualification
 
