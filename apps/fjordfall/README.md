@@ -628,6 +628,16 @@ Reduced motion keeps the ripples still.
    and explains why. Draft history
    in Create stays private. Shared history is local to the current visit and
    resets after rejected edits or connection loss.
+
+   In **Build**, select the same creation as a friend. Open **Shape** and choose
+   **Paint**, **Add** or **Remove**. Point at a face to show your friend where
+   you’re working. On a touchscreen, the marker appears when you press a face.
+   It disappears after a short pause. A marker leaves the blocks and undo history alone.
+   Both artists need permission to edit the creation. Your private workshop
+   stays separate.
+
+   [Desktop marker](first-play/desktop-build-marker.png) · [Phone marker](first-play/phone-build-marker.png)
+
    The owner can open **Worlds → Room versions** outside Play to preview or
    export an earlier revision. The room keeps up to 16 versions including
    the current one, in memory only. **Restore version** publishes a new

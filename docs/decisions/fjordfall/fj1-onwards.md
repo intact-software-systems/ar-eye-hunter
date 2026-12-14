@@ -346,3 +346,15 @@
 - Code and tests: `apps/fjordfall/src/world/workspaces.ts`, `apps/fjordfall/src/multiplayer/room-edits.ts`, `packages/tests/fjordfall/world/shared-build-history.test.ts`, `tests/playwright/fjordfall/multiplayer.spec.ts`
 - Timing: Wait for the outstanding Build proposal before using Undo or Redo. A queued Undo could otherwise erase a friend's newer paint after confirmation. If the only missing update is confirmed as our own, compare the reconstructed local result with the following peer update so unrelated strokes remain undoable.
 - Source: [Two-artist reproduction](https://github.com/intact-software-systems/ar-eye-hunter/pull/1181#issuecomment-7707260802) and [queued Undo review](https://github.com/intact-software-systems/ar-eye-hunter/pull/1181#issuecomment-7707901428).
+
+### FJ30
+
+- Date: 2026-12-14
+- Status: In force
+- Question: How can two artists tell which block a friend is working on before their paint changes?
+- Options: Share movement as a durable edit, relay an expiring cursor or reveal private workshop previews as changes happen.
+- Decision: In Build, show a short-lived marker on the accepted creation. Use the existing room cursor stream. Have the host check the sender and recipient against edit permissions, locks and the current room state. Keep movement out of saving, undo and private drafts.
+- Reason: Two artists could paint the same trout but hovering over one cheek made no visible change for the other artist. The face can be located in the other artist’s view without sending camera motion. A pointer can expire safely if an update is lost.
+- Code and tests: `apps/fjordfall/src/multiplayer/room-pointers.ts`, `packages/tests/fjordfall/multiplayer/room-session.test.ts`, `tests/playwright/fjordfall/multiplayer.spec.ts`
+- Display: Use an outlined ring centred on the face. Scale its diameter with camera depth because the original block-sized ring measured just six pixels across on the phone.
+- Source: [Shared Build investigation on PR #1181](https://github.com/intact-software-systems/ar-eye-hunter/pull/1181#issuecomment-7708181940).
