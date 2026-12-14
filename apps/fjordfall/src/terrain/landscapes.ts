@@ -1,3 +1,4 @@
+import { mappedLevel, type WorldMap } from './world-map.ts';
 export const landscapes = [
     'Fjordfall',
     'Archipelago',
@@ -12,6 +13,7 @@ export const terrainMaterials = ['Grass', 'Rock', 'Sand', 'Snow', 'Road', 'Water
 export type TerrainMaterial = typeof terrainMaterials[number];
 export const climates = ['Mild', 'Polar', 'Dry'] as const;
 export interface Generation {
+    readonly map?: WorldMap;
     readonly mountains: number;
     readonly water: number;
     readonly islands: number;
@@ -38,6 +40,10 @@ export function baseLevel(world: Terrain, x: number, z: number) {
         return 0;
     }
     const blend = Math.min(1, (flat - clearing) / 14);
+    const original = landscapeHeight(world, x, z, flat, blend);
+    return world.generation?.map ? mappedLevel({ world, x, z, original }) : original;
+}
+function landscapeHeight(world: Terrain, x: number, z: number, flat: number, blend: number) {
     const settings = world.generation;
     if (settings) {
         const frequency = .5 + settings.islands / 100;

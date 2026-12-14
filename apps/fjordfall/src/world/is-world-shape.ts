@@ -230,6 +230,12 @@ export const isWorldShape = new Ajv({ strict: true }).compile<FjordWorld>(record
             islands: integer(0, 100),
             vegetation: integer(0, 100),
             climate: { enum: climates }
+        }, {
+            map: record({
+                relief: list(integer(0, 4), AREA, AREA),
+                biomes: list(integer(0, 4), AREA, AREA),
+                blend: integer(0, 100)
+            })
         })
     })
 }));

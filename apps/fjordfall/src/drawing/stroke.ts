@@ -4,6 +4,7 @@ export const tools = ['Pencil', 'Brush', 'Line', 'Rectangle', 'Ellipse', 'Fill',
 export const symmetries = ['Off', 'Left and right', 'Top and bottom', 'Both'] as const;
 export interface Stroke {
     readonly symmetry?: typeof symmetries[number];
+    readonly round?: boolean;
     readonly size?: number;
     readonly tool: typeof tools[number];
     readonly ink: number;
@@ -52,6 +53,9 @@ function stamp(grid: number[], point: readonly number[], stroke: Stroke) {
     const ink = stroke.tool === 'Eraser' ? 0 : stroke.ink;
     for (let row = Math.max(0, y - radius); row <= Math.min(GRID_SIZE - 1, y + radius); row++) {
         for (let column = Math.max(0, x - radius); column <= Math.min(GRID_SIZE - 1, x + radius); column++) {
+            if (stroke.round && (row - y) ** 2 + (column - x) ** 2 > radius ** 2) {
+                continue;
+            }
             const i = row * GRID_SIZE + column;
             grid[i] = ink;
             if (stroke.symmetry && stroke.symmetry !== 'Off') {

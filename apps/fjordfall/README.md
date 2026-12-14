@@ -29,6 +29,16 @@ Choose one of seven landscapes and a size from 256 to 2,000 metres. Enter a seed
 
 [Desktop islands](first-play/desktop-design-islands.png) · [Phone islands](first-play/phone-design-islands.png) · [Snow at night](first-play/desktop-world-design.png) · [Phone night view](first-play/phone-world-design.png) · [Phone quick choices](first-play/phone-landscapes.png)
 
+### Draw a map
+
+Select **Draw map**. Use **Relief** to fill a blank world with water, brush in islands and draw a line of hills. On Sky Islands, **Gap** paints open sky. The white ring marks your protected starting area. Switch to **Biomes** to paint meadow, dunes, tundra or cliffs without changing heights. Raise **Blend edges** to soften slopes and mix surface colours.
+
+Drag to paint, or focus the map and use arrow keys and Space. **Undo stroke** reverses a whole gesture. **Restore** reveals the landscape underneath on the selected layer. **Cancel map** drops changes since opening the map.
+
+**Preview in 3D** keeps your map in the draft and focuses on your last stroke. Switch between **View start** and **View last stroke** to check both places before choosing **Create world**. The world file includes both layers and later block edits.
+
+[Desktop map](first-play/desktop-paint-map.png) · [Desktop preview](first-play/desktop-map-preview.png) · [Phone map](first-play/phone-paint-map.png) · [Phone preview](first-play/phone-map-preview.png)
+
 ## Preview motion before placing a creation
 
 In the solo workshop, choose **Bring to life** after **Make 3D**. Choose **Swim** for a moving swimmer or try one of three animations on the whole model.

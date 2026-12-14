@@ -1,6 +1,7 @@
 import type { FjordWorld, GroundPoint } from '../world/fjord-world.ts';
 import { computeFootprint, overlaps } from '../world/footprint.ts';
 import { baseLevel, type Terrain, type TerrainMaterial } from './landscapes.ts';
+import { mappedSurface } from './world-map.ts';
 export interface Cell extends GroundPoint {
     readonly y: number;
 }
@@ -58,6 +59,10 @@ export function terrainCell(world: Terrain, { x, y, z }: Cell): TerrainMaterial 
         return 'Rock';
     }
     if (world.generation) {
+        const painted = mappedSurface(world, x, z);
+        if (painted) {
+            return painted;
+        }
         if (level < 0 || world.generation.climate === 'Dry') {
             return 'Sand';
         }

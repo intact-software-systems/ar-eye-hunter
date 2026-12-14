@@ -306,6 +306,11 @@ export class FjordScene {
         this.scene.fog = item && this.scene.background !== this.workshop?.sky ? this.fog : null;
         this.draw();
     }
+    survey(point: GroundPoint) {
+        const height = this.terrain ? groundLevel(this.terrain, point) : 0;
+        this.build.center.set(point.x, Math.max(0, height) * .6, point.z);
+        this.orbit(0, 0, 1);
+    }
     orbit(horizontal: number, vertical: number, zoom: number) {
         this.finishMotion();
         this.build.orbit(horizontal, vertical, zoom);

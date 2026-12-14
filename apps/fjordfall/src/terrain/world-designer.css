@@ -49,3 +49,8 @@
     .generation .seed-control label {grid-template-columns:1fr;gap:2px;}
     .generation .seed-control {align-items:flex-end;}
 }
+
+@media(max-width:700px) {
+ .survey .row:has(button:nth-child(5)) {gap:4px;}
+ .survey .row:has(button:nth-child(5)) button {padding:4px;font-size:13px;}
+}

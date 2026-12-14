@@ -1,5 +1,6 @@
 import { RotateCcw, RotateCw, Shuffle, ZoomIn, ZoomOut } from 'lucide-react';
 import { useMemo, useRef, useState } from 'react';
+import { GRID_SIZE } from '../drawing/extrusion.ts';
 import { MaterialSlider } from '../materials/material-slider.tsx';
 import type { FjordScene } from '../scene/fjord-scene.ts';
 import type { Quality } from '../scene/graphics-quality.ts';
@@ -7,6 +8,7 @@ import { PreviewCanvas } from '../scene/preview-canvas.tsx';
 import { createWorld } from '../world/fjord-world.ts';
 import { LandscapePreview } from './landscape-preview.tsx';
 import { climates, createTerrain, landscapes, sizes, type Generation, type Terrain } from './landscapes.ts';
+import { MapPainter } from './map-painter.tsx';
 import { designTerrain } from './starter-terrain.ts';
 import './world-designer.css';
 
@@ -19,6 +21,9 @@ interface DesignerProps {
 const weather = ['Clear', 'Rain', 'Snow'] as const;
 const initial: Generation = { mountains: 50, water: 50, islands: 50, vegetation: 30, climate: 'Mild' };
 export function WorldDesigner({ active, locked, quality, create }: DesignerProps) {
+    const [mark, markCell] = useState<number>();
+    const [atStart, showStart] = useState(true);
+    const [drawing, draw] = useState(false);
     const [ready, finish] = useState<Terrain>();
     const [landscape, choose] = useState<Terrain['landscape']>('Fjordfall');
     const [size, resize] = useState<Terrain['size']>(256);
@@ -53,19 +58,49 @@ export function WorldDesigner({ active, locked, quality, create }: DesignerProps
         sky,
         night
     ]);
+    if (drawing) {
+        return (
+            <MapPainter
+                active={active}
+                terrain={terrain}
+                generation={settings}
+                cancel={() => draw(false)}
+                apply={(map, cell) => {
+                    markCell(cell);
+                    showStart(cell === undefined);
+                    change({ ...overrides, map });
+                    draw(false);
+                }}
+            />
+        );
+    }
     if (!active) {
         return null;
     }
+    function center(next: FjordScene, spawn: boolean) {
+        if (spawn || mark === undefined) {
+            next.survey({ x: 0, z: 10 });
+            return;
+        }
+        next.survey({
+            x: ((mark % GRID_SIZE + .5) / GRID_SIZE - .5) * size,
+            z: ((Math.floor(mark / GRID_SIZE) + .5) / GRID_SIZE - .5) * size
+        });
+    }
     function start(next: FjordScene) {
-        if (scene.current !== next) {
+        const fresh = scene.current !== next;
+        if (fresh) {
             scene.current = next;
             next.onTerrainReady = finish;
             next.show([], '', false);
             next.orbit(.55, .08, 2.2);
         }
+        if (mark !== undefined && (fresh || ready !== world.terrain)) {
+            center(next, atStart);
+        }
         return () => next.draw();
     }
-    function slider(key: Exclude<keyof Generation, 'climate'>, name: string) {
+    function slider(key: Exclude<keyof Generation, 'climate' | 'map'>, name: string) {
         return (
             <MaterialSlider
                 name={name}
@@ -111,6 +146,18 @@ export function WorldDesigner({ active, locked, quality, create }: DesignerProps
                         </PreviewCanvas>
                     </div>
                     <div className="row">
+                        {mark !== undefined && (
+                            <button
+                                onClick={() => {
+                                    if (scene.current) {
+                                        center(scene.current, !atStart);
+                                    }
+                                    showStart(!atStart);
+                                }}
+                            >
+                                {atStart ? 'View last stroke' : 'View start'}
+                            </button>
+                        )}
                         <button aria-label="Rotate left" onClick={() => scene.current?.orbit(-Math.PI / 4, 0, 1)}>
                             <RotateCcw />
                         </button>
@@ -213,9 +260,19 @@ export function WorldDesigner({ active, locked, quality, create }: DesignerProps
                     </div>
                 </div>
             </div>
-            <button className="primary" disabled={!valid || locked} onClick={() => create(world.terrain)}>
-                Create world
-            </button>
+            <div className="row map-actions">
+                <button
+                    onClick={() => {
+                        finish(undefined);
+                        draw(true);
+                    }}
+                >
+                    Draw map
+                </button>
+                <button className="primary" disabled={!valid || locked} onClick={() => create(world.terrain)}>
+                    Create world
+                </button>
+            </div>
         </>
     );
 }
