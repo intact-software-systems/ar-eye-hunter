@@ -40,8 +40,10 @@ export function GameEditor({ studio }: { studio: Studio; }) {
                         key={name}
                         onClick={() => {
                             if (
-                                !world.objects.length ||
-                                window.confirm('Replace this scene with ' + name + '? Undo restores your work.')
+                                (!world.objects.length && !world.terrain && !game) ||
+                                window.confirm(
+                                    'Replace the landscape, creations and game with ' + name + '? Your drawing stays.'
+                                )
                             ) {
                                 studio.commit(instantiate(world, name));
                             }

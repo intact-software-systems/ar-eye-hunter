@@ -277,6 +277,19 @@ and a switch at X 0, Z 6. In **Shape → Properties**, turn off **Solid** on the
 drag to look, or use the stick and pedals on touchscreens. **Edit world** restores
 the original scene. A new rule can address any creation.
 
+## Rescue the trout
+
+Choose **Build → Games → Rescue**. A course replaces the landscape, placed
+creations and existing game. You can cancel the replacement. Your drawing
+and custom project name stay intact. Adjust the timer, points or objective
+items before choosing **Enter world**.
+
+Walk through the stranded fish to carry it. Pass the blue checkpoint and
+bring the trout to the green arch on the bridge. The red rock sends you
+back to the last checkpoint. **Reset** starts another round.
+
+[Desktop course](first-play/desktop-rescue.png) · [Phone course](first-play/phone-rescue.png)
+
 ## Play together
 
 1. In two terminals at the repo root, run `npm --workspace fjordfall run start:rallar`

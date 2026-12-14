@@ -1,11 +1,21 @@
+import { createTrout } from '../drawing/create-trout.ts';
 import { createObject, createWorld, type FjordWorld } from '../world/fjord-world.ts';
 import type { Objective } from './game-definition.ts';
-export const templates = ['Race', 'Treasure', 'Escape', 'Obstacle course', 'Delivery', 'Together'] as const;
+export const templates = ['Race', 'Treasure', 'Escape', 'Obstacle course', 'Delivery', 'Together', 'Rescue'] as const;
 interface Course {
     readonly instruction: string;
     readonly steps: readonly [Objective['kind'], string, string][];
 }
 const courses: Record<typeof templates[number], Course> = {
+    Rescue: {
+        instruction: 'Rescue the trout. Walk through it, pass the blue gate and reach the bridge. Avoid red rocks.',
+        steps: [
+            ['Collect', 'Stranded trout', 'Trout'],
+            ['Checkpoint', 'Safe bank', ''],
+            ['Hazard', 'Red rocks', ''],
+            ['Deliver', 'Bridge shelter', 'Trout']
+        ]
+    },
     Race: {
         instruction: 'Pass the blue gates in order, then cross the finish.',
         steps: [['Checkpoint', 'First gate', ''], ['Checkpoint', 'Second gate', ''], ['Finish', 'Finish arch', '']]
@@ -62,6 +72,9 @@ export function instantiate(source: FjordWorld, template: typeof templates[numbe
         const x = pad ? index * 0.8 : kind === 'Hazard' ? 1.5 : 0;
         const z = pad ? 6 : 7 - index * 5;
         const base = createObject(world, 'marker-' + index, { x, z });
+        if (template === 'Rescue' && kind === 'Collect') {
+            return { ...base, solid: false, name, z: 3.5, scale: .5, sketch: createTrout() };
+        }
         return {
             ...base,
             solid: false,
@@ -77,7 +90,8 @@ export function instantiate(source: FjordWorld, template: typeof templates[numbe
     }));
     return {
         ...world,
-        name: template,
+        sketch: source.sketch,
+        name: source.name === world.name ? template : source.name,
         objects,
         game: {
             instructions: course.instruction,

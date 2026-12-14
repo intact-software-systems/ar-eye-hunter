@@ -13,9 +13,11 @@ import {
     walkingFootprint
 } from '../../../../apps/fjordfall/src/play/play-space.ts';
 import { idleInput, SoloPlay } from '../../../../apps/fjordfall/src/play/solo-play.ts';
+import { verticalFovDegrees } from '../../../../apps/fjordfall/src/play/visibility.ts';
 import { SELF } from '../../../../apps/fjordfall/src/rules/object-rule.ts';
 import { createTerrain } from '../../../../apps/fjordfall/src/terrain/landscapes.ts';
 import { createWorld } from '../../../../apps/fjordfall/src/world/fjord-world.ts';
+import { computeFootprint } from '../../../../apps/fjordfall/src/world/footprint.ts';
 import { validateWorld } from '../../../../apps/fjordfall/src/world/world-file.ts';
 
 for (const template of templates) {
@@ -289,3 +291,44 @@ for (const delay of [0, 5]) {
         expect(moved.get('b')!.camera.z).toBeLessThan(b.z - 0.9);
     });
 }
+
+it('keeps the drawing intact when setting up a rescue and tracks the trout until delivery', () => {
+    const source = { ...createWorld('cove'), sketch: createTrout() };
+    expect.soft(templates).toContain('Rescue');
+    const world = instantiate(source, 'Rescue');
+    expect(validateWorld(world)).toEqual([]);
+    expect(world.sketch).toEqual(source.sketch);
+    expect(world.objects.find((object) => object.name === 'Stranded trout')?.sketch.grid).toEqual(createTrout().grid);
+    expect(world.game?.objectives.map((goal) => goal.kind)).toEqual(['Collect', 'Checkpoint', 'Hazard', 'Deliver']);
+    const play = new SoloPlay(world);
+    let carried = false;
+    for (let tick = 0; tick < 400; tick++) {
+        const frame = play.advance(1 / 60, { ...idleInput, move: 1 });
+        if (frame.game?.inventory.includes('Trout')) {
+            carried = true;
+            expect(frame.game.result).toBe('');
+        }
+    }
+    expect(carried).toBe(true);
+    expect(play.advance(0, idleInput).game).toMatchObject({ result: 'solo won', inventory: [], progress: '3 / 3' });
+});
+
+it('does not discard a drawing when replacing a course', () => {
+    const source = { ...createWorld('cove'), sketch: createTrout() };
+    expect(instantiate(source, 'Race').sketch).toEqual(source.sketch);
+});
+
+it('keeps a personal project name when starting a course', () => {
+    const world = { ...createWorld('cove'), name: 'Our project' };
+    expect(instantiate(world, 'Rescue').name).toBe('Our project');
+});
+
+it('fits the whole stranded trout inside the opening portrait view', () => {
+    const world = instantiate(createWorld('cove'), 'Rescue');
+    const trout = computeFootprint(world.objects[0]);
+    const { camera } = new SoloPlay(world).advance(0, { ...idleInput, aspect: 390 / 844 });
+    const distance = camera.z - trout.z - trout.depth / 2;
+    const visible = 2 * distance * Math.tan(verticalFovDegrees * Math.PI / 360) * 390 / 844;
+    const leftMargin = visible / 2 - Math.abs(camera.x - trout.x) - trout.width / 2;
+    expect(390 * leftMargin / visible).toBeGreaterThan(56);
+});
