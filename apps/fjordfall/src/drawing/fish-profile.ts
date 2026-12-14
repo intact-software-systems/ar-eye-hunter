@@ -30,8 +30,12 @@ function tailRoot(columns: Column[]) {
 }
 
 function eyePixel(sketch: Sketch, ink: Uint8Array, columns: Column[]) {
-    function brightness(id: number) {
-        const rgb = parseInt(sketch.palette[id - 1].colour.slice(1), 16);
+    const colours = sketch.palette.map(({ colour }) => parseInt(colour.slice(1), 16));
+    function colourAt(pixel: number) {
+        return ink[pixel] ? colours[ink[pixel] - 1] : undefined;
+    }
+
+    function brightness(rgb: number) {
         return .299 * (rgb >> 16) + .587 * ((rgb >> 8) & 255) + .114 * (rgb & 255);
     }
     for (const { x, top, bottom } of columns.slice(0, Math.ceil(columns.length * .32))) {
@@ -40,10 +44,14 @@ function eyePixel(sketch: Sketch, ink: Uint8Array, columns: Column[]) {
         }
         for (let y = top + 1; y < bottom; y++) {
             const i = y * GRID_SIZE + x;
-            const border = ink[i - 1];
+            const pupil = colourAt(i);
+            const border = colourAt(i - 1);
+            if (pupil === undefined || border === undefined) {
+                continue;
+            }
             if (
-                border && ink[i] && ink[i + 1] === border && ink[i - GRID_SIZE] === border &&
-                ink[i + GRID_SIZE] === border && Math.abs(brightness(ink[i]) - brightness(border)) >= 80
+                colourAt(i + 1) === border && colourAt(i - GRID_SIZE) === border &&
+                colourAt(i + GRID_SIZE) === border && Math.abs(brightness(pupil) - brightness(border)) >= 80
             ) {
                 return i;
             }

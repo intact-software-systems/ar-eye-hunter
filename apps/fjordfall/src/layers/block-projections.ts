@@ -41,7 +41,7 @@ export function projectBlocks(item: WorldObject) {
         { face: 4, width: maxX - minX + 1, at: (block: number) => maxX - block % GRID_SIZE },
         { face: 0, width: maxZ - minZ + 1, at: (block: number) => Math.floor(block / AREA) - minZ }
     ];
-    // The workshop's default front looks towards +Z. Local turns rotate both model and camera.
+    // With forward 0, Front shows the −Z face and Back shows the drawing's +Z face.
     const front = (item.forward + 2) % 4;
     function project(turn: number, vertical?: 'Top' | 'Bottom'): BlockProjection {
         const across = horizontal[(front + turn) % 4];

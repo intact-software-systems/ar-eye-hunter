@@ -74,6 +74,17 @@ it('uses visible light contrast for eyes even with a custom palette', () => {
     expect(eyeWith('#ffdd00', '#161616')).toBe(33 * GRID_SIZE + 14);
 });
 
+it('recognises a charcoal eye border across Paint and Steel only while their colours match', () => {
+    const pupil = 33 * GRID_SIZE + 14;
+    const faceInks = { [(5 * AREA + pupil + 1) * 6 + 5]: 47 };
+    const sketch = { ...source.sketch, faceInks };
+    expect(suggestSwimmer({ ...source, sketch })?.eye).toBe(pupil);
+
+    const palette = sketch.palette.slice();
+    palette[46] = { ...palette[46], colour: '#12151d' };
+    expect(suggestSwimmer({ ...source, sketch: { ...sketch, palette } })?.eye).toBeUndefined();
+});
+
 it('drops a painted-over pupil without borrowing the eye on the reverse side', () => {
     const pupil = 33 * GRID_SIZE + 14;
     const faceInks = { [(5 * AREA + pupil) * 6 + 5]: 15 };
