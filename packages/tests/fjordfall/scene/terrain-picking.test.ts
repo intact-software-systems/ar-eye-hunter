@@ -7,6 +7,7 @@ import {
 } from 'vitest';
 import { createTrout } from '../../../../apps/fjordfall/src/drawing/create-trout.ts';
 import { computeVolume, exposedFaces } from '../../../../apps/fjordfall/src/drawing/extrusion.ts';
+import { createClip } from '../../../../apps/fjordfall/src/parts/animation.ts';
 import { idleInput, SoloPlay } from '../../../../apps/fjordfall/src/play/solo-play.ts';
 import { verticalFovDegrees } from '../../../../apps/fjordfall/src/play/visibility.ts';
 import { FjordScene } from '../../../../apps/fjordfall/src/scene/fjord-scene.ts';
@@ -448,28 +449,34 @@ it('shows the underside of a raised water surface from below and restores top pi
     }
 });
 
+function precipitation() {
+    return frame.mock.lastCall![0].children.find((node): node is THREE.InstancedMesh =>
+        node instanceof THREE.InstancedMesh && node.visible && node.name === 'Precipitation'
+    );
+}
+
+function particles() {
+    const mesh = precipitation();
+    const points: number[][] = [];
+    if (!mesh) {
+        return points;
+    }
+    const matrix = new THREE.Matrix4();
+    for (let i = 0; i < mesh.count; i++) {
+        mesh.getMatrixAt(i, matrix);
+        const [x, y, z] = matrix.elements.slice(12, 15);
+        points.push([x, y, z, matrix.elements[0], matrix.elements[5]]);
+    }
+    return points;
+}
+
 it('renders bounded weather in play, synchronized with the clock and clipped by terrain and water', () => {
     const { scene, graphics } = openScene();
     const base = createTerrain('Blank world', 256, 7);
     const start = new SoloPlay(createWorld('weather')).advance(0, idleInput);
-    function precipitation() {
-        return frame.mock.lastCall![0].children.find((n): n is THREE.InstancedMesh =>
-            n instanceof THREE.InstancedMesh && n.visible && n.name === 'Precipitation'
-        );
-    }
     function view(tick: number, y = 4) {
         scene.play({ ...start, tick, camera: { ...start.camera, x: .5, y, z: .5 } }, .01);
-        const mesh = precipitation();
-        const points: number[][] = [];
-        if (mesh) {
-            const m = new THREE.Matrix4();
-            for (let i = 0; i < mesh.count; i++) {
-                mesh.getMatrixAt(i, m);
-                const [x, y, z] = m.elements.slice(12, 15);
-                points.push([x, y, z, m.elements[0], m.elements[5]]);
-            }
-        }
-        return points;
+        return particles();
     }
     try {
         scene.environment({ ...base, weather: 'Snow', edits: { '0,1,0': 'Water' } });
@@ -507,26 +514,104 @@ it('keeps precipitation visible through a narrow phone viewport at Low quality',
     const camera = { x: .5, y: 1.6, z: .5, yaw: 0, pitch: 0 };
     const vertical = Math.tan(verticalFovDegrees * Math.PI / 360);
     const horizontal = vertical * 390 / 844;
-    const matrix = new THREE.Matrix4();
+
     try {
         for (const weather of ['Snow', 'Rain'] as const) {
             scene.environment({ ...createTerrain('Blank world', 256, 7), weather });
             for (let tick = 0; tick < 720; tick += 12) {
                 scene.play({ ...start, camera, tick }, .01);
-                const mesh = frame.mock.lastCall![0].children.find((n): n is THREE.InstancedMesh =>
-                    n instanceof THREE.InstancedMesh && n.name === 'Precipitation'
-                )!;
-                let visible = 0;
-                for (let i = 0; i < mesh.count; i++) {
-                    mesh.getMatrixAt(i, matrix);
-                    const distance = camera.z - matrix.elements[14];
-                    if (Math.abs(matrix.elements[12] - camera.x) < distance * horizontal && Math.abs(matrix.elements[13] - camera.y) < distance * vertical) {
-                        visible++;
-                    }
-                }
+                const visible = particles().filter(([x, y, z]) => {
+                    const distance = camera.z - z;
+                    return Math.abs(x - camera.x) < distance * horizontal && Math.abs(y - camera.y) < distance * vertical;
+                }).length;
                 expect(visible, weather + ' tick ' + tick).toBeGreaterThanOrEqual(4);
             }
         }
+    }
+    finally {
+        scene.dispose();
+    }
+});
+
+it('keeps rain and snow out of a raised creation while preserving gaps, movement and rotation', () => {
+    const { scene, graphics } = openScene();
+    graphics.choose('High');
+    const world = createWorld('shelter');
+    const grid = Array(4096).fill(0);
+    for (let x = 0; x < 40; x++) {
+        if (x < 15 || x >= 25) {
+            grid[x] = 1;
+        }
+    }
+    const roof = { ...createObject(world, 'roof', { x: 0, z: 0 }), height: 4, scale: 2, sketch: { ...world.sketch, grid, depth: 16 } };
+    const start = new SoloPlay({ ...world, objects: [roof] }).advance(0, idleInput);
+    const pose = { ...start.poses[0], x: 0, y: 4, z: 0, yaw: 0 };
+    function drops(poses: typeof start.poses) {
+        scene.play({ ...start, poses, camera: { ...start.camera, x: 0, y: 2, z: 0 } }, .01);
+        return particles().map(([x, y, z, , height]) => [x, y - height / 2, z]);
+    }
+    try {
+        for (const weather of ['Rain', 'Snow'] as const) {
+            scene.environment({ ...createTerrain('Blank world', 256, 1), weather });
+            scene.show([roof], '', false);
+            const outside = drops([]);
+            const through = outside.filter(([x, y, z]) => Math.abs(x) < 1 && y < 4 && Math.abs(z) < 1.6);
+            expect(through.length).toBeGreaterThan(0);
+            const covered = ([x, y, z]: number[]) => Math.abs(x) > 1 && Math.abs(x) < 4 && Math.abs(z) < 1.6 && y < 4.2;
+            expect(outside.some(covered)).toBe(true);
+            const under = drops([pose]);
+            expect(under.filter(covered)).toHaveLength(0);
+            expect(under).toEqual(outside.filter((point) => !covered(point)));
+            expect(drops([{ ...pose, yaw: Math.PI / 2 }])).toEqual(outside.filter(([x, y, z]) => !covered([z, y, x])));
+            expect(drops([{ ...pose, x: 20 }])).toEqual(outside);
+            expect(drops([])).toEqual(outside);
+            const panel = {
+                id: 'panel',
+                name: 'Sliding roof',
+                blocks: Array.from({ length: 16 }, (_, z) => Array.from({ length: 15 }, (_, x) => z * 4096 + x)).flat(),
+                pivot: 2,
+                axis: 'x',
+                travel: 10,
+                light: '#abcdef',
+                locked: false,
+                hidden: false,
+                ability: 'Manual',
+                clip: createClip('Bounce', 'x', 10)
+            } as const;
+            scene.show([{ ...roof, parts: [panel] }], '', false);
+            expect(drops([pose])).toEqual(under);
+            const slid = drops([{ ...pose, animations: [{ id: panel.id, start: -30 }] }]);
+            expect(slid).toEqual(outside.filter(([x, y, z]) => !(Math.abs(z) < 1.6 && y < 4.2 && x > -2 && x < 4)));
+            scene.show([{ ...roof, solid: false }], '', false);
+            expect(drops([pose])).toEqual(outside);
+        }
+    }
+    finally {
+        scene.dispose();
+    }
+});
+
+it('does not rescan distant drawings when rain starts', () => {
+    const { scene } = openScene();
+    const world = createWorld('rain');
+    const sketch = createTrout();
+    let reads = 0;
+    const grid = new Proxy(sketch.grid, {
+        get(target, key) {
+            if (key === '0') {
+                reads++;
+            }
+            return Reflect.get(target, key);
+        }
+    });
+    const far = { ...createObject(world, 'far', { x: 100, z: 0 }), sketch: { ...sketch, grid } };
+    const start = new SoloPlay({ ...world, objects: [far] }).advance(0, idleInput);
+    try {
+        scene.environment({ ...createTerrain('Blank world', 256, 1), weather: 'Rain' });
+        scene.show([far], '', false);
+        reads = 0;
+        scene.play(start, .01);
+        expect(reads).toBe(0);
     }
     finally {
         scene.dispose();

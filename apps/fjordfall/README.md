@@ -32,6 +32,13 @@ Choose **Weather → Rain** or **Snow** and enter the world. In Play, drops and 
 | Desktop | [Snow](first-play/desktop-play-Snow.png) | [Rain](first-play/desktop-play-Rain.png) |
 | Phone | [Snow](first-play/phone-play-Snow.png) | [Rain](first-play/phone-play-Rain.png) |
 
+To make a shelter, raise a drawing above the path and turn on **Solid**. Rain and snow pass through gaps in the drawing. Animate a sliding panel to open a skylight. Clear **Solid** to let weather through the whole creation.
+
+| Screen | Solid off | Solid on |
+| --- | --- | --- |
+| Desktop | [Snow under the canopy](first-play/desktop-open-walk.png) | [Sheltered path](first-play/desktop-covered-walk.png) |
+| Phone | [Snow under the canopy](first-play/phone-open-walk.png) | [Sheltered path](first-play/phone-covered-walk.png) |
+
 **Day cycle** starts off. Choose 2, 10 or 30 minutes for a full day and night in Play. **Time of day** sets the starting light. Try **Preview light** to see sunrise, noon, sunset or midnight without changing that start. Choose **Start** to check how the world will look when you enter.
 
 In an existing landscape, open **Build → Terrain** to change the cycle. Check **Night** to start at midnight. Pausing solo play stops the light, and shared worlds use the room clock. Worlds and templates save the starting light and cycle length. Choose **Off** to keep the light fixed.

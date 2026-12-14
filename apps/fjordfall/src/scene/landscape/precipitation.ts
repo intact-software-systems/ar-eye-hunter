@@ -1,6 +1,8 @@
 import * as THREE from 'three';
 import type { Terrain } from '../../terrain/landscapes.ts';
 import { groundLevel } from '../../terrain/voxel-world.ts';
+import type { CreationMesh } from '../creation-mesh.ts';
+import { WeatherShelter } from './weather-shelter.ts';
 
 const radii = [8, 9, 10, 11];
 const diameter = 2 * Math.max(...radii) + 1;
@@ -18,6 +20,7 @@ function fraction(n: number) {
 }
 
 export class Precipitation {
+    private readonly shelter = new WeatherShelter();
     private readonly transform = new THREE.Matrix4();
     private mesh?: THREE.InstancedMesh<THREE.BoxGeometry, THREE.MeshBasicMaterial>;
     private terrain?: Terrain;
@@ -40,7 +43,7 @@ export class Precipitation {
         return column;
     }
 
-    draw(terrain: Terrain | undefined, { center, seconds, level }: View) {
+    draw(terrain: Terrain | undefined, { center, seconds, level }: View, objects: Iterable<CreationMesh>) {
         if (this.terrain !== terrain) {
             this.columns.length = 0;
             this.terrain = terrain;
@@ -70,6 +73,7 @@ export class Precipitation {
         mesh.material.opacity = snow ? .88 : .58;
         mesh.count = 0;
         const radius = radii[level];
+        this.shelter.update(objects, center, radius + 1);
         const width = snow ? .052 : .018;
         const height = snow ? width : .34;
         const fall = seconds * (snow ? 1.3 : 11);
@@ -84,7 +88,7 @@ export class Precipitation {
                     const offset = phase * 15 + layer * (15 / layers) - fall - center.y;
                     const py = center.y - 7.5 + offset - 15 * Math.floor(offset / 15);
                     if (
-                        py < floor + height / 2 ||
+                        py < floor + height / 2 || this.shelter.covers(px, py - height / 2, pz) ||
                         (px - center.x) ** 2 + (py - center.y) ** 2 + (pz - center.z) ** 2 < 1
                     ) {
                         continue;

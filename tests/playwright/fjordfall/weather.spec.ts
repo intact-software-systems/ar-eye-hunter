@@ -1,4 +1,6 @@
 import { expect, test } from '@playwright/test';
+import { createTerrain } from '../../../apps/fjordfall/src/terrain/landscapes.ts';
+import { createObject, createWorld } from '../../../apps/fjordfall/src/world/fjord-world.ts';
 import { button, picture } from './studio-controls.ts';
 
 for (const weather of ['Snow', 'Rain']) {
@@ -50,3 +52,64 @@ for (const weather of ['Snow', 'Rain']) {
         expect(await photo()).toBe(still);
     });
 }
+
+test('a solid canopy shelters the walkway in a snowy photo', async ({ page }) => {
+    await page.emulateMedia({ reducedMotion: 'reduce' });
+    async function snowPixels(solid: boolean) {
+        const name = solid ? 'Sheltered' : 'Pass through';
+        const base = {
+            ...createWorld(solid ? 'solid' : 'open'),
+            name,
+            terrain: { ...createTerrain('Blank world', 256, 7), weather: 'Snow' as const }
+        };
+        const grid = Array<number>(4096).fill(0);
+        for (let x = 0; x < 64; x++) {
+            grid[x] = x % 8 < 4 ? 4 : 2;
+            grid[x + 64] = grid[x];
+        }
+        const objects = Array.from({ length: 4 }, (_, index) => ({
+            ...createObject(base, 'panel-' + index, { x: 0, z: 7.3 - index * 3.25 }),
+            name: 'Roof ' + index,
+            scale: 2,
+            height: 2.8,
+            solid,
+            sketch: { ...base.sketch, grid, depth: 16 }
+        }));
+        await page.goto('/#studio');
+        await button(page, 'Worlds').click();
+        await page.getByLabel('Import world').setInputFiles({
+            name: 'canopy.json',
+            mimeType: 'application/json',
+            buffer: Buffer.from(JSON.stringify({ ...base, objects }))
+        });
+        await expect(button(page, 'Worlds')).toHaveText(name);
+        await button(page, 'Build').click();
+        await button(page, 'Enter world').click();
+        await page.getByRole('combobox', { name: 'Play speed' }).selectOption('0');
+        await button(page, 'Photo mode').click();
+        const pixels = await page.getByLabel('Photo preview').evaluate((node: HTMLCanvasElement) => {
+            const { width, height } = node;
+            const rgba = node.getContext('2d')!.getImageData(
+                Math.floor(width * .36),
+                Math.floor(height * .33),
+                Math.floor(width * .28),
+                Math.floor(height * .46)
+            ).data;
+            let count = 0;
+            for (let i = 0; i < rgba.length; i += 4) {
+                if (rgba[i] > 190 && rgba[i + 1] > 190 && rgba[i + 2] > 190) {
+                    count++;
+                }
+            }
+            return count;
+        });
+        await picture(page, solid ? 'covered-walk' : 'open-walk');
+        await button(page, 'Back to freeze').click();
+        await button(page, 'Resume').click();
+        await button(page, 'Edit world').click();
+        return pixels;
+    }
+    const exposed = await snowPixels(false);
+    expect(exposed).toBeGreaterThan(0);
+    expect(await snowPixels(true)).toBeLessThan(exposed * .5);
+});

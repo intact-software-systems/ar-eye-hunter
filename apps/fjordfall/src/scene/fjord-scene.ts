@@ -537,7 +537,11 @@ export class FjordScene {
         this.daylight.fog.density = (this.terrain ? this.terrain.fog / 1000 : .012) * [1.45, 1.15, 1, .9][level];
         const depth = this.playing && this.terrain ? cameraDepth(this.terrain, center) : 0;
         const seconds = reduced ? 0 : this.playTime;
-        this.weather.draw(this.playing && !depth ? this.terrain : undefined, { center, seconds, level });
+        this.weather.draw(
+            this.playing && !depth ? this.terrain : undefined,
+            { center, seconds, level },
+            this.objects.values()
+        );
         if (this.chunks && this.terrain) {
             this.chunks.lightWater(this.daylight, {
                 depth,
