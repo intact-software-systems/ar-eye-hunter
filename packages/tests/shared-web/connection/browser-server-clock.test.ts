@@ -1,6 +1,7 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
 
 import { BrowserServerClock } from '@shared-web/browser/connection/server-clock/browser-server-clock.ts';
+import { CommandTimedOutError } from '@shared/cache/Command.ts';
 
 const configuration = {
     baseUrl: 'https://api.example.test',
@@ -83,7 +84,7 @@ describe('browser server clock lifetime', () => {
         });
         const attempt = clock.refresh();
         await vi.advanceTimersByTimeAsync(100);
-        expect((await attempt).left?.code).toBe('timeout');
+        expect((await attempt).left).toMatchObject({ code: 'timeout', cause: expect.any(CommandTimedOutError) });
         response.resolve(Response.json({ serverPeerId: 'server-a', serverNowEpochMs: 10_000 }));
         await vi.runAllTimersAsync();
         expect(clock.readWindow().left?.code).toBe('unavailable');

@@ -40,6 +40,8 @@ export namespace RallarScheduledSessions {
     export interface State {
         readonly sessions: readonly GroupSessionPreview[];
         readonly selected: GroupSessionPreview | null;
+        /** Directory attendance may be displayed while clock acquisition blocks a watched selection. */
+        readonly reconnectingRoom?: GroupRef;
         readonly hasMore: boolean;
         readonly busy: boolean;
         readonly retryPending: boolean;
@@ -170,7 +172,7 @@ export class RallarScheduledSessions {
             {
                 read: (attempt) => this.readView(attempt),
                 shouldRetryRead: isRetryableSessionReadFailure,
-                shouldRetryPartialRead: ({ previewError }) => previewError?.retryable ?? false,
+                shouldRetryPartialRead: ({ previewError }) => previewError !== null && previewError.recovery !== 'none',
                 change: (input) => this.writeRequest(input)
             }
         );
@@ -446,9 +448,11 @@ export class RallarScheduledSessions {
         const selection = view !== null && this.selectedRef !== null && view.selectedRef === this.selectedRef
             ? view
             : null;
+        const reconnectingRoom = selection?.previewError?.recovery === 'connection' ? selection.selectedRef : null;
         this.state = {
             sessions: view?.sessions ?? [],
             selected: selection?.selected ?? null,
+            ...(reconnectingRoom && { reconnectingRoom }),
             hasMore: view?.hasMore ?? false,
             busy,
             retryPending,

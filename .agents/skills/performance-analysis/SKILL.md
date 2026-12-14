@@ -11,6 +11,10 @@ generates, refactors, or reviews TypeScript.
 When the workload is WebRTC, RTC, or data channels, read
 `references/webrtc-performance-focus.md`.
 
+For 3D asset loading, texture budgets or adaptive LOD, use `rallar-3d-assets`
+to locate model diagnostics. Compare the same scene and camera on the same
+device. Separate fixed-quality measurements from live automatic quality changes.
+
 ## Core rule
 
 Treat static analysis as hypothesis generation unless the issue is obvious from code. Do not claim a runtime bottleneck is real until it is supported by profiling, benchmarks, logs, production telemetry, or a clear algorithmic proof.

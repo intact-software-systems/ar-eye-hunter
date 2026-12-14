@@ -11,6 +11,7 @@ import type { RallarAuthState } from '@shared-web/browser/session/rallar-auth-fa
 import type { AuthSession } from '@shared/api/api-config.ts';
 import { decodeGroupSessionPreview } from '@shared/api/group-sessions/decode-group-session-preview.ts';
 import { toGroupSessionTiming, type GroupSessionPage, type GroupSessionPreview } from '@shared/api/group-sessions/group-session-schedule.ts';
+import { CommandTimedOutError } from '@shared/cache/Command.ts';
 import { SynchronousNotifications } from '@shared/cache/synchronous-notifications.ts';
 import { createDefaultTimers } from '@shared/resilience/timers.ts';
 
@@ -48,9 +49,11 @@ async function interruptedResponse(): Promise<Response> {
     );
 }
 
-async function slowClockResponse(): Promise<Response> {
-    await new Promise((resolve) => setTimeout(resolve, 600));
-    return Response.json({ serverPeerId: 'server', serverNowEpochMs: Date.now() });
+function delayedClockResponse(delayMs: number): () => Promise<Response> {
+    return async () => {
+        await new Promise((resolve) => setTimeout(resolve, delayMs));
+        return Response.json({ serverPeerId: 'server', serverNowEpochMs: Date.now() });
+    };
 }
 
 async function readClockConnection(signal: AbortSignal): Promise<string> {
@@ -263,7 +266,7 @@ describe('scheduled-session browser ownership', () => {
 
     it.each([
         { connection: 'connected', sample: null },
-        { connection: 'slow clock', sample: slowClockResponse },
+        { connection: 'slow clock', sample: delayedClockResponse(600) },
         { connection: 'clock HTTP 503', sample: async () => new Response(null, { status: 503 }) },
         { connection: 'clock offline', sample: offlineResponse },
         { connection: 'clock response interrupted', sample: interruptedResponse }
@@ -306,6 +309,57 @@ describe('scheduled-session browser ownership', () => {
         const reads = test.api.read.mock.calls.length;
         await vi.advanceTimersByTimeAsync(30_000);
         expect(test.api.read).toHaveBeenCalledTimes(reads);
+    });
+
+    it.each([
+        { delayMs: 600, error: 'Remote clock request exceeds the allowed round-trip time.' },
+        { delayMs: 2_500, error: 'Command timed out after 2000 ms' }
+    ])('identifies the current room for read-only attendance while a $delayMs ms clock sample blocks the preview', async ({ delayMs, error }) => {
+        vi.useFakeTimers();
+        vi.setSystemTime(1_000);
+        const test = new ScheduleBrowserFixture();
+        const attendance = { checkedIn: 2, awaitingEntry: 0, offered: 1, waiting: 0, nextDeadlineEpochMs: 61_000 };
+        const hosted = { ...preview, attendance, canEnter: true };
+        test.api.list.mockResolvedValue({ sessions: [hosted], nextKey: null });
+        test.api.read.mockResolvedValue(hosted);
+        await test.owner.start();
+        await test.owner.select(ref);
+        const expired = {
+            ...hosted,
+            serverNowEpochMs: 61_000,
+            attendance: { ...attendance, offered: 0, nextDeadlineEpochMs: null }
+        };
+        test.api.list.mockResolvedValue({ sessions: [expired], nextKey: null });
+        const samples = vi.spyOn(globalThis, 'fetch').mockImplementation(delayedClockResponse(delayMs));
+        cleanups.push(() => samples.mockRestore());
+        test.readConnectionGeneration.mockImplementation(readClockConnection);
+        await vi.advanceTimersByTimeAsync(90_000);
+        expect(test.owner.getState()).toMatchObject({
+            sessions: [expired],
+            selected: null,
+            reconnectingRoom: ref,
+            error
+        });
+        test.readConnectionGeneration.mockResolvedValue('connection-2');
+        test.api.read.mockRejectedValue(new ApiHttpError('GET', '/session', 403, 'Forbidden'));
+        const refused = test.owner.refresh();
+        await vi.advanceTimersByTimeAsync(10_000);
+        await refused;
+        expect(test.owner.getState()).not.toHaveProperty('reconnectingRoom');
+        expect(test.owner.getState().selected).toBeNull();
+    });
+
+    it('does not treat a watch registration timeout as clock recovery', async () => {
+        vi.useFakeTimers();
+        const test = new ScheduleBrowserFixture();
+        await test.owner.start();
+        await test.owner.select(ref);
+        test.watch.select.mockRejectedValueOnce(new CommandTimedOutError(2_000));
+        await test.owner.refresh();
+        expect(test.owner.getState().selected).toBeNull();
+        expect(test.owner.getState()).not.toHaveProperty('reconnectingRoom');
+        await vi.advanceTimersByTimeAsync(30_000);
+        expect(test.owner.getState().selected).toEqual(preview);
     });
 
     it.each([
