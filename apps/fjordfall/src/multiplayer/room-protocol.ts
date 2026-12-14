@@ -1,6 +1,6 @@
 import Ajv from 'ajv';
 
-import { AREA } from '../drawing/extrusion.ts';
+import { AREA, MAX_DEPTH, type SceneHit } from '../drawing/extrusion.ts';
 import type { PlayFrame } from '../play/solo-play.ts';
 import { sounds } from '../rules/object-rule.ts';
 import type { GroundPoint } from '../world/fjord-world.ts';
@@ -58,6 +58,12 @@ export interface Snapshot {
 export const reactions = ['Wave', 'Nice work', 'Thanks', 'Ready', 'Help please', 'Can I build?'] as const;
 export const annotations = ['Paint here', 'Build here', 'Check this'] as const;
 export type Phrase = typeof reactions[number] | typeof annotations[number];
+export interface FaceMarker {
+    readonly artist: string;
+    readonly hit: SceneHit;
+    readonly stamp: number;
+}
+
 export type Signal =
     | Snapshot
     | { kind: 'quick'; round: number; phrase: Phrase | 'Meet here'; cell: number; }
@@ -79,6 +85,8 @@ export type Signal =
         leases?: readonly LeaseGrant[];
     }
     | { kind: 'cursor'; object: string; cell: number; }
+    | { kind: 'cursor'; round: number; revision: number; hit: SceneHit | false; stamp: number; }
+    | { kind: 'cursor'; round: number; revision: number; markers: readonly FaceMarker[]; }
     | {
         kind: 'move';
         lift?: number;
@@ -117,6 +125,12 @@ function fields(properties: Record<string, object>, ...optional: string[]) {
 const id = { type: 'string', maxLength: 128 };
 const lease = { ...id, minLength: 1 };
 const seq = { type: 'integer', minimum: 0, maximum: Number.MAX_SAFE_INTEGER };
+const faceHit = fields({
+    id: lease,
+    block: { type: 'integer', minimum: 0, maximum: AREA * MAX_DEPTH - 1 },
+    face: { type: 'integer', minimum: 0, maximum: 5 }
+});
+const cursor = { kind: { const: 'cursor' }, round: seq, revision: seq };
 const flag = { type: 'boolean' };
 const aspect = { type: 'number', exclusiveMinimum: 0, maximum: 10000 };
 const axis = { type: 'number', minimum: -1, maximum: 1 };
@@ -225,6 +239,15 @@ export const isTransmission = validator.compile<Transmission>(fields({
                 'stamp',
                 'leases'
             ),
+            fields({ ...cursor, stamp: seq, hit: { oneOf: [faceHit, { const: false }] } }),
+            fields({
+                ...cursor,
+                markers: {
+                    type: 'array',
+                    maxItems: maxGuests,
+                    items: fields({ artist: lease, hit: faceHit, stamp: seq })
+                }
+            }),
             fields({
                 kind: { const: 'cursor' },
                 object: id,

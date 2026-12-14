@@ -759,3 +759,135 @@ it.each([true, false])('gives queued host packets one turn after a stalled play 
         await guest.close();
     }
 });
+
+const cheek = { id: 'fish', block: 22555, face: 5 };
+const aim = { kind: 'cursor', round: 0, revision: 1, hit: cheek, stamp: 0 } as const;
+
+it('accepts only scoped, current Build faces from authorised artists and clears revoked markers', async () => {
+    vi.useFakeTimers();
+    const host = await RoomSession.open(login, workshop);
+    try {
+        const packet = { epoch: 1, seq: 1, recipient: 'host', data: aim };
+        expect(isTransmission(packet)).toBe(true);
+        for (const patch of [{ face: 6 }, { face: 1.5 }, { block: -1 }, { block: 65536 }, { text: 'extra' }]) {
+            expect(isTransmission({ ...packet, data: { ...aim, hit: { ...cheek, ...patch } } })).toBe(false);
+        }
+        const deliver = room.listen.mock.calls[0][0];
+        const targets = { mode: 'broadcast', scope: 'room', groupRef: room.ref };
+        const message = { senderId: 'guest', raw: { targets } };
+        host.signal('guest', { kind: 'presence' });
+        deliver(packet, { ...message, raw: { targets: { ...targets, groupRef: { ...room.ref, workspaceId: 'other' } } } });
+        deliver({ ...packet, epoch: 2 }, message);
+        deliver({ ...packet, recipient: 'other' }, message);
+        host.signal('guest', { ...aim, round: 2 });
+        host.signal('guest', { ...aim, revision: 2 });
+        for (const patch of [{ id: 'removed' }, { block: 0 }, { block: 40000 }, { face: 4 }]) {
+            host.signal('guest', { ...aim, hit: { ...cheek, ...patch } });
+        }
+        expect(host.pointers.faces()).toEqual([]);
+        deliver(packet, message);
+        deliver({ ...packet, data: { ...aim, hit: false } }, message);
+        expect(host.pointers.faces()).toMatchObject([cheek]);
+        expect(host.pointers.visible('fish')).toEqual([]);
+        host.access.assign('guest', { role: 'Spectator', team: '' });
+        expect(host.pointers.faces()).toEqual([]);
+        host.signal('guest', aim);
+        expect(host.pointers.faces()).toEqual([]);
+        host.access.assign('guest', { role: 'Builder', team: '' });
+        host.access.lock('fish', { owner: 'other', team: '', drive: true, carry: true });
+        host.signal('guest', aim);
+        expect(host.pointers.faces()).toEqual([]);
+        host.signal('guest', { ...aim, hit: { ...cheek, id: 'dock' } });
+        expect(host.pointers.faces()).toMatchObject([{ id: 'dock' }]);
+        host.access.locked = true;
+        expect(host.pointers.faces()).toEqual([]);
+        expect(host.head.revision).toBe(1);
+    }
+    finally {
+        await host.close();
+    }
+});
+
+it('relays the newest faces together without extending another artist’s lifetime or exposing workshops', async () => {
+    vi.useFakeTimers();
+    const host = await RoomSession.open(login, workshop);
+    try {
+        for (const artist of ['guest', 'other', 'viewer']) {
+            host.signal(artist, { kind: 'presence' });
+        }
+        const latest = () => room.send.mock.calls.findLast(([packet]) => packet.recipient === 'viewer' && packet.data.kind === 'cursor')?.[0];
+        host.signal('guest', aim);
+        await vi.advanceTimersByTimeAsync(900);
+        host.signal('other', { ...aim, stamp: 500, hit: { ...cheek, id: 'dock' } });
+        await vi.advanceTimersByTimeAsync(150);
+        expect(latest()?.data.markers).toMatchObject([{ artist: 'guest', hit: cheek }, { artist: 'other', hit: { id: 'dock' } }]);
+        expect(isTransmission(latest())).toBe(true);
+        await vi.advanceTimersByTimeAsync(900);
+        host.signal('guest', aim);
+        expect(host.pointers.faces()).toMatchObject([{ id: 'dock' }]);
+        host.access.assign('viewer', { role: 'Player', team: '' });
+        await vi.advanceTimersByTimeAsync(150);
+        expect(latest()?.data.markers).toEqual([]);
+        expect(await host.leases.acquire(dock)).toBe(true);
+        expect(host.pointers.faces()).toEqual([]);
+        host.signal('other', { ...aim, stamp: 2000, hit: { ...cheek, id: 'dock' } });
+        expect(host.pointers.faces()).toEqual([]);
+        host.signal('guest', { kind: 'cursor', object: '', cell: 5 });
+        expect(host.pointers.visible('')).toMatchObject([{ cell: 5 }]);
+        host.setPlaying(true);
+        await vi.advanceTimersByTimeAsync(1);
+        host.signal('guest', { ...aim, stamp: 2000, round: 1 });
+        expect(host.pointers.visible('')).toEqual([]);
+        expect(host.pointers.faces()).toEqual([]);
+    }
+    finally {
+        await host.close();
+    }
+});
+
+it('displays only fresh director markers in this guest session and never echoes its own face', async () => {
+    vi.useFakeTimers();
+    const { joining } = await startGuest(workshop);
+    await vi.advanceTimersByTimeAsync(500);
+    pulse(1, 2, false);
+    const guest = await joining;
+    try {
+        const markers = [{ artist: 'guest', hit: cheek, stamp: 500 }, { artist: 'other', hit: cheek, stamp: 500 }];
+        const snapshot = { kind: 'cursor', round: 2, revision: 2, markers } as const;
+        expect(isTransmission({ data: snapshot, epoch: 1, seq: 1, recipient: 'guest' })).toBe(true);
+        guest.signal('other', snapshot);
+        guest.signal('host', { ...snapshot, revision: 1 });
+        expect(guest.pointers.faces()).toEqual([]);
+        guest.signal('host', snapshot);
+        expect(guest.pointers.faces()).toMatchObject([cheek]);
+        await vi.advanceTimersByTimeAsync(1900);
+        expect(guest.pointers.faces()).toEqual([]);
+        await vi.advanceTimersByTimeAsync(5000);
+        guest.signal('host', snapshot);
+        expect(guest.offline).toBe(true);
+        expect(guest.pointers.faces()).toEqual([]);
+    }
+    finally {
+        await guest.close();
+    }
+});
+
+it('drops a removed creation before an outstanding cursor relay can reach a viewer', async () => {
+    vi.useFakeTimers();
+    const host = await RoomSession.open(login, workshop);
+    try {
+        host.signal('guest', { kind: 'presence' });
+        host.signal('viewer', { kind: 'presence' });
+        host.signal('guest', aim);
+        expect(host.pointers.faces()).toMatchObject([cheek]);
+        const data = await packWorld({ ...workshop, objects: [dock] });
+        const result = await host.command('host', { kind: 'edit', round: 0, proposal: { id: 'remove', base: 1, data } });
+        expect(result?.revision).toBe(2);
+        expect(host.pointers.faces()).toEqual([]);
+        await vi.advanceTimersByTimeAsync(150);
+        expect(room.send.mock.calls.some(([sent]) => sent.data.markers?.length)).toBe(false);
+    }
+    finally {
+        await host.close();
+    }
+});

@@ -31,19 +31,19 @@ function preview(scene: FjordScene, { world, clip, placement, editing }: Preview
     if (clip) {
         const tool = focusTool(model.id, model.parts?.find((part) => part.whole));
         scene.partTool = tool;
-        scene.show(world.objects, '', false, [], true);
+        scene.show(world.objects, '', { invalid: false, ghosts: [], isolated: true });
         scene.edit({ worldId: world.id, mode: 'Create', item: model });
         scene.finishMotion();
         let elapsed = 0;
         return (dt: number) => {
             elapsed += dt;
             scene.partTool = { ...tool, pose: sampleAnimation(clip, elapsed) };
-            scene.show(world.objects, '', false, [], true);
+            scene.show(world.objects, '', { invalid: false, ghosts: [], isolated: true });
             scene.draw();
         };
     }
     scene.partTool = undefined;
-    scene.show(world.objects, '', false, placement ? [model.id] : []);
+    scene.show(world.objects, '', placement ? { ghosts: [model.id], invalid: false, isolated: false } : false);
     const session = new SoloPlay(world);
     const overview = editing ? loopView(model) : undefined;
     return (dt: number) => {

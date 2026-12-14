@@ -2,6 +2,7 @@ import { useEffect, useLayoutEffect, useRef, useState, type RefObject } from 're
 
 import type { StudioView } from '../world/studio-view.ts';
 import type { Studio } from '../world/studio.ts';
+import { bindBuildPointers } from './bind-build-pointers.ts';
 import { FjordScene } from './fjord-scene.ts';
 
 interface SceneSurface {
@@ -84,7 +85,13 @@ export function useStageScene(studio: Studio, view: StudioView): StageScene {
         const items = pending ? [...world.objects.filter((item) => !ids.includes(item.id)), ...moving] : world.objects;
         scene.environment(draft ? undefined : world.terrain, view.terrainTool);
         scene.partTool = view.testing ? undefined : view.partTool;
-        scene.show(draft ? [draft] : items, pending?.id || highlight || selected, !!invalid, ids, !!draft, view.multi);
+        scene.show(
+            draft ? [draft] : items,
+            pending?.id || highlight || selected,
+            pending || draft || view.multi
+                ? { invalid: !!invalid, ghosts: ids, isolated: !!draft, multi: view.multi }
+                : false
+        );
         openCamera(scene, { mode, pending, companions: view.companions, picking, worldId: world.id, room, from });
     }, [
         scene,
@@ -104,6 +111,15 @@ export function useStageScene(studio: Studio, view: StudioView): StageScene {
         view.partTool,
         view.terrainTool
     ]);
+
+    const sharedBuild = mode === 'Build' && !pending && !view.testing && !picking && !view.multi && !view.terrainTool
+        ? studio.room
+        : undefined;
+    useLayoutEffect(() => {
+        if (sharedBuild && scene && surface.canvas.current) {
+            return bindBuildPointers(surface.canvas.current, scene, studio);
+        }
+    }, [scene, sharedBuild, selected, view.tool, view.partTool, world, surface.canvas, studio]);
 
     const choice = studio.graphics.choice;
     useEffect(() => scene?.draw(), [choice, scene]);

@@ -1,4 +1,6 @@
 import { rallar } from '@shared-web/browser/rallar.ts';
+import { createDefaultTimers } from '@shared/resilience/timers.ts';
+
 import type { FjordWorld } from '../world/fjord-world.ts';
 import { connectRoom, disconnectRoom, resolvePrincipal, type Login, type RoomIdentity } from './connect-room.ts';
 import { HostPermissions } from './host-permissions.ts';
@@ -44,28 +46,54 @@ export class RoomSession {
     private constructor(
         identity: RoomIdentity,
         document: RoomDocument,
-        capacity: number,
-        invitation: Login['invitation']
+        login: Login
     ) {
         this.access = new HostPermissions(
             identity.director,
-            capacity,
+            login.capacity ?? 4,
             (session) => resolvePrincipal(identity.roomRef, session),
-            invitation
+            login.roomId ? undefined : login.invitation
         );
         this.identity = identity;
         this.document = document;
         this.code = identity.roomRef.groupId;
         this.host = identity.own === identity.director;
         this.link = new RoomLink(identity, this);
-        this.pointers = new RoomPointers(this.link);
         this.signals = new RoomSignals({
             identity,
             link: this.link,
             changed: () => this.refreshControls(),
             meetingPoint: (id) => this.play?.meetingPoint(id)
         });
-        this.leases = new RoomLeases({
+        this.leases = this.createLeases();
+        this.reviews = new WorkshopReviews(this.leases, document, () => this.refreshControls());
+        this.pointers = new RoomPointers({
+            identity,
+            document,
+            access: this.access,
+            link: this.link,
+            leases: this.leases,
+            reviews: this.reviews,
+            now: () => performance.now(),
+            timers: createDefaultTimers(),
+            round: () => this.round,
+            available: () => !this.closed && !this.offline && !this.play
+        });
+        this.access.permissionsChanged = () => {
+            this.leases.prune();
+            this.pointers.permissionsChanged();
+            this.refreshControls();
+        };
+        this.edits = new RoomEdits(
+            () => this.head,
+            (proposal) => this.submit(proposal),
+            (change) => this.changed(change)
+        );
+    }
+
+    private createLeases() {
+        const { identity, document } = this;
+        return new RoomLeases({
             identity,
             document,
             access: this.access,
@@ -88,17 +116,8 @@ export class RoomSession {
                 }
             }
         });
-        this.reviews = new WorkshopReviews(this.leases, document, () => this.refreshControls());
-        this.access.permissionsChanged = () => {
-            this.leases.prune();
-            this.refreshControls();
-        };
-        this.edits = new RoomEdits(
-            () => this.head,
-            (proposal) => this.submit(proposal),
-            (change) => this.changed(change)
-        );
     }
+
     static async open(login: Login, world: FjordWorld) {
         let session: RoomSession | undefined;
         try {
@@ -106,9 +125,12 @@ export class RoomSession {
             const doc = await RoomDocument.open(
                 identity.roomRef,
                 identity.epoch,
-                (entry, restored) => session?.edits.receive(entry, restored)
+                (entry, restored) => {
+                    session?.pointers.prune();
+                    session?.edits.receive(entry, restored);
+                }
             );
-            session = new RoomSession(identity, doc, login.capacity ?? 4, login.roomId ? undefined : login.invitation);
+            session = new RoomSession(identity, doc, login);
             await session.start(world);
             return session;
         }
@@ -245,6 +267,10 @@ export class RoomSession {
             this.play?.command(sender, command);
             return;
         }
+        return this.submitEdit(sender, command);
+    }
+
+    private async submitEdit(sender: string, command: Extract<Command, { kind: 'edit'; }>) {
         const key = sender + '/' + command.proposal.id;
         if (this.seen.has(key)) {
             return;
@@ -304,19 +330,7 @@ export class RoomSession {
         }
         if (data.kind === 'presence') {
             if (this.host) {
-                const admission = this.access.admit(sender, !!this.play);
-                if (admission === undefined) {
-                    return;
-                }
-                if (!admission) {
-                    void this.link.send({ kind: 'refused' }, sender).catch(() => this.pause());
-                    return;
-                }
-                const fresh = !this.present.has(sender);
-                this.present.set(sender, performance.now());
-                if (fresh) {
-                    this.refreshControls();
-                }
+                this.admitGuest(sender);
             }
             return;
         }
@@ -325,6 +339,9 @@ export class RoomSession {
                 this.pause();
             }
             return;
+        }
+        if (data.kind === 'cursor' && !('cell' in data)) {
+            return this.pointers.receive(sender, data);
         }
         if (this.host && !this.access.admit(sender, !!this.play)) {
             return;
@@ -338,6 +355,26 @@ export class RoomSession {
         if (data.kind !== 'pulse') {
             return this.play?.signal(sender, data);
         }
+        this.receivePulse(sender, data);
+    }
+
+    private admitGuest(sender: string) {
+        const admission = this.access.admit(sender, !!this.play);
+        if (admission === undefined) {
+            return;
+        }
+        if (!admission) {
+            void this.link.send({ kind: 'refused' }, sender).catch(() => this.pause());
+            return;
+        }
+        const fresh = !this.present.has(sender);
+        this.present.set(sender, performance.now());
+        if (fresh) {
+            this.refreshControls();
+        }
+    }
+
+    private receivePulse(sender: string, data: Extract<Signal, { kind: 'pulse'; }>) {
         if (this.host || sender !== this.identity.director || data.revision < (this.document.head?.revision ?? 0)) {
             return;
         }
@@ -365,6 +402,7 @@ export class RoomSession {
             this.transition(data.round, data.playing);
         }
         if (data.round === this.round && !this.play) {
+            this.pointers.pulse(data.stamp ?? 0);
             this.leases.pulse(data.stamp ?? 0, data.leases ?? []);
             this.edits.reviewing(data.reviews ?? []);
         }
@@ -376,6 +414,7 @@ export class RoomSession {
         this.firstRound.resolve();
     }
     private refreshControls() {
+        this.pointers.prune();
         this.changed({});
     }
     pauseRound() {
@@ -419,6 +458,7 @@ export class RoomSession {
         this.leases.clear();
         this.signals.clear();
         this.reviews.prune();
+        this.pointers.clear();
         this.inbox.clear();
         this.round = round;
         this.access.paused = false;
@@ -468,6 +508,7 @@ export class RoomSession {
         this.leases.beat();
         if (this.host) {
             this.reviews.prune();
+            this.pointers.prune();
             const reviews = this.reviews.pending.map((submission) => submission.proposal.id);
             void this.link.send({
                 kind: 'pulse',
@@ -488,6 +529,7 @@ export class RoomSession {
             return;
         }
         this.offline = true;
+        this.pointers.close();
         this.leases.clear();
         this.signals.clear();
         this.reviews.prune();
@@ -504,6 +546,7 @@ export class RoomSession {
     }
     async close() {
         this.closed = true;
+        this.pointers.close();
         this.leases.clear();
         this.signals.clear();
         this.reviews.prune();
@@ -516,7 +559,6 @@ export class RoomSession {
         if (!this.host) {
             await this.link.command({ kind: 'depart', round: this.round }).catch(() => {});
         }
-        this.pointers.close();
         this.link.close();
         try {
             await this.document.close();

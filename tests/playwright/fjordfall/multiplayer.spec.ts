@@ -891,3 +891,64 @@ test('shared Build history keeps taps on different blocks independently undoable
     await leave(visitor);
     await leave(page);
 });
+
+test('builders see a friend hover over the same trout face without painting it', async ({ page, browser, baseURL }) => {
+    const visitor = await browser.newPage({ baseURL, viewport: { width: 1366, height: 768 }, hasTouch: true });
+    const original = await joinPainters(page, visitor);
+    const host = page.getByLabel('Fjordfall landscape', { exact: true });
+    const guest = visitor.getByLabel('Fjordfall landscape', { exact: true });
+    const face = () => visitor.screenshot({ clip: { x: 418, y: 407, width: 40, height: 40 } });
+    const before = await face();
+    await page.mouse.move(438, 427);
+    await expect.poll(async () => !(await face()).equals(before), { timeout: 4000 }).toBe(true);
+    await expect(guest).toHaveAccessibleDescription(/face.*friend/i);
+    await visitor.screenshot({ path: test.info().outputPath('build-hover.png') });
+    await expect.poll(async () => (await face()).equals(before)).toBe(true);
+    await expect(guest).toHaveAccessibleDescription('');
+
+    await visitor.setViewportSize({ width: 390, height: 844 });
+    const pen = await page.context().newCDPSession(page);
+    await pen.send('Input.dispatchMouseEvent', { type: 'mouseMoved', x: 647, y: 465, pointerType: 'pen' });
+    await expect(guest).toHaveAccessibleDescription(/face.*friend/i);
+    const phone = await visitor.screenshot({ path: test.info().outputPath('build-phone.png') });
+    const span = await visitor.evaluate(async (bytes) => {
+        const image = new Image();
+        image.src = 'data:image/png;base64,' + bytes;
+        await image.decode();
+        const canvas = document.createElement('canvas');
+        canvas.width = 30;
+        canvas.height = 30;
+        const pen = canvas.getContext('2d')!;
+        pen.drawImage(image, -228, -206);
+        const pixels = pen.getImageData(0, 0, 30, 30).data;
+        const columns: number[] = [];
+        for (let i = 0; i < pixels.length; i += 4) {
+            if (pixels[i + 1] > 215 && pixels[i + 2] > 175 && pixels[i] < 140) {
+                columns.push(i / 4 % 30);
+            }
+        }
+        return Math.max(...columns) - Math.min(...columns) + 1;
+    }, phone.toString('base64'));
+    expect(span).toBeGreaterThanOrEqual(13);
+    await page.mouse.move(0, 0);
+    await expect(guest).toHaveAccessibleDescription('');
+
+    const bounds = (await guest.boundingBox())!;
+    const touch = await visitor.context().newCDPSession(visitor);
+    await touch.send('Input.dispatchTouchEvent', {
+        type: 'touchStart',
+        touchPoints: [{ x: bounds.x + bounds.width / 2, y: bounds.y + bounds.height / 2 }]
+    });
+    await expect(host).toHaveAccessibleDescription(/face.*friend/i, { timeout: 3000 });
+    await page.screenshot({ path: test.info().outputPath('build-touch.png') });
+    await touch.send('Input.dispatchTouchEvent', { type: 'touchCancel', touchPoints: [] });
+    await expect(host).toHaveAccessibleDescription('');
+    await visitor.setViewportSize({ width: 1366, height: 768 });
+    expect(await sharedCreation(page, visitor, 1)).toEqual(original);
+    await visitor.touchscreen.tap(647, 465);
+    await expect(host).toHaveAccessibleDescription(/face.*friend/i, { timeout: 3000 });
+    await expect(button(page, 'Host · 2')).toBeVisible();
+    await expect(host).toHaveAccessibleDescription('');
+    await leave(visitor);
+    await leave(page);
+});

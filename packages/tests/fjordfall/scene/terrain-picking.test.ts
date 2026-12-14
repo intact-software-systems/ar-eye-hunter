@@ -194,7 +194,7 @@ it('keeps glass and animated water translucent when placement ends and stops ref
         scene.draw();
         expect(renderedPaint().transparent).toBe(false);
         const wet = { ...item, surfaceEffects: { 3: 'Water' as const } };
-        scene.show([wet], '', false, [wet.id]);
+        scene.show([wet], '', { ghosts: [wet.id], invalid: false, isolated: false });
         scene.draw();
         expect(renderedPaint()).toMatchObject({ transparent: true, opacity: .62 });
         scene.show([wet], '', false);
@@ -222,7 +222,7 @@ it('projects a placement shadow under each raised ghost on Low and removes it on
     try {
         graphics.choose('Low');
         scene.environment(createTerrain('Blank world', 256, 4));
-        scene.show(flock, item.id, false, flock.map((o) => o.id));
+        scene.show(flock, item.id, { ghosts: flock.map((o) => o.id), invalid: false, isolated: false });
         scene.draw();
         function shadows() {
             const visible: THREE.Object3D[] = [];
@@ -612,6 +612,53 @@ it('does not rescan distant drawings when rain starts', () => {
         reads = 0;
         scene.play(start, .01);
         expect(reads).toBe(0);
+    }
+    finally {
+        scene.dispose();
+    }
+});
+
+it('centres non-pickable markers on the turned, scaled face and releases them on disposal', () => {
+    const { scene } = openScene();
+    const world = createWorld('shared');
+    const item = createObject(world, 'cube', { x: 1, z: 2 });
+    const sketch = { ...item.sketch, depth: 1, overrides: { 0: 3 } };
+    const cube = { ...item, sketch, turns: 1, scale: 2, height: 4 };
+    const face = { id: 'cube', block: 0, face: 5, colour: '#5fffd6' };
+    try {
+        scene.show([cube], 'cube', false);
+        scene.edit({ worldId: world.id, mode: 'Build', item: cube });
+        const pick = scene.pick({ x: 400, z: 300 });
+        scene.showPointers([face]);
+        const rendered = frame.mock.lastCall![0];
+        const rings: THREE.Mesh[] = [];
+        rendered.traverseVisible((node) => {
+            if (node instanceof THREE.Mesh && node.material.color?.getHexString() === '5fffd6') {
+                rings.push(node);
+            }
+        });
+        expect(rings).toHaveLength(1);
+        const ring = rings[0];
+        const center = ring.getWorldPosition(new THREE.Vector3());
+        expect(center.x).toBeCloseTo(1.1);
+        expect(center.y).toBeCloseTo(4.1);
+        expect(center.z).toBeCloseTo(2);
+        expect(ring.getWorldDirection(new THREE.Vector3()).x).toBeCloseTo(1);
+        expect(scene.pick({ x: 400, z: 300 })).toEqual(pick);
+        const released = new Set<string>();
+        ring.geometry.addEventListener('dispose', () => released.add('shape'));
+        if (ring.material instanceof THREE.Material) {
+            expect(ring.material.depthTest).toBe(true);
+            ring.material.addEventListener('dispose', () => released.add('colour'));
+        }
+        scene.show([cube], 'cube', { ghosts: [cube.id], invalid: false, isolated: false });
+        expect(scene.showPointers([face])).toBe(0);
+        scene.show([cube], '', { invalid: false, ghosts: [], isolated: true });
+        expect(scene.showPointers([face])).toBe(0);
+        scene.show([], '', false);
+        expect(scene.showPointers([face])).toBe(0);
+        scene.dispose();
+        expect(released).toEqual(new Set(['shape', 'colour']));
     }
     finally {
         scene.dispose();

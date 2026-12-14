@@ -1,9 +1,11 @@
 import * as THREE from 'three';
+
 import type { Terrain } from '../terrain/landscapes.ts';
 import { cameraDepth } from '../terrain/swimming-water.ts';
 import type { TerrainTool } from '../terrain/terrain-editor.tsx';
 import { groundLevel } from '../terrain/voxel-world.ts';
 import { computeFootprint } from '../world/footprint.ts';
+import { BuildMarkers, type BuildMarker } from './build-markers.ts';
 import { observePower, type GraphicsQuality } from './graphics-quality.ts';
 import type { Daylight } from './landscape/daylight.ts';
 import { LandscapeEffects } from './landscape/landscape-effects.ts';
@@ -22,7 +24,16 @@ import { PlayerAvatars, visiblePlayers } from './player-avatars.ts';
 import { SwimEffects } from './swim-effects.ts';
 import { SurfaceAtlas } from './voxel-mesh.ts';
 import { Workshop } from './workshop.ts';
+
+interface ScenePreview {
+    readonly ghosts: readonly string[];
+    readonly invalid: boolean;
+    readonly isolated: boolean;
+    readonly multi?: readonly string[];
+}
+
 export class FjordScene {
+    private preview: ScenePreview | false = false;
     private terrain?: Terrain;
     private chunks?: TerrainMesh;
     private readonly brush = new THREE.Box3Helper(new THREE.Box3(), 0x60edc3);
@@ -38,6 +49,7 @@ export class FjordScene {
     private readonly avatars = new PlayerAvatars(disposeTree);
     readonly water = new SwimEffects(this.scene);
     private readonly weather = new Precipitation(this.scene);
+    private readonly markers = new BuildMarkers();
     private readonly objects = new Map<string, CreationMesh>();
     private readonly atlas = new SurfaceAtlas();
     private animatedPaint = false;
@@ -74,7 +86,7 @@ export class FjordScene {
             this.effects = new LandscapeEffects(this.scene);
             this.stopPower = observePower(graphics, this.refresh);
             this.reducedMotion.addEventListener('change', this.refresh);
-            this.scene.add(this.footprints, this.selection, this.avatars, this.brush);
+            this.scene.add(this.markers, this.footprints, this.selection, this.avatars, this.brush);
             this.brush.visible = false;
             this.resize();
         }
@@ -162,20 +174,37 @@ export class FjordScene {
         }
     }
     partTool?: PartTool;
-    show(
-        objects: readonly WorldObject[],
-        selected: string,
-        invalid: boolean,
-        preview: readonly string[] = [],
-        isolated = false,
-        multi?: readonly string[]
-    ) {
+    show(objects: readonly WorldObject[], selected: string, preview: ScenePreview | false) {
+        this.preview = preview;
         for (const lamp of this.lamps) {
             lamp.intensity = 0;
         }
+        this.markers.show([], this.objects);
         this.avatars.show([]);
         this.water.show(objects);
         this.animatedPaint = false;
+        this.removeOutdated(objects);
+        this.selection.visible = false;
+        let count = 0;
+        for (const child of this.footprints.children) {
+            child.visible = false;
+        }
+        for (const item of objects) {
+            const entry = this.objects.get(item.id) ?? this.add(item);
+            const placing = preview && preview.ghosts.includes(item.id);
+            const mesh = entry.root;
+            mesh.position.set(item.x, preview && preview.isolated ? 0 : this.base(item), item.z);
+            if (placing && item.height) {
+                this.projectShadow(count++, item, mesh.position.y - item.height);
+            }
+            this.showCreation(entry, placing);
+            if (selected === item.id) {
+                this.showSelection(mesh, preview && preview.invalid);
+            }
+        }
+    }
+
+    private removeOutdated(objects: readonly WorldObject[]) {
         const current = new Map(objects.map((item) => [item.id, item]));
         for (const [id, entry] of this.objects) {
             const tool = this.partTool?.object === id ? this.partTool : undefined;
@@ -187,39 +216,35 @@ export class FjordScene {
                 this.objects.delete(id);
             }
         }
-        this.selection.visible = false;
-        let count = 0;
-        for (const child of this.footprints.children) {
-            child.visible = false;
-        }
-        for (const item of objects) {
-            const entry = this.objects.get(item.id) ?? this.add(item);
+    }
 
-            const mesh = entry.root;
-            mesh.position.set(item.x, isolated ? 0 : this.base(item), item.z);
-            const placing = preview.includes(item.id);
-            if (placing && item.height) {
-                this.projectShadow(count++, item, mesh.position.y - item.height);
-            }
+    private showCreation(entry: CreationMesh, placing: boolean) {
+        const { item, root: mesh } = entry;
+        const { preview } = this;
+        for (const { surface } of entry.pieces) {
+            this.animatedPaint ||= surface.animated;
+            const material = surface.mesh.material;
+            material.transparent = placing || surface.translucent;
+            material.opacity = placing ? 0.62 : 1;
+        }
+        mesh.rotation.set(0, item.turns * Math.PI / 2, 0);
+        mesh.visible = true;
+        entry.build(this.partTool?.object === item.id ? this.partTool : undefined);
+        if (preview && (preview.multi?.includes(item.id) || placing)) {
             for (const { surface } of entry.pieces) {
-                this.animatedPaint ||= surface.animated;
-                const material = surface.mesh.material;
-                material.transparent = placing || surface.translucent;
-                material.opacity = placing ? 0.62 : 1;
-            }
-            mesh.rotation.set(0, item.turns * Math.PI / 2, 0);
-            mesh.visible = true;
-            entry.build(this.partTool?.object === item.id ? this.partTool : undefined);
-            if (multi?.includes(item.id) || preview.includes(item.id)) {
-                for (const { surface } of entry.pieces) {
-                    surface.mesh.material.emissive.setHex(invalid ? 0x902010 : 0x12654d);
-                }
-            }
-            mesh.updateMatrixWorld();
-            if (selected === item.id) {
-                this.showSelection(mesh, invalid);
+                surface.mesh.material.emissive.setHex(preview.invalid ? 0x902010 : 0x12654d);
             }
         }
+        mesh.updateMatrixWorld();
+    }
+
+    showPointers(markers: readonly BuildMarker[]) {
+        if (this.disposed || this.playing || this.preview) {
+            return 0;
+        }
+        const count = this.markers.show(markers, this.objects);
+        this.draw();
+        return count;
     }
 
     private projectShadow(index: number, item: WorldObject, floor: number) {
@@ -451,6 +476,9 @@ export class FjordScene {
         this.graphics.frame(elapsed);
         const entering = !this.playing;
         this.playing = true;
+        if (entering) {
+            this.markers.show([], this.objects);
+        }
         this.playTime = frame.tick / 60;
         this.scene.fog = this.daylight.fog;
         this.selection.visible = false;
@@ -469,6 +497,11 @@ export class FjordScene {
             this.level = -1;
         }
         this.camera.rotation.set(pitch, yaw, 0, 'YXZ');
+        this.showPlayPoses(frame, focus);
+        this.draw();
+    }
+
+    private showPlayPoses(frame: PlayFrame, focus: string | undefined) {
         for (const entry of this.objects.values()) {
             entry.root.visible = false;
         }
@@ -502,7 +535,6 @@ export class FjordScene {
         for (let index = lights; index < this.lamps.length; index++) {
             this.lamps[index].intensity = 0;
         }
-        this.draw();
     }
 
     link?: { from: WorldObject; to: WorldObject; overlay: SVGSVGElement; };
@@ -582,12 +614,14 @@ export class FjordScene {
     }
     drawPhoto() {
         const visible = this.selection.visible;
+        this.markers.visible = false;
         this.selection.visible = false;
         try {
             this.draw();
         }
         finally {
             this.selection.visible = visible;
+            this.markers.visible = true;
         }
     }
     draw() {
@@ -608,6 +642,9 @@ export class FjordScene {
                 }
             }
             this.applyQuality();
+            if (!this.playing && this.markers.children.length) {
+                this.markers.fit(this.lens, this.renderer.domElement.clientHeight);
+            }
             this.renderer.render(this.scene, this.lens);
             if (!this.playing) {
                 this.onView?.();

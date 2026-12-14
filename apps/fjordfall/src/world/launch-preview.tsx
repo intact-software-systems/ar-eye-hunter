@@ -31,7 +31,7 @@ export function LaunchPreview({ trial, studio }: LaunchPreviewProps) {
 
 function startPreview(scene: FjordScene, { world, item }: Launch) {
     const size = computeSize(computeVolume(item.sketch), item.scale);
-    scene.show(world.objects, '', false, [item.id]);
+    scene.show(world.objects, '', { ghosts: [item.id], invalid: false, isolated: false });
     function begin() {
         const play = new SoloPlay(world);
         play.startAtCreation(item.id, scene.aspect);
