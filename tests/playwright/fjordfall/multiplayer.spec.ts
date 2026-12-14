@@ -133,6 +133,8 @@ test('simultaneous seat claims produce one driver and ending play restores the a
     const players = [page, guest.page];
     for (const player of players) {
         await expect(button(player, 'Drive Creation 1')).toBeVisible();
+        await expect(button(player, 'Free flight')).toHaveCount(0);
+        await expect(player.getByRole('combobox', { name: 'Play speed' })).toHaveCount(0);
     }
     await button(page, 'Pause').click();
     await page.getByText(/Host controls/).click();

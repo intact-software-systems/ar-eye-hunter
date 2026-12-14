@@ -61,10 +61,10 @@ export function PlaySession(props: SessionProps) {
     const swimmer = !studio.room && !testing && !world.game && !hud.driving
         ? world.objects.findLast((item) => item.swim)
         : undefined;
-    const [mode, setMode] = useState<'Follow' | 'Become'>();
-    function watch(next?: 'Follow' | 'Become') {
+    const [mode, setMode] = useState<'Follow' | 'Become' | 'Fly'>();
+    function watch(next?: 'Follow' | 'Become' | 'Fly') {
         input.clear();
-        input.swimmer = swimmer && next ? { id: swimmer.id, mode: next } : undefined;
+        input.view = next === 'Fly' ? next : swimmer && next ? { id: swimmer.id, mode: next } : undefined;
         setMode(next);
     }
     const bar = (
@@ -95,12 +95,15 @@ export function PlaySession(props: SessionProps) {
             )}
         </SessionBar>
     );
+    const water = hud.underwater && mode === 'Fly' && <div className="underwater-view" />;
     if (canAdjust && rate === 0) {
         return (
             <>
+                {water}
                 {bar}
                 <div className="play-status" role="status">
                     <strong>Frozen</strong>
+                    {mode === 'Fly' && <div>{hud.flightHeight}</div>}
                     <button onClick={() => speed(1)}>Resume</button>
                 </div>
             </>
@@ -108,6 +111,7 @@ export function PlaySession(props: SessionProps) {
     }
     return (
         <>
+            {water}
             {bar}
             {!studio.snapshot().testing && studio.room?.host && studio.room.access.paused && (
                 <div className="paused-host">
@@ -145,7 +149,7 @@ export function PlaySession(props: SessionProps) {
             <div className={hud.glow ? 'play-status lit' : 'play-status'} style={{ color: hud.glow }} role="status">
                 {(hud.message || hud.lit) && <span>{hud.message || 'Lights on'}</span>}
             </div>
-            {swimmer && (
+            {swimmer && mode !== 'Fly' && (
                 <div className="hud swim-actions">
                     {mode !== 'Follow' && <button onClick={() => watch('Follow')}>Follow fish</button>}
                     {mode === 'Follow' && (
@@ -180,7 +184,11 @@ export function PlaySession(props: SessionProps) {
                 input={input}
                 hud={hud}
                 occupied={occupied}
+                flight={canAdjust && !world.game && !hud.driving && (!mode || mode === 'Fly')
+                    ? () => watch(mode ? undefined : 'Fly')
+                    : undefined}
             />
+            {mode === 'Fly' && <span className="key-hint">WASD fly · Drag to look · R ascend · Q descend or dive</span>}
             {mode === 'Become' && <span className="key-hint">W/S swim · A/D turn · Q dive · R rise</span>}
             {!mode && hud.driving && vehicle?.enabled.includes('Fly') && (
                 <span className="key-hint">W/S fly · A/D steer · R ascend · Q descend</span>

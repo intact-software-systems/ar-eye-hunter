@@ -3,7 +3,12 @@ import type { PlayerInput } from './player-input.ts';
 import type { Display } from './use-play-session.ts';
 
 export function ActionButtons(
-    { input, hud, occupied }: { input: PlayerInput; hud: Display; occupied: WorldObject | undefined; }
+    { input, hud, occupied, flight }: {
+        flight?: () => void;
+        input: PlayerInput;
+        hud: Display;
+        occupied: WorldObject | undefined;
+    }
 ) {
     const vehicle = occupied?.abilities;
     const flying = vehicle?.enabled.includes('Fly');
@@ -31,14 +36,25 @@ export function ActionButtons(
             </button>
         );
     }
-    if (input.swimmer) {
-        return input.swimmer.mode === 'Become'
+    if (input.view === 'Fly') {
+        return (
+            <div className="hud bottom">
+                <strong aria-label="Flight height">{hud.flightHeight}</strong>
+                {button('KeyR', 'Ascend')}
+                {button('KeyQ', 'Descend')}
+                <button onClick={flight}>Return to avatar</button>
+            </div>
+        );
+    }
+    if (input.view) {
+        return input.view.mode === 'Become'
             ? <div className="hud bottom">{button('KeyQ', 'Dive')}{button('KeyR', 'Rise')}</div>
             : null;
     }
     return (
         <div className="hud bottom">
             {button('KeyC', 'Camera')}
+            {flight && <button onClick={flight}>Free flight</button>}
             {flying && <>{button('KeyR', 'Ascend')}{button('KeyQ', 'Descend')}</>}
             {hud.driving && !vehicle?.rideable && (
                 <>

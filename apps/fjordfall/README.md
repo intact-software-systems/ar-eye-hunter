@@ -116,6 +116,13 @@ Turquoise water marks shallows. Deep channels look darker blue. The colour follo
 
 As a swimmer speeds up, the body bends farther and beats faster. The tail and dorsal fin deflect on turns. Reduced motion holds automatic swimming clips and waves still. Player-triggered animations continue to work.
 
+While on foot in a solo sandbox, choose **Free flight** to explore with a detached camera. Move with the stick or WASD and drag to look. Hold **Ascend** (R) to climb or **Descend** (Q) to dive over water. The readout switches from elevation to depth below the local water surface. The camera stops above the seabed and at the edge of the landscape. **Return to avatar** restores your walking view. The world keeps running unless you freeze it.
+
+| Explore | Desktop | Phone |
+| --- | --- | --- |
+| Above the lagoon | [Desktop](first-play/desktop-creative-flight.png) | [Phone](first-play/phone-creative-flight.png) |
+| Underwater | [Desktop](first-play/desktop-dive.png) | [Phone](first-play/phone-dive.png) |
+
 In solo Play, open **1×** beside the sound button. Choose **¼× Slow** to watch movement closely or **Freeze** to stop the simulation. **Resume** returns to normal speed. You can also select a speed while frozen. Reset restores normal speed. These controls do not change multiplayer rooms or ability trials. [Desktop](first-play/desktop-frozen.png) · [Phone](first-play/phone-frozen.png)
 
 Release starts a single splash above the new swimmer. Moving swimmers leave a wake near the surface. Bubbles rise underwater. Low graphics quality and reduced motion turn these effects off. [Phone release](first-play/phone-release.png)

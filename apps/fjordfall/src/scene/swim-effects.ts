@@ -1,5 +1,5 @@
 import * as THREE from 'three';
-import type { SoloFrame } from '../play/fish-meal.ts';
+import type { SoloFrame } from '../play/solo-play.ts';
 import type { PlayFrame } from '../play/solo-play.ts';
 import type { GroundPoint, WorldObject } from '../world/fjord-world.ts';
 

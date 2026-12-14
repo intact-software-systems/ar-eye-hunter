@@ -1,6 +1,7 @@
 import { FixedStepClock } from '@shared/resilience/timing/fixed-step-clock.ts';
 import type { WorldPortal } from '../world/workspace-slot.ts';
-import { FishMeal, type SoloFrame } from './fish-meal.ts';
+import { fly } from './creative-flight.ts';
+import { FishMeal } from './fish-meal.ts';
 import { nearestVisible } from './nearest-interaction.ts';
 import { swimShore } from './swim.ts';
 import { syncParticipants } from './sync-participants.ts';
@@ -80,6 +81,10 @@ export interface PlayFrame {
     readonly message: string;
 }
 
+export interface SoloFrame extends PlayFrame {
+    readonly food?: GroundPoint & { readonly y: number; };
+    readonly depth?: number;
+}
 interface Camera extends GroundPoint {
     readonly y: number;
     readonly yaw: number;
@@ -214,15 +219,34 @@ export class SoloPlay {
         this.players.set('solo', player);
     }
 
-    advance(elapsedSeconds: number, input: PlayInput, view?: SwimmerView): SoloFrame {
-        const watching = swimmerControls(view, this.byId, input);
+    private flight?: Camera;
+    advance(elapsedSeconds: number, input: PlayInput, view?: SwimmerView | 'Fly'): SoloFrame {
+        const flying = view === 'Fly' && !this.game && !this.previewId && !this.players.get('solo')?.driver;
+        const watching = view === 'Fly' ? undefined : swimmerControls(view, this.byId, input);
         const steering = watching?.steering;
         if (steering) {
             this.meal = undefined;
         }
-        const frames = this.simulate(elapsedSeconds, new Map([['solo', watching ? idleInput : input]]), steering);
+        const frames = this.simulate(
+            elapsedSeconds,
+            new Map([['solo', watching || flying ? idleInput : input]]),
+            steering
+        );
         const frame = frames.get('solo')!;
-        const display = swimmerFrame(frame, watching, input.aspect);
+        let display: SoloFrame = swimmerFrame(frame, watching, input.aspect);
+        if (flying) {
+            const next = fly({
+                camera: this.flight ?? frame.camera,
+                input,
+                seconds: elapsedSeconds,
+                terrain: this.terrain
+            });
+            this.flight = next.camera;
+            display = { ...frame, ...next, prompt: '' };
+        }
+        else {
+            this.flight = undefined;
+        }
         return this.meal?.show(display) ?? display;
     }
     advanceRoom(elapsedSeconds: number, inputs: ReadonlyMap<string, PlayInput | TickInput>) {

@@ -346,3 +346,12 @@ it('accepts complete bounded schedules and rejects malformed timing', () => {
         expect(issues(value)).not.toEqual([]);
     }
 });
+
+it('keeps food visible when switching from fish follow to free flight during a meal', () => {
+    const play = new SoloPlay(world);
+    play.advance(0, idleInput, { id: fish.id, mode: 'Follow' });
+    expect(play.feed(fish.id)).toBe(true);
+    const walking = play.advance(1 / 60, idleInput);
+    expect(walking.food).toBeDefined();
+    expect(play.advance(0, idleInput, 'Fly').food).toEqual(walking.food);
+});

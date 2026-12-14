@@ -1,11 +1,7 @@
 import type { GroundPoint } from '../world/fjord-world.ts';
 import type { PlayObject, PlaySpace } from './play-space.ts';
-import type { PlayFrame } from './solo-play.ts';
+import type { PlayFrame, SoloFrame } from './solo-play.ts';
 import { canSwim } from './swim.ts';
-
-export interface SoloFrame extends PlayFrame {
-    readonly food?: GroundPoint & { readonly y: number; };
-}
 
 export class FishMeal {
     static start(body: PlayObject | undefined, space: PlaySpace, tick: number) {

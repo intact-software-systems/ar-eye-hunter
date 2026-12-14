@@ -13,7 +13,7 @@ export class PlayerInput {
         return seconds * this.speed;
     }
     previewing = false;
-    swimmer?: SwimmerView;
+    view?: SwimmerView | 'Fly';
     private readonly keys = new Set<string>();
     private readonly edges = new Set<string>();
     private horizontal = 0;

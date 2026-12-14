@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState } from 'react';
 import type { ReturnToPlay } from './return-to-play.ts';
 
-import { SoloPlay, type PlayFrame } from '../play/solo-play.ts';
+import { SoloPlay, type PlayFrame, type SoloFrame } from '../play/solo-play.ts';
 import type { FjordScene } from '../scene/fjord-scene.ts';
 import type { StudioView } from '../world/studio-view.ts';
 import type { Studio } from '../world/studio.ts';
@@ -20,6 +20,8 @@ export interface SessionProps {
 export interface Display {
     trialSuccess?: SoloPlay['trialSuccess'];
     portal?: string;
+    flightHeight?: string;
+    underwater?: boolean;
     feeding?: boolean;
     jumping?: boolean;
     game?: PlayFrame['game'];
@@ -70,7 +72,7 @@ export function usePlaySession(props: SessionProps): PlaySessionState {
 }
 
 function computeDisplay(
-    frame: PlayFrame,
+    frame: SoloFrame,
     colours: ReadonlyMap<string, string>
 ): Display {
     let lit = false;
@@ -83,7 +85,14 @@ function computeDisplay(
             }
         }
     }
+    const depth = frame.depth;
     return {
+        underwater: depth !== undefined && depth > 0,
+        flightHeight: depth === undefined
+            ? undefined
+            : depth > 0
+            ? 'Underwater · ' + depth.toFixed(1) + ' m deep'
+            : Math.round(frame.camera.y) + ' m',
         game: frame.game,
         prompt: frame.prompt,
         message: frame.message,
@@ -167,7 +176,7 @@ function startSession(
         }
         const travel = input.takeTravel();
         const sample = input.sample(driving, scene.aspect);
-        const frame = play ? play.advance(elapsed, sample, input.swimmer) : studio.room?.play?.advance(elapsed, sample);
+        const frame = play ? play.advance(elapsed, sample, input.view) : studio.room?.play?.advance(elapsed, sample);
         handle = requestAnimationFrame(render);
         if (!frame) {
             if (previous !== 'waiting') {
@@ -186,17 +195,17 @@ function startSession(
         }
         const display = displayFor(frame, now);
         display.trialSuccess = play?.trialSuccess;
-        if (play && !view.testing && !props.demo && !input.swimmer && view.portals.length) {
+        if (play && !view.testing && !props.demo && !input.view && view.portals.length) {
             display.portal = play.nearbyPortal(view.portals);
         }
         if (
-            travel && play && !props.demo && !view.testing && !input.swimmer && !frame.occupied &&
+            travel && play && !props.demo && !view.testing && !input.view && !frame.occupied &&
             (display.portal || view.returnWorld)
         ) {
             void studio.travel(display.portal);
         }
         display.feeding = play?.feeding;
-        display.jumping = input.swimmer && play?.jumping(input.swimmer.id);
+        display.jumping = input.view && input.view !== 'Fly' ? play?.jumping(input.view.id) : undefined;
         driving = display.driving;
         const signature = JSON.stringify(display);
         if (signature !== previous) {
