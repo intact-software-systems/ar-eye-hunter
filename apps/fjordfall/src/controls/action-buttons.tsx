@@ -1,17 +1,19 @@
-import type { ReactNode } from 'react';
+import { actionLabelKey } from '../play/action-label.ts';
 import type { WorldObject } from '../world/fjord-world.ts';
+import { ContextActions } from './context-actions.tsx';
 import type { PlayerInput } from './player-input.ts';
 import type { Display } from './use-play-session.ts';
 
 export function ActionButtons(
-    { input, hud, occupied, flight, children }: {
-        children?: ReactNode;
+    { input, hud, occupied, flight, context }: {
+        context?: { item: WorldObject; worldId: string; edit: () => void; };
         flight?: () => void;
         input: PlayerInput;
         hud: Display;
         occupied: WorldObject | undefined;
     }
 ) {
+    const storageKey = context ? actionLabelKey(context.worldId, context.item) : '';
     const vehicle = occupied?.abilities;
     const flying = vehicle?.enabled.includes('Fly');
     const horn = vehicle?.horn !== false || occupied?.rules.some((rule) => rule.trigger === 'Honk input');
@@ -69,8 +71,19 @@ export function ActionButtons(
                     </span>
                 </>
             )}
-            {children}
-            {hud.prompt && button('KeyE', hud.prompt)}
+            {context
+                ? (
+                    <ContextActions
+                        key={storageKey}
+                        storageKey={storageKey}
+                        item={context.item}
+                        edit={context.edit}
+                        input={input}
+                        prompt={hud.prompt}
+                        primary={(label) => button('KeyE', label)}
+                    />
+                )
+                : hud.prompt && button('KeyE', hud.prompt)}
         </div>
     );
 }

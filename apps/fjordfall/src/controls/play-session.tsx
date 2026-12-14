@@ -2,7 +2,6 @@ import { useState, type PointerEvent } from 'react';
 import { RepeatSwimmer } from '../swimming/repeat-swimmer.tsx';
 import { portalLabel } from '../world/studio-view.ts';
 import { ActionButtons } from './action-buttons.tsx';
-import { ContextActions } from './context-actions.tsx';
 import { ExplorationMap } from './exploration-map.tsx';
 import { useMovementHints } from './movement-hints.tsx';
 import { PhotoMode } from './photo-mode.tsx';
@@ -204,9 +203,8 @@ export function PlaySession(props: SessionProps) {
                 flight={canAdjust && !world.game && !hud.driving && (!mode || mode === 'Fly')
                     ? () => watch(mode ? undefined : 'Fly')
                     : undefined}
-            >
-                {focus && <ContextActions item={focus} input={input} prompt={hud.prompt} edit={() => edit(focus.id)} />}
-            </ActionButtons>
+                context={focus ? { item: focus, worldId: world.id, edit: () => edit(focus.id) } : undefined}
+            />
             {!riding && mode !== 'Follow' && hints}
         </>
     );

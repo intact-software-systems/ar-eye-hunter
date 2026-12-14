@@ -87,3 +87,76 @@ test('long creation names leave the action and wheel reachable on a small screen
     await menu.getByRole('button', { name: 'Drive ' + name }).click();
     await expect(button(page, 'Exit ' + name)).toBeInViewport({ ratio: 1 });
 });
+
+test('personalise a primary action on this device and restore the original', async ({ page }) => {
+    await button(page, 'Drive').click();
+    await button(page, 'Keep ability').click();
+    await button(page, 'Enter world').click();
+    const actions = button(page, 'Actions for Creation 1');
+    await actions.click();
+    await button(page, 'Customise action').click({ timeout: 2500 });
+    await page.getByLabel('Action name').fill('  ');
+    await button(page, 'Save label').click();
+    await expect(page.getByRole('alert')).toContainText('1 to 24');
+    await page.getByLabel('Action name').fill('Sail');
+    await expect.soft(page.getByRole('alert')).toHaveCount(0, { timeout: 700 });
+    expect.soft((await page.getByLabel('Action icon').boundingBox())!.height).toBeGreaterThanOrEqual(44);
+    await page.getByLabel('Action icon').selectOption('★');
+    await picture(page, 'edit-action');
+    await button(page, 'Save label').click();
+    const custom = button(page, '★ Sail');
+    await expect(custom).toBeVisible();
+    await picture(page, 'custom-action');
+    await button(page, 'Edit world').click();
+    await button(page, 'Shape').click();
+    await page.getByLabel('Object name').fill('Ferry');
+    await page.getByLabel('Object name').press('Enter');
+    await button(page, 'Enter world').click();
+    await expect(button(page, 'Actions for Ferry')).toBeVisible();
+    await expect(custom).toBeVisible();
+    await custom.click();
+    await expect(button(page, 'Exit Ferry')).toBeVisible();
+    await button(page, 'Reset').click();
+    await button(page, 'Actions for Ferry').click();
+    await button(page, 'Customise action').click();
+    await button(page, 'Use original').click();
+    await expect(button(page, 'Drive Ferry')).toBeVisible();
+});
+
+test('keyboard users can cancel a label change and return to the menu', async ({ page }) => {
+    await button(page, 'Drive').click();
+    await button(page, 'Keep ability').click();
+    await button(page, 'Enter world').click();
+    const actions = button(page, 'Actions for Creation 1');
+    await expect(actions).toBeVisible();
+    await page.keyboard.press('x');
+    const customise = button(page, 'Customise action');
+    await customise.press('Enter');
+    await expect(page.getByLabel('Action name')).toBeFocused();
+    await page.keyboard.type('example');
+    await button(page, 'Back').press('Enter');
+    await expect(customise).toBeFocused();
+    await page.keyboard.press('Escape');
+    await expect(actions).toBeFocused();
+    await expect(button(page, 'Drive Creation 1')).toBeVisible();
+});
+
+test('keep the default action usable and explain when private labels cannot load', async ({ page }) => {
+    await button(page, 'Drive').click();
+    await button(page, 'Keep ability').click();
+    await page.evaluate(() => {
+        const open = indexedDB.open.bind(indexedDB);
+        indexedDB.open = (name, version) => {
+            if (name.includes('fjordfall-action-labels')) {
+                throw new Error('Storage unavailable');
+            }
+            return open(name, version);
+        };
+    });
+    await button(page, 'Enter world').click();
+    await button(page, 'Actions for Creation 1').click();
+    const menu = page.getByRole('dialog', { name: 'Creation 1 actions' });
+    await expect(menu.getByRole('alert')).toContainText('Cannot load', { timeout: 2500 });
+    await menu.getByRole('button', { name: 'Drive Creation 1' }).click();
+    await expect(button(page, 'Exit Creation 1')).toBeVisible();
+});

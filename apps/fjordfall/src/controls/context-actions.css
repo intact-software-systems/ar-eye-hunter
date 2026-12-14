@@ -36,3 +36,21 @@
 .action-wheel .guide-to-creation { grid-area: 2 / 1 / 3 / 4; margin-right: 10px; }
 .action-wheel .edit { grid-area: 2 / 4 / 3 / 7; margin-left: 10px; }
 .action-wheel .close { grid-area: 3 / 3 / 4 / 5; }
+
+.context-actions form { display: grid; gap: 10px; min-width: 0; }
+.context-actions form label { justify-content: space-between; }
+.context-actions form input { width: 56%; }
+.context-actions form select {
+    appearance: none;
+    font-size: 20px;
+    height: 44px;
+    text-align: center;
+    width: 56%;
+}
+.context-actions form label:has(select) { position: relative; }
+.context-actions form label:has(select)::after {
+    content: '⌄';
+    position: absolute;
+    right: 12px;
+    pointer-events: none;
+}

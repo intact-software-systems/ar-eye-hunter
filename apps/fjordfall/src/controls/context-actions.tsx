@@ -1,5 +1,6 @@
-import { useEffect, useRef, useState } from 'react';
+import { useEffect, useRef, useState, type ReactNode } from 'react';
 import type { WorldObject } from '../world/fjord-world.ts';
+import { ActionLabelEditor, useActionLabel } from './action-label-editor.tsx';
 import type { PlayerInput } from './player-input.ts';
 import './context-actions.css';
 
@@ -7,9 +8,14 @@ interface Props {
     readonly item: WorldObject;
     readonly input: PlayerInput;
     readonly prompt: string;
+    readonly storageKey: string;
+    readonly primary: (label: string) => ReactNode;
     readonly edit: () => void;
 }
-export function ContextActions({ item, input, prompt, edit }: Props) {
+export function ContextActions({ item, input, prompt, edit, storageKey, primary }: Props) {
+    const { label, loading, setLabel, error } = useActionLabel(prompt ? storageKey : '');
+    const [panel, show] = useState<'menu' | 'editor' | 'return'>('menu');
+    const title = label ? label.icon + ' ' + label.name : prompt;
     const trigger = useRef<HTMLButtonElement>(null);
     const dialog = useRef<HTMLDialogElement>(null);
     const [list, setList] = useState(false);
@@ -38,6 +44,7 @@ export function ContextActions({ item, input, prompt, edit }: Props) {
     }
     function finish(action: string) {
         input.clear();
+        show('menu');
         input.previewing = false;
         trigger.current?.focus();
         if (action === 'primary') {
@@ -62,21 +69,54 @@ export function ContextActions({ item, input, prompt, edit }: Props) {
                 aria-label={item.name + ' actions'}
                 onClose={(event) => finish(event.currentTarget.returnValue)}
             >
-                <div className="row">
-                    <strong>{item.name}</strong>
-                    <button onClick={() => setList(!list)}>{list ? 'Show wheel' : 'Show list'}</button>
-                </div>
-                <div className={list ? 'action-list' : 'action-wheel'}>
-                    {prompt && (
-                        <button className="primary" onClick={() => dialog.current?.close('primary')}>{prompt}</button>
+                {panel === 'editor'
+                    ? (
+                        <ActionLabelEditor
+                            original={prompt}
+                            storageKey={storageKey}
+                            label={label}
+                            back={() => show('return')}
+                            done={(value) => {
+                                setLabel(value);
+                                dialog.current?.close('');
+                            }}
+                        />
+                    )
+                    : (
+                        <>
+                            <div className="row">
+                                <strong>{item.name}</strong>
+                                <button onClick={() => setList(!list)}>{list ? 'Show wheel' : 'Show list'}</button>
+                            </div>
+                            <div className={list ? 'action-list' : 'action-wheel'}>
+                                {prompt && (
+                                    <button className="primary" onClick={() => dialog.current?.close('primary')}>
+                                        {title}
+                                    </button>
+                                )}
+                                <button className="guide-to-creation" onClick={() => dialog.current?.close('guide')}>
+                                    Guide to creation
+                                </button>
+                                <button className="edit" onClick={() => dialog.current?.close('edit')}>
+                                    Edit creation
+                                </button>
+                                <button className="close" onClick={() => dialog.current?.close('')}>Close</button>
+                            </div>
+                            {error
+                                ? <span role="alert">{error}</span>
+                                : prompt && (
+                                    <button
+                                        autoFocus={panel === 'return'}
+                                        disabled={loading}
+                                        onClick={() => show('editor')}
+                                    >
+                                        Customise action
+                                    </button>
+                                )}
+                        </>
                     )}
-                    <button className="guide-to-creation" onClick={() => dialog.current?.close('guide')}>
-                        Guide to creation
-                    </button>
-                    <button className="edit" onClick={() => dialog.current?.close('edit')}>Edit creation</button>
-                    <button className="close" onClick={() => dialog.current?.close('')}>Close</button>
-                </div>
             </dialog>
+            {title && primary(title)}
         </>
     );
 }
