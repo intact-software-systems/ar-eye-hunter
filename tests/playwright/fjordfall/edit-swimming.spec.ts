@@ -1,0 +1,160 @@
+import {
+    expect,
+    test,
+    type Page
+} from '@playwright/test';
+
+import { createTrout } from '../../../apps/fjordfall/src/drawing/create-trout.ts';
+import { starterTerrain } from '../../../apps/fjordfall/src/terrain/starter-terrain.ts';
+import {
+    createObject,
+    createWorld,
+    type WorldObject
+} from '../../../apps/fjordfall/src/world/fjord-world.ts';
+
+import {
+    button,
+    picture,
+    worldFile
+} from './studio-controls.ts';
+
+async function openLagoon(page: Page) {
+    const world = { ...createWorld('bay'), name: 'Trout bay', terrain: starterTerrain('Archipelago') };
+    const trout: WorldObject = {
+        ...createObject(world, 'trout', { x: 13.5, z: 27.5 }),
+        sketch: createTrout(),
+        solid: false,
+        speed: 3,
+        swim: {
+            mode: 'Follow path',
+            radius: 4,
+            personality: 'Social',
+            schedule: { activeSeconds: 8, restSeconds: 7 },
+            route: [{ x: 12.5, z: 27.5, depth: .12 }, { x: 12.5, z: 26.5, depth: .12 }]
+        }
+    };
+    const obstacle = { ...createObject(world, 'rock', { x: 19, z: 27.5 }), sketch: createTrout() };
+    await page.goto('/#studio');
+    await button(page, 'Worlds').click();
+    await page.getByLabel('Import world').setInputFiles({
+        name: 'trout.json',
+        mimeType: 'application/json',
+        buffer: Buffer.from(JSON.stringify({ ...world, objects: [trout, obstacle] }))
+    });
+    await expect(button(page, 'Worlds')).toHaveText('Trout bay');
+    const before = (await worldFile(page)).world;
+    await button(page, 'Close').click();
+    await button(page, 'Enter world').click();
+    await button(page, 'Edit fish').click();
+    await button(page, 'Edit swimming').click();
+    return before;
+}
+
+test('revise the selected swimmer’s loop, recover an invalid path and resume after applying', async ({ page }) => {
+    const before = await openLagoon(page);
+    const [fish, obstacle] = before.objects;
+    await expect(button(page, 'Follow path')).toHaveAttribute('aria-pressed', 'true');
+    await expect(button(page, 'Move point 2')).toBeVisible();
+    await button(page, 'Clear path').click();
+    await expect(page.getByText('Add a swim point.')).toBeVisible();
+    await expect(button(page, 'Done')).toBeDisabled();
+    await button(page, 'Undo point').click();
+    await button(page, 'Move point 1').press('ArrowLeft');
+    await button(page, 'Dive').click();
+    const dialog = page.getByRole('dialog', { name: 'Edit swimming' });
+    expect(await dialog.evaluate((node) => node.scrollWidth - node.clientWidth)).toBeLessThanOrEqual(1);
+    await expect(page.getByLabel('Edit loop in 3D')).toBeVisible();
+    await picture(page, 'edit-loop');
+    await button(page, 'Done').click();
+    await button(page, 'Apply changes').click();
+    await expect(button(page, 'Saved')).toBeVisible();
+    await button(page, 'Resume play').click();
+    await button(page, 'Edit world').click();
+    await page.reload();
+    const route = [
+        { x: 12, z: 27.5, depth: .12 },
+        { x: 12.5, z: 26.5, depth: .12 },
+        { x: 12.5, z: 26.5, depth: .32 }
+    ];
+    expect((await worldFile(page)).world).toEqual({
+        ...before,
+        objects: [{ ...fish, swim: { ...fish.swim, route } }, obstacle]
+    });
+});
+
+test('cancel a mode change, apply nearby and switch to free swimming on the same fish', async ({ page }) => {
+    const before = await openLagoon(page);
+    const [fish, obstacle] = before.objects;
+    await button(page, 'Clear path').click();
+    await button(page, 'Add right').click();
+    await button(page, 'Add right').click();
+    await expect(page.getByText('Keep the swim path clear of solid creations.')).toBeVisible();
+    await expect(button(page, 'Done')).toBeDisabled();
+    await button(page, 'Free swim').click();
+    await expect(button(page, 'Done')).toBeEnabled();
+    await page.getByRole('dialog').getByRole('button', { name: 'Cancel' }).click();
+    await button(page, 'Edit swimming').click();
+    await expect(button(page, 'Follow path')).toHaveAttribute('aria-pressed', 'true');
+    await button(page, 'Stay nearby').click();
+    await button(page, 'Done').click();
+    await button(page, 'Cancel').click();
+    expect((await worldFile(page)).world).toEqual(before);
+    await button(page, 'Close').click();
+    for (const mode of ['Stay nearby', 'Free swim']) {
+        await button(page, 'Resume play').click();
+        await button(page, 'Edit fish').click();
+        await button(page, 'Edit swimming').click();
+        await button(page, mode).click();
+        await button(page, 'Done').click();
+        await button(page, 'Apply changes').click();
+        await expect(button(page, 'Saved')).toBeVisible();
+        expect((await worldFile(page)).world.objects).toEqual([
+            { ...fish, swim: { ...fish.swim, mode, route: [] } },
+            obstacle
+        ]);
+        await button(page, 'Close').click();
+    }
+    await button(page, 'Undo').click();
+    expect((await worldFile(page)).world.objects[0].swim?.mode).toBe('Stay nearby');
+});
+
+test('move points by drag and tap on a narrow screen, keeping the preview and undo in reach', async ({ page, hasTouch }) => {
+    await page.setViewportSize({ width: 320, height: 568 });
+    await openLagoon(page);
+    const handle = button(page, 'Move point 1');
+    const overlay = page.getByLabel('Edit loop in 3D');
+    const dialog = page.getByRole('dialog', { name: 'Edit swimming' });
+    await expect(button(page, 'Done')).toBeInViewport({ ratio: 1 });
+    await expect(button(page, 'Undo point')).toBeInViewport({ ratio: 1 });
+    expect(await dialog.evaluate((node) => node.scrollWidth - node.clientWidth)).toBeLessThanOrEqual(1);
+    const origin = (await handle.boundingBox())!;
+    await page.mouse.move(origin.x + origin.width / 2, origin.y + origin.height / 2);
+    await page.mouse.down();
+    await page.mouse.move(origin.x - 5, origin.y + origin.height / 2, { steps: 4 });
+    await page.mouse.up();
+    await expect.poll(async () => (await handle.boundingBox())!.x).toBeLessThan(origin.x - 6);
+    await button(page, 'Undo point').click();
+    await expect.poll(async () => (await handle.boundingBox())!.x).toBeCloseTo(origin.x, 0);
+    const picker = page.getByLabel('Point to move');
+    await picker.selectOption({ label: 'Point 1 · 0.12 m' });
+    const box = (await overlay.boundingBox())!;
+    // Tap clear water beyond the first handle's touch target.
+    const position = { x: box.width / 2 + box.height / 10, y: box.height / 2 };
+    if (hasTouch) {
+        await overlay.tap({ position });
+    }
+    else {
+        await overlay.click({ position });
+    }
+    await expect(picker).toHaveValue('');
+    await picture(page, 'edit-loop-narrow');
+    await button(page, 'Done').click();
+    await button(page, 'Apply changes').click();
+    const fish = (await worldFile(page)).world.objects[0];
+    const [moved, ...unchanged] = fish.swim!.route;
+    // One screen pixel at this size can round to the next 10 cm grid point.
+    expect(Math.abs(moved.x - 14.3)).toBeLessThan(.11);
+    expect(Math.abs(moved.z - 27.5)).toBeLessThan(.11);
+    expect(moved.depth).toBe(.12);
+    expect(unchanged).toEqual([{ x: 12.5, z: 26.5, depth: .12 }]);
+});

@@ -10,19 +10,32 @@ const directions = [
     { label: 'Rise', x: 0, z: 0 }
 ];
 
-interface PathProps {
+interface PathProps extends Omit<LoopProps, 'clear'> {
     readonly editing: boolean;
     readonly setEditing: (open: boolean) => void;
+    readonly undo: () => void;
+}
+
+interface LoopProps {
     readonly fish: WorldObject;
     readonly route: readonly SwimPoint[];
-    readonly undo: () => void;
+    readonly undo: (() => void) | undefined;
     readonly change: (route: readonly SwimPoint[]) => void;
+    readonly clear: (() => void) | undefined;
 }
 
 export function SwimPath({ fish, route, change, undo, editing, setEditing }: PathProps) {
     if (!editing) {
         return <button onClick={() => setEditing(true)}>Set swim path</button>;
     }
+    function clear() {
+        change([]);
+        setEditing(false);
+    }
+    return <SwimLoop fish={fish} route={route} change={change} clear={clear} undo={route.length ? undo : undefined} />;
+}
+
+export function SwimLoop({ fish, route, change, clear, undo }: LoopProps) {
     const last = route.at(-1) ?? { x: fish.x, z: fish.z, depth: .12 };
     const radius = Math.max(1, ...route.map((point) => Math.hypot(point.x - fish.x, point.z - fish.z)));
     const scale = 6 / radius;
@@ -53,15 +66,8 @@ export function SwimPath({ fish, route, change, undo, editing, setEditing }: Pat
                         </button>
                     );
                 })}
-                <button disabled={!route.length} onClick={undo}>Undo point</button>
-                <button
-                    onClick={() => {
-                        change([]);
-                        setEditing(false);
-                    }}
-                >
-                    Clear path
-                </button>
+                <button disabled={!undo} onClick={undo}>Undo point</button>
+                <button disabled={!clear} onClick={clear}>Clear path</button>
             </div>
         </fieldset>
     );

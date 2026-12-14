@@ -1,4 +1,6 @@
 import type { ReactNode } from 'react';
+
+import { EditSwimming } from '../swimming/edit-swimming.tsx';
 import { PersonalityPicker } from '../swimming/personality-picker.tsx';
 import { RestControls } from '../swimming/rest-controls.tsx';
 import { SwimWorkshop } from '../swimming/swim-workshop.tsx';
@@ -13,23 +15,6 @@ interface WorkshopProps {
     readonly audio: SoundBank;
     readonly item: WorldObject;
     readonly children: ReactNode;
-}
-
-function draftStatus(studio: Studio) {
-    const view = studio.snapshot();
-    if (studio.room) {
-        return 'Private draft';
-    }
-    if (view.draftNotice) {
-        return 'Check draft';
-    }
-    if (view.status === 'Retry' || view.status === 'Conflict') {
-        return 'Draft not saved';
-    }
-    if (view.draftSaving || view.status === 'Saving') {
-        return 'Saving draft…';
-    }
-    return 'Draft saved';
 }
 
 export function WorkshopPanel({ studio, audio, item, children, buildSpot }: WorkshopProps) {
@@ -48,21 +33,7 @@ export function WorkshopPanel({ studio, audio, item, children, buildSpot }: Work
                 </button>
             </div>
             <div className="workshop-tools">
-                {!studio.room && item.swim && (
-                    <>
-                        <PersonalityPicker
-                            value={item.swim.personality}
-                            choose={(personality) => studio.update({ ...item, swim: { ...item.swim!, personality } })}
-                        />
-                        <RestControls
-                            schedule={item.swim.schedule}
-                            change={(schedule) => {
-                                const { schedule: previous, ...swim } = item.swim!;
-                                studio.update({ ...item, swim: schedule ? { ...swim, schedule } : swim });
-                            }}
-                        />
-                    </>
-                )}
+                {!studio.room && item.swim && <SwimmerTools studio={studio} item={item} />}
                 {children}
             </div>
             <div className="workshop-actions">
@@ -74,23 +45,60 @@ export function WorkshopPanel({ studio, audio, item, children, buildSpot }: Work
                             <button onClick={() => studio.cancelEdit()}>Cancel</button>
                         </>
                     )
-                    : (
-                        <>
-                            <button
-                                className={studio.room ? 'primary' : undefined}
-                                onClick={() => {
-                                    studio.beginPlacement('new');
-                                    if (buildSpot && studio.snapshot().pending?.id === item.id) {
-                                        studio.placeAt(buildSpot);
-                                    }
-                                }}
-                            >
-                                Place in world
-                            </button>
-                            {!studio.room && <SwimWorkshop studio={studio} item={item} />}
-                        </>
-                    )}
+                    : <NewCreationActions studio={studio} item={item} buildSpot={buildSpot} />}
             </div>
         </>
     );
+}
+
+function SwimmerTools({ studio, item }: Pick<WorkshopProps, 'studio' | 'item'>) {
+    const swim = item.swim!;
+    return (
+        <>
+            {studio.snapshot().editing && <EditSwimming studio={studio} item={item} />}
+            <PersonalityPicker
+                value={swim.personality}
+                choose={(personality) => studio.update({ ...item, swim: { ...swim, personality } })}
+            />
+            <RestControls
+                schedule={swim.schedule}
+                change={(schedule) => {
+                    const { schedule: previous, ...movement } = swim;
+                    studio.update({ ...item, swim: schedule ? { ...movement, schedule } : movement });
+                }}
+            />
+        </>
+    );
+}
+
+function NewCreationActions({ studio, item, buildSpot }: Pick<WorkshopProps, 'studio' | 'item' | 'buildSpot'>) {
+    function place() {
+        studio.beginPlacement('new');
+        if (buildSpot && studio.snapshot().pending?.id === item.id) {
+            studio.placeAt(buildSpot);
+        }
+    }
+    return (
+        <>
+            <button className={studio.room ? 'primary' : undefined} onClick={place}>Place in world</button>
+            {!studio.room && <SwimWorkshop studio={studio} item={item} />}
+        </>
+    );
+}
+
+function draftStatus(studio: Studio) {
+    const view = studio.snapshot();
+    if (studio.room) {
+        return 'Private draft';
+    }
+    if (view.draftNotice) {
+        return 'Check draft';
+    }
+    if (view.status === 'Retry' || view.status === 'Conflict') {
+        return 'Draft not saved';
+    }
+    if (view.draftSaving || view.status === 'Saving') {
+        return 'Saving draft…';
+    }
+    return 'Draft saved';
 }

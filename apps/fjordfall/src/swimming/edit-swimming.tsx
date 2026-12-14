@@ -1,0 +1,156 @@
+import {
+    useMemo,
+    useRef,
+    useState
+} from 'react';
+
+import { jsonEquals } from '@shared/repository/state-utils.ts';
+
+import { swimIssue } from '../play/swim-issue.ts';
+import {
+    swimModes,
+    type Swimming,
+    type SwimPoint
+} from '../play/swim.ts';
+import type { FjordWorld, WorldObject } from '../world/fjord-world.ts';
+import type { Studio } from '../world/studio.ts';
+import { SwimLoop } from './swim-path.tsx';
+import { SwimPreview } from './swim-preview.tsx';
+import './swim-workshop.css';
+import './edit-swimming.css';
+
+interface SwimmingProps {
+    readonly studio: Studio;
+    readonly item: WorldObject;
+}
+
+interface SessionProps extends SwimmingProps {
+    readonly close: () => void;
+}
+
+interface SwimEdit {
+    readonly fish: WorldObject & { readonly swim: Swimming; };
+    readonly world: FjordWorld;
+    readonly issue: string;
+    readonly notice: string;
+    readonly change: (points: readonly SwimPoint[]) => void;
+    readonly undo: (() => void) | undefined;
+    readonly done: () => void;
+    readonly choose: (mode: Swimming['mode']) => void;
+}
+
+export function EditSwimming({ studio, item }: SwimmingProps) {
+    const dialog = useRef<HTMLDialogElement>(null);
+    const [draft, open] = useState<WorldObject>();
+    return (
+        <>
+            <button
+                onClick={() => {
+                    open(item);
+                    dialog.current!.showModal();
+                }}
+            >
+                Edit swimming
+            </button>
+            <dialog
+                ref={dialog}
+                aria-label="Edit swimming"
+                className="swim-workshop edit-swimming"
+                onClose={() => open(undefined)}
+            >
+                {draft && <SwimmingSession studio={studio} item={draft} close={() => dialog.current?.close()} />}
+            </dialog>
+        </>
+    );
+}
+
+function useSwimEdit({ studio, item, close }: SessionProps): SwimEdit {
+    const [source] = useState(() => studio.snapshot().world);
+    const [mode, choose] = useState(item.swim!.mode);
+    const [history, record] = useState<readonly (readonly SwimPoint[])[]>([item.swim!.route]);
+    const [notice, report] = useState('');
+    const route = history.at(-1)!;
+    const following = mode === 'Follow path';
+    const fish = useMemo(() => {
+        const swim: Swimming = { ...item.swim!, mode, route: following ? route : [] };
+        return { ...item, swim };
+    }, [item, mode, following, route]);
+    // SwimPreview and its overlay frame the last model. Only reorder the private trial.
+    const world = useMemo(() => ({
+        ...source,
+        objects: [...source.objects.filter((other) => other.id !== fish.id), fish]
+    }), [source, fish]);
+    const issue = swimIssue(fish, source);
+    function change(points: readonly SwimPoint[]) {
+        report('');
+        record([...history.slice(-63), points]);
+    }
+    function done() {
+        const view = studio.snapshot();
+        if (
+            studio.room || view.world !== source || view.mode !== 'Create' || view.draft !== item ||
+            view.editing?.id !== item.id
+        ) {
+            report('This draft changed. Cancel and reopen swimming.');
+            return;
+        }
+        if (!issue && (jsonEquals(item.swim, fish.swim) || studio.update(fish))) {
+            close();
+        }
+        else {
+            report(studio.snapshot().notice);
+        }
+    }
+    const undo = history.length > 1 ? () => record(history.slice(0, -1)) : undefined;
+    return { fish, world, issue, notice, change, undo, done, choose };
+}
+
+function SwimmingSession(props: SessionProps) {
+    const { fish, world, issue, notice, change, undo, done, choose } = useSwimEdit(props);
+    const { mode, route } = fish.swim;
+    const following = mode === 'Follow path';
+    const [paused, pause] = useState(() => matchMedia('(prefers-reduced-motion: reduce)').matches);
+    return (
+        <>
+            <div className="row">
+                <button onClick={props.close}>Cancel</button>
+                <strong>Edit swimming</strong>
+                <button className="primary" disabled={!!issue} onClick={done}>Done</button>
+            </div>
+            <div className="swim-window">
+                <SwimPreview
+                    world={world}
+                    quality={props.studio.graphics.choice}
+                    paused={paused || !!issue}
+                    placement={false}
+                    editLoop={following ? change : undefined}
+                />
+                {!issue && <button onClick={() => pause(!paused)}>{paused ? 'Resume preview' : 'Pause preview'}
+                </button>}
+            </div>
+            <div className="swim-settings">
+                <div className="row">
+                    {swimModes.map((name) => (
+                        <button
+                            key={name}
+                            aria-pressed={mode === name}
+                            onClick={() => choose(name)}
+                        >
+                            {name}
+                        </button>
+                    ))}
+                </div>
+                {(issue || notice) && <span role="alert">{issue || notice}</span>}
+                {following && (
+                    <SwimLoop
+                        fish={fish}
+                        route={route}
+                        change={change}
+                        clear={route.length ? () => change([]) : undefined}
+                        undo={undo}
+                    />
+                )}
+            </div>
+        </>
+    );
+}

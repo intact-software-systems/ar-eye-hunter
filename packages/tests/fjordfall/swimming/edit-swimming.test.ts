@@ -1,0 +1,148 @@
+// @vitest-environment happy-dom
+import { createElement } from 'react';
+import { flushSync } from 'react-dom';
+import { createRoot } from 'react-dom/client';
+import { expect, it } from 'vitest';
+
+import { SoundBank } from '../../../../apps/fjordfall/src/controls/sound-bank.ts';
+import { WorkshopPanel } from '../../../../apps/fjordfall/src/controls/workshop-panel.tsx';
+import { createTrout } from '../../../../apps/fjordfall/src/drawing/create-trout.ts';
+import { SwimPath } from '../../../../apps/fjordfall/src/swimming/swim-path.tsx';
+import { starterTerrain } from '../../../../apps/fjordfall/src/terrain/starter-terrain.ts';
+import {
+    createObject,
+    createWorld,
+    type WorldObject
+} from '../../../../apps/fjordfall/src/world/fjord-world.ts';
+import { Studio } from '../../../../apps/fjordfall/src/world/studio.ts';
+import { WorldLibrary, type WorldSlot } from '../../../../apps/fjordfall/src/world/world-library.ts';
+
+const bay = { ...createWorld('bay'), terrain: starterTerrain('Archipelago') };
+const item: WorldObject = {
+    ...createObject(bay, 'fish', { x: 13.5, z: 27.5 }),
+    sketch: createTrout(),
+    libraryVersion: 'pin',
+    solid: false,
+    rules: [{ id: 'shine', trigger: 'Interact', actions: [{ kind: 'Toggle open', target: 'rock' }] }],
+    swim: { mode: 'Free swim', radius: 5, personality: 'Lazy', route: [] }
+};
+const rock = { ...createObject(bay, 'rock', { x: 19, z: 27.5 }), sketch: createTrout() };
+const world = { ...bay, objects: [item, rock] };
+
+async function openEditor() {
+    let slot: WorldSlot = { world, savedAt: 1 };
+    const nextId = () => 'initial';
+    const library = new WorldLibrary({
+        nextId,
+        now: () => 2,
+        exclusive: (operation) => operation(),
+        open: async () => ({
+            get: async (id) => slot.world.id === id ? slot : undefined,
+            getAll: async () => [slot],
+            set: async (_, value) => {
+                slot = value;
+            },
+            close: async () => true
+        })
+    });
+    const studio = new Studio({ library, nextId });
+    await studio.files.start();
+    studio.select(item.id);
+    await studio.editCreation();
+    expect(studio.snapshot().editing).toEqual(item);
+
+    const panel = document.body.appendChild(document.createElement('div'));
+    const root = createRoot(panel);
+    flushSync(() => root.render(createElement(WorkshopPanel, { studio, item: studio.selection!, audio: new SoundBank(), children: null })));
+    function click(label: string) {
+        const button = [...panel.querySelectorAll('button')].find((node) => node.textContent === label);
+        expect(button, label).toBeDefined();
+        flushSync(() => button!.click());
+    }
+    async function close() {
+        root.unmount();
+        panel.remove();
+        await studio.dispose();
+    }
+    return { studio, panel, click, close };
+}
+
+it('keeps the obstacle in the loop trial and records only the repaired draft as one undo step', async () => {
+    const { studio, panel, click, close } = await openEditor();
+    try {
+        click('Edit swimming');
+        click('Follow path');
+        click('Add right');
+        click('Add right');
+        expect(panel.textContent).toContain('Keep the swim path clear of solid creations.');
+        click('Done');
+        expect(studio.selection).toEqual(item);
+        click('Undo point');
+        click('Done');
+        expect(studio.selection).toEqual({
+            ...item,
+            swim: { ...item.swim, mode: 'Follow path', route: [{ x: 14.5, z: 27.5, depth: .12 }] }
+        });
+        expect(studio.snapshot().world).toEqual(world);
+        studio.history(false);
+        expect(studio.selection).toEqual(item);
+    }
+    finally {
+        await close();
+    }
+});
+
+it('rejects a stale swimming edit after another change to the same draft', async () => {
+    const { studio, click, close } = await openEditor();
+    try {
+        click('Edit swimming');
+        click('Stay nearby');
+        const updated = { ...item, speed: 4 };
+        expect(studio.update(updated)).toBe(true);
+        click('Done');
+        expect(studio.selection).toEqual(updated);
+    }
+    finally {
+        await close();
+    }
+});
+
+it('lets a player leave the optional release path editor before placing any points', () => {
+    const panel = document.createElement('div');
+    const root = createRoot(panel);
+    let editing = true;
+    try {
+        flushSync(() =>
+            root.render(createElement(SwimPath, {
+                fish: item,
+                route: [],
+                editing,
+                setEditing: (open) => {
+                    editing = open;
+                },
+                change: () => {},
+                undo: () => {}
+            }))
+        );
+        const clear = [...panel.querySelectorAll('button')].find((node) => node.textContent === 'Clear path');
+        clear!.click();
+        expect(editing).toBe(false);
+    }
+    finally {
+        root.unmount();
+    }
+});
+
+it('does not consume draft undo when previewing another mode then returning to the original', async () => {
+    const { studio, click, close } = await openEditor();
+    try {
+        click('Edit swimming');
+        click('Stay nearby');
+        click('Free swim');
+        click('Done');
+        expect(studio.canUndo).toBe(false);
+    }
+    finally {
+        await close();
+    }
+});
