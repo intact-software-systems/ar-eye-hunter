@@ -958,11 +958,26 @@ test('a guest sees the host’s quick touch on a face and receives the paint edi
     await joinPainters(host, page);
     const landscape = page.getByLabel('Fjordfall landscape', { exact: true });
     await expect(landscape).toHaveAccessibleDescription('');
-    await Promise.all([
-        expect(landscape).toHaveAccessibleDescription(/face.*friend/i, { timeout: 3000 }),
-        host.touchscreen.tap(438, 427),
-        expect(button(page, 'Guest · 2')).toBeVisible()
-    ]);
+    // A slow scene rebuild can leave less than one Playwright polling interval before expiry.
+    const feedback = await landscape.evaluateHandle((canvas) => {
+        const first = { description: '' };
+        const observer = new MutationObserver(() => {
+            first.description ||= canvas.getAttribute('aria-description') ?? '';
+        });
+        observer.observe(canvas, { attributeFilter: ['aria-description'] });
+        return { first, observer };
+    });
+    try {
+        await host.touchscreen.tap(438, 427);
+        await expect.poll(() => feedback.evaluate(({ first }) => first.description), { timeout: 3000 }).toMatch(
+            /face.*friend/i
+        );
+        await expect(button(page, 'Guest · 2')).toBeVisible();
+    }
+    finally {
+        await feedback.evaluate(({ observer }) => observer.disconnect());
+        await feedback.dispose();
+    }
     await expect(landscape).toHaveAccessibleDescription('');
     await leave(page);
     await leave(host);
