@@ -1,7 +1,10 @@
+import { jsonEquals } from '../../../../shared/repository/state-utils.ts';
+
 import type { JsonComparisonObject, JsonValue } from '../../../json-compare/compare-json-values.ts';
 
 import type { MixedFleet } from './compute-mixed-fleet.ts';
 import { isJsonObject } from './decode-mixed-rtc-evidence.ts';
+import { decodeFleetReceipts } from './send-diagnosis/decode-fleet-receipts.ts';
 
 export interface QualifiedDelivery {
     readonly passed: boolean;
@@ -34,23 +37,16 @@ export function computeQualifiedDelivery(
         return undefined;
     }
     if (fleet.total === 2) {
-        const { githubToCloudflare, cloudflareToGithub } = receipts;
-        if (
-            Object.keys(receipts).some((key) =>
-                !['runId', 'observations', 'passed', 'githubToCloudflare', 'cloudflareToGithub'].includes(key)
-            ) || typeof githubToCloudflare !== 'boolean' ||
-            typeof cloudflareToGithub !== 'boolean'
-        ) {
-            return undefined;
-        }
-        const received = Number(githubToCloudflare) + Number(cloudflareToGithub);
-        return { passed: receipts.passed && received === 2, received, sent: received === 2 ? 2 : undefined };
+        return computePairDelivery(receipts);
     }
     const { delivery, agents, unavailableAgents, commandOnly } = receipts;
     if (
         receipts.githubToCloudflare !== undefined || receipts.cloudflareToGithub !== undefined ||
         !isJsonObject(delivery) || Object.keys(delivery).length !== 4 || !Array.isArray(agents) ||
-        !Array.isArray(unavailableAgents) || !Array.isArray(commandOnly)
+        !Array.isArray(unavailableAgents) || !Array.isArray(commandOnly) ||
+        (receipts.incomplete !== undefined && receipts.incomplete !== false) ||
+        receipts.collectionFailure !== undefined ||
+        (receipts.diagnosis !== undefined && !jsonEquals(receipts.diagnosis, decodeFleetReceipts(receipts).right))
     ) {
         return undefined;
     }
@@ -75,6 +71,19 @@ export function computeQualifiedDelivery(
     return { passed, sent, received };
 }
 
+function computePairDelivery(receipts: JsonComparisonObject): QualifiedDelivery | undefined {
+    const { githubToCloudflare, cloudflareToGithub } = receipts;
+    if (
+        Object.keys(receipts).some((key) =>
+            !['runId', 'observations', 'passed', 'githubToCloudflare', 'cloudflareToGithub'].includes(key)
+        ) || typeof githubToCloudflare !== 'boolean' || typeof cloudflareToGithub !== 'boolean'
+    ) {
+        return undefined;
+    }
+    const received = Number(githubToCloudflare) + Number(cloudflareToGithub);
+    return { passed: receipts.passed === true && received === 2, received, sent: received === 2 ? 2 : undefined };
+}
+
 function decodeDirection(counts: JsonValue | undefined, maximum: number): DirectionSummary | undefined {
     if (!isJsonObject(counts)) {
         return undefined;
@@ -95,9 +104,37 @@ function decodeDirection(counts: JsonValue | undefined, maximum: number): Direct
 function matchesAgentTargets(agents: readonly JsonValue[], fleet: MixedFleet, totals: ProviderTotals): boolean {
     const github = decodeTargets(agents, fleet.roster.github, fleet.total);
     const cloudflare = decodeTargets(agents, fleet.roster.cloudflare, fleet.total);
-    return !!github && !!cloudflare &&
-        fitsProvider(github, cloudflare, { within: totals.local, cross: totals.cross }) &&
-        fitsProvider(cloudflare, github, { within: totals.remote, cross: totals.cross });
+    if (!github || !cloudflare) {
+        return false;
+    }
+    const { cross } = totals;
+    const outbound = computeRequiredCrossEdges(github, { within: totals.local, cross });
+    const inbound = computeRequiredCrossEdges(cloudflare, { within: totals.remote, cross });
+    if (!outbound || !inbound) {
+        return false;
+    }
+    // Only edges between the two prefixes can satisfy both requirements at once.
+    for (const [local, required] of outbound.entries()) {
+        for (const [remote, opposite] of inbound.entries()) {
+            if (required + opposite > cross + local * remote) {
+                return false;
+            }
+        }
+    }
+    return fitsReciprocalGraph([...github, ...cloudflare].sort((a, b) => b - a));
+}
+
+function fitsReciprocalGraph(degrees: readonly number[]): boolean {
+    // Erdős–Gallai for the combined fleet. Provider totals already ensure even degree sum.
+    let required = 0;
+    for (let count = 1; count <= degrees.length; count++) {
+        required += degrees[count - 1];
+        const outside = degrees.slice(count).reduce((sum, degree) => sum + Math.min(count, degree), 0);
+        if (required > count * (count - 1) + outside) {
+            return false;
+        }
+    }
+    return true;
 }
 
 function decodeTargets(agents: readonly JsonValue[], provider: readonly string[], total: number): number[] | undefined {
@@ -116,24 +153,21 @@ function decodeTargets(agents: readonly JsonValue[], provider: readonly string[]
     return targets.sort((a, b) => b - a);
 }
 
-function fitsProvider(
+function computeRequiredCrossEdges(
     targets: readonly number[],
-    opposite: readonly number[],
     { within, cross }: ProviderTraffic
-): boolean {
+): number[] | undefined {
     // Contract the other provider to one vertex. Connecting it and these agents needs at least one edge per agent.
     if (within % 2 !== 0 || within / 2 + cross < targets.length) {
-        return false;
+        return undefined;
     }
+    const required = [0];
     let total = 0;
     // Each reciprocal edge contributes once to its senders, twice only when both endpoints are in this subset.
     for (let count = 1; count <= targets.length; count++) {
         total += targets[count - 1];
         const sameProvider = Math.min(within, within / 2 + count * (count - 1) / 2, count * (targets.length - 1));
-        const across = Math.min(cross, opposite.reduce((sum, degree) => sum + Math.min(count, degree), 0));
-        if (total > sameProvider + across) {
-            return false;
-        }
+        required.push(Math.max(0, total - sameProvider));
     }
-    return total === within + cross;
+    return total === within + cross ? required : undefined;
 }
