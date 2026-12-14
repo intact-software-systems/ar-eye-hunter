@@ -370,3 +370,15 @@
 - Source: [Two-player Build evidence on PR #1181](https://github.com/intact-software-systems/ar-eye-hunter/pull/1181#issuecomment-7708741925).
 - Conflict handling: Reconcile one intervening revision using the existing world merge for disjoint strokes. Ask the artist to retry after two or more revisions. The held-stroke regression showed that a friend painting and then restoring a block can leave it looking untouched. This can also interrupt a stroke after unrelated edits in a busy room.
 - Code and tests: `apps/fjordfall/src/controls/sculpt-gesture.ts`, `packages/tests/fjordfall/world/shared-build-history.test.ts`, `tests/playwright/fjordfall/multiplayer.spec.ts`, `tests/playwright/fjordfall/touch.spec.ts`.
+
+### FJ32
+
+- Date: 2026-12-14
+- Status: In force
+- Question: Which blocks belong to a suggested Eye when a drawing places a shallow pupil over a deeper body?
+- Options: Take every block behind the pupil, match colour or use the visible drawing layer when it matches the model.
+- Decision: Use layer ownership for a matching layered drawing. Keep the original column fallback for flat artwork. Assign the pivot to an actual eye block. Keep private drawing layers out of the released copy.
+- Reason: On desktop, tablet and phone, a two-block pupil on a six-block trout released with all six blocks assigned to Eye. Hiding that part opened a hole. A same-colour probe showed why colour alone cannot distinguish the pupil from the body.
+- Source: [Layered eye investigation on PR #1181](https://github.com/intact-software-systems/ar-eye-hunter/pull/1181#issuecomment-7709255903).
+- Matching: Check the active private draft, valid drawing, depth, grid and ownership of the surviving blocks at the original pupil pixel. Removing a front or back block preserves the remaining layers. A new block in an unowned gap uses the column fallback. Checking every override also rejected Paint and Remove on unrelated body blocks. Both regressions now keep the shallow eye.
+- Code and tests: `apps/fjordfall/src/drawing/swimmer-design.ts`, `apps/fjordfall/src/layers/resolve-visible-layer-blocks.ts`, `apps/fjordfall/src/swimming/swim-workshop.tsx`, `packages/tests/fjordfall/drawing/layered-eye.test.ts`, `tests/playwright/fjordfall/layered-eye.spec.ts`.
