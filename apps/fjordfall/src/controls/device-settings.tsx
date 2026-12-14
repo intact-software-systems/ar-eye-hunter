@@ -2,11 +2,21 @@ import { rallar } from '@shared-web/browser/rallar.ts';
 import { createContext, useContext, useEffect, useRef, useState, type ReactNode } from 'react';
 import { qualities } from '../scene/graphics-quality.ts';
 import type { Studio } from '../world/studio.ts';
-import { actionSizes, defaultLayout, readTouchLayout, stickSizes, type TouchLayout } from './touch-layout.ts';
+import {
+    actionSizes,
+    defaultLayout,
+    readTheme,
+    readTouchLayout,
+    stickSizes,
+    themes,
+    type Theme,
+    type TouchLayout
+} from './touch-layout.ts';
 import './device-settings.css';
+import './themes.css';
 
-async function deviceLayout(change?: TouchLayout) {
-    const store = await rallar.data.open<TouchLayout>('controls', {
+async function deviceSettings(change?: TouchLayout | Theme) {
+    const store = await rallar.data.open<TouchLayout | Theme>('controls', {
         dbName: 'fjordfall-controls',
         scope: 'app',
         durability: 'write-through',
@@ -15,10 +25,10 @@ async function deviceLayout(change?: TouchLayout) {
     });
     try {
         if (change) {
-            await store.set('touch', change);
-            return change;
+            await store.set(typeof change === 'string' ? 'theme' : 'touch', change);
+            return;
         }
-        return readTouchLayout(await store.get('touch'));
+        return { layout: readTouchLayout(await store.get('touch')), theme: readTheme(await store.get('theme')) };
     }
     finally {
         await store.close();
@@ -27,25 +37,28 @@ async function deviceLayout(change?: TouchLayout) {
 
 interface Settings {
     readonly layout: TouchLayout;
+    readonly theme: Theme;
     readonly busy: boolean;
     readonly notice: string;
-    readonly save: (layout: TouchLayout) => void;
+    readonly save: (change: TouchLayout | Theme) => void;
 }
-const TouchContext = createContext<Settings | null>(null);
+const DeviceContext = createContext<Settings | null>(null);
 
-export function TouchPreferences({ children }: { children: ReactNode; }) {
+export function DevicePreferences({ children }: { children: ReactNode; }) {
+    const [theme, setTheme] = useState<Theme>('Dark');
     const [layout, apply] = useState(defaultLayout);
     const [busy, wait] = useState(true);
     const [notice, message] = useState('');
     useEffect(() => {
         let active = true;
-        void deviceLayout().then((value) => {
-            if (active) {
-                apply(value);
+        void deviceSettings().then((value) => {
+            if (active && value) {
+                apply(value.layout);
+                setTheme(value.theme);
             }
         }).catch(() => {
             if (active) {
-                message('Could not load touch controls. Using defaults.');
+                message('Could not load device settings. Using defaults.');
             }
         }).finally(() => {
             if (active) {
@@ -56,32 +69,43 @@ export function TouchPreferences({ children }: { children: ReactNode; }) {
             active = false;
         };
     }, []);
-    async function save(next: TouchLayout) {
+    async function save(next: TouchLayout | Theme) {
         wait(true);
         message('');
-        apply(next);
+        const appearance = typeof next === 'string';
+        if (appearance) {
+            setTheme(next);
+        }
+        else {
+            apply(next);
+        }
         try {
-            await deviceLayout(next);
-            message('Touch controls saved on this device.');
+            await deviceSettings(next);
+            message(appearance ? 'Theme saved on this device.' : 'Touch controls saved on this device.');
         }
         catch {
-            message('Could not save. These controls last for this session.');
+            message(
+                appearance
+                    ? 'Could not save. This theme lasts for this session.'
+                    : 'Could not save. These controls last for this session.'
+            );
         }
         finally {
             wait(false);
         }
     }
     return (
-        <TouchContext.Provider value={{ layout, busy, notice, save }}>
+        <DeviceContext.Provider value={{ layout, theme, busy, notice, save }}>
             <div
                 className="touch-layout"
+                data-theme={theme}
                 data-hand={layout.left ? 'left' : 'right'}
                 data-stick={layout.stick}
                 data-action={layout.action}
             >
                 {children}
             </div>
-        </TouchContext.Provider>
+        </DeviceContext.Provider>
     );
 }
 
@@ -101,6 +125,7 @@ export function DeviceSettings({ studio, compact = false }: { studio: Studio; co
                     {qualities.map((choice) => <option key={choice}>{choice}</option>)}
                 </select>
             </label>
+            <Appearance />
             <FullScreen />
             {compact
                 ? (
@@ -110,6 +135,26 @@ export function DeviceSettings({ studio, compact = false }: { studio: Studio; co
                     </details>
                 )
                 : <TouchSettings />}
+        </>
+    );
+}
+function Appearance() {
+    const settings = useContext(DeviceContext);
+    if (!settings) {
+        return null;
+    }
+    return (
+        <>
+            <label className="quality-choice">
+                Interface theme<select
+                    value={settings.theme}
+                    disabled={settings.busy}
+                    onChange={(event) => settings.save(readTheme(event.target.value))}
+                >
+                    {themes.map((theme) => <option key={theme}>{theme}</option>)}
+                </select>
+            </label>
+            {settings.notice && <small role="status">{settings.notice}</small>}
         </>
     );
 }
@@ -167,11 +212,11 @@ function FullScreen() {
     );
 }
 function TouchSettings() {
-    const settings = useContext(TouchContext);
+    const settings = useContext(DeviceContext);
     if (!settings) {
         return null;
     }
-    const { layout, busy, notice, save } = settings;
+    const { layout, busy, save } = settings;
     return (
         <fieldset className="touch-settings" disabled={busy}>
             <legend>Touch controls</legend>
@@ -218,7 +263,6 @@ function TouchSettings() {
                 </select>
             </label>
             <button onClick={() => save(defaultLayout)}>Reset touch controls</button>
-            {notice && <small role="status">{notice}</small>}
         </fieldset>
     );
 }

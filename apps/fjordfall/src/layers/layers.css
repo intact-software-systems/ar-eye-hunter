@@ -51,7 +51,7 @@
     height: auto;
     aspect-ratio: 1;
     align-self: center;
-    background: #0c1721;
+    background: var(--ui-panel, #0c1721);
     shape-rendering: crispEdges;
 }
 .selection-preview {
@@ -112,7 +112,7 @@
     width: min(100%, 36dvh);
     height: auto;
     aspect-ratio: 1;
-    background: #1f3346;
+    background: var(--ui-surface, #1f3346);
     border-radius: 12px;
     align-self: center;
     shape-rendering: crispEdges;

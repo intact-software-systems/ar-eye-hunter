@@ -4,7 +4,7 @@
     gap: 8px;
 }
 .quick-grid button { min-height: 46px; justify-content: flex-start; }
-.quick-grid span { color: #59e9c7; font-size: 19px; }
+.quick-grid span { color: var(--ui-accent, #59e9c7); font-size: 19px; }
 .room-note {
     position: fixed;
     z-index: 20;
@@ -17,15 +17,15 @@
     gap: 10px;
     align-items: center;
     padding: 4px 5px 4px 14px;
-    color: #fff;
-    background: #152632;
-    border: 2px solid #59e9c7;
+    color: var(--ui-text, white);
+    background: var(--ui-panel, #152632);
+    border: 2px solid var(--ui-accent, #59e9c7);
     border-radius: 14px;
     box-shadow: 0 4px 22px #0005;
     pointer-events: none;
 }
 .room-note button {pointer-events:auto; width:44px; height:44px;}
-.room-note .meeting-route {width:auto;min-width:110px;color:#5fffd6;}
+.room-note .meeting-route {width:auto;min-width:110px;color:var(--ui-accent, #5fffd6);}
 @media(max-width:700px) {
     .room-note {top:116px;font-size:13px;}
     header nav .quick-open {flex:0 0 38px;}
@@ -33,5 +33,5 @@
 }
 .quick-dialog .row {justify-content: space-between;}
 .quick-dialog .row button {flex:0 0 44px;}
-.quick-dialog .quick-grid button:not(.primary,[aria-pressed=true]) {background:#20313f;border-color:#354a58;padding: 8px;}
-.quick-dialog .quick-grid button:hover {background:#314b5e;}
+.quick-dialog .quick-grid button:not(.primary,[aria-pressed=true]) {background:var(--ui-control, #20313f);border-color:#354a58;padding: 8px;}
+.quick-dialog .quick-grid button:hover {background:var(--ui-hover, #314b5e);}

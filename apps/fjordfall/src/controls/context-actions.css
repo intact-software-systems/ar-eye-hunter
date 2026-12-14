@@ -3,7 +3,7 @@
     max-height: calc(100dvh - 16px);
     padding: 14px;
     overflow: auto;
-    background: #102532fa;
+    background: var(--ui-panel, #102532fa);
     border: 1px solid #779eab;
 }
 .context-actions .row {
@@ -15,11 +15,11 @@
 }
 .hud .context-actions button {
     overflow-wrap: anywhere;
-    background: #244557;
+    background: var(--ui-control, #244557);
     justify-content: center;
 }
 .hud .context-actions button.primary {
-    background: var(--mint);
+    background: var(--ui-primary, var(--mint));
     color: #102532;
 }
 .action-list, .action-wheel {

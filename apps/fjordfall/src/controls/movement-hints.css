@@ -11,7 +11,7 @@
     left: 16px;
     bottom: 16px;
     border-radius: 50%;
-    background: #101821de;
+    background: var(--ui-panel, #101821de);
 }
 .stick-directions { display: none; }
 

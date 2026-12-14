@@ -2,11 +2,11 @@
  width: min(94vw, 790px);
  max-height: 94dvh;
  color: inherit;
- background: #121c26;
+ background: var(--ui-panel, #121c26);
 }
 .exploration-map .row, .map-options label {justify-content:space-between;}
 .exploration-map button[aria-pressed=true] {border-color:var(--mint); color:var(--mint);}
-.exploration-map button.primary {background:var(--mint);}
+.exploration-map button.primary {background: var(--ui-primary, var(--mint));}
 .map-layout {display:grid;grid-template-columns: minmax(0,1.4fr) minmax(280px,1fr);gap:18px;align-items:center;}
 .map-options {display:grid;gap:12px;min-width:0;overflow-wrap:anywhere;}
 .map-options select {max-width:65%;appearance:none;height:44px;}

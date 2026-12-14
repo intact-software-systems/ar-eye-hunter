@@ -1,0 +1,63 @@
+[data-theme="Light"] {
+    color-scheme: light;
+    --ui-panel: #f7fbff;
+    --ui-surface: #deedf6;
+    --ui-control: #fff;
+    --ui-hover: #c4e8f7;
+    --ui-selected: #bfeee1;
+    --ui-primary: #58e6be;
+    --ui-text: #102639;
+    --ui-warning: #893300;
+    --mint: #00604e;
+    --soft: #364f63;
+    --line: #617e91;
+    --focus: #6e29ba;
+}
+
+[data-theme="High contrast"] {
+    --ui-panel: #000;
+    --ui-surface: #000;
+    --ui-control: #000;
+    --ui-hover: #243849;
+    --ui-selected: #142f45;
+    --ui-primary: #ffef4c;
+    --ui-text: white;
+    --ui-warning: #ffbd86;
+    --mint: #ffef4c;
+    --soft: white;
+    --line: white;
+    --focus: #5bffff;
+}
+
+[data-theme]:not([data-theme="Dark"]) {
+    --panel: var(--ui-panel);
+    --ui-accent: var(--mint);
+    color: var(--ui-text);
+}
+
+[data-theme]:not([data-theme="Dark"]) dialog {
+    color: var(--ui-text);
+    border: 1px solid var(--line);
+}
+
+[data-theme]:not([data-theme="Dark"]) :focus-visible {
+    outline: 4px solid var(--focus);
+    outline-offset: 1px;
+}
+
+[data-theme="High contrast"] button:disabled { opacity: .72; }
+[data-theme="High contrast"] button[aria-pressed=true] { box-shadow: inset 0 0 0 2px var(--mint); }
+[data-theme="High contrast"] .home-screen .home-intro h1 { background: black; }
+
+/* Scrollable tool strips clip focus rings drawn outside their first and last buttons. */
+[data-theme]:not([data-theme="Dark"]) :is(.tools, .colours, .ink-strip) button:focus-visible {
+    outline-offset: -4px;
+}
+
+[data-theme="High contrast"] .play .stick {
+    background: var(--panel);
+    border-color: var(--line);
+}
+[data-theme="High contrast"] .play .stick span {
+    background: var(--mint);
+}

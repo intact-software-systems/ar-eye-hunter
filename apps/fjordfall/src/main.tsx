@@ -14,7 +14,7 @@ import {
     useSyncExternalStore
 } from 'react';
 import { createRoot } from 'react-dom/client';
-import { TouchPreferences } from './controls/device-settings.tsx';
+import { DevicePreferences } from './controls/device-settings.tsx';
 import { ReturnToPlay } from './controls/return-to-play.ts';
 import { FieldGuide } from './drawing/field-guide.tsx';
 import { useChallenge } from './drawing/use-challenge.ts';
@@ -161,9 +161,9 @@ const library = createLocalLibrary();
 const studio = new Studio({ library, nextId: () => crypto.randomUUID() });
 const root = createRoot(document.getElementById('root')!);
 root.render(
-    <TouchPreferences>
+    <DevicePreferences>
         <App studio={studio} audio={new SoundBank()} />
-    </TouchPreferences>
+    </DevicePreferences>
 );
 if (import.meta.hot) {
     import.meta.hot.dispose(() => root.unmount());

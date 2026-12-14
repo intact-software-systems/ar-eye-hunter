@@ -22,7 +22,7 @@ body {
     display: flex;
     flex-direction: column;
     position: relative;
-    background: #0b121a;
+    background: var(--ui-surface, #0b121a);
     padding: env(safe-area-inset-top) env(safe-area-inset-right) env(safe-area-inset-bottom) env(safe-area-inset-left);
 }
 
@@ -37,7 +37,7 @@ button, input, select, summary {
     min-height: 44px;
     min-width: 44px;
     border: 1px solid var(--line);
-    background: #1c2834;
+    background: var(--ui-control, #1c2834);
     border-radius: 10px;
     padding: 8px 12px;
     cursor: pointer;
@@ -71,7 +71,7 @@ button, summary {
 }
 
 button:hover:not(:disabled), summary:hover {
-    background: #2b3a49;
+    background: var(--ui-hover, #2b3a49);
     border-color: #7b8e9e;
 }
 
@@ -83,7 +83,7 @@ button:disabled {
 button[aria-pressed=true] {
     color: var(--mint);
     border-color: var(--mint);
-    background: #163838;
+    background: var(--ui-selected, #163838);
 }
 
 button:focus-visible, select:focus-visible, input:focus-visible {
@@ -93,7 +93,7 @@ button:focus-visible, select:focus-visible, input:focus-visible {
 
 button.primary {
     color: #082921;
-    background: var(--mint);
+    background: var(--ui-primary, var(--mint));
     border: none;
     padding-inline: 18px;
 }
@@ -199,7 +199,7 @@ header .save {
     grid-template-rows: 1fr auto auto;
     gap: 10px;
     padding: 16px;
-    background: radial-gradient(ellipse at 50% 30%,#1f3243,#121b26 65%,#101821);
+    background: var(--ui-surface, radial-gradient(ellipse at 50% 30%,#1f3243,#121b26 65%,#101821));
 }
 
 .board {
@@ -244,7 +244,7 @@ canvas {
 }
 
 .tools button[aria-pressed=true] {
-    background: #153b39;
+    background: var(--ui-selected, #153b39);
     border-color: var(--mint);
 }
 
@@ -264,7 +264,7 @@ canvas {
 
 .guide strong {
     font-size: clamp(20px,3vw,32px);
-    color: #eef5fa;
+    color: var(--ui-text, #eef5fa);
     letter-spacing: -.8px;
 }
 
@@ -402,7 +402,7 @@ canvas {
     border-radius: 12px;
     margin: 0;
     padding: 10px;
-    background: #0e161f;
+    background: var(--ui-surface, #0e161f);
 }
 
 .rules h3 {
@@ -434,7 +434,7 @@ canvas {
 }
 
 .view-tools, .hud, .key-hint, .play-status, .failure, .notice {
-    background: #101821de;
+    background: var(--ui-panel, #101821de);
     box-shadow: 0 4px 18px #0003;
     padding: 6px;
     border-radius: 14px;
@@ -465,7 +465,7 @@ canvas {
 }
 
 .notice, .warning {
-    color: #ffbd86;
+    color: var(--ui-warning, #ffbd86);
 }
 
 dialog {
@@ -499,7 +499,7 @@ dialog::backdrop {
 }
 
 .hud button {
-    background: #101820ab;
+    background: var(--ui-control, #101820ab);
     touch-action: none;
 }
 
@@ -831,7 +831,7 @@ dialog input {
 .play .inspector {display:none}
 .object-tabs button {flex:1}
 .ability-grid {display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px}
-.ability-grid button {position:relative;flex-direction:column;min-height:92px;background:linear-gradient(#25384a,#192836);font-size:14px;line-height:1.1}
+.ability-grid button {position:relative;flex-direction:column;min-height:92px;background:var(--ui-control, linear-gradient(#25384a,#192836));font-size:14px;line-height:1.1}
 .ability-icon {width:42px;height:42px;filter:drop-shadow(0 4px 0 #0b121a88)}
 .ability-grid .check {position:absolute;right:4px;top:4px}
 .try-actions {position:sticky;bottom:0;background:var(--panel);padding:8px 0}
@@ -841,7 +841,7 @@ dialog input {
 .hud.top {font-size:12px;gap:4px;max-width:100%}
 .hud.top button {padding:6px}
 }
-.rules .sentence {color:var(--mint);padding:10px;background:#122f32;border-radius:8px}
+.rules .sentence {color:var(--mint);padding:10px;background:var(--ui-selected, #122f32);border-radius:8px}
 .rules .rule-controls {position:sticky;bottom:0;display:flex;gap:4px;background:var(--panel)}
 .hud.bottom {flex-wrap:wrap}
 
@@ -858,7 +858,7 @@ dialog input {
 .weather.Rain {background:repeating-linear-gradient(105deg,transparent 0 23px,#cbf2ff4d 24px,transparent 25px) 0 0/73px 97px;animation-duration:.8s}
 @keyframes weather { to {background-position:37px 129px,85px 158px} }
 @media(prefers-reduced-motion:reduce){.weather{animation:none}}
-.game-score {position:absolute;right:12px;top:78px;padding:12px;background:#101821e8;border-radius:12px;max-width:min(280px,80vw);max-height:34vh;overflow:auto}
+.game-score {position:absolute;right:12px;top:78px;padding:12px;background:var(--ui-panel, #101821e8);border-radius:12px;max-width:min(280px,80vw);max-height:34vh;overflow:auto}
 .game-score strong {color:var(--mint)}
 .game-grid {display:grid;grid-template-columns:repeat(2,1fr);gap:6px}
 
@@ -872,7 +872,7 @@ dialog input {
     width: min(340px, calc(100% - 24px));
     padding: 12px;
     border-radius: 12px;
-    background: #101821ef;
+    background: var(--ui-panel, #101821ef);
 }
 
 .draft-warning {

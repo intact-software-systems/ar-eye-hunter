@@ -23,7 +23,7 @@ dialog.projections[open] {
 .projection-grid section {
     display: grid;
     grid-template-rows: auto minmax(0,1fr);
-    background: #0c1721;
+    background: var(--ui-panel, #0c1721);
     border-radius: 10px;
 }
 .projection-grid section > div { position: relative; }

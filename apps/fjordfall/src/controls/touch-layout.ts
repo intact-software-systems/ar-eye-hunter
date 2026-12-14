@@ -24,3 +24,9 @@ export function stickMotion(x: number, y: number, diameter: number) {
     const travel = Math.max(0, diameter / 2 - 24);
     return { sideways: x / range, forward: -y / range, x: x / range * travel, y: y / range * travel };
 }
+
+export const themes = ['Dark', 'Light', 'High contrast'] as const;
+export type Theme = typeof themes[number];
+export function readTheme(value: unknown): Theme {
+    return themes.find((theme) => theme === value) ?? 'Dark';
+}

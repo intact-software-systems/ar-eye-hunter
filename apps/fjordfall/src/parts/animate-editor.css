@@ -4,7 +4,7 @@
     display: block;
     width: 21px;
     height: 15px;
-    background: var(--mint);
+    background: var(--ui-primary, var(--mint));
     box-shadow: inset -5px -4px #138975;
     clip-path: polygon(0 0,75% 0,100% 32%,100% 100%,0 100%);
 }

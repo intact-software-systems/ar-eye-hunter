@@ -27,7 +27,7 @@
 }
 
 .hud.top button.primary {
-    background: var(--mint);
+    background: var(--ui-primary, var(--mint));
 }
 
 .hud.bottom > strong {
@@ -93,7 +93,7 @@
     max-width: calc(100% - 24px);
 }
 .hud.portal-actions button {overflow-wrap:anywhere;}
-.hud.portal-actions button.primary {background:var(--mint);}
+.hud.portal-actions button.primary {background: var(--ui-primary, var(--mint));}
 
 .play-status button {
     pointer-events: auto;

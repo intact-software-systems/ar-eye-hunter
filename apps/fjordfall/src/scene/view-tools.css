@@ -3,7 +3,7 @@
     display: flex;
     align-items: center;
     border-radius: 12px;
-    background: #0c1d30eb;
+    background: var(--ui-panel, #0c1d30eb);
     padding: 4px;
     box-shadow: 0 3px 12px #0e1b3033;
 }
@@ -18,8 +18,8 @@
     box-shadow: none;
 }
 .orientation output {
-    color: white;
-    background: #142437e6;
+    color: var(--ui-text, white);
+    background: var(--ui-panel, #142437e6);
     padding: 6px 12px;
     font-size: 13px;
     border-radius: 9px;
@@ -61,7 +61,7 @@
     border: 1px solid #294360;
     border-radius: 4px;
 }
-.angle-cube button:hover { background: var(--mint); }
+.angle-cube button:hover { background: var(--ui-primary, var(--mint)); }
 .angle-cube .corner {
     inset: calc(50% - 7px);
     border-radius: 50%;

@@ -26,12 +26,12 @@
     flex-wrap: wrap;
 }
 .home-screen :is(.home-tools,.home-intro,.projects) button:not(.primary) {
-    background: #102237ed;
+    background: var(--ui-panel, #102237ed);
     border-color: #c8edff69;
     box-shadow: 0 3px 8px #001b3244;
 }
 .home-screen :is(.home-tools,.home-intro,.projects) button:hover:not(.primary) {
-    background: #264562;
+    background: var(--ui-hover, #264562);
     border-color: white;
 }
 .home-intro {
@@ -64,7 +64,7 @@
     font-weight: 750;
 }
 .home-screen .home-intro .primary {
-    background: var(--mint);
+    background: var(--ui-primary, var(--mint));
     color: #0a2633;
     border: 1px solid #bbffe8;
     box-shadow: 0 4px #25997e,0 7px 16px #00182866;

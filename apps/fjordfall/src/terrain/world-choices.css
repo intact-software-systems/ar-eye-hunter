@@ -19,12 +19,12 @@ dialog:has(.world-choices) {
     padding: 5px 5px 9px;
     border-radius: 12px;
     overflow-wrap: anywhere;
-    background: #192d40;
+    background: var(--ui-control, #192d40);
 }
 .world-choices button:hover:not(:disabled) { border-color: var(--mint); }
 .world-choices button:disabled { opacity: .78; }
 .world-choices button small { color: var(--mint); }
-.world-choices button:disabled small { color: #ffca92; }
+.world-choices button:disabled small { color: var(--ui-warning, #ffca92); }
 .world-choices canvas {
     position: static;
     width: 100%;
