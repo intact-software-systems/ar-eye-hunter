@@ -31,6 +31,7 @@ export function BrushTools({ studio }: { studio: Studio; }) {
     }
     return (
         <>
+            {dragBrush && <small>Tap or drag on a face to edit. Drag the background to orbit.</small>}
             <label>
                 Stroke shape<select
                     value={brush.shape}
@@ -48,11 +49,9 @@ export function BrushTools({ studio }: { studio: Studio; }) {
                     {mirrorAxes.map((axis) => <option key={axis}>{axis}</option>)}
                 </select>
             </label>
-            <small>
-                {dragBrush
-                    ? 'Tap or drag on a face to edit. Drag the background to orbit.'
-                    : sculptHints[brush.shape] ?? 'Drag on a face to edit. Drag the background to orbit.'}
-            </small>
+            {!dragBrush && (
+                <small>{sculptHints[brush.shape] ?? 'Drag on a face to edit. Drag the background to orbit.'}</small>
+            )}
         </>
     );
 }

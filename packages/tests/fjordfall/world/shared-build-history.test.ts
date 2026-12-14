@@ -347,3 +347,55 @@ it('does not paint over a peer restoring the original block during a held stroke
     expect(room.edits.saving).toBe(false);
     await studio.dispose();
 });
+
+it('rejects a held Add when a peer removes both supporting faces before release', async () => {
+    const { studio, room } = await openBuild();
+    room.receive(paintedBlocks({ 0: 0, 1: 0 }));
+    studio.select('fish');
+    studio.tool('Add');
+    studio.ink(8);
+    studio.dragBrush({ shape: 'Brush', size: 1, strength: 1, mirror: 'Off' });
+    const held = startSculpting(studio, { id: 'fish', block: 4096, face: 4 })!;
+    held.hits.push({ id: 'fish', block: 4097, face: 4 });
+    const accepted = paintedBlocks({ 0: 0, 1: 0, 4096: 0, 4097: 0 });
+    room.receive(accepted);
+    finishSculpting(studio, held, { id: 'fish', block: 8193, face: 4 });
+    expect(studio.snapshot().world).toEqual(accepted);
+    expect(studio.snapshot().notice).toMatch(/changed/i);
+    expect(room.edits.saving).toBe(false);
+    await studio.dispose();
+});
+
+it.each([1, 2])('rejects a peer repaint inside a Paint stroke with starting edge ink %i', async (edge) => {
+    const { studio, room } = await openBuild();
+    room.receive(paintedBlocks({ 0: edge, 1: 1, 2: edge }));
+    studio.select('fish');
+    studio.tool('Paint');
+    studio.ink(1);
+    studio.dragBrush({ shape: 'Brush', size: 1, strength: 1, mirror: 'Off' });
+    const held = startSculpting(studio, { id: 'fish', block: 0, face: 4 })!;
+    const accepted = paintedBlocks({ 0: edge, 1: 5, 2: edge });
+    room.receive(accepted);
+    finishSculpting(studio, held, { id: 'fish', block: 2, face: 4 });
+    expect(studio.snapshot().world).toEqual(accepted);
+    expect(studio.snapshot().notice).toMatch(/changed/i);
+    expect(room.edits.saving).toBe(false);
+    await studio.dispose();
+});
+
+it('stops a held brush across a room restore even when the same creation remains', async () => {
+    const { studio, room } = await openBuild();
+    room.receive({ ...original, name: 'New name' });
+    studio.select('fish');
+    studio.tool('Paint');
+    studio.ink(8);
+    studio.dragBrush({ shape: 'Brush', size: 1, strength: 1, mirror: 'Off' });
+    const held = startSculpting(studio, { id: 'fish', block: 0, face: 4 })!;
+    room.head = { world: original, author: 'restore', revision: 3 };
+    room.edits.receive(room.head, true);
+    finishSculpting(studio, held, { id: 'fish', block: 1, face: 4 });
+    expect(studio.snapshot().world).toEqual(original);
+    expect(studio.snapshot().notice).toMatch(/changed/i);
+    expect(room.edits.saving).toBe(false);
+    await studio.dispose();
+});

@@ -1,5 +1,11 @@
 import { expect, test } from '@playwright/test';
-import { button, picture, place } from './studio-controls.ts';
+
+import {
+    button,
+    picture,
+    place
+} from './studio-controls.ts';
+
 test('touch controls and materials stay usable after rotation', async ({ page }) => {
     await page.goto('/#studio');
     const material = page.getByLabel('Material');
@@ -131,8 +137,8 @@ test('solo Build drag brush supports touch taps and resets on leaving Build', as
     const toggle = button(page, 'Drag brush');
     await toggle.tap();
     await expect(toggle).toHaveAttribute('aria-pressed', 'true');
+    await expect(page.getByText(/drag the background to orbit/i)).toBeInViewport({ ratio: 1 });
     await page.getByLabel('Brush size').selectOption('3');
-    await page.getByText(/drag the background to orbit/i).scrollIntoViewIfNeeded();
     await picture(page, 'drag-brush');
     const canvas = page.getByLabel('Fjordfall landscape', { exact: true });
     await canvas.tap();

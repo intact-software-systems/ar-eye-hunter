@@ -123,8 +123,9 @@ export function workspaceChanged(view: StudioView, change: Partial<StudioView>) 
 }
 
 export function receiveRoomView(view: StudioView, change: RoomChange): Partial<StudioView> {
+    const reset = change.resetHistory ? { dragBrush: undefined } : {};
     if (!change.world) {
-        return {};
+        return reset;
     }
     // A matching acknowledgement updates only the badge. A different accepted order must reach the editor.
     if (
@@ -134,6 +135,7 @@ export function receiveRoomView(view: StudioView, change: RoomChange): Partial<S
     }
     const next = {
         ...editView(view, change.world),
+        ...reset,
         ...(view.testing ? { testing: undefined, mode: 'Build' as const } : {}),
         notice: change.notice ?? (view.testing ? 'World changed. Try again.' : '')
     };

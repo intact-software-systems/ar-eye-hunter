@@ -992,7 +992,7 @@ test('shared Build drag brush merges a stroke held across another artist’s edi
     await button(visitor, 'Drag brush').tap();
     for (const artist of [page, visitor]) {
         await expect(button(artist, 'Drag brush')).toHaveAttribute('aria-pressed', 'true');
-        await expect(artist.getByText(/drag the background to orbit/i)).toBeVisible();
+        await expect(artist.getByText(/drag the background to orbit/i)).toBeInViewport({ ratio: 1 });
     }
 
     const touch = await visitor.context().newCDPSession(visitor);

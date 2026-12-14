@@ -16,8 +16,6 @@ import {
 import type { StudioView } from '../world/studio-view.ts';
 import type { Studio } from '../world/studio.ts';
 
-type SculptStudio = Pick<Studio, 'snapshot' | 'selection' | 'message' | 'paint' | 'reshape' | 'room'>;
-
 export interface SculptGesture {
     readonly item: WorldObject;
     readonly room: Studio['room'];
@@ -26,6 +24,8 @@ export interface SculptGesture {
     readonly stroke: BlockStroke;
     readonly hits: SceneHit[];
 }
+
+type SculptStudio = Pick<Studio, 'snapshot' | 'selection' | 'message' | 'paint' | 'reshape' | 'room'>;
 
 interface StrokeRevision {
     readonly current: FjordWorld;
@@ -64,7 +64,8 @@ export function finishSculpting(studio: SculptStudio, edit: SculptGesture, hit?:
     if (
         !selected || selected.id !== item.id || view.mode !== base.mode || view.tool !== base.tool ||
         view.brush !== base.brush || view.dragBrush !== base.dragBrush || view.ink !== base.ink || view.busy ||
-        view.pending || view.partTool || view.target || view.testing || view.revision || view.multi
+        view.pending || view.partTool || view.target || view.testing || view.revision || view.multi ||
+        (base.mode !== 'Build' && selected !== item)
     ) {
         studio.message(conflict);
         return;
@@ -81,22 +82,15 @@ export function finishSculpting(studio: SculptStudio, edit: SculptGesture, hit?:
         studio.message(next);
         return;
     }
-    if (next === item.sketch) {
-        return;
+    const result = selected === item ? next : rebaseStroke(edit, { current: view.world, selected, next });
+    if (typeof result === 'string') {
+        studio.message(result);
     }
-    if (selected !== item) {
-        const merged = base.mode === 'Build' ? rebaseStroke(edit, { current: view.world, selected, next }) : conflict;
-        if (typeof merged === 'string') {
-            studio.message(merged);
-            return;
-        }
-        studio.paint(merged);
+    else if (result.depth !== selected.sketch.depth) {
+        studio.reshape(remapPull(selected, result, stroke));
     }
-    else if (next.depth !== item.sketch.depth) {
-        studio.reshape(remapPull(item, next, stroke));
-    }
-    else {
-        studio.paint(next);
+    else if (result !== selected.sketch) {
+        studio.paint(result);
     }
 }
 
@@ -126,5 +120,11 @@ function rebaseStroke(edit: SculptGesture, { current, selected, next }: StrokeRe
         return conflict;
     }
     const merged = mergeWorld(base.world, current, proposal);
-    return merged.right?.objects.find((object) => object.id === item.id)?.sketch ?? merged.left ?? conflict;
+    const result = merged.right?.objects.find((object) => object.id === item.id)?.sketch;
+    if (!result) {
+        return merged.left ?? conflict;
+    }
+    // The write set omits Add supports and already-matching colours along the stroke.
+    const replay = sculptStroke(accepted, edit.stroke, selected.parts);
+    return jsonEquals(result, replay) ? replay : conflict;
 }
