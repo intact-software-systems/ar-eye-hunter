@@ -1254,3 +1254,40 @@ it('keeps size with placement across workspace switches without resizing the dra
     expect(studio.selection!.scale).toBeUndefined();
     await studio.dispose();
 });
+
+it('attaches a snapped creation in one undo and rejects stale or unaligned placement', async () => {
+    const { studio, gate, button } = await openWorkshop();
+    studio.cancelEdit();
+    studio.select(button.id);
+    studio.beginPlacement('move');
+    const before = studio.snapshot().world;
+    const snap = { target: gate, face: 'Top' as const, across: 0, along: 0 };
+    await studio.confirmPlacement(snap);
+    expect(studio.snapshot().world).toEqual(before);
+    expect(studio.snapshot().notice).toMatch(/snap/i);
+    studio.preview({ ...studio.snapshot().pending!, x: gate.x, z: gate.z, height: .1 });
+    await studio.confirmPlacement({ ...snap, target: { ...gate, x: 0 } });
+    expect(studio.snapshot().world).toEqual(before);
+    await studio.confirmPlacement(snap);
+    expect(studio.snapshot().world.objects.map((o) => o.group)).toEqual([gate.id, gate.id]);
+    studio.history(false);
+    expect(studio.snapshot().world).toEqual(before);
+    await studio.dispose();
+});
+
+it.each([true, false])('clears a shared draft only when the room accepts its attached version (%s)', async (accepted) => {
+    const studio = await openStudio();
+    const target = createObject(studio.snapshot().world, 'base', { x: 2, z: 2 });
+    const world = { ...studio.snapshot().world, id: 'shared', objects: [target] };
+    const report = await joinRoom(studio, world);
+    studio.create();
+    studio.beginPlacement('new');
+    studio.preview({ ...studio.snapshot().pending!, x: 2, z: 2, height: .1 });
+    const draft = studio.snapshot().draft;
+    await studio.confirmPlacement({ target, face: 'Top', across: 0, along: 0 });
+    expect(studio.snapshot().world.objects.map((o) => o.group)).toEqual(['base', 'base']);
+    expect(studio.snapshot().draft).toEqual(draft);
+    report({ world: structuredClone(accepted ? studio.snapshot().world : world), resetHistory: true });
+    expect(studio.snapshot().draft).toEqual(accepted ? undefined : draft);
+    await studio.dispose();
+});

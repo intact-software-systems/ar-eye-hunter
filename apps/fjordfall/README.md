@@ -202,6 +202,12 @@ Search uses half-metre steps or whole metres with **Grid snap**. If a surface is
 
 [Desktop air](first-play/desktop-air-spot.png) · [Phone air](first-play/phone-air-spot.png) · [Desktop water](first-play/desktop-water-spot.png) · [Phone water](first-play/phone-water-spot.png)
 
+To join two creations, open **Snap to creation** while placing, moving or copying. Choose an existing creation and a face of its world-aligned bounding box. Match centres, edges or corners with the two point selectors and choose **Preview snap**. The moving group's anchor is the contact object. Left and right follow X, front points toward increasing Z, and back toward decreasing Z. Irregular shapes can leave gaps inside their bounds.
+
+**Attach & place** joins both groups under the target's existing anchor, or the target itself. They move, rotate and resize together in Build. Their abilities still act independently in Play. Clear **Attach and move together in Build** for alignment alone. Changing the preview position clears the proposed attachment. **Undo** reverses the placement and grouping together. **Ungroup** separates all members.
+
+Point selection on [desktop](first-play/desktop-snap-points.png) and [phone](first-play/phone-snap-points.png) · Attachment preview on [desktop](first-play/desktop-attach.png) and [phone](first-play/phone-attach.png)
+
 During placement, choose **Creation size** to resize without changing the drawing or its blocks. For a group choose **Move group** and use **Group size**. The percentage is the anchor's size. The other members keep their proportions, including spacing and height offsets. Sizes that put a member outside 50–200% are unavailable. **Rotate** turns the group around the anchor and **Focus** brings the group into view. **Place** applies the changes in one undo step. Worlds saved before sizing use 100%.
 
 Resizing a group on [desktop](first-play/desktop-resize-group.png) and [phone](first-play/phone-resize-group.png)

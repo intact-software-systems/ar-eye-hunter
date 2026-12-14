@@ -12,3 +12,11 @@
 @media(max-width:700px){
  .build .inspector:has(.spot-tools)>.sheet {position:static;}
 }
+
+.snap-tools summary{cursor:pointer;}
+.snap-tools[open]{gap:8px;}
+.snap-tools label{justify-content:space-between;}
+.snap-tools select{max-width:62%;min-width:0;min-height:44px;}
+.snap-point{display:grid;gap:8px;grid-template-columns:repeat(2,minmax(0,1fr));}
+.snap-point label{display:grid;grid-template-columns:minmax(0,1fr);}
+.snap-point select{max-width:100%;width:100%;}

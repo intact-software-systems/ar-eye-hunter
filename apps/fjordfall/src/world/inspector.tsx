@@ -1,10 +1,11 @@
 import { findSpot, surfaces, type Surface } from './find-spot.ts';
+import { SnapTools, type Attachment } from './snap-tools.tsx';
 import './placement.css';
 import {
     Plus,
     RotateCw
 } from 'lucide-react';
-import { useState } from 'react';
+import { useLayoutEffect, useRef, useState } from 'react';
 import { ObjectCommands } from '../controls/object-commands.tsx';
 import { WorkshopPanel } from '../controls/workshop-panel.tsx';
 import { Depth } from '../drawing/depth.tsx';
@@ -31,6 +32,16 @@ import type { Studio } from './studio.ts';
 function Placement({ studio, item }: { studio: Studio; item: WorldObject; }) {
     const { invalid, placement, world, companions } = studio.snapshot();
     const [result, report] = useState<{ item: WorldObject; message: string; surface?: Surface; }>();
+    const [preview, attach] = useState<Attachment>();
+    const aligned = preview?.world === world && preview.item === item ? preview : undefined;
+    const attachment = aligned?.attach ? aligned.snap : undefined;
+    const confirm = useRef<HTMLButtonElement>(null);
+    useLayoutEffect(() => {
+        if (aligned) {
+            confirm.current?.focus();
+            confirm.current?.scrollIntoView({ block: 'nearest' });
+        }
+    }, [aligned]);
     const current = result?.item === item ? result : undefined;
     function snap(surface: Surface) {
         const next = findSpot(world, { pending: item, companions, gridSnap: studio.gridSnap }, surface);
@@ -75,7 +86,10 @@ function Placement({ studio, item }: { studio: Studio; item: WorldObject; }) {
                     ))}
                 </div>
                 <small role="status">
-                    {current?.message ?? (!invalid && 'Tap or drag to move. Tap a creation to stack.')}
+                    {aligned
+                        ? 'Aligned with ' + aligned.snap.target.name + ' · ' + aligned.snap.face + '. ' +
+                            (attachment ? 'Adjusting clears the link.' : 'Place separately.')
+                        : current?.message ?? (!invalid && 'Tap or drag to move. Tap a creation to stack.')}
                     {invalid && <span className="warning">{invalid}</span>}
                 </small>
             </div>
@@ -85,13 +99,15 @@ function Placement({ studio, item }: { studio: Studio; item: WorldObject; }) {
                 <button onClick={() => studio.cancelPlacement()}>Cancel</button>
                 <button
                     className="primary"
+                    ref={confirm}
                     disabled={!!invalid || saving}
-                    onClick={() => void studio.confirmPlacement()}
+                    onClick={() => void studio.confirmPlacement(attachment)}
                 >
-                    {saving ? 'Saving…' : 'Place'}
+                    {saving ? 'Saving…' : attachment ? 'Attach & place' : 'Place'}
                 </button>
             </div>
 
+            <SnapTools studio={studio} item={item} onPreview={attach} />
             <label>
                 {companions?.length ? 'Group size' : 'Creation size'}
                 <select

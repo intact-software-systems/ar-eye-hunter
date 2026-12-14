@@ -42,6 +42,7 @@ import {
     previewRevision,
     type RevisionPreview
 } from './revision-preview.ts';
+import { attachCreations, snapPlacement, type Snap } from './snap.ts';
 import { StudioFiles } from './studio-files.ts';
 import {
     computePlacementPreview,
@@ -476,10 +477,13 @@ export class Studio {
         return true;
     }
     commit(world: FjordWorld, token?: string) {
+        return this.commitEdit(world, token, this.view);
+    }
+    private commitEdit(world: FjordWorld, token: string | undefined, view: StudioView) {
         if (this.room?.offline || this.view.busy || this.view.mode === 'Play') {
             return false;
         }
-        const issue = this.tabs.worldIssue(this.view, world);
+        const issue = this.tabs.worldIssue(view, world);
         if (issue) {
             this.message(issue);
             return false;
@@ -876,13 +880,27 @@ export class Studio {
     get savingPlacement() {
         return this.archiving;
     }
-    async confirmPlacement() {
+    async confirmPlacement(attachment?: Snap) {
         const { pending, placement, world, draft, invalid, draftSource } = this.view;
         if (!pending || invalid || this.archiving || this.view.busy) {
             return;
         }
+        if (attachment) {
+            const aligned = snapPlacement(world, { pending, companions: this.view.companions }, attachment);
+            if (typeof aligned === 'string') {
+                this.message(aligned);
+                return;
+            }
+            if (
+                Math.abs(aligned.x - pending.x) > 1e-8 || Math.abs(aligned.z - pending.z) > 1e-8 ||
+                Math.abs(aligned.height - (pending.height ?? 0)) > 1e-8
+            ) {
+                this.message('Preview the snap again before attaching.');
+                return;
+            }
+        }
         if (this.room || placement !== 'new') {
-            this.place();
+            this.commitPlacement(attachment?.target);
             return;
         }
         if (!draft || draft.id !== pending.id || !draftSource || !jsonEquals(world.sketch, draftSource)) {
@@ -910,7 +928,7 @@ export class Studio {
                 return;
             }
             this.publish({ pending: { ...pending, libraryVersion: saved.right.id } });
-            this.place();
+            this.commitPlacement(attachment?.target);
         }
         finally {
             this.archiving = false;
@@ -918,6 +936,9 @@ export class Studio {
         }
     }
     place() {
+        this.commitPlacement();
+    }
+    private commitPlacement(target?: WorldObject) {
         const { pending, editing, draft, world, placement } = this.view;
         if (!pending) {
             return;
@@ -931,12 +952,15 @@ export class Studio {
             this.message('Editing access expired. Return to Create and save as new.');
             return;
         }
-        if (!this.commit(placementWorld(world, placement, { pending, companions: this.view.companions }), token)) {
+        const placed = placementWorld(world, placement, { pending, companions: this.view.companions });
+        const next = target ? attachCreations(placed, pending, target) : placed;
+        const view = target ? { ...this.view, pending: next.objects.find((o) => o.id === pending.id) } : this.view;
+        if (!this.commitEdit(next, token, view)) {
             return;
         }
         if (editing || draft?.id === pending.id) {
             if (this.room) {
-                this.tabs.submittedDraft = pending;
+                this.tabs.submittedDraft = view.pending;
             }
             else {
                 this.publish(this.tabs.finishCreation());
