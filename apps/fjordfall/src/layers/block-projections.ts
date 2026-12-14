@@ -41,31 +41,38 @@ export function resolveDrawingSide(forward: number) {
     return horizontalSides.find((_, turn) => computeHorizontalIndex(forward, turn) === 0)!;
 }
 
+interface ProjectionAxis {
+    readonly length: number;
+    readonly at: (block: number) => number;
+}
+
 export function projectBlocks(item: WorldObject) {
     const volume = computeVolume(item.sketch);
     const visible = visibleSurface(volume, item.parts ?? []);
     const { minX, maxX, minRow, maxRow, minZ, maxZ } = volume;
     const horizontal = [
-        { face: 5, width: maxX - minX + 1, at: (block: number) => block % GRID_SIZE - minX },
-        { face: 1, width: maxZ - minZ + 1, at: (block: number) => maxZ - Math.floor(block / AREA) },
-        { face: 4, width: maxX - minX + 1, at: (block: number) => maxX - block % GRID_SIZE },
-        { face: 0, width: maxZ - minZ + 1, at: (block: number) => Math.floor(block / AREA) - minZ }
+        { face: 5, length: maxX - minX + 1, at: (block: number) => block % GRID_SIZE - minX },
+        { face: 1, length: maxZ - minZ + 1, at: (block: number) => maxZ - Math.floor(block / AREA) },
+        { face: 4, length: maxX - minX + 1, at: (block: number) => maxX - block % GRID_SIZE },
+        { face: 0, length: maxZ - minZ + 1, at: (block: number) => Math.floor(block / AREA) - minZ }
     ];
-    function project(side: typeof sides[number]): BlockProjection {
-        const vertical = side === 'Top' || side === 'Bottom';
-        const turn = vertical ? 0 : horizontalSides.indexOf(side);
-        const across = horizontal[computeHorizontalIndex(item.forward, turn)];
-        const down = horizontal[computeHorizontalIndex(item.forward, side === 'Top' ? 3 : 1)];
-        const width = across.width;
-        const height = vertical ? down.width : maxRow - minRow + 1;
-        const face = side === 'Top' ? 2 : side === 'Bottom' ? 3 : across.face;
+    const upright = {
+        length: maxRow - minRow + 1,
+        at: (block: number) => Math.floor(block % AREA / GRID_SIZE) - minRow
+    };
+    const [front, right, back, left] = horizontalSides.map((_, turn) =>
+        horizontal[computeHorizontalIndex(item.forward, turn)]
+    );
+    function project(across: ProjectionAxis, down: ProjectionAxis, face: number): BlockProjection {
+        const width = across.length;
+        const height = down.length;
         const blocks = Array<number>(width * height).fill(-1);
         // Block indices increase along every axis. Negative faces keep the first hit and positive faces take the last.
         for (let i = 0; i < visible.cells.length; i++) {
             if (!visible.cells[i]) {
                 continue;
             }
-            const row = vertical ? down.at(i) : Math.floor(i % AREA / GRID_SIZE) - minRow;
+            const row = down.at(i);
             const index = row * width + across.at(i);
             if (blocks[index] < 0 || face % 2) {
                 blocks[index] = i;
@@ -75,12 +82,12 @@ export function projectBlocks(item: WorldObject) {
         return { width, height, face, blocks, visible, volume, inks };
     }
     return {
-        Front: project('Front'),
-        Right: project('Right'),
-        Back: project('Back'),
-        Left: project('Left'),
-        Top: project('Top'),
-        Bottom: project('Bottom')
+        Front: project(front, upright, front.face),
+        Right: project(right, upright, right.face),
+        Back: project(back, upright, back.face),
+        Left: project(left, upright, left.face),
+        Top: project(front, left, 2),
+        Bottom: project(front, right, 3)
     };
 }
 
