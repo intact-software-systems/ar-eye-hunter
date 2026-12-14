@@ -1,0 +1,51 @@
+import { expect, test } from '@playwright/test';
+import { button, picture, worldFile } from './studio-controls.ts';
+test('save a template, transfer the painted map and use it in a fresh world', async ({ page }) => {
+    await page.goto('/');
+    await button(page, 'Choose world').click();
+    await button(page, 'Design your world').click();
+    await page.getByLabel('Landscape type').selectOption('Archipelago');
+    await page.getByLabel('World seed').fill('84');
+    await page.getByLabel('Weather').selectOption('Rain');
+    await button(page, 'Draw map').click();
+    await button(page, 'Hills').click();
+    await page.getByLabel('Paint world map').press('Space');
+    await button(page, 'Preview in 3D').click();
+    await button(page, 'My templates').click({ timeout: 2500 });
+    await page.getByLabel('Template name').fill('Quiet harbour');
+    await button(page, 'Save template').click();
+    await expect(button(page, 'Use Quiet harbour')).toBeInViewport();
+    await expect(page.getByRole('region', { name: 'Landscape preview', includeHidden: true })).toHaveAttribute(
+        'aria-busy',
+        'false',
+        { timeout: 15000 }
+    );
+    await picture(page, 'templates');
+    const download = page.waitForEvent('download');
+    await button(page, 'Export Quiet harbour').click();
+    const file = await (await download).path();
+    await page.reload();
+    await button(page, 'Choose world').click();
+    await button(page, 'Design your world').click();
+    await button(page, 'My templates').click();
+    await button(page, 'Use Quiet harbour').click();
+    await button(page, 'Undo template').click({ timeout: 1800 });
+    await expect(page.getByLabel('World seed')).toHaveValue('7');
+    await expect(page.getByLabel('Landscape type')).toHaveValue('Fjordfall');
+    await button(page, 'My templates').click();
+    await button(page, 'Delete Quiet harbour').click();
+    await button(page, 'Confirm delete').click();
+    await expect(page.getByText('Template deleted.', { exact: true })).toBeVisible();
+    await expect(button(page, 'Use Quiet harbour')).toHaveCount(0);
+    await expect(page.getByLabel('Import template')).toBeEnabled();
+    await page.getByLabel('Import template').setInputFiles(file);
+    await expect(page.getByText('Preview · Quiet harbour')).toBeVisible();
+    await button(page, 'Save a copy').click();
+    await button(page, 'Use Quiet harbour').click();
+    await expect(page.getByLabel('World seed')).toHaveValue('84');
+    await expect(page.getByLabel('Landscape type')).toHaveValue('Archipelago');
+    await button(page, 'Create world').click();
+    const { world } = await worldFile(page);
+    expect(world.terrain?.generation?.map?.relief[32 * 64 + 32]).toBe(3);
+    expect(world.terrain?.weather).toBe('Rain');
+});

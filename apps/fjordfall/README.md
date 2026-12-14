@@ -39,6 +39,16 @@ Drag to paint, or focus the map and use arrow keys and Space. **Undo stroke** re
 
 [Desktop map](first-play/desktop-paint-map.png) · [Desktop preview](first-play/desktop-map-preview.png) · [Phone map](first-play/phone-paint-map.png) · [Phone preview](first-play/phone-map-preview.png)
 
+### Reuse a world design
+
+In **Design your world**, open **My templates**, give the design a name and choose **Save template**. Templates stay on this device. They include the landscape, size, seed, climate, terrain settings, time, weather and painted map. Trees grow again from the seed. Use a full world export to carry placed creations and later block edits.
+
+**Use** loads a template into the preview. **Undo template** returns to the design you had immediately before loading it, discarding subsequent changes. **Create world** starts a separate project.
+
+To move a template, choose **Export**. On the other device select **Import template**, check the summary and choose **Save a copy**. Files are limited to 24 KiB.
+
+[Desktop templates](first-play/desktop-templates.png) · [Phone templates](first-play/phone-templates.png)
+
 ## Preview motion before placing a creation
 
 In the solo workshop, choose **Bring to life** after **Make 3D**. Choose **Swim** for a moving swimmer or try one of three animations on the whole model.

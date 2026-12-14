@@ -1,6 +1,7 @@
 import { RotateCcw, RotateCw, Shuffle, ZoomIn, ZoomOut } from 'lucide-react';
 import { useMemo, useRef, useState } from 'react';
 import { GRID_SIZE } from '../drawing/extrusion.ts';
+import { PresetLibrary } from '../library/preset-library.tsx';
 import { MaterialSlider } from '../materials/material-slider.tsx';
 import type { FjordScene } from '../scene/fjord-scene.ts';
 import type { Quality } from '../scene/graphics-quality.ts';
@@ -10,6 +11,7 @@ import { LandscapePreview } from './landscape-preview.tsx';
 import { climates, createTerrain, landscapes, sizes, type Generation, type Terrain } from './landscapes.ts';
 import { MapPainter } from './map-painter.tsx';
 import { designTerrain } from './starter-terrain.ts';
+import { isTemplateFile, readTemplateFile, type TemplateFile } from './template-file.ts';
 import './world-designer.css';
 
 interface DesignerProps {
@@ -38,6 +40,18 @@ export function WorldDesigner({ active, locked, quality, create }: DesignerProps
     const [sky, setSky] = useState<Terrain['weather']>('Clear');
     const [night, setNight] = useState(false);
     const scene = useRef<FjordScene | null>(null);
+    const draft = { landscape, size, seed, overrides, sky, night, mark, atStart };
+    const [previous, remember] = useState<typeof draft>();
+    function restore(design: typeof draft) {
+        choose(design.landscape);
+        resize(design.size);
+        setSeed(design.seed);
+        change(design.overrides);
+        setSky(design.sky);
+        setNight(design.night);
+        markCell(design.mark);
+        showStart(design.atStart);
+    }
     const valid = /^\d+$/.test(seed) && Number(seed) <= 2147483647;
     const value = valid ? Number(seed) : 0;
     const terrain = useMemo(
@@ -95,7 +109,7 @@ export function WorldDesigner({ active, locked, quality, create }: DesignerProps
             next.show([], '', false);
             next.orbit(.55, .08, 2.2);
         }
-        if (mark !== undefined && (fresh || ready !== world.terrain)) {
+        if (fresh || ready !== world.terrain) {
             center(next, atStart);
         }
         return () => next.draw();
@@ -260,6 +274,16 @@ export function WorldDesigner({ active, locked, quality, create }: DesignerProps
                     </div>
                 </div>
             </div>
+            {previous && (
+                <button
+                    onClick={() => {
+                        restore(previous);
+                        remember(undefined);
+                    }}
+                >
+                    Undo template
+                </button>
+            )}
             <div className="row map-actions">
                 <button
                     onClick={() => {
@@ -269,6 +293,41 @@ export function WorldDesigner({ active, locked, quality, create }: DesignerProps
                 >
                     Draw map
                 </button>
+                <PresetLibrary<TemplateFile>
+                    collection="templates"
+                    validate={isTemplateFile}
+                    readFile={readTemplateFile}
+                    create={(name) => ({
+                        name,
+                        format: 'fjordfall-template-v1',
+                        landscape,
+                        size,
+                        seed: valid ? value : -1,
+                        generation: settings,
+                        night,
+                        weather: sky
+                    })}
+                    describe={(file) => (
+                        <small>
+                            {file.landscape} · {file.size} m · Seed {file.seed} · {file.weather} ·{' '}
+                            {file.night ? 'Night' : 'Day'}
+                            {file.generation.map ? ' · Painted map' : ''}
+                        </small>
+                    )}
+                    apply={(file) => {
+                        remember(draft);
+                        restore({
+                            landscape: file.landscape,
+                            size: file.size,
+                            seed: String(file.seed),
+                            overrides: file.generation,
+                            sky: file.weather,
+                            night: file.night,
+                            mark: undefined,
+                            atStart: true
+                        });
+                    }}
+                />
                 <button className="primary" disabled={!valid || locked} onClick={() => create(world.terrain)}>
                     Create world
                 </button>

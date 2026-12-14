@@ -3,7 +3,7 @@ import { downloadJson } from './download-json.ts';
 import { localPresets, type PresetChange, type SavedPreset } from './local-presets.ts';
 import './preset-library.css';
 interface LibraryProps<T> {
-    readonly collection: 'patterns' | 'finishes' | 'recipes';
+    readonly collection: 'patterns' | 'finishes' | 'recipes' | 'templates';
     readonly validate: (value: unknown) => value is T;
     readonly readFile: (file: File) => Promise<T | string>;
     readonly create?: ((name: string) => T) | undefined;
@@ -15,7 +15,7 @@ function Contents<T extends { readonly name: string; }>(
         close: () => void;
     }
 ) {
-    const kind = { patterns: 'pattern', finishes: 'finish', recipes: 'recipe' }[collection];
+    const kind = { patterns: 'pattern', finishes: 'finish', recipes: 'recipe', templates: 'template' }[collection];
     const label = kind[0].toUpperCase() + kind.slice(1);
     const [entries, refresh] = useState<SavedPreset<T>[]>([]);
     const [name, rename] = useState('');
@@ -134,7 +134,7 @@ function Contents<T extends { readonly name: string; }>(
             )}
             {!entries.length && !pending && (
                 <small>
-                    {kind === 'pattern'
+                    {kind === 'template' ? 'Save this design or import a template here.' : kind === 'pattern'
                         ? 'Make a tile in Pixel patterns or import one here.'
                         : kind === 'recipe'
                         ? 'Save a recipe in Bring to life or import one here.'

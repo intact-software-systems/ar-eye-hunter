@@ -7,7 +7,7 @@ export interface SavedPreset<T> {
 }
 export type PresetChange<T> = { readonly add: T; } | { readonly remove: string; };
 export async function localPresets<T extends { readonly name: string; }>(
-    collection: 'patterns' | 'finishes' | 'recipes',
+    collection: 'patterns' | 'finishes' | 'recipes' | 'templates',
     isValid: (value: unknown) => value is T,
     change?: PresetChange<T>
 ): Promise<SavedPreset<T>[]> {
@@ -39,8 +39,9 @@ export async function readPresetFile<T>(
     kind: string,
     validate: (value: unknown) => value is T
 ): Promise<T | string> {
-    if (file.size > 4096) {
-        return 'Files must fit in 4 KiB.';
+    const limit = kind === 'template' ? 24 : 4;
+    if (file.size > limit * 1024) {
+        return 'Files must fit in ' + limit + ' KiB.';
     }
     try {
         const value: ApiJsonValue = JSON.parse(await file.text());

@@ -186,6 +186,26 @@ export const worldObject = record({
         )
     }, { rideable: { type: 'boolean' } })
 });
+export const landscapeFields = {
+    landscape: { enum: landscapes },
+    size: { enum: sizes },
+    seed: integer(0, 2147483647),
+    night: { type: 'boolean' },
+    weather: { enum: ['Clear', 'Rain', 'Snow'] }
+};
+export const generationSchema = record({
+    mountains: integer(0, 100),
+    water: integer(0, 100),
+    islands: integer(0, 100),
+    vegetation: integer(0, 100),
+    climate: { enum: climates }
+}, {
+    map: record({
+        relief: list(integer(0, 4), AREA, AREA),
+        biomes: list(integer(0, 4), AREA, AREA),
+        blend: integer(0, 100)
+    })
+});
 export const isWorldShape = new Ajv({ strict: true }).compile<FjordWorld>(record({
     version: { const: 1 },
     landscape: { const: 'cove' },
@@ -211,11 +231,7 @@ export const isWorldShape = new Ajv({ strict: true }).compile<FjordWorld>(record
         )
     }),
     terrain: record({
-        landscape: { enum: landscapes },
-        size: { enum: sizes },
-        seed: integer(0, 2147483647),
-        night: { type: 'boolean' },
-        weather: { enum: ['Clear', 'Rain', 'Snow'] },
+        ...landscapeFields,
         fog: integer(0, 100),
         edits: {
             type: 'object',
@@ -224,18 +240,6 @@ export const isWorldShape = new Ajv({ strict: true }).compile<FjordWorld>(record
             additionalProperties: { enum: terrainMaterials }
         }
     }, {
-        generation: record({
-            mountains: integer(0, 100),
-            water: integer(0, 100),
-            islands: integer(0, 100),
-            vegetation: integer(0, 100),
-            climate: { enum: climates }
-        }, {
-            map: record({
-                relief: list(integer(0, 4), AREA, AREA),
-                biomes: list(integer(0, 4), AREA, AREA),
-                blend: integer(0, 100)
-            })
-        })
+        generation: generationSchema
     })
 }));
