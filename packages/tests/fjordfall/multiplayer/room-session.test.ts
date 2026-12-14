@@ -446,3 +446,41 @@ it('requires a host grant in the current room and epoch before publishing a boun
         await guest.close();
     }
 });
+
+it('does not re-admit a signed-out session on delayed presence or a queued edit', async () => {
+    const world = createWorld('shared');
+    const host = await RoomSession.open({ username: 'host', password: '', register: false, roomId: '' }, world);
+    try {
+        host.signal('guest', { kind: 'presence' });
+        expect(host.access.members.has('guest')).toBe(true);
+        await host.command('guest', { kind: 'depart', round: host.round });
+        expect(host.access.members.has('guest')).toBe(false);
+        host.signal('guest', { kind: 'presence' });
+        expect.soft(host.access.members.has('guest')).toBe(false);
+        const proposal = { id: 'queued', base: 1, data: await packWorld({ ...world, name: 'Delayed' }) };
+        await host.command('guest', { kind: 'edit', round: host.round, proposal });
+        expect(host.head.revision).toBe(1);
+        host.signal('new-session', { kind: 'presence' });
+        expect(host.access.members.has('new-session')).toBe(true);
+    }
+    finally {
+        await host.close();
+    }
+});
+
+it('explains a view-only refusal for both complete edits and transfers without waiting for expiry', async () => {
+    const world = createWorld('shared');
+    const host = await RoomSession.open({ username: 'host', password: '', register: false, roomId: '', invitation: 'View only' }, world);
+    try {
+        const proposal = { id: 'blocked', base: 1, data: await packWorld({ ...world, name: 'Change' }) };
+        const result = await host.command('guest', { kind: 'edit', round: 0, proposal });
+        expect.soft(result?.error).toContain('Spectator');
+        const part = { ...proposal, id: 'parts', index: 0, manifest: { count: 2, digest: 'unused' } };
+        const refused = await host.command('guest', { kind: 'chunk', round: 0, part });
+        expect(refused?.error).toContain('Spectator');
+        expect(host.head.revision).toBe(1);
+    }
+    finally {
+        await host.close();
+    }
+});

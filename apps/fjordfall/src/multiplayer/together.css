@@ -1,0 +1,18 @@
+.together .invitation-preset {
+    position: relative;
+    justify-content: space-between;
+}
+
+.invitation-preset select {
+    appearance: none;
+    height: 44px;
+    width: 56%;
+    padding: 0 24px 0 8px;
+}
+
+.invitation-preset::after {
+    content: '⌄';
+    position: absolute;
+    right: 9px;
+    pointer-events: none;
+}

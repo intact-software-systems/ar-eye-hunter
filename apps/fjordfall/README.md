@@ -285,13 +285,20 @@ the original scene. A new rule can address any creation.
    The dev server proxies API and WebSocket requests to the in-memory API on port 18189.
    Use a different temporary account per player. Restarting this API clears rooms and accounts.
 2. Select **Worlds → Together**, enter credentials and check **Create account** on first use.
-   Leave the code blank and select **Share copy**. Open **Host** to select the room code.
-   Choose 2–16 seats including the host. Friends enter the code under **Together → Join room**.
+   Leave the code blank, choose 2–16 seats including yourself and pick an invitation.
+   **Build together** starts guests as Builders, **Play together** as Players and
+   **View only** as Spectators. Select **Share copy** and open **Host** to copy the code.
+   Friends enter it under **Together → Join room**.
+   [Desktop](first-play/desktop-invitation.png) · [Phone](first-play/phone-invitation.png)
 3. Draw together. The badge shows the revision. Independent edits merge. A conflicting
    edit rolls back with a notice. **Enter world**, **Reset** and **Edit world** affect
    everyone and belong to the host. One avatar can drive a creation at a time.
    Open **Host controls** in the room menu or during **Pause** to set roles, teams, late
-   joining, edit locks and driving permissions. Spectators can explore without scoring.
+   joining, edit locks and driving permissions. The host is the Owner. Designers can
+   draw, reshape and paint existing unlocked creations. Builders can also place
+   objects and change terrain and rules. Players can play and drive. Spectators can
+   explore without driving or scoring. The room remembers assigned roles and teams
+   when guests reconnect with the same account while the host remains online.
    Each avatar entering a touch trigger runs its actions.
 4. **Edit creation** asks the host for exclusive access to one creation. Other players can work elsewhere. They see a small live thumbnail when selecting the creation. Only accepted changes enter the shared document. Cancel or finish to release it. A room draft lasts only for that session. After loss of access, use **Save as new** while still connected if permitted.
 5. Keep the host tab active. **Worlds → Export** saves the accepted room copy.

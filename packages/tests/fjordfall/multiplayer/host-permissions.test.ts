@@ -1,4 +1,8 @@
 import { expect, it } from 'vitest';
+import { createTrout } from '../../../../apps/fjordfall/src/drawing/create-trout.ts';
+import { createTerrain } from '../../../../apps/fjordfall/src/terrain/landscapes.ts';
+import { createObject, createWorld } from '../../../../apps/fjordfall/src/world/fjord-world.ts';
+import { drivingPreset } from '../rules/driving-preset.ts';
 
 import { HostPermissions } from '../../../../apps/fjordfall/src/multiplayer/host-permissions.ts';
 
@@ -68,4 +72,56 @@ it('leaves the active seat intact when refusing a replacement during a closed ro
     access.lateJoin = false;
     expect(access.admit('second', true)).toBe(false);
     expect(access.canDrive('first', 'boat')).toBe(true);
+});
+
+it.each(
+    [
+        ['Build together', 'Builder', true, true],
+        ['Play together', 'Player', false, true],
+        ['View only', 'Spectator', false, false]
+    ] as const
+)('applies %s before the first guest command and keeps individual changes after rejoining', (preset, role, edit, drive) => {
+    const access = new HostPermissions('host', 3, () => 'visitor', preset);
+    expect.soft(access.members.get('host')?.role).toBe('Owner');
+    expect(access.canEdit('host')).toBe(true);
+    expect(access.admit('first', false)).toBe(true);
+    expect(access.members.get('first')?.role).toBe(role);
+    expect(access.canEdit('first')).toBe(edit);
+    expect(access.canDrive('first', 'car')).toBe(drive);
+    access.assign('first', { role: 'Spectator', team: 'Red' });
+    access.remove('first');
+    expect(access.admit('again', true)).toBe(true);
+    expect(access.members.get('again')).toMatchObject({ role: 'Spectator', team: 'Red' });
+    expect(access.canDrive('again', 'car')).toBe(false);
+});
+
+it('a designer can draw and resculpt existing creations but cannot change world logic or placement', () => {
+    const access = new HostPermissions('host', 3, (id) => id, 'Play together');
+    access.admit('artist', false);
+    access.assign('artist', { role: 'Designer', team: 'Blue' });
+    const base = createWorld('room');
+    const item = createObject(base, 'trout', { x: 0, z: 6 });
+    const world = { ...base, objects: [item] };
+    const painted = { ...item, sketch: createTrout(), light: '#112233' };
+    expect(access.canEditObject('artist', item.id)).toBe(true);
+    expect(access.allows('artist', world, { ...world, sketch: createTrout(), objects: [painted] })).toBe(true);
+    for (
+        const next of [
+            { ...world, name: 'Other' },
+            { ...world, objects: [] },
+            { ...world, objects: [item, { ...item, id: 'new' }] },
+            { ...world, objects: [{ ...painted, id: 'new' }] },
+            { ...world, objects: [{ ...painted, x: 1 }] },
+            { ...world, objects: [{ ...painted, rules: drivingPreset }] },
+            { ...world, objects: [{ ...painted, solid: false }] },
+            { ...world, terrain: createTerrain('Highlands', 256, 8) }
+        ]
+    ) {
+        expect(access.allows('artist', world, next)).toBe(false);
+    }
+    access.lock(item.id, { team: 'Red', owner: '', drive: false });
+    expect(access.allows('artist', world, { ...world, objects: [painted] })).toBe(false);
+    expect(access.canEditObject('artist', item.id)).toBe(false);
+    access.locked = true;
+    expect(access.allows('artist', world, { ...world, sketch: createTrout() })).toBe(false);
 });

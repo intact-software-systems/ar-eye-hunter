@@ -10,6 +10,7 @@ export function HostControls({ room }: { room: RoomSession; }) {
     return (
         <details>
             <summary>Host controls · {access.members.size}/{access.capacity}</summary>
+            <p>You are the owner. New guests join with {access.invitation}.</p>
             <label>
                 Allow late joins<input
                     type="checkbox"
@@ -32,7 +33,10 @@ export function HostControls({ room }: { room: RoomSession; }) {
             </label>
             {guests.map(([id, member], index) => {
                 function change(patch: Partial<Membership>) {
-                    access.assign(id, { ...member, ...patch });
+                    if (member.role === 'Owner') {
+                        return;
+                    }
+                    access.assign(id, { role: member.role, team: member.team, ...patch });
                     refresh();
                 }
                 return (
@@ -46,6 +50,12 @@ export function HostControls({ room }: { room: RoomSession; }) {
                                 {roles.map((role) => <option key={role}>{role}</option>)}
                             </select>
                         </label>
+                        {member.role === 'Designer' && (
+                            <small>
+                                Can draw, reshape and paint existing creations. Builders place objects and change rules
+                                or terrain.
+                            </small>
+                        )}
                         <label>
                             Team<input
                                 maxLength={32}

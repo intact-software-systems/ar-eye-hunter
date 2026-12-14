@@ -15,7 +15,7 @@ async function startPlayer(page: Page): Promise<Player> {
     return { page, username: 'fjord' + randomUUID().slice(0, 12), password: randomUUID() };
 }
 
-async function together(player: Player, code = '', register = true) {
+async function together(player: Player, code = '', { register = true, preset = 'Build together' } = {}) {
     const { page } = player;
     await button(page, 'Worlds').click();
     await button(page, 'Together').click();
@@ -23,12 +23,20 @@ async function together(player: Player, code = '', register = true) {
     await page.getByLabel('Username').fill(player.username);
     await page.getByLabel('Password').fill(player.password);
     await page.getByLabel('Room code').fill(code);
+    const invitation = page.getByLabel('Invitation preset');
+    if (code) {
+        await expect(invitation).toHaveCount(0);
+    }
+    else {
+        await expect(invitation).toHaveValue('Build together', { timeout: 3000 });
+        await invitation.selectOption(preset);
+    }
     await button(page, code ? 'Join room' : 'Share copy').click();
     await expect(page.getByRole('dialog')).toBeHidden();
 }
 
-async function share(host: Player) {
-    await together(host);
+async function share(host: Player, preset = 'Build together') {
+    await together(host, '', { preset });
     await button(host.page, 'Host · 1').click();
     const code = await host.page.getByLabel('Room code').inputValue();
     expect(code).not.toHaveLength(0);
@@ -103,7 +111,7 @@ test('independent edits converge, stay in one room and survive rejoining without
     dropMessages(false);
     await leave(guest.page);
     expect(await exported(guest.page)).toEqual(privateWorld);
-    await together(guest, code, false);
+    await together(guest, code, { register: false });
     await expect(button(guest.page, 'Guest · 4')).toBeVisible();
     const recovered = await exported(guest.page);
     expect(recovered.sketch.grid.filter(Boolean)).toHaveLength(4);
@@ -180,8 +188,8 @@ test('four players including phone and tablet share one canvas and a fifth canno
     await together(await startPlayer(extra), code);
     await expect(extra.getByRole('alert')).toContainText('Cannot open room');
     const phone = guests[0];
-    const bounds = (await phone.getByLabel('Drawing canvas').boundingBox())!;
-    await phone.touchscreen.tap(bounds.x + bounds.width / 2, bounds.y + bounds.height / 2);
+    await button(phone, 'Draw mine').tap();
+    await phone.getByLabel('Drawing canvas').tap();
     await expect(button(page, 'Host · 2')).toBeVisible();
     for (const guest of guests) {
         await expect(button(guest, 'Guest · 2')).toBeVisible();
@@ -208,6 +216,28 @@ test('a guest can leave during graphics loss without ending play for the host', 
     await leave(page);
 });
 
+test('view only invitation refuses edits until the owner grants builder access', async ({ page, browser, baseURL }) => {
+    const host = await startPlayer(page);
+    const guest = await startPlayer(await browser.newPage({ baseURL }));
+    await drawDot(page, 0);
+    await expect(button(page, 'Saved')).toBeVisible();
+    await together(guest, await share(host, 'View only'));
+    await button(page, 'Worlds').click();
+    await page.getByText(/Host controls/).click();
+    const role = page.getByRole('combobox', { name: 'Role', exact: true });
+    await expect(role).toHaveValue('Spectator');
+    await drawDot(guest.page, 70);
+    await expect(guest.page.getByRole('alert')).toContainText('Spectator access');
+    await expect(button(page, 'Host · 1')).toBeAttached();
+    await role.selectOption('Builder');
+    await page.keyboard.press('Escape');
+    await drawDot(guest.page, -80);
+    await expect(button(page, 'Host · 2')).toBeVisible();
+    expect((await exported(page)).sketch.grid.filter(Boolean)).toHaveLength(2);
+    await leave(guest.page);
+    await leave(page);
+});
+
 test('a returning account keeps the role and team assigned by the host', async ({ page, browser, baseURL }) => {
     const host = await startPlayer(page);
     const guest = await startPlayer(await browser.newPage({ baseURL }));
@@ -220,7 +250,7 @@ test('a returning account keeps the role and team assigned by the host', async (
     await page.getByLabel('Team', { exact: true }).fill('Blue');
     await leave(guest.page);
     await expect(role).toHaveCount(0);
-    await together(guest, code, false);
+    await together(guest, code, { register: false });
     await expect(role).toHaveValue('Spectator');
     await expect(page.getByLabel('Team', { exact: true })).toHaveValue('Blue');
     await leave(guest.page);
@@ -264,4 +294,39 @@ test('exclusive workshop edits show previews without changing exports until appl
     expect((await exported(page)).objects[0].sketch.depth).toBe(16);
     await expect(button(page, 'Edit creation')).toBeEnabled();
     await visitor.close();
+});
+
+test('play together allows a designer promotion without giving placement authority', async ({ page, browser, baseURL }) => {
+    const host = await startPlayer(page);
+    const guest = await startPlayer(await browser.newPage({ baseURL }));
+    await button(page, 'Try the trout').click();
+    await button(page, 'Make 3D').click();
+    await button(page, 'Place in world').click();
+    await page.getByRole('spinbutton', { name: 'Z', exact: true }).fill('4');
+    await button(page, 'Place').click();
+    await expect(button(page, 'Drive')).toBeAttached();
+    await expect(button(page, 'Saved')).toBeVisible();
+    await together(guest, await share(host, 'Play together'));
+    await button(page, 'Worlds').click();
+    await page.getByText(/Host controls/).click();
+    const role = page.getByRole('combobox', { name: 'Role', exact: true });
+    await expect(role).toHaveValue('Player');
+    await expect(role.getByRole('option', { name: 'Designer' })).toHaveCount(1, { timeout: 2000 });
+    await role.selectOption('Designer');
+    await page.keyboard.press('Escape');
+    await button(guest.page, 'Build').click();
+    await button(guest.page, 'Creation 1').click();
+    await button(guest.page, 'Edit creation').click();
+    await guest.page.getByRole('slider', { name: /Depth/ }).press('Home');
+    await button(guest.page, 'Apply changes').click();
+    await expect(button(page, 'Host · 2')).toBeVisible();
+    await expect(button(guest.page, 'Guest · 2')).toBeVisible();
+    await button(guest.page, 'Shape').click();
+    await button(guest.page, 'Rotate').click();
+    await expect(guest.page.getByRole('alert')).toContainText('Designer access');
+    const result = await exported(page);
+    expect(result.objects[0].sketch.depth).toBe(1);
+    expect(result.objects[0].turns).toBe(0);
+    await leave(guest.page);
+    await leave(page);
 });

@@ -2,11 +2,13 @@ import { rallar } from '@shared-web/browser/rallar.ts';
 import { isSameGroupRef } from '@shared/api/api-type-utils.ts';
 import { readRallarGroupDirectorAppointment } from '@shared/api/group-director.ts';
 import { toCanonicalGroupRef, type GroupRef } from '@shared/api/group-types.ts';
+import type { Invitation } from './host-permissions.ts';
 
 export interface Login {
     readonly username: string;
     readonly password: string;
     readonly capacity?: number;
+    readonly invitation?: Invitation;
     readonly register: boolean;
     readonly roomId: string;
 }

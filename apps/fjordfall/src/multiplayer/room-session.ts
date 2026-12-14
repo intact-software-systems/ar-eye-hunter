@@ -36,11 +36,17 @@ export class RoomSession {
 
     play?: RoomPlay;
     offline = false;
-    private constructor(identity: RoomIdentity, document: RoomDocument, capacity: number) {
+    private constructor(
+        identity: RoomIdentity,
+        document: RoomDocument,
+        capacity: number,
+        invitation: Login['invitation']
+    ) {
         this.access = new HostPermissions(
             identity.director,
             capacity,
-            (session) => resolvePrincipal(identity.roomRef, session)
+            (session) => resolvePrincipal(identity.roomRef, session),
+            invitation
         );
         this.identity = identity;
         this.document = document;
@@ -84,7 +90,7 @@ export class RoomSession {
                 identity.epoch,
                 (entry) => session?.edits.receive(entry)
             );
-            session = new RoomSession(identity, doc, login.capacity ?? 4);
+            session = new RoomSession(identity, doc, login.capacity ?? 4, login.roomId ? undefined : login.invitation);
             await session.start(world);
             return session;
         }
@@ -166,7 +172,7 @@ export class RoomSession {
         }
         if (command.kind === 'depart') {
             if (command.round === this.round) {
-                this.access.remove(sender);
+                this.access.depart(sender);
                 this.leases.depart(sender);
                 this.present.delete(sender);
                 this.refreshControls();
@@ -189,8 +195,11 @@ export class RoomSession {
             };
         }
         if (command.kind === 'chunk') {
-            if (this.play || command.round !== this.round || !this.access.canEdit(sender)) {
+            if (this.play || command.round !== this.round) {
                 return;
+            }
+            if (!this.access.canEdit(sender)) {
+                return { id: command.part.id, revision: this.head.revision, error: this.access.editRefusal(sender) };
             }
             const proposal = await this.inbox.add(sender, command.part);
             if (proposal) {
@@ -210,17 +219,21 @@ export class RoomSession {
         if (this.seen.size > 1024) {
             this.seen.delete(this.seen.values().next().value!);
         }
-        const error = await this.document.propose(
-            command.proposal,
-            (world) =>
-                !this.closed && !this.offline && !this.play && command.round === this.round &&
-                this.access.allows(sender, this.head.world, world) &&
-                this.leases.allows(sender, world, command.proposal)
-        );
+        let refusal = '';
+        const error = await this.document.propose(command.proposal, (world) => {
+            if (this.closed || this.offline || this.play || command.round !== this.round) {
+                return false;
+            }
+            if (!this.access.allows(sender, this.head.world, world)) {
+                refusal = this.access.editRefusal(sender);
+                return false;
+            }
+            return this.leases.allows(sender, world, command.proposal);
+        });
         if (!error && command.proposal.lease) {
             this.leases.accepted(sender, command.proposal.lease);
         }
-        return { id: command.proposal.id, revision: this.head.revision, error: error ?? '' };
+        return { id: command.proposal.id, revision: this.head.revision, error: refusal || error || '' };
     }
     signal(sender: string, data: Signal) {
         if (this.closed || this.offline) {

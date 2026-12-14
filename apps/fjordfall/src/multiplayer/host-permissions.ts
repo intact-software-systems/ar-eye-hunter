@@ -1,8 +1,17 @@
 import { jsonEquals } from '@shared/repository/state-utils.ts';
 
-import type { FjordWorld } from '../world/fjord-world.ts';
+import type { FjordWorld, WorldObject } from '../world/fjord-world.ts';
 
-export const roles = ['Builder', 'Player', 'Spectator'] as const;
+export const roles = ['Builder', 'Designer', 'Player', 'Spectator'] as const;
+export const invitations = {
+    'Build together': { role: 'Builder', hint: 'Friends can edit the shared world and play.' },
+    'Play together': {
+        role: 'Player',
+        hint: 'Friends can play and drive. Only builders and the owner can edit the world.'
+    },
+    'View only': { role: 'Spectator', hint: 'Friends can look around without editing, driving or scoring.' }
+} as const;
+export type Invitation = keyof typeof invitations;
 export interface Membership {
     readonly role: typeof roles[number];
     readonly team: string;
@@ -12,11 +21,30 @@ export interface ObjectAccess {
     readonly team: string;
     readonly drive: boolean;
 }
+
+function protectedDesignFields({ sketch, light, paintProperties, surfaceEffects, ...protectedFields }: WorldObject) {
+    return protectedFields;
+}
+
+function designOnly(current: FjordWorld, next: FjordWorld) {
+    const { sketch, objects, ...worldSettings } = current;
+    const { sketch: nextSketch, objects: proposed, ...nextSettings } = next;
+    return jsonEquals(worldSettings, nextSettings) && objects.length === proposed.length &&
+        objects.every((item, index) =>
+            item === proposed[index] || jsonEquals(protectedDesignFields(item), protectedDesignFields(proposed[index]))
+        );
+}
+
 export class HostPermissions {
     readonly director: string;
     readonly capacity: number;
     private readonly assignments = new Map<string, Membership>();
-    readonly members = new Map<string, Membership & { readonly principalId: string; }>();
+    private readonly departed = new Set<string>();
+    readonly members = new Map<
+        string,
+        { readonly role: Membership['role'] | 'Owner'; readonly team: string; readonly principalId: string; }
+    >();
+    readonly invitation: Invitation;
     private readonly resolvePrincipal: (session: string) => string | undefined;
     readonly locks = new Map<string, ObjectAccess>();
     lateJoin = true;
@@ -30,16 +58,25 @@ export class HostPermissions {
         this.editingLocked = value;
         this.permissionsChanged?.();
     }
-    constructor(director: string, capacity: number, resolvePrincipal: (session: string) => string | undefined) {
+    constructor(
+        director: string,
+        capacity: number,
+        resolvePrincipal: (session: string) => string | undefined,
+        invitation: Invitation = 'Build together'
+    ) {
+        this.invitation = invitation;
         this.resolvePrincipal = resolvePrincipal;
         this.director = director;
         this.capacity = capacity;
         if (!Number.isInteger(capacity) || capacity < 2 || capacity > 16) {
             throw new Error('Choose 2–16 seats.');
         }
-        this.members.set(director, { role: 'Builder', team: '', principalId: director });
+        this.members.set(director, { role: 'Owner', team: '', principalId: director });
     }
     admit(id: string, playing: boolean) {
+        if (this.departed.has(id)) {
+            return;
+        }
         if (id === this.director) {
             return true;
         }
@@ -55,13 +92,13 @@ export class HostPermissions {
         }
         for (const [session, member] of this.members) {
             if (member.principalId === principalId) {
-                this.remove(session);
+                this.depart(session);
             }
         }
         if (this.members.size >= this.capacity) {
             return false;
         }
-        const assignment = this.assignments.get(principalId) ?? { role: 'Builder', team: '' };
+        const assignment = this.assignments.get(principalId) ?? { role: invitations[this.invitation].role, team: '' };
         this.members.set(id, { ...assignment, principalId });
         return true;
     }
@@ -82,10 +119,27 @@ export class HostPermissions {
             this.permissionsChanged?.();
         }
     }
+    depart(id: string) {
+        if (id !== this.director) {
+            this.departed.add(id);
+            this.remove(id);
+        }
+    }
+    editRefusal(id: string) {
+        const role = this.members.get(id)?.role;
+        if (!this.locked && (role === 'Spectator' || role === 'Player')) {
+            return role + ' access. Ask the owner for Designer or Builder access to edit.';
+        }
+        if (!this.locked && role === 'Designer') {
+            return 'Designer access. Draw or reshape unlocked creations. Ask the owner for Builder access to do more.';
+        }
+        return 'Editing is paused or this creation is locked.';
+    }
     canEdit(id: string) {
         const member = this.members.get(id);
         return id === this.director ||
-            (!this.locked && member?.role === 'Builder' && this.resolvePrincipal(id) === member.principalId);
+            (!this.locked && (member?.role === 'Builder' || member?.role === 'Designer') &&
+                this.resolvePrincipal(id) === member.principalId);
     }
     private owns(id: string, lock: ObjectAccess) {
         const member = this.members.get(id);
@@ -110,6 +164,9 @@ export class HostPermissions {
         }
         if (id === this.director) {
             return true;
+        }
+        if (this.members.get(id)?.role === 'Designer' && !designOnly(current, next)) {
+            return false;
         }
         for (const [object, lock] of this.locks) {
             if (this.owns(id, lock)) {
