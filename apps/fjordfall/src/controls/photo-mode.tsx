@@ -16,7 +16,7 @@ function capture({ scene, canvas, underwater }: Props) {
         return;
     }
     // Copy immediately after rendering, before WebGL discards the drawing buffer.
-    scene.draw();
+    scene.drawPhoto();
     ctx.drawImage(canvas, 0, 0);
     if (underwater) {
         ctx.save();

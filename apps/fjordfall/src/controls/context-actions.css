@@ -1,0 +1,38 @@
+.hud dialog.context-actions {
+    width: min(24rem, calc(100vw - 24px));
+    max-height: calc(100dvh - 16px);
+    padding: 14px;
+    overflow: auto;
+    background: #102532fa;
+    border: 1px solid #779eab;
+}
+.context-actions .row {
+    justify-content: space-between;
+    flex-wrap: nowrap;
+}
+.context-actions strong {
+    overflow-wrap: anywhere;
+}
+.hud .context-actions button {
+    overflow-wrap: anywhere;
+    background: #244557;
+    justify-content: center;
+}
+.hud .context-actions button.primary {
+    background: var(--mint);
+    color: #102532;
+}
+.action-list, .action-wheel {
+    display: grid;
+    gap: 8px;
+}
+.action-wheel {
+    grid-template-columns: repeat(6, 1fr);
+    background: radial-gradient(circle, var(--mint) 0 4px, transparent 5px 31%, #477482 32% 33%, transparent 34%);
+    min-height: 216px;
+    align-items: center;
+}
+.action-wheel .primary { grid-area: 1 / 2 / 2 / 6; }
+.action-wheel .guide-to-creation { grid-area: 2 / 1 / 3 / 4; margin-right: 10px; }
+.action-wheel .edit { grid-area: 2 / 4 / 3 / 7; margin-left: 10px; }
+.action-wheel .close { grid-area: 3 / 3 / 4 / 5; }

@@ -26,6 +26,7 @@ export interface Display {
     feeding?: boolean;
     jumping?: boolean;
     game?: PlayFrame['game'];
+    focus?: string;
     prompt: string;
     speed: number;
     driving: boolean;
@@ -38,7 +39,7 @@ const idleDisplay: Display = { prompt: '', message: '', driving: false, lit: fal
 
 interface PlaySessionState {
     readonly feed: (id: string) => void;
-    readonly remember: (fish: string) => void;
+    readonly remember: (creation: string) => void;
     readonly input: PlayerInput;
     readonly hud: Display;
     readonly restart: () => void;
@@ -61,9 +62,9 @@ export function usePlaySession(props: SessionProps): PlaySessionState {
         reset,
         returnToPlay
     ]);
-    function remember(fish: string) {
+    function remember(creation: string) {
         if (solo.current) {
-            returnToPlay?.remember(studio.snapshot().world, fish, solo.current);
+            returnToPlay?.remember(studio.snapshot().world, creation, solo.current);
         }
     }
     function feed(id: string) {
@@ -142,6 +143,7 @@ function startSession(
     const play = studio.room && !view.testing
         ? undefined
         : new SoloPlay(world, view.testing?.source, previewMode(view), view.testing?.label);
+    const sandbox = !view.testing && !props.demo && !world.game && !studio.room ? play : undefined;
     const released = studio.takeRelease();
     solo.current = play;
     if (released) {
@@ -187,16 +189,18 @@ function startSession(
             return;
         }
 
+        const focus = input.view ? undefined : sandbox?.focus();
         if (play || studio.room?.host || lastFrame?.tick !== frame.tick) {
-            scene.play(frame, elapsed);
+            scene.play(frame, elapsed, focus);
             lastFrame = frame;
         }
         for (const sound of frame.sounds) {
             audio.play(sound);
         }
         const display = displayFor(frame, now);
-        if (play && !view.testing && !props.demo && !world.game && !studio.room) {
-            display.directions = input.navigation.update(frame, play.walkingView(), input.view);
+        if (sandbox) {
+            display.focus = focus;
+            display.directions = input.navigation.update(frame, sandbox.walkingView(), input.view);
         }
         display.trialSuccess = play?.trialSuccess;
         if (play && !view.testing && !props.demo && !input.view && view.portals.length) {

@@ -2,6 +2,7 @@ import { useState, type PointerEvent } from 'react';
 import { RepeatSwimmer } from '../swimming/repeat-swimmer.tsx';
 import { portalLabel } from '../world/studio-view.ts';
 import { ActionButtons } from './action-buttons.tsx';
+import { ContextActions } from './context-actions.tsx';
 import { ExplorationMap } from './exploration-map.tsx';
 import { PhotoMode } from './photo-mode.tsx';
 
@@ -68,6 +69,13 @@ export function PlaySession(props: SessionProps) {
         input.clear();
         input.view = next === 'Fly' ? next : swimmer && next ? { id: swimmer.id, mode: next } : undefined;
         setMode(next);
+    }
+    const focus = hud.focus && world.objects.find((item) => item.id === hud.focus);
+    function edit(id: string) {
+        remember(id);
+        studio.mode('Build');
+        studio.select(id);
+        void studio.editCreation();
     }
     const bar = (
         <SessionBar
@@ -179,12 +187,7 @@ export function PlaySession(props: SessionProps) {
                     )}
                     {!mode && !props.demo && (
                         <button
-                            onClick={() => {
-                                remember(swimmer.id);
-                                studio.mode('Build');
-                                studio.select(swimmer.id);
-                                void studio.editCreation();
-                            }}
+                            onClick={() => edit(swimmer.id)}
                         >
                             Edit fish
                         </button>
@@ -199,7 +202,9 @@ export function PlaySession(props: SessionProps) {
                 flight={canAdjust && !world.game && !hud.driving && (!mode || mode === 'Fly')
                     ? () => watch(mode ? undefined : 'Fly')
                     : undefined}
-            />
+            >
+                {focus && <ContextActions item={focus} input={input} prompt={hud.prompt} edit={() => edit(focus.id)} />}
+            </ActionButtons>
             {mode === 'Fly' && <span className="key-hint">WASD fly · Drag to look · R ascend · Q descend or dive</span>}
             {mode === 'Become' && <span className="key-hint">W/S swim · A/D turn · Q dive · R rise</span>}
             {!mode && hud.driving && vehicle?.enabled.includes('Fly') && (

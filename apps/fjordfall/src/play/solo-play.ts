@@ -168,6 +168,18 @@ export class SoloPlay {
         this.meal = FishMeal.start(this.byId.get(id), this.space(), this.tick);
         return !!this.meal;
     }
+    focus() {
+        const player = this.players.get('solo');
+        if (!player || player.driver || player.spectating || player.held || this.previewId || this.game) {
+            return;
+        }
+        return player.promptTarget?.item.id ?? nearestVisible({
+            player: player.eyes,
+            view: player,
+            space: this.space(),
+            eligible: () => true
+        })?.item.id;
+    }
     nearbyPortal(links: readonly WorldPortal[]) {
         const player = this.players.get('solo');
         if (!links.length || !player || player.driver || player.spectating || player.held) {

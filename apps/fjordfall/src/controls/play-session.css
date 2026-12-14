@@ -30,7 +30,7 @@
     background: var(--mint);
 }
 
-.hud.bottom strong {
+.hud.bottom > strong {
     min-width: 6rem;
     font-variant-numeric: tabular-nums;
     text-align: center;
@@ -112,4 +112,10 @@
     inset: 0;
     pointer-events: none;
     background: radial-gradient(ellipse, #00aecc18, #00375299);
+}
+
+.hud.bottom .control-label {
+    overflow: hidden;
+    white-space: nowrap;
+    text-overflow: ellipsis;
 }

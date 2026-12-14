@@ -80,6 +80,7 @@ export class Participant {
     private lights = false;
     private contacts = new Set<PlayObject>();
     private previousContacts = new Set<PlayObject>();
+    promptTarget?: PlayObject;
     private interaction: PlayObject | undefined;
     private inputVehicle: PlayObject | undefined;
 
@@ -327,6 +328,9 @@ export class Participant {
         const camera = this.mounted && this.driver?.mount && this.driver.item.camera
             ? this.mountedView(this.driver, tick)
             : undefined;
+        this.promptTarget = this.spectating || this.held || this.driver
+            ? undefined
+            : nearestInteraction(this.eyes, this, space);
         const tilt = riding && this.driver && offset
             ? Math.atan2(offset * .35 + (this.driver.bounds.height + eyeHeight) / 2, offset)
             : offset
@@ -344,7 +348,7 @@ export class Participant {
             speed: this.speed,
             prompt: this.spectating ? '' : this.held ? 'Drop ' + this.held.item.name : this.driver
                 ? (riding ? 'Step off ' : 'Exit ') + this.driver.item.name
-                : computePrompt(nearestInteraction(this.eyes, this, space)),
+                : computePrompt(this.promptTarget),
             message: tick < this.messageUntil ? this.message : ''
         };
     }

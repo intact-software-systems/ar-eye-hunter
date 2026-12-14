@@ -129,6 +129,10 @@ Use **Mark here** to save your position. To remember a different location, selec
 
 Each world can have 32 personal pins per landscape, size and seed on this device. Pins stay out of world exports and multiplayer rooms. [Desktop](first-play/desktop-saved-pin.png) · [Phone](first-play/phone-saved-pin.png)
 
+Walk within three metres of a creation and look toward it. A mint frame shows the target. Tap the named action or press **E**. For more options, tap **Actions** or press **X**. Choose **Show list** for a vertical layout. **Guide to creation** tracks the object on your map. **Edit creation** opens the workshop even for objects without abilities. After applying your changes, choose **Resume play** to return to your viewpoint. The menu pauses solo play. Photos omit the frame.
+
+[Desktop wheel](first-play/desktop-actions.png) · [Desktop list](first-play/desktop-actions-list.png) · [Phone wheel](first-play/phone-actions.png) · [Phone list](first-play/phone-actions-list.png)
+
 While on foot in a solo sandbox, choose **Free flight** to explore with a detached camera. Move with the stick or WASD and drag to look. Hold **Ascend** (R) to climb or **Descend** (Q) to dive over water. The readout switches from elevation to depth below the local water surface. The camera stops above the seabed and at the edge of the landscape. **Return to avatar** restores your walking view. The world keeps running unless you freeze it.
 
 | Explore | Desktop | Phone |

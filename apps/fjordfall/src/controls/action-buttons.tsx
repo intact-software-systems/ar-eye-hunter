@@ -1,9 +1,11 @@
+import type { ReactNode } from 'react';
 import type { WorldObject } from '../world/fjord-world.ts';
 import type { PlayerInput } from './player-input.ts';
 import type { Display } from './use-play-session.ts';
 
 export function ActionButtons(
-    { input, hud, occupied, flight }: {
+    { input, hud, occupied, flight, children }: {
+        children?: ReactNode;
         flight?: () => void;
         input: PlayerInput;
         hud: Display;
@@ -32,7 +34,7 @@ export function ActionButtons(
                 }}
             >
                 <kbd>{code.slice(-1)}</kbd>
-                {label}
+                <span className="control-label">{label}</span>
             </button>
         );
     }
@@ -67,6 +69,7 @@ export function ActionButtons(
                     </span>
                 </>
             )}
+            {children}
             {hud.prompt && button('KeyE', hud.prompt)}
         </div>
     );

@@ -443,7 +443,7 @@ export class FjordScene {
         }
         this.draw();
     }
-    play(frame: PlayFrame, elapsed: number) {
+    play(frame: PlayFrame, elapsed: number, focus?: string) {
         if (this.disposed) {
             return;
         }
@@ -482,6 +482,9 @@ export class FjordScene {
             mesh.position.set(pose.x, pose.y, pose.z);
             mesh.rotation.set(pose.rx, pose.yaw, pose.rz, 'YXZ');
             entry.play(pose, frame.tick, this.reducedMotion.matches);
+            if (mesh.visible && focus === pose.id) {
+                this.showSelection(mesh, false);
+            }
             if (pose.lit && !this.reducedMotion.matches && lights < 4) {
                 if (!this.lamps[lights]) {
                     const light = new THREE.PointLight(0xffffff, 0, 7);
@@ -559,6 +562,16 @@ export class FjordScene {
                 node.receiveShadow = level >= 2;
             }
         });
+    }
+    drawPhoto() {
+        const visible = this.selection.visible;
+        this.selection.visible = false;
+        try {
+            this.draw();
+        }
+        finally {
+            this.selection.visible = visible;
+        }
     }
     draw() {
         if (!this.disposed) {
