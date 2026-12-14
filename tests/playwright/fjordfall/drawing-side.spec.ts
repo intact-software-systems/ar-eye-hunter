@@ -8,6 +8,7 @@ test('drawing side stays with the sketch when a different face becomes front', a
         await button(page, name).click();
     }
     const views = page.getByRole('dialog', { name: 'Edit six views' });
+    const cameraCue = page.getByRole('group', { name: 'View cube' }).getByText('Drawing side', { exact: true });
     for (const side of ['Back', 'Right']) {
         if (side === 'Right') {
             await button(page, 'Side').click();
@@ -15,9 +16,12 @@ test('drawing side stays with the sketch when a different face becomes front', a
             await expect(page.getByLabel('Camera view', { exact: true })).toHaveText('Front');
         }
         const angle = page.getByLabel('Choose angle');
+        await expect(cameraCue).toBeHidden();
         await expect(angle.getByRole('option', { name: /Drawing side/ })).toHaveText(new RegExp(side));
         await angle.selectOption(side);
         await expect(page.getByLabel('Camera view', { exact: true })).toHaveText(side);
+        await expect(cameraCue).toBeVisible();
+        await picture(page, 'drawing-side-angle-' + side);
 
         await button(page, 'Pixel patterns').click();
         const pattern = page.getByRole('combobox', { name: 'View', exact: true });
@@ -50,7 +54,7 @@ test('drawing side and tools fit alongside all six views on a small phone', asyn
         await button(page, name).click();
     }
     const dialog = page.getByRole('dialog', { name: 'Edit six views' });
-    for (const viewport of [{ width: 568, height: 320 }, { width: 320, height: 568 }]) {
+    for (const viewport of [{ width: 480, height: 320 }, { width: 568, height: 320 }, { width: 320, height: 568 }]) {
         await page.setViewportSize(viewport);
         const remove = dialog.getByRole('button', { name: 'Remove', exact: true });
         const bounds = (await remove.boundingBox())!;
@@ -62,7 +66,13 @@ test('drawing side and tools fit alongside all six views on a small phone', asyn
             await expect(button(page, 'Expand ' + side)).toBeInViewport({ ratio: 1 });
             await expect(dialog.getByLabel(side + ' blocks', { exact: true })).toBeInViewport({ ratio: 1 });
         }
-        await expect(button(page, 'Expand Back')).toContainText('Drawing side');
+        const back = button(page, 'Expand Back');
+        const cue = back.getByText('Drawing side');
+        await expect(cue).toBeVisible();
+        const label = (await cue.boundingBox())!;
+        const buttonBounds = (await back.boundingBox())!;
+        expect(label.x).toBeGreaterThanOrEqual(buttonBounds.x);
+        expect(label.x + label.width).toBeLessThanOrEqual(buttonBounds.x + buttonBounds.width);
         await picture(page, 'drawing-side-' + viewport.width);
     }
 });

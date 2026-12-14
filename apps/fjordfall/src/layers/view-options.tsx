@@ -8,6 +8,8 @@ interface ViewOptionsProps {
 export function ViewOptions({ views, forward }: ViewOptionsProps) {
     const drawingSide = forward === undefined ? undefined : resolveDrawingSide(forward);
     return views.map((view) => (
-        <option key={view} value={view}>{view === drawingSide ? view + ' · Drawing side' : view}</option>
+        <option key={view} value={view} data-drawing-side={view === drawingSide}>
+            {view === drawingSide ? view + ' · Drawing side' : view}
+        </option>
     ));
 }

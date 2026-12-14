@@ -1,4 +1,9 @@
-import { useEffect, useRef, useState, type RefObject } from 'react';
+import {
+    useEffect,
+    useRef,
+    useState,
+    type RefObject
+} from 'react';
 
 import { horizontalSides } from '../layers/block-projections.ts';
 import { ViewOptions } from '../layers/view-options.tsx';
@@ -22,8 +27,7 @@ const rotations = [
     'rotateX(-90deg)'
 ];
 
-function ViewCube({ scene, studio }: Props) {
-    const cube = useRef<HTMLDivElement>(null);
+function useCameraView(scene: FjordScene, cube: RefObject<HTMLDivElement | null>) {
     const [view, setView] = useState(scene.view);
     useEffect(() => {
         const redraw = () => {
@@ -42,7 +46,13 @@ function ViewCube({ scene, studio }: Props) {
         return () => {
             scene.onView = undefined;
         };
-    }, [scene]);
+    }, [scene, cube]);
+    return view;
+}
+
+function ViewCube({ scene, studio }: Props) {
+    const cube = useRef<HTMLDivElement>(null);
+    const view = useCameraView(scene, cube);
     return (
         <>
             <ForwardControls scene={scene} studio={studio} view={view} />
@@ -59,7 +69,10 @@ function ViewCube({ scene, studio }: Props) {
             </div>
             <div className="orientation" role="group" aria-label="View cube">
                 <CubeDrag scene={scene} cube={cube} />
-                <output aria-label="Camera view">{view}</output>
+                <div className="camera-angle">
+                    <output aria-label="Camera view">{view}</output>
+                    <span>Drawing side</span>
+                </div>
                 <select
                     aria-label="Choose angle"
                     value={view}

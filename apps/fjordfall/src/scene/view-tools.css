@@ -17,12 +17,20 @@
     background: transparent;
     box-shadow: none;
 }
-.orientation output {
+.camera-angle {
+    text-align: center;
     color: var(--ui-text, white);
     background: var(--ui-panel, #142437e6);
     padding: 6px 12px;
     font-size: 13px;
     border-radius: 9px;
+}
+.camera-angle span { display: none; }
+.orientation:has(option[data-drawing-side=true]:checked) .camera-angle span {
+    display: block;
+    color: var(--mint);
+    font-size: 12px;
+    line-height: 1.2;
 }
 .orientation select {
     position: absolute;
@@ -31,7 +39,7 @@
     opacity: 0;
     cursor: pointer;
 }
-.orientation:focus-within output { outline: 3px solid var(--mint); }
+.orientation:focus-within .camera-angle { outline: 3px solid var(--mint); }
 .cube-zone {
     --half: 27px;
     width: 96px;
@@ -83,7 +91,7 @@
     .workshop .view-tools { left: 2px; padding: 2px; }
     .workshop header .primary { font-size: 0; padding: 6px; gap: 0; }
     .workshop header .brand svg:last-child { display: none; }
-    .orientation output { font-size: 11px; max-width: 80px; padding: 3px; }
+    .camera-angle { font-size: 11px; max-width: 80px; padding: 3px; }
     .orientation { padding: 0; }
     .cube-zone { --half: 17px; height: 56px; width: 64px; }
     .angle-cube button { font-size: 8px; }
