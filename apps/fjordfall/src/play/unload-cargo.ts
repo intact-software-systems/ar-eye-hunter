@@ -14,7 +14,7 @@ export function unloadCargo(cargo: PlayObject, anchor: PlayObject, space: PlaySp
     }
     const landAt = ({ x, z }: GroundPoint) => {
         const box = { ...cargo.box, x, z };
-        const floor = space.terrain ? supportAt(space.terrain, box, anchor.floor) : 0;
+        const floor = space.terrain ? supportAt({ world: space.terrain, point: box, feet: anchor.floor }) : 0;
         if (floor === undefined || (!carrier.broken && overlaps(box, carrier.box))) {
             return false;
         }

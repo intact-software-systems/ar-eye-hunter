@@ -18,7 +18,8 @@ async function startPlayer(page: Page): Promise<Player> {
 async function together(player: Player, code = '', { register = true, preset = 'Build together' } = {}) {
     const { page } = player;
     await button(page, 'Worlds').click();
-    await button(page, 'Together').click();
+    await page.getByRole('dialog', { name: 'Local worlds' }).getByRole('button', { name: 'Together', exact: true })
+        .click();
     await page.getByLabel('Create account').setChecked(register);
     await page.getByLabel('Username').fill(player.username);
     await page.getByLabel('Password').fill(player.password);
@@ -608,5 +609,33 @@ test('keep a shared project locally and reopen it after leaving and reloading', 
     expect(copy.sketch).toEqual(source.sketch);
     expect(copy.id).not.toBe(source.id);
     expect(copy.id).not.toBe(original.id);
+    await leave(page);
+});
+
+test('a phone diver can read the depth, route and score together in a shared reef', async ({ page, browser, baseURL }) => {
+    const host = await startPlayer(page);
+    const phone = await browser.newPage({ baseURL, viewport: { width: 390, height: 844 }, hasTouch: true });
+    const guest = await startPlayer(phone);
+    await button(page, 'Build').click();
+    await button(page, 'Games').click();
+    await button(page, 'Underwater adventure').click();
+    await expect(button(page, 'Saved')).toBeVisible();
+    await together(guest, await share(host, 'Play together'));
+    await button(page, 'Enter world').click();
+    const depth = phone.getByText(/Underwater · 2.4 m deep/);
+    await expect(depth).toBeVisible();
+    await button(page, 'Quick messages').click();
+    await button(page, 'Meet here').click();
+    await button(phone, 'Show directions').tap();
+    const route = phone.getByLabel('Waypoint directions');
+    await expect(route).toContainText('Meeting point');
+    const clear = button(phone, 'Clear waypoint');
+    const box = (await clear.boundingBox())!;
+    expect((await depth.boundingBox())!.y).toBeGreaterThanOrEqual(box.y + box.height);
+    await clear.tap();
+    await expect(route).toHaveCount(0);
+    await button(page, 'Edit world').click();
+    await expect(button(phone, 'Guest · 1')).toBeVisible();
+    await leave(phone);
     await leave(page);
 });

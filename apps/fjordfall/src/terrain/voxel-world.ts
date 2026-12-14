@@ -93,7 +93,10 @@ export function columnEdits(world: Terrain, x: number, z: number) {
     }
     return columns.get(x + ',' + z) ?? [];
 }
-export function groundLevel(world: Terrain, point: GroundPoint) {
+function supports(material: TerrainMaterial, diving: boolean) {
+    return material !== 'Air' && !(diving && material === 'Water');
+}
+export function groundLevel(world: Terrain, point: GroundPoint, diving = false) {
     const x = Math.floor(point.x), z = Math.floor(point.z);
     if (!inside(world, x, z)) {
         return -256;
@@ -102,7 +105,7 @@ export function groundLevel(world: Terrain, point: GroundPoint) {
     for (const y of columnEdits(world, x, z)) {
         level = Math.max(level, y + 1);
     }
-    while (level > -256 && terrainCell(world, { x, y: level - 1, z }) === 'Air') {
+    while (level > -256 && !supports(terrainCell(world, { x, y: level - 1, z }), diving)) {
         level--;
     }
     return level;
@@ -185,12 +188,18 @@ export function editTerrain(world: Terrain, center: Cell, brush: Brush): Terrain
     return { ...world, edits };
 }
 
-export function supportAt(world: Terrain, point: GroundPoint, feet: number) {
+interface SupportAtInput {
+    readonly world: Terrain;
+    readonly point: GroundPoint;
+    readonly feet: number;
+    readonly diving?: boolean;
+}
+export function supportAt({ world, point, feet, diving = false }: SupportAtInput) {
     const x = Math.floor(point.x), z = Math.floor(point.z);
     if (!inside(world, x, z)) {
         return;
     }
-    const solid = (y: number) => terrainCell(world, { x, y, z }) !== 'Air';
+    const solid = (y: number) => supports(terrainCell(world, { x, y, z }), diving);
     let floor = Math.floor(feet);
     if (solid(floor)) {
         floor++;

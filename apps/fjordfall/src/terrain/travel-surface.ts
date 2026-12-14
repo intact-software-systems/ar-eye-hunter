@@ -3,6 +3,7 @@ import { onGround, type Footprint } from '../world/footprint.ts';
 import { inside, supportAt, terrainCell } from './voxel-world.ts';
 
 export interface VehicleTravel {
+    readonly diving?: boolean;
     readonly altitude: number;
     readonly height: number;
     readonly bottom?: number;
@@ -17,7 +18,12 @@ export function supportedTravel(body: Footprint, space: PlaySpace, travel: Vehic
         if (travel && travel.altitude >= .1) {
             return true;
         }
-        return supportAt(space.terrain, body, space.floor ?? 0) !== undefined;
+        return supportAt({
+            world: space.terrain,
+            point: body,
+            feet: space.floor ?? 0,
+            diving: travel ? travel.diving : space.diving
+        }) !== undefined;
     }
     if (travel && (travel.afloat || travel.altitude >= .1)) {
         return true;
@@ -30,7 +36,7 @@ export function surfaceAllows(driver: PlayObject, box: Footprint, space: PlaySpa
         return true;
     }
     const terrain = space.terrain;
-    const floor = terrain ? supportAt(terrain, box, driver.floor) : 0;
+    const floor = terrain ? supportAt({ world: terrain, point: box, feet: driver.floor }) : 0;
     if (floor === undefined) {
         return false;
     }

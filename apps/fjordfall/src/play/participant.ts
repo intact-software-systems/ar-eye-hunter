@@ -193,7 +193,12 @@ export class Participant {
     private updateFloor(space: PlaySpace, box: Footprint) {
         const driver = this.driver;
         if (space.terrain) {
-            const floor = supportAt(space.terrain, box, driver?.floor ?? this.floor);
+            const floor = supportAt({
+                world: space.terrain,
+                point: box,
+                feet: driver?.floor ?? this.floor,
+                diving: !driver && space.diving
+            });
             if (driver) {
                 const level = floor ?? groundLevel(space.terrain, box);
                 if (driver.altitude > 0) {
@@ -219,11 +224,12 @@ export class Participant {
         }
         if (this.held) {
             const target = this.held;
-            const floor = space.terrain ? supportAt(space.terrain, target.box, this.floor) : 0;
+            const floor = space.terrain
+                ? supportAt({ world: space.terrain, point: target.box, feet: this.floor, diving: space.diving })
+                : 0;
             const spaceWithout = { ...space, floor, objects: space.objects.filter((other) => other !== target) };
-            if (
-                floor === undefined || blocked(target.box, spaceWithout, { altitude: 0, height: target.bounds.height })
-            ) {
+            const drop = { altitude: 0, height: target.bounds.height, diving: space.diving };
+            if (floor === undefined || blocked(target.box, spaceWithout, drop)) {
                 this.hint('Move to a clear spot to drop it.', tick);
                 return;
             }

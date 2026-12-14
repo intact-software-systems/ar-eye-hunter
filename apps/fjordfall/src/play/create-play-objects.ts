@@ -11,7 +11,9 @@ export function createPlayObjects(world: FjordWorld) {
             body.placementHeight = 0;
         }
         if (world.terrain) {
-            body.floor = groundLevel(world.terrain, body.box);
+            const submerged = world.game?.diving && !item.swim &&
+                world.game.objectives.some((objective) => objective.object === item.id);
+            body.floor = groundLevel(world.terrain, body.box, submerged);
             if (item.swim) {
                 body.altitude = -body.bounds.height - .12;
             }

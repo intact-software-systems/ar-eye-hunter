@@ -1,12 +1,14 @@
 import { createTrout } from '../drawing/create-trout.ts';
 import { createObject, createWorld, type FjordWorld } from '../world/fjord-world.ts';
 import type { Objective } from './game-definition.ts';
-export const templates = ['Race', 'Treasure', 'Escape', 'Obstacle course', 'Delivery', 'Together', 'Rescue'] as const;
+import { underwaterAdventure } from './reef.ts';
+const coursesOnLand = ['Race', 'Treasure', 'Escape', 'Obstacle course', 'Delivery', 'Together', 'Rescue'] as const;
+export const templates = [...coursesOnLand, 'Underwater adventure'] as const;
 interface Course {
     readonly instruction: string;
     readonly steps: readonly [Objective['kind'], string, string][];
 }
-const courses: Record<typeof templates[number], Course> = {
+const courses: Record<typeof coursesOnLand[number], Course> = {
     Rescue: {
         instruction: 'Rescue the trout. Walk through it, pass the blue gate and reach the bridge. Avoid red rocks.',
         steps: [
@@ -65,8 +67,12 @@ function shape(kind: Objective['kind'], index: number) {
     return grid;
 }
 export function instantiate(source: FjordWorld, template: typeof templates[number]): FjordWorld {
-    const course = courses[template];
     const world = createWorld(source.id);
+    const project = { ...world, sketch: source.sketch, name: source.name === world.name ? template : source.name };
+    if (template === 'Underwater adventure') {
+        return underwaterAdventure(project);
+    }
+    const course = courses[template];
     const objects = course.steps.map(([kind, name], index) => {
         const pad = kind === 'Switch';
         const x = pad ? index * 0.8 : kind === 'Hazard' ? 1.5 : 0;
@@ -89,9 +95,7 @@ export function instantiate(source: FjordWorld, template: typeof templates[numbe
         points: kind === 'Hazard' ? 0 : 10
     }));
     return {
-        ...world,
-        sketch: source.sketch,
-        name: source.name === world.name ? template : source.name,
+        ...project,
         objects,
         game: {
             instructions: course.instruction,

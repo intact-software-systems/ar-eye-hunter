@@ -104,6 +104,15 @@ export function GameEditor({ studio }: { studio: Studio; }) {
                                 onChange={() => patch({ teams: !game.teams })}
                             />
                         </label>
+                        {world.terrain && (
+                            <label>
+                                Walk on the seabed<input
+                                    type="checkbox"
+                                    checked={!!game.diving}
+                                    onChange={() => patch({ diving: !game.diving })}
+                                />
+                            </label>
+                        )}
                         {(['x', 'z'] as const).map((axis) => (
                             <label key={axis}>
                                 Spawn {axis}

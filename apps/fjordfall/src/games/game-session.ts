@@ -60,6 +60,9 @@ export class GameSession {
         this.definition = definition;
         this.checkpoints = definition.objectives.filter((goal) => goal.kind === 'Checkpoint');
     }
+    get diving() {
+        return this.definition.diving;
+    }
     syncPlayers(players: readonly Participant[]) {
         for (const id of this.runs.keys()) {
             if (!players.some((player) => player.id === id)) {
@@ -115,7 +118,8 @@ export class GameSession {
                     const others = players.filter((other) => other !== player);
                     const landing = resolveSpawn({
                         ...computePlaySpace(space.objects, others),
-                        terrain: space.terrain
+                        terrain: space.terrain,
+                        diving: space.diving
                     }, run.spawn);
                     player.leaveSeat(landing);
                     break;

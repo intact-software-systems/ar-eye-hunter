@@ -230,7 +230,7 @@ export const isWorldShape = new Ajv({ strict: true }).compile<FjordWorld>(record
             }),
             64
         )
-    }),
+    }, { diving: { type: 'boolean' } }),
     terrain: record({
         ...landscapeFields,
         fog: integer(0, 100),

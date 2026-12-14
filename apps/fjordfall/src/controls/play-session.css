@@ -114,6 +114,33 @@
     background: radial-gradient(ellipse, #00aecc18, #00375299);
 }
 
+@media (max-width: 1040px) {
+    .play-readouts:has(.game-score):has(.play-guidance > *) {
+        position: absolute;
+        top: 78px;
+        inset-inline: 12px;
+        display: flex;
+        flex-direction: row-reverse;
+        justify-content: space-between;
+        align-items: flex-start;
+        gap: 8px;
+        pointer-events: none;
+    }
+    .play-readouts:has(.game-score):has(.play-guidance > *) > * {
+        position: static;
+        transform: none;
+        min-width: 0;
+    }
+    .play-readouts .game-score { pointer-events: auto; }
+}
+@media (max-width: 600px) {
+    .play-readouts:has(.game-score):has(.play-guidance > *) {
+        flex-direction: column-reverse;
+        align-items: center;
+    }
+    .play-readouts .game-score { max-height: 25dvh; }
+}
+
 .hud.bottom .control-label {
     overflow: hidden;
     white-space: nowrap;

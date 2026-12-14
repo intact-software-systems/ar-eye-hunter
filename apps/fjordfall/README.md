@@ -290,6 +290,20 @@ back to the last checkpoint. **Reset** starts another round.
 
 [Desktop course](first-play/desktop-rescue.png) · [Phone course](first-play/phone-rescue.png)
 
+## Explore the reef
+
+Choose **Build → Games → Underwater adventure → Enter world**. Follow
+the sand with W or the movement stick. Walk through the pearl, coral and
+shell to score 30 points before time runs out. Three reef fish swim past
+the course. The depth readout follows the camera as you climb the banks.
+
+**Walk on the seabed** is a game setting for terrain worlds. During play
+it places walkers and non-swimming objectives on the bottom. The builder
+keeps showing markers at the surface so they stay easy to select. Clear
+the setting for a surface course. Existing games default to surface play.
+
+[Desktop reef](first-play/desktop-reef.png) · [Phone reef](first-play/phone-reef.png)
+
 ## Play together
 
 1. In two terminals at the repo root, run `npm --workspace fjordfall run start:rallar`

@@ -3,6 +3,7 @@ import type { ReturnToPlay } from './return-to-play.ts';
 
 import { SoloPlay, type PlayFrame, type SoloFrame } from '../play/solo-play.ts';
 import type { FjordScene } from '../scene/fjord-scene.ts';
+import { terrainCell } from '../terrain/voxel-world.ts';
 import type { GroundPoint } from '../world/fjord-world.ts';
 import type { StudioView } from '../world/studio-view.ts';
 import type { Studio } from '../world/studio.ts';
@@ -120,6 +121,17 @@ function createDisplayReader(view: StudioView) {
     let glow: string | undefined;
     return (frame: PlayFrame, now: number) => {
         const display = computeDisplay(frame, colours);
+        if (world.game?.diving && world.terrain) {
+            const { x, y, z } = frame.camera;
+            const cell = { x: Math.floor(x), y: Math.floor(y), z: Math.floor(z) };
+            while (terrainCell(world.terrain, cell) === 'Water') {
+                cell.y++;
+            }
+            if (cell.y > y) {
+                display.underwater = true;
+                display.flightHeight = 'Underwater · ' + (cell.y - y).toFixed(1) + ' m deep';
+            }
+        }
         if (display.lit) {
             lightUntil = now + 550;
             glow = display.glow;

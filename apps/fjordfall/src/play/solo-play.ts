@@ -126,6 +126,7 @@ export class SoloPlay {
     private space(exclude?: Participant) {
         return {
             ...computePlaySpace(this.objects, this.players.values(), exclude),
+            diving: this.game?.diving,
             terrain: this.terrain,
             floor: exclude?.driver?.floor ?? exclude?.floor
         };

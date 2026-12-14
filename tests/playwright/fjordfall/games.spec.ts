@@ -31,3 +31,44 @@ test('cancel replacing a custom game with no objects, then edit a rescue', async
     await expect(page.getByText(/Rescue the trout/)).toBeVisible();
     await picture(page, 'rescue');
 });
+
+test('walk the reef and recover three treasures underwater', async ({ page, browserName }) => {
+    await page.goto('/#studio');
+    await button(page, 'Build').click();
+    await button(page, 'Games').click();
+    const reef = button(page, 'Underwater adventure');
+    await expect(reef).toBeVisible({ timeout: 2500 });
+    if (test.info().project.use.hasTouch) {
+        await reef.tap();
+    }
+    else {
+        await reef.click();
+    }
+    await expect(page.getByLabel('Walk on the seabed')).toBeChecked();
+    await button(page, 'Enter world').click();
+    await expect(page.getByText(/Underwater · 2.4 m deep/)).toBeVisible();
+    await expect(page.getByText(/Find the pearl/)).toBeVisible();
+    await picture(page, 'reef');
+    const won = page.getByText(/solo won/);
+    if (test.info().project.name === 'desktop') {
+        await page.keyboard.down('w');
+        await expect(won).toBeVisible({ timeout: 18000 });
+        await page.keyboard.up('w');
+    }
+    else if (browserName === 'webkit') {
+        const stick = (await button(page, 'Movement stick').boundingBox())!;
+        await page.mouse.move(stick.x + stick.width / 2, stick.y + 8);
+        await page.mouse.down();
+        await expect(won).toBeVisible({ timeout: 18000 });
+        await page.mouse.up();
+    }
+    else {
+        const stick = (await button(page, 'Movement stick').boundingBox())!;
+        const touch = await page.context().newCDPSession(page);
+        const point = { id: 1, x: stick.x + stick.width / 2, y: stick.y + 8 };
+        await touch.send('Input.dispatchTouchEvent', { type: 'touchStart', touchPoints: [point] });
+        await expect(won).toBeVisible({ timeout: 18000 });
+        await touch.send('Input.dispatchTouchEvent', { type: 'touchEnd', touchPoints: [] });
+    }
+    await expect(page.getByText(/Pearl · Coral · Shell/)).toBeVisible();
+});

@@ -62,7 +62,7 @@ export function moveObjects(
                 space: { ...space, floor: body.floor, objects: space.objects.filter((o) => o !== body) }
             }).box;
             if (space.terrain) {
-                body.floor = supportAt(space.terrain, body.box, body.floor) ?? body.floor;
+                body.floor = supportAt({ world: space.terrain, point: body.box, feet: body.floor }) ?? body.floor;
             }
         }
     }

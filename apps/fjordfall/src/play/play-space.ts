@@ -55,7 +55,7 @@ export class PlayObject {
         return this.bottom + this.bounds.height;
     }
     riderBlocked(point: Footprint, space: PlaySpace) {
-        const floor = space.terrain ? supportAt(space.terrain, point, this.floor) : undefined;
+        const floor = space.terrain ? supportAt({ world: space.terrain, point, feet: this.floor }) : undefined;
         const elevation = this.deck + ((floor ?? this.floor) - this.floor);
         return obstructed({
             body: walkingFootprint(point),
@@ -117,6 +117,7 @@ export class PlayObject {
 }
 
 export interface PlaySpace {
+    readonly diving?: boolean;
     readonly terrain?: Terrain;
     readonly floor?: number;
     readonly objects: readonly PlayObject[];
@@ -257,7 +258,7 @@ export interface WalkingPosition {
 }
 
 function resolveLanding(point: Footprint, space: PlaySpace): WalkingPosition | undefined {
-    const floor = space.terrain ? groundLevel(space.terrain, point) : 0;
+    const floor = space.terrain ? groundLevel(space.terrain, point, space.diving) : 0;
     if (!blocked(point, { ...space, floor, altitude: 0 }, false)) {
         return { point, floor };
     }

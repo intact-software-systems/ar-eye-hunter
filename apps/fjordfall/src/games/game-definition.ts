@@ -7,6 +7,7 @@ export interface Objective {
     readonly item: string;
 }
 export interface GameDefinition {
+    readonly diving?: boolean;
     readonly instructions: string;
     readonly seconds: number;
     readonly teams: boolean;

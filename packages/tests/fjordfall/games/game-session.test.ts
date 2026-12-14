@@ -18,7 +18,7 @@ import { SELF } from '../../../../apps/fjordfall/src/rules/object-rule.ts';
 import { createTerrain } from '../../../../apps/fjordfall/src/terrain/landscapes.ts';
 import { createWorld } from '../../../../apps/fjordfall/src/world/fjord-world.ts';
 import { computeFootprint } from '../../../../apps/fjordfall/src/world/footprint.ts';
-import { validateWorld } from '../../../../apps/fjordfall/src/world/world-file.ts';
+import { readWorldFile, validateWorld } from '../../../../apps/fjordfall/src/world/world-file.ts';
 
 for (const template of templates) {
     it('plays ' + template + ' to completion without editing the original', () => {
@@ -331,4 +331,106 @@ it('fits the whole stranded trout inside the opening portrait view', () => {
     const visible = 2 * distance * Math.tan(verticalFovDegrees * Math.PI / 360) * 390 / 844;
     const leftMargin = visible / 2 - Math.abs(camera.x - trout.x) - trout.width / 2;
     expect(390 * leftMargin / visible).toBeGreaterThan(56);
+});
+
+it('lets divers walk down a submerged step while ordinary players stay on the water surface', async () => {
+    const race = instantiate(createWorld('race'), 'Race');
+    const edits: Record<string, 'Water'> = {};
+    for (let z = 0; z <= 12; z++) {
+        for (let y = -1; y >= (z < 9 ? -4 : -3); y--) {
+            edits[[16, y, z].join(',')] = 'Water';
+        }
+    }
+    const terrain = { ...createTerrain('Blank world', 256, 1), edits };
+    const game = { ...race.game!, spawn: { x: 16.5, z: 10 }, objectives: [] };
+    const world = { ...race, objects: [], terrain, game };
+    const diving = { ...world, game: { ...game, diving: true } };
+    expect(validateWorld(diving)).toEqual([]);
+    const invalid = JSON.stringify({ ...world, game: { ...game, diving: 'true' } });
+    expect((await readWorldFile(new File([invalid], 'reef.json'))).left).toBeTruthy();
+    const play = new SoloPlay(diving);
+    expect(play.advance(0, idleInput).camera.y).toBeCloseTo(-1.4);
+    const surface = new SoloPlay(world);
+    const forward = { ...idleInput, move: 1 };
+    for (let i = 0; i < 30; i++) {
+        play.advance(1 / 60, forward);
+        surface.advance(1 / 60, forward);
+    }
+    expect(play.advance(0, idleInput).camera.y).toBeCloseTo(-2.4);
+    expect(surface.advance(0, idleInput).camera.y).toBeCloseTo(1.6);
+    for (let i = 0; i < 30; i++) {
+        play.advance(1 / 60, { ...idleInput, move: -1 });
+    }
+    expect(play.advance(0, idleInput).camera.y).toBeCloseTo(-1.4);
+});
+
+it('runs the underwater adventure in real water after reload and on the room director', async () => {
+    expect(templates).toContain('Underwater adventure');
+    const world = instantiate(createWorld('sea'), 'Underwater adventure');
+    expect(validateWorld(world)).toEqual([]);
+    const saved = JSON.stringify(world);
+    const reloaded = await readWorldFile(new File([saved], 'reef.json'));
+    const play = new SoloPlay(reloaded.right!);
+    const director = new SoloPlay(world);
+    const forward = { ...idleInput, move: 1 };
+    const inputs = new Map([['diver', forward]]);
+    const opening = play.advance(0, idleInput);
+    expect(opening.camera.y).toBeLessThan(-1);
+    for (const goal of world.game!.objectives) {
+        expect(opening.poses.find((pose) => pose.id === goal.object)!.y).toBeLessThan(-2);
+    }
+    for (let i = 0; i < 120; i++) {
+        play.advance(1 / 30, forward);
+        director.advanceRoom(1 / 60, inputs);
+        director.advanceRoom(1 / 60, inputs);
+    }
+    const solo = play.advance(0, idleInput);
+    const guest = director.advanceRoom(0, inputs).get('diver')!;
+    expect(solo.game?.result).toBe('solo won');
+    expect(guest.game?.result).toBe('diver won');
+    expect(guest.camera).toEqual(solo.camera);
+    expect(guest.game?.inventory).toEqual(['Pearl', 'Coral', 'Shell']);
+    expect(JSON.stringify(world)).toBe(saved);
+});
+
+it('keeps the reef fish swimming above the treasure without counting them as pickups', () => {
+    const world = instantiate(createWorld('sea'), 'Underwater adventure');
+    const fish = world.objects.filter((item) => item.swim);
+    expect(fish.length).toBeGreaterThanOrEqual(2);
+    const play = new SoloPlay(world);
+    for (let i = 0; i < 90; i++) {
+        play.advance(1 / 60, idleInput);
+    }
+    const frame = play.advance(0, idleInput);
+    for (const swimmer of fish) {
+        const pose = frame.poses.find((pose) => pose.id === swimmer.id)!;
+        expect(Math.hypot(pose.x - swimmer.x, pose.z - swimmer.z)).toBeGreaterThan(.5);
+        expect(pose.y).toBeLessThan(0);
+        expect(pose.y).toBeGreaterThan(-4);
+    }
+    expect(frame.game?.progress).toBe('0 / 3');
+});
+
+it('keeps submerged checkpoints on the seabed when a hazard resets the diver', () => {
+    const world = instantiate(createWorld('sea'), 'Underwater adventure');
+    const game = world.game!;
+    const objectives = game.objectives.map((goal, i) => ({ ...goal, kind: (['Checkpoint', 'Hazard', 'Finish'] as const)[i] }));
+    const play = new SoloPlay({ ...world, game: { ...game, objectives } });
+    for (let i = 0; i < 155; i++) {
+        play.advance(1 / 60, { ...idleInput, move: 1 });
+    }
+    const frame = play.advance(0, idleInput);
+    expect(frame.camera.z).toBeGreaterThan(3);
+    expect(frame.camera.y).toBeCloseTo(-2.4);
+});
+
+it('lets a diver set down a carried item on the seabed', () => {
+    const world = instantiate(createWorld('sea'), 'Underwater adventure');
+    const diver = new Participant('diver', { point: walkingFootprint(world.game!.spawn), floor: -4 });
+    const pearl = new PlayObject(world.objects[0]);
+    diver.pickUp(pearl);
+    diver.collect({ ...idleInput, interact: true });
+    diver.interactWith({ ...computePlaySpace([pearl], []), diving: true, terrain: world.terrain }, 1);
+    expect(diver.held).toBeUndefined();
+    expect(pearl.elevation).toBe(-4);
 });

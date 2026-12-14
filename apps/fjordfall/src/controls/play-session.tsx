@@ -112,7 +112,7 @@ export function PlaySession(props: SessionProps) {
             {studio.room && !testing && <QuickMessages room={studio.room} />}
         </SessionBar>
     );
-    const water = hud.underwater && mode === 'Fly' && <div className="underwater-view" />;
+    const water = hud.underwater && <div className="underwater-view" />;
     if (canAdjust && rate === 0) {
         return (
             <>
@@ -136,27 +136,30 @@ export function PlaySession(props: SessionProps) {
                     <HostControls room={studio.room} />
                 </div>
             )}
-            {hud.game && (
-                <section className="game-score">
-                    <strong>{hud.game.result || hud.game.instruction}</strong>
-                    <div>{hud.game.progress} · {hud.game.seconds}s · Place {hud.game.place}</div>
-                    <details>
-                        <summary>Leaderboard</summary>
-                        {hud.game.scores.map((score) => <div key={score.name}>{score.name} · {score.points}</div>)}
-                    </details>
-                    {hud.game.inventory.join(' · ')}
-                </section>
-            )}
-            <div className="play-guidance">
-                {hud.directions && (
-                    <div className="hud waypoint">
-                        <span aria-label="Waypoint directions">{hud.directions}</span>
-                        <button aria-label="Clear waypoint" onClick={() => input.navigation.target = undefined}>
-                            ×
-                        </button>
-                    </div>
+            <div className="play-readouts">
+                {hud.game && (
+                    <section className="game-score">
+                        {hud.underwater && <div>{hud.flightHeight}</div>}
+                        <strong>{hud.game.result || hud.game.instruction}</strong>
+                        <div>{hud.game.progress} · {hud.game.seconds}s · Place {hud.game.place}</div>
+                        <details>
+                            <summary>Leaderboard</summary>
+                            {hud.game.scores.map((score) => <div key={score.name}>{score.name} · {score.points}</div>)}
+                        </details>
+                        {hud.game.inventory.join(' · ')}
+                    </section>
                 )}
-                {studio.room && !testing && <RoomNote room={studio.room} navigation={input.navigation} />}
+                <div className="play-guidance">
+                    {hud.directions && (
+                        <div className="hud waypoint">
+                            <span aria-label="Waypoint directions">{hud.directions}</span>
+                            <button aria-label="Clear waypoint" onClick={() => input.navigation.target = undefined}>
+                                ×
+                            </button>
+                        </div>
+                    )}
+                    {studio.room && !testing && <RoomNote room={studio.room} navigation={input.navigation} />}
+                </div>
             </div>
             <span className="reticle" />
             {!studio.room && !props.demo && !testing && !mode && !hud.driving && (target || back) && (
