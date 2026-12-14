@@ -434,3 +434,89 @@ it('lets a diver set down a carried item on the seabed', () => {
     expect(diver.held).toBeUndefined();
     expect(pearl.elevation).toBe(-4);
 });
+
+it('raises two halves of a gate as different builders deliver their materials, then resets cleanly', () => {
+    expect(templates).toContain('Cooperative building');
+    const world = instantiate(createWorld('valley'), 'Cooperative building');
+    expect(validateWorld(world)).toEqual([]);
+    const saved = JSON.stringify(world);
+    const play = new SoloPlay(world);
+    const inputs = new Map([['a', idleInput], ['b', idleInput]]);
+    const start = play.advanceRoom(0, inputs).get('a')!;
+    expect(start.game?.progress).toBe('Built 0 / 2');
+    const gates = world.game!.objectives.filter((goal) => goal.kind === 'Build');
+    expect(gates).toHaveLength(2);
+    for (const gate of gates) {
+        expect(start.poses.find((pose) => pose.id === gate.object)!.y).toBeLessThan(-2);
+    }
+    for (let tick = 0; tick < 190; tick++) {
+        inputs.set('a', tick < 22 ? { ...idleInput, strafe: -1 } : { ...idleInput, move: 1 });
+        inputs.set('b', tick < 14 ? { ...idleInput, strafe: 1 } : tick < 100 ? { ...idleInput, move: 1 } : idleInput);
+        play.advanceRoom(1 / 60, inputs);
+    }
+    const partial = play.advanceRoom(0, inputs);
+    expect(partial.get('a')?.game).toMatchObject({ progress: 'Built 1 / 2', inventory: [], result: '' });
+    expect(partial.get('b')?.game).toMatchObject({ progress: 'Built 1 / 2', inventory: ['Copper'] });
+    expect(partial.get('a')?.poses.find((pose) => pose.id === gates[0].object)?.y).toBe(0);
+    inputs.set('a', idleInput);
+    inputs.set('b', { ...idleInput, move: 1 });
+    for (let tick = 0; tick < 100; tick++) {
+        play.advanceRoom(1 / 60, inputs);
+    }
+    for (const frame of play.advanceRoom(0, inputs).values()) {
+        expect(frame.game).toMatchObject({
+            progress: 'Built 2 / 2',
+            inventory: [],
+            result: 'Together won',
+            scores: [{ name: 'Together', points: 20 }]
+        });
+        for (const gate of gates) {
+            expect(frame.poses.find((pose) => pose.id === gate.object)).toMatchObject({ y: 0, lit: true });
+        }
+    }
+    expect(JSON.stringify(world)).toBe(saved);
+    expect(new SoloPlay(world).advance(0, idleInput).game?.progress).toBe('Built 0 / 2');
+});
+
+it('does not award the same build twice or accept another material', () => {
+    const source = instantiate(createWorld('cove'), 'Treasure');
+    const goal = { ...source.game!.objectives[0], kind: 'Build' as const, item: 'Timber' };
+    const game = new GameSession({ ...source.game!, goal: 0, teams: true, objectives: [goal, { ...goal, object: source.objects[1].id }] });
+    const plank = new PlayObject(source.objects[0]);
+    const players = ['a', 'b'].map((id) => new Participant(id, { point: walkingFootprint(plank.box), floor: 0 }));
+    game.syncPlayers(players);
+    const space = computePlaySpace([plank], players);
+    const objects = new Map([[goal.object, plank]]);
+    players[0].inventory.add('Copper');
+    game.advance({ players, objects, space, tick: 1 });
+    expect(game.status(players[0], 1).progress).toBe('Built 0 / 2');
+    for (const player of players) {
+        player.inventory.add('Timber');
+    }
+    game.advance({ players, objects, space, tick: 2 });
+    game.advance({ players, objects, space, tick: 3 });
+    expect(game.status(players[1], 3).scores).toEqual([{ name: 'Together', points: 10 }]);
+    expect(players[0].inventory.has('Copper')).toBe(true);
+    expect(players[1].inventory.has('Timber')).toBe(true);
+    game.syncPlayers([players[1]]);
+    expect(game.status(players[1], 4).scores).toEqual([{ name: 'Together', points: 10 }]);
+});
+
+for (const template of ['Cooperative building', 'Underwater adventure'] as const) {
+    it('keeps sculpt edits on the drawing and off the ' + template + ' props', () => {
+        const source = createWorld('mine');
+        const sketch = { ...source.sketch, overrides: { 0: 2 } };
+        const world = instantiate({ ...source, sketch }, template);
+        expect(world.sketch).toEqual(sketch);
+        expect(world.objects).toEqual(instantiate(source, template).objects);
+    });
+}
+
+it('explains why a moving or airborne creation cannot be used as a stationary build site', () => {
+    const world = instantiate(createWorld('gate'), 'Cooperative building');
+    const tower = world.objects[1];
+    for (const changed of [{ ...tower, height: 4 }, setAbility(tower, 'Pick up', true), setAbility(tower, 'Fly', true)]) {
+        const objects = world.objects.map((object) => object === tower ? changed : object);
+        expect(validateWorld({ ...world, objects })).toContain('Timber tower needs to stay on the ground and still to be a build site.');
+    }
+});

@@ -18,6 +18,9 @@ export function createPlayObjects(world: FjordWorld) {
                 body.altitude = -body.bounds.height - .12;
             }
         }
+        if (world.game?.objectives.some((goal) => goal.kind === 'Build' && goal.object === item.id)) {
+            body.altitude = Math.min(0, .2 - body.bounds.height);
+        }
         return body;
     });
     return bodies.sort((a, b) => a.item.id < b.item.id ? -1 : 1);

@@ -125,6 +125,12 @@ export function GameEditor({ studio }: { studio: Studio; }) {
                             </label>
                         ))}
                         <p>Zero disables a limit. Checkpoints follow the order you assign them.</p>
+                        {game.objectives.some((goal) => goal.kind === 'Build') && (
+                            <p>
+                                Each build site starts as a low marker. Walk onto it with the matching item to raise it.
+                                Finish every site together to win. Leave Item empty to build without supplies.
+                            </p>
+                        )}
                         {world.objects.map((item) => {
                             const goal = game.objectives.find((entry) => entry.object === item.id);
                             return (

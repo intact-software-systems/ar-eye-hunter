@@ -290,6 +290,20 @@ back to the last checkpoint. **Reset** starts another round.
 
 [Desktop course](first-play/desktop-rescue.png) · [Phone course](first-play/phone-rescue.png)
 
+## Raise a gate together
+
+Choose **Build → Games → Cooperative building → Enter world**. Walk through
+the mint timber crate or the orange copper crate, then step on the matching
+strip ahead of you. With a friend, take one side each. Solo, walk straight
+between the crates and along the centre line to collect and build both.
+Each side earns ten points once per round. Start a new round to reset the gate.
+
+For your own course, give a stationary creation on the ground the **Build**
+objective. Set **Item** to the same name as a **Collect** supply, or leave it
+empty for a site anyone can raise on contact. Completing all sites wins together.
+
+[Desktop gate](first-play/desktop-gate.png) · [Phone gate](first-play/phone-gate.png)
+
 ## Explore the reef
 
 Choose **Build → Games → Underwater adventure → Enter world**. Follow

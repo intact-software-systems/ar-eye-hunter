@@ -72,3 +72,18 @@ test('walk the reef and recover three treasures underwater', async ({ page, brow
     }
     await expect(page.getByText(/Pearl · Coral · Shell/)).toBeVisible();
 });
+
+test('edit and try cooperative building with shared construction progress', async ({ page }) => {
+    await page.goto('/#studio');
+    await button(page, 'Build').click();
+    await button(page, 'Games').click();
+    const building = button(page, 'Cooperative building');
+    await expect(building).toBeVisible({ timeout: 2000 });
+    await building.click();
+    await expect(page.getByLabel('Timber tower objective')).toHaveValue('Build');
+    await expect(page.getByLabel('Copper tower objective')).toHaveValue('Build');
+    await expect(page.getByText(/Each build site/)).toBeVisible();
+    await button(page, 'Enter world').click();
+    await expect(page.getByText(/Built 0 \/ 2/)).toBeVisible();
+    await picture(page, 'gate-start');
+});

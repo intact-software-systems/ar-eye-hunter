@@ -55,9 +55,12 @@ export class GameSession {
     private winner = '';
     private endTick = 0;
     private readonly switches = new Map<string, string[]>();
+    private readonly sites: readonly Objective[];
+    private readonly built = new Map<string, Score>();
     private readonly checkpoints: Objective[];
     constructor(definition: GameDefinition) {
         this.definition = definition;
+        this.sites = definition.objectives.filter((goal) => goal.kind === 'Build');
         this.checkpoints = definition.objectives.filter((goal) => goal.kind === 'Checkpoint');
     }
     get diving() {
@@ -86,6 +89,13 @@ export class GameSession {
         const totals = new Map<string, number>();
         for (const run of this.runs.values()) {
             totals.set(run.team, (totals.get(run.team) ?? 0) + run.points);
+        }
+        // A finished structure belongs to its team even when the builder leaves.
+        for (const { name, points } of this.built.values()) {
+            const current = totals.get(name);
+            if (current !== undefined) {
+                totals.set(name, current + points);
+            }
         }
         return [...totals].map(([name, points]) => ({ name, points })).sort((a, b) =>
             b.points - a.points || (a.name < b.name ? -1 : 1)
@@ -130,6 +140,9 @@ export class GameSession {
             }
         }
         const pads = this.definition.objectives.filter((goal) => goal.kind === 'Switch');
+        if (this.sites.length && this.built.size === this.sites.length) {
+            winners.add('Together');
+        }
         if (pads.length && this.switches.size === pads.length && this.hasDistinctPlayers()) {
             winners.add('Together');
         }
@@ -188,6 +201,15 @@ export class GameSession {
         if (goal.kind === 'Deliver' && !player.inventory.delete(goal.item)) {
             return false;
         }
+        if (goal.kind === 'Build') {
+            if (this.built.has(goal.object) || (goal.item && !player.inventory.delete(goal.item))) {
+                return false;
+            }
+            this.built.set(goal.object, { name: run.team, points: goal.points });
+            target.altitude = 0;
+            target.lit = true;
+            return false;
+        }
         if (goal.kind === 'Collect') {
             player.inventory.add(goal.item || target.item.name);
         }
@@ -209,7 +231,9 @@ export class GameSession {
             result: this.winner,
             instruction: this.definition.instructions,
             place: scores.findIndex((score) => score.name === run.team) + 1,
-            progress: run.earned.size + ' / ' + total,
+            progress: this.sites.length
+                ? 'Built ' + this.built.size + ' / ' + this.sites.length
+                : run.earned.size + ' / ' + total,
             inventory: [...player.inventory].slice(0, 64)
         };
     }

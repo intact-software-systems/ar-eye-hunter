@@ -639,3 +639,28 @@ test('a phone diver can read the depth, route and score together in a shared ree
     await leave(phone);
     await leave(page);
 });
+
+test('builders see one gate as a guest builds first and the host finishes', async ({ page, browser, baseURL }) => {
+    const host = await startPlayer(page);
+    const visitor = await browser.newPage({ baseURL });
+    const guest = await startPlayer(visitor);
+    await button(page, 'Build').click();
+    await button(page, 'Games').click();
+    await button(page, 'Cooperative building').click();
+    await expect(button(page, 'Saved')).toBeVisible();
+    await together(guest, await share(host, 'Play together'));
+    await button(page, 'Enter world').click();
+    await expect(visitor.getByText(/Built 0 \/ 2/)).toBeVisible();
+    await visitor.keyboard.down('w');
+    await expect(page.getByText(/Built 1 \/ 2/)).toBeVisible({ timeout: 18000 });
+    await expect(visitor.getByText(/Built 1 \/ 2/)).toBeVisible();
+    await page.keyboard.down('w');
+    for (const player of [page, visitor]) {
+        await expect(player.getByText(/Together won/)).toBeVisible({ timeout: 18000 });
+        await player.keyboard.up('w');
+    }
+    await button(page, 'Edit world').click();
+    await expect(button(visitor, 'Guest · 1')).toBeVisible();
+    await leave(visitor);
+    await leave(page);
+});
