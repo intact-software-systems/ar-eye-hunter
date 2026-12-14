@@ -100,6 +100,8 @@ for (const action of ['Keep as version', 'Save draft']) {
         await expect(button(page, 'Edit autosaved copy')).toHaveCount(0);
         await button(page, 'Close').click();
         await button(page, 'Place in world').click();
+        await page.getByRole('spinbutton', { name: 'X', exact: true }).fill('5');
+        await button(page, 'Rotate').click();
         await button(page, 'Place').click();
         await expect(button(page, 'Saved')).toBeVisible();
         await page.reload();
@@ -110,5 +112,41 @@ for (const action of ['Keep as version', 'Save draft']) {
         await expect(button(page, 'Edit autosaved copy')).toHaveCount(0);
         await button(page, 'Review placements').click();
         await expect(page.getByRole('checkbox', { name: /v1 · current/ })).toBeVisible();
+        await button(page, 'Edit a copy').click();
+        await page.getByRole('slider', { name: /Depth/ }).press('ArrowRight');
+        await expect(button(page, 'Saved')).toBeVisible();
+        await button(page, 'Worlds').click();
+        if (!await button(page, 'Save world').isVisible()) {
+            await library.click();
+        }
+        await button(page, 'Save next version').click();
+        await expect(page.getByText('2 versions')).toBeVisible();
+        await button(page, 'Review placements').click();
+        await button(page, 'Select all placements').click();
+        await button(page, 'Update selected').click();
+        await expect(button(page, 'Saved')).toBeVisible();
+        expect((await worldFile(page)).world.objects).toMatchObject([{ x: 5, turns: 1, sketch: { depth: 7 } }]);
     });
 }
+
+test('keep the same autosaved design in two tabs without duplicating versions', async ({ page, context }) => {
+    await page.goto('/#studio');
+    await button(page, 'Try the trout').click();
+    await button(page, 'Make 3D').click();
+    await expect(button(page, 'Saved')).toBeVisible();
+    await button(page, 'Worlds').click();
+    await page.getByText('My library', { exact: true }).click();
+    await expect(button(page, 'Keep as version')).toBeVisible();
+
+    const other = await context.newPage();
+    await other.goto('/#studio');
+    await expect(other.getByLabel('Object name')).toBeVisible();
+    await button(other, 'Worlds').click();
+    await other.getByText('My library', { exact: true }).click();
+    await expect(button(other, 'Keep as version')).toBeVisible();
+    await button(page, 'Keep as version').click();
+    await expect(button(page, 'Edit a copy')).toHaveCount(1);
+    await button(other, 'Keep as version').click();
+    await expect(button(other, 'Keep as version')).toHaveCount(0);
+    await expect(button(other, 'Edit a copy')).toHaveCount(1);
+});

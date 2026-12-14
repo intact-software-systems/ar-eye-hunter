@@ -502,9 +502,41 @@ it('reuses a manually saved draft on placement and keeps its revision out of wor
     })).right!;
     expect((await studio.files.readWorkingDrafts([...versions.values()])).drafts).toEqual([]);
     studio.beginPlacement('new');
+    const transform = { x: 5, z: 3, turns: 1, height: 2, scale: .75 };
+    studio.preview({ ...studio.snapshot().pending!, ...transform });
     await studio.confirmPlacement();
-    expect(studio.snapshot().world.objects[0].libraryVersion).toBe(saved.id);
+    const world = studio.snapshot().world;
+    expect(world.objects).toMatchObject([{ ...transform, libraryVersion: saved.id }]);
     expect(versions.size).toBe(1);
+    const revised = { ...saved.world.objects[0], name: 'River trout' };
+    const target = (await studio.files.writeVersion({
+        ...saved,
+        parent: saved.id,
+        world: { ...saved.world, objects: [revised] }
+    })).right!;
+    const preview = previewUpdates({ world, versions: [...versions.values()], target, ids: [world.objects[0].id] });
+    expect(preview.issues).toEqual([]);
+    expect(studio.commit(preview.world!)).toBe(true);
+    expect(studio.snapshot().world.objects).toMatchObject([{ ...transform, libraryVersion: target.id, name: 'River trout' }]);
+    await studio.dispose();
+});
+
+it('keeps a stale autosave card once across writers and preserves explicit saves and revisions', async () => {
+    const { studio, versions } = await workshop();
+    const { drafts: [autosave] } = await studio.files.readWorkingDrafts([]);
+    const draft = {
+        format: 1,
+        kind: 'Draft',
+        folder: 'My creations',
+        parent: '',
+        world: autosave.world
+    } as const;
+    const [first] = (await studio.files.saveVersion(autosave)).right!;
+    const revision = (await studio.files.writeVersion({ ...draft, parent: first.id })).right!;
+    const refreshed = await studio.files.saveVersion(autosave);
+    expect(refreshed.right?.map((entry) => entry.id)).toEqual([first.id, revision.id]);
+    expect((await studio.files.saveVersion({ ...draft, folder: 'Favorites' })).right).toHaveLength(3);
+    expect(versions.size).toBe(3);
     await studio.dispose();
 });
 

@@ -973,8 +973,8 @@ export class Studio {
         this.publish({});
         try {
             const saved = await this.files.writeVersion(
-                createPlacementDraft(pending, draftSource, this.nextId()),
-                { current, sourceVersion: pending.libraryVersion }
+                createPlacementDraft(draft, draftSource, this.nextId()),
+                { current, sourceVersion: draft.libraryVersion }
             );
             if (!current()) {
                 return;

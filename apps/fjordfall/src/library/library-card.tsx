@@ -105,18 +105,7 @@ export function WorkingDraftCard({ entry, actions }: { entry: WorkingDraft; acti
             {mode === 'Play'
                 ? <small>Return to editing to open a copy.</small>
                 : <UseCopy entry={entry} actions={actions} locked={false} />}
-            <button
-                onClick={() =>
-                    void actions.save({
-                        format: 1,
-                        kind: 'Draft',
-                        folder: 'My creations',
-                        parent: '',
-                        world: { ...entry.world, id: studio.nextId() }
-                    })}
-            >
-                Keep as version
-            </button>
+            <button onClick={() => void actions.save(entry)}>Keep as version</button>
         </article>
     );
 }

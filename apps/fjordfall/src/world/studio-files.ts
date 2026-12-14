@@ -7,7 +7,9 @@ import {
     readVersionFile,
     type LibraryVersion
 } from '../library/library-version.ts';
+import type { WorkingDraft } from '../library/working-drafts.ts';
 import type { FjordWorld } from './fjord-world.ts';
+import { createPlacementDraft } from './release-creation.ts';
 import type { StudioView } from './studio-view.ts';
 import type { Studio } from './studio.ts';
 import type { WorkspaceState } from './workspace-slot.ts';
@@ -166,15 +168,20 @@ export class StudioFiles {
         this.versionWrites++;
         return result;
     }
-    async writeVersion(draft: Omit<LibraryVersion, 'id'>, pin?: WorldLibrary.PlacementPin) {
-        const result = await this.dependencies.library.writeVersion(openVersions, draft, pin);
+    async writeVersion(draft: Omit<LibraryVersion, 'id'>, intent: WorldLibrary.VersionIntent = 'revision') {
+        const result = await this.dependencies.library.writeVersion(openVersions, draft, intent);
         if (result.right) {
             this.versionWrites++;
         }
         return result;
     }
-    async saveVersion(draft: Omit<LibraryVersion, 'id'>) {
-        const result = await this.writeVersion(draft);
+    async saveVersion(draft: Omit<LibraryVersion, 'id'> | WorkingDraft) {
+        const result = draft.kind === 'Autosave'
+            ? await this.writeVersion(
+                createPlacementDraft(draft.world.objects[0], draft.world.sketch, this.dependencies.nextId()),
+                'keep'
+            )
+            : await this.writeVersion(draft);
         return result.right ? this.readVersions() : Either.ofLeft<string, LibraryVersion[]>(result.left!);
     }
     async importVersion(file: File) {

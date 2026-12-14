@@ -52,9 +52,11 @@ export namespace WorldLibrary {
         readonly current: () => boolean;
         readonly sourceVersion: string | undefined;
     }
+    export type VersionIntent = 'revision' | 'keep' | PlacementPin;
     export type VersionWrite =
         | ({ readonly intent: 'release'; readonly store: ReleaseStore; } & PlacementPin)
         | { readonly intent: 'revision'; readonly store: VersionStore; }
+        | { readonly intent: 'keep'; readonly store: VersionStore; }
         | ({ readonly intent: 'pin'; readonly store: VersionStore; } & PlacementPin);
     export interface Dependencies {
         readonly exclusive: <T>(operation: () => Promise<T>) => Promise<T>;
@@ -343,7 +345,7 @@ export class WorldLibrary {
     async writeVersion(
         open: WorldLibrary.OpenVersions,
         draft: Omit<LibraryVersion, 'id'>,
-        pin?: WorldLibrary.PlacementPin
+        intent: WorldLibrary.VersionIntent = 'revision'
     ): Promise<Either<string, LibraryVersion>> {
         const version = { ...draft, id: this.dependencies.nextId() };
         try {
@@ -352,7 +354,7 @@ export class WorldLibrary {
                 try {
                     return await this.appendVersion(
                         version,
-                        pin ? { store, ...pin, intent: 'pin' } : { store, intent: 'revision' }
+                        typeof intent === 'string' ? { store, intent } : { store, ...intent, intent: 'pin' }
                     );
                 }
                 finally {
@@ -384,11 +386,12 @@ export class WorldLibrary {
         if (!validAncestry(versions)) {
             return Either.ofLeft('Could not add a version.');
         }
-        if (write.intent !== 'revision') {
-            if (!write.current()) {
-                return Either.ofLeft('Placement changed before saving.');
-            }
-            const match = findDraftVersion(entries.map(([, entry]) => entry), version.world, write.sourceVersion);
+        if ('current' in write && !write.current()) {
+            return Either.ofLeft('Placement changed before saving.');
+        }
+        if (intent !== 'revision') {
+            const sourceVersion = intent === 'keep' ? undefined : write.sourceVersion;
+            const match = findDraftVersion(entries.map(([, entry]) => entry), version.world, sourceVersion);
             if (match) {
                 return Either.ofRight(match);
             }

@@ -1,17 +1,17 @@
 import { BookOpen } from 'lucide-react';
 import { useEffect, useState, type ReactNode } from 'react';
-import { RecipeLibrary } from '../abilities/recipe-library.tsx';
-import { FinishLibrary, PatternLibrary } from '../materials/pattern-library.tsx';
 
 import type { Either } from '@shared/resilience/Either.ts';
 
+import { RecipeLibrary } from '../abilities/recipe-library.tsx';
+import { FinishLibrary, PatternLibrary } from '../materials/pattern-library.tsx';
 import { createWorld } from '../world/fjord-world.ts';
 import type { Studio } from '../world/studio.ts';
 import { LibraryAccount } from './library-account.tsx';
 import { LibraryBackup } from './library-backup-panel.tsx';
 import { LibraryCard, WorkingDraftCard } from './library-card.tsx';
 import { versionHeads, type LibraryVersion } from './library-version.ts';
-import type { WorkingDraftList } from './working-drafts.ts';
+import type { WorkingDraft, WorkingDraftList } from './working-drafts.ts';
 import './library.css';
 
 interface LibraryProps {
@@ -24,7 +24,7 @@ interface LibraryProps {
 export interface LibraryActions {
     readonly studio: Studio;
     readonly close: () => void;
-    readonly save: (draft: Omit<LibraryVersion, 'id'>) => Promise<void>;
+    readonly save: (draft: Omit<LibraryVersion, 'id'> | WorkingDraft) => Promise<void>;
     readonly message: (notice: string) => void;
 }
 
@@ -33,11 +33,11 @@ export function LibraryPanel({ studio, close, children, expanded, visible }: Lib
     const active = open && (visible ?? true);
     const { versions, notice, message, busy, change } = useVersions(studio, active);
     const [account, setAccount] = useState(false);
-    const actions = {
+    const actions: LibraryActions = {
         studio,
         close,
         message,
-        save: (draft: Omit<LibraryVersion, 'id'>) => change(studio.files.saveVersion(draft))
+        save: (draft) => change(studio.files.saveVersion(draft))
     };
     return (
         <>
