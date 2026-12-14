@@ -23,8 +23,8 @@ const drawing = { ...blank, sketch: { ...blank.sketch, grid: blank.sketch.grid.m
 const fish = createObject(drawing, 'fish', { x: 0, z: 2 });
 const original = { ...blank, objects: [fish] };
 
-function painted(ink: number) {
-    return { ...original, objects: [{ ...fish, sketch: { ...fish.sketch, overrides: { 0: ink } } }] };
+function paintedBlocks(overrides: Record<number, number>) {
+    return { ...original, objects: [{ ...fish, sketch: { ...fish.sketch, overrides } }] };
 }
 
 class TestRoom {
@@ -77,12 +77,12 @@ async function openBuild() {
 
 it('skips undo when a later artist returns a block to my colour', async () => {
     const { studio, room } = await openBuild();
-    expect(studio.commit(painted(8))).toBe(true);
-    await room.accept(painted(8));
-    room.receive(painted(5));
-    room.receive(painted(8));
+    expect(studio.commit(paintedBlocks({ 0: 8 }))).toBe(true);
+    await room.accept(paintedBlocks({ 0: 8 }));
+    room.receive(paintedBlocks({ 0: 5 }));
+    room.receive(paintedBlocks({ 0: 8 }));
     studio.history(false);
-    expect(studio.snapshot().world).toEqual(painted(8));
+    expect(studio.snapshot().world).toEqual(paintedBlocks({ 0: 8 }));
     expect(studio.snapshot().notice).toMatch(/skipped/i);
     expect(studio.canRedo).toBe(false);
     expect(room.edits.saving).toBe(false);
@@ -91,11 +91,11 @@ it('skips undo when a later artist returns a block to my colour', async () => {
 
 it('skips redo after a peer paints and restores the previously undone block', async () => {
     const { studio, room } = await openBuild();
-    studio.commit(painted(8));
-    await room.accept(painted(8));
+    studio.commit(paintedBlocks({ 0: 8 }));
+    await room.accept(paintedBlocks({ 0: 8 }));
     studio.history(false);
     await room.accept(original);
-    room.receive(painted(5));
+    room.receive(paintedBlocks({ 0: 5 }));
     room.receive(original);
     studio.history(true);
     expect(studio.snapshot().world).toEqual(original);
@@ -105,7 +105,7 @@ it('skips redo after a peer paints and restores the previously undone block', as
     await studio.dispose();
 });
 
-const mint = painted(8);
+const mint = paintedBlocks({ 0: 8 });
 const sketch = mint.objects[0].sketch;
 const lights = { effect: 'Lights', properties: { gloss: 50, transparency: 25, reflection: 10 } } as const;
 it.each(
@@ -146,7 +146,7 @@ it('protects a block changed and restored behind a pending rename', async () => 
     await room.accept(mint);
     const renamed = { ...mint, name: 'Mint' };
     studio.commit(renamed);
-    room.receive(painted(5));
+    room.receive(paintedBlocks({ 0: 5 }));
     room.receive(mint);
     expect(studio.snapshot().world).toEqual(renamed);
     await room.accept(renamed);
@@ -172,7 +172,7 @@ it('does not infer block ownership from equal snapshots across missing revisions
 
 it('keeps rapid personal strokes undoable and redoable through their own acknowledgements', async () => {
     const { studio, room } = await openBuild();
-    const violet = painted(5);
+    const violet = paintedBlocks({ 0: 5 });
     studio.commit(mint);
     studio.commit(violet);
     await room.accept(mint);
@@ -252,5 +252,80 @@ it('does not queue a stale undo while the missing revision could still belong to
     studio.history(false);
     expect(studio.snapshot().notice).toMatch(/skipped/i);
     expect(studio.snapshot().world).toEqual(mint);
+    await studio.dispose();
+});
+
+it('keeps undo out of a pending proposal while a peer repaints an older block', async () => {
+    const { studio, room } = await openBuild();
+    studio.commit(mint);
+    await room.accept(mint);
+    const both = paintedBlocks({ 0: 8, 1: 8 });
+    studio.commit(both);
+    await expect.poll(() => room.proposals.length).toBe(1);
+    studio.history(false);
+    studio.history(false);
+    const waiting = studio.snapshot();
+    room.receive(paintedBlocks({ 0: 5 }));
+    room.receive(mint);
+    await room.accept(both);
+    expect(studio.snapshot().world.objects[0].sketch.overrides).toEqual({ 0: 8, 1: 8 });
+    expect(room.edits.saving).toBe(false);
+    expect(waiting.world).toEqual(both);
+    expect(waiting.notice).toMatch(/wait/i);
+
+    studio.history(false);
+    expect(studio.snapshot().world).toEqual(mint);
+    await room.accept(mint);
+    studio.history(false);
+    expect(studio.snapshot().notice).toMatch(/skipped/i);
+    expect(studio.snapshot().world).toEqual(mint);
+    await studio.dispose();
+});
+
+it('keeps redo from reapplying paint after a peer clears it while another redo is pending', async () => {
+    const { studio, room } = await openBuild();
+    studio.commit(mint);
+    await room.accept(mint);
+    const both = paintedBlocks({ 0: 8, 1: 8 });
+    studio.commit(both);
+    await room.accept(both);
+    studio.history(false);
+    await room.accept(mint);
+    studio.history(false);
+    await room.accept(original);
+
+    studio.history(true);
+    await expect.poll(() => room.proposals.length).toBe(1);
+    studio.history(true);
+    const waiting = studio.snapshot();
+    room.receive(paintedBlocks({ 1: 5 }));
+    room.receive(original);
+    await room.accept(mint);
+    expect(studio.snapshot().world.objects[0].sketch.overrides).toEqual({ 0: 8 });
+    expect(room.edits.saving).toBe(false);
+    expect(waiting.world).toEqual(mint);
+    expect(waiting.notice).toMatch(/wait/i);
+    studio.history(true);
+    expect(studio.snapshot().notice).toMatch(/skipped/i);
+    expect(studio.snapshot().world).toEqual(mint);
+    await studio.dispose();
+});
+
+it.each(['before', 'after'])('keeps undo when only my snapshot is missing and my verdict arrives %s the peer head', async (timing) => {
+    const { studio, room } = await openBuild();
+    studio.commit(mint);
+    await expect.poll(() => room.proposals.length).toBe(1);
+    room.receive(paintedBlocks({ 1: 5 }));
+    const verdict = { id: room.proposals[0].id, revision: 3, error: '' };
+    if (timing === 'before') {
+        room.edits.verdict(verdict);
+    }
+    room.receive(paintedBlocks({ 0: 8, 1: 7 }), 'peer', 4);
+    if (timing === 'after') {
+        room.edits.verdict(verdict);
+    }
+    expect(room.edits.saving).toBe(false);
+    studio.history(false);
+    expect(studio.snapshot().world.objects[0].sketch.overrides).toEqual({ 1: 7 });
     await studio.dispose();
 });

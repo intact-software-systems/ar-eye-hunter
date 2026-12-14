@@ -557,8 +557,8 @@ export class Studio {
         ) {
             return;
         }
-        if (this.view.mode === 'Build' && this.room?.edits.waitingForRevision) {
-            this.message('Wait for the room to confirm your edit before changing this build.');
+        if (this.view.mode === 'Build' && this.room?.edits.saving) {
+            this.message('Wait for the room to save your edit, then try Undo or Redo again.');
             return;
         }
         const previous = this.tabs.step(this.view, redo);

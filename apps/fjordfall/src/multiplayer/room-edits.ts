@@ -9,7 +9,7 @@ interface PendingEdit {
     lease?: string;
     nextLease?: string;
     id: string;
-    base: number;
+    base: Revision;
     sent: FjordWorld;
     latest: FjordWorld;
     expires: number;
@@ -51,9 +51,6 @@ export class RoomEdits {
     get saving() {
         return !!this.pending;
     }
-    get waitingForRevision() {
-        return !!this.pending && this.observed?.revision !== this.current().revision;
-    }
     get waitingForOwner() {
         return !!this.pending?.reviewing;
     }
@@ -77,7 +74,7 @@ export class RoomEdits {
         const pending = {
             lease,
             id: crypto.randomUUID(),
-            base: head.revision,
+            base: head,
             sent: world,
             latest: world,
             expires: performance.now() + 8000
@@ -86,7 +83,7 @@ export class RoomEdits {
         void this.submit(pending).catch(() => this.reject(pending.id, 'Could not send the edit.'));
     }
     private async submit(edit: PendingEdit) {
-        const base = edit.base;
+        const base = edit.base.revision;
         const data = await packWorld(edit.sent);
         if (this.pending !== edit) {
             return;
@@ -109,7 +106,7 @@ export class RoomEdits {
         // The missing revision could be our own. Wait for its verdict or another head before judging the gap.
         if (
             !restored && edit && !edit.accepted && edit.id !== entry.author &&
-            previous?.revision === edit.base && entry.revision === edit.base + 2
+            previous && entry.revision === previous.revision + 2
         ) {
             return;
         }
@@ -171,9 +168,12 @@ function resolvePeerBuild(
     if (entry.revision === previous.revision + 1) {
         return own ? undefined : { before: previous.world, after: entry.world };
     }
-    // When exactly one edit was ours, only the difference from the sent proposal belongs to the peer.
-    if (edit && entry.revision === edit.base + 2 && (own || edit.accepted === edit.base + 1)) {
-        return { before: edit.sent, after: entry.world };
+    if (!edit || entry.revision !== previous.revision + 2 || (!own && edit.accepted !== previous.revision + 1)) {
+        return 'gap';
     }
-    return 'gap';
+    // Replay our proposal on the last observed head to isolate the single peer change in either order.
+    const before = previous.revision === edit.base.revision
+        ? edit.sent
+        : mergeWorld(edit.base.world, previous.world, edit.sent).right;
+    return before ? { before, after: entry.world } : 'gap';
 }
