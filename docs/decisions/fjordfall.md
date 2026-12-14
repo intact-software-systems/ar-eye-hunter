@@ -26,3 +26,4 @@ The [decision record](README.md) describes the format. The area uses the prefix 
 - [FJ22](fjordfall/fj1-onwards.md#fj22) Choose a launch area in a landscape — In force
 - [FJ23](fjordfall/fj1-onwards.md#fj23) Link solo releases to their saved designs — In force
 - [FJ24](fjordfall/fj1-onwards.md#fj24) A brief view of a released swimmer — In force
+- [FJ25](fjordfall/fj1-onwards.md#fj25) Revise the swimming route on a placed fish — In force

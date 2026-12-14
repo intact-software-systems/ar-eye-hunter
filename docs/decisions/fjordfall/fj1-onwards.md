@@ -287,3 +287,14 @@
 - Reason: On a portrait phone the trout began leaving the frame at tick 11. By two seconds the projected model had only 19 pixels left in view. The first three seconds fit both tested shapes when looking at them from shore. Later the trout can span more than the width of the screen. Keep the player's position, field of view and swimming behaviour intact.
 - Code and tests: `apps/fjordfall/src/controls/use-play-session.ts`, `apps/fjordfall/src/play/solo-play.ts`, `packages/tests/fjordfall/play/shore-release.test.ts`, `tests/playwright/fjordfall/shore-release.spec.ts`
 - Source: [Projection evidence on PR #1181](https://github.com/intact-software-systems/ar-eye-hunter/pull/1181#issuecomment-7705001479).
+
+### FJ25
+
+- Date: 2026-12-14
+- Status: In force
+- Question: How can players change a loop after releasing a swimmer?
+- Options: not recorded
+- Decision: Open Edit swimming from the selected solo swimmer’s workshop. Preview Free swim, Stay nearby or Follow path using the existing controls and the actual obstacles in the destination. Let players shorten a full loop one point at a time. Done updates the private draft and preserves inactive points if the mode is unchanged. Apply changes updates the same fish in the world. Keep the placement, saved design reference and other swimmer settings.
+- Reason: The route remained in the world after a personality edit, but only the release preview offered a path editor. Releasing another copy would leave the first fish on the old route.
+- Code and tests: `apps/fjordfall/src/controls/workshop-panel.tsx`, `apps/fjordfall/src/swimming/edit-swimming.tsx`, `apps/fjordfall/src/swimming/swim-path.tsx`, `tests/playwright/fjordfall/edit-swimming.spec.ts`
+- Source: [Editing after release on PR #1181](https://github.com/intact-software-systems/ar-eye-hunter/pull/1181#issuecomment-7705606930).
