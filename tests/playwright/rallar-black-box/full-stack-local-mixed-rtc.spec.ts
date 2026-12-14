@@ -10,6 +10,7 @@ import {
     computeMixedRtcReceipts,
     decodeObservation
 } from '@shared-test/rallar-bb-test/distributed-artifact-analysis/mixed-rtc/compute-mixed-rtc-receipts.ts';
+import { computeParticipants } from '@shared-test/rallar-bb-test/distributed-artifact-analysis/mixed-rtc/compute-participants.ts';
 import { toMixedStartCommandId } from '@shared-test/rallar-bb-test/distributed-artifact-analysis/mixed-rtc/decode-mixed-rtc-evidence.ts';
 import { mixedRtcRoster } from '@shared-test/rallar-bb-test/distributed-artifact-analysis/mixed-rtc/mixed-rtc-pair.ts';
 
@@ -32,18 +33,18 @@ test('local mixed RTC pair delivers both controls and measures a selected ICE ro
     expect(routes.some((route) => route.route !== 'unknown' && route.measured > 0), 'Measured ICE path').toBe(true);
 });
 
-const fleets = [{ github: '2', cloudflare: '1', checkMissingStart: true }];
+const fleets = [{ github: '2', cloudflare: '1' }];
 if (process.env.RALLAR_BLACK_BOX_LOCAL_MIXED_RTC_SCALE === '1') {
     test.describe.configure({ mode: 'serial', retries: 0 });
     fleets.push(
-        { github: '5', cloudflare: '5', checkMissingStart: false },
-        { github: '15', cloudflare: '15', checkMissingStart: false }
+        { github: '5', cloudflare: '5' },
+        { github: '15', cloudflare: '15' }
     );
 }
 
-for (const { github, cloudflare, checkMissingStart } of fleets) {
+for (const { github, cloudflare } of fleets) {
     const title = `local mixed RTC fleet ${github}+${cloudflare} delivers reciprocal controls` +
-        (checkMissingStart ? ' and keeps a missing start diagnostic only' : '');
+        ' and keeps missing starts diagnostic only';
     test(title, async ({ browser, request }) => {
         const fleet = computeMixedFleet(github, cloudflare);
         if (!fleet) {
@@ -98,35 +99,54 @@ for (const { github, cloudflare, checkMissingStart } of fleets) {
             true
         );
 
-        if (!checkMissingStart) {
-            return;
-        }
-
-        const agentId = roster.cloudflare[0];
-        const commandId = toMixedStartCommandId(runId, agentId);
-        const remaining = rows.filter((row) => row.commandId !== commandId);
-        expect(remaining.length).toBe(rows.length - 1);
-        const replay = computeFleetReceipts({ runId, roster, rows: remaining, events });
+        const { connections } = computeParticipants(evidence);
+        const retained = fleet.total === 3 ? roster.github : [roster.github[0], roster.cloudflare[0]];
+        const withheld = connections.filter((agent) => !retained.includes(agent.id));
+        const starts = new Set(withheld.map((agent) => toMixedStartCommandId(runId, agent.id)));
+        const remaining = rows.filter((row) => typeof row.commandId !== 'string' || !starts.has(row.commandId));
+        expect(remaining.length).toBe(rows.length - (fleet.total - 2));
+        const replay = computeFleetReceipts({ ...evidence, rows: remaining });
         expect(replay.passed).toBe(false);
         expect(replay.ready).toBe(2);
-        expect(replay.delivery.githubToCloudflare.received).toBe(0);
-        expect(replay.delivery.cloudflareToGithub.received).toBe(0);
-        expect(replay.delivery.githubToGithub).toEqual(delivery.githubToGithub);
-        expect(replay.commandOnly.length).toBe(1);
-        const [diagnostic] = replay.commandOnly;
-        expect(diagnostic.agentId === agentId).toBe(true);
-        expect(diagnostic.recipe).toEqual({ status: 'success', childResultCount: 9, passed: 9, failed: 0 });
-        expect(diagnostic.steps).toEqual([
-            { commandId: 'rtc-absence-connect', status: 'success' },
-            { commandId: 'mixed-settle', status: 'success' },
-            { commandId: 'rtc-absence-send-control', status: 'success' },
-            { commandId: 'rtc-absence-positive-control', status: 'success' },
-            { commandId: 'rtc-absence-no-leak-probe', status: 'success' },
-            { commandId: 'rtc-absence-no-send-failures', status: 'success' },
-            { commandId: 'rtc-absence-stats', status: 'success' }
-        ]);
-        expect(diagnostic.sent).toBe(delivery.cloudflareToGithub.sent);
-        expect(diagnostic.outboundReceipts).toBe(delivery.cloudflareToGithub.received);
-        expect(diagnostic.inboundReceipts).toBe(delivery.githubToCloudflare.received);
+        expect(replay.commandOnly.length).toBe(fleet.total - 2);
+
+        // The two retained agents may have no direct edge in the complete reciprocal graph.
+        const [first, second] = connections.filter((agent) => retained.includes(agent.id));
+        const sameProvider = first.github === second.github;
+        const cross = Number(!sameProvider && first.targets.includes(second.session));
+        const empty = { planned: 0, sent: 0, received: 0, missing: 0, duplicates: 0 };
+        const across = { ...empty, planned: cross, sent: cross, received: cross };
+        expect(replay.delivery).toEqual({
+            githubToGithub: sameProvider ? delivery.githubToGithub : empty,
+            githubToCloudflare: across,
+            cloudflareToGithub: across,
+            cloudflareToCloudflare: empty
+        });
+
+        const withheldSessions = new Set(withheld.map((agent) => agent.session));
+        for (const { id, targets } of withheld) {
+            const diagnostic = replay.commandOnly.find((agent) => agent.agentId === id);
+            const final = report.agents.find((agent) => agent.agentId === id);
+            if (!diagnostic || !final) {
+                throw new Error('A withheld agent needs both final and command-only evidence');
+            }
+            expect(diagnostic.recipe).toEqual({ status: 'success', childResultCount: 9, passed: 9, failed: 0 });
+            expect(diagnostic.steps).toEqual([
+                { commandId: 'rtc-absence-connect', status: 'success' },
+                { commandId: 'mixed-settle', status: 'success' },
+                { commandId: 'rtc-absence-send-control', status: 'success' },
+                { commandId: 'rtc-absence-positive-control', status: 'success' },
+                { commandId: 'rtc-absence-no-leak-probe', status: 'success' },
+                { commandId: 'rtc-absence-no-send-failures', status: 'success' },
+                { commandId: 'rtc-absence-stats', status: 'success' }
+            ]);
+            expect(diagnostic.send?.selection).toEqual(final.selection);
+            expect(diagnostic.send?.selectedResults).toBe(targets.length);
+            expect(diagnostic.sent).toBe(targets.length);
+            expect(diagnostic.outboundReceipts).toBe(targets.length);
+            expect(diagnostic.inboundReceipts).toBe(targets.length);
+            const partialPeers = targets.filter((peer) => withheldSessions.has(peer)).length;
+            expect(diagnostic.commandPeerReceipts).toEqual({ outbound: partialPeers, inbound: partialPeers });
+        }
     });
 }
