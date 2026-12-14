@@ -1,5 +1,5 @@
 import { rallar } from '@shared-web/browser/rallar.ts';
-import { createContext, useContext, useEffect, useState, type ReactNode } from 'react';
+import { createContext, useContext, useEffect, useRef, useState, type ReactNode } from 'react';
 import { qualities } from '../scene/graphics-quality.ts';
 import type { Studio } from '../world/studio.ts';
 import { actionSizes, defaultLayout, readTouchLayout, stickSizes, type TouchLayout } from './touch-layout.ts';
@@ -101,6 +101,7 @@ export function DeviceSettings({ studio, compact = false }: { studio: Studio; co
                     {qualities.map((choice) => <option key={choice}>{choice}</option>)}
                 </select>
             </label>
+            <FullScreen />
             {compact
                 ? (
                     <details>
@@ -109,6 +110,59 @@ export function DeviceSettings({ studio, compact = false }: { studio: Studio; co
                     </details>
                 )
                 : <TouchSettings />}
+        </>
+    );
+}
+function FullScreen() {
+    const control = useRef<HTMLButtonElement>(null);
+    const [active, setActive] = useState(Boolean(document.fullscreenElement));
+    const [busy, setBusy] = useState(false);
+    const [notice, setNotice] = useState('');
+    useEffect(() => {
+        const sync = () => {
+            setActive(Boolean(document.fullscreenElement));
+            setNotice('');
+        };
+        const dialog = control.current?.closest('dialog');
+        dialog?.addEventListener('close', sync);
+        document.addEventListener('fullscreenchange', sync);
+        return () => {
+            dialog?.removeEventListener('close', sync);
+            document.removeEventListener('fullscreenchange', sync);
+        };
+    }, []);
+    if (!document.fullscreenEnabled) {
+        return <small>Full screen is unavailable in this browser.</small>;
+    }
+    async function toggle() {
+        setBusy(true);
+        setNotice('');
+        try {
+            if (document.fullscreenElement) {
+                await document.exitFullscreen();
+            }
+            else {
+                await document.documentElement.requestFullscreen();
+            }
+            setActive(Boolean(document.fullscreenElement));
+        }
+        catch {
+            setNotice(
+                active
+                    ? 'Could not exit full screen. Try your browser controls.'
+                    : 'Could not enter full screen. You can keep playing here.'
+            );
+        }
+        finally {
+            setBusy(false);
+        }
+    }
+    return (
+        <>
+            <button ref={control} disabled={busy} onClick={toggle}>
+                {active ? 'Exit full screen' : 'Full screen'}
+            </button>
+            {notice && <small role="status">{notice}</small>}
         </>
     );
 }
