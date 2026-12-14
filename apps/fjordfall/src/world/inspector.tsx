@@ -1,3 +1,5 @@
+import { findSpot, surfaces, type Surface } from './find-spot.ts';
+import './placement.css';
 import {
     Plus,
     RotateCw
@@ -27,12 +29,61 @@ import { PhysicalProperties } from './physical-properties.tsx';
 import type { Studio } from './studio.ts';
 
 function Placement({ studio, item }: { studio: Studio; item: WorldObject; }) {
-    const { invalid, placement } = studio.snapshot();
+    const { invalid, placement, world, companions } = studio.snapshot();
+    const [result, report] = useState<{ item: WorldObject; message: string; surface?: Surface; }>();
+    const current = result?.item === item ? result : undefined;
+    function snap(surface: Surface) {
+        const next = findSpot(world, { pending: item, companions, gridSnap: studio.gridSnap }, surface);
+        if (typeof next === 'string') {
+            report({ item, message: next });
+            return;
+        }
+        studio.preview(next);
+        const view = studio.snapshot();
+        if (view.pending && !view.invalid && !view.notice) {
+            report({ item: view.pending, surface, message: surface + ' spot found. Adjust or place.' });
+        }
+        else {
+            report(undefined);
+        }
+    }
     const saving = studio.savingPlacement;
     return (
         <>
             <h2>Place {item.name}</h2>
-            <p>Drag to position. Tap a creation to stack. Keep the spawn pad clear.</p>
+            <div className="spot-tools">
+                <strong>Find a spot</strong>
+                <div className="spot-options">
+                    {surfaces.map((surface) => (
+                        <button
+                            key={surface}
+                            disabled={saving}
+                            aria-pressed={current?.surface === surface}
+                            onClick={() => snap(surface)}
+                        >
+                            {surface}
+                        </button>
+                    ))}
+                </div>
+                <small role="status">
+                    {current?.message ?? (!invalid && 'Tap or drag to move. Tap a creation to stack.')}
+                    {invalid && <span className="warning">{invalid}</span>}
+                </small>
+            </div>
+            {!studio.room && placement === 'new' && <small>Placing saves an editable copy in My library.</small>}
+
+            <div className="row">
+                <button onClick={() => studio.cancelPlacement()}>Cancel</button>
+                <button
+                    className="primary"
+                    disabled={!!invalid || saving}
+                    onClick={() => void studio.confirmPlacement()}
+                >
+                    {saving ? 'Saving…' : 'Place'}
+                </button>
+            </div>
+
+            <strong>Fine adjustments</strong>
             <div className="row">
                 {(['x', 'z'] as const).map((axis) => (
                     <label key={axis}>
@@ -79,18 +130,6 @@ function Placement({ studio, item }: { studio: Studio; item: WorldObject; }) {
                 />Grid snap
             </label>
             <Depth studio={studio} item={item} />
-            {!studio.room && placement === 'new' && <small>Placing saves an editable copy in My library.</small>}
-            {invalid && <p className="warning">{invalid}</p>}
-            <div className="row">
-                <button onClick={() => studio.cancelPlacement()}>Cancel</button>
-                <button
-                    className="primary"
-                    disabled={!!invalid || saving}
-                    onClick={() => void studio.confirmPlacement()}
-                >
-                    {saving ? 'Saving…' : 'Place'}
-                </button>
-            </div>
         </>
     );
 }

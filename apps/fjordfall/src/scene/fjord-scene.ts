@@ -2,6 +2,7 @@ import * as THREE from 'three';
 import type { Terrain } from '../terrain/landscapes.ts';
 import type { TerrainTool } from '../terrain/terrain-editor.tsx';
 import { groundLevel } from '../terrain/voxel-world.ts';
+import { computeFootprint } from '../world/footprint.ts';
 import { observePower, type GraphicsQuality } from './graphics-quality.ts';
 import { LandscapeEffects } from './landscape/landscape-effects.ts';
 import { TerrainMesh } from './terrain-mesh.ts';
@@ -28,6 +29,7 @@ export class FjordScene {
     private readonly scene = new THREE.Scene();
     private readonly sunlight: THREE.DirectionalLight;
     private readonly camera = new THREE.PerspectiveCamera(verticalFovDegrees, 1, nearClip, 300);
+    private readonly footprints = new THREE.Group();
     private readonly selection = new THREE.Box3Helper(new THREE.Box3(), 0x50ffd2);
     private readonly avatars = new PlayerAvatars(disposeTree);
     readonly water = new SwimEffects(this.scene);
@@ -69,7 +71,7 @@ export class FjordScene {
             this.stopPower = observePower(graphics, this.refresh);
             this.reducedMotion.addEventListener('change', this.refresh);
             this.fog = this.scene.fog;
-            this.scene.add(this.selection, this.avatars, this.brush);
+            this.scene.add(this.footprints, this.selection, this.avatars, this.brush);
             this.brush.visible = false;
             this.resize();
         }
@@ -191,12 +193,19 @@ export class FjordScene {
             }
         }
         this.selection.visible = false;
+        let count = 0;
+        for (const child of this.footprints.children) {
+            child.visible = false;
+        }
         for (const item of objects) {
             const entry = this.objects.get(item.id) ?? this.add(item);
 
             const mesh = entry.root;
             mesh.position.set(item.x, isolated ? 0 : this.base(item), item.z);
             const placing = preview.includes(item.id);
+            if (placing && item.height) {
+                this.projectShadow(count++, item, mesh.position.y - item.height);
+            }
             for (const { surface } of entry.pieces) {
                 this.animatedPaint ||= surface.animated;
                 const material = surface.mesh.material;
@@ -218,6 +227,27 @@ export class FjordScene {
         }
     }
 
+    private projectShadow(index: number, item: WorldObject, floor: number) {
+        let shadow = this.footprints.children[index];
+        if (!shadow) {
+            shadow = new THREE.Mesh(
+                new THREE.PlaneGeometry(1, 1),
+                new THREE.MeshBasicMaterial({
+                    color: 0x09192a,
+                    transparent: true,
+                    opacity: .43,
+                    depthWrite: false
+                })
+            );
+            shadow.name = 'Placement shadow';
+            this.footprints.add(shadow);
+        }
+        const box = computeFootprint(item);
+        shadow.visible = true;
+        shadow.position.set(item.x, floor + .025, item.z);
+        shadow.rotation.set(-Math.PI / 2, box.yaw, 0, 'YXZ');
+        shadow.scale.set(box.width, box.depth, 1);
+    }
     private showSelection(mesh: THREE.Object3D, invalid: boolean) {
         this.selection.visible = true;
         this.selection.box.setFromObject(mesh).expandByScalar(0.025);
@@ -358,8 +388,11 @@ export class FjordScene {
         }
         const unit = grid ? 1 : 10;
         const x = Math.round(ground.x * unit) / unit, z = Math.round(ground.z * unit) / unit;
+        if (!hit) {
+            return { ...pending, x, z };
+        }
         const level = this.terrain ? groundLevel(this.terrain, { x, z }) : 0;
-        const top = hit ? new THREE.Box3().setFromObject(hit.object.parent ?? hit.object).max.y : level;
+        const top = new THREE.Box3().setFromObject(hit.object.parent ?? hit.object).max.y;
         return { ...pending, x, z, height: Math.min(64, Math.max(0, Math.round((top - level) * 1000) / 1000)) };
     }
     ground(point: GroundPoint): GroundPoint | undefined {

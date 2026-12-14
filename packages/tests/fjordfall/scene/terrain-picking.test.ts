@@ -212,3 +212,47 @@ it('keeps glass and animated water translucent when placement ends and stops ref
         expect(pending).toBe(0);
     }
 });
+
+it('projects a placement shadow under each raised ghost on Low and removes it on commit', () => {
+    const { scene, graphics } = openScene();
+    const item = { ...createObject(createWorld('cove'), 'bird', { x: 5, z: 2 }), sketch: createTrout(), height: 4 };
+    const flock = [item, { ...item, id: 'second', x: -5 }];
+    try {
+        graphics.choose('Low');
+        scene.environment(createTerrain('Blank world', 256, 4));
+        scene.show(flock, item.id, false, flock.map((o) => o.id));
+        scene.draw();
+        function shadows() {
+            const visible: THREE.Object3D[] = [];
+            frame.mock.lastCall![0].traverseVisible((node) => {
+                if (node.name === 'Placement shadow') {
+                    visible.push(node);
+                }
+            });
+            return visible;
+        }
+        expect(shadows()).toHaveLength(2);
+        expect(shadows().map((s) => s.position.x)).toEqual([5, -5]);
+        for (const shadow of shadows()) {
+            expect(shadow.position.y).toBeCloseTo(0, 1);
+        }
+        scene.show(flock, item.id, false);
+        scene.draw();
+        expect(shadows()).toHaveLength(0);
+    }
+    finally {
+        scene.dispose();
+    }
+});
+
+it('keeps the chosen flight height while dragging over open ground', () => {
+    const { scene } = openScene();
+    const item = { ...createObject(createWorld('cove'), 'bird', { x: 6, z: 3 }), height: 4, sketch: createTrout() };
+    try {
+        vi.spyOn(scene, 'ground').mockReturnValue({ x: 3.7, z: 4.3 });
+        expect(scene.placement({ x: 400, z: 300 }, item, false)).toMatchObject({ height: 4, x: 3.7, z: 4.3 });
+    }
+    finally {
+        scene.dispose();
+    }
+});

@@ -1,0 +1,10 @@
+.spot-tools {display:grid;gap:8px;}
+.spot-options {display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:4px;}
+.inspector .spot-options button {padding:4px;font-size:14px;}
+.spot-options [aria-pressed=true] {color:var(--mint);background:#19473f;border-color:var(--mint);}
+.spot-tools small {color:var(--soft);display:grid;gap:4px;}
+.inspector:has(.spot-tools) .row button {flex:1;}
+@media(max-width:700px){
+ .inspector:has(.spot-tools){gap:8px;}
+ .inspector:has(.spot-tools) h2 {font-size:16px;margin:0;}
+}

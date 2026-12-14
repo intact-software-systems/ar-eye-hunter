@@ -196,6 +196,12 @@ In **Shape**, select **Add** or **Remove**, then choose **Stroke shape**. Use **
 
 Choose **Place in world**, then drag or tap to position. Try **Grid snap**, **Height**, rotation or **Map**. Red marks a placement conflict. **Place** commits once. **Edit creation** revises a placed object in isolation. **Apply changes** preserves its identity. **Save as new** keeps the original. For a collection choose **Select multiple**, tap members or drag a rectangle and pick an anchor. **Group** lets you move, rotate or duplicate them together. Save the group through **Worlds → My library**. Reconnect disabled rules with **Choose object** after placement. Behavior and ability destinations must be chosen before placing a copy.
 
+**Find a spot** scans up to 24 metres around the preview for space for the whole creation or group. **Land** looks for flat ground, **Road** uses painted road blocks or the cove crossing, and **Water** finds a level water surface in generated landscapes such as Archipelago. Choose **Air** to lift the lowest member four metres and see a shadow underneath. These choices position your drawing. Choose movement abilities separately.
+
+Search uses half-metre steps or whole metres with **Grid snap**. If a surface is missing, move the preview closer or try another surface. Tap another creation to stack, or adjust the height directly. Dragging over open ground keeps your chosen height. **Cancel** drops the preview. **Undo** reverses a confirmed placement.
+
+[Desktop air](first-play/desktop-air-spot.png) · [Phone air](first-play/phone-air-spot.png) · [Desktop water](first-play/desktop-water-spot.png) · [Phone water](first-play/phone-water-spot.png)
+
 Open **Help** or press **?** for a replayable tour, keyboard help and boat, flight and door challenges. Hold a creation or focus the canvas and press **Shift + F10** for actions. **Worlds → Graphics quality** offers Automatic and four manual levels. Automatic adapts during play. Recovering WebGL starts at Low in Automatic. The cove uses approximate reflections of the environment.
 
 A local draft stays with its world on this device. Export includes placed creations and the drawing, excluding the private workshop. An already loaded solo session works without a network connection. Reloading requires the app assets to be available. Export before switching builds. Older readers may reject height, groups or disabled rules. Keep backups and roll back related client and room changes together.
