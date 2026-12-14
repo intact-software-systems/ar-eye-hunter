@@ -1,5 +1,11 @@
 import { execFile } from 'node:child_process';
-import { mkdtemp, readFile, rm } from 'node:fs/promises';
+import {
+    lstat,
+    mkdtemp,
+    readFile,
+    rm,
+    writeFile
+} from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { promisify } from 'node:util';
@@ -14,6 +20,14 @@ import type { MixedRtcObservation } from '../../../packages/shared-test/rallar-b
 import { TryWithPolicy } from '../../../packages/shared/resilience/try-with-policy.ts';
 
 import type { DispatchPlan } from './qualification-plan.ts';
+
+export interface HostedEvidence {
+    readonly id: string;
+    readonly evidenceDirectory: string | undefined;
+    readonly fleet: MixedFleet;
+    readonly cloudflare: readonly MixedRtcObservation[];
+    readonly signal: AbortSignal;
+}
 
 const execute = promisify(execFile);
 const repo = 'intact-software-systems/ar-eye-hunter';
@@ -109,18 +123,15 @@ export async function cancelWorkflow(id: string): Promise<boolean> {
     return execute('gh', ['run', 'cancel', id, '--repo', repo], { timeout: 10000 }).then(() => true, () => false);
 }
 
-export interface HostedEvidence {
-    readonly id: string;
-    readonly fleet: MixedFleet;
-    readonly cloudflare: readonly MixedRtcObservation[];
-    readonly signal: AbortSignal;
-}
-
-export async function readQualification(
-    { id, fleet, cloudflare, signal }: HostedEvidence
-): Promise<MixedQualification> {
-    const directory = await mkdtemp(join(tmpdir(), 'mixed-qualification-'));
+export async function collectQualification(
+    { id, fleet, cloudflare, signal, evidenceDirectory }: HostedEvidence
+): Promise<MixedQualification | undefined> {
     const runId = 'mixed-' + id + '-1';
+    if (evidenceDirectory && !await writeCloudflareEvidence(evidenceDirectory, runId, cloudflare)) {
+        return undefined;
+    }
+    signal.throwIfAborted();
+    const directory = await mkdtemp(join(tmpdir(), 'mixed-qualification-'));
     try {
         await execute('gh', ['run', 'download', id, '--repo', repo, '--name', runId, '--dir', directory], {
             signal,
@@ -134,6 +145,20 @@ export async function readQualification(
     finally {
         await rm(directory, { recursive: true, force: true });
     }
+}
+
+async function writeCloudflareEvidence(
+    directory: string,
+    runId: string,
+    observations: readonly MixedRtcObservation[]
+): Promise<boolean> {
+    const destination = await lstat(directory);
+    if (!destination.isDirectory() || (destination.mode & 0o777) !== 0o700) {
+        return false;
+    }
+    const path = join(directory, runId + '.cloudflare.json');
+    await writeFile(path, JSON.stringify({ runId, observations }), { flag: 'wx', mode: 0o600 });
+    return true;
 }
 
 async function readArtifact(directory: string, name: string): Promise<JsonValue | undefined> {

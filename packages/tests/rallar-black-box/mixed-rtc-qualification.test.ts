@@ -1,8 +1,10 @@
 import { spawnSync } from 'node:child_process';
 import {
     mkdtempSync,
+    readdirSync,
     readFileSync,
     rmSync,
+    statSync,
     writeFileSync
 } from 'node:fs';
 import { tmpdir } from 'node:os';
@@ -150,6 +152,72 @@ it('ends after the authorized 5+5 and accounts for setup across both cohorts', (
     expect(result.output).toContain('"cloudflareMinutes":90');
 });
 
+it('retains only private run-bound Cloudflare observations, including partial collections', () => {
+    const root = mkdtempSync(join(tmpdir(), 'private-'));
+    const directory = join(root, 'observations');
+    try {
+        const result = simulate('failedRead', approval, directory);
+        expect(result.status).toBe(1);
+        expect(readdirSync(directory).sort()).toEqual(['mixed-10-1.cloudflare.json', 'mixed-2-1.cloudflare.json']);
+        expect(statSync(directory).mode & 0o777).toBe(0o700);
+        for (const [id, agents] of [[2, ['02']], [10, ['06', '07', '08', '09']]] as const) {
+            const path = join(directory, 'mixed-' + id + '-1.cloudflare.json');
+            expect(statSync(path).mode & 0o777).toBe(0o600);
+            expect(JSON.parse(readFileSync(path, 'utf8'))).toEqual({
+                runId: 'mixed-' + id + '-1',
+                observations: agents.map((suffix) => ({ agentId: 'cloudflare-' + suffix, route: 'TURN', iceRttMs: 10 }))
+            });
+        }
+    }
+    finally {
+        rmSync(root, { recursive: true, force: true });
+    }
+});
+
+it('refuses reused evidence directories before provider calls', () => {
+    const root = mkdtempSync(join(tmpdir(), 'private-'));
+    try {
+        const result = simulate('success', approval, root);
+        expect(result.status).toBe(2);
+        expect(result.events).toEqual([]);
+    }
+    finally {
+        rmSync(root, { recursive: true, force: true });
+    }
+});
+
+it('rejects relative evidence paths and refuses evidence opt-in for manual pilots', () => {
+    const root = mkdtempSync(join(tmpdir(), 'private-'));
+    try {
+        const relative = simulate('success', approval, '.');
+        const manual = simulate('manual', ['2', '1'], join(root, 'observations'));
+        expect(relative.status).toBe(2);
+        expect(manual.status).toBe(2);
+        expect(relative.events).toEqual([]);
+        expect(manual.events).toEqual([]);
+        expect(readdirSync(root)).toEqual([]);
+    }
+    finally {
+        rmSync(root, { recursive: true, force: true });
+    }
+});
+
+it('stops after cleanup if the evidence file would overwrite an existing file', () => {
+    const root = mkdtempSync(join(tmpdir(), 'private-'));
+    const directory = join(root, 'observations');
+    try {
+        const result = simulate('collision', approval, directory);
+        expect(result.status).toBe(1);
+        expect(result.output).toContain('"stopReason":"evidence"');
+        expect(result.events).toContain('deleted2-1');
+        expect(result.events).not.toContain('dispatch10');
+        expect(readFileSync(join(directory, 'mixed-2-1.cloudflare.json'), 'utf8')).toBe('original\n');
+    }
+    finally {
+        rmSync(root, { recursive: true, force: true });
+    }
+});
+
 it('keeps a manual small fleet independent of qualification', () => {
     const result = simulate('manual', ['2', '1']);
     expect(result.status, result.output).toBe(0);
@@ -158,7 +226,7 @@ it('keeps a manual small fleet independent of qualification', () => {
     expect(result.events).toContain('deleted3-1');
 });
 
-function simulate(scenario: string, args: string[]) {
+function simulate(scenario: string, args: string[], evidenceDirectory?: string) {
     const root = mkdtempSync(join(tmpdir(), 'qualification-'));
     try {
         writeFileSync(join(root, 'events'), '');
@@ -170,7 +238,12 @@ function simulate(scenario: string, args: string[]) {
         }
         const result = spawnSync(process.execPath, ['scripts/hosted-rallar/mixed-rtc/dispatch.ts', 'trial', ...args], {
             encoding: 'utf8',
-            env: { CLOUDFLARE_ACCOUNT_ID: 'test', PATH: root, SCENARIO: scenario },
+            env: {
+                CLOUDFLARE_ACCOUNT_ID: 'test',
+                PATH: root,
+                SCENARIO: scenario,
+                RALLAR_MIXED_RTC_EVIDENCE_DIR: evidenceDirectory
+            },
             timeout: 10000
         });
         const output = result.stdout + result.stderr;
@@ -201,6 +274,22 @@ function writeArtifacts(root: string, size: number, scenario: string) {
         controllerSucceeded: scenario !== 'controller',
         throttled: false
     };
+    const ice = createIceReport(size, scenario, runId);
+    const pair = {
+        ...(scenario === 'pairConflict' ? { planned: 30, ready: 0, invalidParticipants: 1 } : {}),
+        runId: scenario === 'foreign' ? 'private' : runId,
+        observations: ice.observations,
+        passed: true,
+        githubToCloudflare: scenario !== 'direction',
+        cloudflareToGithub: true
+    };
+    const fleet = createFleetReceipt(size, scenario, ice.coverage.observers);
+    writeFileSync(join(root, size + 'outcome'), JSON.stringify(outcome) + '\n');
+    writeFileSync(join(root, size + 'receipts'), JSON.stringify(size === 2 ? pair : { ...ice, ...fleet }) + '\n');
+    writeFileSync(join(root, size + 'ice'), JSON.stringify(scenario === 'conflict' ? { ...ice, observations: [] } : ice) + '\n');
+}
+
+function createIceReport(size: number, scenario: string, runId: string) {
     const label = (index: number) => (index < size / 2 ? 'github-' : 'cloudflare-') + String(index + 1).padStart(2, '0');
     const routes = [{ route: 'TURN', measured: 1, samples: 1, medianMs: 10, p95Ms: 10 }];
     const observers = Array.from({ length: size }, (_, index) => ({
@@ -219,24 +308,12 @@ function writeArtifacts(root: string, size: number, scenario: string) {
     if (scenario === 'wrongSampleRun') {
         Object.assign(observations[0], { runId: 'private' });
     }
-    const ice = {
+    return {
         runId,
         observations,
         routes: [{ ...routes[0], samples: size / 2, measured: size / 2 }],
         coverage: { planned: size, sampled: size / 2, measured: size / 2, observers }
     };
-    const pair = {
-        ...(scenario === 'pairConflict' ? { planned: 30, ready: 0, invalidParticipants: 1 } : {}),
-        runId: scenario === 'foreign' ? 'private' : runId,
-        observations,
-        passed: true,
-        githubToCloudflare: scenario !== 'direction',
-        cloudflareToGithub: true
-    };
-    const fleet = createFleetReceipt(size, scenario, observers);
-    writeFileSync(join(root, size + 'outcome'), JSON.stringify(outcome) + '\n');
-    writeFileSync(join(root, size + 'receipts'), JSON.stringify(size === 2 ? pair : { ...ice, ...fleet }) + '\n');
-    writeFileSync(join(root, size + 'ice'), JSON.stringify(scenario === 'conflict' ? { ...ice, observations: [] } : ice) + '\n');
 }
 
 function createFleetReceipt(size: number, scenario: string, observers: readonly { agentId: string; }[]) {
@@ -305,6 +382,7 @@ run:view)
  echo '{"headSha":"'$sha'","status":"in_progress","attempt":1,"jobs":[{"steps":[{"name":"Run the hosted RTC pair","status":"in_progress"}]}]}'
  fi ;;
 run:watch)
+ if [ "$SCENARIO" = collision ]; then echo original > "$RALLAR_MIXED_RTC_EVIDENCE_DIR/mixed-$3-1.cloudflare.json"; fi
  echo yes > "$PATH/watched$3"
  if [ "$SCENARIO" = failedJob ]; then exit 1; fi ;;
 run:cancel) echo cancel >> "$PATH/events" ;;

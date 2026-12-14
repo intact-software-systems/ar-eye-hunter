@@ -71,6 +71,10 @@ node scripts/hosted-rallar/mixed-rtc/dispatch.ts codex/mixed-provider-rtc \
   --peak 5 --cloudflare-minutes 90
 ```
 
+To keep the workstation's ICE evidence for offline comparison, set `RALLAR_MIXED_RTC_EVIDENCE_DIR` for that qualification invocation to a **new absolute directory** under an existing private parent. The CLI creates it with mode `0700` before dispatch. An invalid or existing destination stops the command before any provider call. Manual pilots do not accept this option.
+
+For each workflow that reaches evidence collection, the CLI writes `mixed-<runId>-1.cloudflare.json` with mode `0600` and refuses to overwrite files. It contains the mixed run ID and sanitized Cloudflare observations. Save the CLI output and matching GitHub artifact separately. Check `cloudflareCollectionComplete` and cleanup in the CLI result even when a file exists. Partial samples help diagnose failure but never authorize another cohort. A write failure stops progression. Without the option, samples remain in memory only.
+
 Choose the whole progression before dispatch. Each invocation starts from a fresh pair. The last row also requires a separate `--allow-15` flag.
 
 | Target                  | Cohorts in order | --peak | --cloudflare-minutes | Total job minutes | Maximum directed sends |

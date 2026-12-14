@@ -1,3 +1,6 @@
+import { mkdir } from 'node:fs/promises';
+import { isAbsolute } from 'node:path';
+
 import type { MixedFleet } from '../../../packages/shared-test/rallar-bb-test/distributed-artifact-analysis/mixed-rtc/compute-mixed-fleet.ts';
 import type { MixedQualification } from '../../../packages/shared-test/rallar-bb-test/distributed-artifact-analysis/mixed-rtc/compute-mixed-qualification.ts';
 
@@ -8,8 +11,8 @@ import {
 } from './cloudflare-sessions.ts';
 import {
     cancelWorkflow,
+    collectQualification,
     readBranchCommit,
-    readQualification,
     startWorkflow,
     waitForRunner,
     watchWorkflow
@@ -30,7 +33,12 @@ type StopReason =
     | 'cancelled'
     | 'timeout';
 
-async function dispatch(plan: DispatchPlan, fleet: MixedFleet, signal: AbortSignal) {
+interface DispatchSettings extends DispatchPlan {
+    readonly evidenceDirectory: string | undefined;
+    readonly runs: Set<string>;
+}
+
+async function dispatch(plan: DispatchSettings, fleet: MixedFleet, signal: AbortSignal) {
     const { ref, qualification } = plan;
     let stopReason: StopReason = 'pin';
     try {
@@ -49,12 +57,12 @@ async function dispatch(plan: DispatchPlan, fleet: MixedFleet, signal: AbortSign
         }
         stopReason = 'workflow';
         const id = await startWorkflow(plan, fleet, signal);
-        if (!id || runs.has(id)) {
+        if (!id || plan.runs.has(id)) {
             return { stopReason };
         }
-        runs.add(id);
+        plan.runs.add(id);
         const trial = new HostedTrial(id, fleet, signal);
-        return await trial.run(qualification?.commit);
+        return await trial.run(qualification?.commit, plan.evidenceDirectory);
     }
     catch {
         return { stopReason };
@@ -77,7 +85,7 @@ class HostedTrial {
         this.sessions = new CloudflareSessions('mixed-' + id + '-1', fleet.roster);
     }
 
-    async run(commit: string | undefined) {
+    async run(commit: string | undefined, evidenceDirectory: string | undefined) {
         try {
             await this.start(commit);
         }
@@ -90,14 +98,16 @@ class HostedTrial {
         const idle = commit ? await isCloudflareIdle(AbortSignal.timeout(15000)) : undefined;
         const cleanup = deleted === acquired && idle !== false;
         let evidence: MixedQualification | undefined;
-        if (commit && this.workflow !== undefined && !this.signal.aborted) {
-            evidence = await readQualification({
-                id: this.id,
-                fleet: this.fleet,
-                cloudflare: this.cloudflare?.observations ?? [],
-                signal: this.signal
-            })
-                .catch(() => undefined);
+        if (commit && this.workflow !== undefined) {
+            const cloudflare = this.cloudflare?.observations ?? [];
+            const { id, fleet, signal } = this;
+            evidence = await collectQualification({
+                id,
+                fleet,
+                cloudflare,
+                signal,
+                evidenceDirectory
+            }).catch(() => undefined);
             if (this.workflow && this.cloudflare?.complete && evidence) {
                 this.stopReason = evidence.stopReason;
             }
@@ -143,8 +153,25 @@ class HostedTrial {
     }
 }
 
+async function initEvidenceDirectory(directory: string): Promise<boolean> {
+    if (!isAbsolute(directory)) {
+        return false;
+    }
+    try {
+        await mkdir(directory, { mode: 0o700 });
+        return true;
+    }
+    catch {
+        return false;
+    }
+}
+
 const plan = decodeDispatchPlan(process.argv.slice(2));
-if (!plan || !process.env.CLOUDFLARE_ACCOUNT_ID) {
+const evidenceDirectory = process.env.RALLAR_MIXED_RTC_EVIDENCE_DIR;
+if (
+    !plan || !process.env.CLOUDFLARE_ACCOUNT_ID ||
+    evidenceDirectory !== undefined && (!plan.qualification || !await initEvidenceDirectory(evidenceDirectory))
+) {
     console.error(JSON.stringify({ passed: false, stopReason: 'invalid-settings-or-budget' }));
     process.exit(2);
 }
@@ -153,13 +180,13 @@ process.once('SIGINT', () => cancellation.abort());
 process.once('SIGTERM', () => cancellation.abort());
 
 let cloudflareMinutes = 0;
-const runs = new Set<string>();
+const settings: DispatchSettings = { ...plan, evidenceDirectory, runs: new Set() };
 for (const fleet of plan.fleets) {
     cloudflareMinutes += fleet.budget.cloudflareMinutes;
     const signal = AbortSignal.any([cancellation.signal, AbortSignal.timeout(840000)]);
     const budget = { cohort: fleet.budget, cloudflareMinutes };
     console.log(JSON.stringify({ planned: fleet.total, qualification: plan.qualification, budget }));
-    const result = await dispatch(plan, fleet, signal);
+    const result = await dispatch(settings, fleet, signal);
     const stopReason = signal.aborted
         ? signal.reason?.name === 'TimeoutError' ? 'timeout' : 'cancelled'
         : result.stopReason;
