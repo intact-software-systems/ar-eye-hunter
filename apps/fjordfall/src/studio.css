@@ -252,7 +252,8 @@ canvas {
     position: absolute;
     top: 50%;
     left: 50%;
-    transform: translate(-50%,-50%);
+    /* Keep the centre of the canvas free for the first stroke. */
+    transform: translate(-50%, -56px);
     display: grid;
     text-align: center;
     gap: 6px;

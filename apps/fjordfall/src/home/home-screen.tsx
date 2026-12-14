@@ -1,10 +1,10 @@
 import { BookOpen, Compass, Image, Pencil, Play, Settings, Users, X } from 'lucide-react';
 import { useEffect, useRef, useState } from 'react';
+import { DeviceSettings } from '../controls/device-settings.tsx';
 import type { SoundBank } from '../controls/sound-bank.ts';
 import { LibraryPanel } from '../library/library-panel.tsx';
 import { Together } from '../multiplayer/together.tsx';
 import { Thumbnail } from '../rules/rule-editor.tsx';
-import { qualities } from '../scene/graphics-quality.ts';
 import type { Terrain } from '../terrain/landscapes.ts';
 import { starterTerrain } from '../terrain/starter-terrain.ts';
 import { WorldChoices } from '../terrain/world-choices.tsx';
@@ -163,21 +163,7 @@ export function HomeScreen({ studio, audio, enter }: HomeProps) {
                         <LibraryPanel studio={studio} close={enter} expanded>{null}</LibraryPanel>
                     )}
                     {panel === 'Play together' && <Together studio={studio} expanded />}
-                    {panel === 'Settings' && (
-                        <label>
-                            Graphics quality<select
-                                value={studio.graphics.choice}
-                                onChange={(event) => {
-                                    const choice = qualities.find((name) => name === event.target.value);
-                                    if (choice) {
-                                        studio.quality(choice);
-                                    }
-                                }}
-                            >
-                                {qualities.map((choice) => <option key={choice}>{choice}</option>)}
-                            </select>
-                        </label>
-                    )}
+                    {panel === 'Settings' && <DeviceSettings studio={studio} />}
                 </dialog>
             )}
         </main>

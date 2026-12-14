@@ -12,6 +12,7 @@ import { QuickBuild } from './quick-build.tsx';
 import { HostControls } from '../multiplayer/host-controls.tsx';
 import type { PlayerInput } from './player-input.ts';
 import { SessionBar } from './session-bar.tsx';
+import { stickMotion } from './touch-layout.ts';
 import { usePlaySession, type SessionProps } from './use-play-session.ts';
 import './play-session.css';
 
@@ -23,9 +24,9 @@ function Stick({ input }: { input: PlayerInput; }) {
         }
         const rect = target.getBoundingClientRect();
         const x = event.clientX - rect.left - rect.width / 2, y = event.clientY - rect.top - rect.height / 2;
-        const range = Math.max(38, Math.hypot(x, y));
-        input.stick(x / range, -y / range);
-        target.style.setProperty('--offset', 'translate(' + x / range * 30 + 'px,' + y / range * 30 + 'px)');
+        const motion = stickMotion(x, y, rect.width);
+        input.stick(motion.sideways, motion.forward);
+        target.style.setProperty('--offset', 'translate(' + motion.x + 'px,' + motion.y + 'px)');
     }
     return (
         <button

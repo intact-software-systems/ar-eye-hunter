@@ -1,9 +1,9 @@
 import { ChevronDown, Download, Mountain, Upload, X } from 'lucide-react';
 import { useRef } from 'react';
+import { DeviceSettings } from '../controls/device-settings.tsx';
 import { HostControls, ReviewDrafts } from '../multiplayer/host-controls.tsx';
 import { RoomVersions } from '../multiplayer/room-versions.tsx';
 import { Together } from '../multiplayer/together.tsx';
-import { qualities } from '../scene/graphics-quality.ts';
 import type { FjordWorld } from '../world/fjord-world.ts';
 import type { Studio } from '../world/studio.ts';
 import { downloadJson } from './download-json.ts';
@@ -34,20 +34,7 @@ export function LibraryMenu(
                         <X />
                     </button>
                 </div>
-                <label>
-                    Graphics quality
-                    <select
-                        value={studio.graphics.choice}
-                        onChange={(event) => {
-                            const choice = qualities.find((value) => value === event.target.value);
-                            if (choice) {
-                                studio.quality(choice);
-                            }
-                        }}
-                    >
-                        {qualities.map((value) => <option key={value}>{value}</option>)}
-                    </select>
-                </label>
+                <DeviceSettings studio={studio} compact />
                 {room
                     ? (
                         <>

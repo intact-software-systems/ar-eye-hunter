@@ -1,0 +1,54 @@
+.touch-layout {
+    display: contents;
+    --stick-size: 108px;
+    --action-size: 44px;
+}
+.touch-layout[data-stick="92"] { --stick-size: 92px; }
+.touch-layout[data-stick="132"] { --stick-size: 132px; }
+.touch-layout[data-action="50"] { --action-size: 50px; }
+.touch-layout[data-action="56"] { --action-size: 56px; }
+
+.touch-settings {
+    border: 1px solid var(--line);
+    border-radius: 14px;
+    padding: 12px;
+    min-width: 0;
+    margin: 0;
+}
+.touch-settings legend { color: var(--mint); font-weight: 700; }
+.touch-settings small { color: var(--soft); }
+.touch-settings input { margin: 0; }
+.touch-settings label, .quality-choice { flex-wrap: wrap; }
+.touch-settings select, .quality-choice select {
+    appearance: none;
+    height: 44px;
+    min-width: 136px;
+    padding-right: 30px;
+    background-image: linear-gradient(45deg, transparent 50%, currentColor 50%),
+        linear-gradient(135deg, currentColor 50%, transparent 50%);
+    background-position: right 16px center, right 10px center;
+    background-size: 6px 6px;
+    background-repeat: no-repeat;
+}
+
+@media (pointer: coarse), (max-width: 900px) {
+    .touch-layout .play .stick {
+        width: var(--stick-size);
+        height: var(--stick-size);
+    }
+    .touch-layout .play .hud.bottom {
+        max-width: calc(100% - var(--stick-size) - 52px);
+    }
+    .touch-layout .play .hud.bottom > button, .touch-layout .play .pedals button {
+        min-height: var(--action-size);
+        min-width: var(--action-size);
+    }
+    .touch-layout[data-hand="left"] .play .stick { left: auto; right: 22px; }
+    .touch-layout[data-hand="left"] .play .hud.bottom { right: auto; left: 8px; }
+    .touch-layout[data-hand="left"] .play :is(.quick-build, .show-controls) { left: auto; right: 8px; }
+}
+@media (max-height: 410px) and (orientation: landscape) and (max-width: 900px) {
+    .touch-layout .play .quick-build { top: 66px; }
+    .touch-layout .play .show-controls { top: 114px; }
+    .touch-layout .play .key-hint { top: 70px; max-width: calc(100% - 120px); }
+}
