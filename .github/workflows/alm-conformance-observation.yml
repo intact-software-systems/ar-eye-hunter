@@ -89,7 +89,7 @@ jobs:
               && echo "run $run passed in $(( $(date +%s) - started )) s" \
               || echo "run $run FAILED in $(( $(date +%s) - started )) s"
             tail -5 measurement/run-$run.log
-            if ! ls apps/rallar-black-box/test-results/*/alm-observation >/dev/null 2>&1; then
+            if [ -z "$(find apps/rallar-black-box/test-results -name "*-snapshot.json" 2>/dev/null)" ]; then
               echo "run $run wrote no observation; stopping"
               mv apps/rallar-black-box/test-results measurement/run-$run || true
               break
