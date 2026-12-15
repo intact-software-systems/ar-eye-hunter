@@ -275,3 +275,8 @@ dialog.swim-workshop[open]:has(.fin-editor) { padding:12px; gap:8px; scroll-padd
     .motion-controls { gap: 6px; }
     .motion-controls .row button { font-size: 14px; padding-inline: 6px; }
 }
+.motion-controls .life-options { display:grid; grid-template-columns:repeat(2,minmax(0,1fr)); }
+@media (min-width: 760px) and (min-height: 500px) {
+    .motion-controls .life-options { grid-template-columns: repeat(4,minmax(0,1fr)); }
+    .motion-controls .life-options button { padding-inline: 4px; }
+}

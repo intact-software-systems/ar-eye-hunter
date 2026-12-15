@@ -1,5 +1,6 @@
 import { jsonEquals } from '@shared/repository/state-utils.ts';
 
+import { setAbility } from '../abilities/ability.ts';
 import type { Drawing } from '../layers/drawing-layers.ts';
 import type { LibraryVersion } from '../library/library-version.ts';
 import type { Terrain } from '../terrain/landscapes.ts';
@@ -18,10 +19,14 @@ interface Release {
     readonly source: WorldObject;
     readonly model: WorldObject;
     readonly item: WorldObject;
+    readonly companion?: boolean;
     readonly play: boolean;
 }
 
-export async function releaseCreation(studio: Studio, { destination, world, source, model, item, play }: Release) {
+export async function releaseCreation(
+    studio: Studio,
+    { destination, world, source, model, item, play, companion }: Release
+) {
     const view = studio.snapshot();
     if (
         studio.room || studio.savingPlacement || view.busy || view.status !== 'Saved' || view.draftSaving ||
@@ -44,9 +49,18 @@ export async function releaseCreation(studio: Studio, { destination, world, sour
         return;
     }
     const target = fresh ? { ...world, objects: [] } : destination;
-    const draft = createPlacementDraft(model, view.draftSource, studio.nextId());
-    const saved = await studio.saveRelease({ target, item, draft, intent: fresh ? 'create' : 'update' });
+    // Follow belongs to the visit. Forgetting or changing companions leaves the drawing at home.
+    const placed = companion ? setAbility(item, 'Follow', false) : item;
+    const draft = createPlacementDraft(
+        companion ? setAbility(model, 'Follow', false) : model,
+        view.draftSource,
+        studio.nextId()
+    );
+    const saved = await studio.saveRelease({ target, item: placed, draft, intent: fresh ? 'create' : 'update' });
     if (play && saved && studio.snapshot().world === saved) {
+        if (companion) {
+            void studio.companion.choose({ world: saved.id, object: item.id, travelling: true });
+        }
         studio.mode('Play', item.id);
     }
 }

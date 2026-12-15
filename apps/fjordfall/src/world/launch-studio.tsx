@@ -27,7 +27,7 @@ import type { Studio } from './studio.ts';
 import './launch-studio.css';
 
 interface LaunchStudioProps {
-    readonly travel?: { readonly model: WorldObject; readonly kind: 'Bird' | 'Vehicle'; };
+    readonly travel?: { readonly model: WorldObject; readonly kind: 'Bird' | 'Vehicle' | 'Companion'; };
     readonly source: WorldObject;
     readonly studio: Studio;
     readonly back: () => void;
@@ -35,6 +35,7 @@ interface LaunchStudioProps {
 }
 
 interface LaunchChoice {
+    readonly companion: boolean;
     readonly model: WorldObject;
     readonly source: WorldObject;
     readonly destination: Destination;
@@ -65,7 +66,7 @@ export function LaunchStudio({ studio, source, back, cancel, travel }: LaunchStu
             return;
         }
         report('');
-        setChoice({ source, model, destination, initial });
+        setChoice({ source, model, destination, initial, companion: travel?.kind === 'Companion' });
     }
     function previous() {
         report('');
@@ -89,8 +90,10 @@ export function LaunchStudio({ studio, source, back, cancel, travel }: LaunchStu
                 <Thumbnail item={model} />
                 <strong>{source.name}</strong>
                 <small>
-                    {(kind === 'Vehicle' ? model.travelDesign?.gait?.kind : undefined) ?? kind ??
-                        'Choose how to enter the world with a copy.'}
+                    {travel?.kind === 'Companion'
+                        ? 'Choose a home for your companion.'
+                        : (kind === 'Vehicle' ? model.travelDesign?.gait?.kind : undefined) ?? kind ??
+                            'Choose how to enter the world with a copy.'}
                 </small>
             </div>
             {error && <small role="alert" className="warning">{error}</small>}
@@ -134,7 +137,7 @@ function LaunchTypes({ choose }: { choose: (kind: LaunchKind) => void; }) {
 interface PlacementProps extends LaunchChoice, Pick<LaunchStudioProps, 'back' | 'cancel' | 'studio'> {}
 const center = { x: 0, z: 0 };
 
-function LaunchPlacement({ model, source, initial, destination, studio, back, cancel }: PlacementProps) {
+function LaunchPlacement({ companion, model, source, initial, destination, studio, back, cancel }: PlacementProps) {
     const [history, change] = useState<readonly Launch[]>('issue' in initial ? [] : [initial]);
     const [map, showMap] = useState(false);
     const [feedback, report] = useState('');
@@ -174,7 +177,14 @@ function LaunchPlacement({ model, source, initial, destination, studio, back, ca
                 feedback={feedback}
                 report={report}
             />
-            <LaunchActions model={model} source={source} trial={trial} studio={studio} destination={destination} />
+            <LaunchActions
+                companion={companion}
+                model={model}
+                source={source}
+                trial={trial}
+                studio={studio}
+                destination={destination}
+            />
         </>
     );
 }
@@ -250,6 +260,7 @@ function LaunchAdjust({ trial, place, undo, map, feedback, report }: AdjustProps
 }
 
 interface ActionProps {
+    readonly companion: boolean;
     readonly model: WorldObject;
     readonly source: WorldObject;
     readonly trial: Launch;
@@ -257,7 +268,7 @@ interface ActionProps {
     readonly destination: Destination;
 }
 
-function LaunchActions({ model, source, trial, studio, destination }: ActionProps) {
+function LaunchActions({ companion, model, source, trial, studio, destination }: ActionProps) {
     const view = studio.snapshot();
     const locked = view.busy || view.status !== 'Saved' || view.draftSaving;
     const gait = trial.kind === 'Vehicle' ? trial.item.travelDesign?.gait : undefined;
@@ -272,6 +283,7 @@ function LaunchActions({ model, source, trial, studio, destination }: ActionProp
             return;
         }
         void releaseCreation(studio, {
+            companion,
             source,
             model,
             destination,
@@ -282,7 +294,14 @@ function LaunchActions({ model, source, trial, studio, destination }: ActionProp
     }
     return (
         <>
-            <small>{launch.hint} Your original stays in {view.world.name}.</small>
+            {companion
+                ? (
+                    <small>
+                        This spot is home. Meet your companion to travel together. Your original stays in{' '}
+                        {view.world.name}.
+                    </small>
+                )
+                : <small>{launch.hint} Your original stays in {view.world.name}.</small>}
             {trial.item.disabledRules?.length
                 ? <small role="status">Reconnect missing rule targets in Build.</small>
                 : null}

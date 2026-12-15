@@ -19,6 +19,7 @@ import { cameraDepth } from '../terrain/swimming-water.ts';
 import type { GroundPoint } from '../world/fjord-world.ts';
 import type { StudioView } from '../world/studio-view.ts';
 import type { Studio } from '../world/studio.ts';
+import { usePlayCompanion } from './companion-menu.tsx';
 import { PlayerInput } from './player-input.ts';
 import type { ReturnToPlay } from './return-to-play.ts';
 import type { SoundBank } from './sound-bank.ts';
@@ -76,6 +77,7 @@ interface FrameStep {
 }
 
 interface PlaySessionState {
+    readonly companion: ReturnType<typeof usePlayCompanion>;
     readonly feed: (id: string) => void;
     readonly remember: (creation?: string) => GroundPoint | undefined;
     readonly input: PlayerInput;
@@ -110,6 +112,7 @@ export function usePlaySession(props: SessionProps): PlaySessionState {
         reset,
         returnToPlay
     ]);
+    const companion = usePlayCompanion({ studio, scene, solo, reset, demo: !!demo });
     function remember(creation?: string) {
         if (solo.current) {
             return returnToPlay?.remember(studio.snapshot().world, creation, solo.current);
@@ -118,7 +121,7 @@ export function usePlaySession(props: SessionProps): PlaySessionState {
     function feed(id: string) {
         solo.current?.feed(id);
     }
-    return { input, hud, resident, remember, feed, restart: () => setReset((value) => value + 1) };
+    return { companion, input, hud, resident, remember, feed, restart: () => setReset((value) => value + 1) };
 }
 
 function computeDisplay(

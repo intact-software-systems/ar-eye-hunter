@@ -1,4 +1,5 @@
 import { jsonEquals } from '@shared/repository/state-utils.ts';
+import { CompanionChoice } from './companion-choice.ts';
 
 import {
     adjacentCell,
@@ -86,6 +87,7 @@ export class Studio {
     private solo?: { view: StudioView; tabs: Workspaces; copies: RoomCopies; };
     private tabs = new Workspaces();
     private draftSave?: Promise<string>;
+    readonly companion = new CompanionChoice();
     readonly files: StudioFiles;
     private disposed = false;
     readonly graphics = new GraphicsQuality();
@@ -275,7 +277,7 @@ export class Studio {
         this.disposed = true;
         this.listeners.clear();
         await this.room?.close();
-        await this.files.dispose();
+        await Promise.all([this.files.dispose(), this.companion.dispose()]);
     }
     nextId() {
         return this.dependencies.nextId();

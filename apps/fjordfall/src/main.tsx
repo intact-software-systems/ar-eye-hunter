@@ -49,6 +49,7 @@ function App({ studio, audio }: { studio: Studio; audio: SoundBank; }) {
     }, [returnToPlay, view.busy, studio.room, view.mode, view.world]);
     const challengeState = useChallenge(view, studio.room);
     useEffect(() => {
+        void studio.companion.start();
         void studio.files.start();
         return () => {
             audio.dispose();

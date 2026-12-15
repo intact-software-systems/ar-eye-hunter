@@ -10,6 +10,7 @@ import type { Gait, TravelControl } from '../abilities/travel-design.ts';
 import { TravelWorkshop } from '../abilities/travel-workshop.tsx';
 import { FaceWorkshop } from '../drawing/face-workshop.tsx';
 import { designSwimmer, type SwimmerDesign } from '../drawing/swimmer-design.ts';
+import { companionModel } from '../play/travelling-companion.ts';
 import { WorldChoices } from '../terrain/world-choices.tsx';
 import type { FjordWorld, WorldObject } from '../world/fjord-world.ts';
 import { LaunchStudio } from '../world/launch-studio.tsx';
@@ -182,7 +183,15 @@ function WorkshopSession(props: SessionProps) {
         );
     }
     if (launching) {
-        return <LaunchStudio studio={studio} source={source} back={() => launch(false)} cancel={close} />;
+        return (
+            <LaunchStudio
+                studio={studio}
+                source={source}
+                travel={launching === 'Companion' ? { kind: 'Companion', model: companionModel(source) } : undefined}
+                back={() => launch(undefined)}
+                cancel={close}
+            />
+        );
     }
     const title = workshop.finEdit ? 'Swim & fin' : area ? 'Choose area' : recipes ? 'Motion recipes' : steps[step];
     return (
@@ -245,7 +254,8 @@ function WorkshopControls(workshop: Workshop) {
                 <MotionPicker
                     face={() => workshop.showFace(true)}
                     travel={workshop.chooseTravel}
-                    launch={() => workshop.launch(true)}
+                    launch={() => workshop.launch('Choose')}
+                    companion={() => workshop.launch('Companion')}
                     recipes={() => workshop.showRecipes(true)}
                     item={workshop.source}
                     previewing={!!workshop.previewWorld}

@@ -38,6 +38,7 @@ interface PickerProps {
     readonly item: WorldObject;
     readonly face: () => void;
     readonly launch: () => void;
+    readonly companion: () => void;
     readonly recipes: () => void;
     readonly travel: (name: TravelControl | Gait) => void;
     readonly swim: () => void;
@@ -72,10 +73,11 @@ export function MotionPicker(props: PickerProps) {
     return (
         <div className="motion-controls">
             <MotionGrid swimming={swimming} swim={swim} travel={travel} choice={choice} choose={choose} />
-            <div className="row">
+            <div className="row life-options">
                 <button onClick={props.face}>
                     <Eye />Face
                 </button>
+                <button onClick={props.companion}>Companion</button>
                 <button onClick={launch}>Launch as…</button>
                 <button onClick={recipes}>More recipes</button>
             </div>

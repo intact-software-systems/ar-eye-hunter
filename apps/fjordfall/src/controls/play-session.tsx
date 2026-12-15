@@ -8,6 +8,7 @@ import { RepeatSwimmer } from '../swimming/repeat-swimmer.tsx';
 import type { WorldObject } from '../world/fjord-world.ts';
 import { portalLabel } from '../world/studio-view.ts';
 import { ActionButtons } from './action-buttons.tsx';
+import { CompanionMenu } from './companion-menu.tsx';
 import { ExplorationMap } from './exploration-map.tsx';
 import { MeetResident } from './meet-resident.tsx';
 import { useMovementHints } from './movement-hints.tsx';
@@ -128,6 +129,7 @@ function PlaybackBar({ props, session, canAdjust, replay, rate, speed }: Playbac
             {canAdjust && !world.game && rate !== 0 && (
                 <ExplorationMap input={input} world={world} navigation={input.navigation} />
             )}
+            {session.companion && <CompanionMenu state={session.companion} />}
             {studio.room && !testing && <QuickMessages room={studio.room} />}
         </SessionBar>
     );

@@ -16,7 +16,7 @@ const emptyRoute: readonly SwimPoint[] = [];
 
 export function useWorkshopNavigation(source: WorldObject, editing: boolean, close: () => void) {
     const [finEdit, editFin] = useState<FinEdit | undefined>(() => editing ? startFinEdit(source) : undefined);
-    const [launching, launch] = useState(false);
+    const [launching, launch] = useState<'Companion' | 'Choose'>();
     const [recipes, showRecipes] = useState(false);
     const [step, setStep] = useState(0);
     const [area, chooseArea] = useState<FjordWorld>();

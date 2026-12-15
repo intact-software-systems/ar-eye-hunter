@@ -1,0 +1,14 @@
+dialog.companion-menu {
+    width: min(92vw, 340px);
+    max-height: 92dvh;
+    overflow-wrap: anywhere;
+    color: inherit;
+}
+.companion-menu .row { justify-content: space-between; }
+.companion-menu p { margin: 0; }
+.companion-profile { display: flex; gap: 12px; align-items: center; }
+.companion-profile svg { width: 92px; height: 92px; flex: none; background: #23435b; border-radius: 10px; }
+.companion-menu .companion-profile strong { padding: 0; }
+.companion-profile p { margin-top: 6px; }
+.companion-menu [role=status] { color: var(--accent,#72e1ce); }
+.hud.top:has([aria-label="My companion"]) { flex-wrap: wrap; max-width: calc(100% - 28px); }
