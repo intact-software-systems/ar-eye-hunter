@@ -85,3 +85,20 @@ test('name a travelling companion and distinguish the local Follow choice', asyn
     await expect(page.getByRole('dialog', { name: 'My companion' })).toContainText('Pebble');
     await picture(page, 'pebble');
 });
+
+test('change how an existing companion follows and remember it after a rest', async ({ page }) => {
+    await meet(page);
+    const menu = page.getByRole('dialog', { name: 'My companion' });
+    await button(page, 'Fly').click();
+    await expect(menu).toContainText('Flying with you');
+    await button(page, 'Send home').click();
+    await expect(menu).toContainText('At home');
+    await page.reload();
+    await button(page, 'Enter world').click();
+    await button(page, 'My companion').click();
+    await expect(button(page, 'Fly')).toHaveAttribute('aria-pressed', 'true');
+    await button(page, 'Come along').click();
+    await expect(menu).toContainText('Flying with you');
+    await button(page, 'Ground').click();
+    await expect(menu).toContainText('Following you');
+});

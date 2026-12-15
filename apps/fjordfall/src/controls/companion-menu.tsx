@@ -3,6 +3,7 @@ import { useEffect, useRef, useState, useSyncExternalStore, type RefObject } fro
 import type { SoloPlay } from '../play/solo-play.ts';
 import { Thumbnail } from '../rules/rule-editor.tsx';
 import type { FjordScene } from '../scene/fjord-scene.ts';
+import { MovementPicker } from '../world/companion-movement.tsx';
 import { portalLabel } from '../world/studio-view.ts';
 import type { Studio } from '../world/studio.ts';
 import './companion-menu.css';
@@ -29,7 +30,7 @@ export function usePlayCompanion({ studio, scene, solo, reset, demo }: Companion
         if (!allowed || !solo.current || (!bond && !previous.current)) {
             return;
         }
-        const item = solo.current.setCompanion(drawing, bond?.travelling ?? false, here);
+        const item = solo.current.setCompanion(drawing, bond?.travelling ?? false, here, 'arrival', bond?.movement);
         previous.current = !!item;
         setPresent(!!item);
         const objects = item ? [...world.objects.filter((other) => other.id !== item.id), item] : world.objects;
@@ -58,6 +59,8 @@ export function CompanionMenu({ state }: { readonly state: NonNullable<ReturnTyp
     }
     const { bond, busy, temporary, home, drawing, present, studio, here, world, worlds } = state;
     const choice = studio.companion;
+    const movement = bond.movement ?? 'Ground';
+    const action = movement === 'Fly' ? 'Flying with you' : movement === 'Swim' ? 'Swimming with you' : 'Following you';
     return (
         <>
             <button aria-label="My companion" title="My companion" onClick={() => dialog.current?.showModal()}>
@@ -78,13 +81,23 @@ export function CompanionMenu({ state }: { readonly state: NonNullable<ReturnTyp
                                     <p>Home · {portalLabel(home, worlds)}</p>
                                 </div>
                             </div>
+                            <MovementPicker
+                                movement={movement}
+                                disabled={busy}
+                                choose={(next) => {
+                                    if (movement !== next) {
+                                        void choice.choose({ ...bond, movement: next });
+                                    }
+                                }}
+                            />
                             <p role="status">
                                 {!bond.travelling
                                     ? 'At home'
                                     : present
-                                    ? here ? 'Following you' : 'Visiting ' + portalLabel(world, worlds)
+                                    ? action
                                     : 'No space nearby. Try again in a clear spot.'}
                             </p>
+                            {!here && present && bond.travelling && <p>Visiting {portalLabel(world, worlds)}</p>}
                             <button
                                 disabled={busy}
                                 className="primary"

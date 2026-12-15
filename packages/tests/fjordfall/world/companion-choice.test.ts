@@ -131,3 +131,22 @@ it('warns when forgetting only worked locally and clears that warning after retr
     await reopened.start();
     expect(reopened.snapshot().bond).toBeUndefined();
 });
+
+it.each(['Fly', 'Swim'] as const)('remembers %s through rest and reload', async (movement) => {
+    const store = memory();
+    const choice = new CompanionChoice(async () => store);
+    await choice.start();
+    await choice.choose({ ...fox, movement });
+    expect(choice.snapshot().bond).toEqual({ ...fox, movement });
+    await choice.choose({ ...resting, movement });
+    await choice.dispose();
+    const reopened = new CompanionChoice(async () => store);
+    await reopened.start();
+    expect(reopened.snapshot().bond).toEqual({ ...resting, movement });
+});
+
+it.each(['Dive', null, 7])('rejects invalid companion movement %j', async (movement) => {
+    const choice = new CompanionChoice(async () => memory({ ...fox, movement }));
+    await choice.start();
+    expect(choice.snapshot().bond).toBeUndefined();
+});

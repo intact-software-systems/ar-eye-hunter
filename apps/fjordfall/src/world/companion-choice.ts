@@ -2,12 +2,14 @@ import type { RallarDataStore } from '@shared-web/browser/rallar-data.ts';
 import { rallar } from '@shared-web/browser/rallar.ts';
 import { KeyedSerialRuns } from '@shared/resilience/keyed-serial-runs.ts';
 
+import type { CompanionMovement } from '../play/travelling-companion.ts';
 import { SELF } from '../rules/object-rule.ts';
 
 export interface CompanionBond {
     readonly world: string;
     readonly object: string;
     readonly travelling: boolean;
+    readonly movement?: CompanionMovement;
 }
 
 const key = 'companion';
@@ -17,9 +19,18 @@ function validId(value: unknown) {
 }
 
 function isBond(value: unknown): value is CompanionBond {
-    return !!value && typeof value === 'object' && Object.keys(value).length === 3 &&
-        'world' in value && validId(value.world) && 'object' in value && validId(value.object) &&
-        'travelling' in value && typeof value.travelling === 'boolean';
+    if (
+        !value || typeof value !== 'object' ||
+        !('world' in value && validId(value.world)) || !('object' in value && validId(value.object)) ||
+        !('travelling' in value && typeof value.travelling === 'boolean')
+    ) {
+        return false;
+    }
+    const fields = Object.keys(value).length;
+    if (!('movement' in value)) {
+        return fields === 3;
+    }
+    return fields === 4 && (value.movement === 'Ground' || value.movement === 'Fly' || value.movement === 'Swim');
 }
 
 function openCompanions() {
