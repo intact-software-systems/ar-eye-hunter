@@ -1,8 +1,15 @@
 import { rallar } from '@shared-web/browser/rallar.ts';
 import { createDefaultTimers } from '@shared/resilience/timers.ts';
 
+import { hasSwimDesign, soloSwimNotice } from '../swimming/swim-design.ts';
 import type { FjordWorld } from '../world/fjord-world.ts';
-import { connectRoom, disconnectRoom, resolvePrincipal, type Login, type RoomIdentity } from './connect-room.ts';
+import {
+    connectRoom,
+    disconnectRoom,
+    resolvePrincipal,
+    type Login,
+    type RoomIdentity
+} from './connect-room.ts';
 import { HostPermissions } from './host-permissions.ts';
 import { RoomDocument, type Proposal } from './room-document.ts';
 import { RoomEdits, type RoomChange } from './room-edits.ts';
@@ -10,11 +17,15 @@ import { RoomLeases } from './room-leases.ts';
 import { RoomLink } from './room-link.ts';
 import { RoomPlay } from './room-play.ts';
 import { RoomPointers } from './room-pointers.ts';
-import type { Command, Signal, Verdict } from './room-protocol.ts';
+import type {
+    Command,
+    Signal,
+    Verdict
+} from './room-protocol.ts';
 import { RoomSignals } from './room-signals.ts';
 import { ProposalInbox, splitTransfer } from './transfer.ts';
 import { WorkshopReviews } from './workshop-reviews.ts';
-import { packetLimit } from './world-packet.ts';
+import { packetLimit, RoomAdmissionError } from './world-packet.ts';
 
 export class RoomSession {
     readonly access: HostPermissions;
@@ -119,6 +130,9 @@ export class RoomSession {
     }
 
     static async open(login: Login, world: FjordWorld) {
+        if (!login.roomId && hasSwimDesign(world)) {
+            throw new RoomAdmissionError(soloSwimNotice);
+        }
         let session: RoomSession | undefined;
         try {
             const identity = await connectRoom(login);

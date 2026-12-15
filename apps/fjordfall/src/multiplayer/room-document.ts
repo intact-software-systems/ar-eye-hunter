@@ -5,11 +5,22 @@ import { jsonEquals } from '@shared/repository/state-utils.ts';
 import { KeyedSerialRuns } from '@shared/resilience/keyed-serial-runs.ts';
 import { createDefaultTimers } from '@shared/resilience/timers.ts';
 import { runWithClaimableDeadline } from '@shared/resilience/timing/run-with-claimable-deadline.ts';
-import { combineTransfer, revisionDigest, splitTransfer, type Manifest } from './transfer.ts';
 
+import { hasSwimDesign, soloSwimNotice } from '../swimming/swim-design.ts';
 import type { FjordWorld } from '../world/fjord-world.ts';
 import { mergeWorld } from './merge-world.ts';
-import { packetLimit, packWorld, transferLimit, unpackWorld } from './world-packet.ts';
+import {
+    combineTransfer,
+    revisionDigest,
+    splitTransfer,
+    type Manifest
+} from './transfer.ts';
+import {
+    packetLimit,
+    packWorld,
+    transferLimit,
+    unpackWorld
+} from './world-packet.ts';
 
 export interface Proposal {
     readonly lease?: string;
@@ -266,6 +277,9 @@ export class RoomDocument {
         return this.write(result.right, proposal.id, canEdit);
     }
     private async write(world: FjordWorld, author: string, canEdit?: (world: FjordWorld) => boolean) {
+        if (hasSwimDesign(world)) {
+            return soloSwimNotice;
+        }
         const data = await packWorld(world);
         if (data.length > transferLimit) {
             return 'Too large for a room. Simplify your drawing or export it.';
@@ -275,26 +289,14 @@ export class RoomDocument {
             return 'Editing is paused.';
         }
         const digest = await revisionDigest({ epoch: this.epoch, revision, author, data });
+        const entry = { revision, world, author };
         let result;
         try {
             const split = data.length > packetLimit ? await splitTransfer(data) : undefined;
             if (split) {
-                for (const [index, value] of split.chunks.entries()) {
-                    if (canEdit && !canEdit(world)) {
-                        return 'Editing is paused.';
-                    }
-                    const chunk = await this.document.applyLocal({
-                        kind: 'batch',
-                        operations: [{
-                            kind: 'map.set',
-                            path: [],
-                            key: 'chunk' + ((revision % 2) * 128 + index),
-                            value
-                        }]
-                    });
-                    if (chunk.left || this.failed || this.document.health().lastLiveSendStatus !== 'sent') {
-                        return this.stopPublishing();
-                    }
+                const issue = await this.writeChunks(split.chunks, entry, canEdit);
+                if (issue) {
+                    return issue;
                 }
             }
             if (canEdit && !canEdit(world)) {
@@ -329,7 +331,27 @@ export class RoomDocument {
             return this.stopPublishing();
         }
         this.fingerprint = digest;
-        this.accept({ revision, world, author });
+        this.accept(entry);
+    }
+
+    private async writeChunks(chunks: readonly string[], entry: Revision, canEdit?: (world: FjordWorld) => boolean) {
+        for (const [index, value] of chunks.entries()) {
+            if (canEdit && !canEdit(entry.world)) {
+                return 'Editing is paused.';
+            }
+            const chunk = await this.document.applyLocal({
+                kind: 'batch',
+                operations: [{
+                    kind: 'map.set',
+                    path: [],
+                    key: 'chunk' + ((entry.revision % 2) * 128 + index),
+                    value
+                }]
+            });
+            if (chunk.left || this.failed || this.document.health().lastLiveSendStatus !== 'sent') {
+                return this.stopPublishing();
+            }
+        }
     }
 
     private stopPublishing() {

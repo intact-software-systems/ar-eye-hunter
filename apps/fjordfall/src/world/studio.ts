@@ -16,6 +16,7 @@ import { isWorkingDraft, type WorkingDraft } from '../library/working-drafts.ts'
 import { moveFacePaint } from '../materials/face-paint.ts';
 import type { RoomChange } from '../multiplayer/room-edits.ts';
 import type { RoomSession } from '../multiplayer/room-session.ts';
+import { RoomAdmissionError } from '../multiplayer/world-packet.ts';
 import { computeSketchEdit, type PartTool } from '../parts/part-selection.ts';
 import { createTestCourse } from '../play/test-course.ts';
 import type { RuleAction } from '../rules/object-rule.ts';
@@ -45,7 +46,11 @@ import {
     previewRevision,
     type RevisionPreview
 } from './revision-preview.ts';
-import { attachCreations, snapPlacement, type Snap } from './snap.ts';
+import {
+    attachCreations,
+    snapPlacement,
+    type Snap
+} from './snap.ts';
 import { StudioFiles } from './studio-files.ts';
 import {
     computePlacementPreview,
@@ -172,10 +177,12 @@ export class Studio {
         try {
             room = await open(view.world);
         }
-        catch {
+        catch (error) {
             this.publish({
                 busy: false,
-                notice: 'Cannot open room. Check the server, account, room code and drawing size.'
+                notice: error instanceof RoomAdmissionError
+                    ? error.message
+                    : 'Cannot open room. Check the server, account, room code and drawing size.'
             });
             return;
         }

@@ -1,8 +1,14 @@
 import { jsonEquals } from '@shared/repository/state-utils.ts';
 import { Either } from '@shared/resilience/Either.ts';
 
+import { hasSwimDesign, soloSwimNotice } from '../swimming/swim-design.ts';
 import { compressFile, decompressFile } from '../world/compressed-file.ts';
-import { isVersion, readVersionFile, validAncestry, type LibraryVersion } from './library-version.ts';
+import {
+    isVersion,
+    readVersionFile,
+    validAncestry,
+    type LibraryVersion
+} from './library-version.ts';
 
 export const compressedLimit = 10000;
 export const tooLarge = 'Too large for cloud storage. Export a library file instead.';
@@ -33,10 +39,16 @@ export async function computeVersionSync(
         return Either.ofLeft(invalid);
     }
     const merged = stored.versions;
+    if ([...merged.values()].some((entry) => hasSwimDesign(entry.world))) {
+        return Either.ofLeft(soloSwimNotice);
+    }
     const pending: LibraryVersion[] = [];
     for (const entry of local) {
         if (!isVersion(entry)) {
             return Either.ofLeft(invalid);
+        }
+        if (hasSwimDesign(entry.world)) {
+            return Either.ofLeft(soloSwimNotice);
         }
         const previous = merged.get(entry.id);
         if (previous && !jsonEquals(previous, entry)) {

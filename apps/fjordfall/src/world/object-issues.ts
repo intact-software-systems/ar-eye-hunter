@@ -2,12 +2,20 @@ import { abilityConflict } from '../abilities/ability.ts';
 import { validateParts } from '../parts/part-selection.ts';
 import { swimIssue } from '../play/swim-issue.ts';
 import { validateLinkedRules } from '../rules/linked-rules.ts';
-import { animationIssue, resolvedActions, teleportIssue } from '../rules/object-rule.ts';
+import {
+    animationIssue,
+    resolvedActions,
+    teleportIssue
+} from '../rules/object-rule.ts';
+import { validFinMount } from '../swimming/swim-design.ts';
 import type { FjordWorld, WorldObject } from './fjord-world.ts';
 
 export function objectIssues(item: WorldObject, cells: Uint8Array, world: FjordWorld) {
     const ids = new Set(world.objects.map((o) => o.id));
     const issues: string[] = [];
+    if (!validFinMount(item.swimDesign, cells)) {
+        issues.push('Choose an exposed block face for the fin or remove it.');
+    }
     if (item.camera && !cells[item.camera.block]) {
         issues.push('Choose a solid block for the camera.');
     }

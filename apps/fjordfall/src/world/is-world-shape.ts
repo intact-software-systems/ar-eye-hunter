@@ -1,21 +1,14 @@
 import Ajv from 'ajv';
+
+import { abilities } from '../abilities/ability.ts';
+import { AREA, MAX_DEPTH } from '../drawing/extrusion.ts';
+import { palette, surfaceEffects } from '../drawing/palette.ts';
 import { objectives } from '../games/game-definition.ts';
 import { directions, layerLimit } from '../layers/drawing-layers.ts';
 import { partIdSchema, partsSchema } from '../parts/parts-schema.ts';
 import { behaviors } from '../play/autonomy.ts';
 import { materials } from '../play/material-physics.ts';
 import { personalities, swimModes } from '../play/swim.ts';
-import {
-    climates,
-    dayLengths,
-    landscapes,
-    sizes,
-    terrainMaterials
-} from '../terrain/landscapes.ts';
-
-import { abilities } from '../abilities/ability.ts';
-import { AREA, MAX_DEPTH } from '../drawing/extrusion.ts';
-import { palette, surfaceEffects } from '../drawing/palette.ts';
 import {
     animationActions,
     inputTriggers,
@@ -26,6 +19,13 @@ import {
     variableActions,
     variableChecks
 } from '../rules/object-rule.ts';
+import {
+    climates,
+    dayLengths,
+    landscapes,
+    sizes,
+    terrainMaterials
+} from '../terrain/landscapes.ts';
 import type { FjordWorld } from './fjord-world.ts';
 
 export function record(properties: Record<string, object>, optional: Record<string, object> = {}) {
@@ -48,7 +48,8 @@ export const paintPropertiesSchema = record({
 function list(items: object, maxItems: number, minItems = 0) {
     return { type: 'array', items, maxItems, minItems };
 }
-const id = { type: 'string', pattern: '^[a-zA-Z0-9_-]{1,64}$', not: { const: SELF } };
+const identifier = { type: 'string', pattern: '^[a-zA-Z0-9_-]{1,64}$' };
+const id = { ...identifier, not: { const: SELF } };
 const name = { type: 'string', pattern: '\\S', maxLength: 48 };
 const ink = integer(0, palette.length);
 const sketchFields = {
@@ -140,9 +141,18 @@ export const worldObject = record({
     light: { type: 'string', pattern: '^#[0-9a-fA-F]{6}$' },
     rules: list(rule, 8)
 }, {
-    libraryVersion: { type: 'string', pattern: '^[A-Za-z0-9_-]{1,64}$' },
+    libraryVersion: identifier,
     scale: { type: 'number', minimum: .5, maximum: 2 },
     height: { type: 'number', minimum: 0, maximum: 64 },
+    swimDesign: record({ version: { const: 1 }, heading: { enum: ['Left', 'Right'] } }, {
+        fin: record({
+            asset: identifier,
+            revision: identifier,
+            face: integer(0, AREA * MAX_DEPTH * 6 - 1),
+            flip: { type: 'boolean' },
+            tint: integer(0, 0xffffff)
+        })
+    }),
     swim: record({
         mode: { enum: swimModes },
         personality: { enum: personalities },

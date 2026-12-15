@@ -8,6 +8,7 @@ import {
 } from '../materials/changed-blocks.ts';
 import { mergeWorld } from '../multiplayer/merge-world.ts';
 import type { PeerEdit } from '../multiplayer/room-edits.ts';
+import { hasSwimDesign, soloSwimNotice } from '../swimming/swim-design.ts';
 import { moveSource, transformCollection } from './collection.ts';
 import {
     placeObject,
@@ -259,6 +260,9 @@ export class Workspaces {
     }
 
     worldIssue(view: StudioView, world: FjordWorld) {
+        if (this.shared && hasSwimDesign(world)) {
+            return soloSwimNotice;
+        }
         const [issue] = validateWorld(world);
         if (issue || !view.draft) {
             return issue;

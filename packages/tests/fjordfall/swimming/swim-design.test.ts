@@ -1,0 +1,266 @@
+import {
+    expect,
+    it,
+    vi
+} from 'vitest';
+
+import { Either } from '@shared/resilience/Either.ts';
+
+import { CloudLibrary } from '../../../../apps/fjordfall/src/library/cloud-library.ts';
+import { copyWorld } from '../../../../apps/fjordfall/src/library/copy-world.ts';
+import { libraryBackup, readBackup } from '../../../../apps/fjordfall/src/library/library-backup.ts';
+import {
+    isVersion,
+    readVersionFile,
+    type LibraryVersion
+} from '../../../../apps/fjordfall/src/library/library-version.ts';
+import { previewUpdates } from '../../../../apps/fjordfall/src/library/placement-updates.ts';
+import { sealCopy } from '../../../../apps/fjordfall/src/library/private-copy.ts';
+import { isWorkingDraft } from '../../../../apps/fjordfall/src/library/working-drafts.ts';
+import { RoomDocument } from '../../../../apps/fjordfall/src/multiplayer/room-document.ts';
+import { RoomSession } from '../../../../apps/fjordfall/src/multiplayer/room-session.ts';
+import { packWorld, unpackWorld } from '../../../../apps/fjordfall/src/multiplayer/world-packet.ts';
+import { compressFile } from '../../../../apps/fjordfall/src/world/compressed-file.ts';
+import { createObject, createWorld } from '../../../../apps/fjordfall/src/world/fjord-world.ts';
+import { openStudioView } from '../../../../apps/fjordfall/src/world/studio-view.ts';
+import { Studio } from '../../../../apps/fjordfall/src/world/studio.ts';
+import { validWorkspace, type WorkspaceSlot } from '../../../../apps/fjordfall/src/world/workspace-slot.ts';
+import { Workspaces } from '../../../../apps/fjordfall/src/world/workspaces.ts';
+import { readWorldFile } from '../../../../apps/fjordfall/src/world/world-file.ts';
+import { WorldLibrary } from '../../../../apps/fjordfall/src/world/world-library.ts';
+
+const ports = vi.hoisted(() => ({ login: vi.fn(), open: vi.fn() }));
+vi.mock('@shared-web/browser/rallar.ts', () => ({ rallar: { auth: { login: ports.login }, crdt: { open: ports.open } } }));
+
+const base = createWorld('bay');
+const boot = {
+    ...createObject(base, 'boot', { x: 0, z: 7 }),
+    sketch: { ...base.sketch, depth: 1, grid: base.sketch.grid.map((_, i) => i < 2 ? 8 : 0) }
+};
+const fin = { asset: 'striped-fin', revision: '1', face: 4, flip: true, tint: 0x8010ff };
+const heading = { version: 1, heading: 'Right' } as const;
+const design = { ...heading, fin };
+const swimmer = { ...boot, swimDesign: design };
+const world = { ...base, objects: [swimmer] };
+const plain: LibraryVersion = {
+    format: 1,
+    id: 'old',
+    parent: '',
+    folder: 'Desk',
+    kind: 'Draft',
+    world: { ...base, objects: [boot] }
+};
+const draft = { ...plain, id: 'new', world, parent: 'old' };
+const slot: WorkspaceSlot = {
+    version: 1,
+    savedAt: 1,
+    revision: 1,
+    worldId: base.id,
+    mode: 'Create',
+    drawInk: 1,
+    drawTool: 'Pencil',
+    createInk: 1,
+    createTool: 'Orbit',
+    buildInk: 1,
+    buildTool: 'Orbit',
+    draft: swimmer,
+    draftSource: base.sketch,
+    pending: null,
+    placement: 'new',
+    selected: ''
+};
+
+function file(value: object) {
+    return new File([JSON.stringify(value)], 'copy.json');
+}
+
+it('preserves plain drawings, confirmed headings and unknown art through local files and backups', async () => {
+    for (
+        const item of [boot, { ...boot, swimDesign: heading }, swimmer, {
+            ...boot,
+            swimDesign: { ...heading, fin: { ...fin, asset: 'future-fin', revision: '2' } }
+        }]
+    ) {
+        const saved = { ...base, objects: [item] };
+        expect((await readWorldFile(file(saved))).right).toEqual(saved);
+        const version = { ...plain, world: saved };
+        expect((await readVersionFile(file(version))).right).toEqual(version);
+        expect(isWorkingDraft({ kind: 'Autosave', origin: 'Bay', world: saved })).toBe(true);
+        const backup = libraryBackup([version]);
+        expect((await readBackup(new File([backup.right!], 'backup.json'))).right).toEqual([version]);
+        let id = 0;
+        expect(copyWorld(saved, new Map(), () => String(++id)).right?.objects).toEqual([{ ...item, id: '1' }]);
+    }
+});
+
+it('requires closed, bounded designs with a solid exposed mount in every version kind and staged draft', async () => {
+    const collection = {
+        ...base,
+        objects: [{ ...boot, group: 'boot' }, { ...swimmer, id: 'second', group: 'boot' }]
+    };
+    expect(isVersion({ ...draft, kind: 'Collection', world: collection })).toBe(true);
+    expect(validWorkspace(slot, base)).toBe(true);
+    expect(validWorkspace({ ...slot, pending: swimmer }, base)).toBe(true);
+    for (
+        const bad of [
+            { ...design, version: 2 },
+            { ...design, heading: 'Up' },
+            { ...design, url: 'unexpected' },
+            ...[
+                { face: -1 },
+                { face: 1 },
+                { face: 12 },
+                { face: 0.5 },
+                { face: 400000 },
+                { asset: 'https://example.test' },
+                { revision: '../art' },
+                { asset: 'a'.repeat(65) },
+                { revision: '' },
+                { tint: -1 },
+                { tint: 0x1000000 },
+                { tint: 1.2 },
+                { flip: 1 },
+                { url: 'unexpected' }
+            ].map((change) => ({ ...heading, fin: { ...fin, ...change } })),
+            { ...heading, fin: { asset: 'missing-fields' } }
+        ]
+    ) {
+        const item = { ...boot, swimDesign: bad };
+        const invalid = { ...base, objects: [item] };
+        expect((await readWorldFile(file(invalid))).left).toBeTruthy();
+        for (const kind of ['Creation', 'Draft', 'World']) {
+            expect(isVersion({ ...draft, kind, world: invalid })).toBe(false);
+        }
+        const objects = [collection.objects[0], { ...item, id: 'second', group: 'boot' }];
+        expect(isVersion({ ...draft, kind: 'Collection', world: { ...base, objects } })).toBe(false);
+    }
+    const buried = { ...boot, swimDesign: { ...heading, fin: { ...fin, face: 1 } } };
+    expect(validWorkspace({ ...slot, draft: buried }, base)).toBe(false);
+    expect(validWorkspace({ ...slot, pending: buried }, base)).toBe(false);
+});
+
+it('updates a pinned design and refuses a conflicting or destructive replacement before repinning', () => {
+    const placed = { ...boot, libraryVersion: plain.id };
+    const versions = [plain, draft];
+    const request = { world: { ...base, objects: [placed] }, versions, target: draft, ids: ['boot'] };
+    expect(previewUpdates(request).world?.objects).toEqual([{ ...swimmer, libraryVersion: draft.id }]);
+    const edited = { ...placed, swimDesign: { ...design, heading: 'Left' } as const };
+    const conflict = previewUpdates({ ...request, world: { ...base, objects: [edited] } });
+    expect(conflict.world).toBeUndefined();
+    expect(conflict.issues.join(' ')).toMatch(/swim|fin/i);
+    for (const replacement of [boot, { ...boot, swimDesign: heading }]) {
+        const target = { ...plain, id: 'last', parent: draft.id, world: { ...base, objects: [replacement] } };
+        const result = previewUpdates({
+            ...request,
+            world: { ...base, objects: [{ ...swimmer, libraryVersion: draft.id }] },
+            versions: [...versions, target],
+            target
+        });
+        expect(result.world).toBeUndefined();
+        expect(result.issues.join(' ')).toMatch(/swim|fin/i);
+    }
+});
+
+async function openSavedWorld() {
+    const nextId = () => 'new';
+    const library = new WorldLibrary({
+        nextId,
+        now: () => 1,
+        exclusive: (operation) => operation(),
+        open: async () => ({
+            get: async () => undefined,
+            getAll: async () => [{ world, savedAt: 1 }],
+            set: async () => {},
+            close: async () => true
+        })
+    });
+    const studio = new Studio({ library, nextId });
+    await studio.files.start();
+    return studio;
+}
+
+it('keeps the current drawing and library intact when importing a newer design format', async () => {
+    const studio = await openSavedWorld();
+    const newer = { ...world, objects: [{ ...boot, swimDesign: { ...design, version: 2 } }] };
+    await studio.files.import(file(newer));
+    expect(studio.snapshot().notice).toMatch(/invalid|unsupported/i);
+    expect(studio.snapshot().world).toEqual(world);
+    expect(studio.snapshot().worlds).toEqual([world]);
+    expect((await studio.files.importVersion(file({ ...draft, world: newer }))).left).toMatch(/unsupported/i);
+    expect(studio.files.libraryRevision).toBe(0);
+    await studio.dispose();
+});
+
+it('blocks hosting before sign-in', async () => {
+    ports.login.mockRejectedValueOnce(new Error('Connected'));
+    const login = { username: '', password: '', register: false, roomId: '' };
+    const studio = await openSavedWorld();
+    await studio.join((current) => RoomSession.open(login, current));
+    expect(studio.snapshot().notice).toMatch(/solo|swim/i);
+    expect(studio.snapshot().world).toEqual(world);
+    expect(studio.snapshot().busy).toBe(false);
+    await studio.dispose();
+    expect(ports.login).not.toHaveBeenCalled();
+});
+
+it('admits a designed placement only in solo before it enters shared history', () => {
+    const view = openStudioView(base);
+    expect(new Workspaces('solo').worldIssue(view, world)).toBeUndefined();
+    expect(new Workspaces('room').worldIssue(view, world)).toMatch(/solo|swim/i);
+});
+
+it('rejects a design before a room write, head delivery or proposal admission, even without a fin', async () => {
+    const writes: object[] = [];
+    ports.open.mockResolvedValueOnce({
+        applyLocal: async (change: object) => {
+            writes.push(change);
+            return Either.ofRight({ updateId: 'one' });
+        },
+        health: () => ({ lastLiveSendStatus: 'sent' }),
+        failedPendingUpdates: () => [],
+        close: async () => {}
+    });
+    const roomRef = { applicationId: 'fjordfall', workspaceId: 'default', groupId: 'bay' };
+    const document = await RoomDocument.open(roomRef, 1, () => {});
+    const candidate = { ...base, objects: [{ ...boot, swimDesign: heading }] };
+    expect(await document.seed(candidate)).toMatch(/solo|swim/i);
+    expect(document.head).toBeUndefined();
+    expect(writes).toEqual([]);
+    expect(await document.seed(plain.world)).toBeUndefined();
+    const data = await packWorld(candidate);
+    expect(await document.propose({ base: 1, id: 'a', data }, () => true)).toMatch(/solo|swim/i);
+    expect(document.head?.world).toEqual(plain.world);
+    expect(writes).toHaveLength(1);
+    await document.close();
+});
+
+it('rejects incoming room heads and workshop submissions at the packet boundary', async () => {
+    const candidate = { ...base, objects: [{ ...boot, swimDesign: heading }] };
+    const data = await packWorld(candidate);
+    expect((await unpackWorld(data)).left).toMatch(/solo|swim/i);
+});
+
+it('rejects the whole mixed sync, private sharing and incoming account copies before changing either side', async () => {
+    const writes: string[] = [];
+    let remote: Record<string, string> = {};
+    const cloud = new CloudLibrary({
+        read: async () => remote,
+        append: async (_, id) => {
+            writes.push(id);
+            return true;
+        }
+    }, 'alice');
+    cloud.enable();
+    const compressed = await compressFile(JSON.stringify(draft));
+    const sealed = await sealCopy(compressed, crypto);
+    const sync = await cloud.sync([plain, draft]);
+    const share = await cloud.share(draft);
+    remote = { [draft.id]: compressed };
+    const incoming = await cloud.sync([plain]);
+    remote = { copy: sealed.ciphertext };
+    const preview = await cloud.preview(sealed.code);
+    expect(writes).toEqual([]);
+    for (const result of [sync, share, incoming, preview]) {
+        expect(result.left).toMatch(/solo|swim/i);
+    }
+});

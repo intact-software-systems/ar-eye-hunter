@@ -42,7 +42,7 @@ function mergePaint<T>(
     }
     return merged;
 }
-// Part IDs are scoped to a placement. Preserve those referenced by rules here and elsewhere in the world.
+
 function updateModel(placed: WorldObject, source: WorldObject, target: WorldObject): WorldObject | string {
     const { faceFinishes: localFaces, ...localBlocks } = placed.sketch;
     const { faceFinishes: priorFaces, ...priorBlocks } = source.sketch;
@@ -54,13 +54,17 @@ function updateModel(placed: WorldObject, source: WorldObject, target: WorldObje
     if (!faces) {
         return 'Face finishes conflict with the new design. Keep this copy or detach it.';
     }
-    const local = placed.parts ?? [];
-    const previous = source.parts ?? [];
     if (
-        local.length !== previous.length ||
-        previous.some((part, i) => !jsonEquals({ ...part, id: local[i].id }, local[i]))
+        !jsonEquals(placed.swimDesign, source.swimDesign) && !jsonEquals(placed.swimDesign, target.swimDesign)
     ) {
-        return 'The parts were edited here. Keep this copy or detach it.';
+        return 'The swim design was edited here. Keep this copy or detach it.';
+    }
+    if ((placed.swimDesign && !target.swimDesign) || (placed.swimDesign?.fin && !target.swimDesign?.fin)) {
+        return 'This update removes your swim design or fin. Keep this copy or detach it.';
+    }
+    const parts = mergeParts(placed, source, target);
+    if (typeof parts === 'string') {
+        return parts;
     }
     const { parts: removed, surfaceEffects, paintProperties, ...rest } = placed;
     const effects = mergePaint(surfaceEffects, source.surfaceEffects, target.surfaceEffects);
@@ -70,6 +74,28 @@ function updateModel(placed: WorldObject, source: WorldObject, target: WorldObje
     const finishes = mergePaint(paintProperties, source.paintProperties, target.paintProperties);
     if (!finishes) {
         return 'The same finish changed here and in My library. Keep this copy or detach it.';
+    }
+    const updated = {
+        ...rest,
+        sketch: withFaceFinishes(target.sketch, faces),
+        ...(target.swimDesign ? { swimDesign: target.swimDesign } : {}),
+        ...(Object.keys(finishes).length ? { paintProperties: finishes } : {}),
+        ...(Object.keys(effects).length ? { surfaceEffects: effects } : {}),
+        name: placed.name === source.name ? target.name : placed.name,
+        ...(parts ? { parts } : {})
+    };
+    return protectedPartIssue(placed, updated) || updated;
+}
+
+// Part IDs are scoped to a placement. Preserve those referenced by rules here and elsewhere in the world.
+function mergeParts(placed: WorldObject, source: WorldObject, target: WorldObject) {
+    const local = placed.parts ?? [];
+    const previous = source.parts ?? [];
+    if (
+        local.length !== previous.length ||
+        previous.some((part, i) => !jsonEquals({ ...part, id: local[i].id }, local[i]))
+    ) {
+        return 'The parts were edited here. Keep this copy or detach it.';
     }
     const matched = new Set<number>();
     const parts = target.parts?.map((part) => {
@@ -85,15 +111,7 @@ function updateModel(placed: WorldObject, source: WorldObject, target: WorldObje
     if (matched.size !== local.length) {
         return 'The new version removes or renames an existing part. Check its links before replacing it.';
     }
-    const updated = {
-        ...rest,
-        sketch: withFaceFinishes(target.sketch, faces),
-        ...(Object.keys(finishes).length ? { paintProperties: finishes } : {}),
-        ...(Object.keys(effects).length ? { surfaceEffects: effects } : {}),
-        name: placed.name === source.name ? target.name : placed.name,
-        ...(parts ? { parts } : {})
-    };
-    return protectedPartIssue(placed, updated) || updated;
+    return parts;
 }
 export function previewUpdates({ world, versions, target, ids }: UpdateRequest): Preview {
     const issues: string[] = [];

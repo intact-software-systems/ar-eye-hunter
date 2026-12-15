@@ -1,15 +1,20 @@
 import Ajv from 'ajv';
-import { validFacePaint } from '../materials/face-paint.ts';
 
 import type { ApiJsonValue } from '@shared/api/api-json-value.ts';
 import { Either } from '@shared/resilience/Either.ts';
 
 import { abilityConflict } from '../abilities/ability.ts';
-import { AREA, computeVolume, MAX_DEPTH } from '../drawing/extrusion.ts';
+import {
+    AREA,
+    computeVolume,
+    MAX_DEPTH
+} from '../drawing/extrusion.ts';
 import { validDrawing } from '../layers/drawing-layers.ts';
+import { validFacePaint } from '../materials/face-paint.ts';
 import { validateParts } from '../parts/part-selection.ts';
 import { validateLinkedRules } from '../rules/linked-rules.ts';
 import { resolvedActions, SELF } from '../rules/object-rule.ts';
+import { validFinMount } from '../swimming/swim-design.ts';
 import type { FjordWorld } from '../world/fjord-world.ts';
 import { isWorldShape, record } from '../world/is-world-shape.ts';
 import { FILE_LIMIT, validateWorld } from '../world/world-file.ts';
@@ -71,7 +76,7 @@ export function isCreation(world: FjordWorld, draft = false) {
     const item = world.objects[0];
     const volume = computeVolume(item.sketch);
     if (
-        !volume.count || !validFacePaint(item.sketch, volume.cells) ||
+        !volume.count || !validFacePaint(item.sketch, volume.cells) || !validFinMount(item.swimDesign, volume.cells) ||
         (item.camera && !volume.cells[item.camera.block]) ||
         Object.keys(item.sketch.overrides).some((key) => Number(key) >= AREA * MAX_DEPTH)
     ) {
