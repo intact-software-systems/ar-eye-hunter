@@ -113,6 +113,14 @@ test('crawl to victory in Rescue and change the placed ride to Walk', async ({ p
     await button(page, 'Car').click();
     await button(page, 'Drive').click();
     await expect(button(page, 'Crawl')).toHaveAttribute('aria-pressed', 'true');
+    await picture(page, 'ground-choices');
+    for (const name of ['Wheels', 'Walk', 'Crawl']) {
+        await expect.poll(() =>
+            button(page, name).evaluate((choice) => {
+                const { left, top, width, height } = choice.getBoundingClientRect();
+                return choice.contains(document.elementFromPoint(left + width / 2, top + height / 2));
+            }), { message: name + ' should be ready to tap when Drive opens' }).toBe(true);
+    }
     await button(page, 'Walk').click();
     await picture(page, 'edit-ground');
     await button(page, 'Keep ability').click();

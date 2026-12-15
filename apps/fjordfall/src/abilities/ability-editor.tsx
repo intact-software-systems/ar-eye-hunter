@@ -3,7 +3,11 @@ import {
     ChevronRight,
     X
 } from 'lucide-react';
-import { useState } from 'react';
+import {
+    useLayoutEffect,
+    useRef,
+    useState
+} from 'react';
 
 import { useSoundSettings } from '../controls/device-settings.tsx';
 import type { SoundBank } from '../controls/sound-bank.ts';
@@ -100,6 +104,24 @@ interface SettingsProps extends AbilityFocus {
     readonly name: Ability;
     readonly close: () => void;
 }
+function SettingsHeader({ name, close }: Pick<SettingsProps, 'name' | 'close'>) {
+    const header = useRef<HTMLDivElement>(null);
+    useLayoutEffect(() => {
+        if (name === 'Drive') {
+            header.current?.scrollIntoView({ block: 'start' });
+        }
+    }, [name]);
+
+    return (
+        <div className="row" ref={header}>
+            <AbilityIcon name={name} />
+            <h2>{abilityLabel(name)}</h2>
+            <button autoFocus onClick={close} aria-label="Close settings">
+                <X />
+            </button>
+        </div>
+    );
+}
 function Settings(props: SettingsProps) {
     const { item, studio, name, close, audio } = props;
     const [draft, change] = useState(() => setAbility(item, name, true));
@@ -123,19 +145,14 @@ function Settings(props: SettingsProps) {
 
     return (
         <>
-            <div className="row">
-                <AbilityIcon name={name} />
-                <h2>{abilityLabel(name)}</h2>
-                <button autoFocus onClick={close} aria-label="Close settings">
-                    <X />
-                </button>
-            </div>
+            <SettingsHeader name={name} close={close} />
+            {name === 'Drive' && !studio.room && (
+                <TravelAppearance editGround name={name} item={draft} change={change} />
+            )}
             <p>{help[name]}</p>
             {!trialIssue && <DemoButton name={name} item={draft} studio={studio} audio={audio} />}
 
-            {isTravelControl(name) && !studio.room && (
-                <TravelAppearance editGround name={name} item={draft} change={change} />
-            )}
+            {name === 'Fly' && !studio.room && <TravelAppearance name={name} item={draft} change={change} />}
             <MovementSettings name={name} draft={draft} change={change} settings={settings} patch={patch} />
             <EffectSettings name={name} draft={draft} change={change} settings={settings} patch={patch} />
             {name === 'Play sound' && <SoundSettings settings={settings} patch={patch} audio={audio} />}
