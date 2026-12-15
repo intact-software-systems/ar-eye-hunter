@@ -1,3 +1,4 @@
+import type { BlackBoxRallarEvent } from '@shared-test/black-box-runner/browser/rallar-browser-runtime/black-box-rallar-runtime.ts';
 import { afterEach, expect, it, vi } from 'vitest';
 
 import { EndurancePage } from '../../../scripts/hosted-rallar/mixed-rtc/endurance/endurance-page.ts';
@@ -48,9 +49,11 @@ async function openPage() {
         'github-01'
     );
     await page.install();
-    const handler = vi.fn();
-    window.__blackBoxRallarEmit = handler;
-    return { page, document, waitForRoom, send, handler, health: runtime.health };
+    const forwarded: BlackBoxRallarEvent[] = [];
+    window.__blackBoxRallarEmit = (event) => {
+        forwarded.push(event);
+    };
+    return { page, document, waitForRoom, send, forwarded, health: runtime.health };
 }
 
 async function evaluate<T, A>(fn: (arg: A) => T | Promise<T>, arg: A): Promise<T> {
@@ -72,7 +75,7 @@ it('observes readiness without reconnecting and refuses changed send selections'
 });
 
 it('tracks page suspension and preserves scoped duplicate receipts without suppressing the event bridge', async () => {
-    const { page, document, handler } = await openPage();
+    const { page, document, forwarded } = await openPage();
     await page.read();
     document.visibilityState = 'hidden';
     document.dispatchEvent(new Event('visibilitychange'));
@@ -89,11 +92,16 @@ it('tracks page suspension and preserves scoped duplicate receipts without suppr
         atEpochMs: 1,
         data: { topic: 'mixed-rtc.endurance', runId: 'run-1', round: 1, sender: 'other' }
     } as const;
-    window.__blackBoxRallarEmit?.(event);
-    window.__blackBoxRallarEmit?.({ ...event, roomRef: { ...roomRef, workspaceId: 'foreign' } });
-    window.__blackBoxRallarEmit?.({ ...event, remotePeerId: 'foreign' });
-    window.__blackBoxRallarEmit?.(event);
-    expect(handler).toHaveBeenCalledTimes(4);
+    const traffic = [
+        event,
+        { ...event, roomRef: { ...roomRef, workspaceId: 'foreign' } },
+        { ...event, remotePeerId: 'foreign' },
+        event
+    ];
+    for (const message of traffic) {
+        window.__blackBoxRallarEmit?.(message);
+    }
+    expect(forwarded).toEqual(traffic);
     expect(await page.receipts(1)).toEqual(['other', 'other']);
     expect(await page.receipts(2)).toEqual([]);
     const { lifecycle, observation } = await page.read();

@@ -58,11 +58,11 @@ it('keeps partial evidence past thirty seconds, detects duplicate controls and r
     right.read.mockRejectedValue(new Error('private-issue'));
     const run = runEndurance({ activation: 'passive', runId: 'local-test', agents: [left, right], output, signal: stop.signal });
     await vi.advanceTimersByTimeAsync(34000);
-    expect(left.send).not.toHaveBeenCalled();
+    expect(events().some((e) => e.kind === 'probe')).toBe(false);
     expect(events().at(-1)).toMatchObject({ kind: 'sample', missing: 1 });
     right.read.mockImplementation(read);
     await vi.advanceTimersByTimeAsync(40000);
-    expect(events().some((e) => e.timeline?.stable)).toBe(true);
+    expect(events().some((e) => e.kind === 'probe' && e.passed && e.timeline?.stable)).toBe(true);
     left.receipts.mockResolvedValueOnce(['private-two', 'private-two']);
     await vi.advanceTimersByTimeAsync(9000);
     stop.abort();
