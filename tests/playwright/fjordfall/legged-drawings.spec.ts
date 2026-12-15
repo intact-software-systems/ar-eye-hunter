@@ -82,3 +82,42 @@ test('switch a walking trout to a slower crawl without losing the drawing', asyn
     expect(model.sketch.grid).toEqual(original.grid);
     expect(model.travelDesign).toMatchObject({ gait: { kind: 'Crawl', tint: 0x41e3d1 } });
 });
+
+test('crawl to victory in Rescue and change the placed ride to Walk', async ({ page, hasTouch }) => {
+    await page.goto('/');
+    for (const name of ['Choose world', 'Adventures', 'Rescue', 'Use starter', 'Crawl']) {
+        await button(page, name).click();
+    }
+    await picture(page, 'rescue-crawl');
+    await button(page, 'Start adventure').click();
+    await expect(button(page, 'Exit Car')).toBeVisible();
+    if (hasTouch) {
+        const forward = button(page, 'Forward');
+        await expect(forward).toBeInViewport({ ratio: 1 });
+        await forward.hover();
+        await page.mouse.down();
+    }
+    else {
+        await page.keyboard.down('w');
+    }
+    await expect(page.getByText('Trout rescued!')).toBeVisible({ timeout: 35000 });
+    if (hasTouch) {
+        await page.mouse.up();
+    }
+    else {
+        await page.keyboard.up('w');
+    }
+    await picture(page, 'crawl-rescued');
+
+    await button(page, 'Edit world').click();
+    await button(page, 'Car').click();
+    await button(page, 'Drive').click();
+    await expect(button(page, 'Crawl')).toHaveAttribute('aria-pressed', 'true');
+    await button(page, 'Walk').click();
+    await picture(page, 'edit-ground');
+    await button(page, 'Keep ability').click();
+    await expect(button(page, 'Saved')).toBeVisible();
+    const { world } = await worldFile(page);
+    const car = world.objects.find((item) => item.name === 'Car');
+    expect(car?.travelDesign?.gait?.kind).toBe('Walk');
+});
