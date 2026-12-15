@@ -2,6 +2,7 @@ import {
     createAlmScaleDiagnosticEntries,
     createAlmScaleManifestEntries
 } from './hetzner/create-alm-scale-manifest-entries.ts';
+import { createAuthenticationEntry } from './hetzner/create-authentication-entry.ts';
 import { createRtcConvergenceEntry } from './hetzner/create-rtc-convergence-entry.ts';
 import { createViewPushManifestEntry } from './hetzner/create-view-push-manifest-entry.ts';
 import {
@@ -72,6 +73,8 @@ export function createHetznerDistributedManifestCatalog(): readonly HetznerDistr
         createDiagnosticRtcMessagesAllPeer50Agent30s20hzTreeEntry(),
         createDiagnosticRtcMessagesPrincipal50Agent60m20hzTreeEntry(),
         ...[5, 10, 20].map(createLongAllPeerEntry),
+        createAuthenticationEntry('synchronized'),
+        createAuthenticationEntry('staggered'),
         createRtcConvergenceEntry(75),
         createRtcConvergenceEntry(100),
         createAllPeerTreeEntry(75),

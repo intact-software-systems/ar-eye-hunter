@@ -241,6 +241,8 @@ describe('Hetzner distributed manifest catalog', () => {
             'apps/rallar-black-box/manifests/hetzner/diagnostic/rtc-messages-all-peer-50-agent-60m-5hz-tree.json',
             'apps/rallar-black-box/manifests/hetzner/diagnostic/rtc-messages-all-peer-50-agent-60m-10hz-tree.json',
             'apps/rallar-black-box/manifests/hetzner/diagnostic/rtc-messages-all-peer-50-agent-60m-20hz-tree.json',
+            'apps/rallar-black-box/manifests/hetzner/diagnostic/auth-synchronized-75-agent.json',
+            'apps/rallar-black-box/manifests/hetzner/diagnostic/auth-staggered-75-agent.json',
             'apps/rallar-black-box/manifests/hetzner/diagnostic/rtc-convergence-75-agent.json',
             'apps/rallar-black-box/manifests/hetzner/diagnostic/rtc-convergence-100-agent.json',
             'apps/rallar-black-box/manifests/hetzner/diagnostic/rtc-messages-all-peer-75-agent-30s-5hz-tree.json',
@@ -321,6 +323,9 @@ describe('Hetzner distributed manifest catalog', () => {
                     'receiver',
                     'recipient-b'
                 ]);
+            }
+            else if (entry.manifest.metadata.family === 'authentication') {
+                expect(manifest.targetPolicy.mode).toBe('role-map');
             }
             else if (entry.manifest.metadata.family === 'publication-workload') {
                 expectPublicationWorkloadRoleMap(manifest);
