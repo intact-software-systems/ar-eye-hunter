@@ -1,0 +1,152 @@
+import {
+    expect,
+    test,
+    type Page
+} from '@playwright/test';
+
+import {
+    button,
+    picture,
+    worldFile
+} from './studio-controls.ts';
+
+async function startFjordfall(page: Page) {
+    await page.goto('/');
+    await button(page, 'Choose world').click();
+    await button(page, 'Fjordfall').click();
+    await button(page, 'Hide residents').waitFor();
+}
+
+async function approachPip(page: Page, touch: boolean) {
+    const prompt = button(page, 'How did you do that?');
+    await expect(prompt).toHaveCount(0);
+    await picture(page, 'pip-arrival');
+    if (touch) {
+        const stick = button(page, 'Movement stick');
+        const box = (await stick.boundingBox())!;
+        await page.mouse.move(box.x + box.width / 2, box.y + 6);
+        await page.mouse.down();
+    }
+    else {
+        await page.keyboard.down('w');
+    }
+    try {
+        await expect(prompt).toBeInViewport({ ratio: 1, timeout: 6000 });
+    }
+    finally {
+        if (touch) {
+            await page.mouse.up();
+        }
+        else {
+            await page.keyboard.up('w');
+        }
+    }
+    await picture(page, 'pip-close');
+    if (touch) {
+        await prompt.tap();
+    }
+    else {
+        await prompt.press('Enter');
+    }
+    await expect(page.getByRole('dialog', { name: 'Meet Pip' })).toBeVisible();
+}
+
+test('keep Pip’s shy eyes on a new drawing, then place and hide separately', async ({ page, hasTouch }) => {
+    await startFjordfall(page);
+    await approachPip(page, hasTouch);
+    await button(page, 'Draw something new').click();
+    const drawing = page.getByLabel('New drawing blocks');
+    if (hasTouch) {
+        await drawing.tap();
+        const box = (await drawing.boundingBox())!;
+        await drawing.tap({ position: { x: box.width / 2 + 12, y: box.height / 2 } });
+    }
+    else {
+        await drawing.press('Enter');
+        await drawing.press('ArrowRight');
+        await drawing.press('Enter');
+    }
+    await button(page, 'Try the eyes').click();
+    await expect(button(page, 'Shy')).toHaveAttribute('aria-pressed', 'true');
+    await expect(button(page, 'Pair')).toHaveAttribute('aria-pressed', 'true');
+    await button(page, 'Keep face').click();
+    await expect(page.getByText('Saved in My creations')).toBeVisible();
+    await button(page, 'Place in this world').click();
+    await picture(page, 'pip-placement');
+    await button(page, 'Place').click();
+    await button(page, 'Resume play').click();
+    await button(page, 'Hide residents').click();
+    await button(page, 'Edit world').click();
+    await expect(button(page, 'Saved')).toBeVisible();
+    await page.reload();
+    const { file, world } = await worldFile(page);
+    expect(world.objects).toHaveLength(1);
+    const creation = world.objects[0];
+    expect(creation.faceDesign).toMatchObject({ style: 'Pair', personality: 'Shy' });
+    expect(creation.sketch.grid.filter(Boolean)).toHaveLength(2);
+    await page.getByLabel('Import world').setInputFiles(file);
+    await button(page, 'Enter world').click();
+    await expect(button(page, 'Edit world')).toBeVisible();
+    await expect(page.getByRole('button', { name: /residents/ })).toHaveCount(0);
+    await button(page, 'Edit world').click();
+    const imported = (await worldFile(page)).world;
+    expect(imported.id).not.toBe(world.id);
+    expect(imported.objects).toMatchObject([{ sketch: creation.sketch, faceDesign: creation.faceDesign }]);
+});
+
+test('cancel on my drawing, then save a private draft without placing it', async ({ page, hasTouch }) => {
+    await startFjordfall(page);
+    await button(page, 'Edit world').click();
+    await page.getByRole('banner').getByRole('button', { name: 'Draw', exact: true }).click();
+    await button(page, 'Draw mine').click();
+    await button(page, 'Colour #455366').click();
+    await page.getByLabel('Drawing canvas').click();
+    const original = (await worldFile(page)).world.sketch;
+    expect(original.grid.some(Boolean)).toBe(true);
+    await button(page, 'Close').click();
+    await button(page, 'Enter world').click();
+    await approachPip(page, hasTouch);
+    await button(page, 'Try on my drawing').click();
+    await button(page, 'Berry').click();
+    await button(page, 'Cancel').click();
+    await button(page, 'How did you do that?').click();
+    await button(page, 'Try on my drawing').click();
+    await expect(button(page, 'Berry')).toHaveAttribute('aria-pressed', 'false');
+    await button(page, 'Keep face').click();
+    await button(page, 'Back to Pip').click();
+    await button(page, 'Edit world').click();
+    await page.reload();
+    const { world } = await worldFile(page);
+    expect(world.objects).toEqual([]);
+    expect(world.sketch).toEqual(original);
+    await page.getByText('My library', { exact: true }).click();
+    await expect(button(page, 'Place draft copy')).toBeVisible();
+});
+
+test.describe('without downloaded art', () => {
+    test.use({ serviceWorkers: 'block' });
+    test('cancel a private sketch and show Pip again without the kettle model', async ({ page, hasTouch }) => {
+        let blocked = 0;
+        await page.route('**/assets/pip-kettle.*.glb', async (route) => {
+            await route.abort();
+            blocked++;
+        });
+        await startFjordfall(page);
+        await approachPip(page, hasTouch);
+        expect(blocked).toBeGreaterThan(0);
+        await button(page, 'Draw something new').click();
+        await page.getByLabel('New drawing blocks').click();
+        await button(page, 'Try the eyes').click();
+        await button(page, 'Cancel').click();
+        const prompt = button(page, 'How did you do that?');
+        await expect(prompt).toBeVisible();
+        await button(page, 'Hide residents').click();
+        await expect(prompt).toHaveCount(0);
+        await button(page, 'Show residents').click();
+        await expect(prompt).toBeVisible();
+        await button(page, 'Edit world').click();
+        const { world } = await worldFile(page);
+        expect(world.objects).toEqual([]);
+        expect(world.sketch.grid.some(Boolean)).toBe(false);
+    });
+});
