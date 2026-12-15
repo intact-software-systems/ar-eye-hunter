@@ -36,7 +36,7 @@ import {
     type SwimmerView
 } from './swimmer-view.ts';
 import { syncParticipants } from './sync-participants.ts';
-import { companionModel } from './travelling-companion.ts';
+import { companionModel, visitingCompanion } from './travelling-companion.ts';
 import { verticalFovDegrees } from './visibility.ts';
 
 export interface WalkingView extends GroundPoint {
@@ -203,20 +203,32 @@ export class SoloPlay {
             }
             this.companion = undefined;
         }
-        if (!home || !here) {
+        if (!home || (!here && !travelling)) {
             return;
         }
-        const original = this.byId.get(home.id);
+        const original = here ? this.byId.get(home.id) : undefined;
         if (
-            !original || original.broken || original.heldBy || original.carrier || this.space().occupied.has(original)
+            here &&
+            (!original || original.broken || original.heldBy || original.carrier || this.space().occupied.has(original))
         ) {
             return;
         }
-        const model = companionModel(home);
+        const model = here ? companionModel(home) : visitingCompanion(this.world, home, {
+            ...this.meetingPoint('solo') ?? this.resetPoint(),
+            yaw: this.players.get('solo')?.yaw ?? 0
+        });
+        if (!model) {
+            return;
+        }
         const { abilities, ...rest } = model;
         const item = travelling ? model : rest;
         const [body] = createPlayObjects({ ...this.world, objects: [item] });
-        this.objects[this.objects.indexOf(original)] = body;
+        if (original) {
+            this.objects[this.objects.indexOf(original)] = body;
+        }
+        else {
+            this.objects.push(body);
+        }
         this.byId.set(item.id, body);
         this.companion = { body, original };
         return item;

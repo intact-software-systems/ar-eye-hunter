@@ -4,6 +4,7 @@ import { setAbility } from '../../../../apps/fjordfall/src/abilities/ability.ts'
 import { withGait } from '../../../../apps/fjordfall/src/abilities/travel-design.ts';
 import { createTrout } from '../../../../apps/fjordfall/src/drawing/create-trout.ts';
 import { idleInput, SoloPlay } from '../../../../apps/fjordfall/src/play/solo-play.ts';
+import { createTerrain } from '../../../../apps/fjordfall/src/terrain/landscapes.ts';
 import { createObject, createWorld } from '../../../../apps/fjordfall/src/world/fjord-world.ts';
 
 const base = { ...createWorld('home'), sketch: createTrout() };
@@ -36,4 +37,42 @@ it('lets the chosen drawing follow on its own legs and rest at its saved positio
     cleared.startAtCreation(source.id);
     expect(walk(cleared, 0).occupied).toBe(source.id);
     expect(home).toEqual(saved);
+});
+
+it('visits a world with a matching local id without copying links, persists only while invited and follows the player', () => {
+    const local = { ...source, z: 6 };
+    const away = { ...createWorld('away'), objects: [local] };
+    const saved = structuredClone(away);
+    const play = new SoloPlay(away);
+    const visitor = play.setCompanion({ ...source, libraryVersion: 'old', group: 'fish' }, true, false);
+    expect(visitor).toBeDefined();
+    expect(visitor!.id).not.toBe(local.id);
+    expect(visitor!.abilities?.enabled).toEqual(['Follow']);
+    expect(visitor!.rules).toEqual([]);
+    expect(visitor!.libraryVersion).toBeUndefined();
+    expect(visitor!.group).toBeUndefined();
+    expect(visitor!.sketch).toEqual(source.sketch);
+    expect(walk(play, 0).poses).toHaveLength(2);
+    expect(play.setCompanion(source, true, false)?.id).toBe(visitor!.id);
+    const moved = walk(play, 150);
+    expect(moved.poses).toHaveLength(2);
+    expect(moved.poses.find((item) => item.id === visitor!.id)?.travel?.metres).toBeGreaterThan(0);
+    play.setCompanion(source, false, false);
+    expect(walk(play, 0).poses.map((item) => item.id)).toEqual([local.id]);
+    expect(away).toEqual(saved);
+});
+
+it('leaves the drawing home when the destination has no clear ground near the player', () => {
+    const edits: Record<string, 'Water'> = {};
+    for (let x = -11; x < 11; x++) {
+        for (let z = -3; z < 17; z++) {
+            if (x < -1 || x >= 1 || z < 9 || z >= 11) {
+                edits[[x, -1, z].join(',')] = 'Water';
+            }
+        }
+    }
+    const terrain = { ...createTerrain('Blank world', 256, 7), edits };
+    const play = new SoloPlay({ ...base, terrain });
+    expect(play.setCompanion(source, true, false)).toBeUndefined();
+    expect(walk(play, 0).poses).toEqual([]);
 });
