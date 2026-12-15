@@ -6,8 +6,11 @@ import type { Studio } from '../world/studio.ts';
 import { useSoundSettings } from './device-settings.tsx';
 import { type Display } from './use-play-session.ts';
 
+function driveInstructions(flying: boolean) {
+    return `Hold W or ${flying ? 'Forward' : 'Gas'} to drive. Steer with A and D or the stick.`;
+}
 const instructions: Record<Ability, string> = {
-    Drive: 'Hold W or Gas to drive. Steer with A and D or the stick.',
+    Drive: driveInstructions(false),
     Fly: 'Hold R or Ascend to lift off. Use Q or Descend to land.',
     Float: 'Hold W or Gas to sail on water. Steer with A and D or the stick.',
     'Light up': 'Get close and press E or tap Interact to switch the light on or off.',
@@ -42,6 +45,9 @@ function TrialInstructions({ studio, hud, muted }: { studio: Studio; hud: Displa
         return null;
     }
     let hint = instructions[ability];
+    if (ability === 'Drive' && trial.candidate?.abilities?.enabled.includes('Fly')) {
+        hint = driveInstructions(true);
+    }
     if (hud.driving && (!controlsMotion(ability) || hud.occupied !== trial.source)) {
         hint = 'Press E or tap Exit first. ' + hint;
     }

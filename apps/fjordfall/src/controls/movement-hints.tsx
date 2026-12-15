@@ -1,9 +1,10 @@
 import { useState } from 'react';
+import type { AbilitySettings } from '../abilities/ability.ts';
 import type { PlayerInput } from './player-input.ts';
 import type { Display } from './use-play-session.ts';
 import './movement-hints.css';
 
-function directions(view: PlayerInput['view'], driving: boolean, flying: boolean) {
+function directions(view: PlayerInput['view'], driving: boolean, vehicle: AbilitySettings | undefined) {
     if (view === 'Fly') {
         return {
             keyboard: 'WASD fly · Drag to look · R ascend · Q descend or dive',
@@ -16,10 +17,11 @@ function directions(view: PlayerInput['view'], driving: boolean, flying: boolean
             touch: 'Swim and turn with the stick. Hold Dive or Rise to change depth.'
         };
     }
-    if (flying) {
+    if (vehicle?.enabled.includes('Fly')) {
+        const motion = vehicle.enabled.includes('Drive') ? 'drive' : 'fly';
         return {
-            keyboard: 'W/S fly · A/D steer · R ascend · Q descend',
-            touch: 'Hold Forward to fly. Steer with the stick. Hold Ascend or Descend to change height.'
+            keyboard: `W/S ${motion} · A/D steer · R ascend · Q descend`,
+            touch: `Hold Forward to ${motion}. Steer with the stick. Hold Ascend or Descend to change height.`
         };
     }
     if (driving) {
@@ -46,15 +48,19 @@ function controllerHint(view: PlayerInput['view'], driving: boolean, flying: boo
     }
     return 'Left stick move · Right stick look · A interact · Y camera';
 }
-export function useMovementHints(view: PlayerInput['view'], { driving, controller }: Display, flying: boolean) {
+export function useMovementHints(
+    view: PlayerInput['view'],
+    { driving, controller }: Display,
+    vehicle: AbilitySettings | undefined
+) {
     const [visible, show] = useState(() => !window.matchMedia('(pointer: coarse), (max-width: 900px)').matches);
     if (!visible) {
         return <button className="show-controls" aria-label="Show controls" onClick={() => show(true)}>?</button>;
     }
-    const hint = directions(view, driving, flying);
+    const hint = directions(view, driving, vehicle);
     return (
         <div role="note" aria-label="Movement controls" className="key-hint">
-            {controller ? <span>{controllerHint(view, driving, flying)}</span> : (
+            {controller ? <span>{controllerHint(view, driving, !!vehicle?.enabled.includes('Fly'))}</span> : (
                 <>
                     <span className="keyboard-directions">{hint.keyboard}</span>
                     <span className="stick-directions">{hint.touch}</span>
