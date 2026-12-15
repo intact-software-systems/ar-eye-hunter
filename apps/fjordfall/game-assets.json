@@ -11,6 +11,22 @@
     }
   },
   {
+    "id": "feather-wing",
+    "budget": {
+      "bytes": 49152,
+      "triangles": 400,
+      "materials": 1
+    }
+  },
+  {
+    "id": "spoke-wheel",
+    "budget": {
+      "bytes": 49152,
+      "triangles": 460,
+      "materials": 1
+    }
+  },
+  {
     "id": "striped-fin",
     "budget": {
       "bytes": 32768,
