@@ -35,6 +35,7 @@ export interface SessionProps {
 }
 
 export interface Display {
+    waitingForWater?: boolean;
     nearResident?: boolean;
     controller?: boolean;
     trialSuccess?: SoloPlay['trialSuccess'];
@@ -112,7 +113,14 @@ export function usePlaySession(props: SessionProps): PlaySessionState {
         reset,
         returnToPlay
     ]);
-    const companion = usePlayCompanion({ studio, scene, solo, reset, demo: !!demo });
+    const companion = usePlayCompanion({
+        studio,
+        scene,
+        solo,
+        reset,
+        demo: !!demo,
+        waitingForWater: !!hud.waitingForWater
+    });
     function remember(creation?: string) {
         if (solo.current) {
             return returnToPlay?.remember(studio.snapshot().world, creation, solo.current);
@@ -183,6 +191,7 @@ function createDisplayReader({ session, view, sandbox, play }: Playback) {
         display.focus = focus;
         display.controller = input.controller.connected;
         if (sandbox) {
+            display.waitingForWater = sandbox.waitingForWater;
             display.directions = input.navigation.update(frame, sandbox.walkingView(), input.view);
         }
         else if (!play && input.navigation.target) {

@@ -3,6 +3,7 @@ import { useEffect, useRef, useState, useSyncExternalStore, type RefObject } fro
 import type { SoloPlay } from '../play/solo-play.ts';
 import { Thumbnail } from '../rules/rule-editor.tsx';
 import type { FjordScene } from '../scene/fjord-scene.ts';
+import type { CompanionBond } from '../world/companion-choice.ts';
 import { MovementPicker } from '../world/companion-movement.tsx';
 import { portalLabel } from '../world/studio-view.ts';
 import type { Studio } from '../world/studio.ts';
@@ -14,9 +15,10 @@ interface CompanionSession {
     readonly solo: RefObject<SoloPlay | undefined>;
     readonly reset: number;
     readonly demo: boolean;
+    readonly waitingForWater: boolean;
 }
 
-export function usePlayCompanion({ studio, scene, solo, reset, demo }: CompanionSession) {
+export function usePlayCompanion({ studio, scene, solo, reset, demo, waitingForWater }: CompanionSession) {
     const choice = studio.companion;
     const { bond, busy, temporary, forgetFailed } = useSyncExternalStore(choice.subscribe, choice.snapshot);
     const { world, testing, worlds } = studio.snapshot();
@@ -42,7 +44,43 @@ export function usePlayCompanion({ studio, scene, solo, reset, demo }: Companion
     if (!allowed || !bond) {
         return;
     }
-    return { bond, busy, temporary, drawing, home, present, studio, here, forgetFailed, world, worlds };
+    const waiting = bond.travelling && bond.movement === 'Swim' && waitingForWater && !!drawing;
+    const status = companionStatus(bond, busy, present, waiting);
+    return {
+        bond,
+        busy,
+        temporary,
+        drawing,
+        home,
+        present,
+        studio,
+        here,
+        forgetFailed,
+        world,
+        worlds,
+        waiting,
+        status
+    };
+}
+
+function companionStatus(bond: CompanionBond, busy: boolean, present: boolean, waiting: boolean) {
+    if (busy) {
+        return 'Saving…';
+    }
+    if (!bond.travelling) {
+        return 'At home';
+    }
+    if (waiting) {
+        return 'Waiting for water. Try deep water in Archipelago or choose Ground or Fly.';
+    }
+    if (!present) {
+        return 'No space nearby. Try again in a clear spot.';
+    }
+    return bond.movement === 'Fly'
+        ? 'Flying with you'
+        : bond.movement === 'Swim'
+        ? 'Swimming with you'
+        : 'Following you';
 }
 
 export function CompanionMenu({ state }: { readonly state: NonNullable<ReturnType<typeof usePlayCompanion>>; }) {
@@ -57,14 +95,14 @@ export function CompanionMenu({ state }: { readonly state: NonNullable<ReturnTyp
             </div>
         );
     }
-    const { bond, busy, temporary, home, drawing, present, studio, here, world, worlds } = state;
+    const { bond, busy, temporary, home, drawing, present, studio, here, world, worlds, waiting } = state;
     const choice = studio.companion;
     const movement = bond.movement ?? 'Ground';
-    const action = movement === 'Fly' ? 'Flying with you' : movement === 'Swim' ? 'Swimming with you' : 'Following you';
     return (
         <>
             <button aria-label="My companion" title="My companion" onClick={() => dialog.current?.showModal()}>
                 <PawPrint />
+                {waiting && 'Waiting for water'}
             </button>
             <dialog aria-label="My companion" ref={dialog} className="companion-menu">
                 <div className="row">
@@ -90,14 +128,10 @@ export function CompanionMenu({ state }: { readonly state: NonNullable<ReturnTyp
                                     }
                                 }}
                             />
-                            <p role="status">
-                                {!bond.travelling
-                                    ? 'At home'
-                                    : present
-                                    ? action
-                                    : 'No space nearby. Try again in a clear spot.'}
-                            </p>
-                            {!here && present && bond.travelling && <p>Visiting {portalLabel(world, worlds)}</p>}
+                            <p role="status">{state.status}</p>
+                            {!here && present && bond.travelling && !waiting && (
+                                <p>Visiting {portalLabel(world, worlds)}</p>
+                            )}
                             <button
                                 disabled={busy}
                                 className="primary"

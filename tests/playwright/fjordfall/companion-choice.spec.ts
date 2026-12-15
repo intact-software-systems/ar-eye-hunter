@@ -102,3 +102,13 @@ test('change how an existing companion follows and remember it after a rest', as
     await button(page, 'Ground').click();
     await expect(menu).toContainText('Following you');
 });
+
+test('offer a swimming destination when the saved cove has no swimmable water', async ({ page }) => {
+    await meet(page);
+    await button(page, 'Swim').click();
+    const menu = page.getByRole('dialog', { name: 'My companion' });
+    await expect(menu).toContainText('Waiting for water');
+    await expect(menu).toContainText('Archipelago');
+    await button(page, 'Fly').click();
+    await expect(menu).toContainText('Flying with you');
+});
