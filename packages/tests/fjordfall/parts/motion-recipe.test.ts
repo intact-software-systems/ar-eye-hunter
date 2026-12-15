@@ -280,3 +280,14 @@ it('stops an approaching elevated obstacle before it reaches the passenger', () 
     const [deck, overhang] = play.advance(0, idleInput).poses;
     expect(overhang.x - deck.x).toBeGreaterThanOrEqual(2.52 - 1e-8);
 });
+
+it.each([['Drive', 'Fly'], ['Fly', 'Vehicle']] as const)('keeps %s when adding the %s recipe', (existing, recipe) => {
+    const original = setAbility(fish, existing, true);
+    const value = build(recipe, original);
+    if (typeof value === 'string') {
+        throw Error(value);
+    }
+    expect(value.abilities?.enabled.toSorted()).toEqual(['Drive', 'Fly']);
+    expect(original.abilities?.enabled).toEqual([existing]);
+    expect(value.sketch).toBe(original.sketch);
+});

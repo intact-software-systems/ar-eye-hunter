@@ -43,8 +43,11 @@ export const defaults: AbilitySettings = {
     destination: '',
     route: []
 };
+export function isTravelControl(name: Ability | undefined) {
+    return name === 'Drive' || name === 'Fly';
+}
 export function controlsMotion(name: Ability) {
-    return name === 'Drive' || name === 'Fly' || name === 'Float';
+    return isTravelControl(name) || name === 'Float';
 }
 export function setAbility(item: WorldObject, name: Ability, on: boolean): WorldObject {
     const settings = item.abilities ?? defaults;

@@ -1,4 +1,4 @@
-import { controlsMotion, setAbility } from '../abilities/ability.ts';
+import { controlsMotion, isTravelControl, setAbility } from '../abilities/ability.ts';
 import { copyWorld } from '../library/copy-world.ts';
 import { PlayObject } from '../play/play-space.ts';
 import { inside } from '../terrain/voxel-world.ts';
@@ -79,7 +79,7 @@ export function prepareLaunch({ source, destination, kind, nextId }: LaunchInput
         return 'Remove the current movement behaviour first.';
     }
     const conflict = source.abilities?.enabled.find((name) =>
-        name !== ability &&
+        name !== ability && !(isTravelControl(ability) && isTravelControl(name)) &&
         (controlsMotion(name) || name === 'Move' || name === 'Follow' || name === 'Pick up' || name === 'Spin')
     );
     if (conflict) {
@@ -92,7 +92,7 @@ export function prepareLaunch({ source, destination, kind, nextId }: LaunchInput
     }
     const model = copy.right.objects[0];
     const active = ability ? setAbility(model, ability, true) : model;
-    const pending = kind === 'Bird' && active.abilities && !source.abilities?.enabled.includes('Fly')
+    const pending = kind === 'Bird' && active.abilities && !source.abilities?.enabled.some(isTravelControl)
         ? { ...active, abilities: { ...active.abilities, horn: false, lights: false } }
         : active;
 

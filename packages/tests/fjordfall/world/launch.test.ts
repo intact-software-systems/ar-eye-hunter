@@ -68,7 +68,7 @@ it.each(['Bird', 'Vehicle', 'Boat', 'Companion', 'Building'] as const)('launches
 it('explains incompatible abilities, dry worlds and blocked manual positions', () => {
     const input = { source, destination: base, nextId: () => 'copy' };
     expect(prepareLaunch({ ...input, kind: 'Boat' })).toMatch(/water/i);
-    expect(prepareLaunch({ ...input, source: setAbility(source, 'Drive', true), kind: 'Bird' })).toMatch(/Drive/);
+    expect(prepareLaunch({ ...input, source: setAbility(source, 'Drive', true), kind: 'Boat' })).toMatch(/Drive/);
     expect(prepareLaunch({ ...input, source: setAbility(source, 'Follow', true), kind: 'Building' })).toMatch(/Follow/);
     const trial = prepare('Building');
     expect(adjustLaunch(trial, { x: 0, z: 10, turns: 1 })).toMatch(/spot|clear|spawn/i);
@@ -215,4 +215,30 @@ it('refuses to turn a boat into a separate lake when the selected channel is too
     }
     expect(trial.item).toMatchObject({ ...point, turns: 0 });
     expect(adjustLaunch(trial, { ...point, turns: 1 })).toMatch(/water.*4 m/i);
+});
+
+it.each(
+    [
+        ['Fly', 'Vehicle', 0],
+        ['Drive', 'Bird', 4]
+    ] as const
+)('keeps %s when launching a copy as a %s', (existing, kind, initialHeight) => {
+    const original = setAbility({ ...source, speed: 5 }, existing, true);
+    const result = prepareLaunch({ source: original, kind, destination: base, nextId: () => 'copy' });
+    if (typeof result === 'string' || 'issue' in result) {
+        throw Error(typeof result === 'string' ? result : result.issue);
+    }
+    expect(original.abilities?.enabled).toEqual([existing]);
+    expect(result.item.abilities?.enabled.toSorted()).toEqual(['Drive', 'Fly']);
+    expect(result.item.abilities).toMatchObject({ horn: true, lights: true });
+    expect(result.item.speed).toBe(5);
+    const session = new SoloPlay(result.world);
+    session.startAtCreation(result.item.id);
+    const start = session.advance(0, idleInput);
+    expect(start.occupied).toBe(result.item.id);
+    expect(start.poses[0].y).toBeCloseTo(initialHeight);
+    const movement = session.advance(.1, { ...idleInput, move: 1 });
+    expect(movement.poses[0].z).toBeLessThan(start.poses[0].z);
+    const airborne = session.advance(.1, { ...idleInput, lift: 1 });
+    expect(airborne.poses[0].y).toBeGreaterThan(initialHeight);
 });
