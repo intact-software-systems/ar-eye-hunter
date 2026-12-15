@@ -3,7 +3,7 @@ import { existsSync } from 'node:fs';
 
 import { computeEnduranceFleet } from '@shared-test/rallar-bb-test/distributed-artifact-analysis/mixed-rtc/compute-mixed-fleet.ts';
 
-import { runEndurance } from '../../../scripts/hosted-rallar/mixed-rtc/run-endurance.ts';
+import { runEndurance } from '../../../scripts/hosted-rallar/mixed-rtc/endurance/run-endurance.ts';
 import { LocalMembershipSchedule } from './distributed-recipes/local-membership-schedule.ts';
 import { LocalMixedRtcBrowsers } from './distributed-recipes/run-local-mixed-rtc.ts';
 

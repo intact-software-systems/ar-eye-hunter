@@ -1,6 +1,6 @@
 import { afterEach, expect, it, vi } from 'vitest';
 
-import { EndurancePage } from '../../../scripts/hosted-rallar/mixed-rtc/endurance-page.ts';
+import { EndurancePage } from '../../../scripts/hosted-rallar/mixed-rtc/endurance/endurance-page.ts';
 import { observeSelectedPairs } from '../../../scripts/hosted-rallar/mixed-rtc/observe-selected-pairs.ts';
 
 const roomRef = { applicationId: 'rallar-server', workspaceId: 'default', groupId: 'run-1' };

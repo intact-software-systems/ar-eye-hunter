@@ -1,13 +1,13 @@
 import { closeSync, openSync, writeFileSync } from 'node:fs';
 
-import { withBrowserCommandAbort } from '../../../packages/shared-test/rallar-bb-test/browser/browser-command-cancellation.ts';
+import { withBrowserCommandAbort } from '../../../../packages/shared-test/rallar-bb-test/browser/browser-command-cancellation.ts';
 import {
     computeConvergence,
     ConvergenceTimeline,
     type EnduranceObservation
-} from '../../../packages/shared-test/rallar-bb-test/distributed-artifact-analysis/mixed-rtc/endurance/compute-convergence.ts';
-import { computeProbeDelivery } from '../../../packages/shared-test/rallar-bb-test/distributed-artifact-analysis/mixed-rtc/endurance/compute-probe-delivery.ts';
-import { sleepWithAbort } from '../../../packages/shared-test/rallar-bb-test/runtime/sleep-with-abort.ts';
+} from '../../../../packages/shared-test/rallar-bb-test/distributed-artifact-analysis/mixed-rtc/endurance/compute-convergence.ts';
+import { computeProbeDelivery } from '../../../../packages/shared-test/rallar-bb-test/distributed-artifact-analysis/mixed-rtc/endurance/compute-probe-delivery.ts';
+import { sleepWithAbort } from '../../../../packages/shared-test/rallar-bb-test/runtime/sleep-with-abort.ts';
 
 import type { EndurancePage } from './endurance-page.ts';
 

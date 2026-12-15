@@ -5,5 +5,5 @@
     "types": ["node", "vitest/globals"],
     "resolveJsonModule": true
   },
-  "include": ["*.ts", "github-shards/*.ts", "../../../packages/tests/rallar-black-box/mixed-rtc-*.test.ts"]
+  "include": ["*.ts", "endurance/*.ts", "github-shards/*.ts", "../../../packages/tests/rallar-black-box/mixed-rtc-*.test.ts"]
 }

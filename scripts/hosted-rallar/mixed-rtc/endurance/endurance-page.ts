@@ -1,13 +1,13 @@
 import type { Disposable } from 'playwright';
 
-import type { BlackBoxRallarEvent } from '../../../packages/shared-test/black-box-runner/browser/rallar-browser-runtime/black-box-rallar-runtime.ts';
-import type { JsonComparisonObject } from '../../../packages/shared-test/json-compare/compare-json-values.ts';
-import { isSameIdentitySet } from '../../../packages/shared-test/rallar-bb-test/browser/diagnostic-recording/routine-diagnostic-values.ts';
-import { decodeObservation } from '../../../packages/shared-test/rallar-bb-test/distributed-artifact-analysis/mixed-rtc/compute-mixed-rtc-receipts.ts';
-import type { EnduranceObservation } from '../../../packages/shared-test/rallar-bb-test/distributed-artifact-analysis/mixed-rtc/endurance/compute-convergence.ts';
-import { mixedRtcRoomScope } from '../../../packages/shared-test/rallar-bb-test/distributed-artifact-analysis/mixed-rtc/mixed-rtc-pair.ts';
-import { isSameGroupLayoutIdentity } from '../../../packages/shared/api/group-lifecycle/group-layout-identity.ts';
-import type { GroupRef } from '../../../packages/shared/api/group-types.ts';
+import type { BlackBoxRallarEvent } from '../../../../packages/shared-test/black-box-runner/browser/rallar-browser-runtime/black-box-rallar-runtime.ts';
+import type { JsonComparisonObject } from '../../../../packages/shared-test/json-compare/compare-json-values.ts';
+import { isSameIdentitySet } from '../../../../packages/shared-test/rallar-bb-test/browser/diagnostic-recording/routine-diagnostic-values.ts';
+import { decodeObservation } from '../../../../packages/shared-test/rallar-bb-test/distributed-artifact-analysis/mixed-rtc/compute-mixed-rtc-receipts.ts';
+import type { EnduranceObservation } from '../../../../packages/shared-test/rallar-bb-test/distributed-artifact-analysis/mixed-rtc/endurance/compute-convergence.ts';
+import { mixedRtcRoomScope } from '../../../../packages/shared-test/rallar-bb-test/distributed-artifact-analysis/mixed-rtc/mixed-rtc-pair.ts';
+import { isSameGroupLayoutIdentity } from '../../../../packages/shared/api/group-lifecycle/group-layout-identity.ts';
+import type { GroupRef } from '../../../../packages/shared/api/group-types.ts';
 
 interface PageLifecycle {
     events: { kind: string; elapsedMs: number; visible: boolean; focused: boolean; }[];

@@ -17,7 +17,7 @@ export function observeSelectedPairs(): void {
                     return;
                 }
                 sampling = true;
-                const atMs = performance.now();
+                const capture = endurance ? { endurance, atMs: performance.now() } : undefined;
                 const stats = await this.getStats().catch(() => undefined);
                 sampling = false;
                 if (!stats) {
@@ -37,7 +37,8 @@ export function observeSelectedPairs(): void {
                         remote: stats.get(pair.remoteCandidateId)?.candidateType,
                         currentRoundTripTime: pair.currentRoundTripTime
                     };
-                    if (endurance) {
+                    if (capture) {
+                        const { endurance, atMs } = capture;
                         if (!endurance.latestIce || endurance.latestIce.atMs <= atMs) {
                             endurance.latestIce = { sample, atMs };
                         }

@@ -37,7 +37,7 @@ import { decodeDistributedRunManifest } from '@shared-test/rallar-bb-test/distri
 import type { RallarBlackBoxDistributedRunManifest } from '@shared-test/rallar-bb-test/distributed-run.ts';
 
 import { readFullStackApiBaseUrl } from '../../../../apps/rallar-black-box/playwright-full-stack-api-server.ts';
-import { EndurancePage } from '../../../../scripts/hosted-rallar/mixed-rtc/endurance-page.ts';
+import { EndurancePage } from '../../../../scripts/hosted-rallar/mixed-rtc/endurance/endurance-page.ts';
 import {
     joinMixedRtcPage,
     MIXED_RTC_NAVIGATION_TIMEOUT_MS,
