@@ -1,0 +1,49 @@
+import { expect, it } from 'vitest';
+
+import { createSketch } from '../../../../apps/fjordfall/src/drawing/extrusion.ts';
+import { starter, starterPatterns } from '../../../../apps/fjordfall/src/drawing/starters.ts';
+import { createAdventure } from '../../../../apps/fjordfall/src/games/create-adventure.ts';
+import { idleInput, SoloPlay } from '../../../../apps/fjordfall/src/play/solo-play.ts';
+import { createObject, createWorld } from '../../../../apps/fjordfall/src/world/fjord-world.ts';
+import { readWorldFile } from '../../../../apps/fjordfall/src/world/world-file.ts';
+
+const world = createWorld('adventure');
+const drawing = createObject(world, 'original', { x: 12, z: -2 });
+const stripe = { ...createSketch(), grid: Array.from({ length: 4096 }, (_, index) => index < 64 ? 3 : 0) };
+
+it.each(
+    [
+        { power: 'Drive', sketch: stripe, forward: 0 },
+        { power: 'Fly', sketch: starter(starterPatterns.Plane), forward: 1 }
+    ] as const
+)('rescues the trout with a fitted $power copy after reopening the project', async ({ power, sketch, forward }) => {
+    const source = { ...drawing, sketch, forward, scale: 2, group: 'old', height: 10 };
+    const original = structuredClone(source);
+    const adventure = createAdventure({ world, source, power, adventure: 'Rescue' });
+    expect(adventure.left).toBeFalsy();
+    const saved = new File([JSON.stringify(adventure.right)], 'rescue.json');
+    const reopened = await readWorldFile(saved);
+    expect(reopened.left).toBeFalsy();
+    const project = reopened.right!;
+    const ride = project.objects.find((item) => item.id === 'ride');
+    expect(ride?.sketch).toEqual(sketch);
+    expect(ride?.abilities?.enabled).toEqual([power]);
+    const play = new SoloPlay(project);
+    play.startAtCreation('ride');
+    let frame = play.advance(0, idleInput);
+    expect(frame.occupied).toBe('ride');
+    expect(frame.game?.inventory).toEqual([]);
+    let rescued = false;
+    for (let tick = 0; tick < 600 && !frame.game?.result; tick++) {
+        frame = play.advance(1 / 60, { ...idleInput, move: 1 });
+        rescued ||= frame.game?.inventory.includes('Trout') ?? false;
+    }
+    expect(rescued).toBe(true);
+    expect(frame.occupied).toBe('ride');
+    expect(frame.game).toMatchObject({ result: 'solo won', inventory: [], progress: '3 / 3' });
+    expect(source).toEqual(original);
+});
+
+it('asks for visible blocks before starting with an empty drawing', () => {
+    expect(createAdventure({ world, source: drawing, adventure: 'Rescue', power: 'Drive' }).left).toMatch(/block/i);
+});
