@@ -3,6 +3,9 @@ import { expect, it } from 'vitest';
 import { setAbility } from '../../../../apps/fjordfall/src/abilities/ability.ts';
 import { withGait } from '../../../../apps/fjordfall/src/abilities/travel-design.ts';
 import { createTrout } from '../../../../apps/fjordfall/src/drawing/create-trout.ts';
+import { createAdventure } from '../../../../apps/fjordfall/src/games/create-adventure.ts';
+import { instantiate } from '../../../../apps/fjordfall/src/games/templates.ts';
+import { HostPermissions } from '../../../../apps/fjordfall/src/multiplayer/host-permissions.ts';
 import { idleInput, SoloPlay } from '../../../../apps/fjordfall/src/play/solo-play.ts';
 import { companionModel } from '../../../../apps/fjordfall/src/play/travelling-companion.ts';
 import { frustum } from '../../../../apps/fjordfall/src/play/visibility.ts';
@@ -266,4 +269,47 @@ it('presents the drawing side-on while waiting at the bank', () => {
     }
     const { camera, poses: [fish] } = play.advance(0, idleInput);
     expect(Math.abs(Math.cos(fish.yaw - camera.yaw))).toBeGreaterThan(.9);
+});
+
+it.each(['Ground', 'Swim', 'Fly'] as const)('scouts Rescue with %s without collecting, obstructing or changing the ride', (movement) => {
+    const course = createAdventure({ world: base, source, power: 'Drive', adventure: 'Rescue' }).right!;
+    const play = new SoloPlay(course);
+    const alone = new SoloPlay(course);
+    play.startAtCreation('ride');
+    alone.startAtCreation('ride');
+    const scout = play.setCompanion({ home: source, here: false, travelling: true, movement });
+    expect(scout?.sketch).toEqual(source.sketch);
+    const launch = play.advance(0, idleInput);
+    expect(play.companionTarget).toBe('marker-0');
+    const first = launch.poses.find((p) => p.id === scout!.id)!;
+    expect(first.z).toBeLessThan(launch.poses.find((p) => p.id === 'ride')!.z);
+    expect(first.y > 0).toBe(movement === 'Fly');
+    const targets = new Set<string>();
+    for (let tick = 0; tick < 480; tick++) {
+        const input = { ...idleInput, move: tick < 60 ? 0 : 1 };
+        const frame = play.advance(1 / 60, input);
+        const baseline = alone.advance(1 / 60, input);
+        if (play.companionTarget) {
+            targets.add(play.companionTarget);
+        }
+        if (tick % 30 === 0) {
+            expect({ ...frame, poses: frame.poses.filter((p) => p.id !== scout!.id) }).toEqual(baseline);
+        }
+    }
+    expect([...targets]).toEqual(['marker-0', 'marker-1', 'marker-3']);
+    expect(play.advance(0, idleInput).game?.result).toBe('solo won');
+    play.setCompanion({ home: source, here: false, travelling: false });
+    expect(play.companionTarget).toBeUndefined();
+    expect(play.advance(0, idleInput)).toEqual(alone.advance(0, idleInput));
+});
+
+it('excludes rooms, previews, the plain Rescue template and local course objects from adventure scouting', () => {
+    const course = createAdventure({ world: base, source, power: 'Drive', adventure: 'Rescue' }).right!;
+    const room = new SoloPlay(course);
+    room.access = new HostPermissions('host', 2, (id) => id);
+    const invitation = { home: source, here: false, travelling: true };
+    expect(room.setCompanion(invitation)).toBeUndefined();
+    expect(new SoloPlay(course, 'ride').setCompanion(invitation)).toBeUndefined();
+    expect(new SoloPlay(instantiate(base, 'Rescue')).setCompanion(invitation)).toBeUndefined();
+    expect(new SoloPlay(course).setCompanion({ ...invitation, home: course.objects[0], here: true })).toBeUndefined();
 });

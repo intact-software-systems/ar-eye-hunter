@@ -2,7 +2,7 @@ import { FixedStepClock } from '@shared/resilience/timing/fixed-step-clock.ts';
 
 import { AbilityTrial } from '../abilities/ability-trial.ts';
 import { controlsMotion } from '../abilities/ability.ts';
-import { adventureFor } from '../games/create-adventure.ts';
+import { adventureFor, type Adventure } from '../games/create-adventure.ts';
 import type { GameStatus } from '../games/game-definition.ts';
 import { GameSession } from '../games/game-session.ts';
 import type { HostPermissions } from '../multiplayer/host-permissions.ts';
@@ -37,10 +37,12 @@ import {
 } from './swimmer-view.ts';
 import { syncParticipants } from './sync-participants.ts';
 import {
+    adventureMovement,
     arrivingCompanion,
     companionModel,
     flyAlongside,
     followingCompanion,
+    scoutAhead,
     swimAlongside,
     type CompanionMovement
 } from './travelling-companion.ts';
@@ -157,6 +159,7 @@ export class SoloPlay {
 
     private readonly spawn;
     private readonly game?: GameSession;
+    private readonly adventure?: Adventure;
     private readonly lighthousePier?: GroundPoint;
     private readonly rescueMarkers?: ReadonlySet<string>;
     private readonly terrain;
@@ -183,6 +186,7 @@ export class SoloPlay {
     constructor(world: FjordWorld, previewId?: string, preview?: SoloPlay.Preview) {
         this.world = world;
         const adventure = adventureFor(world);
+        this.adventure = adventure;
         if (adventure === 'The Lost Lighthouse') {
             this.lighthousePier = world.objects.find((item) => item.id === 'lighthouse');
         }
@@ -206,6 +210,12 @@ export class SoloPlay {
         }
     }
 
+    get companionTarget() {
+        const player = this.players.get('solo');
+        if (player && this.adventure && this.companion && !this.access) {
+            return this.game?.nextObjective(player);
+        }
+    }
     get waitingForWater() {
         return this.companion?.waiting ?? false;
     }
@@ -220,7 +230,7 @@ export class SoloPlay {
     setCompanion(
         { home, travelling, here, entry = 'arrival', movement = 'Ground' }: SoloPlay.SetCompanionInput
     ): WorldObject | undefined {
-        if (this.access || this.game || this.previewId || this.previewMode) {
+        if (this.access || this.previewId || this.previewMode || (this.game && (this.adventure !== 'Rescue' || here))) {
             return;
         }
         if (this.companion) {
@@ -235,7 +245,7 @@ export class SoloPlay {
                 this.objects[this.objects.indexOf(body)] = original;
                 this.byId.set(original.item.id, original);
             }
-            else {
+            else if (!this.adventure) {
                 this.objects = this.objects.filter((other) => other !== body);
                 this.byId.delete(body.item.id);
             }
@@ -250,6 +260,9 @@ export class SoloPlay {
             (!original || original.broken || original.heldBy || original.carrier || this.space().occupied.has(original))
         ) {
             return;
+        }
+        if (this.adventure) {
+            movement = adventureMovement(this.adventure, movement);
         }
         const model = !travelling || entry === 'meeting'
             ? companionModel(home)
@@ -269,6 +282,15 @@ export class SoloPlay {
         const { abilities, ...rest } = model;
         const item = travelling ? followingCompanion(model, movement) : rest;
         const [body] = createPlayObjects({ ...this.world, objects: [item] });
+        this.companion = { body, source: home, original, travelling, movement, waiting: false };
+        // Scouts appear only in solo poses. Collision, quest and rule lookups keep the course unchanged.
+        if (this.adventure) {
+            const player = this.players.get('solo');
+            if (player) {
+                this.moveCompanion(player, undefined, true);
+            }
+            return item;
+        }
         if (original) {
             this.objects[this.objects.indexOf(original)] = body;
         }
@@ -276,7 +298,6 @@ export class SoloPlay {
             this.objects.push(body);
         }
         this.byId.set(item.id, body);
-        this.companion = { body, source: home, original, travelling, movement, waiting: false };
         if (entry === 'arrival' && travelling && movement !== 'Ground') {
             const player = this.players.get('solo') ?? new Participant('solo', this.soloStart());
             this.moveCompanion(player, undefined, true);
@@ -286,7 +307,7 @@ export class SoloPlay {
 
     private moveCompanion(player: Participant, steering: Steering | undefined, arrival: boolean) {
         const companion = this.companion;
-        if (!companion?.travelling || companion.movement === 'Ground') {
+        if (!companion?.travelling || (!this.adventure && companion.movement === 'Ground')) {
             return;
         }
         const swimmer = steering && this.byId.get(steering.id);
@@ -298,7 +319,17 @@ export class SoloPlay {
                 y: rider ? rider.deck + 1 : player.eyes.y,
                 yaw: player.yaw
             };
-        if (companion.movement === 'Fly') {
+        if (this.adventure) {
+            const target = this.companionTarget;
+            scoutAhead({
+                body: companion.body,
+                leader,
+                target: target ? this.byId.get(target)?.box : undefined,
+                movement: companion.movement,
+                arrival
+            });
+        }
+        else if (companion.movement === 'Fly') {
             flyAlongside({ body: companion.body, leader, terrain: this.terrain, arrival });
         }
         else {
@@ -795,7 +826,10 @@ export class SoloPlay {
     }
     private frames(players: readonly Participant[], solo: boolean) {
         const space = this.space();
-        const poses = this.objects.filter((object) =>
+        const visible = solo && this.adventure && this.companion && !this.access
+            ? [...this.objects, this.companion.body]
+            : this.objects;
+        const poses = visible.filter((object) =>
             !object.broken && !(this.companion?.waiting && this.companion.body === object)
         ).map((
             { box, elevation, item, flashTick, lit, animations, breach, swimTicks, flying, groundMetres }

@@ -1,6 +1,7 @@
 import { defaults } from '../abilities/ability.ts';
 import { travelParts } from '../abilities/travel-parts.ts';
 import { computeSize, computeVolume } from '../drawing/extrusion.ts';
+import type { Adventure } from '../games/create-adventure.ts';
 import { swimmingWater } from '../terrain/swimming-water.ts';
 import { groundLevel } from '../terrain/voxel-world.ts';
 import { findSpot } from '../world/find-spot.ts';
@@ -78,7 +79,7 @@ export function arrivingCompanion({ world, source, here, player, movement }: Arr
         x: player.x - range * Math.sin(player.yaw),
         z: player.z - range * Math.cos(player.yaw)
     };
-    if (movement !== 'Ground') {
+    if (world.game || movement !== 'Ground') {
         return pending;
     }
     const search = { pending, radius: 10 - range };
@@ -197,4 +198,30 @@ export function swimAlongside({ body, space, leader, waiting, tick }: SwimAlongs
         body.altitude = surface;
     }
     return true;
+}
+
+export function adventureMovement(adventure: Adventure, movement: CompanionMovement): CompanionMovement {
+    return adventure === 'Rescue' && movement === 'Swim' ? 'Ground' : movement;
+}
+
+interface ScoutAheadInput {
+    readonly body: PlayObject;
+    readonly leader: FlyAlongsideInput['leader'];
+    readonly arrival: boolean;
+    readonly movement: CompanionMovement;
+    readonly target: GroundPoint | undefined;
+}
+
+export function scoutAhead({ body, leader, target, movement, arrival }: ScoutAheadInput) {
+    const yaw = target ? Math.atan2(leader.x - target.x, leader.z - target.z) : leader.yaw;
+    const distance = target ? Math.min(4, Math.hypot(target.x - leader.x, target.z - leader.z)) : 2;
+    const x = leader.x - Math.sin(yaw) * distance - Math.cos(yaw) * 1.3;
+    const z = leader.z - Math.cos(yaw) * distance + Math.sin(yaw) * 1.3;
+    const delta = Math.hypot(x - body.box.x, z - body.box.z);
+    const ratio = arrival ? 1 : Math.min(1, 10 * step / Math.max(.01, delta));
+    body.box = { ...body.box, x: body.box.x + (x - body.box.x) * ratio, z: body.box.z + (z - body.box.z) * ratio, yaw };
+    body.altitude = movement === 'Fly' ? leader.y + .4 : 0;
+    if (!arrival && movement === 'Ground') {
+        body.groundMetres += delta * ratio;
+    }
 }
