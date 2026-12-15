@@ -366,13 +366,14 @@ node -e 'console.log(JSON.stringify({wsCapture: process.env.RALLAR_BLACK_BOX_CAP
                 });
             for (const count of [15, 25, 50]) {
                 expect(allocate('mixed-fleet-cli', String(count * 2), String(count)).status).toBe(0);
+                expect(allocate('mixed-provision', String(count * 2), String(count)).status).toBe(0);
                 expect(allocate('mixed-fleet', String(count * 2), String(count)).status).toBe(2);
                 expect(allocate('mixed-fleet-cli', String(count * 2), String(count - 1)).status).toBe(2);
             }
             expect(allocate('mixed-fleet-cli', '11', '5').status).toBe(2);
             expect(allocate('mixed-fleet', '8', '3').status).toBe(0);
             const sizes = (await readFile(output, 'utf8')).trim().split('\n').map((line) => JSON.parse(line.slice('matrix='.length)).length);
-            expect(sizes).toEqual([1, 3, 5, 1]);
+            expect(sizes).toEqual([1, 1, 3, 3, 5, 5, 1]);
         }
         finally {
             await rm(directory, { recursive: true, force: true });
@@ -380,6 +381,7 @@ node -e 'console.log(JSON.stringify({wsCapture: process.env.RALLAR_BLACK_BOX_CAP
     });
 
     it.each([
+        { executionMode: 'mixed-provision', selectedJobs: ['mixed-plan', 'mixed-provision'] },
         { executionMode: 'mixed-fleet', selectedJobs: ['mixed-plan', 'mixed-rtc'] },
         { executionMode: 'mixed-fleet-cli', selectedJobs: ['mixed-plan', 'mixed-rtc'] },
         { executionMode: 'mixed-rtc', selectedJobs: ['mixed-plan', 'mixed-rtc'] },
@@ -394,12 +396,11 @@ node -e 'console.log(JSON.stringify({wsCapture: process.env.RALLAR_BLACK_BOX_CAP
 
     it('exposes local execution without external credentials or deployments', async () => {
         const workflow = await readWorkflow();
-        const mode = required(workflow.on?.workflow_dispatch?.inputs?.execution_mode, 'execution mode');
-        expect(mode).toMatchObject({
-            type: 'choice',
-            default: 'hetzner-control',
-            options: ['hetzner-control', 'all-local', 'all-local-postgres', 'mixed-rtc', 'mixed-rtc-cli', 'mixed-fleet', 'mixed-fleet-cli']
-        });
+        const rehearsal = required(workflow.jobs?.['mixed-provision'], 'provisioning job');
+        expect(rehearsal.environment).toBeUndefined();
+        expect(JSON.stringify(rehearsal)).not.toMatch(/secrets\.|ssh|mixed-rtc\/run\.ts/i);
+        expect(rehearsal.strategy).toEqual(workflow.jobs?.['mixed-rtc'].strategy);
+        expect(findStep(rehearsal, 'Probe Chromium readiness').run).toContain('probe-browser.ts');
         const local = required(workflow.jobs?.['all-local'], 'all-local job');
         expect(local['runs-on']).toBe('ubuntu-latest');
         expect(local.needs).toBeUndefined();

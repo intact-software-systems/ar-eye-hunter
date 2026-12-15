@@ -15,6 +15,7 @@ on:
           - mixed-rtc-cli
           - mixed-fleet
           - mixed-fleet-cli
+          - mixed-provision
       capture_setup_timing:
         description: Retain safe existing API setup timing for the all-local diagnostic only
         type: boolean
@@ -105,7 +106,7 @@ on:
           - firefox
           - webkit
       install_playwright:
-        description: Install the selected Playwright browser and Linux dependencies in agent jobs
+        description: Install browser and Linux dependencies in agent jobs. For mixed-provision, include Linux package setup in the Chromium rehearsal
         type: boolean
         default: true
       spa_url:
@@ -136,7 +137,7 @@ concurrency:
 jobs:
   mixed-plan:
     if: >-
-      ${{ inputs.execution_mode == 'mixed-rtc' || inputs.execution_mode == 'mixed-fleet' ||
+      ${{ inputs.execution_mode == 'mixed-provision' || inputs.execution_mode == 'mixed-rtc' || inputs.execution_mode == 'mixed-fleet' ||
           ((inputs.execution_mode == 'mixed-rtc-cli' || inputs.execution_mode == 'mixed-fleet-cli') &&
            ((!inputs.run_id && (inputs.execution_mode != 'mixed-fleet-cli' || inputs.target_agent_count <= 10)) ||
             inputs.run_id == github.sha)) }}
@@ -167,17 +168,50 @@ jobs:
           matrix="$(node scripts/hosted-rallar/mixed-rtc/github-shards/plan-mixed-jobs.ts "$MODE" "$TOTAL" "$LOCAL_COUNT" "$PILOT_ID" "$MAX_PARALLEL_JOBS")" || exit 2
           echo "matrix=$matrix" >> "$GITHUB_OUTPUT"
 
-  mixed-rtc:
+  mixed-provision:
     needs: mixed-plan
-    # A failed-job rerun can reuse the successful plan without evaluating that job again.
-    if: >-
-      ${{ needs['mixed-plan'].result == 'success' &&
-          (github.run_attempt == '1' || inputs.execution_mode == 'mixed-rtc' || inputs.execution_mode == 'mixed-fleet') }}
-    strategy:
+    if: ${{ inputs.execution_mode == 'mixed-provision' }}
+    strategy: &mixed-strategy
       fail-fast: false
       max-parallel: ${{ fromJSON(inputs.max_parallel_jobs) }}
       matrix:
         shard: ${{ fromJSON(needs.mixed-plan.outputs.matrix) }}
+    name: Rehearse Chromium (${{ matrix.shard.shard_index }})
+    runs-on: ubuntu-latest
+    timeout-minutes: 7
+    steps:
+      - &mixed-checkout
+        name: Checkout mixed RTC source
+        uses: actions/checkout@v7
+        with:
+          ref: ${{ github.sha }}
+          persist-credentials: false
+      - &mixed-node
+        name: Setup mixed RTC runtime
+        uses: actions/setup-node@v7
+        with:
+          node-version: 26
+          cache: npm
+      - &mixed-install
+        name: Install locked dependencies
+        run: npm ci
+      - name: Install system dependencies
+        if: inputs.install_playwright
+        run: npx playwright install-deps chromium
+      - &mixed-browser
+        name: Install Chromium
+        run: npx playwright install chromium
+      - &mixed-probe
+        name: Probe Chromium readiness
+        run: node scripts/hosted-rallar/mixed-rtc/github-shards/probe-browser.ts
+
+  mixed-rtc:
+    needs: mixed-plan
+    # A failed-job rerun can reuse the successful plan without evaluating that job again.
+    if: >-
+      ${{ needs['mixed-plan'].result == 'success' && inputs.execution_mode != 'mixed-provision' &&
+          (github.run_attempt == '1' || inputs.execution_mode == 'mixed-rtc' || inputs.execution_mode == 'mixed-fleet') }}
+    strategy: *mixed-strategy
     name: Verify GitHub and Cloudflare RTC delivery (${{ matrix.shard.shard_index }})
     runs-on: ubuntu-latest
     environment: production
@@ -188,20 +222,13 @@ jobs:
       CLOUDFLARE_COUNT: ${{ matrix.shard.cloudflare }}
       SHARD: ${{ matrix.shard.shard_index }}
     steps:
-      - name: Checkout mixed RTC source
-        uses: actions/checkout@v7
-        with:
-          ref: ${{ github.sha }}
-          persist-credentials: false
-      - name: Setup mixed RTC runtime
-        uses: actions/setup-node@v7
-        with:
-          node-version: 26
-          cache: npm
+      - *mixed-checkout
+      - *mixed-node
+      - *mixed-install
+      - name: Install Chromium with dependencies
+        run: npx playwright install --with-deps chromium
       - name: Prepare isolated mixed room
         run: |
-          npm ci
-          npx playwright install --with-deps chromium
           node scripts/hosted-rallar/mixed-rtc/prepare.ts "$PILOT_ID" "$RUNNER_TEMP" "$LOCAL_AGENT_COUNT" "$CLOUDFLARE_COUNT"
       - name: Pin controller SSH identity
         if: matrix.shard.shard_index == 1

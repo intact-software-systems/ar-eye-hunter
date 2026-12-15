@@ -11,13 +11,14 @@ import { validateMixedRtcRunId } from '../../../../packages/shared-test/rallar-b
 
 const [mode, total, local, runId, maxParallelJobs] = process.argv.slice(2);
 const pair = mode === 'mixed-rtc' || mode === 'mixed-rtc-cli';
+const planned = mode === 'mixed-fleet-cli' || mode === 'mixed-provision';
 const github = pair ? 1 : Number(local);
 const cloudflare = pair ? 1 : Number(total) - github;
 const fleet = computeMixedFleet(pair ? '1' : local, String(cloudflare));
 if (
     process.argv.length !== 7 || !fleet || validateMixedRtcRunId(runId).length ||
-    (!pair && (mode !== 'mixed-fleet' && mode !== 'mixed-fleet-cli' || total !== String(fleet.total))) ||
-    (fleet.total > 10 && mode !== 'mixed-fleet-cli')
+    (!pair && (mode !== 'mixed-fleet' && !planned || total !== String(fleet.total))) ||
+    (fleet.total > 10 && !planned)
 ) {
     console.error('Invalid mixed RTC job allocation.');
     process.exit(2);
