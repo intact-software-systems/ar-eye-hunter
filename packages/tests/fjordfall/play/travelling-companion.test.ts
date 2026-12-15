@@ -177,3 +177,70 @@ it('leaves room for both wingtips on the very first portrait frame', () => {
     expect(bird.y).toBeGreaterThan(.5);
     expect(Math.hypot(camera.x - bird.x, camera.z - bird.z)).toBeGreaterThan(6);
 });
+
+function channel() {
+    const edits: Record<string, 'Water'> = {};
+    for (let x = -6; x < 6; x++) {
+        for (let z = -50; z < -9; z++) {
+            for (let y = -1; y >= -7; y--) {
+                edits[[x, y, z].join(',')] = 'Water';
+            }
+        }
+    }
+    return { ...base, terrain: { ...createTerrain('Blank world', 256, 7), edits } };
+}
+
+it('waits on dry land, joins the player in deep water, follows a dive and never swims ashore', () => {
+    const play = new SoloPlay(channel());
+    const fish = play.setCompanion(source, true, false, 'arrival', 'Swim')!;
+    expect(play.waitingForWater).toBe(true);
+    expect(play.advance(0, idleInput).poses).toHaveLength(0);
+    for (let tick = 0; tick < 200; tick++) {
+        play.advance(1 / 60, { ...idleInput, move: 1 }, 'Fly');
+    }
+    expect(play.waitingForWater).toBe(false);
+    const first = play.advance(0, idleInput, 'Fly').poses[0];
+    expect(first.id).toBe(fish.id);
+    expect(first.z).toBeLessThan(-9);
+    for (let tick = 0; tick < 50; tick++) {
+        play.advance(1 / 60, { ...idleInput, move: 1, lift: -1 }, 'Fly');
+    }
+    const diving = play.advance(0, idleInput, 'Fly').poses[0];
+    expect(diving.z).toBeLessThan(first.z - 2);
+    expect(diving.y).toBeLessThan(-3);
+    for (let tick = 0; tick < 210; tick++) {
+        const { poses } = play.advance(1 / 60, { ...idleInput, strafe: 1 }, 'Fly');
+        if (poses.length) {
+            expect(Math.abs(poses[0].x)).toBeLessThan(6);
+        }
+    }
+    expect(play.waitingForWater).toBe(true);
+});
+
+it('follows the swimmer I become while my pedestrian stays on shore', () => {
+    const swim = { mode: 'Free swim', personality: 'Friendly', radius: 6, route: [] } as const;
+    const player = { ...createObject(base, 'player', { x: 0, z: -18 }), scale: .5, swim };
+    const play = new SoloPlay({ ...channel(), objects: [player] });
+    const fish = play.setCompanion(source, true, false, 'arrival', 'Swim')!;
+    const view = { id: player.id, mode: 'Become' } as const;
+    for (let tick = 0; tick < 120; tick++) {
+        play.advance(1 / 60, { ...idleInput, move: 1 }, view);
+    }
+    const frame = play.advance(0, idleInput, view);
+    const leader = frame.poses.find((pose) => pose.id === player.id)!;
+    const visitor = frame.poses.find((pose) => pose.id === fish.id)!;
+    expect(Math.hypot(leader.x - visitor.x, leader.z - visitor.z)).toBeLessThan(6);
+    expect(visitor.y).toBeLessThan(0);
+});
+
+it('shows the full fish at a shore meeting and keeps the same water spot when React reattaches it', () => {
+    const near = { ...source, z: -13 };
+    const play = new SoloPlay({ ...channel(), objects: [near] });
+    play.startAtCreation(near.id, .46, { travelling: true, movement: 'Swim' });
+    const first = play.advance(0, idleInput);
+    const fish = first.poses[0];
+    expect(Math.hypot(fish.x - first.camera.x, fish.z - first.camera.z)).toBeGreaterThanOrEqual(4.8);
+    play.setCompanion(near, true, true, 'arrival', 'Swim');
+    expect(play.advance(0, idleInput).poses[0]).toEqual(fish);
+    expect(play.watchingRelease).toBe(false);
+});

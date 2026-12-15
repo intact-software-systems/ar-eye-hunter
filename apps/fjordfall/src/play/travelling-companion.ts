@@ -1,13 +1,15 @@
 import { defaults } from '../abilities/ability.ts';
 import { travelParts } from '../abilities/travel-parts.ts';
 import { computeSize, computeVolume } from '../drawing/extrusion.ts';
+import { swimmingWater } from '../terrain/swimming-water.ts';
 import { groundLevel } from '../terrain/voxel-world.ts';
 import { findSpot } from '../world/find-spot.ts';
 import type { FjordWorld, GroundPoint, WorldObject } from '../world/fjord-world.ts';
 import { computeFootprint } from '../world/footprint.ts';
 import { defaultBehavior } from './autonomy.ts';
 import { step } from './participant.ts';
-import type { PlayObject } from './play-space.ts';
+import type { PlayObject, PlaySpace } from './play-space.ts';
+import { canSwim } from './swim.ts';
 import { verticalFovDegrees } from './visibility.ts';
 
 // An invitation borrows the drawing and its appearance, never bindings to the original project.
@@ -37,6 +39,10 @@ function followingDistance(item: WorldObject) {
 export type CompanionMovement = 'Ground' | 'Fly' | 'Swim';
 
 export function followingCompanion(item: WorldObject, movement: CompanionMovement): WorldObject {
+    if (movement === 'Swim') {
+        const { abilities, travelDesign, ...drawing } = item;
+        return { ...drawing, swim: { mode: 'Free swim', radius: 6, route: [], personality: 'Friendly' } };
+    }
     if (movement === 'Fly') {
         const { abilities, ...drawing } = item;
         return { ...drawing, travelDesign: { version: 1, wings: item.travelDesign?.wings ?? travelParts.wings } };
@@ -104,4 +110,71 @@ export function flyAlongside(
     body.box = box;
     body.floor = ground;
     body.altitude = Math.max(.4, y - ground);
+}
+
+// Find a channel on entry or after losing the player. Between arrivals each stroke
+// must fit in the water, including the full turning radius and the player's depth.
+export function swimAlongside(
+    body: PlayObject,
+    space: PlaySpace,
+    leader: GroundPoint & { y: number; yaw: number; },
+    waiting: boolean,
+    tick: number
+) {
+    if (!space.terrain) {
+        return false;
+    }
+    const reach = Math.max(5, Math.hypot(body.box.width, body.box.depth) * 3.3);
+    const dx = leader.x - reach * Math.sin(leader.yaw) + .18 * Math.cos(leader.yaw) - body.box.x;
+    const dz = leader.z - reach * Math.cos(leader.yaw) - .18 * Math.sin(leader.yaw) - body.box.z;
+    const surface = -body.bounds.height - .13;
+    const depth = Math.min(surface, leader.y - body.bounds.y);
+    // Keep enough water between a shore viewer and the drawing for the sightline to clear the bank.
+    const terrain = space.terrain;
+    const clearBank = (box: PlayObject['box']) =>
+        leader.y <= 0 || swimmingWater(terrain, box, {
+            radius: Math.hypot(box.width, box.depth) / 2 + 1.6,
+            height: 1
+        });
+    if (waiting || Math.hypot(body.box.x - leader.x, body.box.z - leader.z) > 16) {
+        if (tick % 30) {
+            return false;
+        }
+        for (let radius = reach; radius <= 16; radius += 1) {
+            for (let i = 0; i < 24; i++) {
+                const angle = leader.yaw + (i % 2 ? 1 : -1) * Math.ceil(i / 2) * Math.PI / 12;
+                const box = {
+                    ...body.box,
+                    x: leader.x - radius * Math.sin(angle),
+                    z: leader.z - radius * Math.cos(angle),
+                    yaw: angle
+                };
+                if (canSwim(body, space, { box, altitude: surface }) && clearBank(box)) {
+                    body.box = box;
+                    body.floor = 0;
+                    body.altitude = canSwim(body, space, { box, altitude: depth }) ? depth : surface;
+                    return true;
+                }
+            }
+        }
+        return false;
+    }
+    const distance = Math.hypot(dx, dz);
+    const ratio = Math.min(1, step * 12 / Math.max(.01, distance));
+    const yaw = distance > .05 ? Math.atan2(dz, -dx) : body.box.yaw;
+    const box = { ...body.box, x: body.box.x + dx * ratio, z: body.box.z + dz * ratio, yaw };
+    const altitude = body.altitude + Math.max(-10 * step, Math.min(10 * step, depth - body.altitude));
+    if (!clearBank(box)) {
+        return true;
+    }
+    if (canSwim(body, space, { box, altitude })) {
+        body.box = box;
+        body.altitude = altitude;
+        body.swimTicks++;
+    }
+    else if (canSwim(body, space, { box, altitude: surface })) {
+        body.box = box;
+        body.altitude = surface;
+    }
+    return true;
 }
