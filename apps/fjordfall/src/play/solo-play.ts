@@ -2,6 +2,7 @@ import { FixedStepClock } from '@shared/resilience/timing/fixed-step-clock.ts';
 
 import { AbilityTrial } from '../abilities/ability-trial.ts';
 import { controlsMotion } from '../abilities/ability.ts';
+import { adventureFor } from '../games/create-adventure.ts';
 import type { GameStatus } from '../games/game-definition.ts';
 import { GameSession } from '../games/game-session.ts';
 import type { HostPermissions } from '../multiplayer/host-permissions.ts';
@@ -141,6 +142,7 @@ export class SoloPlay {
 
     private readonly spawn;
     private readonly game?: GameSession;
+    private readonly lighthousePier?: GroundPoint;
     private readonly terrain;
     private space(exclude?: Participant) {
         return {
@@ -158,6 +160,9 @@ export class SoloPlay {
     }
     constructor(world: FjordWorld, previewId?: string, preview?: SoloPlay.Preview) {
         this.world = world;
+        if (adventureFor(world) === 'The Lost Lighthouse') {
+            this.lighthousePier = world.objects.find((item) => item.id === 'lighthouse');
+        }
         this.spawn = world.game?.spawn ?? swimShore(world);
         if (world.game) {
             this.game = new GameSession(world.game, world.objects);
@@ -343,6 +348,9 @@ export class SoloPlay {
             this.flight = undefined;
         }
         const player = this.players.get('solo');
+        if (!view && this.lighthousePier && player?.thirdPerson && player.driver?.item.id === 'ride') {
+            display = { ...display, camera: computeLighthouseCamera(player, player.driver, this.lighthousePier) };
+        }
         if (!view && player?.thirdPerson && !player.driver && !player.spectating) {
             const { x, z } = player.pedestrian;
             if (Math.hypot(x - frame.camera.x, z - frame.camera.z) > .75) {
@@ -668,4 +676,18 @@ export class SoloPlay {
         }
         return frames;
     }
+}
+
+function computeLighthouseCamera(player: Participant, ride: PlayObject, pier: GroundPoint): Camera {
+    const { x, z } = ride.box;
+    const { yaw, pitch } = player;
+    // Rise and pull back continuously along the crossing, clearing the gate and leaving room for the tower.
+    const distance = Math.max(11, 23 - .45 * Math.hypot(x - pier.x, z - pier.z));
+    return {
+        x: x + Math.sin(yaw) * distance,
+        z: z + Math.cos(yaw) * distance,
+        y: ride.elevation + distance * .337,
+        yaw,
+        pitch: pitch - .145
+    };
 }

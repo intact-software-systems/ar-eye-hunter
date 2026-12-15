@@ -160,8 +160,8 @@ function createSplitRock(world: FjordWorld): WorldObject {
 function createLighthouse(world: FjordWorld, ride: WorldObject, rocky: boolean): FjordWorld {
     const sunstone = starter(['   Y', '  YWY', ' YWWWY', 'YWWWWWY', ' YWWWY', '  YWY', '   Y']);
     const gate = starter([
-        'NBBBBBBBBBBBBBN',
-        'BW           WB',
+        'NBBB       BBBN',
+        'BWW         WWB',
         'B             B',
         'B             B',
         'B             B',
