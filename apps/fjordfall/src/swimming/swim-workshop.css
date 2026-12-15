@@ -196,7 +196,7 @@ dialog.swim-workshop {
 }
 .motion-controls input { min-width: 0; }
 @media (min-width: 780px), (orientation: landscape) and (min-width: 560px) {
-    dialog.swim-workshop[open]:has(.motion-picker) {
+    dialog.swim-workshop[open]:has(.motion-picker):has(.swim-window) {
         display: grid;
         width: min(94vw,1080px);
         grid-template-columns: minmax(0,1fr) clamp(255px,36vw,350px);
@@ -206,7 +206,7 @@ dialog.swim-workshop {
 }
 
 @media (max-height: 480px) and (orientation: landscape) {
-    dialog.swim-workshop[open]:has(.motion-picker) {
+    dialog.swim-workshop[open]:has(.motion-picker):has(.swim-window) {
         padding: 8px;
         gap: 6px;
         grid-template-columns: minmax(0,1fr) clamp(300px,42vw,340px);

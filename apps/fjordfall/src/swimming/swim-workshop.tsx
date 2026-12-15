@@ -9,7 +9,6 @@ import { RecipeEditor } from '../abilities/recipe-editor.tsx';
 import type { TravelControl } from '../abilities/travel-design.ts';
 import { TravelWorkshop } from '../abilities/travel-workshop.tsx';
 import { designSwimmer, type SwimmerDesign } from '../drawing/swimmer-design.ts';
-import { saveAnimation } from '../parts/animation-track.ts';
 import { WorldChoices } from '../terrain/world-choices.tsx';
 import type { FjordWorld, WorldObject } from '../world/fjord-world.ts';
 import { LaunchStudio } from '../world/launch-studio.tsx';
@@ -154,7 +153,7 @@ function useWorkshop({ studio, item: source, recipe, close, change }: SessionPro
         paused,
         setPaused,
         trial,
-        editedWorld,
+        previewWorld: issue ? undefined : quick?.world ?? editedWorld ?? trial?.world,
         issue
     };
 }
@@ -163,7 +162,7 @@ type Workshop = ReturnType<typeof useWorkshop>;
 
 function WorkshopSession(props: SessionProps) {
     const workshop = useWorkshop(props);
-    const { studio, source, close, launching, launch, back, recipes, step, area, issue } = workshop;
+    const { studio, source, close, launching, launch, back, recipes, step, area } = workshop;
     if (workshop.travel) {
         return (
             <TravelWorkshop
@@ -188,7 +187,6 @@ function WorkshopSession(props: SessionProps) {
             </div>
             {area || recipes ? <WorkshopChoices {...workshop} /> : (
                 <>
-                    {issue && <p role="alert">{issue}</p>}
                     <WorkshopPreview {...workshop} />
                     <WorkshopControls {...workshop} />
                 </>
@@ -236,7 +234,28 @@ function WorkshopControls(workshop: Workshop) {
     }
     switch (step) {
         case 0:
-            return <WorkshopMotion {...workshop} />;
+            return (
+                <MotionPicker
+                    travel={workshop.chooseTravel}
+                    launch={() => workshop.launch(true)}
+                    recipes={() => workshop.showRecipes(true)}
+                    item={workshop.source}
+                    previewing={!!workshop.previewWorld}
+                    paused={workshop.paused}
+                    toggle={() => workshop.setPaused(!workshop.paused)}
+                    choice={workshop.choice}
+                    choose={workshop.chooseMotion}
+                    speed={workshop.rate}
+                    changeSpeed={workshop.changeRate}
+                    swim={() => {
+                        workshop.chooseMotion(undefined);
+                        workshop.setStep(1);
+                    }}
+                    studio={workshop.studio}
+                    quick={workshop.quick}
+                    close={workshop.close}
+                />
+            );
         case 1:
             return <SwimSettings {...workshop} />;
         case 2:
@@ -267,16 +286,16 @@ function SwimDestinations({ studio, item, choose, chooseArea }: Workshop) {
 }
 
 function WorkshopPreview(
-    { quick, trial, issue, rate, paused, setPaused, studio, step, drawingLoop, routes, finEdit, editedWorld }: Workshop
+    { quick, trial, previewWorld, issue, rate, paused, setPaused, studio, step, drawingLoop, routes, finEdit }: Workshop
 ) {
-    const world = quick?.world ?? editedWorld ?? trial?.world;
-    if (!world || issue) {
-        return;
+    const swimming = step !== 0 || !!finEdit;
+    if (!previewWorld) {
+        return swimming && issue ? <p role="alert">{issue}</p> : null;
     }
     return (
         <div className="swim-window">
             <SwimPreview
-                world={world}
+                world={previewWorld}
                 clip={quick?.motion.clip}
                 rate={rate}
                 paused={paused}
@@ -287,57 +306,10 @@ function WorkshopPreview(
                     : undefined}
             />
             {trial?.size && <span className="swim-size">Swimming copy · {trial.size}</span>}
-            {(step !== 0 || finEdit) && (
+            {swimming && (
                 <button onClick={() => setPaused(!paused)}>{paused ? 'Resume preview' : 'Pause preview'}</button>
             )}
         </div>
-    );
-}
-
-function WorkshopMotion(
-    {
-        source,
-        chooseTravel,
-        launch,
-        showRecipes,
-        paused,
-        setPaused,
-        choice,
-        chooseMotion,
-        rate,
-        changeRate,
-        setStep,
-        quick,
-        studio,
-        close
-    }: Workshop
-) {
-    function keep() {
-        if (
-            quick &&
-            saveAnimation({ studio, item: source }, { ...quick.motion, clip: { ...quick.motion.clip, speed: rate } })
-        ) {
-            close();
-        }
-    }
-    return (
-        <MotionPicker
-            travel={chooseTravel}
-            launch={() => launch(true)}
-            recipes={() => showRecipes(true)}
-            item={source}
-            paused={paused}
-            toggle={() => setPaused(!paused)}
-            choice={choice}
-            choose={chooseMotion}
-            speed={rate}
-            changeSpeed={changeRate}
-            swim={() => {
-                chooseMotion(undefined);
-                setStep(1);
-            }}
-            keep={keep}
-        />
     );
 }
 

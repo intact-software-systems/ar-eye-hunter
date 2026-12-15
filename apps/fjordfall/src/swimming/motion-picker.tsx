@@ -9,9 +9,10 @@ import { useMemo } from 'react';
 import { AbilityIcon } from '../abilities/ability-icon.tsx';
 import type { TravelControl } from '../abilities/travel-design.ts';
 import { suggestSwimmer } from '../drawing/swimmer-design.ts';
-import { wholeCreation } from '../parts/animation-track.ts';
+import { saveAnimation, wholeCreation } from '../parts/animation-track.ts';
 import { createClip } from '../parts/animation.ts';
 import { createWorld, type WorldObject } from '../world/fjord-world.ts';
+import type { Studio } from '../world/studio.ts';
 
 const motions = [
     { name: 'Bob', Icon: ArrowUpDown },
@@ -40,15 +41,24 @@ interface PickerProps {
     readonly choose: (name: QuickMotion) => void;
     readonly speed: number;
     readonly changeSpeed: (value: number) => void;
+    readonly previewing: boolean;
     readonly paused: boolean;
     readonly toggle: () => void;
-    readonly keep: () => void;
+    readonly studio: Studio;
+    readonly quick: ReturnType<typeof motionPreview> | undefined;
+    readonly close: () => void;
 }
 
-export function MotionPicker(
-    { item, swim, travel, recipes, launch, choice, choose, speed, changeSpeed, keep, paused, toggle }: PickerProps
-) {
-    const suggestion = useMemo(() => suggestSwimmer(item), [item]);
+export function MotionPicker(props: PickerProps) {
+    const { item, choice, previewing, paused, toggle, launch, recipes } = props;
+    const { swim, travel, choose, speed, changeSpeed, studio, quick, close } = props;
+    const swimming = previewing && !choice;
+    function keep() {
+        if (quick && saveAnimation({ studio, item }, { ...quick.motion, clip: { ...quick.motion.clip, speed } })) {
+            close();
+        }
+    }
+    const suggestion = useMemo(() => swimming && suggestSwimmer(item), [item, swimming]);
     const previous = item.parts?.find((part) => part.whole);
     const blocked = previous?.hidden || previous?.locked
         ? 'This whole creation motion is hidden or locked.'
@@ -57,12 +67,12 @@ export function MotionPicker(
         : undefined;
     return (
         <div className="motion-controls">
-            <MotionGrid swim={swim} travel={travel} choice={choice} choose={choose} />
+            <MotionGrid swimming={swimming} swim={swim} travel={travel} choice={choice} choose={choose} />
             <div className="row">
                 <button onClick={launch}>Launch as…</button>
                 <button onClick={recipes}>More recipes</button>
             </div>
-            <button onClick={toggle}>{paused ? 'Resume preview' : 'Pause preview'}</button>
+            {previewing && <button onClick={toggle}>{paused ? 'Resume preview' : 'Pause preview'}</button>}
             {!choice && <span>{suggestion ? 'That tail looks ready to swim.' : 'Choose how your creation moves.'}
             </span>}
             {choice && (
@@ -93,10 +103,14 @@ export function MotionPicker(
     );
 }
 
-function MotionGrid({ swim, travel, choice, choose }: Pick<PickerProps, 'swim' | 'travel' | 'choice' | 'choose'>) {
+interface MotionGridProps extends Pick<PickerProps, 'swim' | 'travel' | 'choice' | 'choose'> {
+    readonly swimming: boolean;
+}
+
+function MotionGrid({ swim, travel, choice, choose, swimming }: MotionGridProps) {
     return (
         <div className="motion-picker" role="group" aria-label="Motion">
-            <button onClick={swim} aria-pressed={!choice}>
+            <button onClick={swim} aria-pressed={swimming}>
                 <Fish />Swim
             </button>
             <button onClick={() => travel('Fly')}>
