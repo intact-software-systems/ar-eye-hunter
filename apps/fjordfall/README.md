@@ -187,7 +187,7 @@ Use **More recipes → Walk** for an automatic back-and-forth path. The two new 
 | --- | --- | --- | --- |
 | ![Naming a companion](first-play/phone-companion-choose.png) | ![A boot at home](first-play/phone-companion-home.png) | ![The boot visiting another project](first-play/phone-companion-guest.png) | ![Home and destination in My companion](first-play/phone-companion-menu.png) |
 
-One companion travels at a time on this browser. You can edit its saved drawing at home. Replacing it or choosing **Forget companion** leaves that drawing in place. A visit adds nothing to the other world’s save or export. Leave clear ground nearby for arrivals. Companions wait during games, room play, demos and test previews.
+One companion travels at a time on this browser. You can edit its saved drawing at home. Replacing it or choosing **Forget companion** leaves that drawing in place. A visit adds nothing to the other world’s save or export. Leave clear ground nearby for arrivals. Companions can [guide both solo adventures](#take-a-companion-on-an-adventure). They wait during other games, room play, demos and test previews.
 
 ### Fly or swim with a companion
 
@@ -544,6 +544,18 @@ Choose **Home → Choose world → Adventures** or **Build → Games → Adventu
 - **My creations** offers saved creations and drafts from this device. **Use starter** supplies a car or boat.
 
 Choose a travel mode and press **Start adventure**. You start aboard a copy in a new solo project. The copy keeps the artwork and attached parts. The course sets its size, speed and controls. It leaves behind the original rules, custom physics and behaviour. **Cancel** before launch to leave the project alone.
+
+### Take a companion on an adventure
+
+1. [Give any drawing a home](#take-a-companion-between-worlds). Try a flying boot or a swimming fish.
+2. Open **Choose world → Adventures**, pick a mission and choose a ride. The launch screen names your guide. A travelling companion joins automatically. If yours is resting, open the paw during play and choose **Come along**. **Send home** turns off the help.
+3. Look under the quest for your companion’s directions. You steer, pick up the item, pass the gate and make the delivery. **Replay** resets the quest and brings your active guide along again.
+
+In **Rescue**, your guide points out the trout, blue gate and shelter, and warns about red rocks. Swimmers travel on land for this mission. In **The Lost Lighthouse**, ground companions borrow wings and swimmers join you in the channel. Watch for advice on passing Split Rock and descending to the sea gate. These adjustments leave your usual movement and home unchanged.
+
+| Meet your guide | Find the trout | Head for the Sunstone |
+| --- | --- | --- |
+| ![Scout joins Rescue](first-play/phone-scout-ready.png) | ![A winged boot beside the trout](first-play/phone-scout-rescue.png) | ![Scout swimming beside the boat](first-play/phone-scout-channel.png) |
 
 ### Rescue with your ride
 

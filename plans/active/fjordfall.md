@@ -78,7 +78,20 @@ device and first-time player observations separate from browser checks.
 
 The [first playable version](../../apps/fjordfall/README.md#take-a-companion-between-worlds)
 remembers one choice per browser. A player can replace or forget it without losing artwork.
-Games and shared rooms stay separate. See [FJ43](../../docs/decisions/fjordfall/fj43.md#fj43).
+The two solo adventures can invite this companion. Other games and shared rooms stay separate. See [FJ43](../../docs/decisions/fjordfall/fj43.md#fj43) and [FJ45](../../docs/decisions/fjordfall/fj45.md#fj45).
+
+### My drawing helps on adventures
+
+“Anything I draw should be able to join me on adventures and help me along the way.”
+
+1. **Rescue.** A travelling companion scouts ahead. Its name, direction and distance appear beside the current quest. It warns about red rocks and helps a high flyer descend. The player must still rescue the trout.
+2. **The Lost Lighthouse.** Keep swimmers visible beside the boat and let ground companions borrow wings. On Rocky passage, help the pilot climb, clear Split Rock and descend for the sea gate. Leave the beacon for the player to light.
+
+Check both missions with and without a companion. Compare progress, collisions,
+inventory, victory and exports. Replay starts the guide at the first objective.
+Players can send a guide home or call it back from the paw. In unaided trials,
+watch whether players notice a warning, change course and finish independently.
+See the [illustrated journey](../../apps/fjordfall/README.md#take-a-companion-on-an-adventure).
 
 ### Fly and swim together
 
