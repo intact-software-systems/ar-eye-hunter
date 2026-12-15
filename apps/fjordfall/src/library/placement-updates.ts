@@ -54,19 +54,9 @@ function updateModel(placed: WorldObject, source: WorldObject, target: WorldObje
     if (!faces) {
         return 'Face finishes conflict with the new design. Keep this copy or detach it.';
     }
-    for (const key of ['swimDesign', 'travelDesign'] as const) {
-        if (!jsonEquals(placed[key], source[key]) && !jsonEquals(placed[key], target[key])) {
-            const name = key === 'swimDesign' ? 'swim design' : 'wings or wheels';
-            return 'Local edits to the ' + name + ' conflict. Keep this copy or detach it.';
-        }
-    }
-    if ((placed.swimDesign && !target.swimDesign) || (placed.swimDesign?.fin && !target.swimDesign?.fin)) {
-        return 'This update removes your swim design or fin. Keep this copy or detach it.';
-    }
-    for (const pair of ['wings', 'wheels'] as const) {
-        if (placed.travelDesign?.[pair] && !target.travelDesign?.[pair]) {
-            return 'This update removes your ' + pair + '. Keep this copy or detach it.';
-        }
+    const conflict = designConflict(placed, source, target);
+    if (conflict) {
+        return conflict;
     }
     const parts = mergeParts(placed, source, target);
     if (typeof parts === 'string') {
@@ -84,6 +74,7 @@ function updateModel(placed: WorldObject, source: WorldObject, target: WorldObje
     const updated = {
         ...rest,
         sketch: withFaceFinishes(target.sketch, faces),
+        ...(target.faceDesign ? { faceDesign: target.faceDesign } : {}),
         ...(target.travelDesign ? { travelDesign: target.travelDesign } : {}),
         ...(target.swimDesign ? { swimDesign: target.swimDesign } : {}),
         ...(Object.keys(finishes).length ? { paintProperties: finishes } : {}),
@@ -92,6 +83,26 @@ function updateModel(placed: WorldObject, source: WorldObject, target: WorldObje
         ...(parts ? { parts } : {})
     };
     return protectedPartIssue(placed, updated) || updated;
+}
+
+function designConflict(placed: WorldObject, source: WorldObject, target: WorldObject) {
+    const names = { swimDesign: 'swim design', travelDesign: 'wings or wheels', faceDesign: 'face' };
+    for (const key of ['swimDesign', 'travelDesign', 'faceDesign'] as const) {
+        if (!jsonEquals(placed[key], source[key]) && !jsonEquals(placed[key], target[key])) {
+            return 'Local edits to the ' + names[key] + ' conflict. Keep this copy or detach it.';
+        }
+    }
+    if (placed.faceDesign && !target.faceDesign) {
+        return 'This update removes your face. Keep this copy or detach it.';
+    }
+    if ((placed.swimDesign && !target.swimDesign) || (placed.swimDesign?.fin && !target.swimDesign?.fin)) {
+        return 'This update removes your swim design or fin. Keep this copy or detach it.';
+    }
+    for (const pair of ['wings', 'wheels'] as const) {
+        if (placed.travelDesign?.[pair] && !target.travelDesign?.[pair]) {
+            return 'This update removes your ' + pair + '. Keep this copy or detach it.';
+        }
+    }
 }
 
 // Part IDs are scoped to a placement. Preserve those referenced by rules here and elsewhere in the world.

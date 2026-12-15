@@ -2,6 +2,7 @@ import { moveFacePaint } from '../materials/face-paint.ts';
 import type { ObjectPart } from '../parts/part-selection.ts';
 import type { FacePoint } from '../parts/selection-mask.ts';
 import type { WorldObject } from '../world/fjord-world.ts';
+import { remapMounts } from './block-mount.ts';
 import { brushColumns } from './brush-columns.ts';
 import { adjacentCell, AREA, computeVolume, GRID_SIZE, type Sketch, type Volume } from './extrusion.ts';
 import { sculptSurface } from './sculpt-surface.ts';
@@ -132,12 +133,11 @@ function reflect(index: number, mirror: Brush['mirror'], volume: Volume) {
 export function remapPull(item: WorldObject, sketch: Sketch, stroke: BlockStroke): WorldObject {
     const growth = sketch.depth - item.sketch.depth;
     const shift = AREA * (stroke.mirror === 'Depth' ? growth / 2 : stroke.hits[0].face === 4 ? growth : 0);
-    const { parts, camera, swimDesign } = item;
-    const fin = swimDesign?.fin;
+    const { parts, camera } = item;
     return {
         ...item,
         sketch,
-        ...(fin ? { swimDesign: { ...swimDesign, fin: { ...fin, face: fin.face + shift * 6 } } } : {}),
+        ...remapMounts(item, item, (block) => block + shift),
         ...(camera ? { camera: { ...camera, block: camera.block + shift } } : {}),
         ...(parts
             ? {

@@ -128,7 +128,9 @@ const rule = {
 };
 const coordinate = { type: 'number', minimum: -1000, maximum: 1000 };
 const point = record({ x: coordinate, z: coordinate });
-const travelPart = record({ asset: identifier, revision: identifier, tint: integer(0, 0xffffff) });
+const art = { asset: identifier, revision: identifier, tint: integer(0, 0xffffff) };
+const travelPart = record(art);
+const mount = { face: integer(0, AREA * MAX_DEPTH * 6 - 1), flip: { type: 'boolean' }, tint: art.tint };
 export const worldObject = record({
     id,
     name,
@@ -152,13 +154,13 @@ export const worldObject = record({
         ]
     },
     swimDesign: record({ version: { const: 1 }, heading: { enum: ['Left', 'Right'] } }, {
-        fin: record({
-            asset: identifier,
-            revision: identifier,
-            face: integer(0, AREA * MAX_DEPTH * 6 - 1),
-            flip: { type: 'boolean' },
-            tint: integer(0, 0xffffff)
-        })
+        fin: record({ ...art, ...mount })
+    }),
+    faceDesign: record({
+        version: { const: 1 },
+        style: { enum: ['Eye', 'Pair', 'Lid'] },
+        personality: { enum: ['Curious', 'Shy'] },
+        ...mount
     }),
     swim: record({
         mode: { enum: swimModes },

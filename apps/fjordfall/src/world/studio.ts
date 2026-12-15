@@ -8,7 +8,7 @@ import {
     type SceneHit,
     type Sketch
 } from '../drawing/extrusion.ts';
-import { protectedPartIssue, remapPresetFin } from '../drawing/reconcile-creation.ts';
+import { protectedPartIssue, remapPresetMounts } from '../drawing/reconcile-creation.ts';
 import { copyWorld } from '../library/copy-world.ts';
 import { isVersion, type LibraryVersion } from '../library/library-version.ts';
 import { RoomCopies } from '../library/room-copies.ts';
@@ -45,7 +45,8 @@ import {
     prepareCopy,
     previewBlockRepair,
     previewRevision,
-    resolveFinRepair,
+    resolveMountRepairs,
+    type MountRepairs,
     type RevisionPreview
 } from './revision-preview.ts';
 import {
@@ -603,7 +604,7 @@ export class Studio {
             }
             item = { ...item, parts: changed.parts };
         }
-        return this.writeItem(original, remapPresetFin(original, item));
+        return this.writeItem(original, remapPresetMounts(original, item));
     }
     reshape(item: WorldObject) {
         const original = this.selection;
@@ -670,7 +671,7 @@ export class Studio {
         }
         this.applyRevision(revision);
     }
-    async resolveRevision(choice: 'update' | 'copy' | 'cancel', fin?: number | 'remove') {
+    async resolveRevision(choice: 'update' | 'copy' | 'cancel', repairs: MountRepairs = {}) {
         const staged = this.view.revision;
         if (!staged || staged.saving) {
             return;
@@ -684,9 +685,9 @@ export class Studio {
             this.message('Check the current drawing before changing it.');
             return;
         }
-        const revision = resolveFinRepair(this.view, staged, fin);
+        const revision = resolveMountRepairs(this.view, staged, repairs);
         if (!revision) {
-            this.message('Pick a free side for the fin or remove it.');
+            this.message('Pick a free side for each loose part or remove it.');
             return;
         }
         if (choice === 'update' && !revision.blocked) {

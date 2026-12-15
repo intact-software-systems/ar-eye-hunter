@@ -63,12 +63,12 @@ it('stages a buried hinge without changing history, rejects buried choices and k
     studio.paint(covered);
     expect(studio.snapshot().revision).toBeDefined();
     await studio.resolveRevision('update');
-    await studio.resolveRevision('update', 6);
+    await studio.resolveRevision('update', { fin: 6 });
     expect(studio.selection).toBe(before);
     await studio.resolveRevision('cancel');
     expect(studio.selection).toBe(before);
     studio.paint(covered);
-    await studio.resolveRevision('update', 'remove');
+    await studio.resolveRevision('update', { fin: 'remove' });
     expect(studio.selection).toEqual({ ...before, sketch: covered, swimDesign: heading });
     studio.history(false);
     expect(studio.selection).toEqual(before);
@@ -89,9 +89,9 @@ it('keeps a locked animation through a carve and validates the replacement face 
         throw Error(sketch);
     }
     studio.paint(sketch);
-    await studio.resolveRevision('update', 6);
+    await studio.resolveRevision('update', { fin: 6 });
     expect(studio.selection).toBe(before);
-    await studio.resolveRevision('update', 12);
+    await studio.resolveRevision('update', { fin: 12 });
     expect(studio.selection).toEqual({ ...before, sketch, swimDesign: design(12) });
     studio.history(false);
     expect(studio.selection).toEqual(before);
@@ -151,10 +151,10 @@ it('keeps the original until an explicit valid repair is copied and archives its
     studio.paint({ ...studio.sketch, grid: studio.sketch.grid.map((ink, i) => i === 1 ? 0 : ink) });
     studio.create();
     await studio.resolveRevision('copy');
-    await studio.resolveRevision('copy', 6);
+    await studio.resolveRevision('copy', { fin: 6 });
     expect(entries.size).toBe(0);
     expect(studio.snapshot().draft).toBe(before);
-    await studio.resolveRevision('copy', 13);
+    await studio.resolveRevision('copy', { fin: 13 });
     expect([...entries.values()]).toMatchObject([{ world: { objects: [before] } }]);
     expect(studio.selection?.swimDesign).toEqual(design(13));
     expect(studio.selection?.id).not.toBe(before.id);
@@ -168,14 +168,14 @@ it('lets the player reattach the fin instead of removing it after a failed copy'
     studio.paint(sketch);
     openVersions.mockRejectedValueOnce(new DOMException('Storage full', 'QuotaExceededError'));
 
-    const copying = studio.resolveRevision('copy', 'remove');
+    const copying = studio.resolveRevision('copy', { fin: 'remove' });
     expect.soft(studio.snapshot().revision).toMatchObject({ saving: true, needsFin: true });
     await copying;
     expect(studio.snapshot().notice).toMatch(/storage/i);
     expect.soft(studio.snapshot().revision).toMatchObject({ saving: false, needsFin: true });
     expect(studio.selection).toBe(before);
 
-    await studio.resolveRevision('update', 12);
+    await studio.resolveRevision('update', { fin: 12 });
     expect(studio.selection).toEqual({ ...before, sketch, swimDesign: design(12) });
     await studio.dispose();
 });
@@ -189,7 +189,7 @@ it('asks before cutting away an interior slice even if a different block now occ
     expect(studio.snapshot().pending).toBe(pending);
     expect(studio.snapshot().draft).toBe(before);
     expect(studio.snapshot().revision).toBeDefined();
-    await studio.resolveRevision('update', 6);
+    await studio.resolveRevision('update', { fin: 6 });
     expect(studio.snapshot().pending?.swimDesign).toEqual(design(6));
     expect(studio.snapshot().draft?.sketch.depth).toBe(2);
     studio.cancelPlacement();
@@ -205,7 +205,7 @@ it('protects a pending preview when reset would bury a hinge', async () => {
     const pending = studio.snapshot().pending!;
     studio.preview({ ...pending, sketch: { ...pending.sketch, overrides: {} } });
     expect(studio.snapshot().pending).toBe(pending);
-    await studio.resolveRevision('update', 0);
+    await studio.resolveRevision('update', { fin: 0 });
     expect(studio.snapshot().draft?.swimDesign).toEqual(design(0));
     expect(computeVolume(studio.snapshot().pending!.sketch).count).toBe(3);
     await studio.dispose();
@@ -248,10 +248,10 @@ it('keeps a locked original intact while allowing an explicitly repaired redraw 
     studio.mode('Draw');
     studio.paint({ ...studio.sketch, grid: studio.sketch.grid.map((ink, i) => i === 2 ? 0 : ink) });
     studio.create();
-    await studio.resolveRevision('update', 'remove');
+    await studio.resolveRevision('update', { fin: 'remove' });
     expect(studio.snapshot().draft).toBe(before);
     expect(studio.snapshot().revision?.blocked).toMatch(/Unlock/);
-    await studio.resolveRevision('copy', 'remove');
+    await studio.resolveRevision('copy', { fin: 'remove' });
     expect([...entries.values()]).toMatchObject([{ world: { objects: [before] } }]);
     expect(studio.selection?.swimDesign).toEqual(heading);
     expect(studio.selection?.id).not.toBe(before.id);
@@ -265,9 +265,52 @@ it('archives the original draft when copying a moved placement after a depth rep
     studio.beginPlacement('new');
     studio.placeAt({ x: 5, z: 7 });
     studio.depth(2);
-    await studio.resolveRevision('copy', 6);
+    await studio.resolveRevision('copy', { fin: 6 });
     expect([...entries.values()]).toMatchObject([{ world: { objects: [before] } }]);
     expect(studio.selection?.swimDesign).toEqual(design(6));
     expect(studio.selection?.id).not.toBe(before.id);
+    await studio.dispose();
+});
+
+it('requires both repairs before applying one undoable edit and preserves paint, animation and heading', async () => {
+    const studio = await openStudio(6);
+    const faceDesign = { version: 1, style: 'Pair', personality: 'Curious', face: 11, tint: 0x112233, flip: false } as const;
+    const sketch = { ...studio.sketch, faceInks: { 17: 7 } };
+    expect(studio.update({ ...studio.selection!, sketch, faceDesign })).toBe(true);
+    studio.update({ ...studio.selection!, parts: [tail] });
+    const before = studio.selection!;
+    const carved = { ...sketch, overrides: { 1: 0 } };
+    studio.paint(carved);
+    await studio.resolveRevision('update', { fin: 'remove' });
+    await studio.resolveRevision('update', { fin: 'remove', face: 11 });
+    expect(studio.selection).toBe(before);
+    await studio.resolveRevision('cancel');
+    expect(studio.selection).toBe(before);
+    studio.paint(carved);
+    await studio.resolveRevision('update', { fin: 'remove', face: 17 });
+    expect(studio.selection).toEqual({ ...before, sketch: carved, swimDesign: heading, faceDesign: { ...faceDesign, face: 17 } });
+    studio.history(false);
+    expect(studio.selection).toEqual(before);
+    await studio.dispose();
+});
+
+it('keeps an eye on its painted end during depth changes and offers removal when its part is hidden', async () => {
+    const studio = await openStudio(6);
+    const faceDesign = { version: 1, style: 'Eye', personality: 'Curious', face: 17, tint: 0x112233, flip: false } as const;
+    studio.update({ ...studio.selection!, sketch: { ...studio.sketch, faceInks: { 17: 5 } }, faceDesign });
+    studio.depth(3);
+    const face = 2 * AREA * 6 + 17;
+    expect(studio.selection?.faceDesign).toEqual({ ...faceDesign, face });
+    expect(studio.sketch.faceInks).toEqual({ [face]: 5 });
+    studio.history(false);
+    const before = studio.selection!;
+    const parts = [{ ...tail, locked: false, hidden: true }];
+    const hidden = { ...before, parts };
+    expect(studio.update(hidden)).toBe(false);
+    await studio.resolveRevision('update', { face: 17 });
+    expect(studio.selection).toBe(before);
+    await studio.resolveRevision('update', { face: 'remove' });
+    const { faceDesign: removed, ...expected } = hidden;
+    expect(studio.selection).toEqual(expected);
     await studio.dispose();
 });

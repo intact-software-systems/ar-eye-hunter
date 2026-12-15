@@ -4,6 +4,7 @@ import type { ObjectPart } from '../parts/part-selection.ts';
 import { orderedRules, withRules } from '../rules/linked-rules.ts';
 import { SELF } from '../rules/object-rule.ts';
 import type { WorldObject } from '../world/fjord-world.ts';
+import { remapMounts } from './block-mount.ts';
 import { computeVolume } from './extrusion.ts';
 import { reshapeSketch } from './reshape-sketch.ts';
 
@@ -129,25 +130,12 @@ function reconcileRules(before: WorldObject, parts: readonly ObjectPart[], detai
     return rules;
 }
 
-export function remapPresetFin(before: WorldObject, after: WorldObject) {
-    if (
-        !before.swimDesign?.fin || before.sketch.depth === after.sketch.depth || before.swimDesign !== after.swimDesign
-    ) {
+export function remapPresetMounts(before: WorldObject, after: WorldObject) {
+    if ((!before.swimDesign?.fin && !before.faceDesign) || before.sketch.depth === after.sketch.depth) {
         return after;
     }
     const { move } = reshapeSketch(before.sketch, after.sketch.depth);
-    return { ...after, ...remapFin(before, computeFaceMove(before.sketch.depth, move)) };
-}
-
-function remapFin(before: WorldObject, moveFace: (block: number, face: number) => number) {
-    const { swimDesign } = before;
-    if (!swimDesign?.fin) {
-        return {};
-    }
-    const { fin } = swimDesign;
-    const face = fin.face % 6;
-    const block = moveFace(Math.floor(fin.face / 6), face);
-    return { swimDesign: { ...swimDesign, fin: { ...fin, face: block * 6 + face } } };
+    return { ...after, ...remapMounts(before, after, computeFaceMove(before.sketch.depth, move)) };
 }
 
 function computeFaceMove(depth: number, move: (block: number) => number) {
@@ -176,7 +164,7 @@ export function reconcileCreation(before: WorldObject, change: number | Drawing,
     const after = withRules({
         ...rest,
         sketch,
-        ...remapFin(before, moveFace),
+        ...remapMounts(before, before, moveFace),
         ...(parts.length ? { parts } : {}),
         ...(keepCamera ? { camera: mount } : {})
     }, reconcileRules(before, parts, details));

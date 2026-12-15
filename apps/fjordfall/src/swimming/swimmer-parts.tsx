@@ -51,7 +51,7 @@ interface PartOptionsProps extends Props {
 function PartOptions({ item, design, change, openFin, suggestion }: PartOptionsProps) {
     const material = suggestion?.material;
     const fresh = !item.sketch.faceInks && !item.sketch.faceFinishes && !Object.keys(item.sketch.overrides).length;
-    const locked = !!item.swimDesign?.fin;
+    const locked = !!item.faceDesign || !!item.swimDesign?.fin;
     const reshaped = design.flip || design.rounded;
     const option = (key: keyof SwimmerDesign, label: string) => {
         return (
@@ -83,7 +83,11 @@ function PartOptions({ item, design, change, openFin, suggestion }: PartOptionsP
                     )}
             </div>
             <small>
-                {locked ? 'Remove the fin to change the shape.' : 'Flip mirrors the copy. Your drawing stays the same.'}
+                {item.faceDesign
+                    ? 'Remove the face before changing the shape.'
+                    : locked
+                    ? 'Remove the fin to change the shape.'
+                    : 'Flip mirrors the copy. Your drawing stays the same.'}
             </small>
             <div className="fin-tray">
                 <FinButton item={item} open={openFin} disabled={reshaped} />

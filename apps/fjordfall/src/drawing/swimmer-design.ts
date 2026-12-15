@@ -106,7 +106,7 @@ export function designSwimmer(item: WorldObject, options?: SwimmerDesign, drawin
     if (!options || item.parts || item.camera) {
         return item;
     }
-    if (item.swimDesign?.fin) {
+    if (item.faceDesign || item.swimDesign?.fin) {
         options = { ...options, flip: false, rounded: false };
     }
     const material = options.useMaterial && suggestSwimmer(item)?.material;

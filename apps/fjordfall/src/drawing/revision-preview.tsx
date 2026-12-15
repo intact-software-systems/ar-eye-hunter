@@ -1,10 +1,10 @@
 import { useEffect, useRef, useState } from 'react';
 
-import { FinMountPicker } from '../swimming/fin-mount-picker.tsx';
 import type { WorldObject } from '../world/fjord-world.ts';
 import type { StudioView } from '../world/studio-view.ts';
 import type { Studio } from '../world/studio.ts';
 import { AREA, computeSize, computeVolume, GRID_SIZE } from './extrusion.ts';
+import { MountPicker } from './mount-picker.tsx';
 
 function Profile({ item, title }: { item: WorldObject; title: string; }) {
     const { sketch } = item;
@@ -69,7 +69,7 @@ export function RevisionPreview({ studio }: { studio: Studio; }) {
             }}
         >
             <h2>{revision.kind === 'Depth' ? 'Change depth?' : 'Update your creation?'}</h2>
-            {!revision.needsFin && (
+            {!revision.needsFin && !revision.needsFace && (
                 <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 10 }}>
                     <Profile item={before} title="Before" />
                     <Profile item={after} title="Preview" />
@@ -88,36 +88,62 @@ interface RevisionActionsProps {
     readonly notice: string;
 }
 function RevisionActions({ studio, revision, notice }: RevisionActionsProps) {
-    const { after, blocked, saving, canCopy, needsFin } = revision;
+    const { after, blocked, saving, canCopy, needsFin, needsFace } = revision;
     const [fin, choose] = useState<number | 'remove'>();
-    const disabled = saving || (needsFin && fin === undefined);
+    const [face, chooseFace] = useState<number | 'remove'>();
+    const disabled = saving || (needsFace && face === undefined) || (needsFin && fin === undefined);
     return (
         <>
+            {needsFace && (!blocked || canCopy) && (
+                <MountRepair kind="Face" item={after} choice={face} choose={chooseFace} saving={saving} />
+            )}
             {needsFin && (!blocked || canCopy) && (
-                <fieldset disabled={saving}>
-                    <legend>The fin needs a new spot.</legend>
-                    <FinMountPicker item={after} face={typeof fin === 'number' ? fin : undefined} select={choose} />
-                    <button aria-pressed={fin === 'remove'} onClick={() => choose('remove')}>Remove fin</button>
-                    <small>{fin === 'remove' ? 'Fin will be removed. ' : ''}Swimming direction stays the same.</small>
-                </fieldset>
+                <MountRepair kind="Fin" item={after} choice={fin} choose={choose} saving={saving} />
             )}
             {notice && <p role="status">{notice}</p>}
             <button
                 className="primary"
                 disabled={disabled || !!blocked}
-                onClick={() => void studio.resolveRevision('update', fin)}
+                onClick={() => void studio.resolveRevision('update', { face, fin })}
             >
                 Update creation
             </button>
             {canCopy && (
                 <>
                     <small>Keep the original in My library and edit a new copy.</small>
-                    <button disabled={disabled} onClick={() => void studio.resolveRevision('copy', fin)}>
+                    <button disabled={disabled} onClick={() => void studio.resolveRevision('copy', { face, fin })}>
                         Create a copy
                     </button>
                 </>
             )}
             <button disabled={saving} onClick={() => void studio.resolveRevision('cancel')}>Cancel</button>
         </>
+    );
+}
+
+interface MountRepairProps {
+    readonly kind: 'Face' | 'Fin';
+    readonly item: WorldObject;
+    readonly choice: number | 'remove' | undefined;
+    readonly choose: (choice: number | 'remove') => void;
+    readonly saving: boolean;
+}
+
+function MountRepair({ kind, item, choice, choose, saving }: MountRepairProps) {
+    const name = kind.toLowerCase();
+    return (
+        <fieldset disabled={saving}>
+            <legend>The {name} needs a new spot.</legend>
+            <MountPicker
+                kind={kind}
+                item={item}
+                face={typeof choice === 'number' ? choice : undefined}
+                select={choose}
+            />
+            <button aria-pressed={choice === 'remove'} onClick={() => choose('remove')}>Remove {name}</button>
+            {kind === 'Fin' && (
+                <small>{choice === 'remove' ? 'Fin will be removed. ' : ''}Swimming direction stays the same.</small>
+            )}
+        </fieldset>
     );
 }

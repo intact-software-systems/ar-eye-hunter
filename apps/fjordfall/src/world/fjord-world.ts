@@ -33,16 +33,20 @@ export type TravelDesign =
     | { readonly version: 1; readonly wings: TravelPart; readonly wheels?: TravelPart; }
     | { readonly version: 1; readonly wings?: TravelPart; readonly wheels: TravelPart; };
 
+interface BlockMount {
+    readonly face: number;
+    readonly flip: boolean;
+    readonly tint: number;
+}
+export interface FaceDesign extends BlockMount {
+    readonly version: 1;
+    readonly style: 'Eye' | 'Pair' | 'Lid';
+    readonly personality: 'Curious' | 'Shy';
+}
 export interface SwimDesign {
     readonly version: 1;
     readonly heading: 'Left' | 'Right';
-    readonly fin?: {
-        readonly asset: string;
-        readonly revision: string;
-        readonly face: number;
-        readonly flip: boolean;
-        readonly tint: number;
-    };
+    readonly fin?: BlockMount & TravelPart;
 }
 export interface WorldObject extends GroundPoint {
     readonly id: string;
@@ -64,6 +68,7 @@ export interface WorldObject extends GroundPoint {
     readonly physics?: Physics;
     readonly camera?: { readonly block: number; readonly yaw: number; readonly pitch: number; };
     readonly swim?: Swimming;
+    readonly faceDesign?: FaceDesign;
     readonly swimDesign?: SwimDesign;
     readonly travelDesign?: TravelDesign;
     readonly behavior?: Behavior;

@@ -4,6 +4,7 @@ import type { ApiJsonValue } from '@shared/api/api-json-value.ts';
 import { Either } from '@shared/resilience/Either.ts';
 
 import { abilityConflict } from '../abilities/ability.ts';
+import { computeLooseMounts } from '../drawing/block-mount.ts';
 import {
     AREA,
     computeVolume,
@@ -14,7 +15,6 @@ import { validFacePaint } from '../materials/face-paint.ts';
 import { validateParts } from '../parts/part-selection.ts';
 import { validateLinkedRules } from '../rules/linked-rules.ts';
 import { resolvedActions, SELF } from '../rules/object-rule.ts';
-import { validFinMount } from '../swimming/swim-design.ts';
 import type { FjordWorld } from '../world/fjord-world.ts';
 import { isWorldShape, record } from '../world/is-world-shape.ts';
 import { FILE_LIMIT, validateWorld } from '../world/world-file.ts';
@@ -75,8 +75,10 @@ export function isCreation(world: FjordWorld, draft = false) {
     }
     const item = world.objects[0];
     const volume = computeVolume(item.sketch);
+    const { needsFace, needsFin } = computeLooseMounts(item, volume.cells);
     if (
-        !volume.count || !validFacePaint(item.sketch, volume.cells) || !validFinMount(item.swimDesign, volume.cells) ||
+        !volume.count || !validFacePaint(item.sketch, volume.cells) ||
+        needsFace || needsFin ||
         (item.camera && !volume.cells[item.camera.block]) ||
         Object.keys(item.sketch.overrides).some((key) => Number(key) >= AREA * MAX_DEPTH)
     ) {

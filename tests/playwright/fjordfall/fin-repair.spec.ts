@@ -5,13 +5,22 @@ import { createObject, createWorld } from '../../../apps/fjordfall/src/world/fjo
 
 import { button, worldFile } from './studio-controls.ts';
 
-async function editBoot(page: Page, face: number) {
+const eyes = {
+    version: 1,
+    style: 'Pair',
+    personality: 'Curious',
+    face: AREA * 6,
+    tint: 0xde8032,
+    flip: false
+} as const;
+async function editBoot(page: Page, face: number, faceDesign?: typeof eyes) {
     const base = createWorld('boot');
     const grid = base.sketch.grid.map((_, i) => i < 4 ? 3 : 0);
     const fin = { asset: 'striped-fin', revision: '1', flip: true, tint: 0x223344, face };
     const boot = {
         ...createObject(base, 'boot', { x: 0, z: 7 }),
         sketch: { ...base.sketch, depth: 3, grid },
+        faceDesign,
         swimDesign: { version: 1, heading: 'Right', fin }
     };
     await page.goto('/#studio');
@@ -96,5 +105,29 @@ test('return to six views after removing a fin with its block', async ({ page })
     await button(page, 'Apply changes').click();
     await expect(button(page, 'Saved')).toBeVisible();
     const { world } = await worldFile(page);
+    expect(world.objects[0].swimDesign).toEqual({ version: 1, heading: 'Right' });
+});
+test('repair eyes and a fin together before trimming their shared support', async ({ page, hasTouch }) => {
+    await editBoot(page, AREA * 6, eyes);
+    await page.getByRole('slider', { name: /Depth/ }).press('ArrowLeft');
+    const review = page.getByRole('dialog', { name: 'Review changes' });
+    const update = review.getByRole('button', { name: 'Update creation' });
+    await review.getByRole('button', { name: 'Remove fin' }).click();
+    await expect(update).toBeDisabled();
+    const picker = review.getByLabel('Face position blocks');
+    if (hasTouch) {
+        const box = (await picker.boundingBox())!;
+        await picker.tap({ position: { x: box.width * .3, y: box.height * .5 } });
+    }
+    else {
+        await picker.press('Enter');
+    }
+    await expect(update).toBeEnabled();
+    expect(await review.evaluate((node) => node.scrollWidth - node.clientWidth)).toBeLessThanOrEqual(1);
+    await update.click();
+    await button(page, 'Apply changes').click();
+    await expect(button(page, 'Saved')).toBeVisible();
+    const { world } = await worldFile(page);
+    expect(world.objects[0].faceDesign).toEqual({ ...eyes, face: AREA * 6 + 5 });
     expect(world.objects[0].swimDesign).toEqual({ version: 1, heading: 'Right' });
 });

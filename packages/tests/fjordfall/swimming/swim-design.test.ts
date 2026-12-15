@@ -6,6 +6,7 @@ import {
 
 import { Either } from '@shared/resilience/Either.ts';
 
+import { setAbility } from '../../../../apps/fjordfall/src/abilities/ability.ts';
 import { CloudLibrary } from '../../../../apps/fjordfall/src/library/cloud-library.ts';
 import { copyWorld } from '../../../../apps/fjordfall/src/library/copy-world.ts';
 import { libraryBackup, readBackup } from '../../../../apps/fjordfall/src/library/library-backup.ts';
@@ -58,6 +59,8 @@ const wings = { asset: 'feather-wing', revision: '1', tint: 0x58afe3 };
 const wheels = { asset: 'spoke-wheel', revision: '1', tint: 0xff8034 };
 const travelDesign = { version: 1, wings, wheels } as const;
 const vehicle = { ...boot, travelDesign };
+const faceDesign = { version: 1, style: 'Lid', personality: 'Shy', face: 5, tint: 0xdf30ee, flip: true } as const;
+const painted = { ...boot, faceDesign, sketch: { ...boot.sketch, faceInks: { 5: 2 } } };
 
 const slot: WorkspaceSlot = {
     version: 1,
@@ -141,6 +144,8 @@ it('preserves plain drawings, confirmed headings and unknown art through local f
         const item of [
             boot,
             vehicle,
+            painted,
+            { ...setAbility(setAbility(painted, 'Drive', true), 'Fly', true), swimDesign: design, travelDesign },
             { ...boot, travelDesign: { version: 1, wheels } as const },
             { ...boot, travelDesign: { version: 1, wings: { ...wings, revision: 'future' } } as const },
             { ...boot, swimDesign: heading },
@@ -354,33 +359,78 @@ it('returns the solo-only reason without queuing a leased boot with a swim desig
     }
 });
 
-it.each([vehicle, { ...boot, swimDesign: heading }])('rejects solo artwork in incoming room heads', async (item) => {
+it.each([painted, vehicle, { ...boot, swimDesign: heading }])('rejects solo artwork in incoming room heads', async (item) => {
     const candidate = { ...base, objects: [item] };
     const data = await packWorld(candidate);
     expect((await unpackWorld(data)).left).toMatch(/solo|swim/i);
 });
 
-it('rejects the whole mixed sync, private sharing and incoming account copies before changing either side', async () => {
-    const writes: string[] = [];
-    let remote: Record<string, string> = {};
-    const cloud = new CloudLibrary({
-        read: async () => remote,
-        append: async (_, id) => {
-            writes.push(id);
-            return true;
+it.each([draft, { ...draft, world: { ...base, objects: [painted] } }])(
+    'rejects the whole mixed sync, private sharing and incoming account copies before changing either side',
+    async (draft) => {
+        const writes: string[] = [];
+        let remote: Record<string, string> = {};
+        const cloud = new CloudLibrary({
+            read: async () => remote,
+            append: async (_, id) => {
+                writes.push(id);
+                return true;
+            }
+        }, 'alice');
+        cloud.enable();
+        const compressed = await compressFile(JSON.stringify(draft));
+        const sealed = await sealCopy(compressed, crypto);
+        const sync = await cloud.sync([plain, draft]);
+        const share = await cloud.share(draft);
+        remote = { [draft.id]: compressed };
+        const incoming = await cloud.sync([plain]);
+        remote = { copy: sealed.ciphertext };
+        const preview = await cloud.preview(sealed.code);
+        expect(writes).toEqual([]);
+        for (const result of [sync, share, incoming, preview]) {
+            expect(result.left).toMatch(/solo|swim/i);
         }
-    }, 'alice');
-    cloud.enable();
-    const compressed = await compressFile(JSON.stringify(draft));
-    const sealed = await sealCopy(compressed, crypto);
-    const sync = await cloud.sync([plain, draft]);
-    const share = await cloud.share(draft);
-    remote = { [draft.id]: compressed };
-    const incoming = await cloud.sync([plain]);
-    remote = { copy: sealed.ciphertext };
-    const preview = await cloud.preview(sealed.code);
-    expect(writes).toEqual([]);
-    for (const result of [sync, share, incoming, preview]) {
-        expect(result.left).toMatch(/solo|swim/i);
     }
+);
+
+it('accepts only complete faces on exposed supports in files, drafts and pending placements', async () => {
+    expect(validWorkspace({ ...slot, draft: painted }, base)).toBe(true);
+    for (
+        const change of [
+            { version: 2 },
+            { face: 1 },
+            { face: 12 },
+            { face: 5.5 },
+            { style: 'Other' },
+            { personality: 'Other' },
+            { flip: undefined },
+            { tint: 0x1000000 },
+            { url: 'https://untrusted.test' }
+        ]
+    ) {
+        const item = { ...painted, faceDesign: { ...faceDesign, ...change } };
+        const invalid = { ...base, objects: [item] };
+        expect((await readWorldFile(file(invalid))).left).toBeTruthy();
+        expect(isVersion({ ...draft, world: invalid })).toBe(false);
+    }
+    const buried = { ...painted, faceDesign: { ...faceDesign, face: 1 } };
+    expect(validWorkspace({ ...slot, draft: painted, pending: buried }, base)).toBe(false);
+});
+
+it('repins the face without allowing a later library update to remove it', () => {
+    const target = { ...draft, world: { ...base, objects: [painted] } };
+    const versions = [plain, target];
+    const world = { ...base, objects: [{ ...boot, libraryVersion: plain.id }] };
+    const request = { world, versions, target, ids: [boot.id] };
+    const pinned = previewUpdates(request).world!;
+    expect(pinned.objects).toEqual([{ ...painted, libraryVersion: target.id }]);
+    const next = { ...plain, id: 'next', parent: target.id };
+    expect(previewUpdates({ ...request, world: pinned, versions: [...versions, next], target: next }).world).toBeUndefined();
+});
+
+it('refuses private files with a hidden face support', async () => {
+    const hidden = { id: 'eye', name: 'Eye', blocks: [0], hidden: true, locked: false, axis: 'x', pivot: 0, travel: 1, light: '#ffffff', ability: 'Manual' };
+    const candidate = { ...base, objects: [{ ...painted, parts: [hidden] }] };
+    expect((await readWorldFile(file(candidate))).left).toMatch(/face/i);
+    expect(isVersion({ ...draft, world: candidate })).toBe(false);
 });

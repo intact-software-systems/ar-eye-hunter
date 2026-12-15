@@ -6,11 +6,11 @@ import { jsonEquals } from '@shared/repository/state-utils.ts';
 import { PartColours, partColours } from '../abilities/part-colours.tsx';
 import { computeVolume } from '../drawing/extrusion.ts';
 import { fishProfile } from '../drawing/fish-profile.ts';
+import { MountPicker } from '../drawing/mount-picker.tsx';
 import { resolveSwimHeading } from '../play/swim-heading.ts';
 import { isStripedFin, stripedFin } from '../scene/striped-fin.ts';
 import type { SwimDesign, WorldObject } from '../world/fjord-world.ts';
 import type { Studio } from '../world/studio.ts';
-import { FinMountPicker } from './fin-mount-picker.tsx';
 
 export interface FinEdit {
     readonly source: WorldObject;
@@ -94,7 +94,7 @@ export function FinEditor({ studio, edit, change, done }: EditorProps) {
     }
     return (
         <div className="fin-editor">
-            <FinMountPicker item={source} face={fin?.face} select={mount} />
+            <MountPicker kind="Fin" item={source} face={fin?.face} select={mount} />
             <div className="row">
                 <span>Swim</span>
                 <button aria-pressed={heading === 'Left'} onClick={() => choose('Left')}>
