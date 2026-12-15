@@ -1,4 +1,4 @@
-import { useLayoutEffect, useRef, useState } from 'react';
+import { useLayoutEffect, useRef, useState, useSyncExternalStore } from 'react';
 
 import { gaits } from '../abilities/travel-design.ts';
 import { Thumbnail } from '../rules/rule-editor.tsx';
@@ -61,6 +61,7 @@ export function PrepareRide(props: PrepareProps) {
                 <strong>{source.name}</strong>
             </div>
             <RidePowers {...{ surface, power, equip, pending, rocky, setRocky }} />
+            <GuidePreview studio={studio} />
             <small>
                 Only the copy changes. We fit it to the course and give it new controls, default physics and no rules of
                 its own.
@@ -70,6 +71,26 @@ export function PrepareRide(props: PrepareProps) {
                 {pending ? 'Saving…' : 'Start adventure'}
             </button>
         </>
+    );
+}
+
+function GuidePreview({ studio }: { readonly studio: Studio; }) {
+    const { bond } = useSyncExternalStore(studio.companion.subscribe, studio.companion.snapshot);
+    if (!bond) {
+        return <small>Want a guide? Choose Bring to life → Companion on a drawing first.</small>;
+    }
+    const { world, worlds } = studio.snapshot();
+    const home = world.id === bond.world ? world : worlds.find((slot) => slot.id === bond.world);
+    const guide = home && !home.game && home.objects.find((item) => item.id === bond.object);
+    if (!guide) {
+        return <small>Home drawing unavailable. You can still play solo.</small>;
+    }
+    return (
+        <small>
+            {bond.travelling
+                ? guide.name + ' will guide you. Use the paw to send your companion home.'
+                : guide.name + ' is resting. Use the paw during play to bring your companion along.'}
+        </small>
     );
 }
 

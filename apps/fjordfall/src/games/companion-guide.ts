@@ -1,10 +1,14 @@
-import type { GroundPoint } from '../world/fjord-world.ts';
+import { computeSize, computeVolume } from '../drawing/extrusion.ts';
+import type { FjordWorld, GroundPoint } from '../world/fjord-world.ts';
+import { overlaps, projectedRadius } from '../world/footprint.ts';
 
 interface GuidePoint extends GroundPoint {
     readonly y: number;
+    readonly yaw: number;
 }
 
 interface GuideInput {
+    readonly splitRock?: ReturnType<typeof splitRockClearance>;
     readonly origin: GuidePoint;
     readonly yaw: number;
     readonly target: string;
@@ -12,10 +16,24 @@ interface GuideInput {
     readonly hazard?: string;
 }
 
+export function splitRockClearance(world: FjordWorld) {
+    const rock = world.objects.find((item) => item.id === 'split-rock' && item.solid);
+    const ride = world.objects.find((item) => item.id === 'ride');
+    if (!rock || !ride) {
+        return;
+    }
+    const obstacle = computeSize(computeVolume(rock.sketch), rock.scale);
+    const vehicle = computeSize(computeVolume(ride.sketch), ride.scale);
+    return { obstacle, vehicle };
+}
+
 const labels = new Map([
     ['marker-0', 'Trout'],
     ['marker-1', 'Blue gate'],
-    ['marker-3', 'Shelter']
+    ['marker-3', 'Shelter'],
+    ['sunstone', 'Sunstone'],
+    ['sea-gate', 'Sea gate'],
+    ['lighthouse', 'Lighthouse']
 ]);
 
 function bearing(origin: GroundPoint, yaw: number, point: GroundPoint) {
@@ -38,7 +56,7 @@ function directions({ distance, right, ahead }: ReturnType<typeof bearing>) {
     return right < 0 ? 'Left' : 'Right';
 }
 
-export function companionGuide({ origin, yaw, target, poses, hazard }: GuideInput) {
+export function companionGuide({ origin, yaw, target, poses, hazard, splitRock }: GuideInput) {
     const goal = poses.find((pose) => pose.id === target);
     const label = labels.get(target);
     if (!goal || !label) {
@@ -46,6 +64,23 @@ export function companionGuide({ origin, yaw, target, poses, hazard }: GuideInpu
     }
     const course = bearing(origin, yaw, goal);
     const metres = Math.ceil(course.distance) + ' m';
+    const split = target === 'sea-gate' && poses.find((pose) => pose.id === 'split-rock');
+    if (split && splitRock) {
+        const route = Math.atan2(origin.x - goal.x, origin.z - goal.z);
+        const obstacle = bearing(origin, route, split);
+        const rock = { ...splitRock.obstacle, ...split };
+        const ride = { ...splitRock.vehicle, ...origin };
+        const width = projectedRadius(rock, route) + projectedRadius(ride, route);
+        if (
+            overlaps(rock, ride) ||
+            (obstacle.ahead > 0 && obstacle.ahead < course.distance && Math.abs(obstacle.right) < width)
+        ) {
+            if (origin.y >= split.y + rock.height + .1) {
+                return label + ' · Stay above Split Rock';
+            }
+            return label + (origin.y > split.y ? ' · Climb or go around Split Rock' : ' · Split Rock! Steer around');
+        }
+    }
     if (origin.y > goal.y + 1) {
         return label + ' · Descend · ' + metres;
     }

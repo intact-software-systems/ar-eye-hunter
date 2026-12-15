@@ -5,7 +5,7 @@ import {
     useState
 } from 'react';
 
-import { companionGuide } from '../games/companion-guide.ts';
+import { companionGuide, splitRockClearance } from '../games/companion-guide.ts';
 import { adventureFor } from '../games/create-adventure.ts';
 import { lagoonLantern } from '../home/lagoon.ts';
 import {
@@ -171,6 +171,7 @@ function createDisplayReader({ session, view, sandbox, play }: Playback) {
     const { input, demo } = session;
     const world = view.testing?.world ?? view.world;
     const hazard = world.game?.objectives.find((goal) => goal.kind === 'Hazard')?.object;
+    const splitRock = adventureFor(world) === 'The Lost Lighthouse' ? splitRockClearance(world) : undefined;
     const colours = new Map(world.objects.map((item) => [item.id, item.light]));
     let lightUntil = 0;
     let glow: string | undefined;
@@ -186,6 +187,7 @@ function createDisplayReader({ session, view, sandbox, play }: Playback) {
                     yaw: frame.camera.yaw,
                     poses: frame.poses,
                     target,
+                    splitRock,
                     hazard
                 });
             }
@@ -207,8 +209,8 @@ function createDisplayReader({ session, view, sandbox, play }: Playback) {
         }
         display.focus = focus;
         display.controller = input.controller.connected;
+        display.waitingForWater = play?.waitingForWater;
         if (sandbox) {
-            display.waitingForWater = sandbox.waitingForWater;
             display.directions = input.navigation.update(frame, sandbox.walkingView(), input.view);
         }
         else if (!play && input.navigation.target) {

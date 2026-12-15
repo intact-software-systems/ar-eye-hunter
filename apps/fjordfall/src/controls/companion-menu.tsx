@@ -25,7 +25,7 @@ export function usePlayCompanion({ studio, scene, solo, reset, demo, waitingForW
     const { bond, busy, temporary, forgetFailed } = useSyncExternalStore(choice.subscribe, choice.snapshot);
     const { world, testing, worlds } = studio.snapshot();
     const adventure = adventureFor(world);
-    const allowed = !demo && !studio.room && (!world.game || adventure === 'Rescue') && !testing;
+    const allowed = !demo && !studio.room && (!world.game || !!adventure) && !testing;
     const here = world.id === bond?.world;
     const home = here ? world : worlds.find((slot) => slot.id === bond?.world && !slot.game);
     const drawing = home?.objects.find((item) => item.id === bond?.object);
@@ -167,7 +167,7 @@ export function CompanionMenu({ state }: { readonly state: NonNullable<ReturnTyp
                             >
                                 {bond.travelling ? 'Send home' : 'Come along'}
                             </button>
-                            {!here && (
+                            {!here && !state.adventure && (
                                 <button
                                     disabled={busy}
                                     onClick={() => {
