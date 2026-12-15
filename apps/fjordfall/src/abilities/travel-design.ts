@@ -7,20 +7,49 @@ import { defaults } from './ability.ts';
 import { applyRecipe } from './motion-recipe.ts';
 import { travelParts } from './travel-parts.ts';
 
+export const gaits = ['Walk'] as const;
+export type Gait = typeof gaits[number];
+
+export function withGait(item: WorldObject, kind: Gait, tint: number): WorldObject {
+    const wings = item.travelDesign?.wings;
+    return { ...item, travelDesign: { version: 1, gait: { kind, tint }, ...(wings ? { wings } : {}) } };
+}
+
+export function withoutGait(item: WorldObject): WorldObject {
+    if (!item.travelDesign?.gait) {
+        return item;
+    }
+    const { travelDesign, ...rest } = item;
+    return travelDesign.wings ? { ...rest, travelDesign: { version: 1, wings: travelDesign.wings } } : rest;
+}
+
+export function proposeGait(world: FjordWorld, item: WorldObject, kind: Gait): WorldObject | string {
+    const model = enableTravel(world, item, 'Drive');
+    return typeof model === 'string' ? model : withGait(model, kind, item.travelDesign?.gait?.tint ?? 0xff514a);
+}
+
 export const travelPairs = { Fly: 'wings', Drive: 'wheels' } as const;
 export type TravelControl = keyof typeof travelPairs;
 
-export function proposeTravel(world: FjordWorld, item: WorldObject, name: TravelControl): WorldObject | string {
-    const { horn, lights, enabled } = item.abilities ?? defaults;
-    const model = applyRecipe({
+function enableTravel(world: FjordWorld, item: WorldObject, name: TravelControl) {
+    const { horn, lights } = item.abilities ?? defaults;
+    return applyRecipe({
         world,
         item,
         recipe: { kind: name === 'Fly' ? 'Fly' : 'Vehicle', speed: item.speed, horn, lights },
         trackId: '',
         destination: ''
     });
+}
+
+export function proposeTravel(world: FjordWorld, item: WorldObject, name: TravelControl): WorldObject | string {
+    const model = enableTravel(world, item, name);
     const pair = travelPairs[name];
-    if (typeof model === 'string' || enabled.includes(name) || item.travelDesign?.[pair]) {
+    if (typeof model === 'string' || item.travelDesign?.[pair]) {
+        return model;
+    }
+    const replaceLegs = name === 'Drive' && item.travelDesign?.gait;
+    if (!replaceLegs && item.abilities?.enabled.includes(name)) {
         return model;
     }
     return withTravelPart(model, pair, travelParts[pair]);
@@ -34,6 +63,9 @@ export function withTravelPart(
     const { travelDesign, ...rest } = item;
     const wings = pair === 'wings' ? part : travelDesign?.wings;
     const wheels = pair === 'wheels' ? part : travelDesign?.wheels;
+    if (!wheels && travelDesign?.gait) {
+        return { ...rest, travelDesign: { version: 1, gait: travelDesign.gait, ...(wings ? { wings } : {}) } };
+    }
     if (wings && wheels) {
         return { ...rest, travelDesign: { version: 1, wings, wheels } };
     }

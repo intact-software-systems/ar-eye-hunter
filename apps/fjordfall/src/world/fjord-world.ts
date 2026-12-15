@@ -1,4 +1,5 @@
 import { setAbility, type AbilitySettings } from '../abilities/ability.ts';
+import type { Gait } from '../abilities/travel-design.ts';
 import { createSketch, type Sketch } from '../drawing/extrusion.ts';
 import type { PaintProperties, surfaceEffects } from '../drawing/palette.ts';
 import type { GameDefinition } from '../games/game-definition.ts';
@@ -30,8 +31,14 @@ export interface TravelPart {
 }
 
 export type TravelDesign =
-    | { readonly version: 1; readonly wings: TravelPart; readonly wheels?: TravelPart; }
-    | { readonly version: 1; readonly wings?: TravelPart; readonly wheels: TravelPart; };
+    | {
+        readonly version: 1;
+        readonly wings?: TravelPart;
+        readonly wheels?: never;
+        readonly gait: { readonly kind: Gait; readonly tint: number; };
+    }
+    | { readonly version: 1; readonly wings: TravelPart; readonly wheels?: TravelPart; readonly gait?: never; }
+    | { readonly version: 1; readonly wings?: TravelPart; readonly wheels: TravelPart; readonly gait?: never; };
 
 interface BlockMount {
     readonly face: number;

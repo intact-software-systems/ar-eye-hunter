@@ -86,7 +86,7 @@ function updateModel(placed: WorldObject, source: WorldObject, target: WorldObje
 }
 
 function designConflict(placed: WorldObject, source: WorldObject, target: WorldObject) {
-    const names = { swimDesign: 'swim design', travelDesign: 'wings or wheels', faceDesign: 'face' };
+    const names = { swimDesign: 'swim design', travelDesign: 'wings, wheels or legs', faceDesign: 'face' };
     for (const key of ['swimDesign', 'travelDesign', 'faceDesign'] as const) {
         if (!jsonEquals(placed[key], source[key]) && !jsonEquals(placed[key], target[key])) {
             return 'Local edits to the ' + names[key] + ' conflict. Keep this copy or detach it.';
@@ -98,7 +98,7 @@ function designConflict(placed: WorldObject, source: WorldObject, target: WorldO
     if ((placed.swimDesign && !target.swimDesign) || (placed.swimDesign?.fin && !target.swimDesign?.fin)) {
         return 'This update removes your swim design or fin. Keep this copy or detach it.';
     }
-    for (const pair of ['wings', 'wheels'] as const) {
+    for (const pair of ['wings', 'wheels', 'gait'] as const) {
         if (placed.travelDesign?.[pair] && !target.travelDesign?.[pair]) {
             return 'This update removes your ' + pair + '. Keep this copy or detach it.';
         }

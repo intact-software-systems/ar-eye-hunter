@@ -168,8 +168,9 @@ export class Participant {
         this.updateFloor(space, box);
         if (driver) {
             // Measure the accepted segment before an impact changes the sign of the speed.
-            if (driver.item.travelDesign?.wheels && driver.altitude < .1) {
-                driver.wheelMetres += Math.sign(this.speed) * Math.hypot(box.x - from.x, box.z - from.z);
+            const design = driver.item.travelDesign;
+            if ((design?.wheels || design?.gait) && driver.altitude < .1) {
+                driver.groundMetres += Math.sign(this.speed) * Math.hypot(box.x - from.x, box.z - from.z);
             }
             driver.box = box;
             this.yaw += box.yaw - from.yaw;
@@ -429,7 +430,9 @@ export class Participant {
     }
 
     private drive(input: PlayInput, driver: PlayObject): Footprint {
-        const limit = driver.item.speed;
+        const limit = driver.item.travelDesign?.gait && driver.altitude < .1
+            ? Math.min(4, driver.item.speed)
+            : driver.item.speed;
         const target = Math.max(-limit / 2, Math.min(limit, limit * input.move));
         const acceleration = (input.move === 0 ? 6 : this.speed * input.move < 0 ? 18 : 9) * driver.physics.grip /
             driver.physics.weight;

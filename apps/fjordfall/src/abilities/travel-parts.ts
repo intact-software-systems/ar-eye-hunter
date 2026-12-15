@@ -12,6 +12,7 @@ interface TravelDimensions {
 }
 
 interface TravelFit {
+    readonly clearance: number;
     readonly wing: number;
     readonly radius: number;
     readonly axles: readonly number[];
@@ -43,9 +44,10 @@ export function computeTravelFit(
     const wing = item.travelDesign?.wings ? Math.min(1.8, span * .56) : 0;
     const hinge = Math.max(size.height * .68, radius * 2 + wing * .09);
     const axles = length >= 4 * radius ? [-length * .28, length * .28] : [0];
-    const width = across + 2 * Math.max(wing * 1.02, radius * .64);
-    const depth = Math.max(length, wing * .72, 2 * (Math.abs(axles[0]) + radius));
-    const height = Math.max(size.height, radius * 2, hinge + wing * .8);
+    const clearance = item.travelDesign?.gait ? Math.min(.85, Math.max(.18, span * .32)) : 0;
+    const width = across + 2 * Math.max(wing * 1.02, radius * .64, clearance * .85);
+    const depth = Math.max(length + clearance * 1.3, wing * .72, 2 * (Math.abs(axles[0]) + radius));
+    const height = clearance + Math.max(size.height, radius * 2, hinge + wing * .8);
     const bounds = item.forward % 2 ? { width: depth, depth: width, height } : { width, depth, height };
-    return { wing, radius, axles, side: across / 2, hinge, bounds };
+    return { clearance, wing, radius, axles, side: across / 2, hinge, bounds };
 }

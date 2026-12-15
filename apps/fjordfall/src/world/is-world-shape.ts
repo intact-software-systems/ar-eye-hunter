@@ -1,6 +1,7 @@
 import Ajv from 'ajv';
 
 import { abilities } from '../abilities/ability.ts';
+import { gaits } from '../abilities/travel-design.ts';
 import { AREA, MAX_DEPTH } from '../drawing/extrusion.ts';
 import { palette, surfaceEffects } from '../drawing/palette.ts';
 import { objectives } from '../games/game-definition.ts';
@@ -149,6 +150,9 @@ export const worldObject = record({
     height: { type: 'number', minimum: 0, maximum: 64 },
     travelDesign: {
         anyOf: [
+            record({ version: { const: 1 }, gait: record({ kind: { enum: gaits }, tint: art.tint }) }, {
+                wings: travelPart
+            }),
             record({ version: { const: 1 }, wings: travelPart }, { wheels: travelPart }),
             record({ version: { const: 1 }, wheels: travelPart }, { wings: travelPart })
         ]

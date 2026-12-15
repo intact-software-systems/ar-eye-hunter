@@ -640,14 +640,14 @@ export class SoloPlay {
     private frames(players: readonly Participant[], solo: boolean) {
         const space = this.space();
         const poses = this.objects.filter((object) => !object.broken).map((
-            { box, elevation, item, flashTick, lit, animations, breach, swimTicks, flying, wheelMetres }
+            { box, elevation, item, flashTick, lit, animations, breach, swimTicks, flying, groundMetres }
         ) => ({
             id: item.id,
             x: box.x,
             z: box.z,
             yaw: box.yaw,
             ...(solo && item.swimDesign ? { swimTicks } : {}),
-            ...(solo && item.travelDesign ? { travel: { flying, metres: wheelMetres } } : {}),
+            ...(solo && item.travelDesign ? { travel: { flying, metres: groundMetres } } : {}),
             y: elevation,
             animations: [...animations].map(([id, start]) => ({ id, start: this.completedTicks + start })),
             rx: this.spin(item, 'x'),

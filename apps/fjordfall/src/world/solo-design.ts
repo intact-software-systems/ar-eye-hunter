@@ -1,7 +1,7 @@
 import type { FjordWorld } from './fjord-world.ts';
 
 export const soloDesignNotice =
-    'Faces, wings, wheels and swim designs are solo only. Export a file to share this copy.';
+    'Faces, wings, wheels, legs and swim designs are solo only. Export a file to share this copy.';
 
 export function hasSoloDesign(world: FjordWorld) {
     return world.objects.some((item) =>

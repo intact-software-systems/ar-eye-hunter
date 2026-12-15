@@ -53,7 +53,7 @@ export class PlayObject {
     carrier?: PlayObject;
     waypoint = 0;
     swimTicks = 0;
-    wheelMetres = 0;
+    groundMetres = 0;
     get flying() {
         return this.altitude >= .1 && !!this.item.abilities?.enabled.includes('Fly');
     }
