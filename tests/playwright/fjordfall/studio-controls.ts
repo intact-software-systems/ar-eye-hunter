@@ -66,3 +66,29 @@ export async function holdWorldSave(afterArchive = false) {
     document.addEventListener('release-save', () => unlocked.resolve(), { once: true });
     await acquired.promise;
 }
+
+export async function drawBoot(page: Page) {
+    const rect = (await page.getByLabel('Drawing canvas').boundingBox())!;
+    const scale = Math.min(rect.width, rect.height) / 64;
+    function point([x, y]: number[]) {
+        return [rect.x + rect.width / 2 + (x - 31.5) * scale, rect.y + rect.height / 2 + (y - 31.5) * scale] as const;
+    }
+    async function stroke(path: number[][]) {
+        await page.mouse.move(...point(path[0]));
+        await page.mouse.down();
+        for (const pixel of path.slice(1)) {
+            await page.mouse.move(...point(pixel), { steps: 4 });
+        }
+        await page.mouse.up();
+    }
+
+    await button(page, 'Colour #ffad3c').click();
+    await stroke([[17, 17], [32, 17], [31, 33], [34, 36], [44, 36], [48, 39], [49, 45], [15, 45], [17, 17]]);
+    await button(page, 'Fill').click();
+    await page.mouse.click(...point([21, 24]));
+    await button(page, 'Colour #cc4144').click();
+    await button(page, 'Brush').click();
+    await stroke([[26, 25], [26, 26]]);
+    await button(page, 'Colour #455366').click();
+    await stroke([[16, 45], [48, 45]]);
+}

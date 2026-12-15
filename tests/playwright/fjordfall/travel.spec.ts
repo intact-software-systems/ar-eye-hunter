@@ -1,12 +1,75 @@
 import { expect, test, type Page } from '@playwright/test';
 
-import { button } from './studio-controls.ts';
+import { button, drawBoot, picture, worldFile } from './studio-controls.ts';
 
 async function choose(page: Page, ...names: string[]) {
     for (const name of names) {
         await button(page, name).click();
     }
 }
+
+test('drive a winged boot, lift off and keep its colours offline and on another device', async ({ page, browser, context, baseURL }) => {
+    await page.goto('/');
+    await choose(page, 'Start drawing', 'Draw mine');
+    await drawBoot(page);
+    await choose(page, 'Make 3D');
+    const original = (await worldFile(page)).world.sketch;
+    await choose(page, 'Close', 'Bring to life', 'Fly', 'Berry');
+    await picture(page, 'winged-boot');
+    await choose(page, 'Keep Fly', 'Bring to life', 'Drive', 'Aqua');
+    await picture(page, 'road-boot');
+    await choose(page, 'Choose world', 'Fjordfall · 0 objects', 'Start driving');
+    await expect(button(page, 'Exit Creation 1')).toBeVisible();
+    await page.keyboard.down('w');
+    await expect(page.getByText(/^[1-9][0-9]* km\/h$/)).toBeVisible();
+    await picture(page, 'on-road');
+    await page.keyboard.press('r', { delay: 900 });
+    await page.keyboard.up('w');
+    await picture(page, 'airborne');
+    await choose(page, 'Exit Creation 1');
+    await expect(page.getByText('Land before getting out.', { exact: true })).toBeVisible();
+    await choose(page, 'Edit world');
+    const { world, file } = await worldFile(page);
+    const model = world.objects[0];
+    expect(model.sketch.grid).toEqual(original.grid);
+    expect(model.abilities?.enabled).toEqual(expect.arrayContaining(['Drive', 'Fly']));
+    expect(model.travelDesign).toEqual({
+        version: 1,
+        wings: { asset: 'feather-wing', revision: '1', tint: 0xff3399 },
+        wheels: { asset: 'spoke-wheel', revision: '1', tint: 0x41e3d1 }
+    });
+    await page.evaluate(async () => (await navigator.serviceWorker.ready).active?.state);
+    await context.setOffline(true);
+    const [, wing, wheel] = await Promise.all([
+        page.reload(),
+        page.waitForResponse('**/assets/feather-wing.*.glb'),
+        page.waitForResponse('**/assets/spoke-wheel.*.glb')
+    ]);
+    for (const part of [wing, wheel]) {
+        expect((await part.body()).toString('ascii', 0, 4)).toBe('glTF');
+    }
+    expect((await worldFile(page)).world.objects[0]).toEqual(model);
+    const viewport = page.viewportSize()!;
+    await page.close();
+    const other = await browser.newPage({ baseURL, viewport });
+    await other.goto('/#studio');
+    await choose(other, 'Worlds');
+    await other.getByLabel('Import world').setInputFiles(file);
+    await expect(button(other, 'Creation 1')).toBeVisible();
+    const imported = (await worldFile(other)).world.objects[0];
+    expect(imported).toMatchObject({
+        sketch: model.sketch,
+        abilities: model.abilities,
+        travelDesign: model.travelDesign
+    });
+    await choose(other, 'Close', 'Creation 1', 'Drive', 'Remove wheels', 'Keep ability');
+    await expect(button(other, 'Saved')).toBeVisible();
+    const edited = (await worldFile(other)).world.objects[0];
+    expect(edited.travelDesign).toEqual({ version: 1, wings: model.travelDesign?.wings });
+    expect(edited.abilities).toEqual(model.abilities);
+    expect(edited.sketch).toEqual(model.sketch);
+    await other.close();
+});
 
 test('a flying driver learns the ground control that is actually on screen', async ({ page, hasTouch }) => {
     await page.goto('/#studio');
@@ -23,4 +86,46 @@ test('a flying driver learns the ground control that is actually on screen', asy
     await page.keyboard.down('w');
     await expect(page.getByRole('status', { name: 'Ability worked' })).toContainText('drove');
     await page.keyboard.up('w');
+});
+
+test('keep wheels in one edit, undo and redo on a small screen', async ({ page }) => {
+    await page.setViewportSize({ width: 320, height: 568 });
+    await page.emulateMedia({ reducedMotion: 'reduce' });
+    await page.goto('/#studio');
+    await choose(page, 'Try the trout', 'Make 3D', 'Bring to life', 'Drive');
+    await expect(button(page, 'Resume preview')).toBeVisible();
+    await expect(page.getByLabel('Drive preview')).toBeInViewport({ ratio: .95 });
+    const dialog = page.getByRole('dialog');
+    expect(await dialog.evaluate((node) => node.scrollWidth - node.clientWidth)).toBeLessThanOrEqual(1);
+    await choose(page, 'Berry');
+    await picture(page, 'compact-wheels');
+    await choose(page, 'Keep Drive', 'Undo', 'Bring to life', 'Drive');
+    await expect(button(page, 'Berry')).toHaveAttribute('aria-pressed', 'false');
+    await choose(page, 'Cancel', 'Redo', 'Bring to life', 'Drive');
+    await expect(button(page, 'Berry')).toHaveAttribute('aria-pressed', 'true');
+    await choose(page, 'Remove wheels');
+    await page.keyboard.press('Escape');
+    await choose(page, 'Bring to life', 'Drive');
+    await expect(button(page, 'Remove wheels')).toBeVisible();
+});
+
+test.describe('missing art', () => {
+    test.use({ serviceWorkers: 'block' });
+
+    test('a one-pixel drawing can still fly without its wing file', async ({ page }) => {
+        const wing = '**/assets/feather-wing.*.glb';
+        await page.route(wing, (route) => route.abort());
+        await page.goto('/#studio');
+        await choose(page, 'Draw mine');
+        await page.getByLabel('Drawing canvas').click();
+        const failed = page.waitForEvent('requestfailed', (request) => request.url().includes('feather-wing.'));
+        await choose(page, 'Make 3D', 'Bring to life', 'Fly');
+        await failed;
+        await picture(page, 'marker-wings');
+        await choose(page, 'Choose world', 'Fjordfall · 0 objects', 'Take flight');
+        await expect(button(page, 'Exit Creation 1')).toBeVisible();
+        await page.keyboard.down('w');
+        await expect(page.getByText(/^[1-9][0-9]* km\/h$/)).toBeVisible();
+        await page.keyboard.up('w');
+    });
 });
