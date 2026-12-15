@@ -60,6 +60,9 @@ test('retry forgetting after device storage fails and keep the choice after relo
     const warning = page.getByRole('alert').filter({ hasText: 'Could not forget permanently' });
     await expect(warning).toBeVisible();
     await picture(page, 'forget-failed');
+    await page.getByLabel('Play speed').selectOption('0');
+    await expect(button(page, 'Resume')).toBeVisible();
+    await expect(warning).toBeVisible();
     await button(page, 'Retry').click();
     await expect(warning).toBeHidden();
     await page.reload();
@@ -111,4 +114,16 @@ test('offer a swimming destination when the saved cove has no swimmable water', 
     await expect(menu).toContainText('Archipelago');
     await button(page, 'Fly').click();
     await expect(menu).toContainText('Flying with you');
+});
+
+test('freeze companion changes until play resumes and can check for water', async ({ page }) => {
+    await meet(page);
+    await button(page, 'Close').click();
+    await page.getByLabel('Play speed').selectOption('0');
+    await expect(button(page, 'Resume')).toBeVisible();
+    await expect(button(page, 'My companion')).toBeHidden();
+    await button(page, 'Resume').click();
+    await button(page, 'My companion').click();
+    await button(page, 'Swim').click();
+    await expect(page.getByRole('dialog', { name: 'My companion' })).toContainText('Waiting for water');
 });

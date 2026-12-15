@@ -129,7 +129,9 @@ function PlaybackBar({ props, session, canAdjust, replay, rate, speed }: Playbac
             {canAdjust && !world.game && rate !== 0 && (
                 <ExplorationMap input={input} world={world} navigation={input.navigation} />
             )}
-            {session.companion && <CompanionMenu state={session.companion} />}
+            {session.companion && (rate !== 0 || session.companion.forgetFailed) && (
+                <CompanionMenu state={session.companion} />
+            )}
             {studio.room && !testing && <QuickMessages room={studio.room} />}
         </SessionBar>
     );
