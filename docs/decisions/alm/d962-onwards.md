@@ -4275,78 +4275,76 @@ The question on the post-admission ends and its options, word for word as put to
 
 ### D1106
 
-- Date: 2026-12-11; changed 2026-12-12
+- Date: 2026-12-11; changed 2026-12-12 and 2026-12-15
 - Status: In force
 - Question: On `main`, an ordered WS stream can stall for good at the WS server's `every-track`
   observer: its release lets a held copy go only when the delivered position equals the copy's
   stated predecessor exactly, so a copy whose predecessor was already passed waits forever. How
   should this be handled? Asked in the session of 2026-12-11; the question and its options, word for
   word, are below. On 2026-12-12 a second question asked what the release does with a stored copy
-  it would pass, and a third whether an arriving copy and the bounded hold's entry do the same; they
-  and their options, word for word, are below too.
+  it would pass, and a third whether an arriving copy and the bounded hold's entry do the same. On
+  2026-12-15 a fourth asked how to fix the stop the slot rewrite of the second and third rulings
+  left at the WS server. They and their options, word for word, are below too.
 - Options: as asked, below.
 - Decision: "Own PR now, test first (Recommended)", then, on 2026-12-12, "Deliver both in order
-  (Recommended)" and "Extend #1176 now (Recommended)". At `every-track` the release
-  (`resolveReleasableSeq` in `compute-al-ordering-observation.ts`) lets a held copy above the
-  position go once the position reaches or passes any position the owner offers it at
-  (`toALInboundBufferedPriorSeqs`), the next sequence still first. Before a copy it passes a stored
-  copy for, the WS server releases each stored copy between the position and it, lowest first, on
-  all three paths: the release past a copy (`resolveReleasableSeq`), an arriving copy admitted in
-  order past stored ones (`computeContiguousOrdering`, `omitted`), and the bounded hold's entry
-  (`computeALOrderingEntry`, `entered`), one rule over one helper (`toStoredSeqsAbove`). The copy's
-  carrier prior says the origin awaited no WS send between that prior and it when it sent it, so a
-  stored copy between waits on nothing that will come. Every stored copy at the WS server has an entry in the offered
-  positions, empty when it offers none, so the release tells a stored copy from a sequence whose
-  slot a newer message of its key deleted, which it still steps over. In the same commit, each
-  stored copy released at a position below the sequence its slot waits on has that slot rewritten
-  to wait on the position it was released at: the stored or arriving copy released before it, or
-  the track's position for the lowest (`toALInboundRewrittenSlots` in
-  `al-inbound-delivery-mutations.ts`). A released sequence with no stored slot (deleted by a newer
-  message of its key, or expired) is no position: no delivery completes it. A first build took the
-  positions from every released sequence, so a stored copy released after a deleted one waited on
-  it, and the gate held the whole track (review of 2026-12-12). Taking no position from an expired
-  sequence also delivers a case `main` does not: 3 waiting on 2 expires, 4 names 3, then 2 and 5
-  arrive; #1176 delivers `[1, 2, 4, 5]`, where `main` delivers `[1, 2]` and ends 4 and 5
-  `resync-required`. The arrival
-  writes it in its admission commit, combined with item 17 slice C's rewrite past a deleted slot;
-  the bounded hold writes it in its own commit (`computeALInboundHeldTrackEntry`), merged with its
-  existing rewrite of a copy released past expired ones (`passedPriorSeqs`), which makes such a
-  copy wait on the released copy before it even where it waited lower, on a sequence before the
-  entry that is never delivered; a slot that rewrite reaches needs no other. Deleting
-  `passedPriorSeqs` for the one rule stopped a session's track in the realistic-prior fuzz (seed 2,
-  case 84), now pinned by a test. Each slot gets one `set-buffered`, merged with its delivery
-  ownership and clipped to its owner row's retention (`computeDeliveryOwnerMutations`). Without the
-  rewrite the copy's delivery would wait on a sequence no delivery completes, and every later
-  delivery of the track behind it. The commit's guard over the track's buffered slots comes first
-  on each path: a copy committed on the track between the read and the commit conflicts it, and the
-  fresh attempt, or the hold's next run, releases that copy too. A held copy below the position is
-  one the release stepped over and is never released: a first build released 5 at 2 and then 4,
-  moving the position back to 4 and ending both `resync-required`. A session
-  (`addressed`: the RTC receiver and the WS client) keeps the exact rule: it admits a copy whose
-  prior is behind its position as a gap from that position, so a prior behind the position says
-  nothing it does not know. That sessions are unchanged rests on this reasoning and on the
-  realistic-prior fuzz, identical for `addressed` on `main` and #1176, not on a proof. The release
-  now considers only buffered copies above the position at a session too (`seq >
-  lastContiguousSeq` in `resolveReleasableSeq`); that changes nothing there: every position a copy is
-  offered at is below its own sequence, so a copy below the position is never offered at it. The
-  slot rewrite is not gated on the observer: `toALInboundRewrittenSlots` rewrites any slot a commit
-  releases below what it waits on, and only the stored-copy rule above produces one. Only the WS
-  server composes the inbound runtime on PostgreSQL, so in the store this is the WS server's write.
-  No stored row changes shape. The slot rewrite is a write outside AppInbox, in the approved
-  transport store `alm-inbound-admission`, recorded in its registry entry
-  (`docs/app-inbox-direct-write-registry.md`) with both questions word for word. On all three paths
-  the WS server now delivers each stored copy it releases, in order after the copy released before
-  it. A held older copy of a latest-wins key that a newer one replaced is deleted, by design. One
-  case #1176 does not change, at the WS server or at a session: a track whose position rests on a
-  sequence with no stored slot, deleted or expired. A held copy at the top of the run a release
-  delivers can expire first, which needs no supersedence key: 3 held, 4 held with a 2 s lifetime
-  that ends, then 2 arrives, and `[1, 2, 3]` is delivered with the position at 4. A release can also
-  step over a deleted slot last, once the copy that waited on it expired. No delivery completes that
-  sequence, and every later copy waits on it, as an arriving copy is read at the position: nothing
-  more is delivered on the track, and the strict gate ends each later copy `resync-required`. Where
-  #1176 releases stored copies with such an arriving copy, they end so too, where `main` keeps them
-  held until they expire. It is its own limits entry and backlog item, not closed by #1176. Pinned
-  by tests (`al-inbound-carrier-prior-below-position.test.ts`), which pass on `main` too.
+  (Recommended)" and "Extend #1176 now (Recommended)", then, on 2026-12-15, "No write, fix the check
+  (Recommended)". At `every-track` the release (`resolveReleasableSeq` in
+  `compute-al-ordering-observation.ts`) lets a held copy above the position go once the position
+  reaches or passes any position the owner offers it at (`toALInboundBufferedPriorSeqs`), the next
+  sequence still first. Before a copy it passes a stored copy for, the WS server releases each
+  stored copy between the position and it, lowest first, on all three paths: the release past a
+  copy (`resolveReleasableSeq`), an arriving copy admitted in order past stored ones
+  (`computeContiguousOrdering`, `omitted`), and the bounded hold's entry (`computeALOrderingEntry`,
+  `entered`), one rule over one helper (`toStoredSeqs`). The copy's carrier prior says the origin
+  awaited no WS send between that prior and it when it sent it, so a stored copy between waits on
+  nothing that will come. Every stored copy at the WS server has an entry in the offered positions,
+  empty when it offers none, so the release tells a stored copy from a sequence with no stored slot
+  (a newer message of its key deleted it, or it expired), which it still steps over.
+
+  No stored row is rewritten for this (fourth ruling). A released copy's slot keeps the observation
+  its admission recorded, so its delivery can wait on a sequence that has no stored slot and that
+  the track's position passed, which no delivery completes. The delivery gate decides: the readiness
+  read (`readOrderedDelivery` in `al-inbound-durable-effect-store.ts`) answers, for such a waited
+  sequence, that the WS server waits on it no longer (`readOrderingPredecessor`), and the delivery
+  then waits on each delivery still owed between the progress and it
+  (`isALInboundDeliveryOwedBelow`), so stored copies released together are delivered lowest first
+  in any order the queue claims their rows in. The completion's write reads the same rule within its
+  own transaction (`readOrderedDeliveryWithin`; `computeALInboundDeliveryCompletion` completes only a
+  delivery that waits on nothing), so no completion moves the progress past a stored copy still
+  owed below it, even one that did not follow its own readiness read. The observer is the runtime's
+  (`orderingObserver`), passed to the ordered delivery at its construction and from it to each read
+  and to the completion. A session (`addressed`: the RTC receiver and the WS client) keeps `main`'s
+  answer, `resync-required`, and the exact release rule: it admits a copy whose prior is behind its
+  position as a gap from that position, so a prior behind the position says nothing it does not
+  know.
+
+  The second and third rulings' rewrite of each released slot to wait on the copy released before it
+  (`toALInboundRewrittenSlots`), its retention clip and its registry text are removed. The fourth
+  ruling replaces them because the review of 2026-12-15 reproduced a stop they left at the WS
+  server: with 3 ended at the origin, stored 4 and 5 waiting on it and 6 naming 2, the arrival of 2
+  delivered `[1, 2, 4]` and nothing more on the ordering keys `chat-a` and `chat-c`, `[1, 2, 4, 5, 6,
+  7]` on `chat` (`main`: `[1, 2, 6, 7]`), and at a running WS server `chat1` and `chat3` stopped.
+  The cause is the key order: the queue claims the rows one commit writes in work-key order, the work
+  key holds the track key and is hashed past 35 characters, and where 5's delivery was read before
+  4's completed, 5's slot, which the rewrite did not reach, still waited on 3, and the readiness read
+  ended it `resync-required` (`readOwnPredecessor`). Their outcome, stored copies delivered in order
+  on all three paths, stays. The bounded hold's own rewrite of a copy released past expired ones
+  (`passedPriorSeqs`) is `main`'s and stays: a session needs it. Nothing in this decision writes
+  outside AppInbox.
+
+  A track whose position rests on a sequence with no stored slot now continues at the WS server,
+  where it ended each later copy `resync-required`: a held copy at the top of the run a release
+  delivers can expire first (3 held, 4 held with a 2 s lifetime that ends, then 2 arrives: 1, 2 and 3
+  are delivered with the position at 4, and 5 and 6 follow), or a release can step over a deleted
+  slot last. The skipped sequence is not announced to the application until #1185. A copy at the WS
+  server that ended `resync-required`, behind a predecessor whose delivery failed for good, holds
+  later copies only while its slot is stored; once the slot expires it is such a sequence too, and
+  later copies are delivered. At a session the track still stops there, as on `main`: 3 held for 2
+  expires and 4 names it, then 2 and 5 arrive, and `[1, 2]` is delivered and 4 and 5 end
+  `resync-required`. That is its own limits entry and backlog item. A held older copy of a
+  latest-wins key that a newer one replaced is deleted, by design; where two copies of one key name
+  one prior and the newer is released first, the older then arrives as an older value of its key
+  and is not delivered (fuzz case 200086, the newest delivered).
 - Reason, as the question or the chosen option gives it: the question names the cause, "it releases
   a held message only when the delivered position equals its stated predecessor exactly, so a
   message whose predecessor was already passed waits forever", and the fix, "release the lowest
@@ -4354,13 +4352,12 @@ The question on the post-admission ends and its options, word for word as put to
   the same observer already reads an arriving copy (its carrier prior read no lower than the position,
   `resolveALOrderingObserverPriorSeq`) and a buffered one in its missing span
   (`computeALCarrierPriorMissingSpan`, a buffered copy whose lowest prior is at or below the
-  position waits on nothing below it), and with a delivery's readiness, which completes once its
-  predecessor is at or below the completed progress (`computeALInboundDeliveryCompletion`). The
+  position waits on nothing below it), and with a delivery's readiness, which is ready once its
+  predecessor is at or below the completed progress (`readOrderedDelivery`). The
   second answer gives "No loss, no wait, and consistent with D1103": the strict delivery gate
   delivers nothing past an undelivered stored lower copy, and the release no longer leaves one. The
-  third gives "No stored copy is lost on any path; D1103 holds fully". The code falls short of
-  that in the one case the Decision states: a position that rests on a sequence with no stored
-  slot.
+  third gives "No stored copy is lost on any path; D1103 holds fully". The fourth gives "The rule
+  lives where delivery is decided, so no row can be missed".
 - Evidence: red on `main` 196ad6bc1, green on #1176: the inbound runtime at the WS server's setting,
   keyed and unkeyed, delivered `[1, 9, 10]` where `[1, 9, 10, 12]` is due; the bounded hold kept the
   successor that names the carrier prior its entry passed; a real origin and the real WS server over
@@ -4398,13 +4395,23 @@ The question on the post-admission ends and its options, word for word as put to
   and no supersedence key, `[1, 2, 3]` and 5 and 6 `resync-required`; at a real origin and WS
   server, `chat-1` to `chat-3`, and `chat-5` to `chat-7` `resync-required`; at a session the same.
   `main` and #1176 match on each. It also found the expired-slot case above, red on `main` and on
-  PostgreSQL (`[1, 2]`, 4 and 5 `resync-required`), green on #1176 (`[1, 2, 4, 5]`).
-- Not changed: a session's release.
+  PostgreSQL (`[1, 2]`, 4 and 5 `resync-required`), green on #1176 (`[1, 2, 4, 5]`). For the fourth
+  ruling, red at #1176's head 323eddaa7 with `main` 9b31a73f2 merged (21 tests): the release and the
+  arrival of 2 past stored 4 and 5 waiting on an ended 3 on `chat-a` and `chat-c`, the bounded
+  hold's entry on all four keys, a copy expiring between its release and its dispatch, `chat1` and
+  `chat3` and the expiry at 4 to 10 ms leads at a running WS server, the three positions resting on
+  a sequence with no stored slot at the WS server, and the session case, where the head delivered
+  `[1, 2, 4, 5]` and `main` `[1, 2]`. Green after the fix, with the suites of `alm`, `services`,
+  `multicast`, `shared-web` `al-runtime` and `messages`; a completion of 5 ahead of the stored 4
+  is refused in its own write, and with the completion's rule relaxed that test fails. PostgreSQL
+  cases are written for both claim orders and not run here.
+- Not changed: a session's release, and a session's answer to a delivery waiting on a passed
+  sequence with no stored slot (`resync-required`).
 - Code and tests: `packages/shared/alm/compute-al-ordering-observation.ts`,
-  `packages/shared/alm/inbound/admission/al-inbound-delivery-mutations.ts`,
   `packages/shared/alm/inbound/admission/al-inbound-delivery-progress.ts`,
-  `packages/shared/alm/inbound/prepare-al-inbound-commit-bundle.ts`,
-  `packages/shared/alm/inbound/gap-renewal/compute-al-inbound-held-track-entry.ts`,
+  `packages/shared/alm/inbound/al-inbound-durable-effect-store.ts`,
+  `packages/shared/alm/inbound/al-inbound-admission-store.ts`,
+  `packages/shared/alm/inbound/al-inbound-ordered-delivery.ts`,
   `packages/tests/shared/alm/inbound/al-inbound-carrier-prior-below-position.test.ts`,
   `packages/tests/shared/alm/compute-al-ordering-observation-carrier-prior.test.ts`,
   `packages/tests/shared/alm/inbound/gap-renewal/compute-al-ordering-held-entry.test.ts`,
@@ -4413,8 +4420,9 @@ The question on the post-admission ends and its options, word for word as put to
   `packages/tests/shared-server/integration/postgres/al-inbound-superseded-held-release.test.ts`
 - Source: Maintainer answers in the sessions of 2026-12-11 and 2026-12-12; #1176. Closes the limits
   entries "two held WS-leg copies of one ordered track that name the same carrier prior" and, on all
-  three paths, the stored copy the WS server steps over (R26). The position that rests on a
-  sequence with no stored slot stays open, as its own limits entry.
+  three paths, the stored copy the WS server steps over (R26), and at the WS server the position
+  that rests on a sequence with no stored slot. At a session that position stays open, as its own
+  limits entry.
 
 The question and its options, word for word as put to the maintainer on 2026-12-11:
 
@@ -4496,6 +4504,30 @@ The third question and its options, word for word as put to the maintainer on 20
 >   - "State as limits": No new write; the arrival and bounded-hold losses stay as stated 1.0 limits
 >     beside D1103.
 > - Answer: "Extend #1176 now (Recommended)".
+
+The fourth question and its options, word for word as put to the maintainer on 2026-12-15:
+
+> #1176 can stop a track for good at the WS server. Example: message 3 was given up by its sender,
+> 4 and 5 are held, then 2 arrives. The PR delivers 1, 2, 4 and then nothing; main delivers 1, 2, 6,
+> 7 and loses 4 and 5. The PR tells later steps that 3 was passed by rewriting held messages' stored
+> rows, outside AppInbox. It misses some rows, and which ones matter depends on queue order. The
+> alternative needs no such write: just before delivering, the WS server already looks up the
+> message being waited for. If the track has passed that message and no copy is stored, it would
+> deliver the next one in order instead of ending it as 'resync required'. The skipped message is
+> not announced to the app until a later change. In tests on a trial build this fixed every WS
+> server case, and 2,400 random cases showed no disorder or double delivery. Not yet run on
+> PostgreSQL. How should #1176 be fixed?
+>
+> - Options:
+>   - "No write, fix the check (Recommended)": The rule lives where delivery is decided, so no row
+>     can be missed. Removes the PR's write outside AppInbox and its registry text, and leaves
+>     browser sessions as on main. It changes one stated limit: a WS server track whose missing
+>     message expired or was replaced now continues instead of stopping.
+>   - "Keep the write, rewrite all": Every released held message's row is rewritten to wait on the
+>     track's position. Also passed all new tests and is a one-line change. This writes outside
+>     AppInbox: the same rows in store alm-inbound-admission, but with new content in more of them,
+>     and also for browser sessions. AppInbox cost: not measured.
+> - Answer: "No write, fix the check (Recommended)".
 
 ### D1107
 

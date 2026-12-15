@@ -1380,24 +1380,27 @@ Notes on the rows that need them:
   releases the lowest held copy above the position once the position reaches or passes one of its
   priors, at `every-track` only. Against `main`, the realistic-prior fuzz (seeds 1 and 2, 240 cases
   for each observer) faults no case `main` handles cleanly, takes `every-track` stalls above 0 from
-  7 to 0 on each leg and leaves `addressed` identical; the 79 stalls at 0 are R23's. A release
+  7 to 0 on each leg and leaves `addressed` identical; the 79 stalls at 0 are unchanged and belong
+  to draft #1172's work, not to this item. A release
   that stepped over a stored copy whose own prior is above the position, which a consistent origin
   writes with receipted sends, let that copy go. Ruled 2026-12-12 "Deliver both in order
-  (Recommended)" (D1106): #1176 releases each stored copy below the one released past it first,
-  lowest first, and rewrites each such copy's slot to wait on the position it was released at, a
-  write outside AppInbox in the approved store `alm-inbound-admission`, recorded in its registry
-  entry. The arrival path (a copy admitted in order past a stored copy) and the bounded hold's entry
-  let such a copy go too, as `main` does. Ruled 2026-12-12 "Extend #1176 now (Recommended)"
-  (D1106): both release it first by the same rule and write the same slot rewrite, the arrival in
-  its admission commit and the bounded hold in its own commit. A stored copy released after a
-  sequence with no stored slot (deleted by a newer message of its key, or expired) waits on the copy
-  released before it, not on that sequence, which no delivery completes (review of 2026-12-12); the
-  fuzz against `main` on seeds 1 to 4 faults no case `main` handles cleanly and takes `every-track`
-  stalls above 0 from 14 to 0. Each stored copy released on the three paths is delivered in order.
-  Not closed by #1176, at the WS server or a session, as on `main`: a track whose position rests on
-  a sequence with no stored slot, which a held copy at the top of a released run reaches when it
-  expires first, delivers nothing more, and each later copy ends `resync-required`. It is its own
-  limits entry ("Stated; not ruled", under Delivery and repeats) and backlog item.
+  (Recommended)" and "Extend #1176 now (Recommended)" (D1106): on the release, the arrival and the
+  bounded hold's entry, #1176 releases each stored copy below the one released past it first,
+  lowest first. Those two rulings approved a rewrite of each such copy's slot to wait on the
+  position it was released at. The review of 2026-12-15 found that rewrite missed slots: the queue
+  claims the release rows in work-key order, which varies with the ordering key, and where a copy's
+  delivery was read before the one below it completed, its slot still waited on a sequence with no
+  stored slot and the track stopped (`[1, 2, 4]` and nothing more, where `main` delivers `[1, 2, 6,
+  7]`). Ruled 2026-12-15 "No write, fix the check (Recommended)" (D1106): no slot is rewritten, and
+  at the WS server a delivery whose waited sequence has no stored slot and that the track's position
+  passed waits only on each delivery still owed below it, by one rule its readiness and its
+  completion's write both read. Each stored copy released on the three paths is then delivered in
+  order, in any claim order, on the ordering keys tested (`chat`, `chat-a`, `chat-b`, `chat-c`;
+  `chat1` to `chat3` at a running WS server). A track whose position rests on a sequence with no
+  stored slot continues at the WS server; at a session, as on `main`, it delivers nothing more and
+  each later copy ends `resync-required`, its own limits entry ("Stated; not ruled", under Delivery
+  and repeats) and backlog item. The WS server's unbounded wait mid-track behind a WS send that
+  never reaches it, the same on `main`, is a second limits entry there.
 
 ### 5.2 Security and trust
 
