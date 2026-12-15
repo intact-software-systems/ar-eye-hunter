@@ -19,6 +19,22 @@
     }
   },
   {
+    "id": "pebble-eye",
+    "budget": {
+      "bytes": 49152,
+      "triangles": 400,
+      "materials": 1
+    }
+  },
+  {
+    "id": "pip-kettle",
+    "budget": {
+      "bytes": 147456,
+      "triangles": 1600,
+      "materials": 1
+    }
+  },
+  {
     "id": "spoke-wheel",
     "budget": {
       "bytes": 49152,
