@@ -201,6 +201,9 @@ export function swimAlongside({ body, space, leader, waiting, tick }: SwimAlongs
 }
 
 export function adventureMovement(adventure: Adventure, movement: CompanionMovement): CompanionMovement {
+    if (adventure === 'The Lost Lighthouse' && movement === 'Ground') {
+        return 'Fly';
+    }
     return adventure === 'Rescue' && movement === 'Swim' ? 'Ground' : movement;
 }
 

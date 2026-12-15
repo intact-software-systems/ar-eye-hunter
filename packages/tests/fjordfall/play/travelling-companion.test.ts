@@ -313,3 +313,35 @@ it('excludes rooms, previews, the plain Rescue template and local course objects
     expect(new SoloPlay(instantiate(base, 'Rescue')).setCompanion(invitation)).toBeUndefined();
     expect(new SoloPlay(course).setCompanion({ ...invitation, home: course.objects[0], here: true })).toBeUndefined();
 });
+
+it.each(['Ground', 'Swim', 'Fly'] as const)('guides the Lighthouse crossing with %s while the player earns every step', (movement) => {
+    const course = createAdventure({ world: base, source, power: 'Boat', adventure: 'The Lost Lighthouse' }).right!;
+    const play = new SoloPlay(course);
+    const alone = new SoloPlay(course);
+    play.startAtCreation('ride');
+    alone.startAtCreation('ride');
+    const visitor = play.setCompanion({ home: source, here: false, travelling: true, movement });
+    expect(visitor?.sketch).toEqual(source.sketch);
+    const launch = play.advance(0, idleInput);
+    const first = launch.poses.find((p) => p.id === visitor!.id)!;
+    expect(first.z).toBeLessThan(7);
+    expect(first.y < 0).toBe(movement === 'Swim');
+    expect(!!first.travel?.flying).toBe(movement !== 'Swim');
+    const targets = new Set<string>();
+    let frame = launch;
+    for (let tick = 0; tick < 600 && !frame.game?.result; tick++) {
+        const input = { ...idleInput, move: tick < 60 ? 0 : 1 };
+        frame = play.advance(1 / 60, input);
+        const baseline = alone.advance(1 / 60, input);
+        if (play.companionTarget) {
+            targets.add(play.companionTarget);
+        }
+        if (tick % 30 === 0) {
+            expect({ ...frame, poses: frame.poses.filter((p) => p.id !== visitor!.id) }).toEqual(baseline);
+        }
+    }
+    expect([...targets]).toEqual(['sunstone', 'sea-gate', 'lighthouse']);
+    expect(frame.game?.result).toBe('solo won');
+    expect(play.companionTarget).toBeUndefined();
+    expect(frame.poses.find((p) => p.id === visitor!.id)!.z).toBeLessThan(first.z - 8);
+});

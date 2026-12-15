@@ -230,7 +230,7 @@ export class SoloPlay {
     setCompanion(
         { home, travelling, here, entry = 'arrival', movement = 'Ground' }: SoloPlay.SetCompanionInput
     ): WorldObject | undefined {
-        if (this.access || this.previewId || this.previewMode || (this.game && (this.adventure !== 'Rescue' || here))) {
+        if (this.access || this.previewId || this.previewMode || (this.game && (!this.adventure || here))) {
             return;
         }
         if (this.companion) {
@@ -319,7 +319,7 @@ export class SoloPlay {
                 y: rider ? rider.deck + 1 : player.eyes.y,
                 yaw: player.yaw
             };
-        if (this.adventure) {
+        if (this.adventure && companion.movement !== 'Swim') {
             const target = this.companionTarget;
             scoutAhead({
                 body: companion.body,
