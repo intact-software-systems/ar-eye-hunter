@@ -32,7 +32,7 @@ export const launches = {
         ability: 'Follow',
         surface: 'Land',
         action: 'Meet companion',
-        hint: 'Walk away and your companion follows.'
+        hint: 'Follows you in this world only.'
     },
     Building: {
         ability: undefined,

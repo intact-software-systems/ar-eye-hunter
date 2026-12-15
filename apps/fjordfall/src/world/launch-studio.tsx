@@ -43,7 +43,9 @@ interface LaunchChoice {
 }
 
 export function LaunchStudio({ studio, source, back, cancel, travel }: LaunchStudioProps) {
-    const model = travel?.model ?? source;
+    const companion = travel?.kind === 'Companion';
+    const [name, rename] = useState('');
+    const model = companion ? { ...travel.model, name: name.trim() || source.name } : travel?.model ?? source;
     const [kind, choose] = useState<LaunchKind | undefined>(travel?.kind);
     const [choice, setChoice] = useState<LaunchChoice>();
     const [error, report] = useState('');
@@ -66,7 +68,7 @@ export function LaunchStudio({ studio, source, back, cancel, travel }: LaunchStu
             return;
         }
         report('');
-        setChoice({ source, model, destination, initial, companion: travel?.kind === 'Companion' });
+        setChoice({ source, model, destination, initial, companion });
     }
     function previous() {
         report('');
@@ -83,15 +85,26 @@ export function LaunchStudio({ studio, source, back, cancel, travel }: LaunchStu
             <LaunchHeader
                 busy={view.busy}
                 back={previous}
-                title={kind ? 'Choose world' : 'Launch as…'}
+                title={companion ? 'Choose home' : kind ? 'Choose world' : 'Launch as…'}
                 cancel={cancel}
             />
             <div className="launch-source">
                 <Thumbnail item={model} />
-                <strong>{source.name}</strong>
+                {companion
+                    ? (
+                        <label>
+                            Companion name<input
+                                maxLength={48}
+                                placeholder={source.name}
+                                value={name}
+                                onChange={(event) => rename(event.target.value)}
+                            />
+                        </label>
+                    )
+                    : <strong>{source.name}</strong>}
                 <small>
-                    {travel?.kind === 'Companion'
-                        ? 'Choose a home for your companion.'
+                    {companion
+                        ? 'The copy keeps your artwork. Its rules and movement stay with the original.'
                         : (kind === 'Vehicle' ? model.travelDesign?.gait?.kind : undefined) ?? kind ??
                             'Choose how to enter the world with a copy.'}
                 </small>
@@ -320,7 +333,7 @@ function LaunchActions({ companion, model, source, trial, studio, destination }:
                 >
                     {launch.action}
                 </button>
-                <button disabled={locked} onClick={() => release(false)}>Place and build</button>
+                {!companion && <button disabled={locked} onClick={() => release(false)}>Place and build</button>}
             </div>
         </>
     );

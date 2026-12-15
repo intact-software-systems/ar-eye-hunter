@@ -67,3 +67,21 @@ test('retry forgetting after device storage fails and keep the choice after relo
     await expect(button(page, 'Edit world')).toBeVisible();
     await expect(button(page, 'My companion')).toHaveCount(0);
 });
+
+test('name a travelling companion and distinguish the local Follow choice', async ({ page }) => {
+    await page.goto('/#studio');
+    for (const name of ['Try the trout', 'Make 3D', 'Bring to life', 'Launch as…']) {
+        await button(page, name).click();
+    }
+    await expect(button(page, 'Companion')).toContainText('this world only');
+    await button(page, 'Back').click();
+    await button(page, 'Companion').click();
+    await page.getByLabel('Companion name').fill('Pebble');
+    await picture(page, 'choose-home');
+    await button(page, 'Fjordfall · 0 objects').click();
+    await expect(button(page, 'Place and build')).toHaveCount(0);
+    await button(page, 'Meet companion').click();
+    await button(page, 'My companion').click();
+    await expect(page.getByRole('dialog', { name: 'My companion' })).toContainText('Pebble');
+    await picture(page, 'pebble');
+});
