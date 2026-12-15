@@ -1,6 +1,16 @@
-import { expect, test, type Page } from '@playwright/test';
+import {
+    expect,
+    test,
+    type Page
+} from '@playwright/test';
 
-import { button, drawBoot, picture, worldFile } from './studio-controls.ts';
+import {
+    button,
+    drawBoot,
+    picture,
+    place,
+    worldFile
+} from './studio-controls.ts';
 
 async function choose(page: Page, ...names: string[]) {
     for (const name of names) {
@@ -71,22 +81,31 @@ test('drive a winged boot, lift off and keep its colours offline and on another 
     await other.close();
 });
 
-test('a flying driver learns the ground control that is actually on screen', async ({ page, hasTouch }) => {
-    await page.goto('/#studio');
-    await choose(page, 'Try the trout', 'Make 3D', 'Abilities', 'Fly', 'Keep ability', 'Drive', 'Try Drive');
-    const note = page.getByRole('note', { name: 'How to try Drive' });
-    await expect(note).toContainText('Forward');
-    if (hasTouch) {
-        await expect(button(page, 'Forward')).toBeVisible();
-        await expect(button(page, 'Ascend')).toBeVisible();
-    }
-    else {
-        await expect(page.getByRole('note', { name: 'Movement controls' })).toContainText(/drive.*ascend/i);
-    }
-    await page.keyboard.down('w');
-    await expect(page.getByRole('status', { name: 'Ability worked' })).toContainText('drove');
-    await page.keyboard.up('w');
-});
+for (const mode of ['Create', 'Build']) {
+    test(`a flying driver learns the on-screen ground control in ${mode}`, async ({ page, hasTouch }) => {
+        await page.goto('/#studio');
+        await choose(page, 'Try the trout');
+        if (mode === 'Build') {
+            await place(page);
+        }
+        else {
+            await choose(page, 'Make 3D', 'Abilities');
+        }
+        await choose(page, 'Fly', 'Keep ability', 'Drive', 'Try Drive');
+        const note = page.getByRole('note', { name: 'How to try Drive' });
+        await expect(note).toContainText('Forward');
+        if (hasTouch) {
+            await expect(button(page, 'Forward')).toBeVisible();
+            await expect(button(page, 'Ascend')).toBeVisible();
+        }
+        else {
+            await expect(page.getByRole('note', { name: 'Movement controls' })).toContainText(/drive.*ascend/i);
+        }
+        await page.keyboard.down('w');
+        await expect(page.getByRole('status', { name: 'Ability worked' })).toContainText('drove');
+        await page.keyboard.up('w');
+    });
+}
 
 test('keep wheels in one edit, undo and redo on a small screen', async ({ page }) => {
     await page.setViewportSize({ width: 320, height: 568 });

@@ -1,7 +1,16 @@
-import { RotateCcw, Volume2, VolumeX } from 'lucide-react';
+import {
+    RotateCcw,
+    Volume2,
+    VolumeX
+} from 'lucide-react';
 import { type ReactNode } from 'react';
 
-import { abilities, abilityLabel, controlsMotion, type Ability } from '../abilities/ability.ts';
+import {
+    abilities,
+    abilityLabel,
+    controlsMotion,
+    type Ability
+} from '../abilities/ability.ts';
 import type { Studio } from '../world/studio.ts';
 import { useSoundSettings } from './device-settings.tsx';
 import { type Display } from './use-play-session.ts';
@@ -9,8 +18,8 @@ import { type Display } from './use-play-session.ts';
 function driveInstructions(flying: boolean) {
     return `Hold W or ${flying ? 'Forward' : 'Gas'} to drive. Steer with A and D or the stick.`;
 }
-const instructions: Record<Ability, string> = {
-    Drive: driveInstructions(false),
+
+const instructions: Record<Exclude<Ability, 'Drive'>, string> = {
     Fly: 'Hold R or Ascend to lift off. Use Q or Descend to land.',
     Float: 'Hold W or Gas to sail on water. Steer with A and D or the stick.',
     'Light up': 'Get close and press E or tap Interact to switch the light on or off.',
@@ -38,16 +47,22 @@ const outcomes: Record<Ability, string> = {
     Teleport: 'You reached the destination.',
     Spin: 'Your creation is spinning.'
 };
+
 function TrialInstructions({ studio, hud, muted }: { studio: Studio; hud: Display; muted: boolean; }) {
     const trial = studio.snapshot().testing;
     const ability = abilities.find((name) => name === trial?.label);
     if (!trial || !ability) {
         return null;
     }
-    let hint = instructions[ability];
-    if (ability === 'Drive' && trial.candidate?.abilities?.enabled.includes('Fly')) {
-        hint = driveInstructions(true);
+    let hint: string;
+    if (ability === 'Drive') {
+        const vehicle = trial.world.objects.find((item) => item.id === trial.source);
+        hint = driveInstructions(vehicle?.abilities?.enabled.includes('Fly') === true);
     }
+    else {
+        hint = instructions[ability];
+    }
+
     if (hud.driving && (!controlsMotion(ability) || hud.occupied !== trial.source)) {
         hint = 'Press E or tap Exit first. ' + hint;
     }
@@ -116,6 +131,7 @@ interface SessionBarProps {
     readonly hud: Display;
     readonly restart: () => void;
 }
+
 export function SessionBar({ studio, hud, restart, backHome, children }: SessionBarProps) {
     const { sound, change, busy } = useSoundSettings();
     const { muted } = sound;
