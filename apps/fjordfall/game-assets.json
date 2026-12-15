@@ -9,5 +9,14 @@
       "textureBytes": 1398100,
       "animationSeconds": 6
     }
+  },
+  {
+    "id": "striped-fin",
+    "budget": {
+      "bytes": 32768,
+      "triangles": 300,
+      "materials": 1,
+      "animationSeconds": 1
+    }
   }
 ]
