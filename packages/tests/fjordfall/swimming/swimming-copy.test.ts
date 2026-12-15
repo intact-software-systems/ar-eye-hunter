@@ -1,9 +1,11 @@
 import { expect, it } from 'vitest';
 
 import { AREA, createSketch } from '../../../../apps/fjordfall/src/drawing/extrusion.ts';
+import { roundSketch } from '../../../../apps/fjordfall/src/drawing/round-sketch.ts';
 import { idleInput, SoloPlay } from '../../../../apps/fjordfall/src/play/solo-play.ts';
 import { motionPreview } from '../../../../apps/fjordfall/src/swimming/motion-picker.tsx';
 import { prepareIsland, swimTrial } from '../../../../apps/fjordfall/src/swimming/prepare-island.ts';
+import { createTerrain, type TerrainMaterial } from '../../../../apps/fjordfall/src/terrain/landscapes.ts';
 import { swimStarter } from '../../../../apps/fjordfall/src/terrain/starter-terrain.ts';
 import { createObject, createWorld } from '../../../../apps/fjordfall/src/world/fjord-world.ts';
 import { Studio } from '../../../../apps/fjordfall/src/world/studio.ts';
@@ -77,4 +79,33 @@ it('uses the starter pond only for a private full-canvas trial, never to replace
     const original = structuredClone(saved);
     expect(prepareIsland({ studio, item: canvas }, saved).fish).toBeUndefined();
     expect(saved).toEqual(original);
+});
+
+it('refits the turned swimmer in the same lake when rounding changes its clearance', () => {
+    const studio = workshop();
+    const edits: Record<string, TerrainMaterial> = {};
+    for (let x = -3; x <= 3; x++) {
+        for (let z = -7; z <= 7; z++) {
+            edits[[x, -1, z].join(',')] = 'Water';
+        }
+    }
+    const lake = { ...base, terrain: { ...createTerrain('Blank world', 256, 7), edits } };
+    const sketch = { ...createSketch(), depth: 16, grid: Array.from({ length: AREA }, (_, i) => i < 48 ? 2 : 0) };
+    const flat = { ...drawing, sketch };
+    const rounded = { ...drawing, sketch: roundSketch(sketch) };
+    const route = [{ x: .5, z: -2.5, depth: .12 }];
+    for (const [before, item, expected] of [[flat, rounded, 1], [rounded, flat, .75]] as const) {
+        const fit = prepareIsland({ studio, item: before }, lake).fit!;
+        const position = { ...fit.sites[0].water, turns: 1, site: 0, fit };
+        const trial = swimTrial({
+            prepared: prepareIsland({ studio, item, selected: fit }, lake),
+            history: [position],
+            recipe: { kind: 'Swim', speed: 2, personality: 'Curious', nearby: false, radius: 6 },
+            route
+        })!;
+        expect.soft(trial.fish.scale ?? 1).toBe(expected);
+        expect.soft(trial.history.at(-1)).toMatchObject({ x: .5, z: -1.5, turns: 1, site: 0, fit: { scale: expected } });
+        expect.soft(trial.fish.swim.route).toEqual(route);
+        expect.soft(trial.issue).toBeUndefined();
+    }
 });

@@ -6,7 +6,7 @@ import {
     type SwimPoint
 } from '../play/swim.ts';
 import { swimStarter } from '../terrain/starter-terrain.ts';
-import { lagoonSites } from '../terrain/swimming-water.ts';
+import { lagoonSites, type SwimClearance } from '../terrain/swimming-water.ts';
 import {
     createWorld,
     projectName,
@@ -25,6 +25,8 @@ export type SwimRecipe = Extract<MotionRecipe, { kind: 'Swim'; }>;
 export interface SwimFit {
     readonly sites: readonly { readonly water: GroundPoint; }[];
     readonly scale: number;
+    // Repeat swimmers use fixed sites and size. Workshop copies can be refitted in the chosen area.
+    readonly search?: SwimClearance & { readonly scale: number; readonly near?: GroundPoint; };
 }
 
 interface IslandInput {
@@ -63,19 +65,29 @@ export function resolveSwimFit(
     for (const scale of [original, ...smaller]) {
         const sites = releaseSites(world, { ...item, scale }, near);
         if (sites.length) {
-            return { scale, sites };
+            return { scale, sites, search: { ...swimClearance(item), scale: original, near } };
         }
     }
 }
 
 function resolveIsland(destination: Destination | 'Preview', item: WorldObject, selected: SwimFit | undefined) {
+    function fitFor(world: Pick<FjordWorld, 'terrain' | 'objects'>) {
+        const search = selected?.search;
+        if (search) {
+            const { radius, height } = swimClearance(item);
+            if (search.scale !== (item.scale ?? 1) || search.radius !== radius || search.height !== height) {
+                return resolveSwimFit(world, item, search.near);
+            }
+        }
+        return selected ?? resolveSwimFit(world, item);
+    }
     if (typeof destination !== 'string') {
-        return { terrain: destination.terrain, fit: selected ?? resolveSwimFit(destination, item) };
+        return { terrain: destination.terrain, fit: fitFor(destination) };
     }
     const choices = destination === 'Preview' ? ['Archipelago', 'Sky Islands'] as const : [destination];
     for (const name of choices) {
         const terrain = swimStarter(name);
-        const fit = selected ?? resolveSwimFit({ terrain, objects: [] }, item);
+        const fit = fitFor({ terrain, objects: [] });
         if (fit) {
             return { terrain, fit };
         }
@@ -110,6 +122,18 @@ export function prepareIsland({ studio, item, selected }: IslandInput, destinati
     };
 }
 
+function releaseHistory(history: readonly ReleasePosition[], fit: SwimFit, turns: number) {
+    const current = history.at(-1);
+    if (!current) {
+        return [{ ...fit.sites[0].water, site: 0, turns, fit }];
+    }
+    if (current.fit === fit) {
+        return history;
+    }
+    const site = fit.sites.findIndex(({ water }) => water.x === current.x && water.z === current.z);
+    return [...history.slice(0, -1), { ...current, site, fit }];
+}
+
 export function swimTrial({ prepared, recipe, route, history }: TrialInput) {
     if (!prepared.island) {
         return;
@@ -122,9 +146,7 @@ export function swimTrial({ prepared, recipe, route, history }: TrialInput) {
         radius,
         route
     };
-    const positions = history.length
-        ? history
-        : [{ ...prepared.fit.sites[0].water, site: 0, turns: prepared.fish.turns, fit: prepared.fit }];
+    const positions = releaseHistory(history, prepared.fit, prepared.fish.turns);
     const { x, z, turns } = positions.at(-1)!;
     const fish = { ...prepared.fish, x, z, turns, speed, swim };
     const world = { ...prepared.island, objects: [...prepared.island.objects, fish] };
