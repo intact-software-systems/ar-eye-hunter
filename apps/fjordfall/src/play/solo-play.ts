@@ -143,6 +143,7 @@ export class SoloPlay {
     private readonly spawn;
     private readonly game?: GameSession;
     private readonly lighthousePier?: GroundPoint;
+    private readonly rescueMarkers?: ReadonlySet<string>;
     private readonly terrain;
     private space(exclude?: Participant) {
         return {
@@ -160,8 +161,12 @@ export class SoloPlay {
     }
     constructor(world: FjordWorld, previewId?: string, preview?: SoloPlay.Preview) {
         this.world = world;
-        if (adventureFor(world) === 'The Lost Lighthouse') {
+        const adventure = adventureFor(world);
+        if (adventure === 'The Lost Lighthouse') {
             this.lighthousePier = world.objects.find((item) => item.id === 'lighthouse');
+        }
+        if (adventure === 'Rescue' && world.game) {
+            this.rescueMarkers = new Set(world.game.objectives.map((goal) => goal.object));
         }
         this.spawn = world.game?.spawn ?? swimShore(world);
         if (world.game) {
@@ -665,8 +670,13 @@ export class SoloPlay {
         }));
         const frames = new Map<string, PlayFrame>();
         for (const player of players) {
+            // The crossing and shelter have open centres. Their trigger boxes span the whole lane.
+            const markers = solo && player.driver?.item.id === 'ride' && this.rescueMarkers;
+            const view = markers
+                ? { ...space, objects: space.objects.filter(({ item }) => item.solid || !markers.has(item.id)) }
+                : space;
             frames.set(player.id, {
-                ...player.view(space, this.tick),
+                ...player.view(view, this.tick),
                 ...(this.game && !player.spectating ? { game: this.game.status(player, this.tick) } : {}),
                 tick: this.completedTicks + this.tick,
                 poses,
