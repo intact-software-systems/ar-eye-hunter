@@ -4,7 +4,7 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { expect, it, onTestFinished, vi } from 'vitest';
 
-import { createEnduranceCounters } from '../../../scripts/hosted-rallar/mixed-rtc/endurance/endurance-page.ts';
+import { createEnduranceCounters } from '../../../scripts/hosted-rallar/mixed-rtc/endurance/install-endurance-observer.ts';
 import { runEndurance } from '../../../scripts/hosted-rallar/mixed-rtc/endurance/run-endurance.ts';
 
 it.each(['20', '35'])('supports a %s-per-side control without changing the paid ladder', (size) => {

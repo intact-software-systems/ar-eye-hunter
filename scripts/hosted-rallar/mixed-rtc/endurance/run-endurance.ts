@@ -45,6 +45,15 @@ class BrowserRounds {
         signal.throwIfAborted();
         return values;
     }
+
+    async probe(round: number, rows: readonly EnduranceObservation[]) {
+        const sent = await this.collect((agent, i) => agent.send(round, rows[i]));
+        await sleepWithAbort(2000, this.#run.signal);
+        const receipts = await this.collect((agent) => agent.receipts(round));
+        return computeProbeDelivery(
+            rows.map((observer, i) => ({ observer, sent: sent[i] === true, receipts: receipts[i] }))
+        );
+    }
 }
 
 export async function runEndurance(run: EnduranceRun): Promise<void> {
@@ -98,7 +107,7 @@ export async function runEndurance(run: EnduranceRun): Promise<void> {
                 await sleepWithAbort(2000, signal);
                 continue;
             }
-            const delivery = await probe(rounds, round, rows, signal);
+            const delivery = await rounds.probe(round, rows);
             const verifiedMs = elapsed();
             status = timeline.observe(verifiedMs, convergence, delivery.passed);
             writeFileSync(
@@ -121,13 +130,4 @@ export async function runEndurance(run: EnduranceRun): Promise<void> {
     finally {
         closeSync(file);
     }
-}
-
-async function probe(rounds: BrowserRounds, round: number, rows: readonly EnduranceObservation[], signal: AbortSignal) {
-    const sent = await rounds.collect((agent, i) => agent.send(round, rows[i]));
-    await sleepWithAbort(2000, signal);
-    const receipts = await rounds.collect((agent) => agent.receipts(round));
-    return computeProbeDelivery(
-        rows.map((observer, i) => ({ observer, sent: sent[i] === true, receipts: receipts[i] }))
-    );
 }

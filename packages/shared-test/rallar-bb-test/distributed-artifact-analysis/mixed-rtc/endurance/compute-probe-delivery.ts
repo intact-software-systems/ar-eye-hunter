@@ -6,9 +6,22 @@ export interface ProbeResult {
     readonly receipts: readonly string[] | undefined;
 }
 
+interface ProbeDelivery {
+    readonly expected: number;
+    readonly received: number;
+    readonly missing: number;
+    readonly missingLinks: readonly { from: string | null; to: string; }[];
+    readonly duplicates: number;
+    readonly unexpected: number;
+    readonly unreadable: readonly string[];
+    readonly failedSenders: readonly string[];
+    readonly mismatchedReceivers: readonly string[];
+    readonly passed: boolean;
+}
+
 // The layout gate established reciprocity before this round. Every desired neighbour
 // must therefore appear exactly once as a sender at this receiver.
-export function computeProbeDelivery(results: readonly ProbeResult[]) {
+export function computeProbeDelivery(results: readonly ProbeResult[]): ProbeDelivery {
     let expected = 0;
     let received = 0;
     let duplicates = 0;

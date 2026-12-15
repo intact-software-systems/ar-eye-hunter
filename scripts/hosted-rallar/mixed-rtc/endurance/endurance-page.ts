@@ -1,7 +1,5 @@
 import type { Disposable } from 'playwright';
 
-import type { BlackBoxRallarEvent } from '../../../../packages/shared-test/black-box-runner/browser/rallar-browser-runtime/black-box-rallar-runtime.ts';
-import type { JsonComparisonObject } from '../../../../packages/shared-test/json-compare/compare-json-values.ts';
 import { isSameIdentitySet } from '../../../../packages/shared-test/rallar-bb-test/browser/diagnostic-recording/routine-diagnostic-values.ts';
 import { decodeObservation } from '../../../../packages/shared-test/rallar-bb-test/distributed-artifact-analysis/mixed-rtc/compute-mixed-rtc-receipts.ts';
 import type { EnduranceObservation } from '../../../../packages/shared-test/rallar-bb-test/distributed-artifact-analysis/mixed-rtc/endurance/compute-convergence.ts';
@@ -9,218 +7,11 @@ import { mixedRtcRoomScope } from '../../../../packages/shared-test/rallar-bb-te
 import { isSameGroupLayoutIdentity } from '../../../../packages/shared/api/group-lifecycle/group-layout-identity.ts';
 import type { GroupRef } from '../../../../packages/shared/api/group-types.ts';
 
-interface PageLifecycle {
-    events: { kind: string; elapsedMs: number; visible: boolean; focused: boolean; }[];
-    dropped: number;
-}
-
-export function createEnduranceCounters() {
-    return {
-        signaling: 0,
-        clockFailures: 0,
-        disconnects: 0,
-        peersCreated: 0,
-        peersEstablished: 0,
-        peersDeleted: 0,
-        lanesOpened: 0,
-        lanesClosed: 0,
-        offersStarted: 0,
-        answersStarted: 0,
-        candidatesStarted: 0,
-        signalCommits: 0,
-        signalAdmissions: 0,
-        signalReturns: 0
-    };
-}
-
-interface ObserverSettings {
-    readonly room: GroupRef;
-    readonly counters: ReturnType<typeof createEnduranceCounters>;
-}
-
-interface EnduranceDocument {
-    lifecycle: PageLifecycle;
-    counters: ObserverSettings['counters'];
-    receipts: Map<number, string[]>;
-    sessionId: string | undefined;
-    overflow: boolean;
-    latestIce: { sample: JsonComparisonObject; atMs: number; } | undefined;
-    matchesRoom(roomRef: BlackBoxRallarEvent['roomRef']): boolean;
-    matchesChannel(
-        event: Pick<BlackBoxRallarEvent, 'roomRef' | 'roomId' | 'transport' | 'connection' | 'laneId'>
-    ): boolean;
-}
-
-declare global {
-    interface Window {
-        mixedRtcEndurance: EnduranceDocument;
-    }
-}
-
-// Playwright serializes this function into each new document before the SPA installs its event bridge.
-function installObserver({ room, counters }: ObserverSettings): void {
-    const state: EnduranceDocument = {
-        lifecycle: { events: [], dropped: 0 },
-        counters,
-        receipts: new Map(),
-        sessionId: undefined,
-        overflow: false,
-        latestIce: undefined,
-        matchesRoom(ref) {
-            return ref?.groupId === room.groupId && ref.applicationId === room.applicationId &&
-                ref.workspaceId === room.workspaceId;
-        },
-        matchesChannel(event) {
-            return event.connection === 'absenceRtc' && event.transport === 'realtime' && event.laneId === 'realtime' &&
-                event.roomId === room.groupId && state.matchesRoom(event.roomRef);
-        }
-    };
-    window.mixedRtcEndurance = state;
-    const observer = {
-        record(event: Event): void {
-            const { events } = state.lifecycle;
-            if (events.length === 64) {
-                events.shift();
-                state.lifecycle.dropped++;
-            }
-            events.push({
-                kind: event.type,
-                elapsedMs: Math.round(performance.now()),
-                visible: document.visibilityState === 'visible',
-                focused: document.hasFocus()
-            });
-        },
-        // The page owns one connection. Signal and ALM producers do not attach a room reference.
-        diagnostics(event: BlackBoxRallarEvent): void {
-            const { data, topic } = event;
-            if (
-                (event.roomRef && !state.matchesRoom(event.roomRef)) ||
-                (event.roomId !== undefined && event.roomId !== room.groupId) ||
-                (event.connection !== undefined && event.connection !== 'absenceRtc')
-            ) {
-                return;
-            }
-            if (topic === 'rallar.browser.server_clock.renewal_failed') {
-                counters.clockFailures++;
-            }
-            if (!data || typeof data !== 'object' || !('kind' in data)) {
-                return;
-            }
-            if (topic === 'rallar.browser.ws.lifecycle' && data.kind === 'disconnected') {
-                counters.disconnects++;
-            }
-            if (
-                topic === 'rallar.browser.rtc.lifecycle' && state.matchesRoom(event.roomRef) &&
-                event.connection === 'absenceRtc' && event.transport === 'realtime'
-            ) {
-                if (data.kind === 'peer-created') {
-                    counters.peersCreated++;
-                }
-                if (data.kind === 'peer-established') {
-                    counters.peersEstablished++;
-                }
-                if (data.kind === 'peer-deleted') {
-                    counters.peersDeleted++;
-                }
-                if ('laneId' in data && data.laneId === 'realtime') {
-                    if (data.kind === 'lane-open') {
-                        counters.lanesOpened++;
-                    }
-                    if (data.kind === 'lane-close') {
-                        counters.lanesClosed++;
-                    }
-                }
-            }
-            if (topic === 'rallar.browser.rtc.signaling_diagnostics') {
-                counters.signaling++;
-                if (
-                    data.kind === 'native-signal-decision' && 'disposition' in data &&
-                    data.disposition === 'application-started' && 'signalType' in data
-                ) {
-                    if (data.signalType === 'Offer') {
-                        counters.offersStarted++;
-                    }
-                    if (data.signalType === 'Answer') {
-                        counters.answersStarted++;
-                    }
-                    if (data.signalType === 'IceCandidate') {
-                        counters.candidatesStarted++;
-                    }
-                }
-            }
-            if (!('typeId' in data) || data.typeId !== 'rtc-signaling') {
-                return;
-            }
-            if (
-                topic === 'rallar.browser.alm.outbound_diagnostics' && data.kind === 'commit-phases' &&
-                'origin' in data && data.origin === 'send' && 'commitOutcome' in data &&
-                data.commitOutcome === 'committed'
-            ) {
-                counters.signalCommits++;
-            }
-            if (topic === 'rallar.browser.alm.inbound_diagnostics' && 'outcome' in data) {
-                if (
-                    data.kind === 'admission-outcome' && data.outcome === 'committed' && 'reason' in data &&
-                    data.reason === 'admitted'
-                ) {
-                    counters.signalAdmissions++;
-                }
-                if (data.kind === 'consumer-invocation' && data.outcome === 'returned') {
-                    counters.signalReturns++;
-                }
-            }
-        },
-        receive(event: BlackBoxRallarEvent): void {
-            if (event.kind === 'diagnostic') {
-                observer.diagnostics(event);
-                return;
-            }
-            const { data, remotePeerId } = event;
-            if (
-                !data || typeof data !== 'object' || event.kind !== 'message' ||
-                event.topic !== 'rallar.browser.realtime.message' ||
-                !state.matchesChannel(event) ||
-                !state.sessionId || event.peerId !== state.sessionId || !remotePeerId ||
-                !('topic' in data) || data.topic !== 'mixed-rtc.endurance' || !('runId' in data) ||
-                data.runId !== room.groupId ||
-                !('sender' in data) || data.sender !== remotePeerId || !('round' in data) ||
-                typeof data.round !== 'number' || !Number.isSafeInteger(data.round)
-            ) {
-                return;
-            }
-            const receipts = state.receipts.get(data.round) ?? [];
-            if (receipts.length >= 200) {
-                state.overflow = true;
-                return;
-            }
-            receipts.push(remotePeerId);
-            state.receipts.set(data.round, receipts);
-            if (state.receipts.size > 2) {
-                state.receipts.delete(Math.min(...state.receipts.keys()));
-            }
-        }
-    };
-    observer.record(new Event('installed'));
-    for (const kind of ['visibilitychange', 'freeze', 'resume']) {
-        document.addEventListener(kind, observer.record);
-    }
-    for (const kind of ['pagehide', 'pageshow', 'focus', 'blur']) {
-        window.addEventListener(kind, observer.record);
-    }
-    let bridge = window.__blackBoxRallarEmit;
-    Object.defineProperty(window, '__blackBoxRallarEmit', {
-        configurable: true,
-        get() {
-            return bridge;
-        },
-        set(next: Window['__blackBoxRallarEmit']) {
-            bridge = next && ((event: BlackBoxRallarEvent) => {
-                observer.receive(event);
-                return next(event);
-            });
-        }
-    });
-}
+import {
+    createEnduranceCounters,
+    installEnduranceObserver,
+    type ObserverSettings
+} from './install-endurance-observer.ts';
 
 interface BrowserDocument {
     addInitScript(fn: (settings: ObserverSettings) => void, settings: ObserverSettings): Promise<Disposable | void>;
@@ -239,7 +30,10 @@ export class EndurancePage {
     }
 
     async install(): Promise<void> {
-        await this.page.addInitScript(installObserver, { room: this.room, counters: createEnduranceCounters() });
+        await this.page.addInitScript(installEnduranceObserver, {
+            room: this.room,
+            counters: createEnduranceCounters()
+        });
     }
 
     async read() {
