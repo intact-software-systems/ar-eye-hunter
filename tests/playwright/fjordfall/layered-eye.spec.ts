@@ -1,8 +1,12 @@
 import { expect, test } from '@playwright/test';
 
-import { button, picture, worldFile } from './studio-controls.ts';
+import {
+    button,
+    picture,
+    worldFile
+} from './studio-controls.ts';
 
-test('release a layered eye and keep the body behind it after reload', async ({ page, hasTouch }) => {
+test('keep the layered eye and animated tail when adding a fin after reload', async ({ page, hasTouch }) => {
     await page.goto('/');
     for (const name of ['Start drawing', 'Try the trout', 'Colour #f56726']) {
         await button(page, name).click();
@@ -60,4 +64,31 @@ test('release a layered eye and keep the body behind it after reload', async ({ 
     await button(page, 'Hide').click();
     await expect(button(page, 'Show')).toBeEnabled();
     await picture(page, 'layered-eye-hidden');
+
+    // Add a decoration to the already animated tail on this second pass.
+    await button(page, 'Show').click();
+    for (const name of ['Bring to life', 'Swim', 'Add fin']) {
+        await button(page, name).click();
+    }
+    const picker = page.getByLabel('Fin position blocks');
+    const bounds = (await picker.boundingBox())!;
+    const position = { x: bounds.width * .85, y: bounds.height * .5 };
+    if (hasTouch) {
+        await picker.tap({ position });
+    }
+    else {
+        await picker.click({ position });
+    }
+    for (const name of ['Keep', 'Choose world', 'Archipelago', 'Place and build']) {
+        await button(page, name).click();
+    }
+    const copy = (await worldFile(page)).world.objects[0];
+    const mount = copy.swimDesign?.fin;
+    expect(copy.sketch).toEqual(fish.sketch);
+    expect(copy.swimDesign?.heading).toBe('Left');
+    expect(mount).toBeDefined();
+    const tail = copy.parts?.find((part) => part.name === 'Tail');
+    expect(tail?.blocks).toContain(Math.floor(mount!.face / 6));
+    expect(tail?.clip?.name).toBe('Tail beat');
+    expect(copy.parts).toEqual(fish.parts?.map((part) => ({ ...part, id: expect.any(String) })));
 });
