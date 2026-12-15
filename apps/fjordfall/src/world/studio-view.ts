@@ -7,6 +7,7 @@ import type { RoomChange } from '../multiplayer/room-edits.ts';
 import type { PartTool } from '../parts/part-selection.ts';
 import type { RuleAction } from '../rules/object-rule.ts';
 import type { TerrainTool } from '../terrain/terrain-editor.tsx';
+import { savedWorldLabel } from '../terrain/world-favourites.ts';
 import {
     moveSource,
     placementWorld,
@@ -67,8 +68,7 @@ export function portalLabel(slot: FjordWorld, worlds: readonly FjordWorld[]) {
     if (!worlds.some((other) => other.id !== slot.id && other.name === slot.name)) {
         return slot.name;
     }
-    return slot.name + ' · ' + slot.objects.length + ' objects · ' +
-        (worlds.findIndex((other) => other.id === slot.id) + 1);
+    return savedWorldLabel(worlds, slot);
 }
 export function openStudioView(world: FjordWorld, playing = false): StudioView {
     return {

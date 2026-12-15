@@ -44,7 +44,7 @@ test('visit another project, remember home across reload and return without chan
     await button(page, 'My companion').click();
     const menu = page.getByRole('dialog', { name: 'My companion' });
     await expect(menu).toContainText('Visiting ' + destination.name);
-    await expect(menu).toContainText('Home · Fjordfall · 1 object');
+    await expect(menu).toContainText('Home · Fjordfall · 1 object ·');
     await expect(menu).toContainText('Visiting Fjordfall · 0 objects');
     await picture(page, 'visiting');
     await button(page, 'Close').click();
