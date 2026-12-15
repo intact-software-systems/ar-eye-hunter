@@ -121,8 +121,33 @@ green run order:
 | `diagnostic/rtc-realtime-2-agent-20hz-stress.json`                      |      2 | Strict 20 Hz realtime stress run for stream pacing and backlog diagnostics.           |
 | `diagnostic/rtc-messages-all-peer-50-agent-30s-20hz-tree.json`          |     50 | 20 Hz all-peer multicast over a forced tree.                                          |
 | `diagnostic/rtc-messages-{all-peer,principal}-50-agent-60m-*-tree.json` |     50 | 60-minute tree soaks at 5, 10, or 20 Hz.                                              |
+| `diagnostic/rtc-convergence-{75,100}-agent.json`                         | 75/100 | Two coordinated realtime checks with the same layout and neighbours.                 |
+| `diagnostic/rtc-messages-all-peer-{75,100}-agent-30s-5hz-tree.json`       | 75/100 | Every agent multicasts at 5 Hz over a forced tree. Requires rollout.                  |
 | `diagnostic/matrix/*.json`                                              |  10–30 | Principal and all-peer tree matrix at 10/15/20/30 agents, 30 s or 5 min, 10 or 20 Hz. |
 | `diagnostic/alm-conformance-{6,11}-agent-30s.json`                      |   6/11 | The ALM scale workload at six and eleven browsers, with the ALM diagnostic stream on. |
+
+For these four large diagnostics choose **Run GitHub Free Distributed Recipe** with
+`execution_mode=hetzner-control`, Chromium, registration enabled and a fresh room ID.
+Use the full manifest path with one numeric size and the same `target_agent_count`.
+Three agents per job require 25 simultaneous jobs at 75 or 34 at 100, plus the
+operator. Use `max_parallel_jobs=39` only with available capacity. Confirm all three
+Hetzner API replicas use PostgreSQL and the test controller is idle before dispatch.
+
+Run convergence first with `rollout_control_plane=false` on a deployment supporting
+layout barriers. Each browser waits for a quiet accepted layout and all browsers
+must agree on one connected reciprocal graph before each send. Every participant
+must report `sent` for the first outbound peer result and receive at least one
+matching message at each checkpoint. Distinct
+topics prevent an opening receipt from satisfying the closing wait. The closing
+check compares each browser's layout identity and selected peer set after at least
+30 seconds. This bounded diagnostic cannot prove continuous availability or
+exactly one receipt on every directed edge.
+
+The multicast runs use `messages.rtc` and require an approved API and controller
+rollout to set the mesh threshold to 76 or 101. Even `preserve-public-settings`
+restarts services and can interrupt existing workers. Record and restore the previous
+topology settings after the experiment. Each agent sends 150 frames. The 90% receive
+threshold is 9,990 of 11,100 messages at 75 or 13,365 of 14,850 at 100.
 
 The ALM scale manifests share one recipe builder and differ in the connect's
 `almDiagnostics` flag. The canonical 15/30/50-agent manifests (19–21) connect
