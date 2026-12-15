@@ -14,10 +14,14 @@ import { canSwim } from './swim.ts';
 import { verticalFovDegrees } from './visibility.ts';
 
 // An invitation borrows the drawing and its appearance, never bindings to the original project.
-export function companionModel(source: WorldObject): WorldObject {
+export function companionModel(source: WorldObject, scoutSpan?: number): WorldObject {
     const { group, libraryVersion, disabledRules, swim, behavior, physics, camera, ...drawing } = source;
     const size = computeSize(computeVolume(source.sketch));
-    const scale = Math.max(.5, Math.min(source.scale ?? 1, 1.2 / Math.max(size.width, size.height, size.depth)));
+    const span = Math.max(size.width, size.height, size.depth);
+    // A scout in chase view must leave room for the quest strip and the ride.
+    const scale = scoutSpan
+        ? scoutSpan / span
+        : Math.max(.5, Math.min(source.scale ?? 1, 1.2 / span));
     return {
         ...drawing,
         scale,
@@ -60,7 +64,7 @@ interface ArrivingCompanionInput {
 }
 
 export function arrivingCompanion({ world, source, here, player, movement }: ArrivingCompanionInput) {
-    const visitor = companionModel(source);
+    const visitor = companionModel(source, world.game ? movement === 'Swim' ? 1.25 : .68 : undefined);
     const range = Math.min(7, Math.max(3, followingDistance(visitor)));
     const distanceHome = Math.hypot(source.x - player.x, source.z - player.z);
     if (here && distanceHome >= range) {
@@ -75,6 +79,7 @@ export function arrivingCompanion({ world, source, here, player, movement }: Arr
     }
     const pending = {
         ...visitor,
+        light: world.game ? '#805432' : visitor.light,
         id,
         x: player.x - range * Math.sin(player.yaw),
         z: player.z - range * Math.cos(player.yaw)
@@ -218,12 +223,12 @@ interface ScoutAheadInput {
 export function scoutAhead({ body, leader, target, movement, arrival }: ScoutAheadInput) {
     const yaw = target ? Math.atan2(leader.x - target.x, leader.z - target.z) : leader.yaw;
     const distance = target ? Math.min(4, Math.hypot(target.x - leader.x, target.z - leader.z)) : 2;
-    const x = leader.x - Math.sin(yaw) * distance - Math.cos(yaw) * 1.3;
-    const z = leader.z - Math.cos(yaw) * distance + Math.sin(yaw) * 1.3;
+    const x = leader.x - Math.sin(yaw) * distance - Math.cos(yaw) * .95;
+    const z = leader.z - Math.cos(yaw) * distance + Math.sin(yaw) * .95;
     const delta = Math.hypot(x - body.box.x, z - body.box.z);
     const ratio = arrival ? 1 : Math.min(1, 10 * step / Math.max(.01, delta));
     body.box = { ...body.box, x: body.box.x + (x - body.box.x) * ratio, z: body.box.z + (z - body.box.z) * ratio, yaw };
-    body.altitude = movement === 'Fly' ? leader.y + .4 : 0;
+    body.altitude = movement === 'Fly' ? leader.y + .8 : 0;
     if (!arrival && movement === 'Ground') {
         body.groundMetres += delta * ratio;
     }

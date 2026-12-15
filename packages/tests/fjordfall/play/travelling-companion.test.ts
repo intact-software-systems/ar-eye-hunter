@@ -3,6 +3,7 @@ import { expect, it } from 'vitest';
 import { setAbility } from '../../../../apps/fjordfall/src/abilities/ability.ts';
 import { withGait } from '../../../../apps/fjordfall/src/abilities/travel-design.ts';
 import { createTrout } from '../../../../apps/fjordfall/src/drawing/create-trout.ts';
+import { starter, starterPatterns } from '../../../../apps/fjordfall/src/drawing/starters.ts';
 import { createAdventure } from '../../../../apps/fjordfall/src/games/create-adventure.ts';
 import { instantiate } from '../../../../apps/fjordfall/src/games/templates.ts';
 import { HostPermissions } from '../../../../apps/fjordfall/src/multiplayer/host-permissions.ts';
@@ -325,6 +326,9 @@ it.each(['Ground', 'Swim', 'Fly'] as const)('guides the Lighthouse crossing with
     const launch = play.advance(0, idleInput);
     const first = launch.poses.find((p) => p.id === visitor!.id)!;
     expect(first.z).toBeLessThan(7);
+    if (movement === 'Swim') {
+        expect(Math.abs(first.x)).toBeGreaterThan(1.75);
+    }
     expect(first.y < 0).toBe(movement === 'Swim');
     expect(!!first.travel?.flying).toBe(movement !== 'Swim');
     const targets = new Set<string>();
@@ -344,4 +348,38 @@ it.each(['Ground', 'Swim', 'Fly'] as const)('guides the Lighthouse crossing with
     expect(frame.game?.result).toBe('solo won');
     expect(play.companionTarget).toBeUndefined();
     expect(frame.poses.find((p) => p.id === visitor!.id)!.z).toBeLessThan(first.z - 8);
+});
+
+it('keeps a winged scout below the quest strip and inside a phone at the trout', () => {
+    const ride = { ...source, sketch: starter(starterPatterns.Car) };
+    const course = createAdventure({ world: base, source: ride, power: 'Drive', adventure: 'Rescue' }).right!;
+    const play = new SoloPlay(course);
+    play.startAtCreation('ride');
+    const visitor = play.setCompanion({ home: source, here: false, travelling: true, movement: 'Fly' })!;
+    const aspect = 390 / 844;
+    const frame = play.advance(0, { ...idleInput, aspect });
+    const scout = frame.poses.find((p) => p.id === visitor.id)!;
+    const camera = frame.camera;
+    const distance = camera.z - scout.z;
+    const angle = Math.atan2(scout.y + 0.65 - camera.y, distance) - camera.pitch;
+    expect(Math.tan(angle) / Math.tan(29 * Math.PI / 180)).toBeLessThan(.57);
+    expect(Math.abs(scout.x) + .8).toBeLessThan(distance * aspect * Math.tan(29 * Math.PI / 180));
+});
+
+it('fits both a single pixel and a full canvas beside the boat without changing the home artwork', () => {
+    const course = createAdventure({ world: base, source, power: 'Boat', adventure: 'The Lost Lighthouse' }).right!;
+    const play = new SoloPlay(course);
+    play.startAtCreation('ride');
+    for (const width of [1, 64]) {
+        const sketch = { ...source.sketch, depth: 1, grid: source.sketch.grid.map((_, index) => index < width ? 1 : 0) };
+        const drawing = { ...source, sketch };
+        const visit = play.setCompanion({ home: drawing, here: false, travelling: true, movement: 'Swim' })!;
+        const metres = width * .1 * visit.scale!;
+        expect(metres).toBeGreaterThan(.6);
+        expect(metres).toBeLessThan(1.5);
+        expect(visit.sketch).toEqual(sketch);
+        const pose = play.advance(0, idleInput).poses.find((p) => p.id === visit.id)!;
+        expect(pose.y).toBeLessThan(0);
+        expect(pose.lit).toBe(true);
+    }
 });

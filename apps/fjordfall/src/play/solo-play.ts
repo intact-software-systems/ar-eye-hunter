@@ -323,7 +323,7 @@ export class SoloPlay {
             const target = this.companionTarget;
             scoutAhead({
                 body: companion.body,
-                leader,
+                leader: { ...leader, y: rider?.elevation ?? player.floor },
                 target: target ? this.byId.get(target)?.box : undefined,
                 movement: companion.movement,
                 arrival
@@ -336,7 +336,9 @@ export class SoloPlay {
             companion.waiting = !swimAlongside({
                 body: companion.body,
                 space: this.space(),
-                leader,
+                leader: this.adventure
+                    ? { ...leader, x: leader.x + 2.2 * Math.cos(leader.yaw), z: leader.z - 2.2 * Math.sin(leader.yaw) }
+                    : leader,
                 waiting: arrival || companion.waiting,
                 tick: arrival ? 0 : this.tick
             });
@@ -853,7 +855,8 @@ export class SoloPlay {
             animations: [...animations].map(([id, start]) => ({ id, start: this.completedTicks + start })),
             rx: this.spin(item, 'x'),
             rz: breach?.pitch ?? this.spin(item, 'z'),
-            lit: lit || this.tick - flashTick < 15
+            lit: lit || this.tick - flashTick < 15 ||
+                (this.adventure === 'The Lost Lighthouse' && this.companion?.body.item === item)
         }));
         const walkers = players.filter((player) =>
             !player.spectating && (!player.driver || player.driver.item.abilities?.rideable)
