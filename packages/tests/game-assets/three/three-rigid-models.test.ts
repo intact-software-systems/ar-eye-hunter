@@ -93,3 +93,21 @@ it('releases late parse results and rejects unselected files before fetching', a
     expect((await load).left?.name).toBe('AbortError');
     expect(disposed).toHaveBeenCalledTimes(1);
 });
+
+it('recolours a rigid part without an authored clip, preserving its base colour', async () => {
+    const { models, model, mesh } = createFixture();
+    model.animations.length = 0;
+    mesh.material.color.setHex(0x8099ff);
+    const lifetime = new AbortController();
+    const instance = (await models.read('beacon', 0, lifetime.signal)).right!;
+    const part = instance.root.getObjectByName('Core');
+    if (!(part instanceof THREE.Mesh)) {
+        throw new Error('Missing rigid part');
+    }
+    instance.tint(0x00ff00);
+    expect(part.material.color.getHex()).toBe(0x009900);
+    instance.tint(0xff00ff);
+    expect(part.material.color.getHex()).toBe(0x8000ff);
+    expect(mesh.material.color.getHex()).toBe(0x8099ff);
+    lifetime.abort();
+});

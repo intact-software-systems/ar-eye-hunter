@@ -162,10 +162,17 @@ export class RigidInstance {
         }
         this.action.time = phase * clip.duration;
         this.mixer.update(0);
-        for (const [original, material] of this.materials) {
-            material.color.setHex(tint).multiply(original.color);
-        }
+        this.tint(tint);
         return true;
+    }
+
+    tint(colour: number) {
+        if (this.disposed) {
+            return;
+        }
+        for (const [original, material] of this.materials) {
+            material.color.setHex(colour).multiply(original.color);
+        }
     }
 
     dispose() {
