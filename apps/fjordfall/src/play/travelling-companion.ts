@@ -34,17 +34,25 @@ export function followingCompanion(item: WorldObject) {
     return { ...item, behavior: { ...defaultBehavior(item), spacing: followingDistance(item) } };
 }
 
-export function visitingCompanion(
+export function arrivingCompanion(
     world: FjordWorld,
     source: WorldObject,
+    here: boolean,
     player: GroundPoint & { readonly yaw: number; }
 ) {
-    let id = 'visiting-companion';
-    while (world.objects.some((item) => item.id === id)) {
-        id += '-';
-    }
     const visitor = companionModel(source);
     const range = Math.min(7, Math.max(3, followingDistance(visitor)));
+    const distanceHome = Math.hypot(source.x - player.x, source.z - player.z);
+    if (here && distanceHome >= range) {
+        return visitor;
+    }
+    let id = source.id;
+    if (!here) {
+        id = 'visiting-companion';
+        while (world.objects.some((item) => item.id === id)) {
+            id += '-';
+        }
+    }
     const pending = {
         ...visitor,
         id,
@@ -54,9 +62,11 @@ export function visitingCompanion(
     const search = { pending, radius: 10 - range };
     const road = findSpot(world, search, 'Road');
     const land = findSpot(world, search, 'Land');
-    if (typeof road === 'string') {
-        return typeof land === 'string' ? undefined : land;
-    }
     const distance = (point: GroundPoint) => Math.hypot(point.x - pending.x, point.z - pending.z);
-    return typeof land === 'string' || distance(road) <= distance(land) ? road : land;
+    const spot = [road, land].filter((candidate) => typeof candidate !== 'string')
+        .sort((a, b) => distance(a) - distance(b))[0];
+    if (here && (!spot || Math.hypot(spot.x - player.x, spot.z - player.z) <= distanceHome)) {
+        return visitor;
+    }
+    return spot;
 }

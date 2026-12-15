@@ -36,7 +36,7 @@ import {
     type SwimmerView
 } from './swimmer-view.ts';
 import { syncParticipants } from './sync-participants.ts';
-import { companionModel, followingCompanion, visitingCompanion } from './travelling-companion.ts';
+import { arrivingCompanion, companionModel, followingCompanion } from './travelling-companion.ts';
 import { verticalFovDegrees } from './visibility.ts';
 
 export interface WalkingView extends GroundPoint {
@@ -187,7 +187,12 @@ export class SoloPlay {
     }
 
     private companion?: { body: PlayObject; original: PlayObject | undefined; };
-    setCompanion(home: WorldObject | undefined, travelling: boolean, here: boolean): WorldObject | undefined {
+    setCompanion(
+        home: WorldObject | undefined,
+        travelling: boolean,
+        here: boolean,
+        entry: 'arrival' | 'meeting' = 'arrival'
+    ): WorldObject | undefined {
         if (this.access || this.game || this.previewId || this.previewMode) {
             return;
         }
@@ -216,10 +221,12 @@ export class SoloPlay {
         ) {
             return;
         }
-        const model = here ? companionModel(home) : visitingCompanion(this.world, home, {
-            ...this.meetingPoint('solo') ?? this.resetPoint(),
-            yaw: this.players.get('solo')?.yaw ?? 0
-        });
+        const model = !travelling || entry === 'meeting'
+            ? companionModel(home)
+            : arrivingCompanion(this.world, home, here, {
+                ...this.meetingPoint('solo') ?? this.resetPoint(),
+                yaw: this.players.get('solo')?.yaw ?? 0
+            });
         if (!model) {
             return;
         }
@@ -298,7 +305,7 @@ export class SoloPlay {
     startAtCreation(id: string, aspect = 1, meeting?: { readonly travelling: boolean; }) {
         if (meeting && !this.players.size) {
             const home = this.world.objects.find((item) => item.id === id);
-            if (!home || !this.setCompanion(home, meeting.travelling, true)) {
+            if (!home || !this.setCompanion(home, meeting.travelling, true, 'meeting')) {
                 return;
             }
         }

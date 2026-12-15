@@ -119,3 +119,19 @@ it('meets a resting companion on foot instead of watching a swimmer release', ()
     ordinary.startAtCreation(swimmer.id);
     expect(ordinary.watchingRelease).toBe(true);
 });
+
+it('leaves the portal landing unchanged and gives a nearby home follower room without moving its resting spot', () => {
+    const near = { ...source, x: 0, z: 8 };
+    const project = { ...home, objects: [near] };
+    const play = new SoloPlay(project);
+    const landing = new SoloPlay(project).resetPoint();
+    const follower = play.setCompanion(near, true, true)!;
+    const { camera, poses: [pose] } = walk(play, 0);
+    expect(camera).toMatchObject(landing);
+    expect(Math.hypot(pose.x - camera.x, pose.z - camera.z)).toBeGreaterThanOrEqual(follower.behavior!.spacing - .25);
+    play.setCompanion(near, false, true);
+    expect(walk(play, 0).poses[0]).toMatchObject({ x: 0, z: 8 });
+    const meet = new SoloPlay(project);
+    meet.startAtCreation(near.id, 1, { travelling: true });
+    expect(walk(meet, 0).poses[0]).toMatchObject({ x: 0, z: 8 });
+});
