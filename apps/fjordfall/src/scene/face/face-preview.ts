@@ -4,17 +4,10 @@ import type { SoloFrame } from '../../play/solo-play.ts';
 import { nearClip } from '../../play/visibility.ts';
 import { computePreviewBounds, tangent } from '../camera-fit.ts';
 import type { CreationMesh } from '../creation-mesh.ts';
+import { Butterfly } from './butterfly.ts';
 
 export class FacePreview {
-    readonly visitor = new THREE.Group();
-    private readonly light = new THREE.Mesh(
-        new THREE.IcosahedronGeometry(1, 1),
-        new THREE.MeshBasicMaterial({ color: 0xffbd30 })
-    );
-    private readonly wing = new THREE.Mesh(
-        new THREE.SphereGeometry(.7, 10, 6),
-        new THREE.MeshBasicMaterial({ color: 0xfafff0 })
-    );
+    readonly visitor = new Butterfly();
     private readonly entry: CreationMesh;
     private readonly camera: THREE.PerspectiveCamera;
     private readonly pose: SoloFrame['poses'][number];
@@ -51,13 +44,6 @@ export class FacePreview {
         this.size.multiplyScalar(fit);
         this.center.multiplyScalar(fit);
         root.scale.multiplyScalar(fit);
-        this.wing.scale.set(.7, 1.45, .55);
-        this.wing.position.set(.82, .92, 0);
-        this.wing.rotation.z = -.55;
-        const left = this.wing.clone();
-        left.position.x = -.82;
-        left.rotation.z = .55;
-        this.visitor.add(this.light, this.wing, left);
         this.visitor.visible = !!face;
     }
 
@@ -86,10 +72,6 @@ export class FacePreview {
     }
 
     dispose() {
-        this.visitor.removeFromParent();
-        this.light.geometry.dispose();
-        this.light.material.dispose();
-        this.wing.geometry.dispose();
-        this.wing.material.dispose();
+        this.visitor.dispose();
     }
 }

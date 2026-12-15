@@ -10,7 +10,11 @@ import type { Terrain } from '../terrain/landscapes.ts';
 import { cameraDepth } from '../terrain/swimming-water.ts';
 import type { TerrainTool } from '../terrain/terrain-editor.tsx';
 import { groundLevel } from '../terrain/voxel-world.ts';
-import type { GroundPoint, WorldObject } from '../world/fjord-world.ts';
+import type {
+    FjordWorld,
+    GroundPoint,
+    WorldObject
+} from '../world/fjord-world.ts';
 import { computeFootprint } from '../world/footprint.ts';
 import { BuildCamera, type CameraView } from './build-camera.ts';
 import { BuildMarkers, type BuildMarker } from './build-markers.ts';
@@ -22,6 +26,7 @@ import { createLandscape } from './landscape/create-landscape.ts';
 import type { Daylight } from './landscape/daylight.ts';
 import { LandscapeEffects } from './landscape/landscape-effects.ts';
 import { Precipitation } from './landscape/precipitation.ts';
+import { PipEncounter } from './pip/pip-encounter.ts';
 import { PlayerAvatars, visiblePlayers } from './player-avatars.ts';
 import { SwimEffects } from './swim-effects.ts';
 import { TerrainMesh } from './terrain-mesh.ts';
@@ -44,7 +49,17 @@ function createDefaultModels() {
     });
 }
 
+export namespace FjordScene {
+    export interface PlayOptions {
+        readonly focus?: string;
+        readonly walker?: GroundPoint;
+    }
+}
 export class FjordScene {
+    private pip?: PipEncounter;
+    private lastPlay?: PlayFrame;
+    private walker?: GroundPoint;
+
     private readonly models: ThreeRigidModels;
     private facePreview?: FacePreview;
     private preview: ScenePreview | false = false;
@@ -116,6 +131,7 @@ export class FjordScene {
             this.workshop.visible = false;
         }
         this.terrain = terrain;
+        this.lastPlay = undefined;
         this.level = -1;
         for (const child of this.scene.children) {
             if (child instanceof THREE.Mesh) {
@@ -310,6 +326,7 @@ export class FjordScene {
     }
     edit(options: Omit<BuildCamera.Workspace, 'companions'> & { companions?: readonly WorldObject[]; }) {
         this.playing = false;
+        this.lastPlay = undefined;
         const { item, mode } = options;
         const floor = item && mode !== 'Create' ? this.base(item) : 0;
         const opened = this.build.open({
@@ -512,7 +529,39 @@ export class FjordScene {
         this.level = -1;
         this.draw();
     }
-    play(frame: PlayFrame, elapsed: number, focus?: string) {
+
+    get pipPosition(): GroundPoint | undefined {
+        if (this.pip?.root.visible) {
+            const { x, z } = this.pip.root.position;
+            return { x, z };
+        }
+    }
+
+    get nearPip() {
+        return this.pip?.near ?? false;
+    }
+
+    meetPip(world: FjordWorld | undefined, borrowedVersion?: string) {
+        this.pip?.dispose();
+        this.pip = undefined;
+        if (this.disposed) {
+            return;
+        }
+        if (world) {
+            const pip = new PipEncounter(world, borrowedVersion);
+            this.pip = pip;
+            this.scene.add(pip.root);
+            if (this.graphics.level) {
+                void pip.load(this.models, this.refresh);
+            }
+        }
+        // Freeze suspends play frames, but visibility changes still apply to the photo.
+        if (this.lastPlay) {
+            this.drawPlay(this.lastPlay);
+        }
+    }
+
+    play(frame: PlayFrame, elapsed: number, { focus, walker }: FjordScene.PlayOptions = {}) {
         if (this.disposed) {
             return;
         }
@@ -541,6 +590,17 @@ export class FjordScene {
         }
         this.camera.rotation.set(pitch, yaw, 0, 'YXZ');
         this.showPlayPoses(frame, focus);
+        this.walker = walker;
+        this.lastPlay = frame;
+        this.drawPlay(frame);
+    }
+
+    private drawPlay(frame: PlayFrame) {
+        this.pip?.advance(
+            frame,
+            { walker: this.walker, reduced: this.reducedMotion.matches, level: this.graphics.level },
+            this.objects
+        );
         this.draw();
     }
 
@@ -682,6 +742,8 @@ export class FjordScene {
             return;
         }
         this.disposed = true;
+        this.lastPlay = undefined;
+        this.pip?.dispose();
         clearTimeout(this.paintTimer);
         cancelAnimationFrame(this.pendingChunk);
         cancelAnimationFrame(this.animation);

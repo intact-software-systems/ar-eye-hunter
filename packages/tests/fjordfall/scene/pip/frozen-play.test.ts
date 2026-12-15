@@ -1,0 +1,74 @@
+import * as THREE from 'three';
+import {
+    afterEach,
+    expect,
+    it,
+    vi
+} from 'vitest';
+
+import { idleInput, SoloPlay } from '../../../../../apps/fjordfall/src/play/solo-play.ts';
+import { FjordScene } from '../../../../../apps/fjordfall/src/scene/fjord-scene.ts';
+import { GraphicsQuality } from '../../../../../apps/fjordfall/src/scene/graphics-quality.ts';
+import { starterTerrain } from '../../../../../apps/fjordfall/src/terrain/starter-terrain.ts';
+import { createWorld } from '../../../../../apps/fjordfall/src/world/fjord-world.ts';
+
+const output = vi.hoisted(() => ({ meshes: 0 }));
+
+vi.mock('three', async (original) => ({
+    ...await original<typeof import('three')>(),
+    WebGLRenderer: class {
+        readonly domElement = { clientWidth: 390, clientHeight: 844 };
+        readonly shadowMap = { enabled: false };
+        getPixelRatio() {
+            return .7;
+        }
+        setSize() {}
+        render(scene: THREE.Scene) {
+            output.meshes = 0;
+            scene.traverseVisible((node) => {
+                if (node instanceof THREE.Mesh) {
+                    output.meshes++;
+                }
+            });
+        }
+        dispose() {}
+    }
+}));
+afterEach(() => {
+    vi.unstubAllGlobals();
+});
+
+it('hides and restores Pip immediately while the walker is frozen, including on Low', () => {
+    vi.stubGlobal('window', { matchMedia: () => new EventTarget() });
+    vi.stubGlobal('navigator', { hardwareConcurrency: 8 });
+    vi.stubGlobal('devicePixelRatio', 2);
+    vi.stubGlobal('requestAnimationFrame', () => 1);
+    vi.stubGlobal('cancelAnimationFrame', () => {});
+    const graphics = new GraphicsQuality();
+    graphics.choose('Low');
+    const scene = new FjordScene({} as HTMLCanvasElement, graphics);
+    const world = { ...createWorld('frozen'), terrain: starterTerrain('Fjordfall') };
+    const frame = new SoloPlay(world).advance(0, idleInput);
+    const walker = { x: 0, z: 6 };
+    try {
+        scene.environment(world.terrain);
+        scene.play(frame, 0, { walker });
+        const empty = output.meshes;
+        expect(scene.pipPosition).toBeUndefined();
+        scene.meetPip(world);
+        scene.play(frame, 0, { walker });
+        expect(output.meshes).toBeGreaterThan(empty);
+        expect(scene.nearPip).toBe(true);
+        expect(scene.pipPosition).toEqual({ x: 1, z: 1 });
+        scene.meetPip(undefined);
+        expect(scene.pipPosition).toBeUndefined();
+        expect(output.meshes).toBe(empty);
+        expect(scene.nearPip).toBe(false);
+        scene.meetPip(world);
+        expect(output.meshes).toBeGreaterThan(empty);
+        expect(scene.nearPip).toBe(true);
+    }
+    finally {
+        scene.dispose();
+    }
+});
