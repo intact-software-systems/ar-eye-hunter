@@ -1,56 +1,42 @@
 import { useState, type PointerEvent } from 'react';
+
 import { standingLabel } from '../games/game-definition.ts';
+import { HostControls } from '../multiplayer/host-controls.tsx';
 import { QuickMessages, RoomNote } from '../multiplayer/quick-messages.tsx';
 import { RepeatSwimmer } from '../swimming/repeat-swimmer.tsx';
+import type { WorldObject } from '../world/fjord-world.ts';
 import { portalLabel } from '../world/studio-view.ts';
 import { ActionButtons } from './action-buttons.tsx';
 import { ExplorationMap } from './exploration-map.tsx';
 import { MeetPip } from './meet-pip.tsx';
 import { useMovementHints } from './movement-hints.tsx';
 import { PhotoMode } from './photo-mode.tsx';
-import { QuickBuild } from './quick-build.tsx';
-
-import { HostControls } from '../multiplayer/host-controls.tsx';
 import type { PlayerInput } from './player-input.ts';
+import { QuickBuild } from './quick-build.tsx';
 import { SessionBar } from './session-bar.tsx';
 import { stickMotion } from './touch-layout.ts';
 import { usePlaySession, type SessionProps } from './use-play-session.ts';
 import './play-session.css';
 
-function Stick({ input }: { input: PlayerInput; }) {
-    function move(event: PointerEvent<HTMLButtonElement>) {
-        const target = event.currentTarget;
-        if (!target.hasPointerCapture(event.pointerId)) {
-            return;
-        }
-        const rect = target.getBoundingClientRect();
-        const x = event.clientX - rect.left - rect.width / 2, y = event.clientY - rect.top - rect.height / 2;
-        const motion = stickMotion(x, y, rect.width);
-        input.stick(motion.sideways, motion.forward);
-        target.style.setProperty('--offset', 'translate(' + motion.x + 'px,' + motion.y + 'px)');
-    }
-    return (
-        <button
-            className="stick"
-            aria-label="Movement stick"
-            onPointerDown={(event) => {
-                event.currentTarget.setPointerCapture(event.pointerId);
-                move(event);
-            }}
-            onPointerMove={move}
-            onLostPointerCapture={(event) => {
-                input.stick(0, 0);
-                event.currentTarget.style.removeProperty('--offset');
-            }}
-        >
-            <span />
-        </button>
-    );
+interface PlayControls {
+    readonly props: SessionProps;
+    readonly session: ReturnType<typeof usePlaySession>;
+    readonly canAdjust: boolean;
+    readonly swimmer: WorldObject | undefined;
+    readonly mode: 'Follow' | 'Become' | 'Fly' | undefined;
+    readonly watch: (next?: PlayControls['mode']) => void;
 }
+
+interface PlaybackControls extends PlayControls {
+    readonly rate: number;
+    readonly speed: (value: 0 | .25 | 1) => void;
+}
+
 export function PlaySession(props: SessionProps) {
     const { studio, audio } = props;
-    const { input, hud, restart, remember, feed, pip } = usePlaySession(props);
-    const { world, testing, portals, worlds, returnWorld } = props.demo ?? studio.snapshot();
+    const session = usePlaySession(props);
+    const { input, hud } = session;
+    const { world, testing } = props.demo ?? studio.snapshot();
     const [rate, setRate] = useState(1);
     const canAdjust = !studio.room && !testing && !props.demo;
     function speed(value: 0 | .25 | 1) {
@@ -60,30 +46,52 @@ export function PlaySession(props: SessionProps) {
             audio.stop();
         }
     }
-    const destination = portals.find((link) => link.object === hud.portal)?.world;
-    const target = worlds.find((slot) => slot.id === destination);
-    const back = worlds.find((slot) => slot.id === returnWorld);
-    const occupied = (testing?.world ?? world).objects.find((o) => o.id === hud.occupied);
-    const vehicle = occupied?.abilities;
-    const riding = vehicle?.rideable;
     const swimmer = !studio.room && !testing && !world.game && !hud.driving
         ? world.objects.findLast((item) => item.swim)
         : undefined;
-    const [mode, setMode] = useState<'Follow' | 'Become' | 'Fly'>();
-    function watch(next?: 'Follow' | 'Become' | 'Fly') {
+    const [mode, setMode] = useState<PlayControls['mode']>();
+    function watch(next?: PlayControls['mode']) {
         input.clear();
         input.view = next === 'Fly' ? next : swimmer && next ? { id: swimmer.id, mode: next } : undefined;
         setMode(next);
     }
-    const focus = hud.focus && world.objects.find((item) => item.id === hud.focus);
-    function edit(id: string) {
-        remember(id);
-        studio.mode('Build');
-        studio.select(id);
-        void studio.editCreation();
+    const occupied = (testing?.world ?? world).objects.find((item) => item.id === hud.occupied);
+    const hints = useMovementHints(input.view, hud, occupied?.abilities);
+    const controls = { props, session, canAdjust, swimmer, watch, mode };
+    const bar = <PlaybackBar {...controls} speed={speed} rate={rate} />;
+    if (canAdjust && rate === 0) {
+        return (
+            <>
+                {bar}
+                <div className="play-status" role="status">
+                    <strong>Frozen</strong>
+                    {mode === 'Fly' && <div>{hud.flightHeight}</div>}
+                    <PhotoMode canvas={props.canvas} scene={props.scene} />
+                    <button onClick={() => speed(1)}>Resume</button>
+                </div>
+            </>
+        );
     }
-    const hints = useMovementHints(input.view, hud, vehicle);
-    const bar = (
+    return (
+        <>
+            {bar}
+            {!studio.snapshot().testing && studio.room?.host && studio.room.access.paused && (
+                <div className="paused-host">
+                    <HostControls room={studio.room} />
+                </div>
+            )}
+            <PlayReadouts {...controls} />
+            <PlayActions {...controls} occupied={occupied} />
+            {!occupied?.abilities?.rideable && mode !== 'Follow' && hints}
+        </>
+    );
+}
+
+function PlaybackBar({ props, session, canAdjust, watch, rate, speed }: PlaybackControls) {
+    const { studio } = props;
+    const { input, hud, restart } = session;
+    const { world, testing } = props.demo ?? studio.snapshot();
+    return (
         <SessionBar
             backHome={props.backHome}
             studio={studio}
@@ -114,27 +122,17 @@ export function PlaySession(props: SessionProps) {
             {studio.room && !testing && <QuickMessages room={studio.room} />}
         </SessionBar>
     );
-    if (canAdjust && rate === 0) {
-        return (
-            <>
-                {bar}
-                <div className="play-status" role="status">
-                    <strong>Frozen</strong>
-                    {mode === 'Fly' && <div>{hud.flightHeight}</div>}
-                    <PhotoMode canvas={props.canvas} scene={props.scene} />
-                    <button onClick={() => speed(1)}>Resume</button>
-                </div>
-            </>
-        );
-    }
+}
+
+function PlayReadouts({ props, session, mode }: PlayControls) {
+    const { studio } = props;
+    const { hud, input } = session;
+    const { portals, worlds, returnWorld, testing } = props.demo ?? studio.snapshot();
+    const destination = portals.find((link) => link.object === hud.portal)?.world;
+    const target = worlds.find((slot) => slot.id === destination);
+    const back = worlds.find((slot) => slot.id === returnWorld);
     return (
         <>
-            {bar}
-            {!studio.snapshot().testing && studio.room?.host && studio.room.access.paused && (
-                <div className="paused-host">
-                    <HostControls room={studio.room} />
-                </div>
-            )}
             <div className="play-readouts">
                 {hud.game && (
                     <section className="game-score">
@@ -180,31 +178,71 @@ export function PlaySession(props: SessionProps) {
             <div className={hud.glow ? 'play-status lit' : 'play-status'} style={{ color: hud.glow }} role="status">
                 {(hud.message || hud.lit) && <span>{hud.message || 'Lights on'}</span>}
             </div>
-            {swimmer && mode !== 'Fly' && (
-                <div className="hud swim-actions">
-                    {mode !== 'Follow' && <button onClick={() => watch('Follow')}>Follow fish</button>}
-                    {mode === 'Follow' && (
-                        <button
-                            disabled={hud.feeding || hud.jumping}
-                            onClick={() => feed(swimmer.id)}
-                        >
-                            {hud.jumping ? 'Landing…' : 'Feed fish'}
-                        </button>
-                    )}
-                    {mode !== 'Become' && <button onClick={() => watch('Become')}>Become fish</button>}
-                    {mode && <button onClick={() => watch()}>Return to shore</button>}
-                    {!mode && !props.demo && (
-                        <RepeatSwimmer input={input} studio={studio} item={swimmer} restart={restart} />
-                    )}
-                    {!mode && !props.demo && (
-                        <button
-                            onClick={() => edit(swimmer.id)}
-                        >
-                            Edit fish
-                        </button>
-                    )}
-                </div>
-            )}
+        </>
+    );
+}
+
+function SwimActions(
+    { props, session, mode, swimmer, watch, edit }: PlayControls & { readonly edit: (id: string) => void; }
+) {
+    const { studio } = props;
+    const { input, hud, feed, restart } = session;
+    return (
+        swimmer && mode !== 'Fly' && (
+            <div className="hud swim-actions">
+                {mode !== 'Follow' && <button onClick={() => watch('Follow')}>Follow fish</button>}
+                {mode === 'Follow' && (
+                    <button
+                        disabled={hud.feeding || hud.jumping}
+                        onClick={() => feed(swimmer.id)}
+                    >
+                        {hud.jumping ? 'Landing…' : 'Feed fish'}
+                    </button>
+                )}
+                {mode !== 'Become' && <button onClick={() => watch('Become')}>Become fish</button>}
+                {mode && <button onClick={() => watch()}>Return to shore</button>}
+                {!mode && !props.demo && (
+                    <RepeatSwimmer input={input} studio={studio} item={swimmer} restart={restart} />
+                )}
+                {!mode && !props.demo && (
+                    <button
+                        onClick={() => edit(swimmer.id)}
+                    >
+                        Edit fish
+                    </button>
+                )}
+            </div>
+        )
+    );
+}
+
+function PlayActions(controls: PlayControls & { readonly occupied: WorldObject | undefined; }) {
+    const { props, session, canAdjust, mode, watch } = controls;
+    const { studio } = props;
+    const { input, hud, pip, remember } = session;
+    const { world } = props.demo ?? studio.snapshot();
+    const { occupied } = controls;
+    const riding = occupied?.abilities?.rideable;
+    const focus = hud.focus && world.objects.find((item) => item.id === hud.focus);
+    function edit(id: string) {
+        remember(id);
+        studio.mode('Build');
+        studio.select(id);
+        void studio.editCreation();
+    }
+    const pipPosition = props.scene.pipPosition;
+    function placeBorrowedCopy(version: string) {
+        const { pending } = studio.snapshot();
+        const back = props.returnToPlay;
+        if (pending?.libraryVersion === version && back && remember()) {
+            back.borrowedVersion = version;
+            const spot = back.buildSpot(world, pipPosition && { pending, pip: pipPosition });
+            studio.preview({ ...pending, ...spot });
+        }
+    }
+    return (
+        <>
+            <SwimActions {...controls} edit={edit} />
             {!riding && mode !== 'Follow' && <Stick input={input} />}
             {canAdjust && !world.game && !hud.driving && !mode && (
                 <QuickBuild studio={studio} input={input} remember={remember} />
@@ -213,13 +251,7 @@ export function PlaySession(props: SessionProps) {
                 <MeetPip
                     studio={studio}
                     input={input}
-                    place={(version) => {
-                        const point = remember();
-                        if (point && props.returnToPlay) {
-                            props.returnToPlay.borrowedVersion = version;
-                            studio.placeAt(point);
-                        }
-                    }}
+                    place={placeBorrowedCopy}
                 />
             )}
             <ActionButtons
@@ -231,7 +263,37 @@ export function PlaySession(props: SessionProps) {
                     : undefined}
                 context={focus ? { item: focus, worldId: world.id, edit: () => edit(focus.id) } : undefined}
             />
-            {!riding && mode !== 'Follow' && hints}
         </>
+    );
+}
+
+function Stick({ input }: { input: PlayerInput; }) {
+    function move(event: PointerEvent<HTMLButtonElement>) {
+        const target = event.currentTarget;
+        if (!target.hasPointerCapture(event.pointerId)) {
+            return;
+        }
+        const rect = target.getBoundingClientRect();
+        const x = event.clientX - rect.left - rect.width / 2, y = event.clientY - rect.top - rect.height / 2;
+        const motion = stickMotion(x, y, rect.width);
+        input.stick(motion.sideways, motion.forward);
+        target.style.setProperty('--offset', 'translate(' + motion.x + 'px,' + motion.y + 'px)');
+    }
+    return (
+        <button
+            className="stick"
+            aria-label="Movement stick"
+            onPointerDown={(event) => {
+                event.currentTarget.setPointerCapture(event.pointerId);
+                move(event);
+            }}
+            onPointerMove={move}
+            onLostPointerCapture={(event) => {
+                input.stick(0, 0);
+                event.currentTarget.style.removeProperty('--offset');
+            }}
+        >
+            <span />
+        </button>
     );
 }

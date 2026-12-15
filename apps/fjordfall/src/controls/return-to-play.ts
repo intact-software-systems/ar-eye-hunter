@@ -1,7 +1,20 @@
+import { computeSize, computeVolume } from '../drawing/extrusion.ts';
 import type { SoloPlay, WalkingView } from '../play/solo-play.ts';
 import { inside } from '../terrain/voxel-world.ts';
 import { COVE_GROUND } from '../world/cove.ts';
-import type { FjordWorld } from '../world/fjord-world.ts';
+import type {
+    FjordWorld,
+    GroundPoint,
+    WorldObject
+} from '../world/fjord-world.ts';
+import { computeFootprint, projectedRadius } from '../world/footprint.ts';
+import { placementSizes } from '../world/placement-sizes.ts';
+import { computePlacementPreview } from '../world/studio-view.ts';
+
+interface PipPlacement {
+    readonly pending: WorldObject;
+    readonly pip: GroundPoint;
+}
 
 export class ReturnToPlay {
     borrowedVersion?: string;
@@ -11,9 +24,27 @@ export class ReturnToPlay {
         this.saved = view ? { world: world.id, creation, view } : undefined;
         return this.buildSpot(world);
     }
-    buildSpot(world: FjordWorld) {
+    buildSpot(world: FjordWorld, borrowed?: PipPlacement) {
         if (!this.saved || this.saved.creation !== undefined || !this.available(world)) {
             return;
+        }
+        if (borrowed) {
+            const { pending, pip } = borrowed;
+            const volume = computeVolume(pending.sketch);
+            const size = computeSize(volume);
+            const limit = 1.2 / Math.max(size.width, size.height, size.depth);
+            const scale = Math.min(
+                pending.scale ?? 1,
+                placementSizes.findLast((value) => value <= limit) ?? placementSizes[0]
+            );
+            const footprint = computeFootprint({ ...pending, scale }, volume);
+            // Keep the copy clear of the phone controls and behind Pip’s two-metre clearing.
+            const setback = 1.1 + projectedRadius(footprint, Math.PI / 2);
+            const spot = { x: -Math.sign(pip.x) * .3, z: pip.z - setback, scale };
+            const preview = computePlacementPreview(world, 'copy', { pending: { ...pending, ...spot } });
+            if (preview.pending && !preview.invalid) {
+                return spot;
+            }
         }
         const { x, z, yaw } = this.saved.view;
         for (let distance = 4; distance > 0; distance -= .5) {
