@@ -137,6 +137,7 @@ import {
     relayedUnreceiptedGapRenewal,
     toGapRequestWaitName
 } from './scenarios/relay-path/relayed-gap-renewal.ts';
+import { relayedLossRepair } from './scenarios/relay-path/relayed-loss-repair.ts';
 import { replyCorrelated } from './scenarios/reply/reply-correlated.ts';
 import { replyFirstWins } from './scenarios/reply/reply-first-wins.ts';
 import { replyTimeoutLate } from './scenarios/reply/reply-timeout-late.ts';
@@ -374,7 +375,8 @@ const ALM_CONFORMANCE_SCENARIOS: readonly AlmConformanceScenarioDefinition[] = [
     grantedRtcOrderedRelay,
     grantedRtcEdgeOrderStream,
     relayedGapRenewal,
-    relayedUnreceiptedGapRenewal
+    relayedUnreceiptedGapRenewal,
+    relayedLossRepair
 ];
 
 export function createAlmConformanceRecipes(
