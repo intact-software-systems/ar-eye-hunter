@@ -69,9 +69,24 @@ device and first-time player observations separate from browser checks.
 [Try it](../../apps/fjordfall/README.md#walk-or-crawl-with-a-drawing) ·
 [How a drawing gets legs](../../docs/decisions/fjordfall/fj42.md#fj42)
 
+### Take my companion along
+
+“Anything I draw should be able to become my companion, follow me between worlds and remember its home.”
+
+1. **Give it a home.** Name any drawing, choose a solo project and meet it on foot at a spot the player picks. Save a resting copy there. Keep the original editable and leave its rules behind. Confirm that failed placement keeps the previous companion.
+2. **Travel together.** Follow the player on the ground and visit another solo project without adding an object to its save. Show both world names, including a way to tell identically named projects apart. Let the player send the companion home, reload, call it back or return to its spot. Prove both exports stay unchanged by a visit.
+
+The [first playable version](../../apps/fjordfall/README.md#take-a-companion-between-worlds)
+remembers one choice per browser. A player can replace or forget it without losing artwork.
+Games and shared rooms stay separate. See [FJ43](../../docs/decisions/fjordfall/fj43.md#fj43).
+
+In the next unaided trial, watch whether players find the paw button, predict
+where their companion rests and return to it after visiting another world.
+Check on a physical phone that a tall drawing stays visible above the controls.
+Consider a trick or a home decoration if players want to do more together.
+
 ### Where player inventions could lead
 
-Companions could remember a home and travel with their creators.
 Sharing living creations would let friends solve a problem together. Living
 landscapes, working machines and transformations could open more solutions.
 Keep physical-device performance and unassisted discovery as separate studies.

@@ -44,3 +44,4 @@ The [decision record](README.md) describes the format. The area uses the prefix 
 - [FJ40](fjordfall/fj40.md#fj40) Extend the solo experiment to five more landscapes before the phone and player trials — In force
 - [FJ41](fjordfall/fj41.md#fj41) Bring an invention into a new editable solo adventure — In force
 - [FJ42](fjordfall/fj42.md#fj42) Give player drawings two walking boots or six crawling legs — In force
+- [FJ43](fjordfall/fj43.md#fj43) Remember one companion by its saved home and visit other solo worlds — In force

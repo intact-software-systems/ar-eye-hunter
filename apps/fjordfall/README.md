@@ -177,9 +177,21 @@ In **Build**, select the creation and open **Abilities → Drive** to swap betwe
 
 Use **More recipes → Walk** for an automatic back-and-forth path. The two new choices let you steer. Like wings and wheels, leg designs stay in solo worlds and travel with exported world files.
 
+### Take a companion between worlds
+
+1. Draw anything and choose **Make 3D → Bring to life → Companion**. Keep the name or give your companion a new one.
+2. Choose a new landscape or a saved solo world. Pick a clear spot and select **Meet companion**. That spot is home. Your companion follows on the ground, even if the original drawing can fly or swim. The original keeps its movement and rules.
+3. Enter another solo world. Open the paw button **My companion** to see where your drawing lives and where it’s visiting. **Send home** lets it rest there until you choose **Come along**, even across reloads. **Go home** takes you back to its spot.
+
+| Choose home | Meet a boot | Visit another world | Check where it lives |
+| --- | --- | --- | --- |
+| ![Naming a companion](first-play/phone-companion-choose.png) | ![A boot at home](first-play/phone-companion-home.png) | ![The boot visiting another project](first-play/phone-companion-guest.png) | ![Home and destination in My companion](first-play/phone-companion-menu.png) |
+
+One companion travels at a time on this browser. You can edit its saved drawing at home. Replacing it or choosing **Forget companion** leaves that drawing in place. A visit adds nothing to the other world’s save or export. Leave clear ground nearby for arrivals. Companions wait during games, room play, demos and test previews.
+
 ### Motion recipes
 
-Use **Bring to life → More recipes** on any drawing. Try **Walk** for an editable stride and a two-way path or **Moving platform** to carry one rider. Choose **Companion** to follow the nearest player or **Wander** to explore near home. **Living plant** sways around a low pivot. **Vehicle** and **Fly** have speed, lights and horn settings. **Door** can ring a bell. **Portal** needs another creation in the current world. **Swim** carries speed, personality and an optional home range into the water preview.
+Use **Bring to life → More recipes** on any drawing. Try **Walk** for an editable stride and a two-way path or **Moving platform** to carry one rider. Choose **Companion** to follow the nearest player in this world only or **Wander** to explore near home. **Living plant** sways around a low pivot. **Vehicle** and **Fly** have speed, lights and horn settings. **Door** can ring a bell. **Portal** needs another creation in the current world. **Swim** carries speed, personality and an optional home range into the water preview.
 
 Preview changes privately. **Keep** applies the settings together. Undo reverses them together. Use **Abilities**, **Animate** and **Shape → Autonomous behavior** to refine them. A conflict explains what to change first. Paths and patrol homes follow placements when moved or turned.
 
@@ -424,7 +436,7 @@ To join two creations, open **Snap to creation** while placing, moving or copyin
 
 Point selection on [desktop](first-play/desktop-snap-points.png) and [phone](first-play/phone-snap-points.png) · Attachment preview on [desktop](first-play/desktop-attach.png) and [phone](first-play/phone-attach.png)
 
-In a solo draft, choose **Bring to life → Launch as…**. Pick **Bird** to fly, **Vehicle** to drive, **Boat** to sail, **Companion** to have your creation follow you, or **Building** to walk up to it. Choose a new landscape or a saved world without an active game. Fly and Drive work together. Remove conflicting movement first.
+In a solo draft, choose **Bring to life → Launch as…**. Pick **Bird** to fly, **Vehicle** to drive, **Boat** to sail, **Companion** to have your creation follow you in this world only, or **Building** to walk up to it. Choose a new landscape or a saved world without an active game. Fly and Drive work together. Remove conflicting movement first.
 
 To sail on a particular lake, choose **Boat** and a landscape. If there’s no clear water nearby, the map opens automatically. From any launch preview in a landscape, choose **Choose on map** to try a different area.
 
