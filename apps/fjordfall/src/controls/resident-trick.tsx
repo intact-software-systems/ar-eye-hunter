@@ -31,7 +31,7 @@ const tricks = {
     Tumble: {
         title: 'Hopping walk',
         variants: ['Little hops', 'Quick hops'],
-        hint: 'Hops three metres to the right and back. Choose a speed of 2 or 4 m/s.'
+        hint: 'Hops right and back at 2 or 4 m/s. The path scales with your drawing.'
     },
     Glim: {
         title: 'Glow nearby',

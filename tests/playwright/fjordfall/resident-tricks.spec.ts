@@ -66,10 +66,18 @@ for (const { landscape, resident, variation, creation } of visits) {
         await approachResident(page, hasTouch, resident);
         await picture(page, resident + '-visit');
         await button(page, 'Draw something new').click();
-        await page.getByLabel('New drawing blocks').click();
+        const paper = page.getByLabel('New drawing blocks');
+        await paper.click();
+        if (resident === 'Tumble') {
+            const { width, height } = (await paper.boundingBox())!;
+            await paper.click({ position: { x: width / 2 + Math.min(width, height) * .35, y: height / 2 } });
+        }
         await button(page, 'Try the trick').click();
         await button(page, variation).click();
         await expect(button(page, variation)).toHaveAttribute('aria-pressed', 'true');
+        if (resident === 'Tumble') {
+            await expect.soft(page.getByText(/path scales with your drawing/i)).toBeVisible();
+        }
         await button(page, 'Pause preview').click();
         await expect(button(page, 'Resume preview')).toBeVisible();
         await expect(button(page, 'Keep trick')).toBeInViewport({ ratio: 1 });
@@ -89,7 +97,12 @@ for (const { landscape, resident, variation, creation } of visits) {
         const { world } = await worldFile(page);
         expect(world.terrain?.landscape).toBe(landscape);
         expect(world.objects).toMatchObject([creation]);
-        expect(world.objects[0].sketch.grid.filter(Boolean)).toHaveLength(1);
+        const copy = world.objects[0];
+        expect(copy.sketch.grid.filter(Boolean)).toHaveLength(resident === 'Tumble' ? 2 : 1);
+        if (resident === 'Tumble') {
+            expect(copy.scale).toBeLessThan(1);
+            expect(copy.abilities!.route[0].x - copy.x).toBeCloseTo(3 * copy.scale!);
+        }
         expect(world.sketch.grid.some(Boolean)).toBe(false);
     });
 }
