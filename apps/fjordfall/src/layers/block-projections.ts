@@ -17,12 +17,14 @@ import type { WorldObject } from '../world/fjord-world.ts';
 
 export const horizontalSides = ['Front', 'Right', 'Back', 'Left'] as const;
 export const sides = ['Front', 'Right', 'Top', 'Back', 'Left', 'Bottom'] as const;
-export interface BlockProjection {
-    readonly face: number;
+export interface BlockGrid {
     readonly inks: readonly number[];
     readonly width: number;
     readonly height: number;
     readonly blocks: readonly number[];
+}
+export interface BlockProjection extends BlockGrid {
+    readonly face: number;
     readonly visible: Volume;
     readonly volume: Volume;
 }

@@ -1,11 +1,11 @@
 import { useLayoutEffect, useRef, type RefObject } from 'react';
 
 import type { Sketch } from '../drawing/extrusion.ts';
-import type { BlockProjection } from './block-projections.ts';
+import type { BlockGrid, BlockProjection } from './block-projections.ts';
 
 interface ProjectionProps {
     readonly side: string;
-    readonly view: BlockProjection;
+    readonly view: BlockGrid;
     readonly palette: Sketch['palette'];
 }
 interface CanvasProps extends ProjectionProps {
@@ -19,11 +19,11 @@ export interface FaceSelection {
 interface FacePreviewProps extends FaceSelection {
     readonly palette: Sketch['palette'];
 }
-function fit(canvas: HTMLCanvasElement, view: BlockProjection) {
+function fit(canvas: HTMLCanvasElement, view: BlockGrid) {
     const step = Math.min(canvas.clientWidth / (view.width + 2), canvas.clientHeight / (view.height + 2));
     return { step, x: (canvas.clientWidth - view.width * step) / 2, y: (canvas.clientHeight - view.height * step) / 2 };
 }
-function outlineBlocks(pen: CanvasRenderingContext2D, view: BlockProjection, step: number) {
+function outlineBlocks(pen: CanvasRenderingContext2D, view: BlockGrid, step: number) {
     pen.strokeStyle = '#91b9cf';
     pen.lineWidth = 1.25;
     pen.beginPath();
@@ -53,12 +53,12 @@ function outlineBlocks(pen: CanvasRenderingContext2D, view: BlockProjection, ste
     pen.stroke();
 }
 interface ProjectionFrame {
-    readonly view: BlockProjection;
+    readonly view: BlockGrid;
     readonly palette: Sketch['palette'];
     readonly cursor: number;
 }
 interface CanvasBinding {
-    readonly view: BlockProjection;
+    readonly view: BlockGrid;
     readonly palette: Sketch['palette'];
     readonly cursor: RefObject<number>;
     readonly apply: RefObject<CanvasProps['apply']>;
@@ -206,9 +206,9 @@ function bind(canvas: HTMLCanvasElement, binding: CanvasBinding) {
         e.preventDefault();
         if (cursor.current < 0) {
             cursor.current = view.blocks.findIndex((b) => b >= 0);
-        }
-        if (cursor.current < 0) {
-            return;
+            if (cursor.current < 0) {
+                cursor.current = Math.floor(view.height / 2) * view.width + Math.floor(view.width / 2);
+            }
         }
         if (!dx && !dy) {
             apply.current([cursor.current]);

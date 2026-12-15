@@ -111,7 +111,8 @@ export function WorkingDraftCard({ entry, actions }: { entry: WorkingDraft; acti
 }
 
 export function UseCopy(
-    { entry, actions, locked }: {
+    { entry, actions, locked, draftLabel }: {
+        draftLabel?: string;
         entry: LibraryVersion | WorkingDraft;
         actions: Pick<LibraryActions, 'studio' | 'message' | 'close'>;
         locked: boolean;
@@ -192,7 +193,7 @@ export function UseCopy(
                     onClick={() => useCopy(entry)}
                 >
                     {entry.kind === 'Draft'
-                        ? 'Place draft copy'
+                        ? draftLabel ?? 'Place draft copy'
                         : entry.kind === 'Creation' || entry.kind === 'Collection'
                         ? 'Place a copy'
                         : 'Open a copy'}

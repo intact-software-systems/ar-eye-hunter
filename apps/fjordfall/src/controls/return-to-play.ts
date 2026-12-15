@@ -4,6 +4,7 @@ import { COVE_GROUND } from '../world/cove.ts';
 import type { FjordWorld } from '../world/fjord-world.ts';
 
 export class ReturnToPlay {
+    borrowedVersion?: string;
     private saved?: { world: string; creation: string | undefined; view: WalkingView; };
     remember(world: FjordWorld, creation: string | undefined, play: SoloPlay) {
         const view = play.walkingView();
@@ -33,6 +34,7 @@ export class ReturnToPlay {
     }
     clear() {
         this.saved = undefined;
+        this.borrowedVersion = undefined;
     }
     resume(world: FjordWorld, play: SoloPlay) {
         if (this.saved && this.available(world)) {

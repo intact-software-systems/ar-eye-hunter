@@ -1,5 +1,6 @@
 import {
     useEffect,
+    useLayoutEffect,
     useRef,
     useState
 } from 'react';
@@ -11,6 +12,7 @@ import {
     type SoloFrame
 } from '../play/solo-play.ts';
 import type { FjordScene } from '../scene/fjord-scene.ts';
+import { useResidentChoice } from '../terrain/resident-choice.tsx';
 import { cameraDepth } from '../terrain/swimming-water.ts';
 import type { GroundPoint } from '../world/fjord-world.ts';
 import type { StudioView } from '../world/studio-view.ts';
@@ -30,6 +32,7 @@ export interface SessionProps {
 }
 
 export interface Display {
+    nearPip?: boolean;
     controller?: boolean;
     trialSuccess?: SoloPlay['trialSuccess'];
     portal?: string;
@@ -75,6 +78,7 @@ interface PlaySessionState {
     readonly remember: (creation?: string) => GroundPoint | undefined;
     readonly input: PlayerInput;
     readonly hud: Display;
+    readonly pip: boolean;
     readonly restart: () => void;
 }
 
@@ -84,6 +88,15 @@ export function usePlaySession(props: SessionProps): PlaySessionState {
     const [input] = useState(() => new PlayerInput());
     const [reset, setReset] = useState(0);
 
+    const { visible } = useResidentChoice();
+    const pip = visible && !demo;
+    const world = studio.snapshot().world;
+    useLayoutEffect(() => {
+        if (pip) {
+            scene.meetPip(world, returnToPlay?.borrowedVersion);
+            return () => scene.meetPip(undefined);
+        }
+    }, [scene, pip, world, returnToPlay]);
     const [hud, setHud] = useState<Display>(idleDisplay);
     useEffect(() => startSession({ audio, studio, canvas, scene, demo, returnToPlay, input, publish: setHud, solo }), [
         audio,
@@ -103,7 +116,7 @@ export function usePlaySession(props: SessionProps): PlaySessionState {
     function feed(id: string) {
         solo.current?.feed(id);
     }
-    return { input, hud, remember, feed, restart: () => setReset((value) => value + 1) };
+    return { input, hud, pip, remember, feed, restart: () => setReset((value) => value + 1) };
 }
 
 function computeDisplay(
@@ -278,13 +291,14 @@ function startRendering(playback: Playback) {
 
         const focus = input.view ? undefined : sandbox?.focus();
         if (play || studio.room?.host || lastFrame?.tick !== frame.tick) {
-            scene.play(frame, elapsed, focus);
+            scene.play(frame, elapsed, { focus, walker: sandbox?.walkingView() });
             lastFrame = frame;
         }
         for (const sound of frame.sounds) {
             audio.play(sound);
         }
         const display = displayFor(frame, now, focus);
+        display.nearPip = scene.nearPip;
         if (
             travel && play && !demo && !view.testing && !input.view && !frame.occupied &&
             (display.portal || view.returnWorld)

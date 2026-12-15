@@ -9,6 +9,7 @@ import {
 
 import { PartColours, partColours } from '../abilities/part-colours.tsx';
 import { projectBlocks, resolveDrawingSide } from '../layers/block-projections.ts';
+import { pipEyes } from '../scene/face/face-expression.ts';
 import type { FjordScene } from '../scene/fjord-scene.ts';
 import { PreviewCanvas } from '../scene/preview-canvas.tsx';
 import type { FaceDesign, WorldObject } from '../world/fjord-world.ts';
@@ -24,6 +25,7 @@ interface FaceProps {
 
 interface SessionProps extends FaceProps {
     readonly close: () => void;
+    readonly borrow?: (item: WorldObject) => void;
     readonly back?: () => void;
 }
 
@@ -73,21 +75,28 @@ export function EditFace(props: FaceProps) {
     );
 }
 
-function useFaceSession({ studio, source, close }: SessionProps) {
+function useFaceSession({ studio, source, close, borrow }: SessionProps) {
     const [original] = useState(source);
-    const [design, change] = useState(() => suggestFace(original));
+    const [design, change] = useState(() => {
+        const initial = suggestFace(original);
+        return initial && borrow ? { ...initial, ...pipEyes } : initial;
+    });
     const [picking, pick] = useState(!design);
     const [error, report] = useState('');
     const item = useMemo(() => ({ ...original, faceDesign: design }), [original, design]);
     const start = useCallback((scene: FjordScene) => scene.startFacePreview(item), [item]);
     const view = studio.snapshot();
-    const stale = studio.room || view.mode !== 'Create' || view.draft !== original || view.pending || view.revision;
+    const stale = studio.room || view.pending || view.revision ||
+        (borrow ? view.mode !== 'Play' : view.mode !== 'Create' || view.draft !== original);
     const disabled = !!stale || view.busy || view.draftSaving || view.status !== 'Saved' || studio.savingPlacement;
     function save(next: WorldObject) {
         if (disabled || studio.snapshot() !== view) {
             return;
         }
-        if (studio.update(next)) {
+        if (borrow) {
+            borrow(next);
+        }
+        else if (studio.update(next)) {
             close();
         }
         else {
@@ -95,7 +104,7 @@ function useFaceSession({ studio, source, close }: SessionProps) {
         }
     }
     function mount(face: number) {
-        change(design ? { ...design, face } : newFace(face));
+        change(design ? { ...design, face } : { ...newFace(face), ...(borrow ? pipEyes : {}) });
         pick(false);
     }
     function remove() {
@@ -114,7 +123,7 @@ function useFaceSession({ studio, source, close }: SessionProps) {
         disabled,
         mount,
         error,
-        remove,
+        remove: borrow ? undefined : remove,
         keep: () => save(item)
     };
 }
@@ -197,7 +206,7 @@ function FaceControls({ design, session, children }: FaceControlsProps) {
             </div>
             <FaceAppearance design={design} change={change} />
             <div className="row">
-                {original.faceDesign && <button disabled={disabled} onClick={remove}>Remove face</button>}
+                {original.faceDesign && remove && <button disabled={disabled} onClick={remove}>Remove face</button>}
                 <button className="primary" disabled={disabled} onClick={keep}>Keep face</button>
             </div>
         </>

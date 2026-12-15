@@ -5,6 +5,7 @@ import { RepeatSwimmer } from '../swimming/repeat-swimmer.tsx';
 import { portalLabel } from '../world/studio-view.ts';
 import { ActionButtons } from './action-buttons.tsx';
 import { ExplorationMap } from './exploration-map.tsx';
+import { MeetPip } from './meet-pip.tsx';
 import { useMovementHints } from './movement-hints.tsx';
 import { PhotoMode } from './photo-mode.tsx';
 import { QuickBuild } from './quick-build.tsx';
@@ -48,7 +49,7 @@ function Stick({ input }: { input: PlayerInput; }) {
 }
 export function PlaySession(props: SessionProps) {
     const { studio, audio } = props;
-    const { input, hud, restart, remember, feed } = usePlaySession(props);
+    const { input, hud, restart, remember, feed, pip } = usePlaySession(props);
     const { world, testing, portals, worlds, returnWorld } = props.demo ?? studio.snapshot();
     const [rate, setRate] = useState(1);
     const canAdjust = !studio.room && !testing && !props.demo;
@@ -207,6 +208,19 @@ export function PlaySession(props: SessionProps) {
             {!riding && mode !== 'Follow' && <Stick input={input} />}
             {canAdjust && !world.game && !hud.driving && !mode && (
                 <QuickBuild studio={studio} input={input} remember={remember} />
+            )}
+            {pip && hud.nearPip && !hud.driving && !mode && (
+                <MeetPip
+                    studio={studio}
+                    input={input}
+                    place={(version) => {
+                        const point = remember();
+                        if (point && props.returnToPlay) {
+                            props.returnToPlay.borrowedVersion = version;
+                            studio.placeAt(point);
+                        }
+                    }}
+                />
             )}
             <ActionButtons
                 input={input}
