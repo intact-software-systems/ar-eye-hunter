@@ -108,3 +108,36 @@ it.each([15, 25, 50])('scopes the %i per provider manifest and refuses implicit 
         rmSync(root, { recursive: true, force: true });
     }
 });
+
+it.each(['--endurance', '--endurance-active'])('prepares %s with only the requested connection bootstrap', (mode) => {
+    const root = mkdtempSync(join(tmpdir(), 'endurance-'));
+    try {
+        const result = spawnSync(process.execPath, [
+            'scripts/hosted-rallar/mixed-rtc/prepare.ts',
+            'endurance',
+            root,
+            '20',
+            '20',
+            mode
+        ], { encoding: 'utf8' });
+        expect(result.status, result.stderr).toBe(0);
+        const manifest = decodeDistributedRunManifest(
+            JSON.parse(readFileSync(join(root, 'endurance', 'manifest.json'), 'utf8'))
+        ).right;
+        expect(manifest?.targetPolicy.expectedParticipantCount).toBe(40);
+        const commands = manifest?.recipes[0].recipe?.commands;
+        expect(commands?.map((command) => command.kind)).toEqual(['http.request', 'http.request', 'rtc.connect']);
+        expect(commands?.[2]).toMatchObject({ roomId: 'endurance', timeoutMs: 135000 });
+        if (mode === '--endurance-active') {
+            expect(commands?.[2]).toMatchObject({
+                readiness: { minReadyPeers: 1, timeoutMs: 30000, intervalMs: 100 }
+            });
+        }
+        else {
+            expect(commands?.[2]).not.toHaveProperty('readiness');
+        }
+    }
+    finally {
+        rmSync(root, { recursive: true, force: true });
+    }
+});

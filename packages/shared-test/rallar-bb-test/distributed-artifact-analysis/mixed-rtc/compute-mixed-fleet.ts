@@ -25,9 +25,16 @@ export function computeGithubShardCount(github: number): number {
 export function computeMixedFleet(github: string, cloudflare: string): MixedFleet | undefined {
     const qualification = github === cloudflare && MIXED_QUALIFICATION_SIZES.some((size) => size === github);
     const bounded = /^[1-5]$/.test(github) && /^[1-5]$/.test(cloudflare);
-    if (!bounded && !qualification) {
-        return undefined;
-    }
+    return bounded || qualification ? createFleet(github, cloudflare) : undefined;
+}
+
+export function computeEnduranceFleet(github: string, cloudflare: string): MixedFleet | undefined {
+    return github === cloudflare && (github === '20' || github === '35')
+        ? createFleet(github, cloudflare)
+        : computeMixedFleet(github, cloudflare);
+}
+
+function createFleet(github: string, cloudflare: string): MixedFleet {
     const local = Number(github);
     const remote = Number(cloudflare);
     const total = local + remote;

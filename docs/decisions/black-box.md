@@ -7,6 +7,7 @@
 | [BB3](#bb3) | Require independent trials before scaling the roster | In force |
 | [BB4](#bb4) | Probe Chromium before funding the mixed roster | In force |
 | [BB5](#bb5) | Separate a failed verdict from outstanding records | In force |
+| [BB6](#bb6) | Observe convergence independently of qualification | In force |
 
 ### BB1
 
@@ -63,3 +64,14 @@
 - Reason: A single failed participant can settle the rollup before other agents report. Seven browser results from two secondary workers were absent in the first 25+25 attempt. Waiting for result rows can improve evidence after that failure. It cannot repair the earlier RTC timeout.
 - Code and tests: `scripts/hosted-rallar/mixed-rtc/github-shards/run-github-worker.ts`, `scripts/hosted-rallar/mixed-rtc/read-hosted-evidence.ts`, `packages/tests/rallar-black-box/mixed-rtc-shards.test.ts`, `packages/tests/rallar-black-box/mixed-rtc-collection.test.ts`
 - Source: [25+25 investigation](https://github.com/intact-software-systems/ar-eye-hunter/issues/1189#issuecomment-7731051551), [PR #1184](https://github.com/intact-software-systems/ar-eye-hunter/pull/1184)
+
+### BB6
+
+- Date: 2026-12-15
+- Status: In force
+- Question: Can an operator measure eventual room convergence without changing product timeouts?
+- Options: Increase the qualification deadline, repeatedly reconnect peers, or observe the existing room independently of the finite startup commands.
+- Decision: Start membership and connection once. In passive mode omit the optional readiness request. The active control retains the same bounded request as qualification. Keep the observation loop alive through incomplete snapshots, individual probe failures and healthy intervals until an operator stop or separate infrastructure limit. Count only correlated receipts on a shared active layout with a connected reciprocal graph. Require fresh successful probes across the stability window. A healthy layout change restarts the window without implying dropped messages.
+- Reason: Forty browsers timed out in a hosted 50-browser run. A terminal recipe cannot tell when those browsers would have become ready. Automatic reconnects could conceal a missing recovery. A stopped observer is never a qualification pass.
+- Code and tests: `scripts/hosted-rallar/mixed-rtc/run-endurance.ts`, `packages/shared-test/rallar-bb-test/distributed-artifact-analysis/mixed-rtc/endurance/compute-convergence.ts`, `tests/playwright/rallar-black-box/full-stack-local-mixed-rtc-endurance.spec.ts`
+- Source: [50-browser evidence](https://github.com/intact-software-systems/ar-eye-hunter/issues/1189#issuecomment-7734651595), [PR #1184](https://github.com/intact-software-systems/ar-eye-hunter/pull/1184)

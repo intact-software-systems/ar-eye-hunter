@@ -14,6 +14,32 @@ In this mode both settings install the Chromium build selected by the lockfile. 
 
 Inspect `gh run view RUN_ID --json headSha,createdAt,conclusion,jobs`. Require the expected revision, every expected rehearsal job, overlapping job windows and successful probes. Measure from workflow creation through the last probe completion, including queue and planning. Check the system dependency step actually ran or was skipped as intended. Require two independent five-job successes within the 300-second startup budget before funding the ladder. Preserve failures and investigate the slowest step. This rehearsal does not establish fleet delivery or ten-minute stability.
 
+## Observe a room until an operator stops it
+
+Use the [endurance recipe](../../../tests/playwright/rallar-black-box/full-stack-local-mixed-rtc-endurance.spec.ts) with the same Node 26, Bun and Chromium prerequisites as the local fleet. It starts a new private loopback stack. The provider names denote roster partitions on this machine. This command never acquires paid sessions or dispatches GitHub jobs.
+
+```sh
+umask 077
+work=$(mktemp -d)
+echo "To stop, run touch $work/history.jsonl.stop"
+RALLAR_BLACK_BOX_FULL_STACK=1 RALLAR_BLACK_BOX_API_MODE=memory RALLAR_ICE_MODE=local \
+RALLAR_BLACK_BOX_LOCAL_MIXED_RTC=1 RALLAR_BLACK_BOX_STORAGE_DIR="$work/recorder" \
+RALLAR_BLACK_BOX_LOCAL_MIXED_RTC_ENDURANCE=1 RALLAR_BLACK_BOX_LOCAL_MIXED_RTC_ACTIVATION=passive \
+RALLAR_BLACK_BOX_LOCAL_MIXED_RTC_GITHUB=15 RALLAR_BLACK_BOX_LOCAL_MIXED_RTC_CLOUDFLARE=15 \
+RALLAR_BLACK_BOX_LOCAL_MIXED_RTC_OUTPUT="$work/history.jsonl" \
+VITE_RALLAR_API_BASE_URL=http://localhost:18080 VITE_RALLAR_SPA_BASE_URL=http://localhost:5177 \
+RALLAR_BLACK_BOX_CONTROL_BASE_URL=http://127.0.0.1:5180 \
+node_modules/.bin/playwright test --config apps/rallar-black-box/playwright.full-stack.config.ts \
+  full-stack-local-mixed-rtc-endurance.spec.ts --workers=1 --reporter=dot --output="$work/results" 2>"$work/stderr"
+```
+
+Watch the printed history path with `tail -f` from a second terminal. Create its sibling stop file to end observation and close contexts. Keep the recorder and stderr private. The append-only history and raw controller events consume disk while the run is open. Choose a fresh directory per trial. To impose a separate operator budget, export `RALLAR_BLACK_BOX_LOCAL_MIXED_RTC_DURATION_MS=120000` before starting. Unset it for manual stop. The budget starts after the controller accepts startup. Browser setup, control requests, individual samples and product operations remain bounded.
+
+- Passive mode joins once without the optional readiness request. `active` keeps qualification's initial 30-second readiness request including its room refresh. In both cases the observer continues independently of that recipe's terminal status. It never orders a reconnect. Compare both modes with the same roster. For balanced controls use 1, 5, 15, 20, 25, 35 or 50 per side. Add `RALLAR_BLACK_BOX_LOCAL_MIXED_RTC_STAGGER=1` to pace membership writes over 24.084 seconds once all are pending. Check the printed release span before interpreting that control. The paid ladder stays unchanged.
+- Each sample covers a concurrent sweep of the roster. Times use one monotonic observer clock from startup. Page lifecycle offsets use each document's own clock. A page missing its five-second read window cannot stall the fleet. Membership here means the expected browsers reported connected, distinct sessions in the scoped room. Desired and ready counts are directed. A null neighbour means its session could not be mapped. Cumulative document counters record peer and lane changes, offer, answer and ICE candidate application starts, signaling commits, admissions and consumer returns. Some diagnostic topics carry no room identity. The counts come from a dedicated single-room document and do not prove individual message transit. A recent ICE sample describes one selected path on that page. It cannot classify every message.
+- Only an agreed active layout with all required reciprocal links and one connected graph can trigger probes. Each sender verifies its actual room selection. Each receiver checks the exact round and sender sessions after a two-second observation window. Missing evidence, duplicates and failed sends disqualify a round. A later round cannot complete it. A sample without its corresponding probe may indicate interruption.
+- Check the timeline for first membership, layout, transport, delivery and 30 seconds of verified stability. Changes of session, links or revision restart the stability window. A readiness or probe interruption counts as a loss of verification until another verified delivery. A clean reconfiguration is counted separately. A `stopped` row records operator or budget termination. A missing terminal row is incomplete evidence. Playwright success only indicates the observation finished cleanly. Use the ordinary qualification command for release decisions.
+
 ## Local Chromium pair and fleet
 
 From the repository root with Node 26, Bun, npm dependencies and Playwright Chromium installed, run

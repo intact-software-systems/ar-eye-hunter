@@ -26,6 +26,7 @@ import {
 import { BROWSER_TEST_HARNESS_MARGIN_MS } from '@shared-test/rallar-bb-test/browser-test-budgets/browser-test-harness-margin-ms.ts';
 import { CONTROL_AGENT_OPENING_TIMEOUT_MS } from '@shared-test/rallar-bb-test/browser-test-budgets/control-agent-opening-timeout-ms.ts';
 import { CONTROL_REQUEST_TIMEOUT_MS } from '@shared-test/rallar-bb-test/browser-test-budgets/control-request-timeout-ms.ts';
+import { withBrowserCommandAbort } from '@shared-test/rallar-bb-test/browser/browser-command-cancellation.ts';
 import { parseControlClientMessage, type ControlClientIdentity } from '@shared-test/rallar-bb-test/control-protocol.ts';
 import type { MixedRoster } from '@shared-test/rallar-bb-test/distributed-artifact-analysis/mixed-rtc/compute-mixed-fleet.ts';
 import {
@@ -36,6 +37,7 @@ import { decodeDistributedRunManifest } from '@shared-test/rallar-bb-test/distri
 import type { RallarBlackBoxDistributedRunManifest } from '@shared-test/rallar-bb-test/distributed-run.ts';
 
 import { readFullStackApiBaseUrl } from '../../../../apps/rallar-black-box/playwright-full-stack-api-server.ts';
+import { EndurancePage } from '../../../../scripts/hosted-rallar/mixed-rtc/endurance-page.ts';
 import {
     joinMixedRtcPage,
     MIXED_RTC_NAVIGATION_TIMEOUT_MS,
@@ -53,7 +55,8 @@ import {
 import {
     AGENTS_IN_GROUP_POLL_TIMEOUT_MS,
     computeDistributedRunToPassedWaitMs,
-    runToPassed
+    runToPassed,
+    startDistributedRecipe
 } from './distributed-control.ts';
 import { LocalMembershipSchedule } from './local-membership-schedule.ts';
 
@@ -62,6 +65,25 @@ interface LocalMixedRtcStack {
     readonly request: APIRequestContext;
     readonly stagger?: boolean;
     readonly schedule?: LocalMembershipSchedule.Mode;
+}
+
+interface LocalEnduranceStart {
+    readonly activation: 'active' | 'passive';
+    readonly runId: string;
+    readonly roster: MixedRoster;
+    readonly signal: AbortSignal;
+}
+
+interface LocalBrowserLaunch {
+    readonly browser: Browser;
+    readonly runId: string;
+    readonly roster: MixedRoster;
+    readonly endurance: AbortSignal | undefined;
+}
+
+interface LocalBrowserFleet {
+    readonly agents: MixedRtcAgent[];
+    readonly observers: EndurancePage[];
 }
 
 interface StaggerTiming {
@@ -92,12 +114,10 @@ export async function runLocalMixedRtc(
         test.setTimeout(computeLocalMixedRtcTimeoutMs(manifest, roster));
 
         phase = 'browser launch';
-        const agents = await browsers.open(browser, runId, roster);
+        const { agents } = await browsers.open({ browser, runId, roster, endurance: undefined });
 
         phase = 'exact roster';
-        await expect.poll(() => readRosterState(runId, roster), { timeout: AGENTS_IN_GROUP_POLL_TIMEOUT_MS }).toBe(
-            'ready'
-        );
+        await waitForRoster(runId, roster);
         phase = 'distributed recipe';
         await runToPassed(request, manifest, schedule ? () => allStartsRecorded(runId, roster) : undefined);
         phase = 'evidence';
@@ -120,39 +140,63 @@ export async function runLocalMixedRtc(
     }
 }
 
-class LocalMixedRtcBrowsers {
+async function waitForRoster(runId: string, roster: MixedRoster): Promise<void> {
+    await expect.poll(() => readRosterState(runId, roster), { timeout: AGENTS_IN_GROUP_POLL_TIMEOUT_MS }).toBe('ready');
+}
+
+export class LocalMixedRtcBrowsers {
     private readonly contexts: BrowserContext[] = [];
 
     readonly timing: StaggerTiming = { arrivalMs: [], verdictMs: [] };
     private readonly lateAgentId: string | undefined;
     private readonly joins: LocalMembershipSchedule | undefined;
 
-    constructor(lateAgentId: string | undefined, joins: LocalMembershipSchedule | undefined) {
+    constructor(lateAgentId?: string, joins?: LocalMembershipSchedule) {
         this.lateAgentId = lateAgentId;
         this.joins = joins;
     }
 
-    async open(browser: Browser, runId: string, roster: MixedRoster): Promise<MixedRtcAgent[]> {
+    async startEndurance(
+        { browser, request }: Pick<LocalMixedRtcStack, 'browser' | 'request'>,
+        { runId, roster, signal, activation }: LocalEnduranceStart
+    ): Promise<EndurancePage[]> {
+        const manifest = prepareMixedRtc(runId, roster, activation);
+        const { observers } = await this.open({ browser, runId, roster, endurance: signal });
+        await withBrowserCommandAbort(waitForRoster(runId, roster), signal);
+        await withBrowserCommandAbort(startDistributedRecipe(request, manifest, signal), signal);
+        return observers;
+    }
+
+    async open({ browser, runId, roster, endurance }: LocalBrowserLaunch): Promise<LocalBrowserFleet> {
         const endpoints = {
             apiBaseUrl: readFullStackApiBaseUrl(),
             origin: FULL_STACK_SPA_ORIGIN,
             controlWsUrl: FULL_STACK_CONTROL_WS_URL
         };
         const agents: MixedRtcAgent[] = [];
+        const observers: EndurancePage[] = [];
         for (const provider of ['github', 'cloudflare'] as const) {
             for (const agentId of roster[provider]) {
+                endurance?.throwIfAborted();
                 const context = await browser.newContext();
                 this.contexts.push(context);
                 const page = await context.newPage();
+                if (endurance) {
+                    const agent = new EndurancePage(page, runId, agentId);
+                    await agent.install();
+                    observers.push(agent);
+                }
                 await this.joins?.register(page, agentId, agents.length);
                 if (this.lateAgentId) {
                     await this.staggerControlTraffic(page, { runId, agentId });
                 }
-                const signal = AbortSignal.timeout(CONTROL_AGENT_OPENING_TIMEOUT_MS);
-                agents.push(await joinMixedRtcPage(page, endpoints, { runId, agentId, provider, signal }));
+                const deadline = AbortSignal.timeout(CONTROL_AGENT_OPENING_TIMEOUT_MS);
+                const signal = endurance ? AbortSignal.any([endurance, deadline]) : deadline;
+                const join = joinMixedRtcPage(page, endpoints, { runId, agentId, provider, signal });
+                agents.push(await withBrowserCommandAbort(join, endurance));
             }
         }
-        return agents;
+        return { agents, observers };
     }
 
     async close(): Promise<void> {
@@ -205,7 +249,11 @@ function computeLocalMixedRtcTimeoutMs(manifest: RallarBlackBoxDistributedRunMan
         computeDistributedRunToPassedWaitMs(manifest) + CONTROL_REQUEST_TIMEOUT_MS;
 }
 
-function prepareMixedRtc(runId: string, roster: MixedRoster): RallarBlackBoxDistributedRunManifest {
+function prepareMixedRtc(
+    runId: string,
+    roster: MixedRoster,
+    activation?: LocalEnduranceStart['activation']
+): RallarBlackBoxDistributedRunManifest {
     const root = mkdtempSync(join(tmpdir(), 'mixed-rtc-'));
     try {
         execFileSync(process.execPath, [
@@ -213,7 +261,8 @@ function prepareMixedRtc(runId: string, roster: MixedRoster): RallarBlackBoxDist
             runId,
             root,
             String(roster.github.length),
-            String(roster.cloudflare.length)
+            String(roster.cloudflare.length),
+            ...activation ? [activation === 'active' ? '--endurance-active' : '--endurance'] : []
         ], { stdio: 'ignore', timeout: CONTROL_REQUEST_TIMEOUT_MS });
         const prepared: JsonValue = JSON.parse(readFileSync(join(root, runId, 'roster.json'), 'utf8'));
         const manifest = decodeDistributedRunManifest(

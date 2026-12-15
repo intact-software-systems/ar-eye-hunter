@@ -4,7 +4,10 @@ import { join } from 'node:path';
 import template from '../../../apps/rallar-black-box/manifests/hetzner/16-rtc-absence-wait-2-agent.json' with {
     type: 'json'
 };
-import { computeMixedFleet } from '../../../packages/shared-test/rallar-bb-test/distributed-artifact-analysis/mixed-rtc/compute-mixed-fleet.ts';
+import {
+    computeEnduranceFleet,
+    computeMixedFleet
+} from '../../../packages/shared-test/rallar-bb-test/distributed-artifact-analysis/mixed-rtc/compute-mixed-fleet.ts';
 import { validateMixedRtcRunId } from '../../../packages/shared-test/rallar-bb-test/distributed-artifact-analysis/mixed-rtc/mixed-rtc-pair.ts';
 import { computeDistributedRunTerminalTimeoutSeconds } from '../../../packages/shared-test/rallar-bb-test/distributed-recipe-targeting/compute-distributed-run-terminal-timeout-seconds.ts';
 import {
@@ -12,10 +15,16 @@ import {
     validateHetznerRunManifestScope
 } from '../actions/hetzner-run-manifest-scope.mjs';
 
-const [runId, root, github = '1', cloudflare = '1'] = process.argv.slice(2);
-const fleet = computeMixedFleet(github, cloudflare);
-if (!root || !fleet || ![4, 6].includes(process.argv.length) || validateMixedRtcRunId(runId).length) {
-    console.error('Usage: prepare.ts <run-id> <existing-output-parent> [github cloudflare]');
+const [runId, root, github = '1', cloudflare = '1', mode] = process.argv.slice(2);
+const endurance = mode === '--endurance' || mode === '--endurance-active';
+const fleet = endurance ? computeEnduranceFleet(github, cloudflare) : computeMixedFleet(github, cloudflare);
+if (
+    !root || !fleet || !(endurance ? process.argv.length === 7 : [4, 6].includes(process.argv.length)) ||
+    validateMixedRtcRunId(runId).length
+) {
+    console.error(
+        'Usage: prepare.ts <run-id> <existing-output-parent> [github cloudflare [--endurance|--endurance-active]]'
+    );
     process.exit(2);
 }
 
@@ -24,9 +33,6 @@ const scoped = toEffectiveHetznerRunManifestScope(template, template.group, grou
 const manifest = { ...scoped, controlRunId: runId, distributedRunId: 'dist-' + runId, rtcCaptureMode: 'native' };
 const commands = manifest.recipes[0].recipe.commands;
 for (const command of commands) {
-    if (command.kind === 'rtc.connect') {
-        command.readiness.timeoutMs = 30000;
-    }
     if (command.commandId === 'rtc-absence-ensure-group') {
         command.request.body.displayName = runId;
     }
@@ -37,21 +43,38 @@ const control = commands[sendIndex];
 if (commands[sendIndex - 1]?.kind !== 'rtc.connect' || control?.commandId !== 'rtc-absence-send-control') {
     throw new Error('Expected the RTC positive control immediately after connect.');
 }
-// Account for connection stagger before starting any sender's layout deadline.
-commands.splice(sendIndex, 0, {
-    kind: 'barrier',
-    commandId: 'mixed-connected',
-    barrierId: 'mixed-connected',
-    timeoutMs: 60000
-});
-control.send.waitForReadyPeersMs = 15000;
-control.send.layoutBarrierId = 'mixed-layout';
-control.timeoutMs += control.send.waitForReadyPeersMs;
+const connect = commands[sendIndex - 1];
+if (mode === '--endurance') {
+    delete connect.readiness;
+}
+else {
+    // Active endurance and qualification share the same finite initial readiness request.
+    connect.readiness.timeoutMs = 30000;
+}
+if (endurance) {
+    // The independent observer owns convergence and repeated sends beyond the bootstrap outcome.
+    commands.splice(sendIndex);
+}
+else {
+    // Account for connection stagger before starting any sender's layout deadline.
+    commands.splice(sendIndex, 0, {
+        kind: 'barrier',
+        commandId: 'mixed-connected',
+        barrierId: 'mixed-connected',
+        timeoutMs: 60000
+    });
+    control.send.waitForReadyPeersMs = 15000;
+    control.send.layoutBarrierId = 'mixed-layout';
+    control.timeoutMs += control.send.waitForReadyPeersMs;
+}
 
 if (fleet.total > 2) {
     manifest.targetPolicy.expectedParticipantCount = fleet.total;
     manifest.barrier.timeoutMs = 60000;
     manifest.displayName = 'Mixed RTC ' + fleet.total + ' agents';
+}
+if (endurance) {
+    manifest.displayName = 'RTC endurance bootstrap ' + fleet.total + ' agents';
 }
 manifest.metadata.recommendedTerminalTimeoutSeconds = computeDistributedRunTerminalTimeoutSeconds({
     recipes: [manifest.recipes[0].recipe],

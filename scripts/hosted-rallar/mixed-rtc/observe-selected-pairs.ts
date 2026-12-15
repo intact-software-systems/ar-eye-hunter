@@ -6,12 +6,20 @@ export function observeSelectedPairs(): void {
     window.RTCPeerConnection = class extends native {
         constructor(configuration?: RTCConfiguration) {
             super(configuration);
+            let sampling = false;
             const timer = setInterval(async () => {
                 if (this.connectionState === 'closed' || samples.length >= 2500) {
                     clearInterval(timer);
                     return;
                 }
+                const endurance = window.mixedRtcEndurance;
+                if (endurance && sampling) {
+                    return;
+                }
+                sampling = true;
+                const atMs = performance.now();
                 const stats = await this.getStats().catch(() => undefined);
+                sampling = false;
                 if (!stats) {
                     return;
                 }
@@ -23,12 +31,20 @@ export function observeSelectedPairs(): void {
                     if (pair?.state !== 'succeeded') {
                         return;
                     }
-                    samples.push({
+                    const sample = {
                         selected: true,
                         local: stats.get(pair.localCandidateId)?.candidateType,
                         remote: stats.get(pair.remoteCandidateId)?.candidateType,
                         currentRoundTripTime: pair.currentRoundTripTime
-                    });
+                    };
+                    if (endurance) {
+                        if (!endurance.latestIce || endurance.latestIce.atMs <= atMs) {
+                            endurance.latestIce = { sample, atMs };
+                        }
+                    }
+                    else {
+                        samples.push(sample);
+                    }
                 });
             }, 200);
         }

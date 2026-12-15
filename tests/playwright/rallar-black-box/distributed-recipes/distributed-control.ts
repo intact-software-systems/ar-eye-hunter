@@ -202,10 +202,7 @@ export async function runToPassed(
     manifest: RallarBlackBoxDistributedRunManifest,
     allResultsRecorded?: () => Promise<boolean>
 ): Promise<ControlDistributedRunSnapshot> {
-    await createDistributedRun(request, manifest);
-    await mutateDistributedRun(request, manifest.distributedRunId, 'stage');
-    await waitForDistributedState({ request, distributedRunId: manifest.distributedRunId, state: 'ready' });
-    await mutateDistributedRun(request, manifest.distributedRunId, 'start');
+    await startDistributedRecipe(request, manifest);
     return await waitForDistributedState({
         request,
         distributedRunId: manifest.distributedRunId,
@@ -213,4 +210,19 @@ export async function runToPassed(
         allResultsRecorded,
         timeout: computeDistributedRunPassedWaitMs(manifest)
     });
+}
+
+export async function startDistributedRecipe(
+    request: APIRequestContext,
+    manifest: RallarBlackBoxDistributedRunManifest,
+    signal?: AbortSignal
+): Promise<void> {
+    signal?.throwIfAborted();
+    await createDistributedRun(request, manifest);
+    signal?.throwIfAborted();
+    await mutateDistributedRun(request, manifest.distributedRunId, 'stage');
+    signal?.throwIfAborted();
+    await waitForDistributedState({ request, distributedRunId: manifest.distributedRunId, state: 'ready' });
+    signal?.throwIfAborted();
+    await mutateDistributedRun(request, manifest.distributedRunId, 'start');
 }
