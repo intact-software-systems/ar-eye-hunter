@@ -1,5 +1,6 @@
 import {
     ArrowUpDown,
+    Bug,
     Eye,
     Fish,
     Footprints,
@@ -127,7 +128,7 @@ function MotionGrid({ swim, travel, choice, choose, swimming }: MotionGridProps)
             </button>
             {gaits.map((name) => (
                 <button key={name} onClick={() => travel(name)}>
-                    <Footprints />
+                    {name === 'Crawl' ? <Bug /> : <Footprints />}
                     {name}
                 </button>
             ))}

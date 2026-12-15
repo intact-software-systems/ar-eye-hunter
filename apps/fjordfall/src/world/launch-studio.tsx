@@ -262,7 +262,10 @@ function LaunchActions({ model, source, trial, studio, destination }: ActionProp
     const locked = view.busy || view.status !== 'Saved' || view.draftSaving;
     const gait = trial.kind === 'Vehicle' ? trial.item.travelDesign?.gait : undefined;
     const launch = gait
-        ? { action: 'Start walking', hint: 'Hold Forward or W and steer with the stick or A/D.' }
+        ? {
+            action: gait.kind === 'Crawl' ? 'Start crawling' : 'Start walking',
+            hint: 'Hold Forward or W and steer with the stick or A/D.'
+        }
         : launches[trial.kind];
     function release(play: boolean) {
         if (locked || studio.snapshot().busy) {

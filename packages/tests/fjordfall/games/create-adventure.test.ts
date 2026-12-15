@@ -138,7 +138,7 @@ it.each(['Boat', 'Fly'] as const)('blocks straight travel on the rocky crossing 
     expect(frame.game).toMatchObject({ result: 'solo won', inventory: [] });
 });
 
-it.each(['Walk'] as const)('can $0 a one-block drawing through Rescue without changing its original', (power) => {
+it.each(['Walk', 'Crawl'] as const)('can $0 a one-block drawing through Rescue without changing its original', (power) => {
     const source = { ...drawing, sketch: { ...stripe, grid: [3, ...Array<number>(4095).fill(0)] } };
     const original = structuredClone(source);
     expect(createAdventure({ world, source, power, adventure: 'The Lost Lighthouse' }).left).toBeTruthy();
