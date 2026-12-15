@@ -1,12 +1,14 @@
+import { computeTravelSize } from '../abilities/travel-parts.ts';
 import { computeSize, computeVolume } from '../drawing/extrusion.ts';
 import { nearClip, verticalFovDegrees } from '../play/visibility.ts';
 import type { WorldObject } from '../world/fjord-world.ts';
 
+export const firstPersonRadius = .2;
 export const tangent = Math.tan(verticalFovDegrees * Math.PI / 360);
 const coverage = 0.7;
 
 export function cameraBounds(item: WorldObject) {
-    const size = computeSize(computeVolume(item.sketch), item.scale);
+    const size = computeTravelSize(computeSize(computeVolume(item.sketch)), item);
     return item.turns % 2 ? { width: size.depth, height: size.height, depth: size.width } : size;
 }
 
@@ -14,6 +16,11 @@ interface Projection {
     readonly yaw: number;
     readonly elevation: number;
     readonly aspect: number;
+}
+
+export function computePreviewDistance(bounds: ReturnType<typeof cameraBounds>, projection: Projection) {
+    const fit = fitFrame(bounds, projection);
+    return Math.max(firstPersonRadius + nearClip, fit.distance * Math.cos(projection.elevation));
 }
 
 // Rotate the eight occupied bounds corners into camera space, before the camera backs away.

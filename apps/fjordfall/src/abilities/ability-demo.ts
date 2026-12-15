@@ -1,4 +1,3 @@
-import { computeSize, computeVolume } from '../drawing/extrusion.ts';
 import {
     idleInput,
     SoloPlay,
@@ -6,6 +5,7 @@ import {
 } from '../play/solo-play.ts';
 import { createTestCourse } from '../play/test-course.ts';
 import { eyeHeight } from '../play/visibility.ts';
+import { cameraBounds, computePreviewDistance } from '../scene/camera-fit.ts';
 import type { FjordWorld, WorldObject } from '../world/fjord-world.ts';
 import { defaults, type Ability } from './ability.ts';
 import type { MotionRecipe } from './motion-recipe.ts';
@@ -71,7 +71,6 @@ export class AbilityDemo {
     constructor(world: FjordWorld, source: WorldObject, choice: Ability | MotionRecipe) {
         const name = typeof choice === 'string' ? choice : recipeControls[choice.kind];
         this.name = name;
-        this.size = computeSize(computeVolume(source.sketch), source.scale);
         const settings = source.abilities ?? defaults;
         const { rideable, ...otherSettings } = settings;
         const item = typeof choice === 'string'
@@ -84,6 +83,7 @@ export class AbilityDemo {
         const destination = world.objects.find((other) => other.id === settings.destination);
         const objects = name === 'Teleport' && destination ? [model(destination)] : [];
         this.world = createTestCourse({ ...world, objects }, item);
+        this.size = cameraBounds(this.world.objects[0]);
         this.session = new SoloPlay(this.world, item.id, { mode: 'trial', test: name });
         this.frame = this.session.advance(0, idleInput);
     }
@@ -93,7 +93,7 @@ export class AbilityDemo {
     get result() {
         return this.session.trialSuccess;
     }
-    advance(seconds: number): PlayFrame {
+    advance(seconds: number, aspect = 1): PlayFrame {
         this.elapsed += Math.min(.1, seconds);
         const sounds: PlayFrame['sounds'][number][] = [];
         while (!this.complete && this.elapsed >= 1 / 60) {
@@ -105,6 +105,9 @@ export class AbilityDemo {
             this.frame = this.session.advance(1 / 60, input);
             sounds.push(...this.frame.sounds);
         }
+        return this.preview(aspect, sounds);
+    }
+    private preview(aspect: number, sounds: PlayFrame['sounds']): PlayFrame {
         const frame = this.frame;
         const actor = {
             id: 'demo',
@@ -121,8 +124,11 @@ export class AbilityDemo {
             ? pose.y + this.size.height + (source.abilities?.rideable ? 1.8 : 0)
             : Math.max(subject.y + this.size.height, actor.y + 1.8);
         const span = frame.occupied ? 0 : Math.hypot(subject.x - actor.x, subject.z - actor.z);
-        const distance = Math.max(5, span + 2, (top - bottom) * 1.4 + 1, Math.hypot(this.size.width, this.size.depth));
         const yaw = .7;
+        const travel = source.travelDesign || this.name === 'Fly' || this.name === 'Drive';
+        const distance = travel && frame.occupied && !source.abilities?.rideable
+            ? computePreviewDistance(this.size, { yaw, elevation: .33, aspect })
+            : Math.max(5, span + 2, (top - bottom) * 1.4 + 1, Math.hypot(this.size.width, this.size.depth));
         const camera = {
             x: subject.x + distance * Math.sin(yaw),
             z: subject.z + distance * Math.cos(yaw),

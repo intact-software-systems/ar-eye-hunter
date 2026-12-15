@@ -14,6 +14,7 @@ import type { GroundPoint, WorldObject } from '../world/fjord-world.ts';
 import { computeFootprint } from '../world/footprint.ts';
 import { BuildCamera, type CameraView } from './build-camera.ts';
 import { BuildMarkers, type BuildMarker } from './build-markers.ts';
+import { firstPersonRadius } from './camera-fit.ts';
 import { CreationMesh } from './creation-mesh.ts';
 import { observePower, type GraphicsQuality } from './graphics-quality.ts';
 import { createLandscape } from './landscape/create-landscape.ts';
@@ -298,6 +299,7 @@ export class FjordScene {
         this.level = -1;
         this.objects.set(item.id, entry);
         void entry.fin?.load(this.models, this.refresh);
+        void entry.travel?.load(this.models, this.refresh);
         return entry;
     }
     private base(item: WorldObject) {
@@ -531,7 +533,7 @@ export class FjordScene {
             }
             const mesh = entry.root;
             mesh.visible = entry.deckHeight !== undefined || pose.id !== frame.occupied ||
-                Math.hypot(frame.camera.x - pose.x, frame.camera.z - pose.z) > 0.2;
+                Math.hypot(frame.camera.x - pose.x, frame.camera.z - pose.z) > firstPersonRadius;
             mesh.position.set(pose.x, pose.y, pose.z);
             mesh.rotation.set(pose.rx, pose.yaw, pose.rz, 'YXZ');
             entry.play(pose, frame.tick, this.reducedMotion.matches);

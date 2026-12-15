@@ -17,6 +17,7 @@ import type { SoloFrame } from '../play/solo-play.ts';
 import { computeFinLength } from '../play/swimmer-view.ts';
 import type { WorldObject } from '../world/fjord-world.ts';
 import { MountedFin } from './mounted-fin.ts';
+import { MountedTravelParts } from './mounted-travel-parts.ts';
 import { SwimWave } from './swim-wave.ts';
 import { createVoxelMesh, type VoxelMesh } from './voxel-mesh.ts';
 
@@ -35,6 +36,7 @@ function transform(mesh: THREE.Object3D, pivot: THREE.Vector3, pose: PartPose) {
 }
 export class CreationMesh {
     readonly fin?: MountedFin;
+    readonly travel?: MountedTravelParts;
     readonly deckHeight?: number;
     readonly root = new THREE.Group();
     private readonly wave?: SwimWave;
@@ -71,6 +73,18 @@ export class CreationMesh {
         (this.orientation ?? this.root).add(this.motion);
         this.motion.add(model);
         this.addPieces(model, volume, material);
+        if (item.travelDesign && this.pieces.length && !tool?.isolate) {
+            this.travel = new MountedTravelParts(
+                {
+                    forward: item.forward,
+                    scale: this.root.scale.x,
+                    travelDesign: item.travelDesign
+                },
+                volume,
+                this.pieces
+            );
+            model.add(this.travel.root);
+        }
         if (item.swimDesign?.fin) {
             this.fin = this.mountFin(item.swimDesign.fin, volume);
         }
@@ -150,6 +164,7 @@ export class CreationMesh {
             piece.surface.mesh.material.emissive.set(piece.selected ? 0x199d78 : 0);
         }
         this.fin?.pose(0);
+        this.travel?.pose(undefined, 0);
         this.root.updateMatrixWorld(true);
     }
     play(pose: SoloFrame['poses'][number], tick: number, reduced: boolean) {
@@ -184,6 +199,7 @@ export class CreationMesh {
             piece.surface.mesh.material.emissive.set(glow);
         }
         this.fin?.pose(reduced ? 0 : pose.swimTicks ?? 0);
+        this.travel?.pose(reduced ? undefined : pose.travel, tick);
     }
     drawingBounds() {
         const bounds = new THREE.Box3();
@@ -200,6 +216,7 @@ export class CreationMesh {
     }
     dispose() {
         this.fin?.dispose();
+        this.travel?.dispose();
         for (const piece of this.pieces) {
             piece.surface.mesh.geometry.dispose();
             piece.surface.mesh.material.dispose();

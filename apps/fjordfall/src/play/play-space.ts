@@ -1,7 +1,9 @@
 import { abilityRules } from '../abilities/ability.ts';
+import { computeTravelSize } from '../abilities/travel-parts.ts';
 import {
     BLOCK_SIZE,
     blockCenter,
+    computeSize,
     computeVolume,
     GRID_SIZE
 } from '../drawing/extrusion.ts';
@@ -39,6 +41,7 @@ export class PlayObject {
     readonly cameraTracks: { part: ObjectPart; pivot: number[]; }[] = [];
     broken = false;
     readonly bounds: OccupiedBounds;
+    readonly travelSize?: ReturnType<typeof computeTravelSize>;
     private readonly swimYawOffset: number;
     box: Footprint;
     open = false;
@@ -50,6 +53,10 @@ export class PlayObject {
     carrier?: PlayObject;
     waypoint = 0;
     swimTicks = 0;
+    wheelMetres = 0;
+    get flying() {
+        return this.altitude >= .1 && !!this.item.abilities?.enabled.includes('Fly');
+    }
     breach?: { readonly start: number; readonly altitude: number; pitch: number; };
     readonly animations = new Map<string, number>();
     flashTick = -Infinity;
@@ -92,6 +99,9 @@ export class PlayObject {
             rules: [...structuredClone(item.rules), ...this.abilityRules, ...animationRules(item)]
         };
         const volume = computeVolume(item.sketch);
+        if (item.travelDesign) {
+            this.travelSize = computeTravelSize(computeSize(volume), item);
+        }
         // Swim yaw points along local -X. Recognise the whole sketch before hiding any parts.
         const facesRight = !!item.swim && resolveSwimHeading(item, fishProfile(item.sketch, volume)) === 'Right';
         const footprint = computeFootprint(item, volume);

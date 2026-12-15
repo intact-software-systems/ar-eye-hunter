@@ -1,7 +1,7 @@
 import { useCallback, useState } from 'react';
 
-import { computeSize, computeVolume } from '../drawing/extrusion.ts';
 import { idleInput, SoloPlay } from '../play/solo-play.ts';
+import { cameraBounds, computePreviewDistance } from '../scene/camera-fit.ts';
 import type { FjordScene } from '../scene/fjord-scene.ts';
 import { PreviewCanvas } from '../scene/preview-canvas.tsx';
 import type { Launch } from './launch.ts';
@@ -29,8 +29,8 @@ export function LaunchPreview({ trial, studio }: LaunchPreviewProps) {
     );
 }
 
-function startPreview(scene: FjordScene, { world, item }: Launch) {
-    const size = computeSize(computeVolume(item.sketch), item.scale);
+function startPreview(scene: FjordScene, { world, item, kind }: Launch) {
+    const size = cameraBounds(item);
     scene.show(world.objects, '', { ghosts: [item.id], invalid: false, isolated: false });
     function begin() {
         const play = new SoloPlay(world);
@@ -52,11 +52,13 @@ function startPreview(scene: FjordScene, { world, item }: Launch) {
             time = 0;
             return;
         }
-        const distance = Math.max(
-            4,
-            size.height * 1.6,
-            Math.hypot(size.width, size.depth) * 1.35 / Math.min(1, scene.aspect)
-        );
+        const distance = item.travelDesign || kind === 'Bird' || kind === 'Vehicle'
+            ? computePreviewDistance(size, { yaw: .39, elevation: .45, aspect: scene.aspect })
+            : Math.max(
+                4,
+                size.height * 1.6,
+                Math.hypot(size.width, size.depth) * 1.35 / Math.min(1, scene.aspect)
+            );
         const camera = {
             x: body.x + distance * .38,
             y: body.y + size.height / 2 + distance * .48,

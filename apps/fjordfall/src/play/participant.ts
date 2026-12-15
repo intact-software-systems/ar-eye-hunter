@@ -167,20 +167,14 @@ export class Participant {
         const { box, contacts, stopped } = sweep({ from, to, driver, space: { ...space, altitude: this.altitude } });
         this.updateFloor(space, box);
         if (driver) {
+            // Measure the accepted segment before an impact changes the sign of the speed.
+            if (driver.item.travelDesign?.wheels && driver.altitude < .1) {
+                driver.wheelMetres += Math.sign(this.speed) * Math.hypot(box.x - from.x, box.z - from.z);
+            }
             driver.box = box;
             this.yaw += box.yaw - from.yaw;
             if (stopped) {
-                if (driver.material === 'Glass' && Math.abs(this.speed) > 6) {
-                    driver.broken = true;
-                    this.leaveSeat({ point: walkingFootprint(box), floor: driver.floor });
-                    this.hint('Glass broke. Reset to repair it.', tick);
-                }
-                else {
-                    this.speed = driver.item.abilities?.enabled.includes('Fly') && driver.altitude < 0.1 &&
-                            !driver.item.abilities.enabled.includes('Drive')
-                        ? 0
-                        : -this.speed * driver.physics.restitution || 0;
-                }
+                this.impact(driver, tick);
             }
         }
         else {
@@ -188,6 +182,18 @@ export class Participant {
         }
         this.previousContacts = this.contacts;
         this.contacts = contacts;
+    }
+
+    private impact(driver: PlayObject, tick: number) {
+        if (driver.material === 'Glass' && Math.abs(this.speed) > 6) {
+            driver.broken = true;
+            this.leaveSeat({ point: walkingFootprint(driver.box), floor: driver.floor });
+            this.hint('Glass broke. Reset to repair it.', tick);
+            return;
+        }
+        const enabled = driver.item.abilities?.enabled;
+        const groundedFlyer = enabled?.includes('Fly') && driver.altitude < .1 && !enabled.includes('Drive');
+        this.speed = groundedFlyer ? 0 : -this.speed * driver.physics.restitution || 0;
     }
 
     private updateFloor(space: PlaySpace, box: Footprint) {
@@ -319,7 +325,8 @@ export class Participant {
         }
         const driver = this.driver;
         if (driver) {
-            const radius = Math.hypot(driver.box.width, driver.box.depth) / 2;
+            const size = driver.travelSize ?? driver.box;
+            const radius = Math.hypot(size.width, size.depth) / 2;
             const tangent = Math.tan(verticalFovDegrees * Math.PI / 360);
             const widthFit = radius / (Math.max(.25, this.aspect) * tangent * .9);
             return driver.item.abilities?.rideable
