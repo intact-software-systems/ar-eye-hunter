@@ -99,11 +99,14 @@ test('copy my own boot with reduced motion, replay a missed turn and celebrate t
 
 test('retry a temporary lesson and keep repeated moves without overwriting a name', async ({ page }) => {
     await openTricks(page);
+    await expect(button(page, 'Hop')).toBeEnabled();
     await page.evaluate(() => {
         const open = indexedDB.open.bind(indexedDB);
+        window.addEventListener('restore-companion-storage', () => {
+            indexedDB.open = open;
+        }, { once: true });
         indexedDB.open = (name, version) => {
             if (name === 'fjordfall-companions') {
-                indexedDB.open = open;
                 throw new Error('No lesson storage');
             }
             return open(name, version);
@@ -117,6 +120,7 @@ test('retry a temporary lesson and keep repeated moves without overwriting a nam
     await expect(button(page, 'Spin')).toBeDisabled();
     await button(page, 'Teach trick').click();
     await expect(page.getByRole('alert').filter({ hasText: 'session only' })).toBeVisible();
+    await page.evaluate(() => window.dispatchEvent(new Event('restore-companion-storage')));
     await button(page, 'Retry saving').click();
     await expect(button(page, 'Retry saving')).toBeHidden();
     await page.reload();

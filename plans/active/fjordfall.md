@@ -93,6 +93,15 @@ Players can send a guide home or call it back from the paw. In unaided trials,
 watch whether players notice a warning, change course and finish independently.
 See the [illustrated journey](../../apps/fjordfall/README.md#take-a-companion-on-an-adventure).
 
+### Teach my companion tricks
+
+“Anything I draw should be able to learn tricks, play with me and remember what I teach it.”
+
+1. **Teach and remember.** Name a sequence of up to five hops, spins and wiggles. Let the player undo a move, preview the drawing in 3D and teach it. Recall up to three tricks after a reload, a rest or a change of movement. Warn when device storage fails and offer a retry.
+2. **Take turns.** The companion demonstrates a learned trick and the player copies it. Show each move in words, keep correct moves after a miss and celebrate a match. Let the player watch again without a clock or score.
+
+In a first play session, watch whether someone can teach a drawing a move, find it again in another world and recognise when to take their turn. Try the same steps with reduced motion. Check physical phones before deciding whether to expand the move set. See the [illustrated walkthrough](../../apps/fjordfall/README.md#teach-a-companion-tricks) and [FJ46](../../docs/decisions/fjordfall/fj46.md#fj46).
+
 ### Fly and swim together
 
 “If I draw a bird it should be able to fly alongside me, and a fish should swim with me.”
@@ -106,7 +115,7 @@ their minds from the paw menu without remaking the drawing. See [FJ44](../../doc
 In the next unaided trial, watch whether players find the paw button, predict
 where their companion rests and return to it after visiting another world.
 Check on a physical phone that a tall drawing stays visible above the controls.
-Consider a trick or a home decoration if players want to do more together.
+Consider home decoration if players want a place to display their favourite tricks.
 
 ### Where player inventions could lead
 

@@ -201,6 +201,20 @@ Open **My companion** to change movement whenever you like. Your choice survives
 | --- | --- | --- |
 | ![Winged boot at 10 metres](first-play/phone-companion-aloft.png) | ![Trout in open water](first-play/phone-companion-swimming.png) | ![Waiting for water in My companion](first-play/phone-companion-dry-world.png) |
 
+### Teach a companion tricks
+
+Give any drawing a home with **Bring to life → Companion**. In a solo world, open the paw and choose **Teach & play**. Even a companion resting at home can practise on the little stage.
+
+1. Name a trick **Ripple**. Tap **Hop**, **Wiggle**, **Hop**. Use **Undo** to take back a move or **Preview** to watch the sequence. **Teach trick** saves it and your companion performs it.
+2. Choose **Show Ripple** to see it again. Choose **Copy** to swap roles. Watch the drawing or read the numbered moves. Once you see **Your turn**, tap the same moves. Miss one? Try that move again or choose **Watch again**. Take as long as you like.
+3. Try another solo world or reload and open the paw again. The companion remembers up to three named tricks of one to five moves each in this browser. **Forget** beside a trick frees one slot. Replacing or forgetting the companion clears all its tricks and keeps its drawing at home. If saving fails, use **Retry saving** before reloading.
+
+| Teach a trout | Copy a boot | Finish together |
+| --- | --- | --- |
+| ![Ripple ready to teach](first-play/phone-trick-teach.png) | ![One move matched](first-play/phone-trick-copy.png) | ![Twist completed](first-play/phone-trick-match.png) |
+
+Reduced motion keeps the drawing still and shows each move in words. Tricks stay out of world exports, adventures and shared rooms.
+
 ### Motion recipes
 
 Use **Bring to life → More recipes** on any drawing. Try **Walk** for an editable stride and a two-way path or **Moving platform** to carry one rider. Choose **Companion** to follow the nearest player in this world only or **Wander** to explore near home. **Living plant** sways around a low pivot. **Vehicle** and **Fly** have speed, lights and horn settings. **Door** can ring a bell. **Portal** needs another creation in the current world. **Swim** carries speed, personality and an optional home range into the water preview.
