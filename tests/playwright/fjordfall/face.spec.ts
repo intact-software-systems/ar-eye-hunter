@@ -8,6 +8,7 @@ import {
     button,
     drawBoot,
     picture,
+    place,
     worldFile
 } from './studio-controls.ts';
 
@@ -246,4 +247,28 @@ test('keep the face without scrolling in landscape', async ({ page }) => {
     await page.setViewportSize({ width: 568, height: 320 });
     await openFace(page);
     await picture(page, 'face-landscape');
+});
+
+test('apply an expression to a placed creation without changing its drawing', async ({ page }) => {
+    await page.goto('/#studio');
+    await button(page, 'Try the trout').click();
+    await place(page);
+    await expect(button(page, 'Saved')).toBeVisible();
+    const original = (await worldFile(page)).world.objects[0];
+    await button(page, 'Close').click();
+
+    await button(page, 'Edit creation').click();
+    await button(page, 'Expression').click();
+    await button(page, 'Pair').click();
+    await button(page, 'Shy').click();
+    await button(page, 'Keep face').click();
+    await button(page, 'Apply changes').click();
+    await expect(button(page, 'Saved')).toBeVisible();
+    await page.reload();
+
+    const { world } = await worldFile(page);
+    expect(world.objects).toHaveLength(1);
+    expect(world.objects[0].id).toBe(original.id);
+    expect(world.objects[0].sketch).toEqual(original.sketch);
+    expect(world.objects[0].faceDesign).toMatchObject({ style: 'Pair', personality: 'Shy' });
 });

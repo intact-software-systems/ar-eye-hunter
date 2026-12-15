@@ -77,7 +77,7 @@ export function EditFace(props: FaceProps) {
                     dialog.current!.showModal();
                 }}
             >
-                <Eye />Face
+                <Eye />Expression
             </button>
             <dialog ref={dialog} className="swim-workshop" aria-label="Face" onClose={() => show(false)}>
                 {open && <FaceWorkshop {...props} close={() => dialog.current?.close()} />}
