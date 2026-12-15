@@ -4,69 +4,64 @@ import { ContextActions } from './context-actions.tsx';
 import type { PlayerInput } from './player-input.ts';
 import type { Display } from './use-play-session.ts';
 
-export function ActionButtons(
-    { input, hud, occupied, flight, context }: {
-        context?: { item: WorldObject; worldId: string; edit: () => void; };
-        flight?: () => void;
-        input: PlayerInput;
-        hud: Display;
-        occupied: WorldObject | undefined;
-    }
-) {
+interface ActionButtonsProps {
+    readonly context?: { item: WorldObject; worldId: string; edit: () => void; };
+    readonly flight?: () => void;
+    readonly input: PlayerInput;
+    readonly hud: Display;
+    readonly occupied: WorldObject | undefined;
+}
+
+interface VehicleControls {
+    readonly flying: boolean;
+    readonly pedal: 'Forward' | 'Gas';
+}
+
+export function resolveVehicleControls(vehicle: WorldObject['abilities']): VehicleControls {
+    const flying = vehicle?.enabled.includes('Fly') === true;
+    return { flying, pedal: flying ? 'Forward' : 'Gas' };
+}
+
+export function ActionButtons({ input, hud, occupied, flight, context }: ActionButtonsProps) {
     const storageKey = context ? actionLabelKey(context.worldId, context.item) : '';
     const vehicle = occupied?.abilities;
-    const flying = vehicle?.enabled.includes('Fly');
+    const { flying, pedal } = resolveVehicleControls(vehicle);
     const horn = vehicle?.horn !== false || occupied?.rules.some((rule) => rule.trigger === 'Honk input');
     const lights = vehicle?.lights !== false || occupied?.rules.some((rule) => rule.trigger === 'Lights input');
-    function button(code: string, label: string) {
-        return (
-            <button
-                key={code}
-                aria-label={label}
-                onPointerDown={(event) => {
-                    event.currentTarget.setPointerCapture(event.pointerId);
-                    input.press(code, event.pointerId);
-                }}
-                onLostPointerCapture={(event) => input.release(code, event.pointerId)}
-                onClick={(event) => {
-                    if (!event.detail) {
-                        input.activate(code);
-                    }
-                }}
-            >
-                <kbd>{code.slice(-1)}</kbd>
-                <span className="control-label">{label}</span>
-            </button>
-        );
-    }
+
     if (input.view === 'Fly') {
         return (
             <div className="hud bottom">
                 <strong aria-label="Flight height">{hud.flightHeight}</strong>
-                {button('KeyR', 'Ascend')}
-                {button('KeyQ', 'Descend')}
+                {actionButton(input, 'KeyR', 'Ascend')}
+                {actionButton(input, 'KeyQ', 'Descend')}
                 <button onClick={flight}>Return to avatar</button>
             </div>
         );
     }
     if (input.view) {
         return input.view.mode === 'Become'
-            ? <div className="hud bottom">{button('KeyQ', 'Dive')}{button('KeyR', 'Rise')}</div>
+            ? (
+                <div className="hud bottom">
+                    {actionButton(input, 'KeyQ', 'Dive')}
+                    {actionButton(input, 'KeyR', 'Rise')}
+                </div>
+            )
             : null;
     }
     return (
         <div className="hud bottom">
-            {button('KeyC', 'Camera')}
+            {actionButton(input, 'KeyC', 'Camera')}
             {flight && <button onClick={flight}>Free flight</button>}
-            {flying && <>{button('KeyR', 'Ascend')}{button('KeyQ', 'Descend')}</>}
+            {flying && <>{actionButton(input, 'KeyR', 'Ascend')}{actionButton(input, 'KeyQ', 'Descend')}</>}
             {hud.driving && !vehicle?.rideable && (
                 <>
                     <strong>{hud.speed} km/h</strong>
-                    {horn && button('KeyH', 'Honk')}
-                    {lights && button('KeyF', 'Lights')}
+                    {horn && actionButton(input, 'KeyH', 'Honk')}
+                    {lights && actionButton(input, 'KeyF', 'Lights')}
                     <span className="pedals">
-                        {button('KeyW', flying ? 'Forward' : 'Gas')}
-                        {button('KeyS', 'Brake')}
+                        {actionButton(input, 'KeyW', pedal)}
+                        {actionButton(input, 'KeyS', 'Brake')}
                     </span>
                 </>
             )}
@@ -79,10 +74,32 @@ export function ActionButtons(
                         edit={context.edit}
                         input={input}
                         prompt={hud.prompt}
-                        primary={(label) => button('KeyE', label)}
+                        primary={(label) => actionButton(input, 'KeyE', label)}
                     />
                 )
-                : hud.prompt && button('KeyE', hud.prompt)}
+                : hud.prompt && actionButton(input, 'KeyE', hud.prompt)}
         </div>
+    );
+}
+
+function actionButton(input: PlayerInput, code: string, label: string) {
+    return (
+        <button
+            key={code}
+            aria-label={label}
+            onPointerDown={(event) => {
+                event.currentTarget.setPointerCapture(event.pointerId);
+                input.press(code, event.pointerId);
+            }}
+            onLostPointerCapture={(event) => input.release(code, event.pointerId)}
+            onClick={(event) => {
+                if (!event.detail) {
+                    input.activate(code);
+                }
+            }}
+        >
+            <kbd>{code.slice(-1)}</kbd>
+            <span className="control-label">{label}</span>
+        </button>
     );
 }

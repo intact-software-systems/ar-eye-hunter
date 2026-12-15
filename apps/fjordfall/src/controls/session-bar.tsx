@@ -12,16 +12,12 @@ import {
     type Ability
 } from '../abilities/ability.ts';
 import type { Studio } from '../world/studio.ts';
+import { resolveVehicleControls } from './action-buttons.tsx';
 import { useSoundSettings } from './device-settings.tsx';
 import { type Display } from './use-play-session.ts';
 
-function driveInstructions(flying: boolean) {
-    return `Hold W or ${flying ? 'Forward' : 'Gas'} to drive. Steer with A and D or the stick.`;
-}
-
-const instructions: Record<Exclude<Ability, 'Drive'>, string> = {
+const instructions: Record<Exclude<Ability, 'Drive' | 'Float'>, string> = {
     Fly: 'Hold R or Ascend to lift off. Use Q or Descend to land.',
-    Float: 'Hold W or Gas to sail on water. Steer with A and D or the stick.',
     'Light up': 'Get close and press E or tap Interact to switch the light on or off.',
     'Play sound': 'Get close and press E or tap Interact to hear the sound.',
     Bounce: 'Walk into your creation to launch yourself into the air. Step away to try again.',
@@ -55,9 +51,11 @@ function TrialInstructions({ studio, hud, muted }: { studio: Studio; hud: Displa
         return null;
     }
     let hint: string;
-    if (ability === 'Drive') {
+    if (ability === 'Drive' || ability === 'Float') {
         const vehicle = trial.world.objects.find((item) => item.id === trial.source);
-        hint = driveInstructions(vehicle?.abilities?.enabled.includes('Fly') === true);
+        const { pedal } = resolveVehicleControls(vehicle?.abilities);
+        const action = ability === 'Drive' ? 'drive' : 'sail on water';
+        hint = `Hold W or ${pedal} to ${action}. Steer with A and D or the stick.`;
     }
     else {
         hint = instructions[ability];

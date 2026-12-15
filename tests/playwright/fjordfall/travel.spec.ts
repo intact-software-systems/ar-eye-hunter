@@ -81,8 +81,14 @@ test('drive a winged boot, lift off and keep its colours offline and on another 
     await other.close();
 });
 
-for (const mode of ['Create', 'Build']) {
-    test(`a flying driver learns the on-screen ground control in ${mode}`, async ({ page, hasTouch }) => {
+for (
+    const { mode, ability, motion, outcome } of [
+        { mode: 'Create', ability: 'Drive', motion: /drive.*ascend/i, outcome: 'drove' },
+        { mode: 'Build', ability: 'Drive', motion: /drive.*ascend/i, outcome: 'drove' },
+        { mode: 'Create', ability: 'Float', motion: /fly.*ascend/i, outcome: 'sailed' }
+    ]
+) {
+    test(`a flying driver learns the on-screen control for ${ability} in ${mode}`, async ({ page, hasTouch }) => {
         await page.goto('/#studio');
         await choose(page, 'Try the trout');
         if (mode === 'Build') {
@@ -91,18 +97,18 @@ for (const mode of ['Create', 'Build']) {
         else {
             await choose(page, 'Make 3D', 'Abilities');
         }
-        await choose(page, 'Fly', 'Keep ability', 'Drive', 'Try Drive');
-        const note = page.getByRole('note', { name: 'How to try Drive' });
+        await choose(page, 'Fly', 'Keep ability', ability, 'Try ' + ability);
+        const note = page.getByRole('note', { name: 'How to try ' + ability });
         await expect(note).toContainText('Forward');
         if (hasTouch) {
             await expect(button(page, 'Forward')).toBeVisible();
             await expect(button(page, 'Ascend')).toBeVisible();
         }
         else {
-            await expect(page.getByRole('note', { name: 'Movement controls' })).toContainText(/drive.*ascend/i);
+            await expect(page.getByRole('note', { name: 'Movement controls' })).toContainText(motion);
         }
         await page.keyboard.down('w');
-        await expect(page.getByRole('status', { name: 'Ability worked' })).toContainText('drove');
+        await expect(page.getByRole('status', { name: 'Ability worked' })).toContainText(outcome);
         await page.keyboard.up('w');
     });
 }
