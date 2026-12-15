@@ -1,7 +1,9 @@
 import { useState } from 'react';
 
 import type { SwimPoint } from '../play/swim.ts';
+import type { FjordWorld, WorldObject } from '../world/fjord-world.ts';
 import type { Destination } from '../world/release-creation.ts';
+import { startFinEdit, type FinEdit } from './fin-editor.tsx';
 import { moveLoop, type ReleasePosition } from './release-position.tsx';
 
 interface SwimHistory {
@@ -12,7 +14,61 @@ interface SwimHistory {
 const empty: SwimHistory = { placements: [], loops: [] };
 const emptyRoute: readonly SwimPoint[] = [];
 
-export function useSwimRoutes(destination: Destination) {
+export function useWorkshopNavigation(source: WorldObject, editing: boolean, close: () => void) {
+    const [finEdit, editFin] = useState<FinEdit | undefined>(() => editing ? startFinEdit(source) : undefined);
+    const [launching, launch] = useState(false);
+    const [recipes, showRecipes] = useState(false);
+    const [step, setStep] = useState(0);
+    const [area, chooseArea] = useState<FjordWorld>();
+    const [destination, setDestination] = useState<Destination>('Archipelago');
+    const [drawingLoop, setDrawingLoop] = useState(false);
+    const routes = useSwimRoutes(destination);
+    function choose(name: Destination) {
+        setDrawingLoop(routes.has(name));
+        setDestination(name);
+        chooseArea(undefined);
+        setStep(3);
+    }
+    function back() {
+        if (finEdit && !editing) {
+            editFin(undefined);
+        }
+        else if (area) {
+            chooseArea(undefined);
+        }
+        else if (recipes) {
+            showRecipes(false);
+        }
+        else if (step) {
+            setDestination('Archipelago');
+            setStep(step - 1);
+        }
+        else {
+            close();
+        }
+    }
+
+    return {
+        finEdit,
+        editFin,
+        launching,
+        launch,
+        recipes,
+        showRecipes,
+        step,
+        setStep,
+        area,
+        chooseArea,
+        destination,
+        drawingLoop,
+        setDrawingLoop,
+        routes,
+        choose,
+        back
+    };
+}
+
+function useSwimRoutes(destination: Destination) {
     const [worlds, setWorlds] = useState(new Map<Destination, SwimHistory>());
     const current = worlds.get(destination) ?? empty;
     function save(name: Destination, history: SwimHistory) {

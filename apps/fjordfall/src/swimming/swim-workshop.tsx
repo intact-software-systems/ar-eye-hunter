@@ -12,8 +12,8 @@ import type { SwimPoint } from '../play/swim.ts';
 import { WorldChoices } from '../terrain/world-choices.tsx';
 import type { FjordWorld, WorldObject } from '../world/fjord-world.ts';
 import { LaunchStudio } from '../world/launch-studio.tsx';
-import type { Destination } from '../world/release-creation.ts';
 import type { Studio } from '../world/studio.ts';
+import { FinButton, FinEditor, startFinEdit } from './fin-editor.tsx';
 import {
     MotionPicker,
     motionPreview,
@@ -35,7 +35,7 @@ import { RestControls } from './rest-controls.tsx';
 import { SwimPreview } from './swim-preview.tsx';
 import { SwimRelease } from './swim-release.tsx';
 import { SwimmerParts } from './swimmer-parts.tsx';
-import { useSwimRoutes } from './use-swim-routes.ts';
+import { useWorkshopNavigation } from './use-workshop-navigation.ts';
 import './swim-workshop.css';
 
 interface WorkshopProps {
@@ -54,6 +54,7 @@ const steps = ['Bring to life', 'Swim', 'Choose world', 'Release fish'] as const
 
 export function SwimWorkshop(props: WorkshopProps) {
     const dialog = useRef<HTMLDialogElement>(null);
+    const editing = !!props.studio.snapshot().editing;
     const [open, setOpen] = useState(false);
     const [recipe, change] = useState<SwimRecipe>({
         kind: 'Swim',
@@ -62,19 +63,21 @@ export function SwimWorkshop(props: WorkshopProps) {
         nearby: false,
         radius: 6
     });
+    function show() {
+        setOpen(true);
+        dialog.current!.showModal();
+    }
     return (
         <>
-            <button
-                className="primary"
-                onClick={() => {
-                    setOpen(true);
-                    dialog.current!.showModal();
-                }}
-            >
-                <Waves />Bring to life
-            </button>
+            {editing
+                ? <FinButton item={props.item} open={show} disabled={false} />
+                : (
+                    <button className="primary" onClick={show}>
+                        <Waves />Bring to life
+                    </button>
+                )}
             <dialog
-                aria-label="Bring to life"
+                aria-label={editing ? 'Swim direction and fin' : 'Bring to life'}
                 className="swim-workshop"
                 ref={dialog}
                 inert={props.studio.savingPlacement}
@@ -98,54 +101,6 @@ export function SwimWorkshop(props: WorkshopProps) {
     );
 }
 
-function useWorkshopNavigation(close: () => void) {
-    const [launching, launch] = useState(false);
-    const [recipes, showRecipes] = useState(false);
-    const [step, setStep] = useState(0);
-    const [area, chooseArea] = useState<FjordWorld>();
-    const [destination, setDestination] = useState<Destination>('Archipelago');
-    const [drawingLoop, setDrawingLoop] = useState(false);
-    const routes = useSwimRoutes(destination);
-    function choose(name: Destination) {
-        setDrawingLoop(routes.has(name));
-        setDestination(name);
-        chooseArea(undefined);
-        setStep(3);
-    }
-    function back() {
-        if (area) {
-            chooseArea(undefined);
-        }
-        else if (recipes) {
-            showRecipes(false);
-        }
-        else if (step) {
-            setDestination('Archipelago');
-            setStep(step - 1);
-        }
-        else {
-            close();
-        }
-    }
-
-    return {
-        launching,
-        launch,
-        recipes,
-        showRecipes,
-        step,
-        setStep,
-        area,
-        chooseArea,
-        destination,
-        drawingLoop,
-        setDrawingLoop,
-        routes,
-        choose,
-        back
-    };
-}
-
 const emptyHistory: readonly ReleasePosition[] = [];
 
 function useWorkshop({ studio, item: source, recipe, close, change }: SessionProps) {
@@ -153,13 +108,14 @@ function useWorkshop({ studio, item: source, recipe, close, change }: SessionPro
     const [rate, changeRate] = useState(1);
     const quick = useMemo(() => choice ? motionPreview(source, choice) : undefined, [source, choice]);
     const [design, setDesign] = useState<SwimmerDesign>();
-    const { draft, draftSource } = studio.snapshot();
+    const { draft, draftSource, editing } = studio.snapshot();
     const drawing = draft === source ? draftSource : undefined;
-    const item = useMemo(() => designSwimmer(source, design, drawing), [source, design, drawing]);
+    const navigation = useWorkshopNavigation(source, !!editing, close);
+    const { step, routes, destination, finEdit } = navigation;
+    const model = useMemo(() => designSwimmer(source, design, drawing), [source, design, drawing]);
+    const item = useMemo(() => finEdit ? { ...model, swimDesign: finEdit.design } : model, [model, finEdit]);
     const [paused, setPaused] = useState(() => window.matchMedia('(prefers-reduced-motion: reduce)').matches);
 
-    const navigation = useWorkshopNavigation(close);
-    const { step, routes, destination } = navigation;
     const route = step === 3 ? routes.route : emptyRoute;
     const history = step === 3 ? routes.placements(destination) : emptyHistory;
     const selected = history.at(-1)?.fit;
@@ -208,54 +164,72 @@ function WorkshopSession(props: SessionProps) {
     if (launching) {
         return <LaunchStudio studio={studio} source={source} back={() => launch(false)} cancel={close} />;
     }
-    const title = area ? 'Choose area' : steps[step];
+    const title = workshop.finEdit ? 'Swim & fin' : area ? 'Choose area' : recipes ? 'Motion recipes' : steps[step];
     return (
         <>
             <div className="row">
                 <button onClick={back}>Back</button>
-                <strong>{recipes ? 'Motion recipes' : title}</strong>
+                <strong>{title}</strong>
                 <button onClick={close}>Cancel</button>
             </div>
-            {area
-                ? (
-                    <SwimArea
-                        world={area}
-                        item={workshop.item}
-                        history={step === 3 && workshop.trial
-                            ? workshop.trial.history
-                            : workshop.routes.placements(area)}
-                        place={(positions) => {
-                            workshop.routes.move(area, positions);
-                            workshop.choose(area);
-                        }}
-                    />
-                )
-                : recipes
-                ? (
-                    <RecipeEditor
-                        studio={studio}
-                        item={source}
-                        close={close}
-                        swim={(recipe) => {
-                            workshop.change(recipe);
-                            workshop.showRecipes(false);
-                            workshop.chooseMotion(undefined);
-                            workshop.setStep(1);
-                        }}
-                    />
-                )
-                : (
-                    <>
-                        {issue && <p role="alert">{issue}</p>}
-                        <WorkshopPreview {...workshop} />
-                        {step === 0 && <WorkshopMotion {...workshop} />}
-                        {step === 1 && <SwimSettings {...workshop} />}
-                        {step === 2 && <SwimDestinations {...workshop} />}
-                        {step === 3 && <SwimRelease {...workshop} />}
-                    </>
-                )}
+            {area || recipes ? <WorkshopChoices {...workshop} /> : (
+                <>
+                    {issue && <p role="alert">{issue}</p>}
+                    <WorkshopPreview {...workshop} />
+                    <WorkshopControls {...workshop} />
+                </>
+            )}
         </>
     );
+}
+
+function WorkshopChoices(
+    { area, item, step, trial, routes, choose, studio, source, close, change, showRecipes, chooseMotion, setStep }:
+        Workshop
+) {
+    if (area) {
+        return (
+            <SwimArea
+                world={area}
+                item={item}
+                history={step === 3 && trial ? trial.history : routes.placements(area)}
+                place={(positions) => {
+                    routes.move(area, positions);
+                    choose(area);
+                }}
+            />
+        );
+    }
+    return (
+        <RecipeEditor
+            studio={studio}
+            item={source}
+            close={close}
+            swim={(recipe) => {
+                change(recipe);
+                showRecipes(false);
+                chooseMotion(undefined);
+                setStep(1);
+            }}
+        />
+    );
+}
+
+function WorkshopControls(workshop: Workshop) {
+    const { finEdit, editFin, studio, back, step } = workshop;
+    if (finEdit) {
+        return <FinEditor studio={studio} edit={finEdit} change={editFin} done={back} />;
+    }
+    switch (step) {
+        case 0:
+            return <WorkshopMotion {...workshop} />;
+        case 1:
+            return <SwimSettings {...workshop} />;
+        case 2:
+            return <SwimDestinations {...workshop} />;
+        case 3:
+            return <SwimRelease {...workshop} />;
+    }
 }
 
 function SwimDestinations({ studio, item, choose, chooseArea }: Workshop) {
@@ -279,7 +253,7 @@ function SwimDestinations({ studio, item, choose, chooseArea }: Workshop) {
 }
 
 function WorkshopPreview(
-    { quick, trial, issue, rate, paused, setPaused, studio, step, drawingLoop, routes }: Workshop
+    { quick, trial, issue, rate, paused, setPaused, studio, step, drawingLoop, routes, finEdit }: Workshop
 ) {
     const world = quick?.world ?? trial?.world;
     if (!world || issue) {
@@ -299,7 +273,7 @@ function WorkshopPreview(
                     : undefined}
             />
             {trial?.size && <span className="swim-size">Swimming copy · {trial.size}</span>}
-            {step !== 0 && (
+            {(step !== 0 || finEdit) && (
                 <button onClick={() => setPaused(!paused)}>{paused ? 'Resume preview' : 'Pause preview'}</button>
             )}
         </div>
@@ -351,10 +325,15 @@ function WorkshopMotion(
     );
 }
 
-function SwimSettings({ source, design, setDesign, recipe, change, setStep }: Workshop) {
+function SwimSettings({ source, editFin, design, setDesign, recipe, change, setStep }: Workshop) {
     return (
         <div className="swim-settings">
-            <SwimmerParts item={source} design={design} change={setDesign} />
+            <SwimmerParts
+                openFin={() => editFin(startFinEdit(source))}
+                item={source}
+                design={design}
+                change={setDesign}
+            />
             <PersonalityPicker
                 value={recipe.personality}
                 choose={(personality) => change({ ...recipe, personality })}

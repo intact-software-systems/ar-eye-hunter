@@ -34,6 +34,9 @@ export function WorkshopPanel({ studio, audio, item, children, buildSpot }: Work
             </div>
             <div className="workshop-tools">
                 {!studio.room && item.swim && <SwimmerTools studio={studio} item={item} />}
+                {editing && !studio.room && (item.swim || item.swimDesign) && (
+                    <SwimWorkshop studio={studio} item={item} />
+                )}
                 {children}
             </div>
             <div className="workshop-actions">

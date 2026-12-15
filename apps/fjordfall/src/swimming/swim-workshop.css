@@ -235,3 +235,34 @@ dialog.swim-workshop {
     font-size: 14px;
     pointer-events: none;
 }
+
+.fin-tray, .fin-actions {
+    display: flex;
+    align-items: center;
+    gap: 6px;
+}
+.fin-tray > :last-child, .fin-actions button { flex: 1; }
+.swim-workshop .fin-tray .fin-button { flex: none; }
+.fin-tray .fin-button svg, .workshop-tools > .fin-button svg { width: 32px; height: 27px; background: none; }
+.fin-editor { display: grid; gap: 8px; min-width: 0; align-content: start; overflow-y: auto; scroll-padding-bottom: 56px; }
+.fin-editor select { height: 44px; }
+.fin-editor .row > span { width: 50px; }
+.fin-editor .row button { padding: 4px; gap: 5px; }
+.fin-editor i { display:block; width:16px; height:16px; border-radius:50%; }
+.fin-actions { position:sticky; bottom:0; padding-block:4px; background:var(--ui-panel,#101f2e); }
+dialog.swim-workshop[open]:has(.fin-editor) { padding:12px; gap:8px; scroll-padding-bottom:56px; }
+.swim-workshop:has(.fin-editor) .swim-window { min-height:min(24dvh,46vw); }
+@media (min-width: 760px), (orientation: landscape) and (min-width: 550px) {
+    dialog.swim-workshop[open]:has(.fin-editor) {
+        display: grid;
+        width: min(96vw,1080px);
+        grid-template-rows: auto minmax(0,1fr);
+        grid-template-columns: minmax(0,1fr) clamp(274px,40vw,380px);
+    }
+    .swim-workshop:has(.fin-editor) > :is(.row:first-child,[role=alert]) { grid-column:1/-1; }
+    .swim-workshop:has(.fin-editor) .swim-window { max-height: 76dvh; }
+}
+@media (max-width: 560px) {
+    .fin-tray button, .fin-editor button { padding-inline:4px; font-size:14px; }
+    .swim-workshop:has(.fin-editor) > .row strong { padding:0; }
+}

@@ -158,3 +158,13 @@ it('matches the dominant visible finish and respects explicit physics or materia
     expect(designSwimmer(chosen, { ...options, useMaterial: true }).material).toBe('Rubber');
     expect(suggestSwimmer({ ...steel, physics: { weight: 1, grip: 1, restitution: 0, gravity: 9 } })?.material).toBeUndefined();
 });
+
+it('keeps the fin on its source face and still offers suggested animated parts', () => {
+    const fin = { face: (25 * 64 + 52) * 6 + 4, asset: 'striped-fin', revision: '1', flip: false, tint: 0xff3399 };
+    const item = { ...source, swimDesign: { version: 1, heading: 'Right', fin } as const };
+    const copy = designSwimmer(item, { ...options, flip: true, rounded: true });
+    expect(copy.sketch.grid).toEqual(source.sketch.grid);
+    expect(copy.sketch.overrides).toEqual({});
+    expect(copy.parts?.map((part) => part.name)).toEqual(['Tail', 'Dorsal fin', 'Eye']);
+    expect(copy.swimDesign).toEqual(item.swimDesign);
+});

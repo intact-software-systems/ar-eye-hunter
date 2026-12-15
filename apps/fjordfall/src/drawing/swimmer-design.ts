@@ -106,6 +106,9 @@ export function designSwimmer(item: WorldObject, options?: SwimmerDesign, drawin
     if (!options || item.parts || item.camera) {
         return item;
     }
+    if (item.swimDesign?.fin) {
+        options = { ...options, flip: false, rounded: false };
+    }
     const material = options.useMaterial && suggestSwimmer(item)?.material;
     let sketch = options.flip ? mirrorSketch(item.sketch) : item.sketch;
     if (options.rounded && !sketch.faceInks && !sketch.faceFinishes && !Object.keys(sketch.overrides).length) {

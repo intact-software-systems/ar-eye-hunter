@@ -3,7 +3,7 @@ import * as THREE from 'three';
 import type { RigidInstance, ThreeRigidModels } from '../../../../packages/game-assets/three/three-rigid-models.ts';
 
 import type { SwimDesign } from '../world/fjord-world.ts';
-import { stripedFin } from './striped-fin.ts';
+import { isStripedFin, stripedFin } from './striped-fin.ts';
 import type { VoxelMesh } from './voxel-mesh.ts';
 
 export namespace MountedFin {
@@ -42,7 +42,7 @@ export class MountedFin {
 
     async load(models: ThreeRigidModels, redraw: () => void) {
         const { fin } = this.mount;
-        if (fin.asset !== stripedFin.asset || fin.revision !== stripedFin.revision) {
+        if (!isStripedFin(fin)) {
             return;
         }
         // The painted fork has one eligible level across all quality settings.
