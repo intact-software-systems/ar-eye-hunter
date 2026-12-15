@@ -20,7 +20,7 @@ import { computeFootprint } from '../world/footprint.ts';
 import { BuildCamera, type CameraView } from './build-camera.ts';
 import { BuildMarkers, type BuildMarker } from './build-markers.ts';
 import { firstPersonRadius } from './camera-fit.ts';
-import { createCompanionHouse } from './companion-house.ts';
+import { cabinScale, createCompanionHouse } from './companion-house.ts';
 import { CreationMesh } from './creation-mesh.ts';
 import { disposeTree } from './dispose-tree.ts';
 import { FacePreview } from './face/face-preview.ts';
@@ -568,6 +568,7 @@ export class FjordScene {
     placeCompanionHome(item: WorldObject, design: CompanionHouse) {
         const house = createCompanionHouse(design);
         house.position.set(item.x, (this.terrain ? groundLevel(this.terrain, item) : 0) + .01, item.z);
+        house.scale.setScalar(cabinScale);
         house.rotation.y = item.turns * Math.PI / 2;
         this.scene.add(house);
         return () => {

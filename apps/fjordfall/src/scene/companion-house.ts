@@ -5,6 +5,7 @@ import type { CompanionHouse, HomeDecoration } from '../world/companion-choice.t
 import type { WorldObject } from '../world/fjord-world.ts';
 import { LandscapeBlocks } from './landscape/landscape-blocks.ts';
 
+export const cabinScale = .62;
 const timber = 0x673947;
 const birch = 0xffe3ad;
 const paint = { Berry: 0xd63a56, Lagoon: 0x15989b, Honey: 0xf59d25 };
@@ -111,6 +112,6 @@ function addFlowers(blocks: LandscapeBlocks, x: number) {
 // Keep simulation and saved scale intact. Only the resting mesh needs doorway clearance.
 export function fitInsideHouse(item: WorldObject): WorldObject {
     const { width, height, depth } = computeSize(computeVolume(item.sketch));
-    const limit = 1.6 / Math.max(width, height, depth);
+    const limit = 1.6 * cabinScale / Math.max(width, height, depth);
     return (item.scale ?? 1) <= limit ? item : { ...item, scale: limit };
 }

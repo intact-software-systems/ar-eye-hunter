@@ -56,7 +56,7 @@ it('fits a full canvas inside the open doorway without resizing the saved drawin
     const sketch = { ...world.sketch, grid: Array(64 * 64).fill(1) };
     const item = { ...createObject({ ...world, sketch }, 'square', { x: 0, z: 0 }), scale: .5 };
     const fitted = fitInsideHouse(item);
-    expect(fitted.scale).toBeCloseTo(1.6 / 6.4);
+    expect(fitted.scale).toBeCloseTo(.992 / 6.4);
     expect(item.scale).toBe(.5);
     expect(fitInsideHouse(fitted)).toBe(fitted);
 });

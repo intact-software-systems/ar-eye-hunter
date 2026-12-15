@@ -61,7 +61,7 @@ export function usePlayCompanion({ studio, scene, solo, reset, demo, waitingForW
         scene.show(objects, '', false);
     }, [allowed, solo, reset, restingInside, travelling, preference, here, drawing, world, scene]);
     if (allowed && forgetFailed) {
-        return { studio, forgetFailed, busy } as const;
+        return { studio, forgetFailed, busy, drawing: undefined } as const;
     }
     if (!allowed || !bond) {
         return;
@@ -215,7 +215,8 @@ function CompanionActions({ state, close, teach, build }: ProfileProps) {
                                 <p>Home · {portalLabel(home, worlds)}</p>
                             </div>
                         </div>
-                        <TravelStatus state={state} /> {!state.adventure && (
+                        <TravelStatus state={state} />
+                        {!state.adventure && (
                             <div className="companion-tools">
                                 <button onClick={teach}>Teach &amp; play</button>
                                 <button disabled={busy} onClick={build}>

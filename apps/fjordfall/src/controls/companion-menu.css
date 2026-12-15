@@ -36,3 +36,5 @@ dialog.companion-menu {
     background: linear-gradient(#275576, #a3d9dc 73%, #739b92 73%, #51776c);
 }
 .home-preview canvas { position: static; display: block; width: 100%; height: 100%; pointer-events: none; }
+.home-porch { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; }
+.home-porch label { display: grid; justify-content: stretch; gap: 5px; }

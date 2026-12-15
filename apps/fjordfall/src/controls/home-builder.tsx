@@ -14,6 +14,35 @@ interface HomeBuilderProps {
 
 const cabin: CompanionHouse = { roof: 'Gable', paint: 'Berry', left: 'Empty', right: 'Empty' };
 const colours = { Berry: '#fa8075', Lagoon: '#55d6ce', Honey: '#ffcb60' };
+const decorations = ['Empty', 'Flowers', 'Lantern', 'Tree', 'Cushion'] as const;
+
+interface PorchProps {
+    readonly design: CompanionHouse;
+    readonly change: (design: CompanionHouse) => void;
+}
+
+function Porch({ design, change }: PorchProps) {
+    return (
+        <div className="home-porch">
+            {(['left', 'right'] as const).map((side) => (
+                <label key={side}>
+                    {side === 'left' ? 'Left side' : 'Right side'}
+                    <select
+                        value={design[side]}
+                        onChange={(event) => {
+                            const decoration = decorations.find((item) => item === event.target.value);
+                            if (decoration) {
+                                change({ ...design, [side]: decoration });
+                            }
+                        }}
+                    >
+                        {decorations.map((item) => <option key={item}>{item}</option>)}
+                    </select>
+                </label>
+            ))}
+        </div>
+    );
+}
 
 export function HomeBuilder({ drawing, choice, bond, busy, back }: HomeBuilderProps) {
     const [design, change] = useState(bond.house ?? cabin);
@@ -58,7 +87,12 @@ export function HomeBuilder({ drawing, choice, bond, busy, back }: HomeBuilderPr
                     </button>
                 ))}
             </div>
-            <small>Preview with your companion. Send it home to see it rest inside.</small>
+            <Porch design={design} change={change} />
+            <small>
+                {bond.travelling
+                    ? 'Send your companion home to see it rest inside.'
+                    : 'Your companion is resting at home.'}
+            </small>
             <div className="companion-tools">
                 {bond.house && <button disabled={busy} onClick={remove}>Remove house</button>}
                 <button className="primary" disabled={busy} onClick={save}>Save home</button>
