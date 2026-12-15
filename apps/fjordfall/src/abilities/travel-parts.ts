@@ -1,8 +1,8 @@
 import type { TravelPart, WorldObject } from '../world/fjord-world.ts';
 
 export const travelParts = {
-    wings: { asset: 'feather-wing', revision: '1', tint: 0x35e5df },
-    wheels: { asset: 'spoke-wheel', revision: '1', tint: 0xff7055 }
+    wings: { asset: 'feather-wing', revision: '1', tint: 0x41e3d1 },
+    wheels: { asset: 'spoke-wheel', revision: '1', tint: 0xff514a }
 } as const satisfies Record<'wings' | 'wheels', TravelPart>;
 
 interface TravelDimensions {
