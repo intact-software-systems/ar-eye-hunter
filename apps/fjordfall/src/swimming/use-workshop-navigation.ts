@@ -48,7 +48,11 @@ export function useWorkshopNavigation(source: WorldObject, editing: boolean, clo
         }
     }
 
+    const releasing = step === 3;
     return {
+        target: releasing ? destination : 'Preview' as const,
+        route: releasing ? routes.route : emptyRoute,
+        history: releasing ? routes.placements(destination) : empty.placements,
         finEdit,
         editFin,
         launching,

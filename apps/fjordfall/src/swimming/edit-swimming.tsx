@@ -64,6 +64,11 @@ export function EditSwimming({ studio, item }: SwimmingProps) {
     );
 }
 
+export function toSwimEditWorld(source: FjordWorld, fish: WorldObject): FjordWorld {
+    // SwimPreview and its overlay frame the last model. Only reorder the private trial.
+    return { ...source, objects: [...source.objects.filter((other) => other.id !== fish.id), fish] };
+}
+
 function useSwimEdit({ studio, item, close }: SessionProps): SwimEdit {
     const [source] = useState(() => studio.snapshot().world);
     const [mode, choose] = useState(item.swim!.mode);
@@ -79,11 +84,7 @@ function useSwimEdit({ studio, item, close }: SessionProps): SwimEdit {
         };
         return { ...item, swim };
     }, [item, mode, route]);
-    // SwimPreview and its overlay frame the last model. Only reorder the private trial.
-    const world = useMemo(() => ({
-        ...source,
-        objects: [...source.objects.filter((other) => other.id !== fish.id), fish]
-    }), [source, fish]);
+    const world = useMemo(() => toSwimEditWorld(source, fish), [source, fish]);
     const issue = swimIssue(fish, source);
     function change(points: readonly SwimPoint[]) {
         report('');

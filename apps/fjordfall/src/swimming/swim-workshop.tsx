@@ -8,11 +8,11 @@ import {
 import { RecipeEditor } from '../abilities/recipe-editor.tsx';
 import { designSwimmer, type SwimmerDesign } from '../drawing/swimmer-design.ts';
 import { saveAnimation } from '../parts/animation-track.ts';
-import type { SwimPoint } from '../play/swim.ts';
 import { WorldChoices } from '../terrain/world-choices.tsx';
 import type { FjordWorld, WorldObject } from '../world/fjord-world.ts';
 import { LaunchStudio } from '../world/launch-studio.tsx';
 import type { Studio } from '../world/studio.ts';
+import { toSwimEditWorld } from './edit-swimming.tsx';
 import { FinButton, FinEditor, startFinEdit } from './fin-editor.tsx';
 import {
     MotionPicker,
@@ -27,10 +27,7 @@ import {
     swimTrial,
     type SwimRecipe
 } from './prepare-island.ts';
-import {
-    SwimArea,
-    type ReleasePosition
-} from './release-position.tsx';
+import { SwimArea } from './release-position.tsx';
 import { RestControls } from './rest-controls.tsx';
 import { SwimPreview } from './swim-preview.tsx';
 import { SwimRelease } from './swim-release.tsx';
@@ -49,7 +46,6 @@ interface SessionProps extends WorkshopProps {
     readonly change: (recipe: SwimRecipe) => void;
 }
 
-const emptyRoute: readonly SwimPoint[] = [];
 const steps = ['Bring to life', 'Swim', 'Choose world', 'Release fish'] as const;
 
 export function SwimWorkshop(props: WorkshopProps) {
@@ -101,32 +97,36 @@ export function SwimWorkshop(props: WorkshopProps) {
     );
 }
 
-const emptyHistory: readonly ReleasePosition[] = [];
-
 function useWorkshop({ studio, item: source, recipe, close, change }: SessionProps) {
     const [choice, chooseMotion] = useState<QuickMotion>();
     const [rate, changeRate] = useState(1);
     const quick = useMemo(() => choice ? motionPreview(source, choice) : undefined, [source, choice]);
     const [design, setDesign] = useState<SwimmerDesign>();
-    const { draft, draftSource, editing } = studio.snapshot();
+    const { draft, draftSource, editing, world } = studio.snapshot();
     const drawing = draft === source ? draftSource : undefined;
     const navigation = useWorkshopNavigation(source, !!editing, close);
-    const { step, routes, destination, finEdit } = navigation;
+    const { target, route, history, finEdit } = navigation;
     const model = useMemo(() => designSwimmer(source, design, drawing), [source, design, drawing]);
     const item = useMemo(() => finEdit ? { ...model, swimDesign: finEdit.design } : model, [model, finEdit]);
     const [paused, setPaused] = useState(() => window.matchMedia('(prefers-reduced-motion: reduce)').matches);
 
-    const route = step === 3 ? routes.route : emptyRoute;
-    const history = step === 3 ? routes.placements(destination) : emptyHistory;
     const selected = history.at(-1)?.fit;
-    const target = step === 3 ? destination : 'Preview';
-    const prepared = useMemo(() => choice ? undefined : prepareIsland({ studio, item, selected }, target), [
-        choice,
-        studio,
-        item,
-        selected,
-        target
+    const editedWorld = useMemo(() => editing && item.swim ? toSwimEditWorld(world, item) : undefined, [
+        editing,
+        world,
+        item
     ]);
+    const prepared = useMemo(
+        () => choice || editedWorld ? undefined : prepareIsland({ studio, item, selected }, target),
+        [
+            editedWorld,
+            choice,
+            studio,
+            item,
+            selected,
+            target
+        ]
+    );
     const trial = useMemo(() => prepared && swimTrial({ prepared, recipe, route, history }), [
         prepared,
         recipe,
@@ -152,6 +152,7 @@ function useWorkshop({ studio, item: source, recipe, close, change }: SessionPro
         paused,
         setPaused,
         trial,
+        editedWorld,
         issue
     };
 }
@@ -253,9 +254,9 @@ function SwimDestinations({ studio, item, choose, chooseArea }: Workshop) {
 }
 
 function WorkshopPreview(
-    { quick, trial, issue, rate, paused, setPaused, studio, step, drawingLoop, routes, finEdit }: Workshop
+    { quick, trial, issue, rate, paused, setPaused, studio, step, drawingLoop, routes, finEdit, editedWorld }: Workshop
 ) {
-    const world = quick?.world ?? trial?.world;
+    const world = quick?.world ?? editedWorld ?? trial?.world;
     if (!world || issue) {
         return;
     }

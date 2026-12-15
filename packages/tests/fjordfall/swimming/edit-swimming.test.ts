@@ -2,16 +2,20 @@
 import { createElement } from 'react';
 import { flushSync } from 'react-dom';
 import { createRoot } from 'react-dom/client';
-import { expect, it } from 'vitest';
+import { expect, it, vi } from 'vitest';
 
 import { SoundBank } from '../../../../apps/fjordfall/src/controls/sound-bank.ts';
 import { WorkshopPanel } from '../../../../apps/fjordfall/src/controls/workshop-panel.tsx';
 import { createTrout } from '../../../../apps/fjordfall/src/drawing/create-trout.ts';
+import * as projection from '../../../../apps/fjordfall/src/layers/projection-canvas.tsx';
+import { idleInput, SoloPlay } from '../../../../apps/fjordfall/src/play/solo-play.ts';
+import * as previewCanvas from '../../../../apps/fjordfall/src/scene/preview-canvas.tsx';
 import { SwimPath } from '../../../../apps/fjordfall/src/swimming/swim-path.tsx';
 import { starterTerrain } from '../../../../apps/fjordfall/src/terrain/starter-terrain.ts';
 import {
     createObject,
     createWorld,
+    type FjordWorld,
     type WorldObject
 } from '../../../../apps/fjordfall/src/world/fjord-world.ts';
 import { Studio } from '../../../../apps/fjordfall/src/world/studio.ts';
@@ -193,6 +197,38 @@ it.each(['Free swim', 'Stay nearby'] as const)('clears the saved loop on switchi
         expect(studio.selection?.swim).toEqual({ ...fish.swim, mode, route: [] });
     }
     finally {
+        await close();
+    }
+});
+
+it('previews a fin on the saved loop with the same rest interval, speed and neighbours', async () => {
+    const fish: WorldObject = {
+        ...item,
+        speed: 5,
+        swim: { ...item.swim!, mode: 'Follow path', route: [{ x: 12.5, z: 27.5, depth: .12 }], schedule: { activeSeconds: 1, restSeconds: 2 } }
+    };
+    const { studio, click, close } = await openEditor(fish);
+    let shown: FjordWorld | undefined;
+    const drawing = vi.spyOn(projection, 'ProjectionCanvas').mockImplementation(() => createElement('canvas'));
+    const canvas = vi.spyOn(previewCanvas, 'PreviewCanvas').mockImplementation(({ world }) => {
+        shown = world;
+        return createElement('canvas');
+    });
+    try {
+        click('Add fin');
+        click('Right');
+        expect(shown).toBeDefined();
+        const play = new SoloPlay(shown!);
+        for (let i = 0; i < 100; i++) {
+            play.advance(1 / 60, idleInput);
+        }
+        expect(play.advance(0, idleInput).poses.find((pose) => pose.swimTicks !== undefined)?.swimTicks).toBe(60);
+        expect(shown?.objects).toEqual([rock, { ...fish, swimDesign: { version: 1, heading: 'Right' } }]);
+        expect(studio.snapshot().world.objects).toEqual([fish, rock]);
+    }
+    finally {
+        canvas.mockRestore();
+        drawing.mockRestore();
         await close();
     }
 });
