@@ -6,7 +6,7 @@ import type { PlayFrame } from '../../play/solo-play.ts';
 import type { FjordWorld, GroundPoint } from '../../world/fjord-world.ts';
 import type { CreationMesh } from '../creation-mesh.ts';
 import { Butterfly } from '../face/butterfly.ts';
-import { PipKettle } from '../pip/pip-kettle.ts';
+import { PipKettle } from './pip-kettle.ts';
 import { ResidentActor } from './resident-actor.ts';
 import { ResidentSite } from './resident-site.ts';
 
