@@ -13,6 +13,7 @@ import {
     useRef,
     useState
 } from 'react';
+import { Adventures } from '../games/adventures.tsx';
 
 import { DeviceSettings } from '../controls/device-settings.tsx';
 import type { SoundBank } from '../controls/sound-bank.ts';
@@ -122,15 +123,12 @@ function HomePanel({ panel, studio, enter, close, open, create, locked }: HomePa
         dialog.current?.showModal();
     }, []);
     return (
-        <dialog
-            ref={dialog}
-            aria-label={panel}
-            onClose={close}
-        >
+        <dialog ref={dialog} aria-label={panel} onClose={close}>
             <div className="row">
                 {panel === 'Choose world'
                     ? (
                         <div className="world-modes">
+                            <Adventures studio={studio} enter={enter} />
                             <button aria-pressed={!design} onClick={() => setDesign(false)}>Quick world</button>
                             <button aria-pressed={design} onClick={() => setDesign(true)}>
                                 Design your world

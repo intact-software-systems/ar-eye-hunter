@@ -18,29 +18,6 @@ dialog.resident-visit:not(:has(.face-workshop)) { width: min(94vw, 420px); }
 .resident-tip svg { width: 30%; height: auto; flex-shrink: 0; }
 .resident-visit summary { padding: 12px 0; cursor: pointer; }
 .resident-visit details button { width: 100%; margin: 4px 0; }
-.resident-paper {
-    position: relative;
-    height: min(45dvh, 72vw, 330px);
-    min-height: 144px;
-    border-radius: 12px;
-    background: #304962;
-    overflow: hidden;
-    cursor: crosshair;
-}
-.resident-sketch { display: flex; flex-direction: column; gap: 8px; min-height: 0; }
-.resident-sketch .row { gap: 4px; flex: none; flex-wrap: wrap; container-type: inline-size; }
-.resident-sketch button { padding: 4px; flex: 1; }
-.resident-sketch i { display: block; width: 20px; height: 20px; border-radius: 50%; outline: 1px solid #ffffffaf; }
-
-@container (width < 332px) {
-    .resident-sketch .row button:has(i) { flex-basis: 20%; }
-}
-
-@media (min-width: 480px) and (max-height: 420px) {
-    dialog.resident-visit:has(.resident-sketch) { width: min(94vw, 700px); }
-    .resident-sketch { display: grid; grid-template-columns: 40% 1fr; }
-    .resident-paper { grid-row: span 3; height: auto; min-height: 45dvh; }
-}
 
 @media (prefers-reduced-motion: no-preference) {
     .resident-tip .resident-eyes {

@@ -1,5 +1,53 @@
 # Fjordfall • draw something, then step inside
 
+## Creative adventures · my drawing solves a problem
+
+**Anything I imagine, I can draw. Anything I draw comes alive. Anything I create
+can change my world.** Let a player see a problem, invent a way through it and
+recognise their work when the world responds. A flying boot and a painted
+scribble should both count. Reward reaching the goal, regardless of the shape.
+
+The seven phases below describe the foundation. The [living drawings](fjordfall-living-drawings.md),
+[wings and wheels](fjordfall-wings-wheels.md) and [living worlds](fjordfall-living-worlds.md)
+experiments give players ways to create a solution. Adventures connect those
+tools to editable games. Leave free building, the original template editor
+and quiet worlds available.
+
+### 1. Rescue with my creation
+
+Choose Rescue, then draw something, pick a creation from the project or
+library, or start with a car. Try driving or flying low. Save the course as a
+new solo project, with the player already aboard a fitted copy. Explain which
+settings the adventure supplies. Leave the original artwork, behaviour,
+library version and project alone. Let players edit the new course and replay.
+
+**Proof.** Cancel before launch. Complete the rescue by driving one shape and
+flying another. Verify the trout, checkpoint and delivery in order. Reopen the
+original and compare it. Check a saved design and a fresh drawing on desktop
+and touch. A failed launch must leave the player in the original project.
+
+### 2. The Lost Lighthouse
+
+Across the water an island has gone dark. Bring a drawing as a boat or fly
+it to the pier. Restore the light and see the lantern come alive. Let the
+player replay, change the course and try another invention. Use the existing
+Blender beacon with scenery that still makes sense offline and at low quality.
+
+**Proof.** Complete both routes with real controls. Check that the light stays
+off before success, responds to the game result and resets for another round.
+Try reduced motion and a missing model. Reopen the course without carrying a
+win into the saved project.
+
+### After these two adventures
+
+Let what players invent guide the next work. Walking and crawling could use
+jointed legs. Companions could remember a home and travel with their creators.
+Sharing living creations would let friends solve a problem together. Living
+landscapes, working machines and transformations could open more solutions.
+Keep physical-device performance and unassisted discovery as separate studies.
+Watch whether players try a second approach without being prompted.
+
+
 ## Solo scope
 
 A player draws a fish, gives it thickness, dents the nose by removing a block and

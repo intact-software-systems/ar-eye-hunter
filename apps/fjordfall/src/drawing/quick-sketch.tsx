@@ -1,9 +1,10 @@
 import { useMemo, useState } from 'react';
 
-import { GRID_SIZE, type Sketch } from '../drawing/extrusion.ts';
-import { colourNames, colours } from '../drawing/palette.ts';
-import { computeStroke } from '../drawing/stroke.ts';
 import { ProjectionCanvas } from '../layers/projection-canvas.tsx';
+import { GRID_SIZE, type Sketch } from './extrusion.ts';
+import { colourNames, colours } from './palette.ts';
+import { computeStroke } from './stroke.ts';
+import './quick-sketch.css';
 
 interface SketchProps {
     readonly label: string;
@@ -12,7 +13,7 @@ interface SketchProps {
     readonly next: () => void;
 }
 
-export function ResidentSketch({ sketch, change, next, label }: SketchProps) {
+export function QuickSketch({ sketch, change, next, label }: SketchProps) {
     const [ink, select] = useState(2);
     const [undo, remember] = useState<Sketch[]>([]);
     const view = useMemo(() => ({
@@ -31,8 +32,8 @@ export function ResidentSketch({ sketch, change, next, label }: SketchProps) {
         remember(undo.slice(0, -1));
     }
     return (
-        <div className="resident-sketch">
-            <div className="resident-paper">
+        <div className="quick-sketch">
+            <div className="quick-paper">
                 <ProjectionCanvas side="New drawing" view={view} palette={sketch.palette} apply={draw} />
             </div>
             <small>Draw here or use arrows and Enter.</small>

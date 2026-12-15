@@ -2,6 +2,7 @@ import { useEffect, useRef, useState } from 'react';
 
 import { createSketch } from '../drawing/extrusion.ts';
 import { FaceWorkshop } from '../drawing/face-workshop.tsx';
+import { QuickSketch } from '../drawing/quick-sketch.tsx';
 import type { Drawing } from '../layers/drawing-layers.ts';
 import { UseCopy } from '../library/library-card.tsx';
 import type { LibraryVersion } from '../library/library-version.ts';
@@ -14,7 +15,6 @@ import { createObject, type WorldObject } from '../world/fjord-world.ts';
 import { createPlacementDraft } from '../world/release-creation.ts';
 import type { Studio } from '../world/studio.ts';
 import type { PlayerInput } from './player-input.ts';
-import { ResidentSketch } from './resident-sketch.tsx';
 import { ResidentTrick } from './resident-trick.tsx';
 import './meet-resident.css';
 
@@ -194,7 +194,7 @@ function DrawingChoice({ studio, name, close, propose, drawing, draw }: ChoicePr
             </div>
             {drawing
                 ? (
-                    <ResidentSketch
+                    <QuickSketch
                         sketch={drawing}
                         change={draw}
                         next={() => tryDrawing(drawing)}
