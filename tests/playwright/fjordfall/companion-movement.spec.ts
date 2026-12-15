@@ -52,3 +52,77 @@ test('suggest flight for a winged drawing and allow another choice', async ({ pa
     await button(page, 'Ground').click();
     await expect(button(page, 'Ground')).toHaveAttribute('aria-pressed', 'true');
 });
+
+// In Play the water darkens the trout. Look for its orange body with blue-green water underneath.
+async function visibleSwimmer(bytes: string) {
+    const image = new Image();
+    image.src = 'data:image/png;base64,' + bytes;
+    await image.decode();
+    const canvas = document.createElement('canvas');
+    const width = canvas.width = image.width;
+    const height = canvas.height = image.height;
+    const context = canvas.getContext('2d')!;
+    context.drawImage(image, 0, 0);
+    const pixels = context.getImageData(0, 0, width, height).data;
+    let orange = 0;
+    let water = 0;
+    for (let i = 0; i < pixels.length; i += 4) {
+        const r = pixels[i], g = pixels[i + 1], b = pixels[i + 2];
+        if (r > 100 && r > g + 30 && g > b + 12) {
+            orange++;
+        }
+        if (i > pixels.length / 2 && g > r + 45 && b > r + 25) {
+            water++;
+        }
+    }
+    return orange > width * height * .003 && water > width * height * .05;
+}
+
+test('invite a trout into the water beside the island', async ({ page }) => {
+    await page.goto('/');
+    for (const name of ['Start drawing', 'Try the trout', 'Make 3D', 'Bring to life', 'Companion', 'Swim']) {
+        await button(page, name).click();
+    }
+    await expect(button(page, 'Swim')).toHaveAttribute('aria-pressed', 'true');
+    await expect(page.getByText(/near open water/)).toBeVisible();
+    await picture(page, 'swim-choice');
+    await button(page, 'Archipelago').click();
+    await button(page, 'Meet companion').click();
+    await expect(button(page, 'My companion')).toBeVisible();
+    // The camera aims at the body centre. Sample around that point so the sky and bank
+    // don't dominate the measurement on a wide viewport.
+    const { width, height } = page.viewportSize()!;
+    const span = Math.min(width * .6, height * .32);
+    await expect.poll(async () => {
+        const png = await page.screenshot({
+            clip: { x: (width - span) / 2, y: height * .39, width: span, height: height * .22 }
+        });
+        return page.evaluate(visibleSwimmer, png.toString('base64'));
+    }).toBe(true);
+    await picture(page, 'swimming');
+    await button(page, 'My companion').click();
+    await expect(page.getByRole('dialog')).toContainText('Swimming with you');
+});
+
+test('a swimmer waits for water in a dry world', async ({ page }) => {
+    await page.goto('/');
+    for (
+        const name of [
+            'Start drawing',
+            'Try the trout',
+            'Make 3D',
+            'Bring to life',
+            'Companion',
+            'Swim',
+            'Blank world',
+            'Meet companion'
+        ]
+    ) {
+        await button(page, name).click();
+    }
+    await expect(button(page, 'My companion')).toContainText('Waiting for water');
+    await picture(page, 'dry-paw');
+    await button(page, 'My companion').click();
+    await expect(page.getByRole('dialog')).toContainText('Waiting for water');
+    await picture(page, 'dry-world');
+});

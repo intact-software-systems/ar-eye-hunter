@@ -51,6 +51,19 @@ function suggestedMovement(source: WorldObject): CompanionMovement {
     return source.abilities?.enabled.includes('Fly') || source.travelDesign?.wings ? 'Fly' : 'Ground';
 }
 
+function launchHint(kind: LaunchKind | undefined, model: WorldObject, companion: CompanionMovement | undefined) {
+    if (companion === 'Swim') {
+        return 'Choose a home near open water. Try Archipelago. Your companion waits until you reach water.';
+    }
+    if (companion) {
+        return 'Choose how your companion follows you. The original keeps its rules.';
+    }
+    if (kind === 'Vehicle' && model.travelDesign?.gait) {
+        return model.travelDesign.gait.kind;
+    }
+    return kind ?? 'Choose how to enter the world with a copy.';
+}
+
 export function LaunchStudio({ studio, source, back, cancel, travel }: LaunchStudioProps) {
     const [movement, setMovement] = useState(() => suggestedMovement(source));
     const companion = travel?.kind === 'Companion' ? movement : undefined;
@@ -114,12 +127,7 @@ export function LaunchStudio({ studio, source, back, cancel, travel }: LaunchStu
                         </label>
                     )
                     : <strong>{source.name}</strong>}
-                <small>
-                    {companion
-                        ? 'Choose how your companion follows you. The original keeps its rules.'
-                        : (kind === 'Vehicle' ? model.travelDesign?.gait?.kind : undefined) ?? kind ??
-                            'Choose how to enter the world with a copy.'}
-                </small>
+                <small>{launchHint(kind, model, companion)}</small>
             </div>
             {companion && <MovementPicker movement={movement} choose={setMovement} disabled={view.busy} />}
             {error && <small role="alert" className="warning">{error}</small>}
