@@ -32,7 +32,12 @@ export function usePlayCompanion({ studio, scene, solo, reset, demo, waitingForW
         if (!allowed || !solo.current || (!bond && !previous.current)) {
             return;
         }
-        const item = solo.current.setCompanion(drawing, bond?.travelling ?? false, here, 'arrival', bond?.movement);
+        const item = solo.current.setCompanion({
+            home: drawing,
+            travelling: bond?.travelling ?? false,
+            here,
+            movement: bond?.movement
+        });
         previous.current = !!item;
         setPresent(!!item);
         const objects = item ? [...world.objects.filter((other) => other.id !== item.id), item] : world.objects;
@@ -45,7 +50,7 @@ export function usePlayCompanion({ studio, scene, solo, reset, demo, waitingForW
         return;
     }
     const waiting = bond.travelling && bond.movement === 'Swim' && waitingForWater && !!drawing;
-    const status = companionStatus(bond, busy, present, waiting);
+    const status = companionStatus({ bond, busy, present, waiting });
     return {
         bond,
         busy,
@@ -63,7 +68,14 @@ export function usePlayCompanion({ studio, scene, solo, reset, demo, waitingForW
     };
 }
 
-function companionStatus(bond: CompanionBond, busy: boolean, present: boolean, waiting: boolean) {
+interface CompanionStatus {
+    readonly bond: CompanionBond;
+    readonly busy: boolean;
+    readonly present: boolean;
+    readonly waiting: boolean;
+}
+
+function companionStatus({ bond, busy, present, waiting }: CompanionStatus) {
     if (busy) {
         return 'Saving…';
     }
