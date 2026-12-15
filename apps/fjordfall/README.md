@@ -492,9 +492,35 @@ and a switch at X 0, Z 6. In **Shape → Properties**, turn off **Solid** on the
 drag to look, or use the stick and pedals on touchscreens. **Edit world** restores
 the original scene. A new rule can address any creation.
 
+## Bring a creation into an adventure
+
+Choose **Home → Choose world → Adventures** or **Build → Games → Adventures**. In Build, deselect the current object first. Pick **Rescue** or **The Lost Lighthouse**.
+
+| Pick a mission | Fly a boot in Rescue | Find the Sunstone | Light the beacon |
+| --- | --- | --- | --- |
+| ![The two adventure cards](first-play/phone-adventures.png) | ![A flying boot on the rescue course](first-play/phone-flying-boot.png) | ![A boat facing the unlit tower](first-play/phone-dark.png) | ![The lighthouse lit after delivery](first-play/phone-lit.png) |
+
+- **Draw something new** opens a small drawing pad. Draw with a finger or mouse, or use arrows and Enter. Choose **Use drawing**.
+- **My drawing** uses the current canvas. **My 3D draft** uses the model you last worked on. **In this world** lets you take a single placed creation.
+- **My creations** offers saved creations and drafts from this device. **Use starter** supplies a car or boat.
+
+Choose a travel mode and press **Start adventure**. You start aboard a copy in a new solo project. The copy keeps the artwork and attached parts. The course sets its size, speed and controls. It leaves behind the original rules, custom physics and behaviour. **Cancel** before launch to leave the project alone.
+
+### Rescue with your ride
+
+Choose **Drive** or **Fly**. Pick up the stranded trout, pass the blue gate and reach the shelter by the bridge. Stay low to pick up and deliver the trout. Watch out for the red rocks. Tap the quest at the top for the current hint and inventory.
+
+### The Lost Lighthouse
+
+Choose **Boat** or **Fly**. Collect the Sunstone, pass between the blue posts and reach the lantern at the pier. The windows light up and a beam sweeps out across the water. Reduced motion holds the beam still. On Low or if the Blender model cannot load, a crystal lights up in its place.
+
+For a second crossing, check **Rocky passage** before starting. After collecting the Sunstone, steer around Split Rock or fly over it and descend before the gate. Use **W** or the forward pedal, **A/D** or the stick to turn, and **R/Q** or **Ascend/Descend** to change height in flight.
+
+**Replay** starts another round aboard the same copy. Choose **Edit world** to move a goal, redesign the course or return to another project in **Worlds**. A new round starts with an empty inventory and an unlit beacon.
+
 ## Rescue the trout
 
-Choose **Build → Games → Rescue**. A course replaces the landscape, placed
+To edit the original template in the current project, choose **Build → Games → Rescue**. To keep the project intact, use [Adventures](#bring-a-creation-into-an-adventure) instead. The template replaces the landscape, placed
 creations and existing game. You can cancel the replacement. Your drawing
 and custom project name stay intact. Adjust the timer, points or objective
 items before choosing **Enter world**.

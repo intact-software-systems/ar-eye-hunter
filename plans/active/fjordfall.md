@@ -1,6 +1,6 @@
 # Fjordfall • draw something, then step inside
 
-## Creative adventures · my drawing solves a problem
+## Creative adventures
 
 **Anything I imagine, I can draw. Anything I draw comes alive. Anything I create
 can change my world.** Let a player see a problem, invent a way through it and
@@ -12,6 +12,9 @@ The seven phases below describe the foundation. The [living drawings](fjordfall-
 experiments give players ways to create a solution. Adventures connect those
 tools to editable games. Leave free building, the original template editor
 and quiet worlds available.
+
+[Play both adventures](../../apps/fjordfall/README.md#bring-a-creation-into-an-adventure) ·
+[Why each adventure gets a separate project](../../docs/decisions/fjordfall/fj41.md#fj41)
 
 ### 1. Rescue with my creation
 
@@ -32,6 +35,10 @@ Across the water an island has gone dark. Bring a drawing as a boat or fly
 it to the pier. Restore the light and see the lantern come alive. Let the
 player replay, change the course and try another invention. Use the existing
 Blender beacon with scenery that still makes sense offline and at low quality.
+
+The open channel makes a first trip possible with one forward control.
+**Rocky passage** adds an editable obstacle. A boat can steer around it.
+A flyer can gain height to clear it and descend in time for the gate.
 
 **Proof.** Complete both routes with real controls. Check that the light stays
 off before success, responds to the game result and resets for another round.
