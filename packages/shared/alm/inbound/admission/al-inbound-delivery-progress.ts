@@ -15,16 +15,31 @@ import type {
 import type { ALInboundIndexedMarker } from './al-inbound-delivered-marker-index.ts';
 import { resolveALOrderingObserverPriorSeq, type ALOrderingObserver } from './resolve-al-ordering-observer-role.ts';
 
+/** What a delivery still waits on: a delivery row before it, or a resynchronization; `undefined` for nothing. */
+export type ALInboundDeliveryPredecessor =
+    | { readonly kind: 'effect'; }
+    | { readonly kind: 'resync-required'; };
+
 /** One ordered delivery's completion: what it read, and whether the application was handed the message. */
 export interface ALInboundDeliveryCompletion {
     readonly trackKey: string;
     readonly seq: number;
+    /** Which tracks the completing runtime observes; its readiness rule decides whether the completion may be placed. */
+    readonly observer: ALOrderingObserver;
     /** The slot as the completion read it; the write requires the stored slot to equal it but for its recorded copies. */
     readonly observedSlot: ALInboundResolvedDeliverySnapshot;
     /** The progress as the completion read it; the write requires the stored `completedThrough` to equal its. */
     readonly observedProgress: ALInboundDeliveryProgress;
     /** The owner row of a message the completion hands the application nothing of; `null` after a delivery. */
     readonly undeliveredOwner: ALInboundUndeliveredOwnerMutation | null;
+}
+
+/** What the completion's write reads within its transaction: the stored slot and progress, and what the delivery waits on. */
+export interface ALInboundDeliveryCompletionStored {
+    readonly slot: ALInboundResolvedDeliverySnapshot | undefined;
+    readonly progress: ALInboundDeliveryProgress | undefined;
+    /** Read by the rule the delivery's readiness reads (`ALInboundDurableEffectStore.readOrderedDelivery`). */
+    readonly predecessor: ALInboundDeliveryPredecessor | undefined;
 }
 
 /**
@@ -38,10 +53,10 @@ export interface ALInboundDeliveryCompletion {
  */
 export function computeALInboundDeliveryCompletionMutations(
     completion: ALInboundDeliveryCompletion,
-    storedSlot: ALInboundResolvedDeliverySnapshot | undefined,
-    storedProgress: ALInboundDeliveryProgress | undefined
+    stored: ALInboundDeliveryCompletionStored
 ): Either<'conflict', readonly ALInboundAdmissionMutation[]> {
     const { trackKey, seq, observedProgress } = completion;
+    const { slot: storedSlot, progress: storedProgress } = stored;
     if (
         storedSlot === undefined || storedProgress === undefined ||
         storedProgress.completedThrough !== observedProgress.completedThrough ||
@@ -52,7 +67,7 @@ export function computeALInboundDeliveryCompletionMutations(
     const completes = computeALInboundDeliveryCompletion({
         completedThrough: storedProgress.completedThrough,
         seq,
-        observation: storedSlot.plan.orderingRuntime,
+        predecessor: stored.predecessor,
         completesThrough: storedSlot.completesThrough
     });
     if (completes === undefined) {
@@ -83,22 +98,19 @@ function toGuardedSlot(
 export interface ALInboundDeliveryCompletionInput {
     readonly completedThrough: number;
     readonly seq: number;
-    /** The observation the copy's admission recorded on its slot. */
-    readonly observation: ALOrderingObservation;
+    /** What the delivery still waits on, as its readiness reads it. */
+    readonly predecessor: ALInboundDeliveryPredecessor | undefined;
     /** What the copy's slot says its completion reaches: `seq`, or past the copies a bounded hold passed after it. */
     readonly completesThrough: number;
 }
 
 /**
- * The progress a delivery moves its track to once its predecessor completed, past any omission: through its own
- * sequence, or through the expired copies a bounded hold passed after the run this copy ends, which no delivery will
- * complete. `undefined` while it cannot complete.
+ * The progress a delivery moves its track to once it waits on nothing, past any omission: through its own sequence, or
+ * through the expired copies a bounded hold passed after the run this copy ends, which no delivery will complete.
+ * `undefined` while it cannot complete.
  */
 export function computeALInboundDeliveryCompletion(input: ALInboundDeliveryCompletionInput): number | undefined {
-    const predecessorSeq = computeALInboundWaitedSeq(input.observation, input.seq);
-    return input.seq > input.completedThrough && predecessorSeq <= input.completedThrough
-        ? input.completesThrough
-        : undefined;
+    return input.seq > input.completedThrough && input.predecessor === undefined ? input.completesThrough : undefined;
 }
 
 /** Whether a slot's completed delivery completes `seq`: its own sequence, or one its reach passes. */

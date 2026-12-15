@@ -4,7 +4,6 @@ import { toALOrderingTrackKey, type ALOrderingObservation } from '../../al-contr
 import { resolveALMessageExpireAtMs } from '../../al-contracts/expiry/resolve-al-message-expire-at-ms.ts';
 import { NonRetryableException } from '../../queuebox/resource-inbox/create-default-resource-inbox-dequeuer.ts';
 import { toALInboundUndeliveredOwnerMutation } from './admission/al-inbound-delivery-mutations.ts';
-import { computeALInboundDeliveryCompletion } from './admission/al-inbound-delivery-progress.ts';
 import {
     computeALInboundBufferedRelease,
     type ALInboundBufferedRelease
@@ -76,6 +75,7 @@ export namespace ALInboundOrderedDelivery {
             | 'onResyncRequired'
             | 'receiptProofs'
             | 'diagnostics'
+            | 'orderingObserver'
         > {
         readonly signal: AbortSignal;
     }
@@ -251,7 +251,11 @@ export class ALInboundOrderedDelivery {
         if (seq === undefined || trackKey === undefined) {
             return { kind: 'ready' };
         }
-        const read = await this.dependencies.admissionStore.readOrderedDelivery(trackKey, seq);
+        const read = await this.dependencies.admissionStore.readOrderedDelivery(
+            trackKey,
+            seq,
+            this.dependencies.orderingObserver
+        );
         return computeALInboundPredecessorReadiness({
             orderedDelivery: read,
             seq
@@ -354,9 +358,9 @@ export class ALInboundOrderedDelivery {
      * (`retryALInboundLostWrite`) rather than send the work back to be dispatched again.
      *
      * Hands the work back (`retry`) when every attempt's write lost or the shutdown signal aborted it; after a dispatch,
-     * the application is then handed the message again. It also hands the work back when the predecessor has not
-     * completed, which no dispatch can precede: only a dropped plan or a disabled local delivery, which hand the
-     * application nothing, reach that answer. An attempt ends in a `NonRetryableException` when the slot holds another
+     * the application is then handed the message again. Its write refuses while the delivery still waits on one before
+     * it, by the rule its readiness reads, so every attempt loses and the work is handed back; no dispatch can precede
+     * that answer: only a dropped plan or a disabled local delivery, which hand the application nothing, reach it. An attempt ends in a `NonRetryableException` when the slot holds another
      * message, when the progress row is gone, or when the slot is gone and the position has not moved past the message.
      *
      * Answers `completed` with the track's position: the one its write committed, or the one it read when it found the
@@ -404,29 +408,28 @@ export class ALInboundOrderedDelivery {
         if (seq <= progress.completedThrough) {
             return toALInboundCompleted(trackKey, progress.completedThrough);
         }
-        const completes = computeALInboundDeliveryCompletion({
-            completedThrough: progress.completedThrough,
-            seq,
-            observation: read.snapshot.plan.orderingRuntime,
-            completesThrough: read.snapshot.completesThrough
-        });
-        if (completes === undefined || this.dependencies.signal.aborted) {
+        if (this.dependencies.signal.aborted) {
             return 'retry';
         }
         const status = await this.dependencies.admissionStore.commitDeliveryCompletion({
             trackKey,
             seq,
+            observer: this.dependencies.orderingObserver,
             observedSlot: read.snapshot,
             observedProgress: progress,
             undeliveredOwner: outcome === 'undelivered'
                 ? toALInboundUndeliveredOwnerMutation(read, read.snapshot.msg, read.snapshot.plan.effective)
                 : null
         });
-        return status === 'conflict' ? 'conflict' : toALInboundCompleted(trackKey, completes);
+        return status === 'conflict' ? 'conflict' : toALInboundCompleted(trackKey, read.snapshot.completesThrough);
     }
 
     private async confirmCompletion(trackKey: string, seq: number): Promise<ALInboundOrderedDelivery.Completed> {
-        const progress = await this.dependencies.admissionStore.readOrderedDelivery(trackKey, seq);
+        const progress = await this.dependencies.admissionStore.readOrderedDelivery(
+            trackKey,
+            seq,
+            this.dependencies.orderingObserver
+        );
         if (seq <= progress.completedThrough) {
             return toALInboundCompleted(trackKey, progress.completedThrough);
         }

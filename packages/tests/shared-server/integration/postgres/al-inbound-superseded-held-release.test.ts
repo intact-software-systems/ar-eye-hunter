@@ -74,7 +74,9 @@ describe.skipIf(process.env.RALLAR_POSTGRES_INTEGRATION !== '1')('PostgreSQL rel
             await fixture.queueEngine.runOnce();
             return fixture.deliveredMessages.map((msg) => msg.id.msgId);
         }).toEqual(['first', 'between', 'replacing']);
-        await expect.poll(async () => (await fixture.stores.admissionStore.readOrderedDelivery(TRACK_KEY, Number.MAX_SAFE_INTEGER)).completedThrough).toBe(4);
+        await expect.poll(async () =>
+            (await fixture.stores.admissionStore.readOrderedDelivery(TRACK_KEY, Number.MAX_SAFE_INTEGER, 'every-track')).completedThrough
+        ).toBe(4);
         expect(resyncs).toEqual([]);
     });
 
@@ -100,7 +102,9 @@ describe.skipIf(process.env.RALLAR_POSTGRES_INTEGRATION !== '1')('PostgreSQL rel
             await fixture.queueEngine.runOnce();
             return fixture.deliveredMessages.map((msg) => msg.id.msgId);
         }).toEqual(['first', 'third', 'replacing']);
-        await expect.poll(async () => (await fixture.stores.admissionStore.readOrderedDelivery(TRACK_KEY, Number.MAX_SAFE_INTEGER)).completedThrough).toBe(7);
+        await expect.poll(async () =>
+            (await fixture.stores.admissionStore.readOrderedDelivery(TRACK_KEY, Number.MAX_SAFE_INTEGER, 'every-track')).completedThrough
+        ).toBe(7);
         expect(resyncs).toEqual([]);
     });
 
@@ -138,7 +142,9 @@ describe.skipIf(process.env.RALLAR_POSTGRES_INTEGRATION !== '1')('PostgreSQL rel
             await fixture.queueEngine.runOnce();
             return fixture.deliveredMessages.map((msg) => msg.id.msgId);
         }).toEqual(['first', 'third', 'eighth']);
-        await expect.poll(async () => (await fixture.stores.admissionStore.readOrderedDelivery(TRACK_KEY, Number.MAX_SAFE_INTEGER)).completedThrough).toBe(8);
+        await expect.poll(async () =>
+            (await fixture.stores.admissionStore.readOrderedDelivery(TRACK_KEY, Number.MAX_SAFE_INTEGER, 'every-track')).completedThrough
+        ).toBe(8);
         expect(resyncs).toEqual([]);
     });
 
@@ -176,7 +182,9 @@ describe.skipIf(process.env.RALLAR_POSTGRES_INTEGRATION !== '1')('PostgreSQL rel
             await fixture.queueEngine.runOnce();
             return fixture.deliveredMessages.map((msg) => msg.id.msgId);
         }, { timeout: HANDED_BACK_DELIVERY_TIMEOUT_MS }).toEqual(['first', 'third', 'fifth', 'replacing']);
-        await expect.poll(async () => (await fixture.stores.admissionStore.readOrderedDelivery(TRACK_KEY, Number.MAX_SAFE_INTEGER)).completedThrough).toBe(8);
+        await expect.poll(async () =>
+            (await fixture.stores.admissionStore.readOrderedDelivery(TRACK_KEY, Number.MAX_SAFE_INTEGER, 'every-track')).completedThrough
+        ).toBe(8);
         expect(resyncs).toEqual([]);
     }, 2 * HANDED_BACK_DELIVERY_TIMEOUT_MS);
 
@@ -202,7 +210,9 @@ describe.skipIf(process.env.RALLAR_POSTGRES_INTEGRATION !== '1')('PostgreSQL rel
             await fixture.queueEngine.runOnce();
             return fixture.deliveredMessages.map((msg) => msg.id.msgId);
         }).toEqual(['first', 'second', 'fourth', 'fifth']);
-        await expect.poll(async () => (await fixture.stores.admissionStore.readOrderedDelivery(TRACK_KEY, Number.MAX_SAFE_INTEGER)).completedThrough).toBe(5);
+        await expect.poll(async () =>
+            (await fixture.stores.admissionStore.readOrderedDelivery(TRACK_KEY, Number.MAX_SAFE_INTEGER, 'every-track')).completedThrough
+        ).toBe(5);
         expect(resyncs).toEqual([]);
     });
 
@@ -226,7 +236,9 @@ describe.skipIf(process.env.RALLAR_POSTGRES_INTEGRATION !== '1')('PostgreSQL rel
             await fixture.queueEngine.runOnce();
             return fixture.deliveredMessages.map((msg) => msg.id.msgId);
         }).toEqual(['first', 'second', 'fourth', 'fifth']);
-        await expect.poll(async () => (await fixture.stores.admissionStore.readOrderedDelivery(TRACK_KEY, Number.MAX_SAFE_INTEGER)).completedThrough).toBe(5);
+        await expect.poll(async () =>
+            (await fixture.stores.admissionStore.readOrderedDelivery(TRACK_KEY, Number.MAX_SAFE_INTEGER, 'every-track')).completedThrough
+        ).toBe(5);
         expect(resyncs).toEqual([]);
     });
 
@@ -254,7 +266,9 @@ describe.skipIf(process.env.RALLAR_POSTGRES_INTEGRATION !== '1')('PostgreSQL rel
             await fixture.queueEngine.runOnce();
             return fixture.deliveredMessages.map((msg) => msg.id.msgId);
         }).toEqual(['first', 'second', 'fifth', 'sixth', 'replacing', 'eighth']);
-        await expect.poll(async () => (await fixture.stores.admissionStore.readOrderedDelivery(TRACK_KEY, Number.MAX_SAFE_INTEGER)).completedThrough).toBe(8);
+        await expect.poll(async () =>
+            (await fixture.stores.admissionStore.readOrderedDelivery(TRACK_KEY, Number.MAX_SAFE_INTEGER, 'every-track')).completedThrough
+        ).toBe(8);
         expect(resyncs).toEqual([]);
     });
 
@@ -295,7 +309,9 @@ describe.skipIf(process.env.RALLAR_POSTGRES_INTEGRATION !== '1')('PostgreSQL rel
             await fixture.queueEngine.runOnce();
             return fixture.deliveredMessages.map((msg) => msg.id.msgId);
         }, { timeout: HANDED_BACK_DELIVERY_TIMEOUT_MS }).toEqual(['first', 'second', 'fourth', 'fifth', 'sixth', 'seventh']);
-        await expect.poll(async () => (await fixture.stores.admissionStore.readOrderedDelivery(TRACK_KEY, Number.MAX_SAFE_INTEGER)).completedThrough).toBe(7);
+        await expect.poll(async () =>
+            (await fixture.stores.admissionStore.readOrderedDelivery(TRACK_KEY, Number.MAX_SAFE_INTEGER, 'every-track')).completedThrough
+        ).toBe(7);
         expect(resyncs).toEqual([]);
     }, 2 * HANDED_BACK_DELIVERY_TIMEOUT_MS);
 
@@ -318,7 +334,9 @@ describe.skipIf(process.env.RALLAR_POSTGRES_INTEGRATION !== '1')('PostgreSQL rel
             await fixture.queueEngine.runOnce();
             return fixture.deliveredMessages.map((msg) => msg.id.msgId);
         }, { timeout: 20_000, interval: 250 }).toEqual(['third', 'fifth', 'sixth']);
-        await expect.poll(async () => (await fixture.stores.admissionStore.readOrderedDelivery(TRACK_KEY, Number.MAX_SAFE_INTEGER)).completedThrough).toBe(6);
+        await expect.poll(async () =>
+            (await fixture.stores.admissionStore.readOrderedDelivery(TRACK_KEY, Number.MAX_SAFE_INTEGER, 'every-track')).completedThrough
+        ).toBe(6);
         expect(resyncs).toEqual([]);
     }, 30_000);
 });

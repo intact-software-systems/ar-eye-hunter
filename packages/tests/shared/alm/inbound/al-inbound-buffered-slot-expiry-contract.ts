@@ -114,9 +114,9 @@ export function describeALInboundBufferedSlotExpiryContract(backend: ALInboundBu
             const pair = await seedTrackPair(createStores, 3, []);
             expireBeforeMessageRead(pair);
 
-            const torn = await pair.torn.stores.admissionStore.readOrderedDelivery(pair.trackKey, 4);
+            const torn = await pair.torn.stores.admissionStore.readOrderedDelivery(pair.trackKey, 4, 'addressed');
             pair.clock.nowMs = pair.expiresAtMs;
-            const late = await pair.late.stores.admissionStore.readOrderedDelivery(pair.trackKey, 4);
+            const late = await pair.late.stores.admissionStore.readOrderedDelivery(pair.trackKey, 4, 'addressed');
 
             expect(torn).toEqual({ completedThrough: 1, predecessor: { kind: 'effect' } });
             expect(torn).toEqual(late);
@@ -126,9 +126,9 @@ export function describeALInboundBufferedSlotExpiryContract(backend: ALInboundBu
             const pair = await seedTrackPair(createStores, 2, []);
             expireBeforeMessageRead(pair);
 
-            const torn = await pair.torn.stores.admissionStore.readOrderedDelivery(pair.trackKey, 3);
+            const torn = await pair.torn.stores.admissionStore.readOrderedDelivery(pair.trackKey, 3, 'addressed');
             pair.clock.nowMs = pair.expiresAtMs;
-            const late = await pair.late.stores.admissionStore.readOrderedDelivery(pair.trackKey, 3);
+            const late = await pair.late.stores.admissionStore.readOrderedDelivery(pair.trackKey, 3, 'addressed');
 
             expect(torn).toEqual({ completedThrough: 1, predecessor: { kind: 'resync-required' } });
             expect(torn).toEqual(late);
@@ -206,9 +206,9 @@ export function describeALInboundBufferedSlotExpiryContract(backend: ALInboundBu
             await extendLowerReachPastShortCopy(pair.late, pair);
             expireBeforeMessageRead(pair);
 
-            const torn = await pair.torn.stores.admissionStore.readOrderedDelivery(pair.trackKey, 5);
+            const torn = await pair.torn.stores.admissionStore.readOrderedDelivery(pair.trackKey, 5, 'addressed');
             pair.clock.nowMs = pair.expiresAtMs;
-            const late = await pair.late.stores.admissionStore.readOrderedDelivery(pair.trackKey, 5);
+            const late = await pair.late.stores.admissionStore.readOrderedDelivery(pair.trackKey, 5, 'addressed');
 
             expect(torn).toEqual({ completedThrough: 1, predecessor: { kind: 'effect' } });
             expect(torn).toEqual(late);
@@ -231,9 +231,9 @@ export function describeALInboundBufferedSlotExpiryContract(backend: ALInboundBu
             }
             expireBeforeMessageRead(pair);
 
-            const torn = await pair.torn.stores.admissionStore.readOrderedDelivery(pair.trackKey, 9);
+            const torn = await pair.torn.stores.admissionStore.readOrderedDelivery(pair.trackKey, 9, 'addressed');
             pair.clock.nowMs = pair.expiresAtMs;
-            const late = await pair.late.stores.admissionStore.readOrderedDelivery(pair.trackKey, 9);
+            const late = await pair.late.stores.admissionStore.readOrderedDelivery(pair.trackKey, 9, 'addressed');
 
             expect(torn).toEqual({ completedThrough: 3, predecessor: { kind: 'effect' } });
             expect(torn).toEqual(late);
@@ -537,6 +537,7 @@ function toCompletion(pair: SeededTrackPair, read: ALInboundBufferedReleaseReadD
     return {
         trackKey: pair.trackKey,
         seq: pair.shortSeq,
+        observer: 'addressed',
         observedSlot: read.snapshot,
         observedProgress: read.observations.deliveryProgress!.value!,
         undeliveredOwner: null

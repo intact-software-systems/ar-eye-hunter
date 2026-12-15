@@ -7,7 +7,8 @@ import {
     computeALInboundDeliveryCompletionMutations,
     isALInboundDeliveryOwedBelow,
     toALInboundBufferedPriorSeqs,
-    type ALInboundBufferedCopy
+    type ALInboundBufferedCopy,
+    type ALInboundDeliveryPredecessor
 } from '@shared/alm/inbound/admission/al-inbound-delivery-progress.ts';
 import type { ALOrderingObserver } from '@shared/alm/inbound/admission/resolve-al-ordering-observer-role.ts';
 import type { ALInboundDeliveryProgress } from '@shared/alm/inbound/al-inbound-admission-store.ts';
@@ -40,11 +41,21 @@ function toSlot(status: ALOrderingObservation['status'], completesThrough: numbe
     };
 }
 
-function computeAgainstStored(slot: ALInboundResolvedDeliverySnapshot, storedSlot = slot) {
+function computeAgainstStored(
+    slot: ALInboundResolvedDeliverySnapshot,
+    storedSlot = slot,
+    predecessor: ALInboundDeliveryPredecessor | undefined = undefined
+) {
     return computeALInboundDeliveryCompletionMutations(
-        { trackKey: TRACK_KEY, seq: 3, observedSlot: slot, observedProgress: PROGRESS, undeliveredOwner: null },
-        storedSlot,
-        PROGRESS
+        {
+            trackKey: TRACK_KEY,
+            seq: 3,
+            observer: 'addressed',
+            observedSlot: slot,
+            observedProgress: PROGRESS,
+            undeliveredOwner: null
+        },
+        { slot: storedSlot, progress: PROGRESS, predecessor }
     );
 }
 
@@ -64,8 +75,11 @@ const OTHER_SLOT_CHANGES: readonly { readonly fact: string; readonly stored: ALI
 
 describe('computeALInboundDeliveryCompletionMutations', () => {
     // The write places the completion from the facts it guards, so no caller's position is written unchecked.
-    it('refuses a completion it cannot place', () => {
-        expect(computeAgainstStored(toSlot('in-order', 3)).left).toBe('conflict');
+    it.each([
+        { waiting: 'a delivery row before it', predecessor: { kind: 'effect' } as const },
+        { waiting: 'a resynchronization', predecessor: { kind: 'resync-required' } as const }
+    ])('refuses a completion that still waits on $waiting', ({ predecessor }) => {
+        expect(computeAgainstStored(toSlot('in-order', 3), toSlot('in-order', 3), predecessor).left).toBe('conflict');
     });
 
     // An entered copy whose slot reaches past the expired copies a bounded hold passed completes them too.

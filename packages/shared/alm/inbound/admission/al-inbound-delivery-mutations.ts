@@ -5,7 +5,6 @@ import type {
     ALEffectiveAlgorithm,
     ALQosEffectivePolicy
 } from '../../../al-contracts/al-policy.ts';
-import type { ALOrderingObservation } from '../../../al-contracts/al-runtime.ts';
 import { resolveALMessageExpireAtMs } from '../../../al-contracts/expiry/resolve-al-message-expire-at-ms.ts';
 import { computeALReceiptRetentionExpiryMs } from '../../delivery/compute-al-receipt-retention-expiry-ms.ts';
 import type {
@@ -172,7 +171,7 @@ export function toALInboundDeliveryMutations(
             ackToPeerId: plan.ack.toPeerId ?? null,
             retainUntilMs: Number.POSITIVE_INFINITY
         }),
-        ...toALInboundRewrittenSlots(read, replaced)
+        ...toALInboundSlotsPastReplaced(read, replaced)
     );
     return mutations;
 }
@@ -205,24 +204,15 @@ function toALInboundReplacedHeldSlots(read: ALInboundMessageReadDto): readonly A
 }
 
 /**
- * The other slots of the track this commit rewrites to wait on what they now follow. A slot that waited on a replaced
- * one waits on what that one waited on: no delivery will complete a deleted slot's sequence, so the slot after it steps
- * over it when its own predecessor completes. A slot this commit releases at a position below what it waited on waits
- * on that position, as the bounded hold's entry releases a copy past expired ones and the WS server releases a stored
- * copy below the one released past it (D1106): the sequence it waited on will never be delivered.
+ * The other slots of the track that waited on a replaced one, rewritten to wait on what it waited on: no delivery will
+ * complete a deleted slot's sequence, so the slot after it steps over it when its own predecessor completes.
  */
-export function toALInboundRewrittenSlots(
+function toALInboundSlotsPastReplaced(
     read: ALInboundMessageReadDto,
     replaced: readonly ALInboundResolvedDeliverySnapshot[]
 ): readonly ALInboundAdmissionMutation[] {
-    const releasedAt = toALInboundReleasePositions(read);
     return read.bufferedSnapshots.flatMap((buffered): ALInboundAdmissionMutation[] => {
-        const pastDeleted = toALInboundObservationPastDeleted(buffered.plan.orderingRuntime, replaced);
-        const orderingRuntime = toALInboundObservationReleasedAt(
-            pastDeleted,
-            buffered.seq,
-            releasedAt.get(buffered.seq)
-        );
+        const orderingRuntime = toALInboundObservationPastDeleted(buffered.plan.orderingRuntime, replaced);
         if (replaced.includes(buffered) || orderingRuntime === buffered.plan.orderingRuntime) {
             return [];
         }
@@ -234,39 +224,6 @@ export function toALInboundRewrittenSlots(
             expireAtTimestamp: computeALInboundSlotExpiryMs(read, rewritten, ownerRetainUntilMs)
         }];
     });
-}
-
-/**
- * A released slot's observation, waiting on the position `releasedAt` its release reached it from where it waited on a
- * higher sequence: that sequence will never be delivered. Unchanged when it was not released, or waited no higher.
- */
-function toALInboundObservationReleasedAt(
-    observation: ALOrderingObservation,
-    seq: number,
-    releasedAt: number | undefined
-): ALOrderingObservation {
-    return releasedAt !== undefined && computeALInboundWaitedSeq(observation, seq) > releasedAt
-        ? { ...observation, status: 'omitted', priorSeq: releasedAt }
-        : observation;
-}
-
-/**
- * The position each copy this commit releases is released at: the copy released before it, or the track's position for
- * the lowest. The arriving copy is one of them, after any stored copy the WS server releases before it (D1106). A
- * released sequence with no stored slot (deleted by a newer message of its key, or expired) is no position: no delivery
- * will complete it. A held copy releases nothing, so no slot this commit replaces is among them.
- */
-function toALInboundReleasePositions(read: ALInboundMessageReadDto): ReadonlyMap<number, number> {
-    const { observation } = read.orderingAcceptance;
-    if (read.plan.localDelivery.deferred || observation.seq === undefined) {
-        return new Map();
-    }
-    const storedSeqs = new Set([...read.bufferedSnapshots.map((buffered) => buffered.seq), observation.seq]);
-    const releasedSeqs = [...new Set([...observation.releasableSeqs, observation.seq])]
-        .filter((seq) => storedSeqs.has(seq))
-        .sort((a, b) => a - b);
-    const fromSeq = read.orderingSnapshot?.lastContiguousSeq ?? 0;
-    return new Map(releasedSeqs.map((released, index) => [released, index === 0 ? fromSeq : releasedSeqs[index - 1]!]));
 }
 
 /** The stream a message's supersedence rows belong to: its sender's, under the key its plan names. */

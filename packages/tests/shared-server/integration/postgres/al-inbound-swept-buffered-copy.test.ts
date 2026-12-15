@@ -160,6 +160,7 @@ describe.skipIf(process.env.RALLAR_POSTGRES_INTEGRATION !== '1')('PostgreSQL inb
         const completion: ALInboundDeliveryCompletion = {
             trackKey: TRACK_KEY,
             seq: 2,
+            observer: 'addressed',
             observedSlot: read.snapshot,
             observedProgress: read.observations.deliveryProgress!.value!,
             undeliveredOwner: null

@@ -89,6 +89,7 @@ export namespace ALInboundAdmittedDelivery {
             | 'receiptProofs'
             | 'diagnostics'
             | 'effectWorkerId'
+            | 'orderingObserver'
         > {
         readonly lane: ALStoreDurability;
     }
@@ -113,6 +114,7 @@ export class ALInboundAdmittedDelivery {
             onResyncRequired: dependencies.onResyncRequired,
             receiptProofs: dependencies.receiptProofs,
             diagnostics: dependencies.diagnostics,
+            orderingObserver: dependencies.orderingObserver,
             signal: this.shutdown.signal
         });
     }

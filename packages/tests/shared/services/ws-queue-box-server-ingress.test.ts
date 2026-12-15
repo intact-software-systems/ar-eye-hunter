@@ -855,7 +855,7 @@ describe('WS server bounded and authorized admission', () => {
         await settleQueueEngine(fixture.engine);
         expect(received).toEqual(['message-1', 'message-2', 'message-3']);
         const trackKey = toALOrderingTrackKey(createOrderedRoomMessage(1))!;
-        expect((await fixture.admissionStore.readOrderedDelivery(trackKey, 4)).completedThrough).toBe(3);
+        expect((await fixture.admissionStore.readOrderedDelivery(trackKey, 4, 'every-track')).completedThrough).toBe(3);
     });
 
     // Of two sends written side by side, the second lost its write to the first's admission and was parked until a
@@ -879,7 +879,7 @@ describe('WS server bounded and authorized admission', () => {
 
         expect(answers).toEqual(['admitted', 'admitted']);
         const trackKey = toALOrderingTrackKey(createOrderedRoomMessage(1))!;
-        await expect.poll(async () => (await fixture.admissionStore.readOrderedDelivery(trackKey, 3)).completedThrough).toBe(2);
+        await expect.poll(async () => (await fixture.admissionStore.readOrderedDelivery(trackKey, 3, 'every-track')).completedThrough).toBe(2);
         await settleQueueEngine(fixture.engine);
         expect(received).toEqual(['message-1', 'message-2']);
         const rows = await Promise.all(
@@ -897,7 +897,7 @@ describe('WS server bounded and authorized admission', () => {
             capacityLimits: UNREACHED_TRACK_RATE_CAPACITY_LIMITS
         });
         const trackKey = toALOrderingTrackKey(createOrderedRoomMessage(1))!;
-        const readCompletedThrough = async () => (await fixture.admissionStore.readOrderedDelivery(trackKey, 6)).completedThrough;
+        const readCompletedThrough = async () => (await fixture.admissionStore.readOrderedDelivery(trackKey, 6, 'every-track')).completedThrough;
         const received: string[] = [];
         // Each send's hand-over to the application waits for its successor's store read, so its completion commits
         // inside that read's window.
@@ -975,7 +975,7 @@ describe('WS server bounded and authorized admission', () => {
         firstHandOver.resolve();
 
         expect(answers).toEqual(['admitted', 'admitted', 'admitted', 'admitted', 'admitted']);
-        await expect.poll(async () => (await fixture.admissionStore.readOrderedDelivery(trackKey, 6)).completedThrough).toBe(5);
+        await expect.poll(async () => (await fixture.admissionStore.readOrderedDelivery(trackKey, 6, 'every-track')).completedThrough).toBe(5);
         expect(received).toEqual(['message-1', 'message-2', 'message-3', 'message-4', 'message-5']);
         const readRows = async () =>
             await Promise.all(

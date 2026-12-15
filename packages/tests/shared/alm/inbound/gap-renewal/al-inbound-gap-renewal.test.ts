@@ -542,7 +542,7 @@ describe('the WS server, whose first copy of a browser origin\'s track follows a
         expect(fixture.deliveredMessages.map((message) => message.ordering?.seq)).toEqual([3, 5, 6]);
     });
 
-    // The end's commit rewrites 5's slot under the track it read: a copy committed on the track before it conflicts it.
+    // The end's commit releases 5 under the track it read: a copy committed on the track before it conflicts it.
     it('runs again when a copy is buffered between the end\'s read and its commit, and enters with it', async () => {
         const fixture = createRenewalFixture('memory', { orderingObserver: 'every-track' });
         for (const msg of [wsLegMessage(3, 2), wsLegMessage(5, 4), wsLegMessage(6, 3)]) {
@@ -571,7 +571,7 @@ describe('the WS server, whose first copy of a browser origin\'s track follows a
 
     // 5 names no deadline: its owner row keeps the work retention from its admission, and the release's work row the
     // same retention from the end, later.
-    it('keeps the stored copy the end rewrites and releases within the retention of that copy\'s owner row', async () => {
+    it('keeps the stored copy the end releases within the retention of that copy\'s owner row', async () => {
         const fixture = createRenewalFixture('memory', {
             orderingObserver: 'every-track',
             retention: { msgOwnerTtlMs: 60_000, durableEffectTtlMs: 6 * 3_600_000 }
@@ -595,17 +595,16 @@ describe('the WS server, whose first copy of a browser origin\'s track follows a
 
         await renewal.renew(timer, timer.payload);
 
-        const rewritten = bundles.flatMap((bundle) => bundle.mutations)
+        const released = bundles.flatMap((bundle) => bundle.mutations)
             .find((mutation) => mutation.kind === 'set-buffered' && mutation.snapshot.seq === 5);
-        expect(rewritten).toMatchObject({ snapshot: { plan: { orderingRuntime: { status: 'omitted', priorSeq: 3 } } } });
-        expect(rewritten?.kind === 'set-buffered' ? rewritten.expireAtTimestamp : undefined)
+        expect(released?.kind === 'set-buffered' ? released.expireAtTimestamp : undefined)
             .toBeLessThanOrEqual(stored!.ownerRetainUntilMs);
     });
 
     // 5 and 6 both wait on 4, which ended at the origin; 7 names 3. Entering at 3 releases 5, 6 and 7 in one commit, each
     // by its own work row, claimed in work-key order; a release row's work key holds the track key, hashed past 35
     // characters, so the order follows the ordering key. Wherever 6's delivery is read before 5's completes, 6's slot
-    // still waits on 4, which has no stored slot and which the track's position has passed. On each key here it is.
+    // still waits on 4, which has no stored slot and which the track's position has passed.
     it.each(['chat', 'chat-a', 'chat-b', 'chat-c'])(
         'enters past two stored copies that wait on one sequence with no stored slot, on the ordering key %s',
         async (orderingKey) => {

@@ -452,6 +452,8 @@ export interface CreateInboundTestOrderedDeliveryInput {
     readonly signal?: AbortSignal;
     /** Absent verifies no publication proof, as a runtime given no verifier. */
     readonly verifyPublicationProof?: (msg: ALMessage) => Promise<boolean>;
+    /** Absent observes a browser session's own tracks. */
+    readonly orderingObserver?: ALOrderingObserver;
 }
 
 /**
@@ -471,6 +473,7 @@ export function createInboundTestOrderedDelivery(
         readGapNackRelayHops: () => AL_GAP_NACK_RELAY_HOP_LIMIT,
         receiptProofs: CARRIER_AUTHENTICATED_RECEIPT_PROOFS,
         diagnostics: undefined,
+        orderingObserver: input.orderingObserver ?? 'addressed',
         signal: input.signal ?? new AbortController().signal
     });
 }

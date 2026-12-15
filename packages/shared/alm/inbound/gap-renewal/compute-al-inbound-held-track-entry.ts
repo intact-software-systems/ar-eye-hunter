@@ -1,5 +1,4 @@
 import type { ALMessageHandlingPlan } from '../../../al-contracts/al-policy.ts';
-import { toALInboundRewrittenSlots } from '../admission/al-inbound-delivery-mutations.ts';
 import { computeALInboundWitnessedCompletedThrough } from '../admission/al-inbound-delivery-progress.ts';
 import type { ALInboundOrderingPositionStatement } from '../admission/record-al-inbound-ordering-position.ts';
 import type {
@@ -67,8 +66,7 @@ export function computeALInboundHeldTrackEntry(input: ComputeALInboundHeldTrackE
                 return { ...reached, msg: read.msg, plan };
             }
             const priorSeq = entry.passedPriorSeqs[buffered.seq];
-            // A copy released past expired ones waits on the released copy before it, as an omission waits on its prior,
-            // even where it waited lower: a sequence before the entry is never delivered.
+            // A copy released past expired ones waits on the released copy before it, as an omission waits on its prior.
             return priorSeq === undefined ? reached : {
                 ...reached,
                 plan: {
@@ -92,12 +90,7 @@ export function computeALInboundHeldTrackEntry(input: ComputeALInboundHeldTrackE
         bundle: prepareALInboundCommitBundle({
             read: entered,
             facts: input.facts,
-            // A copy released past a stored one waits on the released copy before it too; a slot both rules reach is
-            // already rewritten by the first, so each slot gets one row.
-            mutations: [
-                { kind: 'set-ordering', trackKey: entry.trackKey, snapshot: entry.nextSnapshot },
-                ...toALInboundRewrittenSlots(entered, [])
-            ],
+            mutations: [{ kind: 'set-ordering', trackKey: entry.trackKey, snapshot: entry.nextSnapshot }],
             effects: toALInboundBufferedReleaseEffects(entered)
         }),
         entered: { msg: read.msg, carrier: slot.carrier, plan }

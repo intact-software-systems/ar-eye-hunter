@@ -333,22 +333,23 @@ in [`compute-al-ordering-observation.ts`](../compute-al-ordering-observation.ts)
 after 5; an arriving 5 admitted in order when 2 was delivered first; and the bounded hold's entry, which releases a
 stored 5 waiting on 4 before a 6 naming 3. Every stored copy has an entry in the offered positions there, empty when it
 offers none, so the WS server tells a stored copy from a sequence with no stored slot (a newer message of its key
-deleted it, or it expired), which it still steps over. The same commit rewrites 4's slot to wait on 2, the position it was released at
-([`toALInboundRewrittenSlots`](./admission/al-inbound-delivery-mutations.ts)): its delivery would otherwise wait on 3,
-which no delivery completes, and every later delivery of the track with it. A copy is released at the stored or arriving
-copy released before it, or at the track's position for the lowest; a sequence with no stored slot is no position, as
-no delivery completes it either. Where the track's position itself rests on such a sequence, at the WS server or at a
-session, which a held copy at the top of a released run reaches when it expires first, nothing more is delivered on the
-track: every later copy waits on it, an arriving one as it is read at the position, and the strict gate ends each
-`resync-required`, the stored copies the WS server releases with it included. That is a stated limit
-([limits page](../../../../docs/rallar-alm-limits.md#delivery-and-repeats)), not changed by D1106. The arrival writes it in its admission
-commit, the bounded hold in its own ([`compute-al-inbound-held-track-entry.ts`](./gap-renewal/compute-al-inbound-held-track-entry.ts)),
-merged with its rewrite of a copy released past expired ones, which waits on the released copy before it even where it
-waited lower, so each slot gets one row. Each commit's
-guard over the track's buffered slots comes first, and a released slot keeps no longer than its own owner row
-([`prepare-al-inbound-commit-bundle.ts`](./prepare-al-inbound-commit-bundle.ts)). Ruled 2026-12-12, "Deliver both in
-order (Recommended)" and "Extend #1176 now (Recommended)" (D1106), a write in the approved store recorded in its
-registry entry.
+deleted it, or it expired), which it still steps over. No stored row changes: 4's slot keeps the observation its
+admission recorded, so its delivery still waits on 3, which no delivery completes. The delivery gate decides instead
+([`al-inbound-durable-effect-store.ts`](./al-inbound-durable-effect-store.ts), `readOrderingPredecessor`): at the WS
+server a delivery whose waited sequence has no stored slot and that the track's position passed waits on it no
+longer, only on each delivery still owed between the progress and it (`isALInboundDeliveryOwedBelow`). 4 and 5 are
+released in one commit, each by its own work row, and the queue may claim 5's first, as the work key holds the track
+key and is hashed past 35 characters; 5 then waits on 4 either way. The completion's write reads the same rule within
+its own transaction (`readOrderedDeliveryWithin`), so no completion moves the progress past a stored copy still owed
+below it. A session keeps `main`'s answer: a delivery waiting on a passed sequence with no stored slot ends
+`resync-required`. Where the WS server's position rests on such a sequence, which a held copy at the top of a released
+run reaches when it expires first, the track continues and the sequence is skipped without a signal to the
+application; at a session nothing more is delivered on the track and the strict gate ends each later copy
+`resync-required`, a stated limit ([limits page](../../../../docs/rallar-alm-limits.md#delivery-and-repeats)). A copy
+at the WS server that ended `resync-required`, behind a predecessor whose delivery failed for good, holds later copies
+only while its slot is stored; once the slot expires, it is such a sequence too. Ruled 2026-12-12, "Deliver both in
+order (Recommended)" and "Extend #1176 now (Recommended)", and 2026-12-15, "No write, fix the check (Recommended)",
+which replaced the slot rewrite the first two approved (D1106): no write outside AppInbox.
 
 The rewrite of another message's slot is the `set-buffered` row of a slot on the observed track, in the commit that
 deletes the older slot and under its observation fence over the track's buffered slots, ruled on 2026-12-09 ("Approve,
@@ -894,7 +895,10 @@ Web and API deploy together.
 delivery progress and deletes the slot in one write guarded on its position and its slot alone
 (`commitDeliveryCompletion`), keeping the later of the stored and observed expiry, so an admission's expiry refresh or
 a control row written meanwhile does not conflict it. The write places the new position itself, from the stored slot
-and the stored `completedThrough` (`computeALInboundDeliveryCompletion`), and writes nothing when they place none. The
+and the stored `completedThrough` (`computeALInboundDeliveryCompletion`), and writes nothing when they place none: it
+reads, within its own transaction, what the delivery still waits on by the rule its readiness reads
+(`readOrderedDeliveryWithin`), so a completion that did not follow its own readiness read cannot pass a delivery still
+owed below it. The
 slot is compared but for the pairs held copies recorded on it (`copyCarriers`; ruled 2026-12-08, "Narrow the guard"),
 the retention its message row gives it (`ownerRetainUntilMs`) included, so any other rewrite of the slot between the
 completion's read and its write, a retention extension among them, costs the completion one attempt.
