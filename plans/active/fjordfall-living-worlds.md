@@ -1,0 +1,191 @@
+# Fjordfall · Anything I draw comes alive
+
+**Product proposal for living drawings and inhabited worlds**
+
+A child arrives in Fjordfall. On a rock near the path, a little kettle with
+feet is watching a butterfly. The child steps closer. The kettle turns one
+eye towards them, hops in surprise and peeks out from behind its lid.
+
+The child taps the kettle and chooses **How did you do that?** A close-up
+shows the blinking eye. They choose **Try the eyes on mine**, draw a wonky
+yellow boot and put an eye on the heel. They keep the face, then place a
+copy on the path. The boot looks at the kettle. The kettle looks back.
+
+The next question belongs to the child. *What if my whole house could do that?*
+
+## The promise
+
+A player from age eight should discover a trick by watching, try it on any
+drawing and invent a second use without following a tutorial. A returning
+builder should be able to walk into a quiet world and get straight to work.
+The best evidence of success is a creation the designers never thought of.
+
+[Living drawings](fjordfall-living-drawings.md) introduced the lagoon and
+the fin. [Wings and wheels](fjordfall-wings-wheels.md) let the same drawing
+drive and fly. The [current workshop](../../apps/fjordfall/README.md#fly-or-drive-a-drawing)
+also offers animation, walking and companion recipes. The proposals below
+build on those tools. The kettle, expressive faces and resident encounters
+are new ideas.
+
+## Two ways to begin
+
+| When I want to… | What I can do |
+| --- | --- |
+| Make something I already imagined | Start drawing → Make 3D → Bring to life → Face. Try a reaction, keep it or undo it. |
+| Find an idea | Choose world → Meet residents → approach a character → borrow one trick. |
+| Build in peace | Switch off Meet residents before entering, or hide them during play. Blank world always starts empty. |
+
+Both paths lead to the same workshop. No character, quest, account or
+recognisable body shape is required. Keep the original pixels, names, colours
+and hand-edited tracks. Let the player choose which parts to add, reposition,
+flip, tint or remove. A face can watch from a moving car or a stationary door.
+
+## Optional neighbours
+
+**Recommended starting point.** Offer **Meet residents** beside the world
+choices, visibly on for a first visit to a supported new solo landscape.
+Show a tiny portrait of who lives there. One tap turns it off. Remember the
+last explicit choice on this device for future new worlds. Never silently
+populate existing saves, imports, challenge worlds, shared rooms or the
+player's private drawing canvas.
+
+A world with residents opens with one character already doing something
+within sight of the starting point, clear of the path. No pop-up, speech
+required, camera takeover or reward for paying attention. A player who
+walks past can build immediately. Later encounters can live near landmarks,
+where there is a reason to look around.
+
+- **Notice.** A short, recognisable action repeats with a generous rest.
+  Approach to see a different reaction. Walk away and the character resumes
+  its own activity. It never follows without invitation.
+- **Borrow.** Show the parts and behaviour behind the trick in plain words.
+  Offer **Try on my drawing** and **Draw something new**. Start in a private
+  preview. Explain any incompatible behaviour before replacing it. Cancel
+  returns to the encounter with the previous work intact.
+- **Remix.** Later, **Make my own version** could open an editable starter
+  drawing of the character. Show the idea first so players can invent their
+  own shapes. A kept copy belongs to the player.
+- **Make room.** **Hide residents** takes effect immediately. **Show
+  residents** brings back only the built-in cast. Remember that choice per
+  local world across reloads. Keep residents out of the build list, object
+  count, undo history, exports, collisions, rule targets and challenge
+  progress. A borrowed trick or kept copy survives hiding its teacher.
+
+Keep the cast visually simple. Use the same chunky shapes and limited
+palette as the starter drawings, so children can imagine drawing one
+themselves. Let the player’s colours stand out.
+
+A busy town would offer variety but make it harder to see whose work matters.
+A separate showcase would preserve an empty start but lose the chance
+encounter. Start with one neighbour. Expand only if players seek out another.
+
+## A cast with something to teach
+
+These are alternatives to try across the [seven landscapes](../../apps/fjordfall/src/terrain/landscapes.ts).
+Each character demonstrates one idea that works on an unrelated drawing.
+
+| Landscape | What the player sees | What they might invent |
+| --- | --- | --- |
+| Fjordfall | **Pip**, the shy kettle, peeks out and makes eye contact. | A door that wakes up when someone knocks. |
+| Archipelago | **Skim**, a paper ray, flicks its fin, swims to food and rests. | A swimming sandwich with a tail. |
+| Highlands | **Tumble**, a stone goat, folds its legs and springs onto a ledge. | A walking cabin that hops over streams. |
+| Snowlands | **Glim**, a woolly lantern, shakes off snow and lights up at dusk. | A scarf that glows near a friend. |
+| Grasslands | **Bramble**, a wheeled beetle, lifts an apple into a basket. | A fruit-picking tractor with a gripper. |
+| Sky Islands | **Kite**, a little mail cart, rolls to the edge and unfolds its wings. | A flying post office that lands on wheels. |
+| Blank world | No residents, hints or automatic scenery. | A stage where every idea is the player's. |
+
+## Where the creative tools could go
+
+| Direction | Player experience | What Blender could contribute |
+| --- | --- | --- |
+| Faces and personality | Try Curious, Shy, Sleepy, Playful and Grumpy on the same potato. A blink, glance or ear twitch makes the difference readable. | Small eyes, lids, brows, mouths, cheeks, ears, tails and antennae with short expressive clips. |
+| Walking and crawling | Give a house feet, a refrigerator eight legs or a mushroom a spring. Watch it settle when stopped. | Mirrored feet, jointed legs, tentacles, tracks and springs with a clear contact point. |
+| Transformations | Drive off a jetty, fold the wheels, open fins, then surface and take flight. Let the player decide when to switch. | Hinged wings, retractable axles, propellers, opening shells and inflatable floats. Water transitions need new movement rules. |
+| Companions | Name a drawing, teach it a trick, feed it, build it a home and invite it along. It can rest without penalty. | Expressive idle poses, wearable accessories and attachment points that follow motion. |
+| Working inventions | Build a rescue crane, a musical staircase or a ferry that carries a passenger. Connect parts to existing rules. | Hinges, seats, grippers, hooks, belts, magnets, lamps and instrument keys. |
+| Living landscapes | Paint a patch of flowers that opens as a creature passes. Place a turning mill or a working harbour. | Small coordinated sets of plants, wildlife, moving landmarks and lighting cues. |
+| Riders and inhabitants | See an explorer climb aboard a hand-drawn bus or a neighbour sit on a dragon. | Rigged characters, reusable actions and named hand and seat attachments. |
+
+Prefer parts a child can combine over finished models they can only collect.
+Try feet next if children ask why Pip can hop and their boot cannot. If they
+return to show Pip a new drawing, explore companions first. Treat those as
+signals to investigate, not a fixed release order.
+
+## The first two playable experiments
+
+Before expanding the kit, run the [original discovery study](fjordfall-living-drawings.md#how-we-will-know).
+Use what players try unaided to decide whether to start with eyes or
+revisit the existing tools.
+
+### 1. My drawing notices me
+
+In **Bring to life → Face**, offer one blinking eye or a pair. Let the
+player tap a visible block or use the keyboard to place it. Preview **Curious**
+looking towards a visitor and **Shy** glancing away. Let the player use a
+painted eye as the location without painting over it. Offer a removable lid
+or a separate eye. A still preview shows the expression with motion reduced.
+
+**Proof.** Try one block, an open scribble, a painted face and the winged boot
+with Bob already running. Approach, pause, leave and return. Check that the
+reaction is readable, the face stays attached through animation and reshaping,
+and no drawing disappears from the phone preview. If its support is removed,
+offer a new location or removal. Keep is one undoable edit. Cancel changes
+nothing. Verify reopening offline and importing a copy in a fresh browser.
+
+### 2. Pip shows me how
+
+Start with the standard Fjordfall solo landscape and one resident. Pip's
+eye trick uses the same controls as the first experiment. The lid and hop
+give Pip character. Only offer tricks that players can actually reuse.
+Show a simple action prompt on approach and let the player ignore it.
+**Keep** saves the face on the draft. Offer **Place in this world** as a
+separate choice. Let the player position and confirm the copy. If they
+place it near Pip, the two exchange a glance once, then resume their
+usual reactions to the player. Keeping a draft alone never places it.
+
+**Proof.** From a clean start, find Pip without directions, borrow the eye,
+keep it on an original shape, place a copy and hide Pip. Reload, export
+and import. Verify the creation and its expression survive and no resident was saved as player
+content. Repeat with residents off, on Blank world and after cancelling.
+Check both touch and keyboard. Block the model download, change the terrain
+under Pip and build over the meeting spot. Pick a safe nearby site or omit
+the encounter. Never move player work or delay entry to make space.
+
+## What to reuse and what to prove
+
+- The [lagoon encounter](../../apps/fjordfall/src/home/lagoon.ts) demonstrates
+  a reaction on approach. A [new world](../../apps/fjordfall/src/world/fjord-world.ts)
+  starts with no player objects. Keep built-in residents separate from those
+  objects and derive suitable sites from the landscape, seed and current
+  terrain. Keep local visibility preferences separate from exported work.
+- Use the [existing Blender workflow](../../scripts/prepare-game-assets/README.md)
+  for original editable models, tints and clips. Start with rigid pieces
+  supported by the [Three.js loader](../../packages/game-assets/three/three-rigid-models.ts).
+  Test a rigged rider and named attachments separately before extending the
+  shared runtime. No automatic skeleton fitting is required for a drawing.
+- Fjordfall decides when a character notices, lands, lifts or lets go.
+  Blender shows the result. Keep play possible with a simple built-in
+  substitute, missing art, reduced motion or Low graphics. Compare offline
+  bytes, time to first play and slow frames against the same empty world on
+  a phone before adding a larger cast.
+- Keep the first trials solo. [The travel design decision](../../docs/decisions/fjordfall/fj37.md)
+  explains today's transfer limits. Shared residents would need agreement
+  about who controls their behaviour and what copies can travel between worlds.
+
+## How we learn whether it helps
+
+Invite five first-time players aged eight or older to make something in two
+short sessions. Vary which start comes first, with Pip or without. Give the
+same prompt, **“Make something you would like to show me.”** Avoid naming the
+workshop tools. Keep drawings on the device and observations anonymous. Record what
+each player notices, time to their first original
+edit, whether they try a trick on a different shape and what they invent next.
+Then ask them to make the world quiet and bring the resident back.
+
+As an initial usability target, look for at least three of five borrowing
+a trick for their own drawing unaided and four of five finding the quiet
+option. Watch for copying without experimenting, confusion over ownership
+or a slower start for builders. If Pip distracts more than helps, try an
+opt-in invitation or move the encounter farther from the starting point.
+This is a proposed study. Five sessions per condition can expose confusion
+but cannot establish a general preference.
