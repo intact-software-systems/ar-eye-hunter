@@ -5,32 +5,63 @@ import { KeyedSerialRuns } from '@shared/resilience/keyed-serial-runs.ts';
 import type { CompanionMovement } from '../play/travelling-companion.ts';
 import { SELF } from '../rules/object-rule.ts';
 
+export type TrickMove = 'Hop' | 'Spin' | 'Wiggle';
+
+export interface CompanionTrick {
+    readonly name: string;
+    readonly moves: readonly TrickMove[];
+}
+
 export interface CompanionBond {
     readonly world: string;
     readonly object: string;
     readonly travelling: boolean;
     readonly movement?: CompanionMovement;
+    readonly tricks?: readonly CompanionTrick[];
 }
 
 const key = 'companion';
 
-function validId(value: unknown) {
+function isId(value: unknown): value is string {
     return typeof value === 'string' && value !== SELF && /^[a-zA-Z0-9_-]{1,64}$/.test(value);
+}
+
+function isTrick(value: unknown): value is CompanionTrick {
+    if (
+        !value || typeof value !== 'object' || Object.keys(value).length !== 2 ||
+        !('name' in value && typeof value.name === 'string') || !('moves' in value && Array.isArray(value.moves))
+    ) {
+        return false;
+    }
+    const { name, moves } = value;
+    return name.length > 0 && name.length <= 20 && name === name.trim() &&
+        moves.length > 0 && moves.length <= 5 &&
+        [...moves].every((move) => move === 'Hop' || move === 'Spin' || move === 'Wiggle');
+}
+
+function areTricks(value: unknown): value is readonly CompanionTrick[] {
+    if (!Array.isArray(value) || value.length > 3) {
+        return false;
+    }
+    const tricks = [...value];
+    return tricks.every(isTrick) && new Set(tricks.map((trick) => trick.name.toLowerCase())).size === tricks.length;
 }
 
 function isBond(value: unknown): value is CompanionBond {
     if (
         !value || typeof value !== 'object' ||
-        !('world' in value && validId(value.world)) || !('object' in value && validId(value.object)) ||
+        !('world' in value && isId(value.world)) || !('object' in value && isId(value.object)) ||
         !('travelling' in value && typeof value.travelling === 'boolean')
     ) {
         return false;
     }
-    const fields = Object.keys(value).length;
-    if (!('movement' in value)) {
-        return fields === 3;
+    if ('tricks' in value && !areTricks(value.tricks)) {
+        return false;
     }
-    return fields === 4 && (value.movement === 'Ground' || value.movement === 'Fly' || value.movement === 'Swim');
+    if ('movement' in value && value.movement !== 'Ground' && value.movement !== 'Fly' && value.movement !== 'Swim') {
+        return false;
+    }
+    return Object.keys(value).every((field) => ['world', 'object', 'travelling', 'movement', 'tricks'].includes(field));
 }
 
 function openCompanions() {
@@ -137,7 +168,13 @@ export class CompanionChoice {
             // Own the handle before hydration so a failed read can be closed before retry.
             await store.hydrate();
             if (mode === 'read') {
-                return await store.get(key);
+                const value = await store.get(key);
+                // A damaged lesson must not cost a companion its home.
+                if (value && typeof value === 'object' && 'tricks' in value && !areTricks(value.tricks)) {
+                    const { tricks, ...bond } = value;
+                    return bond;
+                }
+                return value;
             }
             if (bond) {
                 await store.set(key, bond);

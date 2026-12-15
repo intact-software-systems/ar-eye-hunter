@@ -4,6 +4,15 @@ import { CompanionChoice, type CompanionBond } from '../../../../apps/fjordfall/
 
 const fox: CompanionBond = { world: 'forest', object: 'fox', travelling: true };
 const resting = { ...fox, travelling: false };
+const trained: CompanionBond = {
+    ...resting,
+    movement: 'Fly',
+    tricks: [
+        { name: 'Jump', moves: ['Hop'] },
+        { name: 'Double', moves: ['Spin', 'Spin'] },
+        { name: 'The little fox dance', moves: ['Spin', 'Hop', 'Wiggle', 'Hop', 'Spin'] }
+    ]
+};
 
 function memory(initial?: unknown) {
     const values = new Map<string, unknown>();
@@ -80,7 +89,7 @@ it('keeps the new choice for this session and reports an unavailable store', asy
     expect(choice.snapshot()).toEqual({ bond: fox, busy: false, temporary: true, forgetFailed: false });
 });
 
-it('shows a failed write as temporary until a newer choice is saved', async () => {
+it('keeps tricks temporary after a failed write until a newer choice is saved', async () => {
     const store = memory();
     let writable = false;
     const choice = new CompanionChoice(async () => ({
@@ -93,14 +102,15 @@ it('shows a failed write as temporary until a newer choice is saved', async () =
         }
     }));
     await choice.start();
-    await choice.choose(fox);
-    expect(choice.snapshot()).toEqual({ bond: fox, busy: false, temporary: true, forgetFailed: false });
+    await choice.choose(trained);
+    expect(choice.snapshot()).toEqual({ bond: trained, busy: false, temporary: true, forgetFailed: false });
     writable = true;
-    await choice.choose(resting);
-    expect(choice.snapshot()).toEqual({ bond: resting, busy: false, temporary: false, forgetFailed: false });
+    const travelling = { ...trained, travelling: true };
+    await choice.choose(travelling);
+    expect(choice.snapshot()).toEqual({ bond: travelling, busy: false, temporary: false, forgetFailed: false });
     const reopened = new CompanionChoice(async () => store);
     await reopened.start();
-    expect(reopened.snapshot().bond).toEqual(resting);
+    expect(reopened.snapshot().bond).toEqual(travelling);
 });
 
 it('warns when forgetting only worked locally and clears that warning after retry', async () => {
@@ -149,4 +159,59 @@ it.each(['Dive', null, 7])('rejects invalid companion movement %j', async (movem
     const choice = new CompanionChoice(async () => memory({ ...fox, movement }));
     await choice.start();
     expect(choice.snapshot().bond).toBeUndefined();
+});
+
+it('remembers named tricks in order across reload and clears them when replacing the companion', async () => {
+    const store = memory();
+    const choice = new CompanionChoice(async () => store);
+    await choice.start();
+    await choice.choose(trained);
+    await choice.dispose();
+
+    const reopened = new CompanionChoice(async () => store);
+    await reopened.start();
+    expect(reopened.snapshot().bond).toEqual(trained);
+    const owl = { ...fox, object: 'owl' };
+    await reopened.choose(owl);
+    await reopened.dispose();
+
+    const replaced = new CompanionChoice(async () => store);
+    await replaced.start();
+    expect(replaced.snapshot().bond).toEqual(owl);
+});
+
+it('refuses invalid teaching without losing the previous lesson', async () => {
+    const store = memory(trained);
+    const choice = new CompanionChoice(async () => store);
+    await choice.start();
+    await choice.choose({ ...fox, tricks: [{ name: 'Skip', moves: [] }] });
+    expect(choice.snapshot().bond).toEqual(trained);
+    await choice.dispose();
+
+    const reopened = new CompanionChoice(async () => store);
+    await reopened.start();
+    expect(reopened.snapshot().bond).toEqual(trained);
+    await reopened.choose({ ...fox, tricks: [] });
+    expect(reopened.snapshot().bond?.tricks).toEqual([]);
+});
+
+const jump = { name: 'Jump', moves: ['Hop'] };
+it.each([
+    null,
+    [null],
+    [{ ...jump, name: '' }],
+    [{ ...jump, name: ' Jump' }],
+    [{ ...jump, name: 'x'.repeat(21) }],
+    [{ ...jump, moves: [] }],
+    [{ ...jump, moves: ['Dive'] }],
+    [{ ...jump, moves: Array(2) }],
+    [{ ...jump, moves: Array(6).fill('Hop') }],
+    [{ ...jump, extra: true }],
+    [jump, { ...jump, name: 'jump' }],
+    ['A', 'B', 'C', 'D'].map((name) => ({ ...jump, name }))
+].map((tricks) => ({ tricks })))('keeps home and movement when stored tricks are malformed ($tricks)', async ({ tricks }) => {
+    const bond = { ...fox, movement: 'Swim' };
+    const choice = new CompanionChoice(async () => memory({ ...bond, tricks }));
+    await choice.start();
+    expect(choice.snapshot().bond).toEqual(bond);
 });
