@@ -2,7 +2,7 @@ import { expect, it } from 'vitest';
 
 import { ReturnToPlay } from '../../../../apps/fjordfall/src/controls/return-to-play.ts';
 import { idleInput, SoloPlay } from '../../../../apps/fjordfall/src/play/solo-play.ts';
-import { PipSite } from '../../../../apps/fjordfall/src/scene/pip/pip-site.ts';
+import { ResidentSite } from '../../../../apps/fjordfall/src/scene/residents/resident-site.ts';
 import { starterTerrain } from '../../../../apps/fjordfall/src/terrain/starter-terrain.ts';
 import { createObject, createWorld } from '../../../../apps/fjordfall/src/world/fjord-world.ts';
 
@@ -25,12 +25,12 @@ it('keeps Pip and a tall borrowed drawing together after accepting the suggested
     back.remember(world, undefined, play);
     back.borrowedVersion = pending.libraryVersion;
     const pip = { x: 1, z: 1 };
-    const copy = { ...pending, ...back.buildSpot(world, { pending, pip }) };
+    const copy = { ...pending, ...back.buildSpot(world, { pending, resident: pip }) };
     const placed = { ...world, objects: [copy] };
     const resumed = new SoloPlay(placed);
     back.resume(placed, resumed);
     const frame = resumed.advance(0, idleInput);
-    expect(new PipSite(placed).resolveSite(frame.poses)).toMatchObject(pip);
+    expect(new ResidentSite(placed).resolveSite(frame.poses)).toMatchObject(pip);
     expect(Math.hypot(copy.x - pip.x, copy.z - pip.z)).toBeLessThan(6);
     expect(copy.scale * 2.6).toBeLessThanOrEqual(1.3);
     expect(pending.scale).toBe(1);
@@ -44,7 +44,7 @@ it('keeps the outer edge of a wide drawing clear of the quick build buttons on a
     const back = new ReturnToPlay();
     back.remember(world, undefined, play);
     const pip = { x: 1, z: 1 };
-    const copy = { ...pending, ...back.buildSpot(world, { pending, pip }) };
+    const copy = { ...pending, ...back.buildSpot(world, { pending, resident: pip }) };
     // The 320 × 568 approach has about 512 px of focal length and 52 px of controls on the left.
     const leftEdge = copy.x - .85 * copy.scale;
     expect(160 + leftEdge * 512 / (5.5 - copy.z)).toBeGreaterThan(52);

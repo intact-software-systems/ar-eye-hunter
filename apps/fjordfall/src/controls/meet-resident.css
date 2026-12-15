@@ -1,0 +1,59 @@
+.resident-prompt {
+    position: absolute;
+    top: 60%;
+    left: 50%;
+    transform: translateX(-50%);
+    background: #102337;
+    border: 1px solid #71d8be;
+    color: #fff;
+    box-shadow: 0 6px 16px #04122254;
+    white-space: nowrap;
+    padding: 4px 12px 4px 6px;
+}
+.resident-prompt svg { width: 36px; height: 34px; }
+dialog.resident-visit:not(:has(.face-workshop)) { width: min(94vw, 420px); }
+.resident-visit > .row { justify-content: space-between; }
+.resident-visit p { margin: 0; line-height: 1.4; }
+.resident-tip { display: flex; align-items: center; gap: 14px; }
+.resident-tip svg { width: 30%; height: auto; flex-shrink: 0; }
+.resident-visit summary { padding: 12px 0; cursor: pointer; }
+.resident-visit details button { width: 100%; margin: 4px 0; }
+.resident-paper {
+    position: relative;
+    height: min(45dvh, 72vw, 330px);
+    min-height: 144px;
+    border-radius: 12px;
+    background: #304962;
+    overflow: hidden;
+    cursor: crosshair;
+}
+.resident-sketch { display: flex; flex-direction: column; gap: 8px; min-height: 0; }
+.resident-sketch .row { gap: 4px; flex: none; flex-wrap: wrap; container-type: inline-size; }
+.resident-sketch button { padding: 4px; flex: 1; }
+.resident-sketch i { display: block; width: 20px; height: 20px; border-radius: 50%; outline: 1px solid #ffffffaf; }
+
+@container (width < 332px) {
+    .resident-sketch .row button:has(i) { flex-basis: 20%; }
+}
+
+@media (min-width: 480px) and (max-height: 420px) {
+    dialog.resident-visit:has(.resident-sketch) { width: min(94vw, 700px); }
+    .resident-sketch { display: grid; grid-template-columns: 40% 1fr; }
+    .resident-paper { grid-row: span 3; height: auto; min-height: 45dvh; }
+}
+
+@media (prefers-reduced-motion: no-preference) {
+    .resident-tip .resident-eyes {
+        transform-origin: 32px 29px;
+        animation: resident-blink 4s infinite;
+    }
+    .resident-tip .resident-pupils { animation: resident-glance 4s infinite; }
+}
+@keyframes resident-blink {
+    0%, 22%, 27%, 100% { transform: scaleY(1); }
+    24% { transform: scaleY(.08); }
+}
+@keyframes resident-glance {
+    0%, 22%, 85%, 100% { transform: translate(0); }
+    32%, 74% { transform: translate(-4px, 2px); }
+}

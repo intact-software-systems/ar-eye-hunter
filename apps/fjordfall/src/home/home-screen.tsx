@@ -21,6 +21,7 @@ import { Together } from '../multiplayer/together.tsx';
 import { Thumbnail } from '../rules/rule-editor.tsx';
 import type { Terrain } from '../terrain/landscapes.ts';
 import { useResidentChoice } from '../terrain/resident-choice.tsx';
+import { residentFor } from '../terrain/residents.ts';
 import { starterTerrain } from '../terrain/starter-terrain.ts';
 import { WorldChoices } from '../terrain/world-choices.tsx';
 import { WorldDesigner } from '../terrain/world-designer.tsx';
@@ -156,7 +157,10 @@ function HomePanel({ panel, studio, enter, close, open, create, locked }: HomePa
                     current={view.world.id}
                     locked={locked}
                     open={(slot) => open(slot.id)}
-                    create={(name) => create(starterTerrain(name), name === 'Fjordfall' ? residents.meet : undefined)}
+                    create={(name) => {
+                        const terrain = starterTerrain(name);
+                        create(terrain, residentFor(terrain) ? residents.meet : undefined);
+                    }}
                 />
             )}
             {panel === 'My library' && <LibraryPanel studio={studio} close={enter} expanded>{null}</LibraryPanel>}

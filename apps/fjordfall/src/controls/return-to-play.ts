@@ -11,9 +11,9 @@ import { computeFootprint, projectedRadius } from '../world/footprint.ts';
 import { placementSizes } from '../world/placement-sizes.ts';
 import { computePlacementPreview } from '../world/studio-view.ts';
 
-interface PipPlacement {
+interface ResidentPlacement {
     readonly pending: WorldObject;
-    readonly pip: GroundPoint;
+    readonly resident: GroundPoint;
 }
 
 export class ReturnToPlay {
@@ -24,12 +24,16 @@ export class ReturnToPlay {
         this.saved = view ? { world: world.id, creation, view } : undefined;
         return this.buildSpot(world);
     }
-    buildSpot(world: FjordWorld, borrowed?: PipPlacement) {
+    buildSpot(world: FjordWorld, borrowed?: ResidentPlacement) {
         if (!this.saved || this.saved.creation !== undefined || !this.available(world)) {
             return;
         }
         if (borrowed) {
-            const { pending, pip } = borrowed;
+            const { pending, resident } = borrowed;
+            if (pending.swim) {
+                // The swim preview already found water that fits this drawing.
+                return;
+            }
             const volume = computeVolume(pending.sketch);
             const size = computeSize(volume);
             const limit = 1.2 / Math.max(size.width, size.height, size.depth);
@@ -38,9 +42,9 @@ export class ReturnToPlay {
                 placementSizes.findLast((value) => value <= limit) ?? placementSizes[0]
             );
             const footprint = computeFootprint({ ...pending, scale }, volume);
-            // Keep the copy clear of the phone controls and behind Pip’s two-metre clearing.
+            // Keep the copy clear of the phone controls and behind the resident’s two-metre clearing.
             const setback = 1.1 + projectedRadius(footprint, Math.PI / 2);
-            const spot = { x: -Math.sign(pip.x) * .3, z: pip.z - setback, scale };
+            const spot = { x: -Math.sign(resident.x) * .3, z: resident.z - setback, scale };
             const preview = computePlacementPreview(world, 'copy', { pending: { ...pending, ...spot } });
             if (preview.pending && !preview.invalid) {
                 return spot;

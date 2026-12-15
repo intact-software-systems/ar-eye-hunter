@@ -6,12 +6,13 @@ import { computeStroke } from '../drawing/stroke.ts';
 import { ProjectionCanvas } from '../layers/projection-canvas.tsx';
 
 interface SketchProps {
+    readonly label: string;
     readonly sketch: Sketch;
     readonly change: (drawing: Sketch) => void;
     readonly next: () => void;
 }
 
-export function PipSketch({ sketch, change, next }: SketchProps) {
+export function ResidentSketch({ sketch, change, next, label }: SketchProps) {
     const [ink, select] = useState(2);
     const [undo, remember] = useState<Sketch[]>([]);
     const view = useMemo(() => ({
@@ -30,8 +31,8 @@ export function PipSketch({ sketch, change, next }: SketchProps) {
         remember(undo.slice(0, -1));
     }
     return (
-        <div className="pip-sketch">
-            <div className="pip-paper">
+        <div className="resident-sketch">
+            <div className="resident-paper">
                 <ProjectionCanvas side="New drawing" view={view} palette={sketch.palette} apply={draw} />
             </div>
             <small>Draw here or use arrows and Enter.</small>
@@ -50,7 +51,7 @@ export function PipSketch({ sketch, change, next }: SketchProps) {
             <div className="row">
                 <button aria-pressed={!ink} onClick={() => select(0)}>Erase</button>
                 <button disabled={!undo.length} onClick={stepBack}>Undo</button>
-                <button className="primary" disabled={!sketch.grid.some(Boolean)} onClick={next}>Try the eyes</button>
+                <button className="primary" disabled={!sketch.grid.some(Boolean)} onClick={next}>{label}</button>
             </div>
         </div>
     );

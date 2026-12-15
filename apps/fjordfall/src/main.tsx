@@ -18,6 +18,7 @@ import { HomeScreen } from './home/home-screen.tsx';
 import { RoomNote } from './multiplayer/quick-messages.tsx';
 import { Stage } from './scene/stage.tsx';
 import { ResidentPreferences } from './terrain/resident-choice.tsx';
+import { residentFor } from './terrain/residents.ts';
 import { FavouriteWorlds } from './terrain/world-star.tsx';
 import { createLocalLibrary } from './world/create-local-library.ts';
 import { Inspector } from './world/inspector.tsx';
@@ -57,7 +58,7 @@ function App({ studio, audio }: { studio: Studio; audio: SoundBank; }) {
 
     const playingWorld = !home && !view.busy && !studio.room && view.mode === 'Play' && !view.testing &&
             !view.world.game && !challengeState.challenge && !challengeState.adventure &&
-            view.world.terrain?.landscape === 'Fjordfall'
+            residentFor(view.world.terrain)
         ? view.world.id
         : undefined;
     return (

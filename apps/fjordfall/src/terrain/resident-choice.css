@@ -15,3 +15,17 @@
     flex-wrap: wrap;
     max-width: calc(100% - 16px);
 }
+.world-choices button:has(.resident-tag) { position: relative; }
+.resident-tag {
+    position: absolute;
+    left: 9px;
+    top: 9px;
+    display: flex;
+    align-items: center;
+    gap: 3px;
+    background: #102337ed;
+    border-radius: 16px;
+    padding: 2px 9px 2px 3px;
+    pointer-events: none;
+}
+.resident-tag svg { width: 27px; height: 25px; }

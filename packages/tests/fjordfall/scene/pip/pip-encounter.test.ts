@@ -6,7 +6,7 @@ import { createTrout } from '../../../../../apps/fjordfall/src/drawing/create-tr
 import { AREA } from '../../../../../apps/fjordfall/src/drawing/extrusion.ts';
 import { idleInput, SoloPlay } from '../../../../../apps/fjordfall/src/play/solo-play.ts';
 import { CreationMesh } from '../../../../../apps/fjordfall/src/scene/creation-mesh.ts';
-import { PipEncounter } from '../../../../../apps/fjordfall/src/scene/pip/pip-encounter.ts';
+import { ResidentEncounter } from '../../../../../apps/fjordfall/src/scene/residents/resident-encounter.ts';
 import { starterTerrain } from '../../../../../apps/fjordfall/src/terrain/starter-terrain.ts';
 import { editTerrain } from '../../../../../apps/fjordfall/src/terrain/voxel-world.ts';
 import { createObject, createWorld } from '../../../../../apps/fjordfall/src/world/fjord-world.ts';
@@ -32,7 +32,7 @@ it('uses dry unedited ground and yields to moving, rotated, non-solid work', () 
     const fish = { ...createObject(world, 'fish', { x: 1, z: -1 }), sketch: createTrout(), turns: 1, solid: false };
     const built = { ...world, objects: [fish] };
     const frame = new SoloPlay(built).advance(0, idleInput);
-    const pip = new PipEncounter(built);
+    const pip = new ResidentEncounter(built);
     pip.advance(frame, walk, entries);
     expect(pip.root.position.x).toBe(-1);
     pip.advance({ ...frame, poses: frame.poses.map((pose) => ({ ...pose, x: -1 })) }, walk, entries);
@@ -40,13 +40,13 @@ it('uses dry unedited ground and yields to moving, rotated, non-solid work', () 
     pip.dispose();
 
     const lake = editTerrain(terrain, { x: 1, z: 1, y: -1 }, { mode: 'Lake', radius: 0, material: 'Rock' });
-    const edited = new PipEncounter({ ...world, terrain: lake });
+    const edited = new ResidentEncounter({ ...world, terrain: lake });
     edited.advance(start, walk, entries);
     expect(edited.root.position.x).toBe(-1);
     edited.dispose();
     const blocked = editTerrain(terrain, { x: 0, z: 1, y: -1 }, { mode: 'Tree', radius: 3, material: 'Rock' });
     for (const ground of [blocked, starterTerrain('Blank world'), undefined]) {
-        const omitted = new PipEncounter({ ...world, terrain: ground });
+        const omitted = new ResidentEncounter({ ...world, terrain: ground });
         omitted.advance(start, walk, entries);
         expect(omitted.root.visible).toBe(false);
         expect(omitted.near).toBe(false);
@@ -55,7 +55,7 @@ it('uses dry unedited ground and yields to moving, rotated, non-solid work', () 
 });
 
 it('reacts to the walker ahead of a chase camera, then settles and resets on departure', async () => {
-    const pip = new PipEncounter(world);
+    const pip = new ResidentEncounter(world);
     pip.advance(start, { ...walk, walker: start.camera }, entries);
     expect(pip.near).toBe(false);
     expect(pip.root.position.toArray()).toEqual([1, 0, 1]);
@@ -81,7 +81,7 @@ it('reacts to the walker ahead of a chase camera, then settles and resets on dep
 });
 
 it('keeps the fallback on failed downloads and ignores arrivals after disposal', async () => {
-    const pip = new PipEncounter(world);
+    const pip = new ResidentEncounter(world);
     pip.advance(start, { ...walk, level: 0 }, entries);
     await pip.load(models(async () => new Response(null, { status: 404 })), () => {});
     expect(new THREE.Box3().setFromObject(pip.root).max.y).toBeGreaterThan(1);
@@ -113,7 +113,7 @@ it('exchanges a single glance with the nearby borrowed copy despite shy eyes fac
     await entry.face!.load(art, () => {});
     const pupil = entry.root.getObjectByName('Pupil')!;
     for (const version of ['mine', 'other']) {
-        const pip = new PipEncounter(placed, version);
+        const pip = new ResidentEncounter(placed, version);
         await pip.load(art, () => {});
         const eye = pip.root.getObjectByName('Pupil')!;
         entry.face!.look(frame.camera, 0, false);
@@ -144,7 +144,7 @@ it('omits the encounter when a build obscures both approaches', () => {
     const wall = { ...createObject(world, 'wall', { x: 0, z: 5 }), sketch: createTrout(), scale: 3, solid: false };
     const built = { ...world, objects: [wall] };
     const frame = new SoloPlay(built).advance(0, idleInput);
-    const pip = new PipEncounter(built);
+    const pip = new ResidentEncounter(built);
     pip.advance(frame, walk, entries);
     expect(pip.root.visible).toBe(false);
     expect(pip.near).toBe(false);
@@ -152,7 +152,7 @@ it('omits the encounter when a build obscures both approaches', () => {
 });
 
 it('blinks while watching the butterfly and stays still for reduced motion', async () => {
-    const pip = new PipEncounter(world);
+    const pip = new ResidentEncounter(world);
     await pip.load(art, () => {});
     const eye = pip.root.getObjectByName('Porcelain')!;
     const size = new THREE.Vector3();

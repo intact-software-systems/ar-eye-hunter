@@ -8,15 +8,18 @@ import type { LibraryVersion } from '../library/library-version.ts';
 import { toDrawing } from '../materials/face-paint.ts';
 import { Thumbnail } from '../rules/rule-editor.tsx';
 import type { FjordScene } from '../scene/fjord-scene.ts';
-import { PipPortrait } from '../terrain/resident-choice.tsx';
+import { ResidentPortrait } from '../terrain/resident-choice.tsx';
+import { demonstrations, type ResidentName } from '../terrain/residents.ts';
 import { createObject, type WorldObject } from '../world/fjord-world.ts';
 import { createPlacementDraft } from '../world/release-creation.ts';
 import type { Studio } from '../world/studio.ts';
-import { PipSketch } from './pip-sketch.tsx';
 import type { PlayerInput } from './player-input.ts';
-import './meet-pip.css';
+import { ResidentSketch } from './resident-sketch.tsx';
+import { ResidentTrick } from './resident-trick.tsx';
+import './meet-resident.css';
 
 interface EncounterProps {
+    readonly name: ResidentName;
     readonly studio: Studio;
     readonly input: PlayerInput;
     readonly place: (version: string) => void;
@@ -27,12 +30,12 @@ interface Proposal {
     readonly drawing: Drawing;
 }
 
-interface MeetPipProps extends EncounterProps {
+interface MeetResidentProps extends EncounterProps {
     readonly canvas: HTMLCanvasElement;
     readonly scene: FjordScene;
 }
 
-export function MeetPip({ canvas, scene, ...props }: MeetPipProps) {
+export function MeetResident({ canvas, scene, ...props }: MeetResidentProps) {
     const [open, show] = useState(false);
     useEffect(() => {
         const controller = new AbortController();
@@ -54,7 +57,7 @@ export function MeetPip({ canvas, scene, ...props }: MeetPipProps) {
             start = undefined;
         }, options);
         canvas.addEventListener('pointerup', (event) => {
-            if (stillTapping(event) && scene.hitsPip({ x: event.clientX, z: event.clientY })) {
+            if (stillTapping(event) && scene.hitsResident({ x: event.clientX, z: event.clientY })) {
                 show(true);
             }
             start = undefined;
@@ -63,10 +66,10 @@ export function MeetPip({ canvas, scene, ...props }: MeetPipProps) {
     }, [canvas, scene]);
     return (
         <>
-            <button className="pip-prompt" onClick={() => show(true)}>
-                <PipPortrait />How did you do that?
+            <button className="resident-prompt" onClick={() => show(true)}>
+                <ResidentPortrait name={props.name} />How did you do that?
             </button>
-            {open && <PipVisit {...props} close={() => show(false)} />}
+            {open && <ResidentVisit {...props} close={() => show(false)} />}
         </>
     );
 }
@@ -75,7 +78,7 @@ interface VisitProps extends EncounterProps {
     readonly close: () => void;
 }
 
-function PipVisit(props: VisitProps) {
+function ResidentVisit(props: VisitProps) {
     const { input, close } = props;
     const dialog = useRef<HTMLDialogElement>(null);
     const [busy, saving] = useState(false);
@@ -93,8 +96,8 @@ function PipVisit(props: VisitProps) {
     }, [input]);
     return (
         <dialog
-            className="swim-workshop pip-visit"
-            aria-label="Meet Pip"
+            className="swim-workshop resident-visit"
+            aria-label={'Meet ' + props.name}
             ref={dialog}
             onCancel={(event) => {
                 event.preventDefault();
@@ -103,7 +106,7 @@ function PipVisit(props: VisitProps) {
                 }
             }}
         >
-            <BorrowEyes {...props} busy={busy} saving={saving} />
+            <BorrowTrick {...props} busy={busy} saving={saving} />
         </dialog>
     );
 }
@@ -113,7 +116,7 @@ interface BorrowProps extends VisitProps {
     readonly saving: (busy: boolean) => void;
 }
 
-function BorrowEyes({ studio, close, place, busy, saving }: BorrowProps) {
+function BorrowTrick({ studio, name, close, place, busy, saving }: BorrowProps) {
     const [drawing, draw] = useState<Drawing>();
     const [proposal, propose] = useState<Proposal>();
     const [saved, showSaved] = useState<LibraryVersion>();
@@ -141,27 +144,25 @@ function BorrowEyes({ studio, close, place, busy, saving }: BorrowProps) {
                     draftLabel="Place in this world"
                     actions={{ studio, message: report, close: () => place(saved.id) }}
                 />
-                <button onClick={close}>Back to Pip</button>
+                <button onClick={close}>Back to {name}</button>
                 {issue && <small role="alert">{issue}</small>}
             </>
         );
     }
     if (!proposal) {
-        return <PipChoice studio={studio} close={close} propose={propose} drawing={drawing} draw={draw} />;
+        return (
+            <ResidentChoice name={name} studio={studio} close={close} propose={propose} drawing={drawing} draw={draw} />
+        );
     }
+    function back() {
+        propose(undefined);
+        report('');
+    }
+    const preview = { studio, source: proposal.source, close, back, borrow: keep };
     return (
         <>
             <div inert={busy}>
-                <FaceWorkshop
-                    studio={studio}
-                    source={proposal.source}
-                    close={close}
-                    back={() => {
-                        propose(undefined);
-                        report('');
-                    }}
-                    borrow={keep}
-                />
+                {name === 'Pip' ? <FaceWorkshop {...preview} /> : <ResidentTrick {...preview} name={name} />}
             </div>
             {busy && <small role="status">Saving draft…</small>}
             {issue && <small role="alert">{issue}</small>}
@@ -170,6 +171,7 @@ function BorrowEyes({ studio, close, place, busy, saving }: BorrowProps) {
 }
 
 interface ChoiceProps {
+    readonly name: ResidentName;
     readonly studio: Studio;
     readonly close: () => void;
     readonly propose: (proposal: Proposal) => void;
@@ -177,7 +179,7 @@ interface ChoiceProps {
     readonly draw: (sketch: Drawing) => void;
 }
 
-function PipChoice({ studio, close, propose, drawing, draw }: ChoiceProps) {
+function ResidentChoice({ studio, name, close, propose, drawing, draw }: ChoiceProps) {
     const { world, draft, draftSource } = studio.snapshot();
     const matches = studio.draftMatchesDrawing;
     function tryDrawing(sketch: Drawing) {
@@ -187,45 +189,52 @@ function PipChoice({ studio, close, propose, drawing, draw }: ChoiceProps) {
     return (
         <>
             <div className="row">
-                <strong>{drawing ? 'Draw something new' : 'Meet Pip'}</strong>
+                <strong>{drawing ? 'Draw something new' : 'Meet ' + name}</strong>
                 <button onClick={close}>Cancel</button>
             </div>
-            {drawing ? <PipSketch sketch={drawing} change={draw} next={() => tryDrawing(drawing)} /> : (
-                <>
-                    <div className="pip-tip">
-                        <PipPortrait />
-                        <p>
-                            Two eyes and a shy glance. Pip watches a butterfly, then peeks away when you get close.
-                        </p>
-                    </div>
-                    <small>Try the eyes on a private copy. Your original stays as it is.</small>
-                    <button className="primary" onClick={() => draw(createSketch())}>
-                        Draw something new
-                    </button>
-                    {!matches && world.sketch.grid.some(Boolean) && (
-                        <button onClick={() => tryDrawing(world.sketch)}>Try on my drawing</button>
-                    )}
-                    {draft && draftSource && (
-                        <button onClick={() => propose({ source: draft, drawing: draftSource })}>
-                            {matches ? 'Try on my drawing' : 'Try on my 3D draft'}
+            {drawing
+                ? (
+                    <ResidentSketch
+                        sketch={drawing}
+                        change={draw}
+                        next={() => tryDrawing(drawing)}
+                        label={name === 'Pip' ? 'Try the eyes' : 'Try the trick'}
+                    />
+                )
+                : (
+                    <>
+                        <div className="resident-tip">
+                            <ResidentPortrait name={name} />
+                            <p>{demonstrations[name]}</p>
+                        </div>
+                        <small>Try it on a private copy. Your original stays as it is.</small>
+                        <button className="primary" onClick={() => draw(createSketch())}>
+                            Draw something new
                         </button>
-                    )}
-                    {!!world.objects.length && (
-                        <details>
-                            <summary>Try on a creation</summary>
-                            {world.objects.map((source) => (
-                                <button
-                                    key={source.id}
-                                    onClick={() => propose({ source, drawing: toDrawing(source.sketch) })}
-                                >
-                                    <Thumbnail item={source} />
-                                    {source.name}
-                                </button>
-                            ))}
-                        </details>
-                    )}
-                </>
-            )}
+                        {!matches && world.sketch.grid.some(Boolean) && (
+                            <button onClick={() => tryDrawing(world.sketch)}>Try on my drawing</button>
+                        )}
+                        {draft && draftSource && (
+                            <button onClick={() => propose({ source: draft, drawing: draftSource })}>
+                                {matches ? 'Try on my drawing' : 'Try on my 3D draft'}
+                            </button>
+                        )}
+                        {!!world.objects.length && (
+                            <details>
+                                <summary>Try on a creation</summary>
+                                {world.objects.map((source) => (
+                                    <button
+                                        key={source.id}
+                                        onClick={() => propose({ source, drawing: toDrawing(source.sketch) })}
+                                    >
+                                        <Thumbnail item={source} />
+                                        {source.name}
+                                    </button>
+                                ))}
+                            </details>
+                        )}
+                    </>
+                )}
         </>
     );
 }

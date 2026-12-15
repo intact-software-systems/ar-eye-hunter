@@ -1,5 +1,6 @@
 import type { PlayFrame } from '../../play/solo-play.ts';
 import type { Terrain } from '../../terrain/landscapes.ts';
+import { residentFor } from '../../terrain/residents.ts';
 import { columnEdits, terrainCell } from '../../terrain/voxel-world.ts';
 import { SPAWN } from '../../world/cove.ts';
 import type { FjordWorld } from '../../world/fjord-world.ts';
@@ -12,15 +13,17 @@ import {
 interface Site extends Footprint {
     readonly sightline: Footprint;
 }
-export class PipSite {
+export class ResidentSite {
+    readonly name;
     private readonly sites: Site[] = [];
     private readonly obstacles = new Map<string, Footprint>();
     constructor(world: FjordWorld) {
         const { terrain } = world;
-        if (!terrain || terrain.landscape !== 'Fjordfall' || terrain.generation) {
+        this.name = residentFor(terrain);
+        if (!terrain || !this.name || world.game) {
             return;
         }
-        // The starter seed puts Pip to the right, clear of the phone's quick build controls.
+        // Odd starter seeds favour the right, clear of the phone's quick build controls.
         const first = terrain.seed % 2 ? 1 : -1;
         for (const z of [1, -1]) {
             for (const x of [first, -first]) {

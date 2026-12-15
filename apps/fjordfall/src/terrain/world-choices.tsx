@@ -7,7 +7,8 @@ import {
 import type { FjordWorld } from '../world/fjord-world.ts';
 import { LandscapePreview } from './landscape-preview.tsx';
 import { landscapes, type Terrain } from './landscapes.ts';
-import { MeetResidents } from './resident-choice.tsx';
+import { MeetResidents, ResidentPortrait } from './resident-choice.tsx';
+import { residentFor, type ResidentName } from './residents.ts';
 import { starterTerrain, swimStarter } from './starter-terrain.ts';
 import { savedWorldLabel } from './world-favourites.ts';
 import {
@@ -21,6 +22,7 @@ const allLandscapes = landscapes.map(starterTerrain);
 const swimmingLandscapes = (['Archipelago', 'Fjordfall', 'Snowlands', 'Sky Islands'] as const).map(swimStarter);
 
 interface ChoiceProps {
+    readonly neighbour?: ResidentName;
     readonly label: string;
     readonly terrain?: Terrain;
     readonly disabled: boolean;
@@ -29,7 +31,7 @@ interface ChoiceProps {
 }
 
 interface ChoiceList {
-    readonly residentChoice?: { readonly busy: boolean; };
+    readonly residentChoice?: { readonly busy: boolean; readonly meet: boolean; };
     readonly worlds: readonly FjordWorld[];
     readonly locked: boolean;
     readonly current?: string;
@@ -126,11 +128,21 @@ function SavedChoice({ choices, world, clear, returnFocus }: SavedChoiceProps) {
     );
 }
 
-function WorldChoice({ label, terrain, disabled, select, water }: ChoiceProps) {
+function WorldChoice({ label, terrain, disabled, select, water, neighbour }: ChoiceProps) {
     return (
-        <button aria-label={label} onClick={select} aria-description={water} disabled={disabled}>
+        <button
+            aria-label={label}
+            onClick={select}
+            aria-description={neighbour ? 'Meet ' + neighbour : water}
+            disabled={disabled}
+        >
             {terrain && <LandscapePreview terrain={terrain} />}
             <span>{label}</span>
+            {neighbour && (
+                <small className="resident-tag">
+                    <ResidentPortrait name={neighbour} /> {neighbour}
+                </small>
+            )}
             {water && <small>{water}</small>}
         </button>
     );
@@ -173,7 +185,8 @@ function NewWorlds({ checkWater, locked, create, residentChoice }: ChoiceList) {
                             ? 'New Fjordfall'
                             : terrain.landscape}
                         terrain={terrain}
-                        disabled={locked || (terrain.landscape === 'Fjordfall' && !!residentChoice?.busy)}
+                        neighbour={residentChoice?.meet ? residentFor(terrain) : undefined}
+                        disabled={locked || (!!residentFor(terrain) && !!residentChoice?.busy)}
                         select={() => create(terrain.landscape)}
                     />
                 ))}

@@ -6,22 +6,24 @@ import type { PlayFrame } from '../../play/solo-play.ts';
 import type { FjordWorld, GroundPoint } from '../../world/fjord-world.ts';
 import type { CreationMesh } from '../creation-mesh.ts';
 import { Butterfly } from '../face/butterfly.ts';
-import { PipKettle } from './pip-kettle.ts';
-import { PipSite } from './pip-site.ts';
+import { PipKettle } from '../pip/pip-kettle.ts';
+import { ResidentActor } from './resident-actor.ts';
+import { ResidentSite } from './resident-site.ts';
 
-export namespace PipEncounter {
+export namespace ResidentEncounter {
     export interface View {
         readonly walker: GroundPoint | undefined;
         readonly reduced: boolean;
         readonly level: number;
+        readonly night?: boolean;
     }
 }
-export class PipEncounter {
+export class ResidentEncounter {
     readonly root = new THREE.Group();
-    private readonly kettle = new PipKettle();
-    private readonly butterfly = new Butterfly();
+    private readonly actor: PipKettle | ResidentActor;
+    private readonly butterfly?: Butterfly;
     private readonly target = new THREE.Vector3();
-    private readonly site: PipSite;
+    private readonly site: ResidentSite;
     private copyId?: string;
     private lastTick = 0;
     private glanceUntil?: number;
@@ -31,18 +33,24 @@ export class PipEncounter {
     }
 
     constructor(world: FjordWorld, borrowedVersion?: string) {
-        this.site = new PipSite(world);
+        this.site = new ResidentSite(world);
+        const name = this.site.name;
+        this.actor = name && name !== 'Pip' ? new ResidentActor(name) : new PipKettle();
         this.root.visible = false;
-        this.root.add(this.kettle.root, this.butterfly);
-        this.butterfly.scale.setScalar(.065);
+        this.root.add(this.actor.root);
+        if (name === 'Pip') {
+            this.butterfly = new Butterfly();
+            this.butterfly.scale.setScalar(.065);
+            this.root.add(this.butterfly);
+        }
         if (borrowedVersion) {
             this.copyId = world.objects.findLast((item) => item.libraryVersion === borrowedVersion)?.id;
         }
     }
     async load(models: ThreeRigidModels, redraw: () => void) {
-        await Promise.all([this.kettle.load(models, redraw), this.kettle.face.load(models, redraw)]);
+        await Promise.all([this.actor.load(models, redraw), this.actor.face.load(models, redraw)]);
     }
-    advance(frame: PlayFrame, view: PipEncounter.View, objects: ReadonlyMap<string, CreationMesh>) {
+    advance(frame: PlayFrame, view: ResidentEncounter.View, objects: ReadonlyMap<string, CreationMesh>) {
         if (frame.tick < this.lastTick) {
             this.approach = undefined;
             this.copyId = undefined;
@@ -60,11 +68,21 @@ export class PipEncounter {
         const near = walker && Math.hypot(site.x - walker.x, site.z - walker.z) <= 6;
         this.approach = near ? this.approach ?? tick : undefined;
         const elapsed = this.approach === undefined ? Infinity : tick - this.approach;
-        this.kettle.react(reduced ? Infinity : elapsed);
+        if (this.actor instanceof ResidentActor) {
+            this.actor.react({ tick, elapsed, reduced, night: !!view.night });
+            if (!this.copyId || !this.exchangeGlance(tick, objects.get(this.copyId))) {
+                this.actor.face.look(near ? camera : undefined, tick, reduced);
+            }
+            return;
+        }
+        if (!this.butterfly) {
+            return;
+        }
+        this.actor.react(reduced ? Infinity : elapsed);
         const phase = reduced ? 0 : Math.min(1, (tick % 420) / 185) * Math.PI * 2;
         this.butterfly.position.set(.69 * Math.cos(phase), 1.19 + .22 * Math.sin(phase * 2), .72);
         this.butterfly.rotation.z = view.level && !reduced ? .26 * Math.sin(phase * 6) : 0;
-        const face = this.kettle.face;
+        const face = this.actor.face;
         if (this.copyId && this.exchangeGlance(tick, objects.get(this.copyId))) {
             return;
         }
@@ -76,7 +94,7 @@ export class PipEncounter {
         }
     }
 
-    hitsKettle(ray: THREE.Raycaster, scene: THREE.Scene) {
+    hitsActor(ray: THREE.Raycaster, scene: THREE.Scene) {
         if (!this.near || !this.root.visible) {
             return false;
         }
@@ -87,14 +105,14 @@ export class PipEncounter {
             }
         });
         const hit = ray.intersectObjects(surfaces, false)[0];
-        return !!hit && !!this.kettle.root.getObjectById(hit.object.id);
+        return !!hit && !!this.actor.root.getObjectById(hit.object.id);
     }
 
     private exchangeGlance(tick: number, copy: CreationMesh | undefined) {
         if (!copy?.root.visible || !copy.face) {
             return false;
         }
-        const face = this.kettle.face;
+        const face = this.actor.face;
         const point = copy.face.root.getWorldPosition(this.target);
         const close = point.distanceTo(this.root.position) <= 6;
         if (this.glanceUntil === undefined) {
@@ -109,7 +127,7 @@ export class PipEncounter {
     }
     dispose() {
         this.root.removeFromParent();
-        this.kettle.dispose();
-        this.butterfly.dispose();
+        this.actor.dispose();
+        this.butterfly?.dispose();
     }
 }

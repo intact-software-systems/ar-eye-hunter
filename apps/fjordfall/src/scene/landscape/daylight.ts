@@ -13,6 +13,7 @@ const golden = new THREE.Color(0xff9955);
 const brightness = [2.46, 2.76, 2.86, 3.05];
 
 export class Daylight {
+    night = false;
     readonly sun = new THREE.DirectionalLight(0xffe1b2, 2.86);
     readonly ambient = new THREE.HemisphereLight(0xddeaff, 0xbca2a0, 1.93);
     readonly sky = new THREE.Color(0xffdec1);
@@ -29,6 +30,7 @@ export class Daylight {
         const intensity = brightness[time.level];
         if (!terrain?.dayCycleMinutes) {
             const night = terrain?.night;
+            this.night = !!night;
             sun.position.set(40, 35, 25).add(center);
             sun.color.copy(sunlight);
             sun.intensity = night ? .3 : intensity;
@@ -47,6 +49,7 @@ export class Daylight {
         const angle = phase * Math.PI * 2;
         const height = Math.cos(angle), sweep = Math.sin(angle);
         const day = THREE.MathUtils.smoothstep(height, -.55, .55);
+        this.night = day < .5;
         const twilight = 4 * day * (1 - day);
         const horizon = sweep > 0 ? evening : morning;
         sky.copy(midnight).lerp(terrain.weather === 'Clear' ? noon : overcast, day).lerp(

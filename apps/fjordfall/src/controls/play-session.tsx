@@ -8,7 +8,7 @@ import type { WorldObject } from '../world/fjord-world.ts';
 import { portalLabel } from '../world/studio-view.ts';
 import { ActionButtons } from './action-buttons.tsx';
 import { ExplorationMap } from './exploration-map.tsx';
-import { MeetPip } from './meet-pip.tsx';
+import { MeetResident } from './meet-resident.tsx';
 import { useMovementHints } from './movement-hints.tsx';
 import { PhotoMode } from './photo-mode.tsx';
 import type { PlayerInput } from './player-input.ts';
@@ -219,7 +219,7 @@ function SwimActions(
 function PlayActions(controls: PlayControls & { readonly occupied: WorldObject | undefined; }) {
     const { props, session, canAdjust, mode, watch } = controls;
     const { studio } = props;
-    const { input, hud, pip, remember } = session;
+    const { input, hud, resident, remember } = session;
     const { world } = props.demo ?? studio.snapshot();
     const { occupied } = controls;
     const riding = occupied?.abilities?.rideable;
@@ -230,13 +230,13 @@ function PlayActions(controls: PlayControls & { readonly occupied: WorldObject |
         studio.select(id);
         void studio.editCreation();
     }
-    const pipPosition = props.scene.pipPosition;
+    const residentPosition = props.scene.residentPosition;
     function placeBorrowedCopy(version: string) {
         const { pending } = studio.snapshot();
         const back = props.returnToPlay;
         if (pending?.libraryVersion === version && back && remember()) {
             back.borrowedVersion = version;
-            const spot = back.buildSpot(world, pipPosition && { pending, pip: pipPosition });
+            const spot = back.buildSpot(world, residentPosition && { pending, resident: residentPosition });
             studio.preview({ ...pending, ...spot });
         }
     }
@@ -247,8 +247,9 @@ function PlayActions(controls: PlayControls & { readonly occupied: WorldObject |
             {canAdjust && !world.game && !hud.driving && !mode && (
                 <QuickBuild studio={studio} input={input} remember={remember} />
             )}
-            {pip && hud.nearPip && !hud.driving && !mode && (
-                <MeetPip
+            {resident && hud.nearResident && !hud.driving && !mode && (
+                <MeetResident
+                    name={resident}
                     canvas={props.canvas}
                     scene={props.scene}
                     studio={studio}

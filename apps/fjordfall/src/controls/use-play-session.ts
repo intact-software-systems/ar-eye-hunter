@@ -13,6 +13,7 @@ import {
 } from '../play/solo-play.ts';
 import type { FjordScene } from '../scene/fjord-scene.ts';
 import { useResidentChoice } from '../terrain/resident-choice.tsx';
+import { residentFor, type ResidentName } from '../terrain/residents.ts';
 import { cameraDepth } from '../terrain/swimming-water.ts';
 import type { GroundPoint } from '../world/fjord-world.ts';
 import type { StudioView } from '../world/studio-view.ts';
@@ -32,7 +33,7 @@ export interface SessionProps {
 }
 
 export interface Display {
-    nearPip?: boolean;
+    nearResident?: boolean;
     controller?: boolean;
     trialSuccess?: SoloPlay['trialSuccess'];
     portal?: string;
@@ -78,7 +79,7 @@ interface PlaySessionState {
     readonly remember: (creation?: string) => GroundPoint | undefined;
     readonly input: PlayerInput;
     readonly hud: Display;
-    readonly pip: boolean;
+    readonly resident: ResidentName | undefined;
     readonly restart: () => void;
 }
 
@@ -89,14 +90,14 @@ export function usePlaySession(props: SessionProps): PlaySessionState {
     const [reset, setReset] = useState(0);
 
     const { visible } = useResidentChoice();
-    const pip = visible && !demo;
     const world = studio.snapshot().world;
+    const resident = visible && !demo && !world.game ? residentFor(world.terrain) : undefined;
     useLayoutEffect(() => {
-        if (pip) {
-            scene.meetPip(world, returnToPlay?.borrowedVersion);
-            return () => scene.meetPip(undefined);
+        if (resident) {
+            scene.meetResident(world, returnToPlay?.borrowedVersion);
+            return () => scene.meetResident(undefined);
         }
-    }, [scene, pip, world, returnToPlay]);
+    }, [scene, resident, world, returnToPlay]);
     const [hud, setHud] = useState<Display>(idleDisplay);
     useEffect(() => startSession({ audio, studio, canvas, scene, demo, returnToPlay, input, publish: setHud, solo }), [
         audio,
@@ -116,7 +117,7 @@ export function usePlaySession(props: SessionProps): PlaySessionState {
     function feed(id: string) {
         solo.current?.feed(id);
     }
-    return { input, hud, pip, remember, feed, restart: () => setReset((value) => value + 1) };
+    return { input, hud, resident, remember, feed, restart: () => setReset((value) => value + 1) };
 }
 
 function computeDisplay(
@@ -298,7 +299,7 @@ function startRendering(playback: Playback) {
             audio.play(sound);
         }
         const display = displayFor(frame, now, focus);
-        display.nearPip = scene.nearPip;
+        display.nearResident = scene.nearResident;
         if (
             travel && play && !demo && !view.testing && !input.view && !frame.occupied &&
             (display.portal || view.returnWorld)

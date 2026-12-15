@@ -26,8 +26,8 @@ import { createLandscape } from './landscape/create-landscape.ts';
 import type { Daylight } from './landscape/daylight.ts';
 import { LandscapeEffects } from './landscape/landscape-effects.ts';
 import { Precipitation } from './landscape/precipitation.ts';
-import { PipEncounter } from './pip/pip-encounter.ts';
 import { PlayerAvatars, visiblePlayers } from './player-avatars.ts';
+import { ResidentEncounter } from './residents/resident-encounter.ts';
 import { SwimEffects } from './swim-effects.ts';
 import { TerrainMesh } from './terrain-mesh.ts';
 import { SurfaceAtlas } from './voxel-mesh.ts';
@@ -56,7 +56,7 @@ export namespace FjordScene {
     }
 }
 export class FjordScene {
-    private pip?: PipEncounter;
+    private resident?: ResidentEncounter;
     private lastPlay?: PlayFrame;
     private walker?: GroundPoint;
 
@@ -530,33 +530,33 @@ export class FjordScene {
         this.draw();
     }
 
-    get pipPosition(): GroundPoint | undefined {
-        if (this.pip?.root.visible) {
-            const { x, z } = this.pip.root.position;
+    get residentPosition(): GroundPoint | undefined {
+        if (this.resident?.root.visible) {
+            const { x, z } = this.resident.root.position;
             return { x, z };
         }
     }
 
-    get nearPip() {
-        return this.pip?.near ?? false;
+    get nearResident() {
+        return this.resident?.near ?? false;
     }
 
-    hitsPip(point: GroundPoint) {
-        return this.pip?.hitsKettle(this.ray(point), this.scene) ?? false;
+    hitsResident(point: GroundPoint) {
+        return this.resident?.hitsActor(this.ray(point), this.scene) ?? false;
     }
 
-    meetPip(world: FjordWorld | undefined, borrowedVersion?: string) {
-        this.pip?.dispose();
-        this.pip = undefined;
+    meetResident(world: FjordWorld | undefined, borrowedVersion?: string) {
+        this.resident?.dispose();
+        this.resident = undefined;
         if (this.disposed) {
             return;
         }
         if (world) {
-            const pip = new PipEncounter(world, borrowedVersion);
-            this.pip = pip;
-            this.scene.add(pip.root);
+            const resident = new ResidentEncounter(world, borrowedVersion);
+            this.resident = resident;
+            this.scene.add(resident.root);
             if (this.graphics.level) {
-                void pip.load(this.models, this.refresh);
+                void resident.load(this.models, this.refresh);
             }
         }
         // Freeze suspends play frames, but visibility changes still apply to the photo.
@@ -600,9 +600,14 @@ export class FjordScene {
     }
 
     private drawPlay(frame: PlayFrame) {
-        this.pip?.advance(
+        this.resident?.advance(
             frame,
-            { walker: this.walker, reduced: this.reducedMotion.matches, level: this.graphics.level },
+            {
+                walker: this.walker,
+                reduced: this.reducedMotion.matches,
+                level: this.graphics.level,
+                night: this.daylight.night
+            },
             this.objects
         );
         this.draw();
@@ -747,7 +752,7 @@ export class FjordScene {
         }
         this.disposed = true;
         this.lastPlay = undefined;
-        this.pip?.dispose();
+        this.resident?.dispose();
         clearTimeout(this.paintTimer);
         cancelAnimationFrame(this.pendingChunk);
         cancelAnimationFrame(this.animation);

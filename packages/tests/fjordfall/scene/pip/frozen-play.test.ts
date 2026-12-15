@@ -54,19 +54,19 @@ it('hides and restores Pip immediately while the walker is frozen, including on 
         scene.environment(world.terrain);
         scene.play(frame, 0, { walker });
         const empty = output.meshes;
-        expect(scene.pipPosition).toBeUndefined();
-        scene.meetPip(world);
+        expect(scene.residentPosition).toBeUndefined();
+        scene.meetResident(world);
         scene.play(frame, 0, { walker });
         expect(output.meshes).toBeGreaterThan(empty);
-        expect(scene.nearPip).toBe(true);
-        expect(scene.pipPosition).toEqual({ x: 1, z: 1 });
-        scene.meetPip(undefined);
-        expect(scene.pipPosition).toBeUndefined();
+        expect(scene.nearResident).toBe(true);
+        expect(scene.residentPosition).toEqual({ x: 1, z: 1 });
+        scene.meetResident(undefined);
+        expect(scene.residentPosition).toBeUndefined();
         expect(output.meshes).toBe(empty);
-        expect(scene.nearPip).toBe(false);
-        scene.meetPip(world);
+        expect(scene.nearResident).toBe(false);
+        scene.meetResident(world);
         expect(output.meshes).toBeGreaterThan(empty);
-        expect(scene.nearPip).toBe(true);
+        expect(scene.nearResident).toBe(true);
     }
     finally {
         scene.dispose();
