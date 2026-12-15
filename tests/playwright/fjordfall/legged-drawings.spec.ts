@@ -70,6 +70,7 @@ test('switch a walking trout to a slower crawl without losing the drawing', asyn
     await button(page, 'Choose world').click();
     await button(page, 'Fjordfall · 0 objects').click();
     await button(page, 'Start crawling').click();
+    await expect(button(page, 'Exit Creation 1')).toBeVisible();
     if (hasTouch) {
         await expect(button(page, 'Forward')).toBeVisible();
     }
