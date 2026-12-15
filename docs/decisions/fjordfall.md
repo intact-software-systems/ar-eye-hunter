@@ -38,3 +38,4 @@ The [decision record](README.md) describes the format. The area uses the prefix 
 - [FJ34](fjordfall/fj34.md#fj34) Bring drawings to life with shared Blender assets in Three.js — In force
 - [FJ35](fjordfall/fj35.md#fj35) Keep swimming direction independent of optional fin art — In force
 - [FJ36](fjordfall/fj36.md#fj36) Show a large drawing swimming before checking the destination — In force
+- [FJ37](fjordfall/fj37.md#fj37) Give a drawing removable wings and wheels without changing its controls — In force
