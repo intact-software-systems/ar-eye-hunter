@@ -4,7 +4,7 @@ import { isDistributedRunTerminalState } from '../../../../packages/shared-test/
 import { TryWithPolicy } from '../../../../packages/shared/resilience/try-with-policy.ts';
 
 import type { MixedRtcAgent } from '../join-mixed-rtc-agent.ts';
-import { readControlResource } from '../read-hosted-evidence.ts';
+import { readControlResource, readFleetResults } from '../read-hosted-evidence.ts';
 import {
     MIXED_RTC_PILOT_TIMEOUT_MS,
     type HostedJob,
@@ -32,13 +32,17 @@ export async function runGithubWorker(
     if (controllerSucceeded === undefined) {
         return { stage: 'controller', controllerSucceeded, collectionFailure: undefined };
     }
+    // A failed rollup may precede the other pages' final results. Keep only this shard alive for its own assignments.
+    const failure = controllerSucceeded
+        ? undefined
+        : (await readFleetResults(config, agents.map((agent) => agent.agentId))).failure;
     const samples = await readIceSamples(config, agents);
     if (!samples) {
-        return { stage: 'evidence', controllerSucceeded, collectionFailure: undefined };
+        return { stage: 'evidence', controllerSucceeded, collectionFailure: failure };
     }
     const recorded = await writeFleetIce(config, samples);
-    if (recorded.left) {
-        return { stage: 'evidence', controllerSucceeded, collectionFailure: recorded.left };
+    if (failure || recorded.left) {
+        return { stage: 'evidence', controllerSucceeded, collectionFailure: failure ?? recorded.left };
     }
     const stage = !controllerSucceeded
         ? 'controller'

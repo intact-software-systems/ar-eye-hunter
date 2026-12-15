@@ -13,6 +13,8 @@ import {
     matchesConnectionRelease,
     resolveMixedStarts,
     toMixedStartCommandId,
+    type MixedStart,
+    type MixedStartResult,
     type Receipt
 } from './decode-mixed-rtc-evidence.ts';
 import { mixedRtcRoomScope, validateMixedRtcRunId } from './mixed-rtc-pair.ts';
@@ -46,17 +48,11 @@ export interface Agent {
 }
 
 export interface FleetIndex {
+    readonly startResults: readonly MixedStartResult[];
     readonly connections: readonly Agent[];
     readonly exactRoster: boolean;
     readonly bySession: Map<string, Agent>;
     readonly byId: Map<string, Agent>;
-}
-
-interface AgentEvidence {
-    readonly roster: MixedRoster;
-    readonly id: string;
-    readonly runId: string;
-    readonly starts: readonly JsonComparisonObject[];
 }
 
 export interface SendTargets {
@@ -74,12 +70,15 @@ export function computeParticipants(evidence: Pick<FleetEvidence, 'roster' | 'ru
     const { github, cloudflare } = evidence.roster;
     const planned = [...github, ...cloudflare];
     const starts = resolveMixedStarts(evidence.runId, evidence.rows);
+    const startResults: MixedStartResult[] = [];
     const clients = new Set<string>();
     const connections: Agent[] = [];
     const bySession = new Map<string, Agent>();
     const byId = new Map<string, Agent>();
     for (const id of planned) {
-        const agent = decodeAgent({ runId: evidence.runId, id, starts, roster: evidence.roster });
+        const start = decodeMixedStart(evidence.runId, id, starts);
+        startResults.push({ agentId: id, status: start.status });
+        const agent = decodeAgent(evidence.runId, evidence.roster, start);
         if (!agent) {
             continue;
         }
@@ -93,14 +92,11 @@ export function computeParticipants(evidence: Pick<FleetEvidence, 'roster' | 'ru
     }
     const exactRoster = starts.length === planned.length && byId.size === planned.length &&
         !validateMixedRtcRunId(evidence.runId).length;
-    return { connections, bySession, byId, exactRoster };
+    return { startResults, connections, bySession, byId, exactRoster };
 }
 
-function decodeAgent({ id, runId, starts, roster }: AgentEvidence): Agent | undefined {
-    const start = decodeMixedStart(runId, id, starts);
-    if (!start) {
-        return undefined;
-    }
+function decodeAgent(runId: string, roster: MixedRoster, start: MixedStart): Agent | undefined {
+    const { agentId: id } = start;
     const connection = decodeConnection(runId, start.results);
     if (!connection) {
         return undefined;

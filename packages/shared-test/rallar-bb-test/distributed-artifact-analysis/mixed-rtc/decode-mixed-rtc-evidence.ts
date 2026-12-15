@@ -2,6 +2,7 @@ import type { JsonComparisonObject, JsonValue } from '../../../json-compare/comp
 import { isIdentityList, isSameIdentitySet } from '../../browser/diagnostic-recording/routine-diagnostic-values.ts';
 
 import type { MixedRoster } from './compute-mixed-fleet.ts';
+import type { FleetCommandScope } from './decode-fleet-command-runtime.ts';
 import { matchesFleetRoom } from './decode-fleet-formation-diagnostic.ts';
 import { mixedRtcRoomScope } from './mixed-rtc-pair.ts';
 
@@ -27,10 +28,15 @@ export interface MixedCommand {
     readonly value: JsonComparisonObject;
 }
 
-interface MixedStart {
+export interface MixedStart extends MixedStartResult {
     readonly scoped: boolean;
     readonly results: readonly JsonComparisonObject[];
     readonly succeeded: boolean;
+}
+
+export interface MixedStartResult {
+    readonly agentId: string;
+    readonly status: 'recorded' | 'invalid' | 'missing';
 }
 
 const RECIPE_SUFFIX = '-' + MIXED_RECIPE_ID;
@@ -40,6 +46,15 @@ export function resolveMixedStarts(runId: string, rows: readonly JsonValue[]): J
     return rows.filter(isJsonObject).filter((row) =>
         typeof row.commandId === 'string' && row.commandId.startsWith(prefix) && row.commandId.endsWith(RECIPE_SUFFIX)
     );
+}
+
+export function computeRecordedStarts(
+    runId: string,
+    pendingAgents: readonly string[],
+    rows: readonly JsonValue[]
+): string[] {
+    const starts = resolveMixedStarts(runId, rows);
+    return pendingAgents.filter((id) => decodeMixedStart(runId, id, starts).status === 'recorded');
 }
 
 export function toMixedStartCommandId(runId: string, agentId: string): string {
@@ -54,36 +69,61 @@ export function decodeMixedStart(
     runId: string,
     agentId: string,
     starts: readonly JsonComparisonObject[]
-): MixedStart | undefined {
+): MixedStart {
     const commandId = toMixedStartCommandId(runId, agentId);
     const matches = starts.filter((row) => row.commandId === commandId);
     const start = matches[0];
+    const unavailable: MixedStart = {
+        agentId,
+        status: matches.length ? 'invalid' : 'missing',
+        scoped: false,
+        succeeded: false,
+        results: []
+    };
     if (matches.length !== 1 || start.agentId !== agentId || start.replayed !== false) {
-        return undefined;
+        return unavailable;
     }
     const full = start.fullResult;
     if (
         !isJsonObject(full) || full.commandId !== commandId || !isJsonObject(full.value) ||
         !Array.isArray(full.value.results)
     ) {
-        return undefined;
+        return unavailable;
     }
     const { recipeId = MIXED_RECIPE_ID } = full.value;
     const results = full.value.results.filter(isJsonObject);
+    const success = start.ok === true && start.status === 'SUCCESS' && isSuccessfulResult(full);
+    // A failed recipe can finish recording. It cannot qualify as successful delivery.
+    const failure = start.ok === false && start.status === 'FAILURE' && full.ok === false &&
+        [undefined, 'failed', 'cancelled', 'skipped'].some((status) => status === full.status);
+    const validRecipe = recipeId === MIXED_RECIPE_ID && results.length === full.value.results.length;
+    const { kind = 'recipe.run' } = full;
+    const scope = { runId, agentId, rootCommandId: commandId };
+    const scoped = validRecipe && kind === 'recipe.run' &&
+        [start, full, full.value].every((record) => matchesCommandScope(record, scope));
     return {
+        agentId,
         results,
-        scoped: recipeId === MIXED_RECIPE_ID && results.length === full.value.results.length &&
-            (full.kind === undefined || full.kind === 'recipe.run') &&
-            [start, full, full.value].every((record) =>
-                (record.runId === undefined || record.runId === runId) &&
-                (record.agentId === undefined || record.agentId === agentId) &&
-                (record.replayed === undefined || record.replayed === false) &&
-                matchesFleetRoom(record, { ...mixedRtcRoomScope, groupId: runId })
-            ),
-        succeeded: start.ok === true && start.status === 'SUCCESS' && isSuccessfulResult(full) &&
-            recipeId === MIXED_RECIPE_ID && results.length === full.value.results.length &&
-            results.every(isSuccessfulResult)
+        scoped,
+        status: scoped && (success || failure) ? 'recorded' : 'invalid',
+        succeeded: success && scoped && results.every(isSuccessfulResult)
     };
+}
+
+export function matchesCommandScope(record: JsonComparisonObject, scope: FleetCommandScope): boolean {
+    const {
+        rootCommandId = scope.rootCommandId,
+        replayed = false,
+        runId = scope.runId,
+        agentId = scope.agentId,
+        capture
+    } = record;
+    return runId === scope.runId && agentId === scope.agentId && replayed === false &&
+        rootCommandId === scope.rootCommandId &&
+        (capture === undefined ||
+            isJsonObject(capture) &&
+                (capture.rootCommandId === undefined || capture.rootCommandId === scope.rootCommandId)) &&
+        matchesFleetRoom(record, { ...mixedRtcRoomScope, groupId: scope.runId });
 }
 
 export function decodeConnection(runId: string, results: readonly JsonComparisonObject[]): Connection | undefined {

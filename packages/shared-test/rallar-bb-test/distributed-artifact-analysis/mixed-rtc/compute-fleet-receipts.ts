@@ -6,7 +6,12 @@ import {
     type FleetEvidence,
     type FleetIndex
 } from './compute-participants.ts';
-import { decodeReceipt, isJsonObject } from './decode-mixed-rtc-evidence.ts';
+import {
+    decodeReceipt,
+    isJsonObject,
+    type MixedStartResult,
+    type Receipt
+} from './decode-mixed-rtc-evidence.ts';
 import { computeReachableCount } from './qualification/compute-layout-agreement.ts';
 import {
     computeFleetDiagnosis,
@@ -32,6 +37,7 @@ interface AgentReport extends FleetAgentOutcomes {
 }
 
 export interface FleetReport {
+    readonly startResults: readonly MixedStartResult[];
     readonly timing: FleetTiming;
     readonly diagnosis: FleetDiagnosis;
     readonly commandOnly: readonly CommandObservation[];
@@ -92,10 +98,11 @@ export function computeFleetReceipts(evidence: FleetEvidence): FleetReport {
     );
     return {
         agents,
+        startResults: index.startResults,
         timing: computeFleetTiming(evidence, index, received.receipts),
         diagnosis: computeFleetDiagnosis(agents, planned),
         unavailableAgents,
-        commandOnly: computeCommandObservations(evidence, index, unavailableAgents),
+        commandOnly: computeCommandObservations(evidence, index),
         planned,
         ready: index.byId.size,
         reachableAgents,
@@ -195,19 +202,27 @@ function computeReceived(evidence: FleetEvidence, index: FleetIndex): Received {
         if (!receipt) {
             continue;
         }
-        const sender = index.bySession.get(receipt.remotePeerId);
-        const receiver = index.bySession.get(receipt.peerId);
-        if (
-            !sender || !receiver || receiver.id !== row.agentId || sender.client !== receipt.actor ||
-            !sender.targets.includes(receiver.session)
-        ) {
+        const sender = typeof row.agentId === 'string' ? resolveReceiptSender(index, receipt, row.agentId) : undefined;
+        if (!sender) {
             valid = false;
             continue;
         }
-        const key = sender.id + '>' + receiver.id;
+        const key = sender.id + '>' + row.agentId;
         receipts.set(key, { row, count: (receipts.get(key)?.count ?? 0) + 1 });
     }
     return { receipts, valid };
+}
+
+export function resolveReceiptSender(index: FleetIndex, receipt: Receipt, agentId: string): Agent | undefined {
+    const sender = index.bySession.get(receipt.remotePeerId);
+    const receiver = index.bySession.get(receipt.peerId);
+    if (
+        !sender || receiver?.id !== agentId || sender.client !== receipt.actor ||
+        !sender.targets.includes(receiver.session)
+    ) {
+        return undefined;
+    }
+    return sender;
 }
 
 function createCounts(): Counts {

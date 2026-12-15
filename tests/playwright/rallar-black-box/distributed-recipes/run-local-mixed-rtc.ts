@@ -28,7 +28,10 @@ import { CONTROL_AGENT_OPENING_TIMEOUT_MS } from '@shared-test/rallar-bb-test/br
 import { CONTROL_REQUEST_TIMEOUT_MS } from '@shared-test/rallar-bb-test/browser-test-budgets/control-request-timeout-ms.ts';
 import { parseControlClientMessage, type ControlClientIdentity } from '@shared-test/rallar-bb-test/control-protocol.ts';
 import type { MixedRoster } from '@shared-test/rallar-bb-test/distributed-artifact-analysis/mixed-rtc/compute-mixed-fleet.ts';
-import { isJsonObject } from '@shared-test/rallar-bb-test/distributed-artifact-analysis/mixed-rtc/decode-mixed-rtc-evidence.ts';
+import {
+    computeRecordedStarts,
+    isJsonObject
+} from '@shared-test/rallar-bb-test/distributed-artifact-analysis/mixed-rtc/decode-mixed-rtc-evidence.ts';
 import { decodeDistributedRunManifest } from '@shared-test/rallar-bb-test/distributed-run-validation.ts';
 import type { RallarBlackBoxDistributedRunManifest } from '@shared-test/rallar-bb-test/distributed-run.ts';
 
@@ -52,11 +55,13 @@ import {
     computeDistributedRunToPassedWaitMs,
     runToPassed
 } from './distributed-control.ts';
+import { LocalMembershipSchedule } from './local-membership-schedule.ts';
 
 interface LocalMixedRtcStack {
     readonly browser: Browser;
     readonly request: APIRequestContext;
     readonly stagger?: boolean;
+    readonly schedule?: LocalMembershipSchedule.Mode;
 }
 
 interface StaggerTiming {
@@ -65,6 +70,7 @@ interface StaggerTiming {
 }
 
 interface LocalMixedRtcEvidence {
+    readonly joins: LocalMembershipSchedule.Timing | undefined;
     readonly timing: StaggerTiming;
     readonly runId: string;
     readonly rows: readonly JsonComparisonObject[];
@@ -73,11 +79,13 @@ interface LocalMixedRtcEvidence {
 }
 
 export async function runLocalMixedRtc(
-    { browser, request, stagger }: LocalMixedRtcStack,
+    { browser, request, stagger, schedule }: LocalMixedRtcStack,
     roster: MixedRoster
 ): Promise<LocalMixedRtcEvidence> {
     const runId = 'local-' + randomUUID();
-    const browsers = new LocalMixedRtcBrowsers(stagger ? roster.cloudflare[0] : undefined);
+    const joins = schedule &&
+        new LocalMembershipSchedule(schedule, runId, roster.github.length + roster.cloudflare.length);
+    const browsers = new LocalMixedRtcBrowsers(stagger ? roster.cloudflare[0] : undefined, joins);
     let phase = 'preparation';
     try {
         const manifest = prepareMixedRtc(runId, roster);
@@ -91,20 +99,23 @@ export async function runLocalMixedRtc(
             'ready'
         );
         phase = 'distributed recipe';
-        await runToPassed(request, manifest);
+        await runToPassed(request, manifest, schedule ? () => allStartsRecorded(runId, roster) : undefined);
         phase = 'evidence';
         const [rows, events, samples] = await Promise.all([
-            readLocalControl(runId, '/results.jsonl').then((response) => readMixedRtcRows(response, 'results')),
+            readLocalResults(runId),
             readLocalControl(runId, '/events.jsonl').then((response) => readFleetEvents(response, runId)),
             Promise.all(agents.map((agent) => readSelectedPairs(agent, runId)))
         ]);
-        return { runId, rows, events, samples: samples.flat(), timing: browsers.timing };
+        return { runId, rows, events, samples: samples.flat(), timing: browsers.timing, joins: joins?.computeTiming() };
     }
     catch {
         // Launch and controller errors can contain tickets, URLs and complete snapshots.
         throw new Error('Local mixed RTC failed during ' + phase);
     }
     finally {
+        if (joins) {
+            console.log(JSON.stringify({ schedule, joins: joins.computeTiming() }));
+        }
         await browsers.close();
     }
 }
@@ -114,9 +125,11 @@ class LocalMixedRtcBrowsers {
 
     readonly timing: StaggerTiming = { arrivalMs: [], verdictMs: [] };
     private readonly lateAgentId: string | undefined;
+    private readonly joins: LocalMembershipSchedule | undefined;
 
-    constructor(lateAgentId: string | undefined) {
+    constructor(lateAgentId: string | undefined, joins: LocalMembershipSchedule | undefined) {
         this.lateAgentId = lateAgentId;
+        this.joins = joins;
     }
 
     async open(browser: Browser, runId: string, roster: MixedRoster): Promise<MixedRtcAgent[]> {
@@ -131,6 +144,7 @@ class LocalMixedRtcBrowsers {
                 const context = await browser.newContext();
                 this.contexts.push(context);
                 const page = await context.newPage();
+                await this.joins?.register(page, agentId, agents.length);
                 if (this.lateAgentId) {
                     await this.staggerControlTraffic(page, { runId, agentId });
                 }
@@ -233,6 +247,16 @@ async function readRosterState(runId: string, roster: MixedRoster): Promise<'wai
         throw new Error('Unexpected local roster');
     }
     return state;
+}
+
+async function allStartsRecorded(runId: string, roster: MixedRoster): Promise<boolean> {
+    const assignments = [...roster.github, ...roster.cloudflare];
+    const recorded = computeRecordedStarts(runId, assignments, await readLocalResults(runId));
+    return recorded.length === assignments.length;
+}
+
+async function readLocalResults(runId: string): Promise<JsonComparisonObject[]> {
+    return readMixedRtcRows(await readLocalControl(runId, '/results.jsonl'), 'results');
 }
 
 function readLocalControl(runId: string, suffix: string): Promise<Response> {

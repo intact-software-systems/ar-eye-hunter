@@ -6,6 +6,7 @@
 | [BB2](#bb2) | Separate initial connection from layout convergence    | In force                 |
 | [BB3](#bb3) | Require independent trials before scaling the roster | In force |
 | [BB4](#bb4) | Probe Chromium before funding the mixed roster | In force |
+| [BB5](#bb5) | Separate a failed verdict from outstanding records | In force |
 
 ### BB1
 
@@ -51,3 +52,14 @@
 - Reason: Fetching 36.3 MB of system packages took 265 seconds on a cancelled run. Two independent five-job rehearsals using the runner libraries finished within 59 seconds including queueing. A changed runner image can still break launch. Fail before acquiring paid browsers and repeat the comparison if that happens.
 - Code and tests: `.github/workflows/github-free-distributed-recipe.yml`, `scripts/hosted-rallar/mixed-rtc/github-shards/probe-browser.ts`, `packages/tests/rallar-black-box/mixed-rtc-probe.test.ts`
 - Source: [setup failure](https://github.com/intact-software-systems/ar-eye-hunter/issues/1189#issuecomment-7716416355), [first rehearsal](https://github.com/intact-software-systems/ar-eye-hunter/actions/runs/49501900499), [repeat](https://github.com/intact-software-systems/ar-eye-hunter/actions/runs/49502129939)
+
+### BB5
+
+- Date: 2026-12-15
+- Status: In force
+- Question: When may a secondary GitHub worker close a browser after a distributed failure?
+- Options: Close at the first terminal rollup, poll that rollup again, or wait for assigned result rows within the existing evidence budget.
+- Decision: Preserve the terminal verdict. After failure, use the same scoped result reader as the primary, waiting only for the worker's assignments. Cancellation and the evidence deadline still bound the wait. Count recorded failures separately from delivery success. Reject a snapshot that loses a previously recorded assignment.
+- Reason: A single failed participant can settle the rollup before other agents report. Seven browser results from two secondary workers were absent in the first 25+25 attempt. Waiting for result rows can improve evidence after that failure. It cannot repair the earlier RTC timeout.
+- Code and tests: `scripts/hosted-rallar/mixed-rtc/github-shards/run-github-worker.ts`, `scripts/hosted-rallar/mixed-rtc/read-hosted-evidence.ts`, `packages/tests/rallar-black-box/mixed-rtc-shards.test.ts`, `packages/tests/rallar-black-box/mixed-rtc-collection.test.ts`
+- Source: [25+25 investigation](https://github.com/intact-software-systems/ar-eye-hunter/issues/1189#issuecomment-7731051551), [PR #1184](https://github.com/intact-software-systems/ar-eye-hunter/pull/1184)

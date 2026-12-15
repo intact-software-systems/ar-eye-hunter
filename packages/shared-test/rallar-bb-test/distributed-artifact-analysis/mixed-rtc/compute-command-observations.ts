@@ -8,7 +8,7 @@ import {
     type FleetCommandResult,
     type FleetCommands
 } from './decode-fleet-commands.ts';
-import { decodeConnection, decodeReceipt, isJsonObject, toMixedStartCommandId } from './decode-mixed-rtc-evidence.ts';
+import { decodeConnection, decodeReceipt } from './decode-mixed-rtc-evidence.ts';
 import { computeFleetSelection, type FleetSelectionEvidence } from './send-diagnosis/compute-fleet-selection.ts';
 
 export interface CommandObservation extends CommandReceipts {
@@ -44,13 +44,11 @@ interface CommandIdentity extends CommandPeer {
 // Only final results can qualify a participant. Commands describe an absent start, never replace an invalid one.
 export function computeCommandObservations(
     evidence: FleetEvidence,
-    index: FleetIndex,
-    unavailableAgents: readonly string[]
+    index: FleetIndex
 ): CommandObservation[] {
     const candidates: CommandCandidate[] = [];
-    for (const agentId of unavailableAgents) {
-        const commandId = toMixedStartCommandId(evidence.runId, agentId);
-        if (evidence.rows.some((row) => isJsonObject(row) && row.commandId === commandId)) {
+    for (const { agentId, status } of index.startResults) {
+        if (status !== 'missing') {
             continue;
         }
         const { results, recipe } = decodeFleetCommands(evidence, agentId);

@@ -2,10 +2,7 @@ import { setTimeout as wait } from 'node:timers/promises';
 
 import type { JsonValue } from '../../../packages/shared-test/json-compare/compare-json-values.ts';
 import type { MixedRoster } from '../../../packages/shared-test/rallar-bb-test/distributed-artifact-analysis/mixed-rtc/compute-mixed-fleet.ts';
-import {
-    resolveMixedStarts,
-    toMixedStartCommandId
-} from '../../../packages/shared-test/rallar-bb-test/distributed-artifact-analysis/mixed-rtc/decode-mixed-rtc-evidence.ts';
+import { computeRecordedStarts } from '../../../packages/shared-test/rallar-bb-test/distributed-artifact-analysis/mixed-rtc/decode-mixed-rtc-evidence.ts';
 import { Either } from '../../../packages/shared/resilience/Either.ts';
 import { TryWithExhaustedError, TryWithPolicy } from '../../../packages/shared/resilience/try-with-policy.ts';
 
@@ -45,21 +42,24 @@ interface HostedEvidence extends ResultsSnapshot {
 }
 
 export async function readHostedEvidence(config: HostedControl, controllerSucceeded: boolean): Promise<HostedEvidence> {
-    const results = await readFleetResults(config, controllerSucceeded);
+    const { github, cloudflare } = config.roster;
+    const results = await readFleetResults(config, controllerSucceeded ? [] : [...github, ...cloudflare]);
     const events = await readEvidence(config, 'events');
     return { rows: results.rows, events: events.right ?? [], failure: results.failure ?? events.left };
 }
 
-async function readFleetResults(config: HostedControl, controllerSucceeded: boolean): Promise<ResultsSnapshot> {
-    const { signal, roster, runId } = config;
-    const expected = new Set([...roster.github, ...roster.cloudflare].map((id) => toMixedStartCommandId(runId, id)));
+export async function readFleetResults(
+    config: HostedControl,
+    pendingAgents: readonly string[]
+): Promise<ResultsSnapshot> {
+    const { signal, runId } = config;
     const deadline = performance.now() + evidenceBudgetMs;
     // Six backoffs span the 10s, 4s and 2s post-send waits even at minimum jitter.
     const policy = TryWithPolicy.defaults().maxAttempts(7).maxElapsedMsecs(evidenceBudgetMs)
         .retryIf((error) => error instanceof WaitingForStarts && !signal.aborted)
         .waitBeforeRetry(({ delayMsecs }) => wait(delayMsecs, undefined, { signal }));
     let rows: readonly JsonValue[] = [];
-    let coverage = 0;
+    let recorded: string[] = [];
     try {
         return await policy.run(async () => {
             const remaining = Math.floor(deadline - performance.now());
@@ -70,15 +70,14 @@ async function readFleetResults(config: HostedControl, controllerSucceeded: bool
             if (!result.right) {
                 return { rows, failure: result.left };
             }
-            const starts = resolveMixedStarts(runId, result.right);
-            const observed = new Set(
-                starts.map((start) => start.commandId).filter((id) => typeof id === 'string' && expected.has(id))
-            );
-            if (observed.size >= coverage) {
-                rows = result.right;
-                coverage = observed.size;
+            const observed = computeRecordedStarts(runId, pendingAgents, result.right);
+            // Snapshots are cumulative. Equal counts can hide a duplicate or lost assignment.
+            if (recorded.some((id) => !observed.includes(id))) {
+                return { rows, failure: { step: 'results-decode', httpStatus: undefined } };
             }
-            if (!controllerSucceeded && coverage > 0 && coverage < expected.size) {
+            rows = result.right;
+            recorded = observed;
+            if (recorded.length < pendingAgents.length) {
                 throw new WaitingForStarts();
             }
             return { rows, failure: undefined };

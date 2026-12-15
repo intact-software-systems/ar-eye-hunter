@@ -6,14 +6,19 @@ import {
 } from '../../../browser/diagnostic-recording/routine-diagnostic-values.ts';
 
 import type { Agent, FleetEvidence, FleetIndex } from '../compute-participants.ts';
-import { matchesCommandScope, matchesIfRecorded } from '../decode-fleet-command-envelope.ts';
+import { matchesIfRecorded } from '../decode-fleet-command-envelope.ts';
 import {
     decodeFleetCommandRuntime,
     matchesFleetCommandRuntime,
     type FleetCommandRuntime,
     type FleetCommandScope
 } from '../decode-fleet-command-runtime.ts';
-import { isJsonObject, matchesConnectionRelease, toMixedStartCommandId } from '../decode-mixed-rtc-evidence.ts';
+import {
+    isJsonObject,
+    matchesCommandScope,
+    matchesConnectionRelease,
+    toMixedStartCommandId
+} from '../decode-mixed-rtc-evidence.ts';
 
 interface TimedEvent {
     readonly event: JsonComparisonObject;

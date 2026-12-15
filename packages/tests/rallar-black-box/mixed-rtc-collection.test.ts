@@ -64,6 +64,7 @@ async function prepareRun(roster: MixedRoster): Promise<Trial> {
     const directory = await createTrialDirectory();
     onTestFinished(() => {
         vi.unstubAllGlobals();
+        vi.mocked(delay).mockReset();
         vi.restoreAllMocks();
         controller.launch = undefined;
         controller.error = null;
@@ -82,11 +83,14 @@ async function prepareRun(roster: MixedRoster): Promise<Trial> {
     }));
     const responses = new Map<string, Response | Error>([
         ['trial', Response.json({ runId: 'trial', agents })],
-        ['results.jsonl', new Response('{"private":"ignored"}')],
         ['events.jsonl', new Response('')]
     ]);
     vi.stubGlobal('fetch', async (url: string) => {
-        const response = responses.get(url.slice(url.lastIndexOf('/') + 1));
+        const name = url.slice(url.lastIndexOf('/') + 1);
+        const response = responses.get(name);
+        if (name === 'results.jsonl' && !response) {
+            return new Response('{"private":"ignored"}');
+        }
         if (!(response instanceof Response)) {
             throw response ?? new Error('unexpected request');
         }
@@ -325,6 +329,7 @@ it.each(['ice', 'receipts'])('reports %s analysis failure separately from retrie
 
 it('retains the controller failure when the event stream also fails', async () => {
     const { config, responses } = await prepareRun(fleet);
+    vi.mocked(delay).mockResolvedValue(undefined);
     controller.error = new Error('private-controller');
     responses.set('events.jsonl', new Response('{"private":'));
     expect(await runTrial(config)).toEqual({
@@ -338,11 +343,27 @@ it('retains the controller failure when the event stream also fails', async () =
 
 it.each([[true, 'delivery'], [false, 'controller']] as const)('keeps partial receipts when controller success is %s', async (controllerSucceeded, stage) => {
     const { config } = await prepareRun(fleet);
+    vi.mocked(delay).mockResolvedValue(undefined);
     controller.error = controllerSucceeded ? null : new Error('private-controller');
     expect(await runTrial(config)).toEqual({ stage, cleanup: true, throttled: false, controllerSucceeded });
     const receipts = await readFile(join(config.directory, 'receipts.json'), 'utf8');
     expect(receipts).not.toContain('private');
     expect(JSON.parse(receipts)).toMatchObject({ planned: 3, ready: 0, passed: false });
+});
+
+it('separates replayed, missing and recorded starts from the delivery verdict', async () => {
+    const { config, responses } = await prepareRun(fleet);
+    const first = createStart({ roster: fleet, agentId: 'github-01', peerId: 'private-a', peerIds: ['private-b'] });
+    const second = createStart({ roster: fleet, agentId: 'github-02', peerId: 'private-b', peerIds: ['private-a'] });
+    responses.set('results.jsonl', new Response([first, JSON.stringify({ ...JSON.parse(second), replayed: true })].join('\n')));
+    expect(await runTrial(config)).toMatchObject({ stage: 'delivery', controllerSucceeded: true });
+    const receipts = await readFile(join(config.directory, 'receipts.json'), 'utf8');
+    expect(receipts).not.toContain('private');
+    expect(JSON.parse(receipts).startResults).toEqual([
+        { agentId: 'github-01', status: 'recorded' },
+        { agentId: 'github-02', status: 'invalid' },
+        { agentId: 'cloudflare-03', status: 'missing' }
+    ]);
 });
 
 it('preserves an abort over an interrupted stream and still cleans up', async () => {
@@ -541,7 +562,7 @@ it('cancels a final readiness request at the remaining deadline and rejects a la
     expect(controller.launch).toBeUndefined();
 });
 
-it.each(['complete', 'interrupted'])('drains late starts after controller failure with a %s refresh before reading events', async (mode) => {
+it.each(['complete', 'interrupted', 'regressed'])('drains late starts after controller failure with a %s refresh before reading events', async (mode) => {
     const { config } = await prepareRun(fleet);
     controller.error = new Error('private-failure');
     const starts = [
@@ -552,15 +573,20 @@ it.each(['complete', 'interrupted'])('drains late starts after controller failur
     vi.useFakeTimers({ toFake: ['Date', 'performance'] });
     onTestFinished(() => {
         vi.useRealTimers();
-        vi.mocked(delay).mockReset();
     });
     vi.mocked(delay).mockImplementation(async (ms = 0) => {
         vi.advanceTimersByTime(ms);
     });
+    const refresh = mode === 'regressed'
+        ? [starts[0], starts[0], ...starts.slice(1)].join('\n')
+        : mode === 'complete'
+        ? starts.join('\n')
+        : 'private-corrupt';
     const snapshots = [
+        new Response(''),
         new Response(starts[0]),
         new Response(starts.slice(0, 2).join('\n')),
-        mode === 'complete' ? new Response(starts.join('\n')) : new Response('private-corrupt')
+        new Response(refresh)
     ];
     const request = fetch;
     vi.stubGlobal('fetch', async (url: string) => {
@@ -578,10 +604,18 @@ it.each(['complete', 'interrupted'])('drains late starts after controller failur
     const outcome = await runTrial(config);
     const receipts = await readFile(join(config.directory, 'receipts.json'), 'utf8');
     expect(receipts).not.toContain('private');
-    expect(JSON.parse(receipts)).toMatchObject({ ready: mode === 'complete' ? 3 : 2, passed: false });
+    expect(JSON.parse(receipts)).toMatchObject({
+        ready: mode === 'complete' ? 3 : 2,
+        passed: false,
+        startResults: [
+            { agentId: 'github-01', status: 'recorded' },
+            { agentId: 'github-02', status: 'recorded' },
+            { agentId: 'cloudflare-03', status: mode === 'complete' ? 'recorded' : 'missing' }
+        ]
+    });
     expect(outcome).toMatchObject({ controllerSucceeded: false, stage: mode === 'complete' ? 'controller' : 'evidence' });
-    if (mode === 'interrupted') {
-        expect(outcome.collectionFailure).toEqual({ step: 'results-decode', httpStatus: 200 });
+    if (mode !== 'complete') {
+        expect(outcome.collectionFailure).toEqual({ step: 'results-decode', httpStatus: mode === 'regressed' ? undefined : 200 });
     }
 });
 

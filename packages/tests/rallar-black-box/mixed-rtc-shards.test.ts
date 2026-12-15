@@ -2,6 +2,7 @@ import { spawnSync } from 'node:child_process';
 import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
+import { setTimeout as delay } from 'node:timers/promises';
 import { expect, it, onTestFinished, vi } from 'vitest';
 
 import { computeFleetIceReport } from '@shared-test/rallar-bb-test/distributed-artifact-analysis/mixed-rtc/compute-fleet-ice-report.ts';
@@ -12,6 +13,8 @@ import { resolveWorkflowState } from '../../../scripts/hosted-rallar/mixed-rtc/r
 import { startMixedRtcFleet } from '../../../scripts/hosted-rallar/mixed-rtc/start-mixed-rtc-fleet.ts';
 
 import { createCountedPage } from './bounded-wait-clock-fixture.ts';
+
+vi.mock('node:timers/promises', { spy: true });
 
 const commit = 'a'.repeat(40);
 const runId = 'mixed-12345-1';
@@ -113,7 +116,8 @@ function setupShards(scenario: string) {
         writeFileSync(join(directory, 'ice.json'), JSON.stringify(ice));
         writeFileSync(join(directory, 'outcome.json'), JSON.stringify(outcome));
         if (shardIndex === 1) {
-            writeFileSync(join(directory, 'receipts.json'), JSON.stringify({ ...ice, passed: true, ready: 100 }));
+            const startResults = [...fleet.roster.github, ...fleet.roster.cloudflare].map((agentId) => ({ agentId, status: 'recorded' }));
+            writeFileSync(join(directory, 'receipts.json'), JSON.stringify({ ...ice, passed: true, ready: 100, startResults }));
         }
     }
     return root;
@@ -132,6 +136,7 @@ it.each(['pass', 'cleanup', 'foreign', 'missing', 'unknown', 'private', 'duplica
         expect(outcome.stage === 'complete' && outcome.cleanup).toBe(scenario === 'pass');
         expect(JSON.stringify(outcome)).not.toContain('private');
         expect(json('receipts').ready).toBe(100);
+        expect(json('receipts').startResults).toHaveLength(100);
         expect(json('receipts').observations).toEqual(json('ice').observations);
         if (scenario === 'pass') {
             expect(outcome.githubPlacement.map((shard: { shardIndex: number; }) => shard.shardIndex)).toEqual([1, 2, 3, 4, 5]);
@@ -141,27 +146,68 @@ it.each(['pass', 'cleanup', 'foreign', 'missing', 'unknown', 'private', 'duplica
     }
 );
 
-it.each(['passed', 'failed', 'foreign', 'cancelled'])(
-    'holds non-primary agents until their scoped terminal result on %s and then closes them',
-    async (state) => {
+it.each([
+    { terminal: 'passed', scenario: 'complete', reads: 0 },
+    { terminal: 'passed', scenario: 'foreign', reads: 0 },
+    { terminal: 'failed', scenario: 'late', reads: 3 },
+    { terminal: 'cancelled', scenario: 'late', reads: 3 },
+    { terminal: 'timed-out', scenario: 'late', reads: 3 },
+    { terminal: 'failed', scenario: 'exhausted', reads: 7 },
+    { terminal: 'failed', scenario: 'aborted', reads: 1 },
+    { terminal: 'failed', scenario: 'timeout', reads: 1 },
+    { terminal: 'failed', scenario: 'malformed', reads: 1 }
+])(
+    'closes worker pages after $terminal with $scenario evidence',
+    async ({ terminal, scenario, reads }) => {
         const directory = mkdtempSync(join(tmpdir(), 'mixed-worker-'));
         onTestFinished(() => {
             rmSync(directory, { recursive: true, force: true });
             vi.unstubAllGlobals();
+            vi.mocked(delay).mockReset();
             vi.useRealTimers();
         });
         vi.useFakeTimers();
         const abort = new AbortController();
         const roster = { github: ['github-11'], cloudflare: [] };
-        const config = { readToken: 'private', directory, signal: abort.signal, runId, roster };
+        const config = { readToken: 'private', directory, signal: abort.signal, runId, roster: { ...roster, cloudflare: ['cloudflare-12'] } };
         const snapshot = { controlRunId: runId, distributedRunId: 'dist-' + runId };
         const replies = [
             new Response(null, { status: 404 }),
             Response.json({ ...snapshot, state: 'running' }),
-            Response.json({ ...snapshot, controlRunId: state === 'foreign' ? 'other' : runId, state: state === 'foreign' ? 'passed' : state })
+            Response.json({ ...snapshot, controlRunId: scenario === 'foreign' ? 'other' : runId, state: terminal })
         ];
         const events: string[] = [];
+        const commandId = 'distributed-dist-' + runId + '-start-github-11-rtc-absence-wait-recipe';
+        const start = {
+            commandId,
+            agentId: 'github-11',
+            ok: false,
+            status: 'FAILURE',
+            replayed: false,
+            fullResult: { commandId, ok: false, value: { results: [] } }
+        };
+        let polls = 0;
+        vi.mocked(delay).mockImplementation(async (_ms, _value, options) => {
+            if ((scenario === 'aborted' || scenario === 'timeout') && polls) {
+                abort.abort(new DOMException('private', scenario === 'timeout' ? 'TimeoutError' : 'AbortError'));
+                options?.signal?.throwIfAborted();
+            }
+        });
         vi.stubGlobal('fetch', async (url: string) => {
+            if (url.endsWith('/runs/' + runId + '/results.jsonl')) {
+                polls++;
+                if (scenario === 'malformed') {
+                    return new Response('private-corrupt');
+                }
+                if (scenario === 'exhausted' || polls === 1) {
+                    return new Response('');
+                }
+                if (polls === 2) {
+                    return Response.json({ ...start, agentId: 'foreign' });
+                }
+                events.push('result');
+                return Response.json(start);
+            }
             if (!url.endsWith('/distributed-runs/dist-' + runId)) {
                 throw new Error('wrong-run');
             }
@@ -192,9 +238,18 @@ it.each(['passed', 'failed', 'foreign', 'cancelled'])(
         const result = await pending;
         expect(result.cleanup).toBe(true);
         expect(events.at(-1)).toBe('close');
-        expect(result.stage === 'complete').toBe(state === 'passed');
-        if (state !== 'foreign') {
-            expect(events).toEqual(['read', 'read', 'read', 'sample', 'close']);
+        expect(polls).toBe(reads);
+        expect(result.stage === 'complete').toBe(scenario === 'complete');
+        if (scenario === 'aborted' || scenario === 'timeout') {
+            expect(result).toMatchObject({ stage: scenario === 'timeout' ? 'timeout' : 'cancelled', controllerSucceeded: false });
+            expect(events).toEqual(['read', 'read', 'read', 'close']);
+        }
+        else if (scenario !== 'foreign') {
+            expect(events).toEqual(['read', 'read', 'read', ...scenario === 'late' ? ['result'] : [], 'sample', 'close']);
+            expect(result.controllerSucceeded).toBe(terminal === 'passed');
+            if (scenario === 'malformed') {
+                expect(result.collectionFailure).toEqual({ step: 'results-decode', httpStatus: 200 });
+            }
             const artifact = readFileSync(join(directory, 'ice.json'), 'utf8');
             expect(artifact).not.toContain('private');
             expect(JSON.parse(artifact).observations).toEqual([{ agentId: 'github-11', route: 'TURN', iceRttMs: 120 }]);

@@ -1,6 +1,7 @@
-import { expect, type APIRequestContext } from '@playwright/test';
+import { expect, type APIRequestContext, type APIResponse } from '@playwright/test';
 
 import { CONTROL_REQUEST_TIMEOUT_MS } from '@shared-test/rallar-bb-test/browser-test-budgets/control-request-timeout-ms.ts';
+import { isDistributedRunTerminalState } from '@shared-test/rallar-bb-test/distributed/distributed-run-rollup.ts';
 
 import { type ControlResultEnvelope } from '../../../../packages/shared-test/rallar-bb-test/control-protocol.ts';
 import {
@@ -46,11 +47,16 @@ interface WaitForAgentsInGroupInput {
     readonly group: RallarBlackBoxDistributedGroupRef;
 }
 
+interface DistributedRunReader {
+    get(url: string, options: { timeout: number; }): Promise<Pick<APIResponse, 'ok' | 'json'>>;
+}
+
 interface WaitForDistributedStateInput {
-    readonly request: APIRequestContext;
+    readonly request: DistributedRunReader;
     readonly distributedRunId: string;
     readonly state: string;
     readonly timeout?: number;
+    readonly allResultsRecorded?: () => Promise<boolean>;
 }
 
 /** How long a state wait polls when no recipe command runs before that state, such as a staged run becoming ready. */
@@ -88,18 +94,23 @@ export async function waitForAgentsInGroup(input: WaitForAgentsInGroupInput): Pr
 
     await expect.poll(async () => {
         const run = await readControlRun(request, runId);
-        return agentIds.every((agentId) => {
+        for (const agentId of agentIds) {
             const agent = run.agents.find((candidate) => candidate.agentId === agentId);
-            return agent?.connected === true &&
-                agent.identity?.applicationId === group.applicationId &&
-                agent.identity.workspaceId === group.workspaceId &&
-                agent.identity.groupId === group.groupId;
-        });
+            if (
+                agent?.connected !== true ||
+                agent.identity?.applicationId !== group.applicationId ||
+                agent.identity.workspaceId !== group.workspaceId ||
+                agent.identity.groupId !== group.groupId
+            ) {
+                return false;
+            }
+        }
+        return true;
     }, { timeout: AGENTS_IN_GROUP_POLL_TIMEOUT_MS }).toBe(true);
 }
 
 async function readDistributedRun(
-    request: APIRequestContext,
+    request: DistributedRunReader,
     distributedRunId: string
 ): Promise<ControlDistributedRunSnapshot> {
     const response = await request.get(
@@ -119,6 +130,12 @@ export async function waitForDistributedState(
     try {
         await expect.poll(async () => {
             latest = await readDistributedRun(request, distributedRunId);
+            if (
+                latest.state !== state && isDistributedRunTerminalState(latest.state) &&
+                await input.allResultsRecorded?.()
+            ) {
+                throw new Error('Terminal run has recorded every assigned result');
+            }
             return latest.state;
         }, { timeout }).toBe(state);
     }
@@ -182,7 +199,8 @@ export function computeDistributedRunToPassedWaitMs(manifest: RallarBlackBoxDist
 /** Runs the manifest to passed, waiting for passed as long as the run may take. */
 export async function runToPassed(
     request: APIRequestContext,
-    manifest: RallarBlackBoxDistributedRunManifest
+    manifest: RallarBlackBoxDistributedRunManifest,
+    allResultsRecorded?: () => Promise<boolean>
 ): Promise<ControlDistributedRunSnapshot> {
     await createDistributedRun(request, manifest);
     await mutateDistributedRun(request, manifest.distributedRunId, 'stage');
@@ -192,6 +210,7 @@ export async function runToPassed(
         request,
         distributedRunId: manifest.distributedRunId,
         state: 'passed',
+        allResultsRecorded,
         timeout: computeDistributedRunPassedWaitMs(manifest)
     });
 }

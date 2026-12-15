@@ -41,6 +41,8 @@ To exercise larger fleets, add `RALLAR_BLACK_BOX_LOCAL_MIXED_RTC_SCALE=1` alongs
 
 For a controlled 14-second arrival stagger, add `RALLAR_BLACK_BOX_LOCAL_MIXED_RTC_STAGGER=1` and select `--grep "14s stagger"` with one worker. The 2+1 case holds one real control arrival for 14 seconds and delays the first layout verdict by two seconds. RTC traffic and command budgets stay unchanged.
 
+For a controlled membership experiment use the local command above with `RALLAR_BLACK_BOX_LOCAL_MIXED_RTC_NEGOTIATION=1` and one repeat. Use a fresh private directory per case. Omit the cleanup trap while investigating, then remove the private recorder when finished. Select one case with `-g`. Use `negotiation synchronized local mixed RTC fleet 15`, `negotiation synchronized local mixed RTC fleet 25`, `negotiation staggered` or `negotiation two waves`. The stagger spans 24.084 seconds. The second wave waits for the first 25 connected arrivals. Measure actual wait starts separately from the imposed membership releases. All browser contexts share one machine, so clock renewal failures and host contention must be checked before comparing to a hosted run.
+
 Each fleet streams controller events and requires a connected set of reciprocal deliveries, observed formation, usable send-time selection and complete per-target results. The summary shows the delivery matrix, send diagnosis and counts of ready peers and declared targets. The test checks that both sets give the same overlap after accounting for their differences. Asynchronous snapshots can lag the send, so a difference alone cannot disqualify delivery.
 
 Every fleet browser must observe a selected direct or TURN route with a measured ICE RTT. The test serializes the sanitized ICE artifact in memory and runs the verifier's offline analysis on it and the same controller evidence. Coverage, routes and receipts must match.
@@ -253,7 +255,9 @@ If collection fails, `stage` is `evidence` even when the controller command fail
 
 The optional `collectionFailure.httpStatus` belongs to that control request. A 2xx response can still have an interrupted or malformed body. Check `providerHttpStatus` separately for browser acquisition. Fleet runs save `ice.json` before fetching results, so it may survive a later collection failure. Existing files are never overwritten. Missing artifacts alone cannot establish why an observation or receipt is absent.
 
-After controller failure, a fleet with some but incomplete planned starts reads up to seven results snapshots with exponential backoff within the existing results deadline and outer cancellation signal. It keeps the snapshot covering the most distinct planned starts, preferring the latest on ties. It never merges reads. Events are read after these attempts. A failed refresh preserves the best prior snapshot and records the collection failure.
+A failed terminal rollup can arrive before peer recipes finish. Each [worker](github-shards/run-github-worker.ts) keeps its own browsers open for its assigned results. The primary waits for the whole roster, including Cloudflare. Both use the [same reader](read-hosted-evidence.ts) for up to seven snapshots over at most 90 seconds, subject to outer cancellation. An empty first snapshot is retryable. A later read that loses a recorded assignment is a collection error. Preserve the earlier snapshot without combining incompatible reads. Only the primary reads the event stream. Success still takes a single snapshot.
+
+In fleet receipts, `startResults` lists every assignment as recorded, invalid or missing. A scoped final failure counts as recorded. It cannot upgrade the controller verdict, release a barrier or qualify a delivery. A failed workflow can still contain useful evidence. Check the primary report and the per-shard cleanup outcomes.
 
 When only one stream is usable, the runner saves `receipts.json` if it can report a final connection or a command observation. The report includes `incomplete: true`, `collectionFailure` and `passed: false`. Missing events leave receipts unverified. Missing results mean the runner cannot tell which command observations eventually received a final result. In either case, zeros describe available evidence only. Pair runs read results once and do not request events.
 
@@ -272,6 +276,21 @@ node --import tsx scripts/hosted-rallar/mixed-rtc/prepare.ts mixed-20261212-01 /
 ```
 
 Use the new directory's manifest.json with the external distributed controller and roster.json for launch. For fleets append the same two counts to prepare.ts and follow the generated roster. For a pair start only github-01 on GitHub and cloudflare-02 on Browser Run. The controller expects both. The offline command leaves provisioning and teardown to the caller and refuses to overwrite a directory. Discard incomplete output after an error.
+
+### Replay negotiation without contacting the controller
+
+Use completed copies of the controller's private JSONL streams. A file changing during a read can invalidate the snapshot. Keep the inputs private, including agent and session identities, and use a new private output directory.
+
+```sh
+umask 077
+node --import tsx scripts/hosted-rallar/mixed-rtc/diagnose.ts \
+  --negotiation "$RUN_ID" 25 25 "$PRIVATE/results.jsonl" "$PRIVATE/events.jsonl" \
+  > "$PRIVATE/negotiation.json"
+```
+
+The [negotiation report](../../../packages/shared-test/rallar-bb-test/distributed-artifact-analysis/mixed-rtc/negotiation/compute-fleet-negotiation.ts) follows local runtime ordinals. Milestone offsets are milliseconds relative to that browser's readiness wait. A negative offset precedes the wait. Never subtract offsets from different browsers. The report identifies observers by roster label and masks native identities with ordinals. Unresolved peers remain anonymous. Readiness, historical lane openings, selected targets and received controls are distinct observations. An exit code of zero means scoped diagnostics were found. Use the fleet verifier to qualify delivery.
+
+[Signaling accounting](../../../packages/shared-test/rallar-bb-test/distributed-artifact-analysis/mixed-rtc/negotiation/compute-signal-transit.ts) matches recorded signaling commitments, receiver admissions and consumer returns using message, trace, correlation and session identity. Counts cover offers, answers and ICE candidates together. A consumer return does not prove an accepted description. Unmatched evidence does not locate a lost message. Keep the original recording and use its scope when investigating missing stages.
 
 ### Diagnose a Recipe Console export
 

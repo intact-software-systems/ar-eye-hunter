@@ -8,7 +8,7 @@ export class MissingRecordedRows extends Error {}
 
 export async function readMixedRtcRows(
     response: Response,
-    source: 'results' | 'samples'
+    source: 'results' | 'events' | 'samples'
 ): Promise<JsonComparisonObject[]> {
     const rows: JsonComparisonObject[] = [];
     for await (const row of streamMixedRtcRows(response, source)) {

@@ -32,6 +32,10 @@ import {
 } from '@shared-test/rallar-bb-test/distributed-artifact-analysis/mixed-rtc/decode-mixed-rtc-evidence.ts';
 import { mixedRtcRoster } from '@shared-test/rallar-bb-test/distributed-artifact-analysis/mixed-rtc/mixed-rtc-pair.ts';
 
+import {
+    expectMembershipSchedule,
+    type LocalMembershipSchedule
+} from './distributed-recipes/local-membership-schedule.ts';
 import { runLocalMixedRtc } from './distributed-recipes/run-local-mixed-rtc.ts';
 
 test.skip(() => test.info().project.metadata.localMixedRtc !== true, 'Requires the validated local mixed RTC stack.');
@@ -73,17 +77,39 @@ if (process.env.RALLAR_BLACK_BOX_LOCAL_MIXED_RTC_STAGGER === '1') {
     });
 }
 
-const fleets = [{ github: '2', cloudflare: '1' }];
-if (process.env.RALLAR_BLACK_BOX_LOCAL_MIXED_RTC_SCALE === '1') {
-    test.describe.configure({ mode: 'serial', retries: 0 });
+interface LocalFleet {
+    readonly github: string;
+    readonly cloudflare: string;
+    readonly schedule?: LocalMembershipSchedule.Mode;
+}
+
+const scale = process.env.RALLAR_BLACK_BOX_LOCAL_MIXED_RTC_SCALE === '1';
+const negotiation = process.env.RALLAR_BLACK_BOX_LOCAL_MIXED_RTC_NEGOTIATION === '1';
+if (scale || negotiation) {
+    // A failed control must not skip the remaining negotiation experiments.
+    test.describe.configure({ mode: negotiation ? 'default' : 'serial', retries: 0 });
+}
+
+const fleets: LocalFleet[] = [{ github: '2', cloudflare: '1' }];
+if (scale) {
     fleets.push(
         { github: '5', cloudflare: '5' },
         { github: '15', cloudflare: '15' }
     );
 }
 
-for (const { github, cloudflare } of fleets) {
-    const title = `local mixed RTC fleet ${github}+${cloudflare} delivers reciprocal controls` +
+if (negotiation) {
+    fleets.push(
+        { github: '15', cloudflare: '15', schedule: 'synchronized' },
+        { github: '25', cloudflare: '25', schedule: 'synchronized' },
+        { github: '25', cloudflare: '25', schedule: 'staggered' },
+        { github: '25', cloudflare: '25', schedule: 'two waves' }
+    );
+}
+
+for (const { github, cloudflare, schedule } of fleets) {
+    const prefix = schedule ? `negotiation ${schedule} ` : '';
+    const title = `${prefix}local mixed RTC fleet ${github}+${cloudflare} delivers reciprocal controls` +
         ' and keeps missing starts diagnostic only';
     test(title, async ({ browser, request }) => {
         const fleet = computeMixedFleet(github, cloudflare);
@@ -91,7 +117,10 @@ for (const { github, cloudflare } of fleets) {
             throw new Error(`Expected a supported ${github}+${cloudflare} fleet`);
         }
         const { roster } = fleet;
-        const { runId, rows, events, samples } = await runLocalMixedRtc({ browser, request }, roster);
+        const { runId, rows, events, samples, joins } = await runLocalMixedRtc({ browser, request, schedule }, roster);
+        if (schedule) {
+            expectMembershipSchedule(schedule, fleet.total, joins);
+        }
         expectLayoutRelease(runId, roster, events);
         const ice = computeFleetIceReport(
             runId,

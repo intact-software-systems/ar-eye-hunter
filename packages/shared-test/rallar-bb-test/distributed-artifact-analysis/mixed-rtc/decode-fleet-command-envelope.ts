@@ -8,9 +8,7 @@ import {
     type FleetCommandRuntime,
     type FleetCommandScope
 } from './decode-fleet-command-runtime.ts';
-import { matchesFleetRoom } from './decode-fleet-formation-diagnostic.ts';
-import { isJsonObject, MIXED_RECIPE_ID, type MixedCommand } from './decode-mixed-rtc-evidence.ts';
-import { mixedRtcRoomScope } from './mixed-rtc-pair.ts';
+import { isJsonObject, matchesCommandScope, MIXED_RECIPE_ID, type MixedCommand } from './decode-mixed-rtc-evidence.ts';
 
 export const FLEET_COMMANDS = [
     { commandId: 'rtc-absence-connect', kind: 'rtc.connect' },
@@ -147,7 +145,7 @@ export function decodeFleetChildScope(
         if (capture === undefined) {
             continue;
         }
-        if (!isJsonObject(capture) || !matchesIfRecorded(capture.rootCommandId, scope.rootCommandId)) {
+        if (!isJsonObject(capture)) {
             return undefined;
         }
         const { runtimeId, generation } = capture;
@@ -163,13 +161,6 @@ export function decodeFleetChildScope(
         runtime = { runtimeId, generation };
     }
     return { runtime };
-}
-
-export function matchesCommandScope(record: JsonComparisonObject, scope: FleetCommandScope): boolean {
-    return matchesIfRecorded(record.rootCommandId, scope.rootCommandId) && matchesIfRecorded(record.replayed, false) &&
-        matchesIfRecorded(record.runId, scope.runId) &&
-        matchesIfRecorded(record.agentId, scope.agentId) &&
-        matchesFleetRoom(record, { ...mixedRtcRoomScope, groupId: scope.runId });
 }
 
 export function matchesIfRecorded(value: JsonValue | undefined, expected: JsonValue | undefined): boolean {

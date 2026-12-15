@@ -207,6 +207,26 @@ it.each([
     });
 });
 
+it.each([
+    { runId: 'foreign' },
+    { agentId: 'other' },
+    { kind: 'wrong' },
+    { rootCommandId: 'wrong' },
+    { capture: { rootCommandId: 'wrong' } }
+])('rejects conflicting start identity %j for collection and qualification', (conflict) => {
+    const github = createStart('github-01', 'a', 'b');
+    const cloudflare = createStart('cloudflare-02', 'b', 'a');
+    Object.assign(github.row.fullResult, conflict);
+    const rows = [github.row, cloudflare.row];
+    const roster = { github: ['github-01'], cloudflare: ['cloudflare-02'] };
+    const events = [github, cloudflare].map(({ row, event }) => ({ agentId: row.agentId, value: event }));
+    expect.soft(computeMixedRtcReceipts('trial', rows, []).passed).toBe(false);
+    expect(computeFleetReceipts({ runId: 'trial', roster, rows, events })).toMatchObject({
+        passed: false,
+        startResults: [{ agentId: 'github-01', status: 'invalid' }, { agentId: 'cloudflare-02', status: 'recorded' }]
+    });
+});
+
 it.each([{ status: 'failed' }, { replayed: true }, { recipeId: 'different' }])(
     'disqualifies a contradictory recorded recipe %j',
     ({ recipeId, ...result }) => {

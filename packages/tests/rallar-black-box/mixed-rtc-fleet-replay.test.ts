@@ -13,6 +13,7 @@ import {
 } from 'vitest';
 
 import { computeFleetReplay } from '@shared-test/rallar-bb-test/distributed-artifact-analysis/mixed-rtc/compute-fleet-replay.ts';
+import { toMixedStartCommandId } from '@shared-test/rallar-bb-test/distributed-artifact-analysis/mixed-rtc/decode-mixed-rtc-evidence.ts';
 
 const evidence = { runId: 'trial', roster: { github: ['github-01', 'github-02'], cloudflare: ['cloudflare-03'] }, rows: [], events: [] };
 const first = { agentId: 'github-01', provider: 'github', measured: false, routes: ['private'] };
@@ -52,8 +53,51 @@ async function createReplay() {
             events,
             ice
         ], { encoding: 'utf8' });
-    return { ice, verify };
+    const negotiate = (runId: string) =>
+        spawnSync(process.execPath, [
+            '--import',
+            'tsx',
+            'scripts/hosted-rallar/mixed-rtc/diagnose.ts',
+            '--negotiation',
+            runId,
+            '2',
+            '1',
+            results,
+            events
+        ], { encoding: 'utf8' });
+    return { ice, events, verify, negotiate };
 }
+
+it('replays scoped pending RTC evidence without exposing raw events or granting delivery credit', async () => {
+    const { events, negotiate } = await createReplay();
+    const agentId = first.agentId;
+    const runId = evidence.runId;
+    const value = {
+        kind: 'diagnostic',
+        eventId: 'private-id',
+        topic: 'rallar.bb.rtc.readiness_wait_started',
+        commandId: 'rtc-absence-connect',
+        connection: 'absenceRtc',
+        transport: 'realtime',
+        atEpochMs: 1000,
+        history: { runtimeId: 'private-runtime', generation: 1, ordinal: 1 },
+        control: { runId, agentId, rootCommandId: toMixedStartCommandId(runId, agentId) },
+        payload: { extra: 'private-data' }
+    };
+    await writeFile(events, JSON.stringify({ agentId, value }));
+    const replay = negotiate(runId);
+    expect(replay.status, replay.stderr).toBe(0);
+    expect(replay.stdout).not.toContain('private');
+    const report = JSON.parse(replay.stdout);
+    expect(report).not.toHaveProperty('passed');
+    expect(report.observed).toBe(1);
+    expect(report.agents[0]).toMatchObject({ agentId, readiness: 'pending' });
+    expect(negotiate('another-run').status).toBe(2);
+    await writeFile(events, 'private-invalid');
+    const malformed = negotiate(runId);
+    expect(malformed.status).toBe(2);
+    expect(malformed.stderr + malformed.stdout).not.toContain('private');
+});
 
 it('recomputes pooled and observer summaries from sanitized observations without qualifying missing delivery', async () => {
     const { ice, verify } = await createReplay();
