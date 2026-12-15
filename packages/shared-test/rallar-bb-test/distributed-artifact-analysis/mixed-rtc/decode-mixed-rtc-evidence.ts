@@ -2,7 +2,7 @@ import type { JsonComparisonObject, JsonValue } from '../../../json-compare/comp
 import { isIdentityList, isSameIdentitySet } from '../../browser/diagnostic-recording/routine-diagnostic-values.ts';
 
 import type { MixedRoster } from './compute-mixed-fleet.ts';
-import type { FleetCommandScope } from './decode-fleet-command-runtime.ts';
+import { matchesCommandScope } from './decode-fleet-command-runtime.ts';
 import { matchesFleetRoom } from './decode-fleet-formation-diagnostic.ts';
 import { mixedRtcRoomScope } from './mixed-rtc-pair.ts';
 
@@ -108,22 +108,6 @@ export function decodeMixedStart(
         status: scoped && (success || failure) ? 'recorded' : 'invalid',
         succeeded: success && scoped && results.every(isSuccessfulResult)
     };
-}
-
-export function matchesCommandScope(record: JsonComparisonObject, scope: FleetCommandScope): boolean {
-    const {
-        rootCommandId = scope.rootCommandId,
-        replayed = false,
-        runId = scope.runId,
-        agentId = scope.agentId,
-        capture
-    } = record;
-    return runId === scope.runId && agentId === scope.agentId && replayed === false &&
-        rootCommandId === scope.rootCommandId &&
-        (capture === undefined ||
-            isJsonObject(capture) &&
-                (capture.rootCommandId === undefined || capture.rootCommandId === scope.rootCommandId)) &&
-        matchesFleetRoom(record, { ...mixedRtcRoomScope, groupId: scope.runId });
 }
 
 export function decodeConnection(runId: string, results: readonly JsonComparisonObject[]): Connection | undefined {

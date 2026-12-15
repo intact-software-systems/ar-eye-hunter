@@ -4,11 +4,14 @@ import { isIdentity } from '../../../browser/diagnostic-recording/routine-diagno
 
 import type { FleetEvidence, FleetIndex } from '../compute-participants.ts';
 import { matchesIfRecorded } from '../decode-fleet-command-envelope.ts';
-import { matchesFleetCommandRuntime, type FleetCommandRuntime } from '../decode-fleet-command-runtime.ts';
+import {
+    matchesCommandScope,
+    matchesFleetCommandRuntime,
+    type FleetCommandRuntime
+} from '../decode-fleet-command-runtime.ts';
 import { matchesFleetRoom } from '../decode-fleet-formation-diagnostic.ts';
 import {
     isJsonObject,
-    matchesCommandScope,
     toMixedStartCommandId
 } from '../decode-mixed-rtc-evidence.ts';
 import { mixedRtcRoomScope } from '../mixed-rtc-pair.ts';

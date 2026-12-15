@@ -9,13 +9,13 @@ import type { Agent, FleetEvidence, FleetIndex } from '../compute-participants.t
 import { matchesIfRecorded } from '../decode-fleet-command-envelope.ts';
 import {
     decodeFleetCommandRuntime,
+    matchesCommandScope,
     matchesFleetCommandRuntime,
     type FleetCommandRuntime,
     type FleetCommandScope
 } from '../decode-fleet-command-runtime.ts';
 import {
     isJsonObject,
-    matchesCommandScope,
     matchesConnectionRelease,
     toMixedStartCommandId
 } from '../decode-mixed-rtc-evidence.ts';

@@ -5,10 +5,11 @@ import type { RallarBlackBoxTestCommandKind } from '../../rallar-black-box-test-
 
 import {
     decodeFleetCommandRuntime,
+    matchesCommandScope,
     type FleetCommandRuntime,
     type FleetCommandScope
 } from './decode-fleet-command-runtime.ts';
-import { isJsonObject, matchesCommandScope, MIXED_RECIPE_ID, type MixedCommand } from './decode-mixed-rtc-evidence.ts';
+import { isJsonObject, MIXED_RECIPE_ID, type MixedCommand } from './decode-mixed-rtc-evidence.ts';
 
 export const FLEET_COMMANDS = [
     { commandId: 'rtc-absence-connect', kind: 'rtc.connect' },

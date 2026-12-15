@@ -1,3 +1,4 @@
+import { isApiJsonObject } from '../../../../shared/api/api-json-value.ts';
 import type { JsonComparisonObject, JsonValue } from '../../../json-compare/compare-json-values.ts';
 import { isNonnegativeInteger } from '../../browser/diagnostic-recording/routine-diagnostic-values.ts';
 import type { ControlClientIdentity } from '../../control-protocol.ts';
@@ -5,7 +6,8 @@ import type { RallarBlackBoxTestRuntimeStatus } from '../../rallar-black-box-tes
 import { decodeNonBlankText } from '../../runtime/decode-runtime-result-values.ts';
 import { validateEventHistoryPolicy, type RallarBlackBoxEventHistory } from '../../runtime/event-history.ts';
 
-import { isJsonObject } from './decode-mixed-rtc-evidence.ts';
+import { matchesFleetRoom } from './decode-fleet-formation-diagnostic.ts';
+import { mixedRtcRoomScope } from './mixed-rtc-pair.ts';
 
 export interface FleetCommandRuntime {
     readonly eventId: string;
@@ -30,6 +32,22 @@ const runtimeStatuses: readonly RallarBlackBoxTestRuntimeStatus[] = [
     'cancelled'
 ];
 
+export function matchesCommandScope(record: JsonComparisonObject, scope: FleetCommandScope): boolean {
+    const {
+        rootCommandId = scope.rootCommandId,
+        replayed = false,
+        runId = scope.runId,
+        agentId = scope.agentId,
+        capture
+    } = record;
+    return runId === scope.runId && agentId === scope.agentId && replayed === false &&
+        rootCommandId === scope.rootCommandId &&
+        (capture === undefined ||
+            isApiJsonObject(capture) &&
+                (capture.rootCommandId === undefined || capture.rootCommandId === scope.rootCommandId)) &&
+        matchesFleetRoom(record, { ...mixedRtcRoomScope, groupId: scope.runId });
+}
+
 // Event and result ordinals count different things. Only the runtime and generation must agree.
 export function decodeFleetCommandRuntime(
     event: JsonComparisonObject,
@@ -40,12 +58,12 @@ export function decodeFleetCommandRuntime(
     const eventId = decodeNonBlankText(event.eventId);
     if (
         !eventId || !isNonnegativeInteger(event.atEpochMs) ||
-        !isJsonObject(history) || !isNonnegativeInteger(history.ordinal) || history.ordinal === 0
+        !isApiJsonObject(history) || !isNonnegativeInteger(history.ordinal) || history.ordinal === 0
     ) {
         return undefined;
     }
     if (
-        control !== undefined && (!isJsonObject(control) || control.runId !== scope.runId ||
+        control !== undefined && (!isApiJsonObject(control) || control.runId !== scope.runId ||
             control.agentId !== scope.agentId || control.rootCommandId !== scope.rootCommandId)
     ) {
         return undefined;
@@ -60,7 +78,7 @@ export function decodeFleetCommandRuntime(
         return { eventId, eventOrdinal, runtimeId, generation, assignment: undefined, sequenceKeys };
     }
     if (
-        !isJsonObject(capture) || capture.rootCommandId !== scope.rootCommandId ||
+        !isApiJsonObject(capture) || capture.rootCommandId !== scope.rootCommandId ||
         capture.runtimeId !== runtimeId || capture.generation !== generation ||
         !isNonnegativeInteger(capture.assignment) || !isNonnegativeInteger(capture.ordinal) || capture.ordinal === 0
     ) {
@@ -86,7 +104,7 @@ export function matchesFleetStats(
 ): boolean {
     const { counters, eventHistory, resultRetention } = value;
     if (
-        !isJsonObject(counters) || !isJsonObject(eventHistory) || !isJsonObject(resultRetention) ||
+        !isApiJsonObject(counters) || !isApiJsonObject(eventHistory) || !isApiJsonObject(resultRetention) ||
         !runtimeStatuses.some((status) => status === value.status) ||
         eventHistory.runtimeId !== runtime.runtimeId || eventHistory.generation !== runtime.generation ||
         validateEventHistoryPolicy(eventHistory.policy).length > 0
@@ -95,10 +113,10 @@ export function matchesFleetStats(
     }
     const { countsByKind, capture, totalEvents, retainedEvents, evictedEvents, reconnects } = eventHistory;
     if (
-        !isJsonObject(countsByKind) || !isNonnegativeInteger(totalEvents) ||
+        !isApiJsonObject(countsByKind) || !isNonnegativeInteger(totalEvents) ||
         !isNonnegativeInteger(retainedEvents) || !isNonnegativeInteger(evictedEvents) ||
         !isNonnegativeInteger(reconnects) || reconnects > totalEvents ||
-        retainedEvents + evictedEvents !== totalEvents || !isJsonObject(capture) ||
+        retainedEvents + evictedEvents !== totalEvents || !isApiJsonObject(capture) ||
         !matchesStatsCapture(capture, scope, { ...runtime, totalEvents })
     ) {
         return false;
@@ -131,8 +149,8 @@ function matchesStatsCapture(
         return identity === undefined && start === undefined && reason === undefined;
     }
     if (
-        !isJsonObject(identity) || identity.runId !== scope.runId || identity.agentId !== scope.agentId ||
-        !isJsonObject(start) || start.runtimeId !== history.runtimeId ||
+        !isApiJsonObject(identity) || identity.runId !== scope.runId || identity.agentId !== scope.agentId ||
+        !isApiJsonObject(start) || start.runtimeId !== history.runtimeId ||
         !isNonnegativeInteger(start.generation) || start.generation > history.generation ||
         !isNonnegativeInteger(start.ordinal) || start.ordinal === 0 ||
         (start.generation === history.generation && start.ordinal > history.totalEvents + 1)
