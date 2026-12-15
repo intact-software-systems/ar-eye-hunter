@@ -194,6 +194,7 @@ export class SoloPlay {
 
     private companion?: {
         body: PlayObject;
+        source: WorldObject;
         original: PlayObject | undefined;
         movement: CompanionMovement;
         travelling: boolean;
@@ -211,7 +212,7 @@ export class SoloPlay {
         if (this.companion) {
             const { body, original } = this.companion;
             if (
-                here && original && original.item === home && this.companion.travelling === travelling &&
+                here && original && this.companion.source === home && this.companion.travelling === travelling &&
                 this.companion.movement === movement
             ) {
                 return body.item;
@@ -255,7 +256,11 @@ export class SoloPlay {
             this.objects.push(body);
         }
         this.byId.set(item.id, body);
-        this.companion = { body, original, travelling, movement };
+        this.companion = { body, source: home, original, travelling, movement };
+        if (travelling && movement === 'Fly' && entry === 'arrival') {
+            const player = this.players.get('solo') ?? new Participant('solo', this.soloStart());
+            flyAlongside(body, this.flight ?? { ...player.eyes, yaw: player.yaw }, this.terrain, true);
+        }
         return item;
     }
 
@@ -349,6 +354,10 @@ export class SoloPlay {
         }
         const player = new Participant('solo', spawn);
         this.faceCreation(player, body);
+        if (meeting?.travelling && meeting.movement === 'Fly') {
+            flyAlongside(body, { ...player.eyes, yaw: player.yaw }, this.terrain, true);
+            player.pitch = 0;
+        }
         if (body.item.abilities?.enabled.some(controlsMotion)) {
             player.enter(body, this.space(), this.tick);
         }

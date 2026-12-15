@@ -88,17 +88,19 @@ export function arrivingCompanion(
 export function flyAlongside(
     body: PlayObject,
     leader: GroundPoint & { y: number; yaw: number; },
-    terrain: FjordWorld['terrain']
+    terrain: FjordWorld['terrain'],
+    arrival = false
 ) {
-    const reach = Math.max(5, Math.hypot(body.box.width, body.box.depth) * 3.2);
-    const right = reach * .11;
+    const size = body.travelSize ?? body.box;
+    const reach = Math.max(7, Math.hypot(size.width, size.depth) * 3.4);
+    const right = reach * .045;
     const dx = leader.x - reach * Math.sin(leader.yaw) + right * Math.cos(leader.yaw) - body.box.x;
     const dz = leader.z - reach * Math.cos(leader.yaw) - right * Math.sin(leader.yaw) - body.box.z;
-    const ratio = Math.min(1, step * 24 / Math.max(.01, Math.hypot(dx, dz)));
+    const ratio = arrival ? 1 : Math.min(1, step * 24 / Math.max(.01, Math.hypot(dx, dz)));
     const box = { ...body.box, x: body.box.x + dx * ratio, z: body.box.z + dz * ratio, yaw: leader.yaw };
     const ground = terrain ? groundLevel(terrain, box) : 0;
     const target = Math.max(ground + .4, leader.y + .4 - body.bounds.y);
-    const y = body.elevation + Math.max(-16 * step, Math.min(16 * step, target - body.elevation));
+    const y = arrival ? target : body.elevation + Math.max(-16 * step, Math.min(16 * step, target - body.elevation));
     body.box = box;
     body.floor = ground;
     body.altitude = Math.max(.4, y - ground);

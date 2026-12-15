@@ -169,3 +169,11 @@ it('tracks an occupied aircraft while remaining a passenger-free visitor', () =>
     expect(frame.occupied).toBe(ride.id);
     expect(frame.poses.find(({ id }) => id === bird.id)?.y).toBeGreaterThan(10);
 });
+
+it('leaves room for both wingtips on the very first portrait frame', () => {
+    const play = new SoloPlay(home);
+    play.startAtCreation(source.id, .46, { travelling: true, movement: 'Fly' });
+    const { camera, poses: [bird] } = play.advance(0, idleInput);
+    expect(bird.y).toBeGreaterThan(.5);
+    expect(Math.hypot(camera.x - bird.x, camera.z - bird.z)).toBeGreaterThan(6);
+});
