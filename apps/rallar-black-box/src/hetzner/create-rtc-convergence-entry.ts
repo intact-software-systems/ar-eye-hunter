@@ -1,6 +1,7 @@
 import { createStableRtcLayoutWait } from '@shared-test/rallar-bb-test/fixtures/create-stable-rtc-layout-wait.ts';
 import { RALLAR_BLACK_BOX_RTC_READINESS_TIMEOUT_MS } from '@shared-test/rallar-bb-test/fixtures/live-rtc-setup.ts';
 import type { RallarBlackBoxTestCommand } from '@shared-test/rallar-bb-test/rallar-black-box-test-contracts.ts';
+
 import {
     createBudgetedManifestEntry,
     HETZNER_DISTRIBUTED_MANIFEST_GROUP,
@@ -24,39 +25,7 @@ export function createRtcConvergenceEntry(agentCount: 75 | 100): HetznerDistribu
             recipeId: 'rtc-convergence',
             name: 'RTC convergence',
             continueOnFailure: false,
-            commands: [
-                ...toRoomSetup({
-                    group,
-                    connection,
-                    prefix: 'convergence',
-                    groupRequestId: 'convergence-group-{runtimeIdentity}',
-                    memberRequestId: 'convergence-member-{runtimeIdentity}'
-                }, RALLAR_BLACK_BOX_RTC_READINESS_TIMEOUT_MS),
-                barrier('connected'),
-                ...checkpoint('opening'),
-                {
-                    kind: 'wait',
-                    commandId: 'observe-send-failures',
-                    absent: true,
-                    timeoutMs: 30_000,
-                    match: { kind: 'diagnostic', topic: 'rallar.bb.rtc.send_failed' }
-                },
-                ...checkpoint('closing'),
-                {
-                    kind: 'assert',
-                    commandId: 'same-layout',
-                    operator: 'equals',
-                    source: 'resultCache.closing-send-control.value.selection.room.acceptedLayoutIdentity',
-                    comparisonSource: 'resultCache.opening-send-control.value.selection.room.acceptedLayoutIdentity'
-                },
-                {
-                    kind: 'assert',
-                    commandId: 'same-peers',
-                    operator: 'sameUniqueStringSet',
-                    source: 'resultCache.closing-send-control.value.peerIds',
-                    comparisonSource: 'resultCache.opening-send-control.value.peerIds'
-                }
-            ]
+            commands: createRtcConvergenceCommands()
         }],
         agentCount,
         profiles: ['rtc', 'convergence', 'diagnostic'],
@@ -72,6 +41,42 @@ export function createRtcConvergenceEntry(agentCount: 75 | 100): HetznerDistribu
         groupAssertions: [],
         metadata: { participantCount: agentCount, transport: 'realtime' }
     });
+}
+
+export function createRtcConvergenceCommands(): readonly RallarBlackBoxTestCommand[] {
+    return [
+        ...toRoomSetup({
+            group,
+            connection,
+            prefix: 'convergence',
+            groupRequestId: 'convergence-group-{runtimeIdentity}',
+            memberRequestId: 'convergence-member-{runtimeIdentity}'
+        }, RALLAR_BLACK_BOX_RTC_READINESS_TIMEOUT_MS),
+        barrier('connected'),
+        ...checkpoint('opening'),
+        {
+            kind: 'wait',
+            commandId: 'observe-send-failures',
+            absent: true,
+            timeoutMs: 30_000,
+            match: { kind: 'diagnostic', topic: 'rallar.bb.rtc.send_failed' }
+        },
+        ...checkpoint('closing'),
+        {
+            kind: 'assert',
+            commandId: 'same-layout',
+            operator: 'equals',
+            source: 'resultCache.closing-send-control.value.selection.room.acceptedLayoutIdentity',
+            comparisonSource: 'resultCache.opening-send-control.value.selection.room.acceptedLayoutIdentity'
+        },
+        {
+            kind: 'assert',
+            commandId: 'same-peers',
+            operator: 'sameUniqueStringSet',
+            source: 'resultCache.closing-send-control.value.peerIds',
+            comparisonSource: 'resultCache.opening-send-control.value.peerIds'
+        }
+    ];
 }
 
 function barrier(barrierId: string): RallarBlackBoxTestCommand {

@@ -52,25 +52,31 @@ async function runProbe(recipe: RallarBlackBoxTestRecipe) {
     return { ok: result.ok, observations };
 }
 
-it.each(['synchronized', 'staggered'])('%s login gives all 75 agents a full budget before the same readiness barrier', async (schedule) => {
-    const entry = createHetznerDistributedManifestCatalog().find((candidate) => candidate.filePath.endsWith('/diagnostic/auth-' + schedule + '-75-agent.json'));
+function resolveAgentRecipes(name: string) {
+    const entry = createHetznerDistributedManifestCatalog().find((candidate) => candidate.filePath.endsWith('/diagnostic/' + name + '-75-agent.json'));
     assert(entry);
     const manifest = entry.manifest;
     const targets = resolveDistributedRunTargets({ manifest, agents, nowEpochMs: 100_000, staleAfterMs: 1_000 });
     expect(targets.summary).toMatchObject({ expectedParticipantCount: 75, selected: 75 });
-    expect(Object.values(targets.summary.roleCounts)).toEqual([15, 15, 15, 15, 15]);
+    const recipes = agents.map(({ agentId }) => {
+        const selections = toDistributedAgentRecipeSelections(manifest, targets.roleAssignments, agentId);
+        expect(selections).toHaveLength(1);
+        const recipe = selections[0].recipe;
+        assert(recipe);
+        return recipe;
+    });
+    return { recipes, roleCounts: targets.summary.roleCounts };
+}
+
+it.each(['synchronized', 'staggered'])('%s login gives all 75 agents a full budget before the same readiness barrier', async (schedule) => {
+    const { recipes, roleCounts } = resolveAgentRecipes('auth-' + schedule);
+    expect(Object.values(roleCounts)).toEqual([15, 15, 15, 15, 15]);
     vi.useFakeTimers({ now: 100_000 });
     onTestFinished(() => {
         vi.useRealTimers();
     });
 
-    const probes = agents.map(({ agentId }) => {
-        const selections = toDistributedAgentRecipeSelections(manifest, targets.roleAssignments, agentId);
-        expect(selections).toHaveLength(1);
-        const recipe = selections[0].recipe;
-        assert(recipe);
-        return runProbe(recipe);
-    });
+    const probes = recipes.map(runProbe);
     await vi.runAllTimersAsync();
     const results = await Promise.all(probes);
     const delays = results.map(({ ok, observations }) => {
@@ -85,4 +91,14 @@ it.each(['synchronized', 'staggered'])('%s login gives all 75 agents a full budg
     expect(delays.sort((left, right) => left - right)).toEqual(
         Array.from({ length: 75 }, (_, index) => schedule === 'synchronized' ? 1_000 : 1_000 + Math.floor(index / 15) * 12_000)
     );
+});
+
+it('keeps each agent in its staggered login wave and runs both RTC controls only after the common barrier', () => {
+    const login = resolveAgentRecipes('auth-staggered');
+    const convergence = resolveAgentRecipes('rtc-convergence');
+    const combined = resolveAgentRecipes('rtc-convergence-staggered');
+    for (const [index, recipe] of combined.recipes.entries()) {
+        expect(recipe.continueOnFailure).toBe(false);
+        expect(recipe.commands).toEqual([...login.recipes[index].commands, ...convergence.recipes[index].commands]);
+    }
 });

@@ -77,6 +77,7 @@ export function createHetznerDistributedManifestCatalog(): readonly HetznerDistr
         createAuthenticationEntry('staggered'),
         createRtcConvergenceEntry(75),
         createRtcConvergenceEntry(100),
+        createAuthenticationEntry('staggered-convergence'),
         createAllPeerTreeEntry(75),
         createAllPeerTreeEntry(100),
         ...createRtcMessagesMediumScaleMatrixEntries()
