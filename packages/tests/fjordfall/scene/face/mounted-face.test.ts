@@ -2,9 +2,12 @@ import { readFile } from 'node:fs/promises';
 import * as THREE from 'three';
 import { expect, it } from 'vitest';
 
+import { travelParts } from '../../../../../apps/fjordfall/src/abilities/travel-parts.ts';
 import { createClip } from '../../../../../apps/fjordfall/src/parts/animation.ts';
 import { idleInput, SoloPlay } from '../../../../../apps/fjordfall/src/play/solo-play.ts';
 import { CreationMesh } from '../../../../../apps/fjordfall/src/scene/creation-mesh.ts';
+import { FacePreview } from '../../../../../apps/fjordfall/src/scene/face/face-preview.ts';
+import { motionPreview } from '../../../../../apps/fjordfall/src/swimming/motion-picker.tsx';
 import { createObject, createWorld, type FaceDesign } from '../../../../../apps/fjordfall/src/world/fjord-world.ts';
 import { parseRigidModel, ThreeRigidModels } from '../../../../game-assets/three/three-rigid-models.ts';
 
@@ -158,5 +161,42 @@ it('shows a blinking eye if art is unavailable and cancels pending reads when re
     entry.dispose();
     await loaded;
     expect(signal?.aborted).toBe(true);
+    material.dispose();
+});
+
+it('keeps each Shy eye readable on the winged boot across Bob in the 328 by 320 phone preview', async () => {
+    const grid = world.sketch.grid.map((_, i) => {
+        const x = i % 64;
+        const row = Math.floor(i / 64);
+        return Number(x >= 15 && row >= 17 && row <= 45 && x <= (row >= 36 ? 49 : 32));
+    });
+    const boot = motionPreview({
+        ...drawing,
+        sketch: { ...world.sketch, grid, depth: 6 },
+        travelDesign: { version: 1, wings: travelParts.wings },
+        faceDesign: { ...faceDesign, personality: 'Shy', flip: true, face: (5 * 4096 + 28 * 64 + 31) * 6 + 5 }
+    }, 'Bob').world.objects[0];
+    const material = new THREE.MeshLambertMaterial();
+    const entry = new CreationMesh(boot, material);
+    entry.build();
+    const camera = new THREE.PerspectiveCamera(58, 328 / 320, .025, 300);
+    const preview = new FacePreview(entry, camera);
+    await entry.face!.load(models, () => {});
+    const porcelain = entry.root.getObjectsByProperty('name', 'Porcelain');
+    expect(porcelain).toHaveLength(2);
+    for (const seconds of [0, .25, .25, .25, .25]) {
+        preview.advance(seconds, false);
+        camera.updateMatrixWorld();
+        entry.root.updateMatrixWorld(true);
+        for (const white of porcelain) {
+            const box = new THREE.Box3().setFromObject(white, true);
+            const projected = box.applyMatrix4(camera.projectionMatrix.clone().multiply(camera.matrixWorldInverse));
+            const width = (projected.max.x - projected.min.x) * 164;
+            expect(width).toBeGreaterThanOrEqual(14);
+            expect(width).toBeLessThan(17.5);
+        }
+    }
+    preview.dispose();
+    entry.dispose();
     material.dispose();
 });

@@ -113,5 +113,5 @@ function computeEyeSpan(design: FaceDesign, volume: Volume) {
     const { width, height, depth } = computeSize(volume);
     const side = design.face % 6;
     const span = Math.max(side < 2 ? depth : width, side === 2 || side === 3 ? depth : height);
-    return Math.max(.9 * BLOCK_SIZE, span * (design.style === 'Pair' ? .2 : .14));
+    return Math.max(.9 * BLOCK_SIZE, span * (design.style === 'Pair' ? .32 : .2));
 }

@@ -68,7 +68,7 @@ export class FacePreview {
         const tick = this.seconds * 60;
         const { entry, size, center, camera, visitor } = this;
         entry.play(this.pose, tick, reduced);
-        const halfHeight = Math.max(size.y * .67, size.x * .83 / camera.aspect, .035);
+        const halfHeight = Math.max(size.y * .67, size.x * .7 / camera.aspect, .035);
         const distance = halfHeight / tangent + nearClip + size.z * .5;
         camera.position.copy(center);
         camera.position.z += distance;
