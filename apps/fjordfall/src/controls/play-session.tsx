@@ -214,7 +214,7 @@ function PlayReadouts({ props, session, mode, canAdjust, replay }: PlayControls)
                 </div>
             )}
             <div className={hud.glow ? 'play-status lit' : 'play-status'} style={{ color: hud.glow }} role="status">
-                {(hud.message || hud.lit) && <span>{hud.message || 'Lights on'}</span>}
+                {(hud.message || (hud.lit && !adventure)) && <span>{hud.message || 'Lights on'}</span>}
             </div>
         </>
     );

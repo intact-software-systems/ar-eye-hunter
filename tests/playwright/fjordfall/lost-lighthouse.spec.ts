@@ -1,6 +1,6 @@
 import { expect, test } from '@playwright/test';
 
-import { button, picture } from './studio-controls.ts';
+import { button, picture, worldFile } from './studio-controls.ts';
 
 test('sail to the dark lighthouse and relight it, then replay aboard the same boat', async ({ page }) => {
     await page.goto('/');
@@ -66,4 +66,23 @@ test.describe('reduced motion and missing lighthouse model', () => {
         await page.keyboard.up('w');
         await picture(page, 'fallback');
     });
+});
+
+test('Rocky passage leaves the route visible and the obstacle editable', async ({ page }) => {
+    await page.goto('/');
+    for (const name of ['Choose world', 'Adventures', 'The Lost Lighthouse', 'Use starter']) {
+        await button(page, name).click();
+    }
+    await page.getByRole('checkbox', { name: 'Rocky passage' }).check();
+    await button(page, 'Start adventure').click();
+    await expect(page.getByRole('button', { name: /^Exit / })).toBeVisible();
+    await page.keyboard.down('w');
+    await expect(page.getByText(/Quest 1 \/ 3/)).toBeVisible({ timeout: 16000 });
+    await page.keyboard.up('w');
+    await picture(page, 'rocky');
+    await expect(page.getByText('Lights on')).toBeHidden();
+    await button(page, 'Edit world').click();
+    await expect(button(page, 'Saved')).toBeVisible();
+    const { world } = await worldFile(page);
+    expect(world.objects).toContainEqual(expect.objectContaining({ name: 'Split Rock', solid: true }));
 });

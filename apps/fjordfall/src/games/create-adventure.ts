@@ -153,7 +153,7 @@ function createSplitRock(world: FjordWorld): WorldObject {
         ...createObject(world, 'split-rock', { x: 0, z: -4.5 }),
         name: 'Split Rock',
         material: 'Stone',
-        sketch: starter(['  W', ' WN  W', ' RN WR', 'NNNRNN', 'NNNNNN', 'BNNNNB'])
+        sketch: starter([' W', ' WW  W', ' WR WW', ' RN RW', 'NRN NR', 'NNRWRN', 'NNNRNN', 'BNNNNB'])
     };
 }
 

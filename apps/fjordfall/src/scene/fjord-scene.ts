@@ -641,6 +641,10 @@ export class FjordScene {
                 continue;
             }
             const mesh = entry.root;
+            if (this.lighthouse && pose.id === 'sunstone' && pose.lit) {
+                mesh.visible = false;
+                continue;
+            }
             mesh.visible = entry.deckHeight !== undefined || pose.id !== frame.occupied ||
                 Math.hypot(frame.camera.x - pose.x, frame.camera.z - pose.z) > firstPersonRadius;
             mesh.position.set(pose.x, pose.y, pose.z);
