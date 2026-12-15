@@ -1,0 +1,39 @@
+import * as THREE from 'three';
+import { expect, it } from 'vitest';
+
+import { createCompanionHouse } from '../../../../apps/fjordfall/src/scene/companion-house.ts';
+import type { CompanionHouse } from '../../../../apps/fjordfall/src/world/companion-choice.ts';
+
+const cabin: CompanionHouse = { roof: 'Gable', paint: 'Berry', left: 'Empty', right: 'Empty' };
+
+function height(house: THREE.Group, x: number) {
+    const ray = new THREE.Raycaster(new THREE.Vector3(x, 4, 0), new THREE.Vector3(0, -1, 0));
+    return ray.intersectObject(house)[0].point.y;
+}
+
+function front(house: THREE.Group, x: number, y: number) {
+    const ray = new THREE.Raycaster(new THREE.Vector3(x, y, 4), new THREE.Vector3(0, 0, -1));
+    return ray.intersectObject(house)[0].point.z;
+}
+
+it('fits the same plot and leaves the centre open under three distinct rooflines', () => {
+    const slopes = new Map<string, number>();
+    for (const roof of ['Gable', 'Round', 'Flat'] as const) {
+        const house = createCompanionHouse({ ...cabin, roof });
+        const bounds = new THREE.Box3().setFromObject(house);
+        expect(bounds.max.x).toBeCloseTo(2);
+        expect(bounds.min.x).toBeCloseTo(-2);
+        expect(bounds.max.z).toBeCloseTo(1.2);
+        expect(bounds.min.z).toBeCloseTo(-1.2);
+        expect(bounds.max.y).toBeLessThanOrEqual(3);
+        for (const x of [-.8, 0, .8]) {
+            for (const y of [.05, .8, 1.6]) {
+                expect(front(house, x, y)).toBeLessThan(-.8);
+            }
+        }
+        slopes.set(roof, height(house, 0) - height(house, 1.15));
+    }
+    expect(slopes.get('Flat')).toBeCloseTo(0);
+    expect(slopes.get('Round')).toBeGreaterThan(.05);
+    expect(slopes.get('Gable')).toBeGreaterThan(slopes.get('Round')! + .08);
+});
