@@ -76,6 +76,20 @@ export class PipEncounter {
         }
     }
 
+    hitsKettle(ray: THREE.Raycaster, scene: THREE.Scene) {
+        if (!this.near || !this.root.visible) {
+            return false;
+        }
+        const surfaces: THREE.Mesh[] = [];
+        scene.traverseVisible((node) => {
+            if (node instanceof THREE.Mesh) {
+                surfaces.push(node);
+            }
+        });
+        const hit = ray.intersectObjects(surfaces, false)[0];
+        return !!hit && !!this.kettle.root.getObjectById(hit.object.id);
+    }
+
     private exchangeGlance(tick: number, copy: CreationMesh | undefined) {
         if (!copy?.root.visible || !copy.face) {
             return false;

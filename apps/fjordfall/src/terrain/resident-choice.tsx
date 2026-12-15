@@ -117,13 +117,15 @@ export function PipPortrait() {
             <path fill="none" strokeWidth="5" d="M45 20q25-8 9 17l-8 4" />
             <path fill="#ffbf43" d="M18 15h26q16 20 1 32H19l-7-12L2 21l8-3 7 9z" />
             <path fill="#ff725a" d="M14 16Q15 7 27 7V3h9v4q10 0 12 9z" />
-            <g fill="#fff">
-                <ellipse cx="24" cy="29" rx="8" ry="10" />
-                <ellipse cx="40" cy="29" rx="8" ry="10" />
-            </g>
-            <g fill="#282540">
-                <circle cx="25" cy="30" r="3" />
-                <circle cx="41" cy="30" r="3" />
+            <g className="pip-eyes">
+                <g fill="#fff">
+                    <ellipse cx="24" cy="29" rx="8" ry="10" />
+                    <ellipse cx="40" cy="29" rx="8" ry="10" />
+                </g>
+                <g className="pip-pupils" fill="#282540">
+                    <circle cx="25" cy="30" r="3" />
+                    <circle cx="41" cy="30" r="3" />
+                </g>
             </g>
             <path fill="none" d="M28 40q4 5 8 0" />
         </svg>

@@ -249,6 +249,8 @@ function PlayActions(controls: PlayControls & { readonly occupied: WorldObject |
             )}
             {pip && hud.nearPip && !hud.driving && !mode && (
                 <MeetPip
+                    canvas={props.canvas}
+                    scene={props.scene}
                     studio={studio}
                     input={input}
                     place={placeBorrowedCopy}

@@ -541,6 +541,10 @@ export class FjordScene {
         return this.pip?.near ?? false;
     }
 
+    hitsPip(point: GroundPoint) {
+        return this.pip?.hitsKettle(this.ray(point), this.scene) ?? false;
+    }
+
     meetPip(world: FjordWorld | undefined, borrowedVersion?: string) {
         this.pip?.dispose();
         this.pip = undefined;

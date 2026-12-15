@@ -30,3 +30,19 @@ dialog.pip-visit:not(:has(.face-workshop)) { width: min(94vw, 420px); }
 .pip-sketch .row { gap: 4px; }
 .pip-sketch button { padding: 4px; flex: 1; }
 .pip-sketch i { display: block; width: 20px; height: 20px; border-radius: 50%; }
+
+@media (prefers-reduced-motion: no-preference) {
+    .pip-tip .pip-eyes {
+        transform-origin: 32px 29px;
+        animation: pip-blink 4s infinite;
+    }
+    .pip-tip .pip-pupils { animation: pip-glance 4s infinite; }
+}
+@keyframes pip-blink {
+    0%, 22%, 27%, 100% { transform: scaleY(1); }
+    24% { transform: scaleY(.08); }
+}
+@keyframes pip-glance {
+    0%, 22%, 85%, 100% { transform: translate(0); }
+    32%, 74% { transform: translate(-4px, 2px); }
+}

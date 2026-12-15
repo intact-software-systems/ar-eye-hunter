@@ -150,3 +150,46 @@ test.describe('without downloaded art', () => {
         expect(world.sketch.grid.some(Boolean)).toBe(false);
     });
 });
+
+test('tap Pip in Play without opening the visit on a camera drag', async ({ page, hasTouch }) => {
+    test.skip(!hasTouch, 'Touching the kettle on a phone');
+    await page.setViewportSize({ width: 390, height: 844 });
+    await page.emulateMedia({ reducedMotion: 'reduce' });
+    await startFjordfall(page);
+    const visit = page.getByRole('dialog', { name: 'Meet Pip' });
+    const prompt = button(page, 'How did you do that?');
+    await page.getByLabel('Play speed').selectOption('0.25');
+    await page.keyboard.down('w');
+    await prompt.waitFor();
+    await page.keyboard.up('w');
+    await picture(page, 'pip-before-tap');
+    await page.mouse.move(340, 385);
+    await page.mouse.down();
+    await page.mouse.move(285, 385);
+    await page.mouse.move(340, 385);
+    await page.mouse.up();
+    await expect(visit).toHaveCount(0);
+    await page.touchscreen.tap(120, 385);
+    await expect(visit).toHaveCount(0);
+    await page.touchscreen.tap(340, 385);
+    await expect(visit).toBeVisible();
+    await button(page, 'Cancel').tap();
+    await page.getByLabel('Play speed').selectOption('1');
+    await page.mouse.move(340, 385);
+    await page.mouse.down();
+    await page.mouse.move(100, 385, { steps: 6 });
+    await page.mouse.up();
+    // Allow the camera to consume the drag before tapping the old screen position.
+    await page.evaluate(() =>
+        new Promise<void>((resolve) => {
+            requestAnimationFrame(() => requestAnimationFrame(() => requestAnimationFrame(() => resolve())));
+        })
+    );
+    await picture(page, 'pip-turned');
+    await page.touchscreen.tap(340, 385);
+    await expect(visit).toHaveCount(0);
+    await button(page, 'Hide residents').tap();
+    await expect(prompt).toHaveCount(0);
+    await page.touchscreen.tap(340, 385);
+    await expect(visit).toHaveCount(0);
+});
