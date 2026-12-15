@@ -23,9 +23,24 @@ The best evidence of success is a creation the designers never thought of.
 [Living drawings](fjordfall-living-drawings.md) introduced the lagoon and
 the fin. [Wings and wheels](fjordfall-wings-wheels.md) let the same drawing
 drive and fly. The [current workshop](../../apps/fjordfall/README.md#fly-or-drive-a-drawing)
-also offers animation, walking and companion recipes. The proposals below
-build on those tools. The kettle, expressive faces and resident encounters
-are new ideas.
+also offers animation, walking and companion recipes.
+
+## Play the experiments on PR #1181
+
+1. [Give your drawing a face](../../apps/fjordfall/README.md#give-a-drawing-a-face).
+   Try a single painted block or put a pair of shy eyes on a moving boot.
+2. [Meet Pip](../../apps/fjordfall/README.md#meet-pip) in a new quick
+   Fjordfall world. Save a private draft and decide whether to place a
+   copy. The suggested size and position leave space for the encounter.
+   Change either before confirming.
+
+![A hand-drawn letter and Pip looking at each other after placement](../../apps/fjordfall/first-play/phone-pip-glance.png)
+
+The first cast has one resident. The other landscape characters, starter
+remixes and new kits below are ideas for later trials. Watch what players
+try unaided before choosing one. [Face placement](../../docs/decisions/fjordfall/fj38.md)
+and [resident ownership](../../docs/decisions/fjordfall/fj39.md) describe
+what stays with the drawing and what stays on the device.
 
 ## Two ways to begin
 
@@ -189,3 +204,24 @@ or a slower start for builders. If Pip distracts more than helps, try an
 opt-in invitation or move the encounter farther from the starting point.
 This is a proposed study. Five sessions per condition can expose confusion
 but cannot establish a general preference.
+
+### Observer sheet
+
+Use a fresh local profile for each participant. Alternate the starting
+condition. Set up each session in a new quick Fjordfall world on the same
+device. Give no hints until the independent part ends. If help is needed,
+mark the step as assisted. Keep names, recordings and artwork out of the notes.
+
+| Record once per session | Observation |
+| --- | --- |
+| Anonymous session number, input device, order, Pip on or off | |
+| First thing noticed and time to first original edit | |
+| Borrowed a trick on a new shape without help | |
+| Next idea or second use, in the player's words | |
+| Could tell which work belonged to them | |
+| Found Hide and Show after the quiet-world request | |
+| Where help was needed or building slowed down | |
+
+Count independent successes separately from assisted ones. Keep the
+[original two-minute discovery task](fjordfall-living-drawings.md#how-we-will-know)
+separate so exposure to Pip does not teach that task in advance.
