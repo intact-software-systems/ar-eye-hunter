@@ -446,6 +446,10 @@ export class Studio {
     drawTool(drawTool: StudioView['drawTool']) {
         this.publish({ drawTool });
     }
+    get draftMatchesDrawing() {
+        const { world, draft, draftSource } = this.view;
+        return !!draft && jsonEquals(draftSource, world.sketch);
+    }
     create() {
         if (this.tabs.submittedDraft) {
             this.message('Waiting for the room to confirm placement.');
@@ -456,12 +460,12 @@ export class Studio {
             this.message('Finish editing this creation before making a new drawing 3D.');
             return;
         }
-        const { world, draft, draftSource } = this.view;
+        const { world, draft } = this.view;
         if (!computeVolume(world.sketch).count) {
             this.message('Draw a shape before making it 3D.');
             return;
         }
-        if (draft && jsonEquals(draftSource, world.sketch)) {
+        if (this.draftMatchesDrawing) {
             this.mode('Create');
             return;
         }
@@ -889,22 +893,7 @@ export class Studio {
         this.beginCollection([item]);
     }
     beginCollection(items: readonly WorldObject[]) {
-        if (this.view.editing) {
-            this.message('Finish editing in Create before starting another placement.');
-            return;
-        }
-        const ids = new Set(items.map((item) => item.id));
-        if (!ids.size || ids.size !== items.length || (this.view.draft && ids.has(this.view.draft.id))) {
-            this.message('Choose a collection with unique creation IDs.');
-            return;
-        }
-        const proposal = items.length === 1 ? { pending: items[0] } : collectionPlacement(items);
-        const preview = computePlacementPreview(this.view.world, 'copy', proposal);
-        if (!preview.pending) {
-            this.publish(preview);
-            return;
-        }
-        this.publish({ ...this.tabs.open('Build', this.view), placement: 'copy', tool: 'Move', ...preview });
+        this.publish(this.tabs.beginCollection(this.view, items));
     }
     beginPlacement(kind: PlacementKind) {
         if (this.view.editing) {

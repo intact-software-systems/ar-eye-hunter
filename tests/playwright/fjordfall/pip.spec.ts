@@ -51,6 +51,17 @@ async function approachPip(page: Page, touch: boolean) {
     await expect(page.getByRole('dialog', { name: 'Meet Pip' })).toBeVisible();
 }
 
+async function drawPixel(page: Page) {
+    await startFjordfall(page);
+    await button(page, 'Edit world').click();
+    const draw = page.getByRole('banner').getByRole('button', { name: 'Draw', exact: true });
+    await draw.click();
+    await button(page, 'Draw mine').click();
+    await button(page, 'Colour #455366').click();
+    await page.getByLabel('Drawing canvas').click();
+    return draw;
+}
+
 test('keep Pip’s shy eyes on a new drawing, then place and hide separately', async ({ page, hasTouch }) => {
     await startFjordfall(page);
     await approachPip(page, hasTouch);
@@ -95,12 +106,7 @@ test('keep Pip’s shy eyes on a new drawing, then place and hide separately', a
 });
 
 test('cancel on my drawing, then save a private draft without placing it', async ({ page, hasTouch }) => {
-    await startFjordfall(page);
-    await button(page, 'Edit world').click();
-    await page.getByRole('banner').getByRole('button', { name: 'Draw', exact: true }).click();
-    await button(page, 'Draw mine').click();
-    await button(page, 'Colour #455366').click();
-    await page.getByLabel('Drawing canvas').click();
+    await drawPixel(page);
     const original = (await worldFile(page)).world.sketch;
     expect(original.grid.some(Boolean)).toBe(true);
     await button(page, 'Close').click();
@@ -192,4 +198,57 @@ test('tap Pip in Play without opening the visit on a camera drag', async ({ page
     await expect(prompt).toHaveCount(0);
     await page.touchscreen.tap(340, 385);
     await expect(visit).toHaveCount(0);
+});
+
+test('Pip keeps a draft without replacing a pending Build placement', async ({ page, hasTouch }) => {
+    const draw = await drawPixel(page);
+    await button(page, 'Make 3D').click();
+    await button(page, 'Place in world').click();
+    await expect(button(page, 'Place')).toBeVisible();
+    await draw.click();
+    await button(page, 'Enter world').click();
+    await approachPip(page, hasTouch);
+    await button(page, 'Draw something new').click();
+    await page.getByLabel('New drawing blocks').click();
+    await button(page, 'Try the eyes').click();
+    await button(page, 'Keep face').click();
+    await button(page, 'Place in this world').click();
+    await expect(page.getByRole('dialog', { name: 'Meet Pip' }).getByRole('alert')).toContainText(/cancel.*Build/);
+    await button(page, 'Back to Pip').click();
+    await button(page, 'Edit world').click();
+    await expect(button(page, 'Place')).toBeVisible();
+    await button(page, 'Cancel').click();
+    await button(page, 'Worlds').click();
+    await page.getByText('My library', { exact: true }).click();
+    await button(page, 'Place draft copy').click();
+    await button(page, 'Place').click();
+    const { world } = await worldFile(page);
+    expect(world.objects).toMatchObject([{ faceDesign: { personality: 'Shy' } }]);
+});
+
+test('Pip uses the current drawing when the 3D draft is older', async ({ page, hasTouch }) => {
+    const draw = await drawPixel(page);
+    await button(page, 'Make 3D').click();
+    await draw.click();
+    const canvas = page.getByLabel('Drawing canvas');
+    const box = (await canvas.boundingBox())!;
+    await canvas.click({ position: { x: box.width / 2 + 20, y: box.height / 2 } });
+    const original = (await worldFile(page)).world.sketch;
+    expect(original.grid.filter(Boolean)).toHaveLength(2);
+    await button(page, 'Close').click();
+    await button(page, 'Enter world').click();
+    await approachPip(page, hasTouch);
+    await button(page, 'Try on my drawing').click();
+    await button(page, 'Keep face').click();
+    await button(page, 'Place in this world').click();
+    await button(page, 'Place').click();
+    const { world } = await worldFile(page);
+    expect(world.sketch).toEqual(original);
+    expect(world.objects[0].sketch.grid).toEqual(original.grid);
+    await button(page, 'Close').click();
+    await button(page, 'Resume play').click();
+    await button(page, 'How did you do that?').click();
+    await button(page, 'Try on my 3D draft').click();
+    await button(page, 'Keep face').click();
+    await expect(page.getByText('Saved in My creations')).toBeVisible();
 });

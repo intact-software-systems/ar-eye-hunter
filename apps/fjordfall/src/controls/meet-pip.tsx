@@ -179,6 +179,7 @@ interface ChoiceProps {
 
 function PipChoice({ studio, close, propose, drawing, draw }: ChoiceProps) {
     const { world, draft, draftSource } = studio.snapshot();
+    const matches = studio.draftMatchesDrawing;
     function tryDrawing(sketch: Drawing) {
         propose({ source: createObject({ ...world, sketch }, studio.nextId(), { x: 0, z: 0 }), drawing: sketch });
     }
@@ -201,15 +202,14 @@ function PipChoice({ studio, close, propose, drawing, draw }: ChoiceProps) {
                     <button className="primary" onClick={() => draw(createSketch())}>
                         Draw something new
                     </button>
-                    {draft && draftSource
-                        ? (
-                            <button onClick={() => propose({ source: draft, drawing: draftSource })}>
-                                Try on my drawing
-                            </button>
-                        )
-                        : world.sketch.grid.some(Boolean) && (
-                            <button onClick={() => tryDrawing(world.sketch)}>Try on my drawing</button>
-                        )}
+                    {!matches && world.sketch.grid.some(Boolean) && (
+                        <button onClick={() => tryDrawing(world.sketch)}>Try on my drawing</button>
+                    )}
+                    {draft && draftSource && (
+                        <button onClick={() => propose({ source: draft, drawing: draftSource })}>
+                            {matches ? 'Try on my drawing' : 'Try on my 3D draft'}
+                        </button>
+                    )}
                     {!!world.objects.length && (
                         <details>
                             <summary>Try on a creation</summary>

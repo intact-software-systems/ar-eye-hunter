@@ -8,7 +8,7 @@ import {
 } from '../materials/changed-blocks.ts';
 import { mergeWorld } from '../multiplayer/merge-world.ts';
 import type { PeerEdit } from '../multiplayer/room-edits.ts';
-import { moveSource, transformCollection } from './collection.ts';
+import { collectionPlacement, moveSource, transformCollection } from './collection.ts';
 import {
     placeObject,
     type FjordWorld,
@@ -436,6 +436,25 @@ export class Workspaces {
             this.parkedHistory = undefined;
         }
         return { editing: undefined, draft: parked?.draft, draftSource: parked?.draftSource };
+    }
+
+    beginCollection(view: StudioView, items: readonly WorldObject[]): Partial<StudioView> {
+        if (view.mode === 'Play' && this.build.pending) {
+            return { notice: 'Finish or cancel the placement in Build first.' };
+        }
+        if (view.editing) {
+            return { notice: 'Finish editing in Create before starting another placement.' };
+        }
+        const ids = new Set(items.map((item) => item.id));
+        if (!ids.size || ids.size !== items.length || (view.draft && ids.has(view.draft.id))) {
+            return { notice: 'Choose a collection with unique creation IDs.' };
+        }
+        const proposal = items.length === 1 ? { pending: items[0] } : collectionPlacement(items);
+        const preview = computePlacementPreview(view.world, 'copy', proposal);
+        if (!preview.pending) {
+            return preview;
+        }
+        return { ...this.open('Build', view), placement: 'copy', tool: 'Move', ...preview };
     }
 
     beginPlacement(view: StudioView): Partial<StudioView> {
