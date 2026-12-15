@@ -253,22 +253,9 @@ test('Pip uses the current drawing when the 3D draft is older', async ({ page, h
     await expect(page.getByText('Saved in My creations')).toBeVisible();
 });
 
-test('Pip keeps side paint and finish on a copy of a placed creation', async ({ page, hasTouch }) => {
-    await drawPixel(page);
-    for (const name of ['Make 3D', 'Edit six views', 'Expand Front', 'Face']) {
-        await button(page, name).click();
-    }
-    const views = page.getByRole('dialog', { name: 'Edit six views' });
-    const front = views.getByLabel('Front blocks', { exact: true });
-    await views.getByRole('button', { name: 'Colour #56e5b4', exact: true }).click();
-    await front.click();
-    await button(page, 'Finish').click();
-    await front.click();
+async function tryOnPlacedCreation(page: Page, hasTouch: boolean) {
     for (
         const name of [
-            'Lights',
-            'Back to views',
-            'Done',
             'Bring to life',
             'Launch as…',
             'Building',
@@ -282,13 +269,52 @@ test('Pip keeps side paint and finish on a copy of a placed creation', async ({ 
         await button(page, name).click();
     }
     const [original] = (await worldFile(page)).world.objects;
-    expect(Object.values(original.sketch.faceInks ?? {})).toEqual([8]);
-    expect(Object.values(original.sketch.faceFinishes ?? {})).toMatchObject([{ effect: 'Lights' }]);
     await button(page, 'Close').click();
     await button(page, 'Enter world').click();
     await approachPip(page, hasTouch);
     await page.getByText('Try on a creation').click();
     await button(page, original.name).click();
+    return original;
+}
+
+test('Pip shows the full face replacement warning before keeping a copy', async ({ page, hasTouch }) => {
+    await drawPixel(page);
+    for (const name of ['Make 3D', 'Bring to life', 'Face', 'Keep face']) {
+        await button(page, name).click();
+    }
+    const original = await tryOnPlacedCreation(page, hasTouch);
+    expect(original.faceDesign?.personality).toBe('Curious');
+    await expect(button(page, 'Shy')).toHaveAttribute('aria-pressed', 'true');
+    for (const [width, height] of [[320, 568], [568, 320]]) {
+        await page.setViewportSize({ width, height });
+        await picture(page, 'pip-replacement-' + width);
+        await expect(button(page, 'Keep face')).toBeInViewport({ ratio: 1 });
+        await expect.soft(page.getByText(/replace.*face.*copy only/i)).toBeInViewport({ ratio: 1 });
+    }
+    await expect(button(page, 'Keep face')).toHaveAccessibleDescription(/replace.*face.*copy only/i);
+    await button(page, 'Cancel').click();
+    await button(page, 'Edit world').click();
+    expect((await worldFile(page)).world.objects).toEqual([original]);
+});
+
+test('Pip keeps side paint and finish on a copy of a placed creation', async ({ page, hasTouch }) => {
+    await drawPixel(page);
+    for (const name of ['Make 3D', 'Edit six views', 'Expand Front', 'Face']) {
+        await button(page, name).click();
+    }
+    const views = page.getByRole('dialog', { name: 'Edit six views' });
+    const front = views.getByLabel('Front blocks', { exact: true });
+    await views.getByRole('button', { name: 'Colour #56e5b4', exact: true }).click();
+    await front.click();
+    await button(page, 'Finish').click();
+    await front.click();
+    for (const name of ['Lights', 'Back to views', 'Done']) {
+        await button(page, name).click();
+    }
+    const original = await tryOnPlacedCreation(page, hasTouch);
+    await expect(page.getByText(/replace.*face.*copy only/i)).toHaveCount(0);
+    expect(Object.values(original.sketch.faceInks ?? {})).toEqual([8]);
+    expect(Object.values(original.sketch.faceFinishes ?? {})).toMatchObject([{ effect: 'Lights' }]);
     await button(page, 'Keep face').click();
     await expect(page.getByText('Saved in My creations')).toBeVisible();
     await button(page, 'Place in this world').click();

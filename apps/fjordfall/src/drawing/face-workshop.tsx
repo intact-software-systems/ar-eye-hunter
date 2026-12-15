@@ -88,9 +88,12 @@ export function EditFace(props: FaceProps) {
 
 function useFaceSession({ studio, source, close, borrow }: SessionProps) {
     const [original] = useState(source);
+    function resolveInitialDesign(face: FaceDesign) {
+        return borrow ? { ...face, ...pipEyes } : face;
+    }
     const [design, change] = useState(() => {
-        const initial = suggestFace(original);
-        return initial && borrow ? { ...initial, ...pipEyes } : initial;
+        const suggested = suggestFace(original);
+        return suggested && resolveInitialDesign(suggested);
     });
     const [picking, pick] = useState(!design);
     const [error, report] = useState('');
@@ -115,7 +118,7 @@ function useFaceSession({ studio, source, close, borrow }: SessionProps) {
         }
     }
     function mount(face: number) {
-        change(design ? { ...design, face } : { ...newFace(face), ...(borrow ? pipEyes : {}) });
+        change(design ? { ...design, face } : resolveInitialDesign(newFace(face)));
         pick(false);
     }
     function remove() {
@@ -134,6 +137,7 @@ function useFaceSession({ studio, source, close, borrow }: SessionProps) {
         disabled,
         mount,
         error,
+        replacesFace: !!borrow && !!original.faceDesign,
         remove: borrow ? undefined : remove,
         keep: () => save(item)
     };
@@ -203,6 +207,7 @@ interface FaceControlsProps {
 
 function FaceControls({ design, session, children }: FaceControlsProps) {
     const { change, pick, disabled, original, remove, keep } = session;
+    const replacementId = session.replacesFace ? 'pip-face-replacement' : undefined;
     return (
         <>
             <div className="row">
@@ -218,7 +223,10 @@ function FaceControls({ design, session, children }: FaceControlsProps) {
             <FaceAppearance design={design} change={change} />
             <div className="row">
                 {original.faceDesign && remove && <button disabled={disabled} onClick={remove}>Remove face</button>}
-                <button className="primary" disabled={disabled} onClick={keep}>Keep face</button>
+                {replacementId && <small id={replacementId}>New eyes replace the face on this copy only.</small>}
+                <button className="primary" disabled={disabled} onClick={keep} aria-describedby={replacementId}>
+                    Keep face
+                </button>
             </div>
         </>
     );

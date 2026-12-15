@@ -163,7 +163,6 @@ function BorrowEyes({ studio, close, place, busy, saving }: BorrowProps) {
                     borrow={keep}
                 />
             </div>
-            {proposal.source.faceDesign && <small>The new eyes replace the face on this copy only.</small>}
             {busy && <small role="status">Saving draft…</small>}
             {issue && <small role="alert">{issue}</small>}
         </>

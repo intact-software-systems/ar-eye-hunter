@@ -4,6 +4,7 @@ dialog.swim-workshop:has(.face-workshop) { padding: 12px; width: min(96vw, 850px
 .face-options .row { display: flex; flex-wrap: nowrap; gap: 5px; }
 .face-options button { flex: 1; padding: 4px; font-size: 14px; line-height: 1.1; }
 .face-options small { text-align: center; }
+.face-options #pip-face-replacement { flex: 2; }
 @media (min-width: 720px), (orientation: landscape) and (min-width: 540px) {
     .face-workshop { grid-template-columns: minmax(0, 1fr) min(48vw, 340px); }
     .face-workshop > .row { grid-column: 1/-1; }
