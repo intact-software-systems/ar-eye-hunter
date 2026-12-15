@@ -23,7 +23,11 @@ Tap the trout or choose **Explore lagoon** to try swimming. **Back home** exits 
 
 Choose **Choose world → Quick world → Fjordfall** to enter Play. Leave **Meet residents** checked to meet Pip, a kettle watching a butterfly. Uncheck it for a quiet start. Fjordfall remembers that choice for new quick worlds on this device. During play, **Hide residents** and **Show residents** affect just that world. A blocked local store limits these choices to the session.
 
-Walk towards Pip. Tap the kettle or choose **How did you do that?** Draw something new, try your current drawing or pick a creation already in the world. Try the shy eyes and change the expression. **Cancel** returns to play. **Keep face** saves a separate draft in **My creations**. Choose **Place in this world** to move and size a copy, then **Place** to confirm it. Hiding Pip leaves your copies alone.
+Walk towards Pip. Tap the kettle or choose **How did you do that?** Draw something new, try your current drawing or pick a creation already in the world. If you changed your drawing after **Make 3D**, choose **Try on my drawing** for the latest pixels or **Try on my 3D draft** for the earlier model.
+
+Try the shy eyes and change the expression. **Cancel** returns to play. **Keep face** saves a separate draft in **My creations**. Choose **Place in this world** to move and size a copy, then **Place** to confirm it. Hiding Pip leaves your copies alone.
+
+If you already have a placement in progress, choose **Back to Pip → Edit world**. Finish or cancel that placement in Build. Find your saved copy under **Worlds → My library → My creations → Place draft copy**.
 
 If the path is blocked, Pip can move to another clear spot or stay away. Blank worlds, existing saves without a resident choice, imported worlds, challenges and shared rooms start without Pip. Only your own creations travel in world files.
 
