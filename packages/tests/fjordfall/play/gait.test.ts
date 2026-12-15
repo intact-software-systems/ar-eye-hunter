@@ -68,7 +68,7 @@ it('paces the steps by the actual distance to a wall, stops, then reverses', () 
         for (let i = 0; i < ticks; i++) {
             frame = play.advance(1 / 60, { ...idleInput, move });
         }
-        const pose = frame.poses.find((entry) => entry.id === model.id)!;
+        const pose = frame.poses.find((entry) => entry.id === drawing.id)!;
         expect(pose.travel?.metres).toBeCloseTo(8 - pose.z);
         return pose.z;
     }
