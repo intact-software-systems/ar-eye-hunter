@@ -18,6 +18,7 @@ import { placementSizes } from '../world/placement-sizes.ts';
 import type { Destination } from '../world/release-creation.ts';
 import type { Studio } from '../world/studio.ts';
 import { validateWorld } from '../world/world-file.ts';
+import { releaseArea } from './release-area.ts';
 import type { ReleasePosition } from './release-position.tsx';
 
 export type SwimRecipe = Extract<MotionRecipe, { kind: 'Swim'; }>;
@@ -147,8 +148,9 @@ export function swimTrial({ prepared, recipe, route, history }: TrialInput) {
         route
     };
     const positions = releaseHistory(history, prepared.fit, prepared.fish.turns);
-    const { x, z, turns } = positions.at(-1)!;
+    const { x, z, turns, site } = positions.at(-1)!;
     const fish = { ...prepared.fish, x, z, turns, speed, swim };
     const world = { ...prepared.island, objects: [...prepared.island.objects, fish] };
-    return { history: positions, fish, world, size: prepared.size, issue: validateWorld(world)[0] };
+    const spotIssue = site < 0 ? releaseArea(world)(fish).issue : undefined;
+    return { history: positions, fish, world, size: prepared.size, issue: spotIssue ?? validateWorld(world)[0] };
 }

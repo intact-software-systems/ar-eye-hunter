@@ -81,10 +81,9 @@ it('uses the starter pond only for a private full-canvas trial, never to replace
     expect(saved).toEqual(original);
 });
 
-it('refits the turned swimmer in the same lake when rounding changes its clearance', () => {
-    const studio = workshop();
+function shallowLake(radius: number) {
     const edits: Record<string, TerrainMaterial> = {};
-    for (let x = -3; x <= 3; x++) {
+    for (let x = -radius; x <= radius; x++) {
         for (let z = -7; z <= 7; z++) {
             edits[[x, -1, z].join(',')] = 'Water';
         }
@@ -93,6 +92,12 @@ it('refits the turned swimmer in the same lake when rounding changes its clearan
     const sketch = { ...createSketch(), depth: 16, grid: Array.from({ length: AREA }, (_, i) => i < 48 ? 2 : 0) };
     const flat = { ...drawing, sketch };
     const rounded = { ...drawing, sketch: roundSketch(sketch) };
+    return { lake, flat, rounded };
+}
+
+it('refits the turned swimmer in the same lake when rounding changes its clearance', () => {
+    const studio = workshop();
+    const { lake, flat, rounded } = shallowLake(3);
     const route = [{ x: .5, z: -2.5, depth: .12 }];
     for (const [before, item, expected] of [[flat, rounded, 1], [rounded, flat, .75]] as const) {
         const fit = prepareIsland({ studio, item: before }, lake).fit!;
@@ -108,4 +113,23 @@ it('refits the turned swimmer in the same lake when rounding changes its clearan
         expect.soft(trial.fish.swim.route).toEqual(route);
         expect.soft(trial.issue).toBeUndefined();
     }
+});
+
+it('checks a restored custom spot against nearby creations and leaves the next spot available', () => {
+    const studio = workshop();
+    const { lake, flat, rounded } = shallowLake(9);
+    const sketch = { ...createSketch(), depth: 1, grid: Array.from({ length: AREA }, (_, i) => i === 0 ? 2 : 0) };
+    const rock = { ...createObject(lake, 'rock', { x: -2, z: -1.5 }), sketch };
+    const world = { ...lake, objects: [rock] };
+    const fit = prepareIsland({ studio, item: rounded }, world).fit!;
+    const position = { ...fit.sites[0].water, turns: 1, site: 0, fit };
+    const prepared = prepareIsland({ studio, item: flat, selected: fit }, world);
+    const recipe = { kind: 'Swim', speed: 2, personality: 'Curious', nearby: false, radius: 6 } as const;
+    const trial = swimTrial({ prepared, history: [position], recipe, route: [] })!;
+    const current = trial.history.at(-1)!;
+    expect(current).toMatchObject({ x: -5.5, z: -1.5, site: -1 });
+    expect(trial.issue).toBe('Leave more space between creations.');
+    const next = { ...current, ...current.fit.sites[0].water, site: 0 };
+    expect(next).toMatchObject({ x: 2.5, z: -1.5 });
+    expect(swimTrial({ prepared, history: [current, next], recipe, route: [] })?.issue).toBeUndefined();
 });
