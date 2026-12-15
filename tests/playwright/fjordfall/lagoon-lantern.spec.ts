@@ -105,3 +105,19 @@ async function expectLanternVisit(page: Page) {
     await expect(lit).toBeHidden({ timeout: 15000 });
     await expect(lit).toBeVisible({ timeout: 20000 });
 }
+
+test('the compact landscape notice stays between the controls while following and steering', async ({ page }) => {
+    await page.setViewportSize({ width: 640, height: 360 });
+    await page.goto('/');
+    await button(page, 'Explore lagoon').click();
+    const notice = page.getByRole('status', { name: 'Shore lantern' });
+    for (const [mode, action] of [['Follow fish', 'Feed fish'], ['Become fish', 'Follow fish']]) {
+        await button(page, mode).click();
+        await expect(notice).toHaveText('Lantern lit', { timeout: 15000 });
+        const mute = (await button(page, 'Mute').boundingBox())!;
+        const lit = (await notice.boundingBox())!;
+        const swim = (await button(page, action).boundingBox())!;
+        expect(lit.x).toBeGreaterThan(mute.x + mute.width);
+        expect(lit.x + lit.width).toBeLessThan(swim.x);
+    }
+});

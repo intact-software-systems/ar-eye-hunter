@@ -5,6 +5,8 @@
 @media (min-width: 620px) and (orientation: landscape) {
     .play-status.lagoon-notice {
         top: calc(env(safe-area-inset-top) + 14px);
+        /* Leave room for the three swim controls in Follow mode. */
+        left: min(50%, calc(100% - 370px));
     }
 }
 .home-screen {
