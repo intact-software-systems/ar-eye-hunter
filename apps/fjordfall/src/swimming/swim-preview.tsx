@@ -45,6 +45,10 @@ function preview(scene: FjordScene, { world, clip, placement, editing }: Preview
     scene.partTool = undefined;
     scene.show(world.objects, '', placement ? { ghosts: [model.id], invalid: false, isolated: false } : false);
     const session = new SoloPlay(world);
+    if (!editing && model.swimDesign?.fin) {
+        const view = { id: model.id, mode: 'Follow' } as const;
+        return (dt: number) => scene.play(session.advance(dt, { ...idleInput, aspect: scene.aspect }, view), dt);
+    }
     const overview = editing ? loopView(model) : undefined;
     return (dt: number) => {
         const frame = session.advance(dt, idleInput);

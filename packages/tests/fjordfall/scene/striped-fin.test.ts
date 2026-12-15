@@ -1,12 +1,18 @@
 import { readFile } from 'node:fs/promises';
+import { createElement } from 'react';
+import { renderToStaticMarkup } from 'react-dom/server';
 import * as THREE from 'three';
 import { afterEach, expect, it, vi } from 'vitest';
 
+import { AREA } from '../../../../apps/fjordfall/src/drawing/extrusion.ts';
 import { createClip } from '../../../../apps/fjordfall/src/parts/animation.ts';
 import { idleInput, SoloPlay } from '../../../../apps/fjordfall/src/play/solo-play.ts';
 import { CreationMesh } from '../../../../apps/fjordfall/src/scene/creation-mesh.ts';
 import { FjordScene } from '../../../../apps/fjordfall/src/scene/fjord-scene.ts';
 import { GraphicsQuality } from '../../../../apps/fjordfall/src/scene/graphics-quality.ts';
+import * as previewCanvas from '../../../../apps/fjordfall/src/scene/preview-canvas.tsx';
+import { SwimPreview } from '../../../../apps/fjordfall/src/swimming/swim-preview.tsx';
+import { swimStarter } from '../../../../apps/fjordfall/src/terrain/starter-terrain.ts';
 import { createObject, createWorld, type WorldObject } from '../../../../apps/fjordfall/src/world/fjord-world.ts';
 import { parseRigidModel, ThreeRigidModels } from '../../../game-assets/three/three-rigid-models.ts';
 
@@ -21,7 +27,7 @@ const boot: WorldObject = {
 const level = { file: 'tail.glb', bytes: 27952, textureBytes: 0, textureSize: 0, heightMetres: 1, clipSeconds: { Flick: 1 } };
 const files = { 'striped-fin': [level], 'atlas-beacon': [level] };
 const source = new URL('../../../../assets/3d/striped-fin/striped-fin.glb', import.meta.url);
-const rendered = vi.hoisted(() => vi.fn<(scene: THREE.Scene) => void>());
+const rendered = vi.hoisted(() => vi.fn<(scene: THREE.Scene, camera: THREE.Camera) => void>());
 vi.mock('three', async (original) => ({
     ...await original<typeof import('three')>(),
     WebGLRenderer: class {
@@ -32,9 +38,10 @@ vi.mock('three', async (original) => ({
             return 1;
         }
         setSize() {}
-        render(scene: THREE.Scene) {
+        render(scene: THREE.Scene, camera: THREE.Camera) {
             scene.updateMatrixWorld();
-            rendered(scene);
+            camera.updateMatrixWorld();
+            rendered(scene, camera);
         }
         dispose() {}
     }
@@ -246,12 +253,7 @@ it('frames the mounted tail in Follow and Become even before art arrives', async
             creation.root.rotation.y = pose.yaw;
             creation.play(pose, frame.tick, false);
             creation.root.updateMatrixWorld(true);
-            let extent = 0;
-            for (let i = 0; i < fluke.geometry.attributes.position.count; i++) {
-                const vertex = fluke.getVertexPosition(i, new THREE.Vector3()).applyMatrix4(fluke.matrixWorld).project(camera);
-                extent = Math.max(extent, Math.abs(vertex.x), Math.abs(vertex.y));
-            }
-            expect.soft(extent, mode).toBeLessThan(1);
+            expect.soft(projectedExtent(fluke, camera), mode).toBeLessThan(1);
         }
     }
     finally {
@@ -259,3 +261,47 @@ it('frames the mounted tail in Follow and Become even before art arrives', async
         material.dispose();
     }
 });
+
+it('keeps the full fin in the workshop and placement previews when a full-size swimmer turns', async () => {
+    const models = new ThreeRigidModels({ files, baseUrl: '/', fetch: readFin, parse: parseRigidModel });
+    const { scene } = openScene(models);
+    const grid = Array.from({ length: AREA }, (_, i) => {
+        const x = i % 64, row = Math.floor(i / 64);
+        return row >= 17 && row <= 46 && x >= 15 && x <= (row < 36 ? 32 : 49) ? 2 : 0;
+    });
+    const shapes = [
+        { placement: true, face: 65370, sketch: { ...world.sketch, grid, depth: 6 } },
+        { placement: false, face: 3072, sketch: { ...world.sketch, grid: grid.map((_, i) => i < 640 ? 2 : 0), depth: 4 } }
+    ];
+    const canvas = vi.spyOn(previewCanvas, 'PreviewCanvas').mockImplementation(() => createElement('canvas'));
+    try {
+        for (const { placement, face, sketch } of shapes) {
+            const swimDesign = { ...boot.swimDesign!, fin: { ...fin, face } };
+            const item = { ...boot, turns: 1, sketch, swimDesign };
+            renderToStaticMarkup(createElement(SwimPreview, {
+                world: { ...world, terrain: swimStarter('Sky Islands'), objects: [item] },
+                quality: 'High',
+                paused: true,
+                placement
+            }));
+            const draw = canvas.mock.lastCall![0].start(scene);
+            draw(0);
+            await vi.waitFor(() => expect(visibleFins()[0]?.name).toBe('Fluke'));
+            const fluke = visibleFins()[0];
+            const camera = rendered.mock.lastCall![1];
+            expect.soft(projectedExtent(fluke, camera), placement ? 'placement' : 'workshop').toBeLessThan(1);
+        }
+    }
+    finally {
+        scene.dispose();
+    }
+});
+
+function projectedExtent(fluke: THREE.Mesh, camera: THREE.Camera) {
+    let extent = 0;
+    for (let i = 0; i < fluke.geometry.attributes.position.count; i++) {
+        const vertex = fluke.getVertexPosition(i, new THREE.Vector3()).applyMatrix4(fluke.matrixWorld).project(camera);
+        extent = Math.max(extent, Math.abs(vertex.x), Math.abs(vertex.y));
+    }
+    return extent;
+}
