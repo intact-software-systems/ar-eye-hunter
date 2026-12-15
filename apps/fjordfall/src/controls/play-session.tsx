@@ -36,6 +36,8 @@ interface PlaybackControls extends PlayControls {
 }
 
 interface AdventureScoreProps {
+    readonly guide?: string;
+    readonly companionName?: string;
     readonly adventure: Adventure;
     readonly game: GameStatus;
     readonly replay: () => void;
@@ -137,7 +139,7 @@ function PlaybackBar({ props, session, canAdjust, replay, rate, speed }: Playbac
     );
 }
 
-export function AdventureScore({ adventure, game, replay }: AdventureScoreProps) {
+export function AdventureScore({ adventure, game, replay, guide, companionName }: AdventureScoreProps) {
     if (!game.result) {
         return (
             <section className="game-score adventure-score">
@@ -149,6 +151,11 @@ export function AdventureScore({ adventure, game, replay }: AdventureScoreProps)
                     <div>{game.instruction}</div>
                     {game.inventory.join(' · ')}
                 </details>
+                {guide && companionName && (
+                    <div className="companion-guide" aria-label="Companion guide" role="group">
+                        <b>{companionName}</b> {guide}
+                    </div>
+                )}
             </section>
         );
     }
@@ -175,7 +182,15 @@ function PlayReadouts({ props, session, mode, canAdjust, replay }: PlayControls)
     return (
         <>
             <div className="play-readouts">
-                {hud.game && adventure && <AdventureScore adventure={adventure} game={hud.game} replay={replay} />}
+                {hud.game && adventure && (
+                    <AdventureScore
+                        adventure={adventure}
+                        game={hud.game}
+                        replay={replay}
+                        guide={hud.companionGuide}
+                        companionName={session.companion?.drawing?.name}
+                    />
+                )}
                 {hud.game && !adventure && (
                     <section className="game-score">
                         {hud.underwater && <div>{hud.flightHeight}</div>}

@@ -1,6 +1,8 @@
 import { PawPrint } from 'lucide-react';
 import { useEffect, useRef, useState, useSyncExternalStore, type RefObject } from 'react';
+import { adventureFor } from '../games/create-adventure.ts';
 import type { SoloPlay } from '../play/solo-play.ts';
+import { adventureMovement } from '../play/travelling-companion.ts';
 import { Thumbnail } from '../rules/rule-editor.tsx';
 import type { FjordScene } from '../scene/fjord-scene.ts';
 import type { CompanionBond } from '../world/companion-choice.ts';
@@ -22,7 +24,8 @@ export function usePlayCompanion({ studio, scene, solo, reset, demo, waitingForW
     const choice = studio.companion;
     const { bond, busy, temporary, forgetFailed } = useSyncExternalStore(choice.subscribe, choice.snapshot);
     const { world, testing, worlds } = studio.snapshot();
-    const allowed = !demo && !studio.room && !world.game && !testing;
+    const adventure = adventureFor(world);
+    const allowed = !demo && !studio.room && (!world.game || adventure === 'Rescue') && !testing;
     const here = world.id === bond?.world;
     const home = here ? world : worlds.find((slot) => slot.id === bond?.world && !slot.game);
     const drawing = home?.objects.find((item) => item.id === bond?.object);
@@ -52,6 +55,7 @@ export function usePlayCompanion({ studio, scene, solo, reset, demo, waitingForW
     const waiting = bond.travelling && bond.movement === 'Swim' && waitingForWater && !!drawing;
     const status = companionStatus({ bond, busy, present, waiting });
     return {
+        adventure,
         bond,
         busy,
         temporary,
@@ -131,16 +135,28 @@ export function CompanionMenu({ state }: { readonly state: NonNullable<ReturnTyp
                                     <p>Home · {portalLabel(home, worlds)}</p>
                                 </div>
                             </div>
-                            <MovementPicker
-                                movement={movement}
-                                disabled={busy}
-                                choose={(next) => {
-                                    if (movement !== next) {
-                                        void choice.choose({ ...bond, movement: next });
-                                    }
-                                }}
-                            />
-                            <p role="status">{state.status}</p>
+                            {state.adventure
+                                ? (
+                                    <p role="status">
+                                        {busy || !bond.travelling || !present
+                                            ? state.status
+                                            : 'Guiding you · ' + adventureMovement(state.adventure, movement)}
+                                    </p>
+                                )
+                                : (
+                                    <>
+                                        <MovementPicker
+                                            movement={movement}
+                                            disabled={busy}
+                                            choose={(next) => {
+                                                if (movement !== next) {
+                                                    void choice.choose({ ...bond, movement: next });
+                                                }
+                                            }}
+                                        />
+                                        <p role="status">{state.status}</p>
+                                    </>
+                                )}
                             {!here && present && bond.travelling && !waiting && (
                                 <p>Visiting {portalLabel(world, worlds)}</p>
                             )}

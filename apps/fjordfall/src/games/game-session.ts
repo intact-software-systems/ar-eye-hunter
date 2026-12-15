@@ -275,6 +275,12 @@ export class GameSession {
         target.lit = true;
         return this.steps ? run.earned.size === this.steps.length : finish;
     }
+    nextObjective(player: Participant) {
+        const run = this.runs.get(player.id);
+        if (run && !this.winner) {
+            return this.steps?.[run.earned.size]?.goal.object;
+        }
+    }
     status(player: Participant, tick: number): GameStatus {
         const run = this.run(player);
         const current = this.scores();

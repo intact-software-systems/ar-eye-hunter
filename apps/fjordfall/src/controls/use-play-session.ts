@@ -5,6 +5,7 @@ import {
     useState
 } from 'react';
 
+import { companionGuide } from '../games/companion-guide.ts';
 import { adventureFor } from '../games/create-adventure.ts';
 import { lagoonLantern } from '../home/lagoon.ts';
 import {
@@ -35,6 +36,7 @@ export interface SessionProps {
 }
 
 export interface Display {
+    companionGuide?: string;
     waitingForWater?: boolean;
     nearResident?: boolean;
     controller?: boolean;
@@ -168,11 +170,26 @@ function computeDisplay(
 function createDisplayReader({ session, view, sandbox, play }: Playback) {
     const { input, demo } = session;
     const world = view.testing?.world ?? view.world;
+    const hazard = world.game?.objectives.find((goal) => goal.kind === 'Hazard')?.object;
     const colours = new Map(world.objects.map((item) => [item.id, item.light]));
     let lightUntil = 0;
     let glow: string | undefined;
     return function readDisplay (frame: PlayFrame, now: number, focus: string | undefined) {
         const display = computeDisplay(frame, colours);
+        const target = play?.companionTarget;
+        if (play && target) {
+            const walking = play.walkingView();
+            const origin = walking ? { ...walking, y: 0 } : frame.poses.find((pose) => pose.id === frame.occupied);
+            if (origin) {
+                display.companionGuide = companionGuide({
+                    origin,
+                    yaw: frame.camera.yaw,
+                    poses: frame.poses,
+                    target,
+                    hazard
+                });
+            }
+        }
         if (world.game?.diving && world.terrain) {
             const depth = cameraDepth(world.terrain, frame.camera);
             if (depth > 0) {

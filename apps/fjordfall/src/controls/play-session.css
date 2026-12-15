@@ -221,3 +221,7 @@
 .adventure-score button.primary {
     background: var(--ui-primary, var(--mint));
 }
+
+.adventure-score:has(.companion-guide) { display: block; }
+.companion-guide { padding: 5px 4px; border-top: 1px solid #ffffff38; font-variant-numeric: tabular-nums; }
+.companion-guide b { display: inline-block; color: #ffda86; max-width: 10ch; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; vertical-align: bottom; }
