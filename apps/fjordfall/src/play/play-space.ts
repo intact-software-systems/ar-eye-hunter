@@ -26,6 +26,7 @@ import {
 import { materialFor, physicsFor } from './material-physics.ts';
 import { occupiedBounds, type OccupiedBounds } from './occupied-bounds.ts';
 import type { Participant } from './participant.ts';
+import { resolveSwimHeading } from './swim-heading.ts';
 
 const gateLift = GRID_SIZE * BLOCK_SIZE + 1;
 
@@ -48,6 +49,7 @@ export class PlayObject {
     heldBy = '';
     carrier?: PlayObject;
     waypoint = 0;
+    swimTicks = 0;
     breach?: { readonly start: number; readonly altitude: number; pitch: number; };
     readonly animations = new Map<string, number>();
     flashTick = -Infinity;
@@ -91,7 +93,7 @@ export class PlayObject {
         };
         const volume = computeVolume(item.sketch);
         // Swim yaw points along local -X. Recognise the whole sketch before hiding any parts.
-        const facesRight = !!item.swim && fishProfile(item.sketch, volume)?.head === 'Right';
+        const facesRight = !!item.swim && resolveSwimHeading(item, fishProfile(item.sketch, volume)) === 'Right';
         const footprint = computeFootprint(item, volume);
         this.swimYawOffset = facesRight ? Math.PI : 0;
         this.box = { ...footprint, yaw: footprint.yaw + this.swimYawOffset };

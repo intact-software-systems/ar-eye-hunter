@@ -29,6 +29,10 @@ export function swimmerControls(
     return { ...view, body, steering: view.mode === 'Become' ? { id: view.id, input } : undefined };
 }
 
+export function computeFinLength({ width, height, depth }: Pick<PlayObject['bounds'], 'width' | 'height' | 'depth'>) {
+    return Math.max(width, height, depth) * .24;
+}
+
 export function swimmerFrame(frame: PlayFrame, view: ReturnType<typeof swimmerControls>, aspect: number): PlayFrame {
     if (!view) {
         return frame;
@@ -49,7 +53,8 @@ export function swimmerFrame(frame: PlayFrame, view: ReturnType<typeof swimmerCo
     }
 
     const halfAngle = Math.atan(Math.tan(verticalFovDegrees * Math.PI / 360) * Math.min(1, Math.max(.1, aspect)) * .84);
-    const radius = Math.hypot(bounds.width, bounds.height, bounds.depth) / 2;
+    const tail = item.swimDesign?.fin ? computeFinLength(bounds) : 0;
+    const radius = Math.hypot(bounds.width, bounds.height, bounds.depth) / 2 + tail;
     const distance = Math.max(view.landmark ? 13 : 3, radius / Math.sin(halfAngle));
     const pitch = -.48;
     const reach = distance * Math.cos(pitch);

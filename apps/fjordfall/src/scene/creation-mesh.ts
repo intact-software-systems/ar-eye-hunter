@@ -13,8 +13,10 @@ import {
     type PartPose
 } from '../parts/animation.ts';
 import type { ObjectPart, PartTool } from '../parts/part-selection.ts';
-import type { PlayFrame } from '../play/solo-play.ts';
+import type { SoloFrame } from '../play/solo-play.ts';
+import { computeFinLength } from '../play/swimmer-view.ts';
 import type { WorldObject } from '../world/fjord-world.ts';
+import { MountedFin } from './mounted-fin.ts';
 import { SwimWave } from './swim-wave.ts';
 import { createVoxelMesh, type VoxelMesh } from './voxel-mesh.ts';
 
@@ -32,6 +34,7 @@ function transform(mesh: THREE.Object3D, pivot: THREE.Vector3, pose: PartPose) {
     mesh.scale.setScalar(pose.scale);
 }
 export class CreationMesh {
+    readonly fin?: MountedFin;
     readonly deckHeight?: number;
     readonly root = new THREE.Group();
     private readonly wave?: SwimWave;
@@ -51,7 +54,7 @@ export class CreationMesh {
             this.deckHeight = computeSize(volume, item.scale).height;
         }
         if (item.swim) {
-            this.wave = new SwimWave(item.sketch, volume);
+            this.wave = new SwimWave(item, volume);
         }
         this.whole = item.parts?.find((part) => part.whole);
         const model = new THREE.Group();
@@ -68,6 +71,23 @@ export class CreationMesh {
         (this.orientation ?? this.root).add(this.motion);
         this.motion.add(model);
         this.addPieces(model, volume, material);
+        if (item.swimDesign?.fin) {
+            this.fin = this.mountFin(item.swimDesign.fin, volume);
+        }
+    }
+
+    private mountFin(fin: MountedFin.Mount['fin'], volume: Volume) {
+        for (const { surface } of this.pieces) {
+            const index = surface.faces.indexOf(fin.face);
+            if (index >= 0) {
+                return new MountedFin({
+                    owner: surface.mesh,
+                    corner: index * 4,
+                    fin,
+                    length: computeFinLength(computeSize(volume))
+                });
+            }
+        }
     }
 
     private addPieces(model: THREE.Group, volume: Volume, material: THREE.MeshLambertMaterial) {
@@ -129,9 +149,10 @@ export class CreationMesh {
             transform(piece.surface.mesh, piece.pivot, piece.selected ? tool?.pose ?? restPose : restPose);
             piece.surface.mesh.material.emissive.set(piece.selected ? 0x199d78 : 0);
         }
+        this.fin?.pose(0);
         this.root.updateMatrixWorld(true);
     }
-    play(pose: PlayFrame['poses'][number], tick: number, reduced: boolean) {
+    play(pose: SoloFrame['poses'][number], tick: number, reduced: boolean) {
         if (this.orientation) {
             this.orientation.rotation.y = Math.PI;
         }
@@ -162,8 +183,23 @@ export class CreationMesh {
                 : 0;
             piece.surface.mesh.material.emissive.set(glow);
         }
+        this.fin?.pose(reduced ? 0 : pose.swimTicks ?? 0);
+    }
+    drawingBounds() {
+        const bounds = new THREE.Box3();
+        const piece = new THREE.Box3();
+        this.root.updateMatrixWorld(true);
+        for (const { surface } of this.pieces) {
+            const { geometry, matrixWorld } = surface.mesh;
+            if (!geometry.boundingBox) {
+                geometry.computeBoundingBox();
+            }
+            bounds.union(piece.copy(geometry.boundingBox!).applyMatrix4(matrixWorld));
+        }
+        return bounds;
     }
     dispose() {
+        this.fin?.dispose();
         for (const piece of this.pieces) {
             piece.surface.mesh.geometry.dispose();
             piece.surface.mesh.material.dispose();

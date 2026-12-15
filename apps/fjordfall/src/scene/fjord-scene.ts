@@ -1,27 +1,28 @@
 import * as THREE from 'three';
 
+import { parseRigidModel, ThreeRigidModels } from '../../../../packages/game-assets/three/three-rigid-models.ts';
+
+import type { SceneHit } from '../drawing/extrusion.ts';
+import type { PartTool } from '../parts/part-selection.ts';
+import type { PlayFrame } from '../play/solo-play.ts';
+import { nearClip, verticalFovDegrees } from '../play/visibility.ts';
 import type { Terrain } from '../terrain/landscapes.ts';
 import { cameraDepth } from '../terrain/swimming-water.ts';
 import type { TerrainTool } from '../terrain/terrain-editor.tsx';
 import { groundLevel } from '../terrain/voxel-world.ts';
+import type { GroundPoint, WorldObject } from '../world/fjord-world.ts';
 import { computeFootprint } from '../world/footprint.ts';
+import { BuildCamera, type CameraView } from './build-camera.ts';
 import { BuildMarkers, type BuildMarker } from './build-markers.ts';
+import { CreationMesh } from './creation-mesh.ts';
 import { observePower, type GraphicsQuality } from './graphics-quality.ts';
+import { createLandscape } from './landscape/create-landscape.ts';
 import type { Daylight } from './landscape/daylight.ts';
 import { LandscapeEffects } from './landscape/landscape-effects.ts';
 import { Precipitation } from './landscape/precipitation.ts';
-import { TerrainMesh } from './terrain-mesh.ts';
-
-import { type SceneHit } from '../drawing/extrusion.ts';
-import type { PartTool } from '../parts/part-selection.ts';
-import type { PlayFrame } from '../play/solo-play.ts';
-import { nearClip, verticalFovDegrees } from '../play/visibility.ts';
-import type { GroundPoint, WorldObject } from '../world/fjord-world.ts';
-import { BuildCamera, type CameraView } from './build-camera.ts';
-import { CreationMesh } from './creation-mesh.ts';
-import { createLandscape } from './landscape/create-landscape.ts';
 import { PlayerAvatars, visiblePlayers } from './player-avatars.ts';
 import { SwimEffects } from './swim-effects.ts';
+import { TerrainMesh } from './terrain-mesh.ts';
 import { SurfaceAtlas } from './voxel-mesh.ts';
 import { Workshop } from './workshop.ts';
 
@@ -32,7 +33,17 @@ interface ScenePreview {
     readonly multi?: readonly string[];
 }
 
+function createDefaultModels() {
+    return new ThreeRigidModels({
+        files: import.meta.env.GAME_ASSET_FILES ?? {},
+        baseUrl: import.meta.env.BASE_URL,
+        fetch: globalThis.fetch,
+        parse: parseRigidModel
+    });
+}
+
 export class FjordScene {
+    private readonly models: ThreeRigidModels;
     private preview: ScenePreview | false = false;
     private terrain?: Terrain;
     private chunks?: TerrainMesh;
@@ -78,7 +89,8 @@ export class FjordScene {
     private readonly refresh = () => this.draw();
     private disposed = false;
     private readonly reducedMotion = window.matchMedia('(prefers-reduced-motion: reduce)');
-    constructor(canvas: HTMLCanvasElement, graphics: GraphicsQuality) {
+    constructor(canvas: HTMLCanvasElement, graphics: GraphicsQuality, models = createDefaultModels()) {
+        this.models = models;
         this.graphics = graphics;
         this.renderer = new THREE.WebGLRenderer({ canvas, antialias: false });
         try {
@@ -199,7 +211,7 @@ export class FjordScene {
             }
             this.showCreation(entry, placing);
             if (selected === item.id) {
-                this.showSelection(mesh, preview && preview.invalid);
+                this.showSelection(entry, preview && preview.invalid);
             }
         }
     }
@@ -268,9 +280,9 @@ export class FjordScene {
         shadow.rotation.set(-Math.PI / 2, box.yaw, 0, 'YXZ');
         shadow.scale.set(box.width, box.depth, 1);
     }
-    private showSelection(mesh: THREE.Object3D, invalid: boolean) {
+    private showSelection(entry: CreationMesh, invalid: boolean) {
         this.selection.visible = true;
-        this.selection.box.setFromObject(mesh).expandByScalar(0.025);
+        this.selection.box.copy(entry.drawingBounds()).expandByScalar(0.025);
         if (this.selection.material instanceof THREE.LineBasicMaterial) {
             this.selection.material.color.setHex(invalid ? 0xff523e : 0x50ffd2);
         }
@@ -285,6 +297,7 @@ export class FjordScene {
         this.scene.add(entry.root);
         this.level = -1;
         this.objects.set(item.id, entry);
+        void entry.fin?.load(this.models, this.refresh);
         return entry;
     }
     private base(item: WorldObject) {
@@ -394,7 +407,7 @@ export class FjordScene {
         const canvas = this.renderer.domElement.getBoundingClientRect();
         const ids: string[] = [];
         for (const [id, entry] of this.objects) {
-            const center = new THREE.Box3().setFromObject(entry.root).getCenter(new THREE.Vector3()).project(this.lens);
+            const center = entry.drawingBounds().getCenter(new THREE.Vector3()).project(this.lens);
             const x = canvas.left + (center.x + 1) * canvas.width / 2;
             const y = canvas.top + (1 - center.y) * canvas.height / 2;
             if (Math.abs(center.z) <= 1 && x >= rect.left && x <= rect.right && y >= rect.top && y <= rect.bottom) {
@@ -406,11 +419,16 @@ export class FjordScene {
     placement(point: GroundPoint, pending: WorldObject, grid: boolean) {
         this.build.releaseFrame();
         const ray = this.ray(point);
-        const surfaces = [...this.objects.values()].filter((entry) =>
-            entry.item.id !== pending.id && (!pending.group || entry.item.group !== pending.group)
-        )
-            .flatMap((entry) => entry.pieces.map((piece) => piece.surface.mesh));
-        const hit = ray.intersectObjects(surfaces, false)[0];
+        const owners = new Map<THREE.Object3D, CreationMesh>();
+        for (const entry of this.objects.values()) {
+            if (entry.item.id === pending.id || (pending.group && entry.item.group === pending.group)) {
+                continue;
+            }
+            for (const { surface } of entry.pieces) {
+                owners.set(surface.mesh, entry);
+            }
+        }
+        const hit = ray.intersectObjects([...owners.keys()], false)[0];
         const ground = hit ? { x: hit.point.x, z: hit.point.z } : this.ground(point);
         if (!ground) {
             return;
@@ -421,7 +439,7 @@ export class FjordScene {
             return { ...pending, x, z };
         }
         const level = this.terrain ? groundLevel(this.terrain, { x, z }) : 0;
-        const top = new THREE.Box3().setFromObject(hit.object.parent ?? hit.object).max.y;
+        const top = owners.get(hit.object)!.drawingBounds().max.y;
         return { ...pending, x, z, height: Math.min(64, Math.max(0, Math.round((top - level) * 1000) / 1000)) };
     }
     ground(point: GroundPoint): GroundPoint | undefined {
@@ -445,7 +463,7 @@ export class FjordScene {
         let result: SceneHit | undefined;
         for (const [id, entry] of this.objects) {
             for (const { surface } of entry.pieces) {
-                const hit = ray.intersectObject(surface.mesh)[0];
+                const hit = ray.intersectObject(surface.mesh, false)[0];
                 if (!hit || hit.faceIndex == null || hit.distance >= distance) {
                     continue;
                 }
@@ -518,7 +536,7 @@ export class FjordScene {
             mesh.rotation.set(pose.rx, pose.yaw, pose.rz, 'YXZ');
             entry.play(pose, frame.tick, this.reducedMotion.matches);
             if (mesh.visible && focus === pose.id) {
-                this.showSelection(mesh, false);
+                this.showSelection(entry, false);
             }
             if (pose.lit && !this.reducedMotion.matches && lights < 4) {
                 if (!this.lamps[lights]) {
@@ -671,6 +689,9 @@ export class FjordScene {
         this.build.flush();
         this.workshop?.sky.dispose();
         this.chunks?.dispose();
+        for (const entry of this.objects.values()) {
+            entry.dispose();
+        }
         disposeTree(this.scene, this.atlas.material.map);
         this.avatars.clear();
         this.atlas.material.dispose();

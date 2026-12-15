@@ -2,11 +2,12 @@ import * as THREE from 'three';
 
 import {
     BLOCK_SIZE,
-    type Sketch,
     type Volume
 } from '../drawing/extrusion.ts';
 import { fishProfile } from '../drawing/fish-profile.ts';
 import type { PlayFrame } from '../play/solo-play.ts';
+import { resolveSwimHeading } from '../play/swim-heading.ts';
+import type { WorldObject } from '../world/fjord-world.ts';
 import type { VoxelMesh } from './voxel-mesh.ts';
 
 // Sample only displayed poses. Neither the shader nor the draw rate controls simulation.
@@ -16,9 +17,9 @@ export class SwimWave {
     private readonly base;
     private readonly center;
     private readonly width;
-    constructor(sketch: Sketch, volume: Volume) {
-        const shape = fishProfile(sketch, volume);
-        this.facesRight = shape?.head === 'Right';
+    constructor(item: WorldObject, volume: Volume) {
+        const shape = fishProfile(item.sketch, volume);
+        this.facesRight = resolveSwimHeading(item, shape) === 'Right';
         this.width = (volume.maxX - volume.minX + 1) * BLOCK_SIZE;
         this.center = (volume.minX + volume.maxX) / 2;
         this.fin = new Set(shape?.fin.map((column) => column.x));

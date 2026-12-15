@@ -3,6 +3,8 @@ import type { PlayObject, PlaySpace } from './play-space.ts';
 import type { PlayFrame, SoloFrame } from './solo-play.ts';
 import { canSwim } from './swim.ts';
 
+const biteTick = 75;
+
 export class FishMeal {
     static start(body: PlayObject | undefined, space: PlaySpace, tick: number) {
         if (!body || body.broken || body.breach || !canSwim(body, space, body)) {
@@ -21,7 +23,7 @@ export class FishMeal {
     }
     diner(tick: number) {
         if (this.active(tick)) {
-            return this.body.item.id;
+            return { id: this.body.item.id, resting: tick - this.start >= biteTick };
         }
     }
     show(frame: PlayFrame): SoloFrame {
@@ -29,13 +31,17 @@ export class FishMeal {
             return frame;
         }
         const age = frame.tick - this.start;
-        if (age >= 75) {
+        if (age >= biteTick) {
             return { ...frame, message: 'Fed! Resting for a moment.' };
         }
         const { x, z, yaw, width } = this.body.box;
         const reach = width * .45;
         const mouth = this.body.altitude + this.body.bounds.height * .5;
-        const food = { x: x - reach * Math.cos(yaw), z: z + reach * Math.sin(yaw), y: .35 + (mouth - .35) * age / 75 };
+        const food = {
+            x: x - reach * Math.cos(yaw),
+            z: z + reach * Math.sin(yaw),
+            y: .35 + (mouth - .35) * age / biteTick
+        };
         return { ...frame, food, message: 'Swimming up for food…' };
     }
 }

@@ -27,7 +27,7 @@ export interface Swimming {
 export interface SwimContext {
     readonly school?: readonly PlayObject['box'][];
     readonly steering?: Steering;
-    readonly feeding?: string;
+    readonly feeding?: { readonly id: string; readonly resting: boolean; };
     readonly space: PlaySpace;
     readonly tick: number;
     readonly step: number;
@@ -116,7 +116,7 @@ function breach(body: PlayObject, context: SwimContext, settings: Swimming) {
     if (!body.breach) {
         if (
             settings.personality !== 'Playful' || settings.mode === 'Follow path' || tick % 600 !== 180 ||
-            context.steering?.id === body.item.id || context.feeding === body.item.id ||
+            context.steering?.id === body.item.id || context.feeding?.id === body.item.id ||
             body.altitude < -body.bounds.height - .32 || !canSwim(body, space, body)
         ) {
             return false;
@@ -149,7 +149,7 @@ export function swim(body: PlayObject, context: SwimContext) {
         return;
     }
     const { schedule } = settings;
-    if (schedule && !body.breach && context.steering?.id !== body.item.id && context.feeding !== body.item.id) {
+    if (schedule && !body.breach && context.steering?.id !== body.item.id && context.feeding?.id !== body.item.id) {
         const active = Math.round(schedule.activeSeconds / step);
         const rest = Math.round(schedule.restSeconds / step);
         if ((context.tick - 1) % (active + rest) >= active) {
@@ -157,10 +157,15 @@ export function swim(body: PlayObject, context: SwimContext) {
         }
     }
     if (breach(body, context, settings)) {
+        body.swimTicks++;
         return;
     }
     if (context.steering?.id === body.item.id) {
-        const next = steerSwimmer(body, context.steering.input, step);
+        const { input } = context.steering;
+        if (input.move || input.strafe || input.lift) {
+            body.swimTicks++;
+        }
+        const next = steerSwimmer(body, input, step);
         if (canSwim(body, space, next)) {
             body.box = drift(body, context, next);
             body.altitude = next.altitude;
@@ -170,11 +175,14 @@ export function swim(body: PlayObject, context: SwimContext) {
         }
         return;
     }
-    const feeding = context.feeding === body.item.id;
+    const feeding = context.feeding?.id === body.item.id;
     const resting = !schedule && settings.mode !== 'Follow path' && settings.personality === 'Lazy' &&
         context.tick % 600 >= 360 &&
         context.tick % 600 < 480;
     if (feeding || resting) {
+        if (feeding && !context.feeding?.resting) {
+            body.swimTicks++;
+        }
         const depth = feeding ? .035 : .16 + .04 * Math.sin(context.tick * step * 2);
         const altitude = body.altitude + Math.max(-step, Math.min(step, -body.bounds.height - depth - body.altitude));
         if (canSwim(body, space, { box: body.box, altitude })) {
@@ -182,6 +190,12 @@ export function swim(body: PlayObject, context: SwimContext) {
         }
         return;
     }
+    body.swimTicks++;
+    followWaypoint(body, settings, context);
+}
+
+function followWaypoint(body: PlayObject, settings: Swimming, context: SwimContext) {
+    const { space, step } = context;
     const goal = swimWaypoint(body, settings, context);
     const { x, z, yaw } = body.box;
     const dx = goal.x - x, dz = goal.z - z;

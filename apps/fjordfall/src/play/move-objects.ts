@@ -1,14 +1,14 @@
 import { supportAt } from '../terrain/voxel-world.ts';
 import { destinationFor } from './autonomy.ts';
 import { step, type Participant } from './participant.ts';
-import { sweep, type PlaySpace } from './play-space.ts';
-import { swim } from './swim.ts';
+import { sweep, type PlayObject, type PlaySpace } from './play-space.ts';
+import { swim, type SwimContext } from './swim.ts';
 import type { Steering } from './swimmer-view.ts';
 import { unloadCargo } from './unload-cargo.ts';
 
 export function moveObjects(
     players: readonly Participant[],
-    space: PlaySpace & { readonly steering?: Steering; readonly feeding?: string; },
+    space: PlaySpace & { readonly steering?: Steering; readonly feeding?: SwimContext['feeding']; },
     tick: number
 ) {
     // Social swimmers all steer from the same tick, before any movement mutates a neighbour.
@@ -40,32 +40,12 @@ export function moveObjects(
             swim(body, { school, space, tick, step, players, steering: space.steering, feeding: space.feeding });
             continue;
         }
-        const { x, z, yaw } = body.box;
-        let to = body.box;
-        if (options?.enabled.includes('Spin') && options.axis === 'y') {
-            to = { ...to, yaw: yaw + options.spin * Math.PI * step / 180 };
-        }
-        const goal = destinationFor(body, { players, space, tick });
-        if (goal) {
-            const range = Math.hypot(goal.x - x, goal.z - z);
-            if (range <= 0.00001) {
-                continue;
-            }
-            const fraction = Math.min(1, step * body.item.speed / range);
-            to = { ...to, x: x + (goal.x - x) * fraction, z: z + (goal.z - z) * fraction };
-        }
-        if (to !== body.box) {
-            body.box = sweep({
-                from: body.box,
-                to,
-                driver: body,
-                space: { ...space, floor: body.floor, objects: space.objects.filter((o) => o !== body) }
-            }).box;
-            if (space.terrain) {
-                body.floor = supportAt({ world: space.terrain, point: body.box, feet: body.floor }) ?? body.floor;
-            }
-        }
+        moveAutonomous(body, { players, space, tick });
     }
+    attachCargo(space);
+}
+
+function attachCargo(space: PlaySpace) {
     // Attach after movement so cargo follows this tick's position and terrain height in either object order.
     for (const cargo of space.objects) {
         const carrier = cargo.carrier;
@@ -76,6 +56,36 @@ export function moveObjects(
             cargo.box = { ...cargo.box, x: carrier.box.x, z: carrier.box.z };
             cargo.floor = carrier.floor;
             cargo.altitude = carrier.elevation - carrier.floor + carrier.bounds.height;
+        }
+    }
+}
+
+function moveAutonomous(body: PlayObject, movement: Parameters<typeof destinationFor>[1]) {
+    const { space } = movement;
+    const options = body.item.abilities;
+    const { x, z, yaw } = body.box;
+    let to = body.box;
+    if (options?.enabled.includes('Spin') && options.axis === 'y') {
+        to = { ...to, yaw: yaw + options.spin * Math.PI * step / 180 };
+    }
+    const goal = destinationFor(body, movement);
+    if (goal) {
+        const range = Math.hypot(goal.x - x, goal.z - z);
+        if (range <= 0.00001) {
+            return;
+        }
+        const fraction = Math.min(1, step * body.item.speed / range);
+        to = { ...to, x: x + (goal.x - x) * fraction, z: z + (goal.z - z) * fraction };
+    }
+    if (to !== body.box) {
+        body.box = sweep({
+            from: body.box,
+            to,
+            driver: body,
+            space: { ...space, floor: body.floor, objects: space.objects.filter((o) => o !== body) }
+        }).box;
+        if (space.terrain) {
+            body.floor = supportAt({ world: space.terrain, point: body.box, feet: body.floor }) ?? body.floor;
         }
     }
 }

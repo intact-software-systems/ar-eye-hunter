@@ -88,6 +88,7 @@ export interface PlayFrame {
 }
 
 export interface SoloFrame extends PlayFrame {
+    readonly poses: readonly (Pose & { readonly swimTicks?: number; })[];
     readonly food?: GroundPoint & { readonly y: number; };
     readonly depth?: number;
 }
@@ -321,7 +322,7 @@ export class SoloPlay {
         const frames = this.simulate(
             elapsedSeconds,
             new Map([['solo', watching || flying ? idleInput : input]]),
-            steering
+            { steering }
         );
         const frame = frames.get('solo')!;
         let display: SoloFrame = swimmerFrame(frame, watching, input.aspect);
@@ -392,7 +393,7 @@ export class SoloPlay {
     private simulate(
         elapsedSeconds: number,
         inputs: ReadonlyMap<string, PlayInput | TickInput>,
-        steering?: Steering
+        solo?: { readonly steering: Steering | undefined; }
     ): ReadonlyMap<string, PlayFrame> {
         this.cues = [];
         let { everyone, players } = this.roster(inputs);
@@ -430,7 +431,11 @@ export class SoloPlay {
                 player.interactWith(this.space(), this.tick);
             }
             const space = this.space();
-            moveObjects(players, { ...space, steering, feeding: this.meal?.diner(this.tick) }, this.tick);
+            moveObjects(
+                players,
+                { ...space, steering: solo?.steering, feeding: this.meal?.diner(this.tick) },
+                this.tick
+            );
             this.game?.advance({ tick: this.tick, players, objects: this.byId, space });
             this.timeline.beginTick(this.tick, players);
             for (const source of this.objects) {
@@ -442,7 +447,7 @@ export class SoloPlay {
             }
             this.watchRelease();
         }
-        return this.frames(everyone);
+        return this.frames(everyone, !!solo);
     }
 
     private enterPreview(player: Participant) {
@@ -621,15 +626,16 @@ export class SoloPlay {
             ? this.tick * step * settings.spin * Math.PI / 180
             : 0;
     }
-    private frames(players: readonly Participant[]) {
+    private frames(players: readonly Participant[], solo: boolean) {
         const space = this.space();
         const poses = this.objects.filter((object) => !object.broken).map((
-            { box, elevation, item, flashTick, lit, animations, breach }
+            { box, elevation, item, flashTick, lit, animations, breach, swimTicks }
         ) => ({
             id: item.id,
             x: box.x,
             z: box.z,
             yaw: box.yaw,
+            ...(solo && item.swimDesign ? { swimTicks } : {}),
             y: elevation,
             animations: [...animations].map(([id, start]) => ({ id, start: this.completedTicks + start })),
             rx: this.spin(item, 'x'),
