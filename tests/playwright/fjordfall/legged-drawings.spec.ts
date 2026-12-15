@@ -41,3 +41,44 @@ test('walk a hand-drawn boot and recover its painted legs offline', async ({ pag
     await page.reload();
     expect((await worldFile(page)).world.objects[0]).toEqual(model);
 });
+
+test('switch a walking trout to a slower crawl without losing the drawing', async ({ page, hasTouch }) => {
+    await page.goto('/');
+    await button(page, 'Start drawing').click();
+    await button(page, 'Try the trout').click();
+    await button(page, 'Make 3D').click();
+    const original = (await worldFile(page)).world.sketch;
+    await button(page, 'Close').click();
+    await button(page, 'Bring to life').click();
+    await button(page, 'Walk').click();
+    await button(page, 'Berry').click();
+    await button(page, 'Keep Walk').click();
+    await button(page, 'Bring to life').click();
+    await button(page, 'Crawl').click();
+    await button(page, 'Aqua').click();
+    await button(page, 'Keep Crawl').click();
+    await button(page, 'Undo').click();
+    await button(page, 'Bring to life').click();
+    await button(page, 'Walk').click();
+    await expect(button(page, 'Berry')).toHaveAttribute('aria-pressed', 'true');
+    await button(page, 'Cancel').click();
+    await button(page, 'Redo').click();
+    await button(page, 'Bring to life').click();
+    await button(page, 'Crawl').click();
+    await expect(button(page, 'Aqua')).toHaveAttribute('aria-pressed', 'true');
+    await picture(page, 'crawl-preview');
+    await button(page, 'Choose world').click();
+    await button(page, 'Fjordfall · 0 objects').click();
+    await button(page, 'Start crawling').click();
+    if (hasTouch) {
+        await expect(button(page, 'Forward')).toBeVisible();
+    }
+    await page.keyboard.down('w');
+    await expect(page.getByText('7 km/h', { exact: true })).toBeVisible({ timeout: 15000 });
+    await picture(page, 'crawling');
+    await page.keyboard.up('w');
+    await button(page, 'Edit world').click();
+    const model = (await worldFile(page)).world.objects[0];
+    expect(model.sketch.grid).toEqual(original.grid);
+    expect(model.travelDesign).toMatchObject({ gait: { kind: 'Crawl', tint: 0x41e3d1 } });
+});
