@@ -9,6 +9,7 @@ import type { CompanionBond } from '../world/companion-choice.ts';
 import { MovementPicker } from '../world/companion-movement.tsx';
 import { portalLabel } from '../world/studio-view.ts';
 import type { Studio } from '../world/studio.ts';
+import { CompanionTricks } from './companion-tricks.tsx';
 import './companion-menu.css';
 
 interface CompanionSession {
@@ -30,22 +31,24 @@ export function usePlayCompanion({ studio, scene, solo, reset, demo, waitingForW
     const home = here ? world : worlds.find((slot) => slot.id === bond?.world && !slot.game);
     const drawing = home?.objects.find((item) => item.id === bond?.object);
     const [present, setPresent] = useState(false);
+    const travelling = bond?.travelling;
+    const preference = bond?.movement;
     const previous = useRef(false);
     useEffect(() => {
-        if (!allowed || !solo.current || (!bond && !previous.current)) {
+        if (!allowed || !solo.current || (travelling === undefined && !previous.current)) {
             return;
         }
         const item = solo.current.setCompanion({
             home: drawing,
-            travelling: bond?.travelling ?? false,
+            travelling: travelling ?? false,
             here,
-            movement: bond?.movement
+            movement: preference
         });
         previous.current = !!item;
         setPresent(!!item);
         const objects = item ? [...world.objects.filter((other) => other.id !== item.id), item] : world.objects;
         scene.show(objects, '', false);
-    }, [allowed, solo, reset, bond, here, drawing, world, scene]);
+    }, [allowed, solo, reset, travelling, preference, here, drawing, world, scene]);
     if (allowed && forgetFailed) {
         return { studio, forgetFailed, busy } as const;
     }
@@ -101,6 +104,7 @@ function companionStatus({ bond, busy, present, waiting }: CompanionStatus) {
 
 export function CompanionMenu({ state }: { readonly state: NonNullable<ReturnType<typeof usePlayCompanion>>; }) {
     const dialog = useRef<HTMLDialogElement>(null);
+    const [teaching, teach] = useState(false);
     if (state.forgetFailed) {
         return (
             <div role="alert" className="forget-failed">
@@ -111,88 +115,132 @@ export function CompanionMenu({ state }: { readonly state: NonNullable<ReturnTyp
             </div>
         );
     }
+    const { bond, busy, drawing, studio } = state;
+    return (
+        <>
+            <button aria-label="My companion" title="My companion" onClick={() => dialog.current?.showModal()}>
+                <PawPrint />
+                {state.waiting && 'Waiting for water'}
+            </button>
+            <dialog
+                aria-label="My companion"
+                ref={dialog}
+                className="companion-menu"
+                onKeyDown={(event) => event.stopPropagation()}
+                onClose={() => teach(false)}
+            >
+                {teaching && drawing && !state.adventure
+                    ? (
+                        <CompanionTricks
+                            drawing={drawing}
+                            choice={studio.companion}
+                            bond={bond}
+                            busy={busy}
+                            back={() => teach(false)}
+                        />
+                    )
+                    : (
+                        <CompanionProfile
+                            state={state}
+                            close={() => dialog.current?.close()}
+                            teach={() => teach(true)}
+                        />
+                    )}
+            </dialog>
+        </>
+    );
+}
+
+interface ProfileProps {
+    readonly state: Extract<NonNullable<ReturnType<typeof usePlayCompanion>>, { bond: CompanionBond; }>;
+    readonly close: () => void;
+    readonly teach: () => void;
+}
+function CompanionProfile({ state, close, teach }: ProfileProps) {
     const { bond, busy, temporary, home, drawing, present, studio, here, world, worlds, waiting } = state;
     const choice = studio.companion;
     const movement = bond.movement ?? 'Ground';
     return (
         <>
-            <button aria-label="My companion" title="My companion" onClick={() => dialog.current?.showModal()}>
-                <PawPrint />
-                {waiting && 'Waiting for water'}
-            </button>
-            <dialog aria-label="My companion" ref={dialog} className="companion-menu">
-                <div className="row">
-                    <strong>My companion</strong>
-                    <button onClick={() => dialog.current?.close()}>Close</button>
-                </div>
-                {home && drawing
-                    ? (
-                        <>
-                            <div className="companion-profile">
-                                <Thumbnail item={drawing} />
-                                <div>
-                                    <strong>{drawing.name}</strong>
-                                    <p>Home · {portalLabel(home, worlds)}</p>
-                                </div>
+            <div className="row">
+                <strong>My companion</strong>
+                <button onClick={() => close()}>Close</button>
+            </div>
+            {home && drawing
+                ? (
+                    <>
+                        <div className="companion-profile">
+                            <Thumbnail item={drawing} />
+                            <div>
+                                <strong>{drawing.name}</strong>
+                                <p>Home · {portalLabel(home, worlds)}</p>
                             </div>
-                            {state.adventure
-                                ? (
-                                    <p role="status">
-                                        {busy || !bond.travelling || !present
-                                            ? state.status
-                                            : 'Guiding you · ' + adventureMovement(state.adventure, movement)}
-                                    </p>
-                                )
-                                : (
-                                    <>
-                                        <MovementPicker
-                                            movement={movement}
-                                            disabled={busy}
-                                            choose={(next) => {
-                                                if (movement !== next) {
-                                                    void choice.choose({ ...bond, movement: next });
-                                                }
-                                            }}
-                                        />
-                                        <p role="status">{state.status}</p>
-                                    </>
-                                )}
-                            {!here && present && bond.travelling && !waiting && (
-                                <p>Visiting {portalLabel(world, worlds)}</p>
+                        </div>
+                        {state.adventure
+                            ? (
+                                <p role="status">
+                                    {busy || !bond.travelling || !present
+                                        ? state.status
+                                        : 'Guiding you · ' +
+                                            adventureMovement(state.adventure, movement)}
+                                </p>
+                            )
+                            : (
+                                <>
+                                    <MovementPicker
+                                        movement={movement}
+                                        disabled={busy}
+                                        choose={(next) => {
+                                            if (movement !== next) {
+                                                void choice.choose({ ...bond, movement: next });
+                                            }
+                                        }}
+                                    />
+                                    <p role="status">{state.status}</p>
+                                </>
                             )}
+                        {!here && present && bond.travelling && !waiting && <p>Visiting {portalLabel(world, worlds)}
+                        </p>}
+                        {!state.adventure && <button onClick={teach}>Teach &amp; play</button>}
+                        <button
+                            disabled={busy}
+                            className="primary"
+                            onClick={() => void choice.choose({ ...bond, travelling: !bond.travelling })}
+                        >
+                            {bond.travelling ? 'Send home' : 'Come along'}
+                        </button>
+                        {!here && !state.adventure && (
                             <button
                                 disabled={busy}
-                                className="primary"
-                                onClick={() => void choice.choose({ ...bond, travelling: !bond.travelling })}
+                                onClick={() => {
+                                    close();
+                                    void studio.visitCompanionHome();
+                                }}
                             >
-                                {bond.travelling ? 'Send home' : 'Come along'}
+                                Go home
                             </button>
-                            {!here && !state.adventure && (
-                                <button
-                                    disabled={busy}
-                                    onClick={() => {
-                                        dialog.current?.close();
-                                        void studio.visitCompanionHome();
-                                    }}
-                                >
-                                    Go home
-                                </button>
-                            )}
-                        </>
-                    )
-                    : <p role="status">Home drawing unavailable. Restore it or choose another companion.</p>}
-                {temporary && <small role="alert">This choice lasts for this session only.</small>}
-                <small>Forgetting leaves the drawing at home.</small>
-                <button
-                    disabled={busy}
-                    onClick={() => {
-                        dialog.current?.close();
-                        void choice.choose(undefined);
-                    }}
-                >
-                    Forget companion
-                </button>
-            </dialog>
+                        )}
+                    </>
+                )
+                : (
+                    <p role="status">
+                        Home drawing unavailable. Restore it or choose another companion.
+                    </p>
+                )}
+            {temporary && <small role="alert">This choice lasts for this session only.</small>}
+            <small>
+                Forgetting leaves the drawing at home.{!!bond.tricks?.length &&
+                    ' It clears all learned tricks.'}
+            </small>
+            <button
+                disabled={busy}
+                onClick={() => {
+                    close();
+                    void choice.choose(undefined);
+                }}
+            >
+                Forget companion
+            </button>
         </>
     );
 }

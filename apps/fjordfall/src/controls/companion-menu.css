@@ -13,3 +13,14 @@ dialog.companion-menu {
 .companion-menu [role=status] { color: var(--accent,#72e1ce); }
 .hud.top:has([aria-label="My companion"], .forget-failed) { flex-wrap: wrap; max-width: calc(100% - 28px); }
 .forget-failed { display: flex; align-items: center; gap: 8px; padding: 0 4px; }
+.trick-stage {
+    height: clamp(96px, 19dvh, 150px);
+    flex: none;
+    overflow: hidden;
+    border-radius: 14px;
+    background: radial-gradient(ellipse at center, #30576b, #112232);
+}
+.trick-stage canvas { position: static; display: block; width: 100%; height: 100%; pointer-events: none; }
+.trick-row { display: flex; gap: 6px; }
+.trick-row button { flex: 1 1 auto; min-width: 0; padding: 6px; }
+.companion-menu button { touch-action: manipulation; }

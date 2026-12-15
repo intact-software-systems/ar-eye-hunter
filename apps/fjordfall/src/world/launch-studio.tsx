@@ -335,7 +335,7 @@ function LaunchActions({ companion, model, source, trial, studio, destination }:
                 ? (
                     <small id={warning}>
                         {replacing
-                            ? 'Meet companion replaces your current companion. The old drawing stays at home.'
+                            ? 'Meet companion replaces your current companion and clears its tricks. The old drawing stays at home.'
                             : 'This spot is home. Meet your companion to travel together.'} Your original stays in{' '}
                         {view.world.name}.
                     </small>
