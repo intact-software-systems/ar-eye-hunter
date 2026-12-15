@@ -36,7 +36,7 @@ dialog.pip-visit:not(:has(.face-workshop)) { width: min(94vw, 420px); }
     .pip-sketch .row button:has(i) { flex-basis: 20%; }
 }
 
-@media (min-width: 540px) and (max-height: 420px) {
+@media (min-width: 480px) and (max-height: 420px) {
     dialog.pip-visit:has(.pip-sketch) { width: min(94vw, 700px); }
     .pip-sketch { display: grid; grid-template-columns: 40% 1fr; }
     .pip-paper { grid-row: span 3; height: auto; min-height: 45dvh; }

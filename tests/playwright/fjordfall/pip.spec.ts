@@ -309,7 +309,17 @@ test('Pip’s sketch controls fit narrow phones and stay usable after rotation',
     const visit = page.getByRole('dialog', { name: 'Meet Pip' });
     const drawing = visit.getByLabel('New drawing blocks');
     await expect(drawing).toBeVisible();
-    for (const [width, height] of [[320, 480], [360, 500], [568, 320], [360, 740], [375, 667], [320, 568]]) {
+    const viewports = [
+        [320, 480],
+        [480, 320],
+        [360, 500],
+        [500, 360],
+        [568, 320],
+        [360, 740],
+        [375, 667],
+        [320, 568]
+    ];
+    for (const [width, height] of viewports) {
         await page.setViewportSize({ width, height });
         await picture(page, 'pip-sketch-' + width + 'x' + height);
         expect(await visit.evaluate((dialog) => dialog.scrollWidth - dialog.clientWidth)).toBe(0);
