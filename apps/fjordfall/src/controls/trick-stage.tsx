@@ -26,7 +26,7 @@ interface TrickPose {
 
 export function TrickStage({ drawing, move, progress, reduced }: TrickStageProps) {
     const canvas = useRef<HTMLCanvasElement>(null);
-    const stage = useRef<ReturnType<typeof createStage> | undefined>(undefined);
+    const stage = useRef<ReturnType<typeof createTrickStage> | undefined>(undefined);
     const [failed, setFailed] = useState(false);
     useEffect(() => {
         const node = canvas.current;
@@ -34,7 +34,7 @@ export function TrickStage({ drawing, move, progress, reduced }: TrickStageProps
             return;
         }
         try {
-            stage.current = createStage(node, drawing);
+            stage.current = createTrickStage(node, drawing);
         }
         catch {
             setFailed(true);
@@ -78,12 +78,39 @@ export function computeTrickPose(move: TrickMove | undefined, progress: number, 
     };
 }
 
-function createStage(canvas: HTMLCanvasElement, drawing: WorldObject) {
+export function createTrickStage(canvas: HTMLCanvasElement, drawing: WorldObject) {
     const renderer = new THREE.WebGLRenderer({ canvas, antialias: true, alpha: true });
-    renderer.setPixelRatio(Math.min(devicePixelRatio, 2));
-    const atlas = new SurfaceAtlas();
-    const model = new CreationMesh(drawing, atlas.material);
-    const pivot = createPivot(model);
+    let atlas: SurfaceAtlas | undefined;
+    let model: CreationMesh | undefined;
+    function dispose(failed = false) {
+        model?.dispose();
+        atlas?.material.dispose();
+        atlas?.map.dispose();
+        renderer.dispose();
+        if (failed || !canvas.isConnected) {
+            renderer.forceContextLoss();
+        }
+    }
+    try {
+        renderer.setPixelRatio(Math.min(devicePixelRatio, 2));
+        atlas = new SurfaceAtlas();
+        model = new CreationMesh(drawing, atlas.material);
+        const view = startStage(canvas, renderer, createPivot(model));
+        return {
+            draw: view.draw,
+            dispose() {
+                view.stop();
+                dispose();
+            }
+        };
+    }
+    catch (error) {
+        dispose(true);
+        throw error;
+    }
+}
+
+function startStage(canvas: HTMLCanvasElement, renderer: THREE.WebGLRenderer, pivot: THREE.Group) {
     const scene = new THREE.Scene();
     const sun = new THREE.DirectionalLight(0xfff6da, 2.3);
     sun.position.set(-3, 6, 4);
@@ -106,26 +133,26 @@ function createStage(canvas: HTMLCanvasElement, drawing: WorldObject) {
         renderer.render(scene, camera);
     }
     const observer = new ResizeObserver(resize);
-    observer.observe(canvas);
-    canvas.addEventListener('webglcontextrestored', resize);
-    resize();
+    function stop() {
+        canvas.removeEventListener('webglcontextrestored', resize);
+        observer.disconnect();
+    }
+    try {
+        observer.observe(canvas);
+        canvas.addEventListener('webglcontextrestored', resize);
+        resize();
+    }
+    catch (error) {
+        stop();
+        throw error;
+    }
     return {
         draw({ lift, yaw, roll }: TrickPose) {
             pivot.position.y = lift - .32;
             pivot.rotation.set(.15, yaw + .24, roll, 'ZXY');
             renderer.render(scene, camera);
         },
-        dispose() {
-            canvas.removeEventListener('webglcontextrestored', resize);
-            observer.disconnect();
-            model.dispose();
-            atlas.material.dispose();
-            atlas.map.dispose();
-            renderer.dispose();
-            if (!canvas.isConnected) {
-                renderer.forceContextLoss();
-            }
-        }
+        stop
     };
 }
 
