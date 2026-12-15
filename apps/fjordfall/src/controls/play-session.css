@@ -30,7 +30,11 @@
     background: var(--ui-primary, var(--mint));
 }
 
-.hud.bottom > strong {
+.vehicle-tools {
+    display: contents;
+}
+
+.hud.bottom > strong, .vehicle-tools > strong {
     min-width: 6rem;
     font-variant-numeric: tabular-nums;
     text-align: center;
@@ -153,20 +157,41 @@
 }
 
 @media (max-width: 380px) and (orientation: portrait) {
-    .play .hud.bottom:has(.pedals) {
+    .play .airborne-tools strong {
+        min-width: 0;
+        padding-inline: 0;
+    }
+
+    .play .airborne-tools {
+        display: grid;
+        grid-template-columns: repeat(2, 1fr);
+        align-items: center;
         gap: 4px;
-        font-size: 14px;
+        position: fixed;
+        left: 8px;
+        bottom: calc(var(--stick-size) + 32px);
+        width: 128px;
+        background: var(--ui-panel, #101821de);
+        padding: 4px;
+        border-radius: 14px;
     }
 
-    .play .hud.bottom:has(.pedals) :is(button, strong) {
-        padding-inline: 4px;
+    [data-hand="left"] .play .airborne-tools {
+        right: 8px;
+        left: auto;
     }
 
-    .play .hud.bottom:has(.pedals) > strong {
-        min-width: 5em;
+    .play .hud.bottom:has(.pedals) {
+        font-size: 13px;
+        padding: 3px;
+        gap: 3px;
     }
 
-    .play .hud.bottom:has(.pedals) ~ .key-hint {
+    .play .hud.bottom:has(.pedals) button {
+        padding-inline: 2px;
+    }
+
+    .play .hud.bottom:has(.pedals) ~ :is(.show-controls, .key-hint) {
         top: 26%;
     }
 }

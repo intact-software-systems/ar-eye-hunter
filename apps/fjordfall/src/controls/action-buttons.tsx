@@ -26,6 +26,7 @@ export function ActionButtons({ input, hud, occupied, flight, context }: ActionB
     const storageKey = context ? actionLabelKey(context.worldId, context.item) : '';
     const vehicle = occupied?.abilities;
     const { flying, pedal } = resolveVehicleControls(vehicle);
+    const driving = hud.driving && !vehicle?.rideable;
     const horn = vehicle?.horn !== false || occupied?.rules.some((rule) => rule.trigger === 'Honk input');
     const lights = vehicle?.lights !== false || occupied?.rules.some((rule) => rule.trigger === 'Lights input');
 
@@ -51,19 +52,19 @@ export function ActionButtons({ input, hud, occupied, flight, context }: ActionB
     }
     return (
         <div className="hud bottom">
-            {actionButton(input, 'KeyC', 'Camera')}
+            <div className={flying && driving ? 'vehicle-tools airborne-tools' : 'vehicle-tools'}>
+                {actionButton(input, 'KeyC', 'Camera')}
+                {driving && <strong>{hud.speed} km/h</strong>}
+                {driving && horn && actionButton(input, 'KeyH', 'Honk')}
+                {driving && lights && actionButton(input, 'KeyF', 'Lights')}
+            </div>
             {flight && <button onClick={flight}>Free flight</button>}
             {flying && <>{actionButton(input, 'KeyR', 'Ascend')}{actionButton(input, 'KeyQ', 'Descend')}</>}
-            {hud.driving && !vehicle?.rideable && (
-                <>
-                    <strong>{hud.speed} km/h</strong>
-                    {horn && actionButton(input, 'KeyH', 'Honk')}
-                    {lights && actionButton(input, 'KeyF', 'Lights')}
-                    <span className="pedals">
-                        {actionButton(input, 'KeyW', pedal)}
-                        {actionButton(input, 'KeyS', 'Brake')}
-                    </span>
-                </>
+            {driving && (
+                <span className="pedals">
+                    {actionButton(input, 'KeyW', pedal)}
+                    {actionButton(input, 'KeyS', 'Brake')}
+                </span>
             )}
             {context
                 ? (

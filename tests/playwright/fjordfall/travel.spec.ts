@@ -159,19 +159,22 @@ test('compact flight controls and their help leave the winged drawing clear', as
     await page.setViewportSize({ width: 320, height: 568 });
     await page.emulateMedia({ reducedMotion: 'reduce' });
     await page.goto('/#studio');
-    await choose(page, 'Try the trout', 'Make 3D', 'Bring to life', 'Drive', 'Keep Drive');
+    await choose(page, 'Worlds');
+    await page.getByText('Touch layout', { exact: true }).click();
+    await page.getByLabel('Left-handed play').check();
+    await page.getByLabel('Stick size').selectOption('132');
+    await page.getByLabel('Action size').selectOption('56');
+    await expect(page.getByText('Touch controls saved on this device.')).toBeVisible();
+    await choose(page, 'Close', 'Try the trout', 'Make 3D', 'Bring to life', 'Drive', 'Keep Drive');
     await choose(page, 'Bring to life', 'Fly', 'Choose world', 'Fjordfall · 0 objects', 'Take flight');
     await expect(button(page, 'Exit Creation 1')).toBeVisible();
     await picture(page, 'compact-flight');
 
-    // The trout and wings span y=233–275 in this portrait view.
-    for (const name of ['Camera', 'Ascend', 'Descend', 'Honk', 'Lights', 'Forward', 'Brake', 'Exit Creation 1']) {
-        const control = button(page, name);
-        await expect(control).toBeInViewport({ ratio: 1 });
-        const box = (await control.boundingBox())!;
-        expect.soft(box.y, name).toBeGreaterThanOrEqual(275);
-        expect(Math.min(box.width, box.height)).toBeGreaterThanOrEqual(44);
-    }
+    await checkCompactControls(page, 56);
+    const show = (await button(page, 'Show controls').boundingBox())!;
+    const lights = (await button(page, 'Lights').boundingBox())!;
+    expect.soft(show.y + show.height).toBeLessThanOrEqual((await button(page, 'Camera').boundingBox())!.y);
+    expect.soft(lights.x).toBeGreaterThan(160);
     await choose(page, 'Show controls');
     const hint = page.getByRole('note', { name: 'Movement controls' });
     await expect(hint).toBeVisible();
@@ -180,3 +183,34 @@ test('compact flight controls and their help leave the winged drawing clear', as
     expect.soft(help.y + help.height).toBeLessThanOrEqual(233);
     await button(page, 'Camera').click({ trial: true });
 });
+
+test('compact boot driving leaves the sole and both wheels visible', async ({ page }) => {
+    await page.setViewportSize({ width: 320, height: 568 });
+    await page.emulateMedia({ reducedMotion: 'reduce' });
+    await page.goto('/#studio');
+    await choose(page, 'Draw mine');
+    await drawBoot(page);
+    await choose(page, 'Make 3D', 'Side', 'Set as front', 'Bring to life', 'Fly', 'Berry', 'Keep Fly');
+    await choose(page, 'Bring to life', 'Drive', 'Aqua', 'Choose world', 'Fjordfall · 0 objects', 'Start driving');
+    await expect(button(page, 'Exit Creation 1')).toBeVisible();
+    await picture(page, 'compact-boot');
+    await checkCompactControls(page, 44);
+});
+
+async function checkCompactControls(page: Page, target: number) {
+    for (const name of ['Camera', 'Ascend', 'Descend', 'Honk', 'Lights', 'Forward', 'Brake', 'Exit Creation 1']) {
+        const control = button(page, name);
+        await expect(control).toBeInViewport({ ratio: 1 });
+        const clipped = await control.evaluate((node) =>
+            Array.from(node.children).some((label) => label.scrollWidth > label.clientWidth)
+        );
+        expect.soft(clipped, name).toBe(false);
+        const box = (await control.boundingBox())!;
+        // Wings span the centre down to y=275. The toe-first boot extends to y=374 between x=138 and 182.
+        expect.soft(box.y, name).toBeGreaterThanOrEqual(275);
+        if (box.x < 182 && box.x + box.width > 138) {
+            expect.soft(box.y, name).toBeGreaterThanOrEqual(374);
+        }
+        expect(Math.min(box.width, box.height)).toBeGreaterThanOrEqual(target);
+    }
+}

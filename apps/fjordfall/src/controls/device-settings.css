@@ -39,7 +39,7 @@
     .touch-layout .play .hud.bottom {
         max-width: calc(100% - var(--stick-size) - 52px);
     }
-    .touch-layout .play .hud.bottom > button, .touch-layout .play .pedals button {
+    .touch-layout .play .hud.bottom > button, .touch-layout .play :is(.pedals, .vehicle-tools) button {
         min-height: var(--action-size);
         min-width: var(--action-size);
     }
