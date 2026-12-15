@@ -94,6 +94,7 @@ export class CreationMesh {
                 volume,
                 this.pieces
             );
+            model.position.y += this.travel.clearance;
             model.add(this.travel.root);
         }
     }

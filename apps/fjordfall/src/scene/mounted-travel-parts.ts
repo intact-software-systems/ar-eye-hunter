@@ -15,6 +15,7 @@ import {
 } from '../drawing/extrusion.ts';
 import type { SoloFrame } from '../play/solo-play.ts';
 import type { TravelDesign, TravelPart } from '../world/fjord-world.ts';
+import { JointedLegs } from './jointed-legs.ts';
 import type { VoxelMesh } from './voxel-mesh.ts';
 
 interface MountSurface {
@@ -45,6 +46,9 @@ export namespace MountedTravelParts {
 
 export class MountedTravelParts {
     readonly root = new THREE.Group();
+    readonly clearance: number;
+    private readonly legs?: JointedLegs;
+    private readonly scale: number;
     private readonly wings: Mount[] = [];
     private readonly wheels: Mount[] = [];
     private readonly design: TravelDesign;
@@ -63,6 +67,12 @@ export class MountedTravelParts {
         pieces: readonly MountSurface[]
     ) {
         const fit = computeTravelFit(computeSize(volume), item);
+        this.clearance = fit.clearance;
+        this.scale = item.scale;
+        if (item.travelDesign.gait) {
+            this.legs = new JointedLegs(fit.clearance, fit.side, item.travelDesign.gait.tint);
+            this.root.add(this.legs.mesh);
+        }
         this.radius = fit.radius * item.scale;
         this.root.rotation.y = (item.forward - 1) * Math.PI / 2;
         this.rotation = this.root.quaternion.clone().invert();
@@ -104,12 +114,19 @@ export class MountedTravelParts {
 
     // Bridge holes without moving the paired axles or drawing over hidden blocks.
     private connect(volume: Volume, pieces: readonly MountSurface[]) {
-        const anchors = [...this.wings, ...this.wheels].map(({ base, hinge }) => ({
+        const mounts = [...this.wings, ...this.wheels].map(({ base, hinge }) => ({
             base,
+            width: Math.min(.085, hinge.scale.y * .1)
+        }));
+        for (const base of this.legs?.hips ?? []) {
+            mounts.push({ base, width: this.clearance * .16 });
+        }
+        const anchors = mounts.map(({ base, width }) => ({
+            base,
+            width,
             point: new THREE.Vector3(),
             owner: pieces[0].surface.mesh,
-            nearest: Infinity,
-            width: Math.min(.085, hinge.scale.y * .1)
+            nearest: Infinity
         }));
         const center = new THREE.Vector3();
         for (const { surface, pivot } of pieces) {
@@ -173,6 +190,7 @@ export class MountedTravelParts {
             link.scale.z = this.point.distanceTo(base) + link.scale.x;
             link.quaternion.setFromUnitVectors(this.axis, this.point.sub(base).normalize());
         }
+        this.legs?.pose((travel?.metres ?? 0) / this.scale);
         const lift = travel?.flying ? .42 + .34 * Math.sin(tick * Math.PI / 18) : .08;
         for (const { hinge } of this.wings) {
             hinge.rotation.x = Math.PI / 2 - lift;
@@ -188,6 +206,7 @@ export class MountedTravelParts {
         }
         this.lifetime.abort();
         this.root.removeFromParent();
+        this.legs?.dispose();
         this.strut.dispose();
         this.metal.dispose();
         for (const { marker } of [...this.wings, ...this.wheels]) {
