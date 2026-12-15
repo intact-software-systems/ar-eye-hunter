@@ -8,7 +8,7 @@ import type {
     GroundPoint,
     WorldObject
 } from '../world/fjord-world.ts';
-import { releaseSites } from './prepare-island.ts';
+import { resolveSwimFit, type SwimFit } from './prepare-island.ts';
 import { ReleaseMap } from './release-map.tsx';
 
 interface Heading extends GroundPoint {
@@ -16,14 +16,15 @@ interface Heading extends GroundPoint {
 }
 
 export interface ReleasePosition extends Heading {
+    readonly fit: SwimFit;
     readonly site: number;
-    readonly sites: readonly { readonly water: GroundPoint; }[];
 }
 
 export function moveLoop(route: readonly SwimPoint[], from: Heading, to: Heading) {
     const turn = (to.turns - from.turns + 4) % 4;
     return route.map((point) => {
-        let x = point.x - from.x, z = point.z - from.z;
+        let x = point.x - from.x;
+        let z = point.z - from.z;
         for (let i = 0; i < turn; i++) {
             [x, z] = [z, -x];
         }
@@ -41,7 +42,7 @@ interface PositionProps {
 export function ReleaseControls({ world, history, chooseArea, change }: PositionProps) {
     const [map, setMap] = useState(false);
     const current = history.at(-1)!;
-    const { sites } = current;
+    const { sites } = current.fit;
     const next = (current.site + 1) % sites.length;
     function place(position: ReleasePosition) {
         change([...history.slice(-31), position]);
@@ -85,11 +86,11 @@ const center = { x: 0, z: 0 };
 export function SwimArea({ world, item, history, place }: SwimAreaProps) {
     const last = history.at(-1);
     function preview(point: GroundPoint) {
-        const sites = releaseSites(world, item, point);
-        if (!sites.length) {
+        const fit = resolveSwimFit(world, item, point);
+        if (!fit) {
             return 'No clear water nearby. Try deeper water with a clear bank to the south.';
         }
-        const position = { ...sites[0].water, site: 0, sites, turns: last?.turns ?? item.turns };
+        const position = { ...fit.sites[0].water, site: 0, fit, turns: last?.turns ?? item.turns };
         if (last?.x !== position.x || last.z !== position.z) {
             place([...history.slice(-31), position]);
         }

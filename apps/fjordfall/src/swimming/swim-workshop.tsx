@@ -12,7 +12,7 @@ import type { SwimPoint } from '../play/swim.ts';
 import { WorldChoices } from '../terrain/world-choices.tsx';
 import type { FjordWorld, WorldObject } from '../world/fjord-world.ts';
 import { LaunchStudio } from '../world/launch-studio.tsx';
-import { releaseCreation, type Destination } from '../world/release-creation.ts';
+import type { Destination } from '../world/release-creation.ts';
 import type { Studio } from '../world/studio.ts';
 import {
     MotionPicker,
@@ -23,18 +23,17 @@ import { PersonalityPicker } from './personality-picker.tsx';
 import {
     prepareIsland,
     releaseDestinations,
-    releaseSites,
+    resolveSwimFit,
     swimTrial,
     type SwimRecipe
 } from './prepare-island.ts';
 import {
-    ReleaseControls,
     SwimArea,
     type ReleasePosition
 } from './release-position.tsx';
 import { RestControls } from './rest-controls.tsx';
-import { SwimPath } from './swim-path.tsx';
 import { SwimPreview } from './swim-preview.tsx';
+import { SwimRelease } from './swim-release.tsx';
 import { SwimmerParts } from './swimmer-parts.tsx';
 import { useSwimRoutes } from './use-swim-routes.ts';
 import './swim-workshop.css';
@@ -163,13 +162,14 @@ function useWorkshop({ studio, item: source, recipe, close, change }: SessionPro
     const { step, routes, destination } = navigation;
     const route = step === 3 ? routes.route : emptyRoute;
     const history = step === 3 ? routes.placements(destination) : emptyHistory;
-    const sites = history.at(-1)?.sites;
-    const prepared = useMemo(() => choice ? undefined : prepareIsland({ studio, item, sites }, destination), [
+    const selected = history.at(-1)?.fit;
+    const target = step === 3 ? destination : 'Preview';
+    const prepared = useMemo(() => choice ? undefined : prepareIsland({ studio, item, selected }, target), [
         choice,
         studio,
         item,
-        sites,
-        destination
+        selected,
+        target
     ]);
     const trial = useMemo(() => prepared && swimTrial({ prepared, recipe, route, history }), [
         prepared,
@@ -195,7 +195,6 @@ function useWorkshop({ studio, item: source, recipe, close, change }: SessionPro
         item,
         paused,
         setPaused,
-        route,
         trial,
         issue
     };
@@ -265,7 +264,7 @@ function SwimDestinations({ studio, item, choose, chooseArea }: Workshop) {
         () => releaseDestinations(view.worlds, view.world, !view.editing && !studio.room),
         [view.worlds, view.world, view.editing, studio.room]
     );
-    const checkWater = useMemo(() => (world: FjordWorld) => releaseSites(world, item).length > 0, [item]);
+    const checkWater = useMemo(() => (world: FjordWorld) => !!resolveSwimFit(world, item), [item]);
     return (
         <WorldChoices
             worlds={destinations}
@@ -299,6 +298,7 @@ function WorkshopPreview(
                     ? (points) => routes.change(points, trial.history)
                     : undefined}
             />
+            {trial?.size && <span className="swim-size">Swimming copy · {trial.size}</span>}
             {step !== 0 && (
                 <button onClick={() => setPaused(!paused)}>{paused ? 'Resume preview' : 'Pause preview'}</button>
             )}
@@ -381,50 +381,5 @@ function SwimSettings({ source, design, setDesign, recipe, change, setStep }: Wo
             </div>
             <button className="primary" onClick={() => setStep(2)}>Choose world</button>
         </div>
-    );
-}
-
-function SwimRelease(
-    { trial, studio, source, item, destination, issue, routes, chooseArea, drawingLoop, setDrawingLoop, route }:
-        Workshop
-) {
-    if (!trial) {
-        return;
-    }
-    const { world, fish, history } = trial;
-    const view = studio.snapshot();
-    const disabled = !!issue || view.busy || view.status !== 'Saved' || view.draftSaving || !!studio.room;
-    function release(play: boolean) {
-        void releaseCreation(studio, { destination, world, source, model: item, item: fish, play });
-    }
-    return (
-        <>
-            <ReleaseControls
-                world={world}
-                history={history}
-                change={(positions) => routes.move(destination, positions)}
-                chooseArea={typeof destination === 'string' ? undefined : () => chooseArea(destination)}
-            />
-            <SwimPath
-                editing={drawingLoop}
-                setEditing={setDrawingLoop}
-                fish={fish}
-                route={route}
-                change={(points) => routes.change(points, history)}
-                undo={routes.undo}
-            />
-            <span>{world.name} · {fish.swim.mode}</span>
-            <small>
-                {destination === view.world
-                    ? 'Start on shore. Your original stays in Create.'
-                    : 'Start on shore. Your original stays in ' + view.world.name + '.'}
-            </small>
-            {!!fish.disabledRules?.length && <small role="status">Reconnect missing rule targets in Build.</small>}
-            {view.notice && <span role="status">{view.notice}</span>}
-            <div className="release-actions">
-                <button className="primary" disabled={disabled} onClick={() => release(true)}>Release fish</button>
-                <button disabled={disabled} onClick={() => release(false)}>Place and build</button>
-            </div>
-        </>
     );
 }

@@ -12,6 +12,7 @@ import {
     type Surface
 } from './find-spot.ts';
 import type { WorldObject } from './fjord-world.ts';
+import { placementSizes } from './placement-sizes.ts';
 import { SnapTools, type Attachment } from './snap-tools.tsx';
 import type { Studio } from './studio.ts';
 import './placement.css';
@@ -62,7 +63,7 @@ function PlacementAdjustments({ studio, item }: { studio: Studio; item: WorldObj
     const { companions } = studio.snapshot();
     const saving = studio.savingPlacement;
     const scale = item.scale ?? 1;
-    const sizes = [...new Set([.5, .75, 1, 1.25, 1.5, 1.75, 2, scale])].sort((a, b) => a - b);
+    const sizes = [...new Set([...placementSizes, scale])].sort((a, b) => a - b);
     function fitsGroup(size: number) {
         const ratio = size / scale;
         return !companions?.some((member) => {

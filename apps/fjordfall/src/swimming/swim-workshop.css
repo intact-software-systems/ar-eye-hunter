@@ -224,3 +224,14 @@ dialog.swim-workshop {
     .motion-picker svg { height: 19px; }
     .motion-controls small { font-size: 12px; }
 }
+
+.swim-size {
+    position: absolute;
+    left: 10px;
+    top: 10px;
+    padding: 5px 9px;
+    border-radius: 8px;
+    background: var(--ui-panel, #0b1b2de3);
+    font-size: 14px;
+    pointer-events: none;
+}

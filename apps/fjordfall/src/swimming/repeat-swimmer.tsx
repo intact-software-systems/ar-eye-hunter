@@ -1,11 +1,19 @@
-import { useMemo, useRef, useState } from 'react';
+import {
+    useMemo,
+    useRef,
+    useState
+} from 'react';
 
 import type { PlayerInput } from '../controls/player-input.ts';
 import type { FjordWorld, WorldObject } from '../world/fjord-world.ts';
 import type { Studio } from '../world/studio.ts';
 import { validateWorld } from '../world/world-file.ts';
 import { prepareIsland, releaseSites } from './prepare-island.ts';
-import { moveLoop, ReleaseControls, type ReleasePosition } from './release-position.tsx';
+import {
+    moveLoop,
+    ReleaseControls,
+    type ReleasePosition
+} from './release-position.tsx';
 import { SwimPreview } from './swim-preview.tsx';
 
 interface RepeatProps {
@@ -60,10 +68,11 @@ function RepeatPreview({ studio, item, restart }: RepeatProps) {
     const [source] = useState(() => studio.snapshot().world);
     const [prepared] = useState(() => {
         const nearby = releaseSites(source, item, item);
-        return prepareIsland({ studio, item, sites: nearby.length ? nearby : undefined }, source);
+        const sites = nearby.length ? nearby : releaseSites(source, item);
+        return prepareIsland({ studio, item, selected: { sites, scale: item.scale ?? 1 } }, source);
     });
     const [history, change] = useState<readonly ReleasePosition[]>(() =>
-        prepared.fish ? [{ ...prepared.sites[0].water, turns: item.turns, site: 0, sites: prepared.sites }] : []
+        prepared.fish ? [{ ...prepared.fit.sites[0].water, turns: item.turns, site: 0, fit: prepared.fit }] : []
     );
     const [paused, setPaused] = useState(() => matchMedia('(prefers-reduced-motion: reduce)').matches);
     const view = studio.snapshot();
