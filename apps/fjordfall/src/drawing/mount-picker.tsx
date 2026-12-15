@@ -1,11 +1,15 @@
 import { useMemo, useState } from 'react';
 
-import { projectBlocks, resolveDrawingSide, sides, type BlockProjection } from '../layers/block-projections.ts';
+import {
+    projectBlocks,
+    resolveDrawingSide,
+    sides,
+    type BlockProjection
+} from '../layers/block-projections.ts';
 import { ProjectionCanvas } from '../layers/projection-canvas.tsx';
 import type { WorldObject } from '../world/fjord-world.ts';
 import { isExposedFace } from './block-mount.ts';
 
-const faces = ['Left', 'Right', 'Top', 'Bottom', 'Back', 'Front'] as const;
 interface MountPickerProps {
     readonly kind: 'Face' | 'Fin';
     readonly item: WorldObject;
@@ -13,13 +17,24 @@ interface MountPickerProps {
     readonly select: (face: number) => void;
 }
 
+const projectionStyle = {
+    position: 'relative',
+    height: 'clamp(112px, 23dvh, 210px)',
+    background: '#243d53',
+    borderRadius: 10,
+    cursor: 'crosshair'
+} as const;
+
 export function MountPicker({ kind, item, face, select }: MountPickerProps) {
     const views = useMemo(() => projectBlocks(item), [item]);
     const [angle, choose] = useState<string>(kind === 'Fin' ? 'Edges' : resolveDrawingSide(item.forward));
     const [issue, notify] = useState('');
     const edges = angle === 'Edges';
     const view = edges ? views[resolveDrawingSide(item.forward)] : views[sides.find((side) => side === angle)!];
-    const point = face === undefined ? -1 : view.blocks.indexOf(Math.floor(face / 6));
+    const side = face === undefined ? undefined : sides.find((name) => views[name].face === face % 6);
+    const edge = edges && face !== undefined && face % 6 < 2;
+    const point = face !== undefined && (edge || side === angle) ? view.blocks.indexOf(Math.floor(face / 6)) : -1;
+    const label = edge ? (face % 6 === 0 ? 'Left edge' : 'Right edge') : side + ' face';
     function pick(points: number[]) {
         const address = resolveMountPosition(view, points[points.length - 1], edges);
         if (address === undefined) {
@@ -47,15 +62,7 @@ export function MountPicker({ kind, item, face, select }: MountPickerProps) {
             <small>
                 {edges ? 'Tap the left or right edge.' : 'Tap a block on this side.'} Or use arrows and Enter.
             </small>
-            <div
-                style={{
-                    position: 'relative',
-                    height: 'clamp(112px, 23dvh, 210px)',
-                    background: '#243d53',
-                    borderRadius: 10,
-                    cursor: 'crosshair'
-                }}
-            >
+            <div style={projectionStyle}>
                 <ProjectionCanvas
                     key={angle}
                     side={kind + ' position'}
@@ -68,7 +75,7 @@ export function MountPicker({ kind, item, face, select }: MountPickerProps) {
             <small role="status">
                 {issue || (face === undefined
                     ? 'Choose where the ' + kind.toLowerCase() + ' goes.'
-                    : describeMount(face, view, point))}
+                    : describeMount(label, view, point))}
             </small>
         </div>
     );
@@ -94,8 +101,7 @@ function resolveMountPosition(view: BlockProjection, point: number, edges: boole
     }
 }
 
-function describeMount(face: number, view: BlockProjection, point: number) {
-    const side = faces[face % 6] + (face % 6 < 2 ? ' edge' : ' face');
+function describeMount(side: string, view: BlockProjection, point: number) {
     if (point < 0) {
         return side + ' · Turn the view to see it.';
     }

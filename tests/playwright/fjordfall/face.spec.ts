@@ -23,6 +23,48 @@ async function openFace(page: Page) {
     return preview;
 }
 
+test.describe('single block without downloaded eyes', () => {
+    test.use({ serviceWorkers: 'block', reducedMotion: 'reduce' });
+
+    test.beforeEach(async ({ page }) => {
+        await page.route('**/assets/pebble-eye.*.glb', (route) => route.abort());
+        await page.goto('/#studio');
+        await button(page, 'Draw mine').click();
+        await button(page, 'Colour #455366').click();
+        await page.getByLabel('Drawing canvas').click();
+        await button(page, 'Make 3D').click();
+        await page.getByRole('slider', { name: /Depth/ }).press('Home');
+    });
+
+    test('reduced motion describes the still preview without offering playback', async ({ page }) => {
+        await openFace(page);
+        await expect(button(page, 'Resume preview')).toBeHidden();
+        await expect(page.getByText('Still preview')).toBeVisible();
+    });
+
+    test('fallback eyes show a change from Aqua to Berry', async ({ page }) => {
+        const preview = await openFace(page);
+        await button(page, 'Aqua').click();
+        const aqua = await preview.screenshot();
+        await button(page, 'Berry').click();
+        await expect.poll(async () => (await preview.screenshot()).equals(aqua)).toBe(false);
+    });
+
+    test('only the mounted side shows the marker on a shared block', async ({ page }) => {
+        await openFace(page);
+        await button(page, 'Pick spot').click();
+        const angle = page.getByLabel('Pick a spot');
+        const picker = page.getByLabel('Face position blocks');
+        await expect(angle).toHaveValue('Back');
+        const mounted = await picker.screenshot();
+        await angle.selectOption('Bottom');
+        expect((await picker.screenshot()).equals(mounted)).toBe(false);
+        await expect(page.getByText(/Back face.*Turn the view/)).toBeVisible();
+        await angle.selectOption('Back');
+        await expect(page.getByText(/Back face.*Column 1, row 1/)).toBeVisible();
+    });
+});
+
 test('keep a removable lid on one painted block with still expressions', async ({ page, hasTouch }) => {
     await page.emulateMedia({ reducedMotion: 'reduce' });
     await page.goto('/#studio');

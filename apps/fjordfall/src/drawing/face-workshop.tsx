@@ -1,5 +1,11 @@
 import { Eye, FlipHorizontal2 } from 'lucide-react';
-import { useCallback, useMemo, useRef, useState } from 'react';
+import {
+    useCallback,
+    useEffect,
+    useMemo,
+    useRef,
+    useState
+} from 'react';
 
 import { PartColours, partColours } from '../abilities/part-colours.tsx';
 import { projectBlocks, resolveDrawingSide } from '../layers/block-projections.ts';
@@ -67,11 +73,10 @@ export function EditFace(props: FaceProps) {
     );
 }
 
-export function FaceWorkshop({ studio, source, close, back }: SessionProps) {
+function useFaceSession({ studio, source, close }: SessionProps) {
     const [original] = useState(source);
     const [design, change] = useState(() => suggestFace(original));
     const [picking, pick] = useState(!design);
-    const [paused, pause] = useState(() => window.matchMedia('(prefers-reduced-motion: reduce)').matches);
     const [error, report] = useState('');
     const item = useMemo(() => ({ ...original, faceDesign: design }), [original, design]);
     const start = useCallback((scene: FjordScene) => scene.startFacePreview(item), [item]);
@@ -90,13 +95,47 @@ export function FaceWorkshop({ studio, source, close, back }: SessionProps) {
         }
     }
     function mount(face: number) {
-        change(
-            design
-                ? { ...design, face }
-                : newFace(face)
-        );
+        change(design ? { ...design, face } : newFace(face));
         pick(false);
     }
+    function remove() {
+        const { faceDesign, ...plain } = original;
+        save(plain);
+    }
+    return {
+        original,
+        design,
+        change,
+        picking,
+        pick,
+        start,
+        view,
+        stale,
+        disabled,
+        mount,
+        error,
+        remove,
+        keep: () => save(item)
+    };
+}
+
+function useReducedMotion() {
+    const [motion] = useState(() => window.matchMedia('(prefers-reduced-motion: reduce)'));
+    const [reduced, reduce] = useState(motion.matches);
+    useEffect(() => {
+        const sync = () => reduce(motion.matches);
+        motion.addEventListener('change', sync);
+        return () => motion.removeEventListener('change', sync);
+    }, [motion]);
+    return reduced;
+}
+
+export function FaceWorkshop(props: SessionProps) {
+    const { studio, back, close } = props;
+    const session = useFaceSession(props);
+    const { original, design, picking, pick, start, view, stale, mount, error } = session;
+    const reduced = useReducedMotion();
+    const [paused, pause] = useState(false);
     return (
         <div className="face-workshop">
             <div className="row">
@@ -108,7 +147,7 @@ export function FaceWorkshop({ studio, source, close, back }: SessionProps) {
                 <PreviewCanvas
                     world={view.world}
                     quality={studio.graphics.choice}
-                    rate={paused ? 0 : 1}
+                    rate={reduced || paused ? 0 : 1}
                     start={start}
                     label="Face preview"
                 />
@@ -122,73 +161,91 @@ export function FaceWorkshop({ studio, source, close, back }: SessionProps) {
                         </>
                     )
                     : (
-                        <>
-                            <div className="row">
-                                <button onClick={() => pick(true)}>Pick spot</button>
-                                <button
-                                    aria-pressed={design.flip}
-                                    onClick={() => change({ ...design, flip: !design.flip })}
-                                >
-                                    <FlipHorizontal2 aria-hidden="true" />Flip
-                                </button>
+                        <FaceControls design={design} session={session}>
+                            {reduced ? <small>Still preview</small> : (
                                 <button onClick={() => pause(!paused)}>
                                     {paused ? 'Resume preview' : 'Pause preview'}
                                 </button>
-                            </div>
-                            <div className="row">
-                                {(['Eye', 'Pair', 'Lid'] as const).map((style) => (
-                                    <button
-                                        key={style}
-                                        aria-pressed={style === design.style}
-                                        onClick={() => change({ ...design, style })}
-                                    >
-                                        {style}
-                                    </button>
-                                ))}
-                            </div>
-                            <div className="row">
-                                {(['Curious', 'Shy'] as const).map((personality) => (
-                                    <button
-                                        key={personality}
-                                        aria-pressed={personality === design.personality}
-                                        onClick={() => change({ ...design, personality })}
-                                    >
-                                        {personality}
-                                    </button>
-                                ))}
-                            </div>
-                            <small>
-                                {design.style === 'Lid'
-                                    ? 'Blinks over your own paint.'
-                                    : design.personality === 'Curious'
-                                    ? 'Looks towards visitors.'
-                                    : 'Looks away when you come close.'}
-                            </small>
-                            <PartColours
-                                label="Face colour"
-                                current={design.tint}
-                                choose={(tint) => change({ ...design, tint })}
-                            />
-                            <div className="row">
-                                {original.faceDesign && (
-                                    <button
-                                        disabled={disabled}
-                                        onClick={() => {
-                                            const { faceDesign, ...plain } = original;
-                                            save(plain);
-                                        }}
-                                    >
-                                        Remove face
-                                    </button>
-                                )}
-                                <button className="primary" disabled={disabled} onClick={() => save(item)}>
-                                    Keep face
-                                </button>
-                            </div>
-                        </>
+                            )}
+                        </FaceControls>
                     )}
                 {(stale || error) && <small role="alert">{stale ? 'Drawing changed. Reopen Face.' : error}</small>}
             </div>
         </div>
+    );
+}
+
+interface FaceControlsProps {
+    readonly design: FaceDesign;
+    readonly session: ReturnType<typeof useFaceSession>;
+    readonly children: React.ReactNode;
+}
+
+function FaceControls({ design, session, children }: FaceControlsProps) {
+    const { change, pick, disabled, original, remove, keep } = session;
+    return (
+        <>
+            <div className="row">
+                <button onClick={() => pick(true)}>Pick spot</button>
+                <button
+                    aria-pressed={design.flip}
+                    onClick={() => change({ ...design, flip: !design.flip })}
+                >
+                    <FlipHorizontal2 aria-hidden="true" />Flip
+                </button>
+                {children}
+            </div>
+            <FaceAppearance design={design} change={change} />
+            <div className="row">
+                {original.faceDesign && <button disabled={disabled} onClick={remove}>Remove face</button>}
+                <button className="primary" disabled={disabled} onClick={keep}>Keep face</button>
+            </div>
+        </>
+    );
+}
+
+interface FaceAppearanceProps {
+    readonly design: FaceDesign;
+    readonly change: (design: FaceDesign) => void;
+}
+
+function FaceAppearance({ design, change }: FaceAppearanceProps) {
+    return (
+        <>
+            <div className="row">
+                {(['Eye', 'Pair', 'Lid'] as const).map((style) => (
+                    <button
+                        key={style}
+                        aria-pressed={style === design.style}
+                        onClick={() => change({ ...design, style })}
+                    >
+                        {style}
+                    </button>
+                ))}
+            </div>
+            <div className="row">
+                {(['Curious', 'Shy'] as const).map((personality) => (
+                    <button
+                        key={personality}
+                        aria-pressed={personality === design.personality}
+                        onClick={() => change({ ...design, personality })}
+                    >
+                        {personality}
+                    </button>
+                ))}
+            </div>
+            <small>
+                {design.style === 'Lid'
+                    ? 'Blinks over your own paint.'
+                    : design.personality === 'Curious'
+                    ? 'Looks towards visitors.'
+                    : 'Looks away when you come close.'}
+            </small>
+            <PartColours
+                label="Face colour"
+                current={design.tint}
+                choose={(tint) => change({ ...design, tint })}
+            />
+        </>
     );
 }
