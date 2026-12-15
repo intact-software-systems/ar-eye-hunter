@@ -693,34 +693,34 @@ export class Studio {
             this.applyRevision(revision);
         }
         if (choice === 'copy' && revision.canCopy && this.view.draft) {
-            await this.copyRevision(revision);
+            await this.copyRevision(staged, revision);
         }
     }
-    private async copyRevision(revision: RevisionPreview) {
-        const copy = prepareCopy(this.view, revision, this.dependencies.nextId);
+    private async copyRevision(staged: RevisionPreview, resolved: RevisionPreview) {
+        const copy = prepareCopy(this.view, resolved, this.dependencies.nextId);
         if (!copy.draft) {
             this.message(copy.error ?? 'Could not copy this creation.');
             return;
         }
-        const draftSource = revision.kind === 'Redraw' ? this.view.world.sketch : this.view.draftSource;
+        const draftSource = staged.kind === 'Redraw' ? this.view.world.sketch : this.view.draftSource;
         if (!this.fitsDraft(copy.draft, draftSource)) {
             return;
         }
-        const saving = { ...revision, saving: true };
+        const saving = { ...staged, saving: true };
         this.publish({ revision: saving, notice: '' });
         const result = await this.files.saveVersion(copy.version);
         if (this.view.revision !== saving || this.disposed) {
             return;
         }
         if (!result.right) {
-            this.publish({ revision, notice: result.left! });
+            this.publish({ revision: staged, notice: result.left! });
             return;
         }
         this.tabs.resetCreation();
         this.publish({
             ...this.tabs.open('Create', this.view),
             draft: copy.draft,
-            draftCopyOf: revision.before.id,
+            draftCopyOf: staged.before.id,
             selected: copy.draft.id,
             draftSource,
             notice: 'Original saved in My library under ' + copy.version.folder + '.'

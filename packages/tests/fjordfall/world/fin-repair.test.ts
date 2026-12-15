@@ -161,6 +161,25 @@ it('keeps the original until an explicit valid repair is copied and archives its
     await studio.dispose();
 });
 
+it('lets the player reattach the fin instead of removing it after a failed copy', async () => {
+    const studio = await openStudio(6);
+    const before = studio.selection!;
+    const sketch = { ...before.sketch, overrides: { 1: 0 } };
+    studio.paint(sketch);
+    openVersions.mockRejectedValueOnce(new DOMException('Storage full', 'QuotaExceededError'));
+
+    const copying = studio.resolveRevision('copy', 'remove');
+    expect.soft(studio.snapshot().revision).toMatchObject({ saving: true, needsFin: true });
+    await copying;
+    expect(studio.snapshot().notice).toMatch(/storage/i);
+    expect.soft(studio.snapshot().revision).toMatchObject({ saving: false, needsFin: true });
+    expect(studio.selection).toBe(before);
+
+    await studio.resolveRevision('update', 12);
+    expect(studio.selection).toEqual({ ...before, sketch, swimDesign: design(12) });
+    await studio.dispose();
+});
+
 it('asks before cutting away an interior slice even if a different block now occupies the same address', async () => {
     const studio = await openStudio((AREA + 1) * 6, 3);
     const before = studio.selection!;
