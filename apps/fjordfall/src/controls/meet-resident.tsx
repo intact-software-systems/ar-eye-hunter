@@ -151,7 +151,7 @@ function BorrowTrick({ studio, name, close, place, busy, saving }: BorrowProps) 
     }
     if (!proposal) {
         return (
-            <ResidentChoice name={name} studio={studio} close={close} propose={propose} drawing={drawing} draw={draw} />
+            <DrawingChoice name={name} studio={studio} close={close} propose={propose} drawing={drawing} draw={draw} />
         );
     }
     function back() {
@@ -179,7 +179,7 @@ interface ChoiceProps {
     readonly draw: (sketch: Drawing) => void;
 }
 
-function ResidentChoice({ studio, name, close, propose, drawing, draw }: ChoiceProps) {
+function DrawingChoice({ studio, name, close, propose, drawing, draw }: ChoiceProps) {
     const { world, draft, draftSource } = studio.snapshot();
     const matches = studio.draftMatchesDrawing;
     function tryDrawing(sketch: Drawing) {

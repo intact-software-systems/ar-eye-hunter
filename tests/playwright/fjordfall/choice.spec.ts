@@ -35,7 +35,7 @@ test('Fjordfall starts with Pip and keeps visibility separate from play and expo
     await expect(page.getByRole('button', { name: /residents/ })).toHaveCount(0);
 });
 
-test('device choice applies only to future quick Fjordfall worlds', async ({ page }) => {
+test('device choice applies across Quick landscapes and leaves Blank world empty', async ({ page }) => {
     await page.goto('/');
     const choice = page.getByRole('checkbox', { name: 'Meet residents' });
     await button(page, 'Choose world').click();
@@ -46,7 +46,8 @@ test('device choice applies only to future quick Fjordfall worlds', async ({ pag
     await page.reload();
     await button(page, 'Choose world').click();
     await expect(choice).not.toBeChecked();
-    await button(page, 'Fjordfall').click();
+    await expect(button(page, 'Sky Islands')).toHaveAccessibleDescription('');
+    await button(page, 'Sky Islands').click();
     await button(page, 'Show residents').click();
     await button(page, 'Edit world').click();
     await button(page, 'Worlds').click();

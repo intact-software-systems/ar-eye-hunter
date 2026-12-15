@@ -178,18 +178,20 @@ function NewWorlds({ checkWater, locked, create, residentChoice }: ChoiceList) {
             <h3>New world</h3>
             {residentChoice && <MeetResidents />}
             <section aria-label="New world">
-                {choices.map((terrain) => (
-                    <WorldChoice
-                        key={terrain.landscape}
-                        label={checkWater && terrain.landscape === 'Fjordfall'
-                            ? 'New Fjordfall'
-                            : terrain.landscape}
-                        terrain={terrain}
-                        neighbour={residentChoice?.meet ? residentFor(terrain) : undefined}
-                        disabled={locked || (!!residentFor(terrain) && !!residentChoice?.busy)}
-                        select={() => create(terrain.landscape)}
-                    />
-                ))}
+                {choices.map((terrain) => {
+                    const neighbour = residentFor(terrain);
+                    const { landscape } = terrain;
+                    return (
+                        <WorldChoice
+                            key={landscape}
+                            label={checkWater && landscape === 'Fjordfall' ? 'New Fjordfall' : landscape}
+                            terrain={terrain}
+                            neighbour={residentChoice?.meet ? neighbour : undefined}
+                            disabled={locked || (!!neighbour && !!residentChoice?.busy)}
+                            select={() => create(landscape)}
+                        />
+                    );
+                })}
             </section>
         </>
     );

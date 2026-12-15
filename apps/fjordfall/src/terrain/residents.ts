@@ -21,6 +21,7 @@ export const demonstrations: Record<ResidentName, string> = {
     Skim: 'A flick of the fin! Skim swims up for a snack, then rests. Give your drawing a fin and a place to swim.',
     Tumble: 'Watch Tumble spring up the rocks. Make your drawing hop along its own path.',
     Glim: 'Glim shakes off the snow and glows. Make your drawing light up when a friend comes close.',
-    Bramble: 'Bramble scoops an apple into a basket. Give your drawing wheels and pick it up to carry it along.',
+    Bramble:
+        'Bramble lifts a tiny apple cart. Give your drawing wheels, then pick it up and carry it just like Bramble.',
     Kite: 'Kite rolls along, spreads two wings and takes off. Drive your drawing and fly it too.'
 };

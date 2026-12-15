@@ -20,7 +20,7 @@ export namespace ResidentEncounter {
 }
 export class ResidentEncounter {
     readonly root = new THREE.Group();
-    private readonly actor: PipKettle | ResidentActor;
+    private readonly actor?: PipKettle | ResidentActor;
     private readonly butterfly?: Butterfly;
     private readonly target = new THREE.Vector3();
     private readonly site: ResidentSite;
@@ -35,8 +35,11 @@ export class ResidentEncounter {
     constructor(world: FjordWorld, borrowedVersion?: string) {
         this.site = new ResidentSite(world);
         const name = this.site.name;
-        this.actor = name && name !== 'Pip' ? new ResidentActor(name) : new PipKettle();
         this.root.visible = false;
+        if (!name) {
+            return;
+        }
+        this.actor = name === 'Pip' ? new PipKettle() : new ResidentActor(name);
         this.root.add(this.actor.root);
         if (name === 'Pip') {
             this.butterfly = new Butterfly();
@@ -48,7 +51,9 @@ export class ResidentEncounter {
         }
     }
     async load(models: ThreeRigidModels, redraw: () => void) {
-        await Promise.all([this.actor.load(models, redraw), this.actor.face.load(models, redraw)]);
+        if (this.actor) {
+            await Promise.all([this.actor.load(models, redraw), this.actor.face.load(models, redraw)]);
+        }
     }
     advance(frame: PlayFrame, view: ResidentEncounter.View, objects: ReadonlyMap<string, CreationMesh>) {
         if (frame.tick < this.lastTick) {
@@ -58,7 +63,7 @@ export class ResidentEncounter {
         this.lastTick = frame.tick;
         const site = this.site.resolveSite(frame.poses);
         this.root.visible = !!site;
-        if (!site) {
+        if (!site || !this.actor) {
             this.approach = undefined;
             return;
         }
@@ -70,32 +75,27 @@ export class ResidentEncounter {
         const elapsed = this.approach === undefined ? Infinity : tick - this.approach;
         if (this.actor instanceof ResidentActor) {
             this.actor.react({ tick, elapsed, reduced, night: !!view.night });
-            if (!this.copyId || !this.exchangeGlance(tick, objects.get(this.copyId))) {
-                this.actor.face.look(near ? camera : undefined, tick, reduced);
-            }
-            return;
         }
-        if (!this.butterfly) {
-            return;
+        else if (this.butterfly) {
+            this.actor.react(reduced ? Infinity : elapsed);
+            const phase = reduced ? 0 : Math.min(1, (tick % 420) / 185) * Math.PI * 2;
+            this.butterfly.position.set(.69 * Math.cos(phase), 1.19 + .22 * Math.sin(phase * 2), .72);
+            this.butterfly.rotation.z = view.level && !reduced ? .26 * Math.sin(phase * 6) : 0;
         }
-        this.actor.react(reduced ? Infinity : elapsed);
-        const phase = reduced ? 0 : Math.min(1, (tick % 420) / 185) * Math.PI * 2;
-        this.butterfly.position.set(.69 * Math.cos(phase), 1.19 + .22 * Math.sin(phase * 2), .72);
-        this.butterfly.rotation.z = view.level && !reduced ? .26 * Math.sin(phase * 6) : 0;
         const face = this.actor.face;
-        if (this.copyId && this.exchangeGlance(tick, objects.get(this.copyId))) {
+        if (this.copyId && this.exchangeGlance(tick, objects.get(this.copyId), face)) {
             return;
         }
-        if (!near || (!reduced && elapsed < 14)) {
+        if (this.butterfly && (!near || (!reduced && elapsed < 14))) {
             face.glance(near ? camera : this.butterfly.getWorldPosition(this.target), tick, reduced);
         }
         else {
-            face.look(camera, tick, reduced);
+            face.look(near ? camera : undefined, tick, reduced);
         }
     }
 
     hitsActor(ray: THREE.Raycaster, scene: THREE.Scene) {
-        if (!this.near || !this.root.visible) {
+        if (!this.near || !this.root.visible || !this.actor) {
             return false;
         }
         const surfaces: THREE.Mesh[] = [];
@@ -108,11 +108,10 @@ export class ResidentEncounter {
         return !!hit && !!this.actor.root.getObjectById(hit.object.id);
     }
 
-    private exchangeGlance(tick: number, copy: CreationMesh | undefined) {
+    private exchangeGlance(tick: number, copy: CreationMesh | undefined, face: ResidentActor['face']) {
         if (!copy?.root.visible || !copy.face) {
             return false;
         }
-        const face = this.actor.face;
         const point = copy.face.root.getWorldPosition(this.target);
         const close = point.distanceTo(this.root.position) <= 6;
         if (this.glanceUntil === undefined) {
@@ -127,7 +126,7 @@ export class ResidentEncounter {
     }
     dispose() {
         this.root.removeFromParent();
-        this.actor.dispose();
+        this.actor?.dispose();
         this.butterfly?.dispose();
     }
 }
