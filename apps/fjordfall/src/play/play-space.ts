@@ -73,7 +73,7 @@ export class PlayObject {
         return this.baseElevation + (this.open ? gateLift : 0);
     }
     get deck() {
-        return this.bottom + this.bounds.height;
+        return this.bottom + this.bounds.height + (this.travelSize?.clearance ?? 0);
     }
     riderBlocked(point: Footprint, space: PlaySpace) {
         const floor = space.terrain ? supportAt({ world: space.terrain, point, feet: this.floor }) : undefined;

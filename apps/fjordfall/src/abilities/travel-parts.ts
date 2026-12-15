@@ -26,10 +26,15 @@ export function isTravelPart(pair: keyof typeof travelParts, part: TravelPart): 
     return part.asset === approved.asset && part.revision === approved.revision;
 }
 
-export function computeTravelSize(size: TravelDimensions, item: WorldObject): TravelDimensions {
-    const bounds = item.travelDesign ? computeTravelFit(size, item).bounds : size;
+export function computeTravelSize(size: TravelDimensions, item: WorldObject) {
+    const { bounds, clearance } = computeTravelFit(size, item);
     const scale = item.scale ?? 1;
-    return { width: bounds.width * scale, depth: bounds.depth * scale, height: bounds.height * scale };
+    return {
+        width: bounds.width * scale,
+        depth: bounds.depth * scale,
+        height: bounds.height * scale,
+        clearance: clearance * scale
+    };
 }
 
 // Work in unscaled drawing space. The model's nose points along -X and the axles span Z.

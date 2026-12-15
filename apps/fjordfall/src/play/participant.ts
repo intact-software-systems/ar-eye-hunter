@@ -4,6 +4,7 @@ import {
     Vector3
 } from 'three';
 
+import { activeGait, groundSpeed } from '../abilities/travel-design.ts';
 import { BLOCK_SIZE } from '../drawing/extrusion.ts';
 import { sampleAnimation } from '../parts/animation.ts';
 import type { inputTriggers, ObjectRule } from '../rules/object-rule.ts';
@@ -169,7 +170,7 @@ export class Participant {
         if (driver) {
             // Measure the accepted segment before an impact changes the sign of the speed.
             const design = driver.item.travelDesign;
-            if ((design?.wheels || design?.gait) && driver.altitude < .1) {
+            if ((design?.wheels || activeGait(driver.item)) && driver.altitude < .1) {
                 driver.groundMetres += Math.sign(this.speed) * Math.hypot(box.x - from.x, box.z - from.z);
             }
             driver.box = box;
@@ -343,7 +344,7 @@ export class Participant {
         const y = this.driver && riding
             ? this.driver.deck + eyeHeight
             : this.driver
-            ? this.driver.elevation + this.driver.bounds.height + 0.35
+            ? this.driver.elevation + (this.driver.travelSize?.clearance ?? 0) + this.driver.bounds.height + 0.35
             : this.eyes.y;
         const distance = this.chaseDistance();
         let offset = 0;
@@ -415,7 +416,7 @@ export class Participant {
         return {
             x: driver.box.x + position.x,
             z: driver.box.z + position.z,
-            y: driver.elevation + position.y,
+            y: driver.elevation + (driver.travelSize?.clearance ?? 0) + position.y,
             yaw: angles.y,
             pitch: angles.x
         };
@@ -430,9 +431,7 @@ export class Participant {
     }
 
     private drive(input: PlayInput, driver: PlayObject): Footprint {
-        const limit = driver.item.travelDesign?.gait && driver.altitude < .1
-            ? Math.min(4, driver.item.speed)
-            : driver.item.speed;
+        const limit = driver.flying ? driver.item.speed : groundSpeed(driver.item);
         const target = Math.max(-limit / 2, Math.min(limit, limit * input.move));
         const acceleration = (input.move === 0 ? 6 : this.speed * input.move < 0 ? 18 : 9) * driver.physics.grip /
             driver.physics.weight;

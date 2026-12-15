@@ -10,6 +10,14 @@ import { travelParts } from './travel-parts.ts';
 export const gaits = ['Walk'] as const;
 export type Gait = typeof gaits[number];
 
+export function activeGait(item: WorldObject) {
+    return item.abilities?.enabled.includes('Drive') ? item.travelDesign?.gait?.kind : undefined;
+}
+
+export function groundSpeed(item: WorldObject) {
+    return activeGait(item) ? Math.min(4, item.speed) : item.speed;
+}
+
 export function withGait(item: WorldObject, kind: Gait, tint: number): WorldObject {
     const wings = item.travelDesign?.wings;
     return { ...item, travelDesign: { version: 1, gait: { kind, tint }, ...(wings ? { wings } : {}) } };

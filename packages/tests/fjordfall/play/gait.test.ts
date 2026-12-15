@@ -1,6 +1,10 @@
+import * as THREE from 'three';
 import { expect, it } from 'vitest';
+import { defaults } from '../../../../apps/fjordfall/src/abilities/ability.ts';
+import { PlayObject } from '../../../../apps/fjordfall/src/play/play-space.ts';
+import { CreationMesh } from '../../../../apps/fjordfall/src/scene/creation-mesh.ts';
 
-import { proposeGait, proposeTravel, withoutGait, withTravelPart } from '../../../../apps/fjordfall/src/abilities/travel-design.ts';
+import { groundSpeed, proposeGait, proposeTravel, withoutGait, withTravelPart } from '../../../../apps/fjordfall/src/abilities/travel-design.ts';
 import { computeTravelFit, travelParts } from '../../../../apps/fjordfall/src/abilities/travel-parts.ts';
 import { idleInput, SoloPlay } from '../../../../apps/fjordfall/src/play/solo-play.ts';
 import { createObject, createWorld, type WorldObject } from '../../../../apps/fjordfall/src/world/fjord-world.ts';
@@ -74,4 +78,47 @@ it('allows room for feet under even a single voxel', () => {
     expect(fit.bounds.height).toBeGreaterThanOrEqual(.1 + fit.clearance);
     expect(fit.bounds.width).toBeGreaterThan(.1);
     expect(fit.bounds.depth).toBeGreaterThan(.1);
+});
+
+it('lifts a mounted camera with the artwork above the feet', () => {
+    const camera = { block: 0, yaw: 0, pitch: 0 };
+    const item = { ...drawing, scale: 2, camera };
+    function height(model: WorldObject) {
+        const play = new SoloPlay({ ...world, objects: [model] }, model.id, { mode: 'camera' });
+        return play.advance(0, idleInput).camera.y;
+    }
+    const walker = { ...item, travelDesign: { version: 1, gait: { kind: 'Walk', tint: 0 } } } as const;
+    expect(height(walker)).toBeGreaterThan(height(item));
+});
+
+it('raises the rideable deck and its occupant with the scaled model', () => {
+    const model: WorldObject = {
+        ...drawing,
+        scale: 2,
+        abilities: { ...defaults, enabled: ['Move'], rideable: true },
+        travelDesign: { version: 1, gait: { kind: 'Walk', tint: 0 } }
+    };
+    const material = new THREE.MeshLambertMaterial();
+    const mesh = new CreationMesh(model, material);
+    try {
+        const deck = new PlayObject(model).deck;
+        expect.soft(deck).toBeGreaterThan(new PlayObject(drawing).deck * 2);
+        expect.soft(mesh.deckHeight).toBeGreaterThan(new PlayObject(drawing).deck * 2);
+        expect(deck).toBeCloseTo(mesh.deckHeight!);
+    }
+    finally {
+        mesh.dispose();
+        material.dispose();
+    }
+});
+
+it.each(['Fly', 'Float'] as const)('keeps decorative legs still and preserves the speed of %s alone', (ability) => {
+    const model: WorldObject = { ...drawing, abilities: { ...defaults, enabled: [ability] }, travelDesign: { version: 1, gait: { kind: 'Walk', tint: 0 } } };
+    const play = new SoloPlay({ ...world, objects: [model] }, model.id, { mode: 'workshop' });
+    for (let i = 0; i < 55; i++) {
+        play.advance(1 / 60, { ...idleInput, move: 1 });
+    }
+    const frame = play.advance(0, idleInput);
+    expect(groundSpeed(model)).toBe(8);
+    expect(frame.poses[0].travel?.metres).toBe(0);
 });

@@ -60,9 +60,6 @@ export class CreationMesh {
         this.root.scale.setScalar(item.scale ?? 1);
         this.tool = tool;
         const volume = computeVolume(item.sketch);
-        if (item.abilities?.rideable) {
-            this.deckHeight = computeSize(volume, item.scale).height;
-        }
         if (item.swim) {
             this.wave = new SwimWave(item, volume);
         }
@@ -96,6 +93,9 @@ export class CreationMesh {
             );
             model.position.y += this.travel.clearance;
             model.add(this.travel.root);
+        }
+        if (item.abilities?.rideable) {
+            this.deckHeight = (computeSize(volume).height + (this.travel?.clearance ?? 0)) * this.root.scale.y;
         }
     }
     private addPieces(model: THREE.Group, volume: Volume, material: THREE.MeshLambertMaterial) {
