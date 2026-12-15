@@ -84,6 +84,9 @@ function moveAutonomous(body: PlayObject, movement: Parameters<typeof destinatio
             driver: body,
             space: { ...space, floor: body.floor, objects: space.objects.filter((o) => o !== body) }
         }).box;
+        if (body.item.travelDesign && (body.item.behavior?.kind === 'Follow' || options?.enabled.includes('Follow'))) {
+            body.groundMetres += Math.hypot(body.box.x - x, body.box.z - z);
+        }
         if (space.terrain) {
             body.floor = supportAt({ world: space.terrain, point: body.box, feet: body.floor }) ?? body.floor;
         }

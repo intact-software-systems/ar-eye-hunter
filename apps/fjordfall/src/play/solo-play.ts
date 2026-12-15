@@ -12,7 +12,7 @@ import {
     type sounds
 } from '../rules/object-rule.ts';
 import { RuleTimeline } from '../rules/rule-timeline.ts';
-import type { FjordWorld, GroundPoint } from '../world/fjord-world.ts';
+import type { FjordWorld, GroundPoint, WorldObject } from '../world/fjord-world.ts';
 import type { WorldPortal } from '../world/workspace-slot.ts';
 import { createPlayObjects } from './create-play-objects.ts';
 import { fly } from './creative-flight.ts';
@@ -36,6 +36,7 @@ import {
     type SwimmerView
 } from './swimmer-view.ts';
 import { syncParticipants } from './sync-participants.ts';
+import { companionModel } from './travelling-companion.ts';
 import { verticalFovDegrees } from './visibility.ts';
 
 export interface WalkingView extends GroundPoint {
@@ -183,6 +184,42 @@ export class SoloPlay {
         if (target && name) {
             this.trial = new AbilityTrial(target, name);
         }
+    }
+
+    private companion?: { body: PlayObject; original: PlayObject | undefined; };
+    setCompanion(home: WorldObject | undefined, travelling: boolean, here: boolean): WorldObject | undefined {
+        if (this.access || this.game || this.previewId || this.previewMode) {
+            return;
+        }
+        if (this.companion) {
+            const { body, original } = this.companion;
+            if (original) {
+                this.objects[this.objects.indexOf(body)] = original;
+                this.byId.set(original.item.id, original);
+            }
+            else {
+                this.objects = this.objects.filter((other) => other !== body);
+                this.byId.delete(body.item.id);
+            }
+            this.companion = undefined;
+        }
+        if (!home || !here) {
+            return;
+        }
+        const original = this.byId.get(home.id);
+        if (
+            !original || original.broken || original.heldBy || original.carrier || this.space().occupied.has(original)
+        ) {
+            return;
+        }
+        const model = companionModel(home);
+        const { abilities, ...rest } = model;
+        const item = travelling ? model : rest;
+        const [body] = createPlayObjects({ ...this.world, objects: [item] });
+        this.objects[this.objects.indexOf(original)] = body;
+        this.byId.set(item.id, body);
+        this.companion = { body, original };
+        return item;
     }
 
     private meal?: FishMeal;
