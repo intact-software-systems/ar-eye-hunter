@@ -7,7 +7,7 @@ import { defaults } from './ability.ts';
 import { applyRecipe } from './motion-recipe.ts';
 import { travelParts } from './travel-parts.ts';
 
-export const gaits = ['Walk'] as const;
+export const gaits = ['Walk', 'Crawl'] as const;
 export type Gait = typeof gaits[number];
 
 export function activeGait(item: WorldObject) {
@@ -15,7 +15,8 @@ export function activeGait(item: WorldObject) {
 }
 
 export function groundSpeed(item: WorldObject) {
-    return activeGait(item) ? Math.min(4, item.speed) : item.speed;
+    const gait = activeGait(item);
+    return gait ? Math.min(gait === 'Crawl' ? 2 : 4, item.speed) : item.speed;
 }
 
 export function withGait(item: WorldObject, kind: Gait, tint: number): WorldObject {

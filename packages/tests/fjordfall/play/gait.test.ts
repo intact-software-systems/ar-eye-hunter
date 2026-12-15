@@ -122,3 +122,27 @@ it.each(['Fly', 'Float'] as const)('keeps decorative legs still and preserves th
     expect(groundSpeed(model)).toBe(8);
     expect(frame.poses[0].travel?.metres).toBe(0);
 });
+
+it('changes a walking drawing to a slower, lower crawl with the same paint and a wider stance on a dot', () => {
+    const painted = { ...drawing, travelDesign: { version: 1, gait: { kind: 'Walk', tint: 0x3377ff } } } as const;
+    const model = proposeGait(world, painted, 'Crawl');
+    if (typeof model === 'string') {
+        throw Error(model);
+    }
+    expect(isWorldShape({ ...world, objects: [model] })).toBe(true);
+    expect(model.travelDesign?.gait).toEqual({ kind: 'Crawl', tint: 0x3377ff });
+    const dot = { width: .1, height: .1, depth: .1 };
+    const walk = computeTravelFit(dot, painted);
+    const crawl = computeTravelFit(dot, model);
+    expect(crawl.clearance).toBeLessThan(walk.clearance);
+    expect(crawl.bounds.width).toBeGreaterThan(walk.bounds.width);
+    expect(crawl.bounds.depth).toBeGreaterThan(walk.bounds.depth);
+    const play = new SoloPlay({ ...world, objects: [model] }, model.id, { mode: 'workshop' });
+    for (let i = 0; i < 60; i++) {
+        play.advance(1 / 60, { ...idleInput, move: 1 });
+    }
+    const frame = play.advance(0, idleInput);
+    expect(frame.speed).toBe(2);
+    expect(frame.poses[0].travel?.metres).toBeGreaterThan(1);
+    expect(frame.poses[0].travel?.metres).toBeLessThanOrEqual(2);
+});
