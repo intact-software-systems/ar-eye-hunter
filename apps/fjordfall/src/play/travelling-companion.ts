@@ -1,9 +1,13 @@
 import { defaults } from '../abilities/ability.ts';
+import { travelParts } from '../abilities/travel-parts.ts';
 import { computeSize, computeVolume } from '../drawing/extrusion.ts';
+import { groundLevel } from '../terrain/voxel-world.ts';
 import { findSpot } from '../world/find-spot.ts';
 import type { FjordWorld, GroundPoint, WorldObject } from '../world/fjord-world.ts';
 import { computeFootprint } from '../world/footprint.ts';
 import { defaultBehavior } from './autonomy.ts';
+import { step } from './participant.ts';
+import type { PlayObject } from './play-space.ts';
 import { verticalFovDegrees } from './visibility.ts';
 
 // An invitation borrows the drawing and its appearance, never bindings to the original project.
@@ -30,7 +34,13 @@ function followingDistance(item: WorldObject) {
     return Math.max(2.4, radius / portraitHalfWidth + .25);
 }
 
-export function followingCompanion(item: WorldObject) {
+export type CompanionMovement = 'Ground' | 'Fly' | 'Swim';
+
+export function followingCompanion(item: WorldObject, movement: CompanionMovement): WorldObject {
+    if (movement === 'Fly') {
+        const { abilities, ...drawing } = item;
+        return { ...drawing, travelDesign: { version: 1, wings: item.travelDesign?.wings ?? travelParts.wings } };
+    }
     return { ...item, behavior: { ...defaultBehavior(item), spacing: followingDistance(item) } };
 }
 
@@ -38,7 +48,8 @@ export function arrivingCompanion(
     world: FjordWorld,
     source: WorldObject,
     here: boolean,
-    player: GroundPoint & { readonly yaw: number; }
+    player: GroundPoint & { readonly yaw: number; },
+    movement: CompanionMovement
 ) {
     const visitor = companionModel(source);
     const range = Math.min(7, Math.max(3, followingDistance(visitor)));
@@ -59,6 +70,9 @@ export function arrivingCompanion(
         x: player.x - range * Math.sin(player.yaw),
         z: player.z - range * Math.cos(player.yaw)
     };
+    if (movement !== 'Ground') {
+        return pending;
+    }
     const search = { pending, radius: 10 - range };
     const road = findSpot(world, search, 'Road');
     const land = findSpot(world, search, 'Land');
@@ -69,4 +83,23 @@ export function arrivingCompanion(
         return visitor;
     }
     return spot;
+}
+
+export function flyAlongside(
+    body: PlayObject,
+    leader: GroundPoint & { y: number; yaw: number; },
+    terrain: FjordWorld['terrain']
+) {
+    const reach = Math.max(5, Math.hypot(body.box.width, body.box.depth) * 3.2);
+    const right = reach * .11;
+    const dx = leader.x - reach * Math.sin(leader.yaw) + right * Math.cos(leader.yaw) - body.box.x;
+    const dz = leader.z - reach * Math.cos(leader.yaw) - right * Math.sin(leader.yaw) - body.box.z;
+    const ratio = Math.min(1, step * 24 / Math.max(.01, Math.hypot(dx, dz)));
+    const box = { ...body.box, x: body.box.x + dx * ratio, z: body.box.z + dz * ratio, yaw: leader.yaw };
+    const ground = terrain ? groundLevel(terrain, box) : 0;
+    const target = Math.max(ground + .4, leader.y + .4 - body.bounds.y);
+    const y = body.elevation + Math.max(-16 * step, Math.min(16 * step, target - body.elevation));
+    body.box = box;
+    body.floor = ground;
+    body.altitude = Math.max(.4, y - ground);
 }

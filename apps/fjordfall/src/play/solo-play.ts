@@ -36,7 +36,13 @@ import {
     type SwimmerView
 } from './swimmer-view.ts';
 import { syncParticipants } from './sync-participants.ts';
-import { arrivingCompanion, companionModel, followingCompanion } from './travelling-companion.ts';
+import {
+    arrivingCompanion,
+    companionModel,
+    flyAlongside,
+    followingCompanion,
+    type CompanionMovement
+} from './travelling-companion.ts';
 import { verticalFovDegrees } from './visibility.ts';
 
 export interface WalkingView extends GroundPoint {
@@ -186,19 +192,28 @@ export class SoloPlay {
         }
     }
 
-    private companion?: { body: PlayObject; original: PlayObject | undefined; };
+    private companion?: {
+        body: PlayObject;
+        original: PlayObject | undefined;
+        movement: CompanionMovement;
+        travelling: boolean;
+    };
     setCompanion(
         home: WorldObject | undefined,
         travelling: boolean,
         here: boolean,
-        entry: 'arrival' | 'meeting' = 'arrival'
+        entry: 'arrival' | 'meeting' = 'arrival',
+        movement: CompanionMovement = 'Ground'
     ): WorldObject | undefined {
         if (this.access || this.game || this.previewId || this.previewMode) {
             return;
         }
         if (this.companion) {
             const { body, original } = this.companion;
-            if (here && original && original.item === home && !!body.item.behavior === travelling) {
+            if (
+                here && original && original.item === home && this.companion.travelling === travelling &&
+                this.companion.movement === movement
+            ) {
                 return body.item;
             }
             if (original) {
@@ -226,12 +241,12 @@ export class SoloPlay {
             : arrivingCompanion(this.world, home, here, {
                 ...this.meetingPoint('solo') ?? this.resetPoint(),
                 yaw: this.players.get('solo')?.yaw ?? 0
-            });
+            }, movement);
         if (!model) {
             return;
         }
         const { abilities, ...rest } = model;
-        const item = travelling ? followingCompanion(model) : rest;
+        const item = travelling ? followingCompanion(model, movement) : rest;
         const [body] = createPlayObjects({ ...this.world, objects: [item] });
         if (original) {
             this.objects[this.objects.indexOf(original)] = body;
@@ -240,7 +255,7 @@ export class SoloPlay {
             this.objects.push(body);
         }
         this.byId.set(item.id, body);
-        this.companion = { body, original };
+        this.companion = { body, original, travelling, movement };
         return item;
     }
 
@@ -302,10 +317,14 @@ export class SoloPlay {
     stopWatchingRelease() {
         this.releasedSwimmer = undefined;
     }
-    startAtCreation(id: string, aspect = 1, meeting?: { readonly travelling: boolean; }) {
+    startAtCreation(
+        id: string,
+        aspect = 1,
+        meeting?: { readonly travelling: boolean; readonly movement?: CompanionMovement; }
+    ) {
         if (meeting && !this.players.size) {
             const home = this.world.objects.find((item) => item.id === id);
-            if (!home || !this.setCompanion(home, meeting.travelling, true, 'meeting')) {
+            if (!home || !this.setCompanion(home, meeting.travelling, true, 'meeting', meeting.movement)) {
                 return;
             }
         }
@@ -397,6 +416,9 @@ export class SoloPlay {
         if (steering) {
             this.meal = undefined;
         }
+        if (!flying) {
+            this.flight = undefined;
+        }
         const frames = this.simulate(
             elapsedSeconds,
             new Map([['solo', watching || flying ? idleInput : input]]),
@@ -414,9 +436,7 @@ export class SoloPlay {
             this.flight = next.camera;
             display = { ...frame, ...next, prompt: '' };
         }
-        else {
-            this.flight = undefined;
-        }
+
         const player = this.players.get('solo');
         if (!view && this.lighthousePier && player?.thirdPerson && player.driver?.item.id === 'ride') {
             display = { ...display, camera: computeLighthouseCamera(player, player.driver, this.lighthousePier) };
@@ -517,6 +537,19 @@ export class SoloPlay {
                 { ...space, steering: solo?.steering, feeding: this.meal?.diner(this.tick) },
                 this.tick
             );
+            const companion = this.companion;
+            const leader = this.players.get('solo');
+            if (companion?.travelling && companion.movement === 'Fly' && leader) {
+                flyAlongside(
+                    companion.body,
+                    this.flight ?? {
+                        ...leader.driver?.box ?? leader.eyes,
+                        y: leader.driver ? leader.driver.deck + 1 : leader.eyes.y,
+                        yaw: leader.yaw
+                    },
+                    this.terrain
+                );
+            }
             this.game?.advance({ tick: this.tick, players, objects: this.byId, space });
             this.timeline.beginTick(this.tick, players);
             for (const source of this.objects) {
@@ -717,7 +750,16 @@ export class SoloPlay {
             z: box.z,
             yaw: box.yaw,
             ...(solo && item.swimDesign ? { swimTicks } : {}),
-            ...(solo && item.travelDesign ? { travel: { flying, metres: groundMetres } } : {}),
+            ...(solo && item.travelDesign
+                ? {
+                    travel: {
+                        flying: flying ||
+                            (this.companion?.body.item === item && this.companion.travelling &&
+                                this.companion.movement === 'Fly'),
+                        metres: groundMetres
+                    }
+                }
+                : {}),
             y: elevation,
             animations: [...animations].map(([id, start]) => ({ id, start: this.completedTicks + start })),
             rx: this.spin(item, 'x'),

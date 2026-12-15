@@ -135,3 +135,37 @@ it('leaves the portal landing unchanged and gives a nearby home follower room wi
     meet.startAtCreation(near.id, 1, { travelling: true });
     expect(walk(meet, 0).poses[0]).toMatchObject({ x: 0, z: 8 });
 });
+
+it('flies alongside the free camera over open sky and lands at the unchanged saved home', () => {
+    const play = new SoloPlay(home);
+    play.startAtCreation(source.id, .46, { travelling: true, movement: 'Fly' });
+    const item = play.setCompanion(source, true, true, 'arrival', 'Fly');
+    expect(item?.travelDesign?.wings).toBeDefined();
+    expect(item?.abilities?.enabled ?? []).not.toContain('Fly');
+    let frame = play.advance(0, idleInput);
+    for (let tick = 0; tick < 180; tick++) {
+        frame = play.advance(1 / 60, { ...idleInput, move: 1, lift: 1 }, 'Fly');
+    }
+    const { camera, poses: [bird] } = frame;
+    expect(bird.travel?.flying).toBe(true);
+    expect(camera.y).toBeGreaterThan(20);
+    expect(Math.abs(bird.y - camera.y)).toBeLessThan(2);
+    expect(bird.z).toBeLessThan(camera.z);
+    expect(Math.abs(bird.x - camera.x)).toBeGreaterThan(.2);
+    play.setCompanion(source, false, true, 'arrival', 'Fly');
+    expect(walk(play, 0).poses[0]).toMatchObject({ z: source.z, y: 0 });
+    expect(source.travelDesign?.wings).toBeUndefined();
+});
+
+it('tracks an occupied aircraft while remaining a passenger-free visitor', () => {
+    const ride = setAbility(source, 'Fly', true);
+    const play = new SoloPlay({ ...home, objects: [ride] });
+    play.startAtCreation(ride.id);
+    const bird = play.setCompanion(source, true, false, 'arrival', 'Fly')!;
+    for (let tick = 0; tick < 120; tick++) {
+        play.advance(1 / 60, { ...idleInput, lift: 1 });
+    }
+    const frame = play.advance(0, idleInput);
+    expect(frame.occupied).toBe(ride.id);
+    expect(frame.poses.find(({ id }) => id === bird.id)?.y).toBeGreaterThan(10);
+});
