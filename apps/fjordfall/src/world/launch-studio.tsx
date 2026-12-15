@@ -1,9 +1,11 @@
 import { useId, useState, useSyncExternalStore } from 'react';
 
 import { AreaPicker } from '../controls/area-picker.tsx';
+import type { CompanionMovement } from '../play/travelling-companion.ts';
 import { Thumbnail } from '../rules/rule-editor.tsx';
 import { starterTerrain } from '../terrain/starter-terrain.ts';
 import { WorldChoices } from '../terrain/world-choices.tsx';
+import { MovementPicker } from './companion-movement.tsx';
 import {
     createWorld,
     projectName,
@@ -35,17 +37,27 @@ interface LaunchStudioProps {
 }
 
 interface LaunchChoice {
-    readonly companion: boolean;
+    readonly companion: CompanionMovement | undefined;
     readonly model: WorldObject;
     readonly source: WorldObject;
     readonly destination: Destination;
     readonly initial: LaunchSearch | Launch;
 }
 
+function suggestedMovement(source: WorldObject): CompanionMovement {
+    if (source.swim) {
+        return 'Swim';
+    }
+    return source.abilities?.enabled.includes('Fly') || source.travelDesign?.wings ? 'Fly' : 'Ground';
+}
+
 export function LaunchStudio({ studio, source, back, cancel, travel }: LaunchStudioProps) {
-    const companion = travel?.kind === 'Companion';
+    const [movement, setMovement] = useState(() => suggestedMovement(source));
+    const companion = travel?.kind === 'Companion' ? movement : undefined;
     const [name, rename] = useState('');
-    const model = companion ? { ...travel.model, name: name.trim() || source.name } : travel?.model ?? source;
+    const model = travel?.kind === 'Companion'
+        ? { ...travel.model, name: name.trim() || source.name }
+        : travel?.model ?? source;
     const [kind, choose] = useState<LaunchKind | undefined>(travel?.kind);
     const [choice, setChoice] = useState<LaunchChoice>();
     const [error, report] = useState('');
@@ -104,11 +116,12 @@ export function LaunchStudio({ studio, source, back, cancel, travel }: LaunchStu
                     : <strong>{source.name}</strong>}
                 <small>
                     {companion
-                        ? 'The copy keeps your artwork. Its rules and movement stay with the original.'
+                        ? 'Choose how your companion follows you. The original keeps its rules.'
                         : (kind === 'Vehicle' ? model.travelDesign?.gait?.kind : undefined) ?? kind ??
                             'Choose how to enter the world with a copy.'}
                 </small>
             </div>
+            {companion && <MovementPicker movement={movement} choose={setMovement} disabled={view.busy} />}
             {error && <small role="alert" className="warning">{error}</small>}
             {kind
                 ? <WorldChoices worlds={worlds} locked={view.busy} open={select} create={select} />
@@ -273,7 +286,7 @@ function LaunchAdjust({ trial, place, undo, map, feedback, report }: AdjustProps
 }
 
 interface ActionProps {
-    readonly companion: boolean;
+    readonly companion: CompanionMovement | undefined;
     readonly model: WorldObject;
     readonly source: WorldObject;
     readonly trial: Launch;
@@ -327,7 +340,7 @@ function LaunchActions({ companion, model, source, trial, studio, destination }:
             <div className="release-actions">
                 <button
                     aria-describedby={replacing ? warning : undefined}
-                    disabled={locked || (companion && choice.busy)}
+                    disabled={locked || (!!companion && choice.busy)}
                     className="primary"
                     onClick={() => release(true)}
                 >

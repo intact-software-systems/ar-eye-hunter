@@ -3,6 +3,7 @@ import { jsonEquals } from '@shared/repository/state-utils.ts';
 import { setAbility } from '../abilities/ability.ts';
 import type { Drawing } from '../layers/drawing-layers.ts';
 import type { LibraryVersion } from '../library/library-version.ts';
+import type { CompanionMovement } from '../play/travelling-companion.ts';
 import type { Terrain } from '../terrain/landscapes.ts';
 import {
     createWorld,
@@ -19,7 +20,7 @@ interface Release {
     readonly source: WorldObject;
     readonly model: WorldObject;
     readonly item: WorldObject;
-    readonly companion?: boolean;
+    readonly companion?: CompanionMovement;
     readonly play: boolean;
 }
 
@@ -59,7 +60,8 @@ export async function releaseCreation(
     const saved = await studio.saveRelease({ target, item: placed, draft, intent: fresh ? 'create' : 'update' });
     if (play && saved && studio.snapshot().world === saved) {
         if (companion) {
-            void studio.companion.choose({ world: saved.id, object: item.id, travelling: true });
+            const home = { world: saved.id, object: item.id, travelling: true };
+            void studio.companion.choose(companion === 'Ground' ? home : { ...home, movement: companion });
         }
         studio.mode('Play', item.id);
     }

@@ -574,7 +574,7 @@ it('rejects opening an autosave in a world with a damaged workspace without chan
     await studio.dispose();
 });
 
-it('remembers only a successfully placed companion and leaves its home artwork at rest', async () => {
+it.each(['Ground', 'Fly', 'Swim'] as const)('remembers %s only after placing a companion and leaves its home artwork at rest', async (companion) => {
     const { studio, writeWorld, slots } = await workshop();
     const destination = studio.snapshot().world;
     const source = studio.snapshot().draft!;
@@ -582,14 +582,19 @@ it('remembers only a successfully placed companion and leaves its home artwork a
     if (typeof trial === 'string' || 'issue' in trial) {
         throw Error('Expected a clear home');
     }
-    const release = { ...trial, source, model: source, play: true, companion: true };
+    const release = { ...trial, source, model: source, play: true, companion };
     writeWorld.mockRejectedValueOnce(Error('quota'));
     await releaseCreation(studio, release);
     expect(studio.snapshot().mode).toBe('Create');
     expect(studio.companion.snapshot().bond).toBeUndefined();
     await releaseCreation(studio, release);
     expect(studio.snapshot().mode).toBe('Play');
-    expect(studio.companion.snapshot().bond).toEqual({ world: destination.id, object: trial.item.id, travelling: true });
+    expect(studio.companion.snapshot().bond).toEqual({
+        world: destination.id,
+        object: trial.item.id,
+        travelling: true,
+        ...(companion === 'Ground' ? {} : { movement: companion })
+    });
     const home = slots.get(destination.id)!.world.objects;
     expect(home).toHaveLength(1);
     expect(home[0].sketch).toEqual(source.sketch);
