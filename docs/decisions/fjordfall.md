@@ -39,3 +39,4 @@ The [decision record](README.md) describes the format. The area uses the prefix 
 - [FJ35](fjordfall/fj35.md#fj35) Keep swimming direction independent of optional fin art — In force
 - [FJ36](fjordfall/fj36.md#fj36) Show a large drawing swimming before checking the destination — In force
 - [FJ37](fjordfall/fj37.md#fj37) Give a drawing removable wings and wheels without changing its controls — In force
+- [FJ38](fjordfall/fj38.md#fj38) Let an animated drawing look at visitors without repainting it — In force

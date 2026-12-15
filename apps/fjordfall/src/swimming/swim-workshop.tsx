@@ -8,6 +8,7 @@ import {
 import { RecipeEditor } from '../abilities/recipe-editor.tsx';
 import type { TravelControl } from '../abilities/travel-design.ts';
 import { TravelWorkshop } from '../abilities/travel-workshop.tsx';
+import { FaceWorkshop } from '../drawing/face-workshop.tsx';
 import { designSwimmer, type SwimmerDesign } from '../drawing/swimmer-design.ts';
 import { WorldChoices } from '../terrain/world-choices.tsx';
 import type { FjordWorld, WorldObject } from '../world/fjord-world.ts';
@@ -104,6 +105,7 @@ export function SwimWorkshop(props: WorkshopProps) {
 
 function useWorkshop({ studio, item: source, recipe, close, change }: SessionProps) {
     const [choice, chooseMotion] = useState<QuickMotion>();
+    const [face, showFace] = useState(false);
     const [travel, chooseTravel] = useState<TravelControl>();
     const [rate, changeRate] = useState(1);
     const quick = useMemo(() => choice ? motionPreview(source, choice) : undefined, [source, choice]);
@@ -135,6 +137,8 @@ function useWorkshop({ studio, item: source, recipe, close, change }: SessionPro
     const issue = prepared?.error ?? trial?.issue;
     return {
         ...navigation,
+        face,
+        showFace,
         travel,
         chooseTravel,
         studio,
@@ -163,6 +167,9 @@ type Workshop = ReturnType<typeof useWorkshop>;
 function WorkshopSession(props: SessionProps) {
     const workshop = useWorkshop(props);
     const { studio, source, close, launching, launch, back, recipes, step, area } = workshop;
+    if (workshop.face) {
+        return <FaceWorkshop studio={studio} source={source} close={close} back={() => workshop.showFace(false)} />;
+    }
     if (workshop.travel) {
         return (
             <TravelWorkshop
@@ -236,6 +243,7 @@ function WorkshopControls(workshop: Workshop) {
         case 0:
             return (
                 <MotionPicker
+                    face={() => workshop.showFace(true)}
                     travel={workshop.chooseTravel}
                     launch={() => workshop.launch(true)}
                     recipes={() => workshop.showRecipes(true)}

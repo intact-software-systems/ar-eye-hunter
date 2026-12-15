@@ -1,5 +1,6 @@
 import {
     ArrowUpDown,
+    Eye,
     Fish,
     MoveHorizontal,
     RotateCw
@@ -33,6 +34,7 @@ export function motionPreview(item: WorldObject, name: QuickMotion) {
 
 interface PickerProps {
     readonly item: WorldObject;
+    readonly face: () => void;
     readonly launch: () => void;
     readonly recipes: () => void;
     readonly travel: (name: TravelControl) => void;
@@ -69,6 +71,9 @@ export function MotionPicker(props: PickerProps) {
         <div className="motion-controls">
             <MotionGrid swimming={swimming} swim={swim} travel={travel} choice={choice} choose={choose} />
             <div className="row">
+                <button onClick={props.face}>
+                    <Eye />Face
+                </button>
                 <button onClick={launch}>Launch as…</button>
                 <button onClick={recipes}>More recipes</button>
             </div>
