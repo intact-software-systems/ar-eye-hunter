@@ -26,7 +26,7 @@ export function companionModel(source: WorldObject): WorldObject {
 function followingDistance(item: WorldObject) {
     const { width, depth } = computeFootprint(item);
     const radius = Math.hypot(width, depth) / 2;
-    const portraitHalfWidth = .35 * Math.tan(verticalFovDegrees * Math.PI / 360);
+    const portraitHalfWidth = .31 * Math.tan(verticalFovDegrees * Math.PI / 360);
     return Math.max(2.4, radius / portraitHalfWidth + .25);
 }
 

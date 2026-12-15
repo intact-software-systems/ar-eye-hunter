@@ -232,7 +232,11 @@ function startSession(session: SessionDependencies) {
             audio.cue('Release');
         }
         else {
-            play?.startAtCreation(released, scene.aspect);
+            const bond = studio.companion.snapshot().bond;
+            const meeting = sandbox && bond?.world === world.id && bond.object === released;
+            // The camera may still have the workshop aspect until the next resize callback.
+            const aspect = meeting && canvas.clientHeight ? canvas.clientWidth / canvas.clientHeight : scene.aspect;
+            play?.startAtCreation(released, meeting && aspect < 1 ? aspect * .68 : aspect);
         }
     }
     else if (play && !testing && !demo) {
