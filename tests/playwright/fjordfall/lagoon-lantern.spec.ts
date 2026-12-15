@@ -34,7 +34,7 @@ test('the lantern core loads from the installed game after an offline restart', 
 
 test.describe('lagoon on an unreliable connection', () => {
     test.use({ serviceWorkers: 'block' });
-    test('the low detail lamp still responds if the model cannot load', async ({ page }) => {
+    test('the Medium detail lamp still responds if the model cannot load', async ({ page }) => {
         await page.emulateMedia({ reducedMotion: 'reduce' });
         let intercepted = false;
         await page.route(beacon, async (route) => {
@@ -43,13 +43,29 @@ test.describe('lagoon on an unreliable connection', () => {
         });
         await page.goto('/');
         await button(page, 'Settings').click();
-        await page.getByLabel('Graphics quality').selectOption('Low');
+        await page.getByLabel('Graphics quality').selectOption('Medium');
         await button(page, 'Close').click();
         await button(page, 'Explore lagoon').click();
         await expect.poll(() => intercepted).toBe(true);
         await expectLanternVisit(page);
         await button(page, 'Back home').click();
         await expect(button(page, 'Continue')).toHaveCount(0);
+    });
+
+    test('Low responds on both visits without fetching a beacon', async ({ page }) => {
+        const requests: string[] = [];
+        page.on('request', (request) => {
+            if (beacon.test(request.url())) {
+                requests.push(request.url());
+            }
+        });
+        await page.goto('/');
+        await button(page, 'Settings').click();
+        await page.getByLabel('Graphics quality').selectOption('Low');
+        await button(page, 'Close').click();
+        await button(page, 'Explore lagoon').click();
+        await expectLanternVisit(page);
+        expect(requests).toEqual([]);
     });
 
     test('a slow lantern cannot hold the player in the lagoon or reopen it after exit', async ({ page }) => {
@@ -61,6 +77,9 @@ test.describe('lagoon on an unreliable connection', () => {
             await route.continue();
         });
         await page.goto('/');
+        await button(page, 'Settings').click();
+        await page.getByLabel('Graphics quality').selectOption('Medium');
+        await button(page, 'Close').click();
         const [request] = await Promise.all([
             page.waitForRequest(beacon, { timeout: 10000 }),
             button(page, 'Explore lagoon').click()

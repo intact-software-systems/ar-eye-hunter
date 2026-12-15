@@ -1,3 +1,12 @@
+.play-status.lagoon-notice {
+    top: calc(env(safe-area-inset-top) + 76px);
+    bottom: auto;
+}
+@media (min-width: 620px) and (orientation: landscape) {
+    .play-status.lagoon-notice {
+        top: calc(env(safe-area-inset-top) + 14px);
+    }
+}
 .home-screen {
     isolation: isolate;
     position: relative;

@@ -13,7 +13,8 @@ const play = new SoloPlay(createLagoon());
 const start = play.advance(0, idleInput);
 const near = { ...start, poses: [{ ...start.poses[0], z: 24.5 }], tick: 150 };
 const level = { file: 'large.glb', bytes: 2, heightMetres: 3, textureSize: 256, textureBytes: 1024, clipSeconds: { Orbit: 6 } };
-const files = { 'atlas-beacon': [level, { ...level, file: 'small.glb' }] };
+const ultra = { ...level, file: 'ultra.glb' };
+const files = { 'atlas-beacon': [ultra, level, { ...level, file: 'medium.glb' }, { ...level, file: 'small.glb' }] };
 
 function createCore() {
     const scene = new THREE.Group();
@@ -37,12 +38,12 @@ function lampColour(lantern: ShoreLantern) {
 it('keeps the built-in light responsive without any prepared art', () => {
     const onLantern = vi.fn();
     const lantern = new ShoreLantern({ files: {}, baseUrl: '/', fetch, parse: async () => createCore(), onLantern, redraw: vi.fn() });
-    lantern.play(start, 0, true);
+    lantern.play(start, 1, true);
     const idle = lampColour(lantern);
-    lantern.play(near, 0, true);
+    lantern.play(near, 1, true);
     expect(lampColour(lantern)).not.toBe(idle);
-    lantern.play({ ...near, tick: 190 }, 0, true);
-    lantern.play({ ...start, tick: 220 }, 0, true);
+    lantern.play({ ...near, tick: 190 }, 1, true);
+    lantern.play({ ...start, tick: 220 }, 1, true);
     expect(lampColour(lantern)).toBe(idle);
     expect(onLantern.mock.calls).toEqual([[true], [false]]);
     lantern.dispose();
@@ -54,24 +55,24 @@ it('shows the latest Orbit phase across a late detail change, then rests and res
     const redraw = vi.fn().mockImplementationOnce(first.resolve).mockImplementationOnce(second.resolve);
     const fetch = vi.fn(async () => new Response('ok'));
     const lantern = new ShoreLantern({ files, baseUrl: '/game/', fetch, parse: async () => createCore(), onLantern: vi.fn(), redraw });
-    lantern.play(near, 3, false);
+    lantern.play(near, 2, false);
     await first.promise;
     const high = lantern.root.getObjectByName('Crystal')!;
     expect(high.position.y).toBe(0);
-    lantern.play({ ...near, tick: 240 }, 0, false);
+    lantern.play({ ...near, tick: 240 }, 1, false);
     expect(high.position.y).toBeCloseTo(3);
-    lantern.play({ ...near, tick: 330 }, 0, false);
+    lantern.play({ ...near, tick: 330 }, 1, false);
     await second.promise;
-    const low = lantern.root.getObjectByName('Crystal')!;
-    expect(low).not.toBe(high);
-    expect(low.position.y).toBeCloseTo(6);
-    expect(fetch).toHaveBeenCalledWith('/game/small.glb', expect.anything());
-    lantern.play({ ...near, tick: 420 }, 0, true);
-    expect(low.position.y).toBe(0);
-    lantern.play({ ...near, tick: 600 }, 0, false);
-    expect(low.position.y).toBeCloseTo(12);
-    lantern.play({ ...near, tick: 900 }, 0, false);
-    expect(low.position.y).toBeCloseTo(12);
+    const medium = lantern.root.getObjectByName('Crystal')!;
+    expect(medium).not.toBe(high);
+    expect(medium.position.y).toBeCloseTo(6);
+    expect(fetch).toHaveBeenCalledWith('/game/medium.glb', expect.anything());
+    lantern.play({ ...near, tick: 420 }, 1, true);
+    expect(medium.position.y).toBe(0);
+    lantern.play({ ...near, tick: 600 }, 1, false);
+    expect(medium.position.y).toBeCloseTo(12);
+    lantern.play({ ...near, tick: 900 }, 1, false);
+    expect(medium.position.y).toBeCloseTo(12);
     lantern.dispose();
     expect(lantern.root.getObjectByName('Crystal')).toBeUndefined();
 });
@@ -92,7 +93,7 @@ it('clears a lit notice during graphics recovery and ignores a core that finishe
         onLantern,
         redraw
     });
-    lantern.play(near, 3, false);
+    lantern.play(near, 2, false);
     await started.promise;
     lantern.dispose();
     lantern.dispose();
@@ -114,7 +115,7 @@ it.each(['HTTP 404', 'missing Orbit', 'missing metadata'])(
     'releases high detail and restores the responsive lamp after a failed downgrade (%s)',
     async (failure) => {
         const high = createCore();
-        const low = { ...level, file: 'small.glb', clipSeconds: failure === 'missing metadata' ? {} : level.clipSeconds };
+        const medium = { ...level, file: 'medium.glb', clipSeconds: failure === 'missing metadata' ? {} : level.clipSeconds };
         const mesh = high.scene.getObjectByName('Crystal');
         if (!(mesh instanceof THREE.Mesh)) {
             throw new Error('Missing core');
@@ -122,29 +123,45 @@ it.each(['HTTP 404', 'missing Orbit', 'missing metadata'])(
         const released = vi.fn();
         mesh.geometry.addEventListener('dispose', released);
         const fetch = vi.fn(async (url: RequestInfo | URL) =>
-            url === '/small.glb' && failure === 'HTTP 404' ? new Response(null, { status: 404 }) : new Response(String(url))
+            url === '/medium.glb' && failure === 'HTTP 404' ? new Response(null, { status: 404 }) : new Response(String(url))
         );
         const redraw = vi.fn();
         const lantern = new ShoreLantern({
-            files: { 'atlas-beacon': [level, low] },
+            files: { 'atlas-beacon': [ultra, level, medium] },
             baseUrl: '/',
             fetch,
             parse: async (bytes) => new TextDecoder().decode(bytes) === '/large.glb' ? high : { scene: new THREE.Group(), animations: [] },
             onLantern: vi.fn(),
             redraw
         });
-        lantern.play(start, 3, false);
+        lantern.play(start, 2, false);
         await vi.waitFor(() => expect(lantern.root.getObjectByName('Crystal')).toBeDefined());
-        lantern.play(near, 0, false);
+        lantern.play(near, 1, false);
         await vi.waitFor(() => expect(released).toHaveBeenCalledOnce());
         expect(lantern.root.getObjectByName('Crystal')).toBeUndefined();
         expect(redraw).toHaveBeenCalledTimes(2);
         const lit = lampColour(lantern);
         for (let tick = 151; tick < 210; tick++) {
-            lantern.play({ ...start, tick }, 0, false);
+            lantern.play({ ...start, tick }, 1, false);
         }
         expect(lampColour(lantern)).not.toBe(lit);
         expect(fetch).toHaveBeenCalledTimes(failure === 'missing metadata' ? 1 : 2);
         lantern.dispose();
     }
 );
+
+it('drops an attached core immediately on Low and cancels any pending replacement', async () => {
+    const fetch = vi.fn(async (_url: RequestInfo | URL, _init?: RequestInit) => new Response('ok'));
+    const lantern = new ShoreLantern({ files, baseUrl: '/', fetch, parse: async () => createCore(), onLantern: vi.fn(), redraw: vi.fn() });
+    lantern.play(start, 2, false);
+    await vi.waitFor(() => expect(lantern.root.getObjectByName('Crystal')).toBeDefined());
+    lantern.play(start, 1, false);
+    lantern.play(near, 0, false);
+    expect(lantern.root.getObjectByName('Crystal')).toBeUndefined();
+    const lit = lampColour(lantern);
+    expect(fetch.mock.calls[1][1]?.signal?.aborted).toBe(true);
+    lantern.play({ ...start, tick: 190 }, 0, false);
+    expect(lampColour(lantern)).not.toBe(lit);
+    expect(fetch).toHaveBeenCalledTimes(2);
+    lantern.dispose();
+});

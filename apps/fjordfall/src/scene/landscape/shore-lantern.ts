@@ -45,7 +45,7 @@ export class ShoreLantern {
     private readonly trim = new THREE.Mesh(new THREE.CylinderGeometry(1, 1, .21, 8), this.light);
     private readonly base = new THREE.Mesh(
         new THREE.CylinderGeometry(1.08, 1.24, .45, 8),
-        new THREE.MeshLambertMaterial({ color: 0x304156 })
+        new THREE.MeshBasicMaterial({ color: 0x304156 })
     );
     private arrival?: number;
     private detail?: number;
@@ -77,8 +77,9 @@ export class ShoreLantern {
         }
 
         const levels = this.dependencies.files[beacon] ?? [];
-        const detail = Math.min(3 - level, levels.length - 1);
-        const duration = levels[detail]?.clipSeconds.Orbit;
+        // Even the smallest model incurs a shader compilation stall on Low.
+        const detail = level && levels.length ? Math.min(3 - level, levels.length - 1) : undefined;
+        const duration = detail === undefined ? undefined : levels[detail].clipSeconds.Orbit;
         this.phase = reduced || arrival === undefined || !duration
             ? 0
             : Math.min(1, (frame.tick - arrival) / (60 * duration));
@@ -86,7 +87,7 @@ export class ShoreLantern {
         if (detail !== this.detail) {
             this.pending?.abort();
             this.detail = detail;
-            if (!duration) {
+            if (detail === undefined || !duration) {
                 this.pending = undefined;
                 this.releaseOverBudgetCore(detail);
                 return;
@@ -119,9 +120,9 @@ export class ShoreLantern {
         this.dependencies.redraw();
     }
 
-    private releaseOverBudgetCore(detail: number) {
+    private releaseOverBudgetCore(detail: number | undefined) {
         // Higher indices are cheaper. A failed upgrade can keep the cheaper model.
-        if (this.core && this.core.detail < detail) {
+        if (this.core && (detail === undefined || this.core.detail < detail)) {
             this.core.model.dispose();
             this.core = undefined;
             this.lamp.visible = true;

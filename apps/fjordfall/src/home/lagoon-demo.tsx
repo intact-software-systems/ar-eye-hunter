@@ -18,11 +18,7 @@ export function LagoonDemo({ studio, audio, close }: LagoonDemoProps) {
     return (
         <div className="studio play">
             <Stage studio={studio} audio={audio} view={view} backHome={close} onLantern={setLit} />
-            <output
-                aria-label="Shore lantern"
-                className="play-status"
-                style={{ top: 'calc(env(safe-area-inset-top) + 76px)', bottom: 'auto' }}
-            >
+            <output aria-label="Shore lantern" className="play-status lagoon-notice">
                 {lit && 'Lantern lit'}
             </output>
         </div>
