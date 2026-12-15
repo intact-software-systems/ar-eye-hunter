@@ -1,7 +1,7 @@
 import { expect, test, type Page } from '@playwright/test';
-import { button, drawBoot, picture, worldFile } from './studio-controls.ts';
+import { button, drawBoot, picture, place, worldFile } from './studio-controls.ts';
 
-async function invite(page: Page) {
+async function invite(page: Page, home = 'Fjordfall · 0 objects') {
     await page.goto('/');
     await button(page, 'Start drawing').click();
     await button(page, 'Draw mine').click();
@@ -10,7 +10,7 @@ async function invite(page: Page) {
     await button(page, 'Bring to life').click();
     await picture(page, 'choices');
     await button(page, 'Companion').click();
-    await button(page, 'Fjordfall · 0 objects').click();
+    await button(page, home).click();
     await button(page, 'Meet companion').click();
     await expect(button(page, 'My companion')).toBeVisible();
     await picture(page, 'home');
@@ -66,4 +66,35 @@ test('visit another project, remember home across reload and return without chan
     await expect(button(page, 'My companion')).toBeVisible();
     await button(page, 'Edit world').click();
     expect((await worldFile(page)).world).toEqual(home);
+});
+
+test('take a companion through a portal and back without leaving a copy', async ({ page }) => {
+    await invite(page, 'Archipelago');
+    await button(page, 'Edit world').click();
+    await button(page, 'Worlds').click();
+    await button(page, 'New world').click();
+    await button(page, 'Try the trout').click();
+    await place(page);
+    await expect(button(page, 'Saved')).toBeVisible();
+    await page.getByLabel('World portal').selectOption({ label: 'Archipelago' });
+    await expect(page.getByText('Face this creation in Play and choose Travel to Archipelago.')).toBeVisible();
+    const destination = (await worldFile(page)).world;
+    await button(page, 'Close').click();
+    await button(page, 'Enter world').click();
+    await button(page, 'Travel to Archipelago').click();
+    const back = button(page, 'Back to Fjordfall · 1 object · 2');
+    await expect(back).toBeVisible();
+    await picture(page, 'portal-arrival');
+    await button(page, 'My companion').click();
+    const menu = page.getByRole('dialog', { name: 'My companion' });
+    await expect(menu).toContainText('Following you');
+    await button(page, 'Close').click();
+    await back.click();
+    await expect(button(page, 'Travel to Archipelago')).toBeVisible();
+    await button(page, 'My companion').click();
+    await expect(menu).toContainText('Visiting Fjordfall');
+    await expect(menu).toContainText('Home · Archipelago');
+    await button(page, 'Close').click();
+    await button(page, 'Edit world').click();
+    expect((await worldFile(page)).world).toEqual(destination);
 });
