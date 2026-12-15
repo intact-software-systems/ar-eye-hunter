@@ -65,7 +65,7 @@ export function createAdventure({ world, source, adventure, power }: CreateAdven
 
 export function adventureFor(world: FjordWorld): Adventure | undefined {
     const { game } = world;
-    if (!game?.quest || game.teams || game.rounds || !world.objects.some((item) => item.id === 'ride')) {
+    if (!game?.quest || game.teams || (game.rounds ?? 1) > 1 || !world.objects.some((item) => item.id === 'ride')) {
         return;
     }
     const [pickup, gate, third, fourth] = game.objectives;

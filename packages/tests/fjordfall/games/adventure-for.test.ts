@@ -18,3 +18,10 @@ it('keeps walking Rescue and unrelated quests with a ride on ordinary game contr
     const reef = instantiate(world, 'Underwater adventure');
     expect(adventureFor({ ...reef, objects: [...reef.objects, { ...source, id: 'ride' }] })).toBeUndefined();
 });
+
+it('restores adventure controls when the editor switches a series back to one round', () => {
+    const project = createAdventure({ world, source, adventure: 'Rescue', power: 'Drive' }).right!;
+    const series = { ...project, game: { ...project.game!, rounds: 2 } };
+    expect(adventureFor(series)).toBeUndefined();
+    expect(adventureFor({ ...series, game: { ...series.game, rounds: 1 } })).toBe('Rescue');
+});
