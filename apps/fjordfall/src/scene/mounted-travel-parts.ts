@@ -190,7 +190,7 @@ export class MountedTravelParts {
             link.scale.z = this.point.distanceTo(base) + link.scale.x;
             link.quaternion.setFromUnitVectors(this.axis, this.point.sub(base).normalize());
         }
-        this.legs?.pose((travel?.metres ?? 0) / this.scale);
+        this.legs?.pose((travel?.metres ?? 0) / this.scale, tick, travel?.flying ?? false);
         const lift = travel?.flying ? .42 + .34 * Math.sin(tick * Math.PI / 18) : .08;
         for (const { hinge } of this.wings) {
             hinge.rotation.x = Math.PI / 2 - lift;

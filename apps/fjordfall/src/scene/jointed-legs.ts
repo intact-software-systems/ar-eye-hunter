@@ -23,6 +23,9 @@ export class JointedLegs {
     private readonly height: number;
     private index = 0;
     private distance?: number;
+    private lastTick = 0;
+    private stoppedTicks = 0;
+    private lift = 0;
 
     constructor(
         fit: { readonly clearance: number; readonly side: number; readonly length: number; },
@@ -51,14 +54,28 @@ export class JointedLegs {
                 this.hips.push(new THREE.Vector3(0, 0, sign * (side * .72 + height * .24)));
             }
         }
-        this.pose(0);
+        this.pose(0, 0, false);
     }
 
-    pose(distance: number) {
-        if (distance === this.distance) {
+    pose(distance: number, tick: number, flying: boolean) {
+        if (distance === this.distance && (this.lift === 0 || tick === this.lastTick)) {
+            return;
+        }
+        if (distance !== this.distance || tick < this.lastTick) {
+            this.stoppedTicks = 0;
+        }
+        else if (!flying) {
+            this.stoppedTicks = Math.min(12, this.stoppedTicks + tick - this.lastTick);
+        }
+        this.lastTick = tick;
+        // Wait for two simulation ticks before easing only the airborne feet onto the floor.
+        const progress = Math.max(0, this.stoppedTicks - 2) / 10;
+        const lift = distance === 0 ? 0 : 1 - progress * progress * (3 - 2 * progress);
+        if (distance === this.distance && lift === this.lift) {
             return;
         }
 
+        this.lift = lift;
         this.index = 0;
         const stride = this.crawling ? 1.04 : 1.36;
         for (const [i, hip] of this.hips.entries()) {
@@ -67,7 +84,7 @@ export class JointedLegs {
             const swing = Math.max(0, phase * 2 - 1);
             // The stance foot moves backwards exactly as far as the body moves forwards.
             const x = stride * (phase <= .5 ? phase - .25 : .25 * Math.cos(Math.PI * swing));
-            const y = .18 + .24 * Math.sin(Math.PI * swing) ** 2;
+            const y = .18 + lift * .24 * Math.sin(Math.PI * swing) ** 2;
             if (this.crawling) {
                 this.crawl(hip, x, y);
             }
