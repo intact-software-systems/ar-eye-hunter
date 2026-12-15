@@ -44,7 +44,8 @@ export class ReturnToPlay {
             const footprint = computeFootprint({ ...pending, scale }, volume);
             // Keep the copy clear of the phone controls and behind the resident’s two-metre clearing.
             const setback = 1.1 + projectedRadius(footprint, Math.PI / 2);
-            const spot = { x: -Math.sign(resident.x) * .3, z: resident.z - setback, scale };
+            const x = resident.x === 0 ? 1.5 - projectedRadius(footprint, 0) : -Math.sign(resident.x) * .3;
+            const spot = { x, z: resident.z - setback, scale };
             const preview = computePlacementPreview(world, 'copy', { pending: { ...pending, ...spot } });
             if (preview.pending && !preview.invalid) {
                 return spot;

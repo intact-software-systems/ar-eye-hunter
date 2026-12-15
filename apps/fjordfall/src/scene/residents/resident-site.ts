@@ -23,10 +23,11 @@ export class ResidentSite {
         if (!terrain || !this.name || world.game) {
             return;
         }
-        // Odd starter seeds favour the right, clear of the phone's quick build controls.
+        // Pip needs room beside the kettle for the borrowed drawing. Wider acts need both edges in view.
         const first = terrain.seed % 2 ? 1 : -1;
+        const columns = this.name === 'Pip' ? [first, -first] : [0, first, -first];
         for (const z of [1, -1]) {
-            for (const x of [first, -first]) {
+            for (const x of columns) {
                 if (clearApproach(terrain, x, z)) {
                     const sightline = {
                         x: x / 2,

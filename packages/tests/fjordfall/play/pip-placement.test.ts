@@ -49,3 +49,24 @@ it('keeps the outer edge of a wide drawing clear of the quick build buttons on a
     const leftEdge = copy.x - .85 * copy.scale;
     expect(160 + leftEdge * 512 / (5.5 - copy.z)).toBeGreaterThan(52);
 });
+
+it('shows a small borrowed drawing beside Glim after resuming on a phone', () => {
+    const snow = { ...world, terrain: starterTerrain('Snowlands') };
+    const play = new SoloPlay(snow);
+    play.restoreWalk({ x: 0, z: 6.85, yaw: 0, pitch: -.25, thirdPerson: false });
+    const back = new ReturnToPlay();
+    back.remember(snow, undefined, play);
+    const resident = new ResidentSite(snow).resolveSite([])!;
+    const dot = { ...pending, sketch: { ...world.sketch, grid: [1, ...world.sketch.grid.slice(1)] } };
+    const copy = { ...dot, ...back.buildSpot(snow, { pending: dot, resident }) };
+    const placed = { ...snow, objects: [copy] };
+    const resumed = new SoloPlay(placed);
+    back.resume(placed, resumed);
+    const frame = resumed.advance(0, idleInput);
+    expect(new ResidentSite(placed).resolveSite(frame.poses)).toEqual(resident);
+
+    // Glim covers the middle 140 pixels on a 360 × 740 phone.
+    const screenX = 180 + copy.x * 667 / (frame.camera.z - copy.z);
+    expect(screenX).toBeGreaterThan(250);
+    expect(screenX).toBeLessThan(360);
+});
