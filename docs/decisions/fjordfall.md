@@ -36,3 +36,4 @@ The [decision record](README.md) describes the format. The area uses the prefix 
 - [FJ32](fjordfall/fj1-onwards.md#fj32) Keep the body behind a layered eye — In force
 - [FJ33](fjordfall/fj1-onwards.md#fj33) Shared drawing history across missed changes — In force
 - [FJ34](fjordfall/fj34.md#fj34) Bring drawings to life with shared Blender assets in Three.js — In force
+- [FJ35](fjordfall/fj35.md#fj35) Keep swimming direction independent of optional fin art — In force
