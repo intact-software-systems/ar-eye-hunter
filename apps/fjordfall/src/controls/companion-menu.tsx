@@ -16,11 +16,11 @@ interface CompanionSession {
 
 export function usePlayCompanion({ studio, scene, solo, reset, demo }: CompanionSession) {
     const choice = studio.companion;
-    const { bond, busy, temporary } = useSyncExternalStore(choice.subscribe, choice.snapshot);
-    const { world, testing } = studio.snapshot();
+    const { bond, busy, temporary, forgetFailed } = useSyncExternalStore(choice.subscribe, choice.snapshot);
+    const { world, testing, worlds } = studio.snapshot();
     const allowed = !demo && !studio.room && !world.game && !testing;
     const here = world.id === bond?.world;
-    const home = here ? world : undefined;
+    const home = here ? world : worlds.find((slot) => slot.id === bond?.world && !slot.game);
     const drawing = home?.objects.find((item) => item.id === bond?.object);
     const [present, setPresent] = useState(false);
     const previous = useRef(false);
@@ -34,15 +34,26 @@ export function usePlayCompanion({ studio, scene, solo, reset, demo }: Companion
         const objects = item ? [...world.objects.filter((other) => other.id !== item.id), item] : world.objects;
         scene.show(objects, '', false);
     }, [allowed, solo, reset, bond, here, drawing, world, scene]);
-    if (!allowed || !bond || !here) {
+    if (allowed && forgetFailed) {
+        return { studio, forgetFailed } as const;
+    }
+    if (!allowed || !bond) {
         return;
     }
-    return { bond, busy, temporary, drawing, home, present, studio, here };
+    return { bond, busy, temporary, drawing, home, present, studio, here, forgetFailed, world };
 }
 
 export function CompanionMenu({ state }: { readonly state: NonNullable<ReturnType<typeof usePlayCompanion>>; }) {
     const dialog = useRef<HTMLDialogElement>(null);
-    const { bond, busy, temporary, home, drawing, present, studio } = state;
+    if (state.forgetFailed) {
+        return (
+            <div role="alert" className="forget-failed">
+                Could not forget permanently.{' '}
+                <button onClick={() => void state.studio.companion.choose(undefined)}>Retry</button>
+            </div>
+        );
+    }
+    const { bond, busy, temporary, home, drawing, present, studio, here, world } = state;
     const choice = studio.companion;
     return (
         <>
@@ -68,7 +79,7 @@ export function CompanionMenu({ state }: { readonly state: NonNullable<ReturnTyp
                                 {!bond.travelling
                                     ? 'At home'
                                     : present
-                                    ? 'Following you'
+                                    ? here ? 'Following you' : 'Visiting ' + world.name
                                     : 'No space nearby. Try again in a clear spot.'}
                             </p>
                             <button
@@ -78,6 +89,17 @@ export function CompanionMenu({ state }: { readonly state: NonNullable<ReturnTyp
                             >
                                 {bond.travelling ? 'Send home' : 'Come along'}
                             </button>
+                            {!here && (
+                                <button
+                                    disabled={busy}
+                                    onClick={() => {
+                                        dialog.current?.close();
+                                        void studio.visitCompanionHome();
+                                    }}
+                                >
+                                    Go home
+                                </button>
+                            )}
                         </>
                     )
                     : <p role="status">Home drawing unavailable. Restore it or choose another companion.</p>}

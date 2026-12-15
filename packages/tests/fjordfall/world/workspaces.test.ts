@@ -869,3 +869,17 @@ it('leaves the saved creation unchanged while trying a private model', async () 
     expect(studio.selection?.name).toBe('Creation 1');
     await studio.dispose();
 });
+
+it('visits the remembered home drawing from a different project without a portal back', async () => {
+    const device = new Device();
+    const { studio, source, destination, gate } = await portalPair(device);
+    await studio.companion.choose({ world: source, object: gate, travelling: false });
+    studio.mode('Play');
+    await studio.travel(gate);
+    expect(studio.snapshot().world.id).toBe(destination);
+    await studio.visitCompanionHome();
+    expect(studio.snapshot()).toMatchObject({ mode: 'Play', world: { id: source } });
+    expect(studio.takeRelease()).toBe(gate);
+    expect(studio.companion.snapshot().bond?.travelling).toBe(false);
+    await studio.dispose();
+});

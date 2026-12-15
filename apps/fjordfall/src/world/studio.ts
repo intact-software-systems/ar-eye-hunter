@@ -379,15 +379,29 @@ export class Studio {
     }
     async travel(object?: string) {
         const view = this.view;
-        if (this.room || view.mode !== 'Play' || view.testing || view.busy || view.status !== 'Saved') {
-            return;
-        }
         const destination = object === undefined
             ? view.returnWorld
             : view.portals.find((link) => link.object === object)?.world;
+        if (destination && (!object || view.world.objects.some((item) => item.id === object))) {
+            await this.travelTo(destination, object === undefined ? undefined : view.world.id);
+        }
+    }
+    async visitCompanionHome() {
+        const { bond } = this.companion.snapshot();
+        const view = this.view;
+        if (!bond || view.world.game) {
+            return;
+        }
+        const home = view.worlds.find((world) => world.id === bond.world);
+        if (home && !home.game && home.objects.some((item) => item.id === bond.object)) {
+            await this.travelTo(home.id, view.world.id, bond.object);
+        }
+    }
+    private async travelTo(destination: string, returnWorld: string | undefined, meet?: string) {
+        const view = this.view;
         if (
-            !destination || destination === view.world.id ||
-            (object && !view.world.objects.some((item) => item.id === object))
+            this.room || view.mode !== 'Play' || view.testing || view.busy || view.status !== 'Saved' ||
+            destination === view.world.id
         ) {
             return;
         }
@@ -408,10 +422,10 @@ export class Studio {
         if (this.disposed || this.view.world.id !== destination) {
             return;
         }
-        this.publish({
-            ...this.tabs.open('Play', this.view),
-            returnWorld: object === undefined ? undefined : view.world.id
-        });
+        if (meet && this.view.world.objects.some((item) => item.id === meet)) {
+            this.released = meet;
+        }
+        this.publish({ ...this.tabs.open('Play', this.view), returnWorld });
     }
     private released?: string;
     takeRelease() {
