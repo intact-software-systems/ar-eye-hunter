@@ -1,37 +1,39 @@
-import { useEffect, useState } from 'react';
-import type { ReturnToPlay } from '../controls/return-to-play.ts';
-import { MotionSurface } from './motion-surface.tsx';
+import {
+    useEffect,
+    useState,
+    type RefObject
+} from 'react';
 
 import { bindBuildGestures } from '../controls/bind-build-gestures.ts';
 import { CreationActions } from '../controls/creation-actions.tsx';
 import { PlaySession } from '../controls/play-session.tsx';
+import type { ReturnToPlay } from '../controls/return-to-play.ts';
 import { PlayControls } from '../controls/session-bar.tsx';
 import type { SoundBank } from '../controls/sound-bank.ts';
 import type { StudioView } from '../world/studio-view.ts';
 import type { Studio } from '../world/studio.ts';
+import type { FjordScene } from './fjord-scene.ts';
+import { MotionSurface } from './motion-surface.tsx';
 import { useStageScene } from './use-stage-scene.ts';
 import { ViewTools } from './view-tools.tsx';
 
 interface StageProps {
+    readonly onLantern?: (lit: boolean) => void;
     readonly returnToPlay?: ReturnToPlay;
     readonly backHome?: () => void;
     readonly studio: Studio;
     readonly view: StudioView;
     readonly audio: SoundBank;
 }
-export function Stage({ studio, view, audio, backHome, returnToPlay }: StageProps) {
-    const { canvas, scene, issue, generation, retry, overlay, from, to, draft, world } = useStageScene(studio, view);
+export function Stage({ studio, view, audio, backHome, returnToPlay, onLantern }: StageProps) {
+    const { canvas, scene, issue, generation, retry, overlay, from, to, draft, world } = useStageScene(
+        studio,
+        view,
+        onLantern
+    );
     const { mode } = view;
     const tool = view.partTool;
     const editable = mode === 'Build' || mode === 'Create';
-    const [actions, setActions] = useState('');
-    useEffect(() => {
-        setActions('');
-        if (scene && editable) {
-            return bindBuildGestures({ canvas: canvas.current!, scene, studio, actions: setActions });
-        }
-    }, [scene, mode, studio, canvas, editable]);
-
     return (
         <div className="stage">
             {mode !== 'Play' && !draft && world.terrain && world.terrain.weather !== 'Clear' && (
@@ -44,14 +46,7 @@ export function Stage({ studio, view, audio, backHome, returnToPlay }: StageProp
                 tabIndex={editable ? 0 : undefined}
                 aria-keyshortcuts={editable ? 'Shift+F10' : undefined}
             />
-            {editable && scene && actions && from?.id === actions && (
-                <CreationActions
-                    scene={scene}
-                    studio={studio}
-                    item={from}
-                    dismiss={() => setActions('')}
-                />
-            )}
+            {editable && scene && <BuildActions canvas={canvas} scene={scene} studio={studio} mode={mode} />}
             {from && to && (
                 <svg className="target-link" ref={overlay} aria-label={from.name + ' to ' + to.name}>
                     <line stroke="#60edc3" strokeWidth="3" strokeDasharray="6 5" />
@@ -59,13 +54,7 @@ export function Stage({ studio, view, audio, backHome, returnToPlay }: StageProp
                     <text>{to.name}</text>
                 </svg>
             )}
-            {issue && backHome && (
-                <div className="failure">
-                    {issue}
-                    <button onClick={backHome}>Back home</button>
-                </div>
-            )}
-            {issue && !backHome && <GraphicsFailure studio={studio} issue={issue} retry={retry} />}
+            {issue && <GraphicsFailure studio={studio} issue={issue} retry={retry} backHome={backHome} />}
             {scene && mode === 'Play' && canvas.current && (
                 <PlaySession
                     returnToPlay={returnToPlay}
@@ -85,7 +74,44 @@ export function Stage({ studio, view, audio, backHome, returnToPlay }: StageProp
     );
 }
 
-function GraphicsFailure({ studio, issue, retry }: { studio: Studio; issue: string; retry: () => void; }) {
+interface BuildActionsProps {
+    readonly studio: Studio;
+    readonly scene: FjordScene;
+    readonly canvas: RefObject<HTMLCanvasElement | null>;
+    readonly mode: StudioView['mode'];
+}
+
+function BuildActions({ studio, scene, canvas, mode }: BuildActionsProps) {
+    const [actions, setActions] = useState('');
+    useEffect(() => {
+        setActions('');
+        if (canvas.current) {
+            return bindBuildGestures({ canvas: canvas.current, scene, studio, actions: setActions });
+        }
+    }, [scene, mode, studio, canvas]);
+
+    const item = studio.selection;
+    return actions && item?.id === actions
+        ? <CreationActions scene={scene} studio={studio} item={item} dismiss={() => setActions('')} />
+        : null;
+}
+
+interface GraphicsFailureProps {
+    readonly studio: Studio;
+    readonly issue: string;
+    readonly retry: () => void;
+    readonly backHome: StageProps['backHome'];
+}
+
+function GraphicsFailure({ studio, issue, retry, backHome }: GraphicsFailureProps) {
+    if (backHome) {
+        return (
+            <div className="failure">
+                {issue}
+                <button onClick={backHome}>Back home</button>
+            </div>
+        );
+    }
     const { mode } = studio.snapshot();
     return (
         <div className="failure">

@@ -1,4 +1,10 @@
-import { useEffect, useLayoutEffect, useRef, useState, type RefObject } from 'react';
+import {
+    useEffect,
+    useLayoutEffect,
+    useRef,
+    useState,
+    type RefObject
+} from 'react';
 
 import type { StudioView } from '../world/studio-view.ts';
 import type { Studio } from '../world/studio.ts';
@@ -24,7 +30,7 @@ interface SceneContents {
     readonly world: StudioView['world'];
 }
 
-function useScene(studio: Studio): SceneSurface {
+function useScene(studio: Studio, onLantern: ((lit: boolean) => void) | undefined): SceneSurface {
     const canvas = useRef<HTMLCanvasElement>(null);
     const [scene, setScene] = useState<FjordScene>();
     const [issue, setIssue] = useState('');
@@ -39,6 +45,9 @@ function useScene(studio: Studio): SceneSurface {
             setIssue('3D unavailable. Check WebGL and retry.');
             return;
         }
+        if (onLantern) {
+            renderer.water.startLantern(onLantern, () => renderer.draw());
+        }
         setScene(renderer);
         setIssue('');
         const observer = new ResizeObserver(() => {
@@ -49,6 +58,7 @@ function useScene(studio: Studio): SceneSurface {
         const lost = (event: Event) => {
             event.preventDefault();
             studio.graphics.recover();
+            renderer.water.stopLantern();
             renderer.dispose();
             setIssue('Graphics paused.');
             setScene(undefined);
@@ -60,14 +70,19 @@ function useScene(studio: Studio): SceneSurface {
             observer.disconnect();
             surface.removeEventListener('webglcontextlost', lost);
             surface.removeEventListener('webglcontextrestored', restore);
+            renderer.water.stopLantern();
             renderer.dispose();
         };
-    }, [generation, studio]);
+    }, [generation, studio, onLantern]);
     return { canvas, scene, issue, generation, retry: () => reset(generation + 1) };
 }
 
-export function useStageScene(studio: Studio, view: StudioView): StageScene {
-    const surface = useScene(studio);
+export function useStageScene(
+    studio: Studio,
+    view: StudioView,
+    onLantern: ((lit: boolean) => void) | undefined
+): StageScene {
+    const surface = useScene(studio, onLantern);
     const { scene } = surface;
     const overlay = useRef<SVGSVGElement>(null);
     const { from, to, draft, world } = useSceneContents(scene, studio, view);

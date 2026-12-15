@@ -1,7 +1,8 @@
 import * as THREE from 'three';
-import type { SoloFrame } from '../play/solo-play.ts';
-import type { PlayFrame } from '../play/solo-play.ts';
+
+import type { PlayFrame, SoloFrame } from '../play/solo-play.ts';
 import type { GroundPoint, WorldObject } from '../world/fjord-world.ts';
+import { createDefaultShoreLantern, type ShoreLantern } from './landscape/shore-lantern.ts';
 
 interface Splash extends GroundPoint {
     readonly start: number;
@@ -17,10 +18,20 @@ export class SwimEffects {
     private drops?: THREE.InstancedMesh;
     private pending?: string;
     private splash?: Splash;
+    private lantern?: ShoreLantern;
     private lastTick = -1;
 
     constructor(scene: THREE.Scene) {
         this.scene = scene;
+    }
+    startLantern(onLantern: (lit: boolean) => void, redraw: () => void) {
+        this.stopLantern();
+        this.lantern = createDefaultShoreLantern(onLantern, redraw);
+        this.scene.add(this.lantern.root);
+    }
+    stopLantern() {
+        this.lantern?.dispose();
+        this.lantern = undefined;
     }
     show(items: readonly WorldObject[]) {
         this.lastTick = -1;
@@ -44,6 +55,11 @@ export class SwimEffects {
         this.pending = id;
     }
     play(frame: SoloFrame, level: number, reduced = false) {
+        this.lantern?.play(frame, level, reduced);
+        this.showFood(frame);
+        this.showWake(frame, level, reduced);
+    }
+    private showFood(frame: SoloFrame) {
         if (frame.food && this.swimmers.size) {
             if (!this.pellet) {
                 this.pellet = new THREE.Mesh(
@@ -59,6 +75,8 @@ export class SwimEffects {
         else if (this.pellet) {
             this.pellet.visible = false;
         }
+    }
+    private showWake(frame: SoloFrame, level: number, reduced: boolean) {
         if (reduced || !level || !this.swimmers.size) {
             if (this.drops) {
                 this.drops.visible = false;

@@ -1,0 +1,109 @@
+import * as THREE from 'three';
+import {
+    expect,
+    it,
+    vi
+} from 'vitest';
+
+import { createLagoon } from '../../../../../apps/fjordfall/src/home/lagoon.ts';
+import { idleInput, SoloPlay } from '../../../../../apps/fjordfall/src/play/solo-play.ts';
+import { ShoreLantern } from '../../../../../apps/fjordfall/src/scene/landscape/shore-lantern.ts';
+
+const play = new SoloPlay(createLagoon());
+const start = play.advance(0, idleInput);
+const near = { ...start, poses: [{ ...start.poses[0], z: 24.5 }], tick: 150 };
+const level = { file: 'large.glb', bytes: 2, heightMetres: 3, textureSize: 256, textureBytes: 1024, clipSeconds: { Orbit: 6 } };
+const files = { 'atlas-beacon': [level, { ...level, file: 'small.glb' }] };
+
+function createCore() {
+    const scene = new THREE.Group();
+    const mesh = new THREE.Mesh(new THREE.BoxGeometry(), new THREE.MeshStandardMaterial());
+    mesh.name = 'Crystal';
+    scene.add(mesh);
+    const track = new THREE.NumberKeyframeTrack('Crystal.position[y]', [0, 6], [0, 12]);
+    return { scene, animations: [new THREE.AnimationClip('Orbit', 6, [track])] };
+}
+
+function lampColour(lantern: ShoreLantern) {
+    const lamp = lantern.root.children.find((node) => node instanceof THREE.Mesh && node.visible && node.material instanceof THREE.MeshBasicMaterial);
+    if (!(lamp instanceof THREE.Mesh)) {
+        throw new Error('Expected a visible light');
+    }
+    return lamp.material.color.getHex();
+}
+
+it('keeps the built-in light responsive without any prepared art', () => {
+    const onLantern = vi.fn();
+    const lantern = new ShoreLantern({ files: {}, baseUrl: '/', fetch, parse: async () => createCore(), onLantern, redraw: vi.fn() });
+    lantern.play(start, 0, true);
+    const idle = lampColour(lantern);
+    lantern.play(near, 0, true);
+    expect(lampColour(lantern)).not.toBe(idle);
+    lantern.play({ ...near, tick: 190 }, 0, true);
+    lantern.play({ ...start, tick: 220 }, 0, true);
+    expect(lampColour(lantern)).toBe(idle);
+    expect(onLantern.mock.calls).toEqual([[true], [false]]);
+    lantern.dispose();
+});
+
+it('shows the latest Orbit phase across a late detail change, then rests and respects reduced motion', async () => {
+    const first = Promise.withResolvers<void>();
+    const second = Promise.withResolvers<void>();
+    const redraw = vi.fn().mockImplementationOnce(first.resolve).mockImplementationOnce(second.resolve);
+    const fetch = vi.fn(async () => new Response('ok'));
+    const lantern = new ShoreLantern({ files, baseUrl: '/game/', fetch, parse: async () => createCore(), onLantern: vi.fn(), redraw });
+    lantern.play(near, 3, false);
+    await first.promise;
+    const high = lantern.root.getObjectByName('Crystal')!;
+    expect(high.position.y).toBe(0);
+    lantern.play({ ...near, tick: 240 }, 0, false);
+    expect(high.position.y).toBeCloseTo(3);
+    lantern.play({ ...near, tick: 330 }, 0, false);
+    await second.promise;
+    const low = lantern.root.getObjectByName('Crystal')!;
+    expect(low).not.toBe(high);
+    expect(low.position.y).toBeCloseTo(6);
+    expect(fetch).toHaveBeenCalledWith('/game/small.glb', expect.anything());
+    lantern.play({ ...near, tick: 420 }, 0, true);
+    expect(low.position.y).toBe(0);
+    lantern.play({ ...near, tick: 600 }, 0, false);
+    expect(low.position.y).toBeCloseTo(12);
+    lantern.play({ ...near, tick: 900 }, 0, false);
+    expect(low.position.y).toBeCloseTo(12);
+    lantern.dispose();
+    expect(lantern.root.getObjectByName('Crystal')).toBeUndefined();
+});
+
+it('clears a lit notice during graphics recovery and ignores a core that finishes after disposal', async () => {
+    const onLantern = vi.fn();
+    const redraw = vi.fn();
+    const started = Promise.withResolvers<void>();
+    const pending = Promise.withResolvers<ReturnType<typeof createCore>>();
+    const lantern = new ShoreLantern({
+        files,
+        baseUrl: '/',
+        fetch: async () => new Response('ok'),
+        parse: () => {
+            started.resolve();
+            return pending.promise;
+        },
+        onLantern,
+        redraw
+    });
+    lantern.play(near, 3, false);
+    await started.promise;
+    lantern.dispose();
+    lantern.dispose();
+    const model = createCore();
+    const released = Promise.withResolvers<void>();
+    const mesh = model.scene.getObjectByName('Crystal');
+    if (!(mesh instanceof THREE.Mesh)) {
+        throw new Error('Missing core');
+    }
+    mesh.geometry.addEventListener('dispose', () => released.resolve());
+    pending.resolve(model);
+    await released.promise;
+    expect(onLantern.mock.calls).toEqual([[true], [false]]);
+    expect(redraw).not.toHaveBeenCalled();
+    expect(lantern.root.getObjectByName('Crystal')).toBeUndefined();
+});
