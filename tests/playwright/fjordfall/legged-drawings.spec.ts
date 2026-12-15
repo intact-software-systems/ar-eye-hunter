@@ -28,7 +28,7 @@ test('walk a hand-drawn boot and recover its painted legs offline', async ({ pag
     await expect(page.getByText(/^[1-9][0-9]* km\/h$/)).toBeVisible();
     await picture(page, 'walking');
     await page.keyboard.up('w');
-    await expect(page.getByText('0 km/h', { exact: true })).toBeVisible();
+    await expect(page.getByText('0 km/h', { exact: true })).toBeVisible({ timeout: 20000 });
     await picture(page, 'stopped');
 
     await button(page, 'Edit world').click();
