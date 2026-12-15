@@ -4,12 +4,14 @@ import { adventureFor } from '../games/create-adventure.ts';
 import type { SoloPlay } from '../play/solo-play.ts';
 import { adventureMovement } from '../play/travelling-companion.ts';
 import { Thumbnail } from '../rules/rule-editor.tsx';
+import { fitInsideHouse } from '../scene/companion-house.ts';
 import type { FjordScene } from '../scene/fjord-scene.ts';
 import type { CompanionBond } from '../world/companion-choice.ts';
 import { MovementPicker } from '../world/companion-movement.tsx';
 import { portalLabel } from '../world/studio-view.ts';
 import type { Studio } from '../world/studio.ts';
 import { CompanionTricks } from './companion-tricks.tsx';
+import { HomeBuilder } from './home-builder.tsx';
 import './companion-menu.css';
 
 interface CompanionSession {
@@ -23,7 +25,8 @@ interface CompanionSession {
 
 export function usePlayCompanion({ studio, scene, solo, reset, demo, waitingForWater }: CompanionSession) {
     const choice = studio.companion;
-    const { bond, busy, temporary, forgetFailed } = useSyncExternalStore(choice.subscribe, choice.snapshot);
+    const memory = useSyncExternalStore(choice.subscribe, choice.snapshot);
+    const { bond, busy, forgetFailed } = memory;
     const { world, testing, worlds } = studio.snapshot();
     const adventure = adventureFor(world);
     const allowed = !demo && !studio.room && (!world.game || !!adventure) && !testing;
@@ -33,6 +36,13 @@ export function usePlayCompanion({ studio, scene, solo, reset, demo, waitingForW
     const [present, setPresent] = useState(false);
     const travelling = bond?.travelling;
     const preference = bond?.movement;
+    const house = bond?.house;
+    useEffect(() => {
+        if (allowed && !adventure && here && drawing && house) {
+            return scene.placeCompanionHome(drawing, house);
+        }
+    }, [allowed, adventure, here, drawing, house, scene]);
+    const restingInside = !!house && here && !travelling;
     const previous = useRef(false);
     useEffect(() => {
         if (!allowed || !solo.current || (travelling === undefined && !previous.current)) {
@@ -46,9 +56,10 @@ export function usePlayCompanion({ studio, scene, solo, reset, demo, waitingForW
         });
         previous.current = !!item;
         setPresent(!!item);
-        const objects = item ? [...world.objects.filter((other) => other.id !== item.id), item] : world.objects;
+        const model = item && restingInside ? fitInsideHouse(item) : item;
+        const objects = model ? [...world.objects.filter((other) => other.id !== model.id), model] : world.objects;
         scene.show(objects, '', false);
-    }, [allowed, solo, reset, travelling, preference, here, drawing, world, scene]);
+    }, [allowed, solo, reset, restingInside, travelling, preference, here, drawing, world, scene]);
     if (allowed && forgetFailed) {
         return { studio, forgetFailed, busy } as const;
     }
@@ -56,20 +67,17 @@ export function usePlayCompanion({ studio, scene, solo, reset, demo, waitingForW
         return;
     }
     const waiting = bond.travelling && bond.movement === 'Swim' && waitingForWater && !!drawing;
+    const location = { drawing, home, here, world, worlds };
     const status = companionStatus({ bond, busy, present, waiting });
     return {
         adventure,
         bond,
         busy,
-        temporary,
-        drawing,
-        home,
+        temporary: memory.temporary,
+        ...location,
         present,
         studio,
-        here,
         forgetFailed,
-        world,
-        worlds,
         waiting,
         status
     };
@@ -104,7 +112,7 @@ function companionStatus({ bond, busy, present, waiting }: CompanionStatus) {
 
 export function CompanionMenu({ state }: { readonly state: NonNullable<ReturnType<typeof usePlayCompanion>>; }) {
     const dialog = useRef<HTMLDialogElement>(null);
-    const [teaching, teach] = useState(false);
+    const [panel, open] = useState<'profile' | 'tricks' | 'home'>('profile');
     if (state.forgetFailed) {
         return (
             <div role="alert" className="forget-failed">
@@ -115,6 +123,7 @@ export function CompanionMenu({ state }: { readonly state: NonNullable<ReturnTyp
             </div>
         );
     }
+    const Editor = panel === 'tricks' ? CompanionTricks : HomeBuilder;
     const { bond, busy, drawing, studio } = state;
     return (
         <>
@@ -127,23 +136,24 @@ export function CompanionMenu({ state }: { readonly state: NonNullable<ReturnTyp
                 ref={dialog}
                 className="companion-menu"
                 onKeyDown={(event) => event.stopPropagation()}
-                onClose={() => teach(false)}
+                onClose={() => open('profile')}
             >
-                {teaching && drawing && !state.adventure
+                {panel !== 'profile' && drawing && !state.adventure
                     ? (
-                        <CompanionTricks
+                        <Editor
                             drawing={drawing}
                             choice={studio.companion}
                             bond={bond}
                             busy={busy}
-                            back={() => teach(false)}
+                            back={() => open('profile')}
                         />
                     )
                     : (
                         <CompanionProfile
                             state={state}
                             close={() => dialog.current?.close()}
-                            teach={() => teach(true)}
+                            teach={() => open('tricks')}
+                            build={() => open('home')}
                         />
                     )}
             </dialog>
@@ -154,18 +164,47 @@ export function CompanionMenu({ state }: { readonly state: NonNullable<ReturnTyp
 interface ProfileProps {
     readonly state: Extract<NonNullable<ReturnType<typeof usePlayCompanion>>, { bond: CompanionBond; }>;
     readonly close: () => void;
+    readonly build: () => void;
     readonly teach: () => void;
 }
-function CompanionProfile({ state, close, teach }: ProfileProps) {
-    const { bond, busy, temporary, home, drawing, present, studio, here, world, worlds, waiting } = state;
+function TravelStatus({ state }: { readonly state: ProfileProps['state']; }) {
+    const { bond, busy, present, studio, here, world, worlds, waiting } = state;
     const choice = studio.companion;
     const movement = bond.movement ?? 'Ground';
     return (
         <>
-            <div className="row">
-                <strong>My companion</strong>
-                <button onClick={() => close()}>Close</button>
-            </div>
+            {state.adventure
+                ? (
+                    <p role="status">
+                        {busy || !bond.travelling || !present
+                            ? state.status
+                            : 'Guiding you · ' +
+                                adventureMovement(state.adventure, movement)}
+                    </p>
+                )
+                : (
+                    <>
+                        <MovementPicker
+                            movement={movement}
+                            disabled={busy}
+                            choose={(next) => {
+                                if (movement !== next) {
+                                    void choice.choose({ ...bond, movement: next });
+                                }
+                            }}
+                        />
+                        <p role="status">{state.status}</p>
+                    </>
+                )}
+            {!here && present && bond.travelling && !waiting && <p>Visiting {portalLabel(world, worlds)}</p>}
+        </>
+    );
+}
+function CompanionActions({ state, close, teach, build }: ProfileProps) {
+    const { bond, busy, home, drawing, studio, here, worlds } = state;
+    const choice = studio.companion;
+    return (
+        <>
             {home && drawing
                 ? (
                     <>
@@ -176,32 +215,14 @@ function CompanionProfile({ state, close, teach }: ProfileProps) {
                                 <p>Home · {portalLabel(home, worlds)}</p>
                             </div>
                         </div>
-                        {state.adventure
-                            ? (
-                                <p role="status">
-                                    {busy || !bond.travelling || !present
-                                        ? state.status
-                                        : 'Guiding you · ' +
-                                            adventureMovement(state.adventure, movement)}
-                                </p>
-                            )
-                            : (
-                                <>
-                                    <MovementPicker
-                                        movement={movement}
-                                        disabled={busy}
-                                        choose={(next) => {
-                                            if (movement !== next) {
-                                                void choice.choose({ ...bond, movement: next });
-                                            }
-                                        }}
-                                    />
-                                    <p role="status">{state.status}</p>
-                                </>
-                            )}
-                        {!here && present && bond.travelling && !waiting && <p>Visiting {portalLabel(world, worlds)}
-                        </p>}
-                        {!state.adventure && <button onClick={teach}>Teach &amp; play</button>}
+                        <TravelStatus state={state} /> {!state.adventure && (
+                            <div className="companion-tools">
+                                <button onClick={teach}>Teach &amp; play</button>
+                                <button disabled={busy} onClick={build}>
+                                    {bond.house ? 'Edit home' : 'Build home'}
+                                </button>
+                            </div>
+                        )}
                         <button
                             disabled={busy}
                             className="primary"
@@ -227,10 +248,33 @@ function CompanionProfile({ state, close, teach }: ProfileProps) {
                         Home drawing unavailable. Restore it or choose another companion.
                     </p>
                 )}
-            {temporary && <small role="alert">This choice lasts for this session only.</small>}
+        </>
+    );
+}
+function CompanionProfile(props: ProfileProps) {
+    const { state, close } = props;
+    const { bond, busy, temporary, studio } = state;
+    const choice = studio.companion;
+
+    return (
+        <>
+            <div className="row">
+                <strong>My companion</strong>
+                <button onClick={() => close()}>Close</button>
+            </div>
+            <CompanionActions {...props} /> {temporary && (
+                <div role="alert">
+                    This choice lasts for this session only.<button
+                        disabled={busy}
+                        onClick={() => void choice.choose(bond)}
+                    >
+                        Retry saving
+                    </button>
+                </div>
+            )}
             <small>
-                Forgetting leaves the drawing at home.{!!bond.tricks?.length &&
-                    ' It clears all learned tricks.'}
+                Forgetting leaves the drawing at home.{(bond.house || !!bond.tricks?.length) &&
+                    ' It clears learned tricks and the house.'}
             </small>
             <button
                 disabled={busy}

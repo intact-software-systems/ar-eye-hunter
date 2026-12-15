@@ -6,9 +6,11 @@ import {
 } from 'react';
 import * as THREE from 'three';
 
+import { createCompanionHouse } from '../scene/companion-house.ts';
 import { CreationMesh } from '../scene/creation-mesh.ts';
+import { disposeTree } from '../scene/dispose-tree.ts';
 import { SurfaceAtlas } from '../scene/voxel-mesh.ts';
-import type { TrickMove } from '../world/companion-choice.ts';
+import type { CompanionHouse, TrickMove } from '../world/companion-choice.ts';
 import type { WorldObject } from '../world/fjord-world.ts';
 
 interface TrickStageProps {
@@ -24,7 +26,7 @@ interface TrickPose {
     readonly roll: number;
 }
 
-export function TrickStage({ drawing, move, progress, reduced }: TrickStageProps) {
+function useStage(drawing: WorldObject) {
     const canvas = useRef<HTMLCanvasElement>(null);
     const stage = useRef<ReturnType<typeof createTrickStage> | undefined>(undefined);
     const [failed, setFailed] = useState(false);
@@ -45,6 +47,19 @@ export function TrickStage({ drawing, move, progress, reduced }: TrickStageProps
             stage.current = undefined;
         };
     }, [drawing]);
+    return { canvas, stage, failed };
+}
+
+export function HomePreview({ drawing, design }: { readonly drawing: WorldObject; readonly design: CompanionHouse; }) {
+    const { canvas, stage, failed } = useStage(drawing);
+    useEffect(() => {
+        stage.current?.showHome(design);
+    }, [drawing, design, stage]);
+    return failed ? <p>Preview unavailable</p> : <canvas ref={canvas} aria-label="Home preview" />;
+}
+
+export function TrickStage({ drawing, move, progress, reduced }: TrickStageProps) {
+    const { canvas, stage, failed } = useStage(drawing);
 
     useEffect(() => {
         const preview = stage.current;
@@ -98,6 +113,7 @@ export function createTrickStage(canvas: HTMLCanvasElement, drawing: WorldObject
         const view = startStage(canvas, renderer, createPivot(model));
         return {
             draw: view.draw,
+            showHome: view.showHome,
             dispose() {
                 view.stop();
                 dispose();
@@ -110,28 +126,7 @@ export function createTrickStage(canvas: HTMLCanvasElement, drawing: WorldObject
     }
 }
 
-function startStage(canvas: HTMLCanvasElement, renderer: THREE.WebGLRenderer, pivot: THREE.Group) {
-    const scene = new THREE.Scene();
-    const sun = new THREE.DirectionalLight(0xfff6da, 2.3);
-    sun.position.set(-3, 6, 4);
-    scene.add(pivot, sun, new THREE.HemisphereLight(0xeefaff, 0xcbc0bc, 1.95));
-
-    const camera = new THREE.OrthographicCamera(-1, 1, 1, -1, .1, 10);
-    camera.position.z = 4;
-    function resize() {
-        const { clientWidth, clientHeight } = canvas;
-        if (!clientWidth || !clientHeight) {
-            return;
-        }
-        renderer.setSize(clientWidth, clientHeight, false);
-        const aspect = clientWidth / clientHeight;
-        camera.left = -1.05 * Math.max(1, aspect * 1.35);
-        camera.right = -camera.left;
-        camera.top = camera.right / aspect;
-        camera.bottom = -camera.top;
-        camera.updateProjectionMatrix();
-        renderer.render(scene, camera);
-    }
+function watchStage(canvas: HTMLCanvasElement, resize: () => void) {
     const observer = new ResizeObserver(resize);
     function stop() {
         canvas.removeEventListener('webglcontextrestored', resize);
@@ -146,7 +141,62 @@ function startStage(canvas: HTMLCanvasElement, renderer: THREE.WebGLRenderer, pi
         stop();
         throw error;
     }
+    return stop;
+}
+
+function seatDrawing(pivot: THREE.Group, floor: number) {
+    pivot.scale.multiplyScalar(.79);
+    const bounds = new THREE.Box3().setFromObject(pivot, true);
+    pivot.position.y = floor - (bounds.isEmpty() ? 0 : bounds.min.y);
+}
+
+function startStage(canvas: HTMLCanvasElement, renderer: THREE.WebGLRenderer, pivot: THREE.Group) {
+    const scene = new THREE.Scene();
+    const sun = new THREE.DirectionalLight(0xfff6da, 2.3);
+    sun.position.set(-3, 6, 4);
+    scene.add(pivot, sun, new THREE.HemisphereLight(0xeefaff, 0xcbc0bc, 1.95));
+
+    const camera = new THREE.OrthographicCamera(-1, 1, 1, -1, .1, 10);
+    camera.position.z = 4;
+    let house: THREE.Group | undefined;
+    function resize() {
+        const { clientWidth, clientHeight } = canvas;
+        if (!clientWidth || !clientHeight) {
+            return;
+        }
+        renderer.setSize(clientWidth, clientHeight, false);
+        const aspect = clientWidth / clientHeight;
+        camera.left = house ? -Math.max(2.45, aspect * 1.88) : -1.05 * Math.max(1, aspect * 1.35);
+        camera.right = -camera.left;
+        camera.top = camera.right / aspect;
+        camera.bottom = -camera.top;
+        camera.updateProjectionMatrix();
+        renderer.render(scene, camera);
+    }
+    function clearHouse() {
+        if (house) {
+            house.removeFromParent();
+            disposeTree(house);
+            house = undefined;
+        }
+    }
+    function stop() {
+        clearHouse();
+        unwatch();
+    }
+    const unwatch = watchStage(canvas, resize);
     return {
+        showHome(design: CompanionHouse) {
+            if (!house) {
+                seatDrawing(pivot, -1.34);
+                scene.rotation.set(.18, -.17, 0);
+            }
+            clearHouse();
+            house = createCompanionHouse(design);
+            house.position.y = -1.34;
+            scene.add(house);
+            resize();
+        },
         draw({ lift, yaw, roll }: TrickPose) {
             pivot.position.y = lift - .32;
             pivot.rotation.set(.15, yaw + .24, roll, 'ZXY');

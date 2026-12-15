@@ -1,6 +1,8 @@
 import * as THREE from 'three';
 
+import { computeSize, computeVolume } from '../drawing/extrusion.ts';
 import type { CompanionHouse, HomeDecoration } from '../world/companion-choice.ts';
+import type { WorldObject } from '../world/fjord-world.ts';
 import { LandscapeBlocks } from './landscape/landscape-blocks.ts';
 
 const timber = 0x673947;
@@ -104,4 +106,11 @@ function addFlowers(blocks: LandscapeBlocks, x: number) {
         blocks.add([x + offset, tip, .68], [.32, .12, .1], petals);
         blocks.add([x + offset, tip, .75], [.1, .1, .05], 0xffbe21);
     }
+}
+
+// Keep simulation and saved scale intact. Only the resting mesh needs doorway clearance.
+export function fitInsideHouse(item: WorldObject): WorldObject {
+    const { width, height, depth } = computeSize(computeVolume(item.sketch));
+    const limit = 1.6 / Math.max(width, height, depth);
+    return (item.scale ?? 1) <= limit ? item : { ...item, scale: limit };
 }

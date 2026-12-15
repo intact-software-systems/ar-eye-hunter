@@ -1,8 +1,9 @@
 import * as THREE from 'three';
 import { expect, it } from 'vitest';
 
-import { createCompanionHouse } from '../../../../apps/fjordfall/src/scene/companion-house.ts';
+import { createCompanionHouse, fitInsideHouse } from '../../../../apps/fjordfall/src/scene/companion-house.ts';
 import type { CompanionHouse } from '../../../../apps/fjordfall/src/world/companion-choice.ts';
+import { createObject, createWorld } from '../../../../apps/fjordfall/src/world/fjord-world.ts';
 
 const cabin: CompanionHouse = { roof: 'Gable', paint: 'Berry', left: 'Empty', right: 'Empty' };
 
@@ -48,4 +49,14 @@ it('puts each decoration on the chosen side of the deck without covering the dra
             expect(front(house, x * .65, .135)).toBeLessThan(-.8);
         }
     }
+});
+
+it('fits a full canvas inside the open doorway without resizing the saved drawing', () => {
+    const world = createWorld('home');
+    const sketch = { ...world.sketch, grid: Array(64 * 64).fill(1) };
+    const item = { ...createObject({ ...world, sketch }, 'square', { x: 0, z: 0 }), scale: .5 };
+    const fitted = fitInsideHouse(item);
+    expect(fitted.scale).toBeCloseTo(1.6 / 6.4);
+    expect(item.scale).toBe(.5);
+    expect(fitInsideHouse(fitted)).toBe(fitted);
 });

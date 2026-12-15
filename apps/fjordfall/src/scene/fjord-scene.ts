@@ -10,6 +10,7 @@ import type { Terrain } from '../terrain/landscapes.ts';
 import { cameraDepth } from '../terrain/swimming-water.ts';
 import type { TerrainTool } from '../terrain/terrain-editor.tsx';
 import { groundLevel } from '../terrain/voxel-world.ts';
+import type { CompanionHouse } from '../world/companion-choice.ts';
 import type {
     FjordWorld,
     GroundPoint,
@@ -19,7 +20,9 @@ import { computeFootprint } from '../world/footprint.ts';
 import { BuildCamera, type CameraView } from './build-camera.ts';
 import { BuildMarkers, type BuildMarker } from './build-markers.ts';
 import { firstPersonRadius } from './camera-fit.ts';
+import { createCompanionHouse } from './companion-house.ts';
 import { CreationMesh } from './creation-mesh.ts';
+import { disposeTree } from './dispose-tree.ts';
 import { FacePreview } from './face/face-preview.ts';
 import { observePower, type GraphicsQuality } from './graphics-quality.ts';
 import { createLandscape } from './landscape/create-landscape.ts';
@@ -562,6 +565,19 @@ export class FjordScene {
         return this.resident?.hitsActor(this.ray(point), this.scene) ?? false;
     }
 
+    placeCompanionHome(item: WorldObject, design: CompanionHouse) {
+        const house = createCompanionHouse(design);
+        house.position.set(item.x, (this.terrain ? groundLevel(this.terrain, item) : 0) + .01, item.z);
+        house.rotation.y = item.turns * Math.PI / 2;
+        this.scene.add(house);
+        return () => {
+            house.removeFromParent();
+            if (!this.disposed) {
+                disposeTree(house);
+            }
+        };
+    }
+
     meetResident(world: FjordWorld | undefined, borrowedVersion?: string) {
         this.resident?.dispose();
         this.resident = undefined;
@@ -805,32 +821,6 @@ export class FjordScene {
         this.atlas.material.dispose();
         this.objects.clear();
         this.renderer.dispose();
-    }
-}
-
-function disposeTree(root: THREE.Object3D, atlas?: THREE.Texture | null) {
-    const textures = new Set<THREE.Texture>();
-    if (atlas) {
-        textures.add(atlas);
-    }
-    root.traverse((node) => disposePart(node, textures));
-    for (const texture of textures) {
-        texture.dispose();
-    }
-}
-
-function disposePart(node: THREE.Object3D, textures: Set<THREE.Texture>) {
-    if (node instanceof THREE.InstancedMesh) {
-        node.dispose();
-    }
-    if (node instanceof THREE.Mesh || node instanceof THREE.Line) {
-        node.geometry.dispose();
-        for (const material of Array.isArray(node.material) ? node.material : [node.material]) {
-            if (material.map) {
-                textures.add(material.map);
-            }
-            material.dispose();
-        }
     }
 }
 
