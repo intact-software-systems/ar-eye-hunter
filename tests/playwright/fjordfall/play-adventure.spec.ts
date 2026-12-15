@@ -55,7 +55,11 @@ test('drive a new drawing to rescue the trout from Home', async ({ page, hasTouc
     else {
         await page.keyboard.up('w');
     }
+    await expect(page.getByText('Trout rescued!')).toBeVisible();
     await picture(page, 'rescued');
+    await button(page, 'Replay').click();
+    await expect(button(page, 'Exit My ride')).toBeVisible();
+    await expect(page.getByText(/Quest 0 \/ 3 · Collect Stranded trout/)).toBeVisible();
 });
 
 test('fly the revised library boot and return to the unchanged original world', async ({ page }) => {
@@ -122,6 +126,8 @@ test('fly the revised library boot and return to the unchanged original world', 
     expect(returned.id).toBe(original.id);
     expect(returned.objects).toEqual(original.objects);
     expect(returned.game).toBeUndefined();
+    await page.getByText('My library', { exact: true }).click();
+    await expect(page.getByText('2 versions')).toBeVisible();
     expect(requests).toEqual([]);
 });
 
