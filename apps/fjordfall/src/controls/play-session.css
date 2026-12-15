@@ -151,3 +151,22 @@
     white-space: nowrap;
     text-overflow: ellipsis;
 }
+
+@media (max-width: 380px) and (orientation: portrait) {
+    .play .hud.bottom:has(.pedals) {
+        gap: 4px;
+        font-size: 14px;
+    }
+
+    .play .hud.bottom:has(.pedals) :is(button, strong) {
+        padding-inline: 4px;
+    }
+
+    .play .hud.bottom:has(.pedals) > strong {
+        min-width: 5em;
+    }
+
+    .play .hud.bottom:has(.pedals) ~ .key-hint {
+        top: 26%;
+    }
+}

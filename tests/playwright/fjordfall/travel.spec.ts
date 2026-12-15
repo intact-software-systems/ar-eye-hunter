@@ -148,3 +148,29 @@ test.describe('missing art', () => {
         await page.keyboard.up('w');
     });
 });
+
+test('compact flight controls and their help leave the winged drawing clear', async ({ page }) => {
+    await page.setViewportSize({ width: 320, height: 568 });
+    await page.emulateMedia({ reducedMotion: 'reduce' });
+    await page.goto('/#studio');
+    await choose(page, 'Try the trout', 'Make 3D', 'Bring to life', 'Drive', 'Keep Drive');
+    await choose(page, 'Bring to life', 'Fly', 'Choose world', 'Fjordfall · 0 objects', 'Take flight');
+    await expect(button(page, 'Exit Creation 1')).toBeVisible();
+    await picture(page, 'compact-flight');
+
+    // The trout and wings span y=233–275 in this portrait view.
+    for (const name of ['Camera', 'Ascend', 'Descend', 'Honk', 'Lights', 'Forward', 'Brake', 'Exit Creation 1']) {
+        const control = button(page, name);
+        await expect(control).toBeInViewport({ ratio: 1 });
+        const box = (await control.boundingBox())!;
+        expect.soft(box.y, name).toBeGreaterThanOrEqual(275);
+        expect(Math.min(box.width, box.height)).toBeGreaterThanOrEqual(44);
+    }
+    await choose(page, 'Show controls');
+    const hint = page.getByRole('note', { name: 'Movement controls' });
+    await expect(hint).toBeVisible();
+    await picture(page, 'compact-flight-help');
+    const help = (await hint.boundingBox())!;
+    expect.soft(help.y + help.height).toBeLessThanOrEqual(233);
+    await button(page, 'Camera').click({ trial: true });
+});
