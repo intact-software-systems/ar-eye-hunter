@@ -133,8 +133,20 @@ Three agents per job require 25 simultaneous jobs at 75 or 34 at 100, plus the
 operator. Use `max_parallel_jobs=39` only with available capacity. Confirm all three
 Hetzner API replicas use PostgreSQL and the test controller is idle before dispatch.
 
+Rehearse the same manifest and worker allocation with `execution_mode=github-provision`
+before the live run. For 75 Chromium agents set `agents_per_job=3`,
+`max_parallel_jobs=25`, `target_agent_count=75` and `install_playwright=false`.
+Both modes always install the locked browser. The switch adds Linux package
+installation when enabled. The rehearsal has no production environment and stops
+after each runner launches Chromium, creates a local RTC data channel and closes
+the browser. Check all 25 distinct probes succeeded on the intended commit and
+that the jobs overlapped. This only tests runner setup. Keep the same settings for
+the live run, changing the mode to `hetzner-control` with a fresh room. Reserve one
+additional job slot for the operator. Stop the workers if a required shard fails.
+
 Run convergence first with `rollout_control_plane=false` on a deployment supporting
-layout barriers. Each browser waits for a quiet accepted layout and all browsers
+layout barriers. Match `server_timing` to the deployed API because a mismatch
+triggers a rollout even when `rollout_control_plane=false`. Each browser waits for a quiet accepted layout and all browsers
 must agree on one connected reciprocal graph before each send. Every participant
 must report `sent` for the first outbound peer result and receive at least one
 matching message at each checkpoint. Distinct

@@ -470,7 +470,17 @@ describe('Hetzner workflow contracts and effects', () => {
         expect(Object.keys(workflow.on.workflow_dispatch?.inputs ?? {})).toHaveLength(25);
         expect(workflow.on.workflow_dispatch?.inputs?.execution_mode).toMatchObject({
             default: 'hetzner-control',
-            options: ['hetzner-control', 'all-local', 'all-local-postgres', 'mixed-rtc', 'mixed-rtc-cli', 'mixed-fleet', 'mixed-fleet-cli', 'mixed-provision']
+            options: [
+                'hetzner-control',
+                'all-local',
+                'all-local-postgres',
+                'mixed-rtc',
+                'mixed-rtc-cli',
+                'mixed-fleet',
+                'mixed-fleet-cli',
+                'mixed-provision',
+                'github-provision'
+            ]
         });
         for (const job of ['prepare-hetzner', 'operator']) {
             expect(workflow.jobs[job].with).not.toHaveProperty('capture_api_cpu_gc');

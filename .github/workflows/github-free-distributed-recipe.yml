@@ -4,7 +4,7 @@ on:
   workflow_dispatch:
     inputs:
       execution_mode:
-        description: Mixed RTC uses one per provider. Mixed fleet uses total agents and agents per job only.
+        description: github-provision rehearses the Chromium worker matrix without contacting Hetzner. Mixed fleet uses total agents and agents per job.
         type: choice
         default: hetzner-control
         options:
@@ -16,6 +16,7 @@ on:
           - mixed-fleet
           - mixed-fleet-cli
           - mixed-provision
+          - github-provision
       capture_setup_timing:
         description: Retain safe existing API setup timing for the all-local diagnostic only
         type: boolean
@@ -106,7 +107,7 @@ on:
           - firefox
           - webkit
       install_playwright:
-        description: Install browser and Linux dependencies in agent jobs. For mixed-provision, include Linux package setup in the Chromium rehearsal
+        description: Also install Linux dependencies for GitHub agents and provisioning rehearsals. The browser is always installed
         type: boolean
         default: true
       spa_url:
@@ -187,7 +188,7 @@ jobs:
           ref: ${{ github.sha }}
           persist-credentials: false
       - &mixed-node
-        name: Setup mixed RTC runtime
+        name: Set up Node for browser workers
         uses: actions/setup-node@v7
         with:
           node-version: 26
@@ -203,7 +204,7 @@ jobs:
         run: npx playwright install chromium
       - &mixed-probe
         name: Probe Chromium readiness
-        run: node scripts/hosted-rallar/mixed-rtc/github-shards/probe-browser.ts
+        run: &probe-command node scripts/hosted-rallar/mixed-rtc/github-shards/probe-browser.ts
 
   mixed-rtc:
     needs: mixed-plan
@@ -321,7 +322,7 @@ jobs:
           if-no-files-found: error
 
   plan:
-    if: ${{ inputs.execution_mode == 'hetzner-control' }}
+    if: ${{ inputs.execution_mode == 'hetzner-control' || inputs.execution_mode == 'github-provision' }}
     name: Plan GitHub Free headless matrix
     runs-on: ubuntu-latest
     outputs:
@@ -342,6 +343,12 @@ jobs:
         uses: actions/setup-node@v7
         with:
           node-version: 26
+
+      - name: Require Chromium for the WebRTC rehearsal
+        if: inputs.execution_mode == 'github-provision' && inputs.browser_engine != 'chromium'
+        run: |
+          echo "::error::The GitHub WebRTC rehearsal requires Chromium."
+          exit 1
 
       - name: Build matrix
         id: plan
@@ -520,29 +527,37 @@ jobs:
     runs-on: ubuntu-latest
     environment: production
     timeout-minutes: 75
-    strategy:
+    strategy: &github-strategy
       fail-fast: false
       max-parallel: ${{ fromJSON(needs.plan.outputs.max_parallel_jobs) }}
       matrix:
         shard: ${{ fromJSON(needs.plan.outputs.matrix) }}
     steps:
-      - name: Checkout repo
+      - &github-checkout
+        name: Checkout repo
         uses: actions/checkout@v7
         with:
           ref: ${{ github.sha }}
+          persist-credentials: false
+      - *mixed-node
+      - *mixed-install
 
-      - name: Setup Node
-        uses: actions/setup-node@v7
-        with:
-          node-version: 26
-          cache: npm
-
-      - name: Install dependencies
-        run: npm ci
-
-      - name: Install Playwright browser
+      - &github-system
+        name: Install system dependencies
         if: inputs.install_playwright
-        run: npx playwright install --with-deps ${{ inputs.browser_engine }}
+        env: &github-browser-env
+          BROWSER_ENGINE: ${{ inputs.browser_engine }}
+        run: npx playwright install-deps "$BROWSER_ENGINE"
+
+      - &github-browser
+        name: Install Playwright browser
+        env: *github-browser-env
+        run: npx playwright install "$BROWSER_ENGINE"
+
+      - &github-probe
+        name: Probe Chromium readiness
+        if: inputs.browser_engine == 'chromium'
+        run: *probe-command
 
       - name: Mint per-agent control run tokens
         shell: bash
@@ -684,6 +699,21 @@ jobs:
           RALLAR_AGENT_POOL_ID: github-free
           RALLAR_AGENT_DEPLOYMENT_ID: ${{ github.run_id }}-${{ github.run_attempt }}
           RALLAR_AGENT_TAGS: github-actions,free-tier,external-agent
+
+  github-provision:
+    if: ${{ inputs.execution_mode == 'github-provision' }}
+    needs: plan
+    name: Rehearse GitHub Chromium (${{ matrix.shard.shard_index }})
+    runs-on: ubuntu-latest
+    timeout-minutes: 7
+    strategy: *github-strategy
+    steps:
+      - *github-checkout
+      - *mixed-node
+      - *mixed-install
+      - *github-system
+      - *github-browser
+      - *github-probe
 
   operator:
     if: ${{ inputs.execution_mode == 'hetzner-control' }}

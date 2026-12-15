@@ -392,6 +392,23 @@ node -e 'console.log(JSON.stringify({wsCapture: process.env.RALLAR_BLACK_BOX_CAP
         }
     });
 
+    it('rehearses the 75-agent GitHub matrix without credentials, registration or deployment', async () => {
+        const jobs = required((await readWorkflow()).jobs, 'jobs');
+        expect(resolveManualModeJobs(jobs, 'github-provision', 75)).toEqual(['github-provision', 'plan']);
+        const rehearsal = jobs['github-provision'];
+        const agents = jobs['github-agents'];
+        expect(rehearsal.environment).toBeUndefined();
+        expect(rehearsal.needs).toBe('plan');
+        expect(rehearsal.strategy).toEqual(agents.strategy);
+        expect(rehearsal['runs-on']).toBe(agents['runs-on']);
+        const steps = required(agents.steps, 'agent steps');
+        const mint = findStep(agents, 'Mint per-agent control run tokens');
+        const provision = steps.slice(0, steps.indexOf(mint));
+        expect(rehearsal.steps).toEqual(provision);
+        expect(provision.at(-1)?.run).toContain('probe-browser.ts');
+        expect(JSON.stringify(rehearsal)).not.toContain('secrets.');
+    });
+
     it('keeps 100-agent rehearsal isolated from the hosted runners and evidence merge', async () => {
         const jobs = required((await readWorkflow()).jobs, 'jobs');
         expect(resolveManualModeJobs(jobs, 'mixed-fleet-cli', 100)).toEqual(['mixed-merge', 'mixed-plan', 'mixed-rtc']);
@@ -811,6 +828,32 @@ node -e 'console.log(JSON.stringify({capture: process.env.INPUT_RTC_CAPTURE_MODE
         finally {
             await rm(testDirectory, { force: true, recursive: true });
         }
+    });
+
+    it.each([
+        { browser_engine: 'chromium', install_playwright: false },
+        { browser_engine: 'firefox', install_playwright: false },
+        { browser_engine: 'webkit', install_playwright: true }
+    ])('installs $browser_engine with Linux setup set to $install_playwright', async (inputs) => {
+        const job = required((await readWorkflow()).jobs?.['github-agents'], 'github-agents job');
+        const interpolate = (value: string) => value.replaceAll('${{ inputs.browser_engine }}', inputs.browser_engine);
+        const commands: string[] = [];
+        for (const step of required(job.steps, 'worker steps')) {
+            if (!step.run?.includes('npx playwright install')) {
+                continue;
+            }
+            if (step.if && !runInNewContext(workflowExpression(step.if), { inputs }, { timeout: 1000 })) {
+                continue;
+            }
+            const env = Object.fromEntries(Object.entries(step.env ?? {}).map(([key, value]) => [key, interpolate(String(value))]));
+            const result = spawnSync('bash', ['-ec', 'npx() { echo "$@"; }\n' + interpolate(step.run)], { env, encoding: 'utf8' });
+            expect(result.status, result.stderr).toBe(0);
+            commands.push(result.stdout.trim());
+        }
+        expect(commands).toEqual([
+            ...(inputs.install_playwright ? [`playwright install-deps ${inputs.browser_engine}`] : []),
+            `playwright install ${inputs.browser_engine}`
+        ]);
     });
 
     it('pins the actual checkout and reusable-runner scopes to the workflow commit', async () => {
