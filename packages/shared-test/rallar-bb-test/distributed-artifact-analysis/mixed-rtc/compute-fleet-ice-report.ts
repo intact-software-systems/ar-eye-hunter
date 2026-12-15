@@ -26,10 +26,11 @@ export function computeFleetIceReport(
     roster: MixedRoster,
     observations: readonly MixedRtcObservation[]
 ): FleetIceReport {
+    const observationsByAgent = Map.groupBy(observations, (sample) => sample.agentId);
     const observers: IceObserver[] = [];
     for (const provider of ['github', 'cloudflare'] as const) {
         for (const agentId of roster[provider]) {
-            const samples = observations.filter((sample) => sample.agentId === agentId);
+            const samples = observationsByAgent.get(agentId) ?? [];
             observers.push({
                 agentId,
                 provider,
