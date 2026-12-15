@@ -4,6 +4,7 @@ import type { RigidInstance, ThreeRigidModels } from '../../../../packages/game-
 
 import type { SwimDesign } from '../world/fjord-world.ts';
 import { isStripedFin, stripedFin } from './striped-fin.ts';
+import { SurfaceFrame } from './surface-frame.ts';
 import type { VoxelMesh } from './voxel-mesh.ts';
 
 export namespace MountedFin {
@@ -21,11 +22,7 @@ export class MountedFin {
     private readonly lifetime = new AbortController();
     private model?: RigidInstance;
     private phase = 0;
-    private readonly origin = new THREE.Vector3();
-    private readonly across = new THREE.Vector3();
-    private readonly opposite = new THREE.Vector3();
-    private readonly normal = new THREE.Vector3();
-    private readonly width = new THREE.Vector3();
+    private readonly frame = new SurfaceFrame();
     private readonly basis = new THREE.Matrix4();
 
     constructor(mount: MountedFin.Mount) {
@@ -63,17 +60,10 @@ export class MountedFin {
 
     pose(swimTicks: number) {
         const { owner, corner, fin } = this.mount;
-        // The GPU bends both triangles. Use their shared diagonal for the hinge and the deformed edges for its axes.
-        owner.getVertexPosition(corner, this.origin);
-        owner.getVertexPosition(corner + 1, this.across);
-        owner.getVertexPosition(corner + 2, this.opposite);
-        this.hinge.position.lerpVectors(this.origin, this.opposite, .5);
-        this.across.sub(this.origin);
-        this.width.subVectors(this.opposite, this.origin);
-        this.normal.crossVectors(this.across, this.width).normalize();
-        this.width.crossVectors(this.normal, this.across).normalize();
-        this.across.crossVectors(this.width, this.normal);
-        this.hinge.quaternion.setFromRotationMatrix(this.basis.makeBasis(this.width, this.normal, this.across));
+        this.frame.sample(owner, corner);
+        const { center, up, normal, right } = this.frame;
+        this.hinge.position.copy(center);
+        this.hinge.quaternion.setFromRotationMatrix(this.basis.makeBasis(up, normal, right));
         if (fin.flip) {
             this.hinge.rotateY(Math.PI / 2);
         }

@@ -1,5 +1,6 @@
 import * as THREE from 'three';
 
+import { computeLooseMounts } from '../drawing/block-mount.ts';
 import {
     BLOCK_SIZE,
     blockCenter,
@@ -16,10 +17,16 @@ import type { ObjectPart, PartTool } from '../parts/part-selection.ts';
 import type { SoloFrame } from '../play/solo-play.ts';
 import { computeFinLength } from '../play/swimmer-view.ts';
 import type { WorldObject } from '../world/fjord-world.ts';
+import { MountedFace } from './face/mounted-face.ts';
 import { MountedFin } from './mounted-fin.ts';
 import { MountedTravelParts } from './mounted-travel-parts.ts';
 import { SwimWave } from './swim-wave.ts';
 import { createVoxelMesh, type VoxelMesh } from './voxel-mesh.ts';
+
+interface SurfaceArt {
+    readonly fin: MountedFin | undefined;
+    readonly face: MountedFace | undefined;
+}
 
 interface Piece {
     readonly surface: VoxelMesh;
@@ -35,6 +42,7 @@ function transform(mesh: THREE.Object3D, pivot: THREE.Vector3, pose: PartPose) {
     mesh.scale.setScalar(pose.scale);
 }
 export class CreationMesh {
+    readonly face?: MountedFace;
     readonly fin?: MountedFin;
     readonly travel?: MountedTravelParts;
     readonly deckHeight?: number;
@@ -73,6 +81,9 @@ export class CreationMesh {
         (this.orientation ?? this.root).add(this.motion);
         this.motion.add(model);
         this.addPieces(model, volume, material);
+        const mounts = mountSurfaceArt(item, volume, this.pieces);
+        this.fin = mounts.fin;
+        this.face = mounts.face;
         if (item.travelDesign && this.pieces.length && !tool?.isolate) {
             this.travel = new MountedTravelParts(
                 {
@@ -85,25 +96,7 @@ export class CreationMesh {
             );
             model.add(this.travel.root);
         }
-        if (item.swimDesign?.fin) {
-            this.fin = this.mountFin(item.swimDesign.fin, volume);
-        }
     }
-
-    private mountFin(fin: MountedFin.Mount['fin'], volume: Volume) {
-        for (const { surface } of this.pieces) {
-            const index = surface.faces.indexOf(fin.face);
-            if (index >= 0) {
-                return new MountedFin({
-                    owner: surface.mesh,
-                    corner: index * 4,
-                    fin,
-                    length: computeFinLength(computeSize(volume))
-                });
-            }
-        }
-    }
-
     private addPieces(model: THREE.Group, volume: Volume, material: THREE.MeshLambertMaterial) {
         const { item, tool } = this;
         const remaining = volume.cells.slice();
@@ -163,6 +156,8 @@ export class CreationMesh {
             transform(piece.surface.mesh, piece.pivot, piece.selected ? tool?.pose ?? restPose : restPose);
             piece.surface.mesh.material.emissive.set(piece.selected ? 0x199d78 : 0);
         }
+        this.face?.pose();
+        this.face?.look(undefined, 0, true);
         this.fin?.pose(0);
         this.travel?.pose(undefined, 0);
         this.root.updateMatrixWorld(true);
@@ -198,6 +193,7 @@ export class CreationMesh {
                 : 0;
             piece.surface.mesh.material.emissive.set(glow);
         }
+        this.face?.pose();
         this.fin?.pose(reduced ? 0 : pose.swimTicks ?? 0);
         this.travel?.pose(reduced ? undefined : pose.travel, tick);
     }
@@ -215,6 +211,7 @@ export class CreationMesh {
         return bounds;
     }
     dispose() {
+        this.face?.dispose();
         this.fin?.dispose();
         this.travel?.dispose();
         for (const piece of this.pieces) {
@@ -222,5 +219,28 @@ export class CreationMesh {
             piece.surface.mesh.material.dispose();
         }
         this.root.removeFromParent();
+    }
+}
+
+function mountSurfaceArt(item: WorldObject, volume: Volume, pieces: readonly Piece[]): SurfaceArt {
+    const fin = item.swimDesign?.fin;
+    const design = item.faceDesign;
+    const finSurface = fin && findSurface(pieces, fin.face);
+    const faceSurface = design && !computeLooseMounts(item, volume.cells).needsFace && findSurface(pieces, design.face);
+    return {
+        fin: fin && finSurface
+            ? new MountedFin({ ...finSurface, fin, length: computeFinLength(computeSize(volume)) })
+            : undefined,
+        face: design && faceSurface
+            ? new MountedFace({ ...faceSurface, design, volume, forward: item.forward })
+            : undefined
+    };
+}
+function findSurface(pieces: readonly Piece[], address: number) {
+    for (const { surface } of pieces) {
+        const index = surface.faces.indexOf(address);
+        if (index >= 0) {
+            return { owner: surface.mesh, corner: index * 4 };
+        }
     }
 }

@@ -16,6 +16,7 @@ import { BuildCamera, type CameraView } from './build-camera.ts';
 import { BuildMarkers, type BuildMarker } from './build-markers.ts';
 import { firstPersonRadius } from './camera-fit.ts';
 import { CreationMesh } from './creation-mesh.ts';
+import { FacePreview } from './face/face-preview.ts';
 import { observePower, type GraphicsQuality } from './graphics-quality.ts';
 import { createLandscape } from './landscape/create-landscape.ts';
 import type { Daylight } from './landscape/daylight.ts';
@@ -45,6 +46,7 @@ function createDefaultModels() {
 
 export class FjordScene {
     private readonly models: ThreeRigidModels;
+    private facePreview?: FacePreview;
     private preview: ScenePreview | false = false;
     private terrain?: Terrain;
     private chunks?: TerrainMesh;
@@ -298,6 +300,7 @@ export class FjordScene {
         this.scene.add(entry.root);
         this.level = -1;
         this.objects.set(item.id, entry);
+        void entry.face?.load(this.models, this.refresh);
         void entry.fin?.load(this.models, this.refresh);
         void entry.travel?.load(this.models, this.refresh);
         return entry;
@@ -375,6 +378,26 @@ export class FjordScene {
         this.stream(this.build.center);
         this.scene.fog = item && this.scene.background !== this.workshop?.sky ? this.daylight.fog : null;
         this.draw();
+    }
+    startFacePreview(item: WorldObject) {
+        this.facePreview?.dispose();
+        this.environment();
+        this.playing = true;
+        this.show([item], '', false);
+        this.scene.background = new THREE.Color(0x304962);
+        this.scene.fog = null;
+        for (const child of this.scene.children) {
+            if (child instanceof THREE.Mesh) {
+                child.visible = false;
+            }
+        }
+        const preview = new FacePreview(this.objects.get(item.id)!, this.camera);
+        this.facePreview = preview;
+        this.scene.add(preview.visitor);
+        return (seconds: number) => {
+            this.playTime = preview.advance(seconds, this.reducedMotion.matches);
+            this.draw();
+        };
     }
     previewTime(seconds: number) {
         this.surveySeconds = seconds;
@@ -537,6 +560,7 @@ export class FjordScene {
             mesh.position.set(pose.x, pose.y, pose.z);
             mesh.rotation.set(pose.rx, pose.yaw, pose.rz, 'YXZ');
             entry.play(pose, frame.tick, this.reducedMotion.matches);
+            entry.face?.look(frame.camera, frame.tick, this.reducedMotion.matches);
             if (mesh.visible && focus === pose.id) {
                 this.showSelection(entry, false);
             }
@@ -578,7 +602,7 @@ export class FjordScene {
     private applyQuality() {
         const level = this.graphics.level;
         const reduced = this.reducedMotion.matches;
-        const cove = !this.terrain && this.scene.background !== this.workshop?.sky;
+        const cove = !this.facePreview && !this.terrain && this.scene.background !== this.workshop?.sky;
         this.effects?.configure(level, cove, reduced);
         this.effects?.animate(performance.now() / 1000);
         const center = this.playing ? this.camera.position : this.build.center;
@@ -611,26 +635,7 @@ export class FjordScene {
             this.renderer.setPixelRatio(ratio);
         }
         this.renderer.shadowMap.enabled = level >= 2;
-        this.scene.traverse((node) => {
-            if (node instanceof THREE.DirectionalLight) {
-                node.castShadow = level >= 2;
-                const shadow = node.shadow;
-                const size = level === 3 ? 2048 : 1024;
-                if (shadow.map && (level < 2 || shadow.mapSize.width !== size)) {
-                    shadow.map.dispose();
-                    shadow.map = null;
-                }
-                shadow.mapSize.set(size, size);
-                shadow.normalBias = .03;
-                Object.assign(shadow.camera, { left: -24, right: 24, bottom: -24, top: 24, near: .1, far: 110 });
-                shadow.camera.updateProjectionMatrix();
-            }
-            if (node instanceof THREE.Mesh && node.material instanceof THREE.MeshLambertMaterial) {
-                // Water receives shadows without blocking light to the seabed.
-                node.castShadow = level >= 2 && node.material.depthWrite;
-                node.receiveShadow = level >= 2;
-            }
-        });
+        this.scene.traverse((node) => configureShadows(node, level));
     }
     drawPhoto() {
         const visible = this.selection.visible;
@@ -682,6 +687,7 @@ export class FjordScene {
         cancelAnimationFrame(this.animation);
         this.stopPower?.();
         this.reducedMotion.removeEventListener('change', this.refresh);
+        this.facePreview?.dispose();
         this.effects?.dispose();
         for (const node of this.scene.children) {
             if (node instanceof THREE.DirectionalLight) {
@@ -725,5 +731,26 @@ function disposePart(node: THREE.Object3D, textures: Set<THREE.Texture>) {
             }
             material.dispose();
         }
+    }
+}
+
+function configureShadows(node: THREE.Object3D, level: number) {
+    if (node instanceof THREE.DirectionalLight) {
+        node.castShadow = level >= 2;
+        const shadow = node.shadow;
+        const size = level === 3 ? 2048 : 1024;
+        if (shadow.map && (level < 2 || shadow.mapSize.width !== size)) {
+            shadow.map.dispose();
+            shadow.map = null;
+        }
+        shadow.mapSize.set(size, size);
+        shadow.normalBias = .03;
+        Object.assign(shadow.camera, { left: -24, right: 24, bottom: -24, top: 24, near: .1, far: 110 });
+        shadow.camera.updateProjectionMatrix();
+    }
+    if (node instanceof THREE.Mesh && node.material instanceof THREE.MeshLambertMaterial) {
+        // Water receives shadows without blocking light to the seabed.
+        node.castShadow = level >= 2 && node.material.depthWrite;
+        node.receiveShadow = level >= 2;
     }
 }
