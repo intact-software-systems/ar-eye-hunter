@@ -132,10 +132,12 @@ function reflect(index: number, mirror: Brush['mirror'], volume: Volume) {
 export function remapPull(item: WorldObject, sketch: Sketch, stroke: BlockStroke): WorldObject {
     const growth = sketch.depth - item.sketch.depth;
     const shift = AREA * (stroke.mirror === 'Depth' ? growth / 2 : stroke.hits[0].face === 4 ? growth : 0);
-    const { parts, camera } = item;
+    const { parts, camera, swimDesign } = item;
+    const fin = swimDesign?.fin;
     return {
         ...item,
         sketch,
+        ...(fin ? { swimDesign: { ...swimDesign, fin: { ...fin, face: fin.face + shift * 6 } } } : {}),
         ...(camera ? { camera: { ...camera, block: camera.block + shift } } : {}),
         ...(parts
             ? {

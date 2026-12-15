@@ -2,6 +2,7 @@ import { computeVolume } from '../drawing/extrusion.ts';
 import { reconcileCreation, type CreationRevision } from '../drawing/reconcile-creation.ts';
 import type { Drawing } from '../layers/drawing-layers.ts';
 import type { LibraryVersion } from '../library/library-version.ts';
+import { validFinMount } from '../swimming/swim-design.ts';
 import { duplicateCreations, placementWorld } from './collection.ts';
 import {
     createWorld,
@@ -13,30 +14,81 @@ import type { StudioView } from './studio-view.ts';
 import { inspectWorld } from './world-file.ts';
 
 export interface RevisionPreview extends CreationRevision {
+    readonly needsFin: boolean;
     readonly canCopy: boolean;
     readonly saving: boolean;
 }
 
 export function previewRevision(view: StudioView, before: WorldObject, change: number | Drawing): RevisionPreview {
-    const edit = reconcileCreation(before, change, view.draftSource);
-    const privateDraft = view.draft?.id === before.id;
+    return reviewRevision(view, reconcileCreation(before, change, view.draftSource));
+}
+
+export function previewBlockRepair(view: StudioView, before: WorldObject, after: WorldObject) {
+    if (
+        !before.swimDesign?.fin || before.sketch === after.sketch ||
+        validFinMount(after.swimDesign, computeVolume(after.sketch).cells)
+    ) {
+        return;
+    }
+    return reviewRevision(view, { before, after, kind: 'Blocks', details: [], blocked: '', destructive: true });
+}
+
+function reviewRevision(view: StudioView, edit: CreationRevision): RevisionPreview {
+    const volume = computeVolume(edit.after.sketch);
+    const needsFin = !validFinMount(edit.after.swimDesign, volume.cells);
+    const after = needsFin ? repairFin(edit.after, 'remove') : edit.after;
+    const privateDraft = view.draft?.id === edit.before.id;
     const candidate = view.pending
-        ? placementWorld(view.world, view.placement, { pending: edit.after, companions: view.companions })
+        ? placementWorld(view.world, view.placement, { pending: after, companions: view.companions })
         : privateDraft && !view.editing
-        ? placeObject(view.world, edit.after, 'new')
-        : replaceObject(view.world, edit.after);
+        ? placeObject(view.world, after, 'new')
+        : replaceObject(view.world, after);
     const result = inspectWorld(candidate);
     const issue = (!result.world || (!privateDraft && !view.pending)) ? result.issues[0] : '';
+    const blocked = edit.blocked || issue || (volume.count ? '' : 'Keep at least one block.');
     return {
         ...edit,
-        blocked: edit.blocked || issue || '',
-        canCopy: privateDraft && !view.editing && !issue && computeVolume(edit.after.sketch).count > 0,
+        needsFin,
+        blocked,
+        destructive: edit.destructive || needsFin,
+        canCopy: privateDraft && !view.editing && !issue && volume.count > 0,
         saving: false
     };
 }
 
+function repairFin(item: WorldObject, choice: number | 'remove') {
+    const design = item.swimDesign!;
+    const { fin, ...heading } = design;
+    return { ...item, swimDesign: choice === 'remove' ? heading : { ...heading, fin: { ...fin!, face: choice } } };
+}
+
+export function resolveFinRepair(view: StudioView, revision: RevisionPreview, choice?: number | 'remove') {
+    if (!revision.needsFin) {
+        return revision;
+    }
+    if (choice === undefined) {
+        return;
+    }
+    const after = repairFin(revision.after, choice);
+    if (
+        typeof choice === 'number' &&
+        (!Number.isInteger(choice) ||
+            after.parts?.some((part) => part.hidden && part.blocks.includes(Math.floor(choice / 6))))
+    ) {
+        return;
+    }
+    const repaired = reviewRevision(view, { ...revision, after });
+    return repaired.needsFin ? undefined : repaired;
+}
+
 export function prepareCopy(view: StudioView, revision: RevisionPreview, nextId: () => string) {
-    const original = view.draft!;
+    const original = view.draft;
+    if (
+        !original || original.id !== revision.before.id || (view.pending ?? original) !== revision.before ||
+        !revision.canCopy || revision.needsFin
+    ) {
+        return { error: 'Check your changes before copying.' };
+    }
     const version: Omit<LibraryVersion, 'id'> = {
         format: 1,
         parent: '',

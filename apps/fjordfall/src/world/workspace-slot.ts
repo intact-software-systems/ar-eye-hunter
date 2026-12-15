@@ -130,16 +130,17 @@ export function fitsRevisionPreview(
     }) <= FILE_LIMIT;
 }
 
-export function fitsFinishWorkspace(state: WorkspaceState, worldId: string, draft: WorldObject) {
-    const candidate = { ...requiredWorkspace(state, worldId), draft };
+export function fitsDraftWorkspace(state: WorkspaceState, worldId: string, draft: WorldObject) {
+    const candidate = { ...requiredWorkspace(state, worldId), mode: 'Create' as const, draft };
     // A new placement keeps both the original draft and a movable preview until confirmation.
-    const pending: WorkspaceSlot = { ...candidate, mode: 'Build', placement: 'new', pending: draft };
+    const pending: WorkspaceSlot = { ...candidate, mode: 'Build', buildTool: 'Move', placement: 'new', pending: draft };
     const bytes = workspaceBytes(candidate);
     if (bytes <= FILE_LIMIT && (state.editing || workspaceBytes(pending) <= FILE_LIMIT)) {
         return true;
     }
     // Imported drafts may already exceed the placement budget. Allow incremental removal.
-    return state.draft !== null && workspaceBytes({ ...candidate, draft: state.draft }) > bytes;
+    return bytes <= FILE_LIMIT && state.draft?.id === draft.id &&
+        workspaceBytes({ ...candidate, draft: state.draft }) > bytes;
 }
 
 function workspaceBytes(slot: WorkspaceSlot) {

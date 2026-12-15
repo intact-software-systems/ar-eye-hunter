@@ -8,7 +8,7 @@ import {
     type SceneHit,
     type Sketch
 } from '../drawing/extrusion.ts';
-import { protectedPartIssue } from '../drawing/reconcile-creation.ts';
+import { protectedPartIssue, remapPresetFin } from '../drawing/reconcile-creation.ts';
 import { copyWorld } from '../library/copy-world.ts';
 import { isVersion, type LibraryVersion } from '../library/library-version.ts';
 import { RoomCopies } from '../library/room-copies.ts';
@@ -43,7 +43,9 @@ import { groupCreations, ungroupCreations } from './group-creations.ts';
 import { createPlacementDraft } from './release-creation.ts';
 import {
     prepareCopy,
+    previewBlockRepair,
     previewRevision,
+    resolveFinRepair,
     type RevisionPreview
 } from './revision-preview.ts';
 import {
@@ -63,7 +65,7 @@ import {
     type StudioMode,
     type StudioView
 } from './studio-view.ts';
-import { fitsFinishWorkspace, fitsRevisionPreview } from './workspace-slot.ts';
+import { fitsDraftWorkspace, fitsRevisionPreview } from './workspace-slot.ts';
 import { withPlacement, Workspaces } from './workspaces.ts';
 import { inspectWorld, validateWorld } from './world-file.ts';
 import type { WorldLibrary } from './world-library.ts';
@@ -601,7 +603,7 @@ export class Studio {
             }
             item = { ...item, parts: changed.parts };
         }
-        return this.writeItem(item);
+        return this.writeItem(original, remapPresetFin(original, item));
     }
     reshape(item: WorldObject) {
         const original = this.selection;
@@ -613,20 +615,37 @@ export class Studio {
             this.message(issue);
             return false;
         }
-        return this.writeItem(item);
+        return this.writeItem(original, item);
     }
-    private writeItem(item: WorldObject) {
+    private stageRepair(original: WorldObject, item: WorldObject) {
+        const revision = previewBlockRepair(this.view, original, item);
+        if (revision) {
+            this.publish({ revision, notice: '' });
+        }
+        return !!revision;
+    }
+    private fitsDraft(draft: WorldObject, source = this.view.draftSource) {
+        if (this.room) {
+            return true;
+        }
+        const workspace = { ...this.tabs.snapshot(this.view), draftSource: source ?? null };
+        if (fitsDraftWorkspace(workspace, this.view.world.id, draft)) {
+            return true;
+        }
+        this.message('Saving or placing this draft would exceed 4 MiB.');
+        return false;
+    }
+    private writeItem(original: WorldObject, item: WorldObject) {
+        if (this.stageRepair(original, item)) {
+            return false;
+        }
         if (this.view.mode === 'Create') {
             const preview = inspectWorld(placeObject(this.view.world, item, this.view.editing ? 'move' : 'new'));
             if (!preview.world || !computeVolume(item.sketch).count) {
                 this.message(preview.issues[0] ?? 'Keep at least one block.');
                 return false;
             }
-            if (
-                !this.room && item.sketch.faceFinishes !== this.view.draft?.sketch.faceFinishes &&
-                !fitsFinishWorkspace(this.tabs.snapshot(this.view), this.view.world.id, item)
-            ) {
-                this.message('Saving or placing this draft would exceed 4 MiB.');
+            if (!this.fitsDraft(item)) {
                 return false;
             }
             this.tabs.recordCreation(this.view);
@@ -651,13 +670,24 @@ export class Studio {
         }
         this.applyRevision(revision);
     }
-    async resolveRevision(choice: 'update' | 'copy' | 'cancel') {
-        const { revision } = this.view;
-        if (!revision || revision.saving) {
+    async resolveRevision(choice: 'update' | 'copy' | 'cancel', fin?: number | 'remove') {
+        const staged = this.view.revision;
+        if (!staged || staged.saving) {
             return;
         }
         if (choice === 'cancel') {
-            this.publish({ revision: undefined });
+            this.publish({ revision: undefined, notice: '' });
+            return;
+        }
+        const source = this.view.pending ?? (staged.kind === 'Redraw' ? this.view.draft : this.selection);
+        if (source !== staged.before || this.view.busy || this.archiving) {
+            this.message('Check the current drawing before changing it.');
+            return;
+        }
+        const revision = resolveFinRepair(this.view, staged, fin);
+        if (!revision) {
+            this.message('Pick a free side for the fin or remove it.');
+            return;
         }
         if (choice === 'update' && !revision.blocked) {
             this.applyRevision(revision);
@@ -670,6 +700,10 @@ export class Studio {
         const copy = prepareCopy(this.view, revision, this.dependencies.nextId);
         if (!copy.draft) {
             this.message(copy.error ?? 'Could not copy this creation.');
+            return;
+        }
+        const draftSource = revision.kind === 'Redraw' ? this.view.world.sketch : this.view.draftSource;
+        if (!this.fitsDraft(copy.draft, draftSource)) {
             return;
         }
         const saving = { ...revision, saving: true };
@@ -688,7 +722,7 @@ export class Studio {
             draft: copy.draft,
             draftCopyOf: revision.before.id,
             selected: copy.draft.id,
-            draftSource: revision.kind === 'Redraw' ? this.view.world.sketch : this.view.draftSource,
+            draftSource,
             notice: 'Original saved in My library under ' + copy.version.folder + '.'
         });
     }
@@ -699,11 +733,15 @@ export class Studio {
             return;
         }
         if (draft && draft.id === after.id && (kind === 'Redraw' || this.view.mode === 'Create')) {
+            const draftSource = kind === 'Redraw' ? world.sketch : this.view.draftSource;
+            if (!this.fitsDraft(after, draftSource)) {
+                return;
+            }
             this.tabs.recordCreation(this.view);
             this.publish({
                 ...this.tabs.open('Create', this.view),
                 draft: after,
-                draftSource: kind === 'Redraw' ? world.sketch : this.view.draftSource,
+                draftSource,
                 partTool: undefined
             });
             return;
@@ -913,14 +951,34 @@ export class Studio {
                 this.message(issue);
                 return;
             }
+            if (this.stageRepair(original, pending)) {
+                return;
+            }
         }
         const proposal = original
             ? transformCollection({ pending: original, companions: this.view.companions }, pending)
             : { pending };
         const preview = computePlacementPreview(world, placement, proposal);
-        if (preview.pending && draft?.id === pending.id && draft.sketch !== pending.sketch) {
+        const changed = preview.pending && draft?.id === pending.id && draft.sketch !== pending.sketch
+            ? withPlacement(pending, draft)
+            : undefined;
+        if (preview.pending && !this.room && original?.sketch !== pending.sketch) {
+            const state = this.tabs.snapshot(this.view);
+            const workspace = { ...state, draft: changed ?? state.draft, companions: preview.companions };
+            if (
+                !fitsRevisionPreview(workspace, world.id, {
+                    placement,
+                    selected: this.view.selected,
+                    pending: preview.pending
+                })
+            ) {
+                this.message('The placement preview would exceed 4 MiB.');
+                return;
+            }
+        }
+        if (changed) {
             this.tabs.recordCreation(this.view);
-            this.publish({ ...preview, draft: withPlacement(pending, draft) });
+            this.publish({ ...preview, draft: changed });
             return;
         }
         this.publish(preview);

@@ -82,7 +82,8 @@ function Views({ studio, item }: Props) {
         const changed = result.sketch.depth === item.sketch.depth
             ? studio.paint(result.sketch)
             : studio.reshape(result);
-        notify(changed ? '' : studio.snapshot().notice || 'Cannot change these blocks.');
+        const { revision, notice } = studio.snapshot();
+        notify(changed || revision?.before === item ? '' : notice || 'Cannot change these blocks.');
     }
     return (
         <>

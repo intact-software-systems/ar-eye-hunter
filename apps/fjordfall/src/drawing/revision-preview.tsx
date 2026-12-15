@@ -1,5 +1,8 @@
-import { useEffect, useRef } from 'react';
+import { useEffect, useRef, useState } from 'react';
+
+import { FinMountPicker } from '../swimming/fin-mount-picker.tsx';
 import type { WorldObject } from '../world/fjord-world.ts';
+import type { StudioView } from '../world/studio-view.ts';
 import type { Studio } from '../world/studio.ts';
 import { AREA, computeSize, computeVolume, GRID_SIZE } from './extrusion.ts';
 
@@ -53,7 +56,7 @@ export function RevisionPreview({ studio }: { studio: Studio; }) {
     if (!revision) {
         return null;
     }
-    const { before, after, details, blocked, canCopy, saving } = revision;
+    const { before, after, details, blocked, saving } = revision;
     return (
         <dialog
             ref={modal}
@@ -66,27 +69,55 @@ export function RevisionPreview({ studio }: { studio: Studio; }) {
             }}
         >
             <h2>{revision.kind === 'Depth' ? 'Change depth?' : 'Update your creation?'}</h2>
-            <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 10 }}>
-                <Profile item={before} title="Before" />
-                <Profile item={after} title="Preview" />
-            </div>
+            {!revision.needsFin && (
+                <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 10 }}>
+                    <Profile item={before} title="Before" />
+                    <Profile item={after} title="Preview" />
+                </div>
+            )}
             {details.map((detail) => <p key={detail}>{detail}</p>)}
             {blocked && <p className="warning">{blocked}</p>}
+            <RevisionActions studio={studio} revision={revision} notice={notice} />
+        </dialog>
+    );
+}
+
+interface RevisionActionsProps {
+    readonly studio: Studio;
+    readonly revision: NonNullable<StudioView['revision']>;
+    readonly notice: string;
+}
+function RevisionActions({ studio, revision, notice }: RevisionActionsProps) {
+    const { after, blocked, saving, canCopy, needsFin } = revision;
+    const [fin, choose] = useState<number | 'remove'>();
+    const disabled = saving || (needsFin && fin === undefined);
+    return (
+        <>
+            {needsFin && (!blocked || canCopy) && (
+                <fieldset disabled={saving}>
+                    <legend>The fin needs a new spot.</legend>
+                    <FinMountPicker item={after} face={typeof fin === 'number' ? fin : undefined} select={choose} />
+                    <button aria-pressed={fin === 'remove'} onClick={() => choose('remove')}>Remove fin</button>
+                    <small>{fin === 'remove' ? 'Fin will be removed. ' : ''}Swimming direction stays the same.</small>
+                </fieldset>
+            )}
             {notice && <p role="status">{notice}</p>}
             <button
                 className="primary"
-                disabled={saving || !!blocked}
-                onClick={() => void studio.resolveRevision('update')}
+                disabled={disabled || !!blocked}
+                onClick={() => void studio.resolveRevision('update', fin)}
             >
                 Update creation
             </button>
             {canCopy && (
                 <>
                     <small>Keep the original in My library and edit a new copy.</small>
-                    <button disabled={saving} onClick={() => void studio.resolveRevision('copy')}>Create a copy</button>
+                    <button disabled={disabled} onClick={() => void studio.resolveRevision('copy', fin)}>
+                        Create a copy
+                    </button>
                 </>
             )}
             <button disabled={saving} onClick={() => void studio.resolveRevision('cancel')}>Cancel</button>
-        </dialog>
+        </>
     );
 }

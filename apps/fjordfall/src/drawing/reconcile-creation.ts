@@ -8,7 +8,7 @@ import { computeVolume } from './extrusion.ts';
 import { reshapeSketch } from './reshape-sketch.ts';
 
 export interface CreationRevision {
-    readonly kind: 'Redraw' | 'Depth';
+    readonly kind: 'Redraw' | 'Depth' | 'Blocks';
     readonly before: WorldObject;
     readonly after: WorldObject;
     readonly details: readonly string[];
@@ -129,20 +129,73 @@ function reconcileRules(before: WorldObject, parts: readonly ObjectPart[], detai
     return rules;
 }
 
+export function remapPresetFin(before: WorldObject, after: WorldObject) {
+    if (
+        !before.swimDesign?.fin || before.sketch.depth === after.sketch.depth || before.swimDesign !== after.swimDesign
+    ) {
+        return after;
+    }
+    const { move } = reshapeSketch(before.sketch, after.sketch.depth);
+    return { ...after, ...remapFin(before, computeFaceMove(before.sketch.depth, move)) };
+}
+
+function remapFin(before: WorldObject, moveFace: (block: number, face: number) => number) {
+    const { swimDesign } = before;
+    if (!swimDesign?.fin) {
+        return {};
+    }
+    const { fin } = swimDesign;
+    const face = fin.face % 6;
+    const block = moveFace(Math.floor(fin.face / 6), face);
+    return { swimDesign: { ...swimDesign, fin: { ...fin, face: block * 6 + face } } };
+}
+
+function computeFaceMove(depth: number, move: (block: number) => number) {
+    return (block: number, face: number) => depth === 1 && face === 4 ? block : move(block);
+}
+
 export function reconcileCreation(before: WorldObject, change: number | Drawing, source?: Drawing): CreationRevision {
-    const layered = typeof change !== 'number' && (change.layers || source?.layers);
     const { sketch: reshaped, move, lost } = reshapeSketch(before.sketch, change, source);
     const volume = computeVolume(reshaped);
+    const moveFace = computeFaceMove(before.sketch.depth, move);
     const sketch = before.sketch.faceInks || before.sketch.faceFinishes
         ? moveFacePaint(
             { ...before.sketch, ...reshaped },
             volume.cells,
-            (block, face) => before.sketch.depth === 1 && face === 4 ? block : move(block)
+            moveFace
         )
         : reshaped;
     const { parts, blocked: pivotIssue, details } = reconcileParts(before, volume.cells, move);
-    const lostFaces = Object.keys(before.sketch.faceInks ?? {}).length - Object.keys(sketch.faceInks ?? {}).length;
-    const lostFinishes = Object.keys(before.sketch.faceFinishes ?? {}).length -
+    details.push(...describeLostEdits(before.sketch, sketch, lost));
+    const { camera, parts: originalParts, ...rest } = before;
+    const mount = camera && { ...camera, block: move(camera.block) };
+    const keepCamera = mount && volume.cells[mount.block];
+    if (mount && !keepCamera) {
+        details.push('The camera mount will be removed.');
+    }
+    const after = withRules({
+        ...rest,
+        sketch,
+        ...remapFin(before, moveFace),
+        ...(parts.length ? { parts } : {}),
+        ...(keepCamera ? { camera: mount } : {})
+    }, reconcileRules(before, parts, details));
+    const blocked = pivotIssue || protectedPartIssue(before, after) || (volume.count ? '' : 'Keep at least one block.');
+    const layered = typeof change !== 'number' && !!(change.layers || source?.layers);
+    return describeRevision({
+        before,
+        after,
+        blocked,
+        details,
+        layered,
+        kind: typeof change === 'number' ? 'Depth' : 'Redraw'
+    });
+}
+
+function describeLostEdits(original: Drawing, sketch: Drawing, lost: number) {
+    const details: string[] = [];
+    const lostFaces = Object.keys(original.faceInks ?? {}).length - Object.keys(sketch.faceInks ?? {}).length;
+    const lostFinishes = Object.keys(original.faceFinishes ?? {}).length -
         Object.keys(sketch.faceFinishes ?? {}).length;
     if (lostFinishes > 0) {
         details.push(
@@ -155,22 +208,28 @@ export function reconcileCreation(before: WorldObject, change: number | Drawing,
     if (lost) {
         details.push(lost + (lost === 1 ? ' block edit will be lost.' : ' block edits will be lost.'));
     }
-    const { camera, parts: originalParts, ...rest } = before;
-    const mount = camera && { ...camera, block: move(camera.block) };
-    const keepCamera = mount && volume.cells[mount.block];
-    if (mount && !keepCamera) {
-        details.push('The camera mount will be removed.');
-    }
-    const rules = reconcileRules(before, parts, details);
+    return details;
+}
+
+interface RevisionDescription {
+    readonly before: WorldObject;
+    readonly after: WorldObject;
+    readonly blocked: string;
+    readonly details: string[];
+    readonly layered: boolean;
+    readonly kind: 'Depth' | 'Redraw';
+}
+
+function describeRevision({ before, after, blocked, details, layered, kind }: RevisionDescription): CreationRevision {
+    const { sketch } = after;
     if (layered && before.sketch.depth !== sketch.depth) {
         details.push('Depth changes from ' + before.sketch.depth + ' to ' + sketch.depth + ' blocks.');
     }
     const destructive = details.length > 0;
-    const redraw = typeof change !== 'number';
-    if (redraw) {
+    if (kind === 'Redraw') {
         const changed = sketch.grid.filter((ink, index) => ink !== before.sketch.grid[index]).length;
         details.unshift(
-            change.layers || source?.layers
+            layered
                 ? 'Rebuild the drawing at ' + sketch.depth + ' blocks deep.'
                 : changed + ' drawing pixels changed. The depth stays at ' + sketch.depth + '.'
         );
@@ -178,12 +237,5 @@ export function reconcileCreation(before: WorldObject, change: number | Drawing,
     else {
         details.unshift('Depth changes from ' + before.sketch.depth + ' to ' + sketch.depth + ' blocks.');
     }
-    const after = withRules({
-        ...rest,
-        sketch,
-        ...(parts.length ? { parts } : {}),
-        ...(keepCamera ? { camera: mount } : {})
-    }, rules);
-    const blocked = pivotIssue || protectedPartIssue(before, after) || (volume.count ? '' : 'Keep at least one block.');
-    return { kind: redraw ? 'Redraw' : 'Depth', before, after, details, blocked, destructive };
+    return { kind, before, after, details, blocked, destructive };
 }

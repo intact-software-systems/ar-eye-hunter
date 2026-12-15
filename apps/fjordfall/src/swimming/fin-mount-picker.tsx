@@ -1,0 +1,126 @@
+import { useMemo, useState } from 'react';
+
+import { adjacentCell } from '../drawing/extrusion.ts';
+import { projectBlocks, resolveDrawingSide, sides, type BlockProjection } from '../layers/block-projections.ts';
+import { ProjectionCanvas } from '../layers/projection-canvas.tsx';
+import type { WorldObject } from '../world/fjord-world.ts';
+
+const faces = ['Left', 'Right', 'Top', 'Bottom', 'Back', 'Front'] as const;
+interface FinMountPickerProps {
+    readonly item: WorldObject;
+    readonly face?: number;
+    readonly select: (face: number) => void;
+}
+
+export function FinMountPicker({ item, face, select }: FinMountPickerProps) {
+    const views = useMemo(() => projectBlocks(item), [item]);
+    const [angle, choose] = useState('Edges');
+    const [issue, notify] = useState('');
+    const edges = angle === 'Edges';
+    const view = edges ? views[resolveDrawingSide(item.forward)] : views[sides.find((side) => side === angle)!];
+    const point = face === undefined ? -1 : view.blocks.indexOf(Math.floor(face / 6));
+    function pick(points: number[]) {
+        const address = resolveFinPosition(view, points[points.length - 1], edges);
+        if (address === undefined) {
+            notify('Try a visible block with a free side.');
+            return;
+        }
+        notify('');
+        select(address);
+    }
+    return (
+        <div style={{ display: 'grid', gap: 6, minWidth: 0 }}>
+            <label>
+                Pick a spot
+                <select
+                    value={angle}
+                    onChange={(event) => {
+                        choose(event.target.value);
+                        notify('');
+                    }}
+                >
+                    <option value="Edges">Drawing edges</option>
+                    {sides.map((side) => <option key={side}>{side}</option>)}
+                </select>
+            </label>
+            <small>
+                {edges ? 'Tap the left or right edge.' : 'Tap a block on this side.'} Or use arrows and Enter.
+            </small>
+            <div
+                style={{
+                    position: 'relative',
+                    height: 'clamp(112px, 23dvh, 210px)',
+                    background: '#243d53',
+                    borderRadius: 10,
+                    cursor: 'crosshair'
+                }}
+            >
+                <ProjectionCanvas
+                    key={angle}
+                    side="Fin position"
+                    view={view}
+                    palette={item.sketch.palette}
+                    apply={pick}
+                />
+                {point >= 0 && <FinMarker view={view} point={point} />}
+            </div>
+            <small role="status">
+                {issue || (face === undefined ? 'Choose where the fin goes.' : describeMount(face, view, point))}
+            </small>
+        </div>
+    );
+}
+
+function resolveFinPosition(view: BlockProjection, point: number, edges: boolean) {
+    const { blocks, width, volume } = view;
+    let face = view.face;
+    if (edges) {
+        const start = point - point % width;
+        const row = blocks.slice(start, start + width);
+        const left = row.findIndex((block) => block >= 0);
+        const right = row.findLastIndex((block) => block >= 0);
+        if (left < 0) {
+            return;
+        }
+        face = point % width <= (left + right) / 2 ? 0 : 1;
+        point = start + (face === 0 ? left : right);
+    }
+    const block = blocks[point];
+    if (block >= 0 && !volume.cells[adjacentCell(block, face)]) {
+        return block * 6 + face;
+    }
+}
+
+function describeMount(face: number, view: BlockProjection, point: number) {
+    const side = faces[face % 6] + (face % 6 < 2 ? ' edge' : ' face');
+    if (point < 0) {
+        return side + ' · Turn the view to see it.';
+    }
+    return side + ' · Column ' + (point % view.width + 1) + ', row ' + (Math.floor(point / view.width) + 1);
+}
+
+function FinMarker({ view, point }: { readonly view: BlockProjection; readonly point: number; }) {
+    const radius = Math.max(.35, Math.max(view.width, view.height) * .028);
+    return (
+        <svg
+            aria-hidden="true"
+            viewBox={`-1 -1 ${view.width + 2} ${view.height + 2}`}
+            style={{ position: 'absolute', inset: 0, width: '100%', height: '100%', pointerEvents: 'none' }}
+        >
+            <circle
+                cx={point % view.width + .5}
+                cy={Math.floor(point / view.width) + .5}
+                r={radius}
+                stroke="#081a27"
+                strokeWidth={radius * .32}
+                fill="#60edc3"
+            />
+            <circle
+                cx={point % view.width + .5}
+                cy={Math.floor(point / view.width) + .5}
+                r={radius * .36}
+                fill="#081a27"
+            />
+        </svg>
+    );
+}
