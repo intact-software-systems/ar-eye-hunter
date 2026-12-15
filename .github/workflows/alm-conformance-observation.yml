@@ -47,8 +47,6 @@ jobs:
     env:
       DATABASE_URL: postgresql://app:app@localhost:5432/appdb
       RALLAR_API_CONFIGURATION_PROFILE: prod-in-memory
-      # No RTT re-plan under a repeated cell: the path must hold for the whole run.
-      RALLAR_RTC_TOPOLOGY_RTT_REPLAN_MINIMUM_LAYOUT_AGE_MS: '3600000'
 
     steps:
       - name: Checkout repo
@@ -91,6 +89,11 @@ jobs:
               && echo "run $run passed in $(( $(date +%s) - started )) s" \
               || echo "run $run FAILED in $(( $(date +%s) - started )) s"
             tail -5 measurement/run-$run.log
+            if ! ls apps/rallar-black-box/test-results/*/alm-observation >/dev/null 2>&1; then
+              echo "run $run wrote no observation; stopping"
+              mv apps/rallar-black-box/test-results measurement/run-$run || true
+              break
+            fi
             mv apps/rallar-black-box/test-results measurement/run-$run || true
           done
 
