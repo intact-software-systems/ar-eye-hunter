@@ -1,4 +1,4 @@
-import { useState } from 'react';
+import { useId, useState, useSyncExternalStore } from 'react';
 
 import { AreaPicker } from '../controls/area-picker.tsx';
 import { Thumbnail } from '../rules/rule-editor.tsx';
@@ -270,6 +270,9 @@ interface ActionProps {
 
 function LaunchActions({ companion, model, source, trial, studio, destination }: ActionProps) {
     const view = studio.snapshot();
+    const choice = useSyncExternalStore(studio.companion.subscribe, studio.companion.snapshot);
+    const warning = useId();
+    const replacing = companion && !!choice.bond;
     const locked = view.busy || view.status !== 'Saved' || view.draftSaving;
     const gait = trial.kind === 'Vehicle' ? trial.item.travelDesign?.gait : undefined;
     const launch = gait
@@ -296,8 +299,10 @@ function LaunchActions({ companion, model, source, trial, studio, destination }:
         <>
             {companion
                 ? (
-                    <small>
-                        This spot is home. Meet your companion to travel together. Your original stays in{' '}
+                    <small id={warning}>
+                        {replacing
+                            ? 'Meet companion replaces your current companion. The old drawing stays at home.'
+                            : 'This spot is home. Meet your companion to travel together.'} Your original stays in{' '}
                         {view.world.name}.
                     </small>
                 )
@@ -307,7 +312,12 @@ function LaunchActions({ companion, model, source, trial, studio, destination }:
                 : null}
             {view.notice && <small role="status">{view.notice}</small>}
             <div className="release-actions">
-                <button disabled={locked} className="primary" onClick={() => release(true)}>
+                <button
+                    aria-describedby={replacing ? warning : undefined}
+                    disabled={locked || (companion && choice.busy)}
+                    className="primary"
+                    onClick={() => release(true)}
+                >
                     {launch.action}
                 </button>
                 <button disabled={locked} onClick={() => release(false)}>Place and build</button>
