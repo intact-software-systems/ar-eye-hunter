@@ -143,3 +143,51 @@ If players hunt for a model before trying motion, simplify the tray. If they
 lose sight of their own work, quiet the scenery. Expand the kit only when the
 first part earns repeat use. If the runtime causes trouble, revert to the
 built-in visuals while preserving saved choices and the underlying simulation.
+
+## Play the two increments
+
+**Explore lagoon** from Home. Watch the trout approach the shore and come
+back for a second pass. The lantern belongs to this disposable demo. Leave
+with **Back home** to draw in a private project.
+
+**Start drawing → Draw mine**. Paint a boot with the toe on the right.
+Choose **Make 3D → Bring to life → Swim**. See it swim before adding
+anything. Choose **Add fin**, tap the left heel or use the arrow keys and
+Enter, then try **Berry** and **Right**. Pause to compare flat and upright.
+**Keep** makes one edit. **Cancel** discards the preview.
+
+| [Lantern on approach](../../apps/fjordfall/first-play/phone-shore-lantern.png) | [A fin on the heel](../../apps/fjordfall/first-play/phone-heel-fin.png) |
+| --- | --- |
+| <img src="../../apps/fjordfall/first-play/phone-shore-lantern.png" width="260" alt="A trout swims past the lit lantern in Explore lagoon"> | <img src="../../apps/fjordfall/first-play/phone-heel-fin.png" width="260" alt="The selected heel block, rightward heading and striped Berry fin on a yellow boot"> |
+
+**Choose world → Archipelago**. A large boot may need a smaller swimming
+copy. Confirm the size on the release button or try deeper water.
+[FJ36](../../docs/decisions/fjordfall/fj36.md) keeps the original size in
+the workshop. Choose **Follow fish** to see the boot lead with its toe.
+
+![The boot and its striped fin in Follow](../../apps/fjordfall/first-play/desktop-boot-follow.png)
+
+Revisit **My library → Edit a copy** to make another version. Remove the fin
+and check which way the boot swims. If a shape edit takes away the hinge,
+pick a new spot or remove the fin. [FJ35](../../docs/decisions/fjordfall/fj35.md)
+keeps direction independent of decoration. Use world export and import to
+move a copy between devices. Designs with these choices stay out of rooms
+and account sync until readers there support them.
+
+### First-time player session
+
+Use a fresh local project for each of five players. Include touch and
+desktop. Keep the walkthrough above out of sight. Invite each player to
+draw something unusual and make it swim in a world. Start timing at
+**Make 3D**. Record time to the first moving preview and to release, where
+they paused and whether help was needed. Stop the timed attempt after
+two minutes. Anyone who needed a hint counts as assisted.
+
+Leave the next minute open. Record what the player tries first, whether
+they return to a part and what they change. Ask “What makes it yours?”
+Keep anonymous observations only. Leave drawings on the device.
+
+Compare the unaided release count with four out of five. Report spontaneous
+remixes separately. These observations are still needed before expanding
+the kit. Browser checks establish that the interactions work and cannot
+measure whether players discover them.
