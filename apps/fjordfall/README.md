@@ -19,6 +19,29 @@ Tap the trout or choose **Explore lagoon** to try swimming. **Back home** exits 
 
 [Desktop Home](first-play/desktop-home.png) · [Returning on tablet](first-play/tablet-returning.png) · [Phone Home](first-play/phone-home.png)
 
+### Borrow a trick
+
+Open **Choose world → Quick world**. Each portrait shows who lives there. Leave **Meet residents** on or switch it off for a quiet start. Use **Edit world** to start building. **Blank world** always stays empty.
+
+| Skim | Tumble | Glim | Bramble | Kite |
+| --- | --- | --- | --- | --- |
+| ![Skim in the pool](first-play/phone-skim.png) | ![Tumble on the ledge](first-play/phone-tumble.png) | ![Glim lights up](first-play/phone-glim.png) | ![Bramble lifts the cart](first-play/phone-bramble.png) | ![Kite spreads both wings](first-play/phone-kite.png) |
+
+Captured in WebKit at a 360 × 740 phone viewport.
+
+| World | Neighbour | What to try on your drawing |
+| --- | --- | --- |
+| Fjordfall | [Pip](#meet-pip), the shy kettle | Place eyes and change the expression. |
+| Archipelago | Skim, the paper ray | Choose Curious or Playful. A striped fin flicks as the swimmer explores real water. |
+| Highlands | Tumble, the stone goat | Try little or quick hops. Resizing the drawing also changes its path. |
+| Snowlands | Glim, the woolly lantern | Walk within four or six metres to switch on the glow. |
+| Grasslands | Bramble, the beetle | Pick coral or berry wheels. Use **Interact** to carry the cart and again to put it down. |
+| Sky Islands | Kite, the mail cart | Choose aqua or gold wings. Preview both driving and flying. |
+
+Walk up and tap the character or choose **How did you do that?** Try a drawing you already have, or choose **Draw something new** and **Try the trick**. Switch between the two versions. If the drawing already has a conflicting ability, the workshop explains what to change. **Cancel** leaves your work alone.
+
+**Keep trick** saves a private draft in **My creations**. Choose **Place in this world**, check the spot, then **Place**. Skim's little pool is just for the demonstration. The workshop looks for water that fits your swimmer and tells you if it needs to shrink the copy. **Hide residents** leaves placed drawings where you put them.
+
 ### Meet Pip
 
 Choose **Choose world → Quick world → Fjordfall** to enter Play. Leave **Meet residents** checked to meet Pip, a kettle watching a butterfly. Uncheck it for a quiet start. Fjordfall remembers that choice for new quick worlds on this device. During play, **Hide residents** and **Show residents** affect just that world. A blocked local store limits these choices to the session.

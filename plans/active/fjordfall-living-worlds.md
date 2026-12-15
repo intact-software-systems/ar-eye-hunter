@@ -34,13 +34,19 @@ also offers animation, walking and companion recipes.
    copy. The suggested size and position leave space for the encounter.
    Change either before confirming.
 
+3. [Meet five more neighbours](../../apps/fjordfall/README.md#borrow-a-trick).
+   A drawing can swim with Skim's fin, hop like Tumble, glow like Glim,
+   ride along in your hands like Bramble's cart or drive and fly like Kite.
+
 ![A hand-drawn letter and Pip looking at each other after placement](../../apps/fjordfall/first-play/phone-pip-glance.png)
 
-The first cast has one resident. The five other characters, starter
-remixes and new kits below are ideas for later trials. Watch what players
-try unaided before choosing one. [Face placement](../../docs/decisions/fjordfall/fj38.md)
-and [resident ownership](../../docs/decisions/fjordfall/fj39.md) describe
-what stays with the drawing and what stays on the device.
+[The revised trial order](../../docs/decisions/fjordfall/fj40.md) brings all
+six encounters into the solo experiment. We still need to watch first-time
+players and measure real phones. Use those results to decide which encounters
+to keep, simplify or move. Starter remixes and additional kits remain ideas.
+[Face placement](../../docs/decisions/fjordfall/fj38.md) and
+[resident ownership](../../docs/decisions/fjordfall/fj39.md) describe what
+stays with the drawing and what stays on the device.
 
 ## Two ways to begin
 
@@ -92,11 +98,11 @@ themselves. Let the player’s colours stand out.
 
 A busy town would offer variety but make it harder to see whose work matters.
 A separate showcase would preserve an empty start but lose the chance
-encounter. Start with one neighbour. Expand only if players seek out another.
+encounter. Offer one neighbour per landscape and keep Blank world empty.
 
 ## A cast with something to teach
 
-These are alternatives to try across the [seven landscapes](../../apps/fjordfall/src/terrain/landscapes.ts).
+Players can explore the [seven landscapes](../../apps/fjordfall/src/terrain/landscapes.ts).
 Each character demonstrates one idea that works on an unrelated drawing.
 
 | Landscape | What the player sees | What they might invent |
@@ -104,8 +110,8 @@ Each character demonstrates one idea that works on an unrelated drawing.
 | Fjordfall | **Pip**, the shy kettle, peeks out and makes eye contact. | A door that wakes up when someone knocks. |
 | Archipelago | **Skim**, a paper ray, flicks its fin, swims to food and rests. | A swimming sandwich with a tail. |
 | Highlands | **Tumble**, a stone goat, folds its legs and springs onto a ledge. | A walking cabin that hops over streams. |
-| Snowlands | **Glim**, a woolly lantern, shakes off snow and lights up at dusk. | A scarf that glows near a friend. |
-| Grasslands | **Bramble**, a wheeled beetle, lifts an apple into a basket. | A fruit-picking tractor with a gripper. |
+| Snowlands | **Glim**, a woolly lantern, shakes off snow and glows at dusk or when approached. | A scarf that glows near a friend. |
+| Grasslands | **Bramble**, a wheeled beetle, picks up a tiny apple cart. | A wheeled picnic hamper I can carry. |
 | Sky Islands | **Kite**, a little mail cart, rolls to the edge and unfolds its wings. | A flying post office that lands on wheels. |
 | Blank world | No residents, hints or automatic scenery. | A stage where every idea is the player's. |
 
@@ -126,11 +132,11 @@ Try feet next if children ask why Pip can hop and their boot cannot. If they
 return to show Pip a new drawing, explore companions first. Treat those as
 signals to investigate, not a fixed release order.
 
-## The first two playable experiments
+## Three playable experiments
 
-Before expanding the kit, run the [original discovery study](fjordfall-living-drawings.md#how-we-will-know).
-Use what players try unaided to decide whether to start with eyes or
-revisit the existing tools.
+When testing with new players, run the [original discovery study](fjordfall-living-drawings.md#how-we-will-know).
+Keep the first visit free of hints. Test the residents separately so seeing
+a finished trick does not influence discovery in the drawing workshop.
 
 ### 1. My drawing notices me
 
@@ -166,6 +172,20 @@ Check both touch and keyboard. Block the model download, change the terrain
 under Pip and build over the meeting spot. Pick a safe nearby site or omit
 the encounter. Never move player work or delay entry to make space.
 
+### 3. Borrow a trick in another landscape
+
+Enter a Quick world and wait before walking. Watch the demonstration repeat,
+approach the character and try both settings on an unrelated drawing. Cancel
+one attempt. Keep another and check **My creations** before placing it. Hide
+the resident, reload and export. Only confirmed player work should travel.
+
+Skim's pool is scenery on a dry clearing. The swimmer uses the world's actual
+water. Tumble offers a back-and-forth hop. Glim's glow responds to a visitor.
+With Bramble, the player lifts the wheeled drawing, just as the beetle lifts
+its cart. A working gripper would need a separate tool. Kite's copy can both
+drive and fly. The demonstrations combine original shapes with existing
+Blender eyes, fins, wheels and wings. This keeps the same file format.
+
 ## What to reuse and what to prove
 
 - The [lagoon encounter](../../apps/fjordfall/src/home/lagoon.ts) demonstrates
@@ -182,7 +202,7 @@ the encounter. Never move player work or delay entry to make space.
   Blender shows the result. Keep play possible with a simple built-in
   substitute, missing art, reduced motion or Low graphics. Compare offline
   bytes, time to first play and slow frames against the same empty world on
-  a phone before adding a larger cast.
+  a phone in the deferred trial. Repeat with each landscape and its own quiet start.
 - Keep the first trials solo. [The travel design decision](../../docs/decisions/fjordfall/fj37.md)
   explains today's transfer limits. Shared residents would need agreement
   about who controls their behaviour and what copies can travel between worlds.
@@ -220,7 +240,7 @@ The first draw measures submission to WebGL. The
 display may update later. Cached response body bytes measure the offline
 app shell. Both choices install the same build, so this comparison cannot
 isolate how much space Pip's model adds. Repeat inconsistent results before
-changing rendering or adding another resident.
+changing rendering. Check each landscape separately.
 
 ## How we learn whether it helps
 
