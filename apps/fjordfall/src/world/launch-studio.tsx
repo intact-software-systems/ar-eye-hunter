@@ -64,18 +64,18 @@ function launchHint(kind: LaunchKind | undefined, model: WorldObject, companion:
     return kind ?? 'Choose how to enter the world with a copy.';
 }
 
-export function LaunchStudio({ studio, source, back, cancel, travel }: LaunchStudioProps) {
-    const [movement, setMovement] = useState(() => suggestedMovement(source));
-    const companion = travel?.kind === 'Companion' ? movement : undefined;
-    const [name, rename] = useState('');
-    const model = travel?.kind === 'Companion'
-        ? { ...travel.model, name: name.trim() || source.name }
-        : travel?.model ?? source;
-    const [kind, choose] = useState<LaunchKind | undefined>(travel?.kind);
+interface PlacementInput {
+    readonly studio: Studio;
+    readonly kind: LaunchKind | undefined;
+    readonly source: WorldObject;
+    readonly model: WorldObject;
+    readonly companion: CompanionMovement | undefined;
+}
+
+function useLaunchPlacement({ studio, kind, source, model, companion }: PlacementInput) {
     const [choice, setChoice] = useState<LaunchChoice>();
     const [error, report] = useState('');
     const view = studio.snapshot();
-    const worlds = [view.world, ...view.worlds.filter((o) => o.id !== view.world.id)].filter((o) => !o.game);
     function select(destination: Destination) {
         if (!kind) {
             return;
@@ -95,15 +95,35 @@ export function LaunchStudio({ studio, source, back, cancel, travel }: LaunchStu
         report('');
         setChoice({ source, model, destination, initial, companion });
     }
+    return { choice, cancelPlacement: () => setChoice(undefined), error, select, clearError: () => report('') };
+}
+
+export function LaunchStudio({ studio, source, back, cancel, travel }: LaunchStudioProps) {
+    const [movement, setMovement] = useState(() => suggestedMovement(source));
+    const companion = travel?.kind === 'Companion' ? movement : undefined;
+    const [name, rename] = useState('');
+    const model = travel?.kind === 'Companion'
+        ? { ...travel.model, name: name.trim() || source.name }
+        : travel?.model ?? source;
+    const [kind, choose] = useState<LaunchKind | undefined>(travel?.kind);
+    const view = studio.snapshot();
+    const worlds = [view.world, ...view.worlds.filter((o) => o.id !== view.world.id)].filter((o) => !o.game);
+    const { choice, cancelPlacement, error, select, clearError } = useLaunchPlacement({
+        studio,
+        kind,
+        source,
+        model,
+        companion
+    });
     function previous() {
-        report('');
+        clearError();
         if (!kind || travel) {
             return back();
         }
         choose(undefined);
     }
     if (choice) {
-        return <LaunchPlacement {...choice} studio={studio} back={() => setChoice(undefined)} cancel={cancel} />;
+        return <LaunchPlacement {...choice} studio={studio} back={cancelPlacement} cancel={cancel} />;
     }
     return (
         <>
