@@ -3,6 +3,7 @@ import { useEffect, useRef, useState, useSyncExternalStore, type RefObject } fro
 import type { SoloPlay } from '../play/solo-play.ts';
 import { Thumbnail } from '../rules/rule-editor.tsx';
 import type { FjordScene } from '../scene/fjord-scene.ts';
+import { portalLabel } from '../world/studio-view.ts';
 import type { Studio } from '../world/studio.ts';
 import './companion-menu.css';
 
@@ -40,7 +41,7 @@ export function usePlayCompanion({ studio, scene, solo, reset, demo }: Companion
     if (!allowed || !bond) {
         return;
     }
-    return { bond, busy, temporary, drawing, home, present, studio, here, forgetFailed, world };
+    return { bond, busy, temporary, drawing, home, present, studio, here, forgetFailed, world, worlds };
 }
 
 export function CompanionMenu({ state }: { readonly state: NonNullable<ReturnType<typeof usePlayCompanion>>; }) {
@@ -53,7 +54,7 @@ export function CompanionMenu({ state }: { readonly state: NonNullable<ReturnTyp
             </div>
         );
     }
-    const { bond, busy, temporary, home, drawing, present, studio, here, world } = state;
+    const { bond, busy, temporary, home, drawing, present, studio, here, world, worlds } = state;
     const choice = studio.companion;
     return (
         <>
@@ -72,14 +73,14 @@ export function CompanionMenu({ state }: { readonly state: NonNullable<ReturnTyp
                                 <Thumbnail item={drawing} />
                                 <div>
                                     <strong>{drawing.name}</strong>
-                                    <p>Home · {home.name}</p>
+                                    <p>Home · {portalLabel(home, worlds)}</p>
                                 </div>
                             </div>
                             <p role="status">
                                 {!bond.travelling
                                     ? 'At home'
                                     : present
-                                    ? here ? 'Following you' : 'Visiting ' + world.name
+                                    ? here ? 'Following you' : 'Visiting ' + portalLabel(world, worlds)
                                     : 'No space nearby. Try again in a clear spot.'}
                             </p>
                             <button
