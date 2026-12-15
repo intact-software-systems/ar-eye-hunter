@@ -170,10 +170,15 @@ export function swimAlongside(
     }
     const distance = Math.hypot(dx, dz);
     const ratio = Math.min(1, step * 12 / Math.max(.01, distance));
-    const yaw = distance > .05 ? Math.atan2(dz, -dx) : body.box.yaw;
+    const broadside = Math.atan2(leader.x - body.box.x, leader.z - body.box.z);
+    const yaw = distance > .05 ? Math.atan2(dz, -dx) : broadside;
     const box = { ...body.box, x: body.box.x + dx * ratio, z: body.box.z + dz * ratio, yaw };
     const altitude = body.altitude + Math.max(-10 * step, Math.min(10 * step, depth - body.altitude));
     if (!clearBank(box)) {
+        const resting = { ...body.box, yaw: broadside };
+        if (canSwim(body, space, { box: resting, altitude: body.altitude })) {
+            body.box = resting;
+        }
         return true;
     }
     if (canSwim(body, space, { box, altitude })) {

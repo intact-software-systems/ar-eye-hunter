@@ -256,3 +256,14 @@ it('chooses a deep enough view beyond the bank for the whole companion in landsc
     const lineAtWater = camera.y / (camera.y - fish.y);
     expect(camera.z + (fish.z - camera.z) * lineAtWater).toBeLessThan(-9.4);
 });
+
+it('presents the drawing side-on while waiting at the bank', () => {
+    const near = { ...source, z: -10 };
+    const play = new SoloPlay({ ...channel(), objects: [near] });
+    play.startAtCreation(near.id, 1.78, { travelling: true, movement: 'Swim' });
+    for (let tick = 0; tick < 120; tick++) {
+        play.advance(1 / 60, idleInput);
+    }
+    const { camera, poses: [fish] } = play.advance(0, idleInput);
+    expect(Math.abs(Math.cos(fish.yaw - camera.yaw))).toBeGreaterThan(.9);
+});
