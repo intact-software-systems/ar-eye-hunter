@@ -50,13 +50,15 @@ export function followingCompanion(item: WorldObject, movement: CompanionMovemen
     return { ...item, behavior: { ...defaultBehavior(item), spacing: followingDistance(item) } };
 }
 
-export function arrivingCompanion(
-    world: FjordWorld,
-    source: WorldObject,
-    here: boolean,
-    player: GroundPoint & { readonly yaw: number; },
-    movement: CompanionMovement
-) {
+interface ArrivingCompanionInput {
+    readonly world: FjordWorld;
+    readonly source: WorldObject;
+    readonly here: boolean;
+    readonly player: GroundPoint & { readonly yaw: number; };
+    readonly movement: CompanionMovement;
+}
+
+export function arrivingCompanion({ world, source, here, player, movement }: ArrivingCompanionInput) {
     const visitor = companionModel(source);
     const range = Math.min(7, Math.max(3, followingDistance(visitor)));
     const distanceHome = Math.hypot(source.x - player.x, source.z - player.z);
@@ -91,12 +93,14 @@ export function arrivingCompanion(
     return spot;
 }
 
-export function flyAlongside(
-    body: PlayObject,
-    leader: GroundPoint & { y: number; yaw: number; },
-    terrain: FjordWorld['terrain'],
-    arrival = false
-) {
+interface FlyAlongsideInput {
+    readonly body: PlayObject;
+    readonly leader: GroundPoint & { readonly y: number; readonly yaw: number; };
+    readonly terrain: FjordWorld['terrain'];
+    readonly arrival: boolean;
+}
+
+export function flyAlongside({ body, leader, terrain, arrival }: FlyAlongsideInput) {
     const size = body.travelSize ?? body.box;
     const reach = Math.max(7, Math.hypot(size.width, size.depth) * 3.4);
     const right = reach * .045;
@@ -112,15 +116,17 @@ export function flyAlongside(
     body.altitude = Math.max(.4, y - ground);
 }
 
+interface SwimAlongsideInput {
+    readonly body: PlayObject;
+    readonly space: PlaySpace;
+    readonly leader: GroundPoint & { readonly y: number; readonly yaw: number; };
+    readonly waiting: boolean;
+    readonly tick: number;
+}
+
 // Find a channel on entry or after losing the player. Between arrivals each stroke
 // must fit in the water, including the full turning radius and the player's depth.
-export function swimAlongside(
-    body: PlayObject,
-    space: PlaySpace,
-    leader: GroundPoint & { y: number; yaw: number; },
-    waiting: boolean,
-    tick: number
-) {
+export function swimAlongside({ body, space, leader, waiting, tick }: SwimAlongsideInput) {
     if (!space.terrain) {
         return false;
     }

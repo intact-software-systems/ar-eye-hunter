@@ -23,19 +23,19 @@ function walk(play: SoloPlay, ticks: number) {
 it('lets the chosen drawing follow on its own legs and rest at its saved position without resetting the player', () => {
     const saved = structuredClone(home);
     const play = new SoloPlay(home);
-    expect(play.setCompanion(source, true, true)?.sketch).toEqual(source.sketch);
+    expect(play.setCompanion({ home: source, travelling: true, here: true })?.sketch).toEqual(source.sketch);
     const frame = walk(play, 60);
     expect(frame.poses).toHaveLength(1);
     expect(frame.poses[0].z).toBeGreaterThan(source.z);
     expect(frame.poses[0].travel?.metres).toBeGreaterThan(0);
     const player = play.walkingView();
-    play.setCompanion(source, false, true);
+    play.setCompanion({ home: source, travelling: false, here: true });
     expect(walk(play, 0).poses[0]).toMatchObject({ x: source.x, z: source.z });
     expect(play.walkingView()).toEqual(player);
     expect(walk(play, 45).poses[0].z).toBe(source.z);
     const cleared = new SoloPlay(home);
-    cleared.setCompanion(source, true, true);
-    cleared.setCompanion(undefined, false, false);
+    cleared.setCompanion({ home: source, travelling: true, here: true });
+    cleared.setCompanion({ home: undefined, travelling: false, here: false });
     cleared.startAtCreation(source.id);
     expect(walk(cleared, 0).occupied).toBe(source.id);
     expect(home).toEqual(saved);
@@ -46,7 +46,7 @@ it('visits a world with a matching local id without copying links, persists only
     const away = { ...createWorld('away'), objects: [local] };
     const saved = structuredClone(away);
     const play = new SoloPlay(away);
-    const visitor = play.setCompanion({ ...source, libraryVersion: 'old', group: 'fish' }, true, false);
+    const visitor = play.setCompanion({ home: { ...source, libraryVersion: 'old', group: 'fish' }, travelling: true, here: false });
     expect(visitor).toBeDefined();
     expect(visitor!.id).not.toBe(local.id);
     expect(visitor!.abilities?.enabled).toEqual(['Follow']);
@@ -55,11 +55,11 @@ it('visits a world with a matching local id without copying links, persists only
     expect(visitor!.group).toBeUndefined();
     expect(visitor!.sketch).toEqual(source.sketch);
     expect(walk(play, 0).poses).toHaveLength(2);
-    expect(play.setCompanion(source, true, false)?.id).toBe(visitor!.id);
+    expect(play.setCompanion({ home: source, travelling: true, here: false })?.id).toBe(visitor!.id);
     const moved = walk(play, 150);
     expect(moved.poses).toHaveLength(2);
     expect(moved.poses.find((item) => item.id === visitor!.id)?.travel?.metres).toBeGreaterThan(0);
-    play.setCompanion(source, false, false);
+    play.setCompanion({ home: source, travelling: false, here: false });
     expect(walk(play, 0).poses.map((item) => item.id)).toEqual([local.id]);
     expect(away).toEqual(saved);
 });
@@ -75,7 +75,7 @@ it('leaves the drawing home when the destination has no clear ground near the pl
     }
     const terrain = { ...createTerrain('Blank world', 256, 7), edits };
     const play = new SoloPlay({ ...base, terrain });
-    expect(play.setCompanion(source, true, false)).toBeUndefined();
+    expect(play.setCompanion({ home: source, travelling: true, here: false })).toBeUndefined();
     expect(walk(play, 0).poses).toEqual([]);
 });
 
@@ -86,7 +86,7 @@ it('shrinks an oversized drawing to the supported scale and keeps both sides in 
     const aspect = (390 - 90) / 844; // Leave room for the touch controls.
     const play = new SoloPlay({ ...base, objects: [item] });
     play.startAtCreation(item.id, 390 / 844);
-    play.setCompanion(item, true, true);
+    play.setCompanion({ home: item, travelling: true, here: true });
     let frame = play.advance(0, idleInput);
     for (let tick = 0; tick < 180; tick++) {
         frame = play.advance(1 / 60, { ...idleInput, aspect });
@@ -125,11 +125,11 @@ it('leaves the portal landing unchanged and gives a nearby home follower room wi
     const project = { ...home, objects: [near] };
     const play = new SoloPlay(project);
     const landing = new SoloPlay(project).resetPoint();
-    const follower = play.setCompanion(near, true, true)!;
+    const follower = play.setCompanion({ home: near, travelling: true, here: true })!;
     const { camera, poses: [pose] } = walk(play, 0);
     expect(camera).toMatchObject(landing);
     expect(Math.hypot(pose.x - camera.x, pose.z - camera.z)).toBeGreaterThanOrEqual(follower.behavior!.spacing - .25);
-    play.setCompanion(near, false, true);
+    play.setCompanion({ home: near, travelling: false, here: true });
     expect(walk(play, 0).poses[0]).toMatchObject({ x: 0, z: 8 });
     const meet = new SoloPlay(project);
     meet.startAtCreation(near.id, 1, { travelling: true });
@@ -139,7 +139,7 @@ it('leaves the portal landing unchanged and gives a nearby home follower room wi
 it('flies alongside the free camera over open sky and lands at the unchanged saved home', () => {
     const play = new SoloPlay(home);
     play.startAtCreation(source.id, .46, { travelling: true, movement: 'Fly' });
-    const item = play.setCompanion(source, true, true, 'arrival', 'Fly');
+    const item = play.setCompanion({ home: source, travelling: true, here: true, movement: 'Fly' });
     expect(item?.travelDesign?.wings).toBeDefined();
     expect(item?.abilities?.enabled ?? []).not.toContain('Fly');
     let frame = play.advance(0, idleInput);
@@ -152,7 +152,7 @@ it('flies alongside the free camera over open sky and lands at the unchanged sav
     expect(Math.abs(bird.y - camera.y)).toBeLessThan(2);
     expect(bird.z).toBeLessThan(camera.z);
     expect(Math.abs(bird.x - camera.x)).toBeGreaterThan(.2);
-    play.setCompanion(source, false, true, 'arrival', 'Fly');
+    play.setCompanion({ home: source, travelling: false, here: true, movement: 'Fly' });
     expect(walk(play, 0).poses[0]).toMatchObject({ z: source.z, y: 0 });
     expect(source.travelDesign?.wings).toBeUndefined();
 });
@@ -161,7 +161,7 @@ it('tracks an occupied aircraft while remaining a passenger-free visitor', () =>
     const ride = setAbility(source, 'Fly', true);
     const play = new SoloPlay({ ...home, objects: [ride] });
     play.startAtCreation(ride.id);
-    const bird = play.setCompanion(source, true, false, 'arrival', 'Fly')!;
+    const bird = play.setCompanion({ home: source, travelling: true, here: false, movement: 'Fly' })!;
     for (let tick = 0; tick < 120; tick++) {
         play.advance(1 / 60, { ...idleInput, lift: 1 });
     }
@@ -192,7 +192,7 @@ function channel() {
 
 it('waits on dry land, joins the player in deep water, follows a dive and never swims ashore', () => {
     const play = new SoloPlay(channel());
-    const fish = play.setCompanion(source, true, false, 'arrival', 'Swim')!;
+    const fish = play.setCompanion({ home: source, travelling: true, here: false, movement: 'Swim' })!;
     expect(play.waitingForWater).toBe(true);
     expect(play.advance(0, idleInput).poses).toHaveLength(0);
     for (let tick = 0; tick < 200; tick++) {
@@ -221,7 +221,7 @@ it('follows the swimmer I become while my pedestrian stays on shore', () => {
     const swim = { mode: 'Free swim', personality: 'Friendly', radius: 6, route: [] } as const;
     const player = { ...createObject(base, 'player', { x: 0, z: -18 }), scale: .5, swim };
     const play = new SoloPlay({ ...channel(), objects: [player] });
-    const fish = play.setCompanion(source, true, false, 'arrival', 'Swim')!;
+    const fish = play.setCompanion({ home: source, travelling: true, here: false, movement: 'Swim' })!;
     const view = { id: player.id, mode: 'Become' } as const;
     for (let tick = 0; tick < 120; tick++) {
         play.advance(1 / 60, { ...idleInput, move: 1 }, view);
@@ -240,7 +240,7 @@ it('shows the full fish at a shore meeting and keeps the same water spot when Re
     const first = play.advance(0, idleInput);
     const fish = first.poses[0];
     expect(Math.hypot(fish.x - first.camera.x, fish.z - first.camera.z)).toBeGreaterThanOrEqual(4.8);
-    play.setCompanion(near, true, true, 'arrival', 'Swim');
+    play.setCompanion({ home: near, travelling: true, here: true, movement: 'Swim' });
     expect(play.advance(0, idleInput).poses[0]).toEqual(fish);
     expect(play.watchingRelease).toBe(false);
 });

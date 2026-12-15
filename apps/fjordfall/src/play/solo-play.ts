@@ -126,6 +126,13 @@ interface Avatar extends GroundPoint {
 }
 
 export namespace SoloPlay {
+    export interface SetCompanionInput {
+        readonly home: WorldObject | undefined;
+        readonly travelling: boolean;
+        readonly here: boolean;
+        readonly entry?: 'arrival' | 'meeting';
+        readonly movement?: CompanionMovement;
+    }
     export interface Preview {
         readonly mode: 'camera' | 'workshop' | 'trial';
         readonly test?: string;
@@ -211,11 +218,7 @@ export class SoloPlay {
         travelling: boolean;
     };
     setCompanion(
-        home: WorldObject | undefined,
-        travelling: boolean,
-        here: boolean,
-        entry: 'arrival' | 'meeting' = 'arrival',
-        movement: CompanionMovement = 'Ground'
+        { home, travelling, here, entry = 'arrival', movement = 'Ground' }: SoloPlay.SetCompanionInput
     ): WorldObject | undefined {
         if (this.access || this.game || this.previewId || this.previewMode) {
             return;
@@ -250,10 +253,16 @@ export class SoloPlay {
         }
         const model = !travelling || entry === 'meeting'
             ? companionModel(home)
-            : arrivingCompanion(this.world, home, here, {
-                ...this.meetingPoint('solo') ?? this.resetPoint(),
-                yaw: this.players.get('solo')?.yaw ?? 0
-            }, movement);
+            : arrivingCompanion({
+                world: this.world,
+                source: home,
+                here,
+                player: {
+                    ...this.meetingPoint('solo') ?? this.resetPoint(),
+                    yaw: this.players.get('solo')?.yaw ?? 0
+                },
+                movement
+            });
         if (!model) {
             return;
         }
@@ -290,16 +299,16 @@ export class SoloPlay {
                 yaw: player.yaw
             };
         if (companion.movement === 'Fly') {
-            flyAlongside(companion.body, leader, this.terrain, arrival);
+            flyAlongside({ body: companion.body, leader, terrain: this.terrain, arrival });
         }
         else {
-            companion.waiting = !swimAlongside(
-                companion.body,
-                this.space(),
+            companion.waiting = !swimAlongside({
+                body: companion.body,
+                space: this.space(),
                 leader,
-                arrival || companion.waiting,
-                arrival ? 0 : this.tick
-            );
+                waiting: arrival || companion.waiting,
+                tick: arrival ? 0 : this.tick
+            });
         }
     }
 
@@ -368,7 +377,7 @@ export class SoloPlay {
     ) {
         if (meeting && !this.players.size) {
             const home = this.world.objects.find((item) => item.id === id);
-            if (!home || !this.setCompanion(home, meeting.travelling, true, 'meeting', meeting.movement)) {
+            if (!home || !this.setCompanion({ home, ...meeting, here: true, entry: 'meeting' })) {
                 return;
             }
         }
