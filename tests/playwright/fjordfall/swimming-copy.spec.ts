@@ -106,7 +106,7 @@ test('a full canvas swims in the pond while a shallow destination stays blocked'
     expect(world.objects).toMatchObject([{ scale: .5 }]);
 });
 
-async function expectBerryFin(page: Page) {
+async function expectBerryFin(page: Page, appearance: 'striped' | 'marker' = 'striped') {
     const preview = page.getByLabel('Swimming preview');
     await expect.poll(async () =>
         page.evaluate(async (bytes) => {
@@ -118,16 +118,32 @@ async function expectBerryFin(page: Page) {
             const context = canvas.getContext('2d')!;
             context.drawImage(image, 0, 0);
             const pixels = context.getImageData(0, 0, width, height).data;
-            let berry = 0;
-            for (let i = 0; i < pixels.length; i += 4) {
-                const r = pixels[i], g = pixels[i + 1], b = pixels[i + 2];
-                if (r > g + 45 && b > g + 21 && r > b + 16) {
-                    berry++;
+            // The fallback diamond has the same tint. Look for a dark stripe between two bright panels.
+            let visible = false;
+            for (let y = 0; y < height; y++) {
+                let bright = 0;
+                let stripe = Infinity;
+                for (let x = 0; x < width; x++) {
+                    const i = (y * width + x) * 4;
+                    const r = pixels[i], g = pixels[i + 1], b = pixels[i + 2];
+                    if (r <= g + 45 || b <= g + 21 || r <= b + 16) {
+                        bright = 0;
+                        stripe = Infinity;
+                        continue;
+                    }
+                    visible = true;
+                    if (r >= stripe + 30) {
+                        return 'striped';
+                    }
+                    if (r <= bright - 30) {
+                        stripe = Math.min(stripe, r);
+                    }
+                    bright = Math.max(bright, r);
                 }
             }
-            return berry;
+            return visible ? 'marker' : 'absent';
         }, (await preview.screenshot()).toString('base64'))
-    ).toBeGreaterThan(12);
+    ).toBe(appearance);
 }
 
 async function attachBootFin(page: Page, touch: boolean) {
@@ -305,7 +321,10 @@ test('editing a marker on a camera drawing keeps the unfamiliar revision', async
         await button(page, name).click();
     }
     await expect(page.getByText(/Fin unavailable/)).toBeVisible();
-    for (const name of ['Right', 'Berry', 'Keep', 'Apply changes']) {
+    await button(page, 'Right').click();
+    await button(page, 'Berry').click();
+    await expectBerryFin(page, 'marker');
+    for (const name of ['Keep', 'Apply changes']) {
         await button(page, name).click();
     }
     await expect(button(page, 'Saved')).toBeVisible();
