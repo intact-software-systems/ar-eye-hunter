@@ -244,3 +244,15 @@ it('shows the full fish at a shore meeting and keeps the same water spot when Re
     expect(play.advance(0, idleInput).poses[0]).toEqual(fish);
     expect(play.watchingRelease).toBe(false);
 });
+
+it('chooses a deep enough view beyond the bank for the whole companion in landscape', () => {
+    const near = { ...source, z: -6 };
+    const play = new SoloPlay({ ...channel(), objects: [near] });
+    play.startAtCreation(near.id, 1.78, { travelling: true, movement: 'Swim' });
+    for (let tick = 0; tick < 120; tick++) {
+        play.advance(1 / 60, idleInput);
+    }
+    const { camera, poses: [fish] } = play.advance(0, idleInput);
+    const lineAtWater = camera.y / (camera.y - fish.y);
+    expect(camera.z + (fish.z - camera.z) * lineAtWater).toBeLessThan(-9.4);
+});

@@ -131,11 +131,20 @@ export function swimAlongside(
     const depth = Math.min(surface, leader.y - body.bounds.y);
     // Keep enough water between a shore viewer and the drawing for the sightline to clear the bank.
     const terrain = space.terrain;
-    const clearBank = (box: PlayObject['box']) =>
-        leader.y <= 0 || swimmingWater(terrain, box, {
-            radius: Math.hypot(box.width, box.depth) / 2 + 1.6,
+    const clearBank = (box: PlayObject['box']) => {
+        if (leader.y <= 0) {
+            return true;
+        }
+        const fraction = leader.y / (leader.y - surface);
+        const crossing = {
+            x: leader.x + (box.x - leader.x) * fraction,
+            z: leader.z + (box.z - leader.z) * fraction
+        };
+        return swimmingWater(terrain, crossing, {
+            radius: Math.hypot(box.width, box.depth) / 2 + .55,
             height: 1
         });
+    };
     if (waiting || Math.hypot(body.box.x - leader.x, body.box.z - leader.z) > 16) {
         if (tick % 30) {
             return false;
