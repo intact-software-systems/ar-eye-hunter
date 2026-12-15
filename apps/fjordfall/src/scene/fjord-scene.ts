@@ -641,8 +641,7 @@ export class FjordScene {
                 continue;
             }
             const mesh = entry.root;
-            if (this.lighthouse && pose.id === 'sunstone' && pose.lit) {
-                mesh.visible = false;
+            if (this.lighthouse && pose.id === 'sunstone' && frame.game?.inventory.includes('Sunstone')) {
                 continue;
             }
             mesh.visible = entry.deckHeight !== undefined || pose.id !== frame.occupied ||
