@@ -5,6 +5,7 @@ import { FaceWorkshop } from '../drawing/face-workshop.tsx';
 import type { Drawing } from '../layers/drawing-layers.ts';
 import { UseCopy } from '../library/library-card.tsx';
 import type { LibraryVersion } from '../library/library-version.ts';
+import { toDrawing } from '../materials/face-paint.ts';
 import { Thumbnail } from '../rules/rule-editor.tsx';
 import type { FjordScene } from '../scene/fjord-scene.ts';
 import { PipPortrait } from '../terrain/resident-choice.tsx';
@@ -216,7 +217,7 @@ function PipChoice({ studio, close, propose, drawing, draw }: ChoiceProps) {
                             {world.objects.map((source) => (
                                 <button
                                     key={source.id}
-                                    onClick={() => propose({ source, drawing: source.sketch })}
+                                    onClick={() => propose({ source, drawing: toDrawing(source.sketch) })}
                                 >
                                     <Thumbnail item={source} />
                                     {source.name}

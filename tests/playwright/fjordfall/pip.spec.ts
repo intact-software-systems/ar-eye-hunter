@@ -252,3 +252,50 @@ test('Pip uses the current drawing when the 3D draft is older', async ({ page, h
     await button(page, 'Keep face').click();
     await expect(page.getByText('Saved in My creations')).toBeVisible();
 });
+
+test('Pip keeps side paint and finish on a copy of a placed creation', async ({ page, hasTouch }) => {
+    await drawPixel(page);
+    for (const name of ['Make 3D', 'Edit six views', 'Expand Front', 'Face']) {
+        await button(page, name).click();
+    }
+    const views = page.getByRole('dialog', { name: 'Edit six views' });
+    const front = views.getByLabel('Front blocks', { exact: true });
+    await views.getByRole('button', { name: 'Colour #56e5b4', exact: true }).click();
+    await front.click();
+    await button(page, 'Finish').click();
+    await front.click();
+    for (
+        const name of [
+            'Lights',
+            'Back to views',
+            'Done',
+            'Bring to life',
+            'Launch as…',
+            'Building',
+            'Fjordfall · 0 objects',
+            'Move left',
+            'Move left',
+            'Move left',
+            'Place and build'
+        ]
+    ) {
+        await button(page, name).click();
+    }
+    const [original] = (await worldFile(page)).world.objects;
+    expect(Object.values(original.sketch.faceInks ?? {})).toEqual([8]);
+    expect(Object.values(original.sketch.faceFinishes ?? {})).toMatchObject([{ effect: 'Lights' }]);
+    await button(page, 'Close').click();
+    await button(page, 'Enter world').click();
+    await approachPip(page, hasTouch);
+    await page.getByText('Try on a creation').click();
+    await button(page, original.name).click();
+    await button(page, 'Keep face').click();
+    await expect(page.getByText('Saved in My creations')).toBeVisible();
+    await button(page, 'Place in this world').click();
+    await button(page, 'Place').click();
+    const { world } = await worldFile(page);
+    expect(world.objects).toHaveLength(2);
+    expect(world.objects[0]).toEqual(original);
+    expect(world.objects[1].sketch).toEqual(original.sketch);
+    expect(world.objects[1].faceDesign?.personality).toBe('Shy');
+});

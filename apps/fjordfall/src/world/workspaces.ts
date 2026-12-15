@@ -6,6 +6,7 @@ import {
     computeChangedBlocks,
     type ChangedBlocks
 } from '../materials/changed-blocks.ts';
+import { toDrawing } from '../materials/face-paint.ts';
 import { mergeWorld } from '../multiplayer/merge-world.ts';
 import type { PeerEdit } from '../multiplayer/room-edits.ts';
 import { collectionPlacement, moveSource, transformCollection } from './collection.ts';
@@ -416,13 +417,12 @@ export class Workspaces {
             this.parkedHistory = this.creation;
         }
         this.resetCreation();
-        const { faceInks, faceFinishes, ...draftSource } = original.sketch;
         return {
             ...this.open('Create', view),
             selected: original.id,
             editing: original,
             draft: original,
-            draftSource
+            draftSource: toDrawing(original.sketch)
         };
     }
 

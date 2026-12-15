@@ -13,7 +13,7 @@ import { copyWorld } from '../library/copy-world.ts';
 import { isVersion, type LibraryVersion } from '../library/library-version.ts';
 import { RoomCopies } from '../library/room-copies.ts';
 import { isWorkingDraft, type WorkingDraft } from '../library/working-drafts.ts';
-import { moveFacePaint } from '../materials/face-paint.ts';
+import { moveFacePaint, toDrawing } from '../materials/face-paint.ts';
 import type { RoomChange } from '../multiplayer/room-edits.ts';
 import type { RoomSession } from '../multiplayer/room-session.ts';
 import { RoomAdmissionError } from '../multiplayer/world-packet.ts';
@@ -1008,8 +1008,7 @@ export class Studio {
         const item = entry.kind === 'Autosave'
             ? result.right.objects[0]
             : { ...result.right.objects[0], libraryVersion: entry.id };
-        const { faceInks, faceFinishes, ...plain } = item.sketch;
-        const sketch = entry.world.sketch.grid.some(Boolean) ? entry.world.sketch : plain;
+        const sketch = entry.world.sketch.grid.some(Boolean) ? entry.world.sketch : toDrawing(item.sketch);
         const world = { ...view.world, sketch };
         const check = inspectWorld(placeObject(world, item, 'new'));
         if (!check.world) {

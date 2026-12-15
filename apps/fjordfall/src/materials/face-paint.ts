@@ -2,7 +2,13 @@ import { jsonEquals } from '@shared/repository/state-utils.ts';
 
 import type { Sketch } from '../drawing/extrusion.ts';
 import type { SurfaceFinish } from '../drawing/palette.ts';
+import type { Drawing } from '../layers/drawing-layers.ts';
 import type { WorldObject } from '../world/fjord-world.ts';
+
+export function toDrawing(sketch: Sketch): Drawing {
+    const { faceInks, faceFinishes, ...drawing } = sketch;
+    return drawing;
+}
 
 // The same block × 6 + side address is used for picking triangles in the scene.
 export function withFacePaint(sketch: Sketch, faceInks: Record<number, number>): Sketch {
