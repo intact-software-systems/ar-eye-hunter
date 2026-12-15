@@ -1,6 +1,6 @@
 import * as THREE from 'three';
 
-import type { CompanionHouse } from '../world/companion-choice.ts';
+import type { CompanionHouse, HomeDecoration } from '../world/companion-choice.ts';
 import { LandscapeBlocks } from './landscape/landscape-blocks.ts';
 
 const timber = 0x673947;
@@ -12,6 +12,8 @@ export function createCompanionHouse(design: CompanionHouse): THREE.Group {
     const colour = paint[design.paint];
     addCabin(blocks, colour);
     addRoof(blocks, design.roof, colour);
+    addDecoration(blocks, design.left, -1.22);
+    addDecoration(blocks, design.right, 1.22);
 
     const house = new THREE.Group();
     house.add(blocks.createMesh(null));
@@ -54,8 +56,52 @@ function addRoof(blocks: LandscapeBlocks, roof: CompanionHouse['roof'], colour: 
         blocks.add([x, 2.04 + rise, 1.11], [4 / 21, .085, .16], birch);
     }
     for (const x of [-.09, .09]) {
-        blocks.add([x, 2.02, 1.18], [.12, .12, .04], 0xffce49);
+        blocks.add([x, 2.015, 1.105], [.115, .105, .188], 0xffce49);
     }
-    blocks.add([0, 1.92, 1.16], [.3, .12, .06], 0xffce49);
-    blocks.add([0, 1.82, 1.13], [.12, .1, .08], 0xffce49);
+    blocks.add([0, 1.92, 1.1], [.3, .12, .18], 0xffce49);
+    blocks.add([0, 1.82, 1.09], [.12, .1, .16], 0xffce49);
+}
+
+function addDecoration(blocks: LandscapeBlocks, decoration: HomeDecoration, x: number) {
+    switch (decoration) {
+        case 'Empty':
+            return;
+        case 'Cushion':
+            blocks.add([x, .11, .68], [.65, .22, .65], 0xcc3e69);
+            blocks.add([x, .14, .68], [.68, .04, .68], 0xffae73);
+            blocks.add([x, .24, .68], [.51, .08, .51], 0xff7192);
+            blocks.add([x, .28, .68], [.09, .04, .09], birch);
+            return;
+        case 'Tree':
+            blocks.add([x, .28, .68], [.14, .56, .14], timber);
+            blocks.add([x, .46, .68], [.68, .27, .6], 0x136452);
+            blocks.add([x, .71, .68], [.51, .25, .48], 0x239463);
+            blocks.add([x, .92, .68], [.34, .21, .32], 0x54bd74);
+            blocks.add([x, 1.1, .68], [.17, .19, .17], 0xa4d765);
+            return;
+        case 'Lantern':
+            blocks.add([x, .15, .68], [.18, .3, .18], timber);
+            blocks.add([x, .33, .68], [.54, .11, .54], 0x254560);
+            blocks.add([x, .61, .68], [.39, .46, .39], 0xffb42f);
+            blocks.add([x, .61, .68], [.23, .32, .41], 0xfff5ad);
+            blocks.add([x, .88, .68], [.6, .12, .6], 0x254560);
+            blocks.add([x, 1, .68], [.36, .12, .36], 0x3d7090);
+            blocks.add([x, 1.11, .68], [.11, .11, .11], 0xffb42f);
+            return;
+        case 'Flowers':
+            addFlowers(blocks, x);
+    }
+}
+
+function addFlowers(blocks: LandscapeBlocks, x: number) {
+    blocks.add([x, .16, .68], [.45, .32, .45], 0xc9563e);
+    blocks.add([x, .32, .68], [.53, .1, .53], 0xf48658);
+    for (const offset of [-.2, 0, .2]) {
+        const tip = offset ? .61 : .85;
+        const petals = offset ? 0xff5595 : 0xfff7dc;
+        blocks.add([x + offset, tip / 2 + .14, .68], [.055, tip - .28, .055], 0x4bb24c);
+        blocks.add([x + offset, tip, .68], [.12, .32, .12], petals);
+        blocks.add([x + offset, tip, .68], [.32, .12, .1], petals);
+        blocks.add([x + offset, tip, .75], [.1, .1, .05], 0xffbe21);
+    }
 }

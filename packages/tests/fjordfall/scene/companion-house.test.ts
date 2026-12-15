@@ -37,3 +37,15 @@ it('fits the same plot and leaves the centre open under three distinct rooflines
     expect(slopes.get('Round')).toBeGreaterThan(.05);
     expect(slopes.get('Gable')).toBeGreaterThan(slopes.get('Round')! + .08);
 });
+
+it('puts each decoration on the chosen side of the deck without covering the drawing', () => {
+    for (const decoration of ['Flowers', 'Lantern', 'Tree', 'Cushion'] as const) {
+        for (const side of ['left', 'right'] as const) {
+            const house = createCompanionHouse({ ...cabin, [side]: decoration });
+            const x = side === 'left' ? -1.22 : 1.22;
+            expect(front(house, x, .135)).toBeGreaterThan(.5);
+            expect(front(house, -x, .135)).toBeLessThan(-.8);
+            expect(front(house, x * .65, .135)).toBeLessThan(-.8);
+        }
+    }
+});
