@@ -36,7 +36,7 @@ also offers animation, walking and companion recipes.
 
 ![A hand-drawn letter and Pip looking at each other after placement](../../apps/fjordfall/first-play/phone-pip-glance.png)
 
-The first cast has one resident. The other landscape characters, starter
+The first cast has one resident. The five other characters, starter
 remixes and new kits below are ideas for later trials. Watch what players
 try unaided before choosing one. [Face placement](../../docs/decisions/fjordfall/fj38.md)
 and [resident ownership](../../docs/decisions/fjordfall/fj39.md) describe
@@ -187,6 +187,41 @@ the encounter. Never move player work or delay entry to make space.
   explains today's transfer limits. Shared residents would need agreement
   about who controls their behaviour and what copies can travel between worlds.
 
+## Compare the same world on a phone
+
+Run this separately from player sessions. Use a test profile, a physical
+phone and a remote browser inspector. Serve the production build from a
+trusted HTTPS origin. Keep the phone, browser, orientation, graphics and
+build fixed. Use a fresh quick Fjordfall world each time. The
+[starter](../../apps/fjordfall/src/terrain/starter-terrain.ts) uses seed 7,
+size 256 and no player objects. Let the offline download finish first.
+
+From the repository root, build the app and print the
+[measurement script](../../tests/playwright/fjordfall/phone-probe.ts)
+for the inspector. Review the script before running it.
+
+```sh
+npm --workspace fjordfall run build
+node --disable-warning=ExperimentalWarning -p "require('node:module').stripTypeScriptTypes(require('node:fs').readFileSync('tests/playwright/fjordfall/phone-probe.ts','utf8'))"
+```
+
+1. Open **Choose world → Quick world**. Set **Meet residents**. Run the
+   printed expression once in the phone page’s console, then tap **Fjordfall**.
+2. Keep the page visible and leave the controls alone until the result
+   appears (60-second timeout). Check that the reported choice and the scene agree. Record
+   errors or missing measurements separately. Never enter zero for missing data.
+3. Repeat in order **off, on, on, off, off, on**. Record the phone model,
+   browser version and build once. Keep the six results in order.
+
+Compare the median time from tap to first indexed WebGL draw in Play,
+the 95th percentile frame interval and the number of intervals above
+33.3 ms out of 90. Skip the first gap during the transition into Play.
+The first draw measures submission to WebGL. The
+display may update later. Cached response body bytes measure the offline
+app shell. Both choices install the same build, so this comparison cannot
+isolate how much space Pip's model adds. Repeat inconsistent results before
+changing rendering or adding another resident.
+
 ## How we learn whether it helps
 
 Invite five first-time players aged eight or older to make something in two
@@ -221,6 +256,13 @@ mark the step as assisted. Keep names, recordings and artwork out of the notes.
 | Could tell which work belonged to them | |
 | Found Hide and Show after the quiet-world request | |
 | Where help was needed or building slowed down | |
+
+Use the Pip-on session for the borrowing and quiet controls counts.
+For each player, compare time to the first original edit across both starts.
+Record “no edit” when appropriate. Look at the two starting orders separately
+in case a player learned the controls during their first session. An idea
+for a different character and a spontaneous search for one are distinct
+observations. Record what prompted the search before suggesting another world.
 
 Count independent successes separately from assisted ones. Keep the
 [original two-minute discovery task](fjordfall-living-drawings.md#how-we-will-know)
