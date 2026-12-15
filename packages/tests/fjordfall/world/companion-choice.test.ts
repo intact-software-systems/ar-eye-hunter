@@ -32,7 +32,7 @@ it('shows a changed choice immediately and remembers one resting companion after
     await choice.dispose();
     const reopened = new CompanionChoice(async () => store);
     await reopened.start();
-    expect(reopened.snapshot()).toEqual({ bond: resting, busy: false, temporary: false });
+    expect(reopened.snapshot()).toEqual({ bond: resting, busy: false, temporary: false, forgetFailed: false });
 });
 
 it('ignores a stale read and drains edits through forget before closing', async () => {
@@ -74,8 +74,9 @@ it('keeps the new choice for this session and reports an unavailable store', asy
         throw Error('offline');
     });
     await choice.start();
+    expect(choice.snapshot().forgetFailed).toBe(false);
     await choice.choose(fox);
-    expect(choice.snapshot()).toEqual({ bond: fox, busy: false, temporary: true });
+    expect(choice.snapshot()).toEqual({ bond: fox, busy: false, temporary: true, forgetFailed: false });
 });
 
 it('shows a failed write as temporary until a newer choice is saved', async () => {
@@ -92,11 +93,38 @@ it('shows a failed write as temporary until a newer choice is saved', async () =
     }));
     await choice.start();
     await choice.choose(fox);
-    expect(choice.snapshot()).toEqual({ bond: fox, busy: false, temporary: true });
+    expect(choice.snapshot()).toEqual({ bond: fox, busy: false, temporary: true, forgetFailed: false });
     writable = true;
     await choice.choose(resting);
-    expect(choice.snapshot()).toEqual({ bond: resting, busy: false, temporary: false });
+    expect(choice.snapshot()).toEqual({ bond: resting, busy: false, temporary: false, forgetFailed: false });
     const reopened = new CompanionChoice(async () => store);
     await reopened.start();
     expect(reopened.snapshot().bond).toEqual(resting);
+});
+
+it('warns when forgetting only worked locally and clears that warning after retry', async () => {
+    const store = memory();
+    let writable = false;
+    const choice = new CompanionChoice(async () => ({
+        ...store,
+        delete: async (key) => {
+            if (!writable) {
+                throw Error('unavailable');
+            }
+            return store.delete(key);
+        }
+    }));
+    await choice.start();
+    await choice.choose(fox);
+    await choice.choose(undefined);
+    expect(choice.snapshot()).toEqual({ bond: undefined, busy: false, temporary: true, forgetFailed: true });
+    const stale = new CompanionChoice(async () => store);
+    await stale.start();
+    expect(stale.snapshot().bond).toEqual(fox);
+    writable = true;
+    await choice.choose(undefined);
+    expect(choice.snapshot()).toEqual({ bond: undefined, busy: false, temporary: false, forgetFailed: false });
+    const reopened = new CompanionChoice(async () => store);
+    await reopened.start();
+    expect(reopened.snapshot().bond).toBeUndefined();
 });

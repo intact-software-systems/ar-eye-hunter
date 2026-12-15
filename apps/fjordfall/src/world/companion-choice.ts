@@ -37,6 +37,7 @@ export namespace CompanionChoice {
         readonly bond: CompanionBond | undefined;
         readonly busy: boolean;
         readonly temporary: boolean;
+        readonly forgetFailed: boolean;
     }
     export type Store = Pick<RallarDataStore<unknown>, 'get' | 'set' | 'delete' | 'close'>;
 }
@@ -44,7 +45,7 @@ export namespace CompanionChoice {
 export class CompanionChoice {
     private readonly queue = new KeyedSerialRuns<string>();
     private readonly listeners = new Set<() => void>();
-    private state: CompanionChoice.Snapshot = { bond: undefined, busy: true, temporary: false };
+    private state: CompanionChoice.Snapshot = { bond: undefined, busy: true, temporary: false, forgetFailed: false };
     private started = false;
     private disposed = false;
     private revision = 0;
@@ -79,12 +80,17 @@ export class CompanionChoice {
             try {
                 const value = await this.access('read');
                 if (!this.revision) {
-                    this.publish({ bond: isBond(value) ? value : undefined, busy: false, temporary: false });
+                    this.publish({
+                        bond: isBond(value) ? value : undefined,
+                        busy: false,
+                        temporary: false,
+                        forgetFailed: false
+                    });
                 }
             }
             catch {
                 if (!this.revision) {
-                    this.publish({ bond: undefined, busy: false, temporary: true });
+                    this.publish({ bond: undefined, busy: false, temporary: true, forgetFailed: false });
                 }
             }
         });
@@ -103,10 +109,10 @@ export class CompanionChoice {
                 temporary = true;
             }
             if (this.revision === revision) {
-                this.publish({ bond, busy: false, temporary });
+                this.publish({ bond, busy: false, temporary, forgetFailed: temporary && bond === undefined });
             }
         });
-        this.publish({ bond, busy: true, temporary: this.state.temporary });
+        this.publish({ bond, busy: true, temporary: this.state.temporary, forgetFailed: false });
         await saving;
     }
     private async access(mode: 'read' | 'write', bond?: CompanionBond) {
