@@ -47,21 +47,19 @@ export class Tumble {
         return head;
     }
 
-    pose({ tick, elapsed }: ResidentPose) {
-        const near = Number.isFinite(elapsed);
-        const jump = near ? THREE.MathUtils.clamp((elapsed - 22) / 40, 0, 1) : 0;
+    pose({ tick }: ResidentPose) {
+        const stride = Math.max(0, Math.min(tick, 210 - tick));
+        const jump = THREE.MathUtils.clamp((stride - 22) / 40, 0, 1);
         const arc = 4 * jump * (1 - jump);
-        const crouch = near
-            ? THREE.MathUtils.smoothstep(elapsed, 0, 17) - THREE.MathUtils.smoothstep(elapsed, 18, 24)
-            : 0;
-        const land = near ? Math.sin(Math.PI * THREE.MathUtils.smoothstep(elapsed, 62, 78)) : 0;
+        const crouch = THREE.MathUtils.smoothstep(stride, 0, 17) - THREE.MathUtils.smoothstep(stride, 18, 24);
+        const land = Math.sin(Math.PI * THREE.MathUtils.smoothstep(stride, 62, 78));
         const bend = 1.22 * crouch + .85 * arc + .74 * land;
         for (const leg of this.legs) {
             leg.rotation.x = -Math.sign(leg.position.z) * bend;
         }
         const tuck = .39 * (1 - Math.cos(bend)) - .105 * Math.sin(bend);
         this.body.position.set(-.41 + .82 * jump, .49 + .29 * jump + .64 * arc - tuck, 0);
-        this.head.rotation.z = .09 * Math.sin(tick / 41) - .29 * arc;
+        this.head.rotation.z = .09 * Math.sin(stride / 41) - .29 * arc;
         this.head.rotation.x = .28 * crouch + .2 * land;
     }
 }

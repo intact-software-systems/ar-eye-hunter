@@ -34,11 +34,11 @@ export class Kite {
         parts.piece(letter, { shape: 'round', at: [0, -.025, .05], size: [.12, .12, .05], color: 0xf45345 });
     }
 
-    pose({ tick, elapsed }: ResidentPose) {
-        const near = Number.isFinite(elapsed);
-        const roll = near ? THREE.MathUtils.smoothstep(elapsed, 0, 39) : 0;
-        const spread = near ? THREE.MathUtils.smoothstep(elapsed, 34, 64) : 0;
-        const lift = near ? THREE.MathUtils.smoothstep(elapsed, 56, 95) : 0;
+    pose({ tick }: ResidentPose) {
+        const runway = Math.max(0, Math.min(tick, 220 - tick));
+        const roll = THREE.MathUtils.smoothstep(runway, 0, 39);
+        const spread = THREE.MathUtils.smoothstep(runway, 34, 64);
+        const lift = THREE.MathUtils.smoothstep(runway, 56, 95);
         const flutter = Math.sin(tick * .17);
         this.cart.position.z = -.28 + .55 * roll;
         this.cart.position.y = (.49 - .065 * flutter) * lift;

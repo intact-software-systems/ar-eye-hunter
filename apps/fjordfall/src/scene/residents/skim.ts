@@ -41,21 +41,21 @@ export class Skim {
         body.add(parts.face.root);
     }
 
-    pose({ tick, elapsed, reduced }: ResidentPose) {
-        const near = Number.isFinite(elapsed);
-        const swim = near ? THREE.MathUtils.smoothstep(elapsed, 10, 66) : 0;
-        const bite = near ? Math.sin(Math.PI * THREE.MathUtils.smoothstep(elapsed, 47, 87)) : 0;
-        const beat = near ? Math.min(elapsed / 30, 3) : tick / 120;
+    pose({ tick }: ResidentPose) {
+        const swim = THREE.MathUtils.smoothstep(tick, 10, 66) - THREE.MathUtils.smoothstep(tick, 110, 185);
+        const bite = Math.sin(Math.PI * THREE.MathUtils.smoothstep(tick, 47, 87));
+        const beat = Math.min(tick / 30, 6);
         const wave = Math.sin(beat * Math.PI * 2);
         this.parts.flick(beat % 1);
         this.fin.rotation.x = -.82 + .31 * wave;
         for (const fold of this.fins) {
-            fold.rotation.z = fold.scale.x * (.2 + wave * (near ? .45 : .16));
+            fold.rotation.z = fold.scale.x * (.2 + wave * .45);
         }
         this.body.position.z = -.23 + .53 * swim;
         this.body.position.y = .41 + .035 * wave - .12 * bite;
         this.body.rotation.x = .22 * bite;
-        this.pellet.visible = !near || elapsed < 65;
-        this.ripple.scale.x = reduced ? 1.77 : 1.77 + .12 * Math.sin(tick / 22);
+        this.pellet.visible = tick < 65 || tick > 195;
+        this.pellet.scale.setScalar(tick < 65 ? 1 : THREE.MathUtils.smoothstep(tick, 195, 220));
+        this.ripple.scale.x = 1.77 + .12 * Math.sin(tick * Math.PI / 75);
     }
 }
