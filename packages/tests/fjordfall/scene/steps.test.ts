@@ -19,7 +19,7 @@ const walker: WorldObject = {
 };
 
 // Read physical contact from the rendered mesh. A lifted boot must clear the floor while the stance boot stays planted.
-function contact(mesh: CreationMesh) {
+function contact(mesh: CreationMesh, prints: THREE.Box3[] = []) {
     const floor = new THREE.Box3();
     mesh.root.updateMatrixWorld(true);
     mesh.travel!.root.traverseVisible((node) => {
@@ -35,6 +35,7 @@ function contact(mesh: CreationMesh) {
             const box = bounds.clone().applyMatrix4(matrix).applyMatrix4(node.matrixWorld);
             expect(box.min.y).toBeGreaterThan(-.00001);
             if (box.min.y < .00001) {
+                prints.push(box);
                 floor.union(box);
             }
         }
@@ -64,6 +65,43 @@ it('walks on alternating feet without sliding, reverses and rests under reduced 
         expect(step(.2 * height, true)).toEqual(rest);
         const size = computeTravelSize(computeSize(computeVolume(walker.sketch)), walker);
         expect(mesh.drawingBounds().max.y).toBeLessThanOrEqual(size.height + .00001);
+    }
+    finally {
+        mesh.dispose();
+        material.dispose();
+    }
+});
+
+it.each([0, 1])('crawls on alternating tripods beneath a thin drawing facing %i', (forward) => {
+    const shape: WorldObject = {
+        ...walker,
+        sketch: starter(['WWWWWWWWWWWWWWWW']),
+        forward,
+        travelDesign: { version: 1, gait: { kind: 'Crawl', tint: 0xff3355 } }
+    };
+    const material = new THREE.MeshLambertMaterial();
+    const mesh = new CreationMesh(shape, material);
+    const pose = new SoloPlay({ ...world, objects: [shape] }).advance(0, idleInput).poses[0];
+    const size = computeTravelSize(computeSize(computeVolume(shape.sketch)), shape);
+    const side = forward === 0 ? 'x' : 'z';
+    const direction = forward === 0 ? 'z' : 'x';
+    function feet(metres: number, reduced = false) {
+        mesh.play({ ...pose, travel: { metres, flying: false } }, 30, reduced);
+        const prints: THREE.Box3[] = [];
+        contact(mesh, prints);
+        const outer = new THREE.Box3().setFromObject(mesh.root, true);
+        expect(outer.max.x).toBeLessThanOrEqual(size.width / 2 + .00001);
+        expect(outer.max.z).toBeLessThanOrEqual(size.depth / 2 + .00001);
+        expect(outer.max.y).toBeLessThanOrEqual(size.height + .00001);
+        return prints.sort((a, b) => a.min[direction] - b.min[direction]).map((print) => Math.sign(print.min[side]));
+    }
+    try {
+        mesh.build();
+        const height = mesh.drawingBounds().min.y;
+        expect(feet(.2 * height, true)).toHaveLength(6);
+        const early = feet(.2 * height);
+        expect(early).toEqual([early[0], -early[0], early[0]]);
+        expect(feet(-.2 * height)).toEqual(early.map((sign) => -sign));
     }
     finally {
         mesh.dispose();

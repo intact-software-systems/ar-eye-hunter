@@ -70,7 +70,7 @@ export class MountedTravelParts {
         this.clearance = fit.clearance;
         this.scale = item.scale;
         if (item.travelDesign.gait) {
-            this.legs = new JointedLegs(fit.clearance, fit.side, item.travelDesign.gait.tint);
+            this.legs = new JointedLegs(fit, item.travelDesign.gait);
             this.root.add(this.legs.mesh);
         }
         this.radius = fit.radius * item.scale;

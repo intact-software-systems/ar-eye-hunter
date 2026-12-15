@@ -1,5 +1,7 @@
 import * as THREE from 'three';
 
+import type { Gait } from '../abilities/travel-design.ts';
+
 const sole = 0x26243c;
 const ivory = 0xfff5d1;
 const brass = 0xffb139;
@@ -7,7 +9,13 @@ const brass = 0xffb139;
 // Work in units of leg height, with the floor at zero and the nose pointing down -X.
 export class JointedLegs {
     readonly hips: THREE.Vector3[] = [];
-    readonly mesh = new THREE.InstancedMesh(new THREE.BoxGeometry(), new THREE.MeshLambertMaterial(), 16);
+    readonly mesh: THREE.InstancedMesh<THREE.BoxGeometry, THREE.MeshLambertMaterial>;
+    private readonly crawling: boolean;
+    private readonly hip = new THREE.Vector3();
+    private readonly knee = new THREE.Vector3();
+    private readonly ankle = new THREE.Vector3();
+    private readonly up = new THREE.Vector3(0, 1, 0);
+    private readonly midpoint = new THREE.Vector3();
     private readonly transform = new THREE.Matrix4();
     private readonly size = new THREE.Vector3();
     private readonly color = new THREE.Color();
@@ -16,13 +24,32 @@ export class JointedLegs {
     private index = 0;
     private distance?: number;
 
-    constructor(height: number, side: number, tint: number) {
+    constructor(
+        fit: { readonly clearance: number; readonly side: number; readonly length: number; },
+        gait: { readonly kind: Gait; readonly tint: number; }
+    ) {
+        const { clearance: height, side, length } = fit;
+        const { kind, tint } = gait;
+        this.crawling = kind === 'Crawl';
+        this.mesh = new THREE.InstancedMesh(
+            new THREE.BoxGeometry(),
+            new THREE.MeshLambertMaterial(),
+            8 * (this.crawling ? 6 : 2)
+        );
         this.height = height;
         this.tint = tint;
         this.mesh.scale.setScalar(height);
         this.mesh.position.y = -height;
         for (const sign of [-1, 1]) {
-            this.hips.push(new THREE.Vector3(0, 0, sign * (side * .72 + height * .24)));
+            if (this.crawling) {
+                const spacing = Math.max(length * .36, height);
+                for (const x of [-spacing, 0, spacing]) {
+                    this.hips.push(new THREE.Vector3(x, -.28 * height, sign * (side + height * .05)));
+                }
+            }
+            else {
+                this.hips.push(new THREE.Vector3(0, 0, sign * (side * .72 + height * .24)));
+            }
         }
         this.pose(0);
     }
@@ -33,19 +60,56 @@ export class JointedLegs {
         }
 
         this.index = 0;
+        const stride = this.crawling ? 1.04 : 1.36;
         for (const [i, hip] of this.hips.entries()) {
-            const cycle = distance / (1.36 * this.height) + i * .5;
+            const cycle = distance / (stride * this.height) + i * .5;
             const phase = cycle - Math.floor(cycle);
             const swing = Math.max(0, phase * 2 - 1);
             // The stance foot moves backwards exactly as far as the body moves forwards.
-            const x = phase <= .5 ? (phase - .25) * 1.36 : .34 * Math.cos(Math.PI * swing);
+            const x = stride * (phase <= .5 ? phase - .25 : .25 * Math.cos(Math.PI * swing));
             const y = .18 + .24 * Math.sin(Math.PI * swing) ** 2;
-            this.walk(x, y, hip.z / this.height);
+            if (this.crawling) {
+                this.crawl(hip, x, y);
+            }
+            else {
+                this.walk(x, y, hip.z / this.height);
+            }
         }
         this.distance = distance;
         this.mesh.instanceMatrix.needsUpdate = true;
         this.mesh.boundingSphere = null;
         this.mesh.boundingBox = null;
+    }
+
+    private crawl(base: THREE.Vector3, offset: number, y: number) {
+        const hip = this.hip.copy(base).divideScalar(this.height);
+        hip.y += 1;
+        const sign = Math.sign(hip.z);
+        const foot = this.ankle.set(hip.x + offset, y, hip.z + sign * 1.07);
+        // Bend upwards in the vertical plane through the foot, keeping both links the same length.
+        const reach = hip.distanceTo(foot);
+        const horizontal = Math.hypot(offset, 1.07);
+        const rise = Math.sqrt(.65 ** 2 - reach ** 2 / 4) / reach;
+        const outward = (hip.y - y) * rise / horizontal;
+        const knee = this.knee.lerpVectors(hip, foot, .5);
+        knee.x += offset * outward;
+        knee.z += sign * 1.07 * outward;
+        knee.y += horizontal * rise;
+        this.block(hip.x, hip.y, hip.z, .32, .30, .28, sole);
+        this.strut(hip, knee, .24, this.tint);
+        this.strut(knee, foot, .19, sole);
+        this.block(knee.x, knee.y, knee.z, .31, .30, .32, this.tint);
+        this.block(knee.x, knee.y, knee.z + sign * .16, .16, .16, .05, brass);
+        this.block(foot.x, foot.y + .02, foot.z, .30, .10, .27, ivory);
+        this.block(foot.x, foot.y - .06, foot.z, .35, .12, .35, this.tint);
+        this.block(foot.x, foot.y - .15, foot.z, .38, .06, .38, sole);
+    }
+
+    private strut(from: THREE.Vector3, to: THREE.Vector3, width: number, color: number) {
+        this.transform.identity().lookAt(from, to, this.up).scale(this.size.set(width, width, .65)).setPosition(
+            this.midpoint.lerpVectors(from, to, .5)
+        );
+        this.write(color);
     }
 
     private walk(x: number, y: number, z: number) {
@@ -71,6 +135,10 @@ export class JointedLegs {
 
     private block(x: number, y: number, z: number, w: number, h: number, d: number, color: number, angle = 0) {
         this.transform.makeRotationZ(angle).scale(this.size.set(w, h, d)).setPosition(x, y, z);
+        this.write(color);
+    }
+
+    private write(color: number) {
         this.mesh.setMatrixAt(this.index, this.transform);
         if (this.distance === undefined) {
             this.mesh.setColorAt(this.index, this.color.setHex(color));
