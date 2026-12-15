@@ -119,6 +119,8 @@ interface OrderedMessageInput {
     readonly ttlMs?: number | null;
     /** Absent sends the message under no supersedence key; a later message of the key replaces it while held. */
     readonly supersedenceKey?: string;
+    /** Absent orders the message on `chat`. */
+    readonly orderingKey?: string;
 }
 
 let fixtureCount = 0;
@@ -599,6 +601,25 @@ describe('the WS server, whose first copy of a browser origin\'s track follows a
         expect(rewritten?.kind === 'set-buffered' ? rewritten.expireAtTimestamp : undefined)
             .toBeLessThanOrEqual(stored!.ownerRetainUntilMs);
     });
+
+    // 5 and 6 both wait on 4, which ended at the origin; 7 names 3. Entering at 3 releases 5, 6 and 7 in one commit, each
+    // by its own work row, claimed in work-key order; a release row's work key holds the track key, hashed past 35
+    // characters, so the order follows the ordering key. Wherever 6's delivery is read before 5's completes, 6's slot
+    // still waits on 4, which has no stored slot and which the track's position has passed. On each key here it is.
+    it.each(['chat', 'chat-a', 'chat-b', 'chat-c'])(
+        'enters past two stored copies that wait on one sequence with no stored slot, on the ordering key %s',
+        async (orderingKey) => {
+            const fixture = createRenewalFixture('memory', { orderingObserver: 'every-track' });
+            for (const [seq, carrierPriorSeq] of [[3, 2], [5, 4], [6, 4], [7, 3]] as const) {
+                await fixture.runtime.admitIncomingMessage(wsLegMessage(seq, carrierPriorSeq, { orderingKey }), INBOUND_TEST_SOURCE);
+            }
+            await advanceThrough(fixture, [1_000, 3_000, 7_000]);
+            await fixture.runtime.admitIncomingMessage(wsLegMessage(8, 7, { orderingKey }), INBOUND_TEST_SOURCE);
+            await advanceTo(fixture, 7_000);
+
+            expect(fixture.deliveredMessages.map((message) => message.ordering?.seq)).toEqual([3, 5, 6, 7, 8]);
+        }
+    );
 
     it('refuses the late WS send as before its entry once the hold has ended', async () => {
         const fixture = createRenewalFixture('memory', { orderingObserver: 'every-track' });
@@ -1194,7 +1215,7 @@ function orderedMessage(seq: number, input: OrderedMessageInput = {}): ALMessage
         { ...message, id: { ...message.id, msgId: String(seq) } },
         { recipientPeerIds: [INBOUND_TEST_SELF_PEER_ID], snapshotVersion: 1 }
     );
-    return { ...frozen, ordering: { orderingKey: 'chat', seq } };
+    return { ...frozen, ordering: { orderingKey: input.orderingKey ?? 'chat', seq } };
 }
 
 interface PassedCopiesBehindHeldThird {

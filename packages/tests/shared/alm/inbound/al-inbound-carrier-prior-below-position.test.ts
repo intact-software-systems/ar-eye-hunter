@@ -19,6 +19,9 @@ import {
 } from '../inbound-runtime-test-fixture.ts';
 
 const ROOM = { applicationId: 'app-1', workspaceId: 'workspace-1', groupId: 'room' };
+// A release row's work key holds the track key, hashed past 35 characters, and the worker claims the rows one commit
+// writes in work-key order: on `chat` 4's row comes before 5's, on `chat-a` and `chat-c` 5's comes first.
+const RELEASE_ORDERING_KEYS = ['chat', 'chat-a', 'chat-b', 'chat-c'];
 
 describe('the WS server releases a held WS-leg copy whose carrier prior the track has passed', () => {
     afterEach(() => {
@@ -138,32 +141,30 @@ describe('the WS server releases a held WS-leg copy whose carrier prior the trac
     });
 
     // The track rests on a sequence with no stored slot, which no delivery completes: 2's release steps over it last,
-    // where the copy that waited on it expired first, or it is the copy that expired. Every copy after it waits on it,
-    // so nothing more is delivered and the strict gate ends each `resync-required`, as on main. On the deleted form the
-    // stored 5 and 7 released with 8 end so too, where main keeps them held until they expire (pinned above).
+    // where the copy that waited on it expired first, or it is the copy that expired. The WS server steps over such a
+    // sequence once its position passed it (D1106, fourth ruling): each copy after it is delivered, in order, after the
+    // stored copies released before it. On the deleted form 8 names 3 and releases the stored 5 and 7 first; 5 waits on
+    // 4, never sent, and 7 on 6, which expired.
     it.each([
         {
             form: 'a slot a newer copy of its key deleted',
             held: () => [copy(1, 0), copy(3, 2, 'K'), copy(6, 3, undefined, 2_000), copy(7, 6, 'K'), copy(5, 4)],
             later: () => [copy(2, 1), copy(8, 3), copy(9, 8)],
-            delivered: [1, 2],
-            ended: [8, 9]
+            delivered: [1, 2, 5, 7, 8, 9]
         },
         {
             form: 'a held copy that expired, which the next copy names',
             held: () => [copy(1, 0), copy(3, 2), copy(4, 3, undefined, 2_000)],
             later: () => [copy(2, 1), copy(5, 4), copy(6, 5)],
-            delivered: [1, 2, 3],
-            ended: [5, 6]
+            delivered: [1, 2, 3, 5, 6]
         },
         {
             form: 'a held copy that expired, which the origin\'s walk passed',
             held: () => [copy(1, 0), copy(3, 2), copy(4, 3, undefined, 2_000)],
             later: () => [copy(2, 1), copy(5, 3), copy(6, 5)],
-            delivered: [1, 2, 3],
-            ended: [5, 6]
+            delivered: [1, 2, 3, 5, 6]
         }
-    ])('ends each copy after a position resting on $form resync-required, and delivers nothing past it', async ({ held, later, delivered, ended }) => {
+    ])('continues past a position resting on $form', async ({ held, later, delivered }) => {
         vi.useFakeTimers({ toFake: ['Date'] });
         vi.setSystemTime(1_800_000_000_000);
         const resyncs: ALInboundResyncRequired[] = [];
@@ -180,7 +181,46 @@ describe('the WS server releases a held WS-leg copy whose carrier prior the trac
         fixture.runtime.dispose();
 
         expect(fixture.deliveredMessages.map((msg) => msg.ordering?.seq)).toEqual(delivered);
-        expect(resyncs.map((resync) => resync.msg.ordering?.seq)).toEqual(expect.arrayContaining(ended));
+        expect(resyncs).toEqual([]);
+    });
+
+    // 4 and 5 both wait on 3, which ended at the origin; 6 names 2, so the origin awaited none of 3, 4 or 5 when it sent
+    // 6. The release at 2, or 6's arrival at 2, releases 4, 5 and 6 in one commit, each by its own work row. Where the
+    // ordering key puts 5's row before 4's (`RELEASE_ORDERING_KEYS`), 5's delivery is read before 4's completes, while
+    // 5's slot still waits on 3, which has no stored slot and which the track's position has passed.
+    describe.each(RELEASE_ORDERING_KEYS)('on the ordering key %s', (orderingKey) => {
+        it.each([
+            { path: 'a release', copies: () => [copy(1, 0), copy(4, 3), copy(5, 3), copy(6, 2), copy(2, 1), copy(7, 6)] },
+            { path: 'an arrival', copies: () => [copy(1, 0), copy(2, 1), copy(4, 3), copy(5, 3), copy(6, 2), copy(7, 6)] }
+        ])('delivers each stored copy $path passes, though two wait on a sequence with no stored slot', async ({ copies }) => {
+            const delivered = await admitInOrder(copies().map((msg) => onOrderingKey(orderingKey, msg)));
+
+            expect(delivered).toEqual([1, 2, 4, 5, 6, 7]);
+        });
+    });
+
+    // 4 waits on 3, which ended at the origin, and lives 3 s; 6 waits on 5, which ended too; 7 names 2. 2 arrives at
+    // 2.990 s and its commit releases 4, 6 and 7, each waiting on the copy released before it. 4 expires at 3 s, before
+    // its row runs: 4 is never delivered, and 6, waiting on it, must not wait on it for good.
+    it('delivers the copies released after a stored copy that expires between its release and its dispatch', async () => {
+        vi.useFakeTimers({ toFake: ['Date'] });
+        vi.setSystemTime(1_800_000_000_000);
+        const resyncs: ALInboundResyncRequired[] = [];
+        const fixture = createEveryTrackRuntime('carrier-prior-below-position-expired-released', undefined, (resync) => {
+            resyncs.push(resync);
+        });
+        for (const msg of [copy(1, 0), copy(4, 3, undefined, 3_000), copy(6, 5), copy(7, 2)]) {
+            await admitAndRun(fixture, msg);
+        }
+        vi.setSystemTime(1_800_000_002_990);
+        await fixture.runtime.admitIncomingMessage(copy(2, 1), INBOUND_TEST_SOURCE);
+        vi.setSystemTime(1_800_000_003_001);
+        await runInboundWorkDueNow(fixture);
+        await admitAndRun(fixture, copy(8, 7));
+        fixture.runtime.dispose();
+
+        expect(fixture.deliveredMessages.map((msg) => msg.ordering?.seq)).toEqual([1, 2, 6, 7, 8]);
+        expect(resyncs).toEqual([]);
     });
 
     it('refuses an arrival whose track took a copy after its read, and releases that copy on the retry', async () => {
@@ -252,6 +292,45 @@ describe('the WS server releases a held WS-leg copy whose carrier prior the trac
     });
 });
 
+describe('a browser session past a held copy that expired', () => {
+    afterEach(() => {
+        vi.useRealTimers();
+    });
+
+    // As on main: 3, held for 2, expires, and 4, held for 3, names it. 2's release passes 3, which has no stored slot, so
+    // 4 waits on a sequence no delivery completes: a session answers 4 and 5 resync-required. Only the WS server steps
+    // over such a sequence.
+    it('answers the held copy that names the expired one resync-required once its gap closes', async () => {
+        vi.useFakeTimers({ toFake: ['Date'] });
+        vi.setSystemTime(1_800_000_000_000);
+        const resyncs: ALInboundResyncRequired[] = [];
+        const fixture = createInboundTestRuntime({
+            carrier: 'ws',
+            orderingObserver: 'addressed',
+            canDispatchMessage: () => true,
+            stores: createInboundTestStores({
+                namespace: 'carrier-prior-below-position-session-expired',
+                storage: 'memory',
+                observer: createPassThroughIndexedDbOperationObserver()
+            }),
+            random: () => 0,
+            effectWorkerId: 'carrier-prior-below-position-session-expired',
+            onResyncRequired: (resync) => resyncs.push(resync)
+        });
+        for (const msg of [sessionCopy(1, 0), sessionCopy(3, 2, 2_000), sessionCopy(4, 3)]) {
+            await admitAndRun(fixture, msg);
+        }
+        vi.setSystemTime(1_800_000_003_000);
+        for (const msg of [sessionCopy(2, 1), sessionCopy(5, 4)]) {
+            await admitAndRun(fixture, msg);
+        }
+        fixture.runtime.dispose();
+
+        expect(fixture.deliveredMessages.map((msg) => msg.ordering?.seq)).toEqual([1, 2]);
+        expect(resyncs.map((resync) => resync.msg.ordering?.seq)).toEqual(expect.arrayContaining([4, 5]));
+    });
+});
+
 async function admitInOrder(copies: readonly ALMessage[]): Promise<readonly (number | undefined)[]> {
     const fixture = createEveryTrackRuntime(
         `carrier-prior-below-position-${copies.map((msg) => msg.ordering?.seq).join('-')}-${copies.length}`
@@ -261,6 +340,17 @@ async function admitInOrder(copies: readonly ALMessage[]): Promise<readonly (num
     }
     fixture.runtime.dispose();
     return fixture.deliveredMessages.map((msg) => msg.ordering?.seq);
+}
+
+/** The copy as a browser session receives it: its record names, for this receiver, the sequence sent it before. */
+function sessionCopy(seq: number, priorSeq: number, ttlMs = 60_000): ALMessage {
+    const { ordering, ...message } = copy(seq, 0, undefined, ttlMs);
+    return { ...message, ordering: { orderingKey: ordering!.orderingKey, seq, priorSeqByRecipient: { [INBOUND_TEST_SELF_PEER_ID]: priorSeq } } };
+}
+
+/** The same copy on the track of another ordering key. */
+function onOrderingKey(orderingKey: string, msg: ALMessage): ALMessage {
+    return { ...msg, ordering: { ...msg.ordering!, orderingKey } };
 }
 
 /** The inbound runtime as the WS server runs it: it orders every track it admits. */

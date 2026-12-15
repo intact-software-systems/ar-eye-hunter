@@ -153,6 +153,97 @@ describe('the WS server releases a browser origin\'s held WS-leg copy whose carr
     }, 30_000);
 });
 
+// Receipted sends; chat-3 is lost until it ends, so the origin's walk names it for chat-4 and chat-5, both confirmed, and
+// chat-2 for chat-6 (in the release form, where chat-2 is lost until healed) or 0 (in the arrival form). chat-6's
+// release or arrival releases the stored chat-4 and chat-5 in one commit, each by its own work row. The server claims
+// one commit's rows in work-key order, and a release row's work key holds the track key, hashed past 35 characters: on
+// `chat1` and `chat3` chat-5's delivery is read before chat-4's completes, while chat-5's slot still waits on chat-3,
+// which has no stored slot and which the track's position has passed. On `chat` and `chat2` chat-4's comes first.
+describe.concurrent('the WS server delivers two stored copies that name one ended WS send', () => {
+    it.for([
+        { form: 'release', orderingKey: 'chat' },
+        { form: 'release', orderingKey: 'chat1' },
+        { form: 'release', orderingKey: 'chat2' },
+        { form: 'release', orderingKey: 'chat3' },
+        { form: 'arrival', orderingKey: 'chat' },
+        { form: 'arrival', orderingKey: 'chat1' },
+        { form: 'arrival', orderingKey: 'chat2' },
+        { form: 'arrival', orderingKey: 'chat3' }
+    ])(
+        'delivers both and keeps the track at a copy\'s $form, on the ordering key $orderingKey',
+        { timeout: 30_000 },
+        async ({ form, orderingKey }, { expect }) => {
+            const losses = { ...(form === 'release' ? { 'chat-2': Number.POSITIVE_INFINITY } : {}), 'chat-3': Number.POSITIVE_INFINITY };
+            const link = await createLossyLink(losses, [], orderingKey);
+            const receipted = { ack: 'receiver' } as const;
+            await link.send(1, receipted);
+            await link.run(600);
+            await link.send(2, receipted);
+            if (form === 'arrival') {
+                await link.run(600);
+            }
+            await link.send(3, { ...receipted, ttlMs: 1_500 });
+            await link.send(4, receipted);
+            await link.run(400);
+            await link.send(5, receipted);
+            await link.run(1_500);
+            await link.send(6, receipted);
+            await link.run(400);
+            link.heal('chat-2');
+            await link.run(3_500);
+            await link.send(7, receipted);
+            await link.run(1_200);
+            await link.send(8, receipted);
+
+            expect(link.carrierPriorSeqs()).toMatchObject({ 'chat-4': 3, 'chat-5': 3, 'chat-6': form === 'release' ? 2 : 0 });
+            await expect.poll(link.receivedByPeer, { timeout: 8_000, interval: 50 })
+                .toEqual(['chat-1', 'chat-2', 'chat-4', 'chat-5', 'chat-6', 'chat-7', 'chat-8']);
+        }
+    );
+});
+
+// Receipted sends. chat-2 is held on the wire; chat-3 and chat-5 are lost until they end, so chat-4 names chat-3, chat-6
+// names chat-5, and chat-7, sent once the server confirmed chat-4 and chat-6, names chat-2. chat-2 reaches the server
+// a few milliseconds before chat-4 expires, so chat-4 is released and expires before its row runs; at 15 ms or more it
+// is delivered first. Either way chat-6 and every later copy are delivered. Several leads run at once: the window between
+// the release's commit and chat-4's dispatch depends on the server's load.
+describe.concurrent('the WS server delivers the copies released after one that expires before its dispatch', () => {
+    it.for([4, 6, 8, 10, 15, 20])('delivers them when chat-2 arrives %i ms before chat-4 expires', { timeout: 30_000 }, async (leadMs, { expect }) => {
+        const link = await createLossyLink({
+            'chat-2': Number.POSITIVE_INFINITY,
+            'chat-3': Number.POSITIVE_INFINITY,
+            'chat-5': Number.POSITIVE_INFINITY
+        }, []);
+        const receipted = { ack: 'receiver' } as const;
+        await link.send(1, receipted);
+        await link.run(400);
+        await link.send(2, receipted);
+        await link.send(3, { ...receipted, ttlMs: 300 });
+        await link.send(4, { ...receipted, ttlMs: 3_000 });
+        await link.run(500);
+        await link.send(5, { ...receipted, ttlMs: 300 });
+        await link.run(100);
+        await link.send(6, receipted);
+        await link.run(500);
+        await link.send(7, receipted);
+        await link.run(300);
+        const arriveAtMs = link.expiresAtMs('chat-4') - leadMs;
+        await link.run(arriveAtMs - Date.now() - 60);
+        while (Date.now() < arriveAtMs) {
+            // A busy wait: a timer may fire late by more than the lead.
+        }
+        await link.deliverLost('chat-2');
+        await link.run(2_500);
+        await link.send(8, receipted);
+
+        expect(link.carrierPriorSeqs()).toMatchObject({ 'chat-4': 3, 'chat-6': 5, 'chat-7': 2 });
+        await expect.poll(async () => (await link.receivedByPeer()).filter((msgId) => msgId !== 'chat-4'), {
+            timeout: 8_000,
+            interval: 50
+        }).toEqual(['chat-1', 'chat-2', 'chat-6', 'chat-7', 'chat-8']);
+    });
+});
+
 interface SendSpec {
     readonly supersedenceKey?: string;
     readonly ttlMs?: number;
@@ -169,19 +260,26 @@ interface LossyLink {
     receivedByPeer(): Promise<readonly string[]>;
     /** Ends the loss of a message's frames: its next send or repair reaches the server. */
     heal(msgId: string): void;
+    /** Hands the server, now, the first copy of a message whose frames were lost. */
+    deliverLost(msgId: string): Promise<void>;
+    /** The deadline the first copy of a sent message states. */
+    expiresAtMs(msgId: string): number;
 }
 
 /**
  * The origin's WS pair beside its RTC carrier, writing to the WS server; each named message loses that many frames, and
- * the server's receipts for each message in `lostReceiptsOf` never reach the origin.
+ * the server's receipts for each message in `lostReceiptsOf` never reach the origin. The origin orders its sends on
+ * `orderingKey`.
  */
 async function createLossyLink(
     losses: Readonly<Record<string, number>>,
-    lostReceiptsOf: readonly string[]
+    lostReceiptsOf: readonly string[],
+    orderingKey = 'chat'
 ): Promise<LossyLink> {
     const server = await createServer();
     const remainingLosses = new Map(Object.entries(losses));
     const carrierPriorSeqs: Record<string, number | undefined> = {};
+    const firstCopies = new Map<string, ALMessage>();
     const stores = createSharedHeadCarrierStores(
         ORIGIN,
         new InMemoryAdmissionBackend(createInMemoryALAdmissionState(new InMemoryQueueBox(new Map())), Date.now)
@@ -199,6 +297,9 @@ async function createLossyLink(
         sendPreparedMessage: async (_prepared, _phase, lifecycle) => {
             const copy = lifecycle.canonicalMessage;
             carrierPriorSeqs[copy.id.msgId] ??= copy.ordering?.carrierPriorSeq;
+            if (!firstCopies.has(copy.id.msgId)) {
+                firstCopies.set(copy.id.msgId, copy);
+            }
             const remaining = remainingLosses.get(copy.id.msgId) ?? 0;
             remainingLosses.set(copy.id.msgId, remaining - 1);
             if (remaining <= 0) {
@@ -226,7 +327,7 @@ async function createLossyLink(
     };
     return {
         send: async (seq, spec = {}) => {
-            const admitted = await runtime.enqueueIfAbsent(createChatMessage(seq, spec));
+            const admitted = await runtime.enqueueIfAbsent(createChatMessage(seq, spec, orderingKey));
             expect(admitted.verdict.kind, admitted.reason).toBe('admitted');
             await runOnce();
         },
@@ -235,6 +336,11 @@ async function createLossyLink(
             remainingLosses.set(msgId, 0);
         },
         carrierPriorSeqs: () => carrierPriorSeqs,
+        deliverLost: async (msgId) => {
+            expect(await server.instance.service.acceptIncomingMessage(firstCopies.get(msgId)!, ORIGIN))
+                .toMatchObject({ right: {} });
+        },
+        expiresAtMs: (msgId) => firstCopies.get(msgId)!.constraints!.expiresAtMs!,
         receivedByPeer: async () => {
             await runOnce();
             return toReceivedChatIds(server.peer);
@@ -272,7 +378,7 @@ async function createServer() {
 }
 
 /** The origin's ordered chat send in the room, at the browser's lane-send defaults unless `spec` says: `ack: 'none'`, 30 s. */
-function createChatMessage(seq: number, spec: SendSpec): ALMessage {
+function createChatMessage(seq: number, spec: SendSpec, orderingKey: string): ALMessage {
     const { supersedenceKey } = spec;
     const message = newALBroadcastMessage({
         createdAtEpochMs: Date.now(),
@@ -286,7 +392,7 @@ function createChatMessage(seq: number, spec: SendSpec): ALMessage {
             ttlMs: spec.ttlMs ?? 30_000,
             ack: spec.ack ?? 'none',
             reliability: 'at-least-once',
-            ordering: { orderingKey: 'chat' },
+            ordering: { orderingKey },
             ...(supersedenceKey === undefined
                 ? {}
                 : { qos: { supersedence: { algo: 'latest-wins', opts: { supersedenceKey } } } })

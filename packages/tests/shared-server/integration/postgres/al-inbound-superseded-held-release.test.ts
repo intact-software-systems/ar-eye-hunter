@@ -258,6 +258,47 @@ describe.skipIf(process.env.RALLAR_POSTGRES_INTEGRATION !== '1')('PostgreSQL rel
         expect(resyncs).toEqual([]);
     });
 
+    // The WS server's setting. 4 and 5 both wait on 3, which ended at the origin; 6 names 2. The admission of 2 releases
+    // 4, 5 and 6 in one commit. The lane claims rows by their due time and then their insertion; the absent consumer of
+    // one copy hands its row back, so the other is read first, in either order: 5 waits on 3, which has no stored slot
+    // and which the track's position passed.
+    it.each([
+        { absent: 'fourth', order: 'the higher read first' },
+        { absent: 'fifth', order: 'the lower read first' }
+    ])('delivers two stored copies released past one sequence with no stored slot, $order', async ({ absent }) => {
+        const resyncs: ALInboundResyncRequired[] = [];
+        let consumerPresent = false;
+        const fixture = createInboundTestRuntime({
+            carrier: 'ws',
+            orderingObserver: 'every-track',
+            canDispatchMessage: (msg) => consumerPresent || msg.id.msgId !== absent,
+            stores: createPostgresInboundRuntimeStores(sql!, `${RUN_ID}:two-past-one-${absent}`),
+            effectWorkerId: `al-inbound:${RUN_ID}:two-past-one-${absent}`,
+            onResyncRequired: (resync) => resyncs.push(resync)
+        });
+        await admit(fixture, toWsLegCopy('first', 1, 0));
+        await admit(fixture, toWsLegCopy('fourth', 4, 3));
+        await admit(fixture, toWsLegCopy('fifth', 5, 3));
+        await admit(fixture, toWsLegCopy('sixth', 6, 2));
+        await admit(fixture, toWsLegCopy('second', 2, 1));
+        await expect.poll(async () => {
+            await fixture.queueEngine.runOnce();
+            return fixture.deliveredMessages.map((msg) => msg.id.msgId);
+        }).toContain('second');
+        for (let round = 0; round < HANDED_BACK_ROUNDS; round += 1) {
+            await fixture.queueEngine.runOnce();
+        }
+
+        consumerPresent = true;
+        await admit(fixture, toWsLegCopy('seventh', 7, 6));
+        await expect.poll(async () => {
+            await fixture.queueEngine.runOnce();
+            return fixture.deliveredMessages.map((msg) => msg.id.msgId);
+        }, { timeout: HANDED_BACK_DELIVERY_TIMEOUT_MS }).toEqual(['first', 'second', 'fourth', 'fifth', 'sixth', 'seventh']);
+        await expect.poll(async () => (await fixture.stores.admissionStore.readOrderedDelivery(TRACK_KEY, Number.MAX_SAFE_INTEGER)).completedThrough).toBe(7);
+        expect(resyncs).toEqual([]);
+    }, 2 * HANDED_BACK_DELIVERY_TIMEOUT_MS);
+
     // The track holds its start for 2, 3's WS send. 5 waits on 4, which ended; 6 names 3. The bounded hold's commit
     // enters at 3 and releases 5 before 6, its slot rewritten to wait on 3. The queue runs on the database's clock.
     it('ends the bounded hold at the held copy and delivers a stored copy below one released there, in order', async () => {
