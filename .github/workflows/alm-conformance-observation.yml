@@ -1,64 +1,35 @@
 name: ALM Conformance Observation
 
+# MEASUREMENT ONLY, NOT TO MERGE. On this branch the workflow runs one cell, relayed-loss-repair, repeated, so that one
+# dispatch yields many relayed loss repairs. Jobs differ only in carrier and in a CPU load they start beside the lane,
+# so some runners measure slow; each sample is classified afterwards by its own readiness-probe latency.
 on:
-  push:
-    branches: [main]
-    paths-ignore:
-      - 'performance-observations/**'
-  pull_request:
-    types: [opened, synchronize, reopened, ready_for_review]
   workflow_dispatch:
 
-# A newer run of one pull request cancels the older one; a push or dispatched run has a group of its own, so every main
-# push the trigger admits (all but one that changes only performance-observations/**) is observed.
 concurrency:
-  group: alm-conformance-observation-${{ github.event.pull_request.number || github.run_id }}
-  cancel-in-progress: true
+  group: alm-relayed-loss-measurement-${{ github.run_id }}
+  cancel-in-progress: false
 
 permissions:
   contents: read
   actions: read
 
 jobs:
-  # Only a pull request that is not a draft asks whether its diff can change the lane.
-  alm-changes:
-    name: Detect ALM lane changes
-    if: ${{ github.event_name == 'pull_request' && github.event.pull_request.draft == false }}
+  relayed-loss-measurement:
+    name: Relayed loss measurement (${{ matrix.carrier }}, load ${{ matrix.load }}, shard ${{ matrix.shard }})
     runs-on: ubuntu-latest
-    timeout-minutes: 5
-    outputs:
-      run_full_scope: ${{ steps.detect.outputs.run_full_scope }}
-    steps:
-      - uses: actions/checkout@v7
-        with:
-          fetch-depth: 0
-      - name: Detect changes that can change the ALM lane
-        id: detect
-        run: node scripts/alm-lane-selection.mjs --base "${{ github.event.pull_request.base.sha }}" --head "${{ github.event.pull_request.head.sha }}"
-
-  # The full scope against the PostgreSQL API over the carriers that are not required. Non-blocking: no job waits for
-  # it, so its minutes never lengthen a verdict or a deployment; the required smoke scope runs in the Release Gate's
-  # alm-smoke lane, and the required carriers' full scope in its alm-full lane. Each matrix leg runs on a runner of its
-  # own, with a fresh database per run: one leg per carrier, except that a carrier whose job took more than 30 minutes
-  # is split by family across two legs. rtc took 36.5 minutes as one job in run 45009025510, so it runs as two; an
-  # empty family list runs every family. A failed detection leaves run_full_scope empty, which runs the full scope.
-  alm-conformance-observation:
-    name: ALM conformance observation (${{ matrix.carrier }}${{ matrix.families && format(', {0}', matrix.families) || '' }})
-    needs: alm-changes
-    if: ${{ !cancelled() && (github.event_name != 'pull_request' || (github.event.pull_request.draft == false && needs.alm-changes.outputs.run_full_scope != 'false')) }}
-    runs-on: ubuntu-latest
-    timeout-minutes: 60
+    timeout-minutes: 45
     continue-on-error: true
     strategy:
       fail-fast: false
       matrix:
         include:
-          - carrier: rtc
-            families: two-agent,addressed,same-context
-          - carrier: rtc
-            families: three-agent,same-principal,four-role
-          - carrier: rtc-with-ws-fallback
-            families: ''
+          - { carrier: rtc, load: 0, shard: 1 }
+          - { carrier: rtc, load: 0, shard: 2 }
+          - { carrier: rtc, load: 0, shard: 3 }
+          - { carrier: rtc, load: 1, shard: 4 }
+          - { carrier: rtc, load: 2, shard: 5 }
+          - { carrier: rtc-with-ws-fallback, load: 0, shard: 6 }
     services:
       postgres:
         image: postgres:16
@@ -76,6 +47,8 @@ jobs:
     env:
       DATABASE_URL: postgresql://app:app@localhost:5432/appdb
       RALLAR_API_CONFIGURATION_PROFILE: prod-in-memory
+      # No RTT re-plan under a repeated cell: the path must hold for the whole run.
+      RALLAR_RTC_TOPOLOGY_RTT_REPLAN_MINIMUM_LAYOUT_AGE_MS: '3600000'
 
     steps:
       - name: Checkout repo
@@ -92,157 +65,40 @@ jobs:
       - name: Run Postgres migrations
         run: npm run db:migrate
 
-      - name: Observe the ALM conformance lane over ${{ matrix.carrier }}
-        uses: ./.github/actions/alm-conformance-lane
-        with:
-          carrier: ${{ matrix.carrier }}
-          scope: full
-          families: ${{ matrix.families }}
+      - name: Start the CPU load
+        if: ${{ matrix.load > 0 }}
+        run: |
+          nproc
+          for i in $(seq 1 ${{ matrix.load }}); do (while :; do :; done) & done
+          echo "started ${{ matrix.load }} busy loops"
 
-      - name: Upload the ALM conformance lane results over ${{ matrix.carrier }}
-        if: ${{ always() }}
-        uses: ./.github/actions/alm-conformance-lane-results
-        with:
-          carrier: ${{ matrix.carrier }}
-          scope: full
-          families: ${{ matrix.families }}
-
-  # The full scope over the required carriers (G1: ws), observed on main pushes and on dispatch, so the lane ledger keeps
-  # counting them. On a pull request the Release Gate's alm-full lane runs them, blocking, so they run here on no pull
-  # request. ws took 31.6 minutes as one job in run 45055329614, so it runs as two legs split by family.
-  alm-required-carrier-observation:
-    name: ALM conformance observation (${{ matrix.carrier }}${{ matrix.families && format(', {0}', matrix.families) || '' }})
-    if: ${{ github.event_name != 'pull_request' }}
-    runs-on: ubuntu-latest
-    timeout-minutes: 60
-    continue-on-error: true
-    strategy:
-      fail-fast: false
-      matrix:
-        include:
-          - carrier: ws
-            families: two-agent,addressed,same-context
-          - carrier: ws
-            families: three-agent,same-principal,four-role
-    services:
-      postgres:
-        image: postgres:16
+      # Each run writes its observation to the same file names, so every run's results move to a numbered folder
+      # before the next starts. No run starts after 22 minutes, and none outlasts 12, so the job ends inside 45.
+      - name: Run relayed-loss-repair repeated over ${{ matrix.carrier }}
         env:
-          POSTGRES_USER: app
-          POSTGRES_PASSWORD: app
-          POSTGRES_DB: appdb
-        ports:
-          - 5432:5432
-        options: >-
-          --health-cmd "pg_isready -U app -d appdb"
-          --health-interval 5s
-          --health-timeout 3s
-          --health-retries 20
-    env:
-      DATABASE_URL: postgresql://app:app@localhost:5432/appdb
-      RALLAR_API_CONFIGURATION_PROFILE: prod-in-memory
+          RALLAR_BLACK_BOX_ALM_CARRIERS: ${{ matrix.carrier }}
+          RALLAR_BLACK_BOX_ALM_SCOPE: full
+          RALLAR_BLACK_BOX_ALM_FAMILIES: three-agent
+          RALLAR_BLACK_BOX_ALM_ONLY: relayed-loss-repair
+        run: |
+          mkdir -p measurement
+          deadline=$(( $(date +%s) + 22 * 60 ))
+          run=0
+          while [ $(date +%s) -lt $deadline ]; do
+            run=$(( run + 1 ))
+            started=$(date +%s)
+            npm run test:rallar:full-stack:postgres:alm -- --global-timeout=720000 > measurement/run-$run.log 2>&1 \
+              && echo "run $run passed in $(( $(date +%s) - started )) s" \
+              || echo "run $run FAILED in $(( $(date +%s) - started )) s"
+            tail -5 measurement/run-$run.log
+            mv apps/rallar-black-box/test-results measurement/run-$run || true
+          done
 
-    steps:
-      - name: Checkout repo
-        uses: actions/checkout@v7
-        with:
-          fetch-depth: 0
-
-      - name: Set up the lane
-        uses: ./.github/actions/release-gate-setup
-        with:
-          bun: 'true'
-          playwright: 'true'
-
-      - name: Run Postgres migrations
-        run: npm run db:migrate
-
-      - name: Observe the ALM conformance lane over ${{ matrix.carrier }}
-        uses: ./.github/actions/alm-conformance-lane
-        with:
-          carrier: ${{ matrix.carrier }}
-          scope: full
-          families: ${{ matrix.families }}
-
-      - name: Upload the ALM conformance lane results over ${{ matrix.carrier }}
-        if: ${{ always() }}
-        uses: ./.github/actions/alm-conformance-lane-results
-        with:
-          carrier: ${{ matrix.carrier }}
-          scope: full
-          families: ${{ matrix.families }}
-
-  # The lane's own legs start the API with an RTT re-plan age of 120 s, so no re-plan falls under a cell's hold. This
-  # leg runs the three-agent family over rtc once more at the server's default age of 15 s, where a layout can change
-  # under the relayed gap cells' holds, and is read for two things only: whether the layout assessment named such a
-  # change, and whether a track step failed because a released send was never handed to a page's application. It runs
-  # on main pushes and on dispatch, never on a pull request, where it would show red for an open product defect the
-  # pull request did not cause. Nothing waits for it, and the lane ledger does not read its job or its artifacts. It
-  # goes when a lane cell can place a path's middle, or on the maintainer's word.
-  alm-replan-exposure:
-    name: ALM re-plan exposure (rtc, three-agent)
-    if: ${{ github.event_name != 'pull_request' }}
-    runs-on: ubuntu-latest
-    timeout-minutes: 60
-    continue-on-error: true
-    services:
-      postgres:
-        image: postgres:16
-        env:
-          POSTGRES_USER: app
-          POSTGRES_PASSWORD: app
-          POSTGRES_DB: appdb
-        ports:
-          - 5432:5432
-        options: >-
-          --health-cmd "pg_isready -U app -d appdb"
-          --health-interval 5s
-          --health-timeout 3s
-          --health-retries 20
-    env:
-      DATABASE_URL: postgresql://app:app@localhost:5432/appdb
-      RALLAR_API_CONFIGURATION_PROFILE: prod-in-memory
-      # The server's default, stated: the lane's scripts start the API at 120000 unless the caller states one.
-      RALLAR_RTC_TOPOLOGY_RTT_REPLAN_MINIMUM_LAYOUT_AGE_MS: '15000'
-
-    steps:
-      - name: Checkout repo
-        uses: actions/checkout@v7
-        with:
-          fetch-depth: 0
-
-      - name: Set up the lane
-        uses: ./.github/actions/release-gate-setup
-        with:
-          bun: 'true'
-          playwright: 'true'
-
-      - name: Run Postgres migrations
-        run: npm run db:migrate
-
-      # The whole family, not the two cells: alone they meet no re-plan; the cells in front of them give the server its
-      # RTT history.
-      - name: Observe the three-agent family over rtc at the default re-plan age
-        uses: ./.github/actions/alm-conformance-lane
-        with:
-          carrier: rtc
-          scope: full
-          families: three-agent
-
-      # Names the ledger does not read: its artifacts start alm-conformance-lane- and alm-lane-result-.
-      - name: Upload the re-plan exposure output
+      - name: Upload the measurement output
         if: ${{ always() }}
         uses: actions/upload-artifact@v7
         with:
-          name: alm-replan-exposure-${{ github.sha }}
-          path: apps/rallar-black-box/test-results
+          name: relayed-loss-${{ matrix.carrier }}-load${{ matrix.load }}-shard${{ matrix.shard }}
+          path: measurement
           if-no-files-found: ignore
           retention-days: 7
-
-      - name: Upload the re-plan exposure lane result records
-        if: ${{ always() }}
-        uses: actions/upload-artifact@v7
-        with:
-          name: alm-replan-exposure-result-${{ github.sha }}
-          path: apps/rallar-black-box/test-results/alm-lane-result
-          if-no-files-found: ignore
