@@ -1,5 +1,10 @@
 import { jsonEquals } from '@shared/repository/state-utils.ts';
-import { replaceObject, type FjordWorld, type WorldObject } from '../world/fjord-world.ts';
+
+import {
+    replaceObject,
+    type FjordWorld,
+    type WorldObject
+} from '../world/fjord-world.ts';
 import type { Proposal, RoomDocument } from './room-document.ts';
 import type { RoomLeases } from './room-leases.ts';
 import { unpackWorld } from './world-packet.ts';
@@ -11,6 +16,7 @@ interface Submission {
     readonly item: WorldObject;
     readonly expires: number;
 }
+
 interface Review {
     readonly submission: Submission;
     readonly decision: PromiseWithResolvers<string | undefined>;
@@ -22,14 +28,17 @@ export class WorkshopReviews {
     private readonly leases: RoomLeases;
     private readonly document: RoomDocument;
     private readonly changed: () => void;
+
     constructor(leases: RoomLeases, document: RoomDocument, changed: () => void) {
         this.leases = leases;
         this.document = document;
         this.changed = changed;
     }
+
     get pending() {
         return Array.from(this.waiting.values(), (entry) => entry.submission);
     }
+
     requiresApproval(world: FjordWorld) {
         if (!this.required) {
             return false;
@@ -40,9 +49,11 @@ export class WorkshopReviews {
             return original && (!jsonEquals(original.sketch, item.sketch) || !jsonEquals(original.parts, item.parts));
         });
     }
+
     private grant(sender: string, proposal: Proposal) {
         return this.leases.snapshot().find((grant) => grant.owner === sender && grant.token === proposal.lease);
     }
+
     async request(sender: string, proposal: Proposal) {
         const grant = this.grant(sender, proposal);
         if (!grant || this.waiting.has(sender)) {
@@ -53,20 +64,26 @@ export class WorkshopReviews {
         if (!base || !original) {
             return 'That version expired. Reopen the workshop.';
         }
+
         const decoded = await unpackWorld(proposal.data);
-        const item = decoded.right?.objects.find((item) => item.id === grant.object);
+        if (!decoded.right) {
+            return decoded.left;
+        }
+        const item = decoded.right.objects.find((item) => item.id === grant.object);
         if (!item || !jsonEquals(decoded.right, replaceObject(base, item))) {
             return 'Submit just the edited creation for review.';
         }
         if (this.waiting.has(sender) || !this.grant(sender, proposal)) {
             return 'Editing access changed. Reopen the workshop.';
         }
+
         const decision = Promise.withResolvers<string | undefined>();
         const submission = { sender, proposal, item, original, expires: performance.now() + 60000 };
         this.waiting.set(sender, { submission, decision });
         this.changed();
         return decision.promise;
     }
+
     decide(submission: Submission, approve: boolean) {
         const review = this.waiting.get(submission.sender);
         if (review?.submission !== submission) {
@@ -81,6 +98,7 @@ export class WorkshopReviews {
         }
         this.changed();
     }
+
     prune() {
         for (const submission of this.pending) {
             if (!this.grant(submission.sender, submission.proposal) || performance.now() >= submission.expires) {

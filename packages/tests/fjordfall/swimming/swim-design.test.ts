@@ -17,8 +17,11 @@ import {
 import { previewUpdates } from '../../../../apps/fjordfall/src/library/placement-updates.ts';
 import { sealCopy } from '../../../../apps/fjordfall/src/library/private-copy.ts';
 import { isWorkingDraft } from '../../../../apps/fjordfall/src/library/working-drafts.ts';
+import { HostPermissions } from '../../../../apps/fjordfall/src/multiplayer/host-permissions.ts';
 import { RoomDocument } from '../../../../apps/fjordfall/src/multiplayer/room-document.ts';
+import { RoomLeases } from '../../../../apps/fjordfall/src/multiplayer/room-leases.ts';
 import { RoomSession } from '../../../../apps/fjordfall/src/multiplayer/room-session.ts';
+import { WorkshopReviews } from '../../../../apps/fjordfall/src/multiplayer/workshop-reviews.ts';
 import { packWorld, unpackWorld } from '../../../../apps/fjordfall/src/multiplayer/world-packet.ts';
 import { compressFile } from '../../../../apps/fjordfall/src/world/compressed-file.ts';
 import { createObject, createWorld } from '../../../../apps/fjordfall/src/world/fjord-world.ts';
@@ -209,8 +212,9 @@ it('admits a designed placement only in solo before it enters shared history', (
     expect(new Workspaces('room').worldIssue(view, world)).toMatch(/solo|swim/i);
 });
 
-it('rejects a design before a room write, head delivery or proposal admission, even without a fin', async () => {
-    const writes: object[] = [];
+const roomRef = { applicationId: 'fjordfall', workspaceId: 'default', groupId: 'bay' };
+
+function openRoomDocument(writes: object[]) {
     ports.open.mockResolvedValueOnce({
         applyLocal: async (change: object) => {
             writes.push(change);
@@ -220,8 +224,12 @@ it('rejects a design before a room write, head delivery or proposal admission, e
         failedPendingUpdates: () => [],
         close: async () => {}
     });
-    const roomRef = { applicationId: 'fjordfall', workspaceId: 'default', groupId: 'bay' };
-    const document = await RoomDocument.open(roomRef, 1, () => {});
+    return RoomDocument.open(roomRef, 1, () => {});
+}
+
+it('rejects a design before a room write, head delivery or proposal admission, even without a fin', async () => {
+    const writes: object[] = [];
+    const document = await openRoomDocument(writes);
     const candidate = { ...base, objects: [{ ...boot, swimDesign: heading }] };
     expect(await document.seed(candidate)).toMatch(/solo|swim/i);
     expect(document.head).toBeUndefined();
@@ -234,7 +242,46 @@ it('rejects a design before a room write, head delivery or proposal admission, e
     await document.close();
 });
 
-it('rejects incoming room heads and workshop submissions at the packet boundary', async () => {
+it('returns the solo-only reason without queuing a leased boot with a swim design for review', async () => {
+    const document = await openRoomDocument([]);
+    try {
+        expect(await document.seed(plain.world)).toBeUndefined();
+        const access = new HostPermissions('host', 2, (id) => id);
+        access.admit('guest', false);
+        const leases = new RoomLeases({
+            identity: { own: 'host', director: 'host', epoch: 1, roomRef },
+            access,
+            document,
+            available: () => true,
+            round: () => 0,
+            command: async () => {},
+            live: () => {},
+            changed: () => {}
+        });
+        const granted = await leases.command('guest', {
+            kind: 'lease',
+            operation: 'claim',
+            object: boot.id,
+            base: 1,
+            round: 0,
+            seq: 1,
+            id: 'claim',
+            stamp: performance.now()
+        });
+        expect(granted).toBe(true);
+        const reviews = new WorkshopReviews(leases, document, () => {});
+        const lease = leases.snapshot()[0].token;
+        const data = await packWorld(world);
+        const refusal = await reviews.request('guest', { id: 'fin', lease, base: 1, data });
+        expect(refusal).toMatch(/swim designs are solo only/i);
+        expect(reviews.pending).toEqual([]);
+    }
+    finally {
+        await document.close();
+    }
+});
+
+it('rejects incoming room heads at the packet boundary', async () => {
     const candidate = { ...base, objects: [{ ...boot, swimDesign: heading }] };
     const data = await packWorld(candidate);
     expect((await unpackWorld(data)).left).toMatch(/solo|swim/i);
