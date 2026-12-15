@@ -1,11 +1,20 @@
-import { useEffect, useRef, useState } from 'react';
+import {
+    useEffect,
+    useRef,
+    useState
+} from 'react';
 
 import type { FjordWorld } from '../world/fjord-world.ts';
 import { LandscapePreview } from './landscape-preview.tsx';
 import { landscapes, type Terrain } from './landscapes.ts';
+import { MeetResidents } from './resident-choice.tsx';
 import { starterTerrain, swimStarter } from './starter-terrain.ts';
 import { savedWorldLabel } from './world-favourites.ts';
-import { FavouriteNotice, useFavouriteWorlds, WorldStar } from './world-star.tsx';
+import {
+    FavouriteNotice,
+    useFavouriteWorlds,
+    WorldStar
+} from './world-star.tsx';
 import './world-choices.css';
 
 const allLandscapes = landscapes.map(starterTerrain);
@@ -20,6 +29,7 @@ interface ChoiceProps {
 }
 
 interface ChoiceList {
+    readonly residentChoice?: { readonly busy: boolean; };
     readonly worlds: readonly FjordWorld[];
     readonly locked: boolean;
     readonly current?: string;
@@ -149,11 +159,12 @@ function useWaterChecks(worlds: readonly FjordWorld[], checkWater: ChoiceList['c
     return water;
 }
 
-function NewWorlds({ checkWater, locked, create }: ChoiceList) {
+function NewWorlds({ checkWater, locked, create, residentChoice }: ChoiceList) {
     const choices = checkWater ? swimmingLandscapes : allLandscapes;
     return (
         <>
             <h3>New world</h3>
+            {residentChoice && <MeetResidents />}
             <section aria-label="New world">
                 {choices.map((terrain) => (
                     <WorldChoice
@@ -162,7 +173,7 @@ function NewWorlds({ checkWater, locked, create }: ChoiceList) {
                             ? 'New Fjordfall'
                             : terrain.landscape}
                         terrain={terrain}
-                        disabled={locked}
+                        disabled={locked || (terrain.landscape === 'Fjordfall' && !!residentChoice?.busy)}
                         select={() => create(terrain.landscape)}
                     />
                 ))}

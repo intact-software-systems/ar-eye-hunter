@@ -11,6 +11,7 @@ import {
     controlsMotion,
     type Ability
 } from '../abilities/ability.ts';
+import { useResidentChoice } from '../terrain/resident-choice.tsx';
 import type { Studio } from '../world/studio.ts';
 import { resolveVehicleControls } from './action-buttons.tsx';
 import { useSoundSettings } from './device-settings.tsx';
@@ -132,6 +133,7 @@ interface SessionBarProps {
 
 export function SessionBar({ studio, hud, restart, backHome, children }: SessionBarProps) {
     const { sound, change, busy } = useSoundSettings();
+    const residents = useResidentChoice();
     const { muted } = sound;
     return (
         <div className="hud top">
@@ -150,6 +152,15 @@ export function SessionBar({ studio, hud, restart, backHome, children }: Session
                 {muted ? <VolumeX /> : <Volume2 />}
             </button>
             {children}
+            {residents.eligible && (
+                <button
+                    className="toggle-residents"
+                    disabled={residents.busy}
+                    onClick={() => residents.setWorld(studio.snapshot().world.id, !residents.visible)}
+                >
+                    {residents.visible ? 'Hide residents' : 'Show residents'}
+                </button>
+            )}
             <TrialInstructions studio={studio} hud={hud} muted={muted} />
         </div>
     );

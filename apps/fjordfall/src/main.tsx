@@ -1,12 +1,4 @@
-import {
-    Box,
-    Boxes,
-    Pencil,
-    Play,
-    Redo2,
-    Undo2,
-    X
-} from 'lucide-react';
+import { X } from 'lucide-react';
 import {
     useEffect,
     useRef,
@@ -14,100 +6,24 @@ import {
     useSyncExternalStore
 } from 'react';
 import { createRoot } from 'react-dom/client';
+
 import { DevicePreferences } from './controls/device-settings.tsx';
 import { ReturnToPlay } from './controls/return-to-play.ts';
-import { FieldGuide } from './drawing/field-guide.tsx';
-import { useChallenge } from './drawing/use-challenge.ts';
-import { HomeScreen } from './home/home-screen.tsx';
-import { LibraryMenu } from './library/library-menu.tsx';
-import { QuickMessages, RoomNote } from './multiplayer/quick-messages.tsx';
-
 import { SoundBank } from './controls/sound-bank.ts';
+import { StudioHeader } from './controls/studio-header.tsx';
 import { DrawingTools } from './drawing/drawing-tools.tsx';
 import { RevisionPreview } from './drawing/revision-preview.tsx';
+import { useChallenge } from './drawing/use-challenge.ts';
+import { HomeScreen } from './home/home-screen.tsx';
+import { RoomNote } from './multiplayer/quick-messages.tsx';
 import { Stage } from './scene/stage.tsx';
+import { ResidentPreferences } from './terrain/resident-choice.tsx';
 import { FavouriteWorlds } from './terrain/world-star.tsx';
 import { createLocalLibrary } from './world/create-local-library.ts';
 import { Inspector } from './world/inspector.tsx';
 import { Studio } from './world/studio.ts';
 import './studio.css';
 
-function Header(
-    { studio, audio, challengeState, home, resume }: {
-        resume: boolean;
-        home: () => void;
-        studio: Studio;
-        audio: SoundBank;
-        challengeState: ReturnType<typeof useChallenge>;
-    }
-) {
-    const menu = useRef<HTMLDialogElement>(null);
-    const room = studio.room;
-    const { mode, status, pending, draftSaving } = studio.snapshot();
-    return (
-        <header onSubmitCapture={() => audio.unlock()}>
-            <div className="studio-bar">
-                <LibraryMenu home={home} studio={studio} menu={menu} />
-                <div className="row history">
-                    <button
-                        disabled={!studio.canUndo || !!pending}
-                        aria-label="Undo"
-                        onClick={() => studio.history(false)}
-                    >
-                        <Undo2 />
-                    </button>
-                    <button
-                        disabled={!studio.canRedo || !!pending}
-                        aria-label="Redo"
-                        onClick={() => studio.history(true)}
-                    >
-                        <Redo2 />
-                    </button>
-                </div>
-
-                {room
-                    ? (
-                        <button className="save" onClick={() => menu.current?.showModal()}>
-                            {room.offline ? 'Offline' : room.edits.waitingForOwner
-                                ? 'Awaiting owner'
-                                : room.reviews.pending.length
-                                ? 'Review ' + room.reviews.pending.length
-                                : (room.host ? 'Host' : 'Guest') + ' · ' + room.head.revision}
-                        </button>
-                    )
-                    : (
-                        <button className="save" disabled={status !== 'Retry'} onClick={() => void studio.files.save()}>
-                            {(draftSaving || studio.savingPlacement) && status === 'Saved' ? 'Saving' : status}
-                        </button>
-                    )}
-                <button
-                    className="primary"
-                    disabled={!!pending || room && (!room.host || room.offline || room.edits.saving)}
-                    onClick={() => {
-                        audio.unlock();
-                        studio.mode('Play');
-                    }}
-                >
-                    <Play fill="currentColor" />
-                    {room && !room.host ? 'Host starts' : resume ? 'Resume play' : 'Enter world'}
-                </button>
-            </div>
-            <nav>
-                <button aria-pressed={mode === 'Draw'} onClick={() => studio.mode('Draw')}>
-                    <Pencil />Draw
-                </button>
-                <button aria-pressed={mode === 'Create'} onClick={() => studio.mode('Create')}>
-                    <Boxes />Create
-                </button>
-                <button aria-pressed={mode === 'Build'} onClick={() => studio.mode('Build')}>
-                    <Box />Build
-                </button>
-                <FieldGuide studio={studio} challengeState={challengeState} />
-                {room && !room.offline && <QuickMessages room={room} drawing={mode === 'Draw'} />}
-            </nav>
-        </header>
-    );
-}
 function App({ studio, audio }: { studio: Studio; audio: SoundBank; }) {
     const [returnToPlay] = useState(() => new ReturnToPlay());
     const [home, setHome] = useState(() => location.hash !== '#studio');
@@ -138,12 +54,42 @@ function App({ studio, audio }: { studio: Studio; audio: SoundBank; }) {
             void studio.dispose();
         };
     }, [studio, audio]);
-    if (view.busy) {
-        return <div className="loading">Opening Fjordfall…</div>;
-    }
-    if (home && !studio.room) {
-        return <HomeScreen studio={studio} audio={audio} enter={() => navigate(false)} />;
-    }
+
+    const playingWorld = !home && !view.busy && !studio.room && view.mode === 'Play' && !view.testing &&
+            !view.world.game && !challengeState.challenge && !challengeState.adventure &&
+            view.world.terrain?.landscape === 'Fjordfall'
+        ? view.world.id
+        : undefined;
+    return (
+        <ResidentPreferences playingWorld={playingWorld}>
+            {view.busy
+                ? <div className="loading">Opening Fjordfall…</div>
+                : home && !studio.room
+                ? <HomeScreen studio={studio} audio={audio} enter={() => navigate(false)} />
+                : (
+                    <Workspace
+                        studio={studio}
+                        audio={audio}
+                        view={view}
+                        returnToPlay={returnToPlay}
+                        challengeState={challengeState}
+                        home={() => navigate(true)}
+                    />
+                )}
+        </ResidentPreferences>
+    );
+}
+
+interface WorkspaceProps {
+    readonly studio: Studio;
+    readonly audio: SoundBank;
+    readonly view: ReturnType<Studio['snapshot']>;
+    readonly returnToPlay: ReturnToPlay;
+    readonly challengeState: ReturnType<typeof useChallenge>;
+    readonly home: () => void;
+}
+
+function Workspace({ studio, audio, view, returnToPlay, challengeState, home }: WorkspaceProps) {
     return (
         <div
             onClickCapture={() => {
@@ -154,12 +100,12 @@ function App({ studio, audio }: { studio: Studio; audio: SoundBank; }) {
             className={'studio ' + (view.mode === 'Create' ? 'build workshop' : view.mode.toLowerCase())}
         >
             {view.mode !== 'Play' && (
-                <Header
+                <StudioHeader
                     resume={!studio.room &&
                         (view.mode === 'Draw'
                             ? !!returnToPlay.buildSpot(view.world)
                             : returnToPlay.available(view.world))}
-                    home={() => navigate(true)}
+                    home={home}
                     studio={studio}
                     audio={audio}
                     challengeState={challengeState}
