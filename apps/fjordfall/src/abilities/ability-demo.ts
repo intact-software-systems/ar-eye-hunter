@@ -10,7 +10,10 @@ import type { FjordWorld, WorldObject } from '../world/fjord-world.ts';
 import { defaults, type Ability } from './ability.ts';
 import type { MotionRecipe } from './motion-recipe.ts';
 
-const recipeControls: Record<MotionRecipe['kind'], Ability | undefined> = {
+export type MotionDemo = MotionRecipe | { readonly kind: 'React'; };
+
+const recipeControls: Record<MotionDemo['kind'], Ability | undefined> = {
+    React: undefined,
     Swim: undefined,
     Fly: 'Fly',
     Companion: 'Follow',
@@ -27,8 +30,12 @@ function model(item: WorldObject) {
     return { ...rest, rules: [] };
 }
 
-function demoInput(name: Ability | undefined, tick: number) {
+function demoInput(name: Ability | undefined, tick: number, item: WorldObject) {
     const input = { ...idleInput };
+    if (item.behavior?.kind === 'React') {
+        input.move = tick < 114 ? -1 : 1;
+        return input;
+    }
     if (tick < 24) {
         return input;
     }
@@ -68,7 +75,7 @@ export class AbilityDemo {
     private elapsed = 0;
     private frame: PlayFrame;
     private readonly size;
-    constructor(world: FjordWorld, source: WorldObject, choice: Ability | MotionRecipe) {
+    constructor(world: FjordWorld, source: WorldObject, choice: Ability | MotionDemo) {
         const name = typeof choice === 'string' ? choice : recipeControls[choice.kind];
         this.name = name;
         const settings = source.abilities ?? defaults;
@@ -98,7 +105,7 @@ export class AbilityDemo {
         const sounds: PlayFrame['sounds'][number][] = [];
         while (!this.complete && this.elapsed >= 1 / 60) {
             this.elapsed -= 1 / 60;
-            const input = demoInput(this.name, this.frame.tick);
+            const input = demoInput(this.name, this.frame.tick, this.world.objects[0]);
             if (this.name === 'Move' && this.world.objects[0].abilities?.rideable) {
                 input.interact = this.frame.tick === 0;
             }
@@ -123,15 +130,19 @@ export class AbilityDemo {
         const top = frame.occupied
             ? bottom + this.size.height + (source.abilities?.rideable ? 1.8 : 0)
             : Math.max(subject.y + this.size.bottom + this.size.height, actor.y + 1.8);
-        const span = frame.occupied ? 0 : Math.hypot(subject.x - actor.x, subject.z - actor.z);
+        const centre = frame.occupied ? subject : { x: (subject.x + actor.x) / 2, z: (subject.z + actor.z) / 2 };
+        const bounds = frame.occupied
+            ? { ...this.size, height: top - bottom }
+            : {
+                width: Math.abs(subject.x - actor.x) + Math.max(this.size.width, .8),
+                depth: Math.abs(subject.z - actor.z) + Math.max(this.size.depth, .8),
+                height: top - bottom
+            };
         const yaw = .7;
-        const travel = source.travelDesign || this.name === 'Fly' || this.name === 'Drive';
-        const distance = travel && frame.occupied && !source.abilities?.rideable
-            ? computePreviewDistance(this.size, { yaw, elevation: .33, aspect })
-            : Math.max(5, span + 2, (top - bottom) * 1.4 + 1, Math.hypot(this.size.width, this.size.depth));
+        const distance = computePreviewDistance(bounds, { yaw, elevation: .33, aspect });
         const camera = {
-            x: subject.x + distance * Math.sin(yaw),
-            z: subject.z + distance * Math.cos(yaw),
+            x: centre.x + distance * Math.sin(yaw),
+            z: centre.z + distance * Math.cos(yaw),
             y: (top + bottom) / 2 + distance * Math.tan(.33),
             yaw,
             pitch: -.33

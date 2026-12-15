@@ -7,15 +7,15 @@ import {
 import type { RuleFocus } from '../rules/rule-editor.tsx';
 import type { FjordScene } from '../scene/fjord-scene.ts';
 import { PreviewCanvas } from '../scene/preview-canvas.tsx';
-import { AbilityDemo } from './ability-demo.ts';
-import type { MotionRecipe } from './motion-recipe.ts';
+import { AbilityDemo, type MotionDemo } from './ability-demo.ts';
 import type { TravelControl } from './travel-design.ts';
 
 interface MotionPreviewProps extends RuleFocus {
-    readonly choice: MotionRecipe | TravelControl;
+    readonly choice: MotionDemo | TravelControl | 'Pick up' | 'Move';
+    readonly label?: string;
 }
 
-export function MotionPreview({ studio, item, choice }: MotionPreviewProps) {
+export function MotionPreview({ studio, item, choice, label }: MotionPreviewProps) {
     const { world } = studio.snapshot();
     const [paused, pause] = useState(() => window.matchMedia('(prefers-reduced-motion: reduce)').matches);
     const demo = useMemo(() => new AbilityDemo(world, item, choice), [world, item, choice]);
@@ -37,7 +37,7 @@ export function MotionPreview({ studio, item, choice }: MotionPreviewProps) {
         <div className="motion-preview">
             <div className="swim-window">
                 <PreviewCanvas
-                    label={name + ' preview'}
+                    label={label ?? name + ' preview'}
                     world={demo.world}
                     start={start}
                     rate={paused ? 0 : 1}
