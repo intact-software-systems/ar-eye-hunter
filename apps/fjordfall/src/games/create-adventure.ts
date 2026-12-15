@@ -13,38 +13,45 @@ import { instantiate } from './templates.ts';
 export type Adventure = 'Rescue' | 'The Lost Lighthouse';
 export type AdventurePower = 'Drive' | 'Fly' | 'Boat';
 
-const crossing: readonly Objective[] = [
-    {
-        kind: 'Collect',
-        object: 'sunstone',
-        item: 'Sunstone',
-        points: 10,
-        dialogue: 'Sail ahead or fly low to pick me up. The lighthouse needs my spark!'
-    },
-    {
-        kind: 'Checkpoint',
-        object: 'sea-gate',
-        item: '',
-        points: 10,
-        dialogue: 'Pass between the blue posts with the Sunstone.'
-    },
-    {
-        kind: 'Deliver',
-        object: 'lighthouse',
-        item: 'Sunstone',
-        points: 10,
-        dialogue: 'Touch the lantern at the pier to relight my beacon!'
-    }
-];
+function createCrossing(rocky: boolean): readonly Objective[] {
+    return [
+        {
+            kind: 'Collect',
+            object: 'sunstone',
+            item: 'Sunstone',
+            points: 10,
+            dialogue: 'Sail ahead or fly low to pick me up. The lighthouse needs my spark!'
+        },
+        {
+            kind: 'Checkpoint',
+            object: 'sea-gate',
+            item: '',
+            points: 10,
+            dialogue: rocky
+                ? 'Steer around Split Rock or fly over it. Come back down for the blue gate!'
+                : 'Pass between the blue posts with the Sunstone.'
+        },
+        {
+            kind: 'Deliver',
+            object: 'lighthouse',
+            item: 'Sunstone',
+            points: 10,
+            dialogue: 'Touch the lantern at the pier to relight my beacon!'
+        }
+    ];
+}
 
 interface CreateAdventureInput {
     readonly world: FjordWorld;
     readonly source: WorldObject;
     readonly adventure: Adventure;
     readonly power: AdventurePower;
+    readonly rocky?: boolean;
 }
 
-export function createAdventure({ world, source, adventure, power }: CreateAdventureInput): Either<string, FjordWorld> {
+export function createAdventure(
+    { world, source, adventure, power, rocky = false }: CreateAdventureInput
+): Either<string, FjordWorld> {
     if (adventure === 'Rescue' && power === 'Boat') {
         return Either.ofLeft('Choose Drive or Fly to cross the bridge.');
     }
@@ -58,7 +65,7 @@ export function createAdventure({ world, source, adventure, power }: CreateAdven
     const size = computeSize(volume);
     const scale = Math.max(.5, Math.min(2, 2.6 / Math.max(size.width, size.height, size.depth)));
     const ride = createRide(source, power, scale);
-    const project = adventure === 'Rescue' ? createRescue(world, ride) : createLighthouse(world, ride);
+    const project = adventure === 'Rescue' ? createRescue(world, ride) : createLighthouse(world, ride, rocky);
     const issue = validateWorld(project)[0];
     return issue ? Either.ofLeft(issue) : Either.ofRight(project);
 }
@@ -141,7 +148,16 @@ function createChannel() {
     return { ...createTerrain('Archipelago', 256, 174), night: true, fog: 5, edits };
 }
 
-function createLighthouse(world: FjordWorld, ride: WorldObject): FjordWorld {
+function createSplitRock(world: FjordWorld): WorldObject {
+    return {
+        ...createObject(world, 'split-rock', { x: 0, z: -4.5 }),
+        name: 'Split Rock',
+        material: 'Stone',
+        sketch: starter(['  W', ' WN  W', ' RN WR', 'NNNRNN', 'NNNNNN', 'BNNNNB'])
+    };
+}
+
+function createLighthouse(world: FjordWorld, ride: WorldObject, rocky: boolean): FjordWorld {
     const sunstone = starter(['   Y', '  YWY', ' YWWWY', 'YWWWWWY', ' YWWWY', '  YWY', '   Y']);
     const gate = starter([
         'NBBBBBBBBBBBBBN',
@@ -158,6 +174,7 @@ function createLighthouse(world: FjordWorld, ride: WorldObject): FjordWorld {
         terrain: createChannel(),
         objects: [
             ride,
+            ...(rocky ? [createSplitRock(world)] : []),
             { ...createObject(world, 'sunstone', { x: 0, z: 1 }), name: 'Sunstone', sketch: sunstone, solid: false },
             {
                 ...createObject(world, 'sea-gate', { x: 0, z: -9 }),
@@ -180,7 +197,7 @@ function createLighthouse(world: FjordWorld, ride: WorldObject): FjordWorld {
             goal: 0,
             seconds: 0,
             spawn: { x: 0, z: 10 },
-            objectives: crossing,
+            objectives: createCrossing(rocky),
             instructions: 'Carry the Sunstone through the sea gate to relight the Lost Lighthouse.'
         }
     };

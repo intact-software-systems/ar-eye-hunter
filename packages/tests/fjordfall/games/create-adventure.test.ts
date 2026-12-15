@@ -98,3 +98,42 @@ it('offers compatible powers instead of starting a ride stranded on the wrong su
     expect(createAdventure({ world, source, adventure: 'Rescue', power: 'Boat' }).left).toMatch(/Drive or Fly/);
     expect(createAdventure({ world, source, adventure: 'The Lost Lighthouse', power: 'Drive' }).left).toMatch(/Boat or Fly/);
 });
+
+it.each(['Boat', 'Fly'] as const)('blocks straight travel on the rocky crossing but allows a $power solution', (power) => {
+    const source = { ...drawing, sketch: starter(power === 'Boat' ? starterPatterns.Boat : starterPatterns.Plane) };
+    const adventure = createAdventure({ world, source, power, adventure: 'The Lost Lighthouse', rocky: true });
+    expect(adventure.left).toBeFalsy();
+    const project = adventure.right!;
+    const straight = new SoloPlay(project);
+    straight.startAtCreation('ride');
+    for (let i = 0; i < 600; i++) {
+        straight.advance(1 / 60, { ...idleInput, move: 1 });
+    }
+    expect(straight.advance(0, idleInput).game).toMatchObject({ result: '', inventory: ['Sunstone'] });
+
+    const play = new SoloPlay(project);
+    play.startAtCreation('ride');
+    let frame = play.advance(0, idleInput);
+    function travel(ticks: number, turn = 0, lift = 0) {
+        for (let tick = 0; tick < ticks; tick++) {
+            frame = play.advance(1 / 60, { ...idleInput, move: 1, turn, lift });
+        }
+    }
+    travel(80);
+    expect(frame.game?.inventory).toEqual(['Sunstone']);
+    if (power === 'Boat') {
+        travel(31, 1);
+        travel(31, -1);
+        travel(35);
+        travel(31, -1);
+        travel(31, 1);
+    }
+    else {
+        travel(26, 0, 1);
+        travel(48);
+        travel(26, 0, -1);
+    }
+    travel(180);
+    expect(frame.occupied).toBe('ride');
+    expect(frame.game).toMatchObject({ result: 'solo won', inventory: [] });
+});
