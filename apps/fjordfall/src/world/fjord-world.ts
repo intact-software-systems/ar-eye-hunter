@@ -29,11 +29,9 @@ export interface TravelPart {
     readonly tint: number;
 }
 
-export interface TravelDesign {
-    readonly version: 1;
-    readonly wings?: TravelPart;
-    readonly wheels?: TravelPart;
-}
+export type TravelDesign =
+    | { readonly version: 1; readonly wings: TravelPart; readonly wheels?: TravelPart; }
+    | { readonly version: 1; readonly wings?: TravelPart; readonly wheels: TravelPart; };
 
 export interface SwimDesign {
     readonly version: 1;

@@ -146,8 +146,10 @@ export const worldObject = record({
     scale: { type: 'number', minimum: .5, maximum: 2 },
     height: { type: 'number', minimum: 0, maximum: 64 },
     travelDesign: {
-        ...record({ version: { const: 1 } }, { wings: travelPart, wheels: travelPart }),
-        minProperties: 2
+        anyOf: [
+            record({ version: { const: 1 }, wings: travelPart }, { wheels: travelPart }),
+            record({ version: { const: 1 }, wheels: travelPart }, { wings: travelPart })
+        ]
     },
     swimDesign: record({ version: { const: 1 }, heading: { enum: ['Left', 'Right'] } }, {
         fin: record({

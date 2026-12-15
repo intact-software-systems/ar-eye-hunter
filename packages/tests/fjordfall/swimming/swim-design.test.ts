@@ -29,7 +29,7 @@ import { openStudioView } from '../../../../apps/fjordfall/src/world/studio-view
 import { Studio } from '../../../../apps/fjordfall/src/world/studio.ts';
 import { validWorkspace, type WorkspaceSlot } from '../../../../apps/fjordfall/src/world/workspace-slot.ts';
 import { Workspaces } from '../../../../apps/fjordfall/src/world/workspaces.ts';
-import { readWorldFile } from '../../../../apps/fjordfall/src/world/world-file.ts';
+import { readWorldFile, validateWorld } from '../../../../apps/fjordfall/src/world/world-file.ts';
 import { WorldLibrary } from '../../../../apps/fjordfall/src/world/world-library.ts';
 
 const ports = vi.hoisted(() => ({ login: vi.fn(), open: vi.fn() }));
@@ -82,6 +82,15 @@ function file(value: object) {
     return new File([JSON.stringify(value)], 'copy.json');
 }
 
+it.each([{ version: 1, wings: undefined }, { version: 1, wheels: undefined }] as const)(
+    'rejects a travel design with no defined pair before serialization (%o)',
+    (invalid) => {
+        const candidate = { ...base, objects: [{ ...boot, travelDesign: invalid }] };
+        // @ts-expect-error A travel design must include at least one defined pair.
+        expect(validateWorld(candidate)).not.toEqual([]);
+    }
+);
+
 it('rejects malformed travel pairs without dropping the drawing or accepting external references', async () => {
     for (
         const invalid of [
@@ -132,6 +141,7 @@ it('preserves plain drawings, confirmed headings and unknown art through local f
         const item of [
             boot,
             vehicle,
+            { ...boot, travelDesign: { version: 1, wheels } as const },
             { ...boot, travelDesign: { version: 1, wings: { ...wings, revision: 'future' } } as const },
             { ...boot, swimDesign: heading },
             swimmer,
@@ -142,6 +152,7 @@ it('preserves plain drawings, confirmed headings and unknown art through local f
         ]
     ) {
         const saved = { ...base, objects: [item] };
+        expect(validateWorld(saved)).toEqual([]);
         expect((await readWorldFile(file(saved))).right).toEqual(saved);
         const version = { ...plain, world: saved };
         expect((await readVersionFile(file(version))).right).toEqual(version);
