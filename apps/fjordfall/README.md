@@ -90,7 +90,7 @@ Links stay in your private workspace on this device. They are absent from export
 
 ## Preview motion before placing a creation
 
-In the solo workshop, choose **Bring to life** after **Make 3D**. Choose **Swim** for a moving swimmer or try one of three animations on the whole model.
+In the solo workshop, choose **Bring to life** after **Make 3D**. Choose **Swim**, **Fly** or **Drive**, or try one of three animations on the whole model.
 
 - **Bob** rises and settles gently. It works even when nobody touches the object. The **Springboard** ability launches a player who touches it.
 - **Swing** rocks the model about its pivot. **Spin** turns it around its vertical axis.
@@ -105,6 +105,19 @@ Open **Abilities** and choose an ability to see its settings. Choose **Watch dem
 The **Try** button tests those settings in a private session. For **Springboard**, walk into the creation. A tick confirms the launch. **Restart** clears the result. **Back** returns to the settings without applying them. **Keep ability** saves your changes. The other eleven trials also show what to do and confirm the result. The general **Try it** button returns when you close settings.
 
 [Desktop Springboard](first-play/desktop-springboard.png) · [Phone Springboard](first-play/phone-springboard.png)
+
+### Fly or drive a drawing
+
+1. Draw a boot with a red eye. Choose **Make 3D → Bring to life → Fly**. Try **Berry** and watch the wings. **Remove wings** keeps flight. **Cancel** leaves the original alone.
+2. Choose **Keep Fly** and then **Bring to life → Drive**. Pick **Aqua**. Choose **Choose world → Fjordfall → Start driving**. To start in the air instead, keep Drive first and launch from Fly with **Take flight**.
+3. Hold **W** or **Forward**. Steer with **A/D** or the stick. Hold **R** or **Ascend** to lift off. Land with **Q** or **Descend**, then reverse with **S** or **Brake**. A driver without Fly uses **Gas**.
+4. Choose **Edit world** and select the boot. Open **Drive**, choose **Remove wheels** and **Keep ability**. The same boot still drives and flies.
+
+To make the toe lead, choose **Side → Set as front** before opening Bring to life. The wheels fit the new length. A very short drawing gets one axle. Wings and wheels follow the shape, so a gap in the drawing can leave a long visible support. Give them space around obstacles. The drawing itself determines where you can go.
+
+Keep saves one undoable change to the draft. Choosing a world launches a copy and leaves the draft as it was. Use **Worlds → Export** and **Import** for another browser. These designs stay in solo worlds. Room and account sharing are unavailable. If a part is missing, a coloured marker takes its place and the controls still work.
+
+[Boot with wheels](first-play/phone-travel-drive.png) · [In flight](first-play/phone-travel-flight.png) · [Toe first](first-play/phone-travel-side.png)
 
 ### Motion recipes
 
@@ -353,7 +366,7 @@ To join two creations, open **Snap to creation** while placing, moving or copyin
 
 Point selection on [desktop](first-play/desktop-snap-points.png) and [phone](first-play/phone-snap-points.png) · Attachment preview on [desktop](first-play/desktop-attach.png) and [phone](first-play/phone-attach.png)
 
-In a solo draft, choose **Bring to life → Launch as…**. Pick **Bird** to fly, **Vehicle** to drive, **Boat** to sail, **Companion** to have your creation follow you, or **Building** to walk up to it. Choose a new landscape or a saved world without an active game. If the drawing already moves in a different way, remove that movement first.
+In a solo draft, choose **Bring to life → Launch as…**. Pick **Bird** to fly, **Vehicle** to drive, **Boat** to sail, **Companion** to have your creation follow you, or **Building** to walk up to it. Choose a new landscape or a saved world without an active game. Fly and Drive work together. Remove conflicting movement first.
 
 To sail on a particular lake, choose **Boat** and a landscape. If there’s no clear water nearby, the map opens automatically. From any launch preview in a landscape, choose **Choose on map** to try a different area.
 

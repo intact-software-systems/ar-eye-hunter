@@ -34,3 +34,20 @@ Use the existing trial and placement paths. Flap while flying and roll with
 distance travelled. Confirm real control, idle and reversal, cancel, undo and
 redo, existing behaviour conflicts, failed loads, offline restart and a second
 browser. Keep the route understandable on a phone.
+
+## Play the result
+
+[Try the boot on a phone](../../apps/fjordfall/README.md#fly-or-drive-a-drawing).
+The [workshop](../../apps/fjordfall/first-play/phone-travel-drive.png)
+and [flight](../../apps/fjordfall/first-play/phone-travel-flight.png)
+show the same red eye and dark sole. Compare the
+[toe-first version](../../apps/fjordfall/first-play/phone-travel-side.png)
+after setting a different front.
+
+[FJ37](../../docs/decisions/fjordfall/fj37.md) records the fit and transfer
+decision. The [wing](../../assets/3d/feather-wing) and
+[wheel](../../assets/3d/spoke-wheel) include the editable Blender sources.
+The [browser tests](../../tests/playwright/fjordfall/travel.spec.ts)
+cover the drawing, controls, history, missing art and offline round trip.
+The next product question is whether a new player can discover the second
+ability, land, and drive away without help.
