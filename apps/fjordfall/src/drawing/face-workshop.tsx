@@ -33,26 +33,37 @@ function newFace(face: number): FaceDesign {
     return { version: 1, face, personality: 'Curious', style: 'Eye', tint: partColours.Aqua, flip: false };
 }
 
-function suggestFace(source: WorldObject): FaceDesign | undefined {
+export function suggestFace(source: WorldObject): FaceDesign | undefined {
     if (source.faceDesign) {
         return source.faceDesign;
     }
-    const view = projectBlocks(source)[resolveDrawingSide(source.forward)];
+    const projections = projectBlocks(source);
+    const drawing = projections[resolveDrawingSide(source.forward)];
+    // Reserve half the larger single eye's span even when the visitor starts with a pair.
+    const radius = Math.max(drawing.width, drawing.height) * .1;
+    const clearance = Math.max(1, radius);
+    const view = drawing.height - .5 < radius ? projections.Top : drawing;
+    // A hidden upper part may leave only low supports. Keep the highest exposed row eligible.
+    const exposed = view.blocks.map((block) => isExposedFace(block * 6 + view.face, view.volume.cells));
+    const highestRow = Math.floor(exposed.indexOf(true) / view.width);
+    const lowestCenter = view === drawing ? Math.max(highestRow + .5, view.height - clearance) : view.height;
     let best = Infinity;
-    let face;
+    let suggested: FaceDesign | undefined;
     for (const [point, block] of view.blocks.entries()) {
-        const x = point % view.width + .5 - view.width / 2;
-        const y = Math.floor(point / view.width) + .5 - view.height * .4;
-        const distance = x * x + y * y;
+        const rowCenter = Math.floor(point / view.width) + .5;
         const candidate = block * 6 + view.face;
-        if (distance < best && isExposedFace(candidate, view.volume.cells)) {
-            face = candidate;
+        if (rowCenter > lowestCenter || !exposed[point]) {
+            continue;
+        }
+        const x = point % view.width + .5 - view.width / 2;
+        const y = rowCenter - view.height * .4;
+        const distance = x * x + y * y;
+        if (distance < best) {
+            suggested = newFace(candidate);
             best = distance;
         }
     }
-    if (face !== undefined) {
-        return newFace(face);
-    }
+    return suggested;
 }
 
 export function EditFace(props: FaceProps) {
