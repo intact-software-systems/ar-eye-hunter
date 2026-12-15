@@ -1,0 +1,110 @@
+import { useLayoutEffect, useRef, useState } from 'react';
+
+import { Thumbnail } from '../rules/rule-editor.tsx';
+import { createWorld, projectName, type WorldObject } from '../world/fjord-world.ts';
+import type { Studio } from '../world/studio.ts';
+import { createAdventure, type Adventure, type AdventurePower } from './create-adventure.ts';
+
+interface PrepareProps {
+    readonly studio: Studio;
+    readonly pending: boolean;
+    readonly setPending: (pending: boolean) => void;
+    readonly startPlaying: () => void;
+    readonly adventure: Adventure;
+    readonly source: WorldObject;
+}
+export function PrepareRide(props: PrepareProps) {
+    const { studio, adventure, source, pending, setPending, startPlaying } = props;
+    const surface = adventure === 'Rescue' ? 'Drive' : 'Boat';
+    const [power, equip] = useState<AdventurePower>(surface);
+    const [rocky, setRocky] = useState(false);
+    const [issue, report] = useState('');
+    const view = studio.snapshot();
+    const locked = pending || view.busy || view.status !== 'Saved' || view.draftSaving;
+    const launch = useRef<AbortController | undefined>(undefined);
+    useLayoutEffect(() => () => launch.current?.abort(), []);
+    async function start() {
+        if (locked || studio.snapshot() !== view || studio.room) {
+            return;
+        }
+        const fresh = { ...createWorld(studio.nextId()), name: projectName(adventure, view.worlds) };
+        const result = createAdventure({ world: fresh, source, adventure, power, rocky });
+        if (!result.right) {
+            report(result.left!);
+            return;
+        }
+        const controller = new AbortController();
+        launch.current = controller;
+        report('');
+        setPending(true);
+        await studio.files.switchWorld(result.right, { adventure: controller.signal });
+        if (studio.snapshot().world.id === fresh.id) {
+            studio.mode('Play', 'ride');
+            startPlaying();
+        }
+        else if (!controller.signal.aborted) {
+            setPending(false);
+            report(
+                studio.snapshot() === view
+                    ? 'Could not save the adventure. Check your storage and try again.'
+                    : 'Your project changed. Check the ride and try again.'
+            );
+        }
+    }
+    return (
+        <>
+            <div className="mission-ride">
+                <Thumbnail item={source} />
+                <strong>{source.name}</strong>
+            </div>
+            <RidePowers {...{ surface, power, equip, pending, rocky, setRocky }} />
+            <small>
+                Only the copy changes. We fit it to the course and give it new controls, default physics and no rules of
+                its own.
+            </small>
+            {issue && <p role="alert">{issue}</p>}
+            <button className="primary" disabled={locked} onClick={() => void start()}>
+                {pending ? 'Saving…' : 'Start adventure'}
+            </button>
+        </>
+    );
+}
+
+interface RidePowersProps {
+    readonly surface: 'Drive' | 'Boat';
+    readonly power: AdventurePower;
+    readonly equip: (power: AdventurePower) => void;
+    readonly pending: boolean;
+    readonly rocky: boolean;
+    readonly setRocky: (rocky: boolean) => void;
+}
+
+function RidePowers({ surface, power, equip, pending, rocky, setRocky }: RidePowersProps) {
+    return (
+        <>
+            <div className="row">
+                <button disabled={pending} aria-pressed={power === surface} onClick={() => equip(surface)}>
+                    {surface}
+                </button>
+                <button disabled={pending} aria-pressed={power === 'Fly'} onClick={() => equip('Fly')}>Fly</button>
+            </div>
+            {surface === 'Boat' && (
+                <label>
+                    <input
+                        disabled={pending}
+                        type="checkbox"
+                        checked={rocky}
+                        onChange={(e) => setRocky(e.target.checked)}
+                    />{' '}
+                    Rocky passage
+                </label>
+            )}
+            <p>
+                {surface === 'Drive'
+                    ? 'Pick up the trout, pass the blue gate and reach the bridge.'
+                    : 'Collect the Sunstone, cross the sea gate and touch the lantern at the pier.'}{' '}
+                {rocky ? 'Steer around the rocks or fly over and descend.' : power === 'Fly' && 'Stay low when flying.'}
+            </p>
+        </>
+    );
+}

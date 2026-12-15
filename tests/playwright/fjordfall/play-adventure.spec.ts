@@ -1,4 +1,4 @@
-import { expect, test } from '@playwright/test';
+import { expect, test, type Page } from '@playwright/test';
 
 import {
     button,
@@ -150,6 +150,41 @@ test('cancel or fail to launch from Games without replacing the current course',
     await button(page, 'Adventures').click();
     await adventures.getByRole('button', { name: 'Rescue', exact: true }).click();
     await button(page, 'Use starter').click();
+    await failNextWorldSave(page);
+    await button(page, 'Start adventure').click();
+    await expect(adventures.getByRole('alert')).toContainText(/storage/i);
+    await button(page, 'Cancel').click();
+    await expect(adventures).toBeHidden();
+    await page.reload();
+    expect((await worldFile(page)).world).toEqual(original);
+});
+
+test('retry a failed adventure with the same quick drawing', async ({ page }) => {
+    await page.goto('/');
+    await button(page, 'Choose world').click();
+    await button(page, 'Adventures').click();
+    const adventures = page.getByRole('dialog', { name: 'Adventures' });
+    await adventures.getByRole('button', { name: 'Rescue', exact: true }).click();
+    await button(page, 'Draw something new').click();
+    const paper = page.getByLabel('New drawing blocks');
+    await paper.click();
+    await expect(button(page, 'Use drawing')).toBeEnabled();
+    const drawing = await paper.screenshot();
+    await button(page, 'Use drawing').click();
+    await failNextWorldSave(page);
+    await button(page, 'Start adventure').click();
+    await expect(adventures.getByRole('alert')).toContainText(/storage/i);
+    await expect(button(page, 'Start adventure')).toBeEnabled();
+    await adventures.getByRole('button', { name: 'Back', exact: true }).click();
+    expect(await paper.screenshot()).toEqual(drawing);
+    await button(page, 'Use drawing').click();
+    await button(page, 'Start adventure').click();
+    await expect(button(page, 'Exit My ride')).toBeVisible();
+    await button(page, 'Edit world').click();
+    await expect(adventures).toBeHidden();
+});
+
+async function failNextWorldSave(page: Page) {
     await page.evaluate(() => {
         const open = indexedDB.open.bind(indexedDB);
         indexedDB.open = (name, version) => {
@@ -160,8 +195,4 @@ test('cancel or fail to launch from Games without replacing the current course',
             return open(name, version);
         };
     });
-    await button(page, 'Start adventure').click();
-    await expect(page.getByRole('alert')).toContainText(/storage/i);
-    await page.reload();
-    expect((await worldFile(page)).world).toEqual(original);
-});
+}

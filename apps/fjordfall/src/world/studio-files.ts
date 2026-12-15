@@ -83,18 +83,31 @@ export class StudioFiles {
                 : this.snapshot().notice
         });
     }
-    async switchWorld(destination: FjordWorld | string, via: 'menu' | 'portal' = 'menu') {
-        if (this.snapshot().busy || this.snapshot().status !== 'Saved') {
+    async switchWorld(
+        destination: FjordWorld | string,
+        via: 'menu' | 'portal' | { readonly adventure: AbortSignal; } = 'menu'
+    ) {
+        const source = this.snapshot();
+        const launch = typeof via === 'object' ? via.adventure : undefined;
+        if (this.disposed || source.busy || source.status !== 'Saved' || launch?.aborted) {
             return;
         }
-        this.publish({ busy: true });
+        // Global busy replaces the whole screen, including the unsaved drawing in the adventure dialog.
+        if (!launch) {
+            this.publish({ busy: true });
+        }
         const world = await this.dependencies.library.openWorld(destination);
         if (!world) {
-            this.publish({ busy: false, notice: 'Cannot open this world. Check available storage.' });
+            if (!launch) {
+                this.publish({ busy: false, notice: 'Cannot open this world. Check available storage.' });
+            }
             return;
         }
 
         const { state, draftNotice } = await this.dependencies.library.readWorkspace(world);
+        if (this.disposed || launch && (launch.aborted || this.snapshot() !== source)) {
+            return;
+        }
         if (via === 'portal' && draftNotice) {
             this.publish({
                 busy: false,

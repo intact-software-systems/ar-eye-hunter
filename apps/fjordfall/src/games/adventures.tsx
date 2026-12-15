@@ -1,13 +1,14 @@
-import { useEffect, useRef, useState } from 'react';
+import { useEffect, useRef, useState, type ReactNode } from 'react';
 
 import { createSketch, type Sketch } from '../drawing/extrusion.ts';
 import { QuickSketch } from '../drawing/quick-sketch.tsx';
 import { starter, starterPatterns } from '../drawing/starters.ts';
 import { versionHeads, type LibraryVersion } from '../library/library-version.ts';
 import { Thumbnail } from '../rules/rule-editor.tsx';
-import { createObject, createWorld, projectName, type WorldObject } from '../world/fjord-world.ts';
+import { createObject, type WorldObject } from '../world/fjord-world.ts';
 import type { Studio } from '../world/studio.ts';
-import { createAdventure, type Adventure, type AdventurePower } from './create-adventure.ts';
+import type { Adventure } from './create-adventure.ts';
+import { PrepareRide } from './prepare-ride.tsx';
 import './adventures.css';
 
 interface AdventuresProps {
@@ -32,16 +33,48 @@ interface ChooserProps extends AdventuresProps {
     readonly close: () => void;
 }
 
-function AdventureChooser({ studio, enter, close }: ChooserProps) {
+interface AdventureDialogProps {
+    readonly adventure: Adventure | undefined;
+    readonly pending: boolean;
+    readonly back: () => void;
+    readonly close: () => void;
+    readonly children: ReactNode;
+}
+
+function AdventureDialog({ adventure, pending, back, close, children }: AdventureDialogProps) {
     const dialog = useRef<HTMLDialogElement>(null);
+    useEffect(() => {
+        dialog.current?.showModal();
+    }, []);
+    return (
+        <dialog
+            ref={dialog}
+            className="adventure-chooser"
+            aria-label="Adventures"
+            onCancel={(event) => {
+                if (pending) {
+                    event.preventDefault();
+                }
+            }}
+            onClose={close}
+        >
+            <div className="row">
+                {adventure && <button disabled={pending} onClick={back}>Back</button>}
+                <strong>{adventure ?? 'Adventures'}</strong>
+                <button disabled={pending} onClick={close}>Cancel</button>
+            </div>
+            {children}
+        </dialog>
+    );
+}
+
+function AdventureChooser({ studio, enter, close }: ChooserProps) {
+    const [pending, setPending] = useState(false);
     const [adventure, choose] = useState<Adventure>();
     const [drawing, draw] = useState<Sketch>();
     const [source, take] = useState<WorldObject>();
     const [list, browse] = useState<'My creations' | 'In this world'>();
     const { world } = studio.snapshot();
-    useEffect(() => {
-        dialog.current?.showModal();
-    }, []);
     function back() {
         if (source) {
             take(undefined);
@@ -60,15 +93,15 @@ function AdventureChooser({ studio, enter, close }: ChooserProps) {
         const item = createObject({ ...world, sketch }, 'drawing', { x: 0, z: 0 });
         take({ ...item, name });
     }
+    function startPlaying() {
+        close();
+        enter?.();
+    }
+    const launch = { studio, pending, setPending, startPlaying };
     return (
-        <dialog ref={dialog} className="adventure-chooser" aria-label="Adventures" onClose={close}>
-            <div className="row">
-                {adventure && <button onClick={back}>Back</button>}
-                <strong>{adventure ?? 'Adventures'}</strong>
-                <button onClick={close}>Cancel</button>
-            </div>
+        <AdventureDialog adventure={adventure} pending={pending} close={close} back={back}>
             {!adventure ? <Missions choose={choose} /> : source
-                ? <PrepareRide studio={studio} enter={enter} adventure={adventure} source={source} />
+                ? <PrepareRide {...launch} adventure={adventure} source={source} />
                 : drawing
                 ? (
                     <QuickSketch
@@ -81,12 +114,7 @@ function AdventureChooser({ studio, enter, close }: ChooserProps) {
                 : list === 'My creations'
                 ? <SavedRides studio={studio} take={take} />
                 : list
-                ? world.objects.map((item) => (
-                    <button key={item.id} onClick={() => take(item)}>
-                        <Thumbnail item={item} />
-                        {item.name}
-                    </button>
-                ))
+                ? <WorldRides objects={world.objects} take={take} />
                 : (
                     <RideChoices
                         studio={studio}
@@ -97,8 +125,19 @@ function AdventureChooser({ studio, enter, close }: ChooserProps) {
                         useSketch={useSketch}
                     />
                 )}
-        </dialog>
+        </AdventureDialog>
     );
+}
+
+function WorldRides(
+    { objects, take }: { readonly objects: readonly WorldObject[]; readonly take: (item: WorldObject) => void; }
+) {
+    return objects.map((item) => (
+        <button key={item.id} onClick={() => take(item)}>
+            <Thumbnail item={item} />
+            {item.name}
+        </button>
+    ));
 }
 
 function Missions({ choose }: { readonly choose: (name: Adventure) => void; }) {
@@ -139,57 +178,6 @@ function Missions({ choose }: { readonly choose: (name: Adventure) => void; }) {
                     <strong>The Lost Lighthouse</strong>Carry a Sunstone across the water and bring the light back.
                 </span>
             </button>
-        </>
-    );
-}
-interface PrepareProps extends AdventuresProps {
-    readonly adventure: Adventure;
-    readonly source: WorldObject;
-}
-function PrepareRide({ studio, enter, adventure, source }: PrepareProps) {
-    const surface = adventure === 'Rescue' ? 'Drive' : 'Boat';
-    const [power, equip] = useState<AdventurePower>(surface);
-    const [issue, report] = useState('');
-    const view = studio.snapshot();
-    const locked = view.busy || view.status !== 'Saved' || view.draftSaving;
-    async function start() {
-        if (locked || studio.snapshot() !== view || studio.room) {
-            return;
-        }
-        const fresh = { ...createWorld(studio.nextId()), name: projectName(adventure, view.worlds) };
-        const result = createAdventure({ world: fresh, source, adventure, power });
-        if (!result.right) {
-            report(result.left!);
-            return;
-        }
-        await studio.files.switchWorld(result.right);
-        if (studio.snapshot().world.id === fresh.id) {
-            studio.mode('Play', 'ride');
-            enter?.();
-        }
-    }
-    return (
-        <>
-            <div className="mission-ride">
-                <Thumbnail item={source} />
-                <strong>{source.name}</strong>
-            </div>
-            <div className="row">
-                <button aria-pressed={power === surface} onClick={() => equip(surface)}>{surface}</button>
-                <button aria-pressed={power === 'Fly'} onClick={() => equip('Fly')}>Fly</button>
-            </div>
-            <p>
-                {adventure === 'Rescue'
-                    ? 'Pick up the trout, pass the blue gate and reach the bridge.'
-                    : 'Collect the Sunstone, cross the sea gate and touch the lantern at the pier.'}{' '}
-                {power === 'Fly' && 'Stay low when flying.'}
-            </p>
-            <small>
-                Only the copy changes. We fit it to the course and give it new controls, default physics and no rules of
-                its own.
-            </small>
-            {issue && <p role="alert">{issue}</p>}
-            <button className="primary" disabled={locked} onClick={() => void start()}>Start adventure</button>
         </>
     );
 }
