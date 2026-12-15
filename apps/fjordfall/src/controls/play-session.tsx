@@ -1,6 +1,7 @@
 import { useState, type PointerEvent } from 'react';
 
-import { standingLabel } from '../games/game-definition.ts';
+import { adventureFor, type Adventure } from '../games/create-adventure.ts';
+import { standingLabel, type GameStatus } from '../games/game-definition.ts';
 import { HostControls } from '../multiplayer/host-controls.tsx';
 import { QuickMessages, RoomNote } from '../multiplayer/quick-messages.tsx';
 import { RepeatSwimmer } from '../swimming/repeat-swimmer.tsx';
@@ -22,6 +23,7 @@ interface PlayControls {
     readonly props: SessionProps;
     readonly session: ReturnType<typeof usePlaySession>;
     readonly canAdjust: boolean;
+    readonly replay: () => void;
     readonly swimmer: WorldObject | undefined;
     readonly mode: 'Follow' | 'Become' | 'Fly' | undefined;
     readonly watch: (next?: PlayControls['mode']) => void;
@@ -30,6 +32,12 @@ interface PlayControls {
 interface PlaybackControls extends PlayControls {
     readonly rate: number;
     readonly speed: (value: 0 | .25 | 1) => void;
+}
+
+interface AdventureScoreProps {
+    readonly adventure: Adventure;
+    readonly game: GameStatus;
+    readonly replay: () => void;
 }
 
 export function PlaySession(props: SessionProps) {
@@ -57,7 +65,12 @@ export function PlaySession(props: SessionProps) {
     }
     const occupied = (testing?.world ?? world).objects.find((item) => item.id === hud.occupied);
     const hints = useMovementHints(input.view, hud, occupied?.abilities);
-    const controls = { props, session, canAdjust, swimmer, watch, mode };
+    function replay() {
+        speed(1);
+        watch();
+        session.restart();
+    }
+    const controls = { props, session, canAdjust, swimmer, watch, mode, replay };
     const bar = <PlaybackBar {...controls} speed={speed} rate={rate} />;
     if (canAdjust && rate === 0) {
         return (
@@ -87,20 +100,16 @@ export function PlaySession(props: SessionProps) {
     );
 }
 
-function PlaybackBar({ props, session, canAdjust, watch, rate, speed }: PlaybackControls) {
+function PlaybackBar({ props, session, canAdjust, replay, rate, speed }: PlaybackControls) {
     const { studio } = props;
-    const { input, hud, restart } = session;
+    const { input, hud } = session;
     const { world, testing } = props.demo ?? studio.snapshot();
     return (
         <SessionBar
             backHome={props.backHome}
             studio={studio}
             hud={hud}
-            restart={() => {
-                speed(1);
-                watch();
-                restart();
-            }}
+            restart={replay}
         >
             {canAdjust && (
                 <select
@@ -124,17 +133,46 @@ function PlaybackBar({ props, session, canAdjust, watch, rate, speed }: Playback
     );
 }
 
-function PlayReadouts({ props, session, mode }: PlayControls) {
+export function AdventureScore({ adventure, game, replay }: AdventureScoreProps) {
+    if (!game.result) {
+        return (
+            <section className="game-score adventure-score">
+                <details>
+                    <summary>
+                        <strong>{game.progress}</strong>
+                        {game.seconds > 0 && <span>· {game.seconds}s</span>}
+                    </summary>
+                    <div>{game.instruction}</div>
+                    {game.inventory.join(' · ')}
+                </details>
+            </section>
+        );
+    }
+    const victory = adventure === 'Rescue' ? 'Trout rescued!' : 'Lighthouse lit!';
+    return (
+        <section className="game-score adventure-score">
+            <div role="status">
+                {game.result === 'solo won' && <strong>{victory}</strong>}
+                <div>{game.result} · {game.progress}</div>
+            </div>
+            <button className="primary" onClick={replay}>Replay</button>
+        </section>
+    );
+}
+
+function PlayReadouts({ props, session, mode, canAdjust, replay }: PlayControls) {
     const { studio } = props;
     const { hud, input } = session;
-    const { portals, worlds, returnWorld, testing } = props.demo ?? studio.snapshot();
+    const { portals, worlds, returnWorld, testing, world } = props.demo ?? studio.snapshot();
+    const adventure = canAdjust && adventureFor(world);
     const destination = portals.find((link) => link.object === hud.portal)?.world;
     const target = worlds.find((slot) => slot.id === destination);
     const back = worlds.find((slot) => slot.id === returnWorld);
     return (
         <>
             <div className="play-readouts">
-                {hud.game && (
+                {hud.game && adventure && <AdventureScore adventure={adventure} game={hud.game} replay={replay} />}
+                {hud.game && !adventure && (
                     <section className="game-score">
                         {hud.underwater && <div>{hud.flightHeight}</div>}
                         <strong>{hud.game.result || hud.game.instruction}</strong>

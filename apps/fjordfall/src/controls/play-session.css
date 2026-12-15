@@ -195,3 +195,29 @@
         top: 26%;
     }
 }
+
+.play-readouts .adventure-score {
+    display: flex;
+    align-items: center;
+    gap: 10px;
+    padding: 6px 10px;
+    font-size: 14px;
+    line-height: 1.25;
+    max-height: none;
+    overflow-wrap: anywhere;
+}
+
+.adventure-score span {
+    margin-inline-start: 4px;
+    font-variant-numeric: tabular-nums;
+    white-space: nowrap;
+}
+
+.adventure-score summary {
+    display: list-item;
+    padding: 4px;
+}
+
+.adventure-score button.primary {
+    background: var(--ui-primary, var(--mint));
+}

@@ -5,6 +5,7 @@ import {
     useState
 } from 'react';
 
+import { adventureFor } from '../games/create-adventure.ts';
 import { lagoonLantern } from '../home/lagoon.ts';
 import {
     SoloPlay,
@@ -213,7 +214,8 @@ function startSession(session: SessionDependencies) {
         input.navigation.spawn = sandbox.resetPoint();
     }
 
-    const released = studio.takeRelease();
+    const adventure = play && !demo && !testing && adventureFor(world);
+    const released = studio.takeRelease() ?? (adventure ? 'ride' : undefined);
     const motion = released && sandbox ? window.matchMedia('(prefers-reduced-motion: reduce)') : undefined;
     const stopWatching = () => sandbox?.stopWatchingRelease();
     if (released) {

@@ -63,6 +63,29 @@ export function createAdventure({ world, source, adventure, power }: CreateAdven
     return issue ? Either.ofLeft(issue) : Either.ofRight(project);
 }
 
+export function adventureFor(world: FjordWorld): Adventure | undefined {
+    const { game } = world;
+    if (!game?.quest || game.teams || game.rounds || !world.objects.some((item) => item.id === 'ride')) {
+        return;
+    }
+    const [pickup, gate, third, fourth] = game.objectives;
+    if (pickup?.kind !== 'Collect' || gate?.kind !== 'Checkpoint') {
+        return;
+    }
+    if (
+        pickup.object === 'marker-0' && pickup.item === 'Trout' && gate.object === 'marker-1' &&
+        third?.kind === 'Hazard' && fourth?.kind === 'Deliver' && fourth.object === 'marker-3'
+    ) {
+        return 'Rescue';
+    }
+    if (
+        pickup.object === 'sunstone' && gate.object === 'sea-gate' && third?.kind === 'Deliver' &&
+        third.object === 'lighthouse'
+    ) {
+        return 'The Lost Lighthouse';
+    }
+}
+
 function createRescue(world: FjordWorld, ride: WorldObject): FjordWorld {
     const course = instantiate(world, 'Rescue');
     const game = course.game!;
