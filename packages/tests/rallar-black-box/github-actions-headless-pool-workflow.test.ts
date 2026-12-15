@@ -51,6 +51,12 @@ interface WorkflowStep {
     readonly run?: string;
 }
 
+interface ManualDispatch {
+    readonly executionMode: string;
+    readonly targetAgentCount: number;
+    readonly attempt: number;
+}
+
 interface WorkflowJob {
     readonly if?: string;
     readonly uses?: string;
@@ -196,14 +202,19 @@ function workflowExpression(value: string): string {
     return /^\$\{\{([\s\S]+)\}\}$/.exec(value)?.[1] ?? value;
 }
 
-function manualJobSelected(job: WorkflowJob, executionMode: string, attempt: number, planSucceeded: boolean): boolean {
+function manualJobSelected(job: WorkflowJob, dispatch: ManualDispatch, planSucceeded: boolean): boolean {
     if (job.if === undefined) {
         return true;
     }
     const expression = workflowExpression(job.if);
+    const sha = 'a'.repeat(40);
     const context = {
-        inputs: { execution_mode: executionMode, target_agent_count: 10 },
-        github: { run_attempt: String(attempt) },
+        inputs: {
+            execution_mode: dispatch.executionMode,
+            target_agent_count: dispatch.targetAgentCount,
+            run_id: dispatch.executionMode === 'mixed-fleet-cli' && dispatch.targetAgentCount > 10 ? sha : ''
+        },
+        github: { run_attempt: String(dispatch.attempt), sha },
         cancelled: () => false,
         needs: { 'mixed-plan': { result: planSucceeded ? 'success' : 'skipped' } }
     };
@@ -214,9 +225,10 @@ function manualJobSelected(job: WorkflowJob, executionMode: string, attempt: num
     return selected;
 }
 
-function resolveManualModeJobs(jobs: Readonly<Record<string, WorkflowJob>>, executionMode: string): readonly string[] {
-    const planSelected = manualJobSelected(jobs['mixed-plan'], executionMode, 1, false);
-    return Object.keys(jobs).filter((key) => manualJobSelected(jobs[key], executionMode, 1, planSelected)).toSorted();
+function resolveManualModeJobs(jobs: Readonly<Record<string, WorkflowJob>>, executionMode: string, targetAgentCount: number): readonly string[] {
+    const dispatch = { executionMode, targetAgentCount, attempt: 1 };
+    const planSelected = manualJobSelected(jobs['mixed-plan'], dispatch, false);
+    return Object.keys(jobs).filter((key) => manualJobSelected(jobs[key], dispatch, planSelected)).toSorted();
 }
 
 async function existingUsernameRegistrationResponse(): Promise<string> {
@@ -333,7 +345,7 @@ node -e 'console.log(JSON.stringify({wsCapture: process.env.RALLAR_BLACK_BOX_CAP
     it('rejects rerunning only a failed CLI runner when its original plan succeeded', async () => {
         const jobs = required((await readWorkflow()).jobs, 'jobs');
         for (const mode of ['mixed-rtc-cli', 'mixed-fleet-cli']) {
-            expect(manualJobSelected(jobs['mixed-rtc'], mode, 2, true)).toBe(false);
+            expect(manualJobSelected(jobs['mixed-rtc'], { executionMode: mode, targetAgentCount: 10, attempt: 2 }, true)).toBe(false);
         }
     });
 
@@ -380,8 +392,13 @@ node -e 'console.log(JSON.stringify({wsCapture: process.env.RALLAR_BLACK_BOX_CAP
         }
     });
 
+    it('keeps 100-agent rehearsal isolated from the hosted runners and evidence merge', async () => {
+        const jobs = required((await readWorkflow()).jobs, 'jobs');
+        expect(resolveManualModeJobs(jobs, 'mixed-fleet-cli', 100)).toEqual(['mixed-merge', 'mixed-plan', 'mixed-rtc']);
+        expect(resolveManualModeJobs(jobs, 'mixed-provision', 100)).toEqual(['mixed-plan', 'mixed-provision']);
+    });
+
     it.each([
-        { executionMode: 'mixed-provision', selectedJobs: ['mixed-plan', 'mixed-provision'] },
         { executionMode: 'mixed-fleet', selectedJobs: ['mixed-plan', 'mixed-rtc'] },
         { executionMode: 'mixed-fleet-cli', selectedJobs: ['mixed-plan', 'mixed-rtc'] },
         { executionMode: 'mixed-rtc', selectedJobs: ['mixed-plan', 'mixed-rtc'] },
@@ -391,7 +408,17 @@ node -e 'console.log(JSON.stringify({wsCapture: process.env.RALLAR_BLACK_BOX_CAP
         { executionMode: 'hetzner-control', selectedJobs: ['github-agents', 'operator', 'plan', 'prepare-hetzner'] }
     ])('routes $executionMode exclusively to its selected job family', async ({ executionMode, selectedJobs }) => {
         const jobs = required((await readWorkflow()).jobs, 'jobs');
-        expect(resolveManualModeJobs(jobs, executionMode)).toEqual(selectedJobs);
+        expect(resolveManualModeJobs(jobs, executionMode, 10)).toEqual(selectedJobs);
+    });
+
+    it('requires the rehearsed browser installation and successful probe before any hosted RTC work', async () => {
+        const jobs = required((await readWorkflow()).jobs, 'jobs');
+        const rehearsal = jobs['mixed-provision'];
+        const hosted = jobs['mixed-rtc'];
+        const candidate = rehearsal.steps?.filter((step) => step.name !== 'Install system dependencies');
+        const preparation = findStep(hosted, 'Prepare isolated mixed room');
+        expect(hosted.steps?.slice(0, hosted.steps.indexOf(preparation))).toEqual(candidate);
+        expect(preparation.run).not.toMatch(/playwright install|apt-get/);
     });
 
     it('exposes local execution without external credentials or deployments', async () => {

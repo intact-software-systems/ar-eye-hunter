@@ -1,5 +1,19 @@
 # Mixed RTC pilot
 
+## GitHub-only provisioning rehearsal
+
+Use the same branch and matrix as the proposed hosted qualification. The rehearsal has no production environment, controller connection or Cloudflare sessions. For one, three or five GitHub jobs use total and local counts of 30 and 15, 50 and 25, or 100 and 50. The counts select the allocation. Each job launches one browser.
+
+```sh
+gh workflow run github-free-distributed-recipe.yml --ref "$(git branch --show-current)" \
+  -f execution_mode=mixed-provision -f rollout_control_plane=false \
+  -f target_agent_count=100 -f agents_per_job=50 -f install_playwright=false
+```
+
+In this mode both settings install the Chromium build selected by the lockfile. Set `install_playwright=true` for a comparison that also installs Linux packages. The [probe](github-shards/probe-browser.ts) uses the [hosted launcher](github-shards/launch-github-browser.ts), creates a local RTC data channel and closes the browser. Its log reports launch, local RTC setup and cleanup in milliseconds. No remote messages are sent.
+
+Inspect `gh run view RUN_ID --json headSha,createdAt,conclusion,jobs`. Require the expected revision, every expected rehearsal job, overlapping job windows and successful probes. Measure from workflow creation through the last probe completion, including queue and planning. Check the system dependency step actually ran or was skipped as intended. Require two independent five-job successes within the 300-second startup budget before funding the ladder. Preserve failures and investigate the slowest step. This rehearsal does not establish fleet delivery or ten-minute stability.
+
 ## Local Chromium pair and fleet
 
 From the repository root with Node 26, Bun, npm dependencies and Playwright Chromium installed, run

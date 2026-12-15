@@ -5,6 +5,7 @@
 | [BB1](#bb1) | Coordinate mixed RTC sends through the test controller | In force, amended by BB2 |
 | [BB2](#bb2) | Separate initial connection from layout convergence    | In force                 |
 | [BB3](#bb3) | Require independent trials before scaling the roster | In force |
+| [BB4](#bb4) | Probe Chromium before funding the mixed roster | In force |
 
 ### BB1
 
@@ -39,3 +40,14 @@
 - Reason: One success does not measure repeatability. Independent jobs must still exercise the same distributed graph.
 - Code and tests: `scripts/hosted-rallar/mixed-rtc/dispatch.ts`, `.github/workflows/github-free-distributed-recipe.yml`, `packages/tests/rallar-black-box/mixed-rtc-qualification.test.ts`, `packages/tests/rallar-black-box/mixed-rtc-shards.test.ts`
 - Source: [PR #1184](https://github.com/intact-software-systems/ar-eye-hunter/pull/1184)
+
+### BB4
+
+- Date: 2026-12-15
+- Status: In force
+- Question: How should GitHub runners establish browser readiness within the existing startup deadline?
+- Options: Install Linux packages on every runner, extend the deadline, or verify the runner libraries with the locked Chromium build.
+- Decision: Use the runner libraries and exercise Chromium launch, local RTC data channel creation and cleanup before the hosted step on every shard. Keep the system package comparison in the isolated rehearsal only.
+- Reason: Fetching 36.3 MB of system packages took 265 seconds on a cancelled run. Two independent five-job rehearsals using the runner libraries finished within 59 seconds including queueing. A changed runner image can still break launch. Fail before acquiring paid browsers and repeat the comparison if that happens.
+- Code and tests: `.github/workflows/github-free-distributed-recipe.yml`, `scripts/hosted-rallar/mixed-rtc/github-shards/probe-browser.ts`, `packages/tests/rallar-black-box/mixed-rtc-probe.test.ts`
+- Source: [setup failure](https://github.com/intact-software-systems/ar-eye-hunter/issues/1189#issuecomment-7716416355), [first rehearsal](https://github.com/intact-software-systems/ar-eye-hunter/actions/runs/49501900499), [repeat](https://github.com/intact-software-systems/ar-eye-hunter/actions/runs/49502129939)

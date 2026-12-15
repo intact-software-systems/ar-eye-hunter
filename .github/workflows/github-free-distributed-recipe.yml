@@ -225,8 +225,8 @@ jobs:
       - *mixed-checkout
       - *mixed-node
       - *mixed-install
-      - name: Install Chromium with dependencies
-        run: npx playwright install --with-deps chromium
+      - *mixed-browser
+      - *mixed-probe
       - name: Prepare isolated mixed room
         run: |
           node scripts/hosted-rallar/mixed-rtc/prepare.ts "$PILOT_ID" "$RUNNER_TEMP" "$LOCAL_AGENT_COUNT" "$CLOUDFLARE_COUNT"
