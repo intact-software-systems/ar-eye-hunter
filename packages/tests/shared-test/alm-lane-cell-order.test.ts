@@ -59,7 +59,8 @@ const TOPOLOGY_RESHAPING_KEYS = [
     'granted-rtc-ordered-relay',
     'granted-rtc-edge-order-stream',
     'relayed-gap-renewal',
-    'relayed-unreceipted-gap-renewal'
+    'relayed-unreceipted-gap-renewal',
+    'relayed-loss-repair'
 ];
 const RESHAPING_COUNT = TOPOLOGY_RESHAPING_KEYS.length;
 const CATALOG: readonly AlmLaneCatalogCell[] = ALM_CONFORMANCE_CARRIERS.flatMap((carrier) =>
@@ -537,7 +538,7 @@ describe('the ALM lane plan', () => {
         });
         const keys = plan.cells.map((cell) => cell.scenarioKey);
 
-        expect(unconstrained[0]).toBe('receipted-relay-path');
+        expect(unconstrained[0]).toBe('granted-rtc-edge-order-stream');
         expect(keys.slice(-RESHAPING_COUNT).toSorted()).toEqual(TOPOLOGY_RESHAPING_KEYS.toSorted());
         expect(keys.slice(0, -RESHAPING_COUNT)).toEqual(unconstrained.filter((key) => !TOPOLOGY_RESHAPING_KEYS.includes(key)));
         expect(keys.slice(-RESHAPING_COUNT)).toEqual(unconstrained.filter((key) => TOPOLOGY_RESHAPING_KEYS.includes(key)));
@@ -549,7 +550,7 @@ describe('the ALM lane plan', () => {
             scenarios: toFamilyCatalog('three-agent', 'rtc')
         });
 
-        expect(plan.cells[0]?.scenarioKey).toBe('receipted-relay-path');
+        expect(plan.cells[0]?.scenarioKey).toBe('granted-rtc-edge-order-stream');
     });
 
     // The declared order keeps the catalog's, which already ends with the topology-reshaping cells.

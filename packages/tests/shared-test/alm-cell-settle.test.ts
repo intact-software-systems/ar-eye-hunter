@@ -251,7 +251,7 @@ describe('alm-conformance cell parts', () => {
             }
         }
         // Over rtc-with-ws-fallback the exhausted repair's sender waits for both recipients' cue before it holds send 2.
-        expect(Object.fromEntries(subscribedByCarrier)).toEqual({ ws: 21, rtc: 64, 'rtc-with-ws-fallback': 28 });
+        expect(Object.fromEntries(subscribedByCarrier)).toEqual({ ws: 21, rtc: 67, 'rtc-with-ws-fallback': 31 });
     });
 
     // A continuation carries no barrier and no arming run: it runs on the connection its role's first recipe opened,

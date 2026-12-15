@@ -102,7 +102,8 @@ describe('ALM run on an agent per role', () => {
                 'room-rtc-missing-proof',
                 'receipted-relay-path',
                 'relayed-gap-renewal',
-                'relayed-unreceipted-gap-renewal'
+                'relayed-unreceipted-gap-renewal',
+                'relayed-loss-repair'
             ],
             'rtc-with-ws-fallback': [
                 'repair-exhausted',
@@ -115,7 +116,8 @@ describe('ALM run on an agent per role', () => {
                 'hand-over-late-joiner',
                 'leader-confirms',
                 'claim-first-wins',
-                'room-rtc-missing-proof'
+                'room-rtc-missing-proof',
+                'relayed-loss-repair'
             ]
         };
         for (const carrier of ALM_CONFORMANCE_CARRIERS) {

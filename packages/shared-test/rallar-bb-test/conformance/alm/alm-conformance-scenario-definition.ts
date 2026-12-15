@@ -180,6 +180,7 @@ export type AlmConformanceScenarioId =
     | 'receipted-audience'
     | 'receipted-relay-path'
     | 'relayed-gap-renewal'
+    | 'relayed-loss-repair'
     | 'relayed-unreceipted-gap-renewal'
     | 'reply-correlated'
     | 'reply-first-wins'

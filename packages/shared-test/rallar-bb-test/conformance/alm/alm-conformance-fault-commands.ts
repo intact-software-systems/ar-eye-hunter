@@ -23,13 +23,14 @@ interface AlmConformanceFaultCommandInput {
     /** The frames the fault meets: every frame of the scenario's type, or the one message a send returned. */
     readonly match: RallarBlackBoxTestTransportFaultInjectCommand['match'];
     readonly action: RallarBlackBoxTestTransportFaultInjectCommand['action'];
-    readonly remaining: 'until-cleared' | 0;
+    readonly remaining: RallarBlackBoxTestTransportFaultInjectCommand['remaining'];
 }
 
 interface AlmConformanceRewriteFaultInput {
     readonly name: string;
     readonly rewrite: AlmFaultRewrite;
-    readonly remaining: 'until-cleared' | 0;
+    /** A count rewrites that many frames and then lets the rest pass. */
+    readonly remaining: RallarBlackBoxTestTransportFaultInjectCommand['remaining'];
 }
 
 /** A hold of the scenario's frames on `carriers`: each carrier the cell can hold, or the RTC leg alone. */
@@ -173,7 +174,7 @@ export function toRtcDropFaultCommand(
 
 /**
  * Rewrites every RTC frame of the scenario's type this page writes, after its origin signed it, until the same id with
- * `remaining: 0` releases it: a forged sender keeps the signature under another member's session and key, and a
+ * `remaining: 0` releases it, or as many frames as a count names: a forged sender keeps the signature under another member's session and key, and a
  * stripped frame carries no proof. Only such a sender-side rewrite makes either frame.
  */
 export function toRtcRewriteFaultCommand(
