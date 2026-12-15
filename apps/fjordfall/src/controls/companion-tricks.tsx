@@ -12,7 +12,7 @@ interface Lesson {
 }
 
 function usePerformance() {
-    const [sequence, perform] = useState<readonly TrickMove[]>([]);
+    const [sequence, setSequence] = useState<readonly TrickMove[]>([]);
     const [step, advance] = useState(0);
     const progress = useRef(0);
     useEffect(() => {
@@ -24,12 +24,12 @@ function usePerformance() {
         let previous = 0;
         let request = requestAnimationFrame(frame);
         function frame(now: number) {
-            elapsed += Math.max(0, Math.min(100, now - last));
+            elapsed += Math.max(0, Math.min(250, now - last));
             last = now;
             const index = Math.floor(elapsed / 1000);
             progress.current = (elapsed % 1000) / 1000;
             if (index === sequence.length) {
-                perform([]);
+                setSequence([]);
                 advance(0);
                 return;
             }
@@ -42,26 +42,111 @@ function usePerformance() {
         return () => cancelAnimationFrame(request);
     }, [sequence]);
     const move = sequence[step];
+    function perform(moves: readonly TrickMove[]) {
+        setSequence(moves);
+        advance(0);
+        progress.current = 0;
+    }
     return { move, progress, perform, cue: move && (step + 1) + '/' + sequence.length + ' · ' + move };
 }
 
 export function CompanionTricks({ drawing, choice, bond, busy, back }: Lesson) {
     const [reduced] = useState(() => window.matchMedia('(prefers-reduced-motion: reduce)').matches);
     const { move, progress, perform, cue } = usePerformance();
+    const [game, play] = useState<CompanionTrick>();
+    function leaveGame() {
+        perform([]);
+        play(undefined);
+    }
+    function copy(trick: CompanionTrick) {
+        play(trick);
+        perform(trick.moves);
+    }
+    return (
+        <>
+            <div className="row">
+                <strong>{drawing.name}{game && ' · ' + game.name}</strong>
+                <button onClick={game ? leaveGame : back}>Back</button>
+            </div>
+            <div className="trick-stage">
+                <TrickStage drawing={drawing} move={move} progress={progress} reduced={reduced} />
+            </div>
+            {game && <CopyGame trick={game} cue={cue} perform={perform} reduced={reduced} />}
+            <div className="trick-book" hidden={!!game}>
+                <TrickBook choice={choice} bond={bond} busy={busy} cue={cue} perform={perform} copy={copy} />
+            </div>
+        </>
+    );
+}
+
+interface Playback {
+    readonly cue: string | undefined;
+    readonly perform: (moves: readonly TrickMove[]) => void;
+}
+
+interface Round extends Playback {
+    readonly trick: CompanionTrick;
+    readonly reduced: boolean;
+}
+
+function CopyGame({ trick, cue, perform, reduced }: Round) {
+    const [matched, match] = useState(0);
+    const [missed, miss] = useState(false);
+    const complete = matched === trick.moves.length;
+    function repeat() {
+        match(0);
+        miss(false);
+        perform(trick.moves);
+    }
+    function tryMove(move: TrickMove) {
+        if (move !== trick.moves[matched]) {
+            miss(true);
+            return;
+        }
+        miss(false);
+        match(matched + 1);
+        if (!reduced && matched + 1 === trick.moves.length) {
+            perform(['Hop', 'Wiggle']);
+        }
+    }
+    if (complete) {
+        return (
+            <>
+                <strong role="status">Perfect match! ★ {trick.name}</strong>
+                <p>{trick.moves.join(' · ')}</p>
+                <button className="primary" onClick={repeat}>Play again</button>
+            </>
+        );
+    }
+    return (
+        <>
+            <strong role="status">
+                {cue ? 'Watch me · ' + cue : missed ? 'Try that move again' : 'Your turn · Copy me'}
+            </strong>
+            <p>{trick.moves.map((move, index) => index < matched ? move : '○').join(' · ')}</p>
+            <div className="trick-row">
+                {moves.map((move) => <button key={move} disabled={!!cue} onClick={() => tryMove(move)}>{move}</button>)}
+            </div>
+            <button disabled={!!cue} onClick={repeat}>Watch again</button>
+        </>
+    );
+}
+
+interface TrickBookProps extends Playback {
+    readonly choice: CompanionChoice;
+    readonly bond: CompanionBond;
+    readonly busy: boolean;
+    readonly copy: (trick: CompanionTrick) => void;
+}
+
+function TrickBook({ choice, bond, busy, cue, perform, copy }: TrickBookProps) {
     const tricks = bond.tricks ?? [];
-    const locked = busy || !!move;
+    const locked = busy || !!cue;
     function remember(next: readonly CompanionTrick[]) {
         void choice.choose({ ...bond, tricks: next });
     }
     return (
         <>
-            <div className="row">
-                <strong>{drawing.name}</strong>
-                <button onClick={back}>Back</button>
-            </div>
-            <div className="trick-stage">
-                <TrickStage drawing={drawing} move={move} progress={progress} reduced={reduced} />
-            </div>
             <p role="status">
                 {cue ?? (tricks.length ? 'Learned tricks · ' + tricks.length + '/3' : 'Teach me a trick!')}
             </p>
@@ -74,6 +159,9 @@ export function CompanionTricks({ drawing, choice, bond, busy, back }: Lesson) {
             {tricks.map((trick) => (
                 <div className="trick-row" key={trick.name}>
                     <button disabled={locked} onClick={() => perform(trick.moves)}>Show {trick.name}</button>
+                    <button disabled={locked} aria-label={'Copy ' + trick.name} onClick={() => copy(trick)}>
+                        Copy
+                    </button>
                     <button
                         disabled={locked}
                         aria-label={'Forget ' + trick.name}

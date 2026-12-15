@@ -24,3 +24,4 @@ dialog.companion-menu {
 .trick-row { display: flex; gap: 6px; }
 .trick-row button { flex: 1 1 auto; min-width: 0; padding: 6px; }
 .companion-menu button { touch-action: manipulation; }
+.trick-book:not([hidden]) { display: flex; flex-direction: column; gap: 12px; }
