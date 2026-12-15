@@ -45,10 +45,33 @@ off before success, responds to the game result and resets for another round.
 Try reduced motion and a missing model. Reopen the course without carrying a
 win into the saved project.
 
-### After these two adventures
+### Walk and crawl with my drawing
 
-Let what players invent guide the next work. Walking and crawling could use
-jointed legs. Companions could remember a home and travel with their creators.
+Give a boot boots. See a trout scuttle across the bridge approach. Let a player
+switch between two ways of moving the same drawing, preview each, pick a colour
+and decide whether to keep the change or take a copy into a world.
+
+- **Walk** fits a pair of jointed legs. Alternate planted feet and lead with
+  the chosen front. Keep a recognisable stride when reversing or turning.
+- **Crawl** lowers the drawing and fits six short legs. Alternate groups of
+  three and move more slowly. Preserve the player's paint when changing gait.
+
+Both work under direct control in solo play and Rescue. Keep the ground
+controls familiar, allow wings alongside legs and show when wheels will be
+replaced. The original two-way walking path stays in More recipes.
+
+**Proof.** Try a single block, a hand-drawn boot and a wide trout. Check
+contact, stopping, reversing, reduced motion, undo, reopening offline and
+switching between wheels and legs. A wall should stop the steps. A boat
+should sail at its usual speed even if the source has legs. Keep physical
+device and first-time player observations separate from browser checks.
+
+[Try it](../../apps/fjordfall/README.md#walk-or-crawl-with-a-drawing) ·
+[How a drawing gets legs](../../docs/decisions/fjordfall/fj42.md#fj42)
+
+### Where player inventions could lead
+
+Companions could remember a home and travel with their creators.
 Sharing living creations would let friends solve a problem together. Living
 landscapes, working machines and transformations could open more solutions.
 Keep physical-device performance and unassisted discovery as separate studies.

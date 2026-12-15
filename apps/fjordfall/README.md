@@ -127,7 +127,7 @@ Links stay in your private workspace on this device. They are absent from export
 
 ## Preview motion before placing a creation
 
-In the solo workshop, choose **Bring to life** after **Make 3D**. Choose **Swim**, **Fly** or **Drive**, or try one of three animations on the whole model.
+In the solo workshop, choose **Bring to life** after **Make 3D**. Choose **Swim**, **Fly**, **Drive**, **Walk** or **Crawl**, or try one of three animations on the whole model.
 
 - **Bob** rises and settles gently. It works even when nobody touches the object. The **Springboard** ability launches a player who touches it.
 - **Swing** rocks the model about its pivot. **Spin** turns it around its vertical axis.
@@ -161,6 +161,21 @@ To make the toe lead, choose **Side → Set as front** before opening Bring to l
 Keep saves one undoable change to the draft. Choosing a world launches a copy and leaves the draft as it was. Use **Worlds → Export** and **Import** for another browser. These designs stay in solo worlds. Room and account sharing are unavailable. If a part is missing, a coloured marker takes its place and the controls still work.
 
 [Boot with wheels](first-play/phone-travel-drive.png) · [In flight](first-play/phone-travel-flight.png) · [Toe first](first-play/phone-travel-side.png)
+
+### Walk or crawl with a drawing
+
+1. Draw a boot or try the trout. Choose **Make 3D → Bring to life**.
+2. Pick **Walk** for two alternating boots or **Crawl** for six short legs. Try **Coral**, **Berry** or **Aqua**. Pause the preview to inspect the feet.
+3. Choose **Keep Walk** or **Keep Crawl** to save an undoable change. To play immediately with a copy, choose **Choose world**, pick a destination and press **Start walking** or **Start crawling**.
+4. Hold **Forward** or **W**, steer with the stick or **A/D** and use **Brake** or **S** to slow down and reverse. Release to stop. Walking tops out at about 14 km/h and crawling at 7 km/h.
+
+| Choose a movement | Paint the boots | Walk in the world | Crawl with a trout |
+| --- | --- | --- | --- |
+| ![Bring to life](first-play/phone-gaits.png) | ![A boot wearing berry boots](first-play/phone-walk-preview.png) | ![Walking towards the bridge](first-play/phone-walking.png) | ![Trout with aqua legs](first-play/phone-crawling.png) |
+
+In **Build**, select the creation and open **Abilities → Drive** to swap between wheels and legs, recolour them or remove them. **Keep ability** saves your changes. Wings can stay on. Reduced motion keeps the feet still during play. The drawing determines collisions, so leave room for the feet around obstacles.
+
+Use **More recipes → Walk** for an automatic back-and-forth path. The two new choices let you steer. Like wings and wheels, leg designs stay in solo worlds and travel with exported world files.
 
 ### Motion recipes
 
@@ -508,7 +523,7 @@ Choose a travel mode and press **Start adventure**. You start aboard a copy in a
 
 ### Rescue with your ride
 
-Choose **Drive** or **Fly**. Pick up the stranded trout, pass the blue gate and reach the shelter by the bridge. Stay low to pick up and deliver the trout. Watch out for the red rocks. Tap the quest at the top for the current hint and inventory.
+Choose **Drive**, **Fly**, **Walk** or **Crawl**. Pick up the stranded trout, pass the blue gate and reach the shelter by the bridge. Stay low if flying. Watch out for the red rocks. Tap the quest at the top for the current hint and inventory. [See the crawling car at the finish](first-play/phone-crawl-rescue.png).
 
 ### The Lost Lighthouse
 

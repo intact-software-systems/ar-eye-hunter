@@ -120,7 +120,7 @@ Each character demonstrates one idea that works on an unrelated drawing.
 | Direction | Player experience | What Blender could contribute |
 | --- | --- | --- |
 | Faces and personality | Try Curious, Shy, Sleepy, Playful and Grumpy on the same potato. A blink, glance or ear twitch makes the difference readable. | Small eyes, lids, brows, mouths, cheeks, ears, tails and antennae with short expressive clips. |
-| Walking and crawling | Give a house feet, a refrigerator eight legs or a mushroom a spring. Watch it settle when stopped. | Mirrored feet, jointed legs, tentacles, tracks and springs with a clear contact point. |
+| [Walking and crawling](fjordfall.md#walk-and-crawl-with-my-drawing) | Steer a house on two boots or a refrigerator on six legs. Watch the feet settle when stopped. | The first two gaits fit joints in Three.js. Future art could include eight legs, tentacles, tracks and springs with a clear contact point. |
 | Transformations | Drive off a jetty, fold the wheels, open fins, then surface and take flight. Let the player decide when to switch. | Hinged wings, retractable axles, propellers, opening shells and inflatable floats. Water transitions need new movement rules. |
 | Companions | Name a drawing, teach it a trick, feed it, build it a home and invite it along. It can rest without penalty. | Expressive idle poses, wearable accessories and attachment points that follow motion. |
 | Working inventions | Build a rescue crane, a musical staircase or a ferry that carries a passenger. Connect parts to existing rules. | Hinges, seats, grippers, hooks, belts, magnets, lamps and instrument keys. |
