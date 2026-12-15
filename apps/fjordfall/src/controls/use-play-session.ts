@@ -4,6 +4,7 @@ import {
     useState
 } from 'react';
 
+import { lagoonLantern } from '../home/lagoon.ts';
 import {
     SoloPlay,
     type PlayFrame,
@@ -27,6 +28,7 @@ export interface SessionProps {
     readonly studio: Studio;
     readonly audio: SoundBank;
 }
+
 export interface Display {
     controller?: boolean;
     trialSuccess?: SoloPlay['trialSuccess'];
@@ -46,6 +48,7 @@ export interface Display {
     lit: boolean;
     glow: string | undefined;
 }
+
 const idleDisplay: Display = { prompt: '', message: '', driving: false, lit: false, glow: undefined, speed: 0 };
 
 interface SessionDependencies extends SessionProps {
@@ -60,6 +63,11 @@ interface Playback {
     readonly play: SoloPlay | undefined;
     readonly sandbox: SoloPlay | undefined;
     readonly motion: MediaQueryList | undefined;
+}
+
+interface FrameStep {
+    readonly frame: PlayFrame | undefined;
+    readonly travel: boolean;
 }
 
 interface PlaySessionState {
@@ -223,6 +231,22 @@ function startSession(session: SessionDependencies) {
     };
 }
 
+function advanceFrame(playback: Playback, seconds: number, driving: boolean): FrameStep {
+    const { session, play, sandbox, motion } = playback;
+    const { studio, input, scene, demo } = session;
+    const travel = input.takeTravel();
+    const sample = input.sample(driving, scene.aspect);
+    if (sandbox?.watchingRelease && (travel || input.takeControl() || motion?.matches)) {
+        sandbox.stopWatchingRelease();
+    }
+
+    const view = demo && input.view && input.view !== 'Fly' && input.view.mode === 'Become'
+        ? { ...input.view, landmark: lagoonLantern }
+        : input.view;
+    const frame = play ? play.advance(seconds, sample, view) : studio.room?.play?.advance(seconds, sample);
+    return { frame, travel };
+}
+
 function startRendering(playback: Playback) {
     const { session, view, play, sandbox } = playback;
     const { studio, scene, input, publish, audio, demo } = session;
@@ -242,12 +266,7 @@ function startRendering(playback: Playback) {
         }
 
         pollController(input, seconds, !play && !!studio.room?.access.paused);
-        const travel = input.takeTravel();
-        const sample = input.sample(driving, scene.aspect);
-        if (sandbox?.watchingRelease && (travel || input.takeControl() || playback.motion?.matches)) {
-            sandbox.stopWatchingRelease();
-        }
-        const frame = play ? play.advance(elapsed, sample, input.view) : studio.room?.play?.advance(elapsed, sample);
+        const { frame, travel } = advanceFrame(playback, elapsed, driving);
         handle = requestAnimationFrame(render);
         if (!frame) {
             if (previous !== 'waiting') {

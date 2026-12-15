@@ -25,7 +25,9 @@ function createCore() {
 }
 
 function lampColour(lantern: ShoreLantern) {
-    const lamp = lantern.root.children.find((node) => node instanceof THREE.Mesh && node.visible && node.material instanceof THREE.MeshBasicMaterial);
+    const lamp = lantern.root.children.find((node) =>
+        node instanceof THREE.Mesh && node.visible && node.position.y > 1 && node.material instanceof THREE.MeshBasicMaterial
+    );
     if (!(lamp instanceof THREE.Mesh)) {
         throw new Error('Expected a visible light');
     }
@@ -107,3 +109,42 @@ it('clears a lit notice during graphics recovery and ignores a core that finishe
     expect(redraw).not.toHaveBeenCalled();
     expect(lantern.root.getObjectByName('Crystal')).toBeUndefined();
 });
+
+it.each(['HTTP 404', 'missing Orbit', 'missing metadata'])(
+    'releases high detail and restores the responsive lamp after a failed downgrade (%s)',
+    async (failure) => {
+        const high = createCore();
+        const low = { ...level, file: 'small.glb', clipSeconds: failure === 'missing metadata' ? {} : level.clipSeconds };
+        const mesh = high.scene.getObjectByName('Crystal');
+        if (!(mesh instanceof THREE.Mesh)) {
+            throw new Error('Missing core');
+        }
+        const released = vi.fn();
+        mesh.geometry.addEventListener('dispose', released);
+        const fetch = vi.fn(async (url: RequestInfo | URL) =>
+            url === '/small.glb' && failure === 'HTTP 404' ? new Response(null, { status: 404 }) : new Response(String(url))
+        );
+        const redraw = vi.fn();
+        const lantern = new ShoreLantern({
+            files: { 'atlas-beacon': [level, low] },
+            baseUrl: '/',
+            fetch,
+            parse: async (bytes) => new TextDecoder().decode(bytes) === '/large.glb' ? high : { scene: new THREE.Group(), animations: [] },
+            onLantern: vi.fn(),
+            redraw
+        });
+        lantern.play(start, 3, false);
+        await vi.waitFor(() => expect(lantern.root.getObjectByName('Crystal')).toBeDefined());
+        lantern.play(near, 0, false);
+        await vi.waitFor(() => expect(released).toHaveBeenCalledOnce());
+        expect(lantern.root.getObjectByName('Crystal')).toBeUndefined();
+        expect(redraw).toHaveBeenCalledTimes(2);
+        const lit = lampColour(lantern);
+        for (let tick = 151; tick < 210; tick++) {
+            lantern.play({ ...start, tick }, 0, false);
+        }
+        expect(lampColour(lantern)).not.toBe(lit);
+        expect(fetch).toHaveBeenCalledTimes(failure === 'missing metadata' ? 1 : 2);
+        lantern.dispose();
+    }
+);

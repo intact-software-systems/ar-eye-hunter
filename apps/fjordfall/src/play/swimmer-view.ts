@@ -1,3 +1,4 @@
+import type { GroundPoint } from '../world/fjord-world.ts';
 import type { PlayObject } from './play-space.ts';
 import type { PlayFrame, PlayInput } from './solo-play.ts';
 import { verticalFovDegrees } from './visibility.ts';
@@ -5,11 +6,14 @@ import { verticalFovDegrees } from './visibility.ts';
 export interface SwimmerView {
     readonly id: string;
     readonly mode: 'Follow' | 'Become';
+    readonly landmark?: GroundPoint;
 }
+
 export interface Steering {
     readonly id: string;
     readonly input: PlayInput;
 }
+
 export function swimmerControls(
     view: SwimmerView | undefined,
     bodies: ReadonlyMap<string, PlayObject>,
@@ -22,8 +26,9 @@ export function swimmerControls(
     if (!body?.item.swim || body.broken) {
         return;
     }
-    return { mode: view.mode, body, steering: view.mode === 'Become' ? { id: view.id, input } : undefined };
+    return { ...view, body, steering: view.mode === 'Become' ? { id: view.id, input } : undefined };
 }
+
 export function swimmerFrame(frame: PlayFrame, view: ReturnType<typeof swimmerControls>, aspect: number): PlayFrame {
     if (!view) {
         return frame;
@@ -33,10 +38,19 @@ export function swimmerFrame(frame: PlayFrame, view: ReturnType<typeof swimmerCo
     if (!fish) {
         return frame;
     }
-    const yaw = view.mode === 'Follow' ? 0 : fish.yaw + Math.PI / 2;
+    let yaw = view.mode === 'Follow' ? 0 : fish.yaw + Math.PI / 2;
+    if (view.landmark) {
+        // Ease back to the swimmer's heading as the landmark passes behind it.
+        const dx = view.landmark.x - fish.x;
+        const dz = view.landmark.z - fish.z;
+        const lateral = dx * Math.cos(yaw) - dz * Math.sin(yaw);
+        const forward = -dx * Math.sin(yaw) - dz * Math.cos(yaw);
+        yaw -= Math.atan2(lateral, Math.abs(forward)) * .82;
+    }
+
     const halfAngle = Math.atan(Math.tan(verticalFovDegrees * Math.PI / 360) * Math.min(1, Math.max(.1, aspect)) * .84);
     const radius = Math.hypot(bounds.width, bounds.height, bounds.depth) / 2;
-    const distance = Math.max(3, radius / Math.sin(halfAngle));
+    const distance = Math.max(view.landmark ? 13 : 3, radius / Math.sin(halfAngle));
     const pitch = -.48;
     const reach = distance * Math.cos(pitch);
     const camera = {
@@ -44,7 +58,7 @@ export function swimmerFrame(frame: PlayFrame, view: ReturnType<typeof swimmerCo
         z: fish.z + reach * Math.cos(yaw),
         y: fish.y + bounds.y - distance * Math.sin(pitch),
         yaw,
-        pitch
+        pitch: view.landmark ? -.39 : pitch
     };
     return { ...frame, camera, prompt: '' };
 }

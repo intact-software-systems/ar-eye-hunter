@@ -25,6 +25,11 @@ export function createDefaultShoreLantern(onLantern: (lit: boolean) => void, red
 }
 
 export namespace ShoreLantern {
+    export interface Core {
+        readonly model: RigidInstance;
+        readonly detail: number;
+    }
+
     export interface Dependencies extends ThreeRigidModels.Dependencies {
         readonly onLantern: (lit: boolean) => void;
         readonly redraw: () => void;
@@ -45,7 +50,7 @@ export class ShoreLantern {
     private arrival?: number;
     private detail?: number;
     private pending?: AbortController;
-    private core?: RigidInstance;
+    private core?: ShoreLantern.Core;
     private phase = 0;
     private disposed = false;
 
@@ -77,10 +82,15 @@ export class ShoreLantern {
         this.phase = reduced || arrival === undefined || !duration
             ? 0
             : Math.min(1, (frame.tick - arrival) / (60 * duration));
-        this.core?.pose('Orbit', this.phase, this.tint);
-        if (detail !== this.detail && duration) {
+        this.core?.model.pose('Orbit', this.phase, this.tint);
+        if (detail !== this.detail) {
             this.pending?.abort();
             this.detail = detail;
+            if (!duration) {
+                this.pending = undefined;
+                this.releaseOverBudgetCore(detail);
+                return;
+            }
             this.pending = new AbortController();
             void this.loadCore(detail, this.pending.signal);
         }
@@ -92,20 +102,31 @@ export class ShoreLantern {
 
     private async loadCore(detail: number, signal: AbortSignal) {
         const { right: core } = await this.models.read(beacon, detail, signal);
-        if (signal.aborted || !core) {
+        if (signal.aborted) {
             return;
         }
         this.pending = undefined;
-        if (!core.pose('Orbit', this.phase, this.tint)) {
-            core.dispose();
+        if (!core?.pose('Orbit', this.phase, this.tint)) {
+            core?.dispose();
+            this.releaseOverBudgetCore(detail);
             return;
         }
-        this.core?.dispose();
-        this.core = core;
+        this.core?.model.dispose();
+        this.core = { model: core, detail };
         this.lamp.visible = false;
         core.root.position.y = .655;
         this.root.add(core.root);
         this.dependencies.redraw();
+    }
+
+    private releaseOverBudgetCore(detail: number) {
+        // Higher indices are cheaper. A failed upgrade can keep the cheaper model.
+        if (this.core && this.core.detail < detail) {
+            this.core.model.dispose();
+            this.core = undefined;
+            this.lamp.visible = true;
+            this.dependencies.redraw();
+        }
     }
 
     dispose() {
@@ -117,7 +138,7 @@ export class ShoreLantern {
             this.dependencies.onLantern(false);
         }
         this.pending?.abort();
-        this.core?.dispose();
+        this.core?.model.dispose();
         this.root.removeFromParent();
         this.lamp.geometry.dispose();
         this.trim.geometry.dispose();

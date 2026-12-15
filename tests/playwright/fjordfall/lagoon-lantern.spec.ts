@@ -1,4 +1,8 @@
-import { expect, test, type Page } from '@playwright/test';
+import {
+    expect,
+    test,
+    type Page
+} from '@playwright/test';
 
 import { button } from './studio-controls.ts';
 
@@ -32,12 +36,17 @@ test.describe('lagoon on an unreliable connection', () => {
     test.use({ serviceWorkers: 'block' });
     test('the low detail lamp still responds if the model cannot load', async ({ page }) => {
         await page.emulateMedia({ reducedMotion: 'reduce' });
-        await page.route(beacon, (route) => route.abort('failed'));
+        let intercepted = false;
+        await page.route(beacon, async (route) => {
+            await route.abort('failed');
+            intercepted = true;
+        });
         await page.goto('/');
         await button(page, 'Settings').click();
         await page.getByLabel('Graphics quality').selectOption('Low');
         await button(page, 'Close').click();
         await button(page, 'Explore lagoon').click();
+        await expect.poll(() => intercepted).toBe(true);
         await expectLanternVisit(page);
         await button(page, 'Back home').click();
         await expect(button(page, 'Continue')).toHaveCount(0);
