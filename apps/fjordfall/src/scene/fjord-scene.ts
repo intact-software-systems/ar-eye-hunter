@@ -25,6 +25,7 @@ import { observePower, type GraphicsQuality } from './graphics-quality.ts';
 import { createLandscape } from './landscape/create-landscape.ts';
 import type { Daylight } from './landscape/daylight.ts';
 import { LandscapeEffects } from './landscape/landscape-effects.ts';
+import { LostLighthouse } from './landscape/lost-lighthouse.ts';
 import { Precipitation } from './landscape/precipitation.ts';
 import { PlayerAvatars, visiblePlayers } from './player-avatars.ts';
 import { ResidentEncounter } from './residents/resident-encounter.ts';
@@ -56,6 +57,7 @@ export namespace FjordScene {
     }
 }
 export class FjordScene {
+    private lighthouse?: LostLighthouse;
     private resident?: ResidentEncounter;
     private lastPlay?: PlayFrame;
     private walker?: GroundPoint;
@@ -125,8 +127,18 @@ export class FjordScene {
             throw error;
         }
     }
-    environment(terrain?: Terrain, tool?: TerrainTool) {
+    environment(terrain?: Terrain, tool?: TerrainTool, game?: FjordWorld['game']) {
         this.finishMotion();
+        const beacon = terrain && game?.quest &&
+            game.objectives.some((goal) => goal.kind === 'Deliver' && goal.object === 'lighthouse');
+        if (beacon && !this.lighthouse) {
+            this.lighthouse = new LostLighthouse(this.models, this.refresh);
+            this.scene.add(this.lighthouse.root);
+        }
+        else if (!beacon && this.lighthouse) {
+            this.lighthouse.dispose();
+            this.lighthouse = undefined;
+        }
         if (this.workshop) {
             this.workshop.visible = false;
         }
@@ -225,6 +237,11 @@ export class FjordScene {
             const placing = preview && preview.ghosts.includes(item.id);
             const mesh = entry.root;
             mesh.position.set(item.x, preview && preview.isolated ? 0 : this.base(item), item.z);
+            if (this.lighthouse && item.id === 'lighthouse') {
+                this.lighthouse.root.position.copy(mesh.position);
+                this.lighthouse.root.position.z -= 4;
+                this.lighthouse.play({ powered: false, tick: 0, reduced: true, level: this.graphics.level });
+            }
             if (placing && item.height) {
                 this.projectShadow(count++, item, mesh.position.y - item.height);
             }
@@ -629,6 +646,14 @@ export class FjordScene {
             mesh.position.set(pose.x, pose.y, pose.z);
             mesh.rotation.set(pose.rx, pose.yaw, pose.rz, 'YXZ');
             entry.play(pose, frame.tick, this.reducedMotion.matches);
+            if (this.lighthouse && pose.id === 'lighthouse') {
+                this.lighthouse.play({
+                    powered: pose.lit,
+                    tick: frame.tick,
+                    reduced: this.reducedMotion.matches,
+                    level: this.graphics.level
+                });
+            }
             entry.face?.look(frame.camera, frame.tick, this.reducedMotion.matches);
             if (mesh.visible && focus === pose.id) {
                 this.showSelection(entry, false);
@@ -751,6 +776,7 @@ export class FjordScene {
             return;
         }
         this.disposed = true;
+        this.lighthouse?.dispose();
         this.lastPlay = undefined;
         this.resident?.dispose();
         clearTimeout(this.paintTimer);

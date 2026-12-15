@@ -119,7 +119,7 @@ function useSceneContents(scene: FjordScene | undefined, studio: Studio, view: S
         const moving = pending ? [pending, ...(view.companions ?? [])] : [];
         const ids = moving.map((item) => item.id);
         const items = pending ? [...world.objects.filter((item) => !ids.includes(item.id)), ...moving] : world.objects;
-        scene.environment(draft ? undefined : world.terrain, view.terrainTool);
+        scene.environment(draft ? undefined : world.terrain, view.terrainTool, world.game);
         scene.partTool = view.testing ? undefined : view.partTool;
         scene.show(
             draft ? [draft] : items,

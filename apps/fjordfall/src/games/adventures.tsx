@@ -87,7 +87,16 @@ function AdventureChooser({ studio, enter, close }: ChooserProps) {
                         {item.name}
                     </button>
                 ))
-                : <RideChoices studio={studio} draw={draw} take={take} browse={browse} useSketch={useSketch} />}
+                : (
+                    <RideChoices
+                        studio={studio}
+                        adventure={adventure}
+                        draw={draw}
+                        take={take}
+                        browse={browse}
+                        useSketch={useSketch}
+                    />
+                )}
         </dialog>
     );
 }
@@ -110,6 +119,26 @@ function Missions({ choose }: { readonly choose: (name: Adventure) => void; }) {
                     <strong>Rescue</strong>Bring a stranded trout home across the bridge.
                 </span>
             </button>
+            <button
+                className="mission-card"
+                aria-label="The Lost Lighthouse"
+                onClick={() => choose('The Lost Lighthouse')}
+            >
+                <svg viewBox="0 0 160 96" aria-hidden="true">
+                    <path fill="#193655" d="M0 0h160v96H0z" />
+                    <circle fill="#f5e5b4" cx="35" cy="24" r="12" />
+                    <path fill="#225379" d="M0 60 44 35 96 65 142 37 160 61v35H0z" />
+                    <path fill="#238b9a" d="M0 71h160v25H0z" />
+                    <path fill="#123648" d="M51 84 78 66h45l24 18z" />
+                    <path fill="#fff8dd" d="M94 26h17l7 48H87z" />
+                    <path fill="#ef644e" d="M91 42h23l2 12H89zM87 15 102 5l15 10zm0 10h31v5H87z" />
+                    <path fill="#ffcd63" d="M94 16h17v9H94zM98 62h8v12h-8z" />
+                    <path fill="#ffdb81" opacity=".5" d="M94 16v9L0 59V40z" />
+                </svg>
+                <span>
+                    <strong>The Lost Lighthouse</strong>Carry a Sunstone across the water and bring the light back.
+                </span>
+            </button>
         </>
     );
 }
@@ -118,7 +147,8 @@ interface PrepareProps extends AdventuresProps {
     readonly source: WorldObject;
 }
 function PrepareRide({ studio, enter, adventure, source }: PrepareProps) {
-    const [power, equip] = useState<AdventurePower>('Drive');
+    const surface = adventure === 'Rescue' ? 'Drive' : 'Boat';
+    const [power, equip] = useState<AdventurePower>(surface);
     const [issue, report] = useState('');
     const view = studio.snapshot();
     const locked = view.busy || view.status !== 'Saved' || view.draftSaving;
@@ -145,10 +175,15 @@ function PrepareRide({ studio, enter, adventure, source }: PrepareProps) {
                 <strong>{source.name}</strong>
             </div>
             <div className="row">
-                <button aria-pressed={power === 'Drive'} onClick={() => equip('Drive')}>Drive</button>
+                <button aria-pressed={power === surface} onClick={() => equip(surface)}>{surface}</button>
                 <button aria-pressed={power === 'Fly'} onClick={() => equip('Fly')}>Fly</button>
             </div>
-            <p>Pick up the trout, pass the blue gate and reach the bridge. Stay low when flying.</p>
+            <p>
+                {adventure === 'Rescue'
+                    ? 'Pick up the trout, pass the blue gate and reach the bridge.'
+                    : 'Collect the Sunstone, cross the sea gate and touch the lantern at the pier.'}{' '}
+                {power === 'Fly' && 'Stay low when flying.'}
+            </p>
             <small>
                 Only the copy changes. We fit it to the course and give it new controls, default physics and no rules of
                 its own.
@@ -159,14 +194,16 @@ function PrepareRide({ studio, enter, adventure, source }: PrepareProps) {
     );
 }
 interface ChoicesProps {
+    readonly adventure: Adventure;
     readonly studio: Studio;
     readonly draw: (sketch: Sketch) => void;
     readonly take: (source: WorldObject) => void;
     readonly browse: (section: 'My creations' | 'In this world') => void;
     readonly useSketch: (sketch: Sketch, name: string) => void;
 }
-function RideChoices({ studio, draw, take, browse, useSketch }: ChoicesProps) {
+function RideChoices({ studio, adventure, draw, take, browse, useSketch }: ChoicesProps) {
     const { world, draft } = studio.snapshot();
+    const vehicle = adventure === 'Rescue' ? 'Car' : 'Boat';
     return (
         <>
             <p>What will you take? Your original stays here.</p>
@@ -181,7 +218,7 @@ function RideChoices({ studio, draw, take, browse, useSketch }: ChoicesProps) {
             )}
             {!!world.objects.length && <button onClick={() => browse('In this world')}>In this world</button>}
             <button onClick={() => browse('My creations')}>My creations</button>
-            <button onClick={() => useSketch(starter(starterPatterns.Car), 'Rescue car')}>Use starter</button>
+            <button onClick={() => useSketch(starter(starterPatterns[vehicle]), vehicle)}>Use starter</button>
         </>
     );
 }
