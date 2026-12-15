@@ -1,6 +1,10 @@
 import { expect, it } from 'vitest';
 
-import { CompanionChoice, type CompanionBond } from '../../../../apps/fjordfall/src/world/companion-choice.ts';
+import {
+    CompanionChoice,
+    type CompanionBond,
+    type CompanionHouse
+} from '../../../../apps/fjordfall/src/world/companion-choice.ts';
 
 const fox: CompanionBond = { world: 'forest', object: 'fox', travelling: true };
 const resting = { ...fox, travelling: false };
@@ -13,6 +17,9 @@ const trained: CompanionBond = {
         { name: 'The little fox dance', moves: ['Spin', 'Hop', 'Wiggle', 'Hop', 'Spin'] }
     ]
 };
+
+const cabin: CompanionHouse = { roof: 'Round', paint: 'Berry', left: 'Lantern', right: 'Flowers' };
+const housed = { ...trained, house: cabin };
 
 function memory(initial?: unknown) {
     const values = new Map<string, unknown>();
@@ -89,7 +96,7 @@ it('keeps the new choice for this session and reports an unavailable store', asy
     expect(choice.snapshot()).toEqual({ bond: fox, busy: false, temporary: true, forgetFailed: false });
 });
 
-it('keeps tricks temporary after a failed write until a newer choice is saved', async () => {
+it('keeps house and tricks temporary after a failed write until a newer choice is saved', async () => {
     const store = memory();
     let writable = false;
     const choice = new CompanionChoice(async () => ({
@@ -102,10 +109,10 @@ it('keeps tricks temporary after a failed write until a newer choice is saved', 
         }
     }));
     await choice.start();
-    await choice.choose(trained);
-    expect(choice.snapshot()).toEqual({ bond: trained, busy: false, temporary: true, forgetFailed: false });
+    await choice.choose(housed);
+    expect(choice.snapshot()).toEqual({ bond: housed, busy: false, temporary: true, forgetFailed: false });
     writable = true;
-    const travelling = { ...trained, travelling: true };
+    const travelling = { ...housed, travelling: true };
     await choice.choose(travelling);
     expect(choice.snapshot()).toEqual({ bond: travelling, busy: false, temporary: false, forgetFailed: false });
     const reopened = new CompanionChoice(async () => store);
@@ -161,16 +168,16 @@ it.each(['Dive', null, 7])('rejects invalid companion movement %j', async (movem
     expect(choice.snapshot().bond).toBeUndefined();
 });
 
-it('remembers named tricks in order across reload and clears them when replacing the companion', async () => {
+it('remembers the decorated house and ordered tricks across reload until replacing the companion', async () => {
     const store = memory();
     const choice = new CompanionChoice(async () => store);
     await choice.start();
-    await choice.choose(trained);
+    await choice.choose(housed);
     await choice.dispose();
 
     const reopened = new CompanionChoice(async () => store);
     await reopened.start();
-    expect(reopened.snapshot().bond).toEqual(trained);
+    expect(reopened.snapshot().bond).toEqual(housed);
     const owl = { ...fox, object: 'owl' };
     await reopened.choose(owl);
     await reopened.dispose();
@@ -210,8 +217,34 @@ it.each([
     [jump, { ...jump, name: 'jump' }],
     ['A', 'B', 'C', 'D'].map((name) => ({ ...jump, name }))
 ].map((tricks) => ({ tricks })))('keeps home and movement when stored tricks are malformed ($tricks)', async ({ tricks }) => {
-    const bond = { ...fox, movement: 'Swim' };
+    const bond = { ...fox, movement: 'Swim', house: cabin };
     const choice = new CompanionChoice(async () => memory({ ...bond, tricks }));
     await choice.start();
     expect(choice.snapshot().bond).toEqual(bond);
+});
+
+it.each([
+    null,
+    { roof: 'Round' },
+    { ...cabin, extra: true },
+    { ...cabin, roof: 'Tower' },
+    { ...cabin, paint: 'Green' },
+    { ...cabin, left: 'Bush' },
+    { ...cabin, right: null }
+])('preserves movement and lessons if the stored house is damaged %j', async (house) => {
+    const choice = new CompanionChoice(async () => memory({ ...trained, house }));
+    await choice.start();
+    expect(choice.snapshot().bond).toEqual(trained);
+});
+
+it('rejects an invalid house edit before overwriting the saved design', async () => {
+    const store = memory(housed);
+    const choice = new CompanionChoice(async () => store);
+    await choice.start();
+    await choice.choose({ ...trained, house: Object.assign({}, cabin, { extra: true }) });
+    expect(choice.snapshot().bond).toEqual(housed);
+    await choice.dispose();
+    const reopened = new CompanionChoice(async () => store);
+    await reopened.start();
+    expect(reopened.snapshot().bond).toEqual(housed);
 });

@@ -12,12 +12,22 @@ export interface CompanionTrick {
     readonly moves: readonly TrickMove[];
 }
 
+export type HomeDecoration = 'Empty' | 'Flowers' | 'Lantern' | 'Tree' | 'Cushion';
+
+export interface CompanionHouse {
+    readonly roof: 'Gable' | 'Round' | 'Flat';
+    readonly paint: 'Berry' | 'Lagoon' | 'Honey';
+    readonly left: HomeDecoration;
+    readonly right: HomeDecoration;
+}
+
 export interface CompanionBond {
     readonly world: string;
     readonly object: string;
     readonly travelling: boolean;
     readonly movement?: CompanionMovement;
     readonly tricks?: readonly CompanionTrick[];
+    readonly house?: CompanionHouse;
 }
 
 const key = 'companion';
@@ -47,21 +57,41 @@ function areTricks(value: unknown): value is readonly CompanionTrick[] {
     return tricks.every(isTrick) && new Set(tricks.map((trick) => trick.name.toLowerCase())).size === tricks.length;
 }
 
+function isDecoration(value: unknown): value is HomeDecoration {
+    return typeof value === 'string' && ['Empty', 'Flowers', 'Lantern', 'Tree', 'Cushion'].includes(value);
+}
+
+function isHouse(value: unknown): value is CompanionHouse {
+    return !!value && typeof value === 'object' && Object.keys(value).length === 4 &&
+        'roof' in value && (value.roof === 'Gable' || value.roof === 'Round' || value.roof === 'Flat') &&
+        'paint' in value && (value.paint === 'Berry' || value.paint === 'Lagoon' || value.paint === 'Honey') &&
+        'left' in value && isDecoration(value.left) && 'right' in value && isDecoration(value.right);
+}
+
+const bondFields = ['world', 'object', 'travelling', 'movement', 'tricks', 'house'];
+
 function isBond(value: unknown): value is CompanionBond {
-    if (
-        !value || typeof value !== 'object' ||
-        !('world' in value && isId(value.world)) || !('object' in value && isId(value.object)) ||
-        !('travelling' in value && typeof value.travelling === 'boolean')
-    ) {
-        return false;
+    return !!value && typeof value === 'object' && Object.keys(value).every((field) => bondFields.includes(field)) &&
+        'world' in value && isId(value.world) && 'object' in value && isId(value.object) &&
+        'travelling' in value && typeof value.travelling === 'boolean' &&
+        (!('movement' in value) || value.movement === 'Ground' || value.movement === 'Fly' ||
+            value.movement === 'Swim') &&
+        (!('tricks' in value) || areTricks(value.tricks)) && (!('house' in value) || isHouse(value.house));
+}
+
+function decodeStoredBond(value: unknown): CompanionBond | undefined {
+    if (!value || typeof value !== 'object') {
+        return;
     }
-    if ('tricks' in value && !areTricks(value.tricks)) {
-        return false;
+    // Recover independent memories on read only. Reject malformed edits in full.
+    const bond = { ...value };
+    if ('tricks' in bond && !areTricks(bond.tricks)) {
+        delete bond.tricks;
     }
-    if ('movement' in value && value.movement !== 'Ground' && value.movement !== 'Fly' && value.movement !== 'Swim') {
-        return false;
+    if ('house' in bond && !isHouse(bond.house)) {
+        delete bond.house;
     }
-    return Object.keys(value).every((field) => ['world', 'object', 'travelling', 'movement', 'tricks'].includes(field));
+    return isBond(bond) ? bond : undefined;
 }
 
 function openCompanions() {
@@ -123,7 +153,7 @@ export class CompanionChoice {
                 const value = await this.access('read');
                 if (!this.revision) {
                     this.publish({
-                        bond: isBond(value) ? value : undefined,
+                        bond: decodeStoredBond(value),
                         busy: false,
                         temporary: false,
                         forgetFailed: false
@@ -168,13 +198,7 @@ export class CompanionChoice {
             // Own the handle before hydration so a failed read can be closed before retry.
             await store.hydrate();
             if (mode === 'read') {
-                const value = await store.get(key);
-                // A damaged lesson must not cost a companion its home.
-                if (value && typeof value === 'object' && 'tricks' in value && !areTricks(value.tricks)) {
-                    const { tricks, ...bond } = value;
-                    return bond;
-                }
-                return value;
+                return await store.get(key);
             }
             if (bond) {
                 await store.set(key, bond);
