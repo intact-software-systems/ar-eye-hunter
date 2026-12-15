@@ -36,7 +36,7 @@ export function usePlayCompanion({ studio, scene, solo, reset, demo }: Companion
         scene.show(objects, '', false);
     }, [allowed, solo, reset, bond, here, drawing, world, scene]);
     if (allowed && forgetFailed) {
-        return { studio, forgetFailed } as const;
+        return { studio, forgetFailed, busy } as const;
     }
     if (!allowed || !bond) {
         return;
@@ -50,7 +50,9 @@ export function CompanionMenu({ state }: { readonly state: NonNullable<ReturnTyp
         return (
             <div role="alert" className="forget-failed">
                 Could not forget permanently.{' '}
-                <button onClick={() => void state.studio.companion.choose(undefined)}>Retry</button>
+                <button disabled={state.busy} onClick={() => void state.studio.companion.choose(undefined)}>
+                    {state.busy ? 'Retrying…' : 'Retry'}
+                </button>
             </div>
         );
     }

@@ -112,7 +112,12 @@ export class CompanionChoice {
                 this.publish({ bond, busy: false, temporary, forgetFailed: temporary && bond === undefined });
             }
         });
-        this.publish({ bond, busy: true, temporary: this.state.temporary, forgetFailed: false });
+        this.publish({
+            bond,
+            busy: true,
+            temporary: this.state.temporary,
+            forgetFailed: bond === undefined && this.state.forgetFailed
+        });
         await saving;
     }
     private async access(mode: 'read' | 'write', bond?: CompanionBond) {

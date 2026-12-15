@@ -123,7 +123,9 @@ it('warns when forgetting only worked locally and clears that warning after retr
     await stale.start();
     expect(stale.snapshot().bond).toEqual(fox);
     writable = true;
-    await choice.choose(undefined);
+    const retry = choice.choose(undefined);
+    expect(choice.snapshot()).toMatchObject({ busy: true, forgetFailed: true });
+    await retry;
     expect(choice.snapshot()).toEqual({ bond: undefined, busy: false, temporary: false, forgetFailed: false });
     const reopened = new CompanionChoice(async () => store);
     await reopened.start();
