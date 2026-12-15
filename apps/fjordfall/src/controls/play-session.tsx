@@ -64,7 +64,7 @@ export function PlaySession(props: SessionProps) {
         setMode(next);
     }
     const occupied = (testing?.world ?? world).objects.find((item) => item.id === hud.occupied);
-    const hints = useMovementHints(input.view, hud, occupied?.abilities);
+    const hints = useMovementHints(input.view, hud, occupied);
     function replay() {
         speed(1);
         watch();

@@ -1,6 +1,7 @@
 import { Either } from '@shared/resilience/Either.ts';
 
 import { setAbility } from '../abilities/ability.ts';
+import { withGait, withoutGait, type Gait } from '../abilities/travel-design.ts';
 import { computeSize, computeVolume } from '../drawing/extrusion.ts';
 import { starter } from '../drawing/starters.ts';
 import { PlayObject } from '../play/play-space.ts';
@@ -11,7 +12,7 @@ import type { Objective } from './game-definition.ts';
 import { instantiate } from './templates.ts';
 
 export type Adventure = 'Rescue' | 'The Lost Lighthouse';
-export type AdventurePower = 'Drive' | 'Fly' | 'Boat';
+export type AdventurePower = 'Drive' | 'Fly' | 'Boat' | Gait;
 
 function createCrossing(rocky: boolean): readonly Objective[] {
     return [
@@ -55,7 +56,7 @@ export function createAdventure(
     if (adventure === 'Rescue' && power === 'Boat') {
         return Either.ofLeft('Choose Drive or Fly to cross the bridge.');
     }
-    if (adventure === 'The Lost Lighthouse' && power === 'Drive') {
+    if (adventure === 'The Lost Lighthouse' && power !== 'Fly' && power !== 'Boat') {
         return Either.ofLeft('Choose Boat or Fly to cross the water.');
     }
     const volume = computeVolume(source.sketch);
@@ -118,22 +119,25 @@ function createRescue(world: FjordWorld, ride: WorldObject): FjordWorld {
 function createRide(source: WorldObject, power: AdventurePower, scale: number): WorldObject {
     // A ride keeps the artwork and attachments. World links and motion belong to the original project.
     const { group, libraryVersion, behavior, swim, abilities, disabledRules, physics, ...design } = source;
-    return setAbility(
-        {
-            ...design,
-            id: 'ride',
-            x: 0,
-            z: 7,
-            turns: (4 - source.forward) % 4,
-            height: power === 'Fly' ? .25 : 0,
-            scale,
-            speed: 6,
-            solid: true,
-            rules: []
-        },
-        power === 'Boat' ? 'Float' : power,
-        true
-    );
+    const ride = {
+        ...design,
+        id: 'ride',
+        x: 0,
+        z: 7,
+        turns: (4 - source.forward) % 4,
+        height: power === 'Fly' ? .25 : 0,
+        scale,
+        speed: 6,
+        solid: true,
+        rules: []
+    };
+    if (power === 'Fly' || power === 'Boat') {
+        return setAbility(ride, power === 'Boat' ? 'Float' : 'Fly', true);
+    }
+    const ground = power === 'Drive'
+        ? withoutGait(ride)
+        : withGait(ride, power, source.travelDesign?.gait?.tint ?? 0xff514a);
+    return setAbility(ground, 'Drive', true);
 }
 
 function createChannel() {

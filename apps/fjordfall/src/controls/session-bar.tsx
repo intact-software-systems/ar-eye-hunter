@@ -54,8 +54,10 @@ function TrialInstructions({ studio, hud, muted }: { studio: Studio; hud: Displa
     let hint: string;
     if (ability === 'Drive' || ability === 'Float') {
         const vehicle = trial.world.objects.find((item) => item.id === trial.source);
-        const { pedal } = resolveVehicleControls(vehicle?.abilities);
-        const action = ability === 'Drive' ? 'drive' : 'sail on water';
+        const { pedal } = resolveVehicleControls(vehicle);
+        const action = ability === 'Drive'
+            ? vehicle?.travelDesign?.gait?.kind.toLowerCase() ?? 'drive'
+            : 'sail on water';
         hint = `Hold W or ${pedal} to ${action}. Steer with A and D or the stick.`;
     }
     else {

@@ -1,10 +1,11 @@
 import { useState } from 'react';
-import type { AbilitySettings } from '../abilities/ability.ts';
+import { activeGait } from '../abilities/travel-design.ts';
+import type { WorldObject } from '../world/fjord-world.ts';
 import type { PlayerInput } from './player-input.ts';
 import type { Display } from './use-play-session.ts';
 import './movement-hints.css';
 
-function directions(view: PlayerInput['view'], driving: boolean, vehicle: AbilitySettings | undefined) {
+function directions(view: PlayerInput['view'], driving: boolean, item: WorldObject | undefined) {
     if (view === 'Fly') {
         return {
             keyboard: 'WASD fly · Drag to look · R ascend · Q descend or dive',
@@ -17,11 +18,19 @@ function directions(view: PlayerInput['view'], driving: boolean, vehicle: Abilit
             touch: 'Swim and turn with the stick. Hold Dive or Rise to change depth.'
         };
     }
+    const vehicle = item?.abilities;
+    const gait = item && activeGait(item)?.toLowerCase();
     if (vehicle?.enabled.includes('Fly')) {
-        const motion = vehicle.enabled.includes('Drive') ? 'drive' : 'fly';
+        const motion = vehicle.enabled.includes('Drive') ? gait ?? 'drive' : 'fly';
         return {
             keyboard: `W/S ${motion} · A/D steer · R ascend · Q descend`,
             touch: `Hold Forward to ${motion}. Steer with the stick. Hold Ascend or Descend to change height.`
+        };
+    }
+    if (driving && gait) {
+        return {
+            keyboard: 'W/S ' + gait + ' · A/D steer · E exit',
+            touch: 'Hold Forward to ' + gait + '. Steer with the stick. Tap Exit to get out.'
         };
     }
     if (driving) {
@@ -43,7 +52,7 @@ function controllerHint(view: PlayerInput['view'], driving: boolean, flying: boo
         return 'Left stick swim and turn · RB rise · LB dive';
     }
     if (driving) {
-        return 'Left stick steer · RT gas · LT brake · A exit · X honk · B lights · Y camera' +
+        return 'Left stick steer · RT forward · LT brake · A exit · X honk · B lights · Y camera' +
             (flying ? ' · RB rise · LB descend' : '');
     }
     return 'Left stick move · Right stick look · A interact · Y camera';
@@ -51,16 +60,16 @@ function controllerHint(view: PlayerInput['view'], driving: boolean, flying: boo
 export function useMovementHints(
     view: PlayerInput['view'],
     { driving, controller }: Display,
-    vehicle: AbilitySettings | undefined
+    item: WorldObject | undefined
 ) {
     const [visible, show] = useState(() => !window.matchMedia('(pointer: coarse), (max-width: 900px)').matches);
     if (!visible) {
         return <button className="show-controls" aria-label="Show controls" onClick={() => show(true)}>?</button>;
     }
-    const hint = directions(view, driving, vehicle);
+    const hint = directions(view, driving, item);
     return (
         <div role="note" aria-label="Movement controls" className="key-hint">
-            {controller ? <span>{controllerHint(view, driving, !!vehicle?.enabled.includes('Fly'))}</span> : (
+            {controller ? <span>{controllerHint(view, driving, !!item?.abilities?.enabled.includes('Fly'))}</span> : (
                 <>
                     <span className="keyboard-directions">{hint.keyboard}</span>
                     <span className="stick-directions">{hint.touch}</span>

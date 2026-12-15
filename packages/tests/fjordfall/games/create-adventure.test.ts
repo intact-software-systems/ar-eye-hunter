@@ -137,3 +137,23 @@ it.each(['Boat', 'Fly'] as const)('blocks straight travel on the rocky crossing 
     expect(frame.occupied).toBe('ride');
     expect(frame.game).toMatchObject({ result: 'solo won', inventory: [] });
 });
+
+it.each(['Walk'] as const)('can $0 a one-block drawing through Rescue without changing its original', (power) => {
+    const source = { ...drawing, sketch: { ...stripe, grid: [3, ...Array<number>(4095).fill(0)] } };
+    const original = structuredClone(source);
+    expect(createAdventure({ world, source, power, adventure: 'The Lost Lighthouse' }).left).toBeTruthy();
+    const result = createAdventure({ world, source, power, adventure: 'Rescue' });
+    expect(result.left).toBeFalsy();
+    const project = result.right!;
+    const ride = project.objects.find((item) => item.id === 'ride')!;
+    expect(ride.travelDesign?.gait?.kind).toBe(power);
+    expect(ride.sketch).toEqual(source.sketch);
+    const play = new SoloPlay(project);
+    play.startAtCreation('ride');
+    let frame = play.advance(0, idleInput);
+    for (let i = 0; i < 1500 && !frame.game?.result; i++) {
+        frame = play.advance(1 / 60, { ...idleInput, move: 1 });
+    }
+    expect(frame.game?.result).toBe('solo won');
+    expect(source).toEqual(original);
+});

@@ -2,13 +2,14 @@ import {
     ArrowUpDown,
     Eye,
     Fish,
+    Footprints,
     MoveHorizontal,
     RotateCw
 } from 'lucide-react';
 import { useMemo } from 'react';
 
 import { AbilityIcon } from '../abilities/ability-icon.tsx';
-import type { TravelControl } from '../abilities/travel-design.ts';
+import { gaits, type Gait, type TravelControl } from '../abilities/travel-design.ts';
 import { suggestSwimmer } from '../drawing/swimmer-design.ts';
 import { saveAnimation, wholeCreation } from '../parts/animation-track.ts';
 import { createClip } from '../parts/animation.ts';
@@ -37,7 +38,7 @@ interface PickerProps {
     readonly face: () => void;
     readonly launch: () => void;
     readonly recipes: () => void;
-    readonly travel: (name: TravelControl) => void;
+    readonly travel: (name: TravelControl | Gait) => void;
     readonly swim: () => void;
     readonly choice?: QuickMotion;
     readonly choose: (name: QuickMotion) => void;
@@ -124,6 +125,12 @@ function MotionGrid({ swim, travel, choice, choose, swimming }: MotionGridProps)
             <button onClick={() => travel('Drive')}>
                 <AbilityIcon name="Drive" />Drive
             </button>
+            {gaits.map((name) => (
+                <button key={name} onClick={() => travel(name)}>
+                    <Footprints />
+                    {name}
+                </button>
+            ))}
             {motions.map(({ name, Icon }) => (
                 <button
                     key={name}

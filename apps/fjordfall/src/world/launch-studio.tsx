@@ -88,7 +88,10 @@ export function LaunchStudio({ studio, source, back, cancel, travel }: LaunchStu
             <div className="launch-source">
                 <Thumbnail item={model} />
                 <strong>{source.name}</strong>
-                <small>{kind ?? 'Choose how to enter the world with a copy.'}</small>
+                <small>
+                    {(kind === 'Vehicle' ? model.travelDesign?.gait?.kind : undefined) ?? kind ??
+                        'Choose how to enter the world with a copy.'}
+                </small>
             </div>
             {error && <small role="alert" className="warning">{error}</small>}
             {kind
@@ -158,7 +161,10 @@ function LaunchPlacement({ model, source, initial, destination, studio, back, ca
     }
     return (
         <>
-            <LaunchHeader {...header} title={trial.kind} />
+            <LaunchHeader
+                {...header}
+                title={trial.kind === 'Vehicle' ? trial.item.travelDesign?.gait?.kind ?? trial.kind : trial.kind}
+            />
             <LaunchPreview trial={trial} studio={studio} />
             <LaunchAdjust
                 trial={trial}
@@ -254,6 +260,10 @@ interface ActionProps {
 function LaunchActions({ model, source, trial, studio, destination }: ActionProps) {
     const view = studio.snapshot();
     const locked = view.busy || view.status !== 'Saved' || view.draftSaving;
+    const gait = trial.kind === 'Vehicle' ? trial.item.travelDesign?.gait : undefined;
+    const launch = gait
+        ? { action: 'Start walking', hint: 'Hold Forward or W and steer with the stick or A/D.' }
+        : launches[trial.kind];
     function release(play: boolean) {
         if (locked || studio.snapshot().busy) {
             return;
@@ -269,14 +279,14 @@ function LaunchActions({ model, source, trial, studio, destination }: ActionProp
     }
     return (
         <>
-            <small>{launches[trial.kind].hint} Your original stays in {view.world.name}.</small>
+            <small>{launch.hint} Your original stays in {view.world.name}.</small>
             {trial.item.disabledRules?.length
                 ? <small role="status">Reconnect missing rule targets in Build.</small>
                 : null}
             {view.notice && <small role="status">{view.notice}</small>}
             <div className="release-actions">
                 <button disabled={locked} className="primary" onClick={() => release(true)}>
-                    {launches[trial.kind].action}
+                    {launch.action}
                 </button>
                 <button disabled={locked} onClick={() => release(false)}>Place and build</button>
             </div>

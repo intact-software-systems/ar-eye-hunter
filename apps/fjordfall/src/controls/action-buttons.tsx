@@ -1,3 +1,4 @@
+import { activeGait } from '../abilities/travel-design.ts';
 import { actionLabelKey } from '../play/action-label.ts';
 import type { WorldObject } from '../world/fjord-world.ts';
 import { ContextActions } from './context-actions.tsx';
@@ -17,15 +18,15 @@ interface VehicleControls {
     readonly pedal: 'Forward' | 'Gas';
 }
 
-export function resolveVehicleControls(vehicle: WorldObject['abilities']): VehicleControls {
-    const flying = vehicle?.enabled.includes('Fly') === true;
-    return { flying, pedal: flying ? 'Forward' : 'Gas' };
+export function resolveVehicleControls(item: WorldObject | undefined): VehicleControls {
+    const flying = item?.abilities?.enabled.includes('Fly') === true;
+    return { flying, pedal: flying || (item && activeGait(item)) ? 'Forward' : 'Gas' };
 }
 
 export function ActionButtons({ input, hud, occupied, flight, context }: ActionButtonsProps) {
     const storageKey = context ? actionLabelKey(context.worldId, context.item) : '';
     const vehicle = occupied?.abilities;
-    const { flying, pedal } = resolveVehicleControls(vehicle);
+    const { flying, pedal } = resolveVehicleControls(occupied);
     const driving = hud.driving && !vehicle?.rideable;
     const horn = vehicle?.horn !== false || occupied?.rules.some((rule) => rule.trigger === 'Honk input');
     const lights = vehicle?.lights !== false || occupied?.rules.some((rule) => rule.trigger === 'Lights input');

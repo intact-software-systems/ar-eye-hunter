@@ -23,7 +23,7 @@ import {
 import { DemoButton } from './demo-button.tsx';
 import { PortalPicker } from './portal-picker.tsx';
 import { TravelAppearance } from './travel-appearance.tsx';
-import { travelPairs, withTravelPart } from './travel-design.ts';
+import { groundSpeed } from './travel-design.ts';
 
 const help: Record<Ability, string> = {
     Drive: 'Steer your creation across the ground.',
@@ -133,7 +133,9 @@ function Settings(props: SettingsProps) {
             <p>{help[name]}</p>
             {!trialIssue && <DemoButton name={name} item={draft} studio={studio} audio={audio} />}
 
-            {isTravelControl(name) && !studio.room && <TravelAppearance name={name} item={draft} change={change} />}
+            {isTravelControl(name) && !studio.room && (
+                <TravelAppearance editGround name={name} item={draft} change={change} />
+            )}
             <MovementSettings name={name} draft={draft} change={change} settings={settings} patch={patch} />
             <EffectSettings name={name} draft={draft} change={change} settings={settings} patch={patch} />
             {name === 'Play sound' && <SoundSettings settings={settings} patch={patch} audio={audio} />}
@@ -180,6 +182,9 @@ function MovementSettings({ name, draft, change, settings, patch }: DraftFields)
                         onChange={(e) => change({ ...draft, speed: Number(e.target.value) })}
                     />
                 </label>
+            )}
+            {name === 'Drive' && draft.travelDesign?.gait && (
+                <small>{draft.travelDesign.gait.kind} · {Math.round(groundSpeed(draft) * 3.6)} km/h on land</small>
             )}
             {controlsMotion(name) && (['horn', 'lights'] as const).map((key) => (
                 <label key={key}>
@@ -352,8 +357,7 @@ function AbilityActions({ studio, item, name, audio, draft, trialBlocked, blocke
             {!active && isTravelControl(name) && !studio.room && draft.travelDesign !== item.travelDesign && (
                 <button
                     disabled={busy}
-                    onClick={() =>
-                        keep(withTravelPart(item, travelPairs[name], draft.travelDesign?.[travelPairs[name]]))}
+                    onClick={() => keep({ ...item, travelDesign: draft.travelDesign })}
                 >
                     Keep appearance only
                 </button>

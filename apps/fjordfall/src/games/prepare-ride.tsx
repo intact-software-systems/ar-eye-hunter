@@ -1,5 +1,6 @@
 import { useLayoutEffect, useRef, useState } from 'react';
 
+import { gaits } from '../abilities/travel-design.ts';
 import { Thumbnail } from '../rules/rule-editor.tsx';
 import { createWorld, projectName, type WorldObject } from '../world/fjord-world.ts';
 import type { Studio } from '../world/studio.ts';
@@ -16,7 +17,9 @@ interface PrepareProps {
 export function PrepareRide(props: PrepareProps) {
     const { studio, adventure, source, pending, setPending, startPlaying } = props;
     const surface = adventure === 'Rescue' ? 'Drive' : 'Boat';
-    const [power, equip] = useState<AdventurePower>(surface);
+    const [power, equip] = useState<AdventurePower>(
+        surface === 'Drive' ? source.travelDesign?.gait?.kind ?? surface : surface
+    );
     const [rocky, setRocky] = useState(false);
     const [issue, report] = useState('');
     const view = studio.snapshot();
@@ -82,11 +85,22 @@ interface RidePowersProps {
 function RidePowers({ surface, power, equip, pending, rocky, setRocky }: RidePowersProps) {
     return (
         <>
-            <div className="row">
+            <div className="row" style={{ flexWrap: 'wrap' }}>
                 <button disabled={pending} aria-pressed={power === surface} onClick={() => equip(surface)}>
                     {surface}
                 </button>
                 <button disabled={pending} aria-pressed={power === 'Fly'} onClick={() => equip('Fly')}>Fly</button>
+                {surface === 'Drive' &&
+                    gaits.map((kind) => (
+                        <button
+                            key={kind}
+                            disabled={pending}
+                            aria-pressed={power === kind}
+                            onClick={() => equip(kind)}
+                        >
+                            {kind}
+                        </button>
+                    ))}
             </div>
             {surface === 'Boat' && (
                 <label>

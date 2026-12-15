@@ -6,7 +6,7 @@ import {
 } from 'react';
 
 import { RecipeEditor } from '../abilities/recipe-editor.tsx';
-import type { TravelControl } from '../abilities/travel-design.ts';
+import type { Gait, TravelControl } from '../abilities/travel-design.ts';
 import { TravelWorkshop } from '../abilities/travel-workshop.tsx';
 import { FaceWorkshop } from '../drawing/face-workshop.tsx';
 import { designSwimmer, type SwimmerDesign } from '../drawing/swimmer-design.ts';
@@ -106,7 +106,7 @@ export function SwimWorkshop(props: WorkshopProps) {
 function useWorkshop({ studio, item: source, recipe, close, change }: SessionProps) {
     const [choice, chooseMotion] = useState<QuickMotion>();
     const [face, showFace] = useState(false);
-    const [travel, chooseTravel] = useState<TravelControl>();
+    const [travel, chooseTravel] = useState<TravelControl | Gait>();
     const [rate, changeRate] = useState(1);
     const quick = useMemo(() => choice ? motionPreview(source, choice) : undefined, [source, choice]);
     const [design, setDesign] = useState<SwimmerDesign>();
