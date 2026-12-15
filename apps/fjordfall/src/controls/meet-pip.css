@@ -21,15 +21,26 @@ dialog.pip-visit:not(:has(.face-workshop)) { width: min(94vw, 420px); }
 .pip-paper {
     position: relative;
     height: min(45dvh, 72vw, 330px);
+    min-height: 144px;
     border-radius: 12px;
     background: #304962;
     overflow: hidden;
     cursor: crosshair;
 }
-.pip-sketch { display: grid; gap: 8px; }
-.pip-sketch .row { gap: 4px; }
+.pip-sketch { display: flex; flex-direction: column; gap: 8px; min-height: 0; }
+.pip-sketch .row { gap: 4px; flex: none; flex-wrap: wrap; container-type: inline-size; }
 .pip-sketch button { padding: 4px; flex: 1; }
-.pip-sketch i { display: block; width: 20px; height: 20px; border-radius: 50%; }
+.pip-sketch i { display: block; width: 20px; height: 20px; border-radius: 50%; outline: 1px solid #ffffffaf; }
+
+@container (width < 332px) {
+    .pip-sketch .row button:has(i) { flex-basis: 20%; }
+}
+
+@media (min-width: 540px) and (max-height: 420px) {
+    dialog.pip-visit:has(.pip-sketch) { width: min(94vw, 700px); }
+    .pip-sketch { display: grid; grid-template-columns: 40% 1fr; }
+    .pip-paper { grid-row: span 3; height: auto; min-height: 45dvh; }
+}
 
 @media (prefers-reduced-motion: no-preference) {
     .pip-tip .pip-eyes {

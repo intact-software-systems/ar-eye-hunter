@@ -299,3 +299,52 @@ test('Pip keeps side paint and finish on a copy of a placed creation', async ({ 
     expect(world.objects[1].sketch).toEqual(original.sketch);
     expect(world.objects[1].faceDesign?.personality).toBe('Shy');
 });
+
+test('Pip’s sketch controls fit narrow phones and stay usable after rotation', async ({ page, hasTouch }) => {
+    test.skip(!hasTouch, 'Phone sketch layout');
+    await page.setViewportSize({ width: 320, height: 568 });
+    await startFjordfall(page);
+    await approachPip(page, hasTouch);
+    await button(page, 'Draw something new').tap();
+    const visit = page.getByRole('dialog', { name: 'Meet Pip' });
+    const drawing = visit.getByLabel('New drawing blocks');
+    await expect(drawing).toBeVisible();
+    for (const [width, height] of [[320, 480], [360, 500], [568, 320], [360, 740], [375, 667], [320, 568]]) {
+        await page.setViewportSize({ width, height });
+        await picture(page, 'pip-sketch-' + width + 'x' + height);
+        expect(await visit.evaluate((dialog) => dialog.scrollWidth - dialog.clientWidth)).toBe(0);
+        await expect(drawing).toBeInViewport({ ratio: .99 });
+        for (const control of await visit.getByRole('button').all()) {
+            await expect(control).toBeInViewport({ ratio: 1 });
+            const box = (await control.boundingBox())!;
+            expect(Math.min(box.width, box.height)).toBeGreaterThanOrEqual(44);
+        }
+    }
+
+    const navy = button(page, 'Navy');
+    const swatch = await navy.screenshot({ scale: 'css' });
+    expect(await page.evaluate(readSwatchBrightnessRange, swatch.toString('base64'))).toBeGreaterThanOrEqual(80);
+    await navy.tap();
+    await expect(navy).toHaveAttribute('aria-pressed', 'true');
+    await drawing.tap();
+    await button(page, 'Try the eyes').tap();
+    await expect(button(page, 'Shy')).toHaveAttribute('aria-pressed', 'true');
+});
+
+async function readSwatchBrightnessRange(bytes: string) {
+    const image = new Image();
+    image.src = 'data:image/png;base64,' + bytes;
+    await image.decode();
+    const canvas = document.createElement('canvas');
+    canvas.width = image.width;
+    canvas.height = image.height;
+    const painter = canvas.getContext('2d')!;
+    painter.drawImage(image, 0, 0);
+    // Sample across the swatch, excluding the button's outer border.
+    const pixels = painter.getImageData(4, image.height / 2, image.width - 8, 1).data;
+    const brightness = [];
+    for (let i = 0; i < pixels.length; i += 4) {
+        brightness.push((pixels[i] + pixels[i + 1] + pixels[i + 2]) / 3);
+    }
+    return Math.max(...brightness) - Math.min(...brightness);
+}
