@@ -1,0 +1,53 @@
+{
+  "id": "vault-bay",
+  "sourceRevision": "6",
+  "creator": "Codex",
+  "rights": "Original layout for reuse in Rallar games. No third-party assets.",
+  "environment": {
+    "sky": "#b6f7ff",
+    "ground": "#22334a",
+    "key": "#ffe0b7"
+  },
+  "placements": [
+    {
+      "id": "west",
+      "anchor": "PillarWest",
+      "model": "signal-pillar"
+    },
+    {
+      "id": "east",
+      "anchor": "PillarEast",
+      "model": "signal-pillar"
+    }
+  ],
+  "interactions": [
+    {
+      "id": "search-kiosk",
+      "anchor": "SearchKiosk",
+      "action": "search"
+    }
+  ],
+  "collisionBoxes": [
+    {
+      "id": "pillar-west-proxy",
+      "anchor": "PillarWestProxy"
+    },
+    {
+      "id": "pillar-east-proxy",
+      "anchor": "PillarEastProxy"
+    }
+  ],
+  "navigationSurfaces": [
+    {
+      "id": "vault-approach",
+      "anchor": "VaultApproach"
+    }
+  ],
+  "lightingMarkers": [
+    {
+      "id": "vault-lantern",
+      "anchor": "VaultLantern",
+      "color": "#FFBC54"
+    }
+  ]
+}

@@ -1,10 +1,108 @@
+import { expect, it } from 'vitest';
+
 import { computeRuntimeStateGuardedBatchWrite } from '@shared-server/runtime-state/guarded-batch/compute-runtime-state-guarded-batch-write.ts';
 import { validateRuntimeStateGuardedBatch } from '@shared-server/runtime-state/guarded-batch/validate-runtime-state-guarded-batch.ts';
+import { RuntimeStateWriteConflictError } from '@shared-server/runtime-state/optimistic-runtime-state-write.ts';
+import {
+    createTransactionBoundPSqlRuntimeStateRepository,
+    PSqlRuntimeStateRepository
+} from '@shared-server/runtime-state/postgres/p-sql-runtime-state-repository.ts';
+import { writeRuntimeStateConditionalBatch } from '@shared-server/runtime-state/postgres/write-runtime-state-conditional-batch.ts';
 import { writeRuntimeStateGuardedBatch } from '@shared-server/runtime-state/postgres/write-runtime-state-guarded-batch.ts';
 import { NEVER_EXPIRE_AT_TIMESTAMP } from '@shared/persistence/PersistenceProvider.ts';
-import { expect, it } from 'vitest';
+
 import { createResourceInboxTestStorage } from '../queuebox/resource-inbox-test-storage.ts';
 import { FakeRuntimeStateRepository } from './test-support/fake-runtime-state-repository.ts';
+
+it.each(['sql', 'fake'] as const)('applies a current-value effect only across unchanged, non-regressing rows in %s', async (backend) => {
+    const storage = backend === 'sql' ? await createResourceInboxTestStorage('current_value') : null;
+    try {
+        const repository = storage ? new PSqlRuntimeStateRepository(storage.sql) : new FakeRuntimeStateRepository();
+        const stored = { namespace: 'authority', value: 'playing', expireAtTimestamp: NEVER_EXPIRE_AT_TIMESTAMP };
+        const cases = [
+            { key: 'advanced', expectedValue: 'playing', expectedRevision: 0 },
+            { key: 'different', expectedValue: 'other', expectedRevision: 1 },
+            { key: 'regressed', expectedValue: 'playing', expectedRevision: 2 },
+            { key: 'expiry', expectedValue: 'playing', expectedRevision: 1 }
+        ];
+        for (const { key } of cases) {
+            const row = { ...stored, key };
+            await repository.insertIfAbsent(row);
+            await repository.upsert({ ...row, expireAtTimestamp: key === 'expiry' ? stored.expireAtTimestamp - 1000 : stored.expireAtTimestamp });
+        }
+        const guard = { ...stored, key: 'guard', operation: 'insert' as const };
+        const effects = cases.map((entry) => ({
+            ...stored,
+            ...entry,
+            effectId: entry.key,
+            value: 'cancelled',
+            operation: 'update-current-value' as const
+        }));
+        const batch = computeRuntimeStateGuardedBatchWrite(validateRuntimeStateGuardedBatch({ guard, effects }));
+        const result = await repository.begin((transaction) => transaction.writeGuardedBatch(batch));
+        expect(result.effects).toMatchObject([
+            { status: 'applied', resultingRevision: 2 },
+            { status: 'conflict' },
+            { status: 'conflict' },
+            { status: 'conflict' }
+        ]);
+    }
+    finally {
+        await storage?.close();
+    }
+});
+
+it.runIf(process.env.RALLAR_POSTGRES_INTEGRATION === '1')('rolls back a current-value effect when its revision moves during the statement', async () => {
+    const storage = await createResourceInboxTestStorage('current_value_overlap', 3);
+    try {
+        const repository = new PSqlRuntimeStateRepository(storage.sql);
+        const row = { namespace: 'authority', key: 'attempt', value: 'playing', expireAtTimestamp: NEVER_EXPIRE_AT_TIMESTAMP };
+        await repository.insertIfAbsent(row);
+        const batch = computeRuntimeStateGuardedBatchWrite({
+            guard: { ...row, key: 'guard', operation: 'insert' },
+            effects: [{
+                ...row,
+                effectId: 'attempt',
+                operation: 'update-current-value',
+                expectedValue: row.value,
+                expectedRevision: 0,
+                value: 'cancelled'
+            }]
+        });
+        const checkpoint = Promise.withResolvers<number>();
+        const release = Promise.withResolvers<void>();
+        const writer = storage.sql.begin(async (transaction) => {
+            await createTransactionBoundPSqlRuntimeStateRepository(transaction).upsert(row);
+            // The transaction owns this write until release, giving the competing statement its old snapshot.
+            const [backend] = await transaction<{ pid: number; }[]>`select pg_backend_pid() as pid`;
+            checkpoint.resolve(backend.pid);
+            await release.promise;
+        });
+        void writer.catch(checkpoint.reject);
+        const writerPid = await checkpoint.promise;
+        const revoke = () => storage.sql.begin((transaction) => writeRuntimeStateConditionalBatch(transaction, { creation: null, batch, inserts: [] }));
+        const pending = Promise.allSettled([revoke()]);
+        try {
+            await expect.poll(async () => {
+                const rows = await storage.sql<{ pid: number; }[]>`select pid from pg_stat_activity
+                    where ${writerPid}::int = any(pg_blocking_pids(pid))`;
+                return rows.length;
+            }).toBeGreaterThan(0);
+        }
+        finally {
+            release.resolve();
+            await writer;
+        }
+        const [outcome] = await pending;
+        expect(outcome).toMatchObject({ status: 'rejected', reason: expect.any(RuntimeStateWriteConflictError) });
+        expect(await repository.findEntry(row.namespace, 'guard')).toBeUndefined();
+        await revoke();
+        expect(await repository.findEntry(row.namespace, row.key)).toMatchObject({ value: 'cancelled', revision: 2 });
+    }
+    finally {
+        await storage.close();
+    }
+});
 
 it.each(['guard', 'effect'] as const)('fences deleted and recreated revision-zero predecessors in an exact %s update', async (position) => {
     const storage = await createResourceInboxTestStorage(`exact_predecessor_${position}`);
@@ -68,6 +166,7 @@ it('requires an exact expected value and rejects it on ordinary revision-only up
     expect(() => validateRuntimeStateGuardedBatch({ guard, effects })).toThrow();
     expect(() => validateRuntimeStateGuardedBatch({ guard: { ...guard, expectedValue: 1 }, effects })).toThrow();
     expect(() => validateRuntimeStateGuardedBatch({ guard: { ...guard, operation: 'update', expectedValue: 'old' }, effects })).toThrow();
+    expect(() => validateRuntimeStateGuardedBatch({ guard: { ...guard, operation: 'update-current-value', expectedValue: 'old' }, effects })).toThrow();
 });
 
 it.each(['guard', 'effect'] as const)('keeps fake exact %s updates consistent with SQL across incarnation and revision conflicts', async (position) => {

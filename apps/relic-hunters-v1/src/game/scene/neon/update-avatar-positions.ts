@@ -14,7 +14,6 @@ export function updateAvatarPositions(runtime: RelicSceneRuntime): void {
         return;
     }
     const nowEpochMs = Date.now();
-    const nowMs = performance.now();
     for (const player of snapshot.players) {
         const avatar = runtime.avatars.get(player.playerId);
         if (!avatar || player.escaped || player.defeated) {
@@ -26,17 +25,11 @@ export function updateAvatarPositions(runtime: RelicSceneRuntime): void {
         const smoothing = player.playerId === runtime.localPlayerId.value ? 0.72 : 0.42;
         avatar.root.position.addInPlace(delta.scale(smoothing));
         const moved = avatar.root.position.subtract(avatar.lastPosition).lengthSquared() > 0.0005;
-        if (moved) {
-            avatar.lastMovedAtMs = nowMs;
-            if (player.playerId === runtime.localPlayerId.value) {
-                avatar.root.rotation.y = runtime.cameraYaw.value;
-            }
+        if (moved && player.playerId === runtime.localPlayerId.value) {
+            avatar.root.rotation.y = runtime.cameraYaw.value;
         }
-        const recentMove = nowMs - avatar.lastMovedAtMs < 180;
-        avatar.trail.setEnabled(recentMove);
+        avatar.trail.setEnabled(moved);
         avatar.ring.scaling.setAll(1 + Math.sin(runtime.pulsePhase.value * 4.6) * 0.035);
-        avatar.root.position.y = target.y + (recentMove ? Math.sin(nowMs / 82) * 0.045 : 0);
-        avatar.lastPosition.copyFrom(avatar.root.position);
     }
 }
 
@@ -68,7 +61,12 @@ function updateAvatarTarget({ runtime, player, avatar, nowEpochMs, snapshot }: A
             estimate = undefined;
         }
         if (estimate) {
-            target = new Vector3(estimate.position[0], estimate.position[1], estimate.position[2]);
+            const position = new Vector3(estimate.position[0], AVATAR_Y, estimate.position[2]);
+            const room = snapshot.map.find((candidate) => candidate.id === player.roomId);
+            // Every resting client broadcasts the same zero offset on entry. Keep its visual slot on that pad.
+            const atPad = room && estimate.metadata?.phase === 'idle' &&
+                isAtRoomCenter(position, facilityRoomPosition(room));
+            target = atPad ? avatar.target : position;
             if (estimate.rotation) {
                 avatar.root.rotation.y = estimate.rotation[1];
             }
@@ -79,4 +77,8 @@ function updateAvatarTarget({ runtime, player, avatar, nowEpochMs, snapshot }: A
     }
 
     return target;
+}
+
+function isAtRoomCenter(position: Vector3, center: Vector3): boolean {
+    return Math.abs(position.x - center.x) < 0.001 && Math.abs(position.z - center.z) < 0.001;
 }

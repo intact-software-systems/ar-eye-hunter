@@ -81,6 +81,9 @@ TypeScript is the repository's language for all production source, browser
 apps, servers, `packages/**`, tests, and tooling. JavaScript-family source is
 reserved for ecosystem-required entry points and configuration. Do not
 introduce another language (Python, Java, etc.) without explicit approval.
+Python is permitted only for `scripts/prepare-game-assets/blender/export-glb.py`.
+It runs only inside Blender and uses its bundled modules to export a staged
+GLB. Keep orchestration, validation, optimisation and publication in TypeScript.
 
 ## Current Standards And Historical Plans
 
@@ -192,6 +195,7 @@ limit.
   - `rallar-platform` for package boundaries and public surfaces.
   - `rallar-realtime` for rooms, presence, WS/RTC, scoped identity, and routing.
   - `rallar-games` for AR Eye Hunter, Relic Hunters, Rallar Game, and Motion.
+  - `rallar-3d-assets` for Blender authoring, game asset preparation, Asset Studio and runtime model integration.
   - `rallar-ai` for RallarAI providers, schemas, and deterministic helpers.
   - `rallar-code-writing` for package code style and testability.
   - `rallar-testing` for validation commands.

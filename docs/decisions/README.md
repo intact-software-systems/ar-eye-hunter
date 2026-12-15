@@ -4,10 +4,12 @@ The repository's architecture, contract and design decisions, one index per area
 documents cite a decision by its id; the record says what was decided, when, why where the source
 says why, and where it is carried out.
 
-| Area                                       | Index            | Entries                     | Ids                       |
-| ------------------------------------------ | ---------------- | --------------------------- | ------------------------- |
-| ALM, the application-level multicast layer | [alm.md](alm.md) | [`alm/`](alm/), by id range | `D1` onwards, bare `D<n>` |
-| Fjordfall, the creative sandbox | [fjordfall.md](fjordfall.md) | [`fjordfall/`](fjordfall/) | `FJ1` onwards |
+| Area                                       | Index                            | Entries                        | Ids                       |
+| ------------------------------------------ | -------------------------------- | ------------------------------ | ------------------------- |
+| ALM, the application-level multicast layer | [alm.md](alm.md)                 | [`alm/`](alm/), by id range    | `D1` onwards, bare `D<n>` |
+| Fjordfall, the creative sandbox            | [fjordfall.md](fjordfall.md)     | [`fjordfall/`](fjordfall/)     | `FJ1` onwards             |
+| Game assets                                | [game-assets.md](game-assets.md) | [`game-assets/`](game-assets/) | `GA1` onwards             |
+| Tournaments                                | [tournaments.md](tournaments.md) | [`tournaments/`](tournaments/) | `TN1` onwards             |
 
 ## Looking a decision up
 

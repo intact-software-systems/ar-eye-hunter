@@ -14,6 +14,9 @@
       "path": "packages/shared-rtc-bench"
     },
     {
+      "path": "packages/game-assets"
+    },
+    {
       "path": "packages/relic-hunters"
     },
     {

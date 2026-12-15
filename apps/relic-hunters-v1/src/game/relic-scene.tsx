@@ -1,14 +1,18 @@
-import { useMemo } from 'react';
-import { isRelicTournamentTerminal } from './scene/neon/compute-relic-terminal-presentation-key.ts';
+import { useMemo, useState } from 'react';
+import { ModelQualitySelect } from '../../../../packages/game-assets/model-quality-select.tsx';
+import type { ModelQuality } from '../../../../packages/game-assets/model-quality.ts';
 
 import { type RelicActionInput, type RelicPublicSnapshot } from '@relic-hunters/mod.ts';
 
+import { isRelicTournamentTerminal } from './scene/neon/compute-relic-terminal-presentation-key.ts';
 import { type RelicPickupPrompt } from './scene/neon/relic-relics.ts';
 import { useRelicScene } from './scene/neon/use-relic-scene.ts';
 import { deriveSceneObjective } from './scene/objectives.ts';
 import { type RelicCameraMode } from './scene/relic-scene-model.ts';
 import { SceneInteractionPrompt } from './scene/SceneInteractionPrompt.tsx';
 import { SceneObjectivePanel } from './scene/SceneObjectivePanel.tsx';
+
+import './vault.css';
 
 export interface RelicSceneProps {
     readonly snapshot: RelicPublicSnapshot;
@@ -32,6 +36,7 @@ interface ScenePickupPromptProps {
 
 interface SceneViewControlsProps {
     readonly mode: RelicCameraMode;
+    onQualityChange(choice: ModelQuality): void;
     onChange(mode: RelicCameraMode): void;
 }
 
@@ -69,13 +74,17 @@ export function RelicScene(props: RelicSceneProps) {
         <>
             <canvas
                 ref={scene.canvasRef}
-                className="relic-scene relic-scene-next"
+                className="relic-scene"
                 data-scene-runtime="next"
                 data-scene-visual-theme="neon-dystopian"
                 tabIndex={0}
                 aria-label="Relic Hunters neon cyber-dojo canvas"
             />
-            <SceneViewControls mode={scene.cameraMode} onChange={scene.changeCameraMode} />
+            <SceneViewControls
+                mode={scene.cameraMode}
+                onChange={scene.changeCameraMode}
+                onQualityChange={scene.changeQuality}
+            />
             <SceneObjectivePanel
                 objective={{
                     ...objective,
@@ -108,7 +117,8 @@ function ScenePickupPrompt({ prompt, onPickup }: ScenePickupPromptProps) {
     );
 }
 
-function SceneViewControls({ mode, onChange }: SceneViewControlsProps) {
+function SceneViewControls({ mode, onChange, onQualityChange }: SceneViewControlsProps) {
+    const [quality, setQuality] = useState<ModelQuality>('auto');
     return (
         <div className="scene-view-controls" role="group" aria-label="Scene view controls">
             {VIEW_CONTROLS.map((control) => (
@@ -124,6 +134,15 @@ function SceneViewControls({ mode, onChange }: SceneViewControlsProps) {
                     <span className="view-label-short">{control.shortLabel}</span>
                 </button>
             ))}
+            <label className="model-quality" title="Model quality">
+                <ModelQualitySelect
+                    value={quality}
+                    onChange={(choice) => {
+                        setQuality(choice);
+                        onQualityChange(choice);
+                    }}
+                />
+            </label>
         </div>
     );
 }

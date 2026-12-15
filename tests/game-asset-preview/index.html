@@ -1,0 +1,121 @@
+<!DOCTYPE html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1">
+    <title>Rallar · Asset studio</title>
+    <link rel="stylesheet" href="./studio.css">
+  </head>
+  <body>
+    <header>
+      <svg aria-hidden="true" viewBox="0 0 40 40">
+        <path fill="#75e4ce" d="M2 10 20 0l18 10-18 10z" />
+        <path fill="#498caa" d="M2 13 18 22v18L2 31z" />
+        <path fill="#ffaf70" d="M22 22 38 13v10l-8 4.5 8 4.5-9 5-7-4z" />
+      </svg>
+      <strong>Rallar</strong><span>Asset studio</span>
+      <button id="reset">Reset view</button>
+    </header>
+    <main>
+      <aside>
+        <h2>Collection</h2>
+        <div class="search">
+          <input type="search" aria-label="Search collection" placeholder="Asset, game or clip">
+          <button id="clear" aria-label="Clear search" hidden>Clear</button>
+        </div>
+        <p id="matches" aria-live="polite"></p>
+        <nav aria-label="Asset collection"></nav>
+        <nav id="results" aria-label="Search results" hidden></nav>
+        <section>
+          <h2>Game build</h2>
+          <label>Selection <select id="game"></select></label>
+          <label class="model">Quality <select id="quality"></select></label>
+          <label class="model">Detail <select id="level"></select></label>
+          <p id="profile"></p>
+        </section>
+        <p id="consumers"></p>
+        <section>
+          <h2>Scene tools</h2>
+          <a href="./pose.html">Pose viewer</a>
+          <p><a href="./route.html">World route</a></p>
+        </section>
+        <section>
+          <h2>Viewport comparison</h2>
+          <button id="save-frame">Save PNG</button>
+          <label class="reference">Compare PNG
+            <input id="compare" type="file" accept="image/png">
+          </label>
+          <p id="feedback" aria-live="polite"></p>
+        </section>
+      </aside>
+      <article>
+        <div id="stage">
+          <h1></h1>
+          <output id="status" role="status">Preparing collection…</output>
+          <div class="gesture">Drag to orbit · Scroll or pinch to zoom</div>
+        </div>
+        <footer class="model">
+          <button id="play">Play</button>
+          <select aria-label="Animation" id="clip"></select>
+          <input
+            type="range"
+            aria-label="Clip time"
+            id="scrub"
+            min="0"
+            max="1"
+            step="0.001"
+            value="0"
+          >
+          <output id="time"></output>
+        </footer>
+        <footer class="layout">
+          <div id="layers" hidden></div>
+          <label><span id="choice">Placement</span> <select id="placement"></select></label>
+          <span id="grid"></span>
+        </footer>
+      </article>
+      <aside>
+        <h2>Viewport</h2>
+        <label>Lighting
+          <select id="light"></select>
+        </label>
+        <label id="reflection-control" hidden><input type="checkbox" id="reflections">
+          Reflections</label>
+        <label class="model">Surface <select id="surface"></select></label>
+        <label class="model"><input type="checkbox" id="wire"> Wireframe</label>
+        <label class="model"><input type="checkbox" id="bones"> Skeleton</label>
+        <label class="model"><input type="checkbox" id="sockets"> Attachments</label>
+        <section>
+          <h2 class="model">Model data</h2>
+          <h2 class="layout" id="pose">Placement data</h2>
+          <dl id="metrics"></dl>
+        </section>
+        <section id="edit" hidden>
+          <h2>Temporary placement</h2>
+          <p>Only the model moves. Reopening this layout discards all edits.</p>
+          <label>World X (m) <input type="number" id="world-x" step="any" required></label>
+          <label>World Y (m) <input type="number" id="world-y" step="any" required></label>
+          <label>World Z (m) <input type="number" id="world-z" step="any" required></label>
+          <label>Yaw (°) <input type="number" id="yaw" step="any" required></label>
+          <label>Scale <input type="number" id="scale" step="any" required></label>
+          <p id="invalid-pose" aria-live="polite"></p>
+          <button id="reset-placement">Reset placement</button>
+        </section>
+        <section id="maps" class="model">
+          <h2>Texture maps</h2>
+          <div></div>
+        </section>
+      </aside>
+    </main>
+    <dialog aria-labelledby="comparison-title">
+      <h2 id="comparison-title">Viewport snapshots</h2>
+      <div class="frames">
+        <figure><figcaption>Reference</figcaption><canvas id="reference-frame"></canvas></figure>
+        <figure><figcaption>Current frame</figcaption><canvas id="current-frame"></canvas></figure>
+      </div>
+      <p id="difference"></p>
+      <form method="dialog"><button>Back to live view</button></form>
+    </dialog>
+    <script type="module" src="./preview.ts"></script>
+  </body>
+</html>

@@ -5,6 +5,7 @@ import {
 } from '../runtime-state-repository.ts';
 import {
     type RuntimeStateGuardedBatch,
+    type RuntimeStateGuardedBatchCurrentValueUpdate,
     type RuntimeStateGuardedBatchDelete,
     type RuntimeStateGuardedBatchEffect,
     type RuntimeStateGuardedBatchExactUpdate,
@@ -57,7 +58,11 @@ function validateGuard(input: JsonWireValue): RuntimeStateGuardedBatchGuard {
     if (mutation.operation === 'put') {
         throw invalidBatch('put cannot be used as the guard');
     }
-    return validateMutation(mutation, 'guard');
+    const guard = validateMutation(mutation, 'guard');
+    if (guard.operation === 'update-current-value') {
+        throw invalidBatch('update-current-value requires a separate authority guard');
+    }
+    return guard;
 }
 
 function validateEffect(input: JsonWireValue, index: number): RuntimeStateGuardedBatchEffect {
@@ -89,7 +94,7 @@ function validateMutation(
     mutation: JsonWireObject,
     label: string,
     additionalKeys: readonly string[] = []
-): RuntimeStateGuardedBatchGuard {
+): RuntimeStateGuardedBatchGuard | RuntimeStateGuardedBatchCurrentValueUpdate {
     const commonKeys = [...additionalKeys, 'operation', 'namespace', 'key'];
     const namespace = requireNonEmptyString(mutation.namespace, `${label} namespace`);
     const key = requireNonEmptyString(mutation.key, `${label} key`);
@@ -110,6 +115,7 @@ function validateMutation(
             } satisfies RuntimeStateGuardedBatchInsert;
         case 'update':
         case 'update-exact':
+        case 'update-current-value':
             return validateUpdate(mutation, label, additionalKeys);
         case 'delete': {
             requireExactKeys(
@@ -138,7 +144,7 @@ function validateUpdate(
     mutation: JsonWireObject,
     label: string,
     additionalKeys: readonly string[]
-): RuntimeStateGuardedBatchUpdate | RuntimeStateGuardedBatchExactUpdate {
+): RuntimeStateGuardedBatchUpdate | RuntimeStateGuardedBatchExactUpdate | RuntimeStateGuardedBatchCurrentValueUpdate {
     const namespace = requireNonEmptyString(mutation.namespace, `${label} namespace`);
     const key = requireNonEmptyString(mutation.key, `${label} key`);
     requireExactKeys(
@@ -151,7 +157,7 @@ function validateUpdate(
             'expectedRevision',
             'value',
             'expireAtTimestamp',
-            ...(mutation.operation === 'update-exact' ? ['expectedValue'] : [])
+            ...(mutation.operation === 'update' ? [] : ['expectedValue'])
         ],
         `runtime state guarded batch ${label}`
     );
@@ -167,12 +173,12 @@ function validateUpdate(
         value: requireString(mutation.value, `${label} value`),
         expireAtTimestamp: requireExpiry(mutation.expireAtTimestamp, label)
     };
-    return mutation.operation === 'update-exact'
+    return mutation.operation === 'update-exact' || mutation.operation === 'update-current-value'
         ? {
             ...stored,
-            operation: 'update-exact',
+            operation: mutation.operation,
             expectedValue: requireString(mutation.expectedValue, `${label} expected value`)
-        } satisfies RuntimeStateGuardedBatchExactUpdate
+        }
         : { ...stored, operation: 'update' } satisfies RuntimeStateGuardedBatchUpdate;
 }
 

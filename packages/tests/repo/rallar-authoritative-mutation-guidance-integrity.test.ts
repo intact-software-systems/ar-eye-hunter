@@ -9,6 +9,7 @@ const canonicalServiceWritingPath = '.agents/skills/rallar-code-writing/referenc
 const codeProducingSpecialistSkills = [
     'building-rallar-apps',
     'performance-analysis',
+    'rallar-3d-assets',
     'rallar-ai',
     'rallar-games',
     'rallar-hetzner-ops',

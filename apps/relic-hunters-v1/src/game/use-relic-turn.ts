@@ -18,6 +18,7 @@ import {
     type ActionDraft,
     type RelicGameViewModel
 } from './game-view-model.ts';
+import { isRelicInputTarget } from './is-relic-input-target.ts';
 import type { RelicHuntersRuntime } from './relic-hunters-runtime.ts';
 import { deriveSceneObjective, type SceneObjective } from './scene/objectives.ts';
 import { playActionSound, playUiSound } from './sound.ts';
@@ -266,7 +267,7 @@ interface RelicTurnKeyboardInput {
 
 function useRelicTurnKeyboard({ phase, actions, canSubmit, preferences }: RelicTurnKeyboardInput): void {
     const onKey = useEffectEvent((event: KeyboardEvent) => {
-        if (isTypingRelicInput(event.target) || phase !== 'planning') {
+        if (isRelicInputTarget(event.target) || phase !== 'planning') {
             return;
         }
         const kind = toRelicActionKind(event.key);
@@ -279,6 +280,9 @@ function useRelicTurnKeyboard({ phase, actions, canSubmit, preferences }: RelicT
             actions.cycleTarget(event.key === 'ArrowRight' ? 1 : -1);
         }
         else if (event.key === 'Enter' && canSubmit) {
+            if (event.target !== document.body && !(event.target instanceof HTMLCanvasElement)) {
+                return;
+            }
             event.preventDefault();
             void actions.submit();
         }
@@ -294,11 +298,6 @@ function useRelicTurnKeyboard({ phase, actions, canSubmit, preferences }: RelicT
         window.addEventListener('keydown', onKey);
         return () => window.removeEventListener('keydown', onKey);
     }, []);
-}
-
-function isTypingRelicInput(target: EventTarget | null): boolean {
-    return target instanceof HTMLInputElement || target instanceof HTMLTextAreaElement ||
-        (target instanceof HTMLElement && target.isContentEditable);
 }
 
 function toRelicActionKind(key: string): RelicActionKind | undefined {

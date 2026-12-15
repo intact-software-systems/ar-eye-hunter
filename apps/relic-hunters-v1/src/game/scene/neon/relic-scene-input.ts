@@ -1,6 +1,7 @@
 import { type PointerInfo } from '@babylonjs/core/Events/pointerEvents.js';
 import { type Observer } from '@babylonjs/core/Misc/observable.js';
 
+import { isRelicInputTarget } from '../../is-relic-input-target.ts';
 import { sceneMoveActionForPickedRoom } from '../movement.ts';
 import { directionBetweenRooms } from '../prompts.ts';
 import { blackHumourSignForRoom } from '../relic-scene-model.ts';
@@ -78,7 +79,7 @@ export class RelicSceneInput {
 
     private pressKey(event: KeyboardEvent): void {
         const runtime = this.runtime;
-        if (runtime.terminal || !runtime.inputEnabled.value || isTypingTarget(event.target)) {
+        if (runtime.terminal || !runtime.inputEnabled.value || isRelicInputTarget(event.target)) {
             return;
         }
         const key = event.key.toLowerCase();
@@ -179,11 +180,6 @@ export class RelicSceneInput {
             runtime.onPrimeAction.value(move);
         }
     }
-}
-
-function isTypingTarget(target: EventTarget | null): boolean {
-    return target instanceof HTMLInputElement || target instanceof HTMLTextAreaElement ||
-        target instanceof HTMLSelectElement || (target instanceof HTMLElement && target.isContentEditable);
 }
 
 export function updatePromptForSelection(runtime: RelicSceneRuntime, roomId?: string): void {

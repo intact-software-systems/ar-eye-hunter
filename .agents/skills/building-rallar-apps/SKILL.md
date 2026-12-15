@@ -51,9 +51,10 @@ receive, or allocate a room-unique realtime lane.
 - Rallar Motion smooths accepted presentation state only.
 - RallarAI output remains proposal data until validated and accepted.
 
-For renderer implementation, asset processing, or playtesting, use an
-appropriate ecosystem skill when available. Those skills do not override the
-Rallar ownership rules above.
+Use `rallar-3d-assets` when a new game needs Blender art, a Vite asset
+selection or runtime model loading. For renderer implementation, asset
+processing or playtesting, use an appropriate ecosystem skill when available
+while preserving the Rallar ownership rules above.
 
 ## Validation
 

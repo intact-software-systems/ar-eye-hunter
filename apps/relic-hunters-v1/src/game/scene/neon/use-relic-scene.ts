@@ -1,5 +1,7 @@
 import { useEffect, useRef, useState, type RefObject } from 'react';
 
+import type { ModelQuality } from '../../../../../../packages/game-assets/model-quality.ts';
+
 import { type RelicSceneProps } from '../../relic-scene.tsx';
 import { subscribeRelicScenePositionUpdates } from '../networking.ts';
 import { type RelicCameraMode } from '../relic-scene-model.ts';
@@ -15,6 +17,7 @@ interface RelicScenePresentation {
     readonly prompt: ScenePrompt | undefined;
     readonly pickupPrompt: RelicPickupPrompt | undefined;
     readonly cameraMode: RelicCameraMode;
+    changeQuality(choice: ModelQuality): void;
     changeCameraMode(mode: RelicCameraMode): void;
 }
 
@@ -44,6 +47,8 @@ export function useRelicScene(props: RelicSceneProps): RelicScenePresentation {
         if (!canvasRef.current) {
             return;
         }
+        // The room controls that opened the expedition can sit a screen below it.
+        canvasRef.current.scrollIntoView({ block: 'start', behavior: 'instant' });
         try {
             const lifecycle = createRelicSceneLifecycle({ ...inputRef.current, canvas: canvasRef.current });
             lifecycleRef.current = lifecycle;
@@ -67,6 +72,7 @@ export function useRelicScene(props: RelicSceneProps): RelicScenePresentation {
         prompt,
         pickupPrompt,
         cameraMode,
+        changeQuality: (choice) => lifecycleRef.current?.changeQuality(choice),
         changeCameraMode: (mode) => lifecycleRef.current?.changeCameraMode(mode)
     };
 }

@@ -36,6 +36,7 @@ const expectedSkills = [
     'building-rallar-apps',
     'organizing-repository-structure',
     'performance-analysis',
+    'rallar-3d-assets',
     'rallar-ai',
     'rallar-code-writing',
     'rallar-games',
