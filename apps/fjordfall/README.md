@@ -19,6 +19,16 @@ Tap the trout or choose **Explore lagoon** to try swimming. **Back home** exits 
 
 [Desktop Home](first-play/desktop-home.png) · [Returning on tablet](first-play/tablet-returning.png) · [Phone Home](first-play/phone-home.png)
 
+### Meet Pip
+
+Choose **Choose world → Quick world → Fjordfall** to enter Play. Leave **Meet residents** checked to meet Pip, a kettle watching a butterfly. Uncheck it for a quiet start. Fjordfall remembers that choice for new quick worlds on this device. During play, **Hide residents** and **Show residents** affect just that world. A blocked local store limits these choices to the session.
+
+Walk towards Pip and choose **How did you do that?** Draw something new, try your current drawing or pick a creation already in the world. Try the shy eyes and change the expression. **Cancel** returns to play. **Keep face** saves a separate draft in **My creations**. Choose **Place in this world** to move and size a copy, then **Place** to confirm it. Hiding Pip leaves your copies alone.
+
+If the path is blocked, Pip can move to another clear spot or stay away. Blank worlds, existing saves without a resident choice, imported worlds, challenges and shared rooms start without Pip. Only your own creations travel in world files.
+
+[Meet Pip on a phone](first-play/phone-pip.png) · [Try the eyes on a freehand stroke](first-play/phone-borrow-eyes.png)
+
 ### Sound
 
 Use **Home → Settings → Sound** or **Worlds → Sound**. **All sounds** adds short tones when you switch between Draw, Create and Build or release a swimmer. **Game sounds only** keeps sounds from creations and their previews. **Muted** silences both. Your choice stays on this device.
@@ -105,6 +115,12 @@ Open **Abilities** and choose an ability to see its settings. Choose **Watch dem
 The **Try** button tests those settings in a private session. For **Springboard**, walk into the creation. A tick confirms the launch. **Restart** clears the result. **Back** returns to the settings without applying them. **Keep ability** saves your changes. The other eleven trials also show what to do and confirm the result. The general **Try it** button returns when you close settings.
 
 [Desktop Springboard](first-play/desktop-springboard.png) · [Phone Springboard](first-play/phone-springboard.png)
+
+### Give a drawing a face
+
+In a solo workshop, choose **Bring to life → Face**. Watch a flying visitor bring out a **Curious** or **Shy** expression. Choose **Eye**, **Pair** or **Lid**. A lid blinks over a painted eye. With reduced motion the preview holds a still pose.
+
+Use **Pick spot** to turn the drawing and tap a block, or move with the arrow keys and press Enter. Choose a colour, flip the face, then **Keep face**. Undo reverses the edit. You can reopen Face on a draft or while editing a placed creation. If a reshape removes the supporting block, choose another spot or remove the face. The expression stays with private copies, including local world files. Room and account transfer are unavailable for creations with these eyes.
 
 ### Fly or drive a drawing
 

@@ -40,3 +40,4 @@ The [decision record](README.md) describes the format. The area uses the prefix 
 - [FJ36](fjordfall/fj36.md#fj36) Show a large drawing swimming before checking the destination — In force
 - [FJ37](fjordfall/fj37.md#fj37) Give a drawing removable wings and wheels without changing its controls — In force
 - [FJ38](fjordfall/fj38.md#fj38) Let an animated drawing look at visitors without repainting it — In force
+- [FJ39](fjordfall/fj39.md#fj39) Keep Pip optional and save borrowed eyes as private drafts — In force
