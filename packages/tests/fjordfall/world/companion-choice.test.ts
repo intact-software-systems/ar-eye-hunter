@@ -8,6 +8,7 @@ const resting = { ...fox, travelling: false };
 function memory(initial?: unknown) {
     const values = new Map<string, unknown>();
     return {
+        hydrate: async () => {},
         get: async (key: string) => values.has(key) ? values.get(key) : initial,
         set: async (key: string, value: unknown) => {
             values.set(key, value);

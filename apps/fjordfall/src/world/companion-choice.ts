@@ -27,7 +27,7 @@ function openCompanions() {
         dbName: 'fjordfall-companions',
         scope: 'app',
         durability: 'write-through',
-        hydrate: 'eager',
+        hydrate: 'lazy',
         sync: false
     });
 }
@@ -39,7 +39,7 @@ export namespace CompanionChoice {
         readonly temporary: boolean;
         readonly forgetFailed: boolean;
     }
-    export type Store = Pick<RallarDataStore<unknown>, 'get' | 'set' | 'delete' | 'close'>;
+    export type Store = Pick<RallarDataStore<unknown>, 'hydrate' | 'get' | 'set' | 'delete' | 'close'>;
 }
 
 export class CompanionChoice {
@@ -118,6 +118,8 @@ export class CompanionChoice {
     private async access(mode: 'read' | 'write', bond?: CompanionBond) {
         const store = await this.open();
         try {
+            // Own the handle before hydration so a failed read can be closed before retry.
+            await store.hydrate();
             if (mode === 'read') {
                 return await store.get(key);
             }
