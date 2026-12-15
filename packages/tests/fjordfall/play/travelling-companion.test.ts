@@ -4,6 +4,8 @@ import { setAbility } from '../../../../apps/fjordfall/src/abilities/ability.ts'
 import { withGait } from '../../../../apps/fjordfall/src/abilities/travel-design.ts';
 import { createTrout } from '../../../../apps/fjordfall/src/drawing/create-trout.ts';
 import { idleInput, SoloPlay } from '../../../../apps/fjordfall/src/play/solo-play.ts';
+import { companionModel } from '../../../../apps/fjordfall/src/play/travelling-companion.ts';
+import { frustum } from '../../../../apps/fjordfall/src/play/visibility.ts';
 import { createTerrain } from '../../../../apps/fjordfall/src/terrain/landscapes.ts';
 import { createObject, createWorld } from '../../../../apps/fjordfall/src/world/fjord-world.ts';
 
@@ -75,4 +77,24 @@ it('leaves the drawing home when the destination has no clear ground near the pl
     const play = new SoloPlay({ ...base, terrain });
     expect(play.setCompanion(source, true, false)).toBeUndefined();
     expect(walk(play, 0).poses).toEqual([]);
+});
+
+it('shrinks an oversized drawing to the supported scale and keeps both sides in portrait after it approaches', () => {
+    const wide = { ...source, sketch: { ...source.sketch, grid: source.sketch.grid.map(() => 1) }, scale: 2 };
+    const item = companionModel(wide);
+    expect(item.scale).toBe(.5);
+    const aspect = (390 - 90) / 844; // Leave room for the touch controls.
+    const play = new SoloPlay({ ...base, objects: [item] });
+    play.startAtCreation(item.id, 390 / 844);
+    play.setCompanion(item, true, true);
+    let frame = play.advance(0, idleInput);
+    for (let tick = 0; tick < 180; tick++) {
+        frame = play.advance(1 / 60, { ...idleInput, aspect });
+    }
+    const { camera, poses: [pose] } = frame;
+    for (const dx of [-1.6, 1.6]) {
+        const point = { x: pose.x + dx - camera.x, y: pose.y - camera.y, z: pose.z - camera.z };
+        expect(frustum({ ...camera, aspect }).every((plane) => plane(point) >= 0)).toBe(true);
+    }
+    expect(wide.scale).toBe(2);
 });

@@ -36,7 +36,7 @@ import {
     type SwimmerView
 } from './swimmer-view.ts';
 import { syncParticipants } from './sync-participants.ts';
-import { companionModel, visitingCompanion } from './travelling-companion.ts';
+import { companionModel, followingCompanion, visitingCompanion } from './travelling-companion.ts';
 import { verticalFovDegrees } from './visibility.ts';
 
 export interface WalkingView extends GroundPoint {
@@ -221,7 +221,7 @@ export class SoloPlay {
             return;
         }
         const { abilities, ...rest } = model;
-        const item = travelling ? model : rest;
+        const item = travelling ? followingCompanion(model) : rest;
         const [body] = createPlayObjects({ ...this.world, objects: [item] });
         if (original) {
             this.objects[this.objects.indexOf(original)] = body;
