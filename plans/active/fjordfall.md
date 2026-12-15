@@ -93,6 +93,15 @@ Players can send a guide home or call it back from the paw. In unaided trials,
 watch whether players notice a warning, change course and finish independently.
 See the [illustrated journey](../../apps/fjordfall/README.md#take-a-companion-on-an-adventure).
 
+### Build my companion a home
+
+“Anything I draw should be able to have a home I can build and decorate, and remember it between visits.”
+
+1. **Build around the drawing.** Use its chosen spot. Show the drawing in a live 3D cabin preview, let the player shape and paint the roof, then save or cancel. A resting drawing should fit under the roof without changing its original size in the editor.
+2. **Make it familiar.** Furnish the two sides independently. Visit another solo project, redecorate from there, reload and come home. Check that the remembered house matches the last save, both world exports stay unchanged and the player can remove the house while keeping the companion.
+
+In an unaided session, watch whether players find the builder, distinguish **Send home** from **Go home** and recognise their own porch on return. On a physical phone, check the full cabin at arrival and inspect nearby scenery on slopes. See the [illustrated walkthrough](../../apps/fjordfall/README.md#build-a-companion-home) and [FJ47](../../docs/decisions/fjordfall/fj47.md#fj47).
+
 ### Teach my companion tricks
 
 “Anything I draw should be able to learn tricks, play with me and remember what I teach it.”
@@ -115,7 +124,7 @@ their minds from the paw menu without remaking the drawing. See [FJ44](../../doc
 In the next unaided trial, watch whether players find the paw button, predict
 where their companion rests and return to it after visiting another world.
 Check on a physical phone that a tall drawing stays visible above the controls.
-Consider home decoration if players want a place to display their favourite tricks.
+Watch whether players bring a companion back to its decorated home after a trip.
 
 ### Where player inventions could lead
 

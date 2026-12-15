@@ -201,6 +201,22 @@ Open **My companion** to change movement whenever you like. Your choice survives
 | --- | --- | --- |
 | ![Winged boot at 10 metres](first-play/phone-companion-aloft.png) | ![Trout in open water](first-play/phone-companion-swimming.png) | ![Waiting for water in My companion](first-play/phone-companion-dry-world.png) |
 
+### Build a companion home
+
+Draw anything, then choose **Bring to life → Companion**. Pick a flat, open spot for its home. In solo play, open the paw and choose **Build home**.
+
+1. Pick a gable, round or flat roof. Try Berry, Lagoon or Honey paint. The preview shows your own drawing inside.
+2. Choose flowers, a lantern, a tree or a cushion for each side of the porch. **Empty** clears one side. **Save home** puts the cabin at the saved spot. **Cancel** discards your changes.
+3. Choose **Send home** to see your companion rest inside. **Come along** leaves the cabin in place. Visit another solo world and try **Edit home** from there. **Go home** takes you back to the cabin’s world.
+
+| Paint the roof | Decorate the porch | Rest at home | Return after a visit |
+| --- | --- | --- | --- |
+| ![Round Lagoon roof](first-play/phone-cabin-build.png) | ![Flowers and lantern](first-play/phone-cabin-decorate.png) | ![A boot in its cabin](first-play/phone-cabin-porch.png) | ![Tree and cushion after reload](first-play/phone-cabin-return.png) |
+
+The house stays with this browser’s current companion. If storage is unavailable, use **Retry saving** before reloading. **Remove house** keeps the companion, its spot and its tricks. Replacing or forgetting the companion clears its house and tricks and leaves the drawing at home.
+
+Cabins are scenery in solo play. They take up no object slots, have no collision walls and stay out of exports, shared rooms and adventures. Leave space around the spot because the cabin can overlap nearby scenery.
+
 ### Teach a companion tricks
 
 Give any drawing a home with **Bring to life → Companion**. In a solo world, open the paw and choose **Teach & play**. Even a companion resting at home can practise on the little stage.
