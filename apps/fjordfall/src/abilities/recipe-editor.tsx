@@ -1,13 +1,17 @@
-import { useCallback, useMemo, useState } from 'react';
+import { useMemo, useState } from 'react';
+
 import { MaterialSlider } from '../materials/material-slider.tsx';
-import type { FjordScene } from '../scene/fjord-scene.ts';
-import { PreviewCanvas } from '../scene/preview-canvas.tsx';
 import { PersonalityPicker } from '../swimming/personality-picker.tsx';
 import { RestControls } from '../swimming/rest-controls.tsx';
 import type { WorldObject } from '../world/fjord-world.ts';
 import type { Studio } from '../world/studio.ts';
-import { AbilityDemo } from './ability-demo.ts';
-import { applyRecipe, createRecipe, recipeNames, type MotionRecipe } from './motion-recipe.ts';
+import { MotionPreview } from './motion-preview.tsx';
+import {
+    applyRecipe,
+    createRecipe,
+    recipeNames,
+    type MotionRecipe
+} from './motion-recipe.ts';
 import { RecipeLibrary } from './recipe-library.tsx';
 import './recipe-editor.css';
 
@@ -34,6 +38,88 @@ interface Fields {
     readonly recipe: MotionRecipe;
     readonly change: (value: MotionRecipe) => void;
 }
+export function RecipeEditor({ item, studio, close, swim }: EditorProps) {
+    const [recipe, change] = useState(() => createRecipe('Vehicle'));
+    const [destination, link] = useState('');
+    const [trackId] = useState(() => studio.nextId());
+    const view = studio.snapshot();
+    const world = view.world;
+    const result = useMemo(() => applyRecipe({ world, item, recipe, trackId, destination }), [
+        world,
+        item,
+        recipe,
+        trackId,
+        destination
+    ]);
+    const destinations = world.objects.filter((other) => other.id !== item.id);
+    function keep() {
+        if (typeof result === 'string' || studio.selection !== item) {
+            return;
+        }
+        if (recipe.kind === 'Swim') {
+            swim(recipe);
+        }
+        else if (studio.update(result)) {
+            close();
+        }
+    }
+    return (
+        <div className="recipe-editor">
+            {typeof result !== 'string' && recipe.kind !== 'Swim' &&
+                <MotionPreview studio={studio} item={result} choice={recipe} />}
+            <div className="recipe-fields">
+                <RecipePicker recipe={recipe} change={change} />
+                <RecipeLibrary
+                    current={recipe}
+                    apply={(next) => {
+                        link('');
+                        change(next);
+                    }}
+                />
+                <RecipeFields recipe={recipe} change={change} />
+                {recipe.kind === 'Portal' && (
+                    <label>
+                        Destination<select value={destination} onChange={(e) => link(e.target.value)}>
+                            <option value="">Choose a creation</option>
+                            {destinations.map((other) => <option key={other.id} value={other.id}>{other.name}</option>)}
+                        </select>
+                    </label>
+                )}
+                {typeof result === 'string' && (
+                    <p role="alert">
+                        {recipe.kind === 'Portal' && !destinations.length ? 'Place another creation first.' : result}
+                    </p>
+                )}
+                <button disabled={typeof result === 'string' || view.busy} className="primary" onClick={keep}>
+                    {recipe.kind === 'Swim' ? 'Continue to Swim' : 'Keep ' + recipe.kind}
+                </button>
+            </div>
+        </div>
+    );
+}
+
+function RecipePicker({ recipe, change }: Fields) {
+    return (
+        <>
+            <label>
+                Motion recipe<select
+                    aria-label="Motion recipe"
+                    value={recipe.kind}
+                    onChange={(e) => {
+                        const name = recipeNames.find((name) => name === e.target.value);
+                        if (name) {
+                            change(createRecipe(name));
+                        }
+                    }}
+                >
+                    {recipeNames.map((name) => <option key={name}>{name}</option>)}
+                </select>
+            </label>
+            <small>{help[recipe.kind]}</small>
+        </>
+    );
+}
+
 function RecipeFields({ recipe, change }: Fields) {
     return (
         <>
@@ -66,6 +152,17 @@ function RecipeFields({ recipe, change }: Fields) {
                     </label>
                 </div>
             )}
+
+            <RouteFields recipe={recipe} change={change} />
+            <SwimFields recipe={recipe} change={change} />
+            <EffectFields recipe={recipe} change={change} />
+        </>
+    );
+}
+
+function RouteFields({ recipe, change }: Fields) {
+    return (
+        <>
             {'distance' in recipe && (
                 <MaterialSlider
                     name={recipe.kind === 'Companion'
@@ -102,6 +199,13 @@ function RecipeFields({ recipe, change }: Fields) {
                     </select>
                 </label>
             )}
+        </>
+    );
+}
+
+function EffectFields({ recipe, change }: Fields) {
+    return (
+        <>
             {recipe.kind === 'Living plant' && (
                 <>
                     <MaterialSlider
@@ -142,6 +246,13 @@ function RecipeFields({ recipe, change }: Fields) {
                     />
                 </label>
             )}
+        </>
+    );
+}
+
+function SwimFields({ recipe, change }: Fields) {
+    return (
+        <>
             {recipe.kind === 'Swim' && (
                 <>
                     <PersonalityPicker
@@ -176,107 +287,5 @@ function RecipeFields({ recipe, change }: Fields) {
                 </>
             )}
         </>
-    );
-}
-
-export function RecipeEditor({ item, studio, close, swim }: EditorProps) {
-    const [recipe, change] = useState(() => createRecipe('Vehicle'));
-    const [destination, link] = useState('');
-    const [paused, pause] = useState(() => window.matchMedia('(prefers-reduced-motion: reduce)').matches);
-    const [trackId] = useState(() => studio.nextId());
-    const view = studio.snapshot();
-    const world = view.world;
-    const result = useMemo(() => applyRecipe({ world, item, recipe, trackId, destination }), [
-        world,
-        item,
-        recipe,
-        trackId,
-        destination
-    ]);
-    const demo = useMemo(
-        () => typeof result === 'string' || recipe.kind === 'Swim' ? undefined : new AbilityDemo(world, result, recipe),
-        [world, result, recipe]
-    );
-    const start = useCallback((scene: FjordScene) => {
-        let run = demo!;
-        scene.show(run.world.objects, '', false);
-        return (seconds: number) => {
-            if (run.complete && seconds && typeof result !== 'string') {
-                run = new AbilityDemo(world, result, recipe);
-            }
-            scene.play(run.advance(seconds), seconds);
-            if (!seconds) {
-                scene.freezePreview();
-            }
-        };
-    }, [demo, world, result, recipe]);
-    const destinations = world.objects.filter((other) => other.id !== item.id);
-    function keep() {
-        if (typeof result === 'string' || studio.selection !== item) {
-            return;
-        }
-        if (recipe.kind === 'Swim') {
-            swim(recipe);
-        }
-        else if (studio.update(result)) {
-            close();
-        }
-    }
-    return (
-        <div className="recipe-editor">
-            {demo && (
-                <div className="swim-window">
-                    <PreviewCanvas
-                        label={recipe.kind + ' preview'}
-                        world={demo.world}
-                        start={start}
-                        rate={paused ? 0 : 1}
-                        quality={studio.graphics.choice}
-                    />
-                </div>
-            )}
-            <div className="recipe-fields">
-                <label>
-                    Motion recipe<select
-                        aria-label="Motion recipe"
-                        value={recipe.kind}
-                        onChange={(e) => {
-                            const name = recipeNames.find((name) => name === e.target.value);
-                            if (name) {
-                                change(createRecipe(name));
-                            }
-                        }}
-                    >
-                        {recipeNames.map((name) => <option key={name}>{name}</option>)}
-                    </select>
-                </label>
-                <small>{help[recipe.kind]}</small>
-                <RecipeLibrary
-                    current={recipe}
-                    apply={(next) => {
-                        link('');
-                        change(next);
-                    }}
-                />
-                {demo && <button onClick={() => pause(!paused)}>{paused ? 'Resume preview' : 'Pause preview'}</button>}
-                <RecipeFields recipe={recipe} change={change} />
-                {recipe.kind === 'Portal' && (
-                    <label>
-                        Destination<select value={destination} onChange={(e) => link(e.target.value)}>
-                            <option value="">Choose a creation</option>
-                            {destinations.map((other) => <option key={other.id} value={other.id}>{other.name}</option>)}
-                        </select>
-                    </label>
-                )}
-                {typeof result === 'string' && (
-                    <p role="alert">
-                        {recipe.kind === 'Portal' && !destinations.length ? 'Place another creation first.' : result}
-                    </p>
-                )}
-                <button disabled={typeof result === 'string' || view.busy} className="primary" onClick={keep}>
-                    {recipe.kind === 'Swim' ? 'Continue to Swim' : 'Keep ' + recipe.kind}
-                </button>
-            </div>
-        </div>
     );
 }

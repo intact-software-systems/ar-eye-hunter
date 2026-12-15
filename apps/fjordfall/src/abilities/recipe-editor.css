@@ -9,3 +9,12 @@
     .recipe-editor:has(.swim-window) { grid-template-columns: minmax(0, 1fr) min(44vw, 340px); }
     .recipe-editor .swim-window { min-height: min(55dvh, 36vw); }
 }
+
+.motion-preview { display:grid; gap: 8px; grid-template-rows: 1fr auto; min-width: 0; }
+@media (max-height: 600px) and (orientation: portrait) {
+    .motion-preview .swim-window { min-height: min(27dvh, 48vw); }
+}
+@media (max-height: 480px) and (orientation: landscape) {
+    dialog.swim-workshop[open]:has(.recipe-editor) { padding: 8px; gap: 6px; }
+    .recipe-editor .swim-window { min-height: 48dvh; }
+}

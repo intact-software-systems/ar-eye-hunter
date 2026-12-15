@@ -3,6 +3,7 @@ import { useState } from 'react';
 
 import { jsonEquals } from '@shared/repository/state-utils.ts';
 
+import { PartColours, partColours } from '../abilities/part-colours.tsx';
 import { computeVolume } from '../drawing/extrusion.ts';
 import { fishProfile } from '../drawing/fish-profile.ts';
 import { resolveSwimHeading } from '../play/swim-heading.ts';
@@ -29,8 +30,6 @@ interface AppearanceProps {
     readonly change: (fin: NonNullable<SwimDesign['fin']>) => void;
 }
 
-const colours = { Coral: 0xff514a, Berry: 0xff3399, Aqua: 0x41e3d1 };
-
 export function startFinEdit(source: WorldObject): FinEdit {
     const profile = fishProfile(source.sketch, computeVolume(source.sketch));
     return {
@@ -49,7 +48,7 @@ export function FinButton(
             <svg
                 aria-hidden="true"
                 viewBox="0 0 36 32"
-                style={{ color: '#' + (fin?.tint ?? colours.Coral).toString(16).padStart(6, '0') }}
+                style={{ color: '#' + (fin?.tint ?? partColours.Coral).toString(16).padStart(6, '0') }}
             >
                 <path
                     fill="currentColor"
@@ -76,7 +75,7 @@ export function FinEditor({ studio, edit, change, done }: EditorProps) {
     function mount(face: number) {
         const side = face % 6;
         const proposed = headingChosen || side > 1 ? heading : side === 0 ? 'Right' : 'Left';
-        const appearance = fin ?? { ...stripedFin, flip: false, tint: colours.Coral };
+        const appearance = fin ?? { ...stripedFin, flip: false, tint: partColours.Coral };
         change({ ...edit, design: { ...design, heading: proposed, fin: { ...appearance, face } } });
     }
     function choose(heading: SwimDesign['heading']) {
@@ -129,18 +128,7 @@ function FinAppearance({ fin, change }: AppearanceProps) {
                 <button aria-pressed={!fin.flip} onClick={() => change({ ...fin, flip: false })}>Upright</button>
                 <button aria-pressed={fin.flip} onClick={() => change({ ...fin, flip: true })}>Flat</button>
             </div>
-            <div className="row" role="group" aria-label="Fin colour">
-                {Object.entries(colours).map(([name, tint]) => (
-                    <button
-                        key={name}
-                        aria-pressed={fin.tint === tint}
-                        onClick={() => change({ ...fin, tint })}
-                    >
-                        <i style={{ background: '#' + tint.toString(16) }} />
-                        {name}
-                    </button>
-                ))}
-            </div>
+            <PartColours label="Fin colour" current={fin.tint} choose={(tint) => change({ ...fin, tint })} />
         </>
     );
 }

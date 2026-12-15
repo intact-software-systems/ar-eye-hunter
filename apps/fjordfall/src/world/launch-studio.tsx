@@ -27,6 +27,7 @@ import type { Studio } from './studio.ts';
 import './launch-studio.css';
 
 interface LaunchStudioProps {
+    readonly travel?: { readonly model: WorldObject; readonly kind: 'Bird' | 'Vehicle'; };
     readonly source: WorldObject;
     readonly studio: Studio;
     readonly back: () => void;
@@ -34,13 +35,15 @@ interface LaunchStudioProps {
 }
 
 interface LaunchChoice {
+    readonly model: WorldObject;
     readonly source: WorldObject;
     readonly destination: Destination;
     readonly initial: LaunchSearch | Launch;
 }
 
-export function LaunchStudio({ studio, source, back, cancel }: LaunchStudioProps) {
-    const [kind, choose] = useState<LaunchKind>();
+export function LaunchStudio({ studio, source, back, cancel, travel }: LaunchStudioProps) {
+    const model = travel?.model ?? source;
+    const [kind, choose] = useState<LaunchKind | undefined>(travel?.kind);
     const [choice, setChoice] = useState<LaunchChoice>();
     const [error, report] = useState('');
     const view = studio.snapshot();
@@ -56,17 +59,17 @@ export function LaunchStudio({ studio, source, back, cancel }: LaunchStudioProps
                 terrain: starterTerrain(destination)
             }
             : destination;
-        const initial = prepareLaunch({ source, kind, destination: world, nextId: () => studio.nextId() });
+        const initial = prepareLaunch({ source: model, kind, destination: world, nextId: () => studio.nextId() });
         if (typeof initial === 'string') {
             report(initial);
             return;
         }
         report('');
-        setChoice({ source, destination, initial });
+        setChoice({ source, model, destination, initial });
     }
     function previous() {
         report('');
-        if (!kind) {
+        if (!kind || travel) {
             return back();
         }
         choose(undefined);
@@ -83,7 +86,7 @@ export function LaunchStudio({ studio, source, back, cancel }: LaunchStudioProps
                 cancel={cancel}
             />
             <div className="launch-source">
-                <Thumbnail item={source} />
+                <Thumbnail item={model} />
                 <strong>{source.name}</strong>
                 <small>{kind ?? 'Choose how to enter the world with a copy.'}</small>
             </div>
@@ -102,7 +105,7 @@ interface HeaderProps {
     readonly cancel: () => void;
 }
 
-function LaunchHeader({ busy, title, back, cancel }: HeaderProps) {
+export function LaunchHeader({ busy, title, back, cancel }: HeaderProps) {
     return (
         <div className="row">
             <button disabled={busy} onClick={back}>Back</button>
@@ -125,10 +128,10 @@ function LaunchTypes({ choose }: { choose: (kind: LaunchKind) => void; }) {
     );
 }
 
-interface PlacementProps extends LaunchChoice, Omit<LaunchStudioProps, 'source'> {}
+interface PlacementProps extends LaunchChoice, Pick<LaunchStudioProps, 'back' | 'cancel' | 'studio'> {}
 const center = { x: 0, z: 0 };
 
-function LaunchPlacement({ source, initial, destination, studio, back, cancel }: PlacementProps) {
+function LaunchPlacement({ model, source, initial, destination, studio, back, cancel }: PlacementProps) {
     const [history, change] = useState<readonly Launch[]>('issue' in initial ? [] : [initial]);
     const [map, showMap] = useState(false);
     const [feedback, report] = useState('');
@@ -165,7 +168,7 @@ function LaunchPlacement({ source, initial, destination, studio, back, cancel }:
                 feedback={feedback}
                 report={report}
             />
-            <LaunchActions source={source} trial={trial} studio={studio} destination={destination} />
+            <LaunchActions model={model} source={source} trial={trial} studio={studio} destination={destination} />
         </>
     );
 }
@@ -241,13 +244,14 @@ function LaunchAdjust({ trial, place, undo, map, feedback, report }: AdjustProps
 }
 
 interface ActionProps {
+    readonly model: WorldObject;
     readonly source: WorldObject;
     readonly trial: Launch;
     readonly studio: Studio;
     readonly destination: Destination;
 }
 
-function LaunchActions({ source, trial, studio, destination }: ActionProps) {
+function LaunchActions({ model, source, trial, studio, destination }: ActionProps) {
     const view = studio.snapshot();
     const locked = view.busy || view.status !== 'Saved' || view.draftSaving;
     function release(play: boolean) {
@@ -256,7 +260,7 @@ function LaunchActions({ source, trial, studio, destination }: ActionProps) {
         }
         void releaseCreation(studio, {
             source,
-            model: source,
+            model,
             destination,
             world: trial.world,
             item: trial.item,

@@ -169,9 +169,10 @@ dialog.swim-workshop {
 
 .motion-picker {
     display: grid;
-    grid-template-columns: repeat(4, minmax(0,1fr));
+    grid-template-columns: repeat(3, minmax(0,1fr));
     gap: 6px;
 }
+.motion-picker .ability-icon { height: 24px; width: 24px; }
 .motion-picker button {
     flex-direction: column;
     gap: 4px;
@@ -202,14 +203,13 @@ dialog.swim-workshop {
     }
     .swim-workshop:has(.motion-picker) > :is(.row:first-child,[role=alert]) { grid-column: 1/-1; }
     .swim-workshop:has(.motion-picker) .swim-window { min-height: min(50dvh,42vw); }
-    .motion-picker { grid-template-columns: 1fr 1fr; }
 }
 
 @media (max-height: 480px) and (orientation: landscape) {
     dialog.swim-workshop[open]:has(.motion-picker) {
         padding: 8px;
         gap: 6px;
-        grid-template-columns: minmax(0,1fr) clamp(280px,42vw,340px);
+        grid-template-columns: minmax(0,1fr) clamp(300px,42vw,340px);
     }
     .motion-controls {
         grid-template-columns: repeat(2,minmax(0,1fr));
@@ -219,9 +219,9 @@ dialog.swim-workshop {
     .motion-controls > :not(button) { grid-column: 1/-1; }
     .motion-controls > button { grid-row: 4; padding: 4px; }
     .motion-controls > button:only-of-type { grid-column: 1/-1; }
-    .motion-controls .motion-picker { grid-template-columns: repeat(4,minmax(0,1fr)); }
-    .motion-picker button { flex-direction: column; gap: 1px; }
-    .motion-picker svg { height: 19px; }
+    .motion-picker { grid-template-columns: repeat(6,minmax(0,1fr)); gap: 3px; }
+    .motion-controls .motion-picker button { flex-direction: column; gap: 1px; padding: 2px; font-size:12px; }
+    .motion-picker :is(svg,.ability-icon) { height: 19px; }
     .motion-controls small { font-size: 12px; }
 }
 
@@ -248,7 +248,9 @@ dialog.swim-workshop {
 .fin-editor select { height: 44px; }
 .fin-editor .row > span { width: 50px; }
 .fin-editor .row button { padding: 4px; gap: 5px; }
-.fin-editor i { display:block; width:16px; height:16px; border-radius:50%; }
+.part-colours { gap: 5px; }
+.part-colours button { flex:1; padding:4px; gap:4px; font-size:14px; }
+.part-colours i { display:block; width:16px; height:16px; border-radius:50%; }
 .fin-actions { position:sticky; bottom:0; padding-block:4px; background:var(--ui-panel,#101f2e); }
 dialog.swim-workshop[open]:has(.fin-editor) { padding:12px; gap:8px; scroll-padding-bottom:56px; }
 .swim-workshop:has(.fin-editor) .swim-window { min-height:min(24dvh,46vw); }
@@ -265,4 +267,11 @@ dialog.swim-workshop[open]:has(.fin-editor) { padding:12px; gap:8px; scroll-padd
 @media (max-width: 560px) {
     .fin-tray button, .fin-editor button { padding-inline:4px; font-size:14px; }
     .swim-workshop:has(.fin-editor) > .row strong { padding:0; }
+}
+
+@media(max-width: 560px) {
+    dialog.swim-workshop:has(.motion-picker, .recipe-editor) { gap: 8px; padding: 10px; }
+    .motion-picker button { min-height: 52px; padding: 4px 2px; }
+    .motion-controls { gap: 6px; }
+    .motion-controls .row button { font-size: 14px; padding-inline: 6px; }
 }

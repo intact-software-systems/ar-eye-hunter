@@ -1,4 +1,5 @@
 import { useCallback, useRef, useState } from 'react';
+
 import type { SoundBank } from '../controls/sound-bank.ts';
 import type { RuleFocus } from '../rules/rule-editor.tsx';
 import type { FjordScene } from '../scene/fjord-scene.ts';
@@ -29,24 +30,7 @@ export function DemoButton({ studio, item, name, audio }: DemoProps) {
             dialog.current?.showModal();
         }
     }
-    const start = useCallback((scene: FjordScene) => {
-        const run = demo!;
-        scene.show(run.world.objects, '', false);
-        return (seconds: number) => {
-            const completed = run.complete;
-            const frame = run.advance(seconds);
-            for (const sound of frame.sounds) {
-                audio.play(sound);
-            }
-            scene.play(frame, seconds);
-            if (!seconds || run.complete) {
-                scene.freezePreview();
-            }
-            if (!completed && run.complete) {
-                finish(true);
-            }
-        };
-    }, [demo, audio]);
+    const start = useDemoPlayback(demo, audio, finish);
     return (
         <>
             <button aria-haspopup="dialog" ref={trigger} onClick={play}>Watch demo</button>
@@ -74,19 +58,38 @@ export function DemoButton({ studio, item, name, audio }: DemoProps) {
                         />
                     </div>
                 )}
-                {done
-                    ? (
-                        <small role="status">
-                            {demo?.result
-                                ? title + ' worked in the demo.'
-                                : 'The demo couldn\'t show this ability. Check the settings and try again.'}
-                        </small>
-                    )
-                    : <small>Shows this ability on its own. Your creation stays unchanged.</small>}
+                <small role={done ? 'status' : undefined}>
+                    {!done
+                        ? 'Shows this ability on its own. Your creation stays unchanged.'
+                        : demo?.result
+                        ? title + ' worked in the demo.'
+                        : 'The demo couldn\'t show this ability. Check the settings and try again.'}
+                </small>
                 {done
                     ? <button onClick={play}>Replay demo</button>
                     : <button onClick={() => pause(!paused)}>{paused ? 'Resume demo' : 'Pause demo'}</button>}
             </dialog>
         </>
     );
+}
+
+function useDemoPlayback(demo: AbilityDemo | undefined, audio: SoundBank, finish: (done: boolean) => void) {
+    return useCallback((scene: FjordScene) => {
+        const run = demo!;
+        scene.show(run.world.objects, '', false);
+        return (seconds: number) => {
+            const completed = run.complete;
+            const frame = run.advance(seconds, scene.aspect);
+            for (const sound of frame.sounds) {
+                audio.play(sound);
+            }
+            scene.play(frame, seconds);
+            if (!seconds || run.complete) {
+                scene.freezePreview();
+            }
+            if (!completed && run.complete) {
+                finish(true);
+            }
+        };
+    }, [demo, audio, finish]);
 }

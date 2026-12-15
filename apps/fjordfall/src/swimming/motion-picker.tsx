@@ -1,5 +1,13 @@
-import { ArrowUpDown, Fish, MoveHorizontal, RotateCw } from 'lucide-react';
+import {
+    ArrowUpDown,
+    Fish,
+    MoveHorizontal,
+    RotateCw
+} from 'lucide-react';
 import { useMemo } from 'react';
+
+import { AbilityIcon } from '../abilities/ability-icon.tsx';
+import type { TravelControl } from '../abilities/travel-design.ts';
 import { suggestSwimmer } from '../drawing/swimmer-design.ts';
 import { wholeCreation } from '../parts/animation-track.ts';
 import { createClip } from '../parts/animation.ts';
@@ -26,6 +34,7 @@ interface PickerProps {
     readonly item: WorldObject;
     readonly launch: () => void;
     readonly recipes: () => void;
+    readonly travel: (name: TravelControl) => void;
     readonly swim: () => void;
     readonly choice?: QuickMotion;
     readonly choose: (name: QuickMotion) => void;
@@ -37,7 +46,7 @@ interface PickerProps {
 }
 
 export function MotionPicker(
-    { item, swim, recipes, launch, choice, choose, speed, changeSpeed, keep, paused, toggle }: PickerProps
+    { item, swim, travel, recipes, launch, choice, choose, speed, changeSpeed, keep, paused, toggle }: PickerProps
 ) {
     const suggestion = useMemo(() => suggestSwimmer(item), [item]);
     const previous = item.parts?.find((part) => part.whole);
@@ -48,21 +57,7 @@ export function MotionPicker(
         : undefined;
     return (
         <div className="motion-controls">
-            <div className="motion-picker" role="group" aria-label="Motion">
-                <button onClick={swim} aria-pressed={!choice}>
-                    <Fish />Swim
-                </button>
-                {motions.map(({ name, Icon }) => (
-                    <button
-                        key={name}
-                        aria-pressed={choice === name}
-                        onClick={() => choose(name)}
-                    >
-                        <Icon />
-                        {name}
-                    </button>
-                ))}
-            </div>
+            <MotionGrid swim={swim} travel={travel} choice={choice} choose={choose} />
             <div className="row">
                 <button onClick={launch}>Launch as…</button>
                 <button onClick={recipes}>More recipes</button>
@@ -94,6 +89,32 @@ export function MotionPicker(
                     <button className="primary" disabled={!!blocked} onClick={keep}>Keep {choice}</button>
                 </>
             )}
+        </div>
+    );
+}
+
+function MotionGrid({ swim, travel, choice, choose }: Pick<PickerProps, 'swim' | 'travel' | 'choice' | 'choose'>) {
+    return (
+        <div className="motion-picker" role="group" aria-label="Motion">
+            <button onClick={swim} aria-pressed={!choice}>
+                <Fish />Swim
+            </button>
+            <button onClick={() => travel('Fly')}>
+                <AbilityIcon name="Fly" />Fly
+            </button>
+            <button onClick={() => travel('Drive')}>
+                <AbilityIcon name="Drive" />Drive
+            </button>
+            {motions.map(({ name, Icon }) => (
+                <button
+                    key={name}
+                    aria-pressed={choice === name}
+                    onClick={() => choose(name)}
+                >
+                    <Icon />
+                    {name}
+                </button>
+            ))}
         </div>
     );
 }

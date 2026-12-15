@@ -1,21 +1,29 @@
-import { Check, ChevronRight, X } from 'lucide-react';
-import { useRef, useState } from 'react';
+import {
+    Check,
+    ChevronRight,
+    X
+} from 'lucide-react';
+import { useState } from 'react';
+
 import { useSoundSettings } from '../controls/device-settings.tsx';
 import type { SoundBank } from '../controls/sound-bank.ts';
 import { sounds } from '../rules/object-rule.ts';
 import { RuleEditor, type RuleFocus } from '../rules/rule-editor.tsx';
-import { portalLabel } from '../world/studio-view.ts';
 import { AbilityIcon } from './ability-icon.tsx';
 import {
     abilities,
     abilityConflict,
     abilityLabel,
     controlsMotion,
+    isTravelControl,
     setAbility,
     type Ability,
     type AbilitySettings
 } from './ability.ts';
 import { DemoButton } from './demo-button.tsx';
+import { PortalPicker } from './portal-picker.tsx';
+import { TravelAppearance } from './travel-appearance.tsx';
+import { travelPairs, withTravelPart } from './travel-design.ts';
 
 const help: Record<Ability, string> = {
     Drive: 'Steer your creation across the ground.',
@@ -33,45 +41,6 @@ const help: Record<Ability, string> = {
 };
 interface AbilityFocus extends RuleFocus {
     readonly audio: SoundBank;
-}
-function PortalPicker({ item, studio }: RuleFocus) {
-    const hint = useRef<HTMLElement>(null);
-    const { world, worlds, portals, mode } = studio.snapshot();
-    if (studio.room || mode !== 'Build') {
-        return null;
-    }
-    const options = worlds.filter((slot) => slot.id !== world.id);
-    const link = portals.find((p) => p.object === item.id);
-    const target = options.find((slot) => slot.id === link?.world);
-    return (
-        <>
-            <label>
-                World portal<select
-                    aria-label="World portal"
-                    style={{ maxWidth: '60%' }}
-                    value={link?.world ?? ''}
-                    onChange={(event) => {
-                        const picker = event.currentTarget;
-                        studio.linkPortal(item.id, picker.value);
-                        requestAnimationFrame(() => hint.current?.scrollIntoView({ block: 'nearest' }));
-                    }}
-                >
-                    <option value="">Off</option>
-                    {link && !target && <option value={link.world}>Missing world</option>}
-                    {options.map((slot) => <option key={slot.id} value={slot.id}>{portalLabel(slot, worlds)}</option>)}
-                </select>
-            </label>
-            <small ref={hint}>
-                {target
-                    ? 'Face this creation in Play and choose Travel to ' + portalLabel(target, worlds) + '.'
-                    : link
-                    ? 'Choose another world or turn the portal off.'
-                    : options.length
-                    ? 'Link to another saved world on this device.'
-                    : 'Save another world to link it here.'}
-            </small>
-        </>
-    );
 }
 export function AbilityEditor(focus: AbilityFocus) {
     const [choice, select] = useState<{ name: Ability; item: RuleFocus['item']; }>();
@@ -131,11 +100,10 @@ interface SettingsProps extends AbilityFocus {
     readonly name: Ability;
     readonly close: () => void;
 }
-function Settings({ item, studio, name, close, audio }: SettingsProps) {
-    const { sound, busy, change: changeSound } = useSoundSettings();
+function Settings(props: SettingsProps) {
+    const { item, studio, name, close, audio } = props;
     const [draft, change] = useState(() => setAbility(item, name, true));
     const settings = draft.abilities!;
-    const active = item.abilities?.enabled.includes(name);
     function patch(values: Partial<AbilitySettings>) {
         change({ ...draft, abilities: { ...settings, ...values } });
     }
@@ -164,6 +132,44 @@ function Settings({ item, studio, name, close, audio }: SettingsProps) {
             </div>
             <p>{help[name]}</p>
             {!trialIssue && <DemoButton name={name} item={draft} studio={studio} audio={audio} />}
+
+            {isTravelControl(name) && !studio.room && <TravelAppearance name={name} item={draft} change={change} />}
+            <MovementSettings name={name} draft={draft} change={change} settings={settings} patch={patch} />
+            <EffectSettings name={name} draft={draft} change={change} settings={settings} patch={patch} />
+            {name === 'Play sound' && <SoundSettings settings={settings} patch={patch} audio={audio} />}
+            {name === 'Move' && <RouteSettings item={item} settings={settings} patch={patch} />}
+            {name === 'Teleport' && (
+                <label>
+                    Destination<select
+                        value={settings.destination}
+                        onChange={(e) => patch({ destination: e.target.value })}
+                    >
+                        <option value="">Choose a creation</option>
+                        {destinations.map((other) => <option key={other.id} value={other.id}>{other.name}</option>)}
+                    </select>
+                </label>
+            )}
+            {trialIssue && <p role="alert">{trialIssue}</p>}
+
+            <AbilityActions {...props} draft={draft} trialBlocked={!!trialIssue} blocked={!!conflict} />
+        </>
+    );
+}
+
+interface SettingFields {
+    readonly settings: AbilitySettings;
+    readonly patch: (values: Partial<AbilitySettings>) => void;
+}
+
+interface DraftFields extends SettingFields {
+    readonly name: Ability;
+    readonly draft: RuleFocus['item'];
+    readonly change: (draft: RuleFocus['item']) => void;
+}
+
+function MovementSettings({ name, draft, change, settings, patch }: DraftFields) {
+    return (
+        <>
             {(controlsMotion(name) || name === 'Move' || name === 'Follow') && (
                 <label>
                     Speed · {Math.round(draft.speed * 3.6)} km/h<input
@@ -185,42 +191,6 @@ function Settings({ item, studio, name, close, audio }: SettingsProps) {
                     />
                 </label>
             ))}
-            {name === 'Light up' && (
-                <label>
-                    Light colour<input
-                        type="color"
-                        value={draft.light}
-                        onChange={(e) => change({ ...draft, light: e.target.value })}
-                    />
-                </label>
-            )}
-            {name === 'Play sound' && (
-                <label>
-                    Sound<select
-                        aria-label="Sound"
-                        value={settings.sound}
-                        onChange={(e) => patch({ sound: e.target.value as AbilitySettings['sound'] })}
-                    >
-                        {sounds.map((sound) => <option key={sound}>{sound}</option>)}
-                    </select>
-                </label>
-            )}
-            {name === 'Play sound' && (
-                <button
-                    disabled={busy}
-                    onClick={() => {
-                        if (sound.muted) {
-                            changeSound({ ...sound, muted: false });
-                        }
-                        else {
-                            audio.unlock();
-                        }
-                        audio.play(settings.sound);
-                    }}
-                >
-                    {(sound.muted ? 'Unmute and listen to ' : 'Listen to ') + settings.sound}
-                </button>
-            )}
             {name === 'Bounce' && (
                 <label>
                     Launch speed · {settings.strength} m/s<input
@@ -232,15 +202,20 @@ function Settings({ item, studio, name, close, audio }: SettingsProps) {
                     />
                 </label>
             )}
-            {name === 'Teleport' && (
+        </>
+    );
+}
+
+function EffectSettings({ name, draft, change, settings, patch }: DraftFields) {
+    return (
+        <>
+            {name === 'Light up' && (
                 <label>
-                    Destination<select
-                        value={settings.destination}
-                        onChange={(e) => patch({ destination: e.target.value })}
-                    >
-                        <option value="">Choose a creation</option>
-                        {destinations.map((other) => <option key={other.id} value={other.id}>{other.name}</option>)}
-                    </select>
+                    Light colour<input
+                        type="color"
+                        value={draft.light}
+                        onChange={(e) => change({ ...draft, light: e.target.value })}
+                    />
                 </label>
             )}
             {name === 'Spin' && (
@@ -248,7 +223,12 @@ function Settings({ item, studio, name, close, audio }: SettingsProps) {
                     <label>
                         Axis<select
                             value={settings.axis}
-                            onChange={(e) => patch({ axis: e.target.value as AbilitySettings['axis'] })}
+                            onChange={(e) => {
+                                const axis = e.target.value;
+                                if (axis === 'x' || axis === 'y' || axis === 'z') {
+                                    patch({ axis });
+                                }
+                            }}
                         >
                             {['x', 'y', 'z'].map((axis) => <option key={axis}>{axis}</option>)}
                         </select>
@@ -264,64 +244,123 @@ function Settings({ item, studio, name, close, audio }: SettingsProps) {
                     </label>
                 </>
             )}
-            {name === 'Move' && (
-                <>
-                    <label>
-                        Allow a rider<input
-                            type="checkbox"
-                            checked={!!settings.rideable}
-                            onChange={(e) => patch({ rideable: e.target.checked })}
-                        />
-                    </label>
-                    {settings.route.map((point, index) => (
-                        <div className="row" key={index}>
-                            {(['x', 'z'] as const).map((axis) => (
-                                <label key={axis}>
-                                    {axis}
-                                    <input
-                                        type="number"
-                                        value={point[axis]}
-                                        onChange={(e) =>
-                                            patch({
-                                                route: settings.route.toSpliced(index, 1, {
-                                                    ...point,
-                                                    [axis]: Number(e.target.value)
-                                                })
-                                            })}
-                                    />
-                                </label>
-                            ))}
-                            <button
-                                aria-label={'Remove point ' + (index + 1)}
-                                onClick={() => patch({ route: settings.route.filter((_, i) => i !== index) })}
-                            >
-                                <X />
-                            </button>
-                        </div>
-                    ))}
-                    <button
-                        disabled={settings.route.length >= 32}
-                        onClick={() => patch({ route: [...settings.route, { x: item.x + 3, z: item.z }] })}
-                    >
-                        Add point
-                    </button>
-                </>
-            )}
-            {trialIssue && <p role="alert">{trialIssue}</p>}
-            {active && (
-                <button
-                    onClick={() => {
-                        if (studio.update(setAbility(item, name, false))) {
-                            close();
+        </>
+    );
+}
+
+function SoundSettings({ settings, patch, audio }: SettingFields & { readonly audio: SoundBank; }) {
+    const { sound, busy, change: changeSound } = useSoundSettings();
+    return (
+        <>
+            <label>
+                Sound<select
+                    aria-label="Sound"
+                    value={settings.sound}
+                    onChange={(e) => {
+                        const sound = sounds.find((value) => value === e.target.value);
+                        if (sound) {
+                            patch({ sound });
                         }
                     }}
                 >
-                    Remove ability
+                    {sounds.map((sound) => <option key={sound}>{sound}</option>)}
+                </select>
+            </label>
+            <button
+                disabled={busy}
+                onClick={() => {
+                    if (sound.muted) {
+                        changeSound({ ...sound, muted: false });
+                    }
+                    else {
+                        audio.unlock();
+                    }
+                    audio.play(settings.sound);
+                }}
+            >
+                {(sound.muted ? 'Unmute and listen to ' : 'Listen to ') + settings.sound}
+            </button>
+        </>
+    );
+}
+
+function RouteSettings({ settings, patch, item }: SettingFields & Pick<RuleFocus, 'item'>) {
+    return (
+        <>
+            <label>
+                Allow a rider<input
+                    type="checkbox"
+                    checked={!!settings.rideable}
+                    onChange={(e) => patch({ rideable: e.target.checked })}
+                />
+            </label>
+            {settings.route.map((point, index) => (
+                <div className="row" key={index}>
+                    {(['x', 'z'] as const).map((axis) => (
+                        <label key={axis}>
+                            {axis}
+                            <input
+                                type="number"
+                                value={point[axis]}
+                                onChange={(e) =>
+                                    patch({
+                                        route: settings.route.toSpliced(index, 1, {
+                                            ...point,
+                                            [axis]: Number(e.target.value)
+                                        })
+                                    })}
+                            />
+                        </label>
+                    ))}
+                    <button
+                        aria-label={'Remove point ' + (index + 1)}
+                        onClick={() => patch({ route: settings.route.filter((_, i) => i !== index) })}
+                    >
+                        <X />
+                    </button>
+                </div>
+            ))}
+            <button
+                disabled={settings.route.length >= 32}
+                onClick={() => patch({ route: [...settings.route, { x: item.x + 3, z: item.z }] })}
+            >
+                Add point
+            </button>
+        </>
+    );
+}
+
+interface AbilityActionsProps extends SettingsProps {
+    readonly draft: RuleFocus['item'];
+    readonly trialBlocked: boolean;
+    readonly blocked: boolean;
+}
+
+function AbilityActions({ studio, item, name, audio, draft, trialBlocked, blocked, close }: AbilityActionsProps) {
+    const active = item.abilities?.enabled.includes(name);
+    function keep(model: RuleFocus['item']) {
+        if (studio.selection === item && studio.update(model)) {
+            close();
+        }
+    }
+    const busy = studio.snapshot().busy;
+    return (
+        <>
+            {active && (
+                <button disabled={busy} onClick={() => keep(setAbility(item, name, false))}>Remove ability</button>
+            )}
+            {!active && isTravelControl(name) && !studio.room && draft.travelDesign !== item.travelDesign && (
+                <button
+                    disabled={busy}
+                    onClick={() =>
+                        keep(withTravelPart(item, travelPairs[name], draft.travelDesign?.[travelPairs[name]]))}
+                >
+                    Keep appearance only
                 </button>
             )}
             <div className="row try-actions">
                 <button
-                    disabled={!!trialIssue}
+                    disabled={busy || trialBlocked}
                     onClick={() => {
                         audio.unlock();
                         studio.tryObject(draft, name);
@@ -329,15 +368,7 @@ function Settings({ item, studio, name, close, audio }: SettingsProps) {
                 >
                     Try {abilityLabel(name)}
                 </button>
-                <button
-                    className="primary"
-                    disabled={!!conflict}
-                    onClick={() => {
-                        if (studio.update(draft)) {
-                            close();
-                        }
-                    }}
-                >
+                <button className="primary" disabled={busy || blocked} onClick={() => keep(draft)}>
                     Keep ability
                 </button>
             </div>

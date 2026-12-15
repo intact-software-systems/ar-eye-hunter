@@ -6,6 +6,8 @@ import {
 } from 'react';
 
 import { RecipeEditor } from '../abilities/recipe-editor.tsx';
+import type { TravelControl } from '../abilities/travel-design.ts';
+import { TravelWorkshop } from '../abilities/travel-workshop.tsx';
 import { designSwimmer, type SwimmerDesign } from '../drawing/swimmer-design.ts';
 import { saveAnimation } from '../parts/animation-track.ts';
 import { WorldChoices } from '../terrain/world-choices.tsx';
@@ -13,7 +15,11 @@ import type { FjordWorld, WorldObject } from '../world/fjord-world.ts';
 import { LaunchStudio } from '../world/launch-studio.tsx';
 import type { Studio } from '../world/studio.ts';
 import { toSwimEditWorld } from './edit-swimming.tsx';
-import { FinButton, FinEditor, startFinEdit } from './fin-editor.tsx';
+import {
+    FinButton,
+    FinEditor,
+    startFinEdit
+} from './fin-editor.tsx';
 import {
     MotionPicker,
     motionPreview,
@@ -99,6 +105,7 @@ export function SwimWorkshop(props: WorkshopProps) {
 
 function useWorkshop({ studio, item: source, recipe, close, change }: SessionProps) {
     const [choice, chooseMotion] = useState<QuickMotion>();
+    const [travel, chooseTravel] = useState<TravelControl>();
     const [rate, changeRate] = useState(1);
     const quick = useMemo(() => choice ? motionPreview(source, choice) : undefined, [source, choice]);
     const [design, setDesign] = useState<SwimmerDesign>();
@@ -118,14 +125,7 @@ function useWorkshop({ studio, item: source, recipe, close, change }: SessionPro
     ]);
     const prepared = useMemo(
         () => choice || editedWorld ? undefined : prepareIsland({ studio, item, selected }, target),
-        [
-            editedWorld,
-            choice,
-            studio,
-            item,
-            selected,
-            target
-        ]
+        [editedWorld, choice, studio, item, selected, target]
     );
     const trial = useMemo(() => prepared && swimTrial({ prepared, recipe, route, history }), [
         prepared,
@@ -136,6 +136,8 @@ function useWorkshop({ studio, item: source, recipe, close, change }: SessionPro
     const issue = prepared?.error ?? trial?.issue;
     return {
         ...navigation,
+        travel,
+        chooseTravel,
         studio,
         source,
         recipe,
@@ -162,6 +164,17 @@ type Workshop = ReturnType<typeof useWorkshop>;
 function WorkshopSession(props: SessionProps) {
     const workshop = useWorkshop(props);
     const { studio, source, close, launching, launch, back, recipes, step, area, issue } = workshop;
+    if (workshop.travel) {
+        return (
+            <TravelWorkshop
+                studio={studio}
+                source={source}
+                name={workshop.travel}
+                back={() => workshop.chooseTravel(undefined)}
+                cancel={close}
+            />
+        );
+    }
     if (launching) {
         return <LaunchStudio studio={studio} source={source} back={() => launch(false)} cancel={close} />;
     }
@@ -284,6 +297,7 @@ function WorkshopPreview(
 function WorkshopMotion(
     {
         source,
+        chooseTravel,
         launch,
         showRecipes,
         paused,
@@ -308,6 +322,7 @@ function WorkshopMotion(
     }
     return (
         <MotionPicker
+            travel={chooseTravel}
             launch={() => launch(true)}
             recipes={() => showRecipes(true)}
             item={source}
