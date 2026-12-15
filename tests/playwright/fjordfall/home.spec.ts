@@ -1,5 +1,12 @@
 import { expect, test } from '@playwright/test';
-import { button, loseGraphicsContext, picture, worldFile } from './studio-controls.ts';
+
+import {
+    button,
+    drawInQuickWorld,
+    loseGraphicsContext,
+    picture,
+    worldFile
+} from './studio-controls.ts';
 
 test('open the lagoon and start a sketch or continue without replacing it', async ({ page }) => {
     await page.goto('/');
@@ -40,7 +47,7 @@ test('explore a demo without writing a project', async ({ page }) => {
 test('choose an island world before creating and see the project on Home', async ({ page }) => {
     await page.goto('/');
     await button(page, 'Choose world').click();
-    await button(page, 'Archipelago').click();
+    await drawInQuickWorld(page, 'Archipelago');
     await expect(button(page, 'Try the trout')).toBeVisible();
     await button(page, 'Worlds').click();
     await button(page, 'Home').click();
@@ -113,7 +120,7 @@ test('distinguish two projects made from the same landscape', async ({ page }) =
     await page.goto('/');
     for (let count = 0; count < 2; count++) {
         await button(page, 'Choose world').click();
-        await button(page, 'Archipelago').click();
+        await drawInQuickWorld(page, 'Archipelago');
         await button(page, 'Worlds').click();
         await button(page, 'Home').click();
     }
@@ -134,7 +141,7 @@ test('compare illustrated landscapes before starting and recognise a saved world
     );
     expect(new Set(images).size).toBe(7);
     await picture(page, 'landscapes');
-    await button(page, 'Archipelago').click();
+    await drawInQuickWorld(page, 'Archipelago');
     await button(page, 'Worlds').click();
     await button(page, 'Home').click();
     await button(page, 'Choose world').click();
@@ -147,7 +154,7 @@ test('compare illustrated landscapes before starting and recognise a saved world
 test('design a new world in a live preview and keep the previous world', async ({ page }) => {
     await page.goto('/');
     await button(page, 'Choose world').click();
-    await button(page, 'Grasslands').click();
+    await drawInQuickWorld(page, 'Grasslands');
     await button(page, 'Worlds').click();
     await button(page, 'Home').click();
     await button(page, 'Choose world').click();

@@ -1,9 +1,16 @@
 import { expect, test } from '@playwright/test';
-import { button, picture, place } from './studio-controls.ts';
+
+import {
+    button,
+    drawInQuickWorld,
+    picture,
+    place
+} from './studio-controls.ts';
+
 test('connect a creation to a saved island, travel from Play and return', async ({ page }) => {
     await page.goto('/');
     await button(page, 'Choose world').click();
-    await button(page, 'Archipelago').click();
+    await drawInQuickWorld(page, 'Archipelago');
     await button(page, 'Worlds').click();
     await button(page, 'New world').click();
     await button(page, 'Try the trout').click();

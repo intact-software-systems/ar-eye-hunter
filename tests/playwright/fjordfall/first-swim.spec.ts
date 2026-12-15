@@ -6,6 +6,7 @@ import {
 
 import {
     button,
+    drawInQuickWorld,
     hasTroutAndWater,
     loseGraphicsContext,
     picture,
@@ -341,7 +342,7 @@ test('compare illustrated swim destinations with the swimmer in sight and check 
     await button(page, 'Worlds').click();
     await button(page, 'Home').click();
     await button(page, 'Choose world').click();
-    await button(page, 'Highlands').click();
+    await drawInQuickWorld(page, 'Highlands');
     await button(page, 'Try the trout').click();
     await button(page, 'Make 3D').click();
     await button(page, 'Bring to life').click();
@@ -362,7 +363,7 @@ test('compare illustrated swim destinations with the swimmer in sight and check 
 test('release in the island chosen before drawing and undo without losing the sketch', async ({ page }) => {
     await page.goto('/');
     await button(page, 'Choose world').click();
-    await button(page, 'Archipelago').click();
+    await drawInQuickWorld(page, 'Archipelago');
     await button(page, 'Try the trout').click();
     await button(page, 'Make 3D').click();
     for (const action of ['Cancel', 'Release fish']) {
@@ -681,8 +682,7 @@ test('retry a preview when the browser initially refuses its graphics context', 
     await expect(button(page, 'Choose world')).toBeVisible();
 });
 
-test('move a loop handle, undo once, then adjust it with keys and keep the other points', async ({ page }) => {
-    await page.goto('/#studio');
+async function startIslandLoop(page: Page) {
     for (
         const name of [
             'Try the trout',
@@ -692,13 +692,18 @@ test('move a loop handle, undo once, then adjust it with keys and keep the other
             'Choose world',
             'Archipelago',
             'Set swim path',
-            'Add left',
-            'Away',
-            'Add right'
+            'Add left'
         ]
     ) {
         await button(page, name).click();
     }
+}
+
+test('move a loop handle, undo once, then adjust it with keys and keep the other points', async ({ page }) => {
+    await page.goto('/#studio');
+    await startIslandLoop(page);
+    await button(page, 'Away').click();
+    await button(page, 'Add right').click();
     const overlay = page.getByLabel('Edit loop in 3D');
     const handle = button(page, 'Move point 1');
     await expect(handle).toBeVisible();
@@ -732,20 +737,7 @@ test('move a loop handle, undo once, then adjust it with keys and keep the other
 });
 test('tap to move a loop point, reject land and retry without adding points', async ({ page }) => {
     await page.goto('/#studio');
-    for (
-        const name of [
-            'Try the trout',
-            'Make 3D',
-            'Bring to life',
-            'Swim',
-            'Choose world',
-            'Archipelago',
-            'Set swim path',
-            'Add left'
-        ]
-    ) {
-        await button(page, name).click();
-    }
+    await startIslandLoop(page);
     const overlay = page.getByLabel('Edit loop in 3D');
     await button(page, 'Move point 1').click();
     await overlay.click({ position: { x: 3, y: 3 } });
@@ -760,21 +752,8 @@ test('tap to move a loop point, reject land and retry without adding points', as
 
 test('pick a covered dive point, rotate and undo the move in the new orientation', async ({ page }, info) => {
     await page.goto('/#studio');
-    for (
-        const name of [
-            'Try the trout',
-            'Make 3D',
-            'Bring to life',
-            'Swim',
-            'Choose world',
-            'Archipelago',
-            'Set swim path',
-            'Add left',
-            'Dive'
-        ]
-    ) {
-        await button(page, name).click();
-    }
+    await startIslandLoop(page);
+    await button(page, 'Dive').click();
     const choice = page.getByRole('combobox', { name: 'Point to move' });
     await choice.selectOption({ label: 'Point 1 · 0.12 m' });
     const handle = button(page, 'Move point 1');
@@ -797,20 +776,7 @@ test('pick a covered dive point, rotate and undo the move in the new orientation
 });
 test('cancel a loop drag without changing the route or adding an undo step', async ({ page }) => {
     await page.goto('/#studio');
-    for (
-        const name of [
-            'Try the trout',
-            'Make 3D',
-            'Bring to life',
-            'Swim',
-            'Choose world',
-            'Archipelago',
-            'Set swim path',
-            'Add left'
-        ]
-    ) {
-        await button(page, name).click();
-    }
+    await startIslandLoop(page);
     const handle = button(page, 'Move point 1');
     await handle.scrollIntoViewIfNeeded();
     const rect = (await handle.boundingBox())!;

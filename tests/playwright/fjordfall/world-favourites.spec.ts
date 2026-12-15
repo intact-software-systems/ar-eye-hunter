@@ -1,10 +1,20 @@
-import { expect, test, type Page } from '@playwright/test';
-import { button, picture, worldFile } from './studio-controls.ts';
+import {
+    expect,
+    test,
+    type Page
+} from '@playwright/test';
+
+import {
+    button,
+    drawInQuickWorld,
+    picture,
+    worldFile
+} from './studio-controls.ts';
 
 async function island(page: Page) {
     await page.goto('/');
     await button(page, 'Choose world').click();
-    await button(page, 'Archipelago').click();
+    await drawInQuickWorld(page, 'Archipelago');
     await button(page, 'Worlds').click();
 }
 async function star(page: Page, label: string) {

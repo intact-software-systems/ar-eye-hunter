@@ -1,10 +1,22 @@
-import { expect, test, type Page } from '@playwright/test';
+import {
+    expect,
+    test,
+    type Page
+} from '@playwright/test';
 import { readFile } from 'node:fs/promises';
+
 import type { FjordWorld } from '../../../apps/fjordfall/src/world/fjord-world.ts';
 
 export function button(page: Page, name: string) {
     return page.getByRole('button', { name, exact: true });
 }
+
+export async function drawInQuickWorld(page: Page, landscape: string) {
+    await button(page, landscape).click();
+    await button(page, 'Edit world').click();
+    await page.getByRole('banner').getByRole('button', { name: 'Draw', exact: true }).click();
+}
+
 export async function picture(page: Page, name: string) {
     await page.screenshot({ path: test.info().outputPath(name + '.png') });
 }

@@ -4,6 +4,7 @@ import {
     type Page
 } from '@playwright/test';
 
+import { approachResident } from './approach-resident.ts';
 import {
     button,
     picture,
@@ -15,40 +16,6 @@ async function startFjordfall(page: Page) {
     await button(page, 'Choose world').click();
     await button(page, 'Fjordfall').click();
     await button(page, 'Hide residents').waitFor();
-}
-
-async function approachPip(page: Page, touch: boolean) {
-    const prompt = button(page, 'How did you do that?');
-    await expect(prompt).toHaveCount(0);
-    await picture(page, 'pip-arrival');
-    if (touch) {
-        const stick = button(page, 'Movement stick');
-        const box = (await stick.boundingBox())!;
-        await page.mouse.move(box.x + box.width / 2, box.y + 6);
-        await page.mouse.down();
-    }
-    else {
-        await page.keyboard.down('w');
-    }
-    try {
-        await expect(prompt).toBeInViewport({ ratio: 1, timeout: 6000 });
-    }
-    finally {
-        if (touch) {
-            await page.mouse.up();
-        }
-        else {
-            await page.keyboard.up('w');
-        }
-    }
-    await picture(page, 'pip-close');
-    if (touch) {
-        await prompt.tap();
-    }
-    else {
-        await prompt.press('Enter');
-    }
-    await expect(page.getByRole('dialog', { name: 'Meet Pip' })).toBeVisible();
 }
 
 async function drawPixel(page: Page) {
@@ -64,7 +31,7 @@ async function drawPixel(page: Page) {
 
 test('keep Pip’s shy eyes on a new drawing, then place and hide separately', async ({ page, hasTouch }) => {
     await startFjordfall(page);
-    await approachPip(page, hasTouch);
+    await approachResident(page, hasTouch, 'Pip');
     await button(page, 'Draw something new').click();
     const drawing = page.getByLabel('New drawing blocks');
     if (hasTouch) {
@@ -111,7 +78,7 @@ test('cancel on my drawing, then save a private draft without placing it', async
     expect(original.grid.some(Boolean)).toBe(true);
     await button(page, 'Close').click();
     await button(page, 'Enter world').click();
-    await approachPip(page, hasTouch);
+    await approachResident(page, hasTouch, 'Pip');
     await button(page, 'Try on my drawing').click();
     await button(page, 'Berry').click();
     await button(page, 'Cancel').click();
@@ -138,7 +105,7 @@ test.describe('without downloaded art', () => {
             blocked++;
         });
         await startFjordfall(page);
-        await approachPip(page, hasTouch);
+        await approachResident(page, hasTouch, 'Pip');
         expect(blocked).toBeGreaterThan(0);
         await button(page, 'Draw something new').click();
         await page.getByLabel('New drawing blocks').click();
@@ -207,7 +174,7 @@ test('Pip keeps a draft without replacing a pending Build placement', async ({ p
     await expect(button(page, 'Place')).toBeVisible();
     await draw.click();
     await button(page, 'Enter world').click();
-    await approachPip(page, hasTouch);
+    await approachResident(page, hasTouch, 'Pip');
     await button(page, 'Draw something new').click();
     await page.getByLabel('New drawing blocks').click();
     await button(page, 'Try the eyes').click();
@@ -237,7 +204,7 @@ test('Pip uses the current drawing when the 3D draft is older', async ({ page, h
     expect(original.grid.filter(Boolean)).toHaveLength(2);
     await button(page, 'Close').click();
     await button(page, 'Enter world').click();
-    await approachPip(page, hasTouch);
+    await approachResident(page, hasTouch, 'Pip');
     await button(page, 'Try on my drawing').click();
     await button(page, 'Keep face').click();
     await button(page, 'Place in this world').click();
@@ -271,7 +238,7 @@ async function tryOnPlacedCreation(page: Page, hasTouch: boolean) {
     const [original] = (await worldFile(page)).world.objects;
     await button(page, 'Close').click();
     await button(page, 'Enter world').click();
-    await approachPip(page, hasTouch);
+    await approachResident(page, hasTouch, 'Pip');
     await page.getByText('Try on a creation').click();
     await button(page, original.name).click();
     return original;
@@ -330,7 +297,7 @@ test('Pip’s sketch controls fit narrow phones and stay usable after rotation',
     test.skip(!hasTouch, 'Phone sketch layout');
     await page.setViewportSize({ width: 320, height: 568 });
     await startFjordfall(page);
-    await approachPip(page, hasTouch);
+    await approachResident(page, hasTouch, 'Pip');
     await button(page, 'Draw something new').tap();
     const visit = page.getByRole('dialog', { name: 'Meet Pip' });
     const drawing = visit.getByLabel('New drawing blocks');

@@ -1,5 +1,12 @@
 import { expect, test } from '@playwright/test';
-import { button, picture, worldFile } from './studio-controls.ts';
+
+import {
+    button,
+    drawInQuickWorld,
+    picture,
+    worldFile
+} from './studio-controls.ts';
+
 test('compare nearby placement surfaces, recover a missing surface and place once', async ({ page }) => {
     await page.goto('/#studio');
     await button(page, 'Try the trout').click();
@@ -39,7 +46,7 @@ test('compare nearby placement surfaces, recover a missing surface and place onc
 test('find water for an arbitrary drawing in Archipelago', async ({ page }) => {
     await page.goto('/');
     await button(page, 'Choose world').click();
-    await button(page, 'Archipelago').click();
+    await drawInQuickWorld(page, 'Archipelago');
     await button(page, 'Try the trout').click();
     await button(page, 'Make 3D').click();
     await button(page, 'Place in world').click();
