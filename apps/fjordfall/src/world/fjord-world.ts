@@ -23,6 +23,18 @@ export interface GroundPoint {
     readonly x: number;
     readonly z: number;
 }
+export interface TravelPart {
+    readonly asset: string;
+    readonly revision: string;
+    readonly tint: number;
+}
+
+export interface TravelDesign {
+    readonly version: 1;
+    readonly wings?: TravelPart;
+    readonly wheels?: TravelPart;
+}
+
 export interface SwimDesign {
     readonly version: 1;
     readonly heading: 'Left' | 'Right';
@@ -55,6 +67,7 @@ export interface WorldObject extends GroundPoint {
     readonly camera?: { readonly block: number; readonly yaw: number; readonly pitch: number; };
     readonly swim?: Swimming;
     readonly swimDesign?: SwimDesign;
+    readonly travelDesign?: TravelDesign;
     readonly behavior?: Behavior;
     readonly parts?: readonly ObjectPart[];
     readonly abilities?: AbilitySettings;

@@ -6,8 +6,8 @@ import { KeyedSerialRuns } from '@shared/resilience/keyed-serial-runs.ts';
 import { createDefaultTimers } from '@shared/resilience/timers.ts';
 import { runWithClaimableDeadline } from '@shared/resilience/timing/run-with-claimable-deadline.ts';
 
-import { hasSwimDesign, soloSwimNotice } from '../swimming/swim-design.ts';
 import type { FjordWorld } from '../world/fjord-world.ts';
+import { hasSoloDesign, soloDesignNotice } from '../world/solo-design.ts';
 import { mergeWorld } from './merge-world.ts';
 import {
     combineTransfer,
@@ -277,8 +277,8 @@ export class RoomDocument {
         return this.write(result.right, proposal.id, canEdit);
     }
     private async write(world: FjordWorld, author: string, canEdit?: (world: FjordWorld) => boolean) {
-        if (hasSwimDesign(world)) {
-            return soloSwimNotice;
+        if (hasSoloDesign(world)) {
+            return soloDesignNotice;
         }
         const data = await packWorld(world);
         if (data.length > transferLimit) {

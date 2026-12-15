@@ -1,8 +1,8 @@
 import { rallar } from '@shared-web/browser/rallar.ts';
 import { createDefaultTimers } from '@shared/resilience/timers.ts';
 
-import { hasSwimDesign, soloSwimNotice } from '../swimming/swim-design.ts';
 import type { FjordWorld } from '../world/fjord-world.ts';
+import { hasSoloDesign, soloDesignNotice } from '../world/solo-design.ts';
 import {
     connectRoom,
     disconnectRoom,
@@ -130,8 +130,8 @@ export class RoomSession {
     }
 
     static async open(login: Login, world: FjordWorld) {
-        if (!login.roomId && hasSwimDesign(world)) {
-            throw new RoomAdmissionError(soloSwimNotice);
+        if (!login.roomId && hasSoloDesign(world)) {
+            throw new RoomAdmissionError(soloDesignNotice);
         }
         let session: RoomSession | undefined;
         try {

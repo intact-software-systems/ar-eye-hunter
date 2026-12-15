@@ -1,7 +1,7 @@
 import { Either } from '@shared/resilience/Either.ts';
 
-import { hasSwimDesign, soloSwimNotice } from '../swimming/swim-design.ts';
 import { compressFile } from '../world/compressed-file.ts';
+import { hasSoloDesign, soloDesignNotice } from '../world/solo-design.ts';
 import { isVersion, type LibraryVersion } from './library-version.ts';
 import { sealCopy, unsealCopy } from './private-copy.ts';
 import {
@@ -71,8 +71,8 @@ export class CloudLibrary {
         if (this.closed || !isVersion(entry)) {
             return Either.ofLeft('Choose a valid version.');
         }
-        if (hasSwimDesign(entry.world)) {
-            return Either.ofLeft(soloSwimNotice);
+        if (hasSoloDesign(entry.world)) {
+            return Either.ofLeft(soloDesignNotice);
         }
         try {
             const compressed = await compressFile(JSON.stringify({ ...entry, parent: '', folder: 'Shared' }));
@@ -103,8 +103,8 @@ export class CloudLibrary {
                 return Either.ofLeft('Copy not found.');
             }
             const entry = await unsealCopy(code, packet.copy);
-            if (entry.right && hasSwimDesign(entry.right.world)) {
-                return Either.ofLeft(soloSwimNotice);
+            if (entry.right && hasSoloDesign(entry.right.world)) {
+                return Either.ofLeft(soloDesignNotice);
             }
             return this.closed ? Either.ofLeft(interrupted) : entry;
         }

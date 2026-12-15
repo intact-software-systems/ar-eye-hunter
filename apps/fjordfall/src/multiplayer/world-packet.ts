@@ -1,8 +1,8 @@
 import { Either } from '@shared/resilience/Either.ts';
 
-import { hasSwimDesign, soloSwimNotice } from '../swimming/swim-design.ts';
 import { compressFile, decompressFile } from '../world/compressed-file.ts';
 import type { FjordWorld } from '../world/fjord-world.ts';
+import { hasSoloDesign, soloDesignNotice } from '../world/solo-design.ts';
 import { readWorldFile } from '../world/world-file.ts';
 
 export const packetLimit = 12000;
@@ -19,5 +19,5 @@ export async function unpackWorld(text: string): Promise<Either<string, FjordWor
         return Either.ofLeft('Invalid or oversized room edit.');
     }
     const result = await readWorldFile(file.right);
-    return result.right && hasSwimDesign(result.right) ? Either.ofLeft(soloSwimNotice) : result;
+    return result.right && hasSoloDesign(result.right) ? Either.ofLeft(soloDesignNotice) : result;
 }

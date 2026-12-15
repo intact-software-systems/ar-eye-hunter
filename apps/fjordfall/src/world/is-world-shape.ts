@@ -128,6 +128,7 @@ const rule = {
 };
 const coordinate = { type: 'number', minimum: -1000, maximum: 1000 };
 const point = record({ x: coordinate, z: coordinate });
+const travelPart = record({ asset: identifier, revision: identifier, tint: integer(0, 0xffffff) });
 export const worldObject = record({
     id,
     name,
@@ -144,6 +145,10 @@ export const worldObject = record({
     libraryVersion: identifier,
     scale: { type: 'number', minimum: .5, maximum: 2 },
     height: { type: 'number', minimum: 0, maximum: 64 },
+    travelDesign: {
+        ...record({ version: { const: 1 } }, { wings: travelPart, wheels: travelPart }),
+        minProperties: 2
+    },
     swimDesign: record({ version: { const: 1 }, heading: { enum: ['Left', 'Right'] } }, {
         fin: record({
             asset: identifier,

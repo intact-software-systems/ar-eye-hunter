@@ -1,8 +1,8 @@
 import { jsonEquals } from '@shared/repository/state-utils.ts';
 import { Either } from '@shared/resilience/Either.ts';
 
-import { hasSwimDesign, soloSwimNotice } from '../swimming/swim-design.ts';
 import { compressFile, decompressFile } from '../world/compressed-file.ts';
+import { hasSoloDesign, soloDesignNotice } from '../world/solo-design.ts';
 import {
     isVersion,
     readVersionFile,
@@ -39,16 +39,16 @@ export async function computeVersionSync(
         return Either.ofLeft(invalid);
     }
     const merged = stored.versions;
-    if ([...merged.values()].some((entry) => hasSwimDesign(entry.world))) {
-        return Either.ofLeft(soloSwimNotice);
+    if ([...merged.values()].some((entry) => hasSoloDesign(entry.world))) {
+        return Either.ofLeft(soloDesignNotice);
     }
     const pending: LibraryVersion[] = [];
     for (const entry of local) {
         if (!isVersion(entry)) {
             return Either.ofLeft(invalid);
         }
-        if (hasSwimDesign(entry.world)) {
-            return Either.ofLeft(soloSwimNotice);
+        if (hasSoloDesign(entry.world)) {
+            return Either.ofLeft(soloDesignNotice);
         }
         const previous = merged.get(entry.id);
         if (previous && !jsonEquals(previous, entry)) {

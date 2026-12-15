@@ -54,13 +54,19 @@ function updateModel(placed: WorldObject, source: WorldObject, target: WorldObje
     if (!faces) {
         return 'Face finishes conflict with the new design. Keep this copy or detach it.';
     }
-    if (
-        !jsonEquals(placed.swimDesign, source.swimDesign) && !jsonEquals(placed.swimDesign, target.swimDesign)
-    ) {
-        return 'The swim design was edited here. Keep this copy or detach it.';
+    for (const key of ['swimDesign', 'travelDesign'] as const) {
+        if (!jsonEquals(placed[key], source[key]) && !jsonEquals(placed[key], target[key])) {
+            const name = key === 'swimDesign' ? 'swim design' : 'wings or wheels';
+            return 'Local edits to the ' + name + ' conflict. Keep this copy or detach it.';
+        }
     }
     if ((placed.swimDesign && !target.swimDesign) || (placed.swimDesign?.fin && !target.swimDesign?.fin)) {
         return 'This update removes your swim design or fin. Keep this copy or detach it.';
+    }
+    for (const pair of ['wings', 'wheels'] as const) {
+        if (placed.travelDesign?.[pair] && !target.travelDesign?.[pair]) {
+            return 'This update removes your ' + pair + '. Keep this copy or detach it.';
+        }
     }
     const parts = mergeParts(placed, source, target);
     if (typeof parts === 'string') {
@@ -78,6 +84,7 @@ function updateModel(placed: WorldObject, source: WorldObject, target: WorldObje
     const updated = {
         ...rest,
         sketch: withFaceFinishes(target.sketch, faces),
+        ...(target.travelDesign ? { travelDesign: target.travelDesign } : {}),
         ...(target.swimDesign ? { swimDesign: target.swimDesign } : {}),
         ...(Object.keys(finishes).length ? { paintProperties: finishes } : {}),
         ...(Object.keys(effects).length ? { surfaceEffects: effects } : {}),

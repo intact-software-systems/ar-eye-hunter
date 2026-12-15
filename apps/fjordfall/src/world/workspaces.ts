@@ -8,13 +8,13 @@ import {
 } from '../materials/changed-blocks.ts';
 import { mergeWorld } from '../multiplayer/merge-world.ts';
 import type { PeerEdit } from '../multiplayer/room-edits.ts';
-import { hasSwimDesign, soloSwimNotice } from '../swimming/swim-design.ts';
 import { moveSource, transformCollection } from './collection.ts';
 import {
     placeObject,
     type FjordWorld,
     type WorldObject
 } from './fjord-world.ts';
+import { hasSoloDesign, soloDesignNotice } from './solo-design.ts';
 import {
     computePlacementPreview,
     type StudioMode,
@@ -260,8 +260,8 @@ export class Workspaces {
     }
 
     worldIssue(view: StudioView, world: FjordWorld) {
-        if (this.shared && hasSwimDesign(world)) {
-            return soloSwimNotice;
+        if (this.shared && hasSoloDesign(world)) {
+            return soloDesignNotice;
         }
         const [issue] = validateWorld(world);
         if (issue || !view.draft) {

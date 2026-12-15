@@ -54,6 +54,11 @@ const plain: LibraryVersion = {
     world: { ...base, objects: [boot] }
 };
 const draft = { ...plain, id: 'new', world, parent: 'old' };
+const wings = { asset: 'feather-wing', revision: '1', tint: 0x58afe3 };
+const wheels = { asset: 'spoke-wheel', revision: '1', tint: 0xff8034 };
+const travelDesign = { version: 1, wings, wheels } as const;
+const vehicle = { ...boot, travelDesign };
+
 const slot: WorkspaceSlot = {
     version: 1,
     savedAt: 1,
@@ -77,12 +82,64 @@ function file(value: object) {
     return new File([JSON.stringify(value)], 'copy.json');
 }
 
+it('rejects malformed travel pairs without dropping the drawing or accepting external references', async () => {
+    for (
+        const invalid of [
+            { version: 1 },
+            { ...travelDesign, version: 2 },
+            { ...travelDesign, extra: true },
+            { wheels },
+            { ...travelDesign, wings: { ...wings, asset: 'https://untrusted.test' } },
+            { ...travelDesign, wheels: { ...wheels, revision: '' } },
+            { ...travelDesign, wheels: { ...wheels, tint: 0x1000000 } },
+            { ...travelDesign, wings: { ...wings, href: 'other.glb' } }
+        ]
+    ) {
+        const item = { ...boot, travelDesign: invalid };
+        const candidate = { ...base, objects: [item] };
+        expect((await readWorldFile(file(candidate))).left).toBeTruthy();
+        expect(isVersion({ ...draft, world: candidate })).toBe(false);
+    }
+});
+
+it('repins fitted art and refuses to overwrite a local tint or drop a pair', () => {
+    const placed = { ...boot, libraryVersion: plain.id };
+    const target = { ...draft, world: { ...base, objects: [vehicle] } };
+    const versions = [plain, target];
+    const request = { world: { ...base, objects: [placed] }, versions, target, ids: [boot.id] };
+    const pinned = { ...vehicle, libraryVersion: target.id };
+    expect(previewUpdates(request).world?.objects).toEqual([pinned]);
+    const recoloured = { ...placed, travelDesign: { ...travelDesign, wings: { ...wings, tint: 42 } } };
+    expect(previewUpdates({ ...request, world: { ...base, objects: [recoloured] } }).world).toBeUndefined();
+    const next = {
+        ...target,
+        id: 'last',
+        parent: target.id,
+        world: { ...base, objects: [{ ...boot, travelDesign: { version: 1, wings } as const }] }
+    };
+    const result = previewUpdates({
+        ...request,
+        world: { ...base, objects: [pinned] },
+        versions: [...versions, next],
+        target: next
+    });
+    expect(result.world).toBeUndefined();
+    expect(result.issues.join(' ')).toMatch(/wheels/i);
+});
+
 it('preserves plain drawings, confirmed headings and unknown art through local files and backups', async () => {
     for (
-        const item of [boot, { ...boot, swimDesign: heading }, swimmer, {
-            ...boot,
-            swimDesign: { ...heading, fin: { ...fin, asset: 'future-fin', revision: '2' } }
-        }]
+        const item of [
+            boot,
+            vehicle,
+            { ...boot, travelDesign: { version: 1, wings: { ...wings, revision: 'future' } } as const },
+            { ...boot, swimDesign: heading },
+            swimmer,
+            {
+                ...boot,
+                swimDesign: { ...heading, fin: { ...fin, asset: 'future-fin', revision: '2' } }
+            }
+        ]
     ) {
         const saved = { ...base, objects: [item] };
         expect((await readWorldFile(file(saved))).right).toEqual(saved);
@@ -151,7 +208,12 @@ it('updates a pinned design and refuses a conflicting or destructive replacement
     const conflict = previewUpdates({ ...request, world: { ...base, objects: [edited] } });
     expect(conflict.world).toBeUndefined();
     expect(conflict.issues.join(' ')).toMatch(/swim|fin/i);
-    for (const replacement of [boot, { ...boot, swimDesign: heading }]) {
+    for (
+        const replacement of [boot, vehicle, { ...boot, travelDesign: { version: 1, wings: { ...wings, revision: 'future' } } as const }, {
+            ...boot,
+            swimDesign: heading
+        }]
+    ) {
         const target = { ...plain, id: 'last', parent: draft.id, world: { ...base, objects: [replacement] } };
         const result = previewUpdates({
             ...request,
@@ -281,8 +343,8 @@ it('returns the solo-only reason without queuing a leased boot with a swim desig
     }
 });
 
-it('rejects incoming room heads at the packet boundary', async () => {
-    const candidate = { ...base, objects: [{ ...boot, swimDesign: heading }] };
+it.each([vehicle, { ...boot, swimDesign: heading }])('rejects solo artwork in incoming room heads', async (item) => {
+    const candidate = { ...base, objects: [item] };
     const data = await packWorld(candidate);
     expect((await unpackWorld(data)).left).toMatch(/solo|swim/i);
 });
