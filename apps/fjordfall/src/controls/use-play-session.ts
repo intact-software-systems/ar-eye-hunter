@@ -223,7 +223,13 @@ function startSession(session: SessionDependencies) {
     const stopWatching = () => sandbox?.stopWatchingRelease();
     if (released) {
         returnToPlay?.clear();
-        if (world.objects.some((item) => item.id === released && item.swim)) {
+        const bond = studio.companion.snapshot().bond;
+        if (sandbox && bond?.world === world.id && bond.object === released) {
+            // The camera may still have the workshop aspect until the next resize callback.
+            const aspect = canvas.clientHeight ? canvas.clientWidth / canvas.clientHeight : scene.aspect;
+            sandbox.startAtCreation(released, aspect < 1 ? aspect * .68 : aspect, bond);
+        }
+        else if (world.objects.some((item) => item.id === released && item.swim)) {
             if (sandbox && motion && !motion.matches) {
                 sandbox.startAtCreation(released);
                 motion.addEventListener('change', stopWatching, { once: true });
@@ -232,11 +238,7 @@ function startSession(session: SessionDependencies) {
             audio.cue('Release');
         }
         else {
-            const bond = studio.companion.snapshot().bond;
-            const meeting = sandbox && bond?.world === world.id && bond.object === released;
-            // The camera may still have the workshop aspect until the next resize callback.
-            const aspect = meeting && canvas.clientHeight ? canvas.clientWidth / canvas.clientHeight : scene.aspect;
-            play?.startAtCreation(released, meeting && aspect < 1 ? aspect * .68 : aspect);
+            play?.startAtCreation(released, scene.aspect);
         }
     }
     else if (play && !testing && !demo) {

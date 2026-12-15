@@ -193,6 +193,9 @@ export class SoloPlay {
         }
         if (this.companion) {
             const { body, original } = this.companion;
+            if (here && original && original.item === home && !!body.item.behavior === travelling) {
+                return body.item;
+            }
             if (original) {
                 this.objects[this.objects.indexOf(body)] = original;
                 this.byId.set(original.item.id, original);
@@ -292,7 +295,13 @@ export class SoloPlay {
     stopWatchingRelease() {
         this.releasedSwimmer = undefined;
     }
-    startAtCreation(id: string, aspect = 1) {
+    startAtCreation(id: string, aspect = 1, meeting?: { readonly travelling: boolean; }) {
+        if (meeting && !this.players.size) {
+            const home = this.world.objects.find((item) => item.id === id);
+            if (!home || !this.setCompanion(home, meeting.travelling, true)) {
+                return;
+            }
+        }
         const body = this.byId.get(id);
         if (!body || this.players.size || body.broken) {
             return;

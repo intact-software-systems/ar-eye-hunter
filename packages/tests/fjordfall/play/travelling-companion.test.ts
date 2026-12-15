@@ -98,3 +98,24 @@ it('shrinks an oversized drawing to the supported scale and keeps both sides in 
     }
     expect(wide.scale).toBe(2);
 });
+
+it('meets an edited companion on foot even when the home drawing has vehicle controls', () => {
+    const play = new SoloPlay(home);
+    play.startAtCreation(source.id, 1, { travelling: true });
+    expect(play.walkingView()).toBeDefined();
+    const frame = walk(play, 60);
+    expect(frame.occupied).toBeFalsy();
+    expect(frame.poses[0].travel?.metres).toBeGreaterThan(0);
+});
+
+it('meets a resting companion on foot instead of watching a swimmer release', () => {
+    const swimmer = { ...source, abilities: undefined, swim: { personality: 'Playful', mode: 'Free swim', radius: 6, route: [] } } as const;
+    const project = { ...home, objects: [swimmer] };
+    const play = new SoloPlay(project);
+    play.startAtCreation(swimmer.id, 1, { travelling: false });
+    expect(play.watchingRelease).toBe(false);
+    expect(play.walkingView()).toBeDefined();
+    const ordinary = new SoloPlay(project);
+    ordinary.startAtCreation(swimmer.id);
+    expect(ordinary.watchingRelease).toBe(true);
+});
