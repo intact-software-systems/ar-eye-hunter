@@ -5,7 +5,7 @@ import {
 } from '../play/solo-play.ts';
 import { createTestCourse } from '../play/test-course.ts';
 import { eyeHeight } from '../play/visibility.ts';
-import { cameraBounds, computePreviewDistance } from '../scene/camera-fit.ts';
+import { computePreviewBounds, computePreviewDistance } from '../scene/camera-fit.ts';
 import type { FjordWorld, WorldObject } from '../world/fjord-world.ts';
 import { defaults, type Ability } from './ability.ts';
 import type { MotionRecipe } from './motion-recipe.ts';
@@ -83,7 +83,7 @@ export class AbilityDemo {
         const destination = world.objects.find((other) => other.id === settings.destination);
         const objects = name === 'Teleport' && destination ? [model(destination)] : [];
         this.world = createTestCourse({ ...world, objects }, item);
-        this.size = cameraBounds(this.world.objects[0]);
+        this.size = computePreviewBounds(this.world.objects[0]);
         this.session = new SoloPlay(this.world, item.id, { mode: 'trial', test: name });
         this.frame = this.session.advance(0, idleInput);
     }
@@ -119,10 +119,10 @@ export class AbilityDemo {
         const source = this.world.objects[0];
         const pose = frame.poses.find((p) => p.id === source.id) ?? { ...source, y: 0 };
         const subject = this.result === 'Teleport' ? actor : pose;
-        const bottom = frame.occupied ? pose.y : Math.min(subject.y, actor.y);
+        const bottom = frame.occupied ? pose.y + this.size.bottom : Math.min(subject.y + this.size.bottom, actor.y);
         const top = frame.occupied
-            ? pose.y + this.size.height + (source.abilities?.rideable ? 1.8 : 0)
-            : Math.max(subject.y + this.size.height, actor.y + 1.8);
+            ? bottom + this.size.height + (source.abilities?.rideable ? 1.8 : 0)
+            : Math.max(subject.y + this.size.bottom + this.size.height, actor.y + 1.8);
         const span = frame.occupied ? 0 : Math.hypot(subject.x - actor.x, subject.z - actor.z);
         const yaw = .7;
         const travel = source.travelDesign || this.name === 'Fly' || this.name === 'Drive';

@@ -1,5 +1,11 @@
 import { computeTravelSize } from '../abilities/travel-parts.ts';
-import { computeSize, computeVolume } from '../drawing/extrusion.ts';
+import {
+    BLOCK_SIZE,
+    blockCenter,
+    computeSize,
+    computeVolume
+} from '../drawing/extrusion.ts';
+import type { AnimationClip } from '../parts/animation.ts';
 import { nearClip, verticalFovDegrees } from '../play/visibility.ts';
 import type { WorldObject } from '../world/fjord-world.ts';
 
@@ -10,6 +16,82 @@ const coverage = 0.7;
 export function cameraBounds(item: WorldObject) {
     const size = computeTravelSize(computeSize(computeVolume(item.sketch)), item);
     return item.turns % 2 ? { width: size.depth, height: size.height, depth: size.width } : size;
+}
+
+interface MotionOrigin {
+    readonly pivot: readonly number[];
+    readonly unit: number;
+}
+
+interface MotionBounds {
+    readonly min: number[];
+    readonly max: number[];
+}
+
+export function computePreviewBounds(item: WorldObject) {
+    const volume = computeVolume(item.sketch);
+    const size = computeTravelSize(computeSize(volume), item);
+    const bounds = {
+        min: [-size.width / 2, 0, -size.depth / 2],
+        max: [size.width / 2, size.height, size.depth / 2]
+    };
+    const unit = BLOCK_SIZE * (item.scale ?? 1);
+    const active = item.parts?.filter((part) => !part.hidden && part.ability === 'Automatic') ?? [];
+    // Apply individual tracks first. The whole-model pivot moves both those pieces and the mounted art.
+    for (const part of active) {
+        if (part.whole || !part.blocks.length || !part.clip) {
+            continue;
+        }
+        const piece = { min: [Infinity, Infinity, Infinity], max: [-Infinity, -Infinity, -Infinity] };
+        for (const block of part.blocks) {
+            const center = blockCenter(volume, block);
+            for (let i = 0; i < 3; i++) {
+                piece.min[i] = Math.min(piece.min[i], (center[i] - .5) * unit);
+                piece.max[i] = Math.max(piece.max[i], (center[i] + .5) * unit);
+            }
+        }
+        const motion = computeMotionBounds(piece, part.clip, { pivot: blockCenter(volume, part.pivot), unit });
+        for (let i = 0; i < 3; i++) {
+            bounds.min[i] = Math.min(bounds.min[i], motion.min[i]);
+            bounds.max[i] = Math.max(bounds.max[i], motion.max[i]);
+        }
+    }
+    const whole = active.find((part) => part.whole);
+    const { min, max } = whole?.clip
+        ? computeMotionBounds(bounds, whole.clip, { pivot: blockCenter(volume, whole.pivot), unit })
+        : bounds;
+    const width = 2 * Math.max(-min[0], max[0]);
+    const depth = 2 * Math.max(-min[2], max[2]);
+    const horizontal = item.turns % 2 ? { width: depth, depth: width } : { width, depth };
+    return { ...horizontal, height: max[1] - min[1], bottom: min[1] };
+}
+
+function computeMotionBounds(
+    bounds: MotionBounds,
+    clip: AnimationClip,
+    { pivot, unit }: MotionOrigin
+): MotionBounds {
+    const min = bounds.min.slice();
+    const max = bounds.max.slice();
+    const rotating = pivot.map((_, i) => clip.keys.some((key) => key.rotation[i] !== 0));
+    const radial = rotating.map((_, i) => rotating.some((turn, j) => turn && j !== i));
+    // Bound the full arc between keys, including unwrapped 360-degree turns.
+    const radius = Math.hypot(
+        ...pivot.map((value, i) =>
+            radial[i] ? Math.max(Math.abs(min[i] - value * unit), Math.abs(max[i] - value * unit)) : 0
+        )
+    );
+    for (let i = 0; i < 3; i++) {
+        const origin = pivot[i] * unit;
+        const low = radial[i] ? -radius : min[i] - origin;
+        const high = radial[i] ? radius : max[i] - origin;
+        for (const key of clip.keys) {
+            const moved = origin + key.translation[i] * unit;
+            min[i] = Math.min(min[i], moved + low * key.scale);
+            max[i] = Math.max(max[i], moved + high * key.scale);
+        }
+    }
+    return { min, max };
 }
 
 interface Projection {

@@ -1,7 +1,7 @@
 import { useCallback, useState } from 'react';
 
 import { idleInput, SoloPlay } from '../play/solo-play.ts';
-import { cameraBounds, computePreviewDistance } from '../scene/camera-fit.ts';
+import { computePreviewBounds, computePreviewDistance } from '../scene/camera-fit.ts';
 import type { FjordScene } from '../scene/fjord-scene.ts';
 import { PreviewCanvas } from '../scene/preview-canvas.tsx';
 import type { Launch } from './launch.ts';
@@ -30,7 +30,7 @@ export function LaunchPreview({ trial, studio }: LaunchPreviewProps) {
 }
 
 function startPreview(scene: FjordScene, { world, item, kind }: Launch) {
-    const size = cameraBounds(item);
+    const size = computePreviewBounds(item);
     scene.show(world.objects, '', { ghosts: [item.id], invalid: false, isolated: false });
     function begin() {
         const play = new SoloPlay(world);
@@ -61,7 +61,7 @@ function startPreview(scene: FjordScene, { world, item, kind }: Launch) {
             );
         const camera = {
             x: body.x + distance * .38,
-            y: body.y + size.height / 2 + distance * .48,
+            y: body.y + size.bottom + size.height / 2 + distance * .48,
             z: body.z + distance * .93,
             yaw: .39,
             pitch: -.45
