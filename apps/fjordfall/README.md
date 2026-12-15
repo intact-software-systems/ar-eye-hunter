@@ -180,7 +180,7 @@ Use **More recipes → Walk** for an automatic back-and-forth path. The two new 
 ### Take a companion between worlds
 
 1. Draw anything and choose **Make 3D → Bring to life → Companion**. Keep the name or give your companion a new one.
-2. Choose a new landscape or a saved solo world. Pick a clear spot and select **Meet companion**. That spot is home. Your companion follows on the ground, even if the original drawing can fly or swim. The original keeps its movement and rules.
+2. Choose **Ground**, **Fly** or **Swim**. Any shape works. Pick a clear home spot in a new landscape or saved solo world, then select **Meet companion**. The original keeps its movement and rules.
 3. Enter another solo world. Open the paw button **My companion** to see where your drawing lives and where it’s visiting. **Send home** lets it rest there until you choose **Come along**, even across reloads. **Go home** takes you back to its spot.
 
 | Choose home | Meet a boot | Visit another world | Check where it lives |
@@ -188,6 +188,18 @@ Use **More recipes → Walk** for an automatic back-and-forth path. The two new 
 | ![Naming a companion](first-play/phone-companion-choose.png) | ![A boot at home](first-play/phone-companion-home.png) | ![The boot visiting another project](first-play/phone-companion-guest.png) | ![Home and destination in My companion](first-play/phone-companion-menu.png) |
 
 One companion travels at a time on this browser. You can edit its saved drawing at home. Replacing it or choosing **Forget companion** leaves that drawing in place. A visit adds nothing to the other world’s save or export. Leave clear ground nearby for arrivals. Companions wait during games, room play, demos and test previews.
+
+### Fly or swim with a companion
+
+Open **My companion** to change movement whenever you like. Your choice survives rest, reload and visits to other solo worlds. A drawing with wings or a swimming ability starts with that suggestion. You can give a boot wings or teach a bird to swim.
+
+- **Fly** gives your drawing a pair of wings for the trip. Try **Free flight → Ascend**, turn and watch it catch up as you climb. Choose **Return to avatar** to walk together again.
+- **Swim** works best near deep, open water. Try **Archipelago**. Use **Free flight** to move over the water and hold **Descend** to dive. You can also steer another swimmer with **Become fish**. Your companion follows as far as the channel allows.
+- **Waiting for water** means the companion needs a clear stretch of water nearby. The starter cove has decorative water. Visit a landscape with swimmable water or switch to **Ground** or **Fly**. The home spot stays the same.
+
+| Climb together | Swim in Archipelago | Change movement in a dry world |
+| --- | --- | --- |
+| ![Winged boot at 10 metres](first-play/phone-companion-aloft.png) | ![Trout in open water](first-play/phone-companion-swimming.png) | ![Waiting for water in My companion](first-play/phone-companion-dry-world.png) |
 
 ### Motion recipes
 

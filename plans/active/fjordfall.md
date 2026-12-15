@@ -80,6 +80,16 @@ The [first playable version](../../apps/fjordfall/README.md#take-a-companion-bet
 remembers one choice per browser. A player can replace or forget it without losing artwork.
 Games and shared rooms stay separate. See [FJ43](../../docs/decisions/fjordfall/fj43.md#fj43).
 
+### Fly and swim together
+
+“If I draw a bird it should be able to fly alongside me, and a fish should swim with me.”
+
+1. **Fly alongside.** Let players pick Fly for any drawing. Suggest it for winged art. Check the full wingspan on a portrait screen at the first meeting and after a climb. Follow the player on foot, in free flight and aboard a ride.
+2. **Swim together.** Offer Swim for any shape. Follow the player into a dive or alongside a swimmer they steer. Keep the whole drawing in open water. When no channel fits, explain how to find water and offer Ground or Fly. Resume when water is available again.
+
+Keep the choice with the companion across visits and rest. Let players change
+their minds from the paw menu without remaking the drawing. See [FJ44](../../docs/decisions/fjordfall/fj44.md#fj44).
+
 In the next unaided trial, watch whether players find the paw button, predict
 where their companion rests and return to it after visiting another world.
 Check on a physical phone that a tall drawing stays visible above the controls.
