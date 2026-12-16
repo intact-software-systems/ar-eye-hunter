@@ -30,6 +30,7 @@ import { observePower, type GraphicsQuality } from './graphics-quality.ts';
 import { ContactShadows } from './landscape/contact-shadows.ts';
 import { createLandscape } from './landscape/create-landscape.ts';
 import type { Daylight } from './landscape/daylight.ts';
+import { LandmarkSkyline } from './landscape/landmarks/landmark-skyline.ts';
 import { LandscapeEffects } from './landscape/landscape-effects.ts';
 import { LostLighthouse } from './landscape/lost-lighthouse.ts';
 import { Meadow, MeadowBatch } from './landscape/meadow/meadow.ts';
@@ -75,6 +76,7 @@ export class FjordScene {
     private terrain?: Terrain;
     private chunks?: TerrainMesh;
     private readonly meadow: Meadow;
+    private readonly skyline: LandmarkSkyline;
     private readonly brush = new THREE.Box3Helper(new THREE.Box3(), 0x60edc3);
     private pendingChunk = 0;
     private readonly lamps: THREE.PointLight[] = [];
@@ -124,6 +126,8 @@ export class FjordScene {
         this.renderer = new THREE.WebGLRenderer({ canvas, antialias: false });
         try {
             this.daylight = createLandscape(this.scene);
+            this.skyline = new LandmarkSkyline(models, this.refresh);
+            this.scene.add(this.skyline.root);
             this.meadow = new Meadow(this.daylight, models, this.refresh);
             this.scene.add(this.meadow.root, this.contacts);
             this.effects = new LandscapeEffects(this.scene);
@@ -155,6 +159,7 @@ export class FjordScene {
         }
         this.terrain = terrain;
         this.meadow.open(terrain, game?.spawn ?? SPAWN);
+        void this.skyline.open(game?.quest ? undefined : terrain);
         this.lastPlay = undefined;
         this.level = -1;
         for (const child of this.scene.children) {
@@ -238,6 +243,7 @@ export class FjordScene {
         this.markers.show([], this.objects);
         this.avatars.show([]);
         this.meadow.reserve(objects);
+        this.skyline.reserve(objects);
         this.water.show(objects, this.terrain);
         this.animatedPaint = false;
         this.removeOutdated(objects);
@@ -760,6 +766,11 @@ export class FjordScene {
             level
         });
         const seconds = reduced ? 0 : this.playTime;
+        this.skyline.draw(
+            this.playing && !depth && this.chunks
+                ? { camera: this.camera.position, chunks: this.chunks.origins, seconds, level, reduced }
+                : undefined
+        );
         this.weather.draw(
             this.playing && !depth ? this.terrain : undefined,
             { center, seconds, level },
@@ -830,6 +841,7 @@ export class FjordScene {
             return;
         }
         this.disposed = true;
+        this.skyline?.dispose();
         this.meadow?.dispose();
         this.lighthouse?.dispose();
         this.lastPlay = undefined;
