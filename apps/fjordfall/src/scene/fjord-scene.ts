@@ -35,12 +35,21 @@ import { LandscapeEffects } from './landscape/landscape-effects.ts';
 import { LostLighthouse } from './landscape/lost-lighthouse.ts';
 import { Meadow, MeadowBatch } from './landscape/meadow/meadow.ts';
 import { Precipitation } from './landscape/precipitation.ts';
+import { resolveWalkerFeet } from './landscape/weather-surfaces/snow-tracks.ts';
 import { PlayerAvatars, visiblePlayers } from './player-avatars.ts';
 import { ResidentEncounter } from './residents/resident-encounter.ts';
 import { SwimEffects } from './swim-effects.ts';
 import { TerrainMesh } from './terrain-mesh.ts';
 import { SurfaceAtlas } from './voxel-mesh.ts';
 import { Workshop } from './workshop.ts';
+
+interface WeatherView {
+    readonly center: THREE.Vector3;
+    readonly seconds: number;
+    readonly level: number;
+    readonly reduced: boolean;
+    readonly depth: number;
+}
 
 interface ScenePreview {
     readonly ghosts: readonly string[];
@@ -597,8 +606,13 @@ export class FjordScene {
         house.scale.setScalar(cabinScale);
         house.rotation.y = item.turns * Math.PI / 2;
         this.scene.add(house);
+        const roof = new THREE.Box3().setFromObject(house);
+        this.weather.shelter.home = roof;
         this.level = -1;
         return () => {
+            if (this.weather.shelter.home === roof) {
+                this.weather.shelter.home = undefined;
+            }
             house.removeFromParent();
             if (!this.disposed) {
                 disposeTree(house);
@@ -771,11 +785,7 @@ export class FjordScene {
                 ? { camera: this.camera.position, chunks: this.chunks.origins, seconds, level, reduced }
                 : undefined
         );
-        this.weather.draw(
-            this.playing && !depth ? this.terrain : undefined,
-            { center, seconds, level },
-            this.objects.values()
-        );
+        this.drawWeather({ center, seconds, level, reduced, depth });
         if (this.chunks && this.terrain) {
             this.meadow.draw({ center, level, chunks: this.chunks.origins });
             this.chunks.lightWater(this.daylight, {
@@ -795,6 +805,23 @@ export class FjordScene {
         }
         this.renderer.shadowMap.enabled = level >= 2;
         this.scene.traverse((node) => configureShadows(node, level));
+    }
+    private drawWeather({ center, seconds, level, reduced, depth }: WeatherView) {
+        this.weather.draw(
+            this.playing && !depth ? this.terrain : undefined,
+            {
+                center,
+                seconds,
+                level,
+                reduced,
+                sky: this.daylight.sky,
+                tick: this.lastPlay?.tick ?? 0,
+                weather: this.terrain?.weather ?? 'Clear',
+                walker: resolveWalkerFeet(this.lastPlay, this.walker),
+                companion: this.greeting ? this.objects.get(this.greeting.id) : undefined
+            },
+            this.objects.values()
+        );
     }
     drawPhoto() {
         const visible = this.selection.visible;

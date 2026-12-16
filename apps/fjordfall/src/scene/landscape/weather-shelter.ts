@@ -1,4 +1,5 @@
 import * as THREE from 'three';
+
 import { computeVolume } from '../../drawing/extrusion.ts';
 import { occupiedBounds, type OccupiedBounds } from '../../play/occupied-bounds.ts';
 import type { CreationMesh } from '../creation-mesh.ts';
@@ -22,6 +23,7 @@ function hits(ray: THREE.Ray, bounds: OccupiedBounds, scratch: THREE.Box3): bool
 }
 
 interface Roof {
+    readonly owner: CreationMesh;
     readonly bounds: OccupiedBounds;
     readonly pivot: THREE.Vector3;
     readonly inverse: THREE.Matrix4;
@@ -42,6 +44,7 @@ function roofsFor(entry: CreationMesh) {
             }
         }
         return {
+            owner: entry,
             pivot,
             bounds: occupiedBounds({ ...volume, cells, count }),
             inverse: new THREE.Matrix4(),
@@ -55,6 +58,7 @@ function outside(world: THREE.Box3, center: THREE.Vector3, radius: number) {
         world.max.z < center.z - radius;
 }
 export class WeatherShelter {
+    home: THREE.Box3 | undefined;
     private readonly cache = new WeakMap<CreationMesh, Roof[]>();
     private readonly nearby: Roof[] = [];
     private readonly ray = new THREE.Ray();
@@ -92,8 +96,15 @@ export class WeatherShelter {
         }
     }
 
-    covers(x: number, y: number, z: number) {
-        for (const { world, inverse, bounds, pivot } of this.nearby) {
+    covers({ x, y, z }: THREE.Vector3Like, exclude?: CreationMesh) {
+        const home = this.home;
+        if (home && y <= home.max.y && x >= home.min.x && x <= home.max.x && z >= home.min.z && z <= home.max.z) {
+            return true;
+        }
+        for (const { world, inverse, bounds, pivot, owner } of this.nearby) {
+            if (owner === exclude) {
+                continue;
+            }
             if (y > world.max.y || x < world.min.x || x > world.max.x || z < world.min.z || z > world.max.z) {
                 continue;
             }

@@ -1,16 +1,16 @@
 import * as THREE from 'three';
+
 import type { Terrain } from '../../terrain/landscapes.ts';
 import { groundLevel } from '../../terrain/voxel-world.ts';
 import type { CreationMesh } from '../creation-mesh.ts';
 import { WeatherShelter } from './weather-shelter.ts';
+import { WeatherSurfaces, type SurfaceView } from './weather-surfaces/weather-surfaces.ts';
 
 const radii = [8, 9, 10, 11];
 const diameter = 2 * Math.max(...radii) + 1;
 const layers = 5;
-interface View {
-    readonly center: THREE.Vector3;
+interface View extends SurfaceView {
     readonly seconds: number;
-    readonly level: number;
 }
 
 // Each world column keeps its own phase as the player crosses cell boundaries.
@@ -20,7 +20,9 @@ function fraction(n: number) {
 }
 
 export class Precipitation {
-    private readonly shelter = new WeatherShelter();
+    readonly shelter = new WeatherShelter();
+    private readonly surfaces = new WeatherSurfaces(this.shelter);
+    private readonly base = new THREE.Vector3();
     private readonly transform = new THREE.Matrix4();
     private mesh?: THREE.InstancedMesh<THREE.BoxGeometry, THREE.MeshBasicMaterial>;
     private terrain?: Terrain;
@@ -29,6 +31,7 @@ export class Precipitation {
     private readonly scene: THREE.Scene;
     constructor(scene: THREE.Scene) {
         this.scene = scene;
+        scene.add(this.surfaces);
     }
 
     private column(terrain: Terrain, x: number, z: number) {
@@ -43,17 +46,24 @@ export class Precipitation {
         return column;
     }
 
-    draw(terrain: Terrain | undefined, { center, seconds, level }: View, objects: Iterable<CreationMesh>) {
+    draw(terrain: Terrain | undefined, view: View, objects: Iterable<CreationMesh>) {
         if (this.terrain !== terrain) {
             this.columns.length = 0;
             this.terrain = terrain;
         }
-        if (!terrain || terrain.weather === 'Clear') {
+        if (terrain && (view.weather !== 'Clear' || this.surfaces.puddles.visible)) {
+            this.shelter.update(objects, view.center, Math.max(view.level ? 12 : 8, radii[view.level] + 1));
+        }
+        this.surfaces.draw(terrain, view);
+        if (!terrain || view.weather === 'Clear') {
             if (this.mesh) {
                 this.mesh.visible = false;
             }
             return;
         }
+        this.drawParticles(terrain, view);
+    }
+    private drawParticles(terrain: Terrain, { center, seconds, level, weather }: View) {
         if (!this.mesh) {
             this.mesh = new THREE.InstancedMesh(
                 new THREE.BoxGeometry(),
@@ -68,12 +78,12 @@ export class Precipitation {
             this.scene.add(this.mesh);
         }
         const mesh = this.mesh;
-        const snow = terrain.weather === 'Snow';
+        const snow = weather === 'Snow';
         mesh.material.color.setHex(snow ? 0xf4fbff : 0xbce9ff);
         mesh.material.opacity = snow ? .88 : .58;
         mesh.count = 0;
         const radius = radii[level];
-        this.shelter.update(objects, center, radius + 1);
+
         const width = snow ? .052 : .018;
         const height = snow ? width : .34;
         const fall = seconds * (snow ? 1.3 : 11);
@@ -88,7 +98,7 @@ export class Precipitation {
                     const offset = phase * 15 + layer * (15 / layers) - fall - center.y;
                     const py = center.y - 7.5 + offset - 15 * Math.floor(offset / 15);
                     if (
-                        py < floor + height / 2 || this.shelter.covers(px, py - height / 2, pz) ||
+                        py < floor + height / 2 || this.shelter.covers(this.base.set(px, py - height / 2, pz)) ||
                         (px - center.x) ** 2 + (py - center.y) ** 2 + (pz - center.z) ** 2 < 1
                     ) {
                         continue;

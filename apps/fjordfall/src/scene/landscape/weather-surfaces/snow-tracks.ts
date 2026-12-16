@@ -1,0 +1,157 @@
+import * as THREE from 'three';
+
+import type { PlayFrame } from '../../../play/solo-play.ts';
+import { eyeHeight } from '../../../play/visibility.ts';
+import type { Terrain } from '../../../terrain/landscapes.ts';
+import {
+    groundLevel,
+    terrainCell,
+    type Cell
+} from '../../../terrain/voxel-world.ts';
+import type { GroundPoint } from '../../../world/fjord-world.ts';
+import type { CreationMesh } from '../../creation-mesh.ts';
+import type { SurfaceView } from './weather-surfaces.ts';
+
+export function resolveWalkerFeet(frame: PlayFrame | undefined, walker: GroundPoint | undefined) {
+    if (!frame || !walker || frame.occupied) {
+        return;
+    }
+    const avatar = frame.players.find((player) => player.id === 'solo');
+    if (avatar) {
+        return avatar;
+    }
+    if (frame.camera.x === walker.x && frame.camera.z === walker.z) {
+        return { x: walker.x, y: frame.camera.y - eyeHeight, z: walker.z };
+    }
+}
+
+interface Print extends Cell {
+    readonly yaw: number;
+    readonly size: number;
+    readonly tick: number;
+}
+
+interface Step {
+    readonly terrain: Terrain;
+    readonly tick: number;
+}
+interface Stride {
+    previous: Cell | undefined;
+    distance: number;
+    side: number;
+    readonly length: number;
+}
+
+function createTread() {
+    const pixels = new Uint8Array(24 * 32 * 4);
+    for (let i = 0; i < 24 * 32; i++) {
+        const x = (i % 24 - 11.5) / 11, z = (Math.floor(i / 24) - 15.5) / 15;
+        const edge = Math.pow(x, 4) + Math.pow(z, 4);
+        if (edge > 1 || Math.abs(z + .29) < .055) {
+            continue;
+        }
+        const light = edge > .55 && z < 0;
+        pixels.set(light ? [238, 252, 255, 205] : edge > .65 ? [34, 65, 102, 200] : [75, 110, 150, 179], i * 4);
+    }
+    const map = new THREE.DataTexture(pixels, 24, 32);
+    map.colorSpace = THREE.SRGBColorSpace;
+    map.magFilter = THREE.LinearFilter;
+    map.needsUpdate = true;
+    return map;
+}
+
+export class SnowTracks extends THREE.InstancedMesh<THREE.PlaneGeometry, THREE.MeshBasicMaterial> {
+    private readonly prints: Print[] = [];
+    private readonly walker: Stride = { previous: undefined, distance: 0, side: 1, length: .61 };
+    private readonly friend: Stride = { previous: undefined, distance: 0, side: -1, length: .4 };
+    private readonly transform = new THREE.Matrix4();
+    private readonly dimensions = new THREE.Vector3();
+    private companion?: CreationMesh;
+
+    constructor() {
+        super(
+            new THREE.PlaneGeometry().rotateX(-Math.PI / 2),
+            new THREE.MeshBasicMaterial({
+                map: createTread(),
+                transparent: true,
+                depthWrite: false
+            }),
+            64
+        );
+        this.frustumCulled = false;
+    }
+
+    reset() {
+        this.prints.length = 0;
+        this.walker.previous = undefined;
+        this.friend.previous = undefined;
+        this.walker.side = 1;
+        this.friend.side = -1;
+        this.companion = undefined;
+    }
+
+    advance(terrain: Terrain, view: SurfaceView, companion: CreationMesh | undefined) {
+        if (this.companion !== companion) {
+            this.friend.previous = undefined;
+            this.companion = companion;
+        }
+        const feet = companion && !companion.item.swim ? companion.computeContactPoint(new THREE.Vector3()) : undefined;
+        this.walk(this.walker, view.walker, { terrain, tick: view.tick });
+        this.walk(this.friend, feet, { terrain, tick: view.tick });
+        while (this.prints.length > 64 || (this.prints.length && view.tick - this.prints[0].tick >= 720)) {
+            this.prints.shift();
+        }
+    }
+
+    private walk(stride: Stride, feet: Cell | undefined, { terrain, tick }: Step) {
+        const previous = stride.previous;
+        stride.previous = feet && onSnow(terrain, feet) ? feet : undefined;
+        if (!previous || !feet || !stride.previous || previous.y !== feet.y) {
+            stride.distance = 0;
+            return;
+        }
+        const dx = feet.x - previous.x, dz = feet.z - previous.z;
+        const distance = Math.hypot(dx, dz);
+        if (distance === 0) {
+            return;
+        }
+        if (distance > 1.6) {
+            stride.distance = 0;
+            return;
+        }
+        const yaw = Math.atan2(dx, dz);
+        const size = stride.length * .54;
+        for (let step = stride.length - stride.distance; step <= distance; step += stride.length) {
+            const offset = stride.side * size * .36;
+            const x = previous.x + (dx * step + dz * offset) / distance;
+            const z = previous.z + (dz * step - dx * offset) / distance;
+            const y = feet.y;
+            if (onSnow(terrain, { x, y, z })) {
+                this.prints.push({ x, y, z, yaw, size, tick });
+                stride.side *= -1;
+            }
+        }
+        stride.distance = (distance + stride.distance) % stride.length;
+    }
+
+    draw(view: SurfaceView) {
+        this.count = 0;
+        const skip = Math.max(0, this.prints.length - (view.level ? 64 : 28));
+        this.material.color.setScalar(Math.min(1, .24 + view.sky.b * 1.7));
+        for (let i = skip; i < this.prints.length; i++) {
+            const { x, y, z, yaw, size, tick } = this.prints[i];
+            const fade = view.reduced ? 1 : 1 - THREE.MathUtils.smoothstep(view.tick - tick, 540, 720);
+            this.dimensions.set(size * .67 * fade, 1, size * fade);
+            this.transform.makeRotationY(yaw).scale(this.dimensions).setPosition(x, y + .012, z);
+            this.setMatrixAt(this.count++, this.transform);
+        }
+        this.visible = this.count > 0;
+        this.instanceMatrix.needsUpdate = true;
+    }
+}
+
+function onSnow(terrain: Terrain, feet: Cell) {
+    const y = groundLevel(terrain, feet);
+    return Math.abs(y - feet.y) < .015 &&
+        terrainCell(terrain, { x: Math.floor(feet.x), y: y - 1, z: Math.floor(feet.z) }) === 'Snow';
+}
