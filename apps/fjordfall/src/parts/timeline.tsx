@@ -254,8 +254,9 @@ function ClipSettings({ part, clip, save }: ClipFocus) {
         return (
             <>
                 <small>
-                    {clip.name} · {clip.transport.distance} blocks along{' '}
-                    {clip.transport.axis.toUpperCase()}. Refit to change the motion.
+                    {clip.name} · {clip.transport.distance} {clip.transport.kind === 'Conveyor' ? 'blocks/s' : 'blocks'}
+                    {' '}
+                    along {clip.transport.axis.toUpperCase()}. Refit to change the motion.
                 </small>
                 <button onClick={remove}>Remove clip</button>
             </>

@@ -1,6 +1,7 @@
 import { expect, it } from 'vitest';
 
 import { createTrout } from '../../../../../apps/fjordfall/src/drawing/create-trout.ts';
+import { computeVolume } from '../../../../../apps/fjordfall/src/drawing/extrusion.ts';
 import { wholeCreation } from '../../../../../apps/fjordfall/src/parts/animation-track.ts';
 import { transportClip } from '../../../../../apps/fjordfall/src/parts/transport/transport-clip.ts';
 import { moveTransports } from '../../../../../apps/fjordfall/src/play/physics/transports.ts';
@@ -88,4 +89,59 @@ it('picks up a drawing below a suspended hook and clears the resting outline', (
     expect(validateWorld({ ...world, objects: [hook, load] })).toEqual([]);
     expect(run([load, hook], 60).y).toBeCloseTo(2);
     expect(run([load, hook], 190)).toMatchObject({ x: 6, y: 0 });
+});
+
+const beltClip = transportClip({ kind: 'Conveyor', axis: 'x', distance: 20 });
+const belt = { ...machine, id: 'belt', parts: [{ ...arm, clip: beltClip }] };
+it('hands a crane load to a running conveyor, then settles beyond the far edge', () => {
+    const objects = [crane, parcel, { ...belt, x: 6 }];
+    expect(validateWorld({ ...world, objects })).toEqual([]);
+    expect(run(objects, 240).x).toBeCloseTo(8);
+    const landed = run(objects, 330);
+    expect(landed.x).toBeGreaterThanOrEqual(9.3 - 1e-8);
+    expect(landed.y).toBeCloseTo(0);
+});
+it('moves push cargo once per tick across adjacent belts, including loop boundaries', () => {
+    const load = { ...parcel, cargo: 'Push' as const };
+    const next = { ...belt, id: 'next', x: new PlayObject(belt).box.width };
+    expect(run([belt, next, load], 150).x).toBeCloseTo(5);
+    expect(run([next, load, belt], 150, 30).x).toBeCloseTo(5);
+    expect(run([belt, { ...load, height: load.height + .1 }], 60).x).toEqual(0);
+});
+it('runs backwards on the front axis and stops before an obstruction', () => {
+    const reverse = transportClip({ kind: 'Conveyor', axis: 'z', distance: -10 });
+    const conveyor = { ...belt, parts: [{ ...arm, clip: reverse }] };
+    expect(run([conveyor, parcel], 15).z).toBeCloseTo(4.75);
+    const wall = { ...machine, scale: .5, height: parcel.height, id: 'wall', x: 3 };
+    expect(run([belt, parcel, wall], 120).x).toBeCloseTo(.8);
+});
+
+it('gives a gripper priority over a belt moving the same parcel', () => {
+    const hook = { ...crane, height: parcel.height + new PlayObject(parcel).bounds.height };
+    const objects = [belt, hook, parcel];
+    expect(validateWorld({ ...world, objects })).toEqual([]);
+    expect(run(objects, 90).x).toBeCloseTo(3);
+});
+it('stops and restarts a named belt without rewinding the parcel', () => {
+    const volume = computeVolume(machine.sketch);
+    const blocks = Array.from(volume.cells.keys()).filter((i) => volume.cells[i]);
+    const { whole, ...track } = arm;
+    const conveyor = { ...belt, parts: [{ ...track, blocks, pivot: blocks[0], clip: beltClip }] };
+    expect(validateWorld({ ...world, objects: [conveyor, parcel] })).toEqual([]);
+    const base = new PlayObject(conveyor);
+    const load = new PlayObject(parcel);
+    const space = { objects: [base, load], walkers: [], occupied: new Set<PlayObject>() };
+    for (let tick = 1; tick <= 30; tick++) {
+        moveTransports(space, tick);
+    }
+    base.animations.clear();
+    for (let tick = 31; tick <= 60; tick++) {
+        moveTransports(space, tick);
+    }
+    expect(load.box.x).toBeCloseTo(1);
+    base.animations.set(track.id, 61);
+    for (let tick = 61; tick <= 90; tick++) {
+        moveTransports(space, tick);
+    }
+    expect(load.box.x).toBeCloseTo(2);
 });

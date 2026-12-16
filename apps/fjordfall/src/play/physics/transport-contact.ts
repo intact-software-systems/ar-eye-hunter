@@ -66,11 +66,15 @@ export function inContact(machine: PlayObject, tool: Tool, cargo: PlayObject) {
     const offset = rotateOffset(yaw, pad.x, pad.z);
     const face = { ...pad, yaw, x: x + offset.x, z: z + offset.z };
     const bottom = machine.elevation + (machine.travelSize?.clearance ?? 0) + pad.y - pad.height / 2;
-    if (tool.whole && Math.abs(cargo.deck - bottom) < 1e-6 && overlaps(face, cargo.box)) {
+    if (
+        tool.clip.transport?.kind === 'Gripper' && tool.whole && Math.abs(cargo.deck - bottom) < 1e-6 &&
+        overlaps(face, cargo.box)
+    ) {
         return true;
     }
     if (Math.abs(cargo.bottom - bottom - pad.height) < 1e-6 && overlaps(face, cargo.box)) {
         return true;
     }
-    return overlapsHeight(cargo, bottom, pad.height) && touchesSolid(face, cargo.box, true);
+    return tool.clip.transport?.kind === 'Gripper' && overlapsHeight(cargo, bottom, pad.height) &&
+        touchesSolid(face, cargo.box, true);
 }

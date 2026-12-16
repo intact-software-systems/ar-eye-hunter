@@ -56,3 +56,4 @@ The [decision record](README.md) describes the format. The area uses the prefix 
 - [FJ52](fjordfall/fj52.md#fj52) Drive hinges and motors with switches between drawings — In force
 - [FJ53](fjordfall/fj53.md#fj53) Move opted-in cargo with whole drawings in solo play — In force
 - [FJ54](fjordfall/fj54.md#fj54) Share the first download with the offline installer — In force
+- [FJ55](fjordfall/fj55.md#fj55) Transfer cargo with crane grippers and conveyor belts — In force

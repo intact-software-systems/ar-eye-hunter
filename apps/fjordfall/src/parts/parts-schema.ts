@@ -27,12 +27,18 @@ const motion = closed({
     repeat: { type: 'integer', minimum: 1, maximum: 100 },
     keys: { type: 'array', items: key, minItems: 1, maxItems: 64 }
 });
-const transport = closed({
+const gripper = closed({
     kind: { const: 'Gripper' },
     axis: { enum: ['x', 'z'] },
     distance: { enum: [-60, -40, -30, -20, -10, 10, 20, 30, 40, 60] },
     rise: { enum: [10, 20, 40, 60] }
 });
+const conveyor = closed({
+    kind: { const: 'Conveyor' },
+    axis: { enum: ['x', 'z'] },
+    distance: { enum: [-20, -10, -5, 5, 10, 20] }
+});
+const transport = { oneOf: [gripper, conveyor] };
 const clip = { ...motion, properties: { ...motion.properties, transport } };
 const part = closed({
     id: partIdSchema,

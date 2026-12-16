@@ -224,6 +224,25 @@ Open **My companion** to change movement whenever you like. Your choice survives
 | --- | --- | --- |
 | ![Winged boot at 10 metres](first-play/phone-companion-aloft.png) | ![Trout in open water](first-play/phone-companion-swimming.png) | ![Waiting for water in My companion](first-play/phone-companion-dry-world.png) |
 
+### Cranes and conveyor belts
+
+Turn a big fish into a crane that delivers a small fish to a conveyor in a solo sandbox.
+
+1. Draw a fish or use **Try the trout**. In **Animate**, choose **Crane & gripper** for the whole drawing. Keep the 60-block reach along X and choose **Fit gripper**. Set **Start animation** to **Automatic**. Place it on level ground with space to the right.
+2. Make another full-size trout. Choose **Animate → Conveyor belt**, set **Blocks per second** to 20 and choose **Fit belt**. Set **Start animation** to **Automatic**. Place it six metres to the right of the first trout, facing the same way. Keep both bases solid and still.
+3. Make a half-size trout. Set **Shape → Physics → Invention cargo** to **Lift and carry**. When placing it, use **Snap to creation** and choose the first trout and **Top**.
+4. **Enter world**. The gripper lifts the parcel, moves across, lowers it onto the belt and returns empty. The belt carries the fish until it clears the edge. Re-enter to replay.
+
+| Choose the lift and reach | Reverse the belt |
+| --- | --- |
+| ![Crane settings for the large trout](first-play/phone-gripper.png) | ![Conveyor settings with reverse travel selected](first-play/phone-conveyor.png) |
+
+For a switch, leave the fitted motion on **Manual**. Choose **Abilities → Advanced rules → Add switch**, select the part and choose **Connect switch**. Interact again to stop. A stopped crane releases its parcel. A stopped belt leaves it in place.
+
+Try fitting just a named part in **Parts**. Keep its top or side exposed and leave whole-creation motion off. A gripper takes one touching **Lift and carry** drawing per cycle. A whole hook can also lift from underneath. Belts accept either cargo setting on top. Line up equal-height belts to pass parcels along. A wide parcel needs enough reach to clear the base.
+
+Contact uses the rectangular bounds of the chosen part at rest. Only the parcel checks its path for obstacles. The animated machinery can pass through scenery. Clip settings save with the world and play positions reset on each visit. Remove transport clips and cargo settings before sharing with older versions.
+
 ### Invention physics
 
 Try delivering a little fish across the bridge on the back of a bigger one.

@@ -136,14 +136,29 @@ the world and reset play positions on each visit.
 
 [Try a delivery](../../apps/fjordfall/README.md#invention-physics).
 Watch whether players can discover the setting on the parcel and explain
-why a loaded vehicle cannot fit under a roof. Later, explore moving contact
-surfaces for switch-operated cranes and conveyors.
+why a loaded vehicle cannot fit under a roof.
+
+### Cranes and conveyor belts
+
+**I can build a delivery line from my drawings.** In the solo sandbox, fit
+a whole creation or a named part. Pick a start condition or connect a switch.
+
+- **Crane and gripper.** Pick up one touching Lift parcel. Raise it, carry
+  it along the selected axis, lower it and return empty. If a player moves
+  underneath, wait for a clear landing.
+- **Conveyor.** Slide Push or Lift cargo across the deck at a chosen speed.
+  Hand it to another belt or let it settle at the edge. A gripper gets first
+  choice when both start together.
+
+[Build the trout delivery line](../../apps/fjordfall/README.md#cranes-and-conveyor-belts).
+Watch whether a player can line up the handoff without help. If reach or
+height is hard to judge, try a landing preview before adding more tools.
 
 ### Where to explore next
 
 | Direction | Ideas to try | What would make it worthwhile |
 | --- | --- | --- |
-| Creativity | Build a working gripper or conveyor from animated parts | A player invents a way across a broken bridge and can explain what makes it work. |
+| Creativity | Preview the landing spot and trigger a switch when a parcel arrives | A player invents a way across a broken bridge and can explain what makes it work. |
 | Living worlds | Several companions with separate memories, friendships, gardens, villages built from drawings, keepsakes and a journal | A returning player recognises a place they changed and finds a reason to revisit it. |
 | Visual magic | A Nordic storybook landscape with better water, mist, warm windows, weather, auroras and trails | The drawing remains easy to recognise on a small screen. Compare the same route on real devices before increasing detail. |
 | Creative adventures | Restore missing colours, wake a giant with music or exhibit inventions at a festival. Explore Cloud Kingdom and the Deep Blue first. | Different creations can solve the same problem. |
