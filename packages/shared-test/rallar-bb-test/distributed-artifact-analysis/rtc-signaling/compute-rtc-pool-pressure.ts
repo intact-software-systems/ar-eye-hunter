@@ -1,5 +1,6 @@
 import type { ApiJsonObject, ApiJsonValue } from '../../../../shared/api/api-json-value.ts';
-import { computeDurationSummary } from '../mixed-rtc/timing/compute-duration-summary.ts';
+
+import { computeDurationSummary, type DurationSummary } from '../mixed-rtc/timing/compute-duration-summary.ts';
 import {
     decodeRtcPoolObservation,
     queryPhaseKey,
@@ -13,6 +14,11 @@ import {
     type VolatileDrain
 } from './decode-rtc-timing.ts';
 
+export interface RtcPoolPressure {
+    readonly overall: PressureWindow;
+    readonly longestBatch: (PressureWindow & { readonly durationMs: number; }) | null;
+}
+
 interface Relay {
     readonly key: string;
     readonly at: number;
@@ -20,10 +26,12 @@ interface Relay {
     readonly preSend: number;
     readonly response: number;
 }
+
 interface Sample {
     readonly at: number;
     readonly ms: number;
 }
+
 interface Observations {
     readonly leases: Lease[];
     readonly lag: Sample[];
@@ -31,8 +39,28 @@ interface Observations {
     readonly queries: Map<string, QueryDispatch | null>;
 }
 
+interface PressureWindow {
+    readonly measured: number;
+    readonly correlated: number;
+    readonly preSendMs: number;
+    readonly responseMs: number;
+    readonly deferredMs: number;
+    readonly deferredWithWaitMs: number;
+    readonly waitObserved: number;
+    readonly fullyLeased: number;
+    readonly fullyLeasedDeferredMs: number;
+    readonly peakWaiting: number;
+    readonly transactionLeases: number;
+    readonly reserveLeases: number;
+    readonly leaseWaitMs: DurationSummary;
+    readonly eventLoopMaxLagMs: DurationSummary;
+}
+
 // A single local API per call. Exact driver phase triples are evidence only if unique on both sides.
-export function computeRtcPoolPressure(timings: Iterable<ApiJsonObject>, pool: Iterable<ApiJsonValue>) {
+export function computeRtcPoolPressure(
+    timings: Iterable<ApiJsonObject>,
+    pool: Iterable<ApiJsonValue>
+): RtcPoolPressure {
     const observations: Observations = { leases: [], lag: [], relays: new Map(), queries: new Map() };
     let longest: VolatileDrain | undefined;
     for (const row of timings) {
@@ -88,7 +116,7 @@ export function computeRtcPoolPressure(timings: Iterable<ApiJsonObject>, pool: I
 
 // Completion timestamps select a window, not causal membership in the batch.
 // Deferral spans synchronous dispatch return to driver send and can include event-loop delay.
-function summarize(observations: Observations, batch?: VolatileDrain) {
+function summarize(observations: Observations, batch?: VolatileDrain): PressureWindow {
     const within = (at: number) => !batch || (at > batch.atEpochMs - batch.durationMs && at <= batch.atEpochMs);
     const totals = {
         measured: 0,

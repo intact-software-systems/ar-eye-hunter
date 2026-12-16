@@ -1,4 +1,9 @@
-import { isApiJsonObject, type ApiJsonObject, type ApiJsonValue } from '../../../../shared/api/api-json-value.ts';
+import {
+    isApiJsonObject,
+    type ApiJsonObject,
+    type ApiJsonValue
+} from '../../../../shared/api/api-json-value.ts';
+
 import { isNonEmptyText, isTextArray } from '../artifact-json-value-guards.ts';
 import { decodeJsonlControlEventEnvelope } from '../decode-jsonl-control-envelopes.ts';
 
@@ -23,6 +28,12 @@ export interface AgentObservations {
     cleanup: number | undefined;
     releasedBeforeCleanup: boolean;
     closed: 'after-release' | 'uncoordinated' | undefined;
+}
+
+interface ConvergenceObservation {
+    readonly topic: ApiJsonValue | undefined;
+    readonly payload: ApiJsonObject;
+    readonly data: ApiJsonObject;
 }
 
 interface RtcTeardownObservations {
@@ -115,13 +126,11 @@ function recordObservation(agent: AgentObservations, at: number, event: ApiJsonO
     }
     const { data } = payload;
     if (event.connection === 'convergenceRtc' && topic === 'rallar.browser.cleanup.started') {
-        if (agent.cleanup === undefined) {
-            agent.releasedBeforeCleanup = agent.outcome !== undefined && agent.outcome <= at;
-        }
-        else if (agent.outcome !== undefined && at < agent.outcome) {
-            agent.releasedBeforeCleanup = false;
-        }
+        // A later cleanup cannot repair an earlier cleanup observed before release.
+        agent.releasedBeforeCleanup = (agent.cleanup === undefined || agent.releasedBeforeCleanup) &&
+            agent.outcome !== undefined && agent.outcome <= at;
         agent.cleanup = Math.min(agent.cleanup ?? at, at);
+        return;
     }
     if (!isApiJsonObject(data)) {
         return;
@@ -136,12 +145,19 @@ function recordObservation(agent: AgentObservations, at: number, event: ApiJsonO
     if (topic === 'rallar.browser.rtc.signaling_diagnostics' && isNonEmptyText(data.localSessionId)) {
         agent.sessions.add(data.localSessionId);
     }
-    if (event.connection !== 'convergenceRtc') {
-        return;
+    if (event.connection === 'convergenceRtc') {
+        recordConvergenceObservation(agent, at, { topic, payload, data });
     }
+}
+
+function recordConvergenceObservation(
+    agent: AgentObservations,
+    at: number,
+    { topic, payload, data }: ConvergenceObservation
+) {
     if (
         topic === 'rallar.browser.closed' && agent.cleanup !== undefined && at >= agent.cleanup &&
-        data.status === 'closed' && data.connection === event.connection && data.disconnected === true &&
+        data.status === 'closed' && data.connection === 'convergenceRtc' && data.disconnected === true &&
         Array.isArray(data.cleanupErrors) && data.cleanupErrors.length === 0
     ) {
         agent.closed = agent.releasedBeforeCleanup
@@ -155,15 +171,13 @@ function recordObservation(agent: AgentObservations, at: number, event: ApiJsonO
     if (topic === 'rallar.browser.realtime.send_completed' && data.status === 'sent') {
         agent.sends.push({ at, data });
     }
-    if (
-        topic === 'rallar.browser.realtime.message' &&
-        data.marker === 'same-room-positive-control'
-    ) {
-        if (data.topic === 'black-box.convergence.closing') {
-            agent.receipts.push({ at, payload });
-        }
-        agent.openingReceipt ||= data.topic === 'black-box.convergence.opening';
+    if (topic !== 'rallar.browser.realtime.message' || data.marker !== 'same-room-positive-control') {
+        return;
     }
+    if (data.topic === 'black-box.convergence.closing') {
+        agent.receipts.push({ at, payload });
+    }
+    agent.openingReceipt ||= data.topic === 'black-box.convergence.opening';
 }
 
 function recordRelease(agent: AgentObservations, at: number, payload: ApiJsonObject) {
