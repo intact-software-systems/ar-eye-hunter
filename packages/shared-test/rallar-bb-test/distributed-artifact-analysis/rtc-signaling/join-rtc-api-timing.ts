@@ -1,7 +1,13 @@
 import { AppTopics } from '../../../../shared/api/api-config.ts';
 import { isApiJsonObject, type ApiJsonObject } from '../../../../shared/api/api-json-value.ts';
 import { isFiniteNumber, isNonEmptyText, isOneOf } from '../artifact-json-value-guards.ts';
-import { decodeRtcTiming, decodeVolatileDrain } from './decode-rtc-timing.ts';
+import {
+    decodeRtcTiming,
+    decodeVolatileDrain,
+    type RtcRelayPhases,
+    type RtcTiming,
+    type VolatileDrain
+} from './decode-rtc-timing.ts';
 
 export interface Observation {
     readonly atEpochMs: number;
@@ -11,7 +17,7 @@ export interface Observation {
     readonly generation?: number;
 }
 
-interface ServerObservation extends Observation {
+interface ServerObservation extends Observation, RtcRelayPhases {
     readonly status: string;
     readonly sentCount?: number;
     readonly durationMs?: number;
@@ -42,7 +48,7 @@ export interface ServerJoin {
 interface ServerCoverage {
     readonly availableServerRows: number;
     readonly matchedServerRows: number;
-    readonly drains: Map<number, NonNullable<ReturnType<typeof decodeVolatileDrain>>[]>;
+    readonly drains: Map<number, VolatileDrain[]>;
 }
 
 export function joinRtcApiTiming(
@@ -104,6 +110,11 @@ function recordTiming(
     if (!join || (timing.component !== 'rtc-signaling-queue' && join.target !== timing.sessionId)) {
         return 'unmatched';
     }
+    join.message.server.push(toServerObservation(timing, replicas));
+    return 'matched';
+}
+
+function toServerObservation(timing: RtcTiming, replicas: Map<string, number>): ServerObservation {
     const common = {
         source: timing.component,
         stage: timing.operation,
@@ -111,25 +122,32 @@ function recordTiming(
         status: timing.status,
         durationMs: timing.durationMs
     };
-    const evidence = join.message.server;
     if (timing.component === 'rtc-signaling-queue') {
         const { publisherId, queueAgeMs, expiresAtMs } = timing.details;
-        evidence.push({ ...common, publisher: replicaIndex(replicas, publisherId), queueAgeMs, expiresAtMs });
+        return { ...common, publisher: replicaIndex(replicas, publisherId), queueAgeMs, expiresAtMs };
     }
-    else if (timing.component === 'rtc-signaling-receiver') {
+    if (timing.component === 'rtc-signaling-receiver') {
         const { publisherId, receiverId, socketGenerationStartedAtEpochMs, sentCount } = timing.details;
-        evidence.push({
+        return {
             ...common,
             publisher: replicaIndex(replicas, publisherId),
             receiver: replicaIndex(replicas, receiverId),
             socketGenerationStartedAtEpochMs,
             sentCount
-        });
+        };
     }
-    else {
-        evidence.push({ ...common, sentCount: timing.details.sentCount });
-    }
-    return 'matched';
+    const { details } = timing;
+    return {
+        ...common,
+        sentCount: details.sentCount,
+        socketSendMs: details.socketSendMs,
+        currentnessMs: details.currentnessMs,
+        publicationMs: details.publicationMs,
+        queryCount: details.queryCount,
+        queryPreSendMs: details.queryPreSendMs,
+        queryResponseMs: details.queryResponseMs,
+        queryCompletionMs: details.queryCompletionMs
+    };
 }
 
 function replicaIndex(replicas: Map<string, number>, id: string): number {

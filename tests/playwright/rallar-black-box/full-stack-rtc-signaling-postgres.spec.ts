@@ -5,15 +5,18 @@ import { readFile, writeFile } from 'node:fs/promises';
 import { join } from 'node:path';
 import { createInterface } from 'node:readline';
 import { setTimeout as wait } from 'node:timers/promises';
+
 import {
     readFullStackApiBaseUrl,
     readFullStackSpaBaseUrl
 } from '../../../apps/rallar-black-box/playwright-full-stack-api-server.ts';
 import { readFullStackControlBaseUrl } from '../../../apps/rallar-black-box/playwright-full-stack-control-server.ts';
+import { toSafeApiTimingRecord } from '../../../apps/rallar-black-box/scripts/to-safe-api-timing-record.ts';
 import { writeDistributedRunArtifactAnalysis } from '../../../apps/rallar-black-box/scripts/write-distributed-run-artifact-analysis.ts';
 import type { RtcSignalingTrace } from '../../../packages/shared-test/rallar-bb-test/distributed-artifact-analysis/rtc-signaling/compute-rtc-signaling-trace.ts';
 import { computeRtcTeardownReport } from '../../../packages/shared-test/rallar-bb-test/distributed-artifact-analysis/rtc-signaling/compute-rtc-teardown-report.ts';
 import { AL_VOLATILE_STORE_EVICTION_INTERVAL_MS } from '../../../packages/shared/alm/ALStoreRetention.ts';
+
 import { computeAllLocalAlmObservationDeadlines } from './compute-all-local-alm-observation-deadlines.ts';
 import { createSignalingExperiment } from './create-signaling-experiment.ts';
 import {
@@ -140,6 +143,18 @@ test('measures 75-agent signaling across three API replicas sharing PostgreSQL',
             expect(queue.worker?.batches).toBeGreaterThan(0);
         }
         expect(trace.matchedServerRows).toBeGreaterThan(0);
+        for (const journal of timings) {
+            const hasLagSample = journal.split('\n').some((line) => {
+                const sample = toSafeApiTimingRecord(line);
+                return sample?.component === 'runtime' && sample.operation === 'event-loop-lag';
+            });
+            expect(hasLagSample).toBe(true);
+        }
+        const signals = Object.values(trace.summary);
+        expect(signals.some((signal) => typeof signal.queryCount === 'number' && signal.queryCount > 0)).toBe(true);
+        for (const signal of signals) {
+            expect(signal.socketSendMs.measured).toBe(signal.relayDurationMs.measured);
+        }
         expect(result.right, 'See the distributed run and trace for the recipe outcome').toBe(true);
     }
     finally {

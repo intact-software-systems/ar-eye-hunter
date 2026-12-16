@@ -1,23 +1,15 @@
-import { installScheduledSeatAlerts } from '@shared-server/rallar-system/group-state/schedule/seat-alerts/deliver-scheduled-seat-alert.ts';
-import { GroupSessionSeriesService } from '@shared-server/rallar-system/group-state/schedule/series/group-session-series-service.ts';
-import { EventWebPush } from '@shared-server/rallar-system/room-events/event-web-push.ts';
-import { EventRoomAccessEffects } from '@shared-server/rallar-system/room-events/group-access/event-room-access-effects.ts';
-import { TemporaryEventService } from '@shared-server/rallar-system/room-events/temporary-event-service.ts';
 import type { Hono } from 'hono';
-import type { FriendsRouteDependencies } from '../friends/register-friends-routes.ts';
-import type { MatchmakingRouteDependencies } from '../matchmaking/register-matchmaking-routes.ts';
-import type { PartyRouteDependencies } from '../parties/register-party-routes.ts';
-import type { TournamentRouteDependencies } from '../tournaments/register-tournament-routes.ts';
-import { createApiV1FriendsServices } from './create-api-v1-friends-services.ts';
-import { createApiV1MatchmakingServices } from './create-api-v1-matchmaking-services.ts';
-import { createApiV1PartyServices } from './create-api-v1-party-services.ts';
-import { createApiV1TournamentServices } from './create-api-v1-tournament-services.ts';
 
 import { PSqlAppDataRepository } from '@shared-server/app-data/postgres/p-sql-app-data-repository.ts';
 import type { RallarServerApplication } from '@shared-server/rallar-server/rallar-server-application.ts';
 import { AuthUserRepository } from '@shared-server/rallar-system/auth/persistence/auth-user-repository.ts';
 import { PSqlCrdtLogRepository } from '@shared-server/rallar-system/crdt/persistence/psql-crdt-log-repository.ts';
+import { installScheduledSeatAlerts } from '@shared-server/rallar-system/group-state/schedule/seat-alerts/deliver-scheduled-seat-alert.ts';
+import { GroupSessionSeriesService } from '@shared-server/rallar-system/group-state/schedule/series/group-session-series-service.ts';
 import type { RallarTimingSink } from '@shared-server/rallar-system/observability/timing.ts';
+import { EventWebPush } from '@shared-server/rallar-system/room-events/event-web-push.ts';
+import { EventRoomAccessEffects } from '@shared-server/rallar-system/room-events/group-access/event-room-access-effects.ts';
+import { TemporaryEventService } from '@shared-server/rallar-system/room-events/temporary-event-service.ts';
 import { createServerPublishRoomAudienceReader } from '@shared-server/rallar-system/websocket/read-server-publish-room-audience.ts';
 import { WsGrantedTopicSet } from '@shared-server/rallar-system/websocket/room-publication/ws-granted-topic-set.ts';
 import type { RallarServerWsRouterOptions } from '@shared-server/rallar-system/websocket/router/rallar-server-ws-router-contracts.ts';
@@ -32,7 +24,11 @@ import { createCrdtAdminMutations, type CrdtAdminMutations } from '../crdt/creat
 import type { ApiV1DatabaseLifecycle } from '../db/api-v1-database-lifecycle.ts';
 import { API_V1_QUEUE_BOX_KEY_CHANNEL } from '../db/api-v1-queue-pubsub-bridge.ts';
 import { createLocalQueuePubSubBus } from '../db/local-queue-pubsub-bridge.ts';
+import { startPostgresQueryTiming } from '../db/start-postgres-query-timing.ts';
+import type { FriendsRouteDependencies } from '../friends/register-friends-routes.ts';
+import type { MatchmakingRouteDependencies } from '../matchmaking/register-matchmaking-routes.ts';
 import { createApiV1MiddlewareResilience } from '../middleware-resilience.ts';
+import type { PartyRouteDependencies } from '../parties/register-party-routes.ts';
 import {
     myPublisherId,
     myRtcTopologyStreamId,
@@ -47,6 +43,7 @@ import {
     toTimingOnSink
 } from '../services/timing-service.ts';
 import { createApiV1RoomWsAuthorizer } from '../services/ws-topic-room-authorizer.ts';
+import type { TournamentRouteDependencies } from '../tournaments/register-tournament-routes.ts';
 import {
     createApiV1BackgroundTaskLifecycle,
     type ApiV1BackgroundTaskLifecycle
@@ -58,9 +55,13 @@ import {
     type ApiV1AdminServices,
     type CreateApiV1AdminServicesInput
 } from './create-api-v1-admin-services.ts';
+import { createApiV1FriendsServices } from './create-api-v1-friends-services.ts';
+import { createApiV1MatchmakingServices } from './create-api-v1-matchmaking-services.ts';
+import { createApiV1PartyServices } from './create-api-v1-party-services.ts';
 import { createApiV1RouteInstallers, type CreateApiV1RouteInstallersInput } from './create-api-v1-route-installers.ts';
 import { createApiV1Runtime, type CreateApiV1RuntimeInput } from './create-api-v1-runtime.ts';
 import { createApiV1SystemInstallers } from './create-api-v1-system-installers.ts';
+import { createApiV1TournamentServices } from './create-api-v1-tournament-services.ts';
 import { createApiV1WsLivePublication } from './create-api-v1-ws-live-publication.ts';
 import { createApiV1WsReceiptObserver } from './create-api-v1-ws-receipt-observer.ts';
 import { createRallarServer } from './create-rallar-server.ts';
@@ -143,6 +144,7 @@ function createDefaultApiV1SystemInstallers(
     { input, runtime, nowEpochMs, timing, crdtLogRepository, wsOptions }: DefaultApiV1SystemInstallersInput
 ) {
     const configuration = input.configuration;
+    const systemTiming = toTimingOnSink(configuration.observability, timing);
     return createApiV1SystemInstallers({
         database: input.databaseLifecycle.database,
         serviceId: myServerId,
@@ -154,8 +156,10 @@ function createDefaultApiV1SystemInstallers(
         grantedWsTopics: configuration.grantedWsTopics,
         roomScopedWsTopics: configuration.roomScopedWsTopics,
         livePublication: wsOptions.livePublication,
-        timing,
-        recomputeTiming: toTimingOnSink(configuration.observability, timing)
+        rtcQueryTiming: configuration.database.mode === 'postgres' && systemTiming
+            ? startPostgresQueryTiming(runtime.backgroundTasks)
+            : undefined,
+        timing: systemTiming
     });
 }
 

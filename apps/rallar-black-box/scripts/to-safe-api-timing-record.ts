@@ -74,6 +74,7 @@ const DETAIL_CLOSED_STRINGS: Readonly<Record<string, readonly string[]>> = {
     readRow: ['result', 'status']
 };
 const COMPONENTS = [
+    'runtime',
     'http',
     'app-inbox',
     'app-inbox-phase',
@@ -117,6 +118,28 @@ export function toSafeApiTimingRecord(
         !isNonNegativeApiTimingNumber(record.durationMs) || !isNonNegativeApiTimingNumber(record.atEpochMs)
     ) {
         return undefined;
+    }
+    if (record.component === 'runtime') {
+        const { type, component, operation, status, atEpochMs, durationMs, details } = record;
+        if (operation !== 'event-loop-lag' || status !== 'ok' || !isApiJsonObject(details)) {
+            return undefined;
+        }
+        const { sampleCount, maxLagMs, p50LagMs } = details;
+        if (
+            !isNonNegativeApiTimingNumber(sampleCount) || !Number.isSafeInteger(sampleCount) || sampleCount === 0 ||
+            !isNonNegativeApiTimingNumber(maxLagMs) || !isNonNegativeApiTimingNumber(p50LagMs) || p50LagMs > maxLagMs
+        ) {
+            return undefined;
+        }
+        return {
+            type,
+            component,
+            operation,
+            status,
+            atEpochMs,
+            durationMs,
+            details: { sampleCount, maxLagMs, p50LagMs }
+        };
     }
     if (record.component === 'group-topology-publication') {
         return toSafeTopologyPromotionRecord(record);

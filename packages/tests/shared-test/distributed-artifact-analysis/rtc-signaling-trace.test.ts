@@ -247,6 +247,51 @@ it('counts messages once per signal type and measures dequeue and relay times se
     expect(report.summary.Offer.dequeueAgeMs).toMatchObject({ measured: 0, median: null });
 });
 
+it('measures attempted relay phases independently, including zero and failures, and counts the envelope once', async () => {
+    const submitted = diagnostic('a', { ...outbound, disposition: 'submission' });
+    const failed = { ...relay, status: 'error', error: { message: 'private-error' } };
+    const local = { ...relay.details, recipientCount: 1, sentCount: 1 };
+    const report = await readTrace([submitted], [
+        { ...failed, operation: 'undelivered', details: { ...relay.details, socketSendMs: 2 } },
+        { ...failed, operation: 'local-send', durationMs: 7, details: { ...local, socketSendMs: 1, currentnessMs: 6 } },
+        { ...failed, durationMs: 9, details: { ...relay.details, socketSendMs: 0, publicationMs: 9 } },
+        { ...relay, durationMs: 10, details: { ...local, socketSendMs: 0, currentnessMs: 2, publicationMs: 8, sdp: 'private-sdp' } }
+    ]);
+    expect(report.negotiations[0].offer.messages[0].server).toMatchObject([
+        { stage: 'undelivered', status: 'error', socketSendMs: 2 },
+        { stage: 'local-send', status: 'error', socketSendMs: 1, currentnessMs: 6 },
+        { stage: 'cluster-notice', status: 'error', socketSendMs: 0, publicationMs: 9 },
+        { stage: 'cluster-notice', status: 'ok', socketSendMs: 0, currentnessMs: 2, publicationMs: 8 }
+    ]);
+    expect(report.summary.Offer).toMatchObject({
+        messages: 1,
+        outcomes: { 'relay-error': 1 },
+        relayDurationMs: { measured: 4, median: 8, p95: 10, max: 10 },
+        socketSendMs: { measured: 4, median: 0.5, p95: 2, max: 2 },
+        currentnessMs: { measured: 2, median: 4, p95: 6, max: 6 },
+        publicationMs: { measured: 2, median: 8.5, p95: 9, max: 9 }
+    });
+    expect(report.summary.IceCandidate.publicationMs).toEqual({ measured: 0, median: null, p95: null, max: null });
+});
+
+it('reports PostgreSQL phase totals per observed relay attempt and does not infer unobserved queries', async () => {
+    const queries = { queryCount: 2, queryPreSendMs: 0, queryResponseMs: 1.5, queryCompletionMs: 0.25 };
+    const another = { queryCount: 1, queryPreSendMs: 0.5, queryResponseMs: 0.5, queryCompletionMs: 0 };
+    const report = await readTrace([diagnostic('a', { ...outbound, disposition: 'submission' })], [
+        { ...relay, details: { ...relay.details, ...queries, publicationMs: 2, sql: 'private-query' } },
+        relay,
+        { ...relay, details: { ...relay.details, ...another, publicationMs: 1 } }
+    ]);
+    expect(report.negotiations[0].offer.messages[0].server).toMatchObject([queries, { stage: 'cluster-notice' }, another]);
+    expect(report.summary.Offer).toMatchObject({
+        queryCount: 3,
+        queryPreSendMs: { measured: 2, median: 0.25, p95: 0.5, max: 0.5 },
+        queryResponseMs: { measured: 2, median: 1, p95: 1.5, max: 1.5 },
+        queryCompletionMs: { measured: 2, median: 0.125, p95: 0.25, max: 0.25 }
+    });
+    expect(report.summary.Answer.queryCount).toBeNull();
+});
+
 it('tracks observed outstanding envelopes per replica in event time and flags dequeues without a captured enqueue', async () => {
     const submitted = { ...outbound, disposition: 'submission' };
     const queue = (atEpochMs: number, operation: string, msgId: string, publisherId = 'one') => ({

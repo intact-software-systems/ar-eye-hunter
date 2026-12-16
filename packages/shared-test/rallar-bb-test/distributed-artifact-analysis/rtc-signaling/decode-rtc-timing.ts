@@ -1,7 +1,47 @@
 import { isApiJsonObject, type ApiJsonObject, type ApiJsonValue } from '../../../../shared/api/api-json-value.ts';
-import { RTC_SIGNALING_STAGES } from '../../../../shared/webrtc/rtc-signaling-diagnostics.ts';
-import { isNonnegativeInteger } from '../../browser/diagnostic-recording/routine-diagnostic-values.ts';
-import { isFiniteNumber, isOneOf } from '../artifact-json-value-guards.ts';
+import {
+    RTC_SIGNALING_STAGES,
+    type RtcSignalingQueryDetails
+} from '../../../../shared/webrtc/rtc-signaling-diagnostics.ts';
+import {
+    isNonnegativeInteger,
+    isNonnegativeNumber
+} from '../../browser/diagnostic-recording/routine-diagnostic-values.ts';
+import { isOneOf } from '../artifact-json-value-guards.ts';
+
+export type RtcTiming = QueueTiming | RelayTiming | ReceiverTiming;
+
+export interface RtcRelayPhases extends Partial<RtcSignalingQueryDetails> {
+    readonly socketSendMs?: number;
+    readonly currentnessMs?: number;
+    readonly publicationMs?: number;
+}
+
+export interface VolatileDrain extends ApiJsonObject {
+    readonly type: 'rallar.timing';
+    readonly component: 'ws-volatile-worker';
+    readonly operation: 'effect-drain';
+    readonly status: 'ok';
+    readonly durationMs: number;
+    readonly atEpochMs: number;
+    readonly details: {
+        readonly publisherId: string;
+        readonly claimedCount: number;
+        readonly completedCount: number;
+        readonly rescheduledCount: number;
+        readonly rejectedCount: number;
+        readonly deferredCount: number;
+        readonly signalDispatches: number;
+        readonly otherDispatches: number;
+        readonly selectionDurationMs: number;
+        readonly claimDurationMs: number;
+        readonly runDurationMs: number;
+        readonly releaseDurationMs: number;
+        readonly queueWaitMs: number;
+    };
+}
+
+export const API_TIMING_IDENTITY = /^[A-Za-z0-9_.:%|/@-]{1,512}$/;
 
 interface Timing extends ApiJsonObject {
     readonly type: 'rallar.timing';
@@ -27,7 +67,7 @@ interface RelayTiming extends Timing {
     readonly component: 'rtc-signaling-relay';
     readonly operation: typeof RTC_SIGNALING_STAGES.relay[number];
     readonly sessionId: string;
-    readonly details: MessageKey & { readonly recipientCount: number; readonly sentCount: number; };
+    readonly details: MessageKey & RtcRelayPhases & { readonly recipientCount: number; readonly sentCount: number; };
 }
 interface ReceiverTiming extends Timing {
     readonly component: 'rtc-signaling-receiver';
@@ -41,20 +81,17 @@ interface ReceiverTiming extends Timing {
     };
 }
 
-export const API_TIMING_IDENTITY = /^[A-Za-z0-9_.:%|/@-]{1,512}$/;
 function isIdentity(value: ApiJsonValue): value is string {
     return typeof value === 'string' && API_TIMING_IDENTITY.test(value);
 }
-function isTime(value: ApiJsonValue): value is number {
-    return isFiniteNumber(value) && value >= 0;
-}
 
 /** Replica work spans messages and has no single trace id. Never retain worker or effect keys. */
-export function decodeVolatileDrain(row: ApiJsonObject) {
+export function decodeVolatileDrain(row: ApiJsonObject): VolatileDrain | undefined {
     const { type, component, operation, status, durationMs, atEpochMs, details } = row;
     if (
         component !== 'ws-volatile-worker' || type !== 'rallar.timing' || operation !== 'effect-drain' ||
-        status !== 'ok' || !isTime(atEpochMs) || !isTime(durationMs) || !isApiJsonObject(details)
+        status !== 'ok' || !isNonnegativeNumber(atEpochMs) || !isNonnegativeNumber(durationMs) ||
+        !isApiJsonObject(details)
     ) {
         return undefined;
     }
@@ -78,8 +115,10 @@ export function decodeVolatileDrain(row: ApiJsonObject) {
         !isNonnegativeInteger(rescheduledCount) || !isNonnegativeInteger(rejectedCount) ||
         !isNonnegativeInteger(deferredCount) ||
         !isNonnegativeInteger(signalDispatches) || !isNonnegativeInteger(otherDispatches) ||
-        signalDispatches + otherDispatches > claimedCount || !isTime(selectionDurationMs) || !isTime(claimDurationMs) ||
-        !isTime(runDurationMs) || !isTime(releaseDurationMs) || !isTime(queueWaitMs)
+        signalDispatches + otherDispatches > claimedCount || !isNonnegativeNumber(selectionDurationMs) ||
+        !isNonnegativeNumber(claimDurationMs) ||
+        !isNonnegativeNumber(runDurationMs) || !isNonnegativeNumber(releaseDurationMs) ||
+        !isNonnegativeNumber(queueWaitMs)
     ) {
         return undefined;
     }
@@ -105,14 +144,15 @@ export function decodeVolatileDrain(row: ApiJsonObject) {
             releaseDurationMs,
             queueWaitMs
         }
-    } as const;
+    };
 }
 
 /** Rebuild from closed scalar fields. Never forward candidate, SDP, route or exception payloads. */
-export function decodeRtcTiming(row: ApiJsonObject): QueueTiming | RelayTiming | ReceiverTiming | undefined {
+export function decodeRtcTiming(row: ApiJsonObject): RtcTiming | undefined {
     const { component, operation, sessionId, traceId, atEpochMs, durationMs, status, details, type } = row;
     if (
-        type !== 'rallar.timing' || !isIdentity(traceId) || !isTime(atEpochMs) || !isTime(durationMs) ||
+        type !== 'rallar.timing' || !isIdentity(traceId) || !isNonnegativeNumber(atEpochMs) ||
+        !isNonnegativeNumber(durationMs) ||
         !isOneOf(status, ['ok', 'error'] as const) || !isApiJsonObject(details)
     ) {
         return undefined;
@@ -125,8 +165,9 @@ export function decodeRtcTiming(row: ApiJsonObject): QueueTiming | RelayTiming |
     if (component === 'rtc-signaling-queue') {
         const { queueAgeMs, expiresAtMs } = details;
         if (
-            !isOneOf(operation, RTC_SIGNALING_STAGES.queue) || !isIdentity(publisherId) || !isTime(queueAgeMs) ||
-            !isTime(expiresAtMs)
+            !isOneOf(operation, RTC_SIGNALING_STAGES.queue) || !isIdentity(publisherId) ||
+            !isNonnegativeNumber(queueAgeMs) ||
+            !isNonnegativeNumber(expiresAtMs)
         ) {
             return undefined;
         }
@@ -135,41 +176,85 @@ export function decodeRtcTiming(row: ApiJsonObject): QueueTiming | RelayTiming |
     if (!isIdentity(sessionId) || (sentCount !== 0 && sentCount !== 1)) {
         return undefined;
     }
-    if (component === 'rtc-signaling-receiver') {
-        const { receiverId, socketGenerationStartedAtEpochMs } = details;
-        if (
-            !isOneOf(operation, RTC_SIGNALING_STAGES.receiver) || !isIdentity(publisherId) || !isIdentity(receiverId) ||
-            (operation === 'local-send') !== (sentCount === 1) ||
-            (operation === 'send-failed') !== (status === 'error') ||
-            (socketGenerationStartedAtEpochMs !== undefined && !isTime(socketGenerationStartedAtEpochMs))
-        ) {
-            return undefined;
-        }
-        return {
-            ...common,
-            component,
-            operation,
-            sessionId,
-            details: {
-                senderId,
-                msgId,
-                publisherId,
-                receiverId,
-                sentCount,
-                ...(socketGenerationStartedAtEpochMs === undefined ? {} : { socketGenerationStartedAtEpochMs })
-            }
-        };
+    const recipient = { ...common, sessionId };
+    const delivery = { senderId, msgId, sentCount };
+    if (component === 'rtc-signaling-relay' && isOneOf(operation, RTC_SIGNALING_STAGES.relay)) {
+        return decodeRelayTiming({ ...recipient, component, operation }, delivery, details);
     }
-    const { recipientCount } = details;
-    // A stale local socket can receive the signal before a cluster publication.
+    const { receiverId, socketGenerationStartedAtEpochMs } = details;
     if (
-        component !== 'rtc-signaling-relay' || !isOneOf(operation, RTC_SIGNALING_STAGES.relay) ||
-        (recipientCount !== 0 && recipientCount !== 1) || sentCount > recipientCount ||
-        (operation === 'local-send' && sentCount !== 1) || (operation === 'undelivered' && sentCount !== 0) ||
-        (operation === 'expired-before-dispatch' && recipientCount !== 0) ||
-        (status === 'error' && operation !== 'cluster-notice')
+        component !== 'rtc-signaling-receiver' || !isOneOf(operation, RTC_SIGNALING_STAGES.receiver) ||
+        !isIdentity(publisherId) || !isIdentity(receiverId) ||
+        (operation === 'local-send') !== (sentCount === 1) ||
+        (operation === 'send-failed') !== (status === 'error') ||
+        (socketGenerationStartedAtEpochMs !== undefined && !isNonnegativeNumber(socketGenerationStartedAtEpochMs))
     ) {
         return undefined;
     }
-    return { ...common, component, operation, sessionId, details: { senderId, msgId, recipientCount, sentCount } };
+    return {
+        ...recipient,
+        component,
+        operation,
+        details: {
+            ...delivery,
+            publisherId,
+            receiverId,
+            ...(socketGenerationStartedAtEpochMs === undefined ? {} : { socketGenerationStartedAtEpochMs })
+        }
+    };
+}
+
+function decodeRelayTiming(
+    relay: Timing & Pick<RelayTiming, 'sessionId' | 'component' | 'operation'>,
+    delivery: MessageKey & { readonly sentCount: number; },
+    details: ApiJsonObject
+): RelayTiming | undefined {
+    const { operation, status } = relay;
+    const { sentCount } = delivery;
+    const { recipientCount, socketSendMs, currentnessMs, publicationMs } = details;
+    const queries = decodeRelayQueries(details);
+    // A stale local socket can receive the signal before a cluster publication.
+    if (
+        !queries || (recipientCount !== 0 && recipientCount !== 1) || sentCount > recipientCount ||
+        (operation === 'local-send' && sentCount !== 1) || (operation === 'undelivered' && sentCount !== 0) ||
+        (operation === 'expired-before-dispatch' &&
+            (recipientCount !== 0 || status === 'error' || socketSendMs !== undefined ||
+                queries.queryCount !== undefined)) ||
+        (socketSendMs !== undefined && !isNonnegativeNumber(socketSendMs)) ||
+        (currentnessMs !== undefined && (sentCount !== 1 || !isNonnegativeNumber(currentnessMs))) ||
+        (publicationMs !== undefined && (operation !== 'cluster-notice' || !isNonnegativeNumber(publicationMs))) ||
+        (status === 'error' && operation === 'local-send' && currentnessMs === undefined) ||
+        (status === 'error' && operation === 'undelivered' && socketSendMs === undefined)
+    ) {
+        return undefined;
+    }
+    return {
+        ...relay,
+        details: {
+            ...delivery,
+            ...queries,
+            recipientCount,
+            ...(socketSendMs === undefined ? {} : { socketSendMs }),
+            ...(currentnessMs === undefined ? {} : { currentnessMs }),
+            ...(publicationMs === undefined ? {} : { publicationMs })
+        }
+    };
+}
+
+function decodeRelayQueries(details: ApiJsonObject): Partial<RtcSignalingQueryDetails> | undefined {
+    const { queryCount, queryPreSendMs, queryResponseMs, queryCompletionMs } = details;
+    if (
+        queryCount === undefined && queryPreSendMs === undefined && queryResponseMs === undefined &&
+        queryCompletionMs === undefined
+    ) {
+        return {};
+    }
+    if (
+        !isNonnegativeInteger(queryCount) || queryCount === 0 ||
+        !isNonnegativeNumber(queryPreSendMs) || !isNonnegativeNumber(queryResponseMs) ||
+        !isNonnegativeNumber(queryCompletionMs)
+    ) {
+        return undefined;
+    }
+    return { queryCount, queryPreSendMs, queryResponseMs, queryCompletionMs };
 }

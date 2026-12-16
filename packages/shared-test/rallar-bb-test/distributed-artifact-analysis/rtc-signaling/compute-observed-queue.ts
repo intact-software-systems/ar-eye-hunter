@@ -1,7 +1,5 @@
-import type { decodeVolatileDrain } from './decode-rtc-timing.ts';
+import type { VolatileDrain } from './decode-rtc-timing.ts';
 import type { Message, ServerJoin } from './join-rtc-api-timing.ts';
-
-type VolatileDrain = NonNullable<ReturnType<typeof decodeVolatileDrain>>;
 
 interface QueueTransition {
     readonly atEpochMs: number;

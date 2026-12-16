@@ -1,4 +1,9 @@
-import { describe, expect, it } from 'vitest';
+import {
+    describe,
+    expect,
+    it,
+    vi
+} from 'vitest';
 
 import type { ClientAuthorisedWsSessionConnectAppInboxPayload } from '@shared-server/rallar-system/client-state/inbox/app-client-inbox-contracts.ts';
 import {
@@ -210,6 +215,119 @@ describe('the RTC signaling relay', () => {
         });
     });
 
+    it.each([
+        { outcome: 'current', operation: 'local-send', status: 'ok', durationMs: 10, phases: { socketSendMs: 3, currentnessMs: 7 } },
+        { outcome: 'stale', operation: 'cluster-notice', status: 'ok', durationMs: 21, phases: { socketSendMs: 3, currentnessMs: 7, publicationMs: 11 } },
+        { outcome: 'send failure', operation: 'undelivered', status: 'error', durationMs: 3, phases: { socketSendMs: 3 } },
+        { outcome: 'read failure', operation: 'local-send', status: 'error', durationMs: 10, phases: { socketSendMs: 3, currentnessMs: 7 } },
+        {
+            outcome: 'publish failure',
+            operation: 'cluster-notice',
+            status: 'error',
+            durationMs: 21,
+            phases: { socketSendMs: 3, currentnessMs: 7, publicationMs: 11 }
+        }
+    ])('attributes only the relay stages attempted through $outcome', async ({ outcome, operation, status, durationMs, phases }) => {
+        const fixture = await createServerIngressFixture(undefined, 'sender');
+        await connectReceiver(fixture);
+        const timing: RallarTimingEvent[] = [];
+        const query = { queryCount: 1, queryPreSendMs: 2, queryResponseMs: 3, queryCompletionMs: 1 };
+        let scoped = false;
+        let now = Date.now();
+        const send = fixture.service.sendToTargetsWithResult.bind(fixture.service);
+        vi.spyOn(fixture.service, 'sendToTargetsWithResult').mockImplementation((input) => {
+            now += 3;
+            if (outcome === 'send failure') {
+                throw new Error(outcome);
+            }
+            return send(input);
+        });
+        installRtcSignalingWsTopic({
+            service: fixture.service,
+            publication: {
+                transport: {
+                    publish: async () => {
+                        now += 11;
+                        if (outcome === 'publish failure') {
+                            throw new Error(outcome);
+                        }
+                    },
+                    subscribe: async () => {}
+                },
+                channel: CHANNEL,
+                publisherId: 'publisher-a'
+            },
+            readConnectionCurrentness: async () => {
+                now += 7;
+                if (outcome === 'read failure') {
+                    throw new Error(outcome);
+                }
+                return outcome === 'current';
+            },
+            nowEpochMs: () => now,
+            queryTiming: {
+                run: async (action) => {
+                    scoped = true;
+                    try {
+                        return await action();
+                    }
+                    finally {
+                        scoped = false;
+                    }
+                },
+                getDetails: () => scoped && outcome !== 'send failure' ? query : undefined
+            },
+            timing: (event) => timing.push(event)
+        });
+        const message = signalingMessage('timed');
+        await fixture.service.acceptIncomingMessage(message, 'sender');
+        await expect.poll(() => timing.length).toBeGreaterThan(0);
+        expect(timing[0]).toMatchObject({ component: 'rtc-signaling-relay', operation, status, durationMs });
+        const count = outcome === 'send failure' ? 0 : 1;
+        expect(timing[0].details).toStrictEqual({
+            msgId: message.id.msgId,
+            senderId: 'sender',
+            recipientCount: count,
+            sentCount: count,
+            ...phases,
+            ...(outcome === 'send failure' ? {} : query)
+        });
+        if (outcome === 'publish failure') {
+            expect(timing[0].error?.message).toBe(outcome);
+        }
+    });
+
+    it('records a successful local relay even if the query observer cannot report its measurements', async () => {
+        const fixture = await createServerIngressFixture(undefined, 'sender');
+        const receiver = await connectReceiver(fixture);
+        const timing: RallarTimingEvent[] = [];
+        installRtcSignalingWsTopic({
+            service: fixture.service,
+            publication: undefined,
+            readConnectionCurrentness: async () => true,
+            nowEpochMs: () => 0,
+            timing: (event) => timing.push(event),
+            queryTiming: {
+                run: (action) => action(),
+                getDetails: () => {
+                    throw new Error('observer unavailable');
+                }
+            }
+        });
+        const message = signalingMessage('observer-failure');
+        await fixture.service.acceptIncomingMessage(message, 'sender');
+        await expect.poll(() => timing.length).toBe(1);
+        expect(timing[0]).toMatchObject({ operation: 'local-send', status: 'ok', durationMs: 0 });
+        expect(timing[0].details).toStrictEqual({
+            msgId: message.id.msgId,
+            senderId: 'sender',
+            recipientCount: 1,
+            sentCount: 1,
+            socketSendMs: 0
+        });
+        expect(receiver.sent).toEqual([JSON.stringify(message)]);
+    });
+
     it('correlates safe API socket decisions with local sends and cluster publications', async () => {
         const timing: RallarTimingEvent[] = [];
         const record = (event: RallarTimingEvent) => timing.push(event);
@@ -288,7 +406,14 @@ describe('the RTC signaling relay', () => {
                 status: 'ok',
                 sessionId: 'receiver',
                 traceId: 'trace-offer-1',
-                details: { msgId: local.id.msgId, senderId: 'sender', recipientCount: 1, sentCount: 1 }
+                details: {
+                    msgId: local.id.msgId,
+                    senderId: 'sender',
+                    recipientCount: 1,
+                    sentCount: 1,
+                    socketSendMs: expect.any(Number),
+                    currentnessMs: expect.any(Number)
+                }
             }),
             expect.objectContaining({
                 component: 'rtc-signaling-relay',
@@ -296,7 +421,14 @@ describe('the RTC signaling relay', () => {
                 status: 'ok',
                 sessionId: 'remote',
                 traceId: 'trace-offer-2',
-                details: { msgId: remote.id.msgId, senderId: 'sender', recipientCount: 0, sentCount: 0 }
+                details: {
+                    msgId: remote.id.msgId,
+                    senderId: 'sender',
+                    recipientCount: 0,
+                    sentCount: 0,
+                    socketSendMs: expect.any(Number),
+                    publicationMs: expect.any(Number)
+                }
             })
         ]));
     });
