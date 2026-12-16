@@ -314,7 +314,7 @@ Message ownership is concentrated under [`messages/`](./messages/):
   and never relays it again. A handle's `cancel()` reaches only its own tab's carriers.
 - [BrowserTypedMessageChannels](./messages/browser-typed-message-channels.ts)
   owns typed channels and the current RTC-with-WS and WS-then-RTC policies.
-- [BrowserOrderingTrackBreaks](./connection/browser-ordering-track-breaks.ts)
+- [BrowserOrderingTrackBreaks](./messages/browser-ordering-track-breaks.ts)
   is the page's one `rallar.messages.onOrderingTrackBreak` listener set (D1109).
   A hop-ordered track at a browser session is delivered in order, and the page
   is told what was skipped: the session gives up a gap its last renewal timer

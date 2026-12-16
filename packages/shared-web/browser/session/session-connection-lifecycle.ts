@@ -1,6 +1,5 @@
 import { toAuthSessionKey } from '@shared-web/browser/auth/to-auth-session-key.ts';
 import type { RallarConnectionRuntimePort } from '@shared-web/browser/composition/browser-facade-runtime-state.ts';
-import type { BrowserOrderingTrackBreaks } from '@shared-web/browser/connection/browser-ordering-track-breaks.ts';
 import {
     RALLAR_NOT_CONNECTED_MESSAGE,
     type BrowserTransportInitOptions,
@@ -12,6 +11,7 @@ import { createBrowserConnectionReservation } from '@shared-web/browser/connecti
 import type { MiddlewareInitOptions } from '@shared-web/browser/connection/initialise-browser-middleware.ts';
 import type { RallarDiagnosticsPorts } from '@shared-web/browser/connection/rallar-diagnostics-ports.ts';
 import { checkRtcCaptureCompatibility } from '@shared-web/browser/connection/rallar-rtc-capture-connection-required-error.ts';
+import type { BrowserOrderingTrackBreaks } from '@shared-web/browser/messages/browser-ordering-track-breaks.ts';
 import type { BrowserSessionDeliveries } from '@shared-web/browser/messages/browser-session-deliveries.ts';
 import type { ApiMiddleware } from '@shared-web/browser/rallar-connection-facade.ts';
 import {

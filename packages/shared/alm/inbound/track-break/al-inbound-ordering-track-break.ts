@@ -1,6 +1,6 @@
-import type { ALDeliveryCarrier } from '../../al-contracts/al-control-value-codec.ts';
+import type { ALDeliveryCarrier } from '../../../al-contracts/al-control-value-codec.ts';
+import type { ALInboundOrderingSkipReason } from '../al-inbound-runtime-diagnostics.ts';
 import type { ALInboundResyncCursor } from './al-inbound-resync-required.ts';
-import type { ALInboundOrderingSkipReason } from './al-inbound-runtime-diagnostics.ts';
 
 /** One sender's ordered conversation as a receiver tracks it: its ordering key in one epoch. */
 export interface ALInboundOrderingConversation {

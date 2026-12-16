@@ -3,11 +3,11 @@ import type {
     RallarBrowserFacadeRuntimeContext,
     RallarConnectionRuntimePort
 } from '@shared-web/browser/composition/browser-facade-runtime-state.ts';
-import type { BrowserOrderingTrackBreaks } from '@shared-web/browser/connection/browser-ordering-track-breaks.ts';
 import type {
     BrowserTransportRuntime,
     BrowserTransportRuntimePort
 } from '@shared-web/browser/connection/browser-transport-runtime.ts';
+import type { BrowserOrderingTrackBreaks } from '@shared-web/browser/messages/browser-ordering-track-breaks.ts';
 import type { BrowserSessionDeliveries } from '@shared-web/browser/messages/browser-session-deliveries.ts';
 import type {
     ApiMiddleware,

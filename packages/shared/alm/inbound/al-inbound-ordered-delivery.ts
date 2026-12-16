@@ -10,10 +10,6 @@ import {
     computeALInboundBufferedRelease,
     type ALInboundBufferedRelease
 } from './admission/compute-al-inbound-admission.ts';
-import {
-    recordALInboundOrderingSkips,
-    toALInboundOrderingSkips
-} from './admission/record-al-inbound-ordering-skips.ts';
 import { retryALInboundLostWrite } from './admission/retry-al-inbound-lost-write.ts';
 import { validateALInboundCommitBundle } from './admission/validate-al-inbound-commit-bundle.ts';
 import type { ALInboundBufferedReleaseReadDto, ALInboundCommitBundle } from './al-inbound-admission-store.ts';
@@ -27,7 +23,6 @@ import {
     computeALInboundBufferedReleasePlanningObservations,
     computeALInboundPredecessorReadiness
 } from './al-inbound-planner-snapshot.ts';
-import { toALInboundResyncCursor } from './al-inbound-resync-required.ts';
 import type { ALInboundDispatchDisposition } from './al-inbound-runtime-diagnostics.ts';
 import {
     isAuthorizedStoredWsClientDelivery,
@@ -40,6 +35,11 @@ import {
 } from './prepare-al-inbound-commit-bundle.ts';
 import { resolveALInboundSignFailurePolicy } from './receipt-proof/is-al-inbound-recipient-receipt.ts';
 import { signALInboundReceiptControls } from './receipt-proof/sign-al-inbound-receipt-controls.ts';
+import { toALInboundResyncCursor } from './track-break/al-inbound-resync-required.ts';
+import {
+    recordALInboundOrderingSkips,
+    toALInboundOrderingSkips
+} from './track-break/record-al-inbound-ordering-skips.ts';
 
 const MISSING_WITHOUT_COMPLETION = 'Inbound buffered message is missing without durable completion evidence';
 

@@ -9,9 +9,9 @@ import {
 
 import { configureApiClient } from '@shared-web/browser/api-client-config.ts';
 import { createDefaultBrowserSessionQosInputs } from '@shared-web/browser/composition/browser-session-composition.ts';
-import { BrowserOrderingTrackBreaks } from '@shared-web/browser/connection/browser-ordering-track-breaks.ts';
 import { BrowserTransportRuntime } from '@shared-web/browser/connection/browser-transport-runtime.ts';
 import { toRallarDiagnosticsPorts } from '@shared-web/browser/connection/rallar-diagnostics-ports.ts';
+import { BrowserOrderingTrackBreaks } from '@shared-web/browser/messages/browser-ordering-track-breaks.ts';
 import * as heartbeat from '@shared-web/browser/session/browser-session-heartbeat.ts';
 import * as stateSnapshots from '@shared-web/browser/state-read/refresh-state-snapshots.ts';
 import type { ApiConfigResponse } from '@shared/api/api-config.ts';

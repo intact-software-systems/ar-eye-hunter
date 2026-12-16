@@ -23,7 +23,6 @@ import type { ALDurableWorkOwnership } from '../work/al-durable-work-ownership.t
 import type { ALOrderingObserver } from './admission/resolve-al-ordering-observer-role.ts';
 import type { ALInboundAdmissionStore, ALInboundPlanner } from './al-inbound-admission-store.ts';
 import type { ALInboundDuplicateCause } from './al-inbound-planner-snapshot.ts';
-import type { ALInboundResyncRequired } from './al-inbound-resync-required.ts';
 import {
     recordALInboundAdmissionOutcome,
     type ALInboundRuntimeDiagnosticsSink
@@ -47,6 +46,7 @@ import {
     type ALInboundReceiver
 } from './read-al-inbound-message-authorization.ts';
 import type { ALInboundReceiptProofs } from './receipt-proof/sign-al-inbound-receipt-controls.ts';
+import type { ALInboundResyncRequired } from './track-break/al-inbound-resync-required.ts';
 
 export interface ALInboundRuntimeStores {
     readonly admissionStore: ALInboundAdmissionStore;

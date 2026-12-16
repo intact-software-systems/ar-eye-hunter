@@ -5,18 +5,18 @@ import {
     vi
 } from 'vitest';
 
-import { BrowserOrderingTrackBreaks } from '@shared-web/browser/connection/browser-ordering-track-breaks.ts';
+import { BrowserOrderingTrackBreaks } from '@shared-web/browser/messages/browser-ordering-track-breaks.ts';
 import { newALUnicastMessage, type ALMessage } from '@shared/al-contracts/al-contract.ts';
 import { toALOrderingTrackKey } from '@shared/al-contracts/al-runtime.ts';
 import { AL_INBOUND_MAX_ORDERING_TRACKS } from '@shared/alm/inbound/admission/evict-al-inbound-ordering-tracks-past-cap.ts';
-import type { ALInboundOrderingTrackBreak } from '@shared/alm/inbound/al-inbound-ordering-track-break.ts';
-import type { ALInboundResyncRequired } from '@shared/alm/inbound/al-inbound-resync-required.ts';
 import type {
     ALInboundOrderingSkipReason,
     ALInboundRuntimeDiagnosticsEvent,
     ALInboundRuntimeDiagnosticsSink
 } from '@shared/alm/inbound/al-inbound-runtime-diagnostics.ts';
 import { ALInboundAcknowledgementEvidence } from '@shared/alm/inbound/control/al-inbound-acknowledgement-evidence.ts';
+import type { ALInboundOrderingTrackBreak } from '@shared/alm/inbound/track-break/al-inbound-ordering-track-break.ts';
+import type { ALInboundResyncRequired } from '@shared/alm/inbound/track-break/al-inbound-resync-required.ts';
 import type { ALStorageEvent } from '@shared/alm/storage/al-storage-event.ts';
 import { AL_VOLATILE_SESSION_MAX_AGE_MS } from '@shared/alm/volatile-budget/al-volatile-session-budget.ts';
 import { ALWorkBatchObservations } from '@shared/alm/work/al-work-batch-observations.ts';

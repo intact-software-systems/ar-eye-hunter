@@ -14,13 +14,13 @@ import {
     type ALInboundRuntimeStores,
     type ALVolatileInboundRuntimeStores
 } from '../alm/inbound/al-inbound-message-runtime.ts';
-import type { ALInboundResyncRequired } from '../alm/inbound/al-inbound-resync-required.ts';
 import {
     ALInboundRtcAckObservation,
     type ALInboundRuntimeDiagnosticsSink
 } from '../alm/inbound/al-inbound-runtime-diagnostics.ts';
 import { toALRtcPeerSource } from '../alm/inbound/al-inbound-source-validation.ts';
 import { createDefaultALInboundRuntimeResources } from '../alm/inbound/create-default-al-inbound-runtime-resources.ts';
+import type { ALInboundResyncRequired } from '../alm/inbound/track-break/al-inbound-resync-required.ts';
 import type { ALOutboundCancelOutcome, ALOutboundEnqueueResult } from '../alm/outbound/al-outbound-message-runtime.ts';
 import type { ALDurableWorkOwnership } from '../alm/work/al-durable-work-ownership.ts';
 import {

@@ -1,4 +1,4 @@
-import { BrowserOrderingTrackBreaks } from '@shared-web/browser/connection/browser-ordering-track-breaks.ts';
+import { BrowserOrderingTrackBreaks } from '@shared-web/browser/messages/browser-ordering-track-breaks.ts';
 import {
     createBrowserMessagingComposition,
     createBrowserRealtimeCoreComposition,

@@ -1,6 +1,6 @@
 import type { ALInboundDeliveredMarkersReport } from '../inbound/admission/evict-al-inbound-delivered-markers-past-cap.ts';
 import type { ALInboundOrderingTracksReport } from '../inbound/admission/evict-al-inbound-ordering-tracks-past-cap.ts';
-import type { ALInboundOrderingTrackBreak } from '../inbound/al-inbound-ordering-track-break.ts';
+import type { ALInboundOrderingTrackBreak } from '../inbound/track-break/al-inbound-ordering-track-break.ts';
 import type { ALStorageResetEvent, ALStorageResetSink } from '../open-indexed-db-admission-database.ts';
 import type { ALStorageUnavailable } from './al-storage-unavailable.ts';
 

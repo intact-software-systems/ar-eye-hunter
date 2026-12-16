@@ -1,4 +1,4 @@
-import type { RallarOrderingTrackBreakListener } from '@shared-web/browser/connection/browser-ordering-track-breaks.ts';
+import type { RallarOrderingTrackBreakListener } from '@shared-web/browser/messages/browser-ordering-track-breaks.ts';
 import type { EdgeOrderArrivals } from '@shared-web/browser/messages/edge-order/edge-order-arrivals.ts';
 import type { EdgeOrderSendStreams } from '@shared-web/browser/messages/edge-order/edge-order-send-streams.ts';
 import type {

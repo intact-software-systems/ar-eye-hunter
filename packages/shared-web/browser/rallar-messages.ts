@@ -41,7 +41,7 @@ export type {
     RallarWsMessageLane
 } from '@shared-web/browser/messages/rallar-message-operations.ts';
 
-export type { RallarOrderingTrackBreakListener } from '@shared-web/browser/connection/browser-ordering-track-breaks.ts';
+export type { RallarOrderingTrackBreakListener } from '@shared-web/browser/messages/browser-ordering-track-breaks.ts';
 export type { ALAckMode } from '@shared/al-contracts/al-contract.ts';
 export type { ALDurabilityAlgo, ALQosPolicyRequest, ALReceiptMode } from '@shared/al-contracts/al-policy.ts';
 export type {
@@ -73,8 +73,8 @@ export type { ALInboundOrderingCounters } from '@shared/alm/inbound/admission/al
 export type {
     ALInboundOrderingConversation,
     ALInboundOrderingTrackBreak
-} from '@shared/alm/inbound/al-inbound-ordering-track-break.ts';
-export type { ALInboundResyncCursor } from '@shared/alm/inbound/al-inbound-resync-required.ts';
+} from '@shared/alm/inbound/track-break/al-inbound-ordering-track-break.ts';
+export type { ALInboundResyncCursor } from '@shared/alm/inbound/track-break/al-inbound-resync-required.ts';
 export type { ALOrderedTrackRateLimits } from '@shared/alm/outbound/admission/sequencing/al-ordered-track-rate.ts';
 export type { ALOutboundCongestionEpisodes } from '@shared/alm/outbound/congestion/al-outbound-congestion-episodes.ts';
 export type { ALOutboundPublicationFigures } from '@shared/alm/outbound/publication/al-outbound-publication-figures.ts';

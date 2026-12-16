@@ -4,10 +4,6 @@ import type { ALOrderingObservation, ALOrderingTrackSnapshot, ALSeqRange } from 
 import type { ALWorkOutcome, ALWorkQueuePort } from '../../work/al-work-queue-port.ts';
 import { computeALInboundWaitedSeq } from '../admission/al-inbound-delivery-progress.ts';
 import { recordALInboundOrderingPosition } from '../admission/record-al-inbound-ordering-position.ts';
-import {
-    recordALInboundOrderingSkips,
-    toALInboundOrderingSkips
-} from '../admission/record-al-inbound-ordering-skips.ts';
 import type { ALOrderingObserver } from '../admission/resolve-al-ordering-observer-role.ts';
 import type {
     ALInboundAdmissionStore,
@@ -38,6 +34,10 @@ import {
     signALInboundReceiptEffects,
     type ALInboundReceiptProofs
 } from '../receipt-proof/sign-al-inbound-receipt-controls.ts';
+import {
+    recordALInboundOrderingSkips,
+    toALInboundOrderingSkips
+} from '../track-break/record-al-inbound-ordering-skips.ts';
 import {
     computeALGapRenewalDelayMs,
     computeALInboundStillMissingRanges,

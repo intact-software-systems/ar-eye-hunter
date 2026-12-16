@@ -1100,7 +1100,7 @@ sender is NACKed. When the admission accepts a message `resync-required`, or
 [`ALInboundOrderedDelivery`](./al-inbound-ordered-delivery.ts) can no longer order a buffered
 release, the runtime hands `{ msg, cursor }` to the optional `onResyncRequired` sink after the
 NACK has committed, so the page is told of a resynchronization the sender is already told of. The
-cursor ([`ALInboundResyncCursor`](./al-inbound-resync-required.ts)) is where the track stands:
+cursor ([`ALInboundResyncCursor`](./track-break/al-inbound-resync-required.ts)) is where the track stands:
 `orderingKey`, `senderId`, `epoch`, `lastContiguousSeq`, `expectedSeq`, `observedSeq` and
 `carrier`. The runtime resets no track after a resynchronization; the sender's new epoch is a new
 track. Without the sink -- the WS server's case -- the message is dropped as before and the

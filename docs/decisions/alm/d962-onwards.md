@@ -4759,14 +4759,14 @@ The third question and its options, word for word as put to the maintainer on 20
   `packages/shared/alm/inbound/al-inbound-ordered-delivery.ts`,
   `packages/shared/alm/inbound/al-inbound-durable-effect-store.ts`,
   `packages/shared/alm/inbound/al-inbound-message-admission.ts`,
-  `packages/shared/alm/inbound/admission/record-al-inbound-ordering-skips.ts`,
-  `packages/shared/alm/inbound/al-inbound-ordering-track-break.ts`,
-  `packages/shared-web/browser/connection/browser-ordering-track-breaks.ts`,
+  `packages/shared/alm/inbound/track-break/record-al-inbound-ordering-skips.ts`,
+  `packages/shared/alm/inbound/track-break/al-inbound-ordering-track-break.ts`,
+  `packages/shared-web/browser/messages/browser-ordering-track-breaks.ts`,
   `packages/shared-test/rallar-bb-test/conformance/alm/cell/to-alm-cell-skip-guard.ts`,
   `packages/tests/shared/alm/inbound/gap-renewal/al-inbound-gap-give-up.test.ts`,
   `packages/tests/shared/alm/inbound/al-inbound-held-slot-pass.test.ts`,
   `packages/tests/shared/multicast/rtc-relay-gap-give-up.test.ts`,
-  `packages/tests/shared-web/connection/browser-ordering-track-breaks.test.ts`,
+  `packages/tests/shared-web/messages/browser-ordering-track-breaks.test.ts`,
   `packages/tests/shared-test/alm-cell-skip-guard.test.ts`
 - Source: the step back on #1179 and the maintainer's eight answers, 2026-12-12, 2026-12-13 and
   2026-12-16; #1185.

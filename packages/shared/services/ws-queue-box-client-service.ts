@@ -27,7 +27,6 @@ import {
     type ALInboundRuntimeStores,
     type ALVolatileInboundRuntimeStores
 } from '../alm/inbound/al-inbound-message-runtime.ts';
-import type { ALInboundResyncRequired } from '../alm/inbound/al-inbound-resync-required.ts';
 import {
     recordALInboundDiagnostic,
     type ALInboundConsumerInvocation,
@@ -35,6 +34,7 @@ import {
 } from '../alm/inbound/al-inbound-runtime-diagnostics.ts';
 import { toALInboundSourcePeerId } from '../alm/inbound/al-inbound-source-validation.ts';
 import { createDefaultALInboundRuntimeResources } from '../alm/inbound/create-default-al-inbound-runtime-resources.ts';
+import type { ALInboundResyncRequired } from '../alm/inbound/track-break/al-inbound-resync-required.ts';
 import type { ALOrderedTrackRate } from '../alm/outbound/admission/sequencing/al-ordered-track-rate.ts';
 import { toALOutboundMintingPlan } from '../alm/outbound/admission/sequencing/to-al-outbound-minting-plan.ts';
 import {
