@@ -1,0 +1,238 @@
+# Fjordfall · Graphics and atmosphere
+
+**A living Nordic world** · [Fjordfall product plan](fjordfall.md) · [Living worlds](fjordfall-living-worlds.md)
+
+A child draws a yellow fish and releases it from a timber jetty. A ring
+spreads across the shallows. The fish slips under the reflection of a red
+boathouse and the reeds bend in a gust. That evening the child returns
+with a lantern they drew. Its light reaches the water before they do.
+
+We want a world worth visiting before the first drawing, and a world that
+feels like yours after it. The test for every effect is simple. Can you
+still pick out your fish, tell what it just did and see where to go next?
+
+## Art direction
+
+Use a Nordic storybook palette. Group distant mountains into cool, simple
+silhouettes. Give nearby timber, stone and foliage broad shapes and a few
+handcrafted details. Reserve the strongest contrast for the player's
+colours, faces and useful landmarks. Leave open ground for building and
+quiet stretches of water where a single ripple means something.
+
+Keep **Blank world** empty. Respect the choice to hide residents, let
+players turn off ambient wildlife and keep fixed daylight available.
+A player can enjoy a quiet workshop without maintaining a village, waiting
+for a season or returning on a schedule.
+
+## Starting point
+
+The [starter cove](../../apps/fjordfall/src/scene/landscape/fjord-water.ts)
+already approximates reflections of its bridge and skyline. Editable
+landscapes have [underwater lighting](../../apps/fjordfall/src/scene/landscape/underwater-light.ts),
+[daylight and fog](../../apps/fjordfall/src/scene/landscape/daylight.ts),
+[precipitation](../../apps/fjordfall/src/scene/landscape/precipitation.ts)
+and a [northern sky](../../apps/fjordfall/src/scene/landscape/create-northern-sky.ts).
+The [clear-night photo](../../apps/fjordfall/first-play/phone-northern-sky.png)
+and [Broken Bridge crossing](../../apps/fjordfall/first-play/phone-broken-bridge.png)
+show the starting look. The phases below describe proposed improvements.
+
+## First two playable slices
+
+### Phase 1 · Living water
+
+**I can follow my drawing by the trail it leaves.** Start in Archipelago.
+Swim beside a companion, take a homemade boat out past the shallows, turn
+back and stop. Let the wake tell the story of the turn and gradually fade.
+
+- Blend turquoise shallows into deeper blue. Keep the bottom visible close
+  to shore. Break the waterline with narrow bands of foam and small sun
+  glints. Reflect the sky and aurora where the frame budget allows.
+- Make a ring when a creation enters water. Draw a wake behind surface
+  travel, with a lighter trail for a swimming companion. A stationary
+  boat, a submerged fish and a flyer above the surface leave no boat wake.
+- Follow the edited shoreline. Raising a bank should remove foam and
+  ripples from dry ground. Use actual water contact and accepted movement.
+  Keep the cove's fixed bridge reflection out of player-designed worlds.
+- Retain a simple Low surface. Freeze decorative motion with reduced motion
+  and pause. Clear old trails after a teleport, replay or world change.
+
+**Proof.** Capture the same crossing at noon and midnight, above and below
+water. Repeat after a terrain edit and offline reload. Check that the
+player can still see the Sunstone in The Lost Lighthouse and the gold
+landing area in The Broken Bridge. Verify that different graphics settings
+produce the same travel and delivery result.
+
+If players can read depth and movement, explore waterfall spray, bubbles,
+drifting kelp, reflections of nearby creations and bioluminescent coves.
+
+### Phase 2 · Wind and living vegetation
+
+**I can see a breeze travel from the meadow to the water.** Stand still
+in Grasslands and watch a gust pass through grass, flowers, a pine crown
+and the reeds along a pool. Follow its direction by watching a loose leaf.
+
+- Give the scene one wind direction and gust rhythm. Stagger the response
+  across distance. Anchor roots and trunks, bend tips and let heavier
+  branches catch up. Keep flying, driving and swimming controls unchanged.
+- Try a small Blender kit of grass, flowers, reeds and a pine. Place
+  repeated plants from the landscape seed, terrain and vegetation setting.
+  Keep the spawn, paths, doors, parcel targets and building space clear.
+- Remove displaced plants when the player edits a bank. Reopening the
+  same world should restore the same planting. Keep Low and reduced-motion
+  views still and recognisable, even when an optional model is unavailable.
+
+**Proof.** Record a fixed-camera gust and a walk through the same patch.
+Compare moving and still views. Edit, undo, cross a terrain boundary,
+revisit offline and return to Blank world. Check for floating roots,
+visible seams, plants blocking selection and growing resource counts.
+
+## Later phases
+
+Use the proposed order to guide exploration. Revisit it after each pair of
+slices using the comparisons and player observations below.
+
+### Phase 3 · Cinematic lighting and shadows
+
+A cabin should feel welcoming from across the fjord. Let warm window and
+lantern light reach surrounding surfaces. Explore contact shadows under
+drawings, sunlight through trees, cloud shadows, morning mist and long
+evening shadows. At twilight the player should still recognise a face,
+distinguish a path from a drop and find a dark-coloured companion.
+
+### Phase 4 · Handcrafted Blender environment kits
+
+Give each landscape a recognisable skyline and a few objects a player
+would want to borrow for their own world. Offer reusable pieces with
+editable colours and natural places to attach a drawing.
+
+| Landscape | Distinctive pieces |
+| --- | --- |
+| Fjordfall | Timber cabins, pine ridges, stepped waterfalls and orange bridges |
+| Archipelago | Red boathouses, fishing jetties, mooring posts and lighthouses |
+| Highlands | Stone crossings, cairns, heather and mountain trails |
+| Snowlands | Frosted pines, lantern posts, snowy roofs and frozen lake edges |
+| Grasslands | Flower meadows, fences, farm buildings and working windmills |
+| Sky Islands | Cloud banks, suspended ruins, turbines and falling streams |
+| Blank world | An empty start with the same pieces available by choice |
+
+### Phase 5 · Beautiful drawing materials
+
+Let a child compare a wooden dragon, a plush dragon and an ice dragon
+side by side. Offer painted wood, clay, plush, glass, metal, crystal,
+ice, paper, jelly and magical finishes. Try soft edges, outlines, expressive
+eyes, footprints, droplets and snow on a companion's head. Keep the
+original lines and colours recoverable. Applying a finish alone should
+leave weight, grip, collision and the outcome of a race unchanged.
+
+### Phase 6 · Interactive weather
+
+Make weather readable through its surroundings. Rain fills puddles, snow
+takes footprints, fog catches lamplight and a rainbow appears after a
+shower. Explore shelter, storm clouds and player-chosen magical weather
+such as falling stars. Offer a calm alternative to flashes. Any wind or
+ice that changes handling belongs to an explicit gameplay choice.
+
+### Phase 7 · Wildlife and ambient life
+
+Reward standing still. Puffins settle on cliffs, butterflies visit flowers,
+fish jump, rabbits hide, whales surface in the distance and fireflies
+gather near a companion. Let players choose a quiet world. Wildlife should
+leave space for the [optional neighbours](fjordfall-living-worlds.md#optional-neighbours)
+and never compete with a player's companion for attention or controls.
+
+### Phase 8 · Environmental drawing abilities
+
+Let players assign an effect to any shape. A flying shoe leaves a rainbow,
+a refrigerator makes rain, a lamp warms the jetty and a wand opens flowers.
+A drawn moon could bring out stars or a campfire could attract companions.
+Make the affected area, duration and way to stop each effect clear. A
+rainbow that carries a player needs an explicit bridge ability so everyone
+can tell when it is safe to cross.
+
+### Phase 9 · Living villages
+
+Return home to smoke rising from a chimney, a turning waterwheel and a
+delivery line carrying parcels between buildings. Combine editable walls,
+windows, furniture, paths, gardens and lamps with player-built homes.
+Let invited inhabitants use seats, doors and vehicles, and keep a village
+playable when the player chooses to hide its inhabitants.
+
+### Phase 10 · Seasons
+
+Revisit one saved valley in spring blossom, summer midnight sun, autumn
+mist and winter snow. Change the season on demand. Preserve buildings,
+gardens and routes across changes. Give players a separate choice to make
+a frozen lake traversable. Nobody loses progress by spending time away.
+
+### Phase 11 · Cinematic cameras and albums
+
+Let players frame a low driving shot, follow a companion, bank gently
+during flight or pass smoothly below the surface. Offer skippable arrival
+and awakening shots. Explore depth of field in photo mode, weather
+time-lapses and a private **My Fjordfall Album** of postcards. Keep a
+steady camera available and give the player immediate control back.
+
+### Phase 12 · New fantasy landscapes
+
+Choose the next destination by the invention it inspires. Explore **The
+Deep Blue** with a homemade submarine, **Cloud Kingdom** with an airship,
+**Dragon Island** with a heat-loving creature, **The Enchanted Forest**
+with a lantern or **The Forgotten Valley** with a machine that restarts an
+abandoned workshop. Give each a distinct silhouette, palette, soundscape
+and problem with more than one solution.
+
+## How to protect the experience
+
+### Blender and Three.js
+
+Keep editable Blender sources for modular scenery, plant variants, rigs,
+short clips, painted details and named attachment points. Use the existing
+[asset preparation tools](../../scripts/prepare-game-assets/) and
+[Three.js model support](../../packages/game-assets/three/) where they fit.
+Share reusable loading and asset capabilities through Rallar. Fjordfall
+owns the art direction, landscape choices and game rules.
+
+Use Three.js for placement, light, water and reactions. Reuse geometry and
+materials, instance repeated scenery and reduce detail with distance.
+Keep visual effects separate from movement, collisions and shared game
+outcomes. Prefer a simpler effect when a comparison shows little visible
+benefit from extra work.
+
+### Quality and access
+
+| Setting | Proposed look |
+| --- | --- |
+| Low | Strong silhouettes, simple water, still plants and inexpensive grounding shadows |
+| Medium | Local ripples, moving plants, modest particles and warm lights |
+| High | Richer reflections, shadow detail, wildlife animation and atmospheric depth |
+| Ultra | Longer scenic views, denser decoration and finer water and lighting effects |
+
+Keep every creative tool, route, interaction and objective available at
+every quality. Apply reduced motion independently. Preserve the full
+lightweight solo experience offline. Offer extra scenery packs on demand,
+show their size before download and cache chosen packs for offline use.
+If a pack is missing, keep the world editable with lightweight substitutes.
+
+### Evidence before expanding
+
+- **Start with a comparison.** Save the seed, edits, camera, time, quality,
+  viewport and route. Capture matching before and after images plus short
+  motion clips. Include a small, dark drawing and a bright one-block sketch.
+- **Measure the same route.** Compare frame times including the slowest
+  five percent, draw calls and resource counts after repeated visits.
+  Include desktop, tablet and phone browser profiles. Record actual phone
+  results separately when devices are available.
+- **Protect the first visit.** Keep compressed response bodies through
+  offline installation below **2,000,000 bytes**. Run the [cold visit
+  check](../../tests/playwright/fjordfall/first-visit.spec.ts) and
+  [offline journey](../../tests/playwright/fjordfall/offline.spec.ts).
+  Check the new scene again offline with optional assets unavailable.
+- **Check the play, too.** Repeat [underwater](../../tests/playwright/fjordfall/underwater.spec.ts),
+  [weather](../../tests/playwright/fjordfall/weather.spec.ts) and
+  [night photo](../../tests/playwright/fjordfall/northern-sky.spec.ts)
+  journeys where affected. Review each slice independently for visual
+  quality, accessibility, performance and cleanup.
+- **Watch an unaided player.** Can they find their drawing, follow the
+  shoreline and tell what changed when they moved? Do they stop to look,
+  then invent something? Record observations separately from browser
+  results. Simplify effects that obscure a route or compete with a drawing.
