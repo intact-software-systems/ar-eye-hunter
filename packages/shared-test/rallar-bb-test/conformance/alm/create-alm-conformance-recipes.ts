@@ -27,7 +27,7 @@ import type {
     AlmConformanceMessages,
     AlmConformanceOwnerEnd,
     AlmConformanceRecipeGate,
-    AlmConformanceRoleCommandName,
+    AlmConformanceRelayedLoss,
     AlmConformanceRoomTopology,
     AlmConformanceScenarioDefinition,
     AlmConformanceScenarioId,
@@ -234,7 +234,7 @@ interface AlmConformanceRecipeInput extends AlmConformanceCellPartsInput {
     /** Set only on the sender of a scenario at least one of whose origins must admit a relayed gap request. */
     readonly relayedGapRenewalRequestNumber: number | undefined;
     /** Set only on the sender of a scenario some page of which must lose a relayed forward. */
-    readonly relayedLossReleases: readonly AlmConformanceRoleCommandName[] | undefined;
+    readonly relayedLoss: AlmConformanceRelayedLoss | undefined;
     /** Set only on the sender of a scenario with a relayed gap renewal whose receipt may end either way. */
     readonly relayedGapRenewalEitherEndRead: AlmConformanceEitherEndRead | undefined;
     /** Set only on the sender of a scenario none of whose receipts may confirm that role. */
@@ -590,7 +590,7 @@ function toRoleCells(
             relayedReceiptOrigins: role === 'sender' ? definition.relayedReceiptOrigins : undefined,
             relayedGapRenewalRequestNumber: role === 'sender' ? definition.relayedGapRenewalRequestNumber : undefined,
             relayedGapRenewalEitherEndRead: role === 'sender' ? definition.relayedGapRenewalEitherEndRead : undefined,
-            relayedLossReleases: role === 'sender' ? definition.relayedLossReleases : undefined,
+            relayedLoss: role === 'sender' ? definition.relayedLoss : undefined,
             unconfirmedReceiptRole: role === 'sender' ? definition.unconfirmedReceiptRole : undefined,
             recipeRunExtensionMs: computeRecipeRunExtensionMs(definition, step),
             resettles: definition.resettles ?? []
@@ -685,14 +685,9 @@ function toAlmConformanceRecipeMetadata(recipe: AlmConformanceRecipeInput): Rall
                     recipe.relayedGapRenewalEitherEndRead
                 )
             }),
-        ...(recipe.relayedLossReleases === undefined
+        ...(recipe.relayedLoss === undefined
             ? {}
-            : {
-                almRelayedLossReleases: recipe.relayedLossReleases.map(({ role, name }) => ({
-                    role,
-                    commandId: toCommandId({ ...recipe, role }, name)
-                }))
-            }),
+            : { almRelayedLoss: toRelayedLossMetadata(recipe, recipe.relayedLoss) }),
         ...(recipe.unconfirmedReceiptRole === undefined
             ? {}
             : { almUnconfirmedReceiptRole: recipe.unconfirmedReceiptRole }),
@@ -739,5 +734,31 @@ function toRelayedGapRenewalForwardsMetadata(
                 role,
                 commandId: toCommandId({ ...step, role }, eitherEndRead.resultName)
             }))
+    };
+}
+
+/** Names each track's commands by the ids they run as on their pages. */
+function toRelayedLossMetadata(
+    step: AlmConformanceStepInput,
+    loss: AlmConformanceRelayedLoss
+): RallarBlackBoxTestRecord {
+    const toId = (role: AlmConformanceRole, name: string) => toCommandId({ ...step, role }, name);
+    return {
+        tracks: loss.tracks.map((track) => ({
+            origin: track.origin,
+            sends: track.sends.map((name) => toId(track.origin, name)),
+            originLoss: { seq: track.originLoss.seq, release: toId(track.origin, track.originLoss.release) },
+            relayLoss: {
+                seq: track.relayLoss.seq,
+                releases: track.relayLoss.releases.map(({ role, name }) => ({ role, commandId: toId(role, name) }))
+            },
+            handles: track.handles.map(({ seq, name }) => ({ seq, commandId: toId(track.origin, name) })),
+            record: toId(track.origin, track.record),
+            receivers: track.receivers.map(({ role, received, record }) => ({
+                role,
+                received: toId(role, received),
+                record: toId(role, record)
+            }))
+        }))
     };
 }

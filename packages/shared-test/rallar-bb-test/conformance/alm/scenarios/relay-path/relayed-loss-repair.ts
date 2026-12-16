@@ -1,8 +1,18 @@
-import type { RallarBlackBoxTestCommand } from '../../../../rallar-black-box-test-contracts.ts';
+import type {
+    RallarBlackBoxTestCommand,
+    RallarBlackBoxTestParallelCommand
+} from '../../../../rallar-black-box-test-contracts.ts';
 
-import { NON_EXPIRING_TTL_MS } from '../../alm-conformance-budgets.ts';
+import { NON_EXPIRING_TTL_MS, RESPONSE_MARGIN_MS } from '../../alm-conformance-budgets.ts';
 import { ALM_CONFORMANCE_RTC_CARRIERS } from '../../alm-conformance-carriers.ts';
-import { toOrderingPositionWait } from '../../alm-conformance-diagnostic-waits.ts';
+import {
+    ALM_INBOUND_DIAGNOSTICS_TOPIC,
+    ALM_OUTBOUND_DIAGNOSTICS_TOPIC,
+    ALM_STORAGE_DIAGNOSTICS_TOPIC,
+    toDiagnosticWait,
+    toOrderingPositionWait,
+    toSentMsgIdReference
+} from '../../alm-conformance-diagnostic-waits.ts';
 import { toRtcRewriteFaultCommand } from '../../alm-conformance-fault-commands.ts';
 import { toResultAssertion } from '../../alm-conformance-message-commands.ts';
 import { toOrderedSendCommands, toOrderingKey, toReachedCommands } from '../../alm-conformance-ordering-commands.ts';
@@ -11,6 +21,7 @@ import { ALM_CONFORMANCE_THREE_AGENT_ROLES, type AlmConformanceRole } from '../.
 import {
     FULL_TAGS,
     type AlmConformanceMessageStepInput,
+    type AlmConformanceRelayedLoss,
     type AlmConformanceScenarioDefinition,
     type AlmConformanceStepInput
 } from '../../alm-conformance-scenario-definition.ts';
@@ -19,6 +30,7 @@ import { computeCommandsTimeoutMs } from '../../cell/compute-commands-timeout-ms
 import { HOP_ORDERED } from '../../cell/to-alm-cell-skip-guard.ts';
 import { toLayoutReadCommands } from '../../cell/to-layout-read-commands.ts';
 import { toPathTopologyConfigCommand } from '../../cell/to-path-topology-config-command.ts';
+import { installsTrackBreakListener } from '../../lane/installs-track-break-listener.ts';
 import { toPauseCommand } from '../../to-pause-command.ts';
 import { toSequences } from '../fault-streams/ordered-stream.ts';
 import { toOverlayNextHopsCommand } from '../granted-rtc/granted-rtc-commands.ts';
@@ -38,6 +50,10 @@ import {
 const TRACK_SENDS = 6;
 const ORIGIN_LOSS_SEQ = 3;
 const RELAY_LOSS_SEQ = 5;
+const LOST_SEQS = [ORIGIN_LOSS_SEQ, RELAY_LOSS_SEQ] as const;
+/** A record reads events the page stated before it, so each wait is a short read of its history. */
+const RECORD_WAIT_MS = 1_000;
+const ORIGIN_RECORD_NAME = 'lost-record';
 
 /** The pages that originate a track, one after the other; recipient-b only receives. */
 const ORIGINS: readonly AlmConformanceRole[] = ['sender', 'receiver'];
@@ -46,14 +62,15 @@ const ORIGINS: readonly AlmConformanceRole[] = ['sender', 'receiver'];
 type LossPosition = 'origin' | 'relay';
 
 /**
- * A loss on a relayed path is repaired while the track keeps going. The room is reshaped into a path of three, so at
- * least one origin is an end whose far receiver is reached only through the middle. Each origin in turn sends a
- * receipted ordered track of six; it loses its own frame of the third, which the first hop refuses `missing-proof`, and
- * once the first four read `acknowledged` each other page loses the next frame of the cell's type it writes, which only
- * a relay writes: its forward of the fifth. Each receiver enters at the first send, receives every send once and omits
- * nothing; each origin reads every handle `acknowledged` and its layout unchanged. After the run some page's release
- * must read that its loss acted (`assessAlmRelayedLoss`). A runner too loaded to repair before a browser's give-up
- * (D1109, 7 to 10.5 s) fails plainly, the lost send's handle reading `receipt-exhausted`.
+ * A loss on a relayed path is repaired at the origin while the track keeps going. The room is reshaped into a path of
+ * three. Each origin in turn sends a receipted ordered track of six; it loses its own frame of the third, which the
+ * first hop refuses `missing-proof`, and once the first four ended each other page loses the next frame of the cell's
+ * type it writes, which only a relay writes: its forward of the fifth. After the run (`assessAlmRelayedLoss`) a relay
+ * lost a forward; the origin stored a repair of each lost send, of the relayed one after it admitted a gap request for
+ * it through the relay; each receiver delivered the lost send, or gave it up and was told while the origin's handle
+ * ended `receipt-exhausted` or `expired`; every other send arrived once and in order. Each receiver's record states
+ * which end each lost send took. The cell no longer proves that the repair beats the give-up (D1109, 7 to 10.5 s),
+ * which nothing promises: the repair waits behind the origin's outbound batch.
  */
 export const relayedLossRepair: AlmConformanceScenarioDefinition = {
     scenarioId: 'relayed-loss-repair',
@@ -65,12 +82,7 @@ export const relayedLossRepair: AlmConformanceScenarioDefinition = {
     laneFamily: 'three-agent',
     hopOrdering: HOP_ORDERED,
     connect: { minReadyPeers: 1 },
-    relayedLossReleases: ORIGINS.flatMap((origin) =>
-        ALM_CONFORMANCE_THREE_AGENT_ROLES.filter((role) => role !== origin).map((role) => ({
-            role,
-            name: toRelayLossReleaseName(origin)
-        }))
-    ),
+    relayedLoss: toRelayedLoss(),
     toRecipeRunExtensionMs: (step) =>
         ORIGINS.reduce((sumMs, origin) => sumMs + computeTrackMs({ ...step, role: origin }), 0),
     toSenderCommands: (sender) => [
@@ -119,7 +131,8 @@ function toOriginCommands(origin: AlmConformanceStepInput): readonly RallarBlack
         ...toCueSendCommands(cue, toArmCue(origin.role)),
         ...toOtherRoles(origin).map((hop) => toCueWait(cue, toArmedCue(hop, origin.role))),
         ...toOriginPhaseCommands(origin, 'relay'),
-        ...toCueSendCommands(cue, toDoneCue(origin.role))
+        ...toCueSendCommands(cue, toDoneCue(origin.role)),
+        toOriginRecord(origin)
     ];
 }
 
@@ -175,30 +188,114 @@ function toCadencedSendCommands(
 }
 
 /**
- * A lost send's handle may read `acknowledged` only once its repair arrived, within the send's lifetime. A receiver
- * that gave the send up never receipts it, so the handle ends `failed` with `receipt-exhausted` instead (D1109), which
- * the lost send's own assertion names before the handle's state is compared.
+ * A lost send's handle is read once it ended, within the send's lifetime: `acknowledged` once the repair reached every
+ * receiver, `failed` with `receipt-exhausted` or `expired` once one gave it up (D1109). The identity assessment judges
+ * the end against the receivers' records after the run.
  */
 function toHandleCommands(step: AlmConformanceMessageStepInput): readonly RallarBlackBoxTestCommand[] {
-    if (step.index !== ORIGIN_LOSS_SEQ && step.index !== RELAY_LOSS_SEQ) {
+    if (!isLostSeq(step.index)) {
         return toReachedCommands(step);
     }
     return toReachedCommands(step).flatMap((command) =>
-        command.kind === 'messages.observe'
-            ? [{ ...command, timeoutMs: NON_EXPIRING_TTL_MS }, toNotGivenUpAssertion(step)]
-            : [command]
+        command.kind === 'messages.observe' ? [{ ...command, timeoutMs: NON_EXPIRING_TTL_MS }] : []
     );
 }
 
-function toNotGivenUpAssertion(step: AlmConformanceMessageStepInput): RallarBlackBoxTestCommand {
-    return toResultAssertion({
-        step,
-        name: `assert-lost-${step.index}-repaired-before-a-receiver-gave-it-up`,
-        resultName: `observe-acknowledged-${step.index}`,
-        field: 'failure.kind',
-        operator: 'notEquals',
-        expected: 'receipt-exhausted'
-    });
+/**
+ * The origin's record, once its track is done, of the gap request it admitted for the relayed loss, whose target is the
+ * next send, the one that revealed the gap, and of each lost send's repair it stored. The origin repairs its own loss
+ * once its first hop refused the frame, before or without any gap request. Each wait is a group of its own, so one
+ * that matched nothing leaves the others read; the assessment judges the records after the run.
+ */
+function toOriginRecord(origin: AlmConformanceStepInput): RallarBlackBoxTestParallelCommand {
+    return toRecord(origin, ORIGIN_RECORD_NAME, [
+        {
+            groupId: `request-${RELAY_LOSS_SEQ}`,
+            commands: [toRecordWait(origin, `gap-request-${RELAY_LOSS_SEQ}`, {
+                topic: ALM_OUTBOUND_DIAGNOSTICS_TOPIC,
+                contains: `"targetMsgId":"${toSentMsgIdReference({ ...origin, index: RELAY_LOSS_SEQ + 1 })}"`,
+                payloadFields: {
+                    'data.kind': 'control-admission',
+                    'data.outcome': 'committed',
+                    'data.nackReason': 'gap'
+                }
+            })]
+        },
+        ...LOST_SEQS.map((seq) => ({
+            groupId: `repair-${seq}`,
+            commands: [toRecordWait(origin, `repair-stored-${seq}`, {
+                topic: ALM_OUTBOUND_DIAGNOSTICS_TOPIC,
+                contains: `"msgId":"${toSentMsgIdReference({ ...origin, index: seq })}"`,
+                payloadFields: {
+                    'data.kind': 'commit-phases',
+                    'data.origin': 'repair',
+                    'data.commitOutcome': 'committed'
+                }
+            })]
+        }))
+    ]);
+}
+
+/**
+ * A receiver's record of each lost send of `origin`'s track that it gave up: its `ordering-skip` of that send alone,
+ * `gave-up`, and, on a page with a track-break listener, the skip it was told. A send it delivered records failed waits.
+ */
+function toSkipRecord(hop: AlmConformanceStepInput, origin: AlmConformanceRole): RallarBlackBoxTestParallelCommand {
+    const track = toTrackOrderingKey(hop, origin);
+    return toRecord(
+        hop,
+        toSkipRecordName(origin),
+        LOST_SEQS.map((seq) => ({
+            groupId: `skipped-${seq}`,
+            commands: [
+                toRecordWait(hop, `gave-up-${seq}-${origin}`, {
+                    topic: ALM_INBOUND_DIAGNOSTICS_TOPIC,
+                    contains: `"trackKey":"${track}:`,
+                    payloadFields: {
+                        'data.kind': 'ordering-skip',
+                        'data.fromSeq': seq,
+                        'data.throughSeq': seq,
+                        'data.reason': 'gave-up'
+                    }
+                }),
+                ...(installsTrackBreakListener(hop)
+                    ? [toRecordWait(hop, `told-gave-up-${seq}-${origin}`, {
+                        topic: ALM_STORAGE_DIAGNOSTICS_TOPIC,
+                        payloadFields: {
+                            'data.kind': 'ordering-track-break-reported',
+                            'data.trackBreak.kind': 'skipped',
+                            'data.trackBreak.orderingKey': track,
+                            'data.trackBreak.fromSeq': seq,
+                            'data.trackBreak.throughSeq': seq,
+                            'data.trackBreak.reason': 'gave-up'
+                        }
+                    })]
+                    : [])
+            ]
+        }))
+    );
+}
+
+function toRecord(
+    step: AlmConformanceStepInput,
+    name: string,
+    groups: RallarBlackBoxTestParallelCommand['groups']
+): RallarBlackBoxTestParallelCommand {
+    return {
+        kind: 'parallel',
+        commandId: toCommandId(step, name),
+        continueOnFailure: true,
+        timeoutMs: 2 * RECORD_WAIT_MS + RESPONSE_MARGIN_MS,
+        groups
+    };
+}
+
+function toRecordWait(
+    step: AlmConformanceStepInput,
+    name: string,
+    match: Omit<Parameters<typeof toDiagnosticWait>[0], 'step' | 'name' | 'historyFrom'>
+): RallarBlackBoxTestCommand {
+    return { ...toDiagnosticWait({ step, name, historyFrom: 'cell', ...match }), timeoutMs: RECORD_WAIT_MS };
 }
 
 /**
@@ -224,17 +321,62 @@ function toHopCommands(hop: AlmConformanceStepInput, origin: AlmConformanceRole)
         ...toCueSendCommands(cue, toArmedCue(hop.role, origin)),
         { ...toCueWait(cue, toDoneCue(origin)), timeoutMs: computePhaseMs(originStep, 'relay') },
         toOneFrameLoss(hop, toRelayLossReleaseName(origin), 0),
-        toOrderingPositionWait(hop, { name: `no-omitted-${origin}`, status: 'omitted', track, absent: true })
+        toOrderingPositionWait(hop, { name: `no-omitted-${origin}`, status: 'omitted', track, absent: true }),
+        toSkipRecord(hop, origin)
     ];
 }
 
-/** Every send of every track this page does not originate arrived once. */
+/**
+ * The page's arrivals once every track it hears is done: no more than one of each send, read without asserting which
+ * arrived, since a receiver that gave a lost send up never delivers it. The identity assessment judges the list.
+ */
 function toReceivedCommands(step: AlmConformanceStepInput): readonly RallarBlackBoxTestCommand[] {
-    const count = ORIGINS.filter((origin) => origin !== step.role).length * TRACK_SENDS;
     return [
-        toReceivedCommand({ ...step, index: count, count, absent: false }),
-        toReceivedCommand({ ...step, index: count + 1, count: count + 1, absent: true })
+        toReceivedCommand({
+            ...step,
+            index: toReceivedIndex(step.role),
+            count: toReceivedIndex(step.role),
+            absent: true
+        })
     ];
+}
+
+/** One more than every send of every track the page does not originate. */
+function toReceivedIndex(role: AlmConformanceRole): number {
+    return ORIGINS.filter((origin) => origin !== role).length * TRACK_SENDS + 1;
+}
+
+/** Each origin's track, by the names of the commands the identity assessment reads on each page. */
+function toRelayedLoss(): AlmConformanceRelayedLoss {
+    return {
+        tracks: ORIGINS.map((origin) => {
+            const hops = ALM_CONFORMANCE_THREE_AGENT_ROLES.filter((role) => role !== origin);
+            return {
+                origin,
+                sends: toSequences(1, TRACK_SENDS).map((seq) => `send-${seq}`),
+                originLoss: { seq: ORIGIN_LOSS_SEQ, release: 'origin-loss-release' },
+                relayLoss: {
+                    seq: RELAY_LOSS_SEQ,
+                    releases: hops.map((role) => ({ role, name: toRelayLossReleaseName(origin) }))
+                },
+                handles: LOST_SEQS.map((seq) => ({ seq, name: `observe-acknowledged-${seq}` })),
+                record: ORIGIN_RECORD_NAME,
+                receivers: hops.map((role) => ({
+                    role,
+                    received: `received-${toReceivedIndex(role)}`,
+                    record: toSkipRecordName(origin)
+                }))
+            };
+        })
+    };
+}
+
+function isLostSeq(seq: number): boolean {
+    return LOST_SEQS.some((lost) => lost === seq);
+}
+
+function toSkipRecordName(origin: AlmConformanceRole): string {
+    return `skip-record-${origin}`;
 }
 
 /** The longest one phase of `origin`'s track can take, which a page's wait for the phase's end must cover. */

@@ -4860,18 +4860,24 @@ The third question and its options, word for word as put to the maintainer on 20
     lane's recording listener runs, are told the same skip with the conversation's key and sender
     (`told-gave-up-2-<origin>`, the `ordering-track-break-reported` storage event); the third is
     delivered in order. The released copy is not delivered: no page counts more than the first and
-    third of each track once its origins read their handles. The receipted origin reads the second's
-    handle `failed`, `receipt-exhausted`. `relayed-loss-repair` (over `rtc` and
-    `rtc-with-ws-fallback`, three-agent) runs a receipted track of six sends from the sender, then
-    from the owner, on a reshaped path: the origin loses its own frame of the third, a relay its
-    forward of the fifth. Every handle reads `acknowledged`, every receiver receives every send in
-    order and omits nothing, and its skip guard holds. A runner too loaded to repair through the
-    relay before the give-up fails it by name: the lost send's
-    `assert-lost-<seq>-repaired-before-a-receiver-gave-it-up`, and the guard. The three-agent family
-    over `rtc` is 3,037 s at worst with the three cells, so `ALM_LANE_FAMILY_TIMEOUT_MS` is 3,100 s:
-    711 s in front of them, `relayed-gap-renewal` at 813 s (its origins wait for a receiver's
-    refusal of the released copy before they read its handle failed), `relayed-unreceipted-gap-renewal`
-    at 783 s, and the new cell at one send past each loss at 730 s; each further send adds 58 s.
+    third of each track once its origins read their handles. The receipted origin reads, once a
+    receiver's refusal of the released copy committed, the second's handle not `acknowledged`: its
+    receipt's retries ran behind outbound batches of up to 12 s (run 49867042089), so when it runs out
+    is not bounded. `relayed-loss-repair` (over `rtc` and `rtc-with-ws-fallback`, three-agent) runs a
+    receipted track of six sends from the sender, then from the owner, on a reshaped path: the
+    origin loses its own frame of the third, a relay its forward of the fifth. Its skip guard holds,
+    and the identity assessment (`assessAlmRelayedLoss`) judges each page's records after the run:
+    a relay's loss acted; the origin stored a repair of each lost send, of the relayed one after it
+    admitted a gap request through a relay; each receiver delivered the lost send, or gave it up and
+    was told while the origin's handle ended `receipt-exhausted` or `expired`; every other send
+    arrived once and in order. Each receiver's record states which end each lost send took. It no
+    longer proves that the repair beats the give-up, which nothing promises: in run 49867042089 the
+    origin's repair waited 6.6 s in its outbound batch (rtc) and, on the slower runner, the send's
+    lifetime ended before its repair was stored (exposure), which the assessment fails. The
+    three-agent family over `rtc` is 2,996 s at worst with the three cells, under
+    `ALM_LANE_FAMILY_TIMEOUT_MS` of 3,100 s: 711 s in front of them, `relayed-gap-renewal` at 788 s,
+    `relayed-unreceipted-gap-renewal` at 783 s, and `relayed-loss-repair` at 714 s; each further
+    send adds 58 s.
 - Reason: by the last timer the sender has not answered the page's three requests, so waiting
   longer gains nothing from it. The maintainer's question stated the price, and the record keeps it.
 - Corrected fact: "Missing message" said the page asks four times over 7 to 10.5 s, then waits

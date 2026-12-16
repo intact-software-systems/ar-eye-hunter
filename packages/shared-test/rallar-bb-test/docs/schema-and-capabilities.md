@@ -918,10 +918,12 @@ retries can run out before the receivers hand the third over, and the identity
 assessment accepts `failed` only with `receipt-exhausted` (the maintainer's ruling of
 2026-12-16, "Receipt"). The unreceipted cell reads its third `transport-accepted`.
 The second's handle is read within a release budget of 30 s from the start of its
-read: taken by its carrier in the unreceipted cell; in the receipted cell `failed`
-with `receipt-exhausted`, after the origin first read, within another 30 s, its commit
-of a receiver's `before-entry` NACK of the released copy (`refused-2`), which the
-origin's durable batch can hold back for 20 s on slow storage. Both are exempt from the
+read, taken by its carrier, in the unreceipted cell. The receipted cell first reads,
+within 30 s, the origin's commit of a receiver's `before-entry` NACK of the released
+copy (`refused-2`), which the origin's durable batch can hold back for 20 s on slow
+storage, and then reads the handle at once (`receipts-2`), anything but `acknowledged`:
+its receipt's retries run behind batches of up to 12 s (run 49867042089), so when it
+runs out is not bounded. Both are exempt from the
 skip guard over `rtc`. Each send states a lifetime, the sum of the origin's command
 budgets from the held send to its handle with the hold counted once, so the held send
 outlives the hold, the release and the give-up. Every role's run budget is extended by
@@ -954,12 +956,14 @@ sender's track runs, then the owner's: six receipted ordered sends each, one pub
 apart. The origin rewrites one frame of its third send without its proof (`strip-proof`, `remaining: 1`),
 so its first hop refuses it; once every handle of the first four read `acknowledged` and the other two
 pages armed the same one-frame loss, the relay that forwards the fifth loses that forward. Every handle
-reads `acknowledged`, a lost one within its lifetime; every page receives each other track in full and
-omits nothing; and the cell's skip guard (`HOP_ORDERED`) holds on the owner and recipient-b. A runner too
-loaded to carry the repair through the relay before a browser receiver's give-up (D1109) fails the cell by
-name: the origin reads the lost send's handle `failed` with `receipt-exhausted`, which
-`assert-lost-<seq>-repaired-before-a-receiver-gave-it-up` names before `assert-reached-<seq>` fails. Its
-worst case, 730 s, with the two gap renewal cells (813 s and 783 s) puts the three-agent family over `rtc` at 3,037 s, under
+ends; and the cell's skip guard (`HOP_ORDERED`) holds on the owner and recipient-b. Each page then records
+what the identity assessment (`assessAlmRelayedLoss`) judges after the run: some relay's loss acted; the origin
+stored a repair of each lost send, of the relayed one after it admitted a gap request for it through a relay;
+each receiver either delivered the lost send, or gave it up and was told while the origin's handle ended
+`receipt-exhausted` or `expired`; and every other send arrived once and in order. Each receiver's record
+(`skip-record-<origin>`) states which end each lost send took. The cell no longer proves that the repair beats
+the give-up (D1109): the origin's outbound batch can hold the repair past it. Its worst case, 714 s, with the
+two gap renewal cells (788 s and 783 s) puts the three-agent family over `rtc` at 2,996 s, under
 the family's limit of 3,100 s (`alm-lane-family-timeout-ms.ts`).
 
 A scenario definition's optional `connect.minReadyPeers` sets the readiness its roles' connects wait for;

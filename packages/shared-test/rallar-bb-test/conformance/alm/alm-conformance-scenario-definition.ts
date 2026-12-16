@@ -352,13 +352,41 @@ export const ALM_CONFORMANCE_LANE_FAMILIES = [
 
 export type AlmConformanceLaneFamily = typeof ALM_CONFORMANCE_LANE_FAMILIES[number];
 
-/** The handle read each of `roles` runs as `resultName`. */
 /** A command of one role's recipe, by the name its id ends in. */
 export interface AlmConformanceRoleCommandName {
     readonly role: AlmConformanceRole;
     readonly name: string;
 }
 
+/**
+ * Every track of a cell that loses a send at its origin and a forward at a relay, by the names of the commands the
+ * identity assessment reads after the run on each page.
+ */
+export interface AlmConformanceRelayedLoss {
+    readonly tracks: readonly AlmConformanceRelayedLossTrack[];
+}
+
+export interface AlmConformanceRelayedLossTrack {
+    readonly origin: AlmConformanceRole;
+    /** The origin's sends, in sequence order from 1; each result names its message id. */
+    readonly sends: readonly string[];
+    /** The origin's release of the loss of its own frame of `seq`. */
+    readonly originLoss: { readonly seq: number; readonly release: string; };
+    /** Each other page's release of the loss of its forward of `seq`. */
+    readonly relayLoss: { readonly seq: number; readonly releases: readonly AlmConformanceRoleCommandName[]; };
+    /** The origin's read of each lost send's handle. */
+    readonly handles: readonly { readonly seq: number; readonly name: string; }[];
+    /** The origin's record, one group for each lost send, of the gap request it admitted and the repair it stored. */
+    readonly record: string;
+    /** Each other page's read of its arrivals and its record, one group for each lost send, of its give-up. */
+    readonly receivers: readonly {
+        readonly role: AlmConformanceRole;
+        readonly received: string;
+        readonly record: string;
+    }[];
+}
+
+/** The handle read each of `roles` runs as `resultName`. */
 export interface AlmConformanceEitherEndRead {
     readonly roles: readonly AlmConformanceRole[];
     readonly resultName: string;
@@ -438,10 +466,10 @@ interface AlmConformanceScenarioCore {
      */
     readonly relayedGapRenewalRequestNumber?: number;
     /**
-     * Absent when the cell injects no relay loss. Otherwise each page's release of its armed one-frame loss, by role and
-     * name: the identity assessment reads after the run that at least one of them rewrote a frame.
+     * Absent when the cell injects no relay loss. Otherwise its tracks' losses, handles and records, which the identity
+     * assessment judges after the run (`assessAlmRelayedLoss`).
      */
-    readonly relayedLossReleases?: readonly AlmConformanceRoleCommandName[];
+    readonly relayedLoss?: AlmConformanceRelayedLoss;
     /**
      * Absent when no receipt of a relayed gap renewal may end either way. Otherwise the handle read, on each of its
      * roles, that the identity assessment accepts only `acknowledged`, or `failed` with `receipt-exhausted` alone.

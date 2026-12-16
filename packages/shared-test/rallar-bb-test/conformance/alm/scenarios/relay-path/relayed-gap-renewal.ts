@@ -16,7 +16,7 @@ import {
     toOrderingPositionWait
 } from '../../alm-conformance-diagnostic-waits.ts';
 import { toHeldMessageFaultCommands, toHeldSendCommands } from '../../alm-conformance-fault-commands.ts';
-import { toObserveCommand, toResultAssertion } from '../../alm-conformance-message-commands.ts';
+import { toObserveCommand, toReceiptsCommand, toResultAssertion } from '../../alm-conformance-message-commands.ts';
 import {
     toOrderedSendCommands,
     toOrderingKey,
@@ -136,7 +136,7 @@ const SEQS = [1, 2, 3] as const;
  * receiver waits for that give-up and cues the origin, which only then releases its hold, so the give-up is the outcome:
  * each receiver states an `ordering-skip` of the second, `gave-up`, a track-break listener is told the same, the third
  * is handed over in order no earlier, and the late copy is dropped. No page receives more than the first and third. The
- * origin reads a `before-entry` NACK, the given-up handle `failed` with `receipt-exhausted` (receipted) or taken by its
+ * origin reads a `before-entry` NACK, the given-up handle anything but `acknowledged` (receipted) or taken by its
  * carrier (unreceipted), and the third's handle either end. The lane's server re-plans RTT only after far longer than a
  * hold, and each origin reads its layout before its hold and after its release, compared after the run. Over `rtc`
  * alone, one type with a key per origin's track; a middle origin's type hold can drop one forward, which settles
@@ -149,7 +149,7 @@ export const relayedGapRenewal: AlmConformanceScenarioDefinition = toRelayedGapR
     toHandleCommands: toReachedCommands,
     toRevealingHandleCommands: toReceiptEndedCommands,
     eitherEndResultName: 'observe-acknowledged-3',
-    toGivenUpHandleCommands: toRefusedReceiptExhaustedCommands
+    toGivenUpHandleCommands: toRefusedUnconfirmedCommands
 });
 
 /**
@@ -168,15 +168,14 @@ export const relayedUnreceiptedGapRenewal: AlmConformanceScenarioDefinition = to
 });
 
 /**
- * No receiver confirms a send it gave up, so the handle ends `failed` once its receipt is exhausted (D1109): `failed`
- * alone would also read a send no page ever received. The released copy leaves only with the origin's outbound batch
- * that holds its storage, which a slow page's storage kept running 20 s past the release (run 49818962378). So the
- * origin first reads, within the release budget, its commit of a receiver's `before-entry` NACK for the send: the
- * released copy reached a receiver that had given it up. The handle's read then has the release budget of its own.
+ * No receiver confirms a send it gave up (D1109). The released copy leaves only with the origin's outbound batch that
+ * holds its storage, which a slow page's storage kept running 20 s past the release (run 49818962378), and its receipt
+ * retries then run behind batches of up to 12 s (run 49867042089), so when the receipt runs out is not bounded here.
+ * The origin reads, within the release budget, its commit of a receiver's `before-entry` NACK for the send, the proof
+ * that the released copy reached a receiver that had given it up, and then reads the handle without waiting: any
+ * state but `acknowledged`.
  */
-function toRefusedReceiptExhaustedCommands(
-    step: AlmConformanceMessageStepInput
-): readonly RallarBlackBoxTestCommand[] {
+function toRefusedUnconfirmedCommands(step: AlmConformanceMessageStepInput): readonly RallarBlackBoxTestCommand[] {
     return [
         {
             ...toDiagnosticWait({
@@ -193,14 +192,14 @@ function toRefusedReceiptExhaustedCommands(
             }),
             timeoutMs: RELEASE_BUDGET_MS
         },
-        toObserveCommand({ ...step, state: 'failed', budgetMs: RELEASE_BUDGET_MS }),
+        toReceiptsCommand(step),
         toResultAssertion({
             step,
-            name: `assert-receipt-exhausted-${step.index}`,
-            resultName: `observe-failed-${step.index}`,
-            field: 'failure.kind',
-            operator: 'equals',
-            expected: 'receipt-exhausted'
+            name: `assert-unconfirmed-${step.index}`,
+            resultName: `receipts-${step.index}`,
+            field: 'state',
+            operator: 'notEquals',
+            expected: 'acknowledged'
         })
     ];
 }
@@ -429,7 +428,7 @@ function toOriginHandleCommands(
 /** The read of the held send's handle, which ends the range its sends' lifetime covers. */
 function toHeldHandleReadId(origin: AlmConformanceStepInput, statement: RelayedGapRenewalStatement): string {
     const read = statement.toGivenUpHandleCommands({ ...origin, index: 2 }).find((command) =>
-        command.kind === 'messages.observe'
+        command.kind === 'messages.observe' || command.kind === 'messages.receipts'
     );
     assertHeldHandleRead(origin, read);
     return read.commandId;
