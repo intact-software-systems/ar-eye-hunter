@@ -1,8 +1,12 @@
 import type { Drawing } from '../layers/drawing-layers.ts';
-import { moveFacePaint, sameFaces, sameFinish } from '../materials/face-paint.ts';
+import {
+    moveFacePaint,
+    sameFaces,
+    sameFinish
+} from '../materials/face-paint.ts';
 import type { ObjectPart } from '../parts/part-selection.ts';
 import { orderedRules, withRules } from '../rules/linked-rules.ts';
-import { SELF } from '../rules/object-rule.ts';
+import { isAnimationAction, SELF } from '../rules/object-rule.ts';
 import type { WorldObject } from '../world/fjord-world.ts';
 import { remapMounts } from './block-mount.ts';
 import { computeVolume } from './extrusion.ts';
@@ -98,7 +102,7 @@ function reconcileRules(before: WorldObject, parts: readonly ObjectPart[], detai
                 unresolved.push(actions.length);
             }
             else if (
-                (action.kind === 'Start animation' || action.kind === 'Stop animation') &&
+                isAnimationAction(action) &&
                 (action.target === SELF || action.target === before.id) &&
                 !parts.some((part) => part.id === action.name && part.clip)
             ) {

@@ -101,11 +101,30 @@ into a vehicle they recognise and find how to move one piece on its own.
 
 [Build a fish-topped boot](../../apps/fjordfall/README.md#combine-drawings-into-an-invention).
 
+### Working inventions
+
+**My drawing can control what moves.** Give the whole drawing or one part
+a motor with a chosen speed, or a hinge with a chosen opening angle.
+Let the player pick the pivot and direction, preview the motion and undo
+a replacement. Use the drawing itself as a switch or wire another drawing
+to it. A single interaction can switch up to four parts per rule, with
+feedback for on, off and mixed states.
+
+Check a motor and a hinged hatch together after reload. Copy a world in
+which two drawings share a part identifier and verify that each control
+still reaches the right target. Check that a conflicting interaction cannot
+silently cancel a switch. The first mechanisms animate the visible model.
+Moving collision surfaces and load-bearing joints need separate simulation
+work. In a player session, see whether someone can turn a second drawing
+into a control and predict what the next press will do.
+
+[Build a switched invention](../../apps/fjordfall/README.md#working-inventions).
+
 ### Where to explore next
 
 | Direction | Ideas to try | What would make it worthwhile |
 | --- | --- | --- |
-| Creativity | Connect moving parts to switches, lifts and other creations | A player invents a way across a broken bridge and can explain what makes it work. |
+| Creativity | Carry objects with lifts, grippers and moving platforms | A player invents a way across a broken bridge and can explain what makes it work. |
 | Living worlds | Several companions with separate memories, friendships, gardens, villages built from drawings, keepsakes and a journal | A returning player recognises a place they changed and finds a reason to revisit it. |
 | Visual magic | A Nordic storybook landscape with better water, mist, warm windows, weather, auroras and trails | The drawing remains easy to recognise on a small screen. Compare the same route on real devices before increasing detail. |
 | Creative adventures | Restore missing colours, wake a giant with music or exhibit inventions at a festival. Explore Cloud Kingdom and the Deep Blue first. | Different creations can solve the same problem. |

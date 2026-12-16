@@ -1,5 +1,10 @@
 import type { WorldObject } from '../world/fjord-world.ts';
-import { validateRules, type ObjectRule } from './object-rule.ts';
+import {
+    isAnimationAction,
+    SELF,
+    validateRules,
+    type ObjectRule
+} from './object-rule.ts';
 
 export interface LinkedRule {
     readonly rule: ObjectRule;
@@ -53,7 +58,7 @@ export function reconnectRule(
             if (i !== index) {
                 return action;
             }
-            if (action.kind === 'Start animation' || action.kind === 'Stop animation') {
+            if (isAnimationAction(action)) {
                 return { ...action, target, name: name ?? action.name };
             }
             return { ...action, target };
@@ -67,6 +72,35 @@ export function validateLinkedRules(item: WorldObject, ids: ReadonlySet<string>)
     const count = ruleCount(item);
     if (count > 8) {
         return ['Keep at most 8 rules, including disabled rules.'];
+    }
+    const controls = new Map<string, boolean>();
+    for (const rule of item.rules) {
+        if (rule.trigger !== 'Interact') {
+            continue;
+        }
+        for (const action of rule.actions) {
+            if (!isAnimationAction(action)) {
+                continue;
+            }
+            const own = action.target === SELF || action.target === item.id;
+            const key = (own ? SELF : action.target) + '/' + action.name;
+            const toggle = action.kind === 'Toggle animation';
+            if (controls.has(key) && (toggle || controls.get(key))) {
+                return ['Choose one interaction for each switched part.'];
+            }
+            controls.set(key, toggle);
+            if (!toggle) {
+                continue;
+            }
+            if (
+                own &&
+                item.parts?.some((part) =>
+                    part.id === action.name && (part.ability === 'Interact' || part.ability === 'Light up')
+                )
+            ) {
+                return ['This part already switches on interaction.'];
+            }
+        }
     }
     let previous = -1;
     for (const { rule, missing, position } of item.disabledRules ?? []) {

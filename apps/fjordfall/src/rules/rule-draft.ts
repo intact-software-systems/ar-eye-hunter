@@ -3,6 +3,7 @@ import type { WorldObject } from '../world/fjord-world.ts';
 import { validateLinkedRules } from './linked-rules.ts';
 import {
     animationIssue,
+    isAnimationAction,
     SELF,
     teleportIssue,
     type ObjectRule,
@@ -49,7 +50,7 @@ interface CopyInput {
 export function copyRuleDraft({ source, rule, id }: CopyInput): RuleDraft {
     const actions = rule.actions.map((action) => {
         const target = action.target === SELF || action.target === source.id ? SELF : '';
-        if (action.kind === 'Start animation' || action.kind === 'Stop animation') {
+        if (isAnimationAction(action)) {
             return { ...action, target, name: '' };
         }
         return { ...action, target };
@@ -110,11 +111,11 @@ function inRange(value: number, min: number, max: number) {
 
 export function targetLabel(target: string, item: WorldObject, objects: readonly WorldObject[]) {
     const index = objects.findIndex((object) => object.id === (target === SELF ? item.id : target));
-    const object = objects[index];
+    const object = target === SELF ? item : objects[index];
     if (!object) {
         return 'Missing';
     }
-    return objects.some((other) => other.id !== object.id && other.name === object.name)
+    return index >= 0 && objects.some((other) => other.id !== object.id && other.name === object.name)
         ? object.name + ' · ' + (index + 1)
         : object.name;
 }
@@ -173,10 +174,15 @@ function actionPhrase(action: RuleAction, item: WorldObject, objects: readonly W
         case 'Join team':
             return 'join ' + action.name;
         case 'Start animation':
+        case 'Toggle animation':
         case 'Stop animation': {
             const target = action.target === SELF ? item : objects.find((object) => object.id === action.target);
             const part = target?.parts?.find((part) => part.id === action.name);
-            const verb = action.kind === 'Start animation' ? 'start' : 'stop';
+            const verb = action.kind === 'Start animation'
+                ? 'start'
+                : action.kind === 'Stop animation'
+                ? 'stop'
+                : 'toggle';
             return verb + ' ' + (part?.name ?? 'missing part') + ' on ' + name;
         }
         case 'Flash lights':

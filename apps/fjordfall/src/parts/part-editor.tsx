@@ -1,4 +1,8 @@
-import { useEffect, useRef, useState } from 'react';
+import {
+    useEffect,
+    useRef,
+    useState
+} from 'react';
 
 import type { RuleFocus } from '../rules/rule-editor.tsx';
 import { MotionSettings } from './motion-settings.tsx';
@@ -46,7 +50,7 @@ export function PartEditor({ studio, item }: RuleFocus) {
                     )}
                     {part && (
                         <Timeline
-                            key={part.id}
+                            key={'timeline-' + part.id}
                             studio={studio}
                             part={part}
                             save={(next) => savePart({ studio, item, part, tool }, next)}

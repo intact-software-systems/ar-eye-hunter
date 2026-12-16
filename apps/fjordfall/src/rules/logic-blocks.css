@@ -44,3 +44,7 @@
 .logic-stack ~ .rule-controls.row {
     position: static;
 }
+
+.switch-editor label { justify-content:flex-start; min-height:44px; padding:6px 8px; gap:10px; border:1px solid var(--line); border-radius:12px; overflow-wrap:anywhere; }
+.switch-editor label:has(:checked) { border-color:var(--mint); background:#24564f; }
+.switch-editor input[type=checkbox] { flex:none; width:20px; height:20px; accent-color:var(--mint); }

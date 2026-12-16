@@ -3,6 +3,7 @@ import { Either } from '@shared/resilience/Either.ts';
 
 import { orderedRules, withRules } from '../rules/linked-rules.ts';
 import {
+    isAnimationAction,
     resolvedActions,
     SELF,
     type RuleAction
@@ -34,7 +35,7 @@ export function externalReferences(world: FjordWorld) {
                 continue;
             }
             missing.add(action.target);
-            if (action.kind === 'Start animation' || action.kind === 'Stop animation') {
+            if (isAnimationAction(action)) {
                 missing.add(action.target + '/' + action.name);
             }
         }
@@ -164,7 +165,7 @@ function toCopiedAction(action: RuleAction, source: string, ids: CopyIds): RuleA
     if (!target) {
         return;
     }
-    if (action.kind === 'Start animation' || action.kind === 'Stop animation') {
+    if (isAnimationAction(action)) {
         const owner = action.target === SELF ? source : action.target;
         const name = ids.parts.get(owner + '/' + action.name);
         if (name) {

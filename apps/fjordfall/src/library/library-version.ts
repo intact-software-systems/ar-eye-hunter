@@ -14,7 +14,11 @@ import { validDrawing } from '../layers/drawing-layers.ts';
 import { validFacePaint } from '../materials/face-paint.ts';
 import { validateParts } from '../parts/part-selection.ts';
 import { validateLinkedRules } from '../rules/linked-rules.ts';
-import { resolvedActions, SELF } from '../rules/object-rule.ts';
+import {
+    isAnimationAction,
+    resolvedActions,
+    SELF
+} from '../rules/object-rule.ts';
 import type { FjordWorld } from '../world/fjord-world.ts';
 import { isWorldShape, record } from '../world/is-world-shape.ts';
 import { FILE_LIMIT, validateWorld } from '../world/world-file.ts';
@@ -104,7 +108,7 @@ export function isCreation(world: FjordWorld, draft = false) {
             return false;
         }
         if (
-            (action.kind === 'Start animation' || action.kind === 'Stop animation') &&
+            isAnimationAction(action) &&
             !item.parts?.some((part) => part.id === action.name && part.clip)
         ) {
             return false;

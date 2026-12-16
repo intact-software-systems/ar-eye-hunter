@@ -201,6 +201,23 @@ Open **My companion** to change movement whenever you like. Your choice survives
 | --- | --- | --- |
 | ![Winged boot at 10 metres](first-play/phone-companion-aloft.png) | ![Trout in open water](first-play/phone-companion-swimming.png) | ![Waiting for water in My companion](first-play/phone-companion-dry-world.png) |
 
+### Working inventions
+
+Make a windmill that starts when you touch a nearby drawing, or give a
+fish a hatch that opens while the whole fish spins.
+
+1. Choose **Make 3D → Animate**. Select the whole creation or a part from **Combine** or **Parts**.
+2. Choose **Motor**, set the axis and speed (10–120 rpm), then **Fit motor**. For a lid, choose **Hinge**, set an angle (30°–180°) and **Fit hinge**. **Reverse direction** changes which way the joint turns. Fitting replaces the selected clip and sets it to start from a rule. **Undo** restores the prior setting.
+3. Use **Pick pivot** in Animate to put the joint at the edge of a lid or the centre of a wheel. Try **Preview clip**. Add other parts the same way.
+4. Select the drawing you want to act as the switch. It can be the invention itself or another drawing in the same world. Open **Abilities → Advanced rules → Add switch**. Select up to four visible parts and choose **Connect switch**. For an existing animation, set **Start animation → From a rule** to make it available.
+5. Place the drawing, enter the world and approach the switch. **Interact** toggles each connected part. Motors run continuously and hinges open and hold. Switching off returns the part to its resting pose. The wiring survives a reload. Each play session starts with the fitted mechanisms off.
+
+| Fit a motor | Connect a motor and hinge |
+| --- | --- |
+| ![Choosing a motor axis and speed](first-play/phone-motor.png) | ![A single switch controlling a whole creation and its hatch](first-play/phone-switch.png) |
+
+All switches on one drawing share its Interact input. Use separate drawings for independent controls. **Edit rule** gives you the individual **Toggle animation** actions. Avoid mixing a toggle with another interaction on the same part. These animations move the artwork while collision shapes stay at rest. Use the existing gate and platform abilities for physical passage or transport. Older versions of Fjordfall cannot load files containing the new toggle action.
+
 ### Combine drawings into an invention
 
 Give a boot a fish for a hat, or build a flying boat with a spinning lookout.

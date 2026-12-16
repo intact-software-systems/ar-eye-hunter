@@ -53,3 +53,4 @@ The [decision record](README.md) describes the format. The area uses the prefix 
 - [FJ49](fjordfall/fj49.md#fj49) Mix magic paint by pigment and compose three-note songs for drawings — In force
 - [FJ50](fjordfall/fj50.md#fj50) Grow a companion’s flower and switch one drawing between wheels and wings — In force
 - [FJ51](fjordfall/fj51.md#fj51) Combine saved drawings as editable parts of one invention — In force
+- [FJ52](fjordfall/fj52.md#fj52) Drive hinges and motors with switches between drawings — In force

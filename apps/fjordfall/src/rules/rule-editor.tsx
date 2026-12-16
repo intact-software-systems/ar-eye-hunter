@@ -5,14 +5,23 @@ import {
     Plus,
     Trash2
 } from 'lucide-react';
-import { useLayoutEffect, useRef, useState, type ReactNode } from 'react';
-import './logic-blocks.css';
-import { AREA, computeVolume } from '../drawing/extrusion.ts';
+import {
+    useLayoutEffect,
+    useRef,
+    useState,
+    type ReactNode
+} from 'react';
 
+import { AREA, computeVolume } from '../drawing/extrusion.ts';
 import type { WorldObject } from '../world/fjord-world.ts';
 import type { Studio } from '../world/studio.ts';
 import { removeRule, ruleCount } from './linked-rules.ts';
-import { SELF, type ObjectRule, type RuleAction } from './object-rule.ts';
+import {
+    isAnimationAction,
+    SELF,
+    type ObjectRule,
+    type RuleAction
+} from './object-rule.ts';
 import {
     blockLabels,
     computeRuleCandidate,
@@ -23,7 +32,13 @@ import {
     variableNames,
     type RuleDraft
 } from './rule-draft.ts';
-import { ActionFields, ConditionFields, TriggerFields } from './rule-fields.tsx';
+import {
+    ActionFields,
+    ConditionFields,
+    TriggerFields
+} from './rule-fields.tsx';
+import { SwitchEditor } from './switch-editor.tsx';
+import './logic-blocks.css';
 
 export interface RuleFocus {
     readonly studio: Studio;
@@ -50,7 +65,7 @@ interface TargetPickerProps extends RuleFocus {
 
 export function RuleEditor({ studio, item }: RuleFocus) {
     const [editing, edit] = useState<Editing>();
-    const [picker, showPicker] = useState<'open' | 'return'>();
+    const [picker, showPicker] = useState<'open' | 'return' | 'switch'>();
     const { objects } = studio.snapshot().world;
     function close() {
         studio.pickTarget();
@@ -77,6 +92,9 @@ export function RuleEditor({ studio, item }: RuleFocus) {
             />
         );
     }
+    if (picker === 'switch') {
+        return <SwitchEditor studio={studio} item={item} close={() => showPicker(undefined)} />;
+    }
     if (picker === 'open') {
         return (
             <ReuseRule
@@ -89,8 +107,18 @@ export function RuleEditor({ studio, item }: RuleFocus) {
             />
         );
     }
+    return <RuleList studio={studio} item={item} edit={edit} returning={picker === 'return'} showPicker={showPicker} />;
+}
+interface RuleListProps extends RuleFocus {
+    readonly edit: (editing: Editing) => void;
+    readonly returning: boolean;
+    readonly showPicker: (choice: 'open' | 'switch') => void;
+}
+function RuleList({ studio, item, edit, returning, showPicker }: RuleListProps) {
+    const { objects } = studio.snapshot().world;
     return (
         <section className="rules">
+            <button disabled={ruleCount(item) >= 8} onClick={() => showPicker('switch')}>Add switch</button>
             <button
                 disabled={ruleCount(item) >= 8}
                 onClick={() => edit({ draft: createRuleDraft(studio.nextId()), source: item })}
@@ -101,7 +129,7 @@ export function RuleEditor({ studio, item }: RuleFocus) {
             {objects.some((other) => other.rules.length) && (
                 <button
                     disabled={ruleCount(item) >= 8}
-                    autoFocus={picker === 'return'}
+                    autoFocus={returning}
                     onClick={() => showPicker('open')}
                 >
                     Reuse rule
@@ -167,8 +195,8 @@ function ReuseRule({ objects, close, choose }: ReuseProps) {
 }
 
 function RuleForm(props: RuleFormProps) {
-    const { studio, item, editing, close, change } = props;
-    const { draft, source } = editing;
+    const { studio, item, editing, close } = props;
+    const { draft } = editing;
     const { target, world } = studio.snapshot();
     const [layout, setLayout] = useState<'form' | 'blocks'>('form');
     const [expanded, expand] = useState<number>();
@@ -182,13 +210,6 @@ function RuleForm(props: RuleFormProps) {
             }
         }
         : undefined;
-    const { item: candidate, issue } = computeRuleCandidate(draft, item, world.objects);
-    const rule = candidate?.rules.find((entry) => entry.id === draft.id);
-    const message = source !== item
-        ? 'This creation changed. Cancel and try again.'
-        : target
-        ? 'Confirm your target.'
-        : issue;
     return (
         <section
             className="rules"
@@ -218,33 +239,25 @@ function RuleForm(props: RuleFormProps) {
                     Logic blocks
                 </button>
             </div>
-            <fieldset
-                className={blocks ? 'logic-stack' : undefined}
-                aria-label={blocks ? 'Logic blocks' : 'Rule fields'}
-            >
-                <Block view={blocks} index={0}>
-                    <TriggerFields draft={draft} change={change} />
-                </Block>
-                <Block view={blocks} index={1}>
-                    <ConditionFields
-                        draft={draft}
-                        change={change}
-                        names={draft.condition && 'amount' in draft.condition ? variableNames(item, world.objects) : []}
-                    />
-                </Block>
-                <ActionList {...props} blocks={blocks} />
-                {draft.actions.length < 4 && (
-                    <button
-                        onClick={() => {
-                            blocks?.select(draft.actions.length + 2);
-                            change({ ...draft, actions: [...draft.actions, undefined] });
-                        }}
-                    >
-                        <Plus />
-                        {blocks ? 'Add action block' : 'Add another action'}
-                    </button>
-                )}
-            </fieldset>
+            <RuleFields {...props} blocks={blocks} />
+            <RuleReview {...props} />
+        </section>
+    );
+}
+
+function RuleReview(props: RuleFormProps) {
+    const { studio, item, editing: { draft, source }, close } = props;
+    const { target, world } = studio.snapshot();
+    const { item: candidate, issue } = computeRuleCandidate(draft, item, world.objects);
+    const rule = candidate?.rules.find((entry) => entry.id === draft.id);
+    const message = source !== item
+        ? 'This creation changed. Cancel and try again.'
+        : target
+        ? 'Confirm your target.'
+        : issue;
+
+    return (
+        <>
             <p aria-live="polite" className="sentence">
                 {message || (rule && toRuleSentence(rule, item, world.objects))}
             </p>
@@ -265,7 +278,41 @@ function RuleForm(props: RuleFormProps) {
                     <Check />Save rule
                 </button>
             </div>
-        </section>
+        </>
+    );
+}
+
+function RuleFields(props: RuleFormProps & { readonly blocks?: BlockView; }) {
+    const { item, editing: { draft }, studio, change, blocks } = props;
+    const { world } = studio.snapshot();
+    return (
+        <fieldset
+            className={blocks ? 'logic-stack' : undefined}
+            aria-label={blocks ? 'Logic blocks' : 'Rule fields'}
+        >
+            <Block view={blocks} index={0}>
+                <TriggerFields draft={draft} change={change} />
+            </Block>
+            <Block view={blocks} index={1}>
+                <ConditionFields
+                    draft={draft}
+                    change={change}
+                    names={draft.condition && 'amount' in draft.condition ? variableNames(item, world.objects) : []}
+                />
+            </Block>
+            <ActionList {...props} blocks={blocks} />
+            {draft.actions.length < 4 && (
+                <button
+                    onClick={() => {
+                        blocks?.select(draft.actions.length + 2);
+                        change({ ...draft, actions: [...draft.actions, undefined] });
+                    }}
+                >
+                    <Plus />
+                    {blocks ? 'Add action block' : 'Add another action'}
+                </button>
+            )}
+        </fieldset>
     );
 }
 
@@ -305,7 +352,8 @@ function Block({ view, index, children }: { view?: BlockView; index: number; chi
 function ActionList({ studio, item, editing: { draft }, change, blocks }: RuleFormProps & { blocks?: BlockView; }) {
     const actions = draft.actions;
     const { objects } = studio.snapshot().world;
-    const animated = objects.some((other) => other.parts?.some((p) => p.clip));
+    const animated = !!item.parts?.some((part) => part.clip) ||
+        objects.some((other) => other.parts?.some((p) => p.clip));
     function move(from: number, to: number) {
         const reordered = actions.slice();
         reordered.splice(to, 0, ...reordered.splice(from, 1));
@@ -333,38 +381,56 @@ function ActionList({ studio, item, editing: { draft }, change, blocks }: RuleFo
                             />
                             {action && !['Drive', 'Wait', 'Give item', 'Join team'].includes(action.kind) &&
                                 <TargetPicker studio={studio} item={item} action={action} change={replace} />}
-                            {actions.length > 1 && (
-                                <div className="row">
-                                    <button
-                                        aria-label="Earlier"
-                                        disabled={!index}
-                                        onClick={() => move(index, index - 1)}
-                                    >
-                                        <ArrowUp />
-                                    </button>
-                                    <button
-                                        aria-label="Later"
-                                        disabled={index === actions.length - 1}
-                                        onClick={() => move(index, index + 1)}
-                                    >
-                                        <ArrowDown />
-                                    </button>
-                                    <button
-                                        aria-label="Delete action"
-                                        onClick={() => {
-                                            blocks?.select(Math.min(index, actions.length - 2) + 2);
-                                            change({ ...draft, actions: actions.toSpliced(index, 1) });
-                                        }}
-                                    >
-                                        <Trash2 />
-                                    </button>
-                                </div>
-                            )}
+                            <ActionOrder
+                                actions={actions}
+                                index={index}
+                                move={move}
+                                remove={() => {
+                                    blocks?.select(Math.min(index, actions.length - 2) + 2);
+                                    change({ ...draft, actions: actions.toSpliced(index, 1) });
+                                }}
+                            />
                         </div>
                     </Block>
                 );
             })}
         </>
+    );
+}
+
+interface ActionOrderProps {
+    readonly actions: RuleDraft['actions'];
+    readonly index: number;
+    readonly move: (from: number, to: number) => void;
+    readonly remove: () => void;
+}
+function ActionOrder({ actions, index, move, remove }: ActionOrderProps) {
+    if (actions.length < 2) {
+        return null;
+    }
+    return (
+        <div className="row">
+            <button
+                aria-label="Earlier"
+                disabled={!index}
+                onClick={() => move(index, index - 1)}
+            >
+                <ArrowUp />
+            </button>
+            <button
+                aria-label="Later"
+                disabled={index === actions.length - 1}
+                onClick={() => move(index, index + 1)}
+            >
+                <ArrowDown />
+            </button>
+            <button
+                aria-label="Delete action"
+                onClick={remove}
+            >
+                <Trash2 />
+            </button>
+        </div>
     );
 }
 
@@ -384,7 +450,12 @@ function TargetPicker({ studio, item, action, change }: TargetPickerProps) {
                     <button
                         className="primary"
                         disabled={!selected}
-                        onClick={() => change({ ...action, target: target.candidate })}
+                        onClick={() =>
+                            change(
+                                isAnimationAction(action) && action.target !== target.candidate
+                                    ? { ...action, target: target.candidate, name: '' }
+                                    : { ...action, target: target.candidate }
+                            )}
                     >
                         Confirm · {targetLabel(target.candidate, item, objects)}
                     </button>

@@ -707,13 +707,29 @@ export class SoloPlay {
                 );
                 events.Interact = false;
             }
+            let on = 0, off = 0;
+            let switched = '';
             for (
                 const action of this.timeline.actions({ source, player, events, firstPlayer: player === players[0] })
             ) {
                 const wasOpen = source.open;
                 const previousTeleport = player.teleportUntil;
-                this.apply(player, source, action);
+                const change = this.apply(player, source, action);
+                if (change && events.Interact) {
+                    switched = change.name;
+                    if (change.running) {
+                        on++;
+                    }
+                    else {
+                        off++;
+                    }
+                }
                 this.trial?.performed(action, player, wasOpen, previousTeleport);
+            }
+            if (on + off) {
+                const label = on + off === 1 ? switched : (on + off) + ' parts';
+                const state = on && off ? on + ' on, ' + off + ' off' : on ? 'On' : 'Off';
+                player.hint(label + ' · ' + state, this.tick);
             }
         }
     }
@@ -737,6 +753,11 @@ export class SoloPlay {
             case 'Light up':
                 this.performAbility(player, target, action.kind);
                 break;
+            case 'Toggle animation': {
+                const running = !target.animations.has(action.name);
+                this.animate(target, action.name, running);
+                return { name: target.item.name, running };
+            }
             case 'Start animation':
             case 'Stop animation':
                 this.animate(target, action.name, action.kind === 'Start animation');

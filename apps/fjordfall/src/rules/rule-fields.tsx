@@ -2,6 +2,7 @@ import type { ObjectPart } from '../parts/part-selection.ts';
 import {
     actions,
     animationActions,
+    isAnimationAction,
     namedActions,
     SELF,
     simpleActions,
@@ -154,7 +155,7 @@ export function ActionFields({ action, change, parts, animated, names }: ActionF
 function ActionDetails({ action, change, parts, names }: Omit<ActionFieldsProps, 'animated'>) {
     return (
         <>
-            {action && (action.kind === 'Start animation' || action.kind === 'Stop animation')
+            {action && isAnimationAction(action)
                 ? (
                     <label>
                         Part<select value={action.name} onChange={(e) => change({ ...action, name: e.target.value })}>

@@ -1,6 +1,7 @@
 import type { WorldObject } from '../world/fjord-world.ts';
 import type { Studio } from '../world/studio.ts';
 import { reconnectRule, removeRule } from './linked-rules.ts';
+import { isAnimationAction } from './object-rule.ts';
 
 export function Reconnect({ studio, item }: { studio: Studio; item: WorldObject; }) {
     const { world } = studio.snapshot();
@@ -12,7 +13,7 @@ export function Reconnect({ studio, item }: { studio: Studio; item: WorldObject;
                 if (!action) {
                     return null;
                 }
-                const animated = action.kind === 'Start animation' || action.kind === 'Stop animation';
+                const animated = isAnimationAction(action);
                 return (
                     <label key={index}>
                         {action.kind}

@@ -15,7 +15,7 @@ export const simpleActions = [
     'Light up'
 ] as const;
 export const nonAnimationActions = ['Give item', 'Join team', 'Set state'] as const;
-export const animationActions = ['Start animation', 'Stop animation'] as const;
+export const animationActions = ['Start animation', 'Stop animation', 'Toggle animation'] as const;
 export const namedActions = [...nonAnimationActions, ...animationActions] as const;
 export const variableActions = ['Set variable', 'Add to variable'] as const;
 export const variableChecks = ['Variable equals', 'Variable at least', 'Variable below'] as const;
@@ -38,10 +38,19 @@ export interface VariableWrite {
     readonly amount: number;
 }
 
+interface AnimationAction {
+    readonly kind: typeof animationActions[number];
+    readonly target: string;
+    readonly name: string;
+}
+export function isAnimationAction(action: RuleAction): action is AnimationAction {
+    return animationActions.some((kind) => kind === action.kind);
+}
 export type RuleAction =
+    | AnimationAction
     | VariableWrite
     | { readonly kind: typeof simpleActions[number]; readonly target: string; }
-    | { readonly kind: typeof namedActions[number]; readonly target: string; readonly name: string; }
+    | { readonly kind: typeof nonAnimationActions[number]; readonly target: string; readonly name: string; }
     | { readonly kind: 'Wait'; readonly target: string; readonly seconds: number; }
     | { readonly kind: 'Add count'; readonly target: string; readonly amount: number; }
     | { readonly kind: 'Play sound'; readonly target: string; readonly sound: typeof sounds[number]; };
@@ -109,7 +118,7 @@ export function* resolvedActions(item: WorldObject) {
 }
 
 export function animationIssue(action: RuleAction, item: WorldObject, objects: readonly WorldObject[]) {
-    if (action.kind !== 'Start animation' && action.kind !== 'Stop animation') {
+    if (!isAnimationAction(action)) {
         return '';
     }
     const target = action.target === SELF ? item : objects.find((other) => other.id === action.target);
