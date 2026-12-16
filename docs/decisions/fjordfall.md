@@ -67,3 +67,4 @@ The [decision record](README.md) describes the format. The area uses the prefix 
 - [FJ63](fjordfall/fj63.md#fj63) Plant the editable meadow from terrain and animate it with the water clock — In force
 - [FJ64](fjordfall/fj64.md#fj64) Light the porch locally and anchor drawings to the ground — In force
 - [FJ65](fjordfall/fj65.md#fj65) Give six starting views a skyline and keep the ground editable — In force
+- [FJ66](fjordfall/fj66.md#fj66) Borrow scenery as drawings with editable blocks and motors — In force

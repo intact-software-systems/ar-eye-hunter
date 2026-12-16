@@ -216,6 +216,25 @@ or turn on reduced motion to hold their blades still.
 These are distant views. They fade as you approach and leave the ground
 free in Build. **Blank world** starts empty.
 
+### Borrow a landmark
+
+In **Build**, open [Landmarks](first-play/phone-landmark-gallery.png).
+Choose a picture from any of the six landscapes. Adjust the spot and
+size, then choose **Place**. Your unfinished drawing stays in Draw.
+
+- Choose **Boathouse**. After placing it, try **Edit creation** and
+  **Pixel patterns** to [paint the walls mint](first-play/phone-boathouse-mint.png).
+- Draw a sign. Choose **Make 3D** and **Place in world**. Try **50%**
+  for a [small boot on the doors](first-play/phone-boot-sign.png).
+  Open **Snap to creation**, pick the boathouse and choose **Front**,
+  **Preview snap** and **Attach & place**. You can undo the attachment
+  or ungroup it later.
+- Place a [Windmill](first-play/phone-borrowed-windmill.png) or a
+  **Turbine** and enter the world. Its rotor already has a looping motor.
+
+The 22 pictures are editable block drawings. They have simpler sides than
+the distant scenery. You can keep building with them offline.
+
 ### Draw a map
 
 Select **Draw map**. Use **Relief** to fill a blank world with water, brush in islands and draw a line of hills. On Sky Islands, **Gap** paints open sky. The white ring marks your protected starting area. Switch to **Biomes** to paint meadow, dunes, tundra or cliffs without changing heights. Raise **Blend edges** to soften slopes and mix surface colours.

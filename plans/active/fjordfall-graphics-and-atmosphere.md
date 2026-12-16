@@ -139,6 +139,9 @@ distinguish a path from a drop and find a dark-coloured companion.
 [See the six starting views](../../apps/fjordfall/README.md#six-skylines),
 open the [Blender kit](../../assets/3d/fjord-landmarks/) or read the
 [placement rules](../../docs/decisions/fjordfall/fj65.md#fj65).
+[Borrow a landmark](../../apps/fjordfall/README.md#borrow-a-landmark)
+explains how the [22 drawings](../../docs/decisions/fjordfall/fj66.md#fj66)
+work with paint, attachments and motors.
 
 Give each landscape a recognisable skyline and a few objects a player
 would want to borrow for their own world. Offer reusable pieces with
