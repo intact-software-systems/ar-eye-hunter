@@ -113,15 +113,16 @@ export function AdventureScore({ adventure, game, replay, guide, companionName }
             </section>
         );
     }
-    const victory = adventure === 'The Broken Bridge'
-        ? 'Parcel delivered!'
-        : adventure === 'Rescue'
-        ? 'Trout rescued!'
-        : 'Lighthouse lit!';
+    const victory = {
+        'The Broken Bridge': 'Parcel delivered!',
+        'The Lost Lighthouse': 'Lighthouse lit!',
+        'The Deep Blue': 'The sunken bell rings!',
+        Rescue: 'Trout rescued!'
+    };
     return (
         <section className="game-score adventure-score">
             <div role="status">
-                {game.result === 'solo won' && <strong>{victory}</strong>}
+                {game.result === 'solo won' && <strong>{victory[adventure]}</strong>}
                 {adventure !== 'The Broken Bridge' && <div>{game.result} · {game.progress}</div>}
             </div>
             <button className="primary" onClick={replay}>Replay</button>

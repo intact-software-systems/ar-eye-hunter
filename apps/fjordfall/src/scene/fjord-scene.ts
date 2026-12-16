@@ -3,6 +3,7 @@ import * as THREE from 'three';
 import { parseRigidModel, ThreeRigidModels } from '../../../../packages/game-assets/three/three-rigid-models.ts';
 
 import type { SceneHit } from '../drawing/extrusion.ts';
+import { isDeepBlue } from '../games/fantasy/destination.ts';
 import type { PartTool } from '../parts/part-selection.ts';
 import type { PlayFrame } from '../play/solo-play.ts';
 import { nearClip, verticalFovDegrees } from '../play/visibility.ts';
@@ -90,6 +91,7 @@ export class FjordScene {
     private facePreview?: FacePreview;
     private preview: ScenePreview | false = false;
     private terrain?: Terrain;
+    private deepBlue = false;
     private chunks?: TerrainMesh;
     private readonly meadow: Meadow;
     private readonly wildlife: Wildlife;
@@ -167,6 +169,7 @@ export class FjordScene {
         }
     }
     environment(terrain?: Terrain, tool?: TerrainTool, game?: FjordWorld['game']) {
+        this.deepBlue = isDeepBlue(game);
         this.finishMotion();
         const beacon = terrain && game?.quest &&
             game.objectives.some((goal) => goal.kind === 'Deliver' && goal.object === 'lighthouse');
@@ -819,6 +822,7 @@ export class FjordScene {
         if (this.chunks && this.terrain) {
             this.meadow.draw({ center, level, chunks: this.chunks.origins });
             this.chunks.lightWater(this.daylight, {
+                deepBlue: this.deepBlue,
                 depth,
                 seconds,
                 level,

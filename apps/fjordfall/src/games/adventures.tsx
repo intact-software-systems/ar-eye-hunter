@@ -8,6 +8,7 @@ import { Thumbnail } from '../rules/rule-editor.tsx';
 import { createObject, type WorldObject } from '../world/fjord-world.ts';
 import type { Studio } from '../world/studio.ts';
 import type { Adventure } from './create-adventure.ts';
+import { FantasyMissions, submarine } from './fantasy/fantasy-missions.tsx';
 import { PrepareRide } from './prepare-ride.tsx';
 import './adventures.css';
 
@@ -191,6 +192,7 @@ function Missions({ choose }: { readonly choose: (name: Adventure) => void; }) {
                     <strong>The Broken Bridge</strong>Fly a parcel across or build your own delivery line.
                 </span>
             </button>
+            <FantasyMissions choose={choose} />
         </>
     );
 }
@@ -205,6 +207,7 @@ interface ChoicesProps {
 function RideChoices({ studio, adventure, draw, take, browse, useSketch }: ChoicesProps) {
     const { world, draft } = studio.snapshot();
     const vehicle = adventure === 'Rescue' ? 'Car' : adventure === 'The Broken Bridge' ? 'Plane' : 'Boat';
+    const example = adventure === 'The Deep Blue' ? submarine : { name: vehicle, rows: starterPatterns[vehicle] };
     return (
         <>
             <p>What will you take? Your original stays here.</p>
@@ -219,7 +222,7 @@ function RideChoices({ studio, adventure, draw, take, browse, useSketch }: Choic
             )}
             {!!world.objects.length && <button onClick={() => browse('In this world')}>In this world</button>}
             <button onClick={() => browse('My creations')}>My creations</button>
-            <button onClick={() => useSketch(starter(starterPatterns[vehicle]), vehicle)}>Use starter</button>
+            <button onClick={() => useSketch(starter(example.rows), example.name)}>Use starter</button>
         </>
     );
 }

@@ -32,6 +32,7 @@ if(strength>0.0 && submerged>0.0){
 `;
 
 export interface WaterView {
+    readonly deepBlue?: boolean;
     readonly depth: number;
     readonly level: number;
     readonly seconds: number;
@@ -105,11 +106,12 @@ export class UnderwaterLight {
         if (level >= 2) {
             light.strength.value = daylight * (clear ? 1 : .35);
         }
-        const absorption = 1 - Math.exp(-.12 * depth);
+        // The bell tower needs a longer sightline through the deep, clear basin.
+        const absorption = 1 - Math.exp(-(view.deepBlue ? .056 : .12) * depth);
         ambient.groundColor.r += .36 * (1 - daylight);
         ambient.groundColor.g += .14 * (1 - daylight);
         ambient.intensity += .85 * (1 - daylight) * Math.exp(-.18 * depth);
-        fog.density += .038 + .052 * absorption;
+        fog.density += (view.deepBlue ? .015 : .038) + .052 * absorption;
         fog.color.copy(shallows).lerp(deep, absorption).multiplyScalar(.24 + .76 * daylight);
         light.haze.value.copy(fog.color);
         sky.copy(fog.color);

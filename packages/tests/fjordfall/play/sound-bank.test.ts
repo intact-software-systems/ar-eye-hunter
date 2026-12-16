@@ -31,6 +31,24 @@ function open() {
     return { audio: new SoundBank(), notes, volume };
 }
 
+it('leaves room for authored sounds and honours both quiet settings during an underwater echo', () => {
+    const { audio, notes, volume } = open();
+    audio.unlock();
+    const echo = () => audio.echo([196, 392, 196]);
+    echo();
+    echo();
+    expect(notes.map((note) => note.frequency.value)).toEqual([196, 392, 196]);
+    expect(volume.mock.calls.map(([gain]) => gain)).toEqual([.036, .018, expect.closeTo(.012, 6)]);
+    audio.configure({ muted: false, cues: false });
+    echo();
+    audio.play('Bell');
+    expect(notes).toHaveLength(4);
+    audio.configure({ muted: true, cues: true });
+    echo();
+    expect(notes).toHaveLength(4);
+    audio.dispose();
+});
+
 it('plays brief quiet feedback and keeps authored sound levels independent', () => {
     const { audio, notes, volume } = open();
     audio.unlock();

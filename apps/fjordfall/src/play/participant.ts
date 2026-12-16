@@ -266,10 +266,10 @@ export class Participant {
                 world: space.terrain,
                 point: box,
                 feet: driver?.floor ?? this.floor,
-                diving: !driver && space.diving
+                diving: driver ? driver.submarine : space.diving
             });
             if (driver) {
-                const level = floor ?? groundLevel(space.terrain, box);
+                const level = floor ?? groundLevel(space.terrain, box, driver.submarine);
                 if (driver.altitude > 0) {
                     driver.altitude = Math.max(0, driver.floor + driver.altitude - level);
                 }

@@ -1,3 +1,4 @@
+import { isDeepBlue } from '../../games/fantasy/destination.ts';
 import { lagoonLantern } from '../../home/lagoon.ts';
 import type { PlayFrame } from '../../play/solo-play.ts';
 import type { PlayerInput } from '../player-input.ts';
@@ -36,6 +37,7 @@ export function startRendering(playback: Playback, launch: string | undefined) {
     const { session, view, play, sandbox } = playback;
     const { studio, scene, input, publish, audio, demo } = session;
     const displayFor = createDisplayReader(playback);
+    const soundscape = play && isDeepBlue(playback.world.game) ? abyssEcho(audio) : undefined;
     let then = performance.now();
     let driving = false;
     let lastFrame: PlayFrame | undefined;
@@ -73,6 +75,7 @@ export function startRendering(playback: Playback, launch: string | undefined) {
         for (const sound of frame.sounds) {
             audio.play(sound);
         }
+        soundscape?.(frame);
         const display = displayFor({ frame, presented, now, focus });
         if (
             travel && play && !demo && !view.testing && !input.view && !frame.occupied &&
@@ -85,6 +88,21 @@ export function startRendering(playback: Playback, launch: string | undefined) {
     }
     let handle = requestAnimationFrame(render);
     return () => cancelAnimationFrame(handle);
+}
+
+function abyssEcho(audio: Playback['session']['audio']) {
+    let next = 60;
+    let won = false;
+    return function sound (frame: PlayFrame) {
+        if (frame.game?.result === 'solo won' && !won) {
+            won = true;
+            audio.play('Bell');
+        }
+        if (!frame.game?.result && frame.tick >= next) {
+            next = frame.tick + 360;
+            audio.echo(frame.game?.inventory.includes('Pearl') ? [392, 587, 392] : [196, 392, 196]);
+        }
+    };
 }
 
 function createPublisher(publish: Playback['session']['publish']) {

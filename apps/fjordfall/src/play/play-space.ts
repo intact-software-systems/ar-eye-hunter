@@ -38,6 +38,7 @@ const gateLift = GRID_SIZE * BLOCK_SIZE + 1;
 
 export class PlayObject {
     readonly item: WorldObject;
+    readonly submarine: boolean;
     readonly abilityRules;
     readonly material;
     readonly physics;
@@ -102,7 +103,8 @@ export class PlayObject {
         return this.elevation + this.bounds.y - this.bounds.height / 2;
     }
 
-    constructor(item: WorldObject) {
+    constructor(item: WorldObject, submarine = false) {
+        this.submarine = submarine;
         this.placementHeight = item.height ?? 0;
         this.abilityRules = abilityRules(item);
         this.item = {
@@ -350,6 +352,7 @@ export function canAdvance(candidate: Footprint, driver: PlayObject | undefined,
     const afloat = !space.terrain && !onGround(candidate) &&
         (driver.material === 'Wood' || driver.item.abilities?.enabled.includes('Float') === true);
     return !blocked(candidate, space, {
+        diving: driver.submarine,
         altitude: driver.altitude,
         height: driver.bounds.height,
         bottom: driver.bottom,

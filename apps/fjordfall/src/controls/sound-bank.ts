@@ -106,6 +106,20 @@ export class SoundBank {
             type: sound === 'Horn' ? 'triangle' : 'sine'
         });
     }
+    echo(frequencies: readonly number[]) {
+        if (!this.settings.cues || this.muted || this.voices.size || this.cues.size || this.preview.size) {
+            return;
+        }
+        frequencies.slice(0, 3).forEach((frequency, index) => {
+            this.note(this.cues, {
+                frequency,
+                delay: index * .27,
+                volume: .036 / (index + 1),
+                duration: 1.2,
+                type: 'sine'
+            });
+        });
+    }
     private auditionId = 0;
     async audition(notes: readonly Pitch[]) {
         this.stopPreview();

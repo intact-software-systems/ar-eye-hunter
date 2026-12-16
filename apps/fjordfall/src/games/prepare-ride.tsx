@@ -14,12 +14,13 @@ interface PrepareProps {
     readonly adventure: Adventure;
     readonly source: WorldObject;
 }
-export function PrepareRide(props: PrepareProps) {
+function useAdventureLaunch(props: PrepareProps) {
     const { studio, adventure, source, pending, setPending, startPlaying } = props;
     const bridge = adventure === 'The Broken Bridge';
+    const dive = adventure === 'The Deep Blue';
     const surface = adventure === 'Rescue' ? 'Drive' : 'Boat';
     const [power, equip] = useState<AdventurePower>(
-        bridge ? 'Fly' : surface === 'Drive' ? source.travelDesign?.gait?.kind ?? surface : surface
+        dive ? 'Drive' : bridge ? 'Fly' : surface === 'Drive' ? source.travelDesign?.gait?.kind ?? surface : surface
     );
     const [rocky, setRocky] = useState(false);
     const [issue, report] = useState('');
@@ -55,13 +56,21 @@ export function PrepareRide(props: PrepareProps) {
             );
         }
     }
+    return { bridge, dive, surface, power, equip, rocky, setRocky, issue, locked, start } as const;
+}
+
+export function PrepareRide(props: PrepareProps) {
+    const { studio, source, pending } = props;
+    const { bridge, dive, surface, power, equip, rocky, setRocky, issue, locked, start } = useAdventureLaunch(props);
     return (
         <>
             <div className="mission-ride">
                 <Thumbnail item={source} />
                 <strong>{source.name}</strong>
             </div>
-            {bridge
+            {dive
+                ? <p>Steer your submarine to the pearl. Take the kelp arch or the coral shelf to the sunken bell.</p>
+                : bridge
                 ? (
                     <p>
                         Grip the parcel, fly straight to the gold arch and deliver on the sand. Or edit the world to

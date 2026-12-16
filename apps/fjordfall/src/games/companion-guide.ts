@@ -33,7 +33,9 @@ const labels = new Map([
     ['marker-3', 'Shelter'],
     ['sunstone', 'Sunstone'],
     ['sea-gate', 'Sea gate'],
-    ['lighthouse', 'Lighthouse']
+    ['lighthouse', 'Lighthouse'],
+    ['pearl', 'Pearl'],
+    ['bell', 'Sunken bell']
 ]);
 
 function bearing(origin: GroundPoint, yaw: number, point: GroundPoint) {

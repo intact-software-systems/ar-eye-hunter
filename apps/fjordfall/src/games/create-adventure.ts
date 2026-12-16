@@ -9,10 +9,12 @@ import { createTerrain, type TerrainMaterial } from '../terrain/landscapes.ts';
 import { createObject, type FjordWorld, type WorldObject } from '../world/fjord-world.ts';
 import { validateWorld } from '../world/world-file.ts';
 import { brokenBridge } from './broken-bridge.ts';
+import { createDeepBlue } from './fantasy/deep-blue.ts';
+import { isDeepBlue } from './fantasy/destination.ts';
 import type { Objective } from './game-definition.ts';
 import { instantiate } from './templates.ts';
 
-export type Adventure = 'Rescue' | 'The Lost Lighthouse' | 'The Broken Bridge';
+export type Adventure = 'Rescue' | 'The Lost Lighthouse' | 'The Broken Bridge' | 'The Deep Blue';
 export type AdventurePower = 'Drive' | 'Fly' | 'Boat' | Gait;
 
 function createCrossing(rocky: boolean): readonly Objective[] {
@@ -63,6 +65,9 @@ export function createAdventure(
     if (adventure === 'The Broken Bridge' && power !== 'Fly') {
         return Either.ofLeft('Choose Fly to use the hanging gripper.');
     }
+    if (adventure === 'The Deep Blue' && power !== 'Drive') {
+        return Either.ofLeft('Choose Drive to steer a submarine.');
+    }
     if (adventure === 'The Broken Bridge' && source.parts?.filter((part) => !part.whole).length === 32) {
         return Either.ofLeft('Free one part slot for the flying gripper or choose another drawing.');
     }
@@ -73,19 +78,31 @@ export function createAdventure(
     const size = computeSize(volume);
     const scale = Math.max(.5, Math.min(2, 2.6 / Math.max(size.width, size.height, size.depth)));
     const ride = createRide(source, power, scale);
-    const project = adventure === 'The Broken Bridge'
-        ? brokenBridge(world, ride)
-        : adventure === 'Rescue'
-        ? createRescue(world, ride)
-        : createLighthouse(world, ride, rocky);
+    const project = buildCourse(adventure, world, ride, rocky);
     const issue = validateWorld(project)[0];
     return issue ? Either.ofLeft(issue) : Either.ofRight(project);
+}
+
+function buildCourse(adventure: Adventure, world: FjordWorld, ride: WorldObject, rocky: boolean) {
+    switch (adventure) {
+        case 'Rescue':
+            return createRescue(world, ride);
+        case 'The Lost Lighthouse':
+            return createLighthouse(world, ride, rocky);
+        case 'The Broken Bridge':
+            return brokenBridge(world, ride);
+        case 'The Deep Blue':
+            return createDeepBlue(world, ride);
+    }
 }
 
 export function adventureFor(world: FjordWorld): Adventure | undefined {
     const { game } = world;
     if (!game?.quest || game.teams || (game.rounds ?? 1) > 1 || !world.objects.some((item) => item.id === 'ride')) {
         return;
+    }
+    if (isDeepBlue(game)) {
+        return 'The Deep Blue';
     }
     const [pickup, gate, third, fourth] = game.objectives;
     if (pickup?.kind !== 'Collect' || gate?.kind !== 'Checkpoint') {

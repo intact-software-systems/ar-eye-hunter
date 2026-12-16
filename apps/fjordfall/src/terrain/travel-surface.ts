@@ -44,9 +44,13 @@ export function surfaceAllows(driver: PlayObject, box: Footprint, space: PlaySpa
         return true;
     }
     const terrain = space.terrain;
-    const floor = terrain ? supportAt({ world: terrain, point: box, feet: driver.floor }) : 0;
+    const floor = terrain ? supportAt({ world: terrain, point: box, feet: driver.floor, diving: driver.submarine }) : 0;
     if (floor === undefined) {
         return false;
+    }
+    if (driver.submarine) {
+        const top = Math.floor(floor + driver.placementHeight + driver.bounds.height);
+        return !!terrain && terrainCell(terrain, { x: Math.floor(box.x), z: Math.floor(box.z), y: top }) === 'Water';
     }
     const water = terrain
         ? terrainCell(terrain, { x: Math.floor(box.x), z: Math.floor(box.z), y: floor - 1 }) === 'Water'
