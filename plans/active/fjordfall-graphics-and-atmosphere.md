@@ -123,6 +123,11 @@ slices using the comparisons and player observations below.
 
 ### Phase 3 · Cinematic lighting and shadows
 
+[Follow the light home](../../apps/fjordfall/README.md#find-the-way-home-at-dusk)
+and compare the same porch from the opposite bank. The
+[lighting decision](../../docs/decisions/fjordfall/fj64.md#fj64) covers
+glowing windows, warm spill, moving cloud shade and grounding shadows.
+
 A cabin should feel welcoming from across the fjord. Let warm window and
 lantern light reach surrounding surfaces. Explore contact shadows under
 drawings, sunlight through trees, cloud shadows, morning mist and long

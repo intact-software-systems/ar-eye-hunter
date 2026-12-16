@@ -179,6 +179,25 @@ site, set **Vegetation** to zero when designing Grasslands or start with
 **Blank world**. Decorative plants let you select the ground through them.
 Trees made from editable blocks still work like other blocks.
 
+### Find the way home at dusk
+
+Send your companion home and try a **Lantern** on one side of the porch.
+Look for the warm patch on the grass and the light on your companion's face.
+In **Terrain**, turn on **Night** and set **Day cycle** to **2 minutes**
+to see dawn about half a minute later. Leave the cycle off for a fixed view.
+
+| WebKit phone profile, High | Before | With lighting |
+| --- | --- | --- |
+| A charcoal cat at the door | [At night](first-play/phone-porch-before.png) | [The lantern reaches the lawn](first-play/phone-porch.png) |
+| Across the water | [Dark windows](first-play/phone-lake-before.png) | [The way around the bank](first-play/phone-lake.png) |
+| A wooden path at twilight | [Beside the drop](first-play/phone-twilight-before.png) | [Home from 14.5 metres](first-play/phone-twilight.png) |
+| Grasslands at dawn | [Pines](first-play/phone-dawn-before.png) | [Mist behind Bramble](first-play/phone-dawn.png) |
+
+The night views use fixed light. Dawn and twilight pairs come from two runs of
+the same cycle, so poses and timing vary slightly. On **High**
+and **Ultra**, cloud shadows drift over the land. Reduced motion holds
+them still. Nearby drawings cast soft shadows on solid ground even on **Low**.
+
 ### Draw a map
 
 Select **Draw map**. Use **Relief** to fill a blank world with water, brush in islands and draw a line of hills. On Sky Islands, **Gap** paints open sky. The white ring marks your protected starting area. Switch to **Biomes** to paint meadow, dunes, tundra or cliffs without changing heights. Raise **Blend edges** to soften slopes and mix surface colours.

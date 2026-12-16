@@ -65,3 +65,4 @@ The [decision record](README.md) describes the format. The area uses the prefix 
 - [FJ61](fjordfall/fj61.md#fj61) Shade editable shores using terrain faces and the landscape sky — In force
 - [FJ62](fjordfall/fj62.md#fj62) Trace a creation's wake from its positions in play — In force
 - [FJ63](fjordfall/fj63.md#fj63) Plant the editable meadow from terrain and animate it with the water clock — In force
+- [FJ64](fjordfall/fj64.md#fj64) Light the porch locally and anchor drawings to the ground — In force
