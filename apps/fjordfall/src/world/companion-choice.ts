@@ -38,7 +38,21 @@ export interface CompanionBond {
     readonly tricks?: readonly CompanionTrick[];
     readonly house?: CompanionHouse;
     readonly personality?: CompanionPersonality;
+    readonly growing?: boolean;
     readonly affection?: CompanionAffection;
+}
+
+export type GrowthStage = 'Sprout' | 'Bud' | 'Bloom';
+
+export function growthStage(bond: CompanionBond): GrowthStage | undefined {
+    if (!bond.growing) {
+        return;
+    }
+    const counts = bond.affection;
+    if (!counts || !(counts.Greet || counts.Pet || counts.Play)) {
+        return 'Sprout';
+    }
+    return counts.Greet && counts.Pet && counts.Play ? 'Bloom' : 'Bud';
 }
 
 const key = 'companion';
@@ -114,7 +128,17 @@ function isAffection(value: unknown): value is CompanionAffection {
         'Play' in value && isCount(value.Play);
 }
 
-const bondFields = ['world', 'object', 'travelling', 'movement', 'tricks', 'house', 'personality', 'affection'];
+const bondFields = [
+    'world',
+    'object',
+    'travelling',
+    'movement',
+    'tricks',
+    'house',
+    'personality',
+    'affection',
+    'growing'
+];
 
 function isBond(value: unknown): value is CompanionBond {
     return !!value && typeof value === 'object' && Object.keys(value).every((field) => bondFields.includes(field)) &&
@@ -124,6 +148,7 @@ function isBond(value: unknown): value is CompanionBond {
             value.movement === 'Swim') &&
         (!('tricks' in value) || areTricks(value.tricks)) && (!('house' in value) || isHouse(value.house)) &&
         (!('personality' in value) || isPersonality(value.personality)) &&
+        (!('growing' in value) || typeof value.growing === 'boolean') &&
         (!('affection' in value) || isAffection(value.affection));
 }
 
@@ -141,6 +166,9 @@ function decodeStoredBond(value: unknown): CompanionBond | undefined {
     }
     if ('personality' in bond && !isPersonality(bond.personality)) {
         delete bond.personality;
+    }
+    if ('growing' in bond && typeof bond.growing !== 'boolean') {
+        delete bond.growing;
     }
     if ('affection' in bond && !isAffection(bond.affection)) {
         delete bond.affection;

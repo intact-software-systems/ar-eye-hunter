@@ -1,7 +1,7 @@
 import * as THREE from 'three';
 
 import { computeSize, computeVolume } from '../drawing/extrusion.ts';
-import type { CompanionHouse, HomeDecoration } from '../world/companion-choice.ts';
+import type { CompanionHouse, GrowthStage, HomeDecoration } from '../world/companion-choice.ts';
 import type { WorldObject } from '../world/fjord-world.ts';
 import { LandscapeBlocks } from './landscape/landscape-blocks.ts';
 
@@ -110,8 +110,9 @@ function addFlowers(blocks: LandscapeBlocks, x: number) {
 }
 
 // Keep simulation and saved scale intact. Only the resting mesh needs doorway clearance.
-export function fitInsideHouse(item: WorldObject): WorldObject {
+export function fitInsideHouse(item: WorldObject, growth?: GrowthStage): WorldObject {
     const { width, height, depth } = computeSize(computeVolume(item.sketch));
-    const limit = 1.6 * cabinScale / Math.max(width, height, depth);
+    // Reserve space for petals above the body and leaves at the outer edge.
+    const limit = (growth ? 1.3 : 1.6) * cabinScale / Math.max(width, height, depth);
     return (item.scale ?? 1) <= limit ? item : { ...item, scale: limit };
 }

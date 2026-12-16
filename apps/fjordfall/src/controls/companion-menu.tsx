@@ -1,5 +1,12 @@
 import { PawPrint } from 'lucide-react';
-import { useEffect, useRef, useState, useSyncExternalStore, type RefObject } from 'react';
+import {
+    useEffect,
+    useMemo,
+    useRef,
+    useState,
+    useSyncExternalStore,
+    type RefObject
+} from 'react';
 import { adventureFor } from '../games/create-adventure.ts';
 import type { SoloPlay } from '../play/solo-play.ts';
 import { adventureMovement } from '../play/travelling-companion.ts';
@@ -7,7 +14,7 @@ import { Thumbnail } from '../rules/rule-editor.tsx';
 import { fitInsideHouse } from '../scene/companion-house.ts';
 import { companionEncounter, companionReaction } from '../scene/companion-reaction.ts';
 import type { FjordScene } from '../scene/fjord-scene.ts';
-import type { CompanionBond } from '../world/companion-choice.ts';
+import { growthStage, type CompanionBond } from '../world/companion-choice.ts';
 import { MovementPicker } from '../world/companion-movement.tsx';
 import type { WorldObject } from '../world/fjord-world.ts';
 import { portalLabel } from '../world/studio-view.ts';
@@ -101,11 +108,11 @@ function useVisitor(
         }
     }, [allowed, adventure, here, drawing, house, scene]);
     const restingInside = !!house && here && !travelling;
-    const [visitor, setVisitor] = useState<string>();
-    const previous = useRef(false);
-
+    const [visit, setVisit] = useState<{ world: typeof world; item: WorldObject | undefined; }>();
+    const growth = bond && growthStage(bond);
+    const active = useRef(false);
     useEffect(() => {
-        if (!allowed || !solo.current || (travelling === undefined && !previous.current)) {
+        if (!allowed || !solo.current || (travelling === undefined && !active.current)) {
             return;
         }
         const item = solo.current.setCompanion({
@@ -114,15 +121,23 @@ function useVisitor(
             here,
             movement: preference
         });
-
-        previous.current = !!item;
-        setVisitor(item?.id);
-        const model = item && restingInside ? fitInsideHouse(item) : item;
-        const objects = model ? [...world.objects.filter((other) => other.id !== model.id), model] : world.objects;
-        scene.show(objects, '', false);
-    }, [allowed, solo, reset, restingInside, travelling, preference, here, drawing, world, scene]);
-
-    return visitor;
+        active.current = !!item;
+        setVisit({ world, item });
+    }, [allowed, solo, reset, travelling, preference, here, drawing, world]);
+    useEffect(() => {
+        if (!allowed || visit?.world !== world) {
+            return;
+        }
+        const { item } = visit;
+        const model = item && restingInside ? fitInsideHouse(item, growth) : item;
+        const display = model && growth ? { ...model, growth } : model;
+        scene.show(
+            display ? [...world.objects.filter((other) => other.id !== display.id), display] : world.objects,
+            '',
+            false
+        );
+    }, [allowed, scene, visit, restingInside, growth, world]);
+    return visit?.world === world ? visit.item?.id : undefined;
 }
 
 interface CompanionStatus {
@@ -154,6 +169,11 @@ function companionStatus({ bond, busy, present, waiting }: CompanionStatus) {
 
 export function CompanionMenu({ state }: { readonly state: NonNullable<ReturnType<typeof usePlayCompanion>>; }) {
     const dialog = useRef<HTMLDialogElement>(null);
+    const growth = 'bond' in state ? growthStage(state.bond) : undefined;
+    const display = useMemo(() => state.drawing && growth ? { ...state.drawing, growth } : state.drawing, [
+        state.drawing,
+        growth
+    ]);
     const [panel, open] = useState<'profile' | 'tricks' | 'home' | 'friend'>('profile');
     if (state.forgetFailed) {
         return (
@@ -166,7 +186,7 @@ export function CompanionMenu({ state }: { readonly state: NonNullable<ReturnTyp
         );
     }
     const Editor = panel === 'tricks' ? CompanionTricks : panel === 'friend' ? CompanionFriend : HomeBuilder;
-    const { bond, busy, drawing, studio } = state;
+    const { bond, busy, studio } = state;
     return (
         <>
             <button aria-label="My companion" title="My companion" onClick={() => dialog.current?.showModal()}>
@@ -180,10 +200,10 @@ export function CompanionMenu({ state }: { readonly state: NonNullable<ReturnTyp
                 onKeyDown={(event) => event.stopPropagation()}
                 onClose={() => open('profile')}
             >
-                {panel !== 'profile' && drawing && (!state.adventure || panel === 'friend')
+                {panel !== 'profile' && display && (!state.adventure || panel === 'friend')
                     ? (
                         <Editor
-                            drawing={drawing}
+                            drawing={display}
                             choice={studio.companion}
                             level={studio.graphics.level}
                             encounter={state.encounter}

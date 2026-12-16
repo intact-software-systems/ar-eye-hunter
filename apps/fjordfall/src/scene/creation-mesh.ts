@@ -16,7 +16,9 @@ import {
 import type { ObjectPart, PartTool } from '../parts/part-selection.ts';
 import type { SoloFrame } from '../play/solo-play.ts';
 import { computeFinLength } from '../play/swimmer-view.ts';
+import type { GrowthStage } from '../world/companion-choice.ts';
 import type { WorldObject } from '../world/fjord-world.ts';
+import { CompanionGrowth } from './companion-growth.ts';
 import { MountedFace } from './face/mounted-face.ts';
 import { MountedFin } from './mounted-fin.ts';
 import { MountedTravelParts } from './mounted-travel-parts.ts';
@@ -47,6 +49,7 @@ export class CreationMesh {
     readonly travel?: MountedTravelParts;
     readonly deckHeight?: number;
     readonly root = new THREE.Group();
+    private readonly growth?: CompanionGrowth;
     private readonly wave?: SwimWave;
     private readonly orientation?: THREE.Group;
     private readonly motion = new THREE.Group();
@@ -55,7 +58,11 @@ export class CreationMesh {
     readonly pieces: Piece[] = [];
     readonly item: WorldObject;
     readonly tool?: PartTool;
-    constructor(item: WorldObject, material: THREE.MeshLambertMaterial, tool?: PartTool) {
+    constructor(
+        item: WorldObject & { readonly growth?: GrowthStage; },
+        material: THREE.MeshLambertMaterial,
+        tool?: PartTool
+    ) {
         this.item = item;
         this.root.scale.setScalar(item.scale ?? 1);
         this.tool = tool;
@@ -80,6 +87,9 @@ export class CreationMesh {
         this.addPieces(model, volume, material);
         const mounts = mountSurfaceArt(item, volume, this.pieces);
         this.fin = mounts.fin;
+        if (item.growth) {
+            this.growth = CompanionGrowth.attach(item.growth, volume, this.pieces);
+        }
         this.face = mounts.face;
         if (item.travelDesign && this.pieces.length && !tool?.isolate) {
             this.travel = new MountedTravelParts(
@@ -158,6 +168,7 @@ export class CreationMesh {
             piece.surface.mesh.material.emissive.set(piece.selected ? 0x199d78 : 0);
         }
         this.face?.pose();
+        this.growth?.pose();
         this.face?.look(undefined, 0, true);
         this.fin?.pose(0);
         this.travel?.pose(undefined, 0);
@@ -195,6 +206,7 @@ export class CreationMesh {
             piece.surface.mesh.material.emissive.set(glow);
         }
         this.face?.pose();
+        this.growth?.pose();
         this.fin?.pose(reduced ? 0 : pose.swimTicks ?? 0);
         this.travel?.pose(reduced ? undefined : pose.travel, tick);
     }
@@ -213,6 +225,7 @@ export class CreationMesh {
     }
     dispose() {
         this.face?.dispose();
+        this.growth?.dispose();
         this.fin?.dispose();
         this.travel?.dispose();
         for (const piece of this.pieces) {

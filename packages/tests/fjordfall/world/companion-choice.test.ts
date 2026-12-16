@@ -3,6 +3,7 @@ import { expect, it } from 'vitest';
 import {
     CompanionChoice,
     favouriteInteraction,
+    growthStage,
     interactWithCompanion,
     type CompanionBond,
     type CompanionHouse
@@ -302,4 +303,24 @@ it('rejects an invalid house edit before overwriting the saved design', async ()
     const reopened = new CompanionChoice(async () => store);
     await reopened.start();
     expect(reopened.snapshot().bond).toEqual(housed);
+});
+
+it('grows only when invited and counts different kinds of play, including earlier memories', () => {
+    expect(growthStage(friend)).toBeUndefined();
+    expect(growthStage({ ...friend, growing: true })).toBe('Bloom');
+    const sprout = { ...fox, growing: true };
+    expect(growthStage(sprout)).toBe('Sprout');
+    const bud = interactWithCompanion(sprout, 'Greet');
+    expect(growthStage(interactWithCompanion(bud, 'Greet'))).toBe('Bud');
+    const petted = interactWithCompanion(bud, 'Pet');
+    expect(growthStage(petted)).toBe('Bud');
+    expect(growthStage(interactWithCompanion(petted, 'Play'))).toBe('Bloom');
+});
+
+it('drops a corrupt growth preference without losing the house, tricks or affection', async () => {
+    const store = memory({ ...friend, growing: 'yes' });
+    const choice = new CompanionChoice(async () => store);
+    await choice.start();
+    expect(choice.snapshot().bond).toEqual(friend);
+    await choice.dispose();
 });

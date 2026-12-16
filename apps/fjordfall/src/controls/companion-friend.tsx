@@ -1,9 +1,18 @@
-import { Hand, Heart, Sparkles } from 'lucide-react';
-import { useEffect, useRef, useState } from 'react';
+import {
+    Hand,
+    Heart,
+    Sparkles
+} from 'lucide-react';
+import {
+    useEffect,
+    useRef,
+    useState
+} from 'react';
 import { companionReaction, type Encounter } from '../scene/companion-reaction.ts';
 import type { LifeReaction } from '../scene/life-performance.ts';
 import {
     favouriteInteraction,
+    growthStage,
     interactWithCompanion,
     type CompanionBond,
     type CompanionChoice,
@@ -187,7 +196,26 @@ export function CompanionFriend({ drawing, bond, choice, back, busy, level, enco
             <PersonalityPicker value={personality} choose={choose} busy={busy} />
             <Interactions inviting={!!response?.inviting} busy={busy} interact={interact} invite={invite} />
             <small>{favourite ? 'Favourite · ' + favourite : 'Try a greeting, a pet or a game.'}</small>
+            <GrowthControl bond={bond} choice={choice} busy={busy} />
             {choice.snapshot().temporary && <RetrySaving choice={choice} bond={bond} busy={busy} />}
         </>
+    );
+}
+
+function GrowthControl({ bond, choice, busy }: Pick<FriendProps, 'bond' | 'choice' | 'busy'>) {
+    const stage = growthStage(bond);
+    const counts = bond.affection;
+    const missing = [!counts?.Greet && 'Greet', !counts?.Pet && 'Pet', !counts?.Play && 'High five'].filter(Boolean);
+    return (
+        <div role="group" aria-label="Creature growth" className="growth-control">
+            <small aria-live="polite">
+                {stage
+                    ? stage === 'Bloom' ? 'Bloom · In full flower!' : stage + ' · Try ' + missing.join(', ')
+                    : 'Grow a flower as you play.'}
+            </small>
+            <button disabled={busy} onClick={() => void choice.choose({ ...bond, growing: !bond.growing })}>
+                {stage ? 'Show original' : 'Grow together'}
+            </button>
+        </div>
     );
 }

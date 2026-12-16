@@ -50,3 +50,5 @@ dialog.companion-menu {
 .friend-stage button { position: absolute; bottom: 8px; right: 8px; }
 .friend-traits { display: grid; grid-template-columns: repeat(2,1fr); gap: 6px; }
 .companion-tools svg { width: 18px; height: 18px; }
+.growth-control { display:flex; align-items:center; gap:8px; justify-content:space-between; border-top:1px solid var(--line); padding-top:8px; }
+.growth-control button { flex:none; font-size:14px; padding-inline:8px; }
