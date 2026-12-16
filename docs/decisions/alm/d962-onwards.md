@@ -4705,7 +4705,7 @@ The third question and its options, word for word as put to the maintainer on 20
 
 ### D1109
 
-- Date: 2026-12-12; changed 2026-12-13 and 2026-12-16 (twice)
+- Date: 2026-12-12; changed 2026-12-13 and 2026-12-16 (three times)
 - Status: In force
 - Other entries: amends D190, D713, D718, D181 and D1106 (at a session); supersedes D142.
 - Question: an ordered conversation at a browser page can stop for good. A message the sender will
@@ -4717,7 +4717,8 @@ The third question and its options, word for word as put to the maintainer on 20
 - Decision: "Yes, fix it in the browser (Recommended)", "Yes, in the browser now (Recommended)",
   "Callback plus counter (Recommended)" and "Same callback, second type (Recommended)" (2026-12-12),
   then "One listener, skips and resyncs (Recommended)", "Fix both, guard skips (Recommended)" and
-  "Rename it (Recommended)" (2026-12-13), then "Keep time, fix tests (Recommended)" and "Fix it in #1185 (Recommended)" (2026-12-16).
+  "Rename it (Recommended)" (2026-12-13), then "Keep time, fix tests (Recommended)", "Fix it in #1185 (Recommended)" and "State it, design later
+  (Recommended)" (2026-12-16).
   "Skip listener" replaced the two callback answers: there is no per-channel skip callback, and the
   counter stays.
   - **Gap bound.** At a browser session (any `orderingObserver` but `every-track`) every gap timer
@@ -4770,6 +4771,30 @@ The third question and its options, word for word as put to the maintainer on 20
     > - "Keep it as a limit": No code change. The limits page says apps must listen before messages expire, and must start a new conversation after such a stop.
     >
     > Answer: "Fix it in #1185 (Recommended)"
+
+  - **Ruled 2026-12-16, header "Receipt", word for word:**
+
+    > This is about #1185, where a browser page gives up on a lost message and goes on with the rest. What should the sender be told about a message that is delivered late because of that?
+    >
+    > Example: message 2 is lost for good and message 3 arrives. The page holds 3 while it waits for 2, for 7 to 10.5 seconds, and then delivers 3. The sender waits only about 8 seconds for a confirmation of 3, so it can report 3 as failed although 3 is delivered a moment later.
+    >
+    > On main the sender also reports 3 as failed, but there 3 is not delivered. The new behaviour delivers more, but "failed" is no longer always true. It happened in all three local browser runs.
+    >
+    > The harm: an app that sends again after "failed" can show the same content twice. It only concerns sends that ask for a confirmation, right after a message that could not be repaired. What should happen?
+    >
+    > - Options:
+    >   - "State it, design later (Recommended)": No product change in #1185. The limits page and API reference say that this failure (receipt-exhausted) can mean the message was still delivered, as they already do for some other cases. The relay test then accepts "failed" for message 3 but still proves it was delivered. The sender work that replaces #1172 looks at letting the page answer "I have it, still waiting". Nothing is designed or measured for that yet.
+    >   - "Wait longer, in #1185": The sender waits longer than 10.5 seconds before it reports failed. Fewer wrong reports, but every send that really failed is also reported later. It changes timing for confirmed sends, needs new measurements, and makes #1185 larger.
+    >   - "Solve it before #1185 merges": The page answers that it holds the message, so the sender keeps waiting. This is the most correct, but it is a new kind of answer on both sides. #1185 waits until it is designed, built and reviewed, and browser conversations keep stopping on main until then.
+    > - Answer: "State it, design later (Recommended)".
+
+    The fact stated: a session holds a receipted copy behind a gap without confirming it until it
+    gives the gap up, 7 to 10.5 s after the gap opened (`gapRenewalIntervalsMs` `[1_000, 2_000,
+    4_000]`, `gapRenewalMaxStretch` 1.5, `al-message-resource-limits.ts`), while the sender's receipt
+    runs out after about 8 s (`maxRepairs: 4`, ack `timeoutMs: 2_000`, `normalize-al-qos-policy.ts`).
+    The handle can read `failed` with `receipt-exhausted` although the message is delivered
+    afterwards. The limits page, the API reference and the ALM guide say so; the "held, still
+    waiting" answer is a backlog entry for the sender track design that replaces #1172.
 
   - **Rejected while building it, by measurement.** A seeded session fuzz counted the faulty cases of
     100 a mode (plain, omissions, latest-wins, expiries; seeds 100000 to 100099; oracle: the rule
@@ -4895,7 +4920,7 @@ The third question and its options, word for word as put to the maintainer on 20
   `packages/shared-test/rallar-bb-test/conformance/alm/lane/alm-lane-family-timeout-ms.ts`,
   `packages/tests/shared-test/alm-relayed-gap-renewal.test.ts`,
   `packages/tests/shared-test/alm-relayed-loss-repair.test.ts`
-- Source: the step back on #1179 and the maintainer's eight answers, 2026-12-12, 2026-12-13 and
+- Source: the step back on #1179 and the maintainer's ten answers, 2026-12-12, 2026-12-13 and
   2026-12-16; #1185.
 
 Asked with the header "Missing message", answered 2026-12-12, word for word:

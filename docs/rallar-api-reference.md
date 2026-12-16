@@ -2802,7 +2802,12 @@ arrives, so its renewed requests keep crossing the relay as a directly linked
 recipient's do, and an ended receipt keeps its row for them. Under persistent
 loss the handle of the message that revealed the gap therefore reads `failed`
 (`failure.kind: 'receipt-exhausted'`), never `acknowledged` for a delivery that
-did not happen.
+did not happen. The converse does not hold at a browser session: it holds the
+copy unconfirmed until it gives the gap up, 7 to 10.5 s after the gap opened,
+and then delivers it (D1109), while the sender's receipt runs out after about
+8 s (4 repairs, 2 s apart), so the handle can read `failed` with
+`receipt-exhausted` for a message delivered a moment later. Read
+`receipt-exhausted` there as "may have been delivered" (the limits page).
 
 **Limits:** a live-only send records no positions; in a cluster the dequeue
 records every captured session with a live connection generation anywhere, and a
