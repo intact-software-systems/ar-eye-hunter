@@ -286,6 +286,60 @@ describe('the recorded main488665 run of relayed-gap-renewal', () => {
     });
 });
 
+/** Each generated NACK of an association event, changed; every other event as recorded. */
+function withGeneratedNacks(data: ApiJsonObject, change: (nack: ApiJsonObject) => ApiJsonObject): ApiJsonObject {
+    if (!Array.isArray(data.attempts)) {
+        return data;
+    }
+    return {
+        ...data,
+        attempts: data.attempts.map((attempt) =>
+            isApiJsonObject(attempt) && isApiJsonObject(attempt.candidate) && Array.isArray(attempt.candidate.generated)
+                ? {
+                    ...attempt,
+                    candidate: {
+                        ...attempt.candidate,
+                        generated: attempt.candidate.generated.map((nack) => isApiJsonObject(nack) ? change(nack) : nack)
+                    }
+                }
+                : attempt
+        )
+    };
+}
+
+describe('the recorded main488665 run of relayed-gap-renewal, one condition of a relayed forward broken', () => {
+    const cell = RECORDED.main488665!['relayed-gap-renewal']!;
+    const assessChanged = (change: (page: AlmConformanceRole, data: ApiJsonObject) => ApiJsonObject) =>
+        assessRecords('relayed-gap-renewal', cell, (page, events) => events.map((event) => ({ ...event, data: change(page, event.data) })));
+
+    it('fails when the refused NACK\'s ordering key names no origin a forward went to', async () => {
+        // The record's own wait reads the key's origin role; the assessment reads the origin's peer id after it.
+        const withoutOwner = (key: string) => Object.values(cell.peers).reduce((text, peerId) => text.replaceAll(`:${peerId}:`, ':elsewhere:'), key);
+        expect(
+            await assessChanged((_page, data) =>
+                typeof data.nackOrderingKey === 'string' ? { ...data, nackOrderingKey: withoutOwner(data.nackOrderingKey) } : data
+            )
+        )
+            .toEqual([NO_RELAY('relayed-gap-renewal', 3)]);
+    });
+
+    it('fails when the forward was sent by another page than the one that refused the NACK', async () => {
+        expect(await assessChanged((_page, data) => withGeneratedNacks(data, (nack) => ({ ...nack, fromPeerId: 'another-peer' }))))
+            .toEqual([NO_RELAY('relayed-gap-renewal', 3)]);
+    });
+
+    it('fails when the forward\'s sender is the receiver it asks for', async () => {
+        expect(
+            await assessChanged((page, data) => {
+                const relay = cell.peers[page]!;
+                return typeof data.nackLogicalRecipientPeerId === 'string'
+                    ? { ...data, nackLogicalRecipientPeerId: relay }
+                    : withGeneratedNacks(data, (nack) => ({ ...nack, logicalRecipientPeerId: relay }));
+            })
+        ).toEqual([NO_RELAY('relayed-gap-renewal', 3)]);
+    });
+});
+
 const GAP_KEY = 'relayed-gap-renewal';
 const GAP_PREFIX = `alm-rtc-${GAP_KEY}`;
 

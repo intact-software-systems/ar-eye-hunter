@@ -42,6 +42,8 @@ export interface HeldTrackFixtureInput {
     readonly orderingObserver: ALOrderingObserver;
     readonly storage: InboundTestStorage;
     readonly canDispatchMessage?: (msg: ALMessage) => boolean;
+    /** Absent, the stores' own minute. */
+    readonly orderingTrackTtlMs?: number;
 }
 
 /** The renewal schedule at the fixture's stretch of 1: requests at 1 s, 3 s and 7 s, the last timer ending the gap. */
@@ -68,7 +70,8 @@ export function createHeldTrackFixture(input: HeldTrackFixtureInput): InboundTes
             namespace: name,
             storage: input.storage,
             observer: createPassThroughIndexedDbOperationObserver(),
-            dbName: name
+            dbName: name,
+            orderingTrackTtlMs: input.orderingTrackTtlMs
         }),
         random: () => 0,
         effectWorkerId: name,
