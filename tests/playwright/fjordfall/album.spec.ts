@@ -1,4 +1,8 @@
-import { expect, test, type Page } from '@playwright/test';
+import {
+    expect,
+    test,
+    type Page
+} from '@playwright/test';
 import { readFile } from 'node:fs/promises';
 
 import { button, picture } from './studio-controls.ts';
@@ -42,6 +46,24 @@ test('save a cropped postcard on this device and reopen, download and delete it 
     await button(next, 'Delete postcard').click();
     await button(next, 'Confirm delete').click();
     await expect(next.getByText('No postcards yet.')).toBeVisible();
+});
+
+test('changing focus after rotation preserves the full original photo and explains the fallback', async ({ page }) => {
+    await page.setViewportSize({ width: 390, height: 844 });
+    await openCamera(page);
+    const preview = page.getByLabel('Photo preview');
+    const original = await preview.evaluate((canvas: HTMLCanvasElement) => canvas.toDataURL());
+    await page.setViewportSize({ width: 844, height: 390 });
+    const landscape = page.getByLabel('Fjordfall landscape');
+    await expect.poll(() => landscape.evaluate((canvas: HTMLCanvasElement) => canvas.width > canvas.height)).toBe(true);
+
+    const focus = page.getByLabel('Focus distance');
+    await focus.selectOption('Near');
+    expect(await preview.evaluate((canvas: HTMLCanvasElement) => canvas.toDataURL()) === original).toBe(true);
+    const warning = page.getByText(/resized.*original photo/i);
+    await expect(warning).toBeInViewport();
+    await focus.selectOption('All');
+    await expect(warning).toHaveCount(0);
 });
 
 test('focus and weather change a still while the original scene stays frozen', async ({ page }) => {
