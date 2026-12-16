@@ -1,0 +1,169 @@
+import type { PointerEvent } from 'react';
+
+import { RepeatSwimmer } from '../../swimming/repeat-swimmer.tsx';
+import type { WorldObject } from '../../world/fjord-world.ts';
+import { ActionButtons } from '../action-buttons.tsx';
+import { MeetResident } from '../meet-resident.tsx';
+import type { PlayControls } from '../play-session.tsx';
+import type { PlayerInput } from '../player-input.ts';
+import { QuickBuild } from '../quick-build.tsx';
+import { stickMotion } from '../touch-layout.ts';
+import { TripShots } from '../trip-shots.tsx';
+
+function SwimActions(
+    { props, session, mode, swimmer, watch, edit }: PlayControls & { readonly edit: (id: string) => void; }
+) {
+    const { studio } = props;
+    const { input, hud, feed, restart } = session;
+    return (
+        swimmer && mode !== 'Fly' && (
+            <div className="hud swim-actions">
+                {mode !== 'Follow' && <button onClick={() => watch('Follow')}>Follow fish</button>}
+                {mode === 'Follow' && (
+                    <button
+                        disabled={hud.feeding || hud.jumping}
+                        onClick={() => feed(swimmer.id)}
+                    >
+                        {hud.jumping ? 'Landing…' : 'Feed fish'}
+                    </button>
+                )}
+                {mode !== 'Become' && <button onClick={() => watch('Become')}>Become fish</button>}
+                {mode && <button onClick={() => watch()}>Return to shore</button>}
+                {!mode && !props.demo && (
+                    <RepeatSwimmer input={input} studio={studio} item={swimmer} restart={restart} />
+                )}
+                {!mode && !props.demo && (
+                    <button
+                        onClick={() => edit(swimmer.id)}
+                    >
+                        Edit fish
+                    </button>
+                )}
+            </div>
+        )
+    );
+}
+
+export function PlayActions(controls: PlayControls & { readonly occupied: WorldObject | undefined; }) {
+    const { props, session, canAdjust, mode, watch } = controls;
+    const { studio } = props;
+    const { input, hud, remember } = session;
+    const { world } = props.demo ?? studio.snapshot();
+    const { occupied } = controls;
+    const riding = occupied?.abilities?.rideable;
+    const focus = hud.focus && world.objects.find((item) => item.id === hud.focus);
+    function edit(id: string) {
+        remember(id);
+        studio.mode('Build');
+        studio.select(id);
+        void studio.editCreation();
+    }
+    return (
+        <>
+            <SwimActions {...controls} edit={edit} />
+            {!riding && mode !== 'Follow' && <Stick input={input} />}
+            {canAdjust && !world.game && !hud.driving && !mode && (
+                <QuickBuild studio={studio} input={input} remember={remember} />
+            )}
+            <ResidentAction {...controls} />
+            {occupied && <TransformAction session={session} occupied={occupied} />}
+            <ActionButtons
+                shots={hud.trip && (
+                    <TripShots
+                        trip={hud.trip}
+                        select={session.selectShot}
+                        input={input}
+                        objects={world.objects}
+                        focus={hud.focus}
+                    />
+                )}
+                input={input}
+                hud={hud}
+                occupied={occupied}
+                flight={canAdjust && !world.game && !hud.driving && (!mode || mode === 'Fly')
+                    ? () => watch(mode ? undefined : 'Fly')
+                    : undefined}
+                context={focus ? { item: focus, worldId: world.id, edit: () => edit(focus.id) } : undefined}
+            />
+        </>
+    );
+}
+
+function ResidentAction({ props, session, mode }: PlayControls) {
+    const { input, hud, resident, remember } = session;
+    if (!resident || !hud.nearResident || hud.driving || mode) {
+        return null;
+    }
+    const { studio } = props;
+    const { world } = props.demo ?? studio.snapshot();
+    const residentPosition = props.scene.residentPosition;
+    function placeBorrowedCopy(version: string) {
+        const { pending } = studio.snapshot();
+        const back = props.returnToPlay;
+        if (pending?.libraryVersion === version && back && remember()) {
+            back.borrowedVersion = version;
+            const spot = back.buildSpot(world, residentPosition && { pending, resident: residentPosition });
+            studio.preview({ ...pending, ...spot });
+        }
+    }
+    return (
+        <MeetResident
+            name={resident}
+            canvas={props.canvas}
+            scene={props.scene}
+            studio={studio}
+            input={input}
+            place={placeBorrowedCopy}
+        />
+    );
+}
+
+function TransformAction(
+    { session, occupied }: { readonly session: PlayControls['session']; readonly occupied: WorldObject; }
+) {
+    const { transformation } = session.hud;
+    if (!transformation) {
+        return null;
+    }
+    return (
+        <div className="transform-action">
+            <button
+                className="primary"
+                onClick={() => session.transform(occupied.id, transformation.form === 'Wheels' ? 'Wings' : 'Wheels')}
+            >
+                {transformation.form === 'Wheels' ? 'Take flight' : 'Land'}
+            </button>
+            <small aria-label="Height above ground">{transformation.height.toFixed(1)} m</small>
+        </div>
+    );
+}
+function Stick({ input }: { input: PlayerInput; }) {
+    function move(event: PointerEvent<HTMLButtonElement>) {
+        const target = event.currentTarget;
+        if (!target.hasPointerCapture(event.pointerId)) {
+            return;
+        }
+        const rect = target.getBoundingClientRect();
+        const x = event.clientX - rect.left - rect.width / 2, y = event.clientY - rect.top - rect.height / 2;
+        const motion = stickMotion(x, y, rect.width);
+        input.stick(motion.sideways, motion.forward);
+        target.style.setProperty('--offset', 'translate(' + motion.x + 'px,' + motion.y + 'px)');
+    }
+    return (
+        <button
+            className="stick"
+            aria-label="Movement stick"
+            onPointerDown={(event) => {
+                event.currentTarget.setPointerCapture(event.pointerId);
+                move(event);
+            }}
+            onPointerMove={move}
+            onLostPointerCapture={(event) => {
+                input.stick(0, 0);
+                event.currentTarget.style.removeProperty('--offset');
+            }}
+        >
+            <span />
+        </button>
+    );
+}

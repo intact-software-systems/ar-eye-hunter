@@ -15,6 +15,7 @@ import type { inputTriggers, ObjectRule } from '../rules/object-rule.ts';
 import { computeWalkingSpeed, onRainbowBridge } from '../terrain/travel-surface.ts';
 import { groundLevel, supportAt } from '../terrain/voxel-world.ts';
 import type { Footprint } from '../world/footprint.ts';
+import { computeChaseOffset } from './compute-chase-offset.ts';
 import {
     computePrompt,
     nearestInteraction
@@ -27,8 +28,6 @@ import {
     blocksTransition,
     canAdvance,
     clearLanding,
-    computeDistance,
-    overlapsHeight,
     resolveExit,
     touchesSolid,
     walkingFootprint,
@@ -444,20 +443,16 @@ export class Participant {
             ? this.driver.elevation + (this.driver.travelSize?.clearance ?? 0) + this.driver.bounds.height +
                 (this.driver.load?.bounds.height ?? 0) + 0.35
             : this.eyes.y;
-        const distance = this.chaseDistance();
-        let offset = 0;
-        for (let d = 0.1; d <= distance; d += 0.1) {
-            const point = walkingFootprint({ x: x + Math.sin(this.yaw) * d, z: z + Math.cos(this.yaw) * d });
-            if (
-                space.objects.some((other) =>
-                    other !== this.driver && !other.broken && !other.open && computeDistance(point, other.box) < 0.15 &&
-                    overlapsHeight(other, y + d * 0.35 - 0.15, 0.3)
-                )
-            ) {
-                break;
-            }
-            offset = d;
-        }
+        const offset = computeChaseOffset({
+            origin: { x, y, z },
+            yaw: this.yaw,
+            distance: this.chaseDistance(),
+            slope: .35,
+            continuous: false,
+            subject: this.driver,
+            objects: space.objects,
+            terrain: undefined
+        });
         const camera = this.mounted && this.driver?.mount && this.driver.item.camera
             ? this.mountedView(this.driver, tick)
             : undefined;

@@ -55,6 +55,7 @@ import {
     swimAlongside,
     type CompanionMovement
 } from './travelling-companion.ts';
+import { TripCamera } from './trip-camera.ts';
 import { verticalFovDegrees } from './visibility.ts';
 import { WorldEffectSession } from './world-effect-session.ts';
 
@@ -120,6 +121,7 @@ export interface SoloFrame extends PlayFrame {
     readonly depth?: number;
 }
 interface Camera extends GroundPoint {
+    readonly roll?: number;
     readonly y: number;
     readonly yaw: number;
     readonly pitch: number;
@@ -601,6 +603,16 @@ export class SoloPlay {
         player.pitch = view.pitch;
         player.thirdPerson = view.thirdPerson;
         this.players.set('solo', player);
+    }
+
+    readonly tripCamera = new TripCamera();
+    tripFrame(playback: TripCamera.Playback): PlayFrame {
+        return this.tripCamera.present(playback, {
+            player: this.players.get('solo'),
+            companion: this.companion?.body,
+            objects: this.objects,
+            terrain: this.terrain
+        });
     }
 
     private flight?: Camera;

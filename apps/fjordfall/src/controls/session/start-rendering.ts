@@ -1,0 +1,111 @@
+import { lagoonLantern } from '../../home/lagoon.ts';
+import type { PlayFrame } from '../../play/solo-play.ts';
+import type { PlayerInput } from '../player-input.ts';
+import type { Display, Playback } from '../use-play-session.ts';
+import { createDisplayReader } from './create-display-reader.ts';
+
+export const idleDisplay: Display = { prompt: '', message: '', driving: false, lit: false, glow: undefined, speed: 0 };
+
+interface FrameStep {
+    readonly frame: PlayFrame | undefined;
+    readonly presented: PlayFrame | undefined;
+    readonly travel: boolean;
+}
+
+function advanceFrame(playback: Playback, seconds: number, driving: boolean): FrameStep {
+    const { session, play, sandbox, motion } = playback;
+    const { studio, input, scene, demo } = session;
+    const travel = input.takeTravel();
+    const sample = input.sample(driving, scene.aspect);
+    const cancel = input.takeControl() || travel;
+    if (sandbox?.watchingRelease && (cancel || motion?.matches)) {
+        sandbox.stopWatchingRelease();
+    }
+
+    const view = demo && input.view && input.view !== 'Fly' && input.view.mode === 'Become'
+        ? { ...input.view, landmark: lagoonLantern }
+        : input.view;
+    const frame = play ? play.advance(seconds, sample, view) : studio.room?.play?.advance(seconds, sample);
+    const presented = frame && playback.filming && motion
+        ? playback.filming.tripFrame({ frame, view, sample, elapsed: seconds, reduced: motion.matches, cancel })
+        : frame;
+    return { frame, presented, travel };
+}
+
+export function startRendering(playback: Playback, launch: string | undefined) {
+    const { session, view, play, sandbox } = playback;
+    const { studio, scene, input, publish, audio, demo } = session;
+    const displayFor = createDisplayReader(playback);
+    let then = performance.now();
+    let driving = false;
+    let lastFrame: PlayFrame | undefined;
+    const publishChanges = createPublisher(publish);
+    function render(now: number) {
+        const seconds = Math.max(0, (now - then) / 1000);
+        const elapsed = play && !view.testing && !demo && !studio.room ? input.soloElapsed(seconds) : seconds;
+        then = now;
+        if (play && (input.previewing || elapsed === 0 && lastFrame)) {
+            input.clear();
+            handle = requestAnimationFrame(render);
+            return;
+        }
+
+        pollController(input, seconds, !play && !!studio.room?.access.paused);
+        const { frame, presented, travel } = advanceFrame(playback, elapsed, driving);
+        handle = requestAnimationFrame(render);
+        if (!frame || !presented) {
+            publishChanges({ ...idleDisplay, message: 'Waiting for host…' });
+            return;
+        }
+
+        const focus = input.view ? undefined : sandbox?.focus();
+        if (play || studio.room?.host || lastFrame?.tick !== frame.tick) {
+            // The companion inventory replaces the saved drawing before the first play frame.
+            if (!lastFrame && launch) {
+                scene.water.release(launch);
+            }
+            scene.play(presented, elapsed, {
+                focus: playback.filming && playback.filming.tripCamera.shot !== 'Steady' ? undefined : focus,
+                walker: sandbox?.walkingView()
+            });
+            lastFrame = frame;
+        }
+        for (const sound of frame.sounds) {
+            audio.play(sound);
+        }
+        const display = displayFor(frame, now, focus);
+        if (
+            travel && play && !demo && !view.testing && !input.view && !frame.occupied &&
+            (display.portal || view.returnWorld)
+        ) {
+            void studio.travel(display.portal);
+        }
+        driving = display.driving;
+        publishChanges(display);
+    }
+    let handle = requestAnimationFrame(render);
+    return () => cancelAnimationFrame(handle);
+}
+
+function createPublisher(publish: Playback['session']['publish']) {
+    let previous = '';
+    return function publishChanges (display: Display) {
+        const signature = JSON.stringify(display);
+        if (signature !== previous) {
+            publish(display);
+            previous = signature;
+        }
+    };
+}
+
+function pollController(input: PlayerInput, seconds: number, paused: boolean) {
+    if (paused) {
+        input.clear();
+    }
+    else if (document.hidden || !document.hasFocus() || document.querySelector('dialog[open]')) {
+        input.controller.clear();
+    }
+    else {
+        input.controller.poll(seconds);
+    }
+}

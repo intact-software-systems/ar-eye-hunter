@@ -694,7 +694,7 @@ export class FjordScene {
             }
             this.level = -1;
         }
-        this.camera.rotation.set(pitch, yaw, 0, 'YXZ');
+        this.camera.rotation.set(pitch, yaw, frame.camera.roll ?? 0, 'YXZ');
         this.showPlayPoses(frame, focus);
         this.smoke.play(frame.tick, frame.camera, {
             terrain: this.terrain,
