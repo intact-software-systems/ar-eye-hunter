@@ -1,0 +1,67 @@
+import { expect, it } from 'vitest';
+
+import { setAbility } from '../../../../apps/fjordfall/src/abilities/ability.ts';
+import { createTrout } from '../../../../apps/fjordfall/src/drawing/create-trout.ts';
+import { createVillageDrawing } from '../../../../apps/fjordfall/src/library/village/village-drawing.ts';
+import { idleInput, SoloPlay } from '../../../../apps/fjordfall/src/play/solo-play.ts';
+import { createTerrain } from '../../../../apps/fjordfall/src/terrain/landscapes.ts';
+import { createObject, createWorld } from '../../../../apps/fjordfall/src/world/fjord-world.ts';
+
+const world = { ...createWorld('village'), terrain: createTerrain('Fjordfall', 256, 7) };
+const seat = { ...createVillageDrawing(world, 'Seat'), name: 'Bench', x: 4 };
+const door = { ...createVillageDrawing(world, 'Door'), z: 7.6 };
+const interact = { ...idleInput, interact: true };
+
+it('invites one guest to a specific renamed seat for this session only', () => {
+    const village = { ...world, objects: [seat, { ...seat, x: -4, id: 'other' }] };
+    const play = new SoloPlay(village);
+    const before = play.advance(0, idleInput);
+    expect(before.guest).toBeUndefined();
+    play.invitation.invite('other');
+    const visit = play.advance(0, idleInput);
+    expect(visit.guest).toMatchObject({ kind: 'sit', id: 'other' });
+    expect(visit.poses).toEqual(before.poses);
+    expect(visit.players).toEqual(before.players);
+    expect(new SoloPlay(village).advance(0, idleInput).guest).toBeUndefined();
+    play.invitation.invite(undefined);
+    expect(play.advance(0, idleInput).guest).toBeUndefined();
+});
+
+it('waits for a working door to open and stops passage when it closes', () => {
+    const close = { id: 'close', trigger: 'Timer', seconds: 1, actions: [{ kind: 'Close', target: door.id }] } as const;
+    const play = new SoloPlay({ ...world, objects: [{ ...door, rules: [close] }] });
+    play.invitation.invite(door.id);
+    expect(play.advance(.04, idleInput).guest).toBeUndefined();
+    const open = play.advance(.04, interact);
+    expect(open.guest).toMatchObject({ kind: 'pass', id: door.id, deck: 0 });
+    expect(play.advance(.04, idleInput).guest?.start).toBe(open.guest?.start);
+    for (let frame = 0; frame < 24; frame++) {
+        play.advance(.04, idleInput);
+    }
+    expect(play.advance(0, idleInput).guest).toBeUndefined();
+});
+
+it('boards only the chosen vehicle with its driver and disembarks on exit', () => {
+    const car = setAbility(createObject({ ...world, sketch: createTrout() }, 'car', { x: 0, z: 7.6 }), 'Drive', true);
+    const play = new SoloPlay({ ...world, objects: [car, { ...car, id: 'other', x: 5 }] });
+    play.invitation.invite('other');
+    expect(play.advance(.04, idleInput).guest).toBeUndefined();
+    const alone = play.advance(.04, interact);
+    expect(alone.occupied).toBe(car.id);
+    expect(alone.guest).toBeUndefined();
+    play.invitation.invite(car.id);
+    expect(play.advance(.04, { ...idleInput, move: 1 }).guest).toMatchObject({ kind: 'ride', id: car.id });
+    expect(play.advance(.04, interact).guest).toBeUndefined();
+});
+
+it('leaves Blank world empty and ignores invitations to ordinary objects', () => {
+    const blank = new SoloPlay({ ...world, terrain: createTerrain('Blank world', 256, 7), objects: [seat] });
+    blank.invitation.invite(seat.id);
+    expect(blank.advance(0, idleInput).guest).toBeUndefined();
+
+    const wall = { ...createVillageDrawing(world, 'Wall'), name: 'Door' };
+    const play = new SoloPlay({ ...world, objects: [wall] });
+    play.invitation.invite(wall.id);
+    expect(play.advance(0, idleInput).guest).toBeUndefined();
+    expect(play.invitation.invitedTo).toBeUndefined();
+});

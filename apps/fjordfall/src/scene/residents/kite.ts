@@ -34,16 +34,16 @@ export class Kite {
         parts.piece(letter, { shape: 'round', at: [0, -.025, .05], size: [.12, .12, .05], color: 0xf45345 });
     }
 
-    pose({ tick }: ResidentPose) {
+    pose({ tick, crossingMetres }: ResidentPose) {
         const runway = Math.max(0, Math.min(tick, 220 - tick));
         const roll = THREE.MathUtils.smoothstep(runway, 0, 39);
         const spread = THREE.MathUtils.smoothstep(runway, 34, 64);
         const lift = THREE.MathUtils.smoothstep(runway, 56, 95);
         const flutter = Math.sin(tick * .17);
-        this.cart.position.z = -.28 + .55 * roll;
+        this.cart.position.z = crossingMetres === undefined ? -.28 + .55 * roll : 0;
         this.cart.position.y = (.49 - .065 * flutter) * lift;
         this.cart.rotation.x = -.18 * lift;
-        this.wheels.roll(.55 * roll);
+        this.wheels.roll(crossingMetres ?? .55 * roll);
         for (const wing of this.wings) {
             wing.rotation.set(-.91 * (1 - spread), 0, -.22 - 1.06 * spread + .35 * lift * flutter);
         }

@@ -11,6 +11,7 @@ export interface ResidentPose {
     readonly elapsed: number;
     readonly reduced: boolean;
     readonly night: boolean;
+    readonly crossingMetres?: number;
 }
 
 interface Piece {

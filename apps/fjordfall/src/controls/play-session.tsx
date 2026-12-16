@@ -13,6 +13,7 @@ import { portalLabel } from '../world/studio-view.ts';
 import { ActionButtons } from './action-buttons.tsx';
 import { CompanionMenu } from './companion-menu.tsx';
 import { ExplorationMap } from './exploration-map.tsx';
+import { InviteResident } from './invite-resident.tsx';
 import { MeetResident } from './meet-resident.tsx';
 import { useMovementHints } from './movement-hints.tsx';
 import { PhotoMode } from './photo-mode.tsx';
@@ -134,6 +135,15 @@ function PlaybackBar({ props, session, canAdjust, replay, rate, speed }: Playbac
             )}
             {canAdjust && !world.game && rate !== 0 && (
                 <ExplorationMap input={input} world={world} navigation={input.navigation} />
+            )}
+            {canAdjust && session.resident && rate !== 0 && (
+                <InviteResident
+                    name={session.resident}
+                    objects={world.objects}
+                    input={input}
+                    invite={session.invite}
+                    invitedTo={hud.invitedTo}
+                />
             )}
             {session.companion && (rate !== 0 || session.companion.forgetFailed) && (
                 <CompanionMenu state={session.companion} />

@@ -36,6 +36,7 @@ import {
 } from './play-space.ts';
 import type { RainbowBridge } from './rainbow-bridge.ts';
 import { RainbowCrossing } from './rainbow-crossing.ts';
+import { ResidentInvitation, type ResidentGuest } from './resident-guest.ts';
 import { swimShore } from './swim.ts';
 import {
     swimmerControls,
@@ -95,6 +96,7 @@ export const idleInput: PlayInput = {
 };
 
 export interface PlayFrame {
+    readonly guest?: ResidentGuest;
     readonly game?: GameStatus;
     readonly tick: number;
     readonly players: readonly Avatar[];
@@ -154,6 +156,7 @@ export namespace SoloPlay {
 }
 
 export class SoloPlay {
+    readonly invitation: ResidentInvitation;
     access?: HostPermissions;
     // One nanosecond of tolerance keeps exact frame splits from losing a step to rounding.
     private readonly clock = new FixedStepClock({ stepSeconds: step, maxFrameSeconds: 5 * step }, -0.000001);
@@ -199,6 +202,7 @@ export class SoloPlay {
     }
     constructor(world: FjordWorld, previewId?: string, preview?: SoloPlay.Preview) {
         this.world = world;
+        this.invitation = new ResidentInvitation(world);
         const adventure = adventureFor(world);
         this.adventure = adventure;
         if (adventure === 'The Lost Lighthouse') {
@@ -649,6 +653,7 @@ export class SoloPlay {
                 };
             }
         }
+        display = this.invitation.show(display, this.byId);
         display = this.meal?.show(display) ?? display;
         return this.crossing.bridge
             ? { ...display, rainbowBridge: this.crossing.bridge }

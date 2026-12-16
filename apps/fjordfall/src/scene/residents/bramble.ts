@@ -46,7 +46,13 @@ export class Bramble {
         return apple;
     }
 
-    pose({ tick }: ResidentPose) {
+    pose({ tick, crossingMetres }: ResidentPose) {
+        this.apple.visible = this.scoop.visible = this.arm.visible = crossingMetres === undefined;
+        if (crossingMetres !== undefined) {
+            this.beetle.position.z = 0;
+            this.wheels.roll(crossingMetres);
+            return;
+        }
         const carry = Math.min(tick, 220 - tick);
         const reach = THREE.MathUtils.smoothstep(carry, 8, 88);
         const lift = 4 * reach * (1 - reach);

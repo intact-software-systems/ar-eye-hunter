@@ -12,14 +12,17 @@ import type { FjordWorld, WorldObject } from '../world/fjord-world.ts';
 import type { Studio } from '../world/studio.ts';
 import { createLandmarkDrawing } from './landmark-drawing.ts';
 import { createWorkshop } from './village/create-workshop.ts';
+import { createMillDelivery } from './village/mill-delivery.ts';
 import { createVillageDrawing } from './village/village-drawing.ts';
 import { villageParts } from './village/village-part.ts';
 import './landmark-gallery.css';
 
+type VillageExample = 'Workshop' | 'Delivery line';
+
 interface VillageShelfProps {
     readonly world: FjordWorld;
     readonly choose: (item: WorldObject) => void;
-    readonly addWorkshop: () => void;
+    readonly addExample: (example: VillageExample) => void;
 }
 
 export function LandmarkGallery({ studio }: { studio: Studio; }) {
@@ -53,18 +56,6 @@ function Gallery({ studio, close }: { studio: Studio; close: () => void; }) {
         studio.beginCopy(typeof spot === 'string' ? pending : spot);
     }
 
-    function addWorkshop() {
-        const workshop = createWorkshop(world, () => studio.nextId());
-        dismiss();
-        if (typeof workshop === 'string') {
-            studio.message(workshop);
-        }
-        else if (studio.commit(workshop)) {
-            studio.select('');
-            studio.message('Workshop added. Select a drawing to paint or move it.');
-        }
-    }
-
     return (
         <dialog className="landmark-gallery" aria-label="Landmarks" ref={dialog} onCancel={dismiss}>
             <div className="row">
@@ -73,7 +64,14 @@ function Gallery({ studio, close }: { studio: Studio; close: () => void; }) {
             </div>
             <p>Pick a drawing to place. You can paint it or attach your own creation.</p>
             <div className="landmark-shelves">
-                <VillageShelf world={world} choose={choose} addWorkshop={addWorkshop} />
+                <VillageShelf
+                    world={world}
+                    choose={choose}
+                    addExample={(example) => {
+                        dismiss();
+                        addExample(studio, example);
+                    }}
+                />
                 {Object.entries(fjordLandmarks).map(([landscape, names]) =>
                     names.length > 0 && (
                         <section key={landscape}>
@@ -87,7 +85,24 @@ function Gallery({ studio, close }: { studio: Studio; close: () => void; }) {
     );
 }
 
-function VillageShelf({ world, choose, addWorkshop }: VillageShelfProps) {
+function addExample(studio: Studio, example: VillageExample) {
+    const { world } = studio.snapshot();
+    const nextId = () => studio.nextId();
+    const built = example === 'Workshop' ? createWorkshop(world, nextId) : createMillDelivery(world, nextId);
+    if (typeof built === 'string') {
+        studio.message(built);
+    }
+    else if (studio.commit(built)) {
+        studio.select('');
+        studio.message(
+            example === 'Workshop'
+                ? 'Workshop added. Select a drawing to paint or move it.'
+                : 'Delivery line added. Enter the world to send the parcel.'
+        );
+    }
+}
+
+function VillageShelf({ world, choose, addExample }: VillageShelfProps) {
     const [open, setOpen] = useState(false);
     return (
         <section className="village-shelf">
@@ -96,8 +111,9 @@ function VillageShelf({ world, choose, addWorkshop }: VillageShelfProps) {
             </button>
             {open && (
                 <>
-                    <p>Add a complete workshop on clear land or borrow one drawing below.</p>
-                    <button className="primary" onClick={addWorkshop}>Add workshop</button>
+                    <p>Add an example on clear land or borrow one drawing below.</p>
+                    <button className="primary" onClick={() => addExample('Workshop')}>Add workshop</button>
+                    <button onClick={() => addExample('Delivery line')}>Add delivery line</button>
                     <Drawings items={villageParts.map((part) => createVillageDrawing(world, part))} choose={choose} />
                 </>
             )}

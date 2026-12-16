@@ -25,7 +25,7 @@ const workshop: readonly WorkshopPiece[] = [
     { part: 'Chimney', x: 0, z: -2.4, height: 4.8 },
     { part: 'Waterwheel', x: -2.4, z: -.68, scale: .7 },
     { part: 'Seat', x: 2, z: -.4 },
-    { part: 'Lamp', x: 1.55, z: .85 },
+    { part: 'Lamp', x: 3.3, z: .85 },
     { part: 'Garden', x: -2.4, z: .8 },
     { part: 'Path', x: 0, z: -.36, scale: .8 },
     { part: 'Path', x: 0, z: .92, scale: .8 },

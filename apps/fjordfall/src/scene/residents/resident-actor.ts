@@ -27,7 +27,7 @@ export class ResidentActor {
 
     react(pose: ResidentPose) {
         // Keep the demonstration clock running across arrivals and departures.
-        this.character.pose({ ...pose, tick: pose.reduced ? 0 : pose.tick % 300 });
+        this.character.pose({ ...pose, tick: pose.reduced || pose.crossingMetres !== undefined ? 0 : pose.tick % 300 });
     }
 
     dispose() {

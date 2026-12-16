@@ -3,6 +3,7 @@ import * as THREE from 'three';
 import type { ResidentParts, ResidentPose } from './resident-parts.ts';
 
 export class Skim {
+    private readonly pool;
     private readonly body;
     private readonly fin;
     private readonly pellet;
@@ -12,7 +13,7 @@ export class Skim {
 
     constructor(parts: ResidentParts) {
         this.parts = parts;
-        parts.piece(parts.root, { shape: 'round', at: [0, .01, 0], size: [2, .1, 2], color: 0x3096b6 });
+        this.pool = parts.piece(parts.root, { shape: 'round', at: [0, .01, 0], size: [2, .1, 2], color: 0x3096b6 });
         this.ripple = parts.piece(parts.root, {
             shape: 'ring',
             at: [0, .04, 0],
@@ -41,20 +42,22 @@ export class Skim {
         body.add(parts.face.root);
     }
 
-    pose({ tick }: ResidentPose) {
+    pose({ tick, crossingMetres }: ResidentPose) {
+        const home = crossingMetres === undefined;
+        this.pool.visible = this.ripple.visible = home;
         const swim = THREE.MathUtils.smoothstep(tick, 10, 66) - THREE.MathUtils.smoothstep(tick, 110, 185);
         const bite = Math.sin(Math.PI * THREE.MathUtils.smoothstep(tick, 47, 87));
-        const beat = Math.min(tick / 30, 6);
+        const beat = home ? Math.min(tick / 30, 6) : crossingMetres;
         const wave = Math.sin(beat * Math.PI * 2);
         this.parts.flick(beat % 1);
         this.fin.rotation.x = -.82 + .31 * wave;
         for (const fold of this.fins) {
-            fold.rotation.z = fold.scale.x * (.2 + wave * .45);
+            fold.rotation.z = fold.scale.x * (home ? .2 + wave * .45 : .99 + wave * .15);
         }
-        this.body.position.z = -.23 + .53 * swim;
-        this.body.position.y = .41 + .035 * wave - .12 * bite;
+        this.body.position.z = home ? -.23 + .53 * swim : 0;
+        this.body.position.y = (home ? .41 : .265) + .035 * wave - .12 * bite;
         this.body.rotation.x = .22 * bite;
-        this.pellet.visible = tick < 65 || tick > 195;
+        this.pellet.visible = home && (tick < 65 || tick > 195);
         this.pellet.scale.setScalar(tick < 65 ? 1 : THREE.MathUtils.smoothstep(tick, 195, 220));
         this.ripple.scale.x = 1.77 + .12 * Math.sin(tick * Math.PI / 75);
     }

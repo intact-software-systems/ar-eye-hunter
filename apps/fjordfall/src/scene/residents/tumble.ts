@@ -3,12 +3,13 @@ import * as THREE from 'three';
 import type { ResidentParts, ResidentPose } from './resident-parts.ts';
 
 export class Tumble {
+    private readonly ledge;
     private readonly body;
     private readonly head;
     private readonly legs: THREE.Group[] = [];
 
     constructor(parts: ResidentParts) {
-        const ledge = parts.joint(parts.root, [.41, 0, 0], 'Ledge');
+        const ledge = this.ledge = parts.joint(parts.root, [.41, 0, 0], 'Ledge');
         parts.piece(ledge, { shape: 'block', at: [0, .12, 0], size: [.9, .24, 1], color: 0x586473 });
         parts.piece(ledge, { shape: 'block', at: [0, .25, 0], size: [.95, .08, 1.03], color: 0x9cbe60 });
         const body = this.body = parts.joint(parts.root, [-.41, .49, 0], 'Goat');
@@ -47,7 +48,16 @@ export class Tumble {
         return head;
     }
 
-    pose({ tick }: ResidentPose) {
+    pose({ tick, crossingMetres }: ResidentPose) {
+        this.ledge.visible = crossingMetres === undefined;
+        if (crossingMetres !== undefined) {
+            this.body.position.set(0, .49, 0);
+            this.head.rotation.set(0, 0, 0);
+            for (const leg of this.legs) {
+                leg.rotation.x = Math.sign(leg.position.x * leg.position.z) * .48 * Math.sin(crossingMetres * 9);
+            }
+            return;
+        }
         const stride = Math.max(0, Math.min(tick, 210 - tick));
         const jump = THREE.MathUtils.clamp((stride - 22) / 40, 0, 1);
         const arc = 4 * jump * (1 - jump);

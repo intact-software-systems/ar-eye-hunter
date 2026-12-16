@@ -44,6 +44,7 @@ export interface Display {
     companionGuide?: string;
     waitingForWater?: boolean;
     nearResident?: boolean;
+    invitedTo?: string;
     controller?: boolean;
     trialSuccess?: SoloPlay['trialSuccess'];
     portal?: string;
@@ -93,6 +94,7 @@ interface PlaySessionState {
     readonly input: PlayerInput;
     readonly hud: Display;
     readonly resident: ResidentName | undefined;
+    readonly invite: (id: string | undefined) => void;
     readonly restart: () => void;
 }
 
@@ -108,7 +110,10 @@ export function usePlaySession(props: SessionProps): PlaySessionState {
     useLayoutEffect(() => {
         if (resident) {
             scene.meetResident(world, returnToPlay?.borrowedVersion);
-            return () => scene.meetResident(undefined);
+            return () => {
+                solo.current?.invitation.invite(undefined);
+                scene.meetResident(undefined);
+            };
         }
     }, [scene, resident, world, returnToPlay]);
     const [hud, setHud] = useState<Display>(idleDisplay);
@@ -152,6 +157,7 @@ export function usePlaySession(props: SessionProps): PlaySessionState {
         input,
         hud,
         resident,
+        invite: (id) => solo.current?.invitation.invite(id),
         remember,
         feed,
         transform,
@@ -226,6 +232,7 @@ function createDisplayReader(playback: Playback) {
     return function readDisplay (frame: PlayFrame, now: number, focus: string | undefined) {
         const display = computeDisplay(frame, colours);
         display.transformation = sandbox?.transformation;
+        display.invitedTo = sandbox?.invitation.invitedTo;
         display.companionGuide = guide(frame);
         if (world.game?.diving && world.terrain) {
             const depth = cameraDepth(world.terrain, frame.camera);

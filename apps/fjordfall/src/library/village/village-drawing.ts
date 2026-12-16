@@ -77,7 +77,7 @@ function computeVillageSketch(part: VillagePart): Sketch {
     }
 }
 
-function extrude(rows: readonly string[], depth: number, slices: readonly string[][] = []): Sketch {
+export function extrude(rows: readonly string[], depth: number, slices: readonly string[][] = []): Sketch {
     const grid = toGrid(rows);
     const overrides: Record<number, number> = {};
     for (const [z, slice] of slices.entries()) {
