@@ -5,11 +5,19 @@ import type { ThreeRigidModels } from '../../../../../../packages/game-assets/th
 import type { Terrain } from '../../../terrain/landscapes.ts';
 import { SPAWN } from '../../../world/cove.ts';
 import type { GroundPoint, WorldObject } from '../../../world/fjord-world.ts';
-import { computeFootprint, projectedRadius, type Footprint } from '../../../world/footprint.ts';
+import {
+    computeFootprint,
+    projectedRadius,
+    type Footprint
+} from '../../../world/footprint.ts';
 import type { Daylight } from '../daylight.ts';
-import { computeMeadow, type Plant, type Planting } from './compute-meadow.ts';
+import {
+    computeMeadow,
+    type Plant,
+    type Planting
+} from './compute-meadow.ts';
 import { createFallbackPlant } from './create-fallback-plant.ts';
-import { createMeadowMaterial } from './meadow-wind.ts';
+import { createMeadowMaterial, type MeadowWind } from './meadow-wind.ts';
 
 const travelMargin = 5;
 const plants: readonly Plant[] = ['Grass', 'Flowers', 'Reeds', 'Pine', 'Leaf'];
@@ -25,7 +33,7 @@ export namespace Meadow {
 export class Meadow {
     readonly root = new THREE.Group();
     private readonly models: ThreeRigidModels;
-    private readonly daylight: Daylight;
+    private readonly wind: MeadowWind;
     private readonly refresh: () => void;
     private readonly patches = new Map<string, ReturnType<typeof computeMeadow>>();
     private readonly batches = new Map<Plant, MeadowBatch>();
@@ -36,10 +44,13 @@ export class Meadow {
     private clearings: Footprint[] = [];
     private chunks?: ReadonlyMap<string, GroundPoint>;
     private level = -1;
-    private focus = { x: 0, z: 0 };
+    private batchCenter = { x: 0, z: 0 };
 
     constructor(daylight: Daylight, models: ThreeRigidModels, refresh: () => void) {
-        this.daylight = daylight;
+        this.wind = {
+            drift: daylight.atmosphere.material.uniforms.drift,
+            focus: new THREE.Uniform(new THREE.Vector2())
+        };
         this.models = models;
         this.refresh = refresh;
     }
@@ -60,7 +71,7 @@ export class Meadow {
             this.lifetime = new AbortController();
             for (const kind of plants) {
                 const shape = createFallbackPlant(kind);
-                const batch = new MeadowBatch(kind, shape, this.daylight);
+                const batch = new MeadowBatch(kind, shape, this.wind);
                 this.batches.set(kind, batch);
                 this.root.add(batch);
             }
@@ -98,29 +109,24 @@ export class Meadow {
     }
 
     draw({ center, chunks, level }: Meadow.View) {
-        const { world, spawn, clearings } = this;
+        const { world } = this;
         if (!world || !this.lifetime) {
             return;
         }
-        const moved = Math.hypot(this.focus.x - center.x, this.focus.z - center.z) > travelMargin;
+        this.wind.focus.value.set(center.x, center.z);
+        const moved = Math.hypot(this.batchCenter.x - center.x, this.batchCenter.z - center.z) > travelMargin;
         if (!moved && this.chunks === chunks && this.level === level) {
             return;
         }
         this.chunks = chunks;
         this.level = level;
-        this.focus = { x: center.x, z: center.z };
-        for (const key of this.patches.keys()) {
-            if (!chunks.has(key)) {
-                this.patches.delete(key);
-            }
-        }
-        for (const [key, origin] of chunks) {
-            if (!this.patches.has(key)) {
-                this.patches.set(key, computeMeadow({ world, spawn, clearings }, origin));
-            }
-        }
+        this.batchCenter = { x: center.x, z: center.z };
+        this.updatePatches(world, chunks);
+
+        const pineReach = level ? 48 : 32;
+        const grassReach = level ? 23 : 15;
         for (const [kind, batch] of this.batches) {
-            const reach = kind === 'Pine' ? (level ? 48 : 32) : (level ? 23 : 15);
+            const reach = kind === 'Pine' ? pineReach : grassReach;
             const roots = computeVisiblePlantings({
                 kind,
                 center,
@@ -132,6 +138,20 @@ export class Meadow {
         }
     }
 
+    private updatePatches(world: Terrain, chunks: Meadow.View['chunks']) {
+        const { spawn, clearings } = this;
+        for (const key of this.patches.keys()) {
+            if (!chunks.has(key)) {
+                this.patches.delete(key);
+            }
+        }
+        for (const [key, origin] of chunks) {
+            if (!this.patches.has(key)) {
+                this.patches.set(key, computeMeadow({ world, spawn, clearings }, origin));
+            }
+        }
+    }
+
     private close() {
         for (const batch of this.batches.values()) {
             batch.removeFromParent();
@@ -140,6 +160,7 @@ export class Meadow {
                 batch.geometry.dispose();
             }
             batch.material.dispose();
+            batch.customDepthMaterial?.dispose();
         }
         this.batches.clear();
         this.lifetime?.abort();
@@ -158,14 +179,20 @@ export class Meadow {
 export class MeadowBatch extends THREE.InstancedMesh<THREE.BufferGeometry, THREE.MeshLambertMaterial> {
     borrowed = false;
     private readonly reach: THREE.Uniform<number>;
-    constructor(kind: Plant, shape: THREE.BufferGeometry, daylight: Daylight) {
+
+    constructor(kind: Plant, shape: THREE.BufferGeometry, wind: MeadowWind) {
         const reach = new THREE.Uniform(0);
-        super(shape, createMeadowMaterial(kind, daylight, reach), 256);
+        super(shape, createMeadowMaterial(kind, wind, reach), 256);
+        if (kind === 'Pine') {
+            this.customDepthMaterial = new THREE.MeshDepthMaterial({ depthPacking: THREE.RGBADepthPacking });
+            this.customDepthMaterial.onBeforeCompile = this.material.onBeforeCompile;
+        }
         this.reach = reach;
         this.name = kind;
         this.frustumCulled = false;
         this.raycast = () => {};
     }
+
     plant(roots: Planting[], level: number, reach: number) {
         if (roots.length > this.instanceMatrix.count) {
             // Release the old GPU buffer before replacing the attribute that Three tracks on dispose.
@@ -200,12 +227,10 @@ interface PlantView {
 
 function computeVisiblePlantings({ kind, center, level, range, patches }: PlantView) {
     const roots: Planting[] = [];
+    const minimumScale = !level && kind !== 'Pine' ? .91 : 0;
     for (const beds of patches) {
         for (const root of beds[kind]) {
-            if (!level && kind !== 'Pine' && root.scale < .91) {
-                continue;
-            }
-            if ((root.x - center.x) ** 2 + (root.z - center.z) ** 2 < range ** 2) {
+            if (root.scale >= minimumScale && (root.x - center.x) ** 2 + (root.z - center.z) ** 2 < range ** 2) {
                 roots.push(root);
             }
         }

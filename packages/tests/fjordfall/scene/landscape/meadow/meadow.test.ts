@@ -3,7 +3,7 @@ import { expect, it } from 'vitest';
 
 import { createTrout } from '../../../../../../apps/fjordfall/src/drawing/create-trout.ts';
 import { Daylight } from '../../../../../../apps/fjordfall/src/scene/landscape/daylight.ts';
-import { Meadow } from '../../../../../../apps/fjordfall/src/scene/landscape/meadow/meadow.ts';
+import { Meadow, MeadowBatch } from '../../../../../../apps/fjordfall/src/scene/landscape/meadow/meadow.ts';
 import { TerrainMesh } from '../../../../../../apps/fjordfall/src/scene/terrain-mesh.ts';
 import { createTerrain, type Terrain } from '../../../../../../apps/fjordfall/src/terrain/landscapes.ts';
 import { starterTerrain } from '../../../../../../apps/fjordfall/src/terrain/starter-terrain.ts';
@@ -27,17 +27,16 @@ function openMeadow() {
         meadow.draw({ chunks: mesh.origins, level, center });
         const roots: THREE.Vector3[] = [];
         const matrix = new THREE.Matrix4();
-        scene.traverseVisible((node) => {
-            if (node instanceof THREE.InstancedMesh) {
+        for (const node of meadow.root.children) {
+            if (node instanceof MeadowBatch && node.visible && node.name !== 'Leaf') {
                 for (let i = 0; i < node.count; i++) {
                     node.getMatrixAt(i, matrix);
                     const root = new THREE.Vector3().setFromMatrixPosition(matrix);
-                    if (root.y === groundLevel(world, root)) {
-                        roots.push(root);
-                    }
+                    expect(root.y).toBe(groundLevel(world, root));
+                    roots.push(root);
                 }
             }
-        });
+        }
         return roots.map((p) => p.toArray()).sort();
     }
     function dispose() {
@@ -59,7 +58,12 @@ it('keeps the meadow rooted across streams, edits and undo even without the kit'
         const [x, y, z] = roots.find(([x, , z]) => Math.abs(x) < 5 && z > 0 && z < 6)!;
         const ray = new THREE.Raycaster(new THREE.Vector3(x, y + 5, z), new THREE.Vector3(0, -1, 0));
         expect(ray.intersectObjects(scene.children)[0].point.y).toBe(y);
-        const lake = editTerrain(world, { x: Math.floor(x), y, z: Math.floor(z) }, { mode: 'Lake', material: 'Water', radius: 2 });
+        const cell = { x: Math.floor(x), y, z: Math.floor(z) };
+        const lowered = editTerrain(world, cell, { mode: 'Lower', material: 'Grass', radius: 2 });
+        expect(groundLevel(lowered, cell)).toBe(y - 1);
+        expect(plant(lowered).some(([a, , b]) => a === x && b === z)).toBe(false);
+        expect(plant(world)).toEqual(roots);
+        const lake = editTerrain(world, cell, { mode: 'Lake', material: 'Water', radius: 2 });
         expect(plant(lake).some(([a, , b]) => a === x && b === z)).toBe(false);
         plant(world, { x: 64, z: -32 });
         expect(plant(world)).toEqual(roots);
@@ -165,5 +169,60 @@ it('releases the shared model when leaving the meadow and cancels a return visit
         meadow.dispose();
         daylight.atmosphere.geometry.dispose();
         daylight.atmosphere.material.dispose();
+    }
+});
+
+function compilePlant(material: THREE.Material, vertexShader: string) {
+    const uniforms: Record<string, THREE.IUniform> = {};
+    // Exercise the material's shader inputs without a WebGL context.
+    Reflect.apply(material.onBeforeCompile, material, [{ uniforms, vertexShader }]);
+    return uniforms;
+}
+
+it('tracks the build focus through a Low detail cache hit without moving the grass instances', () => {
+    const { plant, meadow, dispose } = openMeadow();
+    const world = starterTerrain('Grasslands');
+    try {
+        plant(world, { x: 0, z: 10 }, 0);
+        const grass = meadow.root.getObjectByName('Grass');
+        expect.assert(grass instanceof MeadowBatch);
+        const version = grass.instanceMatrix.version;
+        const uniforms = compilePlant(grass.material, THREE.ShaderLib.lambert.vertexShader);
+        expect(uniforms.focus?.value).toEqual(new THREE.Vector2(0, 10));
+        plant(world, { x: 2, z: 9 }, 0);
+        expect(grass.instanceMatrix.version).toBe(version);
+        expect(uniforms.focus.value).toEqual(new THREE.Vector2(2, 9));
+    }
+    finally {
+        dispose();
+    }
+});
+
+it('keeps pine shadows on the same gust and fade as the crowns and releases their depth material', () => {
+    const { plant, meadow, dispose } = openMeadow();
+    try {
+        plant(starterTerrain('Grasslands'));
+        const pine = meadow.root.getObjectByName('Pine');
+        expect.assert(pine instanceof MeadowBatch);
+        expect(pine.castShadow).toBe(true);
+        const depth = pine.customDepthMaterial;
+        expect.assert(depth instanceof THREE.MeshDepthMaterial);
+        const crown = compilePlant(pine.material, THREE.ShaderLib.lambert.vertexShader);
+        const shadow = compilePlant(depth, THREE.ShaderLib.depth.vertexShader);
+        for (const key of ['focus', 'reach', 'drift']) {
+            expect(shadow[key]).toBeDefined();
+            expect(shadow[key]).toBe(crown[key]);
+        }
+        expect(shadow.lag.value).toBeGreaterThan(0);
+        expect(shadow).toEqual(crown);
+        let released = false;
+        depth.addEventListener('dispose', () => {
+            released = true;
+        });
+        meadow.open(undefined, SPAWN);
+        expect(released).toBe(true);
+    }
+    finally {
+        dispose();
     }
 });

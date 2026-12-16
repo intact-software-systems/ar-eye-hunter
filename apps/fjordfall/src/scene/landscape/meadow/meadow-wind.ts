@@ -1,7 +1,11 @@
 import * as THREE from 'three';
 
-import type { Daylight } from '../daylight.ts';
 import type { Plant } from './compute-meadow.ts';
+
+export interface MeadowWind {
+    readonly drift: THREE.IUniform<number>;
+    readonly focus: THREE.Uniform<THREE.Vector2>;
+}
 
 export const meadowWind = `
 const vec2 breeze = vec2(.96,-.28);
@@ -15,7 +19,7 @@ float gust(vec2 root, float t){
 const bend = `
 #include <begin_vertex>
 vec2 root=instanceMatrix[3].xz;
-transformed*=1.-smoothstep(reach-8.,reach,distance(root,cameraPosition.xz));
+transformed*=1.-smoothstep(reach-8.,reach,distance(root,focus));
 float force=gust(root, drift-lag);
 float tip=max(transformed.y-stem,0.);
 vec2 lean=breeze*force*tip*flex;
@@ -30,19 +34,21 @@ transformed.xz+=vec2(dot(instanceMatrix[0].xz,lean),dot(instanceMatrix[2].xz,lea
     / dot(instanceMatrix[0].xz,instanceMatrix[0].xz);
 `;
 
-export function createMeadowMaterial(kind: Plant, daylight: Daylight, reach: THREE.Uniform<number>) {
+export function createMeadowMaterial(kind: Plant, wind: MeadowWind, reach: THREE.Uniform<number>) {
     const pine = kind === 'Pine';
     const material = new THREE.MeshLambertMaterial({ vertexColors: true, side: THREE.DoubleSide });
     material.onBeforeCompile = (shader) => {
         Object.assign(shader.uniforms, {
-            drift: daylight.atmosphere.material.uniforms.drift,
+            drift: wind.drift,
+            focus: wind.focus,
             reach,
             lag: { value: pine ? .36 : 0 },
             stem: { value: pine ? .72 : 0 },
             flex: { value: pine ? .135 : .48 },
             loose: { value: kind === 'Leaf' }
         });
-        shader.vertexShader = meadowWind + 'uniform float reach, drift, lag, stem, flex; uniform bool loose;\n' +
+        shader.vertexShader = meadowWind +
+            'uniform vec2 focus; uniform float reach, drift, lag, stem, flex; uniform bool loose;\n' +
             shader.vertexShader.replace('#include <begin_vertex>', bend);
     };
     return material;
