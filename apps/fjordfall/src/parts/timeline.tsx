@@ -12,6 +12,7 @@ import {
     type PartPose,
     type Triple
 } from './animation.ts';
+import { MechanismTools } from './mechanism-tools.tsx';
 import type { ObjectPart } from './part-selection.ts';
 
 interface TimelineFocus {
@@ -41,6 +42,7 @@ export function Timeline(focus: TimelineFocus) {
     return (
         <>
             <h3>Animation</h3>
+            <MechanismTools part={part} save={save} />
             <small>{part.clip ? 'Replace this clip with a preset.' : 'Choose a motion to start recording.'}</small>
             <div style={{ display: 'grid', gridTemplateColumns: 'repeat(3,1fr)', gap: 4 }}>
                 {presets.map((name) => (

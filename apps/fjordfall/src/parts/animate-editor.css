@@ -27,3 +27,6 @@
 
 .motion-surface {position:absolute;inset:0;touch-action:none;cursor:crosshair;z-index:2}
 .motion-surface span {position:absolute;pointer-events:none;transform:translate(-50%,-50%);border-radius:50%;border:3px solid white;box-shadow:0 0 0 2px #122337;background:#007966;display:grid;place-items:center;font-size:12px;font-weight:bold;color:white;width:26px;height:26px}
+
+.mechanism-tools { display:grid; grid-template-columns:repeat(2,minmax(0,1fr)); gap:6px; }
+.mechanism-tools button[aria-pressed=true] { background:#24564f; outline:2px solid var(--mint); }
