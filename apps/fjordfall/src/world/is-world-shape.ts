@@ -30,7 +30,8 @@ import {
     dayLengths,
     landscapes,
     sizes,
-    terrainMaterials
+    terrainMaterials,
+    weatherChoices
 } from '../terrain/landscapes.ts';
 import type { FjordWorld } from './fjord-world.ts';
 
@@ -235,7 +236,7 @@ export const landscapeFields = {
     size: { enum: sizes },
     seed: integer(0, 2147483647),
     night: { type: 'boolean' },
-    weather: { enum: ['Clear', 'Rain', 'Snow'] }
+    weather: { enum: weatherChoices }
 };
 export const generationSchema = record({
     mountains: integer(0, 100),

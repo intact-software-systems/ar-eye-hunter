@@ -14,6 +14,7 @@ import {
     overlaps,
     type Footprint
 } from '../../../world/footprint.ts';
+import { createFogHalo } from '../fog-lamps.ts';
 import {
     createLandmark,
     type FjordLandmark,
@@ -37,6 +38,7 @@ interface Scenery extends LandmarkAssembly {
     readonly shadow: THREE.MeshDepthMaterial;
     readonly speed: number;
     readonly waterfall: boolean;
+    readonly halo: ReturnType<typeof createFogHalo> | undefined;
     clear: boolean;
 }
 
@@ -159,13 +161,16 @@ export class LandmarkSkyline {
             return;
         }
         const { camera, seconds, level, reduced } = view;
-        for (const { root, rotor, area, paint, shadow, speed, clear, chunk } of this.scenery) {
+        for (const { root, rotor, halo, area, paint, shadow, speed, clear, chunk } of this.scenery) {
             const distance = Math.hypot(camera.x - area.x, camera.z - area.z);
             const near = THREE.MathUtils.smoothstep(distance, 3.3, 6.5);
             const far = 1 - THREE.MathUtils.smoothstep(distance, 24, 30);
             paint.opacity = near * far;
             shadow.opacity = paint.opacity;
             root.visible = clear && paint.opacity > 0 && view.chunks.has(chunk);
+            if (halo) {
+                halo.material.uniforms.density.value = (this.terrain?.fog ?? 0) / 1000 * paint.opacity;
+            }
             if (rotor) {
                 rotor.rotation.z = .59 - (reduced || !level ? 0 : speed * seconds);
             }
@@ -180,6 +185,8 @@ export class LandmarkSkyline {
         for (const item of this.scenery) {
             item.paint.dispose();
             item.shadow.dispose();
+            item.halo?.geometry.dispose();
+            item.halo?.material.dispose();
         }
         this.scenery.length = 0;
     }
@@ -214,8 +221,14 @@ function createScenery(source: THREE.Group, site: Site): Scenery | undefined {
     const width = 2 * Math.max(site.x - bounds.min.x, bounds.max.x - site.x, radius);
     const depth = 2 * Math.max(site.z - bounds.min.z, bounds.max.z - site.z);
     const area = { x: site.x, z: site.z, width, depth, yaw: 0 };
+    const halo = site.name === 'Lantern' ? createFogHalo(new THREE.Color(0xff9c39), { value: 0 }) : undefined;
+    if (halo) {
+        halo.position.set(.457, 1.87, 0);
+        root.add(halo);
+    }
     return {
         ...landmark,
+        halo,
         paint,
         shadow,
         area,
@@ -249,7 +262,7 @@ function createLandmarkPaint(site: Site) {
         transparent: true,
         forceSinglePass: true
     });
-    // The kit uses gold paint for glazing and highlights. The single painted mesh needs no lamp, texture or second pass.
+    // The kit uses gold paint for glazing and highlights. Only the suspended lantern also scatters light.
     paint.onBeforeCompile = (shader) => {
         shader.fragmentShader = shader.fragmentShader.replace(
             '#include <emissivemap_fragment>',

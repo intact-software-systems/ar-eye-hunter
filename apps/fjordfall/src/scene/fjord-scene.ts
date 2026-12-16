@@ -30,6 +30,7 @@ import { observePower, type GraphicsQuality } from './graphics-quality.ts';
 import { ContactShadows } from './landscape/contact-shadows.ts';
 import { createLandscape } from './landscape/create-landscape.ts';
 import type { Daylight } from './landscape/daylight.ts';
+import { FogLamps } from './landscape/fog-lamps.ts';
 import { LandmarkSkyline } from './landscape/landmarks/landmark-skyline.ts';
 import { LandscapeEffects } from './landscape/landscape-effects.ts';
 import { LostLighthouse } from './landscape/lost-lighthouse.ts';
@@ -88,7 +89,7 @@ export class FjordScene {
     private readonly skyline: LandmarkSkyline;
     private readonly brush = new THREE.Box3Helper(new THREE.Box3(), 0x60edc3);
     private pendingChunk = 0;
-    private readonly lamps: THREE.PointLight[] = [];
+    private readonly lamps = new FogLamps();
     private readonly renderer: THREE.WebGLRenderer;
     private readonly scene = new THREE.Scene();
     private readonly daylight: Daylight;
@@ -136,7 +137,7 @@ export class FjordScene {
         try {
             this.daylight = createLandscape(this.scene);
             this.skyline = new LandmarkSkyline(models, this.refresh);
-            this.scene.add(this.skyline.root);
+            this.scene.add(this.skyline.root, this.lamps);
             this.meadow = new Meadow(this.daylight, models, this.refresh);
             this.scene.add(this.meadow.root, this.contacts);
             this.effects = new LandscapeEffects(this.scene);
@@ -246,9 +247,7 @@ export class FjordScene {
     partTool?: PartTool;
     show(objects: readonly WorldObject[], selected: string, preview: ScenePreview | false) {
         this.preview = preview;
-        for (const lamp of this.lamps) {
-            lamp.intensity = 0;
-        }
+        this.lamps.reset();
         this.markers.show([], this.objects);
         this.avatars.show([]);
         this.meadow.reserve(objects);
@@ -608,6 +607,7 @@ export class FjordScene {
         this.scene.add(house);
         const roof = new THREE.Box3().setFromObject(house);
         this.weather.shelter.home = roof;
+        this.lamps.lightHome(house);
         this.level = -1;
         return () => {
             if (this.weather.shelter.home === roof) {
@@ -693,7 +693,7 @@ export class FjordScene {
         for (const entry of this.objects.values()) {
             entry.root.visible = false;
         }
-        let lights = 0;
+        this.lamps.reset();
         for (const pose of frame.poses) {
             const entry = this.objects.get(pose.id);
             if (!entry) {
@@ -729,20 +729,9 @@ export class FjordScene {
             if (mesh.visible && focus === pose.id) {
                 this.showSelection(entry, false);
             }
-            if (pose.lit && !this.reducedMotion.matches && lights < 4) {
-                if (!this.lamps[lights]) {
-                    const light = new THREE.PointLight(0xffffff, 0, 7);
-                    this.scene.add(light);
-                    this.lamps.push(light);
-                }
-                const lamp = this.lamps[lights++];
-                lamp.position.set(pose.x, pose.y + 1.5, pose.z);
-                lamp.color.set(entry.item.light);
-                lamp.intensity = 9;
+            if (pose.lit && !this.reducedMotion.matches) {
+                this.lamps.lightDrawing(pose, entry.item.light);
             }
-        }
-        for (let index = lights; index < this.lamps.length; index++) {
-            this.lamps[index].intensity = 0;
         }
     }
 
@@ -780,6 +769,7 @@ export class FjordScene {
             level
         });
         const seconds = reduced ? 0 : this.playTime;
+        this.lamps.illuminate(this.playing && !depth && this.terrain ? this.daylight.fog.density : 0);
         this.skyline.draw(
             this.playing && !depth && this.chunks
                 ? { camera: this.camera.position, chunks: this.chunks.origins, seconds, level, reduced }
@@ -792,7 +782,7 @@ export class FjordScene {
                 depth,
                 seconds,
                 level,
-                clear: this.terrain.weather === 'Clear'
+                clear: this.daylight.precipitation === 'Clear'
             });
         }
         if (this.level === level) {
@@ -816,7 +806,7 @@ export class FjordScene {
                 reduced,
                 sky: this.daylight.sky,
                 tick: this.lastPlay?.tick ?? 0,
-                weather: this.terrain?.weather ?? 'Clear',
+                weather: this.daylight.precipitation,
                 walker: resolveWalkerFeet(this.lastPlay, this.walker),
                 companion: this.greeting ? this.objects.get(this.greeting.id) : undefined
             },

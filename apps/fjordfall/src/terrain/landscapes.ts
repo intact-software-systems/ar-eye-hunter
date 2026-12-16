@@ -11,6 +11,7 @@ export const landscapes = [
 export const sizes = [256, 512, 1000, 2000] as const;
 export const terrainMaterials = ['Grass', 'Rock', 'Sand', 'Snow', 'Road', 'Water', 'Wood', 'Leaves', 'Air'] as const;
 export type TerrainMaterial = typeof terrainMaterials[number];
+export const weatherChoices = ['Clear', 'Rain', 'Snow', 'Showers', 'Falling stars'] as const;
 export const climates = ['Mild', 'Polar', 'Dry'] as const;
 export interface Generation {
     readonly map?: WorldMap;
@@ -29,7 +30,7 @@ export interface Terrain {
     readonly seed: number;
     readonly edits: Readonly<Record<string, TerrainMaterial>>;
     readonly night: boolean;
-    readonly weather: 'Clear' | 'Rain' | 'Snow';
+    readonly weather: typeof weatherChoices[number];
     readonly fog: number;
 }
 export function createTerrain(landscape: Terrain['landscape'], size: Terrain['size'], seed: number): Terrain {

@@ -30,3 +30,13 @@ it('accepts only supported day lengths in portable worlds and reusable designs',
         expect(isTemplateFile({ ...file, dayCycleMinutes })).toBe(allowed);
     }
 });
+
+it('keeps world and reusable design weather choices in sync and rejects unknown skies', () => {
+    const terrain = createTerrain('Archipelago', 256, 715);
+    for (const weather of ['Clear', 'Snow', 'Rain', 'Showers', 'Falling stars', 'Hail']) {
+        const allowed = weather !== 'Hail';
+        const world = { ...createWorld('weather'), terrain: { ...terrain, weather } };
+        expect(validateWorld(JSON.parse(JSON.stringify(world))).length === 0).toBe(allowed);
+        expect(isTemplateFile({ ...file, weather })).toBe(allowed);
+    }
+});

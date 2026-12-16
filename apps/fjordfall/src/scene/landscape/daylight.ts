@@ -22,8 +22,16 @@ const sunlight = new THREE.Color(0xffe1b2);
 const golden = new THREE.Color(0xff9955);
 const brightness = [2.46, 2.76, 2.86, 3.05];
 
+const showerPeriod = 24;
+
+export function computePrecipitation(weather: Terrain['weather'], seconds: number): 'Clear' | 'Rain' | 'Snow' {
+    const rain = weather === 'Rain' || (weather === 'Showers' && seconds % showerPeriod < 6);
+    return rain ? 'Rain' : weather === 'Snow' ? 'Snow' : 'Clear';
+}
+
 export class Daylight {
     night = false;
+    precipitation: ReturnType<typeof computePrecipitation> = 'Clear';
     readonly sun = new THREE.DirectionalLight(0xffe1b2, 2.86);
     readonly ambient = new THREE.HemisphereLight(0xddeaff, 0xbca2a0, 1.93);
     readonly sky = new THREE.Color(0xffdec1);
@@ -36,11 +44,23 @@ export class Daylight {
         scene.fog = this.fog;
     }
     illuminate(terrain: Terrain | undefined, center: THREE.Vector3, time: SkyView) {
+        const phase = time.seconds % showerPeriod;
+        const showers = terrain?.weather === 'Showers';
+        const storm = showers
+            ? 1 - THREE.MathUtils.smoothstep(phase, 4, 7) + THREE.MathUtils.smoothstep(phase, 20, showerPeriod)
+            : 0;
+        this.precipitation = computePrecipitation(terrain?.weather ?? 'Clear', time.seconds);
         const day = this.lightTerrain(terrain, center, time);
         this.atmosphere.visible = !!terrain && time.skyVisible;
         const sky = this.atmosphere.material.uniforms;
-        sky.clearSky.value = terrain?.weather === 'Clear';
-        sky.aurora.value = sky.clearSky.value ? 1 - THREE.MathUtils.smoothstep(day, 0, .5) : 0;
+        sky.clearSky.value = !!terrain && (showers || this.precipitation === 'Clear');
+        sky.storm.value = storm;
+        sky.rainbow.value = showers
+            ? THREE.MathUtils.smoothstep(day, .55, .9) *
+                THREE.MathUtils.smoothstep(phase, 6, 7) * (1 - THREE.MathUtils.smoothstep(phase, 19, 21))
+            : 0;
+        sky.aurora.value = sky.clearSky.value ? (1 - storm) * (1 - THREE.MathUtils.smoothstep(day, 0, .5)) : 0;
+        sky.meteors.value = terrain?.weather === 'Falling stars' ? sky.aurora.value : 0;
         const twilight = 4 * day * (1 - day);
         sky.twilight.value = sky.clearSky.value ? twilight : 0;
         sky.drift.value = time.reduced || !time.level ? 0 : time.seconds;
@@ -50,9 +70,11 @@ export class Daylight {
         this.ambient.groundColor.setHex(0x9d9aba).lerp(ground, day);
         this.ambient.intensity = .82 + 1.11 * day;
         this.sun.intensity = .68 * (1 - day) + brightness[time.level] * day + .7 * twilight;
+        this.sun.intensity *= 1 - .32 * storm;
     }
     private lightTerrain(terrain: Terrain | undefined, center: THREE.Vector3, time: SkyView) {
         const { sun, sky, fog } = this;
+        const clear = terrain?.weather !== 'Rain' && terrain?.weather !== 'Snow';
         sun.target.position.copy(center);
         fog.density = (terrain ? terrain.fog / 1000 : .012) * [1.45, 1.15, 1, .9][time.level];
         if (!terrain?.dayCycleMinutes) {
@@ -64,7 +86,7 @@ export class Daylight {
                 sky.setHex(0xffdec1);
             }
             else {
-                sky.copy(night ? midnight : terrain.weather === 'Clear' ? noon : overcast);
+                sky.copy(night ? midnight : clear ? noon : overcast);
             }
             fog.color.copy(night ? midnight : haze);
             return night ? 0 : 1;
@@ -77,9 +99,9 @@ export class Daylight {
         this.night = day < .5;
         const twilight = 4 * day * (1 - day);
         const horizon = sweep > 0 ? evening : morning;
-        sky.copy(midnight).lerp(terrain.weather === 'Clear' ? noon : overcast, day).lerp(
+        sky.copy(midnight).lerp(clear ? noon : overcast, day).lerp(
             horizon,
-            twilight * (terrain.weather === 'Clear' ? 1 : .4)
+            twilight * (clear ? 1 : .4)
         );
         fog.color.copy(midnight).lerp(haze, day).lerp(sky, twilight);
         sun.color.copy(moonlight).lerp(sunlight, day).lerp(golden, twilight);

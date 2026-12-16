@@ -79,3 +79,43 @@ it('restores warm pigment contrast near the reef at midnight without carrying th
     expect(redFill(12)).toBeLessThan(shallow);
     expect(redFill(0)).toBe(air);
 });
+
+it('clears each passing shower after six play seconds even on still skies, then rolls back in', () => {
+    const light = new Daylight(new THREE.Scene());
+    const terrain = { ...land, weather: 'Showers' } as const;
+    const sky = light.atmosphere.material.uniforms;
+    for (const quality of [{ level: 0, reduced: false }, { level: 2, reduced: true }, { level: 2, reduced: false }]) {
+        for (const seconds of [0, 5.98, 6, 7, 14, 14, 19, 23, 24, 31, 0]) {
+            light.illuminate(terrain, center, { ...quality, seconds, skyVisible: true });
+            const phase = seconds % 24;
+            expect(light.precipitation).toBe(phase < 6 ? 'Rain' : 'Clear');
+            expect(sky.rainbow.value).toBe(phase >= 7 && phase <= 19 ? 1 : 0);
+            if (phase < 5 || phase === 23) {
+                expect(sky.storm.value).toBeGreaterThan(.5);
+            }
+        }
+    }
+    const view = { seconds: 9, level: 2, reduced: false, skyVisible: true };
+    light.illuminate({ ...terrain, night: true }, center, view);
+    expect(sky.rainbow.value).toBe(0);
+    light.illuminate({ ...land, weather: 'Rain' }, center, view);
+    expect(light.precipitation).toBe('Rain');
+    expect(sky.rainbow.value).toBe(0);
+});
+
+it('reserves the meteor shower for selected nights and freezes it immediately on still skies', () => {
+    const light = new Daylight(new THREE.Scene());
+    const sky = light.atmosphere.material.uniforms;
+    const view = { seconds: 5, level: 2, reduced: false, skyVisible: true };
+    const terrain = { ...land, weather: 'Falling stars' } as const;
+    light.illuminate(terrain, center, view);
+    expect(sky.meteors.value).toBe(0);
+    for (const settings of [{ ...view, reduced: true }, { ...view, level: 0 }, view]) {
+        light.illuminate({ ...terrain, night: true }, center, settings);
+        expect(sky.meteors.value).toBe(1);
+        expect(sky.drift.value).toBe(settings === view ? 5 : 0);
+        expect(light.precipitation).toBe('Clear');
+    }
+    light.illuminate({ ...land, night: true }, center, view);
+    expect(sky.meteors.value).toBe(0);
+});

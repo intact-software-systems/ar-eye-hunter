@@ -3,6 +3,7 @@ import * as THREE from 'three';
 import type { Terrain } from '../../../terrain/landscapes.ts';
 import type { Cell } from '../../../terrain/voxel-world.ts';
 import type { CreationMesh } from '../../creation-mesh.ts';
+import type { Daylight } from '../daylight.ts';
 import type { WeatherShelter } from '../weather-shelter.ts';
 import { CompanionDrops } from './companion-drops.ts';
 import { Puddles } from './puddles.ts';
@@ -16,7 +17,7 @@ export interface SurfaceView {
     readonly walker: Cell | undefined;
     readonly companion: CreationMesh | undefined;
     readonly tick: number;
-    readonly weather: Terrain['weather'];
+    readonly weather: Daylight['precipitation'];
 }
 
 export class WeatherSurfaces extends THREE.Group {
