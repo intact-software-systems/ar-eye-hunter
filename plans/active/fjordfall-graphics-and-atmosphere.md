@@ -263,6 +263,9 @@ steady camera available and give the player immediate control back.
 [The Deep Blue](../../apps/fjordfall/README.md#the-deep-blue) opens with
 a homemade submarine. [FJ79](../../docs/decisions/fjordfall/fj79.md#fj79)
 covers seabed travel and guidance.
+[Cloud Kingdom and Dragon Island](../../apps/fjordfall/README.md#cloud-kingdom-and-dragon-island)
+add a high crossing and a warm rescue. [FJ80](../../docs/decisions/fjordfall/fj80.md#fj80)
+covers altitude, companions and pickup visibility.
 
 Choose the next destination by the invention it inspires. Explore **The
 Deep Blue** with a homemade submarine, **Cloud Kingdom** with an airship,

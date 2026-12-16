@@ -1070,6 +1070,16 @@ Hold **Gas** or **W** to reach the pearl. The submarine follows the seabed.
 After the pearl, turn left through the kelp arch or right along the coral
 shelf. Turn back towards the tower to light it and hear the bell.
 
+### Cloud Kingdom and Dragon Island
+
+Fly your [airship](first-play/phone-cloud-kingdom.png) straight through the
+star and under the arch. For a higher route, ascend over the arch and
+descend to the Sky Crown. A travelling companion can fly alongside.
+
+On [Dragon Island](first-play/phone-dragon-island.png), choose **Walk** or
+**Crawl**. Collect the ember and watch its light follow your creature.
+Take the fire flowers on the left or ice spires on the right to the dragon.
+
 ### The Broken Bridge
 
 1. Choose a drawing or **Use starter**. The course fits a flying gripper to a copy, replacing its whole animation and transport controls. A drawing with 32 individual parts needs one slot freed first.
