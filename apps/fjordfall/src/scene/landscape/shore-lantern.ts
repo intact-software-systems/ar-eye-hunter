@@ -1,7 +1,6 @@
 import * as THREE from 'three';
 
 import {
-    parseRigidModel,
     ThreeRigidModels,
     type RigidInstance
 } from '../../../../../packages/game-assets/three/three-rigid-models.ts';
@@ -9,16 +8,16 @@ import {
 import { lagoonLantern, resolveLanternArrival } from '../../home/lagoon.ts';
 import type { PlayFrame } from '../../play/solo-play.ts';
 
+import { modelSource } from '../model-source.ts';
+
 const beacon = 'atlas-beacon';
 const idle = 0x58e6ff;
 const lit = 0xffbf36;
 
 export function createDefaultShoreLantern(onLantern: (lit: boolean) => void, redraw: () => void) {
     return new ShoreLantern({
-        files: import.meta.env.GAME_ASSET_FILES ?? {},
-        baseUrl: import.meta.env.BASE_URL,
+        ...modelSource,
         fetch: globalThis.fetch,
-        parse: parseRigidModel,
         onLantern,
         redraw
     });

@@ -1,6 +1,6 @@
 import * as THREE from 'three';
 
-import { parseRigidModel, ThreeRigidModels } from '../../../../packages/game-assets/three/three-rigid-models.ts';
+import { ThreeRigidModels } from '../../../../packages/game-assets/three/three-rigid-models.ts';
 
 import type { SceneHit } from '../drawing/extrusion.ts';
 import { fantasyDestination } from '../games/fantasy/destination.ts';
@@ -41,6 +41,7 @@ import { alpinePack, readAlpinePack } from './landscape/meadow/alpine-pack.ts';
 import { Meadow, MeadowBatch } from './landscape/meadow/meadow.ts';
 import { Precipitation } from './landscape/precipitation.ts';
 import { resolveWalkerFeet } from './landscape/weather-surfaces/snow-tracks.ts';
+import { modelSource } from './model-source.ts';
 import { PlayerAvatars, visiblePlayers } from './player-avatars.ts';
 import { renderFocusedPhoto, type PhotoFocus } from './render-focused-photo.ts';
 import { ResidentEncounter } from './residents/resident-encounter.ts';
@@ -68,15 +69,13 @@ interface ScenePreview {
 
 function createDefaultModels() {
     return new ThreeRigidModels({
-        files: import.meta.env.GAME_ASSET_FILES ?? {},
-        baseUrl: import.meta.env.BASE_URL,
+        ...modelSource,
         async fetch(url, init) {
-            if (alpinePack && url === import.meta.env.BASE_URL + alpinePack.file) {
+            if (alpinePack && url === modelSource.baseUrl + alpinePack.file) {
                 return await readAlpinePack() ?? new Response(null, { status: 503 });
             }
             return globalThis.fetch(url, init);
-        },
-        parse: parseRigidModel
+        }
     });
 }
 

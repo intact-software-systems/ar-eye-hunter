@@ -1,10 +1,11 @@
 import { Either } from '@shared/resilience/Either.ts';
 import type { ModelLevel } from '../../../../../../packages/game-assets/model-quality.ts';
 
+import { modelSource } from '../../model-source.ts';
+
 export type AlpinePackStatus = 'empty' | 'unusable' | 'installed';
 
-export const alpinePack: Pick<ModelLevel, 'file' | 'bytes'> | undefined = import.meta.env.GAME_ASSET_FILES
-    ?.['fjord-alpine']?.[0];
+export const alpinePack: Pick<ModelLevel, 'file' | 'bytes'> | undefined = modelSource.files['fjord-alpine']?.[0];
 
 const cacheName = 'fjordfall-alpine';
 const changed = 'fjordfall-alpine-changed';
@@ -20,7 +21,7 @@ export async function readAlpinePack(pack = alpinePack): Promise<Response | unde
         return;
     }
     try {
-        const saved = await caches.match(import.meta.env.BASE_URL + pack.file, { cacheName });
+        const saved = await caches.match(modelSource.baseUrl + pack.file, { cacheName });
         return saved && await verifyAlpinePack(saved, pack);
     }
     catch {
@@ -56,7 +57,7 @@ export async function writeAlpinePack(
         return Either.ofLeft('Alpine Flowers is unavailable.');
     }
     try {
-        const url = import.meta.env.BASE_URL + pack.file;
+        const url = modelSource.baseUrl + pack.file;
         const installed = await navigator.locks.request(cacheName, () => updateAlpineCache(action, url, pack));
         if (installed === undefined) {
             return Either.ofLeft(downloadFailure);
