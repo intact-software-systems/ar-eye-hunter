@@ -1,8 +1,10 @@
 import { expect, it } from 'vitest';
 
 import { setAbility } from '../../../../apps/fjordfall/src/abilities/ability.ts';
+import { applyRecipe, createRecipe } from '../../../../apps/fjordfall/src/abilities/motion-recipe.ts';
 import { createTrout } from '../../../../apps/fjordfall/src/drawing/create-trout.ts';
-import { createVillageDrawing } from '../../../../apps/fjordfall/src/library/village/village-drawing.ts';
+import { createVillageDrawing, extrude } from '../../../../apps/fjordfall/src/library/village/village-drawing.ts';
+import { resolveGuestActivity } from '../../../../apps/fjordfall/src/play/resident-guest.ts';
 import { idleInput, SoloPlay } from '../../../../apps/fjordfall/src/play/solo-play.ts';
 import { createTerrain } from '../../../../apps/fjordfall/src/terrain/landscapes.ts';
 import { createObject, createWorld } from '../../../../apps/fjordfall/src/world/fjord-world.ts';
@@ -52,6 +54,32 @@ it('boards only the chosen vehicle with its driver and disembarks on exit', () =
     play.invitation.invite(car.id);
     expect(play.advance(.04, { ...idleInput, move: 1 }).guest).toMatchObject({ kind: 'ride', id: car.id });
     expect(play.advance(.04, interact).guest).toBeUndefined();
+});
+
+it('reserves room beside a standing rider but allows a tiny driven vehicle', () => {
+    const sketch = extrude(['BBBBBB', 'BBBBBB'], 6);
+    const item = createObject({ ...world, sketch }, 'deck', { x: 0, z: 7.6 });
+    const platform = applyRecipe({
+        world,
+        item,
+        recipe: createRecipe('Moving platform'),
+        trackId: 'path',
+        destination: ''
+    });
+    if (typeof platform === 'string') {
+        throw new Error(platform);
+    }
+    expect(resolveGuestActivity(setAbility(item, 'Drive', true))).toBe('ride');
+    const wide = { ...platform, sketch: extrude(['BBBBBBBBBB'], 6), scale: 2 };
+    expect(resolveGuestActivity(wide)).toBe('ride');
+    expect.soft(resolveGuestActivity({ ...wide, sketch: extrude(['B   BB   B'], 6) })).toBeUndefined();
+    expect.soft(resolveGuestActivity(platform)).toBeUndefined();
+
+    const play = new SoloPlay({ ...world, objects: [platform] });
+    play.invitation.invite(platform.id);
+    const riding = play.advance(.04, interact);
+    expect(riding.occupied).toBe(platform.id);
+    expect(riding.guest).toBeUndefined();
 });
 
 it('leaves Blank world empty and ignores invitations to ordinary objects', () => {

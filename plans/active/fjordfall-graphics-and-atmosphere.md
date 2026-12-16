@@ -222,6 +222,10 @@ can tell when it is safe to cross.
 or borrow individual drawings. [FJ74](../../docs/decisions/fjordfall/fj74.md#fj74)
 records how the workshop leaves room for a resident.
 
+[Invite a neighbour](../../apps/fjordfall/README.md#invite-a-neighbour)
+to the bench, through the door or along for a ride. [FJ75](../../docs/decisions/fjordfall/fj75.md#fj75)
+keeps the two-building delivery line running independently of the visit.
+
 Return home to smoke rising from a chimney, a turning waterwheel and a
 delivery line carrying parcels between buildings. Combine editable walls,
 windows, furniture, paths, gardens and lamps with player-built homes.

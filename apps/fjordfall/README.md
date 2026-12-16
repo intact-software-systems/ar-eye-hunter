@@ -323,6 +323,25 @@ the seat or change the speed of the waterwheel motor. Enter the world
 to open the door and switch on the lamp. Step back and look up to see
 the smoke. The workshop also works with residents hidden.
 
+### Invite a neighbour
+
+In **Grasslands**, return to **Build → Landmarks → Village** and choose
+**Add delivery line**. Enter the world and follow the parcel from the
+mill to the shop. Listen for the bell. You can change the conveyor or
+give the shop a different rule for **Cargo arrives**.
+
+| On the way to the shop | A seat by the door | A ride on your drawing |
+| --- | --- | --- |
+| ![A parcel travelling along the conveyor](first-play/phone-parcel.png) | ![Bramble on the workshop bench](first-play/phone-bench.png) | ![Bramble riding a trout](first-play/phone-passenger.png) |
+
+In solo free play choose **Invite Bramble**. Pick the workshop seat or
+choose the door and open it with **Interact**. To take Bramble along,
+give your own drawing **Drive**, invite Bramble for a ride and drive it.
+Choose **Send Bramble home** in the invitation, **Hide residents** or
+leave Play to end the visit. The delivery works without a guest.
+Send Bramble home to see **How did you do that?** again. A moving
+platform needs room beside you for a passenger.
+
 Use an updated copy of Fjordfall on every device sharing a world with
 village drawings or world effects. Older builds can reject these files.
 

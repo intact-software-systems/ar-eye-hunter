@@ -29,3 +29,12 @@ test('invite Bramble to the workshop beside a delivery line and hide residents',
     await invite.click();
     await expect(button(page, 'Send Bramble home')).toHaveCount(0);
 });
+
+test('Race keeps the workshop but omits the delivery example while cargo is disabled', async ({ page }) => {
+    await page.goto('/#studio');
+    for (const name of ['Build', 'Games', 'Race', 'Landmarks', 'Village']) {
+        await button(page, name).click();
+    }
+    await expect(button(page, 'Add workshop')).toBeVisible();
+    await expect(button(page, 'Add delivery line')).toHaveCount(0);
+});

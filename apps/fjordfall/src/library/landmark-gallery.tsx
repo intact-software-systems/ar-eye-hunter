@@ -113,7 +113,7 @@ function VillageShelf({ world, choose, addExample }: VillageShelfProps) {
                 <>
                     <p>Add an example on clear land or borrow one drawing below.</p>
                     <button className="primary" onClick={() => addExample('Workshop')}>Add workshop</button>
-                    <button onClick={() => addExample('Delivery line')}>Add delivery line</button>
+                    {!world.game && <button onClick={() => addExample('Delivery line')}>Add delivery line</button>}
                     <Drawings items={villageParts.map((part) => createVillageDrawing(world, part))} choose={choose} />
                 </>
             )}

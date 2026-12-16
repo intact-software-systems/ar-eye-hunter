@@ -76,3 +76,4 @@ The [decision record](README.md) describes the format. The area uses the prefix 
 - [FJ72](fjordfall/fj72.md#fj72) Give a drawing a local effect in solo free play — In force
 - [FJ73](fjordfall/fj73.md#fj73) Give a rainbow a separate walking surface — In force
 - [FJ74](fjordfall/fj74.md#fj74) Build a workshop from editable drawings — In force
+- [FJ75](fjordfall/fj75.md#fj75) Invite a resident while a parcel travels between buildings — In force

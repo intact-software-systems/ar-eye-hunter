@@ -1,4 +1,11 @@
 import { controlsMotion } from '../abilities/ability.ts';
+import {
+    AREA,
+    BLOCK_SIZE,
+    computeSize,
+    computeVolume,
+    GRID_SIZE
+} from '../drawing/extrusion.ts';
 import { SELF } from '../rules/object-rule.ts';
 import { residentFor } from '../terrain/residents.ts';
 import type { FjordWorld, WorldObject } from '../world/fjord-world.ts';
@@ -14,10 +21,18 @@ export interface ResidentGuest {
     readonly depth: number;
 }
 
+export interface GuestLanding {
+    readonly x: number;
+    readonly z: number;
+    readonly drop: number;
+    readonly scale: number;
+}
+
 export class ResidentInvitation {
     private readonly eligible: boolean;
     private target?: string;
     private start?: number;
+    private activity?: ResidentGuest['kind'];
 
     constructor(world: FjordWorld) {
         this.eligible = !world.game && !!residentFor(world.terrain);
@@ -29,6 +44,7 @@ export class ResidentInvitation {
 
     invite(id: string | undefined) {
         this.target = this.eligible ? id : undefined;
+        this.activity = undefined;
         this.start = undefined;
     }
 
@@ -38,7 +54,7 @@ export class ResidentInvitation {
             return frame;
         }
         const body = objects.get(id);
-        const kind = body && resolveGuestActivity(body.item);
+        const kind = this.activity ??= body && resolveGuestActivity(body.item);
         if (!body || body.broken || !kind) {
             this.invite(undefined);
             return frame;
@@ -61,8 +77,11 @@ export function resolveGuestActivity(item: WorldObject): ResidentGuest['kind'] |
     if (item.villagePart === 'Door' && item.abilities?.enabled.includes('Open and close')) {
         return 'pass';
     }
+    if (item.abilities?.rideable) {
+        return computeGuestLanding(item, 'ride') ? 'ride' : undefined;
+    }
     if (
-        item.abilities?.rideable || item.abilities?.enabled.some(controlsMotion) ||
+        item.abilities?.enabled.some(controlsMotion) ||
         item.rules.some((rule) =>
             rule.trigger === 'Interact' &&
             rule.actions.some((action) =>
@@ -72,4 +91,37 @@ export function resolveGuestActivity(item: WorldObject): ResidentGuest['kind'] |
     ) {
         return 'ride';
     }
+}
+
+// A standing rider occupies the centre. Check both sides of the deck for
+// painted support before offering a passenger spot in the invitation menu.
+export function computeGuestLanding(item: WorldObject, kind: ResidentGuest['kind']): GuestLanding | undefined {
+    const volume = computeVolume(item.sketch);
+    const unit = BLOCK_SIZE * (item.scale ?? 1);
+    const { width, depth } = computeSize(volume, item.scale);
+    const span = Math.max(width, depth);
+    const ride = kind === 'ride';
+    const besidePlayer = ride && item.abilities?.rideable;
+    const scale = besidePlayer
+        ? Math.min(.72, Math.max(.35, (span - .64) / 3))
+        : ride
+        ? Math.min(.78, Math.max(.35, span * .49))
+        : Math.min(.84, depth * .91);
+    const offset = .34 + .78 * scale;
+    if (besidePlayer && offset >= span / 2) {
+        return;
+    }
+    const front = ride ? 0 : depth * .16;
+    for (const side of besidePlayer ? [offset, -offset] : [0]) {
+        const x = width >= depth ? side : 0;
+        const z = depth > width ? side + front : front;
+        const column = Math.round((volume.minX + volume.maxX) / 2 + x / unit);
+        const slice = Math.round((volume.minZ + volume.maxZ) / 2 + z / unit);
+        for (let row = volume.minRow; row <= volume.maxRow; row++) {
+            if (volume.cells[slice * AREA + row * GRID_SIZE + column]) {
+                return { x, z, drop: (row - volume.minRow) * unit, scale };
+            }
+        }
+    }
+    return besidePlayer ? undefined : { x: 0, z: front, drop: 0, scale };
 }
