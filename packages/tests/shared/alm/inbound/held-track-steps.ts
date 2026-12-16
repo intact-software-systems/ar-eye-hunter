@@ -1,6 +1,7 @@
 import { vi } from 'vitest';
 
 import { newALMulticastMessage, type ALMessage } from '@shared/al-contracts/al-contract.ts';
+import { decodeALPeerControlMessage } from '@shared/al-contracts/al-control.ts';
 import { toALFrozenMulticastMessage } from '@shared/al-contracts/al-frozen-multicast-audience.ts';
 import type { ALOrderingObserver } from '@shared/alm/inbound/admission/resolve-al-ordering-observer-role.ts';
 import type { ALInboundOrderingSkipReason } from '@shared/alm/inbound/al-inbound-runtime-diagnostics.ts';
@@ -109,6 +110,26 @@ export function readSkips(fixture: InboundTestRuntime): readonly StatedSkip[] {
             ? [{ fromSeq: event.fromSeq, throughSeq: event.throughSeq, reason: event.reason }]
             : []
     );
+}
+
+/** Each gap NACK and repair request the runtime sent, as `<type> <msgId> #<request number>`, in send order. */
+export function readGapRequests(fixture: InboundTestRuntime): readonly string[] {
+    return fixture.controlSends.flat().flatMap((msg) => {
+        const control = decodeALPeerControlMessage(msg).right;
+        const asks = (control?.type === 'nack' && control.payload.reason === 'gap') ||
+            (control?.type === 'repair' && control.payload.reason === 'missing-seq');
+        return asks ? [`${control.type} ${control.payload.msgId} #${control.payload.gapRequestNumber}`] : [];
+    });
+}
+
+/** The copy with its repair turned off by the sender's QoS. */
+export function withoutRepair(msg: ALMessage): ALMessage {
+    return { ...msg, qos: { ...msg.qos, repair: { algo: 'none' } } } as ALMessage;
+}
+
+/** The copy sent best-effort, which a server builder's default and an app's `reliability` option give: no repair. */
+export function bestEffort(msg: ALMessage): ALMessage {
+    return { ...msg, delivery: { ...msg.delivery!, reliability: 'best-effort' } };
 }
 
 /** The sender's room copy at `seq`, frozen to this session, its record naming `priorSeq` as this session's prior. */

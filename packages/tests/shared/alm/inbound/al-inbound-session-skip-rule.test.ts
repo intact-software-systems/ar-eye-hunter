@@ -371,20 +371,6 @@ describe('a session at the stated limits of its skip rule', { timeout: 30_000 },
         expect(readSkips(fixture)).toEqual([]);
     });
 
-    it('holds behind a gap it may not repair, and states nothing', async () => {
-        const fixture = createFixture('addressed', 'memory');
-        const outcome = await runSteps(fixture, [
-            withoutRepair(session({ seq: 1, priorSeq: 0 })),
-            withoutRepair(session({ seq: 3, priorSeq: 2 })),
-            ...RENEWAL_SCHEDULE,
-            { advanceMs: 20_000 },
-            withoutRepair(session({ seq: 4, priorSeq: 3 }))
-        ]);
-
-        expect(outcome).toEqual({ delivered: [1], resynchronized: [] });
-        expect(readSkips(fixture)).toEqual([]);
-    });
-
     it('states 3 again as expired when 4, which replaced it, expired before the give-up of 2', async () => {
         const fixture = createFixture('addressed', 'memory');
         await runSteps(fixture, [
@@ -446,8 +432,4 @@ function readGapRequestNumbers(fixture: InboundTestRuntime): readonly (number | 
         const control = decodeALPeerControlMessage(msg).right;
         return control?.type === 'nack' && control.payload.reason === 'gap' ? [control.payload.gapRequestNumber] : [];
     });
-}
-
-function withoutRepair(msg: ALMessage): ALMessage {
-    return { ...msg, qos: { ...msg.qos, repair: { algo: 'none' } } } as ALMessage;
 }
