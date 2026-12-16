@@ -13,6 +13,7 @@ import { useSoundSettings } from '../controls/device-settings.tsx';
 import type { SoundBank } from '../controls/sound-bank.ts';
 import { RuleEditor, type RuleFocus } from '../rules/rule-editor.tsx';
 import { SoundPicker } from '../rules/sound-picker.tsx';
+import type { FjordWorld } from '../world/fjord-world.ts';
 import { AbilityIcon } from './ability-icon.tsx';
 import {
     abilities,
@@ -48,13 +49,19 @@ interface AbilityFocus extends RuleFocus {
     readonly audio: SoundBank;
 }
 export function AbilityEditor(focus: AbilityFocus) {
-    const [choice, select] = useState<{ name: Ability | 'World effect'; item: RuleFocus['item']; }>();
-    if (choice && choice.item !== focus.item) {
+    const { item, studio } = focus;
+    const { world } = studio.snapshot();
+    const [choice, select] = useState<
+        | { name: Ability; item: RuleFocus['item']; }
+        | { name: 'World effect'; item: RuleFocus['item']; world: FjordWorld; }
+    >();
+    // Undo can restore a game without replacing the selected drawing.
+    const staleEffect = choice?.name === 'World effect' && choice.world !== world;
+    if (choice && (choice.item !== item || staleEffect)) {
         select(undefined);
     }
     const name = choice?.name;
     const [advanced, open] = useState(false);
-    const { item, studio } = focus;
     if (advanced) {
         return (
             <>
@@ -79,10 +86,10 @@ export function AbilityEditor(focus: AbilityFocus) {
     return (
         <>
             <h2>What can {item.name} do?</h2>
-            <WorldEffectChoice {...focus} open={() => select({ name: 'World effect', item })} />
+            <WorldEffectChoice {...focus} open={() => select({ name: 'World effect', item, world })} />
             <div className="ability-grid">
                 {abilities.map((ability) => {
-                    const active = item.abilities?.enabled.includes(ability) ?? false;
+                    const active = !!item.abilities?.enabled.includes(ability);
                     return (
                         <button
                             key={ability}
@@ -145,7 +152,7 @@ function Settings(props: SettingsProps) {
                 : 'Place another creation in the world first. Then choose it as the destination.'));
     const trialIssue = conflict ||
         (name === 'Spin' && !settings.spin && 'Choose a speed above or below zero to try spinning.') ||
-        (item.behavior && (name === 'Move' || name === 'Follow') &&
+        (item.behavior && ['Move', 'Follow'].includes(name) &&
             'Turn off autonomous behavior in Shape before testing this movement.');
 
     return (

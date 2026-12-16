@@ -18,11 +18,29 @@ test('the full Stop instruction stays above the sticky actions for Call companio
     ).toBe(true);
 });
 
-test('editing a race explains why world effects cannot be added to a gate', async ({ page }) => {
+test('undoing Free play closes the effect editor when the race returns', async ({ page }) => {
     await page.goto('/#studio');
-    for (const name of ['Build', 'Games', 'Race', 'Enter world', 'Edit world', 'First gate', 'Abilities']) {
+    for (
+        const name of [
+            'Build',
+            'Games',
+            'Race',
+            'Enter world',
+            'Edit world',
+            'Games',
+            'Free play',
+            'First gate',
+            'Abilities'
+        ]
+    ) {
         await button(page, name).click();
     }
+    await button(page, 'World effect').click();
+    await button(page, 'Stars').click();
+    await expect(button(page, 'Try World effect')).toBeEnabled();
+    await button(page, 'Undo').click();
+    await expect(button(page, 'Try World effect')).toHaveCount(0);
+    await expect(button(page, 'Keep ability')).toHaveCount(0);
     await expect(button(page, 'Drive')).toBeVisible();
     await expect(button(page, 'World effect')).toHaveCount(0);
     await expect(page.getByText('World effects are unavailable during games.')).toBeVisible();
