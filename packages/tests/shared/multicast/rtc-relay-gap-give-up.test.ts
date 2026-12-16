@@ -4,7 +4,14 @@ import type { ALMessage } from '@shared/al-contracts/al-contract.ts';
 import { decodeALControlMessage, parseALControlMessage } from '@shared/al-contracts/al-control.ts';
 
 import { publishOrderedFromOrigin } from './rtc-relay-chain-test-support.ts';
-import { createGapChain, drainChainUntilQuiet, type GapChain } from './rtc-relay-gap-chain-fixture.ts';
+import {
+    advanceChainBy,
+    createGapChain,
+    drainChainUntilQuiet,
+    forwardTrack,
+    receiveAtLeaf,
+    type GapChain
+} from './rtc-relay-gap-chain-fixture.ts';
 
 const START_MS = Date.UTC(2026, 11, 12, 12);
 const STEP_MS = 250;
@@ -92,6 +99,28 @@ describe('a leaf behind a relay that delivered 1 and misses 2, which its origin 
     }, 180_000);
 });
 
+// Ruled 2026-12-16 (expired first), over the real RTC receiver: a page whose application listens only after 1 and 2
+// expired held states them expired through the same listener and delivers 3.
+describe('a leaf whose application listens only after the first copies of its track expired', () => {
+    it('states 1 and 2 expired and delivers 3', async () => {
+        const gap = await createGapChain({ ack: 'none', ttlMsBySeq: { 1: 2_000, 2: 2_000 } });
+        gap.leaf.stopListening();
+        await forwardTrack(gap, [1, 2, 3]);
+        const forwarded = await gap.relay.readSent('c');
+        for (const seq of [1, 2]) {
+            await gap.leaf.receiveUnsettled(forwarded.find((copy) => copy.ordering?.seq === seq)!, 'r');
+        }
+        await advanceChainBy(gap, 3_000);
+
+        gap.leaf.listen();
+        await receiveAtLeaf(gap, [3]);
+        await advanceChainBy(gap, 20_000);
+
+        expect(readDelivered(gap)).toEqual([3]);
+        expect(readSkips(gap)).toEqual([{ fromSeq: 1, throughSeq: 2, reason: 'held-message-expired' }]);
+    }, 180_000);
+});
+
 /** Steps the chain for 20 s, the origin sending 4, 5 and 6 on the way; answers the copies of 2 the leaf lost. */
 async function runChain(gap: GapChain, loss: Loss): Promise<readonly ALMessage[]> {
     const cursor: Cursor = { originToRelay: 0, relayToLeaf: 0, leafToRelay: 0, relayToOrigin: 0 };
@@ -147,6 +176,15 @@ async function runChain(gap: GapChain, loss: Loss): Promise<readonly ALMessage[]
 
 function readDelivered(gap: GapChain): readonly (number | undefined)[] {
     return gap.leaf.delivered.map((message) => message.ordering?.seq);
+}
+
+/** The skips the leaf stated, in the order it stated them. */
+function readSkips(gap: GapChain): readonly Readonly<Record<string, unknown>>[] {
+    return gap.leaf.diagnostics.flatMap((event) =>
+        event.kind === 'ordering-skip'
+            ? [{ fromSeq: event.fromSeq, throughSeq: event.throughSeq, reason: event.reason }]
+            : []
+    );
 }
 
 /** Each admission outcome the leaf stated for the message `msgId`, as its outcome and reason. */
