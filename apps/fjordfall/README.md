@@ -201,6 +201,23 @@ Open **My companion** to change movement whenever you like. Your choice survives
 | --- | --- | --- |
 | ![Winged boot at 10 metres](first-play/phone-companion-aloft.png) | ![Trout in open water](first-play/phone-companion-swimming.png) | ![Waiting for water in My companion](first-play/phone-companion-dry-world.png) |
 
+### Invention physics
+
+Try delivering a little fish across the bridge on the back of a bigger one.
+
+1. In a solo sandbox, give the larger drawing **Drive** under **Abilities**. Place it near the start of the bridge.
+2. Select the smaller drawing in **Build**. Open **Shape → Physics → Invention cargo**. Pick **Lift and carry** and place it ahead of the driver. Choosing cargo turns **Solid** on. Remove **Swim** first if the drawing is swimming.
+3. **Enter world** and drive up to the parcel. When the drawings touch and there is room overhead, choose **Lift**. The parcel sits on top. Try passing under a low roof. A tall load can stop the vehicle.
+4. Find a clear spot, land if flying and choose **Unload**. The vehicle tries each side and keeps the load if every path is blocked. Move away from cargo to get the **Exit** action.
+
+| Choose what happens on contact | Take a parcel to the bridge |
+| --- | --- |
+| ![Cargo options in the Physics panel](first-play/phone-cargo.png) | ![A large trout carrying a smaller trout with Unload Parcel available](first-play/phone-loaded.png) |
+
+For a bulldozer, choose **Push on contact** on each crate instead. Drive a solid drawing into the row or send one along a **Move** route. The row stops at obstacles and changes in ground level. Unload before pushing. Walking into a crate leaves it where it is.
+
+Cargo settings survive saving. Re-entering play restores the starting positions. Choose **Off** to remove the setting before sharing with older versions. Rooms and game challenges keep their existing rules. A driven drawing carries one load at a time. These collisions use the whole drawing's footprint and height. Individual animated hinges and motors still move visually.
+
 ### Working inventions
 
 Make a windmill that starts when you touch a nearby drawing, or give a
@@ -1022,6 +1039,10 @@ map, set brush and radius, then **Apply brush**. Each stroke has one undo step.
   [World validation](src/world/world-file.ts) refuses unsafe geometry before preview.
 - [Rules](src/rules/object-rule.ts) describe ordered actions. [PlaySession](src/controls/play-session.tsx)
   samples input, advances [SoloPlay](src/play/solo-play.ts) and presents the frame.
+  [Participant](src/play/participant.ts) and [moving objects](src/play/move-objects.ts)
+  use [sweep](src/play/sweep.ts) to check travel and push chains against
+  [play space](src/play/play-space.ts). [Cargo clearance](src/play/unload-cargo.ts)
+  checks both ends of a lift before the frame exposes the new poses.
   [Stage](src/scene/stage.tsx) owns the canvas and rebuilds from the document after context loss.
   [RoomSession](src/multiplayer/room-session.ts) owns membership and rounds.
   [RoomDocument](src/multiplayer/room-document.ts) serializes proposals and CRDT updates.

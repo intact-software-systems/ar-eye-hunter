@@ -44,16 +44,23 @@ function CargoSettings({ item, studio }: RuleFocus) {
             <label>
                 Invention cargo<select
                     value={cargo ?? ''}
-                    onChange={(event) =>
-                        studio.update(event.target.value === 'Push' ? { ...item, solid: true, cargo: 'Push' } : fixed)}
+                    onChange={(event) => {
+                        const value = event.target.value;
+                        studio.update(
+                            value === 'Push' || value === 'Lift' ? { ...item, solid: true, cargo: value } : fixed
+                        );
+                    }}
                 >
                     <option value="">Off</option>
                     <option disabled={!!item.swim} value="Push">Push on contact</option>
+                    <option disabled={!!item.swim} value="Lift">Lift and carry</option>
                 </select>
             </label>
             <small>
                 {item.swim ? 'Remove Swim before using this drawing as cargo.' : cargo && !item.solid
                     ? 'Turn on Solid to move cargo.'
+                    : cargo === 'Lift'
+                    ? 'In solo play, drive up to this drawing. Tap Lift, drive to a clear spot and tap Unload.'
                     : 'In solo play, drive into this drawing or send a moving platform against it. Choosing cargo turns on Solid.'}
             </small>
         </>
@@ -87,6 +94,7 @@ export function PhysicalProperties({ item, studio }: RuleFocus) {
             <details>
                 <summary>Physics</summary>
                 <CargoSettings item={item} studio={studio} />
+                <br />
                 <small>These settings change movement. Your colours and textures stay the same.</small>
                 {controls.map((control) => (
                     <MaterialSlider

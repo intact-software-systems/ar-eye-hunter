@@ -120,11 +120,30 @@ into a control and predict what the next press will do.
 
 [Build a switched invention](../../apps/fjordfall/README.md#working-inventions).
 
+### Invention physics
+
+**My drawing can move another drawing.** Start in solo sandbox worlds.
+Let the player choose which creations can move as cargo. Keep the choice in
+the world and reset play positions on each visit.
+
+- **Push.** Let a driven drawing or a moving platform push several solid
+  drawings in a line. Stop the entire row at a wall or ledge. Keep occupied
+  drawings safe and replay the same route at different frame rates.
+- **Lift and carry.** A driver can pick up one touching parcel, take it across
+  the bridge or fly it over the water, then unload it on a clear side.
+  Check the space above the vehicle and along both loading paths. A blocked
+  landing must leave the parcel on board.
+
+[Try a delivery](../../apps/fjordfall/README.md#invention-physics).
+Watch whether players can discover the setting on the parcel and explain
+why a loaded vehicle cannot fit under a roof. Later, explore moving contact
+surfaces for switch-operated cranes and conveyors.
+
 ### Where to explore next
 
 | Direction | Ideas to try | What would make it worthwhile |
 | --- | --- | --- |
-| Creativity | Carry objects with lifts, grippers and moving platforms | A player invents a way across a broken bridge and can explain what makes it work. |
+| Creativity | Build a working gripper or conveyor from animated parts | A player invents a way across a broken bridge and can explain what makes it work. |
 | Living worlds | Several companions with separate memories, friendships, gardens, villages built from drawings, keepsakes and a journal | A returning player recognises a place they changed and finds a reason to revisit it. |
 | Visual magic | A Nordic storybook landscape with better water, mist, warm windows, weather, auroras and trails | The drawing remains easy to recognise on a small screen. Compare the same route on real devices before increasing detail. |
 | Creative adventures | Restore missing colours, wake a giant with music or exhibit inventions at a festival. Explore Cloud Kingdom and the Deep Blue first. | Different creations can solve the same problem. |

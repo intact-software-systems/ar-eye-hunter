@@ -1,7 +1,8 @@
 import { supportAt } from '../terrain/voxel-world.ts';
 import { destinationFor } from './autonomy.ts';
 import { step, type Participant } from './participant.ts';
-import { sweep, type PlayObject, type PlaySpace } from './play-space.ts';
+import type { PlayObject, PlaySpace } from './play-space.ts';
+import { sweep } from './sweep.ts';
 import { swim, type SwimContext } from './swim.ts';
 import type { Steering } from './swimmer-view.ts';
 import { unloadCargo } from './unload-cargo.ts';
@@ -55,7 +56,9 @@ function attachCargo(space: PlaySpace) {
         else if (carrier) {
             cargo.box = { ...cargo.box, x: carrier.box.x, z: carrier.box.z };
             cargo.floor = carrier.floor;
-            cargo.altitude = carrier.elevation - carrier.floor + carrier.bounds.height;
+            cargo.altitude = carrier.load === cargo
+                ? carrier.deck - carrier.floor - (cargo.bounds.y - cargo.bounds.height / 2)
+                : carrier.elevation - carrier.floor + carrier.bounds.height;
         }
     }
 }

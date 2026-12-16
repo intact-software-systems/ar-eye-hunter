@@ -645,7 +645,7 @@ export class SoloPlay {
                 });
             }
             for (const player of players) {
-                player.interactWith(this.space(), this.tick);
+                player.interactWith({ ...this.space(), inventions }, this.tick);
             }
             const space = this.space();
             moveObjects(
@@ -849,7 +849,7 @@ export class SoloPlay {
             return;
         }
         const space = this.space();
-        if (space.occupied.has(target)) {
+        if (space.occupied.has(target) || target.carrier?.load === target) {
             return;
         }
         if (blocksTransition(target, space, open)) {
@@ -917,7 +917,7 @@ export class SoloPlay {
                 ? { ...space, objects: space.objects.filter(({ item }) => item.solid || !markers.has(item.id)) }
                 : space;
             frames.set(player.id, {
-                ...player.view(view, this.tick),
+                ...player.view({ ...view, inventions: solo && !this.access && !this.game }, this.tick),
                 ...(this.game && !player.spectating ? { game: this.game.status(player, this.tick) } : {}),
                 tick: this.completedTicks + this.tick,
                 poses,

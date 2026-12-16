@@ -5,9 +5,9 @@ import { instantiate } from '../../../../apps/fjordfall/src/games/templates.ts';
 import {
     PlayObject,
     resolveExit,
-    sweep,
     walkingFootprint
 } from '../../../../apps/fjordfall/src/play/play-space.ts';
+import { sweep } from '../../../../apps/fjordfall/src/play/sweep.ts';
 import { createTerrain } from '../../../../apps/fjordfall/src/terrain/landscapes.ts';
 import { createObject, createWorld } from '../../../../apps/fjordfall/src/world/fjord-world.ts';
 

@@ -51,6 +51,7 @@ export class PlayObject {
     altitude = 0;
     heldBy = '';
     carrier?: PlayObject;
+    load?: PlayObject;
     waypoint = 0;
     swimTicks = 0;
     groundMetres = 0;
@@ -155,20 +156,8 @@ export interface PlaySpace {
     readonly occupied: ReadonlySet<PlayObject>;
 }
 
-export interface Travel {
-    readonly from: Footprint;
-    readonly to: Footprint;
-    readonly driver: PlayObject | undefined;
-    readonly space: PlaySpace;
-}
-export interface TravelResult {
-    readonly box: Footprint;
-    readonly contacts: Set<PlayObject>;
-    readonly stopped: boolean;
-}
-
 const radius = 0.32;
-const stride = BLOCK_SIZE / 3;
+export const collisionStride = BLOCK_SIZE / 3;
 
 export function computePlaySpace(
     objects: readonly PlayObject[],
@@ -196,7 +185,7 @@ export function walkingFootprint(point: GroundPoint): Footprint {
     return { x: point.x, z: point.z, yaw: 0, width: 2 * radius, depth: 2 * radius };
 }
 
-function intersects(body: Footprint, box: Footprint, walking: boolean) {
+export function intersects(body: Footprint, box: Footprint, walking: boolean) {
     return walking ? computeDistance(body, box) < radius : overlaps(body, box);
 }
 
@@ -264,7 +253,10 @@ function obstructed({ body, space, feet, height, driving, platform }: Obstructed
         }
     }
     for (const object of space.objects) {
-        if (object === platform || object.open || object.broken || object.heldBy || object.carrier) {
+        if (
+            object === platform || object.open || object.broken || object.heldBy ||
+            (object.carrier && object.carrier.load !== object)
+        ) {
             continue;
         }
         const occupied = space.occupied.has(object);
@@ -329,6 +321,12 @@ export function canAdvance(candidate: Footprint, driver: PlayObject | undefined,
     if (driver.item.abilities?.rideable && space.occupied.has(driver) && driver.riderBlocked(candidate, space)) {
         return false;
     }
+    if (driver.load) {
+        space = { ...space, objects: space.objects.filter((other) => other !== driver.load) };
+        if (!clearDeck(candidate, driver, space)) {
+            return false;
+        }
+    }
     if (!surfaceAllows(driver, candidate, space)) {
         return false;
     }
@@ -342,105 +340,42 @@ export function canAdvance(candidate: Footprint, driver: PlayObject | undefined,
     });
 }
 
+export function clearLanding(driver: PlayObject, space: PlaySpace) {
+    const free = { ...space, objects: space.objects.filter((other) => other !== driver.load) };
+    return clearDeck(driver.box, driver, free) &&
+        !obstructed({
+            body: driver.box,
+            space: free,
+            feet: driver.bottom,
+            height: driver.bounds.height,
+            driving: true
+        });
+}
+
+function clearDeck(candidate: Footprint, driver: PlayObject, space: PlaySpace) {
+    const cargo = driver.load;
+    if (!cargo) {
+        return true;
+    }
+    const floor = space.terrain ? supportAt({ world: space.terrain, point: candidate, feet: driver.floor }) : 0;
+    const rise = (floor ?? driver.floor) - driver.floor;
+    const bottom = driver.deck + (driver.altitude > 0 ? Math.max(-driver.altitude, rise) : rise);
+    return !obstructed({
+        body: { ...cargo.box, x: candidate.x, z: candidate.z },
+        space,
+        feet: bottom,
+        height: cargo.bounds.height,
+        driving: true,
+        platform: driver
+    });
+}
+
 export function touchesSolid(box: Footprint, target: Footprint, driving: boolean) {
     if (!driving) {
-        return computeDistance(box, target) < radius + stride;
+        return computeDistance(box, target) < radius + collisionStride;
     }
-    const reach = { ...box, width: box.width + 2 * stride, depth: box.depth + 2 * stride };
+    const reach = { ...box, width: box.width + 2 * collisionStride, depth: box.depth + 2 * collisionStride };
     return overlaps(reach, target);
-}
-
-export function availableCargo(body: PlayObject, space: PlaySpace) {
-    return body.item.solid && !body.broken && !body.open && !body.heldBy && !body.carrier &&
-        !space.occupied.has(body) && !body.item.swim && !space.objects.some((other) => other.carrier === body);
-}
-
-// Every member moves by the same small translation. Commit only if the entire chain clears.
-function pushCargo({ from, to, driver, space }: Travel) {
-    if (
-        !driver || !space.inventions || !driver.item.solid || driver.open || driver.broken || driver.heldBy ||
-        driver.carrier
-    ) {
-        return false;
-    }
-    const dx = to.x - from.x, dz = to.z - from.z;
-    if (!dx && !dz) {
-        return false;
-    }
-    const chain = new Map<PlayObject, Footprint>([[driver, to]]);
-    for (const [source, box] of chain) {
-        for (const other of space.objects) {
-            if (
-                !chain.has(other) && other.item.cargo === 'Push' &&
-                overlapsHeight(other, source.bottom, source.bounds.height) && overlaps(box, other.box) &&
-                availableCargo(other, space)
-            ) {
-                chain.set(other, { ...other.box, x: other.box.x + dx, z: other.box.z + dz });
-            }
-        }
-    }
-    if (chain.size === 1) {
-        return false;
-    }
-    const obstacles = space.objects.filter((other) => !chain.has(other));
-    for (const [body, box] of chain) {
-        if (!canAdvance(box, body, { ...space, objects: obstacles, floor: body.floor })) {
-            return false;
-        }
-        if (body !== driver && overlaps(to, box) && overlapsHeight(body, driver.bottom, driver.bounds.height)) {
-            return false;
-        }
-        if (space.terrain && supportAt({ world: space.terrain, point: box, feet: body.floor }) !== body.floor) {
-            return false;
-        }
-    }
-    for (const [body, box] of chain) {
-        if (body !== driver) {
-            body.box = box;
-        }
-    }
-    return true;
-}
-
-export function sweep({ from, to, driver, space }: Travel): TravelResult {
-    const dx = to.x - from.x, dz = to.z - from.z, turn = to.yaw - from.yaw;
-    // Bound even the outer corner's travel to less than one painted cell per sample.
-    const cornerTravel = Math.hypot(dx, dz) + Math.abs(turn) * Math.hypot(from.width, from.depth) / 2;
-    const steps = Math.max(1, Math.ceil(cornerTravel / stride));
-    const contacts = new Set<PlayObject>();
-    const feet = driver?.bottom ?? (space.floor ?? 0) + (space.altitude ?? 0);
-    const active = space.objects.filter((object) =>
-        !object.open && !object.broken && overlapsHeight(object, feet, driver?.bounds.height ?? 1.8)
-    );
-    const path: Footprint[] = [];
-    let box = from;
-    let stopped = false;
-    for (let i = 1; i <= steps; i++) {
-        const candidate = {
-            ...from,
-            x: from.x + dx * i / steps,
-            z: from.z + dz * i / steps,
-            yaw: from.yaw + turn * i / steps
-        };
-        if (!canAdvance(candidate, driver, space) && !pushCargo({ from: box, to: candidate, driver, space })) {
-            stopped = true;
-            break;
-        }
-        box = candidate;
-        path.push(box);
-    }
-    if (!path.length) {
-        path.push(from);
-    }
-    for (const object of active) {
-        const touched = object.item.solid
-            ? touchesSolid(box, object.box, !!driver)
-            : path.some((point) => intersects(point, object.box, !driver));
-        if (touched) {
-            contacts.add(object);
-        }
-    }
-    return { box, contacts, stopped };
 }
 
 export function resolveExit(driver: PlayObject, space: PlaySpace): WalkingPosition | undefined {

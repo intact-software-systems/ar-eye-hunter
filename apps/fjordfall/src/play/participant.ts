@@ -22,10 +22,10 @@ import {
     blocked,
     blocksTransition,
     canAdvance,
+    clearLanding,
     computeDistance,
     overlapsHeight,
     resolveExit,
-    sweep,
     walkingFootprint,
     type PlayObject,
     type PlaySpace,
@@ -36,6 +36,8 @@ import type {
     PlayInput,
     TickInput
 } from './solo-play.ts';
+import { sweep } from './sweep.ts';
+import { resolveLift, unloadCargo } from './unload-cargo.ts';
 import { eyeHeight, verticalFovDegrees } from './visibility.ts';
 
 export const step = 1 / 60;
@@ -153,10 +155,14 @@ export class Participant {
         const rise = Math.max(-6 * step, Math.min(6 * step, distance));
         const previous = driver.altitude;
         driver.altitude = Math.min(256, Math.max(0, previous + rise));
-        if (this.targetHeight !== undefined && !canAdvance(driver.box, driver, space)) {
+        if (
+            driver.load
+                ? !clearLanding(driver, space)
+                : this.targetHeight !== undefined && !canAdvance(driver.box, driver, space)
+        ) {
             driver.altitude = previous;
             this.targetHeight = undefined;
-            this.hint('Find a clear spot to change form.', tick);
+            this.hint(driver.load ? 'Make room for the load.' : 'Find a clear spot to change form.', tick);
             return;
         }
         if (driver.altitude === this.targetHeight) {
@@ -262,24 +268,28 @@ export class Participant {
             return;
         }
         if (this.held) {
-            const target = this.held;
-            const floor = space.terrain
-                ? supportAt({ world: space.terrain, point: target.box, feet: this.floor, diving: space.diving })
-                : 0;
-            const spaceWithout = { ...space, floor, objects: space.objects.filter((other) => other !== target) };
-            const drop = { altitude: 0, height: target.bounds.height, diving: space.diving };
-            if (floor === undefined || blocked(target.box, spaceWithout, drop)) {
-                this.hint('Move to a clear spot to drop it.', tick);
-                return;
-            }
-            target.floor = floor;
-            target.heldBy = '';
-            target.altitude = 0;
-            this.carrying = undefined;
+            this.dropHeld(space, tick);
             return;
         }
         if (!this.driver) {
             this.interaction = nearestInteraction(this.eyes, this, space);
+            return;
+        }
+        if (this.driver.load) {
+            const cargo = this.driver.load;
+            if (this.driver.altitude < .1) {
+                unloadCargo(cargo, this.driver, space);
+            }
+            this.hint(cargo.carrier ? 'Land in a clear spot to unload.' : 'Unloaded ' + cargo.item.name, tick);
+            return;
+        }
+        const cargo = resolveLift(this.driver, space);
+        if (cargo) {
+            this.driver.load = cargo;
+            cargo.carrier = this.driver;
+            cargo.placementHeight = 0;
+            this.speed = 0;
+            this.hint('Carrying ' + cargo.item.name, tick);
             return;
         }
         if (this.driver.altitude > 0.3) {
@@ -297,6 +307,26 @@ export class Participant {
             return;
         }
         this.leaveSeat(exit);
+    }
+
+    private dropHeld(space: PlaySpace, tick: number) {
+        if (!this.held) {
+            return;
+        }
+        const target = this.held;
+        const floor = space.terrain
+            ? supportAt({ world: space.terrain, point: target.box, feet: this.floor, diving: space.diving })
+            : 0;
+        const spaceWithout = { ...space, floor, objects: space.objects.filter((other) => other !== target) };
+        const drop = { altitude: 0, height: target.bounds.height, diving: space.diving };
+        if (floor === undefined || blocked(target.box, spaceWithout, drop)) {
+            this.hint('Move to a clear spot to drop it.', tick);
+            return;
+        }
+        target.floor = floor;
+        target.heldBy = '';
+        target.altitude = 0;
+        this.carrying = undefined;
     }
 
     leaveSeat(exit: WalkingPosition) {
@@ -377,7 +407,8 @@ export class Participant {
         const y = this.driver && riding
             ? this.driver.deck + eyeHeight
             : this.driver
-            ? this.driver.elevation + (this.driver.travelSize?.clearance ?? 0) + this.driver.bounds.height + 0.35
+            ? this.driver.elevation + (this.driver.travelSize?.clearance ?? 0) + this.driver.bounds.height +
+                (this.driver.load?.bounds.height ?? 0) + 0.35
             : this.eyes.y;
         const distance = this.chaseDistance();
         let offset = 0;
@@ -414,13 +445,30 @@ export class Participant {
             },
             occupied: this.driver?.item.id,
             speed: this.speed,
-            prompt: this.spectating ? '' : this.held ? 'Drop ' + this.held.item.name : this.driver
-                ? (riding ? 'Step off ' : 'Exit ') + this.driver.item.name
-                : computePrompt(this.promptTarget),
+            prompt: this.prompt(space),
             message: tick < this.messageUntil ? this.message : ''
         };
     }
 
+    private prompt(space: PlaySpace) {
+        if (this.spectating) {
+            return '';
+        }
+        if (this.held) {
+            return 'Drop ' + this.held.item.name;
+        }
+        if (!this.driver) {
+            return computePrompt(this.promptTarget);
+        }
+        if (this.driver.load) {
+            return 'Unload ' + this.driver.load.item.name;
+        }
+        const cargo = resolveLift(this.driver, space);
+        if (cargo) {
+            return 'Lift ' + cargo.item.name;
+        }
+        return (this.driver.item.abilities?.rideable ? 'Step off ' : 'Exit ') + this.driver.item.name;
+    }
     private mountedView(driver: PlayObject, tick: number) {
         const camera = driver.item.camera!;
         const radians = Math.PI / 180;
