@@ -8,7 +8,7 @@ import {
     type DistributedRunArtifactFiles,
     type DistributedRunArtifactRejection
 } from '@shared-test/rallar-bb-test/distributed-artifact-analysis.ts';
-import { computeRtcSignalingTrace } from '@shared-test/rallar-bb-test/distributed-artifact-analysis/compute-rtc-signaling-trace.ts';
+import { computeRtcSignalingTrace } from '@shared-test/rallar-bb-test/distributed-artifact-analysis/rtc-signaling/compute-rtc-signaling-trace.ts';
 import {
     distributedArtifactPipelineJsonlRows,
     parseDistributedArtifactPipeline

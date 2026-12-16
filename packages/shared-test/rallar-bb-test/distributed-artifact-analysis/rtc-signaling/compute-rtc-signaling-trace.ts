@@ -1,8 +1,8 @@
-import { isApiJsonObject, type ApiJsonObject } from '../../../shared/api/api-json-value.ts';
-import { isAlmAdmissionVerdictKind } from '../alm/decode-alm-runtime-result.ts';
-import { isNonnegativeInteger, isOneOf } from '../browser/diagnostic-recording/routine-diagnostic-values.ts';
-import type { ParsedDistributedArtifactJsonlRow } from '../distributed-artifact-pipeline.ts';
-import { isNonEmptyText } from './artifact-json-value-guards.ts';
+import { isApiJsonObject, type ApiJsonObject } from '../../../../shared/api/api-json-value.ts';
+import { ALM_ADMISSION_VERDICTS } from '../../alm/decode-alm-runtime-record.ts';
+import { isNonnegativeInteger } from '../../browser/diagnostic-recording/routine-diagnostic-values.ts';
+import type { ParsedDistributedArtifactJsonlRow } from '../../distributed-artifact-pipeline.ts';
+import { isNonEmptyText, isOneOf } from '../artifact-json-value-guards.ts';
 import { decodeBrowserSample, resolveSignalDecision, type BrowserSample } from './decode-browser-sample.ts';
 import {
     joinRtcApiTiming,
@@ -37,7 +37,28 @@ interface BrowserEvidence {
     readonly pairs: Map<string, readonly string[]>;
 }
 
-export function computeRtcSignalingTrace(input: RtcSignalingTraceInput) {
+interface SignalDirection {
+    readonly messages: readonly Message[];
+    readonly decisions: readonly Observation[];
+}
+
+interface TracedNegotiation {
+    readonly offerer: string | null;
+    readonly answerer: string | null;
+    readonly offer: SignalDirection;
+    readonly answer: SignalDirection;
+}
+
+export interface RtcSignalingTrace {
+    readonly malformedRows: number;
+    readonly availableServerRows: number;
+    readonly matchedServerRows: number;
+    readonly ambiguousMessages: number;
+    readonly negotiations: readonly TracedNegotiation[];
+    readonly pairsWithoutSignals: readonly (readonly (string | null)[])[];
+}
+
+export function computeRtcSignalingTrace(input: RtcSignalingTraceInput): RtcSignalingTrace {
     const evidence: BrowserEvidence = {
         agents: new Map(),
         layouts: new Map(),
@@ -160,7 +181,7 @@ function recordSignal(evidence: BrowserEvidence, sample: BrowserSample): void {
 
 function resolveTransportStage({ disposition, admission }: ApiJsonObject): string | undefined {
     if (disposition === 'admission') {
-        return isAlmAdmissionVerdictKind(admission) ? admission : undefined;
+        return isOneOf(admission, ALM_ADMISSION_VERDICTS) ? admission : undefined;
     }
     return isOneOf(disposition, ['submission', 'receipt', 'submission-error']) ? disposition : undefined;
 }
@@ -178,6 +199,6 @@ function indexMessages(evidence: BrowserEvidence) {
     return joins;
 }
 
-function toDirection(direction: Direction) {
+function toDirection(direction: Direction): SignalDirection {
     return { messages: [...direction.messages.values()], decisions: direction.decisions };
 }

@@ -26,7 +26,7 @@ import {
     decodeAlmRelayRejection,
     isAlmRefusalReason
 } from './decode-alm-delivery-failure.ts';
-import { decodeAlmRuntimeRecord } from './decode-alm-runtime-record.ts';
+import { ALM_ADMISSION_VERDICTS, decodeAlmRuntimeRecord } from './decode-alm-runtime-record.ts';
 import type {
     AlmReceivedMessageIdentity,
     RallarBlackBoxTestMessagesAwaitReplyResultValue,
@@ -60,21 +60,6 @@ const ALM_RECEIPT_MODE_FIELD_VALUES: readonly (ALReceiptMode | undefined)[] = [
     undefined,
     ...Object.keys(ALM_RECEIPT_MODES) as ALReceiptMode[]
 ];
-
-/** Keyed by every verdict kind, so a new kind fails to compile here instead of decoding as an invalid result. */
-const ALM_ADMISSION_VERDICT_KINDS: Readonly<Record<ALDeliveryAdmissionVerdict['kind'], true>> = {
-    admitted: true,
-    duplicate: true,
-    pending: true,
-    deferred: true,
-    refused: true,
-    unroutable: true,
-    superseded: true,
-    expired: true,
-    skipped: true,
-    'storage-unavailable': true,
-    failed: true
-};
 
 /** Keyed by every attempt outcome, so a new outcome fails to compile here instead of decoding as invalid. */
 const ALM_ATTEMPT_OUTCOMES: Readonly<Record<ALDeliveryAttemptOutcome, true>> = {
@@ -207,8 +192,8 @@ function decodeAlmControlTraceId(record: RallarBlackBoxTestRecord, input: AlmCon
     return requireAlmTraceIdField(record, path);
 }
 
-export function isAlmAdmissionVerdictKind(value: unknown): value is ALDeliveryAdmissionVerdict['kind'] {
-    return typeof value === 'string' && Object.hasOwn(ALM_ADMISSION_VERDICT_KINDS, value);
+function isAlmAdmissionVerdictKind(value: unknown): value is ALDeliveryAdmissionVerdict['kind'] {
+    return typeof value === 'string' && ALM_ADMISSION_VERDICTS.includes(value);
 }
 
 export function decodeAlmDeliveryResultValue(

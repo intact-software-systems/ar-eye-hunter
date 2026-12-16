@@ -1,12 +1,12 @@
-import { isApiJsonObject, type ApiJsonObject } from '../../../shared/api/api-json-value.ts';
+import { isApiJsonObject, type ApiJsonObject } from '../../../../shared/api/api-json-value.ts';
 import {
     RTC_NATIVE_SIGNAL_DISPOSITIONS,
     RTC_SERVICE_SIGNAL_DISPOSITIONS,
     RTC_SIGNAL_CALLER_RELEASES
-} from '../../../shared/webrtc/rtc-signaling-diagnostics.ts';
-import type { ParsedDistributedArtifactJsonlRow } from '../distributed-artifact-pipeline.ts';
-import { isFiniteNumber, isNonEmptyText, isOneOf } from './artifact-json-value-guards.ts';
-import { decodeJsonlControlEventEnvelope } from './decode-jsonl-control-envelopes.ts';
+} from '../../../../shared/webrtc/rtc-signaling-diagnostics.ts';
+import type { ParsedDistributedArtifactJsonlRow } from '../../distributed-artifact-pipeline.ts';
+import { isFiniteNumber, isNonEmptyText, isOneOf } from '../artifact-json-value-guards.ts';
+import { decodeJsonlControlEventEnvelope } from '../decode-jsonl-control-envelopes.ts';
 
 export interface BrowserSample {
     readonly agentId: string;
@@ -48,7 +48,12 @@ export function decodeBrowserSample(
     };
 }
 
-export function resolveSignalDecision(data: ApiJsonObject) {
+interface SignalDecision {
+    readonly source: string;
+    readonly stage: string;
+}
+
+export function resolveSignalDecision(data: ApiJsonObject): SignalDecision | undefined {
     const { kind, disposition } = data;
     if (kind === 'service-signal-route' && isOneOf(disposition, RTC_SERVICE_SIGNAL_DISPOSITIONS)) {
         return { source: kind, stage: disposition };

@@ -1,7 +1,7 @@
-import { AppTopics } from '../../../shared/api/api-config.ts';
-import { isApiJsonObject, type ApiJsonObject } from '../../../shared/api/api-json-value.ts';
-import { isNonnegativeInteger, isOneOf } from '../browser/diagnostic-recording/routine-diagnostic-values.ts';
-import { isFiniteNumber, isNonEmptyText } from './artifact-json-value-guards.ts';
+import { AppTopics } from '../../../../shared/api/api-config.ts';
+import { isApiJsonObject, type ApiJsonObject } from '../../../../shared/api/api-json-value.ts';
+import { isNonnegativeInteger } from '../../browser/diagnostic-recording/routine-diagnostic-values.ts';
+import { isFiniteNumber, isNonEmptyText, isOneOf } from '../artifact-json-value-guards.ts';
 
 export interface Observation {
     readonly atEpochMs: number;
