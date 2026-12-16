@@ -1,11 +1,11 @@
 import type { GroundPoint, WorldObject } from '../world/fjord-world.ts';
 import type { Participant } from './participant.ts';
+import { unloadCargo } from './physics/unload-cargo.ts';
 import {
     touchesSolid,
     type PlayObject,
     type PlaySpace
 } from './play-space.ts';
-import { unloadCargo } from './unload-cargo.ts';
 
 export const behaviors = ['Follow', 'Wander', 'Patrol', 'Flee', 'Return home', 'Seek', 'Carry', 'React'] as const;
 export interface Behavior {

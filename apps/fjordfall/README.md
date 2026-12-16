@@ -1040,8 +1040,8 @@ map, set brush and radius, then **Apply brush**. Each stroke has one undo step.
 - [Rules](src/rules/object-rule.ts) describe ordered actions. [PlaySession](src/controls/play-session.tsx)
   samples input, advances [SoloPlay](src/play/solo-play.ts) and presents the frame.
   [Participant](src/play/participant.ts) and [moving objects](src/play/move-objects.ts)
-  use [sweep](src/play/sweep.ts) to check travel and push chains against
-  [play space](src/play/play-space.ts). [Cargo clearance](src/play/unload-cargo.ts)
+  use [sweep](src/play/physics/sweep.ts) to check travel and push chains against
+  [play space](src/play/play-space.ts). [Cargo clearance](src/play/physics/unload-cargo.ts)
   checks both ends of a lift before the frame exposes the new poses.
   [Stage](src/scene/stage.tsx) owns the canvas and rebuilds from the document after context loss.
   [RoomSession](src/multiplayer/room-session.ts) owns membership and rounds.

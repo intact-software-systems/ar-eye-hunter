@@ -1,5 +1,5 @@
-import { supportAt } from '../terrain/voxel-world.ts';
-import { overlaps, type Footprint } from '../world/footprint.ts';
+import { supportAt } from '../../terrain/voxel-world.ts';
+import { overlaps, type Footprint } from '../../world/footprint.ts';
 import {
     canAdvance,
     collisionStride,
@@ -8,7 +8,7 @@ import {
     touchesSolid,
     type PlayObject,
     type PlaySpace
-} from './play-space.ts';
+} from '../play-space.ts';
 
 export interface Travel {
     readonly from: Footprint;

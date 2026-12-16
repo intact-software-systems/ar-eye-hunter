@@ -1,13 +1,13 @@
-import { supportAt } from '../terrain/voxel-world.ts';
-import type { GroundPoint } from '../world/fjord-world.ts';
-import { overlaps, projectedRadius, type Footprint } from '../world/footprint.ts';
+import { supportAt } from '../../terrain/voxel-world.ts';
+import type { GroundPoint } from '../../world/fjord-world.ts';
+import { overlaps, projectedRadius, type Footprint } from '../../world/footprint.ts';
 import {
     blocked,
     overlapsHeight,
     touchesSolid,
     type PlayObject,
     type PlaySpace
-} from './play-space.ts';
+} from '../play-space.ts';
 import { availableCargo } from './sweep.ts';
 
 export function resolveLift(driver: PlayObject, space: PlaySpace) {

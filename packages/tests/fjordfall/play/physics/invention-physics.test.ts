@@ -1,14 +1,14 @@
 import { expect, it } from 'vitest';
 
-import { setAbility } from '../../../../apps/fjordfall/src/abilities/ability.ts';
-import { createTrout } from '../../../../apps/fjordfall/src/drawing/create-trout.ts';
-import { canAdvance, PlayObject } from '../../../../apps/fjordfall/src/play/play-space.ts';
-import { idleInput, SoloPlay } from '../../../../apps/fjordfall/src/play/solo-play.ts';
-import { sweep } from '../../../../apps/fjordfall/src/play/sweep.ts';
-import { unloadCargo } from '../../../../apps/fjordfall/src/play/unload-cargo.ts';
-import { createObject, createWorld } from '../../../../apps/fjordfall/src/world/fjord-world.ts';
-import { overlaps } from '../../../../apps/fjordfall/src/world/footprint.ts';
-import { validateWorld } from '../../../../apps/fjordfall/src/world/world-file.ts';
+import { setAbility } from '../../../../../apps/fjordfall/src/abilities/ability.ts';
+import { createTrout } from '../../../../../apps/fjordfall/src/drawing/create-trout.ts';
+import { sweep } from '../../../../../apps/fjordfall/src/play/physics/sweep.ts';
+import { unloadCargo } from '../../../../../apps/fjordfall/src/play/physics/unload-cargo.ts';
+import { canAdvance, PlayObject } from '../../../../../apps/fjordfall/src/play/play-space.ts';
+import { idleInput, SoloPlay } from '../../../../../apps/fjordfall/src/play/solo-play.ts';
+import { createObject, createWorld } from '../../../../../apps/fjordfall/src/world/fjord-world.ts';
+import { overlaps } from '../../../../../apps/fjordfall/src/world/footprint.ts';
+import { validateWorld } from '../../../../../apps/fjordfall/src/world/world-file.ts';
 
 const world = { ...createWorld('bay'), sketch: createTrout() };
 const truck = setAbility(createObject(world, 'truck', { x: 0, z: 8 }), 'Drive', true);

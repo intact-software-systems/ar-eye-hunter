@@ -18,6 +18,8 @@ import {
     computePrompt,
     nearestInteraction
 } from './nearest-interaction.ts';
+import { sweep } from './physics/sweep.ts';
+import { resolveLift, unloadCargo } from './physics/unload-cargo.ts';
 import {
     blocked,
     blocksTransition,
@@ -36,8 +38,6 @@ import type {
     PlayInput,
     TickInput
 } from './solo-play.ts';
-import { sweep } from './sweep.ts';
-import { resolveLift, unloadCargo } from './unload-cargo.ts';
 import { eyeHeight, verticalFovDegrees } from './visibility.ts';
 
 export const step = 1 / 60;
