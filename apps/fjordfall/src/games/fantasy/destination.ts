@@ -5,7 +5,7 @@ export function isDeepBlue(game: GameDefinition | undefined) {
 }
 
 export function fantasyDestination(game: GameDefinition | undefined) {
-    if (!game?.quest || game.teams || game.objectives.length !== 2) {
+    if (!game?.quest || game.teams || game.objectives.length < 2) {
         return;
     }
     const [pickup, goal] = game.objectives;

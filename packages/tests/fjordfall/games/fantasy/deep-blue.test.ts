@@ -1,7 +1,7 @@
 import { expect, it } from 'vitest';
 
 import { createSketch } from '../../../../../apps/fjordfall/src/drawing/extrusion.ts';
-import { createAdventure } from '../../../../../apps/fjordfall/src/games/create-adventure.ts';
+import { adventureFor, createAdventure } from '../../../../../apps/fjordfall/src/games/create-adventure.ts';
 import { idleInput, SoloPlay } from '../../../../../apps/fjordfall/src/play/solo-play.ts';
 import { createObject, createWorld } from '../../../../../apps/fjordfall/src/world/fjord-world.ts';
 import { readWorldFile } from '../../../../../apps/fjordfall/src/world/world-file.ts';
@@ -49,4 +49,23 @@ it.each([
     }
     expect(frame.game).toMatchObject({ result: 'solo won', inventory: [] });
     expect(frame.poses.find((pose) => pose.id === 'bell')?.lit).toBe(true);
+});
+
+it('keeps the sub and kelp submerged after adding a reef hazard in the editor', async () => {
+    const source = { ...createObject(world, 'sub', { x: 0, z: 0 }), sketch: tiny };
+    const course = createAdventure({ world, source, adventure: 'The Deep Blue', power: 'Drive' }).right!;
+    const game = course.game!;
+    const hazard = { kind: 'Hazard', object: 'crag', points: 0, item: '' };
+    const edited = { ...course, game: { ...game, objectives: [...game.objectives, hazard] } };
+    const reopened = await readWorldFile(new File([JSON.stringify(edited)], 'reef.json'));
+    expect(reopened.left).toBeFalsy();
+    const play = new SoloPlay(reopened.right!);
+    play.startAtCreation('ride');
+    const frame = play.advance(1 / 60, idleInput);
+    expect(frame.poses.find((pose) => pose.id === 'ride')?.y).toBeLessThan(-4);
+    expect(frame.poses.find((pose) => pose.id === 'kelp-0')?.y).toBeLessThan(-4);
+    expect(adventureFor(reopened.right!)).toBe('The Deep Blue');
+    for (const length of [0, 1]) {
+        expect(adventureFor({ ...course, game: { ...game, objectives: game.objectives.slice(0, length) } })).toBeUndefined();
+    }
 });
