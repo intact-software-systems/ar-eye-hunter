@@ -263,9 +263,10 @@ function startSession(session: SessionDependencies) {
     }
 
     const adventure = play && !demo && !testing && (adventureFor(world) || (sandbox && isBrokenBridge(world)));
+    const ride = adventure ? 'ride' : undefined;
     const entry = studio.takeRelease();
-    const launch = sandbox && !adventure && typeof entry === 'string' ? entry : undefined;
-    const released = typeof entry === 'object' ? entry.visit : entry ?? (adventure ? 'ride' : undefined);
+    const launch = sandbox && typeof entry === 'string' && entry !== ride ? entry : undefined;
+    const released = typeof entry === 'object' ? entry.visit : entry ?? ride;
     const motion = released && sandbox ? window.matchMedia('(prefers-reduced-motion: reduce)') : undefined;
     const stopWatching = () => sandbox?.stopWatchingRelease();
     if (released) {

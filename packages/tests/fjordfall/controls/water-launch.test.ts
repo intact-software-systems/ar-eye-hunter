@@ -13,11 +13,13 @@ import { setAbility } from '../../../../apps/fjordfall/src/abilities/ability.ts'
 import { SoundBank } from '../../../../apps/fjordfall/src/controls/sound-bank.ts';
 import { usePlaySession, type SessionProps } from '../../../../apps/fjordfall/src/controls/use-play-session.ts';
 import { createTrout } from '../../../../apps/fjordfall/src/drawing/create-trout.ts';
+import { createAdventure } from '../../../../apps/fjordfall/src/games/create-adventure.ts';
 import { idleInput, SoloPlay } from '../../../../apps/fjordfall/src/play/solo-play.ts';
 import { FjordScene } from '../../../../apps/fjordfall/src/scene/fjord-scene.ts';
 import { GraphicsQuality } from '../../../../apps/fjordfall/src/scene/graphics-quality.ts';
 import { starterTerrain } from '../../../../apps/fjordfall/src/terrain/starter-terrain.ts';
 import { createObject, createWorld } from '../../../../apps/fjordfall/src/world/fjord-world.ts';
+import { prepareLaunch } from '../../../../apps/fjordfall/src/world/launch.ts';
 import { Studio } from '../../../../apps/fjordfall/src/world/studio.ts';
 import { WorldLibrary } from '../../../../apps/fjordfall/src/world/world-library.ts';
 
@@ -74,16 +76,39 @@ function Session(props: SessionProps) {
     return null;
 }
 
-it.each(['Boat', 'Swim'])('makes a ring on the first %s launch only', async (kind) => {
-    const item = kind === 'Boat' ? boat : drawing;
-    const slot = { world: { ...bay, objects: [item] }, savedAt: 1 };
+function bridgeLaunch() {
+    const bridge = createAdventure({ world: createWorld('bridge'), source: drawing, adventure: 'The Broken Bridge', power: 'Fly' }).right!;
+    const ride = { ...boat, id: 'ride', x: -6, z: 1 };
+    const destination = { ...bridge, objects: [ride, ...bridge.objects.filter((item) => item.id !== ride.id)] };
+    const replay = new SoloPlay(destination);
+    replay.startAtCreation(ride.id);
+    const frame = replay.advance(0, idleInput);
+    expect(frame.occupied).toBe(ride.id);
+    expect(frame.poses.find((pose) => pose.id === ride.id)?.y).toBe(0);
+
+    const launch = prepareLaunch({
+        source: { ...drawing, x: 7, z: 1, turns: 1 },
+        destination,
+        kind: 'Boat',
+        nextId: () => 'new-boat'
+    });
+    if (typeof launch === 'string' || 'issue' in launch) {
+        throw Error(typeof launch === 'string' ? launch : launch.issue);
+    }
+    return launch;
+}
+
+it.each(['Boat', 'Swim', 'Broken Bridge boat'])('makes a ring on the first %s launch only', async (kind) => {
+    const creation = kind === 'Boat' ? boat : drawing;
+    const { world, item } = kind === 'Broken Bridge boat' ? bridgeLaunch() : { world: { ...bay, objects: [creation] }, item: creation };
+    const slot = { world, savedAt: 1 };
     const nextId = () => 'initial';
     const library = new WorldLibrary({
         nextId,
         now: () => 2,
         exclusive: (operation) => operation(),
         open: async () => ({
-            get: async (id) => id === bay.id ? slot : undefined,
+            get: async (id) => id === world.id ? slot : undefined,
             getAll: async () => [slot],
             set: async () => {},
             close: async () => true
@@ -92,7 +117,7 @@ it.each(['Boat', 'Swim'])('makes a ring on the first %s launch only', async (kin
     const studio = new Studio({ library, nextId });
     await studio.files.start();
     if (kind === 'Swim') {
-        await studio.companion.choose({ world: bay.id, object: item.id, travelling: true, movement: 'Swim' });
+        await studio.companion.choose({ world: world.id, object: item.id, travelling: true, movement: 'Swim' });
     }
     studio.mode('Play', item.id);
     expect(studio.snapshot().mode).toBe('Play');
@@ -102,16 +127,20 @@ it.each(['Boat', 'Swim'])('makes a ring on the first %s launch only', async (kin
     const scene = new FjordScene(canvas, studio.graphics);
     const audio = new SoundBank();
     try {
-        for (const launch of [true, false]) {
-            scene.environment(bay.terrain);
-            scene.show([item], '', false);
+        const starts = kind === 'Broken Bridge boat' ? ['launch', 'replay', 'ride'] : ['launch', 'replay'];
+        for (const start of starts) {
+            if (start === 'ride') {
+                studio.mode('Play', 'ride');
+            }
+            scene.environment(world.terrain);
+            scene.show(world.objects, '', false);
             const root = createRoot(document.createElement('div'));
             try {
                 await act(async () => root.render(createElement(Session, { studio, scene, audio, canvas })));
                 await act(async () => {
                     vi.advanceTimersByTime(16);
                 });
-                if (launch) {
+                if (start === 'launch') {
                     expect(output.foam).toBeGreaterThan(10);
                 }
                 else {
