@@ -76,6 +76,27 @@ describe('a session whose give-up meets held copies that expired', { timeout: 30
         ]);
     });
 
+    it('goes on when a late 2 fills the gap below a held 4 that expired with its record that 3 was for others', async () => {
+        const fixture = createFixture('addressed', 'memory');
+        const outcome = await runSteps(fixture, [
+            session({ seq: 1, priorSeq: 0 }),
+            session({ seq: 4, priorSeq: 2, ttlMs: SHORT_TTL_MS }),
+            session({ seq: 6, priorSeq: 4 }),
+            ...seconds(3),
+            session({ seq: 2, priorSeq: 1 }),
+            ...seconds(15),
+            session({ seq: 7, priorSeq: 6 }),
+            ...seconds(15)
+        ]);
+
+        expect(outcome).toEqual({ delivered: [1, 2, 6, 7], resynchronized: [] });
+        // A limit of D1109: 4's record that 3 was not for this session expired with 4, so 3 is stated given up.
+        expect(readSkips(fixture)).toEqual([
+            { fromSeq: 3, throughSeq: 3, reason: 'gave-up' },
+            { fromSeq: 4, throughSeq: 4, reason: 'held-message-expired' }
+        ]);
+    });
+
     it('states 4 given up between two copies that expired at the start', async () => {
         const fixture = createFixture('addressed', 'memory');
         await runSteps(fixture, [
@@ -224,6 +245,27 @@ describe('a session whose application does not take a message in time', { timeou
         expect(readSkips(after)).toEqual([{ fromSeq: 2, throughSeq: 2, reason: 'held-message-expired' }]);
     });
 
+    it('goes on when 2 expired untaken and the gaps on both sides of the expired 4 are given up', async () => {
+        let listening = false;
+        const fixture = createFixture('addressed', 'memory', () => listening);
+        await runSteps(fixture, [
+            session({ seq: 1, priorSeq: 0 }),
+            session({ seq: 2, priorSeq: 1, ttlMs: 1_000 }),
+            session({ seq: 4, priorSeq: 3, ttlMs: SHORT_TTL_MS }),
+            session({ seq: 6, priorSeq: 5 })
+        ]);
+        listening = true;
+        const outcome = await runSteps(fixture, seconds(25));
+
+        expect(outcome).toEqual({ delivered: [1, 6], resynchronized: [] });
+        expect(readSkips(fixture)).toEqual([
+            { fromSeq: 3, throughSeq: 3, reason: 'gave-up' },
+            { fromSeq: 2, throughSeq: 2, reason: 'held-message-expired' },
+            { fromSeq: 4, throughSeq: 4, reason: 'held-message-expired' },
+            { fromSeq: 5, throughSeq: 5, reason: 'gave-up' }
+        ]);
+    });
+
     it('states 2 replaced when a newer message of its key arrived while the app was not listening', async () => {
         let listening = false;
         const fixture = createFixture('addressed', 'memory', () => listening);
@@ -298,22 +340,6 @@ describe('a session at the stated limits of its skip rule', { timeout: 30_000 },
 
         expect(outcome).toEqual({ delivered: [1], resynchronized: [] });
         expect(readSkips(fixture)).toEqual([]);
-    });
-
-    it('stops when a late 2 fills the gap below a held 4 that expired with its record that 3 was for others', async () => {
-        const fixture = createFixture('addressed', 'memory');
-        const outcome = await runSteps(fixture, [
-            session({ seq: 1, priorSeq: 0 }),
-            session({ seq: 4, priorSeq: 2, ttlMs: SHORT_TTL_MS }),
-            session({ seq: 6, priorSeq: 4 }),
-            ...seconds(3),
-            session({ seq: 2, priorSeq: 1 }),
-            ...seconds(15),
-            session({ seq: 7, priorSeq: 6 }),
-            ...seconds(15)
-        ]);
-
-        expect(outcome).toEqual({ delivered: [1, 2], resynchronized: [] });
     });
 
     it('states 3 again as expired when 4, which replaced it, expired before the give-up of 2', async () => {

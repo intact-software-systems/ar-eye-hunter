@@ -1,5 +1,8 @@
 import type { ALMessage } from '../../../al-contracts/al-contract.ts';
-import { AL_GAP_NACK_RELAY_HOP_LIMIT } from '../../../al-contracts/al-message-resource-limits.ts';
+import {
+    AL_FIRST_GAP_RENEWAL_REQUEST_NUMBER,
+    AL_GAP_NACK_RELAY_HOP_LIMIT
+} from '../../../al-contracts/al-message-resource-limits.ts';
 import type { ALOrderingObservation, ALOrderingTrackSnapshot, ALSeqRange } from '../../../al-contracts/al-runtime.ts';
 import type { ALWorkOutcome, ALWorkQueuePort } from '../../work/al-work-queue-port.ts';
 import { recordALInboundOrderingPosition } from '../admission/record-al-inbound-ordering-position.ts';
@@ -126,13 +129,56 @@ export class ALInboundGapRenewal {
         effect: ALPersistedInboundEffect,
         payload: ALInboundGapRenewalEffect
     ): Promise<ALInboundGapRenewal.Result> {
-        const { admissionStore, clock, effectPreparation, workPort, receiptProofs, diagnostics } = this.dependencies;
-        const nowMs = clock.nowMs();
-        const position = await admissionStore.readOrderingSnapshot(payload.trackKey, nowMs);
-        const missingRanges = computeALInboundStillMissingRanges(payload.range, position);
-        if (position === undefined || missingRanges.length === 0 || effect.expireAtTimestamp <= nowMs) {
+        const nowMs = this.dependencies.clock.nowMs();
+        const position = await this.dependencies.admissionStore.readOrderingSnapshot(payload.trackKey, nowMs);
+        if (position === undefined || effect.expireAtTimestamp <= nowMs) {
             return NOTHING_RENEWED;
         }
+        const renewing = this.resolveRenewingTimer(payload, position);
+        if (renewing === undefined) {
+            return NOTHING_RENEWED;
+        }
+        return await this.renewRange(effect, renewing, position);
+    }
+
+    /**
+     * The timer itself while its range is still missing. Once it is filled, at a session, a fresh chain over the gap
+     * the track still holds copies behind, from its first request: a sequence a held copy's record said was not this
+     * session's is missing once that copy expired, and no arrival revealed it, so no timer of its own would end it.
+     */
+    private resolveRenewingTimer(
+        payload: ALInboundGapRenewalEffect,
+        position: ALOrderingTrackSnapshot
+    ): ALInboundGapRenewalEffect | undefined {
+        if (computeALInboundStillMissingRanges(payload.range, position).length > 0) {
+            return payload;
+        }
+        const held = this.computeHeldGap(position);
+        return held === undefined
+            ? undefined
+            : { ...payload, range: held, requestNumber: AL_FIRST_GAP_RENEWAL_REQUEST_NUMBER };
+    }
+
+    /** At a session, the span from the first sequence missing above the position to the last below its top copy. */
+    private computeHeldGap(position: ALOrderingTrackSnapshot): ALSeqRange | undefined {
+        if (this.dependencies.orderingObserver === 'every-track' || position.bufferedSeqs.length === 0) {
+            return undefined;
+        }
+        const missing = computeALInboundStillMissingRanges(
+            { from: position.lastContiguousSeq + 1, to: Math.max(...position.bufferedSeqs) },
+            position
+        );
+        return missing.length === 0 ? undefined : { from: missing[0]!.from, to: missing.at(-1)!.to };
+    }
+
+    private async renewRange(
+        effect: ALPersistedInboundEffect,
+        payload: ALInboundGapRenewalEffect,
+        position: ALOrderingTrackSnapshot
+    ): Promise<ALInboundGapRenewal.Result> {
+        const { admissionStore, clock, effectPreparation, workPort, receiptProofs, diagnostics } = this.dependencies;
+        const nowMs = clock.nowMs();
+        const missingRanges = computeALInboundStillMissingRanges(payload.range, position);
         const revealing = (await admissionStore.readDeliverySurface(payload.message, nowMs))?.msg;
         const facts = readALInboundEffectFacts(nowMs, effectPreparation, () => this.readRelayHops(revealing));
         const lastTimer =
@@ -219,11 +265,25 @@ export class ALInboundGapRenewal {
             return entered?.kind === 'entered' ? this.recordHoldEnd(effect, payload, entered) : entered?.result;
         }
         const completedThrough = track.observations.deliveryProgress?.value?.completedThrough ?? 0;
-        if (completedThrough < entry.previousPosition) {
+        if (completedThrough >= entry.previousPosition) {
+            const passed = await this.commitHoldEnd(computeALInboundPassedTrack(track, entry));
+            return passed === HELD_END_COMMITTED ? this.recordHoldEnd(effect, payload, entry) : passed;
+        }
+        // A session steps over a delivery at or below the position that can no longer run: no copy of it is left.
+        const owed = (track.observations.ordering?.buffered ?? []).some((copy) =>
+            copy.seq > completedThrough && copy.seq <= entry.previousPosition
+        );
+        if (!session || owed) {
             return HELD_ENTRY_RETRIED;
         }
-        const passed = await this.commitHoldEnd(computeALInboundPassedTrack(track, entry));
-        return passed === HELD_END_COMMITTED ? this.recordHoldEnd(effect, payload, entry) : passed;
+        const steppedOver = { ...entry, previousPosition: completedThrough };
+        const passed = await this.commitHoldEnd(computeALInboundPassedTrack(track, steppedOver));
+        return passed === HELD_END_COMMITTED
+            ? this.recordHoldEnd(effect, payload, {
+                ...entry,
+                passedSeqs: [...toSeqRun(completedThrough, entry.previousPosition), ...entry.passedSeqs]
+            })
+            : passed;
     }
 
     /**
@@ -248,7 +308,9 @@ export class ALInboundGapRenewal {
             ]
         });
         const stillMissing = computeALInboundStillMissingRanges(payload.range, entry.nextSnapshot).length > 0;
-        return stillMissing ? HELD_END_RETRIED_AFTER_COMMIT : HELD_END_COMMITTED;
+        return stillMissing || this.computeHeldGap(entry.nextSnapshot) !== undefined
+            ? HELD_END_RETRIED_AFTER_COMMIT
+            : HELD_END_COMMITTED;
     }
 
     /**
@@ -417,4 +479,9 @@ function toRenewalIntent(run: ALInboundGapRenewalRun, type: 'nack' | 'repair'): 
     return type === 'nack'
         ? { kind: 'send-nack', reason: 'gap', ...request }
         : { kind: 'send-repair', reason: 'missing-seq', ...request };
+}
+
+/** The sequences above `from` through `through`. */
+function toSeqRun(from: number, through: number): readonly number[] {
+    return Array.from({ length: through - from }, (_, offset) => from + 1 + offset);
 }
