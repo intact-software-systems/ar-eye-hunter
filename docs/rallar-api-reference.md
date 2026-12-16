@@ -2956,9 +2956,14 @@ by `orderingKey`, `senderId` and `epoch`, and is one of two kinds (D1109):
   predecessor, so the conversation goes on in order. A sequence the sender
   omitted on purpose is no skip and is not told, while the copy that said so
   lives. A copy of a skipped sequence that arrives after the skip is dropped,
-  never delivered out of order. A conversation whose plan has no repair, or
-  that jumps past the 256-sequence window, is not given up; the limits page
-  states these and the other cases the rule leaves.
+  never delivered out of order. A conversation sent without repair is given up
+  the same way (its page asks for nothing), and one with copies with and
+  without repair too: every gap that held copies wait behind has one timer of
+  its own (ruled 2026-12-16, "Give up here too"). A conversation that jumps
+  past the 256-sequence window is not given up; the limits page states it and
+  the other cases the rule leaves. A skip is told the same way whatever its
+  reason, and the reason can be untrue in the cases the limits page names, so
+  treat every skip alike: read the state again rather than act on `reason`.
 - `kind: 'resync-required'`: the session can no longer order the sender's
   messages on that track, told once per track (ordering key, sender, epoch)
   while it goes on resynchronizing (a track that resynchronizes again after 5
@@ -2969,9 +2974,12 @@ by `orderingKey`, `senderId` and `epoch`, and is one of two kinds (D1109):
   before any delivery), `expectedSeq` (`lastContiguousSeq + 1`), `observedSeq`
   (the sequence that arrived) and `carrier`.
 
-What the listener does -- re-reading a snapshot, asking the sender for a new
-epoch -- is the application's: ALM resets no track on its own, and the
-sender's new epoch is a new track. A throwing listener is logged and changes
+What the listener does -- re-reading a snapshot, or having the sender start a
+conversation under another `orderingKey` -- is the application's: ALM resets no
+track on its own. A browser send carries no epoch, so a browser sender's new
+track is another `orderingKey`; a server publication's new epoch is a new track.
+A listener hears every ordered conversation the page receives, so it ignores the
+ordering keys that are not its own, as the example does. A throwing listener is logged and changes
 nothing; delivery goes on. Each break a listener was told of is also stated as
 `ordering-track-break-reported` on the `storage` diagnostics port. Without a
 listener nothing is told or stated: a skipped message is still skipped, a
@@ -2987,7 +2995,10 @@ reports its own gaps through `onOrderGap`, not through this listener.
 A server publication names its track and leaves the sequence to the server: the
 server application builds the message with an `ordering` option that states
 `orderingKey` and `epoch` and no `seq`, and publishes it with `ws.publish` at
-`fanout: 'outbox'`. The WS server's outbound admission assigns the sequence, and
+`fanout: 'outbox'`. `newALBroadcastMessage` and `newALMulticastMessage` default
+to `reliability: 'best-effort'` and `ack: 'none'`, which plan no repair: a
+receiver then asks for no missing sequence and gives it up after 7 to 10.5 s.
+State `reliability: 'at-least-once'` for a track whose gaps must be repaired. The WS server's outbound admission assigns the sequence, and
 the publish result's message carries it. A keyed publication without `seq` at
 `fanout: 'live-only'` or `'none'` is refused: only the outbox admission mints.
 The track is the ordering key, the server peer id as sender, and the epoch (`0`

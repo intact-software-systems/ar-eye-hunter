@@ -842,7 +842,7 @@ Each item has an id for later reference, its source, and a class:
 | R21 | A unicast outside a room does not reach an addressee on another server           | #974, 2026-11-29, #985, #990, #997    | Closed  |
 | R22 | A room unicast of 8,000 bytes or more reached nobody; its sender read `admitted` | #968, #974, 2026-11-29, #984          | Closed  |
 | R26 | The WS server held a copy whose carrier prior its release passed, for good       | 2026-12-11, D1106, #1176              | Closed  |
-| R27 | A browser session's ordered track waited for good on a gap or a gone held copy   | 2026-12-12, D1109, #1185              | Closed  |
+| R27 | A browser session's ordered track waited for good on a gap or a gone held copy   | 2026-12-12, D1109, #1185              | Open    |
 
 R1 was "ordered receipted room sends do not keep up at +5 ms of database latency" until #885. Its
 row is restated on what the runs on #885's tree show: five slow tracks keep up there, one fast
@@ -1373,12 +1373,13 @@ Notes on the rows that need them:
   the WS server a held copy whose carrier prior the release had passed waited for good, and a stored
   copy a later copy passed was let go. #1176 releases both in order on the release, arrival and
   bounded-hold paths, and delivery steps over a passed sequence with no stored slot; no row is
-  rewritten (fourth ruling). Rulings, evidence and what stays open:
+  rewritten (fourth ruling). #1176 merged as `536662bd83`; #1175 is closed. Rulings, evidence and what stays open:
   [D1106](../../docs/decisions/alm/d962-onwards.md#d1106). The WS server's unbounded wait mid-track,
   the origin's 32-send walk, the cost of copies 9 or more apart and overlapping handlers (ruled
-  2026-12-16) are limits entries under Delivery and repeats. The session stop is closed by #1185
-  (R27).
-- **R27.** Closed by #1185 (D1109). A browser session's ordered track that had delivered something
+  2026-12-16) are limits entries under Delivery and repeats. The WS server's bound was ruled
+  2026-12-16, "Design it now, own PR (Recommended)": its own pull request after #1185. The session
+  stop is closed by #1185 (R27).
+- **R27.** Closed when #1185 merges (D1109). A browser session's ordered track that had delivered something
   and then met a gap no copy filled sent its fourth request and waited with no bound; D713's 7 to
   10.5 s bound held only for a track that had delivered nothing. A held copy that expired or was
   replaced just as its gap closed also stopped the track for good. Ruled 2026-12-12, "Yes, fix it in
@@ -1386,7 +1387,12 @@ Notes on the rows that need them:
   at its last renewal timer, at any position, passes a gone held copy, delivers on in order and
   tells the page through `rallar.messages.onOrderingTrackBreak`. The WS server keeps #1176's rule
   and states no skip. A copy of a given-up sequence that arrives later is dropped `stale`, the
-  stated price.
+  stated price. Ruled 2026-12-16, "Give up here too (Recommended)": a conversation without repair,
+  or with copies with and without it, is given up the same way. What stays open after #1185: the
+  WS server's bound (R26); a handle that reads `receipt-exhausted` for a message delivered after
+  the give-up, and the held-copy answer, for the sender track; a sequence told twice, or told
+  `held-message-expired` though it was for others (limits page); a relay that gave a sequence up
+  forwards no later copy of it.
 
 ### 5.2 Security and trust
 
@@ -2999,6 +3005,10 @@ all.
 | F. Product           | Upgrade rule, runbook, guide, a consumer per mode, adoption                   | C1 to C6, A1 to A8, A10, G5     | Open. A2, A5, A6, C3 closed; rule written (#1001). A10: second path written (#986). A3: ten groups ruled 2026-12-02; the rest is item 35.            |
 
 ### The next two slices
+
+After #1185 the next two slices are the WS server's bound on a held track (R26, ruled 2026-12-16,
+"Design it now, own PR (Recommended)"), then the sender track design that replaces #1172
+(`plans/backlog.md`). The text below is the slice record from 2026-11-27.
 
 Chosen by the maintainer on 2026-11-27, with three streams of work to run beside them. Landing
 #885, the first slice of the earlier reading, is done. Each slice below starts with a plan or

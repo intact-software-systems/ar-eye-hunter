@@ -1247,10 +1247,26 @@ delivery waits on the delivery at the position. The entered snapshot keeps every
 position, expired ones included, so a later end still passes them. The run's copies are released in order, and an
 `ordering-skip` inbound diagnostic states what the end passed that no live copy's record steps over: each sequence no
 copy holds as given up (`reason: 'gave-up'`), at a start too, and each buffered one whose copy is gone as
-`held-message-expired`. A timer whose range is still missing above the new position runs again, and one whose range
-is filled runs on over the gap the track still holds copies behind (`computeALInboundSessionHeldGap`): a sequence a
-held copy's record stepped over is missing, unrevealed, once that copy expired, so a held copy behind a gap always has
-a live timer. A passing end whose position is above the delivery progress steps over the deliveries no live copy is
+`held-message-expired`. A timer whose range is still missing above the new position runs again.
+
+**One timer per gap at a session (D1109).** At a browser session every gap that held copies wait behind has exactly
+one live timer, its own, whatever the copies' repair. Every arrival held behind a newly missing range arms its timer,
+with or without repair, since there the timer gives the gap up. Whether a run asks is one rule,
+[`isALInboundGapRepairAsked`](./gap-renewal/compute-al-inbound-gap-renewal.ts): it sends its gap NACK and `missing-seq`
+request only while a live copy held behind the range asks for repair and found part of the range missing when it
+arrived, whichever copy armed the timer. A copy without repair never causes a request, a later copy that asks for
+repair is asked for by the timer already running, and a sequence no arrival found missing is never asked for; the
+give-up comes at the same 7 to 10.5 s either way. A timer whose range is filled hands on
+(`computeALInboundSessionHeldGap`): it ends the hold for the lowest run left whose own last timer is due, so stacked
+gaps end together, and arms a first timer, due as an arrival's first, only over the runs no live timer covers (a
+sequence a held copy's record stepped over, or one a held copy filled, is missing again once that copy is gone). It
+finds the live timers by reading the namespace's unfinished `renew-gap` rows on both carriers' lanes
+([`readALInboundLiveGapTimers`](./gap-renewal/read-al-inbound-live-gap-timers.ts)), so the read grows with the
+namespace's unfinished inbound work. An end that waits, for a lower gap's end or for the delivery at the position
+(which waits for a listener), answers `not-ready` and runs again a first interval later without spending attempts, for
+as long as the timer lives: the track's ordering lifetime from the reveal (60 minutes by default). Many gaps opened
+together end later than their own last timer by the queue's claim order: forty gaps opened in one burst all end within
+2 s of theirs (`al-inbound-session-gap-timers.test.ts`). A passing end whose position is above the delivery progress steps over the deliveries no live copy is
 left for, states them `held-message-expired` and moves the progress with the position
 (`computeALInboundPassingStart`); while a copy there is still owed it runs again.
 

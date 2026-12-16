@@ -4705,7 +4705,7 @@ The third question and its options, word for word as put to the maintainer on 20
 
 ### D1109
 
-- Date: 2026-12-12; changed 2026-12-13 and 2026-12-16 (three times)
+- Date: 2026-12-12; changed 2026-12-13 and 2026-12-16 (four times)
 - Status: In force
 - Other entries: amends D190, D713, D718, D181 and D1106 (at a session); supersedes D142.
 - Question: an ordered conversation at a browser page can stop for good. A message the sender will
@@ -4717,8 +4717,8 @@ The third question and its options, word for word as put to the maintainer on 20
 - Decision: "Yes, fix it in the browser (Recommended)", "Yes, in the browser now (Recommended)",
   "Callback plus counter (Recommended)" and "Same callback, second type (Recommended)" (2026-12-12),
   then "One listener, skips and resyncs (Recommended)", "Fix both, guard skips (Recommended)" and
-  "Rename it (Recommended)" (2026-12-13), then "Keep time, fix tests (Recommended)", "Fix it in #1185 (Recommended)" and "State it, design later
-  (Recommended)" (2026-12-16).
+  "Rename it (Recommended)" (2026-12-13), then "Keep time, fix tests (Recommended)", "Fix it in #1185 (Recommended)", "State it, design later
+  (Recommended)" and "Give up here too (Recommended)" (2026-12-16).
   "Skip listener" replaced the two callback answers: there is no per-channel skip callback, and the
   counter stays.
   - **Gap bound.** At a browser session (any `orderingObserver` but `every-track`) every gap timer
@@ -4731,9 +4731,10 @@ The third question and its options, word for word as put to the maintainer on 20
     as an omission waits on its prior. Held messages are delivered in order, and an `ordering-skip`
     inbound diagnostic states each skipped range (`fromSeq`, `throughSeq`, `reason: 'gave-up'`).
   - **The rule at a session, as built.** While the app listens, an ordered conversation does not stop
-    for good because of sequences that were lost, expired, replaced or omitted. Every sequence a page
+    for good because of sequences that were lost, expired, replaced or omitted, with or without repair:
+    every gap that held copies wait behind has exactly one live timer, its own. Every sequence a page
     moves past without delivering is told and counted once, with the reason that is true, except one
-    the sender stated was not for this page. A message that is still wanted is not skipped: no later
+    the sender stated was not for this page and the cases under "Limit". A message that is still wanted is not skipped: no later
     gap is cut short. Nothing is delivered out of order or twice. The cases the build leaves are under
     "Limit". It is built at two places:
     - **At delivery.** A delivery whose waited sequence the position passed and no stored slot holds
@@ -4795,6 +4796,31 @@ The third question and its options, word for word as put to the maintainer on 20
     The handle can read `failed` with `receipt-exhausted` although the message is delivered
     afterwards. The limits page, the API reference and the ALM guide say so; the "held, still
     waiting" answer is a backlog entry for the sender track design that replaces #1172.
+
+  - **Ruled 2026-12-16, header "No repair", word for word:**
+
+    > This is about #1185, where a browser page gives up on a lost message after 7 to 10.5 seconds, tells the app, and goes on with the rest. Should that also happen in an ordered conversation sent WITHOUT repair?
+    >
+    > "Without repair" means the page never asks the sender to resend a lost message. Today such a conversation stops at the first lost message. The page holds everything after it and delivers nothing. The app hears nothing until 256 messages are held, and delivery starts again only after 60 minutes by default.
+    >
+    > Example: 1 arrives, 2 is lost, 3 and 4 arrive. The app gets 1 and then nothing.
+    >
+    > None of the apps in this repository send this way. A server app can end up there by accident: the two functions that build server messages use no repair unless the app asks for it.
+    >
+    > Separately, I am fixing a bug where ONE such message makes a normal conversation stop. That fix is needed whichever you choose.
+    >
+    > - "Give up here too (Recommended)": The page waits the same 7 to 10.5 seconds without asking for a resend, then skips the lost message, tells the app and delivers the rest in order. This should be the same timer change as the bug fix, so little extra code, but it is not built yet. The price is the same as for other conversations: a message that arrives later than that is dropped.
+    > - "Keep it as a limit": No change for these conversations: they stop at the first lost message. The limits page and API reference say so more clearly, and warn server apps that no repair is the default.
+    >
+    > Answer: "Give up here too (Recommended)".
+
+    Built as one rule in one place, the inbound README's "One timer per gap at a session": every
+    gap that held copies wait behind has exactly one live timer, its own, whatever the copies'
+    repair, and it gives the gap up at the same 7 to 10.5 s. A run asks for its range only while a
+    live copy held behind it asks for repair and found part of it missing on arrival
+    (`isALInboundGapRepairAsked`), so a copy without repair causes no request and a mixed
+    conversation is asked for by the timer already running. No stored field was added
+    (`al-inbound-session-unrepaired-gap.test.ts`, memory and IndexedDB stores).
 
   - **Rejected while building it, by measurement.** A seeded session fuzz counted the faulty cases of
     100 a mode (plain, omissions, latest-wins, expiries; seeds 100000 to 100099; oracle: the rule
@@ -4911,8 +4937,18 @@ The third question and its options, word for word as put to the maintainer on 20
     need a write for a copy past its deadline.
   - A handler that holds a message past its lifetime lets a second worker step over it and tell it
     expired although the first then hands it over (`al-inbound-carrier-prior-below-position.test.ts`).
-  - A plan without repair arms no timer, so its gap is never given up, and a jump past the 256
-    window stays refused `resync-required`; neither is told as a skip.
+  - A jump past the 256 window stays refused `resync-required`, told once as a resync, not as a
+    skip. A browser send has no epoch, so the remedy is another `orderingKey`, or waiting out the
+    track's 60 minute lifetime (`al-runtime-stores.ts`).
+  - A hold's end that also passes a sequence it already told can tell it again: the step-over at
+    delivery states every sequence from the completed progress on, and what the end told is not
+    stored (finding 4 of the second review; with no listener, 2 lost, 4 expiring before the give-up
+    and 5 after it: told 2, 4, then 4 and 5). Telling it once needs the same stored record of told
+    sequences as a replaced copy does.
+  - A sequence sent to others can be told `held-message-expired`: once the copy whose record said
+    so expired untaken, the step-over at delivery cannot tell it from one that was this page's
+    (finding 5: 1; 3, prior 1, expiring untaken; 4: told 2 and 3 `held-message-expired`). Nothing
+    stored says which sequences were for others once that copy is gone.
   - A relay that gave a sequence up forwards no later copy of it.
   - With no listener a break is counted and stated in diagnostics, and the app is told nothing.
   - Round 2 of the review found three stops and a gap given up early, each with its cause, and fixed
@@ -4920,10 +4956,8 @@ The third question and its options, word for word as put to the maintainer on 20
     - A release or a late fill could leave held copies behind sequences no timer asked for: a
       timer is armed only for ranges above everything the track held
       (`computeALInboundNewlyMissingRanges`), and a sequence a held copy's record stepped over
-      becomes missing, unrevealed, when that copy expires. An ended or filled timer at a session now
-      runs on over the gap the track still holds copies behind (`computeALInboundSessionHeldGap`),
-      so a held copy behind a gap always has a live timer. Without omissions every missing sequence
-      below the top was revealed by an arrival and had its own timer.
+      becomes missing, unrevealed, when that copy expires. Round 2 made a filled timer restart a
+      chain over the gap the track still held copies behind; round 3 below replaced that.
     - A hold's end retried for ever when a delivery at or below the position expired untaken: the
       passing end waited for the progress to reach the position. It now steps over the deliveries
       no live copy is left for, states them `held-message-expired` and moves the progress with the
@@ -4944,12 +4978,42 @@ The third question and its options, word for word as put to the maintainer on 20
     - A replaced copy told twice: 19 cases (the limit above).
     - A wrong reason (10 cases): 6 told `gave-up` for a copy that arrived; the one traced arrived
       in the same step as the give-up, after it. 4 omission cases told `held-message-expired` for a
-      sequence the oracle does not see expire. The other 9 are not traced.
+      sequence the oracle does not see expire. The second review traced the other 9: the four
+      omission cases are the sequence-for-others limit above (finding 5), and five (latest-wins and
+      expiry) are copies arriving in the same millisecond as the give-up, where the fuzz cannot tell
+      the order.
     - Two `silent` cases are sequences below a latest-wins entry, which owes no start, and two
       `cut-short` cases are the oracle reading a gap's opening from a later copy: those gaps were
       given up 8.9 and 9.3 s after they opened.
     - The WS server is unchanged: over the same 600 every-track cases its deliveries, rows and
       controls equal `8feaf8fb94`'s after round 2.
+  - Round 3, the second review of #1185 (at `f65d490874`), fixed test first:
+    - Round 2's restart started a second chain over a later gap that had its own timer, so that gap
+      was given up 6.02 s after it opened and a 4 arriving at 6.5 s was lost, and requests numbered
+      2 multiplied (controls at 30 % loss, 650 messages: 1,778 against `main`'s 738). Now each gap
+      has exactly one live timer, its own (the inbound README's "One timer per gap at a session"):
+      a filled timer ends a lower gap whose own last timer is due and arms a first timer only over
+      runs no live timer covers. Controls at 2, 10 and 30 % loss are 158, 464 and 738, as on `main`;
+      a 4 arriving at 6.5 s is delivered (`al-inbound-session-gap-timers.test.ts`).
+    - A waiting end spent the timer row's 20 attempts, so with no listener for about 7 minutes the
+      conversation stopped untold. A waiting end now answers `not-ready` and spends none.
+    - One copy without repair in a repaired conversation armed no timer and stopped it untold (1,
+      lost 2, 3 best-effort, then at-least-once: only 1 delivered). The "No repair" ruling above
+      covers it.
+    - `ReleaseInput.carrier` was never read and is deleted.
+    - The WS server is unchanged: 800 every-track cases with copies with and without repair (200
+      plain, 200 concurrent, 200 with garbage priors, 200 all without repair) give the same
+      deliveries, resyncs, rows, acks, stored track, controls and diagnostics as `main`
+      (`536662bd83`); in 9 concurrent cases the controls come in another order.
+    - The session fuzz with copies with and without repair, 1,200 cases (seeds 100000, 200000 and
+      300000, 100 a mode, 1,196 with a copy without repair): no stop, nothing out of order or
+      twice, no resync and no request where only copies without repair were held. Before round 3,
+      68 of the first 400 stopped. What is left is told: 81 cases leave a sequence below a track's
+      first copy untold, where that copy asks no repair and so owes no start (the entry rule
+      above); 54 tell a sequence for others `gave-up` and 4 `held-message-expired` (the limits
+      above); 20 tell a replaced copy twice (the limit above); 6 tell `gave-up` for a copy that
+      arrived in the same millisecond as the give-up; 1 is the oracle reading a gap's opening from
+      a later copy (`cut-short`, also before round 3).
 - Code and tests: `packages/shared/alm/inbound/gap-renewal/compute-al-ordering-held-entry.ts`,
   `packages/shared/alm/inbound/gap-renewal/compute-al-inbound-gap-renewal.ts`,
   `packages/shared/alm/inbound/gap-renewal/al-inbound-gap-renewal.ts`,

@@ -8,6 +8,18 @@ and it has no status list.
   the sender's receipt does not run out (about 8 s) before the page gives the gap up (7 to 10.5 s)
   and delivers the copy (D1109, ruled 2026-12-16, "State it, design later (Recommended)"). It
   belongs to the sender track design that replaces #1172; nothing is designed or measured yet.
+  The same design also takes up, from #1185's hosted runs:
+  - A stored outbound batch can block a released send: the origin's durable batch held a
+    receiver's refusal back about 18 s (run 49818962378) and the second's receipt behind batches
+    of up to 12 s (run 49867042089).
+  - A page drops a repair that arrives after its give-up (`stale`, NACKed `before-entry`).
+  - A relay stops forwarding repairs of a message with a receipt about 7.6 to 10.1 s after its
+    own forward, so a relayed repair has about 5 to 7 s after the gap; the origin's longest batch
+    exceeded 7 s in 10 of 14 hosted recordings, 4 of them green main runs; acknowledgements wait
+    behind the same claims.
+  - On the slower exposure runner of run 49867042089 the origin admitted the relayed gap request
+    13.1 s after the lost send, and stored no repair before the send's 30 s lifetime ended: its
+    repair claim ran only at page teardown and settled `not-attempted`.
 - Move repository-process tools under `scripts/repo/`, and move
   `scripts/deploy/` plus `scripts/transaction-write-check/` under
   `scripts/platform/`. The earlier slices already created
