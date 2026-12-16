@@ -19,6 +19,15 @@
     }
   },
   {
+    "id": "fjord-landmarks",
+    "fullDetailOnly": true,
+    "budget": {
+      "bytes": 786432,
+      "triangles": 6600,
+      "materials": 1
+    }
+  },
+  {
     "id": "fjord-meadow",
     "fullDetailOnly": true,
     "budget": {
