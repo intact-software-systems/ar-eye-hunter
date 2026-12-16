@@ -21,6 +21,17 @@ function movedBlock(block: number, from: number, to: number) {
 }
 
 function redrawLayers(before: Sketch, change: Drawing, source: Drawing) {
+    // A front attachment can extend beyond the last drawing layer. Repaint only
+    // the layer span unless the player explicitly changes that span.
+    if (
+        before.depth > source.depth && change.depth === source.depth &&
+        Object.entries(before.overrides).some(([block, ink]) =>
+            ink && Number(block) >= source.depth * AREA && Number(block) < before.depth * AREA
+        )
+    ) {
+        change = padLayers(change, before.depth);
+        source = padLayers(source, before.depth);
+    }
     const baseline = source.depth === before.depth ? source : reshape(source, before.depth).sketch;
     const original = computeVolume(baseline).cells;
     const edited = computeVolume(before).cells;
@@ -48,6 +59,15 @@ function redrawLayers(before: Sketch, change: Drawing, source: Drawing) {
         }
     }
     return { sketch: { ...bakedSketch(change), overrides }, move, lost };
+}
+function padLayers(drawing: Drawing, depth: number): Sketch {
+    const overrides = { ...drawing.overrides };
+    for (let i = drawing.depth * AREA; i < depth * AREA; i++) {
+        if (drawing.grid[i % AREA]) {
+            overrides[i] = 0;
+        }
+    }
+    return { ...bakedSketch(drawing), depth, overrides };
 }
 function reshape(before: Sketch, change: number | Drawing) {
     const depth = typeof change === 'number' ? change : before.depth;

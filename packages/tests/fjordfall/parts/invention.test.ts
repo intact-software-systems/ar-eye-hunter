@@ -1,6 +1,8 @@
 import { expect, it } from 'vitest';
 
 import { computeVolume } from '../../../../apps/fjordfall/src/drawing/extrusion.ts';
+import { reconcileCreation } from '../../../../apps/fjordfall/src/drawing/reconcile-creation.ts';
+import { composeDrawing, drawingLayer } from '../../../../apps/fjordfall/src/layers/drawing-layers.ts';
 import { assemble } from '../../../../apps/fjordfall/src/parts/invention.ts';
 import { validateParts } from '../../../../apps/fjordfall/src/parts/part-selection.ts';
 import {
@@ -15,7 +17,8 @@ function block(id: string, index: number, ink: number): WorldObject {
     return { ...item, name: id, sketch: { ...item.sketch, depth: 1, grid: Array(4096).fill(0), overrides: { [index]: ink } } };
 }
 const base = block('boat', 2080, 3);
-const donor = { ...block('sail', 0, 5), rules: base.rules, sketch: { ...block('sail', 0, 5).sketch, faceInks: { 5: 7 } } };
+const sail = block('sail', 0, 5);
+const donor = { ...sail, sketch: { ...sail.sketch, faceInks: { 5: 7 } } };
 it('mounts painted copies against each side and keeps the base identity', () => {
     for (const [side, target] of [['Top', 2016], ['Bottom', 2144], ['Left', 2079], ['Right', 2081], ['Front', 6176]] as const) {
         const result = assemble({ base, donor, side, divisor: 1, id: 'cloth' });
@@ -46,6 +49,7 @@ it('adds a third drawing without replacing locked blocks or overwriting their in
     }
     expect(result.parts?.[0]).toEqual(locked.parts[0]);
     expect(result.parts?.[1].blocks).toEqual([1952]);
+    expect(result.parts?.[1].name).toBe('sail (2)');
     expect(computeVolume(result.sketch).count).toBe(3);
 });
 it('refuses overflow without wrapping rows or cutting away the source', () => {
@@ -84,4 +88,39 @@ it('slides a sparse drawing across the base until real blocks touch', () => {
     }
     expect(result.parts?.[0].blocks).toContain(2016);
     expect(computeVolume(result.sketch).count).toBe(3);
+});
+it('keeps the added part when the player edits a different pixel in Draw', () => {
+    const grid = Array(4096).fill(0);
+    grid[2080] = 1;
+    const boat = { ...base, sketch: { ...world.sketch, grid } };
+    const joined = assemble({ base: boat, donor: boat, side: 'Top', divisor: 1, id: 'flag' });
+    if (typeof joined === 'string') {
+        throw Error(joined);
+    }
+    const changed = grid.slice();
+    changed[2081] = 2;
+    const revision = reconcileCreation(joined, { ...boat.sketch, grid: changed }, boat.sketch);
+    expect(revision.after.parts).toEqual(joined.parts);
+    expect(computeVolume(revision.after.sketch).count).toBe(18);
+});
+it('retains the depth and position of multiple attachments during a layered redraw', () => {
+    const grid = Array(4096).fill(0);
+    grid[2080] = 1;
+    const layer = { ...drawingLayer('deck', 1), grid };
+    const source = composeDrawing([layer]);
+    const boat = createObject({ ...world, sketch: source }, 'boat', { x: 0, z: 0 });
+    const front = assemble({ base: boat, donor: boat, side: 'Front', divisor: 2, id: 'bow' });
+    if (typeof front === 'string') {
+        throw Error(front);
+    }
+    const joined = assemble({ base: front, donor: boat, side: 'Top', divisor: 4, id: 'flag' });
+    if (typeof joined === 'string') {
+        throw Error(joined);
+    }
+    const changed = grid.slice();
+    changed[2081] = 2;
+    const next = composeDrawing([{ ...layer, grid: changed }]);
+    const revision = reconcileCreation(joined, next, source);
+    expect(revision.after.parts).toEqual(joined.parts);
+    expect(computeVolume(revision.after.sketch).count).toBe(17);
 });

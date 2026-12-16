@@ -2,6 +2,7 @@ import type { ReactNode } from 'react';
 
 import { EditFace } from '../drawing/face-workshop.tsx';
 import { MagicPaint } from '../materials/magic-paint.tsx';
+import { Combine } from '../parts/combine.tsx';
 import { EditSwimming } from '../swimming/edit-swimming.tsx';
 import { PersonalityPicker } from '../swimming/personality-picker.tsx';
 import { RestControls } from '../swimming/rest-controls.tsx';
@@ -40,6 +41,7 @@ export function WorkshopPanel({ studio, audio, item, children, buildSpot }: Work
                     <div className="creative-tools">
                         <MagicPaint studio={studio} item={item} />
                         <MusicMaker studio={studio} item={item} audio={audio} />
+                        <Combine studio={studio} item={item} />
                     </div>
                 )}
                 {!studio.room && item.swim && <SwimmerTools studio={studio} item={item} />}

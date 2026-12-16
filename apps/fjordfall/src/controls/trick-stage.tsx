@@ -242,13 +242,15 @@ function createPivot(model: CreationMesh) {
     return pivot;
 }
 
-interface PaintPreviewProps {
+interface ModelPreviewProps {
+    readonly label: string;
+    readonly yaw?: number;
     readonly drawing: WorldObject;
     readonly level: number;
     readonly paused: boolean;
 }
 
-export function PaintPreview({ drawing, level, paused }: PaintPreviewProps) {
+export function ModelPreview({ drawing, level, paused, label, yaw = 0 }: ModelPreviewProps) {
     const { canvas, stage, failed } = useStage(drawing, level);
     useEffect(() => {
         const preview = stage.current;
@@ -257,13 +259,13 @@ export function PaintPreview({ drawing, level, paused }: PaintPreviewProps) {
         }
         const render = () => {
             preview.atlas.animate(performance.now() / 1000, paused);
-            preview.draw({ lift: .32, yaw: 0, roll: 0 });
+            preview.draw({ lift: .32, yaw, roll: 0 });
         };
         render();
         if (!paused) {
             const timer = window.setInterval(render, 125);
             return () => window.clearInterval(timer);
         }
-    }, [stage, drawing, paused, level]);
-    return failed ? <p>Preview unavailable</p> : <canvas ref={canvas} aria-label="Magic paint preview" />;
+    }, [stage, drawing, paused, level, yaw]);
+    return failed ? <p>Preview unavailable</p> : <canvas ref={canvas} aria-label={label} />;
 }

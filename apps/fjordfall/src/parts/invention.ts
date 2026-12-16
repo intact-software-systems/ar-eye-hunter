@@ -105,9 +105,10 @@ function attachmentPoints(volume: Volume, size: number[], axis: number) {
 
 function joinPaint({ base, donor }: Assembly, copy: ReturnType<typeof sample>, start: number) {
     const sketch = base.sketch;
-    const grid = [...sketch.grid];
+    const { grid } = sketch;
     const cells = new Uint8Array(AREA * MAX_DEPTH);
     cells.set(computeVolume(sketch).cells);
+    const overrides = { ...sketch.overrides };
     const inks = { ...sketch.faceInks };
     const finishes = { ...sketch.faceFinishes };
     let depth = sketch.depth;
@@ -116,7 +117,7 @@ function joinPaint({ base, donor }: Assembly, copy: ReturnType<typeof sample>, s
         depth = Math.max(depth, 1 + Math.floor(target / AREA));
         const ink = copy.cells[source];
         cells[target] = ink;
-        grid[target % AREA] ||= ink;
+        overrides[target] = ink;
     }
     for (const [block, source] of copy.samples) {
         const target = start + block;
@@ -137,14 +138,24 @@ function joinPaint({ base, donor }: Assembly, copy: ReturnType<typeof sample>, s
             }
         }
     }
-    const overrides: Record<number, number> = {};
-    for (let i = 0; i < depth * AREA; i++) {
-        if (cells[i] !== grid[i % AREA]) {
-            overrides[i] = cells[i];
+    for (let i = sketch.depth * AREA; i < depth * AREA; i++) {
+        if (grid[i % AREA] && !cells[i]) {
+            overrides[i] = 0;
         }
     }
-    const painted = withFacePaint({ ...sketch, grid, depth, overrides }, inks);
+    const painted = withFacePaint({ ...sketch, depth, overrides }, inks);
     return withFaceFinishes(painted, finishes);
+}
+
+function partName(name: string, parts: readonly ObjectPart[] = []) {
+    const letters = Array.from(name.trim());
+    const names = new Set(parts.map((part) => part.name));
+    let candidate = letters.slice(0, 48).join('');
+    for (let n = 2; names.has(candidate); n++) {
+        const suffix = ' (' + n + ')';
+        candidate = letters.slice(0, 48 - suffix.length).join('') + suffix;
+    }
+    return candidate;
 }
 
 export function assemble(request: Assembly): WorldObject | string {
@@ -178,7 +189,7 @@ export function assemble(request: Assembly): WorldObject | string {
     const blocks = Array.from(copy.samples.keys(), (block) => start + block);
     const part: ObjectPart = {
         id,
-        name: donor.name.slice(0, 48),
+        name: partName(donor.name, base.parts),
         blocks,
         pivot: blocks[Math.floor(blocks.length / 2)],
         locked: false,

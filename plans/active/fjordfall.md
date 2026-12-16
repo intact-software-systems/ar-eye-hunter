@@ -85,11 +85,27 @@ without leaving the seat. Fins and underwater transitions remain open.
 
 [Try both paths with a boot](../../apps/fjordfall/README.md#evolving-creatures-and-transformations).
 
+### Inventions assembled from several drawings
+
+**I can use one drawing as a working part of another.** Start from a
+drawing in Create. Borrow the visible shape and paint of a saved creation,
+pick a side and a size, inspect the contact in 3D, then attach it in one
+undoable edit. Add more copies and give each a movement in Parts. The
+base controls how the whole invention travels. The source remains
+independent and keeps its own rules.
+
+Check that a player can cancel, undo, redo, animate a copied part and
+return after a save. Redrawing an unrelated pixel should leave the part
+intact. In a player session, watch whether someone can turn two drawings
+into a vehicle they recognise and find how to move one piece on its own.
+
+[Build a fish-topped boot](../../apps/fjordfall/README.md#combine-drawings-into-an-invention).
+
 ### Where to explore next
 
 | Direction | Ideas to try | What would make it worthwhile |
 | --- | --- | --- |
-| Creativity | Inventions assembled from several drawings | A player combines a boat and wheels or invents a new way across a broken bridge. |
+| Creativity | Connect moving parts to switches, lifts and other creations | A player invents a way across a broken bridge and can explain what makes it work. |
 | Living worlds | Several companions with separate memories, friendships, gardens, villages built from drawings, keepsakes and a journal | A returning player recognises a place they changed and finds a reason to revisit it. |
 | Visual magic | A Nordic storybook landscape with better water, mist, warm windows, weather, auroras and trails | The drawing remains easy to recognise on a small screen. Compare the same route on real devices before increasing detail. |
 | Creative adventures | Restore missing colours, wake a giant with music or exhibit inventions at a festival. Explore Cloud Kingdom and the Deep Blue first. | Different creations can solve the same problem. |

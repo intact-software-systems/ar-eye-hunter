@@ -7,7 +7,7 @@ import {
     useState
 } from 'react';
 
-import { PaintPreview } from '../controls/trick-stage.tsx';
+import { ModelPreview } from '../controls/trick-stage.tsx';
 import {
     colourNames,
     colours,
@@ -70,7 +70,12 @@ function PaintMixer({ studio, item, close }: MixerProps) {
                 <button onClick={dismiss}>Cancel</button>
             </div>
             <div className="paint-model">
-                <PaintPreview drawing={draft} level={studio.graphics.level} paused={paused} />
+                <ModelPreview
+                    label="Magic paint preview"
+                    drawing={draft}
+                    level={studio.graphics.level}
+                    paused={paused}
+                />
             </div>
             <button onClick={() => pause(!paused)}>{paused ? 'Resume preview' : 'Pause preview'}</button>
             <PaintChoices source={source} draft={draft} preview={preview} />
