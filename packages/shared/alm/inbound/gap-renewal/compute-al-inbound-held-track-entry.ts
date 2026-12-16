@@ -149,9 +149,10 @@ export function computeALInboundPassingEntry(
     if (observer === 'every-track' || owed) {
         return undefined;
     }
-    const steppedOver = Array.from(
+    const steppedOverSeqs = Array.from(
         { length: entry.previousPosition - completedThrough },
         (_, offset) => completedThrough + 1 + offset
     );
-    return { ...entry, previousPosition: completedThrough, passedSeqs: [...steppedOver, ...entry.passedSeqs] };
+    const fromProgress = { ...entry, previousPosition: completedThrough };
+    return { ...fromProgress, passedSeqs: [...steppedOverSeqs, ...entry.passedSeqs] };
 }
