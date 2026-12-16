@@ -280,9 +280,12 @@ test('retry a failed release without losing the chosen swim settings', async ({ 
     await expect(button(page, 'Release fish')).toBeEnabled();
     await page.evaluate(() => {
         const open = indexedDB.open.bind(indexedDB);
+        // Keep the library unavailable until the player sees the error and can retry.
+        window.addEventListener('restore-storage', () => {
+            indexedDB.open = open;
+        }, { once: true });
         indexedDB.open = (name, version) => {
-            if (name.includes('fjordfall-library')) {
-                indexedDB.open = open;
+            if (name === 'fjordfall-library') {
                 throw new Error('Storage unavailable');
             }
             return open(name, version);
@@ -295,6 +298,7 @@ test('retry a failed release without losing the chosen swim settings', async ({ 
     const workshop = page.getByRole('dialog', { name: 'Bring to life' });
     await expect(workshop.getByText(/storage/i)).toBeVisible();
     await expect(workshop.getByText(/Archipelago · Stay nearby/)).toBeVisible();
+    await page.evaluate(() => window.dispatchEvent(new Event('restore-storage')));
     await button(page, 'Release fish').click();
     await button(page, 'Edit world').click();
     const { world } = await worldFile(page);

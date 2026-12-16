@@ -89,6 +89,19 @@ for (const { landscape, resident, variation, creation } of visits) {
         await picture(page, resident + '-placement');
         await button(page, 'Place').click();
         await button(page, 'Resume play').click();
+        if (resident === 'Skim') {
+            await expect(button(page, 'Follow fish')).toBeVisible();
+            const initial = page.viewportSize()!;
+            for (const size of [{ width: 768, height: 1024 }, { width: 960, height: 720 }, initial]) {
+                await page.setViewportSize(size);
+                const residents = (await button(page, 'Hide residents').boundingBox())!;
+                const follow = (await button(page, 'Follow fish').boundingBox())!;
+                expect(
+                    residents.x + residents.width <= follow.x || residents.y + residents.height <= follow.y,
+                    'Resident and fish controls at ' + size.width
+                ).toBe(true);
+            }
+        }
         await button(page, 'Hide residents').click();
         await expect(button(page, 'Show residents')).toBeEnabled();
         await button(page, 'Edit world').click();

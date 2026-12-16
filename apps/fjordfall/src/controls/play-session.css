@@ -45,14 +45,20 @@
     top: 14px;
     right: 14px;
     gap: 6px;
-    max-width: calc(100% - 260px);
+    max-width: calc(50% - 16px);
+}
+
+@media (orientation: landscape), (min-width: 701px) {
+    .play .hud.top:has(~ .swim-actions) {
+        max-width: calc(50% - 16px);
+        flex-wrap: wrap;
+    }
 }
 
 @media (max-width: 900px) {
     .hud.swim-actions {
         top: 6px;
         right: 6px;
-        max-width: calc(100% - 238px);
         gap: 4px;
         font-size: 13px;
     }
@@ -98,15 +104,6 @@
 }
 
 @media (max-width: 900px) and (orientation: landscape) {
-    .hud.top:has(~ .swim-actions) {
-        max-width: calc(50% - 8px);
-        flex-wrap: wrap;
-    }
-
-    .hud.swim-actions {
-        max-width: calc(50% - 8px);
-    }
-
     .hud.swim-actions > button {
         padding-inline: 2px;
         overflow-wrap: anywhere;
