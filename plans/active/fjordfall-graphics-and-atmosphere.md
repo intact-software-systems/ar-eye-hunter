@@ -159,6 +159,10 @@ editable colours and natural places to attach a drawing.
 
 ### Phase 5 · Beautiful drawing materials
 
+[Compare the dragon in three finishes](../../apps/fjordfall/README.md#compare-drawing-finishes)
+and see [how all ten styles preserve handling](../../docs/decisions/fjordfall/fj67.md#fj67).
+Companion droplets, snow and tracks belong with the weather below.
+
 Let a child compare a wooden dragon, a plush dragon and an ice dragon
 side by side. Offer painted wood, clay, plush, glass, metal, crystal,
 ice, paper, jelly and magical finishes. Try soft edges, outlines, expressive

@@ -453,6 +453,22 @@ Draw a boot, choose **Make 3D** and open **Bring to life**. Try either path in s
 | --- | --- | --- |
 | ![Flower growing on a boot](first-play/phone-bloom.png) | ![Boot with folded wings and berry wheels](first-play/phone-transform-wheels.png) | ![The same boot with wings open and wheels tucked away](first-play/phone-transform-wings.png) |
 
+### Compare drawing finishes
+
+Open **Magic paint** on a 3D drawing. Choose the colour you want to
+change. The three views show the same drawing in painted wood, plush
+and ice. Pick one to see it close up. **Compare** brings the three views
+back. Try **Clay**, **Glass**, **Metal**, **Crystal**, **Paper**, **Jelly**
+or **Magical** on the same colour. **Original** removes its style.
+
+In this [phone preview](first-play/phone-dragon-finishes.png) we picked
+sky blue. The horns, eyes, wings and belly keep their own paint. The
+dragon weighs the same and grips the ground the same way in each finish.
+
+| Painted wood | Plush | Ice |
+| --- | --- | --- |
+| ![Wood grain across the dragon’s cheeks](first-play/phone-dragon-painted-wood.png) | ![A soft blue dragon with rows of tufts](first-play/phone-dragon-plush.png) | ![Frost across the dragon’s blue scales](first-play/phone-dragon-ice.png) |
+
 ### Magic paint and musical drawings
 
 Draw a boot or try the trout, then choose **Make 3D**. Both tools are in the solo Create workshop. You can also open an existing drawing for editing.

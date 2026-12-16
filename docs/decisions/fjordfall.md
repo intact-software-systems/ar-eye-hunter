@@ -68,3 +68,4 @@ The [decision record](README.md) describes the format. The area uses the prefix 
 - [FJ64](fjordfall/fj64.md#fj64) Light the porch locally and anchor drawings to the ground — In force
 - [FJ65](fjordfall/fj65.md#fj65) Give six starting views a skyline and keep the ground editable — In force
 - [FJ66](fjordfall/fj66.md#fj66) Borrow scenery as drawings with editable blocks and motors — In force
+- [FJ67](fjordfall/fj67.md#fj67) Compare ten finishes while keeping the same drawing and handling — In force
