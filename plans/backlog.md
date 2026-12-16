@@ -90,12 +90,12 @@ and it has no status list.
   completes it, every later copy waits on it, and the strict gate (D1103) ends
   each `resync-required`, as on `main`. The WS server steps over such a
   sequence since #1176 (D1106, fourth ruling); stated in
-  `docs/rallar-alm-limits.md`, "Delivery and repeats". Moving a session past it
-  needs a ruling on what replaces its resync, and the skipped sequence is not
-  announced to the application until #1185.
+  `docs/rallar-alm-limits.md`, "Delivery and repeats". #1185 moves a session
+  past it and announces the skip, ruled 2026-12-12: "Yes, in the browser now
+  (Recommended)" (its D1109).
 - At the WS server, a track that has delivered waits without bound behind a
   WS send that never reaches it while the origin keeps sending unreceipted
-  (the bird's-eye review of #1176, finding 2; the same on `main`; stated in
+  (the review of #1176; the same on `main`; stated in
   `docs/rallar-alm-limits.md`, "Delivery and repeats"). It ends only when the
   origin goes quiet past every held copy's deadline, the track holds 256
   copies, or its lifetime of about 60 minutes without a send ends. A bound at

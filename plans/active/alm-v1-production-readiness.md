@@ -1369,38 +1369,12 @@ Notes on the rows that need them:
   limits 11 to 13 are restated and limit 17 added; the cluster recipe is
   `api-v1-websocket-large-room-unicast-cluster`.
 - **R26.** [Reproduced: red unit tests and a real-path test at a running WS server, 2026-12-11.] At
-  the WS server (`every-track`) the release let a held copy go only at a position equal to one of
-  its priors, and the buffered read takes a WS-leg copy's carrier prior no lower than the position
-  at the read. Two held copies that name one carrier prior, their sequences not adjacent, therefore
-  stalled: the release delivered the lower one and passed the prior the higher one names, which
-  then stayed held, with every later copy of the track, until the origin went quiet past every held
-  copy's deadline, the track buffered 256 copies or its lifetime ended. An origin names one carrier
-  prior on two copies when the server confirmed the lower, or a newer message of its key replaced
-  it, while the send below is awaited. Ruled "Own PR now, test first (Recommended)" (D1106): #1176
-  releases the lowest held copy above the position once the position reaches or passes one of its
-  priors, at `every-track` only. Against `main`, the realistic-prior fuzz (seeds 1 and 2, 240 cases
-  for each observer) faults no case `main` handles cleanly, takes `every-track` stalls above 0 from
-  7 to 0 on each leg and leaves `addressed` identical; the 79 stalls at 0 are unchanged and belong
-  to draft #1172's work, not to this item. A release
-  that stepped over a stored copy whose own prior is above the position, which a consistent origin
-  writes with receipted sends, let that copy go. Ruled 2026-12-12 "Deliver both in order
-  (Recommended)" and "Extend #1176 now (Recommended)" (D1106): on the release, the arrival and the
-  bounded hold's entry, #1176 releases each stored copy below the one released past it first,
-  lowest first. Those two rulings approved a rewrite of each such copy's slot to wait on the
-  position it was released at. The review of 2026-12-15 found that rewrite missed slots: the queue
-  claims the release rows in work-key order, which varies with the ordering key, and where a copy's
-  delivery was read before the one below it completed, its slot still waited on a sequence with no
-  stored slot and the track stopped (`[1, 2, 4]` and nothing more, where `main` delivers `[1, 2, 6,
-  7]`). Ruled 2026-12-15 "No write, fix the check (Recommended)" (D1106): no slot is rewritten, and
-  at the WS server a delivery whose waited sequence has no stored slot and that the track's position
-  passed waits only on each delivery still owed below it, by one rule its readiness and its
-  completion's write both read. Each stored copy released on the three paths is then delivered in
-  order, in any claim order, on the ordering keys tested (`chat`, `chat-a`, `chat-b`, `chat-c`;
-  `chat1` to `chat3` at a running WS server). A track whose position rests on a sequence with no
-  stored slot continues at the WS server; at a session, as on `main`, it delivers nothing more and
-  each later copy ends `resync-required`, its own limits entry ("Stated; not ruled", under Delivery
-  and repeats) and backlog item. The WS server's unbounded wait mid-track behind a WS send that
-  never reaches it, the same on `main`, is a second limits entry there.
+  the WS server a held copy whose carrier prior the release had passed waited for good, and a stored
+  copy a later copy passed was let go. #1176 releases both in order on the release, arrival and
+  bounded-hold paths, and delivery steps over a passed sequence with no stored slot; no row is
+  rewritten (fourth ruling). Rulings, evidence and what stays open:
+  [D1106](../../docs/decisions/alm/d962-onwards.md#d1106). The session stop and the WS server's
+  unbounded wait mid-track are limits entries under Delivery and repeats.
 
 ### 5.2 Security and trust
 
