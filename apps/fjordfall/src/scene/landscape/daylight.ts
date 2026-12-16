@@ -20,6 +20,10 @@ const haze = new THREE.Color(0xb2cee5);
 const moonlight = new THREE.Color(0xb9d6ff);
 const sunlight = new THREE.Color(0xffe1b2);
 const golden = new THREE.Color(0xff9955);
+const rose = new THREE.Color(0xffd9e8);
+const peach = new THREE.Color(0xffb370);
+const pearl = new THREE.Color(0xffeada);
+const silver = new THREE.Color(0xc4dcff);
 const brightness = [2.46, 2.76, 2.86, 3.05];
 
 const showerPeriod = 24;
@@ -51,6 +55,8 @@ export class Daylight {
             : 0;
         this.precipitation = computePrecipitation(terrain?.weather ?? 'Clear', time.seconds);
         const day = this.lightTerrain(terrain, center, time);
+        const drift = time.reduced || !time.level ? 0 : time.seconds;
+        this.lightSeason(terrain, day, drift);
         this.atmosphere.visible = !!terrain && time.skyVisible;
         const sky = this.atmosphere.material.uniforms;
         sky.clearSky.value = !!terrain && (showers || this.precipitation === 'Clear');
@@ -63,7 +69,7 @@ export class Daylight {
         sky.meteors.value = terrain?.weather === 'Falling stars' ? sky.aurora.value : 0;
         const twilight = 4 * day * (1 - day);
         sky.twilight.value = sky.clearSky.value ? twilight : 0;
-        sky.drift.value = time.reduced || !time.level ? 0 : time.seconds;
+        sky.drift.value = drift;
         sky.detail.value = time.level > 0;
         sky.sunward.value.copy(this.sun.position).sub(center).normalize();
 
@@ -72,6 +78,29 @@ export class Daylight {
         this.sun.intensity = .68 * (1 - day) + brightness[time.level] * day + .7 * twilight;
         this.sun.intensity *= 1 - .32 * storm;
     }
+    private lightSeason(terrain: Terrain | undefined, day: number, drift: number) {
+        switch (terrain?.season) {
+            case 'Spring':
+                this.fog.color.lerp(rose, .84 * day);
+                break;
+            case 'Summer':
+                this.fog.color.lerp(peach, .9 * day);
+                this.sun.color.lerp(peach, .72 * day);
+                if (!terrain.dayCycleMinutes && day) {
+                    this.sun.position.set(10, 9, -46).add(this.sun.target.position);
+                }
+                break;
+            case 'Autumn':
+                this.fog.density *= 1 + (.55 + .15 * Math.sin(drift * .23)) * day;
+                this.fog.color.lerp(pearl, .83 * day);
+                break;
+            case 'Winter':
+                this.sun.color.lerp(silver, .58 * day);
+                this.fog.color.lerp(silver, day);
+                break;
+        }
+    }
+
     private lightTerrain(terrain: Terrain | undefined, center: THREE.Vector3, time: SkyView) {
         const { sun, sky, fog } = this;
         const clear = terrain?.weather !== 'Rain' && terrain?.weather !== 'Snow';
@@ -95,7 +124,8 @@ export class Daylight {
         const phase = (time.seconds / (60 * terrain.dayCycleMinutes) + (terrain.night ? .5 : 0)) % 1;
         const angle = phase * Math.PI * 2;
         const height = Math.cos(angle), sweep = Math.sin(angle);
-        const day = THREE.MathUtils.smoothstep(height, -.55, .55);
+        const summer = terrain.season === 'Summer';
+        const day = summer ? .64 + .36 * (height + 1) / 2 : THREE.MathUtils.smoothstep(height, -.55, .55);
         this.night = day < .5;
         const twilight = 4 * day * (1 - day);
         const horizon = sweep > 0 ? evening : morning;
@@ -108,7 +138,11 @@ export class Daylight {
         if (sweep < 0 && time.level >= 2) {
             fog.density *= 1 + .85 * twilight;
         }
-        sun.position.set(40 * height + 25 * sweep, 8 + 27 * height * height, 25 * height - 40 * sweep).add(center);
+        sun.position.set(
+            40 * height + 25 * sweep,
+            8 + 27 * (summer ? (height + 1) / 2 : height * height),
+            25 * height - 40 * sweep
+        ).add(center);
         return day;
     }
 }

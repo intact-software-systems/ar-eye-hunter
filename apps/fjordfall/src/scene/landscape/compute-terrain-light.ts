@@ -42,13 +42,14 @@ const palette: Record<TerrainMaterial, string> = {
 };
 
 export function computeTerrainLight(
-    { material, outside, cell, submerged }: TerrainFace,
+    face: TerrainFace,
     world: Terrain,
     axes: { u: THREE.Vector3; v: THREE.Vector3; normal: THREE.Vector3; }
 ): TerrainLight {
+    const { material, outside, cell, submerged } = face;
     const water = material === 'Water';
     const depth = water ? computeWaterDepth(world, cell, -1) : submerged ? computeWaterDepth(world, outside, 1) : 0;
-    const color = computeFaceTint(material, depth).multiplyScalar(
+    const color = computeFaceTint(resolvePigment(world, face), depth, water).multiplyScalar(
         0.95 + 0.05 * Math.sin((cell.x + .5) * 23 + (cell.z + .5) * 9)
     );
     const light = depth ? fullLight : computeCornerLight(world, outside, axes);
@@ -71,13 +72,47 @@ function computeWaterDepth(world: Terrain, start: Cell, step: number) {
     return depth;
 }
 
-function computeFaceTint(material: TerrainMaterial, depth: number) {
-    const color = new THREE.Color(palette[material]);
+function resolvePigment(world: Terrain, { material, cell, outside, submerged }: TerrainFace) {
+    if (!world.season || submerged || material === 'Water') {
+        return palette[material];
+    }
+    const { season } = world;
+    const top = outside.y > cell.y;
+    if (season === 'Winter' && top && (material === 'Sand' || material === 'Rock' || material === 'Leaves')) {
+        return '#e4f6ff';
+    }
+    if (material !== 'Grass' && material !== 'Leaves') {
+        return palette[material];
+    }
+    const grove = Math.sin(cell.x * .57 + cell.z * .36) + Math.sin(cell.z * .73 - cell.x * .27);
+    if (material === 'Grass') {
+        switch (season) {
+            case 'Spring':
+                return grove > .4 ? '#93d978' : '#76c776';
+            case 'Summer':
+                return '#9fba45';
+            case 'Autumn':
+                return grove > .4 ? '#da983e' : '#cab05b';
+            case 'Winter':
+                return top ? '#d3eaff' : '#94b4cf';
+        }
+    }
+    if (season === 'Spring') {
+        return grove > .1 ? '#ff99b6' : '#ffcfdf';
+    }
+    if (season === 'Autumn') {
+        return grove > .4 ? '#ffbd31' : grove < -.4 ? '#c44925' : '#f88623';
+    }
+    return palette.Leaves;
+}
+
+function computeFaceTint(pigment: string, depth: number, surface: boolean) {
+    const color = new THREE.Color(pigment);
     if (!depth) {
         return color;
     }
     const water = lagoon.clone().lerp(channel, 1 - Math.exp(-(depth - 1) * .42));
-    if (material === 'Water') {
+    if (surface) {
         return water;
     }
     const light = Math.exp(-.21 * depth);

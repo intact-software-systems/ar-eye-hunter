@@ -1,3 +1,4 @@
+import type { Participant } from '../play/participant.ts';
 import type { PlayObject, PlaySpace } from '../play/play-space.ts';
 import { onGround, type Footprint } from '../world/footprint.ts';
 import { inside, supportAt, terrainCell } from './voxel-world.ts';
@@ -55,6 +56,23 @@ export function surfaceAllows(driver: PlayObject, box: Footprint, space: PlaySpa
         return driver.material === 'Wood' || enabled?.includes('Float');
     }
     return !enabled || enabled.includes('Drive') || !enabled.some((name) => name === 'Fly' || name === 'Float');
+}
+
+export function computeWalkingSpeed(player: Participant, motion: Participant.Motion | undefined) {
+    const walking = 4;
+    if (!motion?.soloFreePlay || player.altitude || player.held) {
+        return walking;
+    }
+    const { space } = motion;
+    const terrain = space.terrain;
+    if (
+        terrain?.season !== 'Winter' || !terrain.iceWalking || space.diving || onRainbowBridge(player.pedestrian, space)
+    ) {
+        return walking;
+    }
+    const { x, z } = player.pedestrian;
+    const underfoot = terrainCell(terrain, { x: Math.floor(x), z: Math.floor(z), y: player.floor - 1 });
+    return underfoot === 'Water' ? 6 : walking;
 }
 
 export function onRainbowBridge(body: Footprint, space: PlaySpace) {

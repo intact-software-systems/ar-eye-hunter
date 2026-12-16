@@ -50,15 +50,7 @@ export class WaterSurface extends THREE.MeshLambertMaterial {
                 reflections: this.reflections,
                 sunGlint: this.sunGlint
             });
-            shader.vertexShader = surface + 'attribute vec4 bankDistance; attribute float waterDepth;\n' +
-                shader.vertexShader.replace(
-                    '#include <uv_vertex>',
-                    `
-                    #include <uv_vertex>
-                    banks = bankDistance;
-                    layers = waterDepth;
-                    waterPoint = position;`
-                );
+            shader.vertexShader = toSurfaceShader(shader.vertexShader);
             shader.fragmentShader = surface + northernSky + meadowWind + 'uniform bool meadow; ' +
                 'uniform bool reflections; uniform float sunGlint;\n' +
                 shader.fragmentShader.replace('#include <opaque_fragment>', highlights);
@@ -72,4 +64,43 @@ export class WaterSurface extends THREE.MeshLambertMaterial {
             ? THREE.MathUtils.smoothstep(daylight.sun.intensity, .3, 2.8)
             : 0;
     }
+}
+
+export function createLakeIce() {
+    const ice = new THREE.MeshLambertMaterial({
+        transparent: true,
+        depthWrite: false,
+        color: 0x96e7ff,
+        opacity: .46
+    });
+    ice.onBeforeCompile = (shader) => {
+        shader.vertexShader = toSurfaceShader(shader.vertexShader);
+        shader.fragmentShader = surface + shader.fragmentShader.replace(
+            '#include <opaque_fragment>',
+            `
+            if (layers > 0.) {
+                vec2 p = waterPoint.xz;
+                float edge = min(min(banks.x,banks.y), min(banks.z,banks.w));
+                float seam = abs(fract(dot(p,vec2(.42,.19)) + .06*sin(p.y*4.) + .025*sin(p.x*8.))-.5);
+                float line = (1.-smoothstep(.004,.015,seam))*smoothstep(.1,.8,sin(p.y*2.-p.x));
+                float frost = max(line,1.-smoothstep(.05,.28,edge+.052*sin(7.*p.y+3.*p.x)));
+                outgoingLight *= mix(vec3(.87,.96,1.), vec3(2.7,1.37,1.15), frost);
+                diffuseColor.a += .28*frost;
+            }
+            #include <opaque_fragment>`
+        );
+    };
+    return ice;
+}
+
+function toSurfaceShader(vertexShader: string) {
+    return surface + 'attribute vec4 bankDistance; attribute float waterDepth;\n' +
+        vertexShader.replace(
+            '#include <uv_vertex>',
+            `
+                    #include <uv_vertex>
+                    banks = bankDistance;
+                    layers = waterDepth;
+                    waterPoint = position;`
+        );
 }

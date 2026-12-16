@@ -706,7 +706,8 @@ export class SoloPlay {
         solo?: { readonly steering: Steering | undefined; }
     ): ReadonlyMap<string, PlayFrame> {
         this.cues = [];
-        const inventions = !!solo && !this.access && !this.game;
+        const soloSandbox = !!solo && !this.access && !this.game;
+        const soloFreePlay = soloSandbox && !this.previewId && !this.previewMode && !this.bridge;
         let { everyone, players } = this.roster(inputs);
         if (!this.tick) {
             this.watchRelease();
@@ -737,16 +738,17 @@ export class SoloPlay {
             }
             for (const player of players) {
                 player.move({
+                    soloFreePlay,
                     source: inputs.get(player.id)!,
                     tail,
-                    space: { ...this.space(player), inventions, rainbowBridge: this.crossing.bridge },
+                    space: { ...this.space(player), inventions: soloSandbox, rainbowBridge: this.crossing.bridge },
                     tick: this.tick
                 });
             }
             for (const player of players) {
-                player.interactWith({ ...this.space(), inventions }, this.tick);
+                player.interactWith({ ...this.space(), inventions: soloSandbox }, this.tick);
             }
-            this.advanceObjectsAndRules(players, solo?.steering, inventions);
+            this.advanceObjectsAndRules(players, solo?.steering, soloSandbox);
             for (const player of players) {
                 this.trial?.motion(player, this.terrain, this.tick);
                 player.clearEdges();

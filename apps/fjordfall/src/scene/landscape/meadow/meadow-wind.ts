@@ -1,8 +1,10 @@
 import * as THREE from 'three';
 
+import type { Terrain } from '../../../terrain/landscapes.ts';
 import type { Plant } from './compute-meadow.ts';
 
 export interface MeadowWind {
+    readonly season: THREE.Uniform<number>;
     readonly drift: THREE.IUniform<number>;
     readonly focus: THREE.Uniform<THREE.Vector2>;
 }
@@ -14,6 +16,28 @@ float gust(vec2 root, float t){
     float pulse = smoothstep(-.48,.94,sin(front));
     return .09 + pulse * (.76 + .15*sin(front*3. + root.y*.4));
 }
+`;
+
+export function resolveLeafSeason(season: Terrain['season']) {
+    return season ? { Spring: 1, Summer: 0, Autumn: 2, Winter: 3 }[season] : 0;
+}
+
+const foliage = `
+#include <color_vertex>
+#ifdef USE_COLOR
+    float variation = fract(dot(instanceMatrix[3].xz,vec2(.71,.37)));
+    if (leafSeason==1 && (loose || (blossom && position.y>.29 && color.g<max(color.r,color.b)))) {
+        vColor.rgb=mix(vec3(1.,.12,.38),vec3(1.,.86,.94),variation);
+    }
+    if (leafSeason==2 && (loose || color.g>color.r)) {
+        vec3 maple=mix(vec3(.85,.115,.025),vec3(.98,.58,.03),variation);
+        vColor.rgb=maple*(.43+color.g);
+    }
+    if (leafSeason==3) {
+        float frost=tree ? smoothstep(.53,1.15,position.y) : smoothstep(.01,.34,position.y);
+        vColor.rgb=mix(vColor.rgb,vec3(.67,.83,1.),frost*.94);
+    }
+#endif
 `;
 
 const bend = `
@@ -40,6 +64,9 @@ export function createMeadowMaterial(kind: Plant, wind: MeadowWind, reach: THREE
     material.onBeforeCompile = (shader) => {
         Object.assign(shader.uniforms, {
             drift: wind.drift,
+            leafSeason: wind.season,
+            blossom: { value: kind === 'Flowers' },
+            tree: { value: pine },
             focus: wind.focus,
             reach,
             lag: { value: pine ? .36 : 0 },
@@ -48,8 +75,8 @@ export function createMeadowMaterial(kind: Plant, wind: MeadowWind, reach: THREE
             loose: { value: kind === 'Leaf' }
         });
         shader.vertexShader = meadowWind +
-            'uniform vec2 focus; uniform float reach, drift, lag, stem, flex; uniform bool loose;\n' +
-            shader.vertexShader.replace('#include <begin_vertex>', bend);
+            'uniform int leafSeason; uniform bool tree, blossom; uniform vec2 focus; uniform float reach, drift, lag, stem, flex; uniform bool loose;\n' +
+            shader.vertexShader.replace('#include <color_vertex>', foliage).replace('#include <begin_vertex>', bend);
     };
     return material;
 }

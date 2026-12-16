@@ -13,11 +13,12 @@ import {
 import type { Daylight } from '../daylight.ts';
 import {
     computeMeadow,
+    supportsMeadow,
     type Plant,
     type Planting
 } from './compute-meadow.ts';
 import { createFallbackPlant } from './create-fallback-plant.ts';
-import { createMeadowMaterial, type MeadowWind } from './meadow-wind.ts';
+import { createMeadowMaterial, resolveLeafSeason, type MeadowWind } from './meadow-wind.ts';
 
 const travelMargin = 5;
 const plants: readonly Plant[] = ['Grass', 'Flowers', 'Reeds', 'Pine', 'Leaf'];
@@ -53,6 +54,7 @@ export class Meadow {
     constructor(daylight: Daylight, models: ThreeRigidModels, refresh: () => void) {
         this.wind = {
             drift: daylight.atmosphere.material.uniforms.drift,
+            season: new THREE.Uniform(0),
             focus: new THREE.Uniform(new THREE.Vector2())
         };
         this.models = models;
@@ -67,10 +69,11 @@ export class Meadow {
         this.spawn = spawn;
         this.patches.clear();
         this.chunks = undefined;
-        if (world?.landscape !== 'Grasslands' || world.generation?.vegetation === 0) {
+        if (!world || !supportsMeadow(world)) {
             this.close();
             return;
         }
+        this.wind.season.value = resolveLeafSeason(world.season);
         if (this.lifetime) {
             return;
         }

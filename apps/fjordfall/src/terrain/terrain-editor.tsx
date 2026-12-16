@@ -1,7 +1,11 @@
 import { useState } from 'react';
 
 import type { Studio } from '../world/studio.ts';
-import { TerrainChoice, WeatherChoice } from './authoring/terrain-choice.tsx';
+import {
+    SeasonChoice,
+    TerrainChoice,
+    WeatherChoice
+} from './authoring/terrain-choice.tsx';
 import { DayCycle } from './day-cycle.tsx';
 import {
     createTerrain,
@@ -155,6 +159,13 @@ function EnvironmentControls({ terrain, save }: EnvironmentProps) {
                 minutes={terrain.dayCycleMinutes}
                 value={terrain.weather}
                 change={(weather) => save({ ...terrain, weather })}
+            />
+            <SeasonChoice
+                value={terrain}
+                change={(settings) => {
+                    const { season, iceWalking, ...original } = terrain;
+                    save({ ...original, ...settings });
+                }}
             />
             <label>
                 Fog<input

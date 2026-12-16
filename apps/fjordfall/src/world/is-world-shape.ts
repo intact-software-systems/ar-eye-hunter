@@ -31,6 +31,7 @@ import {
     climates,
     dayLengths,
     landscapes,
+    seasons,
     sizes,
     terrainMaterials,
     weatherChoices
@@ -234,14 +235,27 @@ export const worldObject = record({
         )
     }, { rideable: { type: 'boolean' } })
 });
-export const cycleField = { dayCycleMinutes: { enum: dayLengths } };
-export const landscapeFields = {
-    landscape: { enum: landscapes },
-    size: { enum: sizes },
-    seed: integer(0, 2147483647),
-    night: { type: 'boolean' },
-    weather: { enum: weatherChoices }
-};
+export function landscapeRecord(required: Record<string, object>, optional: Record<string, object> = {}) {
+    return {
+        ...record({
+            landscape: { enum: landscapes },
+            size: { enum: sizes },
+            seed: integer(0, 2147483647),
+            night: { type: 'boolean' },
+            weather: { enum: weatherChoices },
+            ...required
+        }, {
+            dayCycleMinutes: { enum: dayLengths },
+            season: { enum: seasons },
+            iceWalking: { type: 'boolean' },
+            ...optional
+        }),
+        anyOf: [
+            { properties: { iceWalking: { const: false } } },
+            { properties: { season: { const: 'Winter' } }, required: ['season'] }
+        ]
+    };
+}
 export const generationSchema = record({
     mountains: integer(0, 100),
     water: integer(0, 100),
@@ -284,8 +298,7 @@ export const isWorldShape = new Ajv({ strict: true }).compile<FjordWorld>(record
         spawn: point,
         objectives: list(objective, 64)
     }, { diving: { type: 'boolean' }, quest: { type: 'boolean' }, rounds: integer(1, 9) }),
-    terrain: record({
-        ...landscapeFields,
+    terrain: landscapeRecord({
         fog: integer(0, 100),
         edits: {
             type: 'object',
@@ -294,7 +307,6 @@ export const isWorldShape = new Ajv({ strict: true }).compile<FjordWorld>(record
             additionalProperties: { enum: terrainMaterials }
         }
     }, {
-        ...cycleField,
         generation: generationSchema
     })
 }));

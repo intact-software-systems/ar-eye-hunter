@@ -6,7 +6,7 @@ import type { GroundPoint } from '../world/fjord-world.ts';
 import { buildChunk } from './build-chunk.ts';
 import type { Daylight } from './landscape/daylight.ts';
 import { UnderwaterLight, type WaterView } from './landscape/underwater-light.ts';
-import { WaterSurface } from './landscape/water-surface.ts';
+import { createLakeIce, WaterSurface } from './landscape/water-surface.ts';
 
 export class TerrainMesh extends THREE.Group {
     private current?: Terrain;
@@ -18,6 +18,7 @@ export class TerrainMesh extends THREE.Group {
         opacity: .15,
         depthWrite: false
     });
+    private readonly ice = createLakeIce();
     private ripples?: WaterSurface;
     private readonly underwater = new UnderwaterLight(this.material);
     private surface: THREE.Material = this.water;
@@ -26,6 +27,9 @@ export class TerrainMesh extends THREE.Group {
         let surface: THREE.Material = this.water;
         if (view.depth > 0) {
             surface = this.underwater.underside;
+        }
+        else if (this.current?.season === 'Winter' && this.current.iceWalking) {
+            surface = this.ice;
         }
         else if (view.level > 0) {
             this.ripples ??= new WaterSurface(daylight, this.water);
@@ -126,6 +130,7 @@ export class TerrainMesh extends THREE.Group {
         this.queue = [];
         this.material.dispose();
         this.water.dispose();
+        this.ice.dispose();
         this.ripples?.dispose();
         this.underwater.underside.dispose();
         this.removeFromParent();

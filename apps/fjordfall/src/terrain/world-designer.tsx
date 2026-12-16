@@ -5,7 +5,11 @@ import { PresetLibrary } from '../library/preset-library.tsx';
 import { MaterialSlider } from '../materials/material-slider.tsx';
 import type { Quality } from '../scene/graphics-quality.ts';
 import { LandscapeSurvey, previewPhases } from './authoring/landscape-survey.tsx';
-import { TerrainChoice, WeatherChoice } from './authoring/terrain-choice.tsx';
+import {
+    SeasonChoice,
+    TerrainChoice,
+    WeatherChoice
+} from './authoring/terrain-choice.tsx';
 import { DayCycle } from './day-cycle.tsx';
 import {
     climates,
@@ -37,6 +41,7 @@ interface Design {
     readonly seed: string;
     readonly overrides: Partial<Generation>;
     readonly weather: Terrain['weather'];
+    readonly seasonal: Pick<Terrain, 'season' | 'iceWalking'>;
     readonly night: boolean;
     readonly minutes: Terrain['dayCycleMinutes'];
     readonly light: string;
@@ -61,6 +66,7 @@ const initial: Design = {
     seed: '7',
     overrides: {},
     weather: 'Clear',
+    seasonal: {},
     night: false,
     minutes: undefined,
     light: 'Start',
@@ -139,7 +145,7 @@ function useDesign() {
 }
 
 function useDesignTerrain(design: Design, active: boolean) {
-    const { landscape, size, seed, overrides, weather, night, minutes } = design;
+    const { landscape, size, seed, overrides, weather, seasonal, night, minutes } = design;
     const valid = /^\d+$/.test(seed) && Number(seed) <= 2147483647;
     const value = valid ? Number(seed) : 0;
     const generation = useMemo<Generation>(() => ({
@@ -156,10 +162,11 @@ function useDesignTerrain(design: Design, active: boolean) {
     }, [active, landscape, size, value, generation]);
     const terrain = useMemo(() => ({
         ...ground,
+        ...seasonal,
         weather,
         night,
         ...(minutes ? { dayCycleMinutes: minutes } : {})
-    }), [ground, weather, night, minutes]);
+    }), [ground, seasonal, weather, night, minutes]);
 
     return { ground, generation, terrain, valid };
 }
@@ -229,6 +236,7 @@ function SkyControls({ design, change }: DesignControls) {
                 value={design.weather}
                 change={(weather) => change({ ...design, weather })}
             />
+            <SeasonChoice value={design.seasonal} change={(seasonal) => change({ ...design, seasonal })} />
         </>
     );
 }
@@ -289,6 +297,7 @@ function Templates({ design, change, generation, valid, draw }: TemplateProps) {
                     size,
                     seed: valid ? Number(seed) : -1,
                     generation,
+                    ...design.seasonal,
                     ...(minutes ? { dayCycleMinutes: minutes } : {}),
                     night,
                     weather
@@ -297,6 +306,8 @@ function Templates({ design, change, generation, valid, draw }: TemplateProps) {
                     <small>
                         {file.landscape} · {file.size} m · Seed {file.seed} · {file.weather} ·{' '}
                         {file.night ? 'Night' : 'Day'}
+                        {file.season && ' · ' + file.season}
+                        {file.iceWalking && ' · Skating'}
                         {file.dayCycleMinutes ? ' · ' + file.dayCycleMinutes + ' min cycle' : ''}
                         {file.generation.map ? ' · Painted map' : ''}
                     </small>
@@ -308,6 +319,10 @@ function Templates({ design, change, generation, valid, draw }: TemplateProps) {
                         size: file.size,
                         seed: String(file.seed),
                         overrides: file.generation,
+                        seasonal: {
+                            ...(file.season && { season: file.season }),
+                            ...(file.iceWalking && { iceWalking: true })
+                        },
                         weather: file.weather,
                         night: file.night,
                         minutes: file.dayCycleMinutes

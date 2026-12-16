@@ -1,4 +1,6 @@
 import { mappedLevel, type WorldMap } from './world-map.ts';
+
+export const seasons = ['Spring', 'Summer', 'Autumn', 'Winter'] as const;
 export const landscapes = [
     'Fjordfall',
     'Archipelago',
@@ -23,6 +25,8 @@ export interface Generation {
 }
 export const dayLengths = [2, 10, 30] as const;
 export interface Terrain {
+    readonly season?: typeof seasons[number];
+    readonly iceWalking?: boolean;
     readonly dayCycleMinutes?: typeof dayLengths[number];
     readonly generation?: Generation;
     readonly landscape: typeof landscapes[number];

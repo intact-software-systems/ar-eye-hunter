@@ -40,3 +40,26 @@ it('keeps world and reusable design weather choices in sync and rejects unknown 
         expect(isTemplateFile({ ...file, weather })).toBe(allowed);
     }
 });
+
+it('allows seasonal worlds and templates with skating opt-in only in winter', () => {
+    const terrain = createTerrain('Fjordfall', 256, 2);
+    for (
+        const [settings, allowed] of [
+            [{}, true],
+            [{ season: 'Spring' }, true],
+            [{ season: 'Summer' }, true],
+            [{ season: 'Autumn' }, true],
+            [{ season: 'Winter' }, true],
+            [{ season: 'Winter', iceWalking: true }, true],
+            [{ season: 'Winter', iceWalking: false }, true],
+            [{ season: 'Winter', iceWalking: 'yes' }, false],
+            [{ season: 'Summer', iceWalking: true }, false],
+            [{ iceWalking: true }, false],
+            [{ season: 'Monsoon' }, false]
+        ] as const
+    ) {
+        const world = { ...createWorld('season'), terrain: { ...terrain, ...settings } };
+        expect(validateWorld(JSON.parse(JSON.stringify(world))).length === 0).toBe(allowed);
+        expect(isTemplateFile({ ...file, ...settings })).toBe(allowed);
+    }
+});

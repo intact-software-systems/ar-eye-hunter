@@ -1,6 +1,10 @@
 import { useId } from 'react';
 
-import { weatherChoices, type Terrain } from '../landscapes.ts';
+import {
+    seasons,
+    weatherChoices,
+    type Terrain
+} from '../landscapes.ts';
 
 interface TerrainChoiceProps<T extends string | number> {
     readonly label: string;
@@ -16,6 +20,41 @@ interface WeatherChoiceProps {
     readonly night: boolean;
     readonly minutes: Terrain['dayCycleMinutes'];
     readonly change: (weather: Terrain['weather']) => void;
+}
+
+interface SeasonChoiceProps {
+    readonly value: Pick<Terrain, 'season' | 'iceWalking'>;
+    readonly change: (settings: Pick<Terrain, 'season' | 'iceWalking'>) => void;
+}
+
+export function SeasonChoice({ value, change }: SeasonChoiceProps) {
+    const hint = useId();
+    return (
+        <>
+            <TerrainChoice
+                label="Season"
+                choices={['Original', ...seasons] as const}
+                value={value.season ?? 'Original'}
+                change={(season) => change(season === 'Original' ? {} : { season })}
+            />
+            {value.season === 'Winter' && (
+                <>
+                    <label>
+                        Skate on frozen lakes
+                        <input
+                            type="checkbox"
+                            aria-describedby={hint}
+                            checked={value.iceWalking ?? false}
+                            onChange={(event) => change({ season: 'Winter', iceWalking: event.currentTarget.checked })}
+                        />
+                    </label>
+                    <small id={hint}>
+                        You can already walk across water. Skate to glide faster on foot in solo free play only.
+                    </small>
+                </>
+            )}
+        </>
+    );
 }
 
 export function WeatherChoice({ value, night, minutes, change }: WeatherChoiceProps) {

@@ -12,7 +12,7 @@ import {
 import { BLOCK_SIZE } from '../drawing/extrusion.ts';
 import { sampleAnimation } from '../parts/animation.ts';
 import type { inputTriggers, ObjectRule } from '../rules/object-rule.ts';
-import { onRainbowBridge } from '../terrain/travel-surface.ts';
+import { computeWalkingSpeed, onRainbowBridge } from '../terrain/travel-surface.ts';
 import { groundLevel, supportAt } from '../terrain/voxel-world.ts';
 import type { Footprint } from '../world/footprint.ts';
 import {
@@ -47,6 +47,7 @@ export const step = 1 / 60;
 
 export namespace Participant {
     export interface Motion {
+        readonly soloFreePlay?: boolean;
         readonly source: PlayInput | TickInput;
         readonly tail: number;
         readonly space: PlaySpace;
@@ -63,7 +64,7 @@ export class Participant {
         const input = 'sample' in source ? source.sample() : source;
         this.yaw -= input.lookX;
         this.pitch = Math.max(-1.45, Math.min(1.45, this.pitch - input.lookY));
-        this.pedestrian = this.walk(input);
+        this.pedestrian = this.walk(input, undefined);
         this.clearEdges();
     }
     team = '';
@@ -214,7 +215,7 @@ export class Participant {
         this.altitude = Math.max(0, this.altitude + this.impulse * step);
         this.impulse = this.altitude > 0 ? this.impulse - this.gravity * step : 0;
         const from = driver?.box ?? this.pedestrian;
-        const to = driver ? this.drive(input, driver) : this.walk(input);
+        const to = driver ? this.drive(input, driver) : this.walk(input, motion);
         const { box, contacts, stopped } = sweep({
             from,
             to,
@@ -539,9 +540,10 @@ export class Participant {
             pitch: angles.x
         };
     }
-    private walk(input: PlayInput): Footprint {
+    private walk(input: PlayInput, motion: Participant.Motion | undefined): Footprint {
         this.yaw -= input.turn * 2.4 * step;
-        const distance = 4 * step / Math.max(1, Math.hypot(input.move, input.strafe));
+        const speed = computeWalkingSpeed(this, motion);
+        const distance = speed * step / Math.max(1, Math.hypot(input.move, input.strafe));
         return walkingFootprint({
             x: this.pedestrian.x + distance * (input.strafe * Math.cos(this.yaw) - input.move * Math.sin(this.yaw)),
             z: this.pedestrian.z - distance * (input.strafe * Math.sin(this.yaw) + input.move * Math.cos(this.yaw))

@@ -1,8 +1,10 @@
 import Ajv from 'ajv';
+
 import { readPresetFile } from '../library/local-presets.ts';
-import { cycleField, generationSchema, landscapeFields, record } from '../world/is-world-shape.ts';
+import { generationSchema, landscapeRecord } from '../world/is-world-shape.ts';
 import type { Generation, Terrain } from './landscapes.ts';
-export interface TemplateFile {
+
+export interface TemplateFile extends Pick<Terrain, 'season' | 'iceWalking'> {
     readonly format: 'fjordfall-template-v1';
     readonly name: string;
     readonly landscape: Terrain['landscape'];
@@ -13,12 +15,13 @@ export interface TemplateFile {
     readonly night: boolean;
     readonly generation: Generation;
 }
-export const isTemplateFile = new Ajv({ strict: true }).compile<TemplateFile>(record({
+
+export const isTemplateFile = new Ajv({ strict: true }).compile<TemplateFile>(landscapeRecord({
     format: { const: 'fjordfall-template-v1' },
     name: { type: 'string', maxLength: 40, pattern: '\\S' },
-    ...landscapeFields,
     generation: generationSchema
-}, cycleField));
+}));
+
 export function readTemplateFile(file: Pick<File, 'size' | 'text'>) {
     return readPresetFile(file, 'template', isTemplateFile);
 }
