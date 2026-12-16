@@ -129,6 +129,7 @@ test('session controls survive a world switch when device storage is unavailable
     await button(page, 'Close').click();
     await button(page, 'Choose world').click();
     await button(page, 'Archipelago').click();
+    await button(page, 'Edit world').click();
     await button(page, 'Worlds').click();
     await page.getByText('Touch layout', { exact: true }).click();
     await expect(page.getByLabel('Left-handed play')).toBeChecked({ timeout: 1000 });

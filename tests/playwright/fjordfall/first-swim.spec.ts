@@ -7,7 +7,7 @@ import {
 import {
     button,
     drawInQuickWorld,
-    hasTroutAndWater,
+    hasDrawingAndWater,
     loseGraphicsContext,
     picture,
     worldFile
@@ -17,7 +17,7 @@ async function expectTroutInWater(page: Page) {
     const preview = page.getByLabel('Swimming preview');
     await expect.poll(async () => {
         const png = await preview.screenshot();
-        return page.evaluate(hasTroutAndWater, png.toString('base64'));
+        return page.evaluate(hasDrawingAndWater, { bytes: png.toString('base64'), drawing: 'trout' as const });
     }, { timeout: 6000 }).toBe(true);
 }
 

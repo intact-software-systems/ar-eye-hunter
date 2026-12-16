@@ -13,7 +13,7 @@ test('build a conditional rule with logic blocks, switch views and reorder its a
     await button(page, 'When · Choose a trigger').click();
     await page.getByLabel('When').selectOption('Touch begins');
     await button(page, 'If · Always').click();
-    await page.getByLabel('If').selectOption('Closed');
+    await page.getByRole('combobox', { name: 'If', exact: true }).selectOption('Closed');
     await button(page, 'Then 1 · Choose an action').click();
     await page.getByLabel('Then').selectOption('Light up');
     await button(page, 'Add action block').click();

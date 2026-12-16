@@ -529,7 +529,9 @@ for (const dismiss of [false, true]) {
             const reader = await page.context().newPage();
             try {
                 await reader.goto('/#studio');
-                await expect(button(reader, 'Build').or(button(reader, 'Edit world'))).toBeVisible();
+                // A second tab loads the saved world while the first is still rendering Play.
+                await expect(button(reader, 'Build').or(button(reader, 'Edit world')))
+                    .toBeVisible({ timeout: 30000 });
                 if (await button(reader, 'Edit world').isVisible()) {
                     await button(reader, 'Edit world').click();
                 }

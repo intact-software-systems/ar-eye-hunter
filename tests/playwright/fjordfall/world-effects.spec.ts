@@ -1,6 +1,12 @@
 import { expect, test } from '@playwright/test';
+import sharp from 'sharp';
 
-import { button, drawBoot, picture, place } from './studio-controls.ts';
+import {
+    button,
+    drawBoot,
+    picture,
+    place
+} from './studio-controls.ts';
 
 test('the full Stop instruction stays above the sticky actions for Call companion', async ({ page }) => {
     await page.goto('/#studio');
@@ -68,7 +74,8 @@ test('a flying boot can start and stop a decorative rainbow without leaving the 
     try {
         await expect(page.getByText(/^[1-9][0-9]* km\/h$/)).toBeVisible();
         const stop = button(page, 'Stop Rainbow trail');
-        await expect(stop).toContainText(/4 m radius · (1[01]|[1-9]) s/);
+        // The fixed-step clock needs at least twelve rendered frames to count down one second.
+        await expect(stop).toContainText(/4 m radius · (1[01]|[1-9]) s/, { timeout: 20000 });
         await expect(stop).toBeInViewport({ ratio: 1 });
         await picture(page, 'flying-rainbow');
         await stop.click();
@@ -98,30 +105,26 @@ test('try flowers around a stationary drawing on Low with reduced motion', async
     await button(page, 'Try World effect').click();
     const start = button(page, 'Start Open flowers');
     await expect(start).toBeInViewport({ ratio: 1 });
-    const petals = async () => page.evaluate(countPetalPixels, (await page.screenshot()).toString('base64'));
+    const petals = async (path?: string) => countPetalPixels(await page.screenshot({ path }));
     const before = await petals();
     await start.click();
     const stop = button(page, 'Stop Open flowers');
     await expect(stop).toBeInViewport({ ratio: 1 });
-    await picture(page, 'flowers');
-    await expect.poll(petals).toBeGreaterThan(before + 20);
+    const flowers = test.info().outputPath('flowers.png');
+    await expect.poll(() => petals(flowers)).toBeGreaterThan(before + 20);
     await stop.click();
     await expect(start).toBeVisible();
     await expect.poll(petals).toBeLessThan(before + 10);
 });
 
-async function countPetalPixels(bytes: string) {
-    const image = new Image();
-    image.src = 'data:image/png;base64,' + bytes;
-    await image.decode();
-    const canvas = document.createElement('canvas');
-    canvas.width = image.width;
-    canvas.height = image.height;
-    const context = canvas.getContext('2d')!;
-    context.drawImage(image, 0, 0);
-    const pixels = context.getImageData(0, image.height * .3, image.width, image.height * .4).data;
+async function countPetalPixels(bytes: Buffer) {
+    // Keep PNG decoding off the browser thread that is painting the effect.
+    const { data: pixels, info } = await sharp(bytes).removeAlpha().raw().toBuffer({ resolveWithObject: true });
+    const stride = info.width * info.channels;
+    const start = Math.floor(info.height * .3) * stride;
+    const end = start + Math.floor(info.height * .4) * stride;
     let count = 0;
-    for (let i = 0; i < pixels.length; i += 4) {
+    for (let i = start; i < end; i += info.channels) {
         const red = pixels[i], green = pixels[i + 1], blue = pixels[i + 2];
         const pink = red > 210 && red > blue + 45 && blue > green + 15 && blue > 110;
         const violet = blue > 210 && blue > red + 40 && red > green + 12 && green > 100;

@@ -95,9 +95,28 @@
     .hud.top:has(~ .swim-actions) button {
         padding: 6px;
     }
+}
+
+@media (max-width: 900px) and (orientation: landscape) {
+    .hud.top:has(~ .swim-actions) {
+        max-width: calc(50% - 8px);
+        flex-wrap: wrap;
+    }
 
     .hud.swim-actions {
-        max-width: calc(100% - 200px);
+        max-width: calc(50% - 8px);
+    }
+
+    .hud.swim-actions > button {
+        padding-inline: 2px;
+        overflow-wrap: anywhere;
+    }
+}
+
+@media (min-width: 620px) and (orientation: landscape) {
+    /* Leave the shore lantern clear when it shares the top row. */
+    .play:has(.lagoon-notice) .hud.swim-actions {
+        max-width: max(300px, calc(50% - 70px));
     }
 }
 
@@ -170,7 +189,7 @@
         position: fixed;
         left: 8px;
         bottom: calc(var(--stick-size) + 32px);
-        width: 128px;
+        width: 130px;
         background: var(--ui-panel, #101821de);
         padding: 4px;
         border-radius: 14px;
@@ -189,6 +208,11 @@
 
     .play .hud.bottom:has(.pedals) button {
         padding-inline: 2px;
+    }
+
+    .play .hud.bottom .airborne-tools button {
+        font-size: 12px;
+        padding-inline: 0;
     }
 
     .play .hud.bottom:has(.pedals) ~ :is(.show-controls, .key-hint) {

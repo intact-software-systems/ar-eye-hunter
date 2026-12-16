@@ -9,9 +9,12 @@ import { button, picture } from './studio-controls.ts';
 
 const test = base.extend<{ other: Page; }>({
     other: async ({ browser, browserName, baseURL }, use) => {
-        const desktop = browserName === 'webkit'
-            ? await chromium.launch({ args: ['--enable-unsafe-swiftshader'] })
-            : undefined;
+        const args = ['--enable-unsafe-swiftshader'];
+        if (process.env.CI && process.platform === 'linux') {
+            // Linux CI cannot resolve mDNS between engines. Give only the isolated Chromium peer a direct ICE candidate.
+            args.push('--disable-features=WebRtcHideLocalIpsWithMdns');
+        }
+        const desktop = browserName === 'webkit' ? await chromium.launch({ args }) : undefined;
         const other = await (desktop ?? browser).newPage({ baseURL, viewport: { width: 390, height: 844 } });
         try {
             await use(other);

@@ -42,7 +42,10 @@ export function loseGraphicsContext(node: HTMLCanvasElement) {
     extension.loseContext();
 }
 
-export async function hasTroutAndWater(bytes: string) {
+export async function hasDrawingAndWater({ bytes, drawing }: {
+    readonly bytes: string;
+    readonly drawing: 'boot' | 'trout';
+}) {
     const image = new Image();
     image.src = 'data:image/png;base64,' + bytes;
     await image.decode();
@@ -51,17 +54,27 @@ export async function hasTroutAndWater(bytes: string) {
     const context = canvas.getContext('2d')!;
     context.drawImage(image, 0, 0);
     const pixels = context.getImageData(0, 0, w, h).data;
-    let orange = 0, turquoise = 0;
+    let orange = 0, gold = 0, red = 0, turquoise = 0;
     for (let i = 0; i < pixels.length; i += 4) {
         const r = pixels[i], g = pixels[i + 1], b = pixels[i + 2];
         if (r > 165 && r > g + 48 && g > b + 12) {
             orange++;
         }
+        if (r > 135 && r > g + 28 && g > b + 50) {
+            gold++;
+        }
+        if (r > 120 && r > g + 50 && Math.abs(g - b) < 18) {
+            red++;
+        }
         if (g > r + 45 && b > r + 45) {
             turquoise++;
         }
     }
-    return orange > w * h * .003 && turquoise > w * h * .2;
+    const area = w * h;
+    const visible = drawing === 'trout'
+        ? orange > area * .003
+        : gold > area * .01 && red > area * .0001;
+    return visible && turquoise > area * .2;
 }
 
 export async function holdWorldSave(afterArchive = false) {

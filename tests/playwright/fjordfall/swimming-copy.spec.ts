@@ -9,7 +9,7 @@ import { createObject, createWorld } from '../../../apps/fjordfall/src/world/fjo
 import {
     button,
     drawBoot,
-    hasTroutAndWater,
+    hasDrawingAndWater,
     picture,
     worldFile
 } from './studio-controls.ts';
@@ -25,8 +25,10 @@ test('preview a painted boot and confirm a smaller swimmer without shrinking the
     const preview = page.getByLabel('Swimming preview');
     await expect(preview).toBeVisible();
     await button(page, 'Pause preview').click();
-    await expect.poll(async () => page.evaluate(hasTroutAndWater, (await preview.screenshot()).toString('base64')))
-        .toBe(true);
+    await expect.poll(async () => page.evaluate(hasDrawingAndWater, {
+        bytes: (await preview.screenshot()).toString('base64'),
+        drawing: 'boot' as const
+    })).toBe(true);
     await expect(page.getByText('Swimming copy · 75%')).toBeVisible();
     await picture(page, 'swimming-boot');
     await button(page, 'Choose world').click();

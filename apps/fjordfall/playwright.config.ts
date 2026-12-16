@@ -1,6 +1,17 @@
 import { defineConfig, devices } from '@playwright/test';
 
 const origin = 'http://127.0.0.1:4281';
+// Software rendering can stall clicks, screenshots and visual assertions during world switches.
+const softwareRendering = {
+    timeout: 90000,
+    expect: { timeout: 15000 }
+};
+const swiftShader = {
+    ...devices['Desktop Chrome'],
+    actionTimeout: 15000,
+    launchOptions: { args: ['--use-angle=swiftshader', '--enable-unsafe-swiftshader'] }
+};
+
 export default defineConfig({
     testDir: '../../tests/playwright/fjordfall',
     outputDir: '../../tmp/fjordfall-playwright',
@@ -9,21 +20,21 @@ export default defineConfig({
     projects: [
         {
             name: 'desktop',
+            ...softwareRendering,
             testIgnore: ['touch.spec.ts', 'multiplayer.spec.ts'],
             use: {
-                ...devices['Desktop Chrome'],
-                viewport: { width: 1366, height: 768 },
-                launchOptions: { args: ['--use-angle=swiftshader', '--enable-unsafe-swiftshader'] }
+                ...swiftShader,
+                viewport: { width: 1366, height: 768 }
             }
         },
         {
             name: 'tablet',
+            ...softwareRendering,
             testIgnore: ['desktop.spec.ts', 'multiplayer.spec.ts'],
             use: {
-                ...devices['Desktop Chrome'],
+                ...swiftShader,
                 viewport: { width: 820, height: 1180 },
-                hasTouch: true,
-                launchOptions: { args: ['--use-angle=swiftshader', '--enable-unsafe-swiftshader'] }
+                hasTouch: true
             }
         },
         {

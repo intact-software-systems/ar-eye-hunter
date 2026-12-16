@@ -1,6 +1,6 @@
 import { expect, test } from '@playwright/test';
 import { readFile } from 'node:fs/promises';
-import { button, hasTroutAndWater, picture } from './studio-controls.ts';
+import { button, hasDrawingAndWater, picture } from './studio-controls.ts';
 
 test('frame a swimming fish, save the exact preview and resume from freeze', async ({ page }) => {
     await page.goto('/#studio');
@@ -26,7 +26,7 @@ test('frame a swimming fish, save the exact preview and resume from freeze', asy
     const preview = page.getByLabel('Photo preview');
     await expect(preview).toBeVisible();
     const original = await preview.evaluate((node: HTMLCanvasElement) => node.toDataURL());
-    expect(await page.evaluate(hasTroutAndWater, original.split(',')[1])).toBe(true);
+    expect(await page.evaluate(hasDrawingAndWater, { bytes: original.split(',')[1], drawing: 'trout' as const })).toBe(true);
     const shape = page.getByLabel('Frame shape');
     expect((await shape.boundingBox())?.height).toBeGreaterThanOrEqual(44);
     await shape.selectOption('Square');
