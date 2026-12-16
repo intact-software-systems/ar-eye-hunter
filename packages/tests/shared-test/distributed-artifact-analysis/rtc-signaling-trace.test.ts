@@ -292,9 +292,16 @@ it('reports PostgreSQL phase totals per observed relay attempt and does not infe
     expect(report.summary.Answer.queryCount).toBeNull();
 });
 
+interface QueueInput {
+    readonly atEpochMs: number;
+    readonly operation: 'queued' | 'dequeued' | 'expired-unclaimed';
+    readonly msgId: string;
+    readonly publisherId: string;
+}
+
 it('tracks observed outstanding envelopes per replica in event time and flags dequeues without a captured enqueue', async () => {
     const submitted = { ...outbound, disposition: 'submission' };
-    const queue = (atEpochMs: number, operation: string, msgId: string, publisherId = 'one') => ({
+    const queue = ({ atEpochMs, operation, msgId, publisherId }: QueueInput) => ({
         ...timing,
         atEpochMs,
         component: 'rtc-signaling-queue',
@@ -329,12 +336,12 @@ it('tracks observed outstanding envelopes per replica in event time and flags de
         batch,
         { ...batch, atEpochMs: 1120 },
         { ...batch, details: { ...batch.details, claimedCount: -1 } },
-        queue(1001, 'dequeued', id.msgId),
-        queue(7, 'queued', id.msgId),
-        queue(90, 'queued', 'other'),
-        queue(90, 'queued', 'other'),
-        queue(1002, 'dequeued', 'last', 'two'),
-        queue(31000, 'expired-unclaimed', 'other')
+        queue({ atEpochMs: 1001, operation: 'dequeued', msgId: id.msgId, publisherId: 'one' }),
+        queue({ atEpochMs: 7, operation: 'queued', msgId: id.msgId, publisherId: 'one' }),
+        queue({ atEpochMs: 90, operation: 'queued', msgId: 'other', publisherId: 'one' }),
+        queue({ atEpochMs: 90, operation: 'queued', msgId: 'other', publisherId: 'one' }),
+        queue({ atEpochMs: 1002, operation: 'dequeued', msgId: 'last', publisherId: 'two' }),
+        queue({ atEpochMs: 31000, operation: 'expired-unclaimed', msgId: 'other', publisherId: 'one' })
     ]);
     expect(report.matchedServerRows).toBe(6);
     expect(report.availableServerRows).toBe(6);

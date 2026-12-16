@@ -1,4 +1,8 @@
-import { isApiJsonObject, type ApiJsonObject, type ApiJsonValue } from '../../../../shared/api/api-json-value.ts';
+import {
+    isApiJsonObject,
+    type ApiJsonObject,
+    type ApiJsonValue
+} from '../../../../shared/api/api-json-value.ts';
 import {
     RTC_SIGNALING_STAGES,
     type RtcSignalingQueryDetails
@@ -43,6 +47,20 @@ export interface VolatileDrain extends ApiJsonObject {
 
 export const API_TIMING_IDENTITY = /^[A-Za-z0-9_.:%|/@-]{1,512}$/;
 
+interface EventLoopLagSample extends ApiJsonObject {
+    readonly type: 'rallar.timing';
+    readonly component: 'runtime';
+    readonly operation: 'event-loop-lag';
+    readonly status: 'ok';
+    readonly durationMs: number;
+    readonly atEpochMs: number;
+    readonly details: {
+        readonly sampleCount: number;
+        readonly maxLagMs: number;
+        readonly p50LagMs: number;
+    };
+}
+
 interface Timing extends ApiJsonObject {
     readonly type: 'rallar.timing';
     readonly traceId: string;
@@ -83,6 +101,26 @@ interface ReceiverTiming extends Timing {
 
 function isIdentity(value: ApiJsonValue): value is string {
     return typeof value === 'string' && API_TIMING_IDENTITY.test(value);
+}
+
+/** A process-wide sampling window carries no per-message identity. */
+export function decodeEventLoopLagSample(row: ApiJsonObject): EventLoopLagSample | undefined {
+    const { type, component, operation, status, durationMs, atEpochMs, details } = row;
+    if (
+        component !== 'runtime' || type !== 'rallar.timing' || operation !== 'event-loop-lag' ||
+        status !== 'ok' || !isNonnegativeNumber(atEpochMs) || !isNonnegativeNumber(durationMs) ||
+        !isApiJsonObject(details)
+    ) {
+        return undefined;
+    }
+    const { sampleCount, maxLagMs, p50LagMs } = details;
+    if (
+        !isNonnegativeInteger(sampleCount) || sampleCount === 0 || !isNonnegativeNumber(maxLagMs) ||
+        !isNonnegativeNumber(p50LagMs) || p50LagMs > maxLagMs
+    ) {
+        return undefined;
+    }
+    return { type, component, operation, status, durationMs, atEpochMs, details: { sampleCount, maxLagMs, p50LagMs } };
 }
 
 /** Replica work spans messages and has no single trace id. Never retain worker or effect keys. */
