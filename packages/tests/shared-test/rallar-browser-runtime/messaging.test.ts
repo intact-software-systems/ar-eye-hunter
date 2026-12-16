@@ -426,8 +426,7 @@ it('emits received WebSocket payloads and releases their subscription on close',
 });
 
 it('states each ordering track break as a diagnostic when the connect records them, and stops listening on close', async () => {
-    const unsubscribe = vi.fn();
-    facade.behavior.onOrderingTrackBreak.mockImplementation(() => unsubscribe);
+    const page = listenForTrackBreaks();
     const runtime = await loadRuntime();
     await runtime.connect({
         connection: 'aliceRtc',
@@ -447,48 +446,24 @@ it('states each ordering track break as a diagnostic when the connect records th
             recoveryOwner: 'record'
         }
     });
-    const listener = facade.behavior.onOrderingTrackBreak.mock.calls[0]?.[0];
-    if (listener === undefined) {
-        throw new Error('The recording connect subscribed no track break listener.');
-    }
 
-    listener({
-        kind: 'skipped',
-        orderingKey: 'chat',
-        senderId: 'bob-session',
-        epoch: 0,
-        fromSeq: 2,
-        throughSeq: 3,
-        reason: 'gave-up',
-        carrier: 'rtc'
-    });
+    page.tell(SKIPPED_BREAK);
 
-    expect(events).toEqual(expect.arrayContaining([
-        expect.objectContaining({
-            kind: 'diagnostic',
-            topic: 'rallar.browser.messages.ordering_track_break',
-            connection: 'aliceRtc',
-            data: {
-                kind: 'skipped',
-                orderingKey: 'chat',
-                senderId: 'bob-session',
-                epoch: 0,
-                fromSeq: 2,
-                throughSeq: 3,
-                reason: 'gave-up',
-                carrier: 'rtc'
-            }
-        })
-    ]));
-    expect(facade.behavior.onOrderingTrackBreak).toHaveBeenCalledTimes(1);
+    expect(readTrackBreakDiagnostics()).toEqual([
+        expect.objectContaining({ kind: 'diagnostic', connection: 'aliceRtc', data: SKIPPED_BREAK })
+    ]);
     await runtime.close();
-    expect(unsubscribe).toHaveBeenCalledTimes(1);
+    page.tell(SKIPPED_BREAK);
+    expect(readTrackBreakDiagnostics()).toHaveLength(1);
 });
 
-it('subscribes no track break listener when the connect records none', async () => {
+it('states no track break when the connect records none', async () => {
+    const page = listenForTrackBreaks();
     await loadConnectedMessageRuntime('messages.rtc');
 
-    expect(facade.behavior.onOrderingTrackBreak).not.toHaveBeenCalled();
+    page.tell(SKIPPED_BREAK);
+
+    expect(readTrackBreakDiagnostics()).toEqual([]);
 });
 
 it('emits typed channel deliveries once per selector, with the roster a room send carried, and releases their subscription on close', async () => {
@@ -607,6 +582,40 @@ it('leaves a realtime connection without any typed inbound subscription', async 
     expect(facade.records.typedWsListeners).toEqual([]);
     expect(facade.records.typedRtcListeners).toEqual([]);
 });
+
+/** A skip of 2 and 3 on bob's `chat` conversation, as the page's track break listener tells it. */
+const SKIPPED_BREAK = {
+    kind: 'skipped',
+    orderingKey: 'chat',
+    senderId: 'bob-session',
+    epoch: 0,
+    fromSeq: 2,
+    throughSeq: 3,
+    reason: 'gave-up',
+    carrier: 'rtc'
+} as const;
+
+/** The page's track break listeners, as the product keeps them: each one told every break until it unsubscribes. */
+function listenForTrackBreaks(): { readonly tell: (trackBreak: typeof SKIPPED_BREAK) => void; } {
+    const listeners = new Set<Parameters<typeof facade.behavior.onOrderingTrackBreak>[0]>();
+    facade.behavior.onOrderingTrackBreak.mockImplementation((listener) => {
+        listeners.add(listener);
+        return () => {
+            listeners.delete(listener);
+        };
+    });
+    return {
+        tell: (trackBreak) => {
+            for (const listener of [...listeners]) {
+                listener(trackBreak);
+            }
+        }
+    };
+}
+
+function readTrackBreakDiagnostics(): readonly unknown[] {
+    return events.filter((event) => event.topic === 'rallar.browser.messages.ordering_track_break');
+}
 
 async function loadConnectedMessageRuntime(
     transport?: 'messages.rtc' | 'messages.ws'
