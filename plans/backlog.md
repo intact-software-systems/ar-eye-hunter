@@ -99,8 +99,9 @@ and it has no status list.
   in `al-inbound-carrier-prior-below-position.test.ts`; the same on `main`;
   stated in `docs/rallar-alm-limits.md`, "Delivery and repeats"). It ends only
   when the origin goes quiet past every held copy's deadline, the track holds
-  256 copies, or its lifetime of about 60 minutes without a send ends. A bound
-  at the WS server needs a ruling.
+  256 copies, or its lifetime of about 60 minutes without a send ends. Ruled
+  2026-12-16, "Design it now, own PR (Recommended)" (D1106): a red test and a
+  design after #1185, and no write or code before the design is answered.
 - The origin's carrier-prior walk reads at most 32 lower sends
   (`resolveALOutboundCarrierPriorSeq`): when all 32 ended or were replaced it
   states 0 though an older send it still awaits lies below, and the WS server
