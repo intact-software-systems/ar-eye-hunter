@@ -31,11 +31,14 @@ test('daytime Showers clear to a rainbow even with reduced motion on Low', async
     await expect(page.getByLabel('Time of day')).toHaveValue('Day');
     await expect(page.getByLabel('Weather')).toHaveAccessibleDescription(starHint);
     await expect(page.getByText(starHint)).toBeVisible();
-    await page.getByLabel('Weather').selectOption('Showers');
+    await page.getByLabel('Weather').selectOption('Rain');
     await expect(page.getByText(starHint)).toBeHidden();
+    const rain = await page.getByRole('img', { name: 'Rain preview' }).evaluate((element) =>
+        getComputedStyle(element).backgroundImage
+    );
+    await page.getByLabel('Weather').selectOption('Showers');
     const showers = page.getByRole('img', { name: 'Showers preview' });
-    await expect(showers).toBeVisible();
-    const rain = await showers.evaluate((element) => getComputedStyle(element).backgroundImage);
+    await expect.soft(showers).toHaveCSS('background-image', rain);
     for (const name of ['Create world', 'Build']) {
         await button(page, name).click();
     }
