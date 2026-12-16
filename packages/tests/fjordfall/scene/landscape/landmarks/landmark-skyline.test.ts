@@ -171,3 +171,36 @@ it('cannot attach after changing to Blank, losing a load or disposing the render
     expect(visibleMeshes(offline)).toHaveLength(0);
     offline.dispose();
 });
+
+it('fades windmill and sail shadow coverage with their paint on approach and departure', async () => {
+    const skyline = new LandmarkSkyline(models, () => {});
+    await skyline.open(starterTerrain('Grasslands'));
+    skyline.draw(start);
+    const mill = skyline.root.getObjectByName('Windmill');
+    expect.assert(mill instanceof THREE.Mesh);
+    const center = mill.getWorldPosition(new THREE.Vector3());
+    const sails = skyline.root.getObjectByName('WindmillRotor');
+    expect.assert(sails instanceof THREE.Mesh);
+    const pending = new Set<THREE.MeshDepthMaterial>();
+    for (const distance of [10, 4.9, 3.4, 27, 10]) {
+        const eye = center.clone().add(new THREE.Vector3(0, 0, distance));
+        skyline.draw({ ...start, camera: eye, reduced: true });
+        for (const mesh of [mill, sails]) {
+            expect(mesh.castShadow).toBe(true);
+            const depth = mesh.customDepthMaterial;
+            expect.assert(depth instanceof THREE.MeshDepthMaterial);
+            expect(depth.depthPacking).toBe(THREE.RGBADepthPacking);
+            expect(depth.opacity).toBe(mesh.material.opacity);
+            if (distance === 3.4) {
+                expect(depth.opacity).toBeLessThan(.01);
+            }
+            pending.add(depth);
+        }
+    }
+    for (const depth of pending) {
+        depth.addEventListener('dispose', () => pending.delete(depth));
+    }
+    await skyline.open(starterTerrain('Blank world'));
+    expect(pending.size).toBe(0);
+    skyline.dispose();
+});

@@ -34,6 +34,7 @@ interface Scenery extends LandmarkAssembly {
     readonly area: Footprint;
     readonly chunk: string;
     readonly paint: THREE.MeshStandardMaterial;
+    readonly shadow: THREE.MeshDepthMaterial;
     readonly speed: number;
     readonly waterfall: boolean;
     clear: boolean;
@@ -158,11 +159,12 @@ export class LandmarkSkyline {
             return;
         }
         const { camera, seconds, level, reduced } = view;
-        for (const { root, rotor, area, paint, speed, clear, chunk } of this.scenery) {
+        for (const { root, rotor, area, paint, shadow, speed, clear, chunk } of this.scenery) {
             const distance = Math.hypot(camera.x - area.x, camera.z - area.z);
             const near = THREE.MathUtils.smoothstep(distance, 3.3, 6.5);
             const far = 1 - THREE.MathUtils.smoothstep(distance, 24, 30);
             paint.opacity = near * far;
+            shadow.opacity = paint.opacity;
             root.visible = clear && paint.opacity > 0 && view.chunks.has(chunk);
             if (rotor) {
                 rotor.rotation.z = .59 - (reduced || !level ? 0 : speed * seconds);
@@ -177,6 +179,7 @@ export class LandmarkSkyline {
         this.clearings = [];
         for (const item of this.scenery) {
             item.paint.dispose();
+            item.shadow.dispose();
         }
         this.scenery.length = 0;
     }
@@ -197,9 +200,11 @@ function createScenery(source: THREE.Group, site: Site): Scenery | undefined {
     root.rotation.y = site.yaw;
     root.scale.setScalar(site.scale);
     const paint = createLandmarkPaint(site);
+    const shadow = createLandmarkDepth();
     root.traverse((node) => {
         if (node instanceof THREE.Mesh) {
             node.material = paint;
+            node.customDepthMaterial = shadow;
             node.castShadow = true;
             node.raycast = () => {};
         }
@@ -212,12 +217,28 @@ function createScenery(source: THREE.Group, site: Site): Scenery | undefined {
     return {
         ...landmark,
         paint,
+        shadow,
         area,
         clear: false,
         chunk: chunkKey(site.x, site.z),
         waterfall: site.name === 'Waterfall',
         speed: site.name === 'Windmill' ? .74 : 1.25
     };
+}
+
+function createLandmarkDepth() {
+    const depth = new THREE.MeshDepthMaterial({ depthPacking: THREE.RGBADepthPacking });
+    // Packed depth ignores opacity. Share one stable threshold per shadow texel so overlapping faces fade together.
+    depth.onBeforeCompile = (shader) => {
+        shader.fragmentShader = 'uniform float opacity;\n' + shader.fragmentShader.replace(
+            '#include <alphatest_fragment>',
+            `
+            float coverage = fract(52.9829189 * fract(dot(gl_FragCoord.xy, vec2(.06711056, .00583715))));
+            if (coverage >= opacity) discard;
+            `
+        );
+    };
+    return depth;
 }
 
 function createLandmarkPaint(site: Site) {
