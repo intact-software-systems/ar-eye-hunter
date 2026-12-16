@@ -24,12 +24,12 @@ jobs:
       fail-fast: false
       matrix:
         include:
-          - { carrier: rtc, load: 4, shard: 1 }
-          - { carrier: rtc, load: 6, shard: 2 }
+          - { carrier: rtc, load: 8, shard: 1 }
+          - { carrier: rtc, load: 8, shard: 2 }
           - { carrier: rtc, load: 8, shard: 3 }
           - { carrier: rtc, load: 8, shard: 4 }
-          - { carrier: rtc, load: 12, shard: 5 }
-          - { carrier: rtc-with-ws-fallback, load: 8, shard: 6 }
+          - { carrier: rtc, load: 10, shard: 5 }
+          - { carrier: rtc-with-ws-fallback, load: 6, shard: 6 }
     services:
       postgres:
         image: postgres:16
