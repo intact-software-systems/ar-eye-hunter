@@ -178,8 +178,7 @@ export class ALInboundGapRenewal {
         const timed = timers.map((timer) => timer.payload.range);
         const untimed = computeALInboundUntimedRanges(
             computeALInboundStillMissingRanges(held, position),
-            result.outcome.status === 'completed' ? timed : [...timed, payload.range],
-            live
+            result.outcome.status === 'completed' ? timed : [...timed, payload.range]
         );
         if (untimed.length === 0) {
             return { result, rows: [] };

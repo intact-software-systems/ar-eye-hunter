@@ -3,7 +3,6 @@ import { AL_FIRST_GAP_RENEWAL_REQUEST_NUMBER } from '../../../al-contracts/al-me
 import type { ALOrderingTrackSnapshot, ALSeqRange } from '../../../al-contracts/al-runtime.ts';
 import type { ALBufferedOrderedMessageSnapshot } from '../../al-runtime-state-snapshots.ts';
 import { computeALOrderingMissingRanges } from '../../compute-al-ordering-observation.ts';
-import { computeALInboundWaitedSeq } from '../admission/al-inbound-delivery-progress.ts';
 import type { ALOrderingObserver } from '../admission/resolve-al-ordering-observer-role.ts';
 import type { ALInboundGapRenewalEffect } from '../al-inbound-admission-store.ts';
 import { toALInboundMessageReference } from '../al-inbound-canonical-message.ts';
@@ -14,7 +13,6 @@ import {
     toALInboundGapRenewalEffectId,
     toALInboundWorkEntryDueAt
 } from './compute-al-inbound-gap-renewal.ts';
-import type { ALInboundLiveGapTimer } from './read-al-inbound-live-gap-timers.ts';
 
 export interface ToALInboundUntimedRunRowsInput {
     readonly namespace: string;
@@ -46,29 +44,15 @@ export function computeALInboundSessionHeldGap(
     return missing.length === 0 ? undefined : { from: missing[0]!.from, to: missing.at(-1)!.to };
 }
 
-/** Whether a live timer has run, or is running, its last request: the gap it covers may be given up now. */
-export function isALInboundGapTimerPastLast(timer: ALInboundLiveGapTimer, stretch: number): boolean {
-    return timer.due && computeALGapRenewalDelayMs(timer.payload.requestNumber + 1, stretch) === undefined;
-}
-
-/** Whether a live copy's record steps over `seq`: the sender said it is another page's, so it is not missing here. */
-export function isALInboundSeqSteppedOver(
-    seq: number,
-    live: readonly Pick<ALBufferedOrderedMessageSnapshot, 'seq' | 'plan'>[]
-): boolean {
-    return live.some((copy) => computeALInboundWaitedSeq(copy.plan.orderingRuntime, copy.seq) < seq && seq < copy.seq);
-}
-
-/** The runs of `missing` that none of `timed` covers and no live copy's record steps over. */
+/** The runs of `missing` that none of `timed` covers. */
 export function computeALInboundUntimedRanges(
     missing: readonly ALSeqRange[],
-    timed: readonly ALSeqRange[],
-    live: readonly Pick<ALBufferedOrderedMessageSnapshot, 'seq' | 'plan'>[]
+    timed: readonly ALSeqRange[]
 ): readonly ALSeqRange[] {
     return missing.flatMap((run) => {
         const covered = new Set<number>();
         for (let seq = run.from; seq <= run.to; seq += 1) {
-            if (timed.some((range) => range.from <= seq && range.to >= seq) || isALInboundSeqSteppedOver(seq, live)) {
+            if (timed.some((range) => range.from <= seq && range.to >= seq)) {
                 covered.add(seq);
             }
         }

@@ -114,10 +114,10 @@ export function isALInboundGapRepairAsked(
 /**
  * One timer per range an admitted gap reveals, toward the peer a gap NACK goes to and expiring with the arrival. An
  * arrival that planned a gap NACK arms it, and at a browser session so does every arrival held behind the gap, whether
- * or not it asks for repair, since there the timer gives the gap up. A timer that ends a hold (every timer at a browser session, a
- * held start range's at the WS server) lives at least as long as the track's ordering snapshot does from the reveal,
- * whatever the copy's own lifetime, so its last timer runs however late it is claimed and the hold always ends; it
- * names the copy without retaining it.
+ * or not it asks for repair, since there the timer gives the gap up. A timer that ends a hold (every timer at a browser
+ * session, a held start range's at the WS server) lives at least as long as the track's ordering snapshot does from the
+ * reveal, whatever the copy's own lifetime, so its last timer runs however late it is claimed and the hold always ends;
+ * it names the copy without retaining it.
  */
 export function toALInboundGapRenewalEffects(
     input: ToALInboundGapRenewalEffectsInput

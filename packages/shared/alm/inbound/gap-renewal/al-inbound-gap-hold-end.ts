@@ -16,7 +16,6 @@ import {
     toALInboundOrderingSkips
 } from '../track-break/record-al-inbound-ordering-skips.ts';
 import type { ALInboundGapRenewal } from './al-inbound-gap-renewal.ts';
-import { isALInboundGapTimerPastLast, isALInboundSeqSteppedOver } from './compute-al-inbound-gap-hand-on.ts';
 import { computeALGapRenewalDelayMs, computeALInboundStillMissingRanges } from './compute-al-inbound-gap-renewal.ts';
 import {
     computeALInboundHeldTrackEntry,
@@ -24,7 +23,6 @@ import {
     computeALInboundPassingStart
 } from './compute-al-inbound-held-track-entry.ts';
 import { computeALOrderingHeldEntry, type ALOrderingHeldEntry } from './compute-al-ordering-held-entry.ts';
-import { readALInboundLiveGapTimers } from './read-al-inbound-live-gap-timers.ts';
 
 export const NOTHING_RENEWED: ALInboundGapRenewal.Result = { outcome: { status: 'completed' }, wroteWork: false };
 const HELD_ENTRY_RETRIED: ALInboundGapRenewal.Result = { outcome: { status: 'retry' }, wroteWork: false };
@@ -49,7 +47,6 @@ export namespace ALInboundGapHoldEnd {
         | 'stretch'
         | 'diagnostics'
         | 'effectWorkerId'
-        | 'workQueue'
     >;
 }
 
@@ -66,10 +63,11 @@ export class ALInboundGapHoldEnd {
      * buffered sequences; otherwise the end reads that copy's admission surface and enters there. The timer's range is
      * read again with the track, so a sequence that arrived since the timer's first read is not given up, and a range
      * filled meanwhile ends nothing. At a session one run ends every gap from the position through its own range, one
-     * after the other (D1109); it waits, without spending an attempt, while a gap below its range has no timer or one
-     * that has not reached its own last run, and while a passing end waits for the delivery at the position. A refused
-     * commit runs the timer again, spending an attempt only when nothing committed before it. `undefined` at the WS
-     * server when the track keeps the behaviour before D1109, so the last request goes out as before.
+     * after the other (D1109): a gap below its range opened before it, so it is given up no earlier than 7 s after it
+     * opened. It waits, without spending an attempt, while a passing end waits for the delivery at the position. A refused
+     * commit runs the timer again, spending an attempt only when nothing committed before it.
+     * `undefined` at the WS server, whose track keeps the behaviour before D1109: there the last request goes out as
+     * before.
      */
     async endHold(
         effect: ALPersistedInboundEffect,
@@ -92,9 +90,6 @@ export class ALInboundGapHoldEnd {
             if (entry === undefined) {
                 return committed ? this.waitForHoldEnd(facts, committed) : undefined;
             }
-            if (session && await this.isEndWaited(effect, payload, entry, track)) {
-                return this.waitForHoldEnd(facts, committed);
-            }
             const step = await this.endAtPosition(payload, track, entry, facts);
             if (step === undefined) {
                 return committed ? this.waitForHoldEnd(facts, committed) : undefined;
@@ -110,40 +105,6 @@ export class ALInboundGapHoldEnd {
             }
             this.recordHoldEnd(effect, step.entry);
         }
-    }
-
-    /**
-     * Whether a session's end waits before giving up a sequence outside its own range: one that is not another page's
-     * (a live copy's record steps over it) is given up here only once every timer over it has run its own last request,
-     * so no gap is given up before 7 s after it opened. A sequence no timer covers, one a record said was another page's
-     * and missing again once that copy expired, gets its first timer from the run's hand-on
-     * (`ALInboundGapRenewal.renew`) and is waited for too.
-     */
-    private async isEndWaited(
-        effect: ALPersistedInboundEffect,
-        payload: ALInboundGapRenewalEffect,
-        entry: ALOrderingHeldEntry,
-        track: ALInboundOrderingTrackRead
-    ): Promise<boolean> {
-        const live = track.observations.ordering?.buffered ?? [];
-        const others = entry.gaveUpSeqs.filter((seq) =>
-            (seq < payload.range.from || seq > payload.range.to) && !isALInboundSeqSteppedOver(seq, live)
-        );
-        if (others.length === 0) {
-            return false;
-        }
-        const timers = await readALInboundLiveGapTimers({
-            workQueue: this.dependencies.workQueue,
-            namespace: this.dependencies.admissionStore.namespace,
-            trackKey: payload.trackKey,
-            nowMs: track.nowMs,
-            exceptEffectId: effect.effectId
-        });
-        return others.some((seq) => {
-            const covering = timers.filter((timer) => timer.payload.range.from <= seq && timer.payload.range.to >= seq);
-            return covering.length === 0 ||
-                covering.some((timer) => !isALInboundGapTimerPastLast(timer, this.dependencies.stretch));
-        });
     }
 
     /** One end of the gap at the position, entered at the lowest live copy or passed; `undefined` as `endHold`'s. */

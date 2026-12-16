@@ -1,7 +1,6 @@
 import { AL_DELIVERY_CARRIERS } from '../../../al-contracts/al-control-value-codec.ts';
 import type { QueueBoxResourceEntryRepository, ResourceInboxWorkPage } from '../../../queuebox/queue-box-types.ts';
 import { EntityStatus } from '../../../queuebox/ResourceEntry.ts';
-import { resolveALWorkEntryDueAtMs } from '../../work/read-al-work-ready-at.ts';
 import type { ALInboundGapRenewalEffect } from '../al-inbound-admission-store.ts';
 import {
     decodeALInboundWorkEntry,
@@ -34,8 +33,6 @@ export interface ReadALInboundLiveGapTimersInput {
 export interface ALInboundLiveGapTimer {
     readonly effect: ALPersistedInboundEffect;
     readonly payload: ALInboundGapRenewalEffect;
-    /** Running now, due, or already run once: a waiting one is released to run again later. */
-    readonly due: boolean;
 }
 
 /**
@@ -77,11 +74,7 @@ async function readTimers(
                 payload.kind === 'renew-gap' && payload.trackKey === input.trackKey &&
                 effect.effectId !== input.exceptEffectId
             ) {
-                timers.set(effect.effectId, {
-                    effect,
-                    payload,
-                    due: entry.status !== EntityStatus.NEW || resolveALWorkEntryDueAtMs(entry) <= input.nowMs
-                });
+                timers.set(effect.effectId, { effect, payload });
             }
         }
         cursor = page.nextCursor;
