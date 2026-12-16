@@ -378,12 +378,12 @@ it('retains predecessor completion through the longest admitted deadline across 
         await engine.runOnce();
         return delivered;
     }).toEqual(['message-1', 'message-2']);
-    expect(await store.readOrderedDelivery(toALOrderingTrackKey(createOrderedMessage(2))!, 3)).toEqual({
+    expect(await store.readOrderedDelivery(toALOrderingTrackKey(createOrderedMessage(2))!, 3, 'addressed')).toEqual({
         completedThrough: 2,
         predecessor: undefined
     });
     nowMs = admittedAt + 10_001;
-    expect((await store.readOrderedDelivery(toALOrderingTrackKey(createOrderedMessage(2))!, 3)).completedThrough).toBe(0);
+    expect((await store.readOrderedDelivery(toALOrderingTrackKey(createOrderedMessage(2))!, 3, 'addressed')).completedThrough).toBe(0);
 });
 
 it.each(['before-delivery', 'during-delivery'] as const)('does not reconstruct lost ordering evidence %s', async (loss) => {
@@ -534,7 +534,7 @@ it.each(['volatile', 'local-inbox'] as const)('keeps one buffered work owner acr
         dequeueAudit: { attempts: 2 }
     });
     expect(delivered).toEqual(['message-1', 'message-2']);
-    expect((await store.readOrderedDelivery(trackKey, 3)).completedThrough).toBe(2);
+    expect((await store.readOrderedDelivery(trackKey, 3, 'addressed')).completedThrough).toBe(2);
 });
 
 it.each(['FAILED', 'NON_RETRYABLE', 'expired', 'missing', 'malformed'] as const)(
@@ -727,7 +727,7 @@ it('keeps waiting ordered work unclaimed and drains all 256 messages after resta
         return [...delivered];
     }, { timeout: 30_000, interval: 5 }).toEqual(Array.from({ length: 256 }, (_, index) => index + 1));
     await expect.poll(async () => {
-        return (await store.readOrderedDelivery(toALOrderingTrackKey(createOrderedMessage(1))!, 257)).completedThrough;
+        return (await store.readOrderedDelivery(toALOrderingTrackKey(createOrderedMessage(1))!, 257, 'addressed')).completedThrough;
     }).toBe(256);
     await restarted.runtime.dispose();
     backend.workQueue.cleanup();

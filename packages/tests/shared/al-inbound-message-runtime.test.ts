@@ -330,7 +330,7 @@ describe('ALInboundMessageRuntime', () => {
         await expect.poll(() => dispatchedTexts).toEqual(['one', 'two']);
         await waitForSettledALInboundWork(stores.workQueue);
         expect(dispatchedTexts).toEqual(['one', 'two']);
-        expect((await stores.admissionStore.readOrderedDelivery(trackKey, 3)).completedThrough).toBe(2);
+        expect((await stores.admissionStore.readOrderedDelivery(trackKey, 3, 'addressed')).completedThrough).toBe(2);
     });
 
     // A completion whose write lost its row versions answered `retry`, and its work handed the delivered message to
@@ -348,7 +348,7 @@ describe('ALInboundMessageRuntime', () => {
             authenticatedScope: { applicationId: 'app-1', workspaceId: 'workspace-1' }
         });
 
-        await expect.poll(async () => (await stores.admissionStore.readOrderedDelivery(trackKey, 2)).completedThrough)
+        await expect.poll(async () => (await stores.admissionStore.readOrderedDelivery(trackKey, 2, 'addressed')).completedThrough)
             .toBe(1);
         await waitForSettledALInboundWork(stores.workQueue);
         expect(dispatchedTexts).toEqual(['one']);

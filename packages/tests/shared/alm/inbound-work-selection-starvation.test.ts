@@ -77,6 +77,7 @@ describe.each(['memory', 'indexeddb'] as const)('inbound work behind rows in ret
         const selector = createALInboundWorkSelector({
             delivery: createInboundTestDispatch(stores, Date.now).delivery,
             admissionStore: stores.admissionStore,
+            orderingObserver: 'addressed',
             namespace: NAMESPACE,
             nowMs: Date.now,
             lane: 'durable',

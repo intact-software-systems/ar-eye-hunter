@@ -68,6 +68,7 @@ async function commitCompletion(
     return await admissionStore.commitDeliveryCompletion({
         trackKey: TRACK_KEY,
         seq: 1,
+        readyThrough: read.observations.deliveryProgress!.value!.completedThrough,
         observedSlot: read.snapshot,
         observedProgress: read.observations.deliveryProgress!.value!,
         undeliveredOwner
@@ -98,7 +99,7 @@ export function describeALInboundDeliveryCompletionGuardContract(backend: ALInbo
 
             expect(await commitCompletion(admissionStore, read, null)).toBe('committed');
 
-            expect((await admissionStore.readOrderedDelivery(TRACK_KEY, 2)).completedThrough).toBe(1);
+            expect((await admissionStore.readOrderedDelivery(TRACK_KEY, 2, 'addressed')).completedThrough).toBe(1);
             expect(await admissionStore.readBufferedRelease({ trackKey: TRACK_KEY, seq: 1, nowMs: Date.now() })).toBeUndefined();
         });
 
@@ -116,7 +117,7 @@ export function describeALInboundDeliveryCompletionGuardContract(backend: ALInbo
 
             expect(await commitCompletion(admissionStore, read, null)).toBe('conflict');
 
-            expect((await admissionStore.readOrderedDelivery(TRACK_KEY, 2)).completedThrough).toBe(0);
+            expect((await admissionStore.readOrderedDelivery(TRACK_KEY, 2, 'addressed')).completedThrough).toBe(0);
             expect(
                 (await admissionStore.readBufferedRelease({ trackKey: TRACK_KEY, seq: 1, nowMs: Date.now() }))?.snapshot
                     .completesThrough

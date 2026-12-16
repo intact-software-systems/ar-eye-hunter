@@ -464,7 +464,7 @@ describe('inbound durable effect worker lifecycle', () => {
         };
         const trackKey = toALOrderingTrackKey(message)!;
         await runtime.admitIncomingMessage(message, INBOUND_TEST_SOURCE);
-        await expect.poll(async () => (await store.readOrderedDelivery(trackKey, 2)).completedThrough).toBe(1);
+        await expect.poll(async () => (await store.readOrderedDelivery(trackKey, 2, 'addressed')).completedThrough).toBe(1);
         await runtime.dispose();
         expect(await store.readBufferedRelease({ trackKey, seq: 1, nowMs: Date.now() })).toBeUndefined();
 
@@ -559,7 +559,7 @@ describe('inbound durable effect worker lifecycle', () => {
         await expect.poll(async () => (await resources.workQueue.getItem(crashedKey!))?.status)
             .toBe(EntityStatus.COMPLETED);
         expect(delivered).toEqual([message.id.msgId]);
-        expect((await resources.admissionStore.readOrderedDelivery(toALOrderingTrackKey(message)!, 2)).completedThrough)
+        expect((await resources.admissionStore.readOrderedDelivery(toALOrderingTrackKey(message)!, 2, 'addressed')).completedThrough)
             .toBe(1);
     });
 

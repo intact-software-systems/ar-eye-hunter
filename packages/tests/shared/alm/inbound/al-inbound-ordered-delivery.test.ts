@@ -67,9 +67,9 @@ it('hands the work back when every attempt of its completion conflicts', async (
     const admissionStore = await createAdmittedStore();
     loseNextCompletionWrites(admissionStore, 3);
 
-    expect(await createInboundTestOrderedDelivery(admissionStore).complete(FIRST, 'delivered')).toBe('retry');
+    expect(await createInboundTestOrderedDelivery(admissionStore).complete(FIRST, 'delivered', 0)).toBe('retry');
 
-    expect((await admissionStore.readOrderedDelivery(TRACK_KEY, 2)).completedThrough).toBe(0);
+    expect((await admissionStore.readOrderedDelivery(TRACK_KEY, 2, 'addressed')).completedThrough).toBe(0);
     expect(await readSlot(admissionStore)).toBeDefined();
 });
 
@@ -78,9 +78,9 @@ it('completes on the last attempt after two lost writes', async () => {
     const admissionStore = await createAdmittedStore();
     loseNextCompletionWrites(admissionStore, 2);
 
-    expect(await createInboundTestOrderedDelivery(admissionStore).complete(FIRST, 'delivered')).toEqual(completedThrough(1));
+    expect(await createInboundTestOrderedDelivery(admissionStore).complete(FIRST, 'delivered', 0)).toEqual(completedThrough(1));
 
-    expect((await admissionStore.readOrderedDelivery(TRACK_KEY, 2)).completedThrough).toBe(1);
+    expect((await admissionStore.readOrderedDelivery(TRACK_KEY, 2, 'addressed')).completedThrough).toBe(1);
     expect(await readSlot(admissionStore)).toBeUndefined();
 });
 
@@ -102,6 +102,7 @@ it('answers a completion whose position another completion moved, without writin
             await commitDeliveryCompletion({
                 trackKey: TRACK_KEY,
                 seq: 1,
+                readyThrough: observedProgress.completedThrough,
                 observedSlot: competing.snapshot,
                 observedProgress: { ...observedProgress, expireAtTimestamp: extendedExpiry },
                 undeliveredOwner: null
@@ -114,7 +115,7 @@ it('answers a completion whose position another completion moved, without writin
         return stale;
     });
 
-    expect(await createInboundTestOrderedDelivery(admissionStore).complete(FIRST, 'delivered')).toEqual(completedThrough(1));
+    expect(await createInboundTestOrderedDelivery(admissionStore).complete(FIRST, 'delivered', 0)).toEqual(completedThrough(1));
 
     expect(await readProgress()).toEqual(competitorProgress);
     expect(await readSlot(admissionStore)).toBeUndefined();
@@ -142,16 +143,16 @@ it('answers the position it read for a completion that finds its message already
     vi.spyOn(backend, 'read').mockImplementation(async (key, decode) => {
         if (!held && key === `${namespace}:delivered:${TRACK_KEY}`) {
             held = true;
-            expect(await competing.complete(FIRST, 'delivered')).toEqual(completedThrough(1));
-            expect(await competing.complete(SECOND, 'delivered')).toEqual(completedThrough(2));
+            expect(await competing.complete(FIRST, 'delivered', 0)).toEqual(completedThrough(1));
+            expect(await competing.complete(SECOND, 'delivered', 1)).toEqual(completedThrough(2));
         }
         return await read(key, decode);
     });
 
-    expect(await createInboundTestOrderedDelivery(admissionStore).complete(FIRST, 'delivered')).toEqual(completedThrough(2));
+    expect(await createInboundTestOrderedDelivery(admissionStore).complete(FIRST, 'delivered', 0)).toEqual(completedThrough(2));
 
     expect(held).toBe(true);
-    expect((await admissionStore.readOrderedDelivery(TRACK_KEY, 3)).completedThrough).toBe(2);
+    expect((await admissionStore.readOrderedDelivery(TRACK_KEY, 3, 'addressed')).completedThrough).toBe(2);
     expect(await readSlot(admissionStore)).toBeUndefined();
 });
 
@@ -175,9 +176,9 @@ it('answers the position its write committed for a slot that reaches past its ow
     expect(await admissionStore.commitBundle(reaching)).toBe('committed');
     expect((await readSlot(admissionStore))?.snapshot.completesThrough).toBe(3);
 
-    expect(await createInboundTestOrderedDelivery(admissionStore).complete(FIRST, 'delivered')).toEqual(completedThrough(3));
+    expect(await createInboundTestOrderedDelivery(admissionStore).complete(FIRST, 'delivered', 0)).toEqual(completedThrough(3));
 
-    expect((await admissionStore.readOrderedDelivery(TRACK_KEY, 4)).completedThrough).toBe(3);
+    expect((await admissionStore.readOrderedDelivery(TRACK_KEY, 4, 'addressed')).completedThrough).toBe(3);
     expect(await readSlot(admissionStore)).toBeUndefined();
 });
 
@@ -187,9 +188,9 @@ it('lets a store failure that is not a conflict out of the completion', async ()
     const failure = new Error('admission storage unavailable');
     vi.spyOn(admissionStore, 'commitDeliveryCompletion').mockRejectedValueOnce(failure);
 
-    await expect(createInboundTestOrderedDelivery(admissionStore).complete(FIRST, 'delivered')).rejects.toBe(failure);
+    await expect(createInboundTestOrderedDelivery(admissionStore).complete(FIRST, 'delivered', 0)).rejects.toBe(failure);
 
-    expect((await admissionStore.readOrderedDelivery(TRACK_KEY, 2)).completedThrough).toBe(0);
+    expect((await admissionStore.readOrderedDelivery(TRACK_KEY, 2, 'addressed')).completedThrough).toBe(0);
     expect(await readSlot(admissionStore)).toBeDefined();
 });
 
@@ -256,7 +257,7 @@ it('answers a copy on another carrier that arrives during a released message\'s 
     await runInboundWorkDueNow(fixture);
 
     expect(fixture.deliveredMessages.map((delivered) => delivered.id.msgId)).toEqual(['message-1', 'message-2']);
-    expect((await admissionStore.readOrderedDelivery(TRACK_KEY, 3)).completedThrough).toBe(2);
+    expect((await admissionStore.readOrderedDelivery(TRACK_KEY, 3, 'addressed')).completedThrough).toBe(2);
     expect(await readStoredAcks(fixture.stores, released.id.msgId)).toEqual([
         { carrier: 'ws', toPeerId: INBOUND_TEST_SENDER_PEER_ID, status: 'delivered' }
     ]);
@@ -297,7 +298,7 @@ async function createReleasableStore(predecessor: 'completed' | 'pending'): Prom
         expect(await admissionStore.commitBundle(await readInboundTestAdmission(admissionStore, msg))).toBe('committed');
     }
     if (predecessor === 'completed') {
-        expect(await createInboundTestOrderedDelivery(admissionStore).complete(first, 'delivered')).toEqual(completedThrough(1));
+        expect(await createInboundTestOrderedDelivery(admissionStore).complete(first, 'delivered', 0)).toEqual(completedThrough(1));
     }
     const effectId = (await readReleaseSlot(admissionStore))!.snapshot.delivery!.effectId;
     return { stores, admissionStore, release: { trackKey: TRACK_KEY, seq: 2, effectId } };
@@ -354,7 +355,7 @@ it('releases a held message whose first write lost to an admission on its track,
     expect(await createInboundTestOrderedDelivery(admissionStore).release(release)).toEqual(SECOND_DELIVERY);
 
     expect(await readStoredAcks(stores, 'message-2')).toEqual([SECOND_DELIVERED_ACK]);
-    expect((await admissionStore.readOrderedDelivery(TRACK_KEY, 2)).completedThrough).toBe(1);
+    expect((await admissionStore.readOrderedDelivery(TRACK_KEY, 2, 'addressed')).completedThrough).toBe(1);
 });
 
 // The bound of a release's fresh attempts: when each loses, the work goes back and nothing is written. A fourth
@@ -450,20 +451,21 @@ it('answers the position its readiness read for a release whose message complete
             await admissionStore.commitDeliveryCompletion({
                 trackKey: TRACK_KEY,
                 seq: 2,
+                readyThrough: read.observations.deliveryProgress!.value!.completedThrough,
                 observedSlot: read.snapshot,
                 observedProgress: read.observations.deliveryProgress!.value!,
                 undeliveredOwner: null
             })
         ).toBe('committed');
         expect(await admissionStore.commitBundle(await readInboundTestAdmission(admissionStore, third))).toBe('committed');
-        expect(await createInboundTestOrderedDelivery(admissionStore).complete(third, 'delivered')).toEqual(completedThrough(3));
+        expect(await createInboundTestOrderedDelivery(admissionStore).complete(third, 'delivered', 2)).toEqual(completedThrough(3));
         return read;
     });
 
     expect(await createInboundTestOrderedDelivery(admissionStore).release(release)).toEqual(completedThrough(3));
 
     expect(await readReleaseSlot(admissionStore)).toBeUndefined();
-    expect((await admissionStore.readOrderedDelivery(TRACK_KEY, 4)).completedThrough).toBe(3);
+    expect((await admissionStore.readOrderedDelivery(TRACK_KEY, 4, 'addressed')).completedThrough).toBe(3);
     expect(await readStoredAcks(stores, 'message-2')).toEqual([]);
 });
 
@@ -482,13 +484,14 @@ it('answers completed for a release whose slot another release took and complete
             await admissionStore.commitDeliveryCompletion({
                 trackKey: TRACK_KEY,
                 seq: 2,
+                readyThrough: competing.observations.deliveryProgress!.value!.completedThrough,
                 observedSlot: competing.snapshot,
                 observedProgress: competing.observations.deliveryProgress!.value!,
                 undeliveredOwner: null
             })
         ).toBe('committed');
         expect(await commitBundle(await readInboundTestAdmission(admissionStore, third))).toBe('committed');
-        expect(await createInboundTestOrderedDelivery(admissionStore).complete(third, 'delivered')).toEqual(completedThrough(3));
+        expect(await createInboundTestOrderedDelivery(admissionStore).complete(third, 'delivered', 2)).toEqual(completedThrough(3));
         const stale = await commitBundle(bundle);
         expect(stale).toBe('conflict');
         return stale;
@@ -497,7 +500,7 @@ it('answers completed for a release whose slot another release took and complete
     expect(await createInboundTestOrderedDelivery(admissionStore).release(release)).toEqual(completedThrough(3));
 
     expect(await readReleaseSlot(admissionStore)).toBeUndefined();
-    expect((await admissionStore.readOrderedDelivery(TRACK_KEY, 4)).completedThrough).toBe(3);
+    expect((await admissionStore.readOrderedDelivery(TRACK_KEY, 4, 'addressed')).completedThrough).toBe(3);
 });
 
 // A release's dispatch follows its committed write: a fresh attempt that dispatched as well as the committed one would
@@ -522,7 +525,7 @@ it('delivers a held message once when its release\'s first write is lost', async
     await runInboundWorkDueNow(fixture);
 
     expect(fixture.deliveredMessages.map((delivered) => delivered.id.msgId)).toEqual(['message-1', 'message-2']);
-    expect((await admissionStore.readOrderedDelivery(TRACK_KEY, 3)).completedThrough).toBe(2);
+    expect((await admissionStore.readOrderedDelivery(TRACK_KEY, 3, 'addressed')).completedThrough).toBe(2);
     expect(
         (await readInboundTestWorkRows(fixture.stores)).flatMap((row) =>
             row.payload.kind === 'release-buffered'

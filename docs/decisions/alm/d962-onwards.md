@@ -4273,6 +4273,261 @@ The question on the post-admission ends and its options, word for word as put to
 >      another review round before it can land.
 > - Answer: "State as limits now (Recommended)".
 
+### D1106
+
+- Date: 2026-12-11; changed 2026-12-12, 2026-12-15 and 2026-12-16
+- Status: In force
+- Question: At the WS server's `every-track` observer an ordered track could stop for good. The
+  release let a held copy go only when the delivered position equalled the copy's stated
+  predecessor exactly, so a copy whose predecessor the position had already passed waited forever.
+  Five questions were put, the fifth twice; each, with its options and answer, is quoted word for word
+  below.
+- Options: as asked, below.
+- Decision: "Own PR now, test first (Recommended)" (2026-12-11), "Deliver both in order
+  (Recommended)" and "Extend #1176 now (Recommended)" (2026-12-12), "No write, fix the check
+  (Recommended)" (2026-12-15), "State it as a limit (Recommended)", confirmed on corrected facts
+  with "Ruling stands (Recommended)" (2026-12-16).
+
+  The rule, at the WS server only. A held copy is released once the position reaches or passes a
+  position its owner offers it at (`resolveReleasableSeq`, `toALInboundBufferedPriorSeqs`). Before a
+  copy that passes stored copies, each stored copy between is released too, lowest first, on all
+  three paths: a release, an arrival admitted in order, and the bounded hold's entry (`toStoredSeqs`).
+  A copy's carrier prior is the origin's word that it awaited nothing between that prior and the
+  copy, so a stored copy between waits on nothing that will come. The rule is as sound as that word.
+  The word is wrong where the origin's walk stops: it reads at most 32 lower sends, and when all of
+  them ended or were replaced it states 0 though an older send it still awaits lies below
+  (`resolveALOutboundCarrierPriorSeq`). The WS server then passes that send, as `main` does (limits
+  page).
+
+  Delivery decides the rest; no stored row is rewritten. A released copy's slot can still wait on a
+  sequence the position passed and no slot stores (a newer copy of its key deleted it, or it
+  expired). For such a sequence readiness (`readOrderingPredecessor`) answers that the WS server waits
+  no longer, and the delivery then waits on each delivery still owed below it, so copies released
+  together are delivered lowest first in any claim order. Readiness answers `ready` with the
+  progress it decided at (`readyThrough`). The completion's write reads only the copy's slot and the
+  progress, as on `main`, and commits when the slot's own predecessor completed or the progress is
+  still the one readiness decided at (`computeALInboundDeliveryCompletion`); otherwise it conflicts.
+  Every completion carries that progress, also of a copy its plan drops, so a copy handed to the
+  application is not refused for a change in what it waited on. The next copy in such a run is
+  handed on directly (`readOrderedSuccessor` at `every-track` takes the lowest slot the position
+  passed). The WS server reads the 8 sequences above the progress one by one and lists the track
+  only past them, so copies up to 8 apart cost a few reads each; copies further apart cost one or
+  more lists of the track each, more as there are more of them, a stated limit (the store offers no
+  ordered or limited read).
+
+  Why not the rewrite: the second and third rulings rewrote each released slot to wait on the copy
+  before it, outside AppInbox. The review of 2026-12-15 showed it missed slots, depending on the
+  order the queue claimed rows in, and the track stopped (`[1, 2, 4]` and nothing more). The fourth
+  ruling replaced it; the rewrite, its retention clip and its registry text are gone. Nothing in this
+  decision writes outside AppInbox.
+
+  What changes besides: a WS server track whose position rests on a sequence with no stored slot now
+  continues, where `main` ended later copies `resync-required`. This includes a copy that is next in
+  order and whose consumer fails until its lifetime ends: `main` delivers `[1]` and answers 3 and 4
+  `resync-required`; now `[1, 3, 4]` is delivered and nobody is told 2 was lost. The WS server
+  announces no skipped sequence, and #1185 does not add one there. A copy its plan drops now reads
+  readiness before it completes, on both observers, as a release already did on `main`: a session
+  answers such a copy `resync-required` once its track stopped there, where `main`'s dispatch retried
+  it until it expired. In the fuzz this told the application of more copies in 36 of 4,400 session
+  cases, each a superset of `main`'s, and delivered the same copies.
+
+  What stays open: a session (`addressed`) keeps `main`'s answer, `resync-required`, and stops there,
+  until #1185 (ruled 2026-12-12, D1109). At the WS server, a copy can be handed over while another
+  worker's application still holds the one before it, once that one's slot expired mid-consumer;
+  `main` did so only for a released copy next to the expired one. With `main`'s other way to the same
+  overlap, a handler past the 10 s lease, it is a stated limit (ruled 2026-12-16, limits page).
+  Ordered means that messages start in order. A held older copy of a latest-wins key that a newer one replaced is not delivered,
+  by design.
+- Reason, as the chosen options give it: "release the lowest held message whose predecessor is at
+  or below the position"; "No loss, no wait, and consistent with D1103"; "No stored copy is lost on
+  any path; D1103 holds fully"; "The rule lives where delivery is decided, so no row can be missed".
+- Evidence: the tests listed below, each red on `main` or at the head it fixed. The realistic-prior
+  fuzz against `main`: `addressed` delivers the same copies in 4,399 of 4,400 cases and answers more
+  copies `resync-required` in 36 (above); `every-track` gains deliveries and adds no disorder or
+  double delivery. Two runtimes on one store with forced conflicts (250 cases each,
+  e6c1c963f9): no message missed, `main` 138; no disorder. Real origin and WS server:
+  `chat-1` to `chat-7` in order where `main` lost `chat-4` and `chat-5`.
+- Code and tests: `packages/shared/alm/compute-al-ordering-observation.ts`,
+  `packages/shared/alm/inbound/admission/al-inbound-delivery-progress.ts`,
+  `packages/shared/alm/inbound/al-inbound-durable-effect-store.ts`,
+  `packages/shared/alm/inbound/al-inbound-ordered-delivery.ts`,
+  `packages/shared/alm/inbound/al-inbound-admitted-delivery.ts`,
+  `packages/tests/shared/alm/inbound/al-inbound-carrier-prior-below-position.test.ts`,
+  `packages/tests/shared/alm/compute-al-ordering-observation-carrier-prior.test.ts`,
+  `packages/tests/shared/alm/inbound/gap-renewal/compute-al-ordering-held-entry.test.ts`,
+  `packages/tests/shared/services/ws-queue-box-server-ws-leg-carrier-prior-passed.test.ts`,
+  `packages/tests/shared-server/integration/postgres/al-inbound-delivery-completion.test.ts`
+- Source: Maintainer answers in the sessions of 2026-12-11, 2026-12-12, 2026-12-15 and 2026-12-16;
+  #1176.
+  Closes the limits entries "two held WS-leg copies of one ordered track that name the same carrier
+  prior" and the stored copy the WS server steps over (R26).
+
+The question and its options, word for word as put to the maintainer on 2026-12-11:
+
+> On main, an ordered WS stream can stall for good. In a test with a real sender and the real WS
+> server, faults were only lost or delayed frames, never reordered or replayed ones. One message was
+> lost and one expired before the stall. After that the receiver got messages 1-3 but never message
+> 5, the newest value of its key, and kept receiving nothing for 40 s while the sender kept sending.
+> The stall clears only if the sender goes quiet past every held message's deadline, or after the
+> server buffers 256 messages, or the track's 60-minute lifetime ends. The cause is in the server's
+> release step: it releases a held message only when the delivered position equals its stated
+> predecessor exactly, so a message whose predecessor was already passed waits forever. This is a
+> known 'Stated; not ruled' limit; the run is the first proof of it at a real server, and it shows a
+> cause the limits page doesn't name. The proposed fix: release the lowest held message whose
+> predecessor is at or below the position. No stored-row change, and no write outside AppInbox. How
+> should this be handled?
+>
+> - Options:
+>   - "Own PR now, test first (Recommended)": A new PR fixes the release rule at the WS server,
+>     starting from the two red tests already written (unit and real-path). It is reviewed against
+>     main and fuzzed against main for new stalls. The limits entry is closed, citing the fix. It is
+>     independent of #1172 and #1175, except that #1175 must keep main's recovery path, which its
+>     implementer is checking now.
+>   - "Fold into #1172": #1172 already changes this file family. One fewer PR, but #1172 just came
+>     back from a critical review finding and would grow again before it can land.
+>   - "Keep it as a 1.0 limit": Rule the existing limits entry as a 1.0 limit and update it with this
+>     cause and the evidence. No code change. Ordered latest-wins streams over WS keep stalling in this
+>     case.
+> - Answer: "Own PR now, test first (Recommended)".
+
+The second question and its options, word for word as put to the maintainer on 2026-12-12:
+
+> #1176 and #1175 disagree on one WS server case. The server holds copy 4, waiting for send 3,
+> which the sender gave up on. Then copy 5 arrives, whose stated predecessor is 2. Copy 5's
+> predecessor shows the sender no longer waited on 3 or 4 when it sent 5, so delivering 4 then 5 in
+> order looks safe; no counter-case was found. #1176 (and main) deliver 5 and drop stored copy 4:
+> one message lost, no wait. #1175 delivers neither; in the real-path test both waited 70 s or more
+> and were then lost. Your strict-gate ruling (D1103) says nothing is delivered past an undelivered
+> stored lower copy. Delivering 4 then 5 needs a new write. This writes outside AppInbox: when a
+> copy is released this way, the WS server rewrites each released stored copy's slot row to the
+> position it was released at (a set-buffered write in the approved transport store
+> alm-inbound-admission, PostgreSQL), on the inbound release path of the transport admission path.
+> That departs from the rule that every incoming database mutation goes through AppInbox, and
+> widens that store's approved writes. What AppInbox would cost instead: not measured. Which should
+> the WS server do?
+>
+> - Options:
+>   - "Deliver both in order (Recommended)": Release 4 then 5, with the slot rewrite above (one
+>     write per stepped-over copy). No loss, no wait, and consistent with D1103. Covers the release
+>     path only. The arrival and bounded-hold paths also let a stored copy go, as main already does;
+>     that comes back to you as a separate question with evidence. Built test first in #1176, with a
+>     fresh review; #1175 then drops its own rule.
+>   - "Deliver 5, drop 4": #1176 as built, same as main: no new write, no wait; copy 4 is lost.
+>     Stated as a limit beside D1103.
+>   - "Hold both": #1175 as built: nothing is delivered past stored copy 4, but both wait until the
+>     next send and are then lost. No new write.
+> - Answer: "Deliver both in order (Recommended)".
+
+The third question and its options, word for word as put to the maintainer on 2026-12-12:
+
+> #1176 now delivers a stepped-over stored copy in order on the release path, as you ruled. Two
+> other WS server paths still drop such a copy, as main does. (1) Arrival: 1 and 2 delivered, copy 4
+> stored waiting for send 3, then copy 5 arrives naming 2: 5 is delivered at once and 4 is lost. (2)
+> Bounded hold: when a track's start hold ends, it delivers 3 and 6 and loses stored 5. Both shown by
+> tests and probes. Delivering those copies in order needs the same slot rewrite on those paths.
+> This writes outside AppInbox: the WS server would rewrite each such stored copy's slot row (a
+> set-buffered write in the approved transport store alm-inbound-admission, PostgreSQL) in the
+> arrival's admission commit and in the bounded hold's own commit, on the transport admission path.
+> That departs from the rule that every incoming database mutation goes through AppInbox, and
+> widens that store's approved writes beyond your release-path ruling. What AppInbox would cost
+> instead: not measured. What should happen?
+>
+> - Options:
+>   - "Extend #1176 now (Recommended)": Same rule and same write on both paths, built test first in
+>     #1176 before its review starts, so one review covers all three paths. No stored copy is lost on
+>     any path; D1103 holds fully. Larger PR.
+>   - "Separate PR after #1176": Merge #1176 as is (release path only), then build the two paths in
+>     their own PR with the same write. Smaller reviews; the two losses stay until the second PR
+>     lands.
+>   - "State as limits": No new write; the arrival and bounded-hold losses stay as stated 1.0 limits
+>     beside D1103.
+> - Answer: "Extend #1176 now (Recommended)".
+
+The fourth question and its options, word for word as put to the maintainer on 2026-12-15:
+
+> #1176 can stop a track for good at the WS server. Example: message 3 was given up by its sender,
+> 4 and 5 are held, then 2 arrives. The PR delivers 1, 2, 4 and then nothing; main delivers 1, 2, 6,
+> 7 and loses 4 and 5. The PR tells later steps that 3 was passed by rewriting held messages' stored
+> rows, outside AppInbox. It misses some rows, and which ones matter depends on queue order. The
+> alternative needs no such write: just before delivering, the WS server already looks up the
+> message being waited for. If the track has passed that message and no copy is stored, it would
+> deliver the next one in order instead of ending it as 'resync required'. The skipped message is
+> not announced to the app until a later change. In tests on a trial build this fixed every WS
+> server case, and 2,400 random cases showed no disorder or double delivery. Not yet run on
+> PostgreSQL. How should #1176 be fixed?
+>
+> - Options:
+>   - "No write, fix the check (Recommended)": The rule lives where delivery is decided, so no row
+>     can be missed. Removes the PR's write outside AppInbox and its registry text, and leaves
+>     browser sessions as on main. It changes one stated limit: a WS server track whose missing
+>     message expired or was replaced now continues instead of stopping.
+>   - "Keep the write, rewrite all": Every released held message's row is rewritten to wait on the
+>     track's position. Also passed all new tests and is a one-line change. This writes outside
+>     AppInbox: the same rows in store alm-inbound-admission, but with new content in more of them,
+>     and also for browser sessions. AppInbox cost: not measured.
+> - Answer: "No write, fix the check (Recommended)".
+
+The fifth question and its options, word for word as put to the maintainer on 2026-12-16, with the
+header "Overlap":
+
+> This is about #1176, the fix for ordered conversations that stop for good at the WS server. Should an ordered message be allowed to start while the app is still handling the one before it?
+>
+> It only concerns servers: two or more API processes on one database, with a slow handler. Browser pages behave as on main.
+>
+> main already allows it in two cases. One is when a handler takes longer than 10 s: the same message is then also handled twice. The other is when two released messages wait on the same earlier one.
+>
+> #1176 adds a third case: a message expires while its handler is still running, and the next one starts. On main the conversation stopped there instead. It needs a message with less than about 10 s left to live and a handler slower than that.
+>
+> The harm: a handler that reads, works and then writes can put an older value over a newer one. An app avoids this by comparing message numbers when it writes.
+>
+> Shown with two workers on an in-memory store, not on real PostgreSQL. What should happen?
+>
+> - "State it as a limit (Recommended)": No code change. The limits page names all three cases, and the developer guide tells apps to compare message numbers when they write. Ordered then means messages start in order, not that only one is handled at a time. Both reviewers recommend this, because closing only the new case would still leave the two on main.
+> - "Close the new case": The server keeps a message's stored row until its handler is done, so the next one waits. This writes outside AppInbox: the held message's row (buffered:<track>:<seq>) in the approved store alm-inbound-admission, PostgreSQL, on the message delivery path. It departs from the rule that every incoming database mutation goes through AppInbox. AppInbox cost: not measured. A crashed server could block the conversation until the row expires (not tested). The two cases on main stay.
+> - "Close all cases, own PR": #1176 merges with the limit stated, and a separate design looks at one handler at a time on the server, including handlers slower than 10 s. Nothing is designed or measured yet, and it would probably need new writes, which would come back to you. It adds work before ALM can be called production ready.
+> - Answer: "State it as a limit (Recommended)".
+
+Correction, found 2026-12-16 after the answer: the question's second case was misdescribed: waiting on
+the same earlier message does not by itself let the later one start early. On `main` that happens when
+a handler runs past the 10 s lease (the first case), or when a released message expires while its
+handler runs and the next is the adjacent sequence.
+
+The ruling was put again on the corrected facts and stands. The question and its options, word for
+word as put to the maintainer on 2026-12-16, with the header "Overlap":
+
+> This is about #1176, the fix for ordered conversations that stop for good at the WS server. You ruled that an ordered message may start while the app still handles the one before it, stated as a limit. One of the cases I described to you was wrong. Does your ruling still stand?
+>
+> What I got wrong: I said main already allows it when two released messages wait on the same earlier one. That alone does not cause it.
+>
+> What is true, shown with two workers on an in-memory store, not on real PostgreSQL:
+>
+> 1. A handler takes longer than 10 s. Same on main, and the message is then also handled twice.
+> 2. A message expires while its handler is still running. On main this happens only when the next message has the very next number. With #1176 it can happen with any next message; on main the conversation stopped or waited there instead.
+>
+> The harm is unchanged: a slow handler can write an older value over a newer one, unless the app compares message numbers when it writes.
+>
+> - "Ruling stands (Recommended)": No code change. The limits page and developer guide already describe the two real cases. The reason still holds: closing only the new case would leave both cases on main.
+> - "Close the new case": The server keeps a message's stored row until its handler is done, so the next one waits. This writes outside AppInbox: the held message's row (buffered:<track>:<seq>) in the approved store alm-inbound-admission, PostgreSQL, on the message delivery path. It departs from the rule that every incoming database mutation goes through AppInbox. AppInbox cost: not measured. A crashed server could block the conversation until the row expires (not tested). #1176 waits for this.
+> - "Close all, own PR": #1176 merges with the limit stated. A separate design then looks at one handler at a time on the server, including handlers slower than 10 s. Nothing is designed or measured yet, and any new write would come back to you.
+> - Answer: "Ruling stands (Recommended)".
+
+A question on a limit this entry leaves open, the WS server's wait behind a send that never reaches
+it, word for word as put to the maintainer on 2026-12-16, with the header "Server wait". It approves
+a design in its own pull request, and no write:
+
+> Should the WS server get a time limit for waiting on an ordered message that never arrives?
+>
+> Today it has none once a conversation has started, on main and after #1176. If a message sent without a receipt request never reaches the server, not even when resent, the messages after it are held. Each one names the message before it, so the hold lasts as long as the sender keeps sending. The held messages expire one by one, and nobody is told.
+>
+> In a run with a real sender and the real WS server, where one message was dropped on purpose every time, messages 1 and 2 arrived and then nothing, while 47 more were sent over 48 s. It ends when the sender goes quiet long enough, when 256 messages are held, or after about 60 minutes without a send. Conversations that ask for receipts recover when the lost message ends.
+>
+> How often this happens in real use is not measured. A browser page already gets such a limit in #1185: it gives up after 7 to 10.5 s, tells the app and carries on.
+>
+> - "Design it now, own PR (Recommended)": A failing test and a design for a limit at the server, after #1185. No code before you approve the design. The fix would probably write the conversation's position and held messages in the store alm-inbound-admission, PostgreSQL, which writes outside AppInbox. This answer does not approve that: the exact rows, path and AppInbox cost come back to you first. It adds one PR before ALM is called production ready.
+> - "Keep it as a 1.0 limit": No code change. The limits page already describes it, and apps that need every conversation to recover ask for receipts. Cost: one lost message without a receipt can silently stop a busy conversation at the server.
+> - "Measure first": Measure on hosted runs how often a message sent over WS never arrives, for example around reconnects, and bring you the numbers before deciding. Cost: one measuring round, and the decision stays open until then.
+> - Answer: "Design it now, own PR (Recommended)".
+
 ### D1107
 
 - Date: 2026-12-11

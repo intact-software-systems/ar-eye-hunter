@@ -665,7 +665,7 @@ describe('inbound admission persisted values', () => {
         });
         observer.reset();
 
-        await stores.admissionStore.readOrderedDelivery(trackKey, 4);
+        await stores.admissionStore.readOrderedDelivery(trackKey, 4, 'addressed');
 
         expect(observer.getCounts().byKind.list ?? 0).toBe(lists);
     });
@@ -687,7 +687,7 @@ describe('inbound admission persisted values', () => {
             });
         });
 
-        await expect(store.readOrderedDelivery(snapshot.trackKey, 4)).rejects.toBeInstanceOf(ALAdmissionCorruptionError);
+        await expect(store.readOrderedDelivery(snapshot.trackKey, 4, 'addressed')).rejects.toBeInstanceOf(ALAdmissionCorruptionError);
         await expect(store.readBufferedRelease({ trackKey: snapshot.trackKey, seq: 2, nowMs: Date.now() }))
             .rejects.toBeInstanceOf(ALAdmissionCorruptionError);
     });
@@ -700,7 +700,7 @@ describe('inbound admission persisted values', () => {
             await transaction.set(`inbound:buffered:${snapshot.trackKey}:2`, { ...snapshot, delivery: { effectId: 'owner' } });
         });
 
-        await expect(store.readOrderedDelivery(snapshot.trackKey, 4)).rejects.toBeInstanceOf(ALAdmissionCorruptionError);
+        await expect(store.readOrderedDelivery(snapshot.trackKey, 4, 'addressed')).rejects.toBeInstanceOf(ALAdmissionCorruptionError);
     });
 
     it('rejects a buffered snapshot whose canonical message row is gone', async () => {
@@ -742,7 +742,7 @@ describe('inbound admission persisted values', () => {
             await transaction.set(`inbound:buffered:${snapshot.trackKey}:2`, { ...snapshot, delivery });
         });
 
-        await expect(store.readOrderedDelivery(snapshot.trackKey, 4)).rejects.toBeInstanceOf(ALAdmissionCorruptionError);
+        await expect(store.readOrderedDelivery(snapshot.trackKey, 4, 'addressed')).rejects.toBeInstanceOf(ALAdmissionCorruptionError);
     });
 
     it.each([
@@ -794,7 +794,7 @@ describe('inbound admission persisted values', () => {
             });
 
             await workQueue.enqueue(createWork('owner', payload).entry);
-            await expect(store.readOrderedDelivery(snapshot.trackKey, 3)).rejects.toBeInstanceOf(ALAdmissionCorruptionError);
+            await expect(store.readOrderedDelivery(snapshot.trackKey, 3, 'addressed')).rejects.toBeInstanceOf(ALAdmissionCorruptionError);
         }
     );
 
@@ -808,15 +808,15 @@ describe('inbound admission persisted values', () => {
         });
         const work = createWork('owner', { kind: 'release-buffered', trackKey: snapshot.trackKey, seq: 2 });
         await workQueue.enqueue(work.entry);
-        expect(await store.readOrderedDelivery(snapshot.trackKey, 3)).toEqual({ completedThrough: 1, predecessor: { kind: 'effect' } });
+        expect(await store.readOrderedDelivery(snapshot.trackKey, 3, 'addressed')).toEqual({ completedThrough: 1, predecessor: { kind: 'effect' } });
         const [reservation] = await claimWork(port, store.namespace);
         await workQueue.releaseEntries([{ entry: reservation!.entry, disposition: { status: EntityStatus.COMPLETED, delayMs: null } }]);
         await workQueue.removeItem(work.entry.key);
-        expect(await store.readOrderedDelivery(snapshot.trackKey, 3)).toEqual({ completedThrough: 1, predecessor: { kind: 'resync-required' } });
+        expect(await store.readOrderedDelivery(snapshot.trackKey, 3, 'addressed')).toEqual({ completedThrough: 1, predecessor: { kind: 'resync-required' } });
         await backend.write((transaction) =>
             transaction.set(`inbound:delivered:${snapshot.trackKey}`, { completedThrough: 2, expireAtTimestamp: Date.now() + 60_000 })
         );
-        expect(await store.readOrderedDelivery(snapshot.trackKey, 3)).toEqual({ completedThrough: 2, predecessor: undefined });
+        expect(await store.readOrderedDelivery(snapshot.trackKey, 3, 'addressed')).toEqual({ completedThrough: 2, predecessor: undefined });
     });
 
     it('refuses a control history the previous build stored, never reading it as unsigned', () => {

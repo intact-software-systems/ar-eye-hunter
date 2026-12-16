@@ -11,6 +11,7 @@ import { ALAdmissionCorruptionError } from '../al-admission-decoder.ts';
 import type { ALWorkReadySelection } from '../work/al-work-loop.ts';
 import type { ALWorkClaim, ALWorkQueuePort } from '../work/al-work-queue-port.ts';
 import { resolveALWorkEntryDueAtMs, resolveALWorkEntryReadyAt } from '../work/read-al-work-ready-at.ts';
+import type { ALOrderingObserver } from './admission/resolve-al-ordering-observer-role.ts';
 import type { ALInboundAdmissionStore, ALInboundDurableEffect } from './al-inbound-admission-store.ts';
 import type {
     ALInboundAdmittedDelivery,
@@ -124,6 +125,7 @@ interface ALInboundWorkSelectorDependencies {
     readonly delivery: ALInboundWorkSelectionDelivery;
     /** Names the delivery a track's next slot holds, which a completed delivery hands its place to. */
     readonly admissionStore: Pick<ALInboundAdmissionStore, 'readOrderedSuccessor'>;
+    readonly orderingObserver: ALOrderingObserver;
     readonly namespace: string;
     readonly nowMs: () => number;
     /** The durability of the store pair the selector reads: it decides where control sends run in a batch. */
@@ -364,6 +366,7 @@ export function createALInboundWorkSelector(
                 port,
                 position,
                 admissionStore: dependencies.admissionStore,
+                orderingObserver: dependencies.orderingObserver,
                 delivery: dependencies.delivery,
                 namespace: dependencies.namespace,
                 nowMs: dependencies.nowMs()

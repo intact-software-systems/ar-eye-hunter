@@ -40,9 +40,20 @@ function toSlot(status: ALOrderingObservation['status'], completesThrough: numbe
     };
 }
 
-function computeAgainstStored(slot: ALInboundResolvedDeliverySnapshot, storedSlot = slot) {
+function computeAgainstStored(
+    slot: ALInboundResolvedDeliverySnapshot,
+    storedSlot = slot,
+    readyThrough = PROGRESS.completedThrough
+) {
     return computeALInboundDeliveryCompletionMutations(
-        { trackKey: TRACK_KEY, seq: 3, observedSlot: slot, observedProgress: PROGRESS, undeliveredOwner: null },
+        {
+            trackKey: TRACK_KEY,
+            seq: 3,
+            observedSlot: slot,
+            observedProgress: PROGRESS,
+            undeliveredOwner: null,
+            readyThrough
+        },
         storedSlot,
         PROGRESS
     );
@@ -63,9 +74,22 @@ const OTHER_SLOT_CHANGES: readonly { readonly fact: string; readonly stored: ALI
 ];
 
 describe('computeALInboundDeliveryCompletionMutations', () => {
+    // Readiness decides what the slot cannot record, such as the WS server stepping over a sequence with no stored slot.
+    it('places a completion at the progress its readiness found it ready at, though its slot waits above it', () => {
+        const waiting = toSlot('in-order', 3);
+
+        expect(computeAgainstStored(waiting).right).toContainEqual({
+            kind: 'set-delivery-progress',
+            trackKey: TRACK_KEY,
+            value: { completedThrough: 3, expireAtTimestamp: PROGRESS.expireAtTimestamp }
+        });
+    });
+
     // The write places the completion from the facts it guards, so no caller's position is written unchecked.
-    it('refuses a completion it cannot place', () => {
-        expect(computeAgainstStored(toSlot('in-order', 3)).left).toBe('conflict');
+    it('refuses a completion whose readiness found it ready at another progress, its slot waiting above it', () => {
+        const waiting = toSlot('in-order', 3);
+
+        expect(computeAgainstStored(waiting, waiting, PROGRESS.completedThrough + 1).left).toBe('conflict');
     });
 
     // An entered copy whose slot reaches past the expired copies a bounded hold passed completes them too.
