@@ -96,6 +96,26 @@ From **Home → Choose world**, pick a **Quick world** to start immediately or o
 
 Choose one of seven landscapes and a size from 256 to 2,000 metres. Enter a seed or shuffle it. Drag the preview to orbit or use the rotation and zoom buttons. An illustration covers the view while the 3D terrain around the start loads. Pick a climate, day or night, and clear skies, rain or snow.
 
+### Four seasons at the mill
+
+Choose **Season** while designing a world or return to **Build → Terrain**
+to see your own garden change. Choose **Original** to restore the colours.
+The date on your device has no effect on your world.
+
+| Spring | Summer | Autumn | Winter |
+| --- | --- | --- | --- |
+| ![Pink blossoms along the garden path](first-play/phone-spring-mill.png) | ![Warm low sun beside the chimney](first-play/phone-summer-mill.png) | ![Copper meadow and mist around the mill](first-play/phone-autumn-mill.png) | ![The same mill and garden in snow](first-play/phone-winter-mill.png) |
+
+Try a **Day cycle** in Summer for the midnight sun. You can still choose
+fixed Night. Choose Winter for snowy ground and set the weather separately.
+Turn on [**Skate on frozen lakes**](first-play/phone-skating.png) to glide
+faster on foot with empty hands in solo free play. The setting covers
+exposed water along the coast as well as lakes. You can
+already walk across water without skating. Changing seasons clears the
+skating choice. Undo restores it along with the season.
+
+### Weather
+
 Choose **Weather → Rain** or **Snow** and enter the world. In Play, drops and flakes fall around you, stop at the terrain and disappear when you dive. **Freeze** stops them for **Photo mode**. Reduced motion holds them still.
 
 | Screen | Snow | Rain |
@@ -227,7 +247,9 @@ stronger current. **Showers** leaves the current alone.
 | ![Rain on the path to the cabin](first-play/phone-showers.png) | ![A rainbow spans the waterfall and the roof](first-play/phone-rainbow.png) | ![Streaks of light above the fjord](first-play/phone-falling-stars.png) |
 
 For **Falling stars**, turn on **Night** or let the day cycle reach
-night. Reduced motion keeps the streaks still. Freeze play to hold
+night. For the summer midnight sun, switch the day cycle off and
+choose **Night** to see the stars. Reduced motion keeps the streaks
+still. Freeze play to hold
 the sky for a photo. Try **Snowlands** at night with fog set to 80
 and compare the [old lantern](first-play/phone-fog-before.png) with
 [the light in the fog](first-play/phone-fog-halo.png).

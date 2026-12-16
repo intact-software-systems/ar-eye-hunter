@@ -234,6 +234,10 @@ playable when the player chooses to hide its inhabitants.
 
 ### Phase 10 · Seasons
 
+[Four seasons at the mill](../../apps/fjordfall/README.md#four-seasons-at-the-mill)
+shows one garden across the four looks. [FJ76](../../docs/decisions/fjordfall/fj76.md#fj76)
+keeps existing water crossings and adds optional skating in winter.
+
 Revisit one saved valley in spring blossom, summer midnight sun, autumn
 mist and winter snow. Change the season on demand. Preserve buildings,
 gardens and routes across changes. Give players a separate choice to make

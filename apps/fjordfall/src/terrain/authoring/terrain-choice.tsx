@@ -1,5 +1,6 @@
 import { useId } from 'react';
 
+import { hasMidnightSun } from '../../scene/landscape/daylight.ts';
 import {
     seasons,
     weatherChoices,
@@ -16,9 +17,7 @@ interface TerrainChoiceProps<T extends string | number> {
 }
 
 interface WeatherChoiceProps {
-    readonly value: Terrain['weather'];
-    readonly night: boolean;
-    readonly minutes: Terrain['dayCycleMinutes'];
+    readonly terrain: Terrain;
     readonly change: (weather: Terrain['weather']) => void;
 }
 
@@ -57,19 +56,26 @@ export function SeasonChoice({ value, change }: SeasonChoiceProps) {
     );
 }
 
-export function WeatherChoice({ value, night, minutes, change }: WeatherChoiceProps) {
+export function WeatherChoice({ terrain, change }: WeatherChoiceProps) {
     const hint = useId();
-    const fixedDay = value === 'Falling stars' && !night && !minutes;
+    const fixedDay = !terrain.night && !terrain.dayCycleMinutes;
+    const needsNight = terrain.weather === 'Falling stars' && (fixedDay || hasMidnightSun(terrain));
     return (
         <>
             <TerrainChoice
                 label="Weather"
                 choices={weatherChoices}
-                value={value}
+                value={terrain.weather}
                 change={change}
-                describedBy={fixedDay ? hint : undefined}
+                describedBy={needsNight ? hint : undefined}
             />
-            {fixedDay && <small id={hint}>Choose Night or a day cycle to see falling stars.</small>}
+            {needsNight && (
+                <small id={hint}>
+                    {terrain.season === 'Summer'
+                        ? 'To see falling stars in Summer, set Day cycle to Off and choose Night.'
+                        : 'Choose Night or a day cycle to see falling stars.'}
+                </small>
+            )}
         </>
     );
 }

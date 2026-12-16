@@ -109,7 +109,7 @@ export function WorldDesigner({ active, locked, quality, create }: DesignerProps
                 />
                 <div className="generation">
                     <LandscapeControls design={design} change={change} valid={valid} />
-                    <SkyControls design={design} change={change} />
+                    <SkyControls terrain={terrain} design={design} change={change} />
                     <ReliefControls design={design} change={change} generation={generation} />
                 </div>
             </div>
@@ -212,7 +212,7 @@ function LandscapeControls({ design, change, valid }: DesignControls & { readonl
     );
 }
 
-function SkyControls({ design, change }: DesignControls) {
+function SkyControls({ terrain, design, change }: DesignControls & { readonly terrain: Terrain; }) {
     return (
         <>
             <TerrainChoice
@@ -231,9 +231,7 @@ function SkyControls({ design, change }: DesignControls) {
                 />
             )}
             <WeatherChoice
-                night={design.night}
-                minutes={design.minutes}
-                value={design.weather}
+                terrain={terrain}
                 change={(weather) => change({ ...design, weather })}
             />
             <SeasonChoice value={design.seasonal} change={(seasonal) => change({ ...design, seasonal })} />

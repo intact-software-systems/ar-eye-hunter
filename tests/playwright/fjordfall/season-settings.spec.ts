@@ -47,3 +47,37 @@ test('change season without replacing the landscape, then undo and import the sk
     await expect(season).toHaveValue('Winter');
     await expect(skating).toBeChecked();
 });
+
+test('Summer previews falling stars only on fixed Night in the designer and Build', async ({ page }) => {
+    await page.goto('/');
+    await button(page, 'Choose world').click();
+    await button(page, 'Design your world').click();
+    const season = page.getByLabel('Season');
+    const weather = page.getByLabel('Weather');
+    const cycle = page.getByLabel('Day cycle');
+    const stars = page.getByRole('img', { name: 'Falling stars preview' });
+    const hint = /Day cycle.*Off.*Night/;
+    await season.selectOption('Summer');
+    await weather.selectOption('Falling stars');
+    await expect.soft(weather).toHaveAccessibleDescription(hint);
+    await cycle.selectOption('2');
+    await page.getByLabel('Preview light').selectOption('Midnight');
+    await expect.soft(stars).toBeHidden();
+    await expect.soft(weather).toHaveAccessibleDescription(hint);
+    await season.selectOption('Spring');
+    await expect(stars).toBeVisible();
+    await season.selectOption('Summer');
+    await page.getByLabel('Time of day').selectOption('Night');
+    await cycle.selectOption('0');
+    await expect(stars).toBeVisible();
+    await expect(weather).toHaveAccessibleDescription('');
+    await cycle.selectOption('2');
+    await button(page, 'Create world').click();
+    await button(page, 'Build').click();
+    await button(page, 'Terrain').click();
+    await expect.soft(stars).toBeHidden();
+    await expect.soft(weather).toHaveAccessibleDescription(hint);
+    await cycle.selectOption('0');
+    await expect(stars).toBeVisible();
+    await expect(weather).toHaveAccessibleDescription('');
+});

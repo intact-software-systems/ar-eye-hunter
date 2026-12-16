@@ -14,6 +14,7 @@ import { WeatherPreview } from '../terrain/authoring/weather-preview.tsx';
 import type { StudioView } from '../world/studio-view.ts';
 import type { Studio } from '../world/studio.ts';
 import type { FjordScene } from './fjord-scene.ts';
+import { hasMidnightSun } from './landscape/daylight.ts';
 import { MotionSurface } from './motion-surface.tsx';
 import { useStageScene } from './use-stage-scene.ts';
 import { ViewTools } from './view-tools.tsx';
@@ -38,7 +39,11 @@ export function Stage({ studio, view, audio, backHome, returnToPlay, onLantern }
     return (
         <div className="stage">
             {mode !== 'Play' && !draft && world.terrain && (
-                <WeatherPreview weather={world.terrain.weather} seconds={0} night={world.terrain.night} />
+                <WeatherPreview
+                    weather={world.terrain.weather}
+                    seconds={0}
+                    night={world.terrain.night && !hasMidnightSun(world.terrain)}
+                />
             )}
             <canvas
                 key={generation}

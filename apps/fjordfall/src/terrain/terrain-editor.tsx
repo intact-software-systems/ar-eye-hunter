@@ -155,9 +155,7 @@ function EnvironmentControls({ terrain, save }: EnvironmentProps) {
                 }}
             />
             <WeatherChoice
-                night={terrain.night}
-                minutes={terrain.dayCycleMinutes}
-                value={terrain.weather}
+                terrain={terrain}
                 change={(weather) => save({ ...terrain, weather })}
             />
             <SeasonChoice

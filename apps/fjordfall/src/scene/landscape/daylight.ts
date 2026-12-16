@@ -28,12 +28,17 @@ const brightness = [2.46, 2.76, 2.86, 3.05];
 
 const showerPeriod = 24;
 
+export function hasMidnightSun(terrain: Terrain) {
+    return terrain.season === 'Summer' && !!terrain.dayCycleMinutes;
+}
+
 export function computePrecipitation(weather: Terrain['weather'], seconds: number): 'Clear' | 'Rain' | 'Snow' {
     const rain = weather === 'Rain' || (weather === 'Showers' && seconds % showerPeriod < 6);
     return rain ? 'Rain' : weather === 'Snow' ? 'Snow' : 'Clear';
 }
 
 export class Daylight {
+    private readonly horizon = new THREE.Color();
     night = false;
     precipitation: ReturnType<typeof computePrecipitation> = 'Clear';
     readonly sun = new THREE.DirectionalLight(0xffe1b2, 2.86);
@@ -124,19 +129,21 @@ export class Daylight {
         const phase = (time.seconds / (60 * terrain.dayCycleMinutes) + (terrain.night ? .5 : 0)) % 1;
         const angle = phase * Math.PI * 2;
         const height = Math.cos(angle), sweep = Math.sin(angle);
-        const summer = terrain.season === 'Summer';
+        const summer = hasMidnightSun(terrain);
         const day = summer ? .64 + .36 * (height + 1) / 2 : THREE.MathUtils.smoothstep(height, -.55, .55);
         this.night = day < .5;
         const twilight = 4 * day * (1 - day);
-        const horizon = sweep > 0 ? evening : morning;
+        // Summer twilight lasts through midnight, so dawn must fade in across the turn.
+        const dawn = THREE.MathUtils.smoothstep(-sweep, -.6, .6);
+        this.horizon.copy(evening).lerp(morning, dawn);
         sky.copy(midnight).lerp(clear ? noon : overcast, day).lerp(
-            horizon,
+            this.horizon,
             twilight * (clear ? 1 : .4)
         );
         fog.color.copy(midnight).lerp(haze, day).lerp(sky, twilight);
         sun.color.copy(moonlight).lerp(sunlight, day).lerp(golden, twilight);
-        if (sweep < 0 && time.level >= 2) {
-            fog.density *= 1 + .85 * twilight;
+        if (time.level >= 2) {
+            fog.density *= 1 + .85 * twilight * dawn;
         }
         sun.position.set(
             40 * height + 25 * sweep,

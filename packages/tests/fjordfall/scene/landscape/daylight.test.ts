@@ -119,3 +119,21 @@ it('reserves the meteor shower for selected nights and freezes it immediately on
     light.illuminate({ ...land, night: true }, center, view);
     expect(sky.meteors.value).toBe(0);
 });
+
+it('blends sky and mist through both sides of Summer midnight without a flash or meteor shower', () => {
+    const light = new Daylight(new THREE.Scene());
+    const terrain = { ...land, season: 'Summer', weather: 'Falling stars', dayCycleMinutes: 2, fog: 12 } as const;
+    const view = { seconds: 60, level: 2, reduced: false, skyVisible: true };
+    light.illuminate(terrain, center, view);
+    const sky = light.sky.clone();
+    const fog = light.fog.clone();
+    for (const seconds of [59.999, 60.001]) {
+        light.illuminate(terrain, center, { ...view, seconds });
+        expect(light.atmosphere.material.uniforms.meteors.value).toBe(0);
+        expect.soft(light.fog.density).toBeCloseTo(fog.density, 5);
+        for (const channel of ['r', 'g', 'b'] as const) {
+            expect.soft(light.sky[channel]).toBeCloseTo(sky[channel], 3);
+            expect.soft(light.fog.color[channel]).toBeCloseTo(fog.color[channel], 3);
+        }
+    }
+});

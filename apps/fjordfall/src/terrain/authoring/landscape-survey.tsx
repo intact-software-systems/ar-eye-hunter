@@ -14,6 +14,7 @@ import {
 import { GRID_SIZE } from '../../drawing/extrusion.ts';
 import type { FjordScene } from '../../scene/fjord-scene.ts';
 import type { Quality } from '../../scene/graphics-quality.ts';
+import { hasMidnightSun } from '../../scene/landscape/daylight.ts';
 import { PreviewCanvas } from '../../scene/preview-canvas.tsx';
 import { createWorld, type FjordWorld } from '../../world/fjord-world.ts';
 import { LandscapePreview } from '../landscape-preview.tsx';
@@ -84,7 +85,7 @@ export function LandscapeSurvey({ mark, atStart, showStart, light, terrain, qual
                 start={start}
                 loading={ready !== terrain}
                 seconds={seconds}
-                night={phase === undefined ? night : phase === .5}
+                night={!hasMidnightSun(terrain) && (phase === undefined ? night : phase === .5)}
             />
             <SurveyButtons scene={scene} mark={mark} atStart={atStart} showStart={showStart} center={center} />
         </div>
