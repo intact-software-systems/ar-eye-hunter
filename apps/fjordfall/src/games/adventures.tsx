@@ -178,6 +178,19 @@ function Missions({ choose }: { readonly choose: (name: Adventure) => void; }) {
                     <strong>The Lost Lighthouse</strong>Carry a Sunstone across the water and bring the light back.
                 </span>
             </button>
+            <button className="mission-card" aria-label="The Broken Bridge" onClick={() => choose('The Broken Bridge')}>
+                <svg viewBox="0 0 160 96" aria-hidden="true">
+                    <path fill="#98d7ed" d="M0 0h160v96H0z" />
+                    <path fill="#306975" d="M0 47 39 8 89 54 126 21 160 58v38H0z" />
+                    <path fill="#178ba8" d="M0 56h160v40H0z" />
+                    <path fill="#cd814a" d="M0 51h54v11H0zm106 0h54v11h-54zM31 62h10v20H31zm90 0h10v20h-10z" />
+                    <path fill="#ffcf56" d="M64 20h32v28H64z" />
+                    <path fill="#e6644a" d="M76 20h8v28h-8zM64 28h32v6H64z" />
+                </svg>
+                <span>
+                    <strong>The Broken Bridge</strong>Fly a parcel across or build your own delivery line.
+                </span>
+            </button>
         </>
     );
 }
@@ -191,7 +204,7 @@ interface ChoicesProps {
 }
 function RideChoices({ studio, adventure, draw, take, browse, useSketch }: ChoicesProps) {
     const { world, draft } = studio.snapshot();
-    const vehicle = adventure === 'Rescue' ? 'Car' : 'Boat';
+    const vehicle = adventure === 'Rescue' ? 'Car' : adventure === 'The Broken Bridge' ? 'Plane' : 'Boat';
     return (
         <>
             <p>What will you take? Your original stays here.</p>

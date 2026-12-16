@@ -1,5 +1,6 @@
 import { useState, type PointerEvent } from 'react';
 
+import { isBrokenBridge } from '../games/broken-bridge.ts';
 import { adventureFor, type Adventure } from '../games/create-adventure.ts';
 import { standingLabel, type GameStatus } from '../games/game-definition.ts';
 import { HostControls } from '../multiplayer/host-controls.tsx';
@@ -159,12 +160,16 @@ export function AdventureScore({ adventure, game, replay, guide, companionName }
             </section>
         );
     }
-    const victory = adventure === 'Rescue' ? 'Trout rescued!' : 'Lighthouse lit!';
+    const victory = adventure === 'The Broken Bridge'
+        ? 'Parcel delivered!'
+        : adventure === 'Rescue'
+        ? 'Trout rescued!'
+        : 'Lighthouse lit!';
     return (
         <section className="game-score adventure-score">
             <div role="status">
                 {game.result === 'solo won' && <strong>{victory}</strong>}
-                <div>{game.result} · {game.progress}</div>
+                {adventure !== 'The Broken Bridge' && <div>{game.result} · {game.progress}</div>}
             </div>
             <button className="primary" onClick={replay}>Replay</button>
         </section>
@@ -175,7 +180,7 @@ function PlayReadouts({ props, session, mode, canAdjust, replay }: PlayControls)
     const { studio } = props;
     const { hud, input } = session;
     const { portals, worlds, returnWorld, testing, world } = props.demo ?? studio.snapshot();
-    const adventure = canAdjust && adventureFor(world);
+    const adventure = canAdjust && (isBrokenBridge(world) ? 'The Broken Bridge' : adventureFor(world));
     const destination = portals.find((link) => link.object === hud.portal)?.world;
     const target = worlds.find((slot) => slot.id === destination);
     const back = worlds.find((slot) => slot.id === returnWorld);

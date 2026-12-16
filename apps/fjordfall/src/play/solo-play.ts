@@ -3,6 +3,7 @@ import { FixedStepClock } from '@shared/resilience/timing/fixed-step-clock.ts';
 import { AbilityTrial } from '../abilities/ability-trial.ts';
 import { controlsMotion } from '../abilities/ability.ts';
 import { canTransform, type TravelForm } from '../abilities/travel-design.ts';
+import { BridgeDelivery, isBrokenBridge } from '../games/broken-bridge.ts';
 import { adventureFor, type Adventure } from '../games/create-adventure.ts';
 import type { GameStatus } from '../games/game-definition.ts';
 import { GameSession } from '../games/game-session.ts';
@@ -164,6 +165,7 @@ export class SoloPlay {
 
     private readonly spawn;
     private readonly game?: GameSession;
+    private readonly bridge?: BridgeDelivery;
     private readonly adventure?: Adventure;
     private readonly lighthousePier?: GroundPoint;
     private readonly rescueMarkers?: ReadonlySet<string>;
@@ -208,6 +210,9 @@ export class SoloPlay {
         this.clock.advance(0);
         this.objects = createPlayObjects(world);
         this.byId = new Map(this.objects.map((object) => [object.item.id, object]));
+        if (!previewId && !preview && isBrokenBridge(world)) {
+            this.bridge = BridgeDelivery.start(this.byId);
+        }
         const target = previewId ? this.byId.get(previewId) : undefined;
         const name = target?.item.abilities?.enabled.find((ability) => ability === preview?.test);
         if (target && name) {
@@ -686,6 +691,7 @@ export class SoloPlay {
         }
         if (inventions) {
             const message = moveTransports(this.space(), this.tick);
+            this.bridge?.advance();
             if (message) {
                 leader?.hint(message, this.tick);
             }
@@ -973,6 +979,7 @@ export class SoloPlay {
             frames.set(player.id, {
                 ...player.view({ ...view, inventions: solo && !this.access && !this.game }, this.tick),
                 ...(this.game && !player.spectating ? { game: this.game.status(player, this.tick) } : {}),
+                ...(solo && !this.access && this.bridge ? { game: this.bridge.status() } : {}),
                 tick: this.completedTicks + this.tick,
                 poses,
                 sounds: this.cues,

@@ -16,9 +16,10 @@ interface PrepareProps {
 }
 export function PrepareRide(props: PrepareProps) {
     const { studio, adventure, source, pending, setPending, startPlaying } = props;
+    const bridge = adventure === 'The Broken Bridge';
     const surface = adventure === 'Rescue' ? 'Drive' : 'Boat';
     const [power, equip] = useState<AdventurePower>(
-        surface === 'Drive' ? source.travelDesign?.gait?.kind ?? surface : surface
+        bridge ? 'Fly' : surface === 'Drive' ? source.travelDesign?.gait?.kind ?? surface : surface
     );
     const [rocky, setRocky] = useState(false);
     const [issue, report] = useState('');
@@ -60,8 +61,20 @@ export function PrepareRide(props: PrepareProps) {
                 <Thumbnail item={source} />
                 <strong>{source.name}</strong>
             </div>
-            <RidePowers {...{ surface, power, equip, pending, rocky, setRocky }} />
-            <GuidePreview studio={studio} />
+            {bridge
+                ? (
+                    <p>
+                        Grip the parcel, fly straight to the gold arch and deliver on the sand. Or edit the world to
+                        build a crossing.
+                    </p>
+                )
+                : (
+                    <>
+                        <RidePowers {...{ surface, power, equip, pending, rocky, setRocky }} />
+                        <GuidePreview studio={studio} />
+                    </>
+                )}
+            {bridge && <small>A flying gripper replaces the copy’s whole animation and transport tools.</small>}
             <small>
                 Only the copy changes. We fit it to the course and give it new controls, default physics and no rules of
                 its own.

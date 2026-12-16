@@ -212,7 +212,7 @@ Use **More recipes → Walk** for an automatic back-and-forth path. The two new 
 | --- | --- | --- | --- |
 | ![Naming a companion](first-play/phone-companion-choose.png) | ![A boot at home](first-play/phone-companion-home.png) | ![The boot visiting another project](first-play/phone-companion-guest.png) | ![Home and destination in My companion](first-play/phone-companion-menu.png) |
 
-One companion travels at a time on this browser. You can edit its saved drawing at home. Replacing it or choosing **Forget companion** leaves that drawing in place. A visit adds nothing to the other world’s save or export. Leave clear ground nearby for arrivals. Companions can [guide both solo adventures](#take-a-companion-on-an-adventure). They wait during other games, room play, demos and test previews.
+One companion travels at a time on this browser. You can edit its saved drawing at home. Replacing it or choosing **Forget companion** leaves that drawing in place. A visit adds nothing to the other world’s save or export. Leave clear ground nearby for arrivals. Companions can [guide Rescue and The Lost Lighthouse](#take-a-companion-on-an-adventure). They wait during other games, room play, demos and test previews.
 
 ### Fly or swim with a companion
 
@@ -737,22 +737,34 @@ the original scene. A new rule can address any creation.
 
 ## Bring a creation into an adventure
 
-Choose **Home → Choose world → Adventures** or **Build → Games → Adventures**. In Build, deselect the current object first. Pick **Rescue** or **The Lost Lighthouse**.
+Choose **Home → Choose world → Adventures** or **Build → Games → Adventures**. In Build, deselect the current object first. Pick **Rescue**, **The Lost Lighthouse** or **The Broken Bridge**.
 
 | Pick a mission | Fly a boot in Rescue | Find the Sunstone | Light the beacon |
 | --- | --- | --- | --- |
-| ![The two adventure cards](first-play/phone-adventures.png) | ![A flying boot on the rescue course](first-play/phone-flying-boot.png) | ![A boat facing the unlit tower](first-play/phone-dark.png) | ![The lighthouse lit after delivery](first-play/phone-lit.png) |
+| ![The three adventure cards](first-play/phone-adventures.png) | ![A flying boot on the rescue course](first-play/phone-flying-boot.png) | ![A boat facing the unlit tower](first-play/phone-dark.png) | ![The lighthouse lit after delivery](first-play/phone-lit.png) |
 
 - **Draw something new** opens a small drawing pad. Draw with a finger or mouse, or use arrows and Enter. Choose **Use drawing**.
 - **My drawing** uses the current canvas. **My 3D draft** uses the model you last worked on. **In this world** lets you take a single placed creation.
-- **My creations** offers saved creations and drafts from this device. **Use starter** supplies a car or boat.
+- **My creations** offers saved creations and drafts from this device. **Use starter** supplies a car, boat or plane.
 
-Choose a travel mode and press **Start adventure**. You start aboard a copy in a new solo project. The copy keeps the artwork and attached parts. The course sets its size, speed and controls. It leaves behind the original rules, custom physics and behaviour. **Cancel** before launch to leave the project alone.
+Choose a travel mode if offered and press **Start adventure**. You start aboard a copy in a new solo project. The copy keeps the artwork and attached parts. The course sets its size, speed and controls. It leaves behind the original rules, custom physics and behaviour. **Cancel** before launch to leave the project alone.
+
+### The Broken Bridge
+
+1. Choose a drawing or **Use starter**. The course fits a flying gripper to a copy, replacing its whole animation and transport controls. A drawing with 32 individual parts needs one slot freed first.
+2. Press **Start adventure → Grip Parcel**. Hold **Forward** or **W** to fly towards the gold arch. The arch lights up as you approach.
+3. Let go when you see **Over the gold platform**. Press **Deliver Parcel** to drop the package onto the golden sand. **Replay** resets the flight and the parcel.
+
+| Fly across the gap | Deliver and replay |
+| --- | --- |
+| ![Plane carrying a parcel towards the gold arch](first-play/phone-broken-bridge.png) | ![Lit arch and Replay after delivery](first-play/phone-bridge-delivered.png) |
+
+Try **Edit world** for a different solution. Replace the plane with a crane at the pickup point. Set the crane to scale 2, choose **Travel axis → Z**, **Reach in blocks → 60** and **Reverse travel**. Snap the parcel to its deck and connect a **Cargo arrives** switch. Can you deliver without moving? Keep the original parcel and arch in the project. The drop zone stays on the original four-metre square of sand even if you move the arch.
 
 ### Take a companion on an adventure
 
 1. [Give any drawing a home](#take-a-companion-between-worlds). Try a flying boot or a swimming fish.
-2. Open **Choose world → Adventures**, pick a mission and choose a ride. The launch screen names your guide. A travelling companion joins automatically. If yours is resting, open the paw during play and choose **Come along**. **Send home** turns off the help.
+2. Open **Choose world → Adventures**, pick Rescue or The Lost Lighthouse and choose a ride. The launch screen names your guide. A travelling companion joins automatically. If yours is resting, open the paw during play and choose **Come along**. **Send home** turns off the help.
 3. Look under the quest for your companion’s directions. You steer, pick up the item, pass the gate and make the delivery. **Replay** resets the quest and brings your active guide along again.
 
 In **Rescue**, your guide points out the trout, blue gate and shelter, and warns about red rocks. Swimmers travel on land for this mission. In **The Lost Lighthouse**, ground companions borrow wings and swimmers join you in the channel. Watch for advice on passing Split Rock and descending to the sea gate. These adjustments leave your usual movement and home unchanged.

@@ -231,7 +231,7 @@ experiments give players ways to create a solution. Adventures connect those
 tools to editable games. Leave free building, the original template editor
 and quiet worlds available.
 
-[Play both adventures](../../apps/fjordfall/README.md#bring-a-creation-into-an-adventure) ·
+[Play the adventures](../../apps/fjordfall/README.md#bring-a-creation-into-an-adventure) ·
 [Why each adventure gets a separate project](../../docs/decisions/fjordfall/fj41.md#fj41)
 
 ### 1. Rescue with my creation
@@ -262,6 +262,25 @@ A flyer can gain height to clear it and descend in time for the gate.
 off before success, responds to the game result and resets for another round.
 Try reduced motion and a missing model. Reopen the course without carrying a
 win into the saved project.
+
+### 3. The Broken Bridge
+
+**One parcel, a gap in the bridge and a gold arch on the far bank.** How
+will you get it there? Offer a first flight with a gripper on a copy of any
+drawing. Leave the project editable so the next attempt can use a repaired
+crossing, a crane or a whole delivery line. Let the arch glow as the player
+approaches. Keep the destination easy to see through a two-minute day cycle.
+
+The original parcel must reach the gold patch and be released at ground
+level during play. Count a delivery even if the player stays on the near
+bank. Flying past, carrying the parcel overhead or placing it on the target
+in the editor earns nothing. Keep the course untimed. Replay restores the
+edited starting arrangement.
+
+**Proof.** [Try the crossing](../../apps/fjordfall/README.md#the-broken-bridge)
+with a new drawing and the starter plane. Test an unattended sensor crane
+with the ride removed. On a future playtest, watch whether someone invents
+another route without seeing a demonstration.
 
 ### Walk and crawl with my drawing
 

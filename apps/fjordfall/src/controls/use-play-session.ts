@@ -6,6 +6,7 @@ import {
 } from 'react';
 
 import type { TravelForm } from '../abilities/travel-design.ts';
+import { isBrokenBridge } from '../games/broken-bridge.ts';
 import { companionGuide, splitRockClearance } from '../games/companion-guide.ts';
 import { adventureFor } from '../games/create-adventure.ts';
 import { lagoonLantern } from '../home/lagoon.ts';
@@ -261,7 +262,7 @@ function startSession(session: SessionDependencies) {
         input.navigation.spawn = sandbox.resetPoint();
     }
 
-    const adventure = play && !demo && !testing && adventureFor(world);
+    const adventure = play && !demo && !testing && (adventureFor(world) || (sandbox && isBrokenBridge(world)));
     const released = studio.takeRelease() ?? (adventure ? 'ride' : undefined);
     const motion = released && sandbox ? window.matchMedia('(prefers-reduced-motion: reduce)') : undefined;
     const stopWatching = () => sandbox?.stopWatchingRelease();

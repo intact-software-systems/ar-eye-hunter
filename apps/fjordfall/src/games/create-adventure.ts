@@ -8,10 +8,11 @@ import { PlayObject } from '../play/play-space.ts';
 import { createTerrain, type TerrainMaterial } from '../terrain/landscapes.ts';
 import { createObject, type FjordWorld, type WorldObject } from '../world/fjord-world.ts';
 import { validateWorld } from '../world/world-file.ts';
+import { brokenBridge } from './broken-bridge.ts';
 import type { Objective } from './game-definition.ts';
 import { instantiate } from './templates.ts';
 
-export type Adventure = 'Rescue' | 'The Lost Lighthouse';
+export type Adventure = 'Rescue' | 'The Lost Lighthouse' | 'The Broken Bridge';
 export type AdventurePower = 'Drive' | 'Fly' | 'Boat' | Gait;
 
 function createCrossing(rocky: boolean): readonly Objective[] {
@@ -59,6 +60,12 @@ export function createAdventure(
     if (adventure === 'The Lost Lighthouse' && power !== 'Fly' && power !== 'Boat') {
         return Either.ofLeft('Choose Boat or Fly to cross the water.');
     }
+    if (adventure === 'The Broken Bridge' && power !== 'Fly') {
+        return Either.ofLeft('Choose Fly to use the hanging gripper.');
+    }
+    if (adventure === 'The Broken Bridge' && source.parts?.filter((part) => !part.whole).length === 32) {
+        return Either.ofLeft('Free one part slot for the flying gripper or choose another drawing.');
+    }
     const volume = computeVolume(source.sketch);
     if (!volume.count || source.parts?.some((part) => part.hidden) && new PlayObject(source).broken) {
         return Either.ofLeft('Draw or show at least one block to start an adventure.');
@@ -66,7 +73,11 @@ export function createAdventure(
     const size = computeSize(volume);
     const scale = Math.max(.5, Math.min(2, 2.6 / Math.max(size.width, size.height, size.depth)));
     const ride = createRide(source, power, scale);
-    const project = adventure === 'Rescue' ? createRescue(world, ride) : createLighthouse(world, ride, rocky);
+    const project = adventure === 'The Broken Bridge'
+        ? brokenBridge(world, ride)
+        : adventure === 'Rescue'
+        ? createRescue(world, ride)
+        : createLighthouse(world, ride, rocky);
     const issue = validateWorld(project)[0];
     return issue ? Either.ofLeft(issue) : Either.ofRight(project);
 }

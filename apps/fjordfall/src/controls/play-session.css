@@ -219,6 +219,7 @@
 }
 
 .adventure-score button.primary {
+    white-space: nowrap;
     background: var(--ui-primary, var(--mint));
 }
 
