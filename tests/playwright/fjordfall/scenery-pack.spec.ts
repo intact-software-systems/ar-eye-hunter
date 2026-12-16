@@ -155,3 +155,36 @@ test('a failed scenery download can be retried from Settings', async ({ page, co
     await download.click();
     await expect(button(page, 'Remove Alpine Flowers')).toBeEnabled();
 });
+
+for (const problem of ['previous version', 'damaged download']) {
+    test('can remove Alpine Flowers offline after a ' + problem, async ({ page, context }) => {
+        await page.goto('/');
+        await button(page, 'Settings').click();
+        const download = button(page, 'Download Alpine Flowers');
+        const remove = button(page, 'Remove Alpine Flowers');
+        await download.click();
+        await expect(remove).toBeEnabled();
+        await context.setOffline(true);
+        await page.evaluate(async (problem) => {
+            const cache = await caches.open('fjordfall-alpine');
+            const [current] = await cache.keys();
+            if (problem === 'previous version') {
+                const saved = await cache.match(current);
+                await cache.put('/assets/fjord-alpine.previous.glb', saved!);
+                await cache.delete(current);
+            }
+            else {
+                await cache.put(current, new Response('damaged'));
+            }
+        }, problem);
+        await page.reload();
+        await button(page, 'Settings').click();
+        await expect(download).toBeEnabled();
+        await expect(remove).toBeEnabled();
+        await expect(page.getByText('Saved offline.', { exact: true })).toHaveCount(0);
+        await remove.click();
+        await expect(remove).toHaveCount(0);
+        await expect(download).toBeEnabled();
+        expect(await page.evaluate(async () => (await (await caches.open('fjordfall-alpine')).keys()).length)).toBe(0);
+    });
+}

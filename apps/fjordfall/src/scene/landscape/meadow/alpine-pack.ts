@@ -1,6 +1,8 @@
 import { Either } from '@shared/resilience/Either.ts';
 import type { ModelLevel } from '../../../../../../packages/game-assets/model-quality.ts';
 
+export type AlpinePackStatus = 'empty' | 'unusable' | 'installed';
+
 export const alpinePack: Pick<ModelLevel, 'file' | 'bytes'> | undefined = import.meta.env.GAME_ASSET_FILES
     ?.['fjord-alpine']?.[0];
 
@@ -25,6 +27,25 @@ export async function readAlpinePack(pack = alpinePack): Promise<Response | unde
         // Storage and Web Crypto can be unavailable even when the base meadow is usable.
         return;
     }
+}
+
+export async function readAlpinePackStatus(): Promise<AlpinePackStatus> {
+    if (await readAlpinePack()) {
+        return 'installed';
+    }
+    try {
+        if (await caches.has(cacheName)) {
+            const cache = await caches.open(cacheName);
+            if ((await cache.keys()).length) {
+                return 'unusable';
+            }
+        }
+    }
+    catch {
+        // The download action reports blocked storage without preventing play.
+        return 'empty';
+    }
+    return 'empty';
 }
 
 export async function writeAlpinePack(
