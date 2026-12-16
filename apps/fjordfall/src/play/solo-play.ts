@@ -24,6 +24,7 @@ import type {
     WorldObject
 } from '../world/fjord-world.ts';
 import type { WorldPortal } from '../world/workspace-slot.ts';
+import { swimAlongside } from './companion-swimming.ts';
 import { computePlayPoses } from './compute-play-poses.ts';
 import { createPlayObjects } from './create-play-objects.ts';
 import { fly } from './creative-flight.ts';
@@ -58,7 +59,6 @@ import {
     flyAlongside,
     followingCompanion,
     scoutAhead,
-    swimAlongside,
     type CompanionMovement
 } from './travelling-companion.ts';
 import { TripCamera } from './trip-camera.ts';

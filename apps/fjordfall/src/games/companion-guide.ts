@@ -5,6 +5,19 @@ import {
     projectedRadius,
     type Footprint
 } from '../world/footprint.ts';
+import type { Adventure } from './create-adventure.ts';
+
+interface Crossing {
+    readonly id: string;
+    readonly target: string;
+}
+
+const crossings: Partial<Record<Adventure, Crossing>> = {
+    'The Lost Lighthouse': { id: 'split-rock', target: 'sea-gate' },
+    'The Deep Blue': { id: 'crag', target: 'bell' },
+    'Cloud Kingdom': { id: 'arch', target: 'crown' },
+    'Dragon Island': { id: 'basalt', target: 'dragon' }
+};
 
 interface GuidePoint extends GroundPoint {
     readonly y: number;
@@ -20,7 +33,12 @@ interface GuideInput {
     readonly hazard?: string;
 }
 
-export function computeRockClearance(world: FjordWorld, id: 'split-rock' | 'crag') {
+export function computeRockClearance(world: FjordWorld, adventure: Adventure | undefined) {
+    const crossing = adventure && crossings[adventure];
+    if (!crossing) {
+        return;
+    }
+    const { id, target } = crossing;
     const rock = world.objects.find((item) => item.id === id && item.solid);
     const ride = world.objects.find((item) => item.id === 'ride');
     if (!rock || !ride) {
@@ -28,7 +46,7 @@ export function computeRockClearance(world: FjordWorld, id: 'split-rock' | 'crag
     }
     const obstacle = computeSize(computeVolume(rock.sketch), rock.scale);
     const vehicle = computeSize(computeVolume(ride.sketch), ride.scale);
-    return { obstacle, vehicle };
+    return { id, target, obstacle, vehicle };
 }
 
 const labels = new Map([
@@ -39,7 +57,11 @@ const labels = new Map([
     ['sea-gate', 'Sea gate'],
     ['lighthouse', 'Lighthouse'],
     ['pearl', 'Pearl'],
-    ['bell', 'Sunken bell']
+    ['bell', 'Sunken bell'],
+    ['star', 'Star'],
+    ['crown', 'Sky Crown'],
+    ['ember', 'Ember'],
+    ['dragon', 'Dragon']
 ]);
 
 function bearing(origin: GroundPoint, yaw: number, point: GroundPoint) {
@@ -70,16 +92,24 @@ export function companionGuide({ origin, yaw, target, poses, hazard, clearance }
     }
     const course = bearing(origin, yaw, goal);
     const metres = Math.ceil(course.distance) + ' m';
-    if (clearance && (target === 'bell' || target === 'sea-gate')) {
-        const obstacleId = target === 'bell' ? 'crag' : 'split-rock';
-        const obstacle = poses.find((pose) => pose.id === obstacleId);
+    if (clearance?.target === target) {
+        const obstacle = poses.find((pose) => pose.id === clearance.id);
         if (
             obstacle && blocksRoute({ ...origin, ...clearance.vehicle }, goal, { ...obstacle, ...clearance.obstacle })
         ) {
-            if (target === 'bell') {
-                return course.ahead > 0 ? 'Kelp left or coral right' : label + ' · ' + directions(course);
+            if (course.ahead <= 0 && target !== 'sea-gate') {
+                return label + ' · ' + directions(course);
             }
-            if (origin.y >= obstacle.y + clearance.obstacle.height + .1) {
+            const above = origin.y >= obstacle.y + clearance.obstacle.height + .1;
+            switch (target) {
+                case 'bell':
+                    return 'Kelp left or coral right';
+                case 'dragon':
+                    return 'Fire left or ice right';
+                case 'crown':
+                    return above ? 'Sky Crown · Stay above the arch' : 'Sky Crown · Fly through or over the arch';
+            }
+            if (above) {
                 return label + ' · Stay above Split Rock';
             }
             return label + (origin.y > obstacle.y ? ' · Climb or go around Split Rock' : ' · Split Rock! Steer around');

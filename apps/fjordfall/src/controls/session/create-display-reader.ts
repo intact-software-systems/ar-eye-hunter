@@ -50,11 +50,7 @@ function computeDisplay(
 export function createGuideReader({ world, play }: Pick<Playback, 'world' | 'play'>) {
     const hazard = world.game?.objectives.find((goal) => goal.kind === 'Hazard')?.object;
     const adventure = adventureFor(world);
-    const clearance = adventure === 'The Lost Lighthouse'
-        ? computeRockClearance(world, 'split-rock')
-        : adventure === 'The Deep Blue'
-        ? computeRockClearance(world, 'crag')
-        : undefined;
+    const clearance = computeRockClearance(world, adventure);
     return function guide (frame: PlayFrame) {
         const target = play?.companionTarget;
         if (!play || !target) {
