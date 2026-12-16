@@ -100,7 +100,7 @@ export function computeALOrderingHeldEntry(input: ComputeALOrderingHeldEntryInpu
         return undefined;
     }
     const previousPosition = snapshot.lastContiguousSeq;
-    const reachedThrough = computeReachedThrough(snapshot, input.live);
+    const reachedThrough = computeReachedThrough(snapshot, input.live, input.observer);
     const [lowest, ...successors] = input.live.filter((copy) => copy.seq > previousPosition);
     if (lowest === undefined || lowest.seq > reachedThrough) {
         return {
@@ -183,16 +183,18 @@ function isALOrderingHoldEnding(input: ComputeALOrderingHeldEntryInput, snapshot
 }
 
 /**
- * The highest sequence the hold's end may pass: at `0` the top buffered sequence; above it the end of the run of
- * consecutive buffered sequences that starts at the lowest one, carried on past a live copy whose record names a prior
- * the run reaches, since nothing between them is this session's; beyond that another gap opens.
+ * The highest sequence the hold's end may pass: at the WS server's `0` the top buffered sequence; otherwise the end of
+ * the run of consecutive buffered sequences that starts at the lowest one, carried on past a live copy whose record
+ * names a prior the run reaches, since nothing between them is this session's; beyond that another gap opens, which
+ * its own last timer gives up.
  */
 function computeReachedThrough(
     snapshot: ALOrderingTrackSnapshot,
-    live: readonly ALInboundBufferedCopy[]
+    live: readonly ALInboundBufferedCopy[],
+    observer: ALOrderingObserver
 ): number {
     const buffered = [...snapshot.bufferedSeqs].sort((a, b) => a - b);
-    if (snapshot.lastContiguousSeq === 0) {
+    if (snapshot.lastContiguousSeq === 0 && observer === 'every-track') {
         return buffered.at(-1)!;
     }
     let reachedThrough = buffered[0]!;

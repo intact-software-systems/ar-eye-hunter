@@ -107,8 +107,8 @@ describe('a session whose give-up meets held copies that expired', { timeout: 30
 
         expect(readSkips(fixture)).toEqual([
             { fromSeq: 1, throughSeq: 2, reason: 'gave-up' },
-            { fromSeq: 4, throughSeq: 4, reason: 'gave-up' },
-            { fromSeq: 3, throughSeq: 3, reason: 'held-message-expired' }
+            { fromSeq: 3, throughSeq: 3, reason: 'held-message-expired' },
+            { fromSeq: 4, throughSeq: 4, reason: 'gave-up' }
         ]);
     });
 
@@ -243,6 +243,31 @@ describe('a session whose application does not take a message in time', { timeou
 
         expect(outcome).toEqual({ delivered: [3, 4], resynchronized: [] });
         expect(readSkips(after)).toEqual([{ fromSeq: 2, throughSeq: 2, reason: 'held-message-expired' }]);
+    });
+
+    it('gives up a later gap at its own last timer when the hold of the start ends past an expired copy', async () => {
+        const fixture = createFixture('addressed', 'memory');
+        const atStartEnd = await runSteps(fixture, [
+            session({ seq: 2, priorSeq: 1, ttlMs: SHORT_TTL_MS }),
+            ...seconds(4),
+            session({ seq: 4, priorSeq: 3 }),
+            ...seconds(4)
+        ]);
+
+        expect(atStartEnd).toEqual({ delivered: [], resynchronized: [] });
+        expect(readSkips(fixture)).toEqual([
+            { fromSeq: 1, throughSeq: 1, reason: 'gave-up' },
+            { fromSeq: 2, throughSeq: 2, reason: 'held-message-expired' }
+        ]);
+
+        const outcome = await runSteps(fixture, seconds(5));
+
+        expect(outcome).toEqual({ delivered: [4], resynchronized: [] });
+        expect(readSkips(fixture)).toEqual([
+            { fromSeq: 1, throughSeq: 1, reason: 'gave-up' },
+            { fromSeq: 2, throughSeq: 2, reason: 'held-message-expired' },
+            { fromSeq: 3, throughSeq: 3, reason: 'gave-up' }
+        ]);
     });
 
     it('goes on when 2 expired untaken and the gaps on both sides of the expired 4 are given up', async () => {
