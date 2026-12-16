@@ -3,6 +3,7 @@ import { expect, it } from 'vitest';
 import { setAbility } from '../../../../apps/fjordfall/src/abilities/ability.ts';
 import { applyRecipe, createRecipe } from '../../../../apps/fjordfall/src/abilities/motion-recipe.ts';
 import { createTrout } from '../../../../apps/fjordfall/src/drawing/create-trout.ts';
+import { computeVolume, GRID_SIZE } from '../../../../apps/fjordfall/src/drawing/extrusion.ts';
 import { createVillageDrawing, extrude } from '../../../../apps/fjordfall/src/library/village/village-drawing.ts';
 import { resolveGuestActivity } from '../../../../apps/fjordfall/src/play/resident-guest.ts';
 import { idleInput, SoloPlay } from '../../../../apps/fjordfall/src/play/solo-play.ts';
@@ -79,6 +80,47 @@ it('reserves room beside a standing rider but allows a tiny driven vehicle', () 
     play.invitation.invite(platform.id);
     const riding = play.advance(.04, interact);
     expect(riding.occupied).toBe(platform.id);
+    expect(riding.guest).toBeUndefined();
+});
+
+it('keeps the player aboard without offering a passenger spot on hidden platform sides', () => {
+    const sketch = extrude(['B'.repeat(20), 'B'.repeat(20)], 6);
+    const item = createObject({ ...world, sketch }, 'deck', { x: 0, z: 7.6 });
+    const platform = applyRecipe({
+        world,
+        item,
+        recipe: createRecipe('Moving platform'),
+        trackId: 'path',
+        destination: ''
+    });
+    if (typeof platform === 'string') {
+        throw new Error(platform);
+    }
+    const { cells, minX } = computeVolume(sketch);
+    const blocks = Array.from(cells.keys()).filter((index) => {
+        const column = index % GRID_SIZE - minX;
+        return cells[index] && (column < 7 || column >= 13);
+    });
+    const sides = {
+        id: 'sides',
+        name: 'Sides',
+        blocks,
+        locked: false,
+        hidden: true,
+        pivot: blocks[0],
+        axis: 'x',
+        travel: 1,
+        light: '#ffbf52',
+        ability: 'Manual'
+    } as const;
+    const deck = { ...platform, parts: [sides] };
+    expect(resolveGuestActivity({ ...platform, parts: [{ ...sides, hidden: false }] })).toBe('ride');
+    expect.soft(resolveGuestActivity(deck)).toBeUndefined();
+
+    const play = new SoloPlay({ ...world, objects: [deck] });
+    play.invitation.invite(deck.id);
+    const riding = play.advance(.04, interact);
+    expect(riding.occupied).toBe(deck.id);
     expect(riding.guest).toBeUndefined();
 });
 

@@ -118,7 +118,8 @@ export function computeGuestLanding(item: WorldObject, kind: ResidentGuest['kind
         const column = Math.round((volume.minX + volume.maxX) / 2 + x / unit);
         const slice = Math.round((volume.minZ + volume.maxZ) / 2 + z / unit);
         for (let row = volume.minRow; row <= volume.maxRow; row++) {
-            if (volume.cells[slice * AREA + row * GRID_SIZE + column]) {
+            const block = slice * AREA + row * GRID_SIZE + column;
+            if (volume.cells[block] && !item.parts?.some((part) => part.hidden && part.blocks.includes(block))) {
                 return { x, z, drop: (row - volume.minRow) * unit, scale };
             }
         }
