@@ -4290,8 +4290,12 @@ The question on the post-admission ends and its options, word for word as put to
   position its owner offers it at (`resolveReleasableSeq`, `toALInboundBufferedPriorSeqs`). Before a
   copy that passes stored copies, each stored copy between is released too, lowest first, on all
   three paths: a release, an arrival admitted in order, and the bounded hold's entry (`toStoredSeqs`).
-  A copy's carrier prior says the origin awaited nothing between that prior and the copy, so a stored
-  copy between waits on nothing that will come.
+  A copy's carrier prior is the origin's word that it awaited nothing between that prior and the
+  copy, so a stored copy between waits on nothing that will come. The rule is as sound as that word.
+  The word is wrong where the origin's walk stops: it reads at most 32 lower sends, and when all of
+  them ended or were replaced it states 0 though an older send it still awaits lies below
+  (`resolveALOutboundCarrierPriorSeq`). The WS server then passes that send, as `main` does (limits
+  page).
 
   Delivery decides the rest; no stored row is rewritten. A released copy's slot can still wait on a
   sequence the position passed and no slot stores (a newer copy of its key deleted it, or it
@@ -4305,8 +4309,9 @@ The question on the post-admission ends and its options, word for word as put to
   application is not refused for a change in what it waited on. The next copy in such a run is
   handed on directly (`readOrderedSuccessor` at `every-track` takes the lowest slot the position
   passed). The WS server reads the 8 sequences above the progress one by one and lists the track
-  only past them, so copies up to 8 apart cost a few reads each; copies further apart cost a list of
-  the track each, a stated limit (the store offers no ordered or limited read).
+  only past them, so copies up to 8 apart cost a few reads each; copies further apart cost one or
+  more lists of the track each, more as there are more of them, a stated limit (the store offers no
+  ordered or limited read).
 
   Why not the rewrite: the second and third rulings rewrote each released slot to wait on the copy
   before it, outside AppInbox. The review of 2026-12-15 showed it missed slots, depending on the
@@ -4326,17 +4331,19 @@ The question on the post-admission ends and its options, word for word as put to
 
   What stays open: a session (`addressed`) keeps `main`'s answer, `resync-required`, and stops there,
   until #1185 (ruled 2026-12-12, D1109). At the WS server, a copy can be handed over while another
-  worker's application still holds the one before it, once that one's slot expired mid-consumer; with
-  `main`'s two ways to the same overlap it is a stated limit (ruled 2026-12-16, limits page). Ordered
-  means that messages start in order. A held older copy of a latest-wins key that a newer one replaced is not delivered,
+  worker's application still holds the one before it, once that one's slot expired mid-consumer;
+  `main` did so only for a released copy next to the expired one. With `main`'s other way to the same
+  overlap, a handler past the 10 s lease, it is a stated limit (ruled 2026-12-16, limits page).
+  Ordered means that messages start in order. A held older copy of a latest-wins key that a newer one replaced is not delivered,
   by design.
 - Reason, as the chosen options give it: "release the lowest held message whose predecessor is at
   or below the position"; "No loss, no wait, and consistent with D1103"; "No stored copy is lost on
   any path; D1103 holds fully"; "The rule lives where delivery is decided, so no row can be missed".
 - Evidence: the tests listed below, each red on `main` or at the head it fixed. The realistic-prior
-  fuzz against `main`: `addressed` identical; `every-track` gains deliveries and adds no disorder or
-  double delivery. Two runtimes on one store with forced conflicts (250 cases each): no message
-  missed, `main` 138; `addressed` identical to `main` in every case. Real origin and WS server:
+  fuzz against `main`: `addressed` delivers the same copies in 4,399 of 4,400 cases and answers more
+  copies `resync-required` in 36 (above); `every-track` gains deliveries and adds no disorder or
+  double delivery. Two runtimes on one store with forced conflicts (250 cases each,
+  e6c1c963f9): no message missed, `main` 138; no disorder. Real origin and WS server:
   `chat-1` to `chat-7` in order where `main` lost `chat-4` and `chat-5`.
 - Code and tests: `packages/shared/alm/compute-al-ordering-observation.ts`,
   `packages/shared/alm/inbound/admission/al-inbound-delivery-progress.ts`,
@@ -4477,6 +4484,11 @@ header "Overlap":
 > - "Close the new case": The server keeps a message's stored row until its handler is done, so the next one waits. This writes outside AppInbox: the held message's row (buffered:<track>:<seq>) in the approved store alm-inbound-admission, PostgreSQL, on the message delivery path. It departs from the rule that every incoming database mutation goes through AppInbox. AppInbox cost: not measured. A crashed server could block the conversation until the row expires (not tested). The two cases on main stay.
 > - "Close all cases, own PR": #1176 merges with the limit stated, and a separate design looks at one handler at a time on the server, including handlers slower than 10 s. Nothing is designed or measured yet, and it would probably need new writes, which would come back to you. It adds work before ALM can be called production ready.
 > - Answer: "State it as a limit (Recommended)".
+
+Correction, found 2026-12-16 after the answer: the question's second case was misdescribed, since
+two released messages that wait on one earlier one are handed over one after the other, and on
+`main` the next starts early only when the one before it expires while its handler runs and the two
+are adjacent sequences.
 
 ### D1107
 

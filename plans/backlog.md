@@ -95,11 +95,20 @@ and it has no status list.
   (Recommended)" (its D1109).
 - At the WS server, a track that has delivered waits without bound behind a
   WS send that never reaches it while the origin keeps sending unreceipted
-  (the review of #1176; the same on `main`; stated in
-  `docs/rallar-alm-limits.md`, "Delivery and repeats"). It ends only when the
-  origin goes quiet past every held copy's deadline, the track holds 256
-  copies, or its lifetime of about 60 minutes without a send ends. A bound at
-  the WS server needs a ruling.
+  ("holds each later unreceipted copy behind it while their lifetimes last"
+  in `al-inbound-carrier-prior-below-position.test.ts`; the same on `main`;
+  stated in `docs/rallar-alm-limits.md`, "Delivery and repeats"). It ends only
+  when the origin goes quiet past every held copy's deadline, the track holds
+  256 copies, or its lifetime of about 60 minutes without a send ends. A bound
+  at the WS server needs a ruling.
+- The origin's carrier-prior walk reads at most 32 lower sends
+  (`resolveALOutboundCarrierPriorSeq`): when all 32 ended or were replaced it
+  states 0 though an older send it still awaits lies below, and the WS server
+  passes that send. In a run with a real origin and WS server, `chat-2` lost
+  and newer values of one key following for about 17 s, `chat-36` states 0
+  and 1, 35 and 36 are delivered, on `main` too. Stated in
+  `docs/rallar-alm-limits.md`, "Delivery and repeats". Own PR in the sender
+  track, red test first.
 - `packages/shared/api/auth.ts` keeps one module-wide session over Web Storage
   (`configuredStorageKind`, `activeStorageKind`, `memorySession`; S9-R2,
   D610). Ruled its own slice (D642): an injected session-store port, its Web

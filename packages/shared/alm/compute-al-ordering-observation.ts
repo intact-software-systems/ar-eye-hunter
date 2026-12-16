@@ -202,8 +202,9 @@ function computeContiguousOrdering(
  * session releases a copy at a prior it names exactly. The WS server releases one at any position at or past one of its
  * priors, as it reads an arriving copy's carrier prior and a buffered copy in its missing span
  * (`computeALOrderingMissingSpan`), and releases first each stored copy below it, lowest first: that copy's carrier prior
- * says the origin awaited no WS send between its prior and it, so a stored copy between waits on nothing that will come
- * (D1106). An arriving copy and the bounded hold's entry pass stored copies by the same rule.
+ * is the origin's word that it awaited no WS send between its prior and it, so a stored copy between waits on nothing
+ * that will come; a word the origin's capped walk gets wrong passes a send it still awaits (D1106). An arriving copy and
+ * the bounded hold's entry pass stored copies by the same rule.
  */
 function resolveReleasableSeq(
     buffered: ReadonlySet<number>,

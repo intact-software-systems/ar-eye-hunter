@@ -300,8 +300,8 @@ predecessor completed, on a delivery still owed between the progress and its own
 holds a delivery row ([`isALInboundDeliveryOwedBelow`](./admission/al-inbound-delivery-progress.ts)). The WS server asks
 the other way round: first for a delivery still owed below, then for its own predecessor. A session finds an owed
 delivery by listing the track's slots, as on `main`. The WS server reads the 8 sequences above the progress one by one
-and lists the track only past them (`computeALInboundSlotScan`); copies further apart than that cost a list each (limits
-page). At a session, on a consistent record, no delivery is owed below: a slot waits on the last copy this receiver was
+and lists the track only past them (`computeALInboundSlotScan`); copies further apart than that cost one or more lists
+each (limits page). At a session, on a consistent record, no delivery is owed below: a slot waits on the last copy this receiver was
 sent below it. At the WS server a consistent origin does leave one there, where a release passed sequences with no
 stored slot (below). Where two copies name one prior and their sequences are not adjacent, a rewritten slot is released
 above the stored lower copy and waits on the prior both name, so both deliveries would be ready at once without this
@@ -884,9 +884,10 @@ after another with no wait. The attempts run through one function, `retryALInbou
 admission, a retained admission's replay and a buffered release use too: one bound and no wait for every inbound
 write that is lost. After a dispatch the completion hands the work back (`retry`) in two cases, every attempt
 lost or the shutdown signal aborted it, and the application can then be handed the message again, as after a crash
-between dispatch and completion. It also hands the work back when its predecessor has not completed, so no completion
-can be placed yet; no dispatch precedes that answer, since a dispatch needs the predecessor completed: only a dropped
-plan or a disabled local delivery reach it, and they hand the application nothing. An attempt ends in a
+between dispatch and completion. It also hands the work back when the predecessor its slot records has not completed and
+the progress is not the one its readiness answered `ready` at (`computeALInboundDeliveryCompletion`). Every completion,
+a dropped plan's and a disabled local delivery's included, follows such a readiness read, so this answer means the
+progress changed after it. An attempt ends in a
 `NonRetryableException` when the slot holds another message, when the progress row is gone, or when the slot is gone
 and the position has not moved past the message.
 
