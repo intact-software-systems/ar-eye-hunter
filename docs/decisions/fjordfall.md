@@ -73,3 +73,4 @@ The [decision record](README.md) describes the format. The area uses the prefix 
 - [FJ69](fjordfall/fj69.md#fj69) Let offline play continue with an evicted model — In force
 - [FJ70](fjordfall/fj70.md#fj70) Let the sky clear over the same water and ground — In force
 - [FJ71](fjordfall/fj71.md#fj71) Reward standing still with a quiet wildlife visit — In force
+- [FJ72](fjordfall/fj72.md#fj72) Give a drawing a local effect in solo free play — In force

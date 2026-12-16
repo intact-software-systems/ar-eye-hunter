@@ -232,6 +232,27 @@ the sky for a photo. Try **Snowlands** at night with fog set to 80
 and compare the [old lantern](first-play/phone-fog-before.png) with
 [the light in the fog](first-play/phone-fog-halo.png).
 
+### Give a drawing a world effect
+
+Place a drawing in a solo free-play world. In **Build**, select it and
+choose **World effect**. Try **Rain**, **Stars** or **Open flowers**.
+Choose **Try World effect**, then **Start**. Move or turn to leave the
+wide view. Go **Back** to experiment, or choose **Keep ability**.
+
+| Fly a boot | Grow a garden | Light up one block |
+| --- | --- | --- |
+| ![Two rainbow bands spread behind a flying boot](first-play/phone-rainbow-boot.png) | ![Flowers surround a cat in the rain](first-play/phone-cat-flowers.png) | ![One bright block casts an amber pool of light](first-play/phone-block-glow.png) |
+
+Add **Fly** to a drawing with **Rainbow trail**. Take off and tap
+**Start Rainbow trail**. The colours follow your drawing. The trail
+cannot support your weight. Try **Warmth** after dark, or invite a
+nearby ground companion with **Follow** over to a campfire with
+**Call companion**.
+
+Start near your drawing. One effect runs at a time within 4 m for 12
+seconds of play. Tap **Stop** even if you have moved away. The choice
+stays with your drawing. The effect ends when you leave play.
+
 ### Stand still and look
 
 Pause on foot for a moment with a clear view. In **Fjordfall**, a
