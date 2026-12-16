@@ -30,6 +30,7 @@ export interface OwnedHeadlessWorkerLaunch {
     readonly idleExitMs: number;
     /** Only a shard uses pre-registered users and a non-local starting ordinal. */
     readonly registeredShardStart?: number;
+    readonly closeEvidenceDirectory?: string;
 }
 
 /** The user an agent registers, or signs in as when a caller registered it first, named as its agent id. */
@@ -75,6 +76,7 @@ export function startOwnedHeadlessWorker(launch: OwnedHeadlessWorkerLaunch): Chi
         env: {
             ...process.env,
             ...credentials,
+            RALLAR_BLACK_BOX_CLOSE_EVIDENCE_DIR: launch.closeEvidenceDirectory,
             RALLAR_BLACK_BOX_SPA_URL: services.spaBaseUrl,
             RALLAR_BLACK_BOX_CONTROL_URL: toFullStackControlWebSocketUrl(services.controlBaseUrl),
             RALLAR_CONTROL_HTTP_URL: services.controlBaseUrl,

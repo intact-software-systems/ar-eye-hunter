@@ -2,6 +2,8 @@ import { chromium, firefox, webkit, type Browser, type BrowserContext, type Brow
 
 import type { BlackBoxRallarRuntimeInstallationTarget } from '@shared-test/black-box-runner/browser/rallar-browser-runtime/black-box-rallar-runtime.ts';
 import { toError } from '@shared/resilience/to-error.ts';
+import { readEnvironmentString } from '../src/headless-worker/headless-worker-environment-values.ts';
+import { waitForCloseMarker, writeCloseEvidence, type CloseEvidence } from './headless-worker-close.ts';
 
 import {
     readHeadlessWorkerConfig,
@@ -62,6 +64,7 @@ let browser: Browser | undefined;
 let runningAgents: readonly RunningAgent[] = [];
 let shutdown: ShutdownSignal | undefined;
 const bootstrapLogSecrets = toHeadlessWorkerLogSecrets(process.env);
+const closeEvidenceDirectory = readEnvironmentString(process.env, 'RALLAR_BLACK_BOX_CLOSE_EVIDENCE_DIR');
 let logger = createWorkerLogger(bootstrapLogSecrets);
 
 try {
@@ -399,24 +402,55 @@ async function closeAgents(agents: readonly RunningAgent[]): Promise<void> {
 
 async function disconnectAgentPage(runningAgent: RunningAgent): Promise<void> {
     const { agent, page, pageDisconnectTimeoutMs } = runningAgent;
+    const started = performance.now();
     const boundController = new AbortController();
-    const disconnected = page.evaluate(closeAgentPageRuntime).then(
-        () => `Agent ${agent.agentId} page disconnected`,
-        (error) => `Agent ${agent.agentId} page disconnect failed: ${toError(error).message}`
-    );
-    // The bound is aborted only after the race settles, so its abort rejection never becomes the logged outcome.
-    const exceeded = delay(pageDisconnectTimeoutMs, boundController.signal).then(
-        () => `Agent ${agent.agentId} page disconnect exceeded ${pageDisconnectTimeoutMs}ms; closing its context`
-    );
     log(`Disconnecting agent ${agent.agentId} page`);
-    log(await Promise.race([disconnected, exceeded]));
+    const disconnected = disconnect().catch((error) => {
+        if (!boundController.signal.aborted) {
+            log(`Agent ${agent.agentId} page disconnect failed: ${toError(error).message}`);
+        }
+        return 'failed' as const;
+    });
+    const exceeded = delay(pageDisconnectTimeoutMs, boundController.signal).then(() => 'timeout' as const);
+    const status = await Promise.race([disconnected, exceeded]);
     boundController.abort();
+    if (status === 'timeout') {
+        log(`Agent ${agent.agentId} page disconnect exceeded ${pageDisconnectTimeoutMs}ms; closing its context`);
+    }
+    if (closeEvidenceDirectory) {
+        const evidence = { agentId: agent.agentId, status, elapsedMs: performance.now() - started };
+        try {
+            await writeCloseEvidence(closeEvidenceDirectory, evidence);
+        }
+        catch {
+            logger.error(new Error('Failed to persist agent close evidence'));
+            process.exitCode = 1;
+        }
+    }
+
+    async function disconnect(): Promise<CloseEvidence['status']> {
+        const available = await page.evaluate(closeAgentPageRuntime);
+        if (!available || boundController.signal.aborted) {
+            return 'unavailable';
+        }
+        log(`Agent ${agent.agentId} page disconnected`);
+        if (!closeEvidenceDirectory) {
+            return 'unavailable';
+        }
+        log(`Agent ${agent.agentId} awaiting control close`);
+        await waitForCloseMarker(closeEvidenceDirectory, agent.agentId, boundController.signal);
+        return 'acknowledged';
+    }
 }
 
 /** Runs in the agent page; the page runtime's close leaves, logs out and disconnects as its launch configured. */
-async function closeAgentPageRuntime(): Promise<void> {
+async function closeAgentPageRuntime(): Promise<boolean> {
     const target: BlackBoxRallarRuntimeInstallationTarget = window;
-    await target.__blackBoxRallar?.close();
+    if (!target.__blackBoxRallar) {
+        return false;
+    }
+    await target.__blackBoxRallar.close();
+    return true;
 }
 
 function createShutdownSignal(): ShutdownSignal {

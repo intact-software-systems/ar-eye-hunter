@@ -21,6 +21,8 @@ export interface AgentObservations {
     closingLayout: number | undefined;
     outcome: number | undefined;
     cleanup: number | undefined;
+    releasedBeforeCleanup: boolean;
+    closed: 'after-release' | 'uncoordinated' | undefined;
 }
 
 interface RtcTeardownObservations {
@@ -29,25 +31,39 @@ interface RtcTeardownObservations {
 }
 
 export async function readRtcTeardownObservations(input: RtcTeardownReportInput): Promise<RtcTeardownObservations> {
-    const agents = new Map<string, AgentObservations>();
-    let malformedRows = 0;
+    const journal = new RtcTeardownJournal(input.runId);
     for await (const line of input.lines) {
+        journal.record(line);
+    }
+    return { agents: [...journal.agents.values()], malformedRows: journal.malformedRows };
+}
+
+export class RtcTeardownJournal {
+    readonly agents = new Map<string, AgentObservations>();
+    malformedRows = 0;
+    private readonly runId: string;
+
+    constructor(runId: string) {
+        this.runId = runId;
+    }
+
+    record(line: string): string | undefined {
         if (!line.trim()) {
-            continue;
+            return;
         }
-        const event = decodeEvent(line, input.runId);
+        const event = decodeEvent(line, this.runId);
         if (event === undefined) {
-            malformedRows++;
-            continue;
+            this.malformedRows++;
+            return;
         }
         if (!event || !isApiJsonObject(event.payload)) {
-            continue;
+            return;
         }
-        const agent = agents.get(event.agentId) ?? createAgentObservations();
-        agents.set(event.agentId, agent);
+        const agent = this.agents.get(event.agentId) ?? createAgentObservations();
+        this.agents.set(event.agentId, agent);
         recordObservation(agent, event.atEpochMs, event.payload);
+        return event.agentId;
     }
-    return { agents: [...agents.values()], malformedRows };
 }
 
 function decodeEvent(line: string, runId: string) {
@@ -82,6 +98,8 @@ function createAgentObservations(): AgentObservations {
         openingLayout: undefined,
         closingLayout: undefined,
         outcome: undefined,
+        releasedBeforeCleanup: false,
+        closed: undefined,
         cleanup: undefined
     };
 }
@@ -97,6 +115,12 @@ function recordObservation(agent: AgentObservations, at: number, event: ApiJsonO
     }
     const { data } = payload;
     if (event.connection === 'convergenceRtc' && topic === 'rallar.browser.cleanup.started') {
+        if (agent.cleanup === undefined) {
+            agent.releasedBeforeCleanup = agent.outcome !== undefined && agent.outcome <= at;
+        }
+        else if (agent.outcome !== undefined && at < agent.outcome) {
+            agent.releasedBeforeCleanup = false;
+        }
         agent.cleanup = Math.min(agent.cleanup ?? at, at);
     }
     if (!isApiJsonObject(data)) {
@@ -114,6 +138,15 @@ function recordObservation(agent: AgentObservations, at: number, event: ApiJsonO
     }
     if (event.connection !== 'convergenceRtc') {
         return;
+    }
+    if (
+        topic === 'rallar.browser.closed' && agent.cleanup !== undefined && at >= agent.cleanup &&
+        data.status === 'closed' && data.connection === event.connection && data.disconnected === true &&
+        Array.isArray(data.cleanupErrors) && data.cleanupErrors.length === 0
+    ) {
+        agent.closed = agent.releasedBeforeCleanup
+            ? 'after-release'
+            : 'uncoordinated';
     }
     if (topic === 'rallar.browser.rtc.lifecycle' && data.kind === 'lane-close' && isNonEmptyText(data.peerId)) {
         const times = agent.closes.get(data.peerId) ?? new Set<number>();

@@ -10,6 +10,8 @@ export interface RtcTeardownReport extends LaneOverlap {
     readonly observedAgents: number;
     readonly expectedAgents: number;
     readonly cleanupAgents: number;
+    readonly closedAgents: number;
+    readonly outcomesBeforeCloseAgents: number;
     readonly missingCleanupAgents: number;
     readonly outcomesCollectedAgents: number;
     readonly missingOutcomeReleaseAgents: number;
@@ -47,6 +49,8 @@ export async function computeRtcTeardownReport(input: RtcTeardownReportInput): P
         malformedRows,
         expectedAgents,
         cleanupAgents: cleanups.length,
+        closedAgents: agents.filter((agent) => agent.closed !== undefined).length,
+        outcomesBeforeCloseAgents: agents.filter((agent) => agent.closed === 'after-release').length,
         missingCleanupAgents: missing(cleanups.length),
         outcomesCollectedAgents,
         missingOutcomeReleaseAgents: missing(outcomesCollectedAgents),

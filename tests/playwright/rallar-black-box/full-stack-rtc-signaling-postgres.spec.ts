@@ -1,7 +1,7 @@
 import { expect, test } from '@playwright/test';
 import type { ChildProcess } from 'node:child_process';
 import { createReadStream } from 'node:fs';
-import { readFile, writeFile } from 'node:fs/promises';
+import { mkdir, readFile, writeFile } from 'node:fs/promises';
 import { join } from 'node:path';
 import { createInterface } from 'node:readline';
 import { setTimeout as wait } from 'node:timers/promises';
@@ -11,13 +11,17 @@ import {
     readFullStackSpaBaseUrl
 } from '../../../apps/rallar-black-box/playwright-full-stack-api-server.ts';
 import { readFullStackControlBaseUrl } from '../../../apps/rallar-black-box/playwright-full-stack-control-server.ts';
+import { readCloseEvidence } from '../../../apps/rallar-black-box/scripts/headless-worker-close.ts';
 import { toSafeApiTimingRecord } from '../../../apps/rallar-black-box/scripts/to-safe-api-timing-record.ts';
 import { writeDistributedRunArtifactAnalysis } from '../../../apps/rallar-black-box/scripts/write-distributed-run-artifact-analysis.ts';
+import { computeRtcPoolPressure } from '../../../packages/shared-test/rallar-bb-test/distributed-artifact-analysis/rtc-signaling/compute-rtc-pool-pressure.ts';
 import type { RtcSignalingTrace } from '../../../packages/shared-test/rallar-bb-test/distributed-artifact-analysis/rtc-signaling/compute-rtc-signaling-trace.ts';
 import { computeRtcTeardownReport } from '../../../packages/shared-test/rallar-bb-test/distributed-artifact-analysis/rtc-signaling/compute-rtc-teardown-report.ts';
 import { AL_VOLATILE_STORE_EVICTION_INTERVAL_MS } from '../../../packages/shared/alm/ALStoreRetention.ts';
+import type { ApiJsonValue } from '../../../packages/shared/api/api-json-value.ts';
 
 import { computeAllLocalAlmObservationDeadlines } from './compute-all-local-alm-observation-deadlines.ts';
+import { stopWorkersWithRtcConfirmation } from './confirm-rtc-teardown.ts';
 import { createSignalingExperiment } from './create-signaling-experiment.ts';
 import {
     createOwnedHeadlessWorkerCredentials,
@@ -72,10 +76,14 @@ test('measures 75-agent signaling across three API replicas sharing PostgreSQL',
     const controlBaseUrl = readFullStackControlBaseUrl();
     const spaBaseUrl = readFullStackSpaBaseUrl();
     const credentials = createOwnedHeadlessWorkerCredentials(replicaByWorker.length * agentsPerBrowser);
+    const evidenceDir = join(storage, 'close-evidence');
+    await mkdir(evidenceDir, { mode: 0o700 });
+    const expectedAgents = credentials.map((user) => user.username);
     const launches: OwnedHeadlessWorkerLaunch[] = replicaByWorker.map(
         (replica, index) => ({
             services: { apiBaseUrl: apiUrls[replica], spaBaseUrl, controlBaseUrl },
             manifest,
+            closeEvidenceDirectory: evidenceDir,
             credentials: credentials.slice(index * agentsPerBrowser, (index + 1) * agentsPerBrowser),
             registeredShardStart: index * agentsPerBrowser + 1,
             idleExitMs: deadlines.harnessTimeoutMs
@@ -102,7 +110,16 @@ test('measures 75-agent signaling across three API replicas sharing PostgreSQL',
             rtcCaptureMode: 'native',
             terminalTimeoutMs: deadlines.terminalTimeoutMs,
             signal,
-            prepareEvidenceExport: stopWorkers
+            async prepareEvidenceExport() {
+                await stopWorkersWithRtcConfirmation({
+                    journal: join(storage, 'runs', manifest.controlRunId, 'events.jsonl'),
+                    evidenceDir,
+                    runId: manifest.controlRunId,
+                    expectedAgents,
+                    requireRelease: variant !== 'immediate',
+                    signal
+                }, stopWorkers);
+            }
         });
         // Let the volatile store report pre-claim expirations after browser teardown.
         await wait(AL_VOLATILE_STORE_EVICTION_INTERVAL_MS, undefined, { signal });
@@ -127,9 +144,25 @@ test('measures 75-agent signaling across three API replicas sharing PostgreSQL',
         await writeFile(join(storage, 'analysis', 'rtc-teardown.json'), JSON.stringify(teardown, null, 2), {
             mode: 0o600
         });
+        const pressure = await Promise.all(apiUrls.map(async (url, index) => {
+            const path = join(storage, 'api-' + new URL(url).port, 'pool.jsonl');
+            const pool = (await readFile(path, 'utf8')).trim().split('\n').filter(Boolean)
+                .map((line): ApiJsonValue => JSON.parse(line));
+            const rows = timings[index].split('\n').map(toSafeApiTimingRecord).filter((row) => row !== undefined);
+            return computeRtcPoolPressure(rows, pool);
+        }));
+        await writeFile(join(storage, 'analysis', 'rtc-pool.json'), JSON.stringify(pressure, null, 2), { mode: 0o600 });
+        for (const replica of pressure) {
+            expect(replica.overall.correlated).toBeGreaterThan(0);
+            expect(replica.overall.eventLoopMaxLagMs.measured).toBeGreaterThan(0);
+        }
+        const evidence = await Promise.all(expectedAgents.map((id) => readCloseEvidence(evidenceDir, id)));
+        expect(evidence.filter((row) => row.status !== 'acknowledged')).toEqual([]);
+        expect(teardown.closedAgents).toBe(credentials.length);
         expect(teardown.malformedRows).toBe(0);
         expect(teardown.cleanupAgents).toBe(credentials.length);
         if (variant !== 'immediate') {
+            expect(teardown.outcomesBeforeCloseAgents).toBe(credentials.length);
             expect(teardown.outcomesCollectedAgents).toBe(credentials.length);
             expect(teardown.cleanupBeforeOutcomeReleaseAgents).toBe(0);
         }
@@ -148,13 +181,6 @@ test('measures 75-agent signaling across three API replicas sharing PostgreSQL',
             answerTiming?.answerer?.startedAtEpochMs != null
         );
         expect(nativeAttemptObserved, 'Missing native answering peer evidence').toBe(true);
-        for (const journal of timings) {
-            const hasLagSample = journal.split('\n').some((line) => {
-                const sample = toSafeApiTimingRecord(line);
-                return sample?.component === 'runtime' && sample.operation === 'event-loop-lag';
-            });
-            expect(hasLagSample).toBe(true);
-        }
         const signals = Object.values(trace.summary);
         expect(signals.some((signal) => signal.localGenerationReads.attempts > 0)).toBe(true);
         for (const signal of signals) {

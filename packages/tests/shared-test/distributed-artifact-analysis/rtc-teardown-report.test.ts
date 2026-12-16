@@ -432,3 +432,28 @@ it('requires later evidence to resolve simultaneous conflicting observations reg
         expect(await measure([...lines, later])).toMatchObject({ allAcceptedMs: 12, allReadyMs: 12, readyAgents: 2 });
     }
 });
+
+it('requires an ordered clean close after cleanup for each agent and distinguishes uncoordinated teardown', async () => {
+    const data = { status: 'closed', connection: 'convergenceRtc', cleanupErrors: [], disconnected: true };
+    const release = fast.release(4, 'outcomes-collected');
+    const started = fast.observed(5, 'cleanup.started');
+    const closed = fast.observed(6, 'closed', data);
+    async function report(lines: string[]) {
+        return computeRtcTeardownReport({ lines, apiTimings: [], runId: 'run', expectedAgents: 1 });
+    }
+    expect(await report([release, started, closed])).toMatchObject({ closedAgents: 1, outcomesBeforeCloseAgents: 1 });
+    expect(await report([started, release, closed])).toMatchObject({ closedAgents: 1, outcomesBeforeCloseAgents: 0 });
+    expect(await report([started, closed])).toMatchObject({ closedAgents: 1, outcomesBeforeCloseAgents: 0 });
+    for (
+        const rows of [
+            [closed, started],
+            [started, slow.observed(6, 'closed', data)],
+            [started, fast.observed(3, 'closed', data)],
+            [started, fast.observed(6, 'closed', { ...data, cleanupErrors: [{}] })],
+            [started, fast.observed(6, 'closed', { ...data, connection: 'other' })],
+            [started, fast.observed(6, 'closed', { ...data, disconnected: false })]
+        ]
+    ) {
+        expect(await report([release, ...rows])).toMatchObject({ closedAgents: 0, outcomesBeforeCloseAgents: 0 });
+    }
+});
