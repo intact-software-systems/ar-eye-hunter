@@ -1,4 +1,4 @@
-import { isDeepBlue } from '../../games/fantasy/destination.ts';
+import { fantasyDestination } from '../../games/fantasy/destination.ts';
 import { lagoonLantern } from '../../home/lagoon.ts';
 import type { PlayFrame } from '../../play/solo-play.ts';
 import type { PlayerInput } from '../player-input.ts';
@@ -37,7 +37,7 @@ export function startRendering(playback: Playback, launch: string | undefined) {
     const { session, view, play, sandbox } = playback;
     const { studio, scene, input, publish, audio, demo } = session;
     const displayFor = createDisplayReader(playback);
-    const soundscape = play && isDeepBlue(playback.world.game) ? abyssEcho(audio) : undefined;
+    const soundscape = play ? createSoundscape(audio, fantasyDestination(playback.world.game)) : undefined;
     let then = performance.now();
     let driving = false;
     let lastFrame: PlayFrame | undefined;
@@ -90,17 +90,26 @@ export function startRendering(playback: Playback, launch: string | undefined) {
     return () => cancelAnimationFrame(handle);
 }
 
-function abyssEcho(audio: Playback['session']['audio']) {
+const melodies = {
+    'The Deep Blue': { quiet: [196, 392, 196], carrying: [392, 587, 392], finish: 'Bell' },
+    'Cloud Kingdom': { quiet: [659, 988, 1319], carrying: [784, 988, 1568], finish: 'Chime' },
+    'Dragon Island': { quiet: [110, 82, 55], carrying: [147, 165, 220], finish: 'Horn' }
+} as const;
+function createSoundscape(audio: Playback['session']['audio'], destination: ReturnType<typeof fantasyDestination>) {
+    if (!destination) {
+        return;
+    }
+    const melody = melodies[destination];
     let next = 60;
     let won = false;
     return function sound (frame: PlayFrame) {
         if (frame.game?.result === 'solo won' && !won) {
             won = true;
-            audio.play('Bell');
+            audio.play(melody.finish);
         }
         if (!frame.game?.result && frame.tick >= next) {
             next = frame.tick + 360;
-            audio.echo(frame.game?.inventory.includes('Pearl') ? [392, 587, 392] : [196, 392, 196]);
+            audio.echo(frame.game?.inventory.length ? melody.carrying : melody.quiet);
         }
     };
 }

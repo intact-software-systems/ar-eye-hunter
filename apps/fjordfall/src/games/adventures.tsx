@@ -8,7 +8,8 @@ import { Thumbnail } from '../rules/rule-editor.tsx';
 import { createObject, type WorldObject } from '../world/fjord-world.ts';
 import type { Studio } from '../world/studio.ts';
 import type { Adventure } from './create-adventure.ts';
-import { FantasyMissions, submarine } from './fantasy/fantasy-missions.tsx';
+import { FantasyMissions } from './fantasy/fantasy-missions.tsx';
+import { journeyFor } from './fantasy/journeys.ts';
 import { PrepareRide } from './prepare-ride.tsx';
 import './adventures.css';
 
@@ -207,7 +208,7 @@ interface ChoicesProps {
 function RideChoices({ studio, adventure, draw, take, browse, useSketch }: ChoicesProps) {
     const { world, draft } = studio.snapshot();
     const vehicle = adventure === 'Rescue' ? 'Car' : adventure === 'The Broken Bridge' ? 'Plane' : 'Boat';
-    const example = adventure === 'The Deep Blue' ? submarine : { name: vehicle, rows: starterPatterns[vehicle] };
+    const example = journeyFor(adventure)?.example ?? { name: vehicle, rows: starterPatterns[vehicle] };
     return (
         <>
             <p>What will you take? Your original stays here.</p>

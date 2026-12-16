@@ -6,6 +6,8 @@ import { createWorld, projectName, type WorldObject } from '../world/fjord-world
 import type { Studio } from '../world/studio.ts';
 import { createAdventure, type Adventure, type AdventurePower } from './create-adventure.ts';
 
+import { journeyFor } from './fantasy/journeys.ts';
+
 interface PrepareProps {
     readonly studio: Studio;
     readonly pending: boolean;
@@ -17,10 +19,11 @@ interface PrepareProps {
 function useAdventureLaunch(props: PrepareProps) {
     const { studio, adventure, source, pending, setPending, startPlaying } = props;
     const bridge = adventure === 'The Broken Bridge';
-    const dive = adventure === 'The Deep Blue';
+    const journey = journeyFor(adventure);
     const surface = adventure === 'Rescue' ? 'Drive' : 'Boat';
     const [power, equip] = useState<AdventurePower>(
-        dive ? 'Drive' : bridge ? 'Fly' : surface === 'Drive' ? source.travelDesign?.gait?.kind ?? surface : surface
+        journey?.powers[0] ??
+            (bridge ? 'Fly' : surface === 'Drive' ? source.travelDesign?.gait?.kind ?? surface : surface)
     );
     const [rocky, setRocky] = useState(false);
     const [issue, report] = useState('');
@@ -56,20 +59,38 @@ function useAdventureLaunch(props: PrepareProps) {
             );
         }
     }
-    return { bridge, dive, surface, power, equip, rocky, setRocky, issue, locked, start } as const;
+    return { bridge, journey, surface, power, equip, rocky, setRocky, issue, locked, start } as const;
 }
 
 export function PrepareRide(props: PrepareProps) {
     const { studio, source, pending } = props;
-    const { bridge, dive, surface, power, equip, rocky, setRocky, issue, locked, start } = useAdventureLaunch(props);
+    const { bridge, journey, surface, power, equip, rocky, setRocky, issue, locked, start } = useAdventureLaunch(props);
     return (
         <>
             <div className="mission-ride">
                 <Thumbnail item={source} />
                 <strong>{source.name}</strong>
             </div>
-            {dive
-                ? <p>Steer your submarine to the pearl. Take the kelp arch or the coral shelf to the sunken bell.</p>
+            {journey
+                ? (
+                    <>
+                        <p>{journey.instructions}</p>
+                        {journey.powers.length > 1 && (
+                            <div className="row">
+                                {journey.powers.map((option) => (
+                                    <button
+                                        key={option}
+                                        aria-pressed={power === option}
+                                        disabled={pending}
+                                        onClick={() => equip(option)}
+                                    >
+                                        {option}
+                                    </button>
+                                ))}
+                            </div>
+                        )}
+                    </>
+                )
                 : bridge
                 ? (
                     <p>

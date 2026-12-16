@@ -1,36 +1,58 @@
 import type { Adventure } from '../create-adventure.ts';
+import { journeys } from './journeys.ts';
 
-export const submarine = {
-    name: 'Submarine',
-    rows: [
-        '        YNN',
-        '        Y',
-        '       RRR',
-        'Y    YYYYYYYY',
-        'RY  YWNNYWNWYY',
-        'RYYYYWBBYWBBYYY',
-        'RY  YYYYYYYYYY',
-        'Y    RRRRRRRR'
-    ]
+const paintings = {
+    'The Deep Blue': (
+        <svg viewBox="0 0 160 96" aria-hidden="true">
+            <path fill="#105279" d="M0 0h160v96H0z" />
+            <path fill="#217993" d="M0 0h160v13L60 8 0 19zM87 4l-68 77h32l50-77zM125 0l-52 68h14l51-68z" />
+            <path fill="#093551" d="M0 45l27 22 31 14 60-12 42-36v63H0z" />
+            <path fill="#2ebab0" d="M13 82Q2 51 16 32q-3 25 6 31l8-16-9 35zm129 0q-21-8-22-28l16 12 8-40v58z" />
+            <path fill="#ffc653" d="M33 31l18 10a34 15 0 1 1 0 11L33 62zM68 32V19h16v5H74v8z" />
+            <circle fill="#174b6a" cx="86" cy="45" r="9" />
+            <circle fill="#a0edf2" cx="85" cy="43" r="6" />
+            <circle fill="#fff1c6" cx="112" cy="71" r="8" />
+            <path fill="#eb8871" d="M97 71l15 5 16-5-9 12h-14z" />
+        </svg>
+    ),
+    'Cloud Kingdom': (
+        <svg viewBox="0 0 160 96" aria-hidden="true">
+            <path fill="#7396ee" d="M0 0h160v96H0z" />
+            <path fill="#c1e9ff" d="M0 34q20-18 35 8l47 19 78-29v64H0z" />
+            <path fill="#5a4598" d="M98 83V43l9-17 9 17v14h10V31l9-21 9 21v51z" />
+            <path fill="#ffce56" d="M135 10v-8l17 4zM106 43h4v9h-4zm27-11h4v9h-4z" />
+            <path fill="white" d="M0 67q19-19 33 4q22-19 37 7 15-26 38-10 15-20 31-8 12-12 21-9v45H0z" />
+            <path fill="#683552" d="M35 39h33l-6 17H41z" />
+            <ellipse cx="51" cy="27" rx="34" ry="18" fill="#ee6652" />
+            <path fill="#ffcf59" d="M17 27q34-19 68 0-34 19-68 0" />
+        </svg>
+    ),
+    'Dragon Island': (
+        <svg viewBox="0 0 160 96" aria-hidden="true">
+            <path fill="#d94f46" d="M0 0h160v96H0z" />
+            <circle fill="#ffc454" cx="52" cy="31" r="26" />
+            <path fill="#442e49" d="M0 67l36-38h26l28 41 70-36v62H0z" />
+            <path fill="#ff9041" d="M36 29h26l14 23-19-13 3 22-17-23-22 23z" />
+            <path fill="#ffdb5d" d="M105 45l-9-35 21 19 20-16-6 31z" />
+            <path fill="#157782" d="M76 82v-21l21-9 8-23 28 5 7 26 20 18v18H96l20-16z" />
+            <path fill="#ffe193" d="M103 45l15 2-5 9h-8zM81 77h10l-4 9z" />
+        </svg>
+    )
 };
 
 export function FantasyMissions({ choose }: { readonly choose: (name: Adventure) => void; }) {
-    return (
-        <button className="mission-card" aria-label="The Deep Blue" onClick={() => choose('The Deep Blue')}>
-            <svg viewBox="0 0 160 96" aria-hidden="true">
-                <path fill="#105279" d="M0 0h160v96H0z" />
-                <path fill="#217993" d="M0 0h160v13L60 8 0 19zM87 4l-68 77h32l50-77zM125 0l-52 68h14l51-68z" />
-                <path fill="#093551" d="M0 45l27 22 31 14 60-12 42-36v63H0z" />
-                <path fill="#2ebab0" d="M13 82Q2 51 16 32q-3 25 6 31l8-16-9 35zm129 0q-21-8-22-28l16 12 8-40v58z" />
-                <path fill="#ffc653" d="M33 31l18 10a34 15 0 1 1 0 11L33 62zM68 32V19h16v5H74v8z" />
-                <circle fill="#174b6a" cx="86" cy="45" r="9" />
-                <circle fill="#a0edf2" cx="85" cy="43" r="6" />
-                <circle fill="#fff1c6" cx="112" cy="71" r="8" />
-                <path fill="#eb8871" d="M97 71l15 5 16-5-9 12h-14z" />
-            </svg>
+    return journeys.map(({ name, pitch }) => (
+        <button
+            key={name}
+            className="mission-card"
+            aria-label={name}
+            onClick={() => choose(name)}
+        >
+            {paintings[name]}
             <span>
-                <strong>The Deep Blue</strong>Turn a drawing into a submarine and wake a sunken bell.
+                <strong>{name}</strong>
+                {pitch}
             </span>
         </button>
-    );
+    ));
 }

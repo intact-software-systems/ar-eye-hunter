@@ -9,12 +9,21 @@ import { createTerrain, type TerrainMaterial } from '../terrain/landscapes.ts';
 import { createObject, type FjordWorld, type WorldObject } from '../world/fjord-world.ts';
 import { validateWorld } from '../world/world-file.ts';
 import { brokenBridge } from './broken-bridge.ts';
+import { createCloudKingdom } from './fantasy/cloud-kingdom.ts';
 import { createDeepBlue } from './fantasy/deep-blue.ts';
-import { isDeepBlue } from './fantasy/destination.ts';
+import { fantasyDestination } from './fantasy/destination.ts';
+import { createDragonIsland } from './fantasy/dragon-island.ts';
+import { journeyFor } from './fantasy/journeys.ts';
 import type { Objective } from './game-definition.ts';
 import { instantiate } from './templates.ts';
 
-export type Adventure = 'Rescue' | 'The Lost Lighthouse' | 'The Broken Bridge' | 'The Deep Blue';
+export type Adventure =
+    | 'Rescue'
+    | 'The Lost Lighthouse'
+    | 'The Broken Bridge'
+    | 'The Deep Blue'
+    | 'Cloud Kingdom'
+    | 'Dragon Island';
 export type AdventurePower = 'Drive' | 'Fly' | 'Boat' | Gait;
 
 function createCrossing(rocky: boolean): readonly Objective[] {
@@ -65,8 +74,9 @@ export function createAdventure(
     if (adventure === 'The Broken Bridge' && power !== 'Fly') {
         return Either.ofLeft('Choose Fly to use the hanging gripper.');
     }
-    if (adventure === 'The Deep Blue' && power !== 'Drive') {
-        return Either.ofLeft('Choose Drive to steer a submarine.');
+    const journey = journeyFor(adventure);
+    if (journey && !journey.powers.some((option) => option === power)) {
+        return Either.ofLeft('Choose ' + journey.powers.join(' or ') + ' for ' + journey.name + '.');
     }
     if (adventure === 'The Broken Bridge' && source.parts?.filter((part) => !part.whole).length === 32) {
         return Either.ofLeft('Free one part slot for the flying gripper or choose another drawing.');
@@ -98,6 +108,10 @@ function buildCourse({ adventure, world, ride, rocky }: CourseInput) {
             return createLighthouse(world, ride, rocky);
         case 'The Broken Bridge':
             return brokenBridge(world, ride);
+        case 'Cloud Kingdom':
+            return createCloudKingdom(world, ride);
+        case 'Dragon Island':
+            return createDragonIsland(world, ride);
         case 'The Deep Blue':
             return createDeepBlue(world, ride);
     }
@@ -108,8 +122,9 @@ export function adventureFor(world: FjordWorld): Adventure | undefined {
     if (!game?.quest || game.teams || (game.rounds ?? 1) > 1 || !world.objects.some((item) => item.id === 'ride')) {
         return;
     }
-    if (isDeepBlue(game)) {
-        return 'The Deep Blue';
+    const destination = fantasyDestination(game);
+    if (destination) {
+        return destination;
     }
     const [pickup, gate, third, fourth] = game.objectives;
     if (pickup?.kind !== 'Collect' || gate?.kind !== 'Checkpoint') {
