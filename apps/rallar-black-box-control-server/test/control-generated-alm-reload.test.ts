@@ -433,8 +433,8 @@ for (const carrier of REPAIR_EXHAUSTED_UNDELIVERED_CARRIERS) {
 
 for (const carrier of ['rtc', 'rtc-with-ws-fallback'] as const) {
     // The receiver connects before the sender starts, as the sender's readiness wait orders the lane.
-    test(`the ${carrier} ordering-resync receiver with a recording owner reads the owner's invocation and its cursor`, async () => {
-        const { sender, receiver } = findCatalogScenario({ ...toCatalogInput(carrier), recoveryOwner: 'record' }, 'ordering-resync');
+    test(`the ${carrier} ordering-resync receiver with a recording track break listener reads the break it was told and its cursor`, async () => {
+        const { sender, receiver } = findCatalogScenario({ ...toCatalogInput(carrier), trackBreakListener: 'record' }, 'ordering-resync');
         const connectId = `${receiver.recipeId}-connect`;
         const ports = new AlmReloadPorts(true, createFixtureParticipants(false));
 
@@ -445,7 +445,7 @@ for (const carrier of ['rtc', 'rtc-with-ws-fallback'] as const) {
         for (const [role, result] of [['receiver connect', connected], ['sender', sent], ['receiver', received]] as const) {
             expect(result.ok).toEqual(true);
         }
-        expect(ports.recoveryOwnerInstalled).toEqual(true);
+        expect(ports.trackBreakListenerInstalled).toEqual(true);
     });
 }
 

@@ -4776,9 +4776,15 @@ The third question and its options, word for word as put to the maintainer on 20
     cells expect the skip, the app told and the rest in order, and a new cell proves a message lost
     once is repaired through a relay.
   - **The relayed cells after the ruling.** `relayed-gap-renewal` and
-    `relayed-unreceipted-gap-renewal` still fail unless an origin admitted gap request 3 (2
-    unreceipted) that a relay sent for its far receiver. Each origin then holds its second send
-    until every receiver cued that it gave it up: each states `ordering-skip` of 2 alone, reason
+    `relayed-unreceipted-gap-renewal` still fail unless a relay forwarded gap request 3 (2
+    unreceipted) or a later one toward the origin for its far receiver. That is read after the run
+    from each page's record of the forwards it relayed: its refusal of the NACK as another owner's,
+    its association of that NACK and the settled send of the NACK it generated toward the origin.
+    No step waits for an origin to commit a request, so an origin's slow store does not fail the
+    cell: in #1176's hosted run 49780632544 and `main`'s 48866515327 the cells failed at the origin's
+    commit wait, while every receiver had sent its request and a relay had forwarded one in time.
+    Each receiver reads at its own page that it sent the request (`sent-request-<n>-<origin>`), and
+    each origin holds its second send until every receiver cued that it gave it up: each states `ordering-skip` of 2 alone, reason
     `gave-up`, on that origin's track (`gave-up-2-<origin>`); the owner and recipient-b, where the
     lane's recording listener runs, are told the same skip with the conversation's key and sender
     (`told-gave-up-2-<origin>`, the `ordering-track-break-reported` storage event); the third is

@@ -122,7 +122,7 @@ function toOrderingResyncReceiverCommands(
 ): readonly RallarBlackBoxTestCommand[] {
     const [delivered, absentSecond] = toSingleArrivalReceiverCommands(receiver);
     const refusal = RESYNC_CELLS[receiver.input.carrier].outcome;
-    const recordsBreaks = receiver.input.recoveryOwner === 'record';
+    const recordsBreaks = receiver.input.trackBreakListener === 'record';
     if (refusal.by === 'trusted-server') {
         return [delivered, absentSecond, ...(recordsBreaks ? [toNoTrackBreakReportWait(receiver)] : [])];
     }

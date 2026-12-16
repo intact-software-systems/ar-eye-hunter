@@ -251,7 +251,7 @@ export class AlmReloadPorts {
     /** The handles of the sends a recipient page made itself. */
     private readonly memberSendHandles = new Set<string>();
     /** Whether the receiver's connect installed the recording track break listener. */
-    recoveryOwnerInstalled = false;
+    trackBreakListenerInstalled = false;
     private deliveries = 0;
     private readonly volatileSessions: Readonly<Record<PortRole, AlmReloadVolatileSession>> = {
         sender: new AlmReloadVolatileSession(AL_VOLATILE_SESSION_LIMITS),
@@ -431,7 +431,7 @@ export class AlmReloadPorts {
         );
         this.acceptedLayoutSince.set(role, this.now);
         if (role === 'receiver') {
-            this.recoveryOwnerInstalled = command.rallar?.recoveryOwner === 'record';
+            this.trackBreakListenerInstalled = command.rallar?.trackBreakListener === 'record';
         }
         if (role === 'sender') {
             const namedLimits = command.rallar?.almPublicationLimits;
@@ -1476,7 +1476,7 @@ export class AlmReloadPorts {
             fromPeerId: 'sender',
             ...toPortMessageTrace(message)
         });
-        if (this.recoveryOwnerInstalled) {
+        if (this.trackBreakListenerInstalled) {
             this.recordTrackBreakReport(message);
         }
     }

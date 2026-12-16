@@ -20,6 +20,7 @@ import type {
 } from '@shared-test/rallar-bb-test/rallar-black-box-test-contracts.ts';
 import {
     resolveWaitMatchResultReferences,
+    resolveWaitPayloadMinimums,
     resolveWaitTimeoutFromEpochMs
 } from '@shared-test/rallar-bb-test/wait/resolve-wait-match-result-references.ts';
 import { resolveLatestWaitEvent } from '@shared-test/rallar-bb-test/wait/wait-event-match.ts';
@@ -67,18 +68,18 @@ const CELLS = [
 
 type RelayedGapRenewalKey = (typeof CELLS)[number]['key'];
 
-/** Who sent each request an origin admitted: every receiver itself, or a relay for its far receiver. */
-type OriginRoute = 'relayed' | 'direct';
+/** How the relay of a forward record recorded its chain: the link that broke, or none. */
+type ForwardChain = 'forwarded' | 'not-refused' | 'another-control' | 'not-associated' | 'toward-another-peer' | 'not-sent';
 
-/** How an origin's gap request waits recorded: by whom each admitted request was sent, and its number. */
-interface OriginRecord {
-    readonly route: OriginRoute;
+/** What one page's record of the forwards it relayed recorded: the chain of its one group and the request's number. */
+interface ForwardRecord {
+    readonly chain: ForwardChain;
     readonly requestNumber: number;
 }
 
 /** The cell as the lane builds it: its spec installs the recording track break listener on every run. */
 function toScenario(key: RelayedGapRenewalKey): AlmConformanceScenario & { readonly recipientB: RallarBlackBoxTestRecipe; } {
-    const scenario = createAlmConformanceRecipes({ ...toConformanceInput('rtc'), recoveryOwner: 'record' })
+    const scenario = createAlmConformanceRecipes({ ...toConformanceInput('rtc'), trackBreakListener: 'record' })
         .find((candidate) => candidate.scenarioKey === key);
     if (scenario?.recipientB === undefined) {
         throw new Error(`The generated ${key} scenario must declare recipient-b.`);
@@ -133,34 +134,70 @@ function toCommand(recipe: RallarBlackBoxTestRecipe, commandId: string): RallarB
     return recipe.commands.find((command) => command.commandId === commandId);
 }
 
-/** The admitted NACK a gap request wait recorded: relayed, the middle sent it for the far receiver. */
-function toGapRequestValue(commandId: string, requestNumber: number, route: OriginRoute) {
-    const logicalRecipientPeerId = commandId.endsWith('-for-recipient-b') ? 'recipient-b-session' : 'peer-session';
+/** One child of a forward record's group: the wait it ran and, matched, the event the page stated. */
+function toForwardChild(name: string, data: object | undefined) {
     return {
-        matched: true,
-        event: {
-            payload: {
-                data: {
-                    kind: 'control-admission',
-                    outcome: 'committed',
-                    nackReason: 'gap',
-                    nackGapRequestNumber: requestNumber,
-                    nackLogicalRecipientPeerId: logicalRecipientPeerId,
-                    nackFromPeerId: route === 'relayed' ? 'middle-session' : logicalRecipientPeerId
-                }
-            }
-        }
+        originalCommandId: `alm-rtc-cell-recipient-b-${name}-sender`,
+        result: { ok: data !== undefined, value: data === undefined ? { matched: false } : { matched: true, event: { payload: { data } } } }
     };
 }
 
-/** Every command of the recipe recorded ok; a gap request wait recorded its admitted NACK by the origin's route. */
-function toParticipant(role: string, recipe: RallarBlackBoxTestRecipe, record: OriginRecord): AlmConformanceIdentityParticipant {
+/**
+ * A relay's record of the receiver's NACK numbered `requestNumber` that it forwarded toward the sender, broken at the
+ * link `chain` names: the relay refused the NACK as another owner's, associated it with the NACK it generated toward the
+ * origin, and that NACK's send settled.
+ */
+function toForwardRecordValue({ chain, requestNumber }: ForwardRecord) {
+    const rejected = {
+        kind: 'control-admission',
+        msgId: 'nack-1:0',
+        outcome: 'rejected',
+        nackReason: 'gap',
+        nackOrderingKey: 'alm-rtc-cell:sender:sender-session:0',
+        nackGapRequestNumber: requestNumber,
+        nackLogicalRecipientPeerId: 'receiver-session',
+        nackFromPeerId: 'receiver-session'
+    };
+    const generated = {
+        control: 'nack',
+        controlMsgId: 'nack-2:0',
+        logicalRecipientPeerId: 'receiver-session',
+        fromPeerId: 'middle-session',
+        toPeerId: chain === 'toward-another-peer' ? 'receiver-session' : 'sender-session'
+    };
+    const associated = {
+        kind: 'acknowledgement-association',
+        incoming: {
+            control: 'nack',
+            controlMsgId: chain === 'another-control' ? 'nack-9:0' : 'nack-1:0',
+            fromPeerId: 'receiver-session',
+            toPeerId: 'middle-session'
+        },
+        attempts: [{
+            commit: chain === 'not-associated' ? 'not-called' : 'committed',
+            result: chain === 'not-associated' ? 'not-handled' : 'committed',
+            candidate: { ownerPeerId: 'sender-session', generated: [generated] }
+        }]
+    };
+    const forwarded = { kind: 'claim-settled', msgId: 'nack-2:0', payloadKind: 'send-control', outcome: 'completed' };
+    return {
+        groups: [{
+            groupId: 'forwards-sender',
+            results: [
+                toForwardChild('relay-rejected', chain === 'not-refused' ? undefined : rejected),
+                toForwardChild('relay-associated', associated),
+                toForwardChild('relay-forwarded', chain === 'not-sent' ? undefined : forwarded)
+            ]
+        }]
+    };
+}
+
+/** Every command of the recipe recorded ok; its forward record recorded `record`, or nothing it relayed. */
+function toParticipant(role: string, recipe: RallarBlackBoxTestRecipe, record: ForwardRecord | undefined): AlmConformanceIdentityParticipant {
     const results = recipe.commands.map((command): RallarBlackBoxTestResult => ({
         commandId: command.commandId!,
         kind: command.kind,
-        value: command.commandId?.includes('-gap-request-')
-            ? toGapRequestValue(command.commandId, record.requestNumber, record.route)
-            : {},
+        value: command.commandId?.endsWith('-relay-forwards') && record !== undefined ? toForwardRecordValue(record) : {},
         ok: true,
         status: 'ok',
         startedAtEpochMs: 1,
@@ -201,47 +238,23 @@ function toRecordedResults(
     return new Map(value.results.map((result) => [result.commandId, result]));
 }
 
-interface AssessRouteInput {
-    readonly key: RelayedGapRenewalKey;
-    readonly sender: OriginRoute;
-    readonly owner: OriginRoute;
-    readonly senderRecipe?: RallarBlackBoxTestRecipe;
-    /** Absent, the number each origin waits for. */
-    readonly admittedRequestNumber?: number;
-}
-
-function assessRoutes({ key, sender, owner, senderRecipe, admittedRequestNumber }: AssessRouteInput): readonly string[] {
+/** The cell's identity verdict when recipient-b recorded `record`, the middle's forward, and the others relayed nothing. */
+function assessForward(key: RelayedGapRenewalKey, record: ForwardRecord, senderRecipe?: RallarBlackBoxTestRecipe): readonly string[] {
     const scenario = toScenario(key);
-    const requestNumber = admittedRequestNumber ?? CELLS.find((cell) => cell.key === key)!.requestNumber;
     return assessAlmConformanceIdentity({
         runId: RUN_ID,
         roles: ROLES,
         participants: [
-            toParticipant('sender', senderRecipe ?? scenario.sender, { route: sender, requestNumber }),
-            toParticipant('receiver', scenario.receiver, { route: owner, requestNumber }),
-            toParticipant('recipient-b', scenario.recipientB, { route: 'direct', requestNumber })
+            toParticipant('sender', senderRecipe ?? scenario.sender, undefined),
+            toParticipant('receiver', scenario.receiver, undefined),
+            toParticipant('recipient-b', scenario.recipientB, record)
         ]
     });
 }
 
-/** The origin's outbound diagnostic of one committed gap NACK, the event a gap request wait matches. */
-function toGapRequestEvent(requestNumber: number, logicalRecipientPeerId: string): RallarBlackBoxTestEvent {
-    return {
-        eventId: `gap-request-${requestNumber}-${logicalRecipientPeerId}`,
-        kind: 'diagnostic',
-        topic: 'rallar.browser.alm.outbound_diagnostics',
-        atEpochMs: 1,
-        payload: {
-            data: {
-                kind: 'control-admission',
-                outcome: 'committed',
-                nackReason: 'gap',
-                nackGapRequestNumber: requestNumber,
-                nackLogicalRecipientPeerId: logicalRecipientPeerId,
-                nackFromPeerId: 'middle-session'
-            }
-        }
-    };
+/** A page's inbound diagnostic of one settled claim, the event a receiver's request waits match. */
+function toClaimEvent(data: object): RallarBlackBoxTestEvent {
+    return { eventId: JSON.stringify(data), kind: 'diagnostic', topic: 'rallar.browser.alm.inbound_diagnostics', atEpochMs: 1, payload: { data } };
 }
 
 /** A page's inbound diagnostic of one decision on a release's effect: its claim settled, or it handed the send over. */
@@ -317,34 +330,50 @@ function toDiagnosticEvent(topic: string, data: object): RallarBlackBoxTestEvent
     return { eventId: `${topic}-${JSON.stringify(data)}`, kind: 'diagnostic', topic, atEpochMs: 1, payload: { data } };
 }
 
-/** `page`'s wait `name`, its references to the peer ids each role stated on the cue channel resolved. */
-function toResolvedMatch(key: RelayedGapRenewalKey, page: AlmConformanceRole, name: string) {
+/**
+ * `page`'s wait `name`, its references to the peer ids each role stated on the cue channel, and to the values of
+ * `earlier` results by command id, resolved.
+ */
+function toResolvedMatch(
+    key: RelayedGapRenewalKey,
+    page: AlmConformanceRole,
+    name: string,
+    earlier: Readonly<Record<string, object>> = {}
+) {
     const recipe = toOriginOrMemberRecipe(toScenario(key), page);
     const wait = toCommand(recipe, `alm-rtc-${key}-${page}-${name}`);
     if (wait?.kind !== 'wait') {
         throw new Error(`${page} has no wait ${name}.`);
     }
-    const resultCache = Object.fromEntries(
-        toOtherRoles(page).map((role) => {
-            const commandId = `alm-rtc-${key}-cues-${page}-cue-${role}-here-received`;
-            return [
-                commandId,
-                {
-                    commandId,
-                    kind: 'wait',
-                    ok: true,
-                    status: 'ok',
-                    value: { event: { payload: { senderId: PEER_IDS[role] } } },
-                    startedAtEpochMs: 1,
-                    endedAtEpochMs: 2,
-                    durationMs: 1
-                } satisfies RallarBlackBoxTestResult
-            ];
-        })
-    );
-    return resolveWaitMatchResultReferences(wait.match, resultCache).fold(({ reference }) => {
-        throw new Error(`Unresolved reference: ${reference}`);
-    }, (resolved) => resolved);
+    const values = [
+        ...toOtherRoles(page).map((role) =>
+            [
+                `alm-rtc-${key}-cues-${page}-cue-${role}-here-received`,
+                { event: { payload: { senderId: PEER_IDS[role] } } }
+            ] as const
+        ),
+        ...Object.entries(earlier)
+    ];
+    const resultCache = Object.fromEntries(values.map(([commandId, value]) => [
+        commandId,
+        {
+            commandId,
+            kind: 'wait',
+            ok: true,
+            status: 'ok',
+            value,
+            startedAtEpochMs: 1,
+            endedAtEpochMs: 2,
+            durationMs: 1
+        } satisfies RallarBlackBoxTestResult
+    ]));
+    return resolveWaitMatchResultReferences(wait.match, resultCache)
+        .flatMap(({ reference }) => {
+            throw new Error(`Unresolved reference: ${reference}`);
+        }, (referenced) => resolveWaitPayloadMinimums(referenced, resultCache).mapLeft((invalid) => ({ reference: JSON.stringify(invalid) })))
+        .fold(({ reference }) => {
+            throw new Error(`Unresolved reference: ${reference}`);
+        }, (resolved) => resolved);
 }
 
 function toOriginOrMemberRecipe(scenario: ReturnType<typeof toScenario>, role: AlmConformanceRole): RallarBlackBoxTestRecipe {
@@ -390,7 +419,7 @@ function toLayoutParticipant(
             durationMs: 1
         } satisfies RallarBlackBoxTestResult;
     });
-    const participant = toParticipant(role, recipe, { route: 'direct', requestNumber: 3 });
+    const participant = toParticipant(role, recipe, undefined);
     const root = participant.result!.result!;
     const ok = record.failedAt === undefined;
     return {
@@ -456,7 +485,7 @@ describe.each(CELLS)('the $key cell', ({ key, requestNumber, ack, givenUpState, 
 
     it('judges nothing for an origin whose recipe ended before its read after the release', () => {
         const scenario = toScenario(key);
-        const failedAt = `${prefix}-sender-gap-request-${requestNumber}-for-receiver`;
+        const failedAt = `${prefix}-sender-gave-up-2-receiver`;
 
         expect(assessAlmLayoutHeld([
             toLayoutParticipant('sender', scenario.sender, { beforeHold: layout, afterRelease: { ...layout, version: 15 }, failedAt })
@@ -538,20 +567,23 @@ describe.each(CELLS)('the $key cell', ({ key, requestNumber, ack, givenUpState, 
     it('records track breaks on the owner\'s and recipient-b\'s connects alone, as the lane installs its listener', () => {
         const scenario = toScenario(key);
         const records = (recipe: RallarBlackBoxTestRecipe) =>
-            recipe.commands.some((command) => command.kind === 'rtc.connect' && JSON.stringify(command).includes('"recoveryOwner":"record"'));
+            recipe.commands.some((command) => command.kind === 'rtc.connect' && JSON.stringify(command).includes('"trackBreakListener":"record"'));
 
         expect([scenario.sender, scenario.receiver, scenario.recipientB].map(records)).toEqual([false, true, true]);
     });
 
-    it('bounds recipient-b\'s give-up waits from its entry into each track by that track\'s budget', () => {
+    it('bounds recipient-b\'s request and give-up waits from its entry into each track by that track\'s budget', () => {
         const scenario = toScenario(key);
         for (const origin of ORIGINS) {
             const page = `${prefix}-recipient-b`;
+            const waits = [`renewed-${requestNumber}-${origin}`, `sent-request-${requestNumber}-${origin}`, `gave-up-2-${origin}`];
 
-            expect(toCommand(scenario.recipientB, `${page}-gave-up-2-${origin}`), origin).toMatchObject({
-                timeoutFrom: `{resultCache.${page}-entered-${origin}.value.event.atEpochMs}`,
-                timeoutMs: toTrackBudgetMs(toOriginOrMemberRecipe(scenario, origin), `${prefix}-${origin}`)
-            });
+            expect(waits.map((name) => toCommand(scenario.recipientB, `${page}-${name}`)), origin).toEqual(waits.map(() =>
+                expect.objectContaining({
+                    timeoutFrom: `{resultCache.${page}-entered-${origin}.value.event.atEpochMs}`,
+                    timeoutMs: toTrackBudgetMs(toOriginOrMemberRecipe(scenario, origin), `${prefix}-${origin}`)
+                })
+            ));
         }
     });
 
@@ -590,20 +622,38 @@ describe.each(CELLS)('the $key cell', ({ key, requestNumber, ack, givenUpState, 
         expect(scenario.roles).toEqual(ROLES);
     });
 
-    it(`holds each origin's second send past request ${requestNumber} from both receivers until both cued they gave it up`, () => {
+    it(`has every receiver send request ${requestNumber} for an origin's second before it waits for its give-up and cues it`, () => {
+        const scenario = toScenario(key);
+        for (const origin of ORIGINS) {
+            for (const page of toTrackReceivers(origin)) {
+                const ids = toCommandIds(toOriginOrMemberRecipe(scenario, page));
+                const steps = [
+                    `${prefix}-${page}-renewed-${requestNumber}-${origin}`,
+                    `${prefix}-${page}-sent-request-${requestNumber}-${origin}`,
+                    `${prefix}-${page}-gave-up-2-${origin}`
+                ].map((id) => ids.indexOf(id));
+
+                expect(steps, `${page} ${origin}`).toEqual([steps[0]!, steps[0]! + 1, steps[0]! + 2]);
+                expect(steps[0], `${page} ${origin}`).toBeGreaterThan(-1);
+                expect(ids.indexOf(`alm-rtc-${key}-cues-${page}-cue-${page}-gave-up-${origin}`), `${page} ${origin}`)
+                    .toBeGreaterThan(steps[2]!);
+            }
+        }
+    });
+
+    it('holds each origin\'s second send until both receivers cued they gave it up, waiting for no commit of a request', () => {
         const scenario = toScenario(key);
         for (const [role, recipe] of toOriginRecipes(scenario)) {
             const ids = toCommandIds(recipe);
             const page = `${prefix}-${role}`;
             const cues = `alm-rtc-${key}-cues-${role}`;
-            const requests = toOtherRoles(role).map((recipient) => ids.indexOf(`${page}-gap-request-${requestNumber}-for-${recipient}`));
             const gaveUp = toOtherRoles(role).map((recipient) => ids.indexOf(`${cues}-cue-${recipient}-gave-up-${role}-received`));
             const releases = ids.flatMap((id, index) => id.startsWith(`${page}-release-message-2`) ? [index] : []);
 
             expect(ids.indexOf(`${page}-hold-message-2-rtc`)).toBeLessThan(ids.indexOf(`${page}-send-3`));
-            expect(requests.every((index) => index > ids.indexOf(`${page}-send-3`)), role).toBe(true);
-            expect(Math.min(...gaveUp), role).toBeGreaterThan(Math.max(...requests));
+            expect(Math.min(...gaveUp), role).toBeGreaterThan(ids.indexOf(`${page}-send-3`));
             expect(releases, role).toEqual([Math.max(...gaveUp) + 1]);
+            expect(JSON.stringify(recipe.commands), role).not.toContain('"data.outcome":"committed"');
         }
     });
 
@@ -612,9 +662,11 @@ describe.each(CELLS)('the $key cell', ({ key, requestNumber, ack, givenUpState, 
         for (const [role, recipe] of toOriginRecipes(scenario)) {
             const page = `${prefix}-${role}`;
             const cues = `alm-rtc-${key}-cues-${role}`;
+            const other = ORIGINS.find((origin) => origin !== role);
             const waits = [
-                ...toOtherRoles(role).map((recipient) => toCommand(recipe, `${page}-gap-request-${requestNumber}-for-${recipient}`)),
-                toCommand(recipe, `${page}-gave-up-2-${ORIGINS.find((origin) => origin !== role)}`),
+                toCommand(recipe, `${page}-renewed-${requestNumber}-${other}`),
+                toCommand(recipe, `${page}-sent-request-${requestNumber}-${other}`),
+                toCommand(recipe, `${page}-gave-up-2-${other}`),
                 ...toOtherRoles(role).map((recipient) => toCommand(recipe, `${cues}-cue-${recipient}-gave-up-${role}-received`))
             ];
 
@@ -630,7 +682,7 @@ describe.each(CELLS)('the $key cell', ({ key, requestNumber, ack, givenUpState, 
 
     it('resolves that anchor to the epoch the third send\'s result holds', () => {
         const page = `${prefix}-sender`;
-        const wait = toCommand(toScenario(key).sender, `${page}-gap-request-${requestNumber}-for-receiver`);
+        const wait = toCommand(toScenario(key).sender, `${page}-renewed-${requestNumber}-receiver`);
         const resultCache = {
             [`${page}-send-3`]: {
                 commandId: `${page}-send-3`,
@@ -644,7 +696,7 @@ describe.each(CELLS)('the $key cell', ({ key, requestNumber, ack, givenUpState, 
             } satisfies RallarBlackBoxTestResult
         };
         if (wait?.kind !== 'wait' || wait.timeoutFrom === undefined) {
-            throw new Error('The gap request step must be a wait that counts from an anchor.');
+            throw new Error('The request step must be a wait that counts from an anchor.');
         }
 
         expect(resolveWaitTimeoutFromEpochMs(wait.timeoutFrom, resultCache).fold(() => undefined, (epochMs) => epochMs))
@@ -701,49 +753,96 @@ describe.each(CELLS)('the $key cell', ({ key, requestNumber, ack, givenUpState, 
         }
     });
 
-    it(`matches a committed gap NACK numbered ${requestNumber} or later that speaks for the receiver the cue named`, () => {
-        const wait = toCommand(toScenario(key).sender, `${prefix}-sender-gap-request-${requestNumber}-for-recipient-b`);
-
-        expect(wait).toMatchObject({
-            kind: 'wait',
-            match: {
-                kind: 'diagnostic',
-                topic: 'rallar.browser.alm.outbound_diagnostics',
-                contains: '"nackLogicalRecipientPeerId":' +
-                    `"{resultCache.alm-rtc-${key}-cues-sender-cue-recipient-b-here-received.value.event.payload.senderId}"`,
-                payloadFields: { 'data.kind': 'control-admission', 'data.outcome': 'committed', 'data.nackReason': 'gap' },
-                payloadMinimums: { 'data.nackGapRequestNumber': requestNumber }
-            }
+    it(`reads request ${requestNumber} sent at the receiver: that timer ran on the origin's track, then its NACK left`, () => {
+        const page = 'recipient-b';
+        const renewed = toResolvedMatch(key, page, `renewed-${requestNumber}-sender`);
+        const toRenewGap = (origin: AlmConformanceRole, number: number) => ({
+            kind: 'claim-settled',
+            effectId: `renew-gap:${encodeURIComponent(`${prefix}:${origin}:${PEER_IDS[origin]}:0`)}:2:2:${number}:msg-3`,
+            msgId: null,
+            typeId: null,
+            subjectMsgId: 'msg-3',
+            payloadKind: 'renew-gap',
+            outcome: 'completed',
+            dueAtMs: 4_000,
+            startedAtMs: 5_000
         });
+        const renews = (data: object) => resolveLatestWaitEvent([toClaimEvent(data)], renewed) !== undefined;
+
+        expect(renews(toRenewGap('sender', requestNumber))).toBe(true);
+        expect(renews(toRenewGap('sender', requestNumber - 1))).toBe(false);
+        expect(renews(toRenewGap('sender', requestNumber + 1))).toBe(false);
+        expect(renews(toRenewGap('receiver', requestNumber))).toBe(false);
+        expect(renews({ ...toRenewGap('sender', requestNumber), outcome: 'retry' })).toBe(false);
+
+        const sent = toResolvedMatch(key, page, `sent-request-${requestNumber}-sender`, {
+            [`${prefix}-${page}-renewed-${requestNumber}-sender`]: { event: { payload: { data: toRenewGap('sender', requestNumber) } } }
+        });
+        const toNack = (effectId: string, dueAtMs: number) => ({
+            kind: 'claim-settled',
+            effectId,
+            msgId: 'nack:0',
+            typeId: 'al.control.nack.v5',
+            subjectMsgId: 'msg-3',
+            payloadKind: 'send-control',
+            outcome: 'completed',
+            dueAtMs
+        });
+        const leaves = (data: object) => resolveLatestWaitEvent([toClaimEvent(data)], sent) !== undefined;
+        const renewal = (number: number) => `nack:sender-session:msg-3:owner-session:renewal:2:2:${number}`;
+
+        expect(leaves(toNack(renewal(requestNumber), 5_000))).toBe(true);
+        // The request before it was written by the run before, one renewal interval earlier.
+        expect(leaves(toNack(renewal(requestNumber - 1), 4_000))).toBe(false);
+        expect(leaves(toNack('nack:sender-session:msg-3:owner-session:gap:nack%3A0', 1_000))).toBe(false);
+        expect(leaves(toNack(renewal(requestNumber).replace('sender-session', 'owner-session'), 5_000))).toBe(false);
+        expect(leaves({ ...toNack(renewal(requestNumber), 5_000), outcome: 'retry' })).toBe(false);
     });
 
-    it(`admits request ${requestNumber} or a later one for that receiver, never an earlier one or another receiver's`, () => {
-        const wait = toCommand(toScenario(key).sender, `${prefix}-sender-gap-request-${requestNumber}-for-recipient-b`);
-        const cueId = `alm-rtc-${key}-cues-sender-cue-recipient-b-here-received`;
-        const resultCache = {
-            [cueId]: {
-                commandId: cueId,
-                kind: 'wait',
-                ok: true,
-                status: 'ok',
-                value: { event: { payload: { senderId: 'recipient-b-session' } } },
-                startedAtEpochMs: 1,
-                endedAtEpochMs: 2,
-                durationMs: 1
-            } satisfies RallarBlackBoxTestResult
-        };
-        if (wait?.kind !== 'wait') {
-            throw new Error('The gap request step must be a wait.');
-        }
-        const match = resolveWaitMatchResultReferences(wait.match, resultCache).fold(({ reference }) => {
-            throw new Error(`Unresolved reference: ${reference}`);
-        }, (resolved) => resolved);
-        const admits = (number: number, peer: string) => resolveLatestWaitEvent([toGapRequestEvent(number, peer)], match) !== undefined;
+    it('has every page record, last, the forwards it relayed toward each origin it does not run, passing whatever it reads', () => {
+        const scenario = toScenario(key);
+        for (const page of ROLES) {
+            const recipe = toOriginOrMemberRecipe(scenario, page);
+            const recordId = `${prefix}-${page}-relay-forwards`;
+            const record = toCommand(recipe, recordId);
+            const ids = toCommandIds(recipe);
+            const origins = ORIGINS.filter((origin) => origin !== page);
 
-        expect(admits(requestNumber, 'recipient-b-session')).toBe(true);
-        expect(admits(requestNumber + 1, 'recipient-b-session')).toBe(true);
-        expect(admits(requestNumber - 1, 'recipient-b-session')).toBe(false);
-        expect(admits(requestNumber + 1, 'peer-session')).toBe(false);
+            expect(ids.indexOf(recordId), page).toBe(ids.length - (page === 'receiver' ? 3 : 2));
+            expect(record, page).toMatchObject({ kind: 'parallel', continueOnFailure: true, timeoutMs: 4_000 });
+            if (record?.kind !== 'parallel') {
+                throw new Error(`${page} has no forward record.`);
+            }
+            expect(record.groups.map((group) => group.groupId), page).toEqual(origins.map((origin) => `forwards-${origin}`));
+            for (const [index, origin] of origins.entries()) {
+                const children = record.groups[index]!.commands;
+                const child = (number: number, name: string) =>
+                    `{resultCache.${recordId}:g${index + 1}:forwards-${origin}:c${number}:${prefix}-${page}-${name}-${origin}.value.event.payload.data`;
+
+                expect(children, `${page} ${origin}`).toMatchObject([
+                    {
+                        commandId: `${prefix}-${page}-relay-rejected-${origin}`,
+                        timeoutMs: 1_000,
+                        match: {
+                            topic: 'rallar.browser.alm.outbound_diagnostics',
+                            contains: `"nackOrderingKey":"${prefix}:${origin}:`,
+                            payloadFields: { 'data.kind': 'control-admission', 'data.outcome': 'rejected', 'data.nackReason': 'gap' },
+                            payloadMinimums: { 'data.nackGapRequestNumber': requestNumber }
+                        }
+                    },
+                    {
+                        commandId: `${prefix}-${page}-relay-associated-${origin}`,
+                        timeoutMs: 1_000,
+                        match: { contains: `"controlMsgId":"${child(1, 'relay-rejected')}.msgId}"` }
+                    },
+                    {
+                        commandId: `${prefix}-${page}-relay-forwarded-${origin}`,
+                        timeoutMs: 1_000,
+                        match: { contains: `"msgId":"${child(2, 'relay-associated')}.attempts.0.candidate.generated.0.controlMsgId}"` }
+                    }
+                ]);
+            }
+        }
     });
 
     it(`reads the given-up second's handle ${givenUpState}${ack === 'receiver' ? ' with its receipt exhausted' : ''}`, () => {
@@ -788,50 +887,56 @@ describe.each(CELLS)('the $key cell', ({ key, requestNumber, ack, givenUpState, 
         }
     });
 
-    it('fails the cell when every origin admitted the request from the receiver itself: no renewal was relayed', () => {
-        expect(assessRoutes({ key, sender: 'direct', owner: 'direct' })).toEqual([
-            `${key}: no origin admitted a gap request numbered ${requestNumber} or later through a relay, so no renewal was relayed.`
+    it('passes the cell when a page forwarded a request numbered at or past the pin, toward its origin, for another page', () => {
+        expect(assessForward(key, { chain: 'forwarded', requestNumber })).toEqual([]);
+        expect(assessForward(key, { chain: 'forwarded', requestNumber: requestNumber + 1 })).toEqual([]);
+    });
+
+    it.each(
+        [
+            ['a lower request number', { chain: 'forwarded', requestNumber: requestNumber - 1 }],
+            ['no page that refused the request as another owner\'s', { chain: 'not-refused', requestNumber }],
+            ['an association of another control than the refused NACK', { chain: 'another-control', requestNumber }],
+            ['an association that committed nothing', { chain: 'not-associated', requestNumber }],
+            ['a generated NACK toward a page other than the origin', { chain: 'toward-another-peer', requestNumber }],
+            ['a generated NACK whose send did not settle', { chain: 'not-sent', requestNumber }]
+        ] as const
+    )('fails the cell on %s', (_name, record) => {
+        expect(assessForward(key, record)).toEqual([
+            `${key}: no page forwarded a gap request numbered ${requestNumber} or later toward its origin for another page, so no renewal was relayed.`
         ]);
     });
 
-    it(`passes the cell on a relayed request later than ${requestNumber} and fails it on an earlier one`, () => {
-        expect(assessRoutes({ key, sender: 'relayed', owner: 'direct', admittedRequestNumber: requestNumber + 1 }))
-            .toEqual([]);
-        expect(assessRoutes({ key, sender: 'relayed', owner: 'relayed', admittedRequestNumber: requestNumber - 1 }))
-            .toEqual([
-                `${key}: no origin admitted a gap request numbered ${requestNumber} or later through a relay, so no renewal was relayed.`
-            ]);
-    });
+    it('fails the cell when no page relayed anything', () => {
+        const scenario = toScenario(key);
 
-    it('passes the cell when one origin admitted the request through a relay, whichever origin it is', () => {
-        expect(assessRoutes({ key, sender: 'relayed', owner: 'direct' })).toEqual([]);
-        expect(assessRoutes({ key, sender: 'direct', owner: 'relayed' })).toEqual([]);
-        expect(assessRoutes({ key, sender: 'relayed', owner: 'relayed' })).toEqual([]);
+        expect(assessAlmConformanceIdentity({
+            runId: RUN_ID,
+            roles: ROLES,
+            participants: ROLES.map((role) => toParticipant(role, toOriginOrMemberRecipe(scenario, role), undefined))
+        })).toEqual([
+            `${key}: no page forwarded a gap request numbered ${requestNumber} or later toward its origin for another page, so no renewal was relayed.`
+        ]);
     });
 
     it('does not assess a recipe that carries no relayed gap renewal pin', () => {
         const scenario = toScenario(key);
-        const { almRelayedGapRenewalOrigins: pin, ...metadata } = scenario.sender.metadata ?? {};
+        const { almRelayedGapRenewalForwards: pin, ...metadata } = scenario.sender.metadata ?? {};
 
-        expect(pin).toEqual(['sender', 'receiver'].map((role) => ({
-            role,
-            requestNumber,
-            waitCommandIds: ROLES.filter((recipient) => recipient !== role)
-                .map((recipient) => `${prefix}-${role}-gap-request-${requestNumber}-for-${recipient}`)
-        })));
+        expect(pin).toEqual({ requestNumber, records: ROLES.map((role) => ({ role, commandId: `${prefix}-${role}-relay-forwards` })) });
         const participants = [
-            toParticipant('sender', { ...scenario.sender, metadata }, { route: 'direct', requestNumber }),
-            toParticipant('receiver', scenario.receiver, { route: 'direct', requestNumber })
+            toParticipant('sender', { ...scenario.sender, metadata }, undefined),
+            toParticipant('receiver', scenario.receiver, undefined)
         ].map((participant) => ({ participant, results: toRecordedResults(participant) }));
         expect(assessAlmRelayedGapRenewal({ sender: participants[0]!, participants })).toEqual([]);
     });
 
     it('fails a malformed relayed gap renewal pin instead of skipping its check', () => {
         const scenario = toScenario(key);
-        const metadata = { ...scenario.sender.metadata, almRelayedGapRenewalOrigins: [{ role: 'sender', requestNumber }] };
+        const metadata = { ...scenario.sender.metadata, almRelayedGapRenewalForwards: { requestNumber } };
 
-        expect(assessRoutes({ key, sender: 'relayed', owner: 'relayed', senderRecipe: { ...scenario.sender, metadata } }))
-            .toEqual([`${key}: the relayed gap renewal pin does not name each origin by its role, request number and waits.`]);
+        expect(assessForward(key, { chain: 'forwarded', requestNumber }, { ...scenario.sender, metadata }))
+            .toEqual([`${key}: the relayed gap renewal pin does not name its request number and each page's forward record.`]);
     });
 });
 
@@ -839,7 +944,7 @@ describe('the three-agent family over rtc with its relayed cells', () => {
     it('keeps the family\'s worst case, each relayed cell failed and waited out, inside the family\'s limit', () => {
         // In a shuffled order any cell may be followed by another, so each counts the wait it leaves.
         const cellsMs = ['relayed-gap-renewal', 'relayed-unreceipted-gap-renewal', 'relayed-loss-repair'].map((key) => {
-            const scenario = createAlmConformanceRecipes({ ...toConformanceInput('rtc'), recoveryOwner: 'record' })
+            const scenario = createAlmConformanceRecipes({ ...toConformanceInput('rtc'), trackBreakListener: 'record' })
                 .find((candidate) => candidate.scenarioKey === key);
             if (scenario?.recipientB === undefined) {
                 throw new Error(`The generated ${key} scenario must declare recipient-b.`);

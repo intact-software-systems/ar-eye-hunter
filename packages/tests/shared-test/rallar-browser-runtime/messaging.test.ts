@@ -444,7 +444,7 @@ it('states each ordering track break as a diagnostic when the connect records th
             transport: 'messages.rtc',
             typeId: 'chat.message',
             topicId: 'chat',
-            recoveryOwner: 'record'
+            trackBreakListener: 'record'
         }
     });
 

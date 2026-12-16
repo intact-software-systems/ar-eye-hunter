@@ -27,7 +27,7 @@ export interface CreateAlmConformanceRecipesInput {
      * across its cells, so it records none. `record` installs the harness's recording track break listener on each
      * recipient's connect and lets `ordering-resync` wait for the resynchronization it was told.
      */
-    readonly recoveryOwner?: 'record';
+    readonly trackBreakListener?: 'record';
     /**
      * Absent, no cell's roles meet before its body: the hosted combined recipe orders its blocks with barriers of its
      * own, and a caller without a started distributed run has no participants to meet.
@@ -421,10 +421,10 @@ interface AlmConformanceScenarioCore {
      */
     readonly relayedReceiptOrigins?: readonly AlmConformanceRole[];
     /**
-     * Absent when the cell needs no relayed gap renewal. Otherwise the origins whose gap request waits the identity
-     * assessment reads after the run: at least one of them must have admitted the request through a relay.
+     * Absent when the cell needs no relayed gap renewal. Otherwise the lowest gap request number a relay must have
+     * forwarded: the identity assessment reads every page's record of the forwards it relayed after the run.
      */
-    readonly relayedGapRenewalOrigins?: AlmConformanceRelayedGapRenewalOrigins;
+    readonly relayedGapRenewalRequestNumber?: number;
     /**
      * Absent when the body changes the room before no other page must admit a frame. Otherwise the cell's mid-body
      * re-settles, in the order its body reaches them.
@@ -456,12 +456,6 @@ interface AlmConformanceScenarioCore {
      * adds on top of the ordinary budget.
      */
     readonly toRecipeRunExtensionMs?: (step: AlmConformanceStepInput) => number;
-}
-
-/** The origins of a relayed gap renewal and the lowest request number each waits for from every other page of the cell. */
-export interface AlmConformanceRelayedGapRenewalOrigins {
-    readonly roles: readonly AlmConformanceRole[];
-    readonly requestNumber: number;
 }
 
 export const SMOKE_TAGS: readonly AlmConformanceTag[] = ['smoke', 'full'];

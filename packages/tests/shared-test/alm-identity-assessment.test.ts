@@ -24,6 +24,7 @@ import { readAlmReceiptRolesEntries } from '@shared-test/rallar-bb-test/conforma
 import type {
     RallarBlackBoxTestCommand,
     RallarBlackBoxTestHttpRequestCommand,
+    RallarBlackBoxTestParallelCommand,
     RallarBlackBoxTestRecipe,
     RallarBlackBoxTestResult
 } from '@shared-test/rallar-bb-test/rallar-black-box-test-contracts.ts';
@@ -953,8 +954,8 @@ function transcriptValue({ command, role, document, sender }: TranscriptValueInp
     if (command.kind === 'http.request') {
         return toTranscriptHttpValue(command, sender);
     }
-    if (command.kind === 'wait' && command.match.payloadFields?.['data.nackReason'] === 'gap') {
-        return toTranscriptGapRequestValue(command.match.payloadMinimums?.['data.nackGapRequestNumber'] ?? null);
+    if (command.kind === 'parallel' && command.commandId?.endsWith('-relay-forwards')) {
+        return toTranscriptRelayForwardsValue(command, role);
     }
     const tracedDelta = command.kind === 'wait' ? command.match.payloadFields?.['data.traceId'] : undefined;
     if (typeof tracedDelta === 'string') {
@@ -1011,19 +1012,52 @@ function toTranscriptReceiptValue(handleId: string, sender: RallarBlackBoxTestRe
     };
 }
 
-/** A gap request wait's admitted NACK at its floor, as the middle of the path forwarded it for the receiver the wait names. */
-function toTranscriptGapRequestValue(requestNumber: number | string | null): ApiJsonObject {
+/**
+ * A page's record of the forwards it relayed: in each group, the receiver's gap NACK at the floor its refusal wait
+ * names, refused as the origin's, associated with the NACK the page generated toward the origin, and that NACK's send.
+ */
+function toTranscriptRelayForwardsValue(command: RallarBlackBoxTestParallelCommand, role: string): ApiJsonObject {
+    const relay = `${role}-session`;
     return {
-        matched: true,
-        event: {
-            payload: {
-                data: {
+        groups: command.groups.map((group) => {
+            const groupId = group.groupId ?? '';
+            const origin = `${groupId.replace(/^forwards-/, '')}-session`;
+            const [rejectedWait] = group.commands;
+            const requestNumber = rejectedWait?.kind === 'wait'
+                ? rejectedWait.match.payloadMinimums?.['data.nackGapRequestNumber'] ?? null
+                : null;
+            const generated = {
+                control: 'nack',
+                controlMsgId: `forward:${origin}`,
+                logicalRecipientPeerId: 'far-leaf-session',
+                fromPeerId: relay,
+                toPeerId: origin
+            };
+            const events: readonly ApiJsonObject[] = [
+                {
+                    kind: 'control-admission',
+                    msgId: `nack:${origin}`,
+                    outcome: 'rejected',
+                    nackReason: 'gap',
+                    nackOrderingKey: `cell:origin:${origin}:0`,
                     nackGapRequestNumber: requestNumber,
-                    nackLogicalRecipientPeerId: 'far-leaf-session',
-                    nackFromPeerId: 'middle-session'
-                }
-            }
-        }
+                    nackLogicalRecipientPeerId: 'far-leaf-session'
+                },
+                {
+                    kind: 'acknowledgement-association',
+                    incoming: { control: 'nack', controlMsgId: `nack:${origin}`, toPeerId: relay },
+                    attempts: [{ commit: 'committed', candidate: { ownerPeerId: origin, generated: [generated] } }]
+                },
+                { kind: 'claim-settled', msgId: `forward:${origin}`, payloadKind: 'send-control', outcome: 'completed' }
+            ];
+            return {
+                groupId,
+                results: group.commands.map((child, index) => ({
+                    originalCommandId: child.commandId ?? null,
+                    result: { ok: true, value: { matched: true, event: { payload: { data: events[index] ?? null } } } }
+                }))
+            };
+        })
     };
 }
 

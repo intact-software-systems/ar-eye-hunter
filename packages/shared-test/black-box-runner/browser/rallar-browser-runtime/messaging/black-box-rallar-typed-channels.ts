@@ -182,7 +182,7 @@ export class BlackBoxRallarTypedChannels {
      * records track breaks listens once, as a recording application would, and states each break it is told of.
      */
     subscribe(config: BlackBoxRallarConnectionConfig): void {
-        if (config.rallar.recoveryOwner === 'record') {
+        if (config.rallar.trackBreakListener === 'record') {
             this.#input.resources.ensureWsSubscription(
                 'ordering-track-breaks',
                 () =>

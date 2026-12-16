@@ -1389,7 +1389,7 @@ are the sync points of a paired `agent.reload`.
   is told again), after the sender was NACKed `resync-required`. It has no
   `storeId`. It is stated even when a listener throws; without a listener
   nothing is stated. The harness's recording listener, installed by the
-  lane-only `rtc.connect.rallar.recoveryOwner: 'record'`, states the same break
+  lane-only `rtc.connect.rallar.trackBreakListener: 'record'`, states the same break
   as a `rallar.browser.messages.ordering_track_break` diagnostic.
 
 - `ordering-tracks`: `storeId` and `tracks`, the number of ordering snapshots an

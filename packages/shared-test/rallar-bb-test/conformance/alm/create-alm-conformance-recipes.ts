@@ -26,7 +26,6 @@ import type {
     AlmConformanceMessages,
     AlmConformanceOwnerEnd,
     AlmConformanceRecipeGate,
-    AlmConformanceRelayedGapRenewalOrigins,
     AlmConformanceRoomTopology,
     AlmConformanceScenarioDefinition,
     AlmConformanceScenarioId,
@@ -133,9 +132,9 @@ import { receiptExhaustedFallback } from './scenarios/receipt-exhausted-fallback
 import { receiptedAudience } from './scenarios/receipted-audience.ts';
 import { receiptedRelayPath } from './scenarios/relay-path/receipted-relay-path.ts';
 import {
+    RELAY_FORWARDS_NAME,
     relayedGapRenewal,
-    relayedUnreceiptedGapRenewal,
-    toGapRequestWaitName
+    relayedUnreceiptedGapRenewal
 } from './scenarios/relay-path/relayed-gap-renewal.ts';
 import { relayedLossRepair } from './scenarios/relay-path/relayed-loss-repair.ts';
 import { replyCorrelated } from './scenarios/reply/reply-correlated.ts';
@@ -231,7 +230,7 @@ interface AlmConformanceRecipeInput extends AlmConformanceCellPartsInput {
     /** Set only on the sender of a scenario at least one of whose origins must relay its send. */
     readonly relayedReceiptOrigins: readonly AlmConformanceRole[] | undefined;
     /** Set only on the sender of a scenario at least one of whose origins must admit a relayed gap request. */
-    readonly relayedGapRenewalOrigins: AlmConformanceRelayedGapRenewalOrigins | undefined;
+    readonly relayedGapRenewalRequestNumber: number | undefined;
     /** Set only on the sender of a scenario none of whose receipts may confirm that role. */
     readonly unconfirmedReceiptRole: AlmConformanceRole | undefined;
     /** Set on every role of a scenario whose longest step outlasts the lane's ordinary recipe budget. */
@@ -583,7 +582,7 @@ function toRoleCells(
             receiptRoles: role === 'sender' ? definition.toReceiptRoles?.(input.carrier) : undefined,
             reloadCheckpoint: definition.toReloadCheckpoint?.(step),
             relayedReceiptOrigins: role === 'sender' ? definition.relayedReceiptOrigins : undefined,
-            relayedGapRenewalOrigins: role === 'sender' ? definition.relayedGapRenewalOrigins : undefined,
+            relayedGapRenewalRequestNumber: role === 'sender' ? definition.relayedGapRenewalRequestNumber : undefined,
             unconfirmedReceiptRole: role === 'sender' ? definition.unconfirmedReceiptRole : undefined,
             recipeRunExtensionMs: computeRecipeRunExtensionMs(definition, step),
             resettles: definition.resettles ?? []
@@ -669,12 +668,12 @@ function toAlmConformanceRecipeMetadata(recipe: AlmConformanceRecipeInput): Rall
         ...(recipe.relayedReceiptOrigins === undefined
             ? {}
             : { almRelayedReceiptOrigins: toRelayedReceiptOriginsMetadata(recipe, recipe.relayedReceiptOrigins) }),
-        ...(recipe.relayedGapRenewalOrigins === undefined
+        ...(recipe.relayedGapRenewalRequestNumber === undefined
             ? {}
             : {
-                almRelayedGapRenewalOrigins: toRelayedGapRenewalOriginsMetadata(
+                almRelayedGapRenewalForwards: toRelayedGapRenewalForwardsMetadata(
                     recipe,
-                    recipe.relayedGapRenewalOrigins
+                    recipe.relayedGapRenewalRequestNumber
                 )
             }),
         ...(recipe.unconfirmedReceiptRole === undefined
@@ -705,16 +704,13 @@ function toRelayedReceiptOriginsMetadata(
     return origins.map((role) => ({ role, handleId: toSendHandleId({ ...step, role, index: 1 }) }));
 }
 
-/** Names each origin's waits for the numbered gap request of every other page, whose results show who sent it. */
-function toRelayedGapRenewalOriginsMetadata(
+/** Names the lowest request number a relay must have forwarded and every page's record of the forwards it relayed. */
+function toRelayedGapRenewalForwardsMetadata(
     step: AlmConformanceStepInput,
-    origins: AlmConformanceRelayedGapRenewalOrigins
-): readonly RallarBlackBoxTestRecord[] {
-    return origins.roles.map((role) => ({
-        role,
-        requestNumber: origins.requestNumber,
-        waitCommandIds: step.roles.filter((recipient) => recipient !== role).map((recipient) =>
-            toCommandId({ ...step, role }, toGapRequestWaitName(recipient, origins.requestNumber))
-        )
-    }));
+    requestNumber: number
+): RallarBlackBoxTestRecord {
+    return {
+        requestNumber,
+        records: step.roles.map((role) => ({ role, commandId: toCommandId({ ...step, role }, RELAY_FORWARDS_NAME) }))
+    };
 }

@@ -886,21 +886,25 @@ on the cue channel before the owner cues `start`; then the sender and the owner 
 originate an ordered track of three on an ordering key of its own (`ack: 'receiver'`
 in the first cell, `ack: 'none'` in the second), wait until both receivers entered the
 track at the first, hold the second send by its message id and send the third. Each
-origin first waits until its outbound `control-admission` diagnostics committed a gap
-request numbered 3 or later (2 or later in the unreceipted cell) from each receiver,
-matched by the receiver's peer id and the request number as a floor: a later request
-can commit first. Request 3 is a browser session's last: its last renewal timer gives
-the second send up instead (D1109). So the origin keeps its hold, states its own
-give-up of the other origin's second, and releases only once each receiver cued that it
-gave this origin's second up. A receiver's give-up is its `ordering-skip` inbound
+receiver reads at its own page that it sent the origin's second gap request 3 (2 in the
+unreceipted cell): the settled claim of its renewal timer 3 on that track
+(`renewed-<n>-<origin>`), then the settled send of the NACK that timer wrote, due no
+earlier than the timer ran (`sent-request-<n>-<origin>`), so the request before it does
+not match. Request 3 is a browser session's last: its last renewal timer gives the
+second send up instead (D1109). No step waits for an origin to commit a request, so how
+fast an origin's store admits a control does not decide the cell. The origin keeps its
+hold, states its own give-up of the other origin's second, and releases only once each
+receiver cued that it gave this origin's second up. A receiver's give-up is its `ordering-skip` inbound
 diagnostic of 2 alone, reason `gave-up`, on that track (`gave-up-2-<origin>`); on the
 owner and recipient-b, whose connects install the lane's recording listener, the
 `ordering-track-break-reported` storage event names the same skip with the
 conversation's ordering key and sender (`told-gave-up-2-<origin>`). Every wait of the
 hold shares one hold budget of 30 s, counted from the end of the origin's third send
 (`timeoutFrom`): the 10.5 s the receivers' give-up takes at its most stretched, and
-19.5 s for the relay, the origin's commit and the cues, a remainder the cell asserts
-nothing about. Every receiver enters each origin's track at the first, releases the
+19.5 s for the third's departure, the receiving origin's lag behind the other origin's
+third, a late timer and the cues, a remainder the cell asserts nothing about. On
+recipient-b, which runs no track, the request and give-up waits count the track budget
+from its entry into the track. Every receiver enters each origin's track at the first, releases the
 third from its buffer and hands it to its application (the release's
 `dispatch-decision` reads `port-returned`), and omits nothing; that wait counts the
 track budget from the page's entry into the track: the budgets of the origin's
@@ -917,11 +921,17 @@ the longer of the two tracks' budgets, the cell's longest step. Each origin read
 its hold and right after its release (`path-before-hold`, `path-after-release`), two
 reads that assert nothing. The lane's scripts start the API with an RTT re-plan age of
 120 s, far longer than any hold measured, so an RTT re-plan is not expected under a
-hold; the age is not a bound the budgets guarantee. After the run the identity assessment
-fails the cell unless one origin's recorded request wait names a `nackFromPeerId`
-other than its `nackLogicalRecipientPeerId`, a request a relay carried: the sender
-recipe's metadata `almRelayedGapRenewalOrigins` names each origin by its role, the
-lowest request number and its waits. Beside it, `assessAlmLayoutHeld` fails the cell
+hold; the age is not a bound the budgets guarantee. Last, every page records the
+forwards it relayed toward each origin it does not run (`relay-forwards`, a parallel
+that passes whatever it reads, 1 s a wait): its outbound `control-admission` refusal,
+as another owner's, of a gap NACK numbered 3 or later (2 or later) on that origin's
+track; its inbound `acknowledgement-association` of that NACK; and the settled send of
+the NACK the association generated. After the run the identity assessment fails the
+cell unless some page's record shows the whole chain: the refused NACK at or past the
+number, an association of that same NACK whose committed attempt generated a NACK for
+the same receiver from the relay toward the owner the refused NACK's ordering key
+names, and that NACK's send settled. The sender recipe's metadata
+`almRelayedGapRenewalForwards` names the number and each page's record. Beside it, `assessAlmLayoutHeld` fails the cell
 when an origin's two layout reads differ on any key of the layout identity, naming the
 role, the key and both values, from the recorded results whether the origin's recipe
 passed, failed or was cancelled. No hosted manifest carries either. A cell of the two that fails
@@ -970,7 +980,7 @@ the sender, so the sender waits for its `rallar.browser.alm.outbound_diagnostics
 result reference. The sender admits that NACK as the word of its trusted server and states the
 relay rejection (`relayRejection: { relay: 'trusted-server' }`); the send requested no ACK, so its
 handle is already `transport-accepted` and keeps that state. When the lane's catalog input names
-`recoveryOwner: 'record'`, the receiver's connect carries `rallar.recoveryOwner: 'record'` (below) and the
+`trackBreakListener: 'record'`, the receiver's connect carries `rallar.trackBreakListener: 'record'` (below) and the
 RTC receivers add two waits on `rallar.browser.alm.storage` for the one `ordering-track-break-reported`
 event of the track's resynchronization: `ordering-track-break-reported` matches the event's kind, the
 break's kind `resync-required` and the cell's ordering key, `ordering-track-break-cursor` the cursor the
@@ -1687,9 +1697,9 @@ track rate limits object.` It is validated in the page only and is a harness cap
 option. A send past the rate settles its handle `rejected` with `failure.reason` `capacity` and `failure.limit`
 `ordered-track-rate`.
 
-### The lane-only `rallar.recoveryOwner` connect field
+### The lane-only `rallar.trackBreakListener` connect field
 
-`rtc.connect.rallar.recoveryOwner` is `'record'` or absent; any other value fails the connect. Like
+`rtc.connect.rallar.trackBreakListener` is `'record'` or absent; any other value fails the connect. Like
 `almVolatileLimits` it is validated in the page only, since the schema and the control validator treat
 `rallar` as a free record. `record` subscribes the page's one ordering track break listener
 (`rallar.messages.onOrderingTrackBreak`) when the connect subscribes, as a recording application would; it

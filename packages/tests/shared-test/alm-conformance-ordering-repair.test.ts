@@ -134,7 +134,7 @@ describe('ordering repair conformance scenarios', () => {
     );
 
     it.each(ALM_CONFORMANCE_CARRIERS)('gives every %s repair scenario identities no other scenario of the run shares', (carrier) => {
-        const scenarios = createAlmConformanceRecipes({ ...toConformanceInput(carrier), recoveryOwner: 'record' });
+        const scenarios = createAlmConformanceRecipes({ ...toConformanceInput(carrier), trackBreakListener: 'record' });
         const isRepair = (scenario: AlmConformanceScenario) => (REPAIR_SCENARIO_IDS as readonly string[]).includes(scenario.scenarioId);
         const others = new Set(scenarios.filter((scenario) => !isRepair(scenario)).flatMap(toMintedIdentities));
         const own = scenarios.filter(isRepair).flatMap(toMintedIdentities);
@@ -615,16 +615,16 @@ describe('repair-exhausted', () => {
 
 describe('ordering-resync observes the track break listener', () => {
     it.each(ALM_CONFORMANCE_CARRIERS)('installs the recording listener on the %s receiver\'s connect when the lane records', (carrier) => {
-        const { sender, receiver } = findScenario({ ...toConformanceInput(carrier), recoveryOwner: 'record' }, 'ordering-resync');
+        const { sender, receiver } = findScenario({ ...toConformanceInput(carrier), trackBreakListener: 'record' }, 'ordering-resync');
 
-        expect(findCommand(receiver, 'connect')).toMatchObject({ kind: 'rtc.connect', rallar: { recoveryOwner: 'record' } });
-        expect(findCommand(sender, 'connect')).not.toMatchObject({ rallar: { recoveryOwner: 'record' } });
+        expect(findCommand(receiver, 'connect')).toMatchObject({ kind: 'rtc.connect', rallar: { trackBreakListener: 'record' } });
+        expect(findCommand(sender, 'connect')).not.toMatchObject({ rallar: { trackBreakListener: 'record' } });
     });
 
     it.each(['rtc', 'rtc-with-ws-fallback'] as const)(
         'waits for the %s receiver\'s reported resynchronization and its cursor, before the absence proof',
         (carrier) => {
-            const { receiver } = findScenario({ ...toConformanceInput(carrier), recoveryOwner: 'record' }, 'ordering-resync');
+            const { receiver } = findScenario({ ...toConformanceInput(carrier), trackBreakListener: 'record' }, 'ordering-resync');
 
             expect(toCommandNames(receiver)).toEqual([
                 'ensure-group',
@@ -668,7 +668,7 @@ describe('ordering-resync observes the track break listener', () => {
     );
 
     it('reads that the ws receiver\'s recording listener is never told, after the absence proof: the relay refuses the gapped send before the receiver sees it', () => {
-        const { receiver } = findScenario({ ...toConformanceInput('ws'), recoveryOwner: 'record' }, 'ordering-resync');
+        const { receiver } = findScenario({ ...toConformanceInput('ws'), trackBreakListener: 'record' }, 'ordering-resync');
 
         expect(toCommandNames(receiver)).toEqual([
             'ensure-group',
@@ -715,7 +715,7 @@ describe('ordering-resync observes the track break listener', () => {
     it.each(ALM_CONFORMANCE_CARRIERS)('leaves the %s catalog as recorded when the lane names no owner', (carrier) => {
         const { receiver } = findScenario(toConformanceInput(carrier), 'ordering-resync');
 
-        expect(findCommand(receiver, 'connect')).not.toMatchObject({ rallar: { recoveryOwner: 'record' } });
+        expect(findCommand(receiver, 'connect')).not.toMatchObject({ rallar: { trackBreakListener: 'record' } });
         expect(toCommandNames(receiver).filter((name) => name.includes('ordering-track-break'))).toEqual([]);
     });
 });
