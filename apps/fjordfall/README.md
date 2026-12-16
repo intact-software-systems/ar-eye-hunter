@@ -800,6 +800,25 @@ While on foot in a solo sandbox, choose **Free flight** to explore with a detach
 | Above the lagoon | [Desktop](first-play/desktop-creative-flight.png) | [Phone](first-play/phone-creative-flight.png) |
 | Underwater | [Desktop](first-play/desktop-dive.png) | [Phone](first-play/phone-dive.png) |
 
+### Film a trip
+
+In solo free play choose **Shots**. On foot, try **Arrival** to look
+around or choose a drawing and **Awakening** to see it up close. Move,
+look around or tap **Skip** to take over. The two reveals last under
+three seconds. Reduced motion keeps your regular camera.
+
+| Arrival | Low drive | Follow companion |
+| --- | --- | --- |
+| ![The trout in the valley beneath a windmill](first-play/phone-shot-arrival.png) | ![Driving the trout at grass height](first-play/phone-shot-low-drive.png) | ![The camera follows a trout beside a bridge](first-play/phone-shot-follow-companion.png) |
+
+Try **Low drive** while driving in chase view or **Gentle bank** when
+flying. **Smooth dive** works in free flight or while swimming with
+a fish. Walk with your companion and choose **Follow companion**.
+Tap **Steady** or switch cameras to return. If there is no space for
+the close-up, the camera returns to Steady.
+
+### Freeze and take a photo
+
 In solo Play, open **1×** beside the sound button. Choose **¼× Slow** to watch movement closely or **Freeze** to stop the simulation. **Resume** returns to normal speed. You can also select a speed while frozen. Reset restores normal speed. These controls do not change multiplayer rooms or ability trials. [Desktop](first-play/desktop-frozen.png) · [Phone](first-play/phone-frozen.png)
 
 To save a picture, choose **1× → Freeze → Photo mode**. Use the original view or choose a square, portrait or landscape frame. Zoom in and adjust the horizontal and vertical positions. The numbers beside the shape show the exported pixel dimensions. **Save PNG** saves the framed image on this device. It includes the underwater tint and omits the controls and screen overlays such as weather particles. **Back to freeze** returns to the paused game. [Desktop](first-play/desktop-photo-mode.png) · [Phone](first-play/phone-photo-mode.png)

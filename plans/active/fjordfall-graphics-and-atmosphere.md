@@ -245,6 +245,10 @@ a frozen lake traversable. Nobody loses progress by spending time away.
 
 ### Phase 11 · Cinematic cameras and albums
 
+[Film a trip](../../apps/fjordfall/README.md#film-a-trip) with six optional
+views. [FJ77](../../docs/decisions/fjordfall/fj77.md#fj77) covers quick
+exits, obstacles, water depth and the steady default.
+
 Let players frame a low driving shot, follow a companion, bank gently
 during flight or pass smoothly below the surface. Offer skippable arrival
 and awakening shots. Explore depth of field in photo mode, weather

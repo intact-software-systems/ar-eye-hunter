@@ -4,7 +4,7 @@
     color: var(--mint);
 }
 
-.play > .trip-toggle {
+.stage > .trip-toggle {
     position: absolute;
     bottom: 16px;
     left: 70px;
