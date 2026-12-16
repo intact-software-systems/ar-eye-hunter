@@ -83,15 +83,13 @@ function toForwardEvents(
 }
 
 function toGroupEvents(group: ApiJsonValue): AlmRelayedForwardEvents {
-    const results = isJsonRecordValue(group) && Array.isArray(group.results) ? group.results : [];
+    const results = toAlmJsonPathValue(group, 'results');
     const toMatchedData = (name: string) => {
-        const child = results.find((result) =>
-            isJsonRecordValue(result) && typeof result.originalCommandId === 'string' &&
-            result.originalCommandId.includes(`-${name}-`)
-        );
-        const value = toAlmJsonPathValue(child, 'result.value');
-        return isJsonRecordValue(value) && value.matched === true
-            ? toAlmJsonPathValue(value, 'event.payload.data')
+        const child = Array.isArray(results)
+            ? results.find((result) => toText(result, 'originalCommandId')?.includes(`-${name}-`) === true)
+            : undefined;
+        return toAlmJsonPathValue(child, 'result.value.matched') === true
+            ? toAlmJsonPathValue(child, 'result.value.event.payload.data')
             : undefined;
     };
     return {
@@ -106,40 +104,59 @@ function toGroupEvents(group: ApiJsonValue): AlmRelayedForwardEvents {
  * message, a generated NACK that the relay sent for the same receiver; the refused NACK's ordering key names that owner,
  * so the request went toward the track's origin. That generated NACK's send settled.
  */
-function isRelayedForward(events: AlmRelayedForwardEvents, requestNumber: number): boolean {
-    const { rejected, associated, forwarded } = events;
-    if (!isJsonRecordValue(rejected) || !isJsonRecordValue(associated) || !isJsonRecordValue(forwarded)) {
-        return false;
-    }
-    const incoming = associated.incoming;
-    return rejected.outcome === 'rejected' && rejected.nackReason === 'gap' &&
-        typeof rejected.nackGapRequestNumber === 'number' && rejected.nackGapRequestNumber >= requestNumber &&
-        typeof rejected.nackOrderingKey === 'string' &&
-        isJsonRecordValue(incoming) && incoming.control === 'nack' && incoming.controlMsgId === rejected.msgId &&
-        toCommittedForwards(associated).some(({ ownerPeerId, nack }) =>
-            nack.controlMsgId === forwarded.msgId && nack.toPeerId === ownerPeerId &&
-            String(rejected.nackOrderingKey).includes(`:${ownerPeerId}:`) &&
-            nack.fromPeerId === incoming.toPeerId && nack.fromPeerId !== nack.logicalRecipientPeerId &&
-            nack.logicalRecipientPeerId === rejected.nackLogicalRecipientPeerId
+function isRelayedForward(
+    { rejected, associated, forwarded }: AlmRelayedForwardEvents,
+    requestNumber: number
+): boolean {
+    const number = toAlmJsonPathValue(rejected, 'nackGapRequestNumber');
+    const orderingKey = toText(rejected, 'nackOrderingKey');
+    const refusedMsgId = toText(rejected, 'msgId');
+    const relay = toText(associated, 'incoming.toPeerId');
+    return toText(rejected, 'outcome') === 'rejected' && toText(rejected, 'nackReason') === 'gap' &&
+        typeof number === 'number' && number >= requestNumber && orderingKey !== undefined &&
+        toText(associated, 'incoming.control') === 'nack' && refusedMsgId !== undefined &&
+        toText(associated, 'incoming.controlMsgId') === refusedMsgId && relay !== undefined &&
+        toCommittedForwards(associated).some((forward) =>
+            forward.controlMsgId !== undefined && forward.controlMsgId === toText(forwarded, 'msgId') &&
+            forward.logicalRecipientPeerId !== undefined && forward.toPeerId === forward.ownerPeerId &&
+            orderingKey.includes(`:${forward.ownerPeerId}:`) && forward.fromPeerId === relay &&
+            forward.fromPeerId !== forward.logicalRecipientPeerId &&
+            forward.logicalRecipientPeerId === toText(rejected, 'nackLogicalRecipientPeerId')
         ) &&
-        forwarded.kind === 'claim-settled' && forwarded.payloadKind === 'send-control' &&
-        forwarded.outcome === 'completed';
+        toText(forwarded, 'kind') === 'claim-settled' && toText(forwarded, 'payloadKind') === 'send-control' &&
+        toText(forwarded, 'outcome') === 'completed';
 }
 
-/** Each NACK the association generated in an attempt whose commit went through, with the owner the attempt named. */
-function toCommittedForwards(
-    associated: Readonly<Record<string, unknown>>
-): readonly { readonly ownerPeerId: unknown; readonly nack: Record<string, unknown>; }[] {
-    const attempts = Array.isArray(associated.attempts) ? associated.attempts : [];
-    return attempts.flatMap((attempt: unknown) => {
-        const candidate = isJsonRecordValue(attempt) && attempt.commit === 'committed' ? attempt.candidate : undefined;
-        if (!isJsonRecordValue(candidate) || !Array.isArray(candidate.generated)) {
+/** A NACK an association generated in an attempt whose commit went through, and the owner that attempt named. */
+interface AlmCommittedForward {
+    readonly ownerPeerId: string;
+    readonly controlMsgId: string | undefined;
+    readonly fromPeerId: string | undefined;
+    readonly toPeerId: string | undefined;
+    readonly logicalRecipientPeerId: string | undefined;
+}
+
+function toCommittedForwards(associated: ApiJsonValue | undefined): readonly AlmCommittedForward[] {
+    const attempts = toAlmJsonPathValue(associated, 'attempts');
+    return (Array.isArray(attempts) ? attempts : []).flatMap((attempt) => {
+        const ownerPeerId = toText(attempt, 'candidate.ownerPeerId');
+        const generated = toAlmJsonPathValue(attempt, 'candidate.generated');
+        if (toText(attempt, 'commit') !== 'committed' || ownerPeerId === undefined || !Array.isArray(generated)) {
             return [];
         }
-        const ownerPeerId = candidate.ownerPeerId;
-        return candidate.generated.filter((control: unknown) => isJsonRecordValue(control) && control.control === 'nack')
-            .map((nack: Record<string, unknown>) => ({ ownerPeerId, nack }));
+        return generated.filter((control) => toText(control, 'control') === 'nack').map((nack) => ({
+            ownerPeerId,
+            controlMsgId: toText(nack, 'controlMsgId'),
+            fromPeerId: toText(nack, 'fromPeerId'),
+            toPeerId: toText(nack, 'toPeerId'),
+            logicalRecipientPeerId: toText(nack, 'logicalRecipientPeerId')
+        }));
     });
+}
+
+function toText(value: ApiJsonValue | undefined, path: string): string | undefined {
+    const text = toAlmJsonPathValue(value, path);
+    return typeof text === 'string' ? text : undefined;
 }
 
 function isAlmRelayedGapRenewalForwards(value: unknown): value is AlmRelayedGapRenewalForwards {

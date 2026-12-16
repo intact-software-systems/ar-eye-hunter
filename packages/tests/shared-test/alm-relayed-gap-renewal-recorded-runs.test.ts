@@ -21,6 +21,7 @@ import {
     resolveWaitTimeoutFromEpochMs
 } from '@shared-test/rallar-bb-test/wait/resolve-wait-match-result-references.ts';
 import { resolveLatestWaitEvent } from '@shared-test/rallar-bb-test/wait/wait-event-match.ts';
+import { isApiJsonObject, type ApiJsonObject } from '@shared/api/api-json-value.ts';
 
 import { toConformanceInput } from './alm-conformance-test-input.ts';
 
@@ -42,7 +43,7 @@ interface RecordedCell {
 interface RecordedEvent {
     readonly atEpochMs: number;
     readonly topic: string;
-    readonly data: Readonly<Record<string, unknown>>;
+    readonly data: ApiJsonObject;
 }
 
 const repoRoot = fileURLToPath(new URL('../../..', import.meta.url));
@@ -182,11 +183,11 @@ async function assessRecords(
 function isOfTrack(event: RecordedEvent, origin: AlmConformanceRole, peerId: string): boolean {
     const data = event.data;
     const effectId = typeof data.effectId === 'string' ? data.effectId : '';
-    const attempts = Array.isArray(data.attempts) ? data.attempts as readonly { readonly candidate?: { readonly ownerPeerId?: string; }; }[] : [];
+    const attempts = Array.isArray(data.attempts) ? data.attempts : [];
     return String(data.nackOrderingKey ?? '').includes(`:${origin}:${peerId}:`) ||
         effectId.includes(`%3A${origin}%3A${peerId}%3A`) || effectId.startsWith(`nack:${peerId}:`) ||
         effectId.startsWith('forwarded:') && effectId.includes(`:${peerId}:`) ||
-        attempts.some((attempt) => attempt.candidate?.ownerPeerId === peerId);
+        attempts.some((attempt) => isApiJsonObject(attempt) && isApiJsonObject(attempt.candidate) && attempt.candidate.ownerPeerId === peerId);
 }
 
 describe.each(RECORDED_CELLS)('the recorded $run run of $key', ({ run, key, requestNumber }) => {

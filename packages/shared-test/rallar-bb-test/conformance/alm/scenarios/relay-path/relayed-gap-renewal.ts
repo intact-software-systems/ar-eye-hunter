@@ -547,7 +547,7 @@ function toRequestSentWaits(
 function toRelayForwardsRecord(
     step: AlmConformanceStepInput,
     statement: RelayedGapRenewalStatement
-): RallarBlackBoxTestParallelCommand & { readonly commandId: string; } {
+): RallarBlackBoxTestParallelCommand {
     const commandId = toCommandId(step, RELAY_FORWARDS_NAME);
     return {
         kind: 'parallel',
