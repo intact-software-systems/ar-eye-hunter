@@ -265,7 +265,12 @@ it.each(['page-read', 'reservation'] as const)(
         const predecessor = createInboundTestMessage({ msgId: 'waiting-predecessor', seq: 2 });
         const predecessorAdmission = await readInboundTestAdmission(stores.admissionStore, predecessor);
         expect(await stores.admissionStore.commitBundle(predecessorAdmission)).toBe('committed');
-        waiting.push(...predecessorAdmission.durableEffects.map((effect) => effect.entry));
+        // The gap's timer, which a session arms behind every gap (D1109), falls due by time, not by order.
+        waiting.push(
+            ...predecessorAdmission.durableEffects
+                .filter((effect) => effect.payload.kind !== 'renew-gap')
+                .map((effect) => effect.entry)
+        );
         const eligible = [
             await seedDispatch(stores, 'eligible-new', EntityStatus.NEW),
             await seedDispatch(stores, 'eligible-retry', EntityStatus.RETRY),

@@ -12,8 +12,8 @@ import {
     RENEWAL_SCHEDULE,
     runSteps,
     session,
-    type Step,
-    withoutRepair
+    withoutRepair,
+    type Step
 } from './held-track-steps.ts';
 
 const START_MS = Date.UTC(2026, 11, 16, 12);

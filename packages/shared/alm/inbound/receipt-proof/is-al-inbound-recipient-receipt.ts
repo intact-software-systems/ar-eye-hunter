@@ -21,6 +21,12 @@ export interface ALInboundRelayReceiptMark {
  */
 export type ALInboundReceiptStanding = 'counted' | 'unreceipted' | 'uncounted';
 
+/** What the signing rule reads of a control: its carrier, its kind and its reason. */
+export interface ALInboundReceiptIntentShape {
+    readonly carrier: ALDeliveryCarrier;
+    readonly payload: Readonly<{ kind: ALInboundEffectIntent['payload']['kind']; reason?: string; }>;
+}
+
 /** What a commit does with a control whose signature failed: leaves it out, or sends it unsigned. */
 export type ALInboundSignFailurePolicy = 'leave-out' | 'send-unsigned';
 
@@ -41,7 +47,7 @@ export function resolveALInboundReceiptStanding(
  * forwards for it whose repair the origin charges to it (ruling 19).
  */
 export function isALInboundRecipientReceiptIntent(
-    intent: ALInboundEffectIntent,
+    intent: ALInboundReceiptIntentShape,
     standing: ALInboundReceiptStanding
 ): boolean {
     const { payload } = intent;

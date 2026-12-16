@@ -93,7 +93,8 @@ describe('volatile inbound canonical envelope reclamation', () => {
 
         expect((await admission.attempt(message, INBOUND_TEST_SOURCE, planInboundTestMessage)).right)
             .toMatchObject({ kind: 'completed', acceptance: { kind: 'admitted' } });
-        expect(await stores.workQueue.getAllKeys()).toEqual([]);
+        // The gap's timer, which a session arms behind every gap (D1109), names the copy without retaining it.
+        expect((await stores.workQueue.getAllKeys()).map((key) => key.contextId.split('-3A')[0])).toEqual(['renew-gap']);
         stores.evictExpired();
 
         expect((await stores.admissionStore.readDeliverySurface(reference, Date.now()))?.msg)

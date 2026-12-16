@@ -75,7 +75,8 @@ async function readOutcome(runtime: SupersededHoldRuntime) {
         delivered: fixture.deliveredMessages.map((msg) => msg.id.msgId),
         completedThrough: (await fixture.stores.admissionStore.readOrderedDelivery(TRACK_KEY, Number.MAX_SAFE_INTEGER, 'every-track'))
             .completedThrough,
-        unfinishedRows: rows.filter((row) => row.entry.status !== EntityStatus.COMPLETED)
+        // A session's gap timer (D1109) ends at its own time, after the gap closed.
+        unfinishedRows: rows.filter((row) => row.entry.status !== EntityStatus.COMPLETED && row.payload.kind !== 'renew-gap')
             .map((row) => ({ kind: row.payload.kind, status: row.entry.status })),
         controlRows: rows.filter((row) => row.payload.kind === 'send-control').length,
         resyncs: runtime.resyncs.length

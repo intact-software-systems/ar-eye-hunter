@@ -44,6 +44,7 @@ import {
     computeALGapRenewalDelayMs,
     computeALInboundSessionHeldGap,
     computeALInboundStillMissingRanges,
+    isALInboundGapRepairAsked,
     toALInboundGapRenewalEffectId,
     toALInboundWorkEntryDueAt
 } from './compute-al-inbound-gap-renewal.ts';
@@ -101,6 +102,8 @@ interface ALInboundGapRenewalRun {
     readonly facts: ALInboundEffectFacts;
     /** The peer this run asks: the origin over a direct link, the recorded peer while still routed over, or upstream. */
     readonly toPeerId: string;
+    /** Whether the run sends its NACK and repair request, or only arms the next timer. */
+    readonly asks: boolean;
 }
 
 /** A held end's entry as the read its commit was guarded by computed it, or the timer's answer when it did not commit. */
@@ -194,8 +197,9 @@ export class ALInboundGapRenewal {
             }
         }
         const toPeerId = this.resolveRenewalPeerId(payload, revealing);
+        const asks = await this.readRepairAsked(payload, nowMs);
         const rows = await signALInboundReceiptEffects(
-            this.computeRenewalWrites({ effect, payload, position, missingRanges, facts, toPeerId }),
+            this.computeRenewalWrites({ effect, payload, position, missingRanges, facts, toPeerId, asks }),
             {
                 namespace: admissionStore.namespace,
                 receiptProofs,
@@ -204,6 +208,22 @@ export class ALInboundGapRenewal {
             }
         );
         return { kind: 'renewed', rows };
+    }
+
+    /**
+     * Whether this run asks for its range: always at the WS server, which arms a timer only with a gap NACK; at a session
+     * only while a live copy held behind the range asks for repair (`isALInboundGapRepairAsked`).
+     */
+    private async readRepairAsked(payload: ALInboundGapRenewalEffect, nowMs: number): Promise<boolean> {
+        if (this.dependencies.orderingObserver === 'every-track') {
+            return true;
+        }
+        const track = await this.dependencies.admissionStore.readOrderingTrack({
+            trackKey: payload.trackKey,
+            message: payload.message,
+            nowMs
+        });
+        return isALInboundGapRepairAsked(payload.range, track.observations.ordering?.buffered ?? []);
     }
 
     /**
@@ -389,14 +409,13 @@ export class ALInboundGapRenewal {
         return status === 'committed' ? HELD_END_COMMITTED : HELD_ENTRY_RETRIED;
     }
 
-    /** The NACK and the repair request, built as an admission builds its own, and the next number's timer. */
+    /** The NACK and the repair request when the run asks, built as an admission builds its own, and the next timer. */
     private computeRenewalWrites(run: ALInboundGapRenewalRun): readonly ALInboundDurableEffectWrite[] {
         const { payload, facts } = run;
         const nextDelayMs = computeALGapRenewalDelayMs(payload.requestNumber + 1, this.dependencies.stretch);
         const successor: ALInboundGapRenewalEffect = { ...payload, requestNumber: payload.requestNumber + 1 };
         return [
-            this.computeControlWrite(run, 'nack', 0),
-            this.computeControlWrite(run, 'repair', 1),
+            ...(run.asks ? [this.computeControlWrite(run, 'nack', 0), this.computeControlWrite(run, 'repair', 1)] : []),
             ...(nextDelayMs === undefined ? [] : [
                 toALInboundWorkEntryDueAt(
                     this.computeWrite(run, toALInboundGapRenewalEffectId(successor), successor, false),

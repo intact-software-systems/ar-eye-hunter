@@ -84,7 +84,9 @@ describe('a buffered track on the browser WS client', () => {
         expect(deliveredSeqs).toEqual(Array.from({ length: BUFFERED + 1 }, (_, index) => index + 1));
         expect(readSentNackReasons(receiver.socket)).not.toContain('resync-required');
         await vi.waitFor(() => expect(sumCompleted(receiver.drains)).toBeGreaterThanOrEqual(BUFFERED + 1));
-        expect(receiver.drains.length).toBeLessThanOrEqual(1 + Math.ceil(BUFFERED / AL_INBOUND_WORK_PAGE_SIZE));
+        // The gap's timer, which a session arms behind every gap (D1109), runs in drains of its own.
+        const releaseDrains = receiver.drains.filter((drain) => drain.claimedEffectIds.some((effectId) => !effectId.startsWith('renew-gap')));
+        expect(releaseDrains.length).toBeLessThanOrEqual(1 + Math.ceil(BUFFERED / AL_INBOUND_WORK_PAGE_SIZE));
         expect(receiver.drains.reduce((sum, drain) => sum + drain.promoted, 0)).toBeGreaterThan(0);
     }, BrowserRallarMessageSender.DEFAULT_MESSAGE_TTL_MS + 5_000);
 });

@@ -5,6 +5,8 @@ import {
     AL_MESSAGE_RESOURCE_LIMITS
 } from '../../../al-contracts/al-message-resource-limits.ts';
 import type { ALOrderingObservation, ALOrderingTrackSnapshot, ALSeqRange } from '../../../al-contracts/al-runtime.ts';
+import { resolveALMessageExpireAtMs } from '../../../al-contracts/expiry/resolve-al-message-expire-at-ms.ts';
+import type { ALBufferedOrderedMessageSnapshot } from '../../al-runtime-state-snapshots.ts';
 import { computeALOrderingMissingRanges } from '../../compute-al-ordering-observation.ts';
 import { toALOrderingTrackStartInput } from '../admission/is-al-ordering-track-start-owed.ts';
 import type { ALOrderingObserver } from '../admission/resolve-al-ordering-observer-role.ts';
@@ -16,6 +18,7 @@ import type {
 } from '../al-inbound-admission-store.ts';
 import { toALInboundMessageReference } from '../al-inbound-canonical-message.ts';
 import type { ALInboundEffectIntent } from '../al-inbound-effect-intent.ts';
+import { toALDeliveryCarrier } from '../al-inbound-source-validation.ts';
 import { toALInboundEffectId, type ALInboundDurableEffectWrite } from '../al-inbound-work-entry.ts';
 import {
     isALInboundRecipientReceiptIntent,
@@ -23,22 +26,18 @@ import {
 } from '../receipt-proof/is-al-inbound-recipient-receipt.ts';
 import { isALOrderingHeldStartRange } from './compute-al-ordering-held-entry.ts';
 
-/** The gap NACK an admission planned for an arrival that revealed a gap. */
-export type ALInboundGapNackIntent = ALInboundEffectIntent & {
-    readonly payload: Extract<ALInboundEffectIntent['payload'], { readonly kind: 'send-nack'; }>;
-};
-
 export interface ToALInboundGapRenewalEffectsInput {
     readonly read: ALInboundMessageReadDto;
-    /** The admission's own gap NACK; absent when it planned none, and then it arms nothing. */
-    readonly gapNack: ALInboundGapNackIntent | undefined;
+    /** Whether the admission planned a gap NACK: at the WS server an arrival that planned none arms nothing. */
+    readonly gapNacked: boolean;
     /** The receiving peer, whose gap NACK the renewal's signing rule is read from. */
     readonly selfPeerId: string;
 }
 
 /**
  * The ranges this arrival reveals missing for the first time: those above everything the track already held, since
- * every lower missing sequence was revealed by the arrival that first passed it and has its own timer.
+ * every lower missing sequence was revealed by the arrival that first passed it and has its own timer (at a session
+ * whatever that arrival's repair; at the WS server where it asked for repair).
  */
 export function computeALInboundNewlyMissingRanges(
     previous: ALOrderingTrackSnapshot | undefined,
@@ -83,6 +82,9 @@ export function computeALInboundSessionHeldGap(
     return missing.length === 0 ? undefined : { from: missing[0]!.from, to: missing.at(-1)!.to };
 }
 
+/** What the renewal's signing rule reads of the gap NACK the timer sends when it asks. */
+const GAP_NACK = { kind: 'send-nack', reason: 'gap' } as const;
+
 /** The factor this receiver stretches every renewal interval by, between 1 and the most a stretch may be. */
 export function computeALGapRenewalStretch(random: () => number): number {
     return 1 + (AL_MESSAGE_RESOURCE_LIMITS.gapRenewalMaxStretch - 1) * random();
@@ -108,25 +110,44 @@ export function isALInboundMessageRetainingWork(payload: ALInboundDurableEffect)
     return payload.kind !== 'renew-gap' || !payload.heldStart;
 }
 
-export function isALInboundGapNackIntent(intent: ALInboundEffectIntent): intent is ALInboundGapNackIntent {
+export function isALInboundGapNackIntent(intent: ALInboundEffectIntent): boolean {
     return intent.payload.kind === 'send-nack' && intent.payload.reason === 'gap';
 }
 
 /**
- * One timer per range an admitted gap reveals, toward the peer its gap NACK goes to and expiring with that NACK. A
- * timer that ends a hold (every timer at a browser session, a held start range's at the WS server) lives at least as
- * long as the track's ordering snapshot does from the reveal, whatever the copy's own lifetime, so its last timer runs
- * however late it is claimed and the hold always ends; it names the copy without retaining it.
+ * Whether a session's gap timer asks for its range when it renews: while a live copy held behind the range asks for
+ * repair, whichever copy armed the timer. A copy without repair never causes a request, and a later copy that asks
+ * for repair is asked for by the timer already running (D1109).
+ */
+export function isALInboundGapRepairAsked(
+    range: ALSeqRange,
+    live: readonly Pick<ALBufferedOrderedMessageSnapshot, 'seq' | 'plan'>[]
+): boolean {
+    return live.some((copy) => copy.seq > range.to && copy.plan.effective.repair.algo !== 'none');
+}
+
+/**
+ * One timer per range an admitted gap reveals, toward the peer a gap NACK goes to and expiring with the arrival. An
+ * arrival that planned a gap NACK arms it, and at a browser session so does every arrival held behind the gap, whether
+ * or not it asks for repair, since there the timer gives the gap up. A timer that ends a hold (every timer at a browser session, a
+ * held start range's at the WS server) lives at least as long as the track's ordering snapshot does from the reveal,
+ * whatever the copy's own lifetime, so its last timer runs however late it is claimed and the hold always ends; it
+ * names the copy without retaining it.
  */
 export function toALInboundGapRenewalEffects(
     input: ToALInboundGapRenewalEffectsInput
 ): readonly ALInboundEffectIntent[] {
-    const { read, gapNack } = input;
+    const { read } = input;
     const trackKey = read.plan.orderingRuntime.trackKey;
-    if (gapNack === undefined || trackKey === undefined) {
+    // A browser session ends a hold at any gap, so it times every gap copies are held behind; at the WS server only a
+    // track that has delivered nothing holds its start (D1109).
+    const session = read.orderingObserver !== 'every-track';
+    if (trackKey === undefined || !(input.gapNacked || (session && read.plan.localDelivery.deferred))) {
         return [];
     }
-    const { toPeerId } = gapNack.payload;
+    const carrier = toALDeliveryCarrier(read.source);
+    const toPeerId = read.plan.nack.toPeerId ?? read.fromPeerId;
+    const arrivalExpireAtMs = resolveALMessageExpireAtMs(read.msg, read.plan.effective);
     const standing = resolveALInboundReceiptStanding(read.msg, read.plan, input.selfPeerId);
     const start = toALOrderingTrackStartInput({
         msg: read.msg,
@@ -135,12 +156,9 @@ export function toALInboundGapRenewalEffects(
         observer: read.orderingObserver,
         evictedTrack: read.observations.ordering?.evicted ?? false
     });
-    // At the WS server only a track that has delivered nothing holds its start; a browser session ends a hold at any
-    // gap (D1109).
-    const session = read.orderingObserver !== 'every-track';
     const holdsStart = (read.orderingSnapshot?.lastContiguousSeq ?? 0) === 0;
     const heldStartExpireAtMs = Math.max(
-        gapNack.expireAtTimestamp ?? read.nowMs + read.retention.durableEffectTtlMs,
+        arrivalExpireAtMs ?? read.nowMs + read.retention.durableEffectTtlMs,
         read.nowMs + read.orderingTrackTtlMs
     );
     return computeALInboundNewlyMissingRanges(read.orderingSnapshot, read.plan.orderingRuntime).map((range) => {
@@ -152,13 +170,13 @@ export function toALInboundGapRenewalEffects(
             toPeerId,
             message: toALInboundMessageReference(read.msg),
             traceId: read.msg.id.traceId,
-            signsForRecipient: isALInboundRecipientReceiptIntent(gapNack, standing),
+            signsForRecipient: isALInboundRecipientReceiptIntent({ carrier, payload: GAP_NACK }, standing),
             heldStart: session || (holdsStart && isALOrderingHeldStartRange({ range, start }))
         };
         return {
             effectId: toALInboundGapRenewalEffectId(payload),
-            expireAtTimestamp: payload.heldStart ? heldStartExpireAtMs : gapNack.expireAtTimestamp,
-            carrier: gapNack.carrier,
+            expireAtTimestamp: payload.heldStart ? heldStartExpireAtMs : arrivalExpireAtMs,
+            carrier,
             payload
         };
     });
