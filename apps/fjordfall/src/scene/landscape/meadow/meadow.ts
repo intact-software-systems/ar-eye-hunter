@@ -32,6 +32,10 @@ export namespace Meadow {
 
 export class Meadow {
     readonly root = new THREE.Group();
+    private blooms: Planting[] = [];
+    get flowers(): readonly Planting[] {
+        return this.blooms;
+    }
     private readonly models: ThreeRigidModels;
     private readonly wind: MeadowWind;
     private readonly refresh: () => void;
@@ -67,16 +71,17 @@ export class Meadow {
             this.close();
             return;
         }
-        if (!this.lifetime) {
-            this.lifetime = new AbortController();
-            for (const kind of plants) {
-                const shape = createFallbackPlant(kind);
-                const batch = new MeadowBatch(kind, shape, this.wind);
-                this.batches.set(kind, batch);
-                this.root.add(batch);
-            }
-            void this.load(this.lifetime.signal);
+        if (this.lifetime) {
+            return;
         }
+        this.lifetime = new AbortController();
+        for (const kind of plants) {
+            const shape = createFallbackPlant(kind);
+            const batch = new MeadowBatch(kind, shape, this.wind);
+            this.batches.set(kind, batch);
+            this.root.add(batch);
+        }
+        void this.load(this.lifetime.signal);
     }
 
     private async load(signal: AbortSignal) {
@@ -87,9 +92,7 @@ export class Meadow {
         for (const [kind, batch] of this.batches) {
             const part = right.root.getObjectByName(kind);
             if (part instanceof THREE.Mesh && part.geometry.hasAttribute('color')) {
-                batch.geometry.dispose();
-                batch.geometry = part.geometry;
-                batch.borrowed = true;
+                batch.borrow(part.geometry);
             }
         }
         this.refresh();
@@ -134,6 +137,9 @@ export class Meadow {
                 range: reach + travelMargin,
                 patches: this.patches.values()
             });
+            if (kind === 'Flowers') {
+                this.blooms = roots;
+            }
             batch.plant(roots, level, reach);
         }
     }
@@ -153,14 +159,9 @@ export class Meadow {
     }
 
     private close() {
+        this.blooms = [];
         for (const batch of this.batches.values()) {
-            batch.removeFromParent();
-            batch.dispose();
-            if (!batch.borrowed) {
-                batch.geometry.dispose();
-            }
-            batch.material.dispose();
-            batch.customDepthMaterial?.dispose();
+            batch.release();
         }
         this.batches.clear();
         this.lifetime?.abort();
@@ -177,7 +178,7 @@ export class Meadow {
 }
 
 export class MeadowBatch extends THREE.InstancedMesh<THREE.BufferGeometry, THREE.MeshLambertMaterial> {
-    borrowed = false;
+    private borrowed = false;
     private readonly reach: THREE.Uniform<number>;
 
     constructor(kind: Plant, shape: THREE.BufferGeometry, wind: MeadowWind) {
@@ -191,6 +192,22 @@ export class MeadowBatch extends THREE.InstancedMesh<THREE.BufferGeometry, THREE
         this.name = kind;
         this.frustumCulled = false;
         this.raycast = () => {};
+    }
+
+    borrow(geometry: THREE.BufferGeometry) {
+        this.geometry.dispose();
+        this.geometry = geometry;
+        this.borrowed = true;
+    }
+
+    release() {
+        this.removeFromParent();
+        this.dispose();
+        if (!this.borrowed) {
+            this.geometry.dispose();
+        }
+        this.material.dispose();
+        this.customDepthMaterial?.dispose();
     }
 
     plant(roots: Planting[], level: number, reach: number) {

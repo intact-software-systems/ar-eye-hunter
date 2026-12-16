@@ -42,6 +42,7 @@ import { ResidentEncounter } from './residents/resident-encounter.ts';
 import { SwimEffects } from './swim-effects.ts';
 import { TerrainMesh } from './terrain-mesh.ts';
 import { SurfaceAtlas } from './voxel-mesh.ts';
+import { Wildlife } from './wildlife/wildlife.ts';
 import { Workshop } from './workshop.ts';
 
 interface WeatherView {
@@ -78,6 +79,7 @@ export class FjordScene {
     private lighthouse?: LostLighthouse;
     private resident?: ResidentEncounter;
     private lastPlay?: PlayFrame;
+    private playFocus?: string;
     private walker?: GroundPoint;
 
     private readonly models: ThreeRigidModels;
@@ -86,6 +88,8 @@ export class FjordScene {
     private terrain?: Terrain;
     private chunks?: TerrainMesh;
     private readonly meadow: Meadow;
+    private readonly wildlife: Wildlife;
+    private wildlifeEnabled = false;
     private readonly skyline: LandmarkSkyline;
     private readonly brush = new THREE.Box3Helper(new THREE.Box3(), 0x60edc3);
     private pendingChunk = 0;
@@ -139,7 +143,8 @@ export class FjordScene {
             this.skyline = new LandmarkSkyline(models, this.refresh);
             this.scene.add(this.skyline.root, this.lamps);
             this.meadow = new Meadow(this.daylight, models, this.refresh);
-            this.scene.add(this.meadow.root, this.contacts);
+            this.wildlife = new Wildlife(models, this.refresh);
+            this.scene.add(this.meadow.root, this.contacts, this.wildlife.root);
             this.effects = new LandscapeEffects(this.scene);
             this.stopPower = observePower(graphics, this.refresh);
             this.reducedMotion.addEventListener('change', this.refresh);
@@ -168,6 +173,7 @@ export class FjordScene {
             this.workshop.visible = false;
         }
         this.terrain = terrain;
+        this.wildlife.reset();
         this.meadow.open(terrain, game?.spawn ?? SPAWN);
         void this.skyline.open(game?.quest ? undefined : terrain);
         this.lastPlay = undefined;
@@ -251,6 +257,7 @@ export class FjordScene {
         this.markers.show([], this.objects);
         this.avatars.show([]);
         this.meadow.reserve(objects);
+        this.wildlife.reserve(objects);
         this.skyline.reserve(objects);
         this.water.show(objects, this.terrain);
         this.animatedPaint = false;
@@ -620,6 +627,13 @@ export class FjordScene {
         };
     }
 
+    showWildlife(enabled: boolean) {
+        this.wildlifeEnabled = enabled;
+        if (this.lastPlay) {
+            this.draw();
+        }
+    }
+
     meetResident(world: FjordWorld | undefined, borrowedVersion?: string) {
         this.resident?.dispose();
         this.resident = undefined;
@@ -669,6 +683,7 @@ export class FjordScene {
         }
         this.camera.rotation.set(pitch, yaw, 0, 'YXZ');
         this.showPlayPoses(frame, focus);
+        this.playFocus = focus;
         this.contacts.draw(this.terrain, this.objects.values(), this.camera.position);
         this.walker = walker;
         this.lastPlay = frame;
@@ -785,6 +800,7 @@ export class FjordScene {
                 clear: this.daylight.precipitation === 'Clear'
             });
         }
+        this.drawWildlife(depth, level, reduced);
         if (this.level === level) {
             return;
         }
@@ -795,6 +811,29 @@ export class FjordScene {
         }
         this.renderer.shadowMap.enabled = level >= 2;
         this.scene.traverse((node) => configureShadows(node, level));
+    }
+    private drawWildlife(depth: number, level: number, reduced: boolean) {
+        const companion = this.greeting ? this.objects.get(this.greeting.id) : undefined;
+        if (
+            !this.lastPlay || !this.terrain || depth || this.nearResident ||
+            (this.playFocus && this.playFocus !== companion?.item.id)
+        ) {
+            this.wildlife.reset();
+            return;
+        }
+        if (!this.wildlifeEnabled) {
+            this.wildlife.root.visible = false;
+            return;
+        }
+        this.wildlife.draw({
+            frame: this.lastPlay,
+            terrain: this.terrain,
+            night: this.daylight.night,
+            flowers: this.meadow.flowers,
+            companion,
+            level,
+            reduced
+        });
     }
     private drawWeather({ center, seconds, level, reduced, depth }: WeatherView) {
         this.weather.draw(
@@ -860,6 +899,7 @@ export class FjordScene {
         this.disposed = true;
         this.skyline?.dispose();
         this.meadow?.dispose();
+        this.wildlife?.dispose();
         this.lighthouse?.dispose();
         this.lastPlay = undefined;
         this.resident?.dispose();

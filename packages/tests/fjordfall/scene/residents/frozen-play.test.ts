@@ -38,7 +38,7 @@ afterEach(() => {
     vi.unstubAllGlobals();
 });
 
-it('hides and restores Pip immediately while the walker is frozen, including on Low', () => {
+function createLowScene() {
     vi.stubGlobal('window', { matchMedia: () => new EventTarget() });
     vi.stubGlobal('navigator', { hardwareConcurrency: 8 });
     vi.stubGlobal('devicePixelRatio', 2);
@@ -46,7 +46,11 @@ it('hides and restores Pip immediately while the walker is frozen, including on 
     vi.stubGlobal('cancelAnimationFrame', () => {});
     const graphics = new GraphicsQuality();
     graphics.choose('Low');
-    const scene = new FjordScene({} as HTMLCanvasElement, graphics);
+    return new FjordScene({} as HTMLCanvasElement, graphics);
+}
+
+it('hides and restores Pip immediately while the walker is frozen, including on Low', () => {
+    const scene = createLowScene();
     const world = { ...createWorld('frozen'), terrain: starterTerrain('Fjordfall') };
     const frame = new SoloPlay(world).advance(0, idleInput);
     const walker = { x: 0, z: 6 };
@@ -67,6 +71,32 @@ it('hides and restores Pip immediately while the walker is frozen, including on 
         scene.meetResident(world);
         expect(output.meshes).toBeGreaterThan(empty);
         expect(scene.nearResident).toBe(true);
+    }
+    finally {
+        scene.dispose();
+    }
+});
+
+it('restores a frozen wildlife visit independently of residents and clears it in the editor', () => {
+    const scene = createLowScene();
+    const world = { ...createWorld('frozen'), terrain: starterTerrain('Snowlands') };
+    const frame = new SoloPlay(world).advance(0, idleInput);
+    try {
+        scene.environment(world.terrain);
+        scene.showWildlife(true);
+        scene.play(frame, 0);
+        scene.play({ ...frame, tick: 180 }, 0);
+        const visit = output.meshes;
+        scene.showWildlife(false);
+        const empty = output.meshes;
+        expect(visit).toBeGreaterThan(empty);
+        scene.showWildlife(true);
+        expect(output.meshes).toBe(visit);
+        scene.drawPhoto();
+        expect(output.meshes).toBe(visit);
+        scene.environment(world.terrain);
+        scene.draw();
+        expect(output.meshes).toBe(empty);
     }
     finally {
         scene.dispose();
