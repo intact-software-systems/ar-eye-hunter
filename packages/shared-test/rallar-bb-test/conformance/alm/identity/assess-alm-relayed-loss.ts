@@ -101,7 +101,7 @@ function assessTrack(run: AlmRelayedLossTrackRun): readonly string[] {
 function assessRepair(run: AlmRelayedLossTrackRun, seq: number): readonly string[] {
     const { cell, track, participants } = run;
     const repair = readMatched(
-        readGroup(participants, track.origin, track.record, `repair-${seq}`),
+        readGroup(readValue(participants, track.origin, track.record), `repair-${seq}`),
         `repair-stored-${seq}`
     );
     const name = `${cell} ${track.origin}'s track: lost send ${seq}`;
@@ -109,7 +109,7 @@ function assessRepair(run: AlmRelayedLossTrackRun, seq: number): readonly string
         return repair === undefined ? [`${name}: the origin stored no repair of it.`] : [];
     }
     const request = readMatched(
-        readGroup(participants, track.origin, track.record, `request-${seq}`),
+        readGroup(readValue(participants, track.origin, track.record), `request-${seq}`),
         `gap-request-${seq}`
     );
     if (request === undefined) {
@@ -188,7 +188,7 @@ function isGivenUp(
     seq: number
 ): boolean {
     const results = toAlmJsonPathValue(
-        readGroup(participants, receiver.role, receiver.record, `skipped-${seq}`),
+        readGroup(readValue(participants, receiver.role, receiver.record), `skipped-${seq}`),
         'results'
     );
     return Array.isArray(results) && results.length > 0 &&
@@ -218,13 +218,8 @@ function readReceived(
 }
 
 /** The group of a page's record, by its id; absent when the page recorded none. */
-function readGroup(
-    participants: readonly RecordedAlmConformanceParticipant[],
-    role: AlmConformanceRole,
-    commandId: string,
-    groupId: string
-): ApiJsonValue | undefined {
-    const groups = toAlmJsonPathValue(readValue(participants, role, commandId), 'groups');
+function readGroup(record: ApiJsonValue | undefined, groupId: string): ApiJsonValue | undefined {
+    const groups = toAlmJsonPathValue(record, 'groups');
     return Array.isArray(groups) ? groups.find((group) => toText(group, 'groupId') === groupId) : undefined;
 }
 

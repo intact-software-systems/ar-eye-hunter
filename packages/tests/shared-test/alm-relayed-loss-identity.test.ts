@@ -298,9 +298,11 @@ describe('the relayed loss of relayed-loss-repair', () => {
 
 /** The recorded track with each relay's loss read from the far receiver's refusal of a forward from it. */
 function toRecordedRun(track: RecordedTrack, change: (run: TrackRun) => TrackRun = (run) => run): TrackRun {
-    const relayOf = (peerId: unknown) => ROLES.find((role) => track.peers[role] === peerId);
+    const relayOf = (peerId: string) => ROLES.find((role) => track.peers[role] === peerId)!;
     const relays = Object.values(track.events).flatMap((events) =>
-        events.flatMap((event) => event.data.kind === 'admission-outcome' && event.data.msgId === track.msgIds[4] ? [relayOf(event.data.fromPeerId)!] : [])
+        events.flatMap((event) =>
+            event.data.kind === 'admission-outcome' && event.data.msgId === track.msgIds[4] ? [relayOf(String(event.data.fromPeerId))] : []
+        )
     );
     return change({
         msgIds: track.msgIds,

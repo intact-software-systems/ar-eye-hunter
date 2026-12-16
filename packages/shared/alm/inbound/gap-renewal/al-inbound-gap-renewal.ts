@@ -42,10 +42,14 @@ import {
     toALInboundOrderingSkips
 } from '../track-break/record-al-inbound-ordering-skips.ts';
 import {
-    computeALGapRenewalDelayMs,
     computeALInboundSessionHeldGap,
-    computeALInboundStillMissingRanges,
     computeALInboundUntimedRanges,
+    resolveALInboundDueLastGapTimer,
+    toALInboundUntimedRunRows
+} from './compute-al-inbound-gap-hand-on.ts';
+import {
+    computeALGapRenewalDelayMs,
+    computeALInboundStillMissingRanges,
     isALInboundGapRepairAsked,
     toALInboundGapRenewalEffectId,
     toALInboundWorkEntryDueAt
@@ -194,11 +198,7 @@ export class ALInboundGapRenewal {
                 nowMs,
                 exceptEffectId: effect.effectId
             });
-            const lowest = missing[0]!;
-            const due = timers.find((timer) =>
-                timer.due && timer.payload.range.from <= lowest.to && timer.payload.range.to >= lowest.from &&
-                computeALGapRenewalDelayMs(timer.payload.requestNumber + 1, this.dependencies.stretch) === undefined
-            );
+            const due = resolveALInboundDueLastGapTimer(timers, missing[0]!, this.dependencies.stretch);
             if (due === undefined) {
                 const rows = await this.readUntimedRunRows(effect, payload, missing, timers, nowMs);
                 return { kind: 'renewed', rows, heldEnded: ended };
@@ -231,34 +231,18 @@ export class ALInboundGapRenewal {
             message: payload.message,
             nowMs
         });
-        const live = track.observations.ordering?.buffered ?? [];
-        const dueAtMs = nowMs + computeALGapRenewalDelayMs(AL_FIRST_GAP_RENEWAL_REQUEST_NUMBER, stretch)!;
-        return untimed.flatMap((range) => {
-            const behind = live.filter((copy) => copy.seq > range.to).sort((left, right) => left.seq - right.seq)[0];
-            if (behind === undefined) {
-                return [];
-            }
-            const first: ALInboundGapRenewalEffect = {
-                ...payload,
-                range,
-                requestNumber: AL_FIRST_GAP_RENEWAL_REQUEST_NUMBER,
-                message: toALInboundMessageReference(behind.msg),
-                traceId: behind.msg.id.traceId
-            };
-            const row = computeALInboundWorkEntry({
-                namespace: admissionStore.namespace,
-                effectId: toALInboundGapRenewalEffectId(first),
-                payload: first,
-                observedAtMs: nowMs,
-                expireAtTimestamp: nowMs + track.orderingTrackTtlMs,
-                carrier: effect.carrier,
-                signsForRecipient: false
-            });
-            return [toALInboundWorkEntryDueAt(row, dueAtMs)];
+        return toALInboundUntimedRunRows({
+            namespace: admissionStore.namespace,
+            payload,
+            carrier: effect.carrier,
+            untimed,
+            buffered: track.observations.ordering?.buffered ?? [],
+            orderingTrackTtlMs: track.orderingTrackTtlMs,
+            stretch,
+            nowMs
         });
     }
 
-    /** The facts a run of the timer writes under, read with the arrival it names while that is retained. */
     private async readFacts(payload: ALInboundGapRenewalEffect, nowMs: number): Promise<ALInboundEffectFacts> {
         const revealing = (await this.dependencies.admissionStore.readDeliverySurface(payload.message, nowMs))?.msg;
         return readALInboundEffectFacts(

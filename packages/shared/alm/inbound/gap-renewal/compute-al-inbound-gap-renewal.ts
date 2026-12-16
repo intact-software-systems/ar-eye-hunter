@@ -9,7 +9,6 @@ import { resolveALMessageExpireAtMs } from '../../../al-contracts/expiry/resolve
 import type { ALBufferedOrderedMessageSnapshot } from '../../al-runtime-state-snapshots.ts';
 import { computeALOrderingMissingRanges } from '../../compute-al-ordering-observation.ts';
 import { toALOrderingTrackStartInput } from '../admission/is-al-ordering-track-start-owed.ts';
-import type { ALOrderingObserver } from '../admission/resolve-al-ordering-observer-role.ts';
 import type {
     ALInboundCommitBundle,
     ALInboundDurableEffect,
@@ -64,24 +63,6 @@ export function computeALInboundStillMissingRanges(
     );
 }
 
-/**
- * At a session, the span from the first sequence missing above the position to the last below its top held copy: the
- * gap the track holds copies behind. None at the WS server or with nothing held.
- */
-export function computeALInboundSessionHeldGap(
-    position: ALOrderingTrackSnapshot,
-    observer: ALOrderingObserver
-): ALSeqRange | undefined {
-    if (observer === 'every-track' || position.bufferedSeqs.length === 0) {
-        return undefined;
-    }
-    const missing = computeALInboundStillMissingRanges(
-        { from: position.lastContiguousSeq + 1, to: Math.max(...position.bufferedSeqs) },
-        position
-    );
-    return missing.length === 0 ? undefined : { from: missing[0]!.from, to: missing.at(-1)!.to };
-}
-
 /** What the renewal's signing rule reads of the gap NACK the timer sends when it asks. */
 const GAP_NACK = { kind: 'send-nack', reason: 'gap' } as const;
 
@@ -128,22 +109,6 @@ export function isALInboundGapRepairAsked(
         copy.seq > range.to && copy.plan.effective.repair.algo !== 'none' &&
         copy.plan.orderingRuntime.missingRanges.some((missing) => missing.from <= range.to && missing.to >= range.from)
     );
-}
-
-/** The runs of `missing` that none of `timed` covers. */
-export function computeALInboundUntimedRanges(
-    missing: readonly ALSeqRange[],
-    timed: readonly ALSeqRange[]
-): readonly ALSeqRange[] {
-    return missing.flatMap((run) => {
-        const covered = new Set<number>();
-        for (const range of timed) {
-            for (let seq = Math.max(run.from, range.from); seq <= Math.min(run.to, range.to); seq += 1) {
-                covered.add(seq);
-            }
-        }
-        return computeALOrderingMissingRanges(run.from, run.to + 1, covered);
-    });
 }
 
 /**
