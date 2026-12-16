@@ -5,6 +5,7 @@ import {
     it,
     vi
 } from 'vitest';
+
 import { createTrout } from '../../../../apps/fjordfall/src/drawing/create-trout.ts';
 import { computeVolume, exposedFaces } from '../../../../apps/fjordfall/src/drawing/extrusion.ts';
 import { createClip } from '../../../../apps/fjordfall/src/parts/animation.ts';
@@ -425,22 +426,34 @@ it('absorbs light with real camera depth and restores air fog at the waterline a
     }
 });
 
-it('shows the underside of a raised water surface from below and restores top picking after leaving play', () => {
+it('restores top picking and the current shadow quality when surfacing from a streamed pool', () => {
     const { graphics, scene, frames } = openScene();
     graphics.choose('High');
     const terrain = { ...createTerrain('Blank world', 256, 1), edits: { '0,0,0': 'Water', '0,1,0': 'Water' } as const };
     const start = new SoloPlay(createWorld('dive')).advance(0, idleInput);
     try {
         scene.environment(terrain);
-        scene.play({ ...start, camera: { ...start.camera, x: .5, z: .5, y: .5 } }, .01);
+        const dive = { ...start, camera: { ...start.camera, x: .5, z: .5, y: .5 } };
+        scene.play(dive, .01);
         while (frames.length) {
             frames.shift()!(0);
         }
         const ground = frame.mock.lastCall![0].children.find((n) => n instanceof TerrainMesh)!;
         const up = new THREE.Raycaster(new THREE.Vector3(.5, .5, .5), new THREE.Vector3(0, 1, 0));
         expect(up.intersectObjects(ground.children)[0]?.point.y).toBe(2);
-        scene.edit({ mode: 'Build', worldId: 'dive' });
         const down = new THREE.Raycaster(new THREE.Vector3(.5, 3, .5), new THREE.Vector3(0, -1, 0));
+        for (const quality of ['High', 'Low', 'High'] as const) {
+            scene.play(dive, .01);
+            graphics.choose(quality);
+            scene.draw();
+            scene.play({ ...start, camera: { ...dive.camera, y: 3 } }, .01);
+            const surface = down.intersectObjects(ground.children)[0];
+            expect(surface.point.y).toBe(2);
+            expect(surface.object.receiveShadow, quality).toBe(quality === 'High');
+            expect(surface.object.castShadow).toBe(false);
+        }
+        scene.play(dive, .01);
+        scene.edit({ mode: 'Build', worldId: 'dive' });
         expect(down.intersectObjects(ground.children)[0]?.point.y).toBe(2);
         expect(up.intersectObjects(ground.children)).toHaveLength(0);
     }

@@ -40,6 +40,8 @@ export class TerrainMesh extends THREE.Group {
             for (const child of mesh.children) {
                 if (child instanceof THREE.Mesh) {
                     child.material = surface;
+                    // The terrain keeps the current shadow setting while the underside shader is active.
+                    child.receiveShadow = mesh.receiveShadow;
                 }
             }
         }
