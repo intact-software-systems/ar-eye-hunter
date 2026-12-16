@@ -7,7 +7,7 @@ import type { ResourceEntry } from '../../queuebox/ResourceEntry.ts';
 import { ALAdmissionCorruptionError } from '../al-admission-decoder.ts';
 import type { ALInboundAdmissionStore } from './al-inbound-admission-store.ts';
 import type { ALInboundMessageReference } from './al-inbound-canonical-message.ts';
-import { shouldRetryALInboundDelivery } from './al-inbound-effect-intent.ts';
+import { resolveALInboundUndeliveredDisposition, shouldRetryALInboundDelivery } from './al-inbound-effect-intent.ts';
 import { toALInboundDispatchEntry } from './al-inbound-message-deadline.ts';
 import type { ALInboundMessageRuntime } from './al-inbound-message-runtime.ts';
 import {
@@ -348,8 +348,9 @@ export class ALInboundAdmittedDelivery {
             );
             return ordered.completion;
         }
-        if (plan.dropReason || !plan.localDelivery.enabled) {
-            this.recordDispatchDecision(effect, observed.msg, plan.dropReason ? 'plan-dropped' : 'local-disabled');
+        const undelivered = resolveALInboundUndeliveredDisposition(plan);
+        if (undelivered) {
+            this.recordDispatchDecision(effect, observed.msg, undelivered);
             return await this.completeDispatch(msg, 'undelivered', ordered.readyThrough);
         }
         if (this.shutdown.signal.aborted || this.dependencies.canDispatchMessage?.(msg) === false) {

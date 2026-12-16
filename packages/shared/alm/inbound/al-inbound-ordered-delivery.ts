@@ -12,7 +12,11 @@ import {
 import { retryALInboundLostWrite } from './admission/retry-al-inbound-lost-write.ts';
 import { validateALInboundCommitBundle } from './admission/validate-al-inbound-commit-bundle.ts';
 import type { ALInboundBufferedReleaseReadDto, ALInboundCommitBundle } from './al-inbound-admission-store.ts';
-import { shouldRetryALInboundDelivery, type ALInboundEffectIntent } from './al-inbound-effect-intent.ts';
+import {
+    resolveALInboundUndeliveredDisposition,
+    shouldRetryALInboundDelivery,
+    type ALInboundEffectIntent
+} from './al-inbound-effect-intent.ts';
 import type { ALInboundMessageRuntime } from './al-inbound-message-runtime.ts';
 import {
     computeALInboundBufferedReleasePlanningObservations,
@@ -190,11 +194,12 @@ export class ALInboundOrderedDelivery {
         if (readiness.kind === 'resync-required') {
             return await this.reject(read.snapshot.msg, readiness.completedThrough);
         }
-        if (plan.dropReason || !plan.localDelivery.enabled) {
+        const disposition = resolveALInboundUndeliveredDisposition(plan);
+        if (disposition) {
             return {
                 kind: 'undelivered',
                 msg: read.snapshot.msg,
-                disposition: plan.dropReason ? 'plan-dropped' : 'local-disabled',
+                disposition,
                 completion: await this.complete(read.snapshot.msg, 'undelivered', readiness.readyThrough)
             };
         }

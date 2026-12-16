@@ -17,6 +17,7 @@ import { isALOutsideAudienceNackReason } from '../delivery/is-al-outside-audienc
 import { isALInboundDeliveryPassing } from './admission/al-inbound-delivery-progress.ts';
 import type { ALInboundDurableEffect, ALInboundMessageReadDto } from './al-inbound-admission-store.ts';
 import { toALInboundMessageReference } from './al-inbound-canonical-message.ts';
+import type { ALInboundDispatchDisposition } from './al-inbound-runtime-diagnostics.ts';
 import { toALDeliveryCarrier } from './al-inbound-source-validation.ts';
 import { toALInboundEffectId } from './al-inbound-work-entry.ts';
 
@@ -262,4 +263,14 @@ export function shouldRetryALInboundDelivery(plan: ALMessageHandlingPlan): boole
     return plan.dropReasonCode === 'not-yet-in-sync' ||
         (Boolean(plan.dropReason) && plan.nack.reason === 'overloaded') ||
         (!plan.dropReason && shouldDeferALInboundLocalDelivery(plan));
+}
+
+/** Why a planned message completes without reaching the application, or undefined when it is handed over. */
+export function resolveALInboundUndeliveredDisposition(
+    plan: ALMessageHandlingPlan
+): Extract<ALInboundDispatchDisposition, 'plan-dropped' | 'local-disabled'> | undefined {
+    if (plan.dropReason) {
+        return 'plan-dropped';
+    }
+    return plan.localDelivery.enabled ? undefined : 'local-disabled';
 }
