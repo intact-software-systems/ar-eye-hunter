@@ -1,19 +1,13 @@
-import { readFile } from 'node:fs/promises';
+import { createAuthenticationEntry } from '../../../apps/rallar-black-box/src/hetzner/create-authentication-entry.ts';
 import { computeDistributedRunTerminalTimeoutSeconds } from '../../../packages/shared-test/rallar-bb-test/distributed-recipe-targeting/compute-distributed-run-terminal-timeout-seconds.ts';
 import { decodeDistributedRunManifest } from '../../../packages/shared-test/rallar-bb-test/distributed-run-validation.ts';
 
-export const manifestPath =
-    'apps/rallar-black-box/manifests/hetzner/diagnostic/rtc-convergence-staggered-75-agent.json';
+const { filePath: manifestPath, manifest: authored } = createAuthenticationEntry('staggered-convergence');
 
-async function selectWorkload(schedule: string, coordinated: boolean, injectClosingFailure: boolean) {
-    const source = await readFile(manifestPath, 'utf8');
-    const decoded = decodeDistributedRunManifest(JSON.parse(source)).right;
-    if (!decoded) {
-        throw new Error('Invalid staggered convergence manifest');
-    }
+function selectWorkload(schedule: string, coordinated: boolean, injectClosingFailure: boolean) {
     // Repeat the authored login wave offsets after the common authentication barrier.
     // Use an absence wait on a signal that cannot be produced before this agent joins.
-    const recipes = decoded.recipes.map((entry) => {
+    const recipes = authored.recipes.map((entry) => {
         if (!entry.recipe) {
             throw new Error('Expected an inline convergence recipe');
         }
@@ -61,13 +55,13 @@ async function selectWorkload(schedule: string, coordinated: boolean, injectClos
     });
     const recommendedTerminalTimeoutSeconds = computeDistributedRunTerminalTimeoutSeconds({
         recipes: recipes.map((entry) => entry.recipe),
-        ackTimeoutMs: decoded.ackTimeoutMs,
-        barrier: decoded.barrier
+        ackTimeoutMs: authored.ackTimeoutMs,
+        barrier: authored.barrier
     });
     const workload = decodeDistributedRunManifest({
-        ...decoded,
+        ...authored,
         recipes,
-        metadata: { ...decoded.metadata, recommendedTerminalTimeoutSeconds }
+        metadata: { ...authored.metadata, recommendedTerminalTimeoutSeconds }
     }).right;
     if (!workload) {
         throw new Error('Invalid membership-wave recipe');
@@ -75,13 +69,13 @@ async function selectWorkload(schedule: string, coordinated: boolean, injectClos
     return workload;
 }
 
-export async function readSignalingExperiment(schedule: string, variant: string, injectClosingFailure = false) {
+export function createSignalingExperiment(schedule: string, variant: string, injectClosingFailure = false) {
     if (!['coordinated', 'skewed', 'immediate'].includes(variant)) {
         throw new Error('Unknown signaling experiment variant');
     }
-    const manifest = await selectWorkload(schedule, variant !== 'immediate', injectClosingFailure);
+    const manifest = selectWorkload(schedule, variant !== 'immediate', injectClosingFailure);
     // Three contexts per worker. Keep all replicas active, including in each five-worker wave.
     const rotation = variant === 'skewed' ? [0, 1, 0, 2, 0] : [0, 1, 2];
     const replicaByWorker = Array.from({ length: 25 }, (_, index) => rotation[index % rotation.length]);
-    return { manifest, replicaByWorker };
+    return { manifestPath, manifest, replicaByWorker };
 }

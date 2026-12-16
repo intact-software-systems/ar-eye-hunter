@@ -15,6 +15,7 @@ import type { RtcSignalingTrace } from '../../../packages/shared-test/rallar-bb-
 import { computeRtcTeardownReport } from '../../../packages/shared-test/rallar-bb-test/distributed-artifact-analysis/rtc-signaling/compute-rtc-teardown-report.ts';
 import { AL_VOLATILE_STORE_EVICTION_INTERVAL_MS } from '../../../packages/shared/alm/ALStoreRetention.ts';
 import { computeAllLocalAlmObservationDeadlines } from './compute-all-local-alm-observation-deadlines.ts';
+import { createSignalingExperiment } from './create-signaling-experiment.ts';
 import {
     createOwnedHeadlessWorkerCredentials,
     startOwnedHeadlessWorker,
@@ -22,7 +23,6 @@ import {
     waitForOwnedWorkerAgents,
     type OwnedHeadlessWorkerLaunch
 } from './owned-headless-worker.ts';
-import { manifestPath, readSignalingExperiment } from './read-signaling-experiment.ts';
 import { readNativeDistributedRun, runOwnedWorkerManifest } from './run-owned-worker-manifest.ts';
 
 const agentsPerBrowser = 3;
@@ -58,7 +58,11 @@ test('measures 75-agent signaling across three API replicas sharing PostgreSQL',
     ];
     const variant = process.env.RALLAR_BLACK_BOX_SIGNALING_VARIANT ?? 'coordinated';
     const injectClosingFailure = process.env.RALLAR_BLACK_BOX_INJECT_CLOSING_FAILURE === '1';
-    const { manifest, replicaByWorker } = await readSignalingExperiment(schedule, variant, injectClosingFailure);
+    const { manifestPath, manifest, replicaByWorker } = createSignalingExperiment(
+        schedule,
+        variant,
+        injectClosingFailure
+    );
     const deadlines = computeAllLocalAlmObservationDeadlines(manifest);
     test.setTimeout(deadlines.testTimeoutMs);
     const signal = AbortSignal.timeout(deadlines.harnessTimeoutMs);
