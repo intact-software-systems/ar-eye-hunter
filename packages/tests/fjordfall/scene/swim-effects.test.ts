@@ -1,11 +1,21 @@
-import { InstancedMesh, Matrix4, Scene } from 'three';
+import {
+    InstancedMesh,
+    Matrix4,
+    Scene,
+    Vector3
+} from 'three';
 import { expect, it } from 'vitest';
+
 import { createTrout } from '../../../../apps/fjordfall/src/drawing/create-trout.ts';
 import { idleInput, SoloPlay } from '../../../../apps/fjordfall/src/play/solo-play.ts';
 import { SwimEffects } from '../../../../apps/fjordfall/src/scene/swim-effects.ts';
 import { createTerrain } from '../../../../apps/fjordfall/src/terrain/landscapes.ts';
 import { lagoonSites } from '../../../../apps/fjordfall/src/terrain/swimming-water.ts';
-import { createObject, createWorld, type WorldObject } from '../../../../apps/fjordfall/src/world/fjord-world.ts';
+import {
+    createObject,
+    createWorld,
+    type WorldObject
+} from '../../../../apps/fjordfall/src/world/fjord-world.ts';
 
 const terrain = createTerrain('Archipelago', 256, 715);
 const { water } = lagoonSites(terrain, { height: 2, radius: 2.3 })[0];
@@ -37,7 +47,7 @@ function particles(scene: Scene) {
 it('splashes once at release and never replays the splash on a clock reset', () => {
     const scene = new Scene();
     const effects = new SwimEffects(scene);
-    effects.show([fish]);
+    effects.show([fish], terrain);
     effects.play(frame, 2);
     expect(particles(scene).some(([, y]) => y > .1)).toBe(false);
     effects.release(fish.id);
@@ -57,7 +67,7 @@ it('splashes once at release and never replays the splash on a clock reset', () 
 it('leaves a surface wake behind moving swimmers, rises in bubbles and clears on edit', () => {
     const scene = new Scene();
     const effects = new SwimEffects(scene);
-    effects.show([fish]);
+    effects.show([fish], terrain);
     effects.play(frame, 2);
     const moved = { ...frame.poses[0], x: fish.x - .5 };
     effects.play({ ...frame, tick: 15, poses: [moved] }, 2);
@@ -66,14 +76,14 @@ it('leaves a surface wake behind moving swimmers, rises in bubbles and clears on
     expect(trail.some(([, y]) => y < 0 && y > moved.y)).toBe(true);
     effects.play({ ...frame, tick: 75, poses: [moved] }, 2);
     expect(particles(scene).some(([, y]) => y > 0)).toBe(false);
-    effects.show([]);
+    effects.show([], terrain);
     expect(particles(scene)).toEqual([]);
 });
 
-it('suppresses effects at low quality or reduced motion without a delayed burst', () => {
+it('suppresses effects at low quality without a delayed burst', () => {
     const scene = new Scene();
     const effects = new SwimEffects(scene);
-    effects.show([fish]);
+    effects.show([fish], terrain);
     effects.release('fish');
     effects.play(frame, 0);
     expect(particles(scene)).toEqual([]);
@@ -81,22 +91,10 @@ it('suppresses effects at low quality or reduced motion without a delayed burst'
     expect(particles(scene).some(([, y]) => y > .1)).toBe(false);
 });
 
-it('keeps the wake stable on repeated renders of the same simulation tick', () => {
-    const scene = new Scene();
-    const effects = new SwimEffects(scene);
-    effects.show([fish]);
-    effects.play(frame, 2);
-    const moved = { ...frame, tick: 1, poses: [{ ...frame.poses[0], x: fish.x - .02 }] };
-    effects.play(moved, 2);
-    const first = particles(scene);
-    effects.play(moved, 2);
-    expect(particles(scene)).toEqual(first);
-});
-
 it('hides wakes and cancels an active burst as soon as reduced motion is requested', () => {
     const scene = new Scene();
     const effects = new SwimEffects(scene);
-    effects.show([fish]);
+    effects.show([fish], terrain);
     effects.release('fish');
     effects.play(frame, 2, false);
     effects.play({ ...frame, tick: 10 }, 2, true);
@@ -111,7 +109,7 @@ it('keeps a dense school in one bounded pool across edits, restarts and quality 
     const school = Array.from({ length: 100 }, (_, i) => ({ ...fish, id: String(i) }));
     const poses = school.map(({ id }) => ({ ...frame.poses[0], id }));
     for (let run = 0; run < 3; run++) {
-        effects.show(school);
+        effects.show(school, terrain);
         effects.release('0');
         effects.play({ ...frame, poses }, 1);
         effects.play({ ...frame, poses: poses.map((pose) => ({ ...pose, x: pose.x + 1 })), tick: 20 }, 3);
@@ -126,7 +124,7 @@ it('shows one food pellet even on low settings and clears it after eating or lea
     const scene = new Scene();
     const effects = new SwimEffects(scene);
     const session = new SoloPlay({ ...base, terrain, objects: [fish] });
-    effects.show([fish]);
+    effects.show([fish], terrain);
     session.feed(fish.id);
     const feeding = session.advance(1 / 60, idleInput);
     effects.play(feeding, 0, true);
@@ -139,14 +137,14 @@ it('shows one food pellet even on low settings and clears it after eating or lea
     expect(visible()).toHaveLength(0);
     effects.play(feeding, 0, true);
     expect(visible()[0]).toBe(pellet);
-    effects.show([]);
+    effects.show([], terrain);
     expect(visible()).toHaveLength(0);
 });
 
 it('stops the bubble trail in the air and splashes once at re-entry', () => {
     const scene = new Scene();
     const effects = new SwimEffects(scene);
-    effects.show([fish]);
+    effects.show([fish], terrain);
     effects.play(frame, 2);
     effects.play({ ...frame, tick: 5, poses: [{ ...frame.poses[0], y: .4 }] }, 2);
     expect(particles(scene)).toHaveLength(0);
@@ -155,4 +153,103 @@ it('stops the bubble trail in the air and splashes once at re-entry', () => {
     expect(particles(scene).filter(([, y]) => y > .1).length).toBeGreaterThan(10);
     effects.play({ ...frame, tick: 90 }, 2);
     expect(particles(scene).filter(([, y]) => y > .1)).toHaveLength(0);
+});
+
+const boat = createObject(base, 'boat', water);
+const pool = { ...terrain, edits: { ...terrain.edits } };
+for (let x = 0; x < 4; x++) {
+    for (let z = 0; z < 4; z++) {
+        pool.edits[x + ',2,' + z] = 'Water';
+        pool.edits[x + ',3,' + z] = 'Air';
+    }
+}
+
+function crossing(tick: number, x: number, z: number) {
+    return { ...frame, camera: { ...frame.camera, x, z }, tick, poses: [{ ...frame.poses[0], id: boat.id, x, y: 3, z }] };
+}
+
+function airborne(tick: number, x: number, z: number) {
+    const flight = crossing(tick, x, z);
+    return { ...flight, poses: [{ ...flight.poses[0], y: 3.5 }] };
+}
+
+it('keeps a fading turn on accepted surface positions, clears on teleport and never wakes in flight', () => {
+    const scene = new Scene();
+    const effects = new SwimEffects(scene);
+    effects.show([boat], pool);
+    effects.play(crossing(0, 1, 1), 2);
+    effects.play(crossing(4, 1, 1), 2);
+    expect(particles(scene)).toEqual([]);
+    effects.play(crossing(10, 2, 1), 2);
+    effects.play(crossing(16, 2, 2), 2);
+    const turn = particles(scene);
+    expect(turn.some(([x, y, z]) => x < 1.6 && z < 1.5 && y > 3)).toBe(true);
+    expect(turn.some(([x, , z]) => x > 1.6 && z < 2)).toBe(true);
+    effects.play(crossing(16, 2, 2), 2);
+    expect(particles(scene)).toEqual(turn);
+    effects.play(crossing(70, 2, 2), 2);
+    expect(particles(scene)).toEqual([]);
+    effects.play(crossing(75, 2, 3), 2);
+    expect(particles(scene).length).toBeGreaterThan(0);
+    effects.play(crossing(76, .1, .1), 2);
+    expect(particles(scene)).toEqual([]);
+    effects.play(airborne(80, .1, .1), 2);
+    effects.play(airborne(85, .5, .1), 2);
+    expect(particles(scene)).toEqual([]);
+});
+
+it('expands a ring at touchdown clipped to exposed pool cells and drops it on quality change', () => {
+    const scene = new Scene();
+    const effects = new SwimEffects(scene);
+    const bank = { ...pool, edits: { ...pool.edits, '0,3,1': 'Rock' as const } };
+    effects.show([boat], bank);
+    effects.play(airborne(0, 1.1, 1.5), 2);
+    effects.play(crossing(5, 1.1, 1.5), 2);
+    const radius = () => Math.max(...particles(scene).filter(([, y]) => y < 3.1).map(([x, , z]) => Math.hypot(x - 1.1, z - 1.5)));
+    const first = radius();
+    expect(first).toBeGreaterThan(0);
+    effects.play(crossing(18, 1.1, 1.5), 2);
+    expect(radius()).toBeGreaterThan(first);
+    expect(particles(scene).some(([x, , z]) => x < 1 && z >= 1 && z < 2)).toBe(false);
+    effects.play(crossing(18, 1.1, 1.5), 3);
+    expect(particles(scene)).toEqual([]);
+});
+
+it('keeps submerged bubbles without drawing a surface wake above a diving fish', () => {
+    const scene = new Scene();
+    const effects = new SwimEffects(scene);
+    effects.show([fish], terrain);
+    const submerged = { ...frame.poses[0], y: -2.9 };
+    effects.play({ ...frame, poses: [submerged] }, 2);
+    effects.play({ ...frame, tick: 8, poses: [{ ...submerged, x: fish.x + .4 }] }, 2);
+    expect(particles(scene).some(([, y]) => y < 0)).toBe(true);
+    expect(particles(scene).some(([, y]) => y > 0)).toBe(false);
+});
+
+it('forgets a removed object even if its id is reused while paused', () => {
+    const scene = new Scene();
+    const effects = new SwimEffects(scene);
+    effects.show([boat], pool);
+    effects.play(crossing(0, 1, 1), 2);
+    effects.play(crossing(4, 1.4, 1), 2);
+    effects.play({ ...crossing(4, 1.4, 1), poses: [] }, 2);
+    effects.play(crossing(5, 1.4, 1), 2);
+    expect(particles(scene)).toEqual([]);
+});
+
+it('draws longer streaks along the crossing than across it', () => {
+    const scene = new Scene();
+    const effects = new SwimEffects(scene);
+    effects.show([boat], pool);
+    effects.play(crossing(0, 1, 1), 2);
+    effects.play(crossing(4, 1, 1.4), 2);
+    const foam = scene.children.find((child) => child instanceof InstancedMesh);
+    if (!foam) {
+        throw new Error('Missing wake');
+    }
+    const matrix = new Matrix4();
+    foam.getMatrixAt(0, matrix);
+    foam.geometry.computeBoundingBox();
+    const size = foam.geometry.boundingBox!.clone().applyMatrix4(matrix).getSize(new Vector3());
+    expect(size.z).toBeGreaterThan(2 * size.x);
 });

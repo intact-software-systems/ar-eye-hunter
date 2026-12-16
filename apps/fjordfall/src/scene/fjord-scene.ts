@@ -228,7 +228,7 @@ export class FjordScene {
         }
         this.markers.show([], this.objects);
         this.avatars.show([]);
-        this.water.show(objects);
+        this.water.show(objects, this.terrain);
         this.animatedPaint = false;
         this.removeOutdated(objects);
         this.selection.visible = false;
