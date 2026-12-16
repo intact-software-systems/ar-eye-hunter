@@ -153,6 +153,9 @@ test('a guest retries a committed queue request on the same page and recovers th
         await guest.getByRole('button', { name: 'Join queue' }).click();
         const retry = guest.getByRole('button', { name: 'Retry last action' });
         await expect(retry).toBeVisible({ timeout: 3000 });
+        // The committed request's view refresh moves the retry button; click only once the page has settled.
+        await expect(guest.getByRole('status')).toHaveText('Your court is ready: east');
+        await expect(guest.getByRole('button', { name: 'Enter east' })).toBeDisabled();
         await expect(guest.locator('#queue:visible, #enter:visible')).toBeDisabled();
         await retry.click();
         await expect(retry).toBeHidden();

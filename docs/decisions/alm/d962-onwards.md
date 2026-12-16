@@ -4280,11 +4280,13 @@ The question on the post-admission ends and its options, word for word as put to
 - Question: At the WS server's `every-track` observer an ordered track could stop for good. The
   release let a held copy go only when the delivered position equalled the copy's stated
   predecessor exactly, so a copy whose predecessor the position had already passed waited forever.
-  Five questions were put; each, with its options and answer, is quoted word for word below.
+  Five questions were put, the fifth twice; each, with its options and answer, is quoted word for word
+  below.
 - Options: as asked, below.
 - Decision: "Own PR now, test first (Recommended)" (2026-12-11), "Deliver both in order
   (Recommended)" and "Extend #1176 now (Recommended)" (2026-12-12), "No write, fix the check
-  (Recommended)" (2026-12-15), "State it as a limit (Recommended)" (2026-12-16).
+  (Recommended)" (2026-12-15), "State it as a limit (Recommended)", confirmed on corrected facts
+  with "Ruling stands (Recommended)" (2026-12-16).
 
   The rule, at the WS server only. A held copy is released once the position reaches or passes a
   position its owner offers it at (`resolveReleasableSeq`, `toALInboundBufferedPriorSeqs`). Before a
@@ -4489,6 +4491,42 @@ Correction, found 2026-12-16 after the answer: the question's second case was mi
 the same earlier message does not by itself let the later one start early. On `main` that happens when
 a handler runs past the 10 s lease (the first case), or when a released message expires while its
 handler runs and the next is the adjacent sequence.
+
+The ruling was put again on the corrected facts and stands. The question and its options, word for
+word as put to the maintainer on 2026-12-16, with the header "Overlap":
+
+> This is about #1176, the fix for ordered conversations that stop for good at the WS server. You ruled that an ordered message may start while the app still handles the one before it, stated as a limit. One of the cases I described to you was wrong. Does your ruling still stand?
+>
+> What I got wrong: I said main already allows it when two released messages wait on the same earlier one. That alone does not cause it.
+>
+> What is true, shown with two workers on an in-memory store, not on real PostgreSQL:
+>
+> 1. A handler takes longer than 10 s. Same on main, and the message is then also handled twice.
+> 2. A message expires while its handler is still running. On main this happens only when the next message has the very next number. With #1176 it can happen with any next message; on main the conversation stopped or waited there instead.
+>
+> The harm is unchanged: a slow handler can write an older value over a newer one, unless the app compares message numbers when it writes.
+>
+> - "Ruling stands (Recommended)": No code change. The limits page and developer guide already describe the two real cases. The reason still holds: closing only the new case would leave both cases on main.
+> - "Close the new case": The server keeps a message's stored row until its handler is done, so the next one waits. This writes outside AppInbox: the held message's row (buffered:<track>:<seq>) in the approved store alm-inbound-admission, PostgreSQL, on the message delivery path. It departs from the rule that every incoming database mutation goes through AppInbox. AppInbox cost: not measured. A crashed server could block the conversation until the row expires (not tested). #1176 waits for this.
+> - "Close all, own PR": #1176 merges with the limit stated. A separate design then looks at one handler at a time on the server, including handlers slower than 10 s. Nothing is designed or measured yet, and any new write would come back to you.
+> - Answer: "Ruling stands (Recommended)".
+
+A question on a limit this entry leaves open, the WS server's wait behind a send that never reaches
+it, word for word as put to the maintainer on 2026-12-16, with the header "Server wait". It approves
+a design in its own pull request, and no write:
+
+> Should the WS server get a time limit for waiting on an ordered message that never arrives?
+>
+> Today it has none once a conversation has started, on main and after #1176. If a message sent without a receipt request never reaches the server, not even when resent, the messages after it are held. Each one names the message before it, so the hold lasts as long as the sender keeps sending. The held messages expire one by one, and nobody is told.
+>
+> In a run with a real sender and the real WS server, where one message was dropped on purpose every time, messages 1 and 2 arrived and then nothing, while 47 more were sent over 48 s. It ends when the sender goes quiet long enough, when 256 messages are held, or after about 60 minutes without a send. Conversations that ask for receipts recover when the lost message ends.
+>
+> How often this happens in real use is not measured. A browser page already gets such a limit in #1185: it gives up after 7 to 10.5 s, tells the app and carries on.
+>
+> - "Design it now, own PR (Recommended)": A failing test and a design for a limit at the server, after #1185. No code before you approve the design. The fix would probably write the conversation's position and held messages in the store alm-inbound-admission, PostgreSQL, which writes outside AppInbox. This answer does not approve that: the exact rows, path and AppInbox cost come back to you first. It adds one PR before ALM is called production ready.
+> - "Keep it as a 1.0 limit": No code change. The limits page already describes it, and apps that need every conversation to recover ask for receipts. Cost: one lost message without a receipt can silently stop a busy conversation at the server.
+> - "Measure first": Measure on hosted runs how often a message sent over WS never arrives, for example around reconnects, and bring you the numbers before deciding. Cost: one measuring round, and the decision stays open until then.
+> - Answer: "Design it now, own PR (Recommended)".
 
 ### D1107
 
