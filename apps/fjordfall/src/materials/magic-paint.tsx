@@ -11,12 +11,13 @@ import { ModelPreview } from '../controls/trick-stage.tsx';
 import {
     colourNames,
     colours,
+    drawingStyles,
     palette,
     type SurfaceFinish
 } from '../drawing/palette.ts';
 import type { RuleFocus } from '../rules/rule-editor.tsx';
 import type { WorldObject } from '../world/fjord-world.ts';
-import { resolvePaintFinish } from './finish-area.ts';
+import { resolvePaintFinish, withDrawingStyle } from './finish-area.ts';
 import { effectTargets, withPaintFinish } from './surface-editor.tsx';
 import './magic-paint.css';
 
@@ -47,7 +48,6 @@ function PaintMixer({ studio, item, close }: MixerProps) {
     useLayoutEffect(() => dialog.current?.showModal(), []);
     const [source] = useState(item);
     const [draft, preview] = useState(source);
-    const [paused, pause] = useState(() => window.matchMedia('(prefers-reduced-motion: reduce)').matches);
     const [issue, report] = useState('');
     const unchanged = jsonEquals(source.surfaceEffects, draft.surfaceEffects) &&
         jsonEquals(source.paintProperties, draft.paintProperties);
@@ -69,16 +69,7 @@ function PaintMixer({ studio, item, close }: MixerProps) {
                 <strong>Magic paint</strong>
                 <button onClick={dismiss}>Cancel</button>
             </div>
-            <div className="paint-model">
-                <ModelPreview
-                    label="Magic paint preview"
-                    drawing={draft}
-                    level={studio.graphics.level}
-                    paused={paused}
-                />
-            </div>
-            <button onClick={() => pause(!paused)}>{paused ? 'Resume preview' : 'Pause preview'}</button>
-            <PaintChoices source={source} draft={draft} preview={preview} />
+            <PaintChoices source={source} draft={draft} preview={preview} level={studio.graphics.level} />
             {issue && <small role="alert">{issue}</small>}
             <div className="row">
                 <button disabled={unchanged} onClick={() => preview(source)}>Start over</button>
@@ -95,29 +86,85 @@ function matches(current: SurfaceFinish, paint: SurfaceFinish) {
 }
 
 interface PaintChoicesProps {
+    readonly level: number;
     readonly source: WorldObject;
     readonly draft: WorldObject;
     readonly preview: (item: WorldObject) => void;
 }
 
-function PaintChoices({ source, draft, preview }: PaintChoicesProps) {
+function PaintChoices({ source, draft, preview, level }: PaintChoicesProps) {
     const targets = useMemo(() => effectTargets(source).filter((target) => target.count), [source]);
     const [index, select] = useState(0);
+    const [compare, showComparison] = useState(true);
+    const [paused, pause] = useState(() => window.matchMedia('(prefers-reduced-motion: reduce)').matches);
     const target = targets[index];
+    const drawing = useMemo(() =>
+        compare && target && !target.protectedBy
+            ? [
+                withDrawingStyle(draft, target.ink, 'Painted wood'),
+                withDrawingStyle(draft, target.ink, 'Plush'),
+                withDrawingStyle(draft, target.ink, 'Ice')
+            ] as const
+            : draft, [compare, target, draft]);
 
     if (!target) {
         return <small>Draw a shape first.</small>;
     }
     const current = resolvePaintFinish(draft, target.ink);
+    function apply(item: WorldObject) {
+        showComparison(false);
+        preview(item);
+    }
+    return (
+        <>
+            <div className="paint-stage">
+                <div className="paint-model">
+                    <ModelPreview label="Magic paint preview" drawing={drawing} level={level} paused={paused} />
+                </div>
+                <div className="paint-styles">
+                    {drawingStyles.slice(0, 3).map((style) => (
+                        <button
+                            key={style}
+                            disabled={!!target.protectedBy}
+                            aria-pressed={current.properties.style === style}
+                            onClick={() => apply(withDrawingStyle(draft, target.ink, style))}
+                        >
+                            {style}
+                        </button>
+                    ))}
+                </div>
+                <div className="row">
+                    <button
+                        disabled={!!target.protectedBy}
+                        aria-pressed={compare && !target.protectedBy}
+                        onClick={() => showComparison(!compare)}
+                    >
+                        Compare
+                    </button>
+                    <button onClick={() => pause(!paused)}>{paused ? 'Resume preview' : 'Pause preview'}</button>
+                </div>
+            </div>
+            <div className="paint-options">
+                <PaintColour targets={targets} index={index} select={select} />
+                <FinishChoices draft={draft} ink={target.ink} disabled={!!target.protectedBy} apply={apply} />
+            </div>
+        </>
+    );
+}
+
+interface PaintColourProps {
+    readonly targets: ReturnType<typeof effectTargets>;
+    readonly index: number;
+    readonly select: (index: number) => void;
+}
+
+function PaintColour({ targets, index, select }: PaintColourProps) {
+    const target = targets[index];
     return (
         <>
             <label>
                 <i style={{ background: palette[target.ink - 1].colour }} />Paint colour
-                <select
-                    aria-label="Paint colour"
-                    value={index}
-                    onChange={(e) => select(Number(e.target.value))}
-                >
+                <select aria-label="Paint colour" value={index} onChange={(e) => select(Number(e.target.value))}>
                     {targets.map(({ ink }, i) => (
                         <option key={ink} value={i}>
                             {colourNames[(ink - 1) % colours.length]} · {palette[ink - 1].material}
@@ -128,15 +175,47 @@ function PaintChoices({ source, draft, preview }: PaintChoicesProps) {
             <small>
                 {target.protectedBy
                     ? 'Unlock or show ' + target.protectedBy + ' first.'
-                    : 'Paint matching blocks. Custom faces keep their finish.'}
+                    : 'Matching blocks only. Custom faces stay as drawn.'}
             </small>
+        </>
+    );
+}
+
+interface FinishChoicesProps {
+    readonly draft: WorldObject;
+    readonly ink: number;
+    readonly disabled: boolean;
+    readonly apply: (item: WorldObject) => void;
+}
+
+function FinishChoices({ draft, ink, disabled, apply }: FinishChoicesProps) {
+    const current = resolvePaintFinish(draft, ink);
+    const { style } = current.properties;
+    return (
+        <>
+            <div className="paint-styles">
+                {[...drawingStyles.slice(3), undefined].map((choice) => (
+                    <button
+                        key={choice ?? 'Original'}
+                        disabled={disabled}
+                        aria-pressed={style === choice}
+                        onClick={() => apply(withDrawingStyle(draft, ink, choice))}
+                    >
+                        {choice ?? 'Original'}
+                    </button>
+                ))}
+            </div>
             <div className="paint-spells">
                 {Object.entries(paints).map(([name, finish]) => (
                     <button
                         key={name}
-                        disabled={!!target.protectedBy || matches(current, finish)}
+                        disabled={disabled || matches(current, finish)}
                         aria-pressed={matches(current, finish)}
-                        onClick={() => preview(withPaintFinish(draft, target.ink, finish))}
+                        onClick={() =>
+                            apply(withPaintFinish(draft, ink, {
+                                effect: finish.effect,
+                                properties: style ? { ...finish.properties, style } : finish.properties
+                            }))}
                     >
                         {name}
                     </button>

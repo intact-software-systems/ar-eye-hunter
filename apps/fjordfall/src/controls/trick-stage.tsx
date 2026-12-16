@@ -27,7 +27,9 @@ interface TrickPose {
     readonly roll: number;
 }
 
-function useStage(drawing: WorldObject, level = 3) {
+type PreviewDrawing = WorldObject | readonly [WorldObject, WorldObject, WorldObject];
+
+function useStage(drawing: PreviewDrawing, level = 3) {
     const canvas = useRef<HTMLCanvasElement>(null);
     const stage = useRef<ReturnType<typeof createTrickStage> | undefined>(undefined);
     const [failed, setFailed] = useState(false);
@@ -112,12 +114,14 @@ export function computeTrickPose(move: TrickMove | undefined, progress: number, 
     };
 }
 
-export function createTrickStage(canvas: HTMLCanvasElement, drawing: WorldObject, level = 3) {
+export function createTrickStage(canvas: HTMLCanvasElement, drawing: PreviewDrawing, level = 3) {
     const renderer = new THREE.WebGLRenderer({ canvas, antialias: level > 0, alpha: true });
     let atlas: SurfaceAtlas | undefined;
-    let model: CreationMesh | undefined;
+    const models: CreationMesh[] = [];
     function dispose(failed = false) {
-        model?.dispose();
+        for (const model of models) {
+            model.dispose();
+        }
         atlas?.material.dispose();
         atlas?.map.dispose();
         renderer.dispose();
@@ -128,11 +132,14 @@ export function createTrickStage(canvas: HTMLCanvasElement, drawing: WorldObject
     try {
         renderer.setPixelRatio(Math.min(devicePixelRatio, level === 0 ? 1 : 2));
         atlas = new SurfaceAtlas();
-        model = new CreationMesh(drawing, atlas.material);
-        const view = startStage(canvas, renderer, createPivot(model));
+        for (const item of 'sketch' in drawing ? [drawing] : drawing) {
+            models.push(new CreationMesh(item, atlas.material));
+        }
+        const view = startStage(canvas, renderer, models.map(createPivot));
         return {
-            life: { ...view.life, model },
+            life: { ...view.life, model: models[0] },
             atlas,
+            animated: models.some((model) => model.pieces.some((piece) => piece.surface.animated)),
             draw: view.draw,
             showHome: view.showHome,
             dispose() {
@@ -171,11 +178,30 @@ function seatDrawing(pivot: THREE.Group, floor: number) {
     pivot.position.y = floor - (bounds.isEmpty() ? 0 : bounds.min.y);
 }
 
-function startStage(canvas: HTMLCanvasElement, renderer: THREE.WebGLRenderer, pivot: THREE.Group) {
+function frameStage(
+    camera: THREE.OrthographicCamera,
+    pivots: THREE.Group[],
+    { aspect, house }: { aspect: number; house: boolean; }
+) {
+    camera.left = house ? -Math.max(2.45, aspect * 1.88) : -1.05 * Math.max(1, aspect * 1.35);
+    camera.right = -camera.left;
+    if (pivots.length > 1) {
+        camera.right = Math.max(pivots.length, aspect);
+        camera.left = -camera.right;
+        pivots.forEach((drawing, i) => {
+            drawing.position.x = (2 * i + 1 - pivots.length) * camera.right / pivots.length;
+        });
+    }
+    camera.top = camera.right / aspect;
+    camera.bottom = -camera.top;
+    camera.updateProjectionMatrix();
+}
+function startStage(canvas: HTMLCanvasElement, renderer: THREE.WebGLRenderer, pivots: THREE.Group[]) {
+    const pivot = pivots[0];
     const scene = new THREE.Scene();
     const sun = new THREE.DirectionalLight(0xfff6da, 2.3);
     sun.position.set(-3, 6, 4);
-    scene.add(pivot, sun, new THREE.HemisphereLight(0xeefaff, 0xcbc0bc, 1.95));
+    scene.add(...pivots, sun, new THREE.HemisphereLight(0xeefaff, 0xcbc0bc, 1.95));
 
     const camera = new THREE.OrthographicCamera(-1, 1, 1, -1, .1, 10);
     camera.position.z = 4;
@@ -186,12 +212,7 @@ function startStage(canvas: HTMLCanvasElement, renderer: THREE.WebGLRenderer, pi
             return;
         }
         renderer.setSize(clientWidth, clientHeight, false);
-        const aspect = clientWidth / clientHeight;
-        camera.left = house ? -Math.max(2.45, aspect * 1.88) : -1.05 * Math.max(1, aspect * 1.35);
-        camera.right = -camera.left;
-        camera.top = camera.right / aspect;
-        camera.bottom = -camera.top;
-        camera.updateProjectionMatrix();
+        frameStage(camera, pivots, { aspect: clientWidth / clientHeight, house: !!house });
         renderer.render(scene, camera);
     }
     function clearHouse() {
@@ -201,10 +222,7 @@ function startStage(canvas: HTMLCanvasElement, renderer: THREE.WebGLRenderer, pi
             house = undefined;
         }
     }
-    function stop() {
-        clearHouse();
-        unwatch();
-    }
+
     const unwatch = watchStage(canvas, resize);
     return {
         life: { scene, camera, renderer, pivot },
@@ -220,11 +238,16 @@ function startStage(canvas: HTMLCanvasElement, renderer: THREE.WebGLRenderer, pi
             resize();
         },
         draw({ lift, yaw, roll }: TrickPose) {
-            pivot.position.y = lift - .32;
-            pivot.rotation.set(.15, yaw + .24, roll, 'ZXY');
+            for (const drawing of pivots) {
+                drawing.position.y = lift - .32;
+                drawing.rotation.set(.15, yaw + .24, roll, 'ZXY');
+            }
             renderer.render(scene, camera);
         },
-        stop
+        stop() {
+            clearHouse();
+            unwatch();
+        }
     };
 }
 
@@ -245,7 +268,7 @@ function createPivot(model: CreationMesh) {
 interface ModelPreviewProps {
     readonly label: string;
     readonly yaw?: number;
-    readonly drawing: WorldObject;
+    readonly drawing: PreviewDrawing;
     readonly level: number;
     readonly paused: boolean;
 }
@@ -262,7 +285,7 @@ export function ModelPreview({ drawing, level, paused, label, yaw = 0 }: ModelPr
             preview.draw({ lift: .32, yaw, roll: 0 });
         };
         render();
-        if (!paused) {
+        if (!paused && preview.animated) {
             const timer = window.setInterval(render, 125);
             return () => window.clearInterval(timer);
         }

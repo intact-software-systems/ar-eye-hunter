@@ -3,7 +3,11 @@ import Ajv from 'ajv';
 import { abilities } from '../abilities/ability.ts';
 import { gaits } from '../abilities/travel-design.ts';
 import { AREA, MAX_DEPTH } from '../drawing/extrusion.ts';
-import { palette, surfaceEffects } from '../drawing/palette.ts';
+import {
+    drawingStyles,
+    palette,
+    surfaceEffects
+} from '../drawing/palette.ts';
 import { objectives } from '../games/game-definition.ts';
 import { directions, layerLimit } from '../layers/drawing-layers.ts';
 import { partIdSchema, partsSchema } from '../parts/parts-schema.ts';
@@ -46,7 +50,7 @@ export const paintPropertiesSchema = record({
     transparency: integer(0, 100),
     gloss: integer(0, 100),
     reflection: integer(0, 100)
-});
+}, { style: { enum: drawingStyles } });
 function list(items: object, maxItems: number, minItems = 0) {
     return { type: 'array', items, maxItems, minItems };
 }

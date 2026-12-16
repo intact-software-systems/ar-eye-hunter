@@ -1,7 +1,15 @@
 import { palette } from '../drawing/palette.ts';
 import { PresetLibrary } from '../library/preset-library.tsx';
-import { isFinishFile, readFinishFile, type FinishFile } from './finish-file.ts';
-import { isPatternFile, readPatternFile, type PatternFile } from './pattern-file.ts';
+import {
+    isFinishFile,
+    readFinishFile,
+    type FinishFile
+} from './finish-file.ts';
+import {
+    isPatternFile,
+    readPatternFile,
+    type PatternFile
+} from './pattern-file.ts';
 import type { PixelPattern } from './pixel-pattern.ts';
 
 interface LibraryProps {
@@ -63,6 +71,7 @@ export function FinishLibrary({ current, apply }: FinishLibraryProps) {
             apply={apply}
             describe={({ properties, effect }) => (
                 <small>
+                    {properties.style && properties.style + ' · '}
                     {effect === 'None' ? 'Still' : effect} · {properties.transparency}% transparent ·{' '}
                     {properties.gloss}% gloss · {properties.reflection}% reflection
                 </small>

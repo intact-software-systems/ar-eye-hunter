@@ -1,9 +1,17 @@
 import { jsonEquals } from '@shared/repository/state-utils.ts';
 
 import { exposedFaces, resolveFaceInk } from '../drawing/extrusion.ts';
-import { palette, type PaintProperties, type SurfaceFinish } from '../drawing/palette.ts';
+import {
+    palette,
+    type PaintProperties,
+    type SurfaceFinish
+} from '../drawing/palette.ts';
 import type { BlockProjection } from '../layers/block-projections.ts';
-import { composeDrawing, type Drawing, type DrawingLayer } from '../layers/drawing-layers.ts';
+import {
+    composeDrawing,
+    type Drawing,
+    type DrawingLayer
+} from '../layers/drawing-layers.ts';
 import type { WorldObject } from '../world/fjord-world.ts';
 import { withFaceFinishes } from './face-paint.ts';
 import { connected } from './pixel-pattern.ts';
@@ -12,10 +20,10 @@ export const finishFields = ['transparency', 'gloss', 'reflection'] as const;
 export const finishScopes = ['One face', 'One block', 'Connected colour', 'Drawing layer'] as const;
 export type FinishScope = typeof finishScopes[number];
 export type FinishChange = { readonly effect: SurfaceFinish['effect']; } | {
-    readonly field: keyof PaintProperties;
+    readonly field: typeof finishFields[number];
     readonly value: number;
 } | { readonly preset: SurfaceFinish; };
-export type MixedFinish = Readonly<Record<keyof PaintProperties | 'effect', boolean>>;
+export type MixedFinish = Readonly<Record<typeof finishFields[number] | 'effect', boolean> & { style?: true; }>;
 interface FinishPick {
     readonly item: WorldObject;
     readonly view: BlockProjection;
@@ -38,7 +46,12 @@ export function computeFinishArea(pick: FinishPick): FinishArea {
     const { item, view, point, scope, source } = pick;
     const block = view.blocks[point];
     const sample = resolveFaceFinish(item, view, block * 6 + view.face);
-    const mixed = { effect: false, gloss: false, reflection: false, transparency: false };
+    const mixed: { -readonly [K in keyof MixedFinish]: MixedFinish[K]; } = {
+        effect: false,
+        gloss: false,
+        reflection: false,
+        transparency: false
+    };
     const blocked = (issue: string): FinishArea => ({
         item,
         view,
@@ -77,6 +90,9 @@ export function computeFinishArea(pick: FinishPick): FinishArea {
         }
         custom += Number(!!item.sketch.faceFinishes?.[address]);
         const current = resolveFaceFinish(item, view, address);
+        if (current.properties.style !== sample.properties.style) {
+            mixed.style = true;
+        }
         mixed.effect ||= current.effect !== sample.effect;
         for (const field of finishFields) {
             mixed[field] ||= current.properties[field] !== sample.properties[field];
@@ -140,4 +156,13 @@ export function resolvePaintFinish(item: WorldObject, ink: number): SurfaceFinis
         transparency: effect === 'Water' ? 16 : glass ? 39 : 0
     };
     return { effect, properties };
+}
+
+export function withDrawingStyle(item: WorldObject, ink: number, style: PaintProperties['style']): WorldObject {
+    const { style: previous, ...numbers } = resolvePaintFinish(item, ink).properties;
+    if (previous === style) {
+        return item;
+    }
+    const properties = style ? { ...numbers, style } : numbers;
+    return { ...item, paintProperties: { ...item.paintProperties, [ink]: properties } };
 }

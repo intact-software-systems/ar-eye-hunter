@@ -8,17 +8,21 @@ import {
     type Volume
 } from '../drawing/extrusion.ts';
 import {
-    colours,
-    finishes,
+    drawingStyles,
     palette,
     surfaceEffects
 } from '../drawing/palette.ts';
 import { shadePaint } from '../materials/finish-shader.ts';
 import type { WorldObject } from '../world/fjord-world.ts';
+import {
+    animateSurfacePixels,
+    createSurfacePixels,
+    height,
+    rows,
+    tiles,
+    width
+} from './surface-pixels.ts';
 
-const tiles = colours.length;
-const rows = finishes.length + surfaceEffects.length;
-const tileSize = 16;
 const axes = [
     [-1, 0, 0, 0, 0, 1, 0, 1, 0],
     [1, 0, 0, 0, 0, -1, 0, 1, 0],
@@ -27,47 +31,14 @@ const axes = [
     [0, 0, -1, -1, 0, 0, 0, 1, 0],
     [0, 0, 1, 1, 0, 0, 0, 1, 0]
 ];
-function textureValue(material: string, x: number, y: number) {
-    const grain = ((x * 39 + y * 13 + x * y * 7) % 29) / 29;
-    switch (material) {
-        case 'Timber':
-            return (y % 5 === 0 ? 0.62 : 0.82) + 0.1 * grain + 0.1 * Math.sin(y + x * 0.15);
-        case 'Glass':
-            return (x + y) % 13 < 3 ? 1.4 : 0.95;
-        case 'Steel':
-            return (x === 1 || y === 1 || x === 14 || y === 14) ? 0.64 : 1.04 + 0.18 * Math.sin((x + y) / 4);
-        default:
-            return (x === 0 || y === 0) ? 0.84 : 0.96 + grain * 0.08;
-    }
-}
-
-const width = tiles * tileSize;
-const height = rows * tileSize;
-function pixel(tile: number, x: number, y: number) {
-    return (tile % tiles * tileSize + x + (Math.floor(tile / tiles) * tileSize + y) * width) * 4;
-}
-
 // Every object shares the same map. The upper rows are animated variants of each pigment.
 export class SurfaceAtlas {
-    private readonly bytes = new Uint8Array(width * height * 4);
+    private readonly bytes = createSurfacePixels();
     readonly map = new THREE.DataTexture(this.bytes, width, height);
     readonly material = new THREE.MeshLambertMaterial({ map: this.map, transparent: true });
     private frame = -1;
     constructor() {
         this.map.colorSpace = THREE.SRGBColorSpace;
-        palette.forEach(({ colour, material }, index) => {
-            const base = new THREE.Color(colour).convertLinearToSRGB().toArray();
-            for (let y = 0; y < tileSize; y++) {
-                for (let x = 0; x < tileSize; x++) {
-                    const offset = pixel(index, x, y);
-                    const factor = textureValue(material, x, y);
-                    for (let channel = 0; channel < 3; channel++) {
-                        this.bytes[offset + channel] = Math.min(255, base[channel] * 255 * factor);
-                    }
-                    this.bytes[offset + 3] = material === 'Glass' ? 155 : 255;
-                }
-            }
-        });
         this.animate(0, false);
     }
     animate(seconds: number, reduced: boolean) {
@@ -76,35 +47,7 @@ export class SurfaceAtlas {
             return;
         }
         this.frame = frame;
-        const phase = frame * Math.PI / 16;
-        for (let y = 0; y < tileSize; y++) {
-            for (let x = 0; x < tileSize; x++) {
-                const wave = Math.sin(y * 1.15 + phase * 2 + Math.cos(x * .7 + phase));
-                const crack = Math.sin(x * .85 + Math.cos(y * .6 + phase)) +
-                    Math.cos(y * .85 + Math.sin(x * .55 - phase));
-                const pulse = (1 + Math.cos(phase * 2 - Math.hypot(x - 7.5, y - 7.5) * .75)) * .5;
-                for (let i = 0; i < tiles; i++) {
-                    const source = pixel(i, x, y);
-                    const water = pixel(palette.length + i, x, y);
-                    const lava = water + width * tileSize * 4;
-                    const light = lava + width * tileSize * 4;
-                    for (let c = 0; c < 3; c++) {
-                        const pigment = this.bytes[source + c];
-                        this.bytes[water + c] = Math.min(
-                            255,
-                            pigment * .48 + c * 48 + (wave > .78 ? 89 : 24 + wave * 18)
-                        );
-                        this.bytes[lava + c] = crack > .35
-                            ? pigment * .24 + 14
-                            : Math.min(255, pigment * .36 + (c === 0 ? 224 : c === 1 ? 74 - crack * 46 : 12));
-                        this.bytes[light + c] = Math.min(255, pigment * (.66 + pulse * .44) + pulse * 86);
-                    }
-                    this.bytes[water + 3] = 215;
-                    this.bytes[lava + 3] = 255;
-                    this.bytes[light + 3] = 255;
-                }
-            }
-        }
+        animateSurfacePixels(this.bytes, frame * Math.PI / 16);
         this.map.needsUpdate = true;
     }
 }
@@ -155,10 +98,15 @@ export function createVoxelMesh(
         if (finishesByVertex) {
             for (let corner = 0; corner < 4; corner++) {
                 if (finish) {
-                    finishesByVertex.push(1 - finish.transparency / 100, finish.gloss / 100, finish.reflection / 100);
+                    finishesByVertex.push(
+                        1 - finish.transparency / 100,
+                        finish.gloss / 100,
+                        finish.reflection / 100,
+                        finish.style ? drawingStyles.indexOf(finish.style) + 1 : 0
+                    );
                 }
                 else {
-                    finishesByVertex.push(-1, 0, 0);
+                    finishesByVertex.push(-1, 0, 0, 0);
                 }
             }
         }
@@ -174,7 +122,7 @@ export function createVoxelMesh(
     geometry.setAttribute('normal', new THREE.Float32BufferAttribute(surface.normals, 3));
     geometry.setAttribute('uv', new THREE.Float32BufferAttribute(surface.uv, 2));
     if (finishesByVertex) {
-        geometry.setAttribute('paintFinish', new THREE.Float32BufferAttribute(finishesByVertex, 3));
+        geometry.setAttribute('paintFinish', new THREE.Float32BufferAttribute(finishesByVertex, 4));
         shadePaint(material);
     }
     geometry.setIndex(surface.indices);

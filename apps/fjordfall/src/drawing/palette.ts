@@ -44,7 +44,20 @@ export interface SurfaceFinish {
     readonly properties: PaintProperties;
 }
 
+export const drawingStyles = [
+    'Painted wood',
+    'Plush',
+    'Ice',
+    'Clay',
+    'Glass',
+    'Metal',
+    'Crystal',
+    'Paper',
+    'Jelly',
+    'Magical'
+] as const;
 export interface PaintProperties {
+    readonly style?: typeof drawingStyles[number];
     readonly transparency: number;
     readonly gloss: number;
     readonly reflection: number;
