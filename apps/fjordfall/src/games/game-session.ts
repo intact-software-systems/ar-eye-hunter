@@ -213,7 +213,8 @@ export class GameSession {
         }
         return true;
     }
-    private contact({ player, goal, target, space, tick }: GameSession.Contact) {
+    private contact(contact: GameSession.Contact) {
+        const { player, goal, target, space, tick } = contact;
         const run = this.run(player);
         if (this.steps && this.steps[run.earned.size]?.goal !== goal) {
             return false;
@@ -238,13 +239,7 @@ export class GameSession {
             return false;
         }
         if (goal.kind === 'Build') {
-            if (this.built.has(goal.object) || (goal.item && !player.inventory.delete(goal.item))) {
-                return false;
-            }
-            this.built.set(goal.object, { name: run.team, points: goal.points });
-            this.builders.add(player.id);
-            target.altitude = 0;
-            target.lit = true;
+            this.build(contact, run);
             return false;
         }
         if (goal.kind === 'Craft') {
@@ -275,6 +270,21 @@ export class GameSession {
         target.lit = true;
         return this.steps ? run.earned.size === this.steps.length : finish;
     }
+
+    private build({ player, goal, target }: GameSession.Contact, run: Run) {
+        if (this.built.has(goal.object) || (goal.item && !player.inventory.delete(goal.item))) {
+            return;
+        }
+        this.built.set(goal.object, { name: run.team, points: goal.points });
+        this.builders.add(player.id);
+        target.altitude = 0;
+        target.lit = true;
+    }
+
+    hasEarned(playerId: string, object: string) {
+        return this.runs.get(playerId)?.earned.has(object) ?? false;
+    }
+
     nextObjective(player: Participant) {
         const run = this.runs.get(player.id);
         if (run && !this.winner) {

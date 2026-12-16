@@ -2,7 +2,9 @@ import { expect, it } from 'vitest';
 
 import { setAbility } from '../../../../apps/fjordfall/src/abilities/ability.ts';
 import { starter } from '../../../../apps/fjordfall/src/drawing/starters.ts';
+import { createAdventure } from '../../../../apps/fjordfall/src/games/create-adventure.ts';
 import { createDeepBlue } from '../../../../apps/fjordfall/src/games/fantasy/deep-blue.ts';
+import { journeyFor } from '../../../../apps/fjordfall/src/games/fantasy/journeys.ts';
 import { underwaterAdventure } from '../../../../apps/fjordfall/src/games/reef.ts';
 import { idleInput, SoloPlay } from '../../../../apps/fjordfall/src/play/solo-play.ts';
 import { createObject, createWorld } from '../../../../apps/fjordfall/src/world/fjord-world.ts';
@@ -92,6 +94,24 @@ it('keeps the Split reef on the seabed when the player adds a light', () => {
     play.startAtCreation('ride');
     const frame = play.advance(1 / 60, idleInput);
     expect(frame.poses.find((pose) => pose.id === 'crag')).toMatchObject({ y: -11 });
+});
+
+it('keeps the starter submarine in third person while passing through the collected pearl', () => {
+    const adventure = 'The Deep Blue';
+    const source = { ...ride, sketch: starter(journeyFor(adventure)!.example.rows) };
+    const world = createAdventure({ world: createWorld('pickup'), source, power: 'Drive', adventure });
+    const play = new SoloPlay(world.right!);
+    play.startAtCreation('ride');
+    const input = { ...idleInput, move: 1, aspect: 390 / 844 };
+    let frame = play.advance(1 / 60, input);
+    expect(frame.poses.some((pose) => pose.id === 'pearl')).toBe(true);
+    for (let tick = 0; tick < 120; tick++) {
+        frame = play.advance(1 / 60, input);
+        const submarine = frame.poses.find((pose) => pose.id === 'ride')!;
+        expect(frame.camera.z - submarine.z).toBeGreaterThan(2);
+    }
+    expect(frame.game?.inventory).toEqual(['Pearl']);
+    expect(frame.poses.some((pose) => pose.id === 'pearl')).toBe(false);
 });
 
 it('keeps an ordinary vehicle at the surface when diving outside the quest', () => {

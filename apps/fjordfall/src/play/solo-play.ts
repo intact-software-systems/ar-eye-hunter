@@ -6,6 +6,7 @@ import { canTransform, type TravelForm } from '../abilities/travel-design.ts';
 import type { ActiveWorldEffect, WorldEffectControl } from '../abilities/world-effect.ts';
 import { BridgeDelivery, isBrokenBridge } from '../games/broken-bridge.ts';
 import { adventureFor, type Adventure } from '../games/create-adventure.ts';
+import { fantasyDestination } from '../games/fantasy/destination.ts';
 import type { GameStatus } from '../games/game-definition.ts';
 import { GameSession } from '../games/game-session.ts';
 import type { HostPermissions } from '../multiplayer/host-permissions.ts';
@@ -17,8 +18,13 @@ import {
     type sounds
 } from '../rules/object-rule.ts';
 import { RuleTimeline } from '../rules/rule-timeline.ts';
-import type { FjordWorld, GroundPoint, WorldObject } from '../world/fjord-world.ts';
+import type {
+    FjordWorld,
+    GroundPoint,
+    WorldObject
+} from '../world/fjord-world.ts';
 import type { WorldPortal } from '../world/workspace-slot.ts';
+import { computePlayPoses } from './compute-play-poses.ts';
 import { createPlayObjects } from './create-play-objects.ts';
 import { fly } from './creative-flight.ts';
 import { FishMeal } from './fish-meal.ts';
@@ -180,13 +186,14 @@ export class SoloPlay {
     private readonly adventure?: Adventure;
     private readonly lighthousePier?: GroundPoint;
     private readonly rescueMarkers?: ReadonlySet<string>;
+    private readonly pickups?: ReadonlySet<string>;
     private readonly terrain;
-    private space(exclude?: Participant) {
+    private space(exclude?: Participant, objects: readonly PlayObject[] = this.objects) {
         return {
             ...computePlaySpace(
                 this.companion?.body.item.swim
-                    ? this.objects.filter((other) => other !== this.companion?.body)
-                    : this.objects,
+                    ? objects.filter((other) => other !== this.companion?.body)
+                    : objects,
                 this.players.values(),
                 exclude
             ),
@@ -212,6 +219,11 @@ export class SoloPlay {
         }
         if (adventure === 'Rescue' && world.game) {
             this.rescueMarkers = new Set(world.game.objectives.map((goal) => goal.object));
+        }
+        if (world.game && fantasyDestination(world.game)) {
+            this.pickups = new Set(
+                world.game.objectives.filter((goal) => goal.kind === 'Collect').map((goal) => goal.object)
+            );
         }
         this.spawn = world.game?.spawn ?? swimShore(world);
         if (world.game) {
@@ -610,7 +622,7 @@ export class SoloPlay {
         return this.tripCamera.present(playback, {
             player: this.players.get('solo'),
             companion: this.companion?.body,
-            objects: this.objects,
+            objects: this.visibleObjects(true),
             terrain: this.terrain
         });
     }
@@ -1019,48 +1031,27 @@ export class SoloPlay {
         target.open = open;
     }
 
-    private spin(item: FjordWorld['objects'][number], axis: 'x' | 'z') {
-        const settings = item.abilities;
-        return settings?.enabled.includes('Spin') && settings.axis === axis
-            ? this.tick * step * settings.spin * Math.PI / 180
-            : 0;
+    private visibleObjects(solo: boolean) {
+        const pickups = this.pickups;
+        if (!solo || !pickups?.size || this.access) {
+            return this.objects;
+        }
+        return this.objects.filter(({ item }) =>
+            item.solid || !pickups.has(item.id) || !this.game?.hasEarned('solo', item.id)
+        );
     }
-    private poses(solo: boolean) {
-        const visible = solo && this.adventure && this.companion && !this.access
-            ? [...this.objects, this.companion.body]
-            : this.objects;
-        return visible.filter((object) =>
-            !object.broken && !(this.companion?.waiting && this.companion.body === object)
-        ).map((
-            { box, elevation, hoist, item, flashTick, lit, animations, breach, swimTicks, flying, groundMetres }
-        ) => ({
-            id: item.id,
-            x: box.x,
-            z: box.z,
-            yaw: box.yaw,
-            ...(solo && item.swimDesign ? { swimTicks } : {}),
-            ...(solo && item.travelDesign
-                ? {
-                    travel: {
-                        flying: flying ||
-                            (this.companion?.body.item === item && this.companion.travelling &&
-                                this.companion.movement === 'Fly'),
-                        metres: groundMetres
-                    }
-                }
-                : {}),
-            y: elevation,
-            ...(hoist ? { hoist } : {}),
-            animations: [...animations].map(([id, start]) => ({ id, start: this.completedTicks + start })),
-            rx: this.spin(item, 'x'),
-            rz: breach?.pitch ?? this.spin(item, 'z'),
-            lit: lit || this.tick - flashTick < 15 ||
-                (this.adventure === 'The Lost Lighthouse' && this.companion?.body.item === item)
-        }));
-    }
+
     private frames(players: readonly Participant[], solo: boolean) {
-        const space = this.space();
-        const poses = this.poses(solo);
+        const objects = this.visibleObjects(solo);
+        const space = this.space(undefined, objects);
+        const poses = computePlayPoses({
+            objects,
+            solo,
+            adventure: this.access ? undefined : this.adventure,
+            companion: this.companion,
+            tick: this.tick,
+            completedTicks: this.completedTicks
+        });
         const walkers = players.filter((player) =>
             !player.spectating && (!player.driver || player.driver.item.abilities?.rideable)
         ).map(({ id, pedestrian, yaw, floor, altitude, driver }) => ({
