@@ -157,6 +157,28 @@ Watch for the [expanding ring](first-play/phone-wake-ring.png), a smaller
 wake near the surface and bubbles as it dives. Low graphics and reduced
 motion leave these effects off.
 
+### Follow the breeze
+
+Choose **Grasslands**. Watch a patch of blue and yellow flowers, then
+look up at the pines. The crowns lean a little later than the petals.
+A loose leaf shows which way the breeze is blowing.
+
+To see it reach water, try **Edit world → Build → Terrain → Lake** at
+X 4, Z 0 with radius 4. Apply the brush, choose **Done** and enter the
+world. Look for reeds along the bank and streaks crossing the pool.
+Paint over a clump, then **Undo** to bring it back.
+
+| Grasslands on a WebKit phone profile | View |
+| --- | --- |
+| The same pool before planting | [Open bank](first-play/phone-meadow-before.png) |
+| High graphics with residents hidden | [Flowers and reeds](first-play/phone-meadow-pool.png) |
+| A visit with Bramble | [Bramble in the meadow](first-play/phone-meadow-bramble.png) |
+
+**Low** and reduced motion hold the plants still. For a clear building
+site, set **Vegetation** to zero when designing Grasslands or start with
+**Blank world**. Decorative plants let you select the ground through them.
+Trees made from editable blocks still work like other blocks.
+
 ### Draw a map
 
 Select **Draw map**. Use **Relief** to fill a blank world with water, brush in islands and draw a line of hills. On Sky Islands, **Gap** paints open sky. The white ring marks your protected starting area. Switch to **Biomes** to paint meadow, dunes, tundra or cliffs without changing heights. Raise **Blend edges** to soften slopes and mix surface colours.

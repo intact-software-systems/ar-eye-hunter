@@ -92,6 +92,11 @@ while the water still looks dark. Player observations remain open.
 
 ### Phase 2 · Wind and living vegetation
 
+[Follow a gust past a painted pool](../../apps/fjordfall/README.md#follow-the-breeze).
+The [planting rules](../../docs/decisions/fjordfall/fj63.md#fj63) keep
+the [five-part kit](../../assets/3d/fjord-meadow/) separate from editable
+trees and player drawings.
+
 **I can see a breeze travel from the meadow to the water.** Stand still
 in Grasslands and watch a gust pass through grass, flowers, a pine crown
 and the reeds along a pool. Follow its direction by watching a loose leaf.
