@@ -17,7 +17,7 @@ export function toModelLevels(levels: readonly PreparedAssetLevel[], heightMetre
 export async function prepareModelLevels(id: string): Promise<PreparedAssetLevel[]> {
     const directory = 'assets/3d/' + id;
     const description = JSON.parse(readFileSync(directory + '/asset.json', 'utf8'));
-    const result = await optimizeAsset(readFileSync(directory + '/' + id + '.glb'), description, description.budget);
+    const result = await optimizeAsset(readFileSync(directory + '/' + id + '.glb'), description, { id, budget: description.budget });
     if (!result.right) {
         throw new Error(result.left);
     }

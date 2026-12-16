@@ -6,6 +6,7 @@ import { Either } from '../../packages/shared/resilience/Either.ts';
 export interface SelectedAsset {
     readonly id: string;
     readonly budget: AssetBudget;
+    readonly fullDetailOnly?: boolean;
 }
 
 export interface AssetDescription {
@@ -62,7 +63,7 @@ const isAssetSelection = schema.compile<SelectedAsset[]>({
         type: 'object',
         required: ['id', 'budget'],
         additionalProperties: false,
-        properties: { id: { type: 'string', pattern: identifier.source }, budget }
+        properties: { id: { type: 'string', pattern: identifier.source }, budget, fullDetailOnly: { type: 'boolean' } }
     }
 });
 
