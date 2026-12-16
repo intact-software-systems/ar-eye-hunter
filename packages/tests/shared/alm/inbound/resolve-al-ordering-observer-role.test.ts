@@ -2,13 +2,43 @@ import { describe, expect, it } from 'vitest';
 
 import type { ALMessage, ALTargets } from '@shared/al-contracts/al-contract.ts';
 import type { ALOrderingObserverRole } from '@shared/al-contracts/al-runtime.ts';
-import { resolveALOrderingObserverRole } from '@shared/alm/inbound/admission/resolve-al-ordering-observer-role.ts';
+import {
+    computeALInboundSlotScan,
+    resolveALOrderingObserverRole,
+    toALInboundListedSlots
+} from '@shared/alm/inbound/admission/resolve-al-ordering-observer-role.ts';
 
 const ROOM = { applicationId: 'app', workspaceId: 'workspace', groupId: 'room' };
 const FROZEN_TO_SELF: ALTargets = { mode: 'multicast', groupRef: ROOM, recipientPeerIds: ['self', 'other'], snapshotVersion: 3 };
 const FROZEN_TO_OTHERS: ALTargets = { mode: 'multicast', groupRef: ROOM, recipientPeerIds: ['other'], snapshotVersion: 3 };
 const UNFROZEN: ALTargets = { mode: 'multicast', groupRef: ROOM };
 const UNICAST_TO_OTHER: ALTargets = { mode: 'unicast', toPeerId: 'other' };
+
+describe('computeALInboundSlotScan', () => {
+    const RANGE = { trackKey: 'chat:sender:0', completedThrough: 4, beforeSeq: 30 };
+
+    // A session reads a track's slots as on main: one list, in listed order.
+    it('lists a session\'s slots and reads none one by one', () => {
+        const range = { ...RANGE, observer: 'addressed' as const };
+        const listed = [{ seq: 20 }, { seq: 3 }, { seq: 9 }];
+
+        expect(computeALInboundSlotScan(range)).toEqual({ pointReadSeqs: [], lists: true });
+        expect(toALInboundListedSlots(listed, range)).toBe(listed);
+    });
+
+    it('reads the WS server\'s first sequences above the progress one by one, and lists only past them', () => {
+        const range = { ...RANGE, observer: 'every-track' as const };
+
+        expect(computeALInboundSlotScan(range)).toEqual({ pointReadSeqs: [5, 6, 7, 8, 9, 10, 11, 12], lists: true });
+        expect(toALInboundListedSlots([{ seq: 30 }, { seq: 20 }, { seq: 12 }, { seq: 13 }], range))
+            .toEqual([{ seq: 13 }, { seq: 20 }]);
+    });
+
+    it('lists nothing at the WS server for a range its point reads cover', () => {
+        expect(computeALInboundSlotScan({ ...RANGE, beforeSeq: 7, observer: 'every-track' }))
+            .toEqual({ pointReadSeqs: [5, 6], lists: false });
+    });
+});
 
 describe('resolveALOrderingObserverRole', () => {
     it.each<[string, ALTargets, boolean, 'addressed' | 'every-track', ALOrderingObserverRole]>([
