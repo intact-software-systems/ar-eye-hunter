@@ -738,12 +738,14 @@ export class FjordScene {
         this.effects?.configure(level, cove, reduced);
         this.effects?.animate(performance.now() / 1000);
         const center = this.playing ? this.camera.position : this.build.center;
+        const depth = this.playing && this.terrain ? cameraDepth(this.terrain, center) : 0;
         this.daylight.illuminate(this.terrain, center, {
             seconds: this.playing ? this.playTime : this.surveySeconds,
+            skyVisible: !depth && this.lens === this.camera && this.scene.background === this.daylight.sky,
+            reduced,
             level
         });
         this.daylight.fog.density = (this.terrain ? this.terrain.fog / 1000 : .012) * [1.45, 1.15, 1, .9][level];
-        const depth = this.playing && this.terrain ? cameraDepth(this.terrain, center) : 0;
         const seconds = reduced ? 0 : this.playTime;
         this.weather.draw(
             this.playing && !depth ? this.terrain : undefined,

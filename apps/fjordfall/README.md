@@ -111,6 +111,8 @@ To make a shelter, raise a drawing above the path and turn on **Solid**. Rain an
 
 In an existing landscape, open **Build → Terrain** to change the cycle. Check **Night** to start at midnight. Pausing solo play stops the light, and shared worlds use the room clock. Worlds and templates save the starting light and cycle length. Choose **Off** to keep the light fixed.
 
+For the [northern lights](first-play/phone-northern-sky.png), choose **Clear** weather and **Night**. Enter the world and look towards the horizon. Try **Day cycle → 2 minutes** to see sunrise and sunset, or freeze the view in **Photo mode**. Low graphics and reduced motion keep the ribbons still.
+
 | Screen | Sunset | Midnight |
 | --- | --- | --- |
 | Desktop | [Sunset](first-play/desktop-cycle-sunset.png) | [Midnight](first-play/desktop-cycle-midnight.png) |

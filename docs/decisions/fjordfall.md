@@ -59,3 +59,4 @@ The [decision record](README.md) describes the format. The area uses the prefix 
 - [FJ55](fjordfall/fj55.md#fj55) Transfer cargo with crane grippers and conveyor belts — In force
 - [FJ56](fjordfall/fj56.md#fj56) Drive and fly with a manual gripper and one attached load — In force
 - [FJ57](fjordfall/fj57.md#fj57) Sense arrivals and switch on delivery lines in solo play — In force
+- [FJ58](fjordfall/fj58.md#fj58) Light the northern sky from the landscape clock — In force

@@ -1,6 +1,16 @@
 import * as THREE from 'three';
 import type { Terrain } from '../../terrain/landscapes.ts';
 
+import { createNorthernSky } from './northern-sky.ts';
+
+interface SkyView {
+    readonly seconds: number;
+    readonly level: number;
+    readonly reduced: boolean;
+    readonly skyVisible: boolean;
+}
+
+const ground = new THREE.Color(0xbca2a0);
 const noon = new THREE.Color(0x98c6e5);
 const overcast = new THREE.Color(0x8697ac);
 const midnight = new THREE.Color(0x172437);
@@ -18,13 +28,26 @@ export class Daylight {
     readonly ambient = new THREE.HemisphereLight(0xddeaff, 0xbca2a0, 1.93);
     readonly sky = new THREE.Color(0xffdec1);
     readonly fog = new THREE.FogExp2(0xb2cee5, .012);
+    readonly atmosphere = createNorthernSky(this.sky, this.fog.color);
     constructor(scene: THREE.Scene) {
         this.sun.position.set(8, 7, 5);
-        scene.add(this.sun, this.sun.target, this.ambient);
+        scene.add(this.sun, this.sun.target, this.ambient, this.atmosphere);
         scene.background = this.sky;
         scene.fog = this.fog;
     }
-    illuminate(terrain: Terrain | undefined, center: THREE.Vector3, time: { seconds: number; level: number; }) {
+    illuminate(terrain: Terrain | undefined, center: THREE.Vector3, time: SkyView) {
+        const day = this.lightTerrain(terrain, center, time);
+        this.atmosphere.visible = !!terrain && time.skyVisible;
+        const sky = this.atmosphere.material.uniforms;
+        sky.clearSky.value = terrain?.weather === 'Clear';
+        sky.aurora.value = sky.clearSky.value ? 1 - THREE.MathUtils.smoothstep(day, 0, .5) : 0;
+        sky.twilight.value = sky.clearSky.value ? 4 * day * (1 - day) : 0;
+        sky.drift.value = time.reduced || !time.level ? 0 : time.seconds;
+        sky.detail.value = time.level > 0;
+        sky.sunward.value.copy(this.sun.position).sub(center).normalize();
+        this.ambient.groundColor.setHex(0xffb675).lerp(ground, day);
+    }
+    private lightTerrain(terrain: Terrain | undefined, center: THREE.Vector3, time: SkyView) {
         const { sun, ambient, sky, fog } = this;
         sun.target.position.copy(center);
         const intensity = brightness[time.level];
@@ -42,7 +65,7 @@ export class Daylight {
                 sky.copy(night ? midnight : terrain.weather === 'Clear' ? noon : overcast);
             }
             fog.color.copy(night ? midnight : haze);
-            return;
+            return night ? 0 : 1;
         }
         // Noon starts the orbit. Keep the light above ground as the moon takes over.
         const phase = (time.seconds / (60 * terrain.dayCycleMinutes) + (terrain.night ? .5 : 0)) % 1;
@@ -61,5 +84,6 @@ export class Daylight {
         sun.intensity = .3 * (1 - day) + intensity * day;
         ambient.intensity = .4 * (1 - day) + 1.93 * day;
         sun.position.set(40 * height + 25 * sweep, 12 + 23 * height * height, 25 * height - 40 * sweep).add(center);
+        return day;
     }
 }

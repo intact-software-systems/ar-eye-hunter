@@ -8,6 +8,21 @@ teach it a dance and build it a home. Tomorrow it still likes the game you
 played together. Keep quiet building available and let players leave for as
 long as they like without chores, streaks or penalties.
 
+### A world that feels alive
+
+**Anything I imagine, I can draw. Anything I draw comes alive. Anything I
+create can change my world.** Let a player recognise the same crossing in
+morning mist, under a warm sunset and by the green light of a northern sky.
+Keep a bright drawing legible in each view. Leave quiet, fixed daylight
+available for building.
+
+Use the landscape’s existing clock for the sky, shadows, water and distant
+haze. Clear nights reveal curtains of light. Rain, snow and underwater views
+keep their own atmosphere. Hold the curtains still with reduced motion and
+on Low. Check the view in a frozen photo, on returning to the workshop and
+after reopening offline. Keep first-visit transfers including installation
+below 2 MB. Measure frame cost on a physical phone before adding more detail.
+
 ### The moment my drawing comes alive
 
 Open **Bring to life** and meet the drawing by name. Let the camera ease in,
