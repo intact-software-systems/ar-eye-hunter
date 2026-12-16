@@ -131,6 +131,24 @@ describe('a session whose give-up meets held copies that expired', { timeout: 30
     });
 });
 
+// A rule that kept a gap open while no live copy is held behind it would stop this stream for good: each copy expires
+// before the gap's last timer, so no timer ever finds one live. Measured with that rule: nothing delivered, no skip told.
+describe('a session whose copies live shorter than the give-up', { timeout: 30_000 }, () => {
+    it('gives up the lost 1 with no live copy held, and delivers 3 to 8 as each arrives', async () => {
+        const fixture = createFixture('addressed', 'memory');
+        for (let seq = 2; seq <= 8; seq += 1) {
+            await runSteps(fixture, [session({ seq, priorSeq: seq - 1, ttlMs: 5_000 }), ...seconds(8)]);
+        }
+        const outcome = await runSteps(fixture, seconds(15));
+
+        expect(outcome).toEqual({ delivered: [3, 4, 5, 6, 7, 8], resynchronized: [] });
+        expect(readSkips(fixture)).toEqual([
+            { fromSeq: 1, throughSeq: 1, reason: 'gave-up' },
+            { fromSeq: 2, throughSeq: 2, reason: 'held-message-expired' }
+        ]);
+    });
+});
+
 describe('a session with a gap whose last timer meets a late arrival', { timeout: 30_000 }, () => {
     it('delivers the 2 that arrives during the last timer of 2 and 4, and gives up only 4', async () => {
         const fixture = createFixture('addressed', 'memory');

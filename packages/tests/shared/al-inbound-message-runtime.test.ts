@@ -38,6 +38,7 @@ import {
 import { EntityStatus } from '@shared/queuebox/ResourceEntry.ts';
 
 import { loseInboundWritesFromNowOn, toInboundTestCompetingCommit } from './alm/inbound-runtime-test-fixture.ts';
+import type { StatedSkip } from './alm/inbound/held-track-steps.ts';
 import { readInboundTestAcknowledgements } from './alm/read-inbound-test-acknowledgements.ts';
 import { waitForSettledALInboundWork } from './wait-for-al-inbound-work.ts';
 
@@ -895,38 +896,37 @@ describe('ALInboundMessageRuntime durable effects', () => {
         expect(attempts).toBe(1);
     });
 
-    it('drops buffered ordered messages once normalized qos expiry has elapsed', async () => {
+    // D1109: a session gives a gap up at its last renewal timer, 7 to 10.5 s after it opened, whether or not a live
+    // copy is still held behind it. A 2 whose normalized qos expiry elapsed is never delivered; a 1 that arrives before
+    // the give-up is, and one that arrives after it is stale.
+    it('delivers a 1 that arrives before the give-up, and drops the 2 buffered behind it once its normalized qos expiry elapsed', async () => {
         vi.useFakeTimers();
 
         const { runtime, dispatchedTexts } = createInboundHarness();
-        const seq2 = {
-            ...createOrderedMessage(2, 'two'),
-            constraints: undefined,
-            qos: {
-                expiry: {
-                    algo: 'expires-at' as const,
-                    opts: {
-                        expiresAtMs: Date.now() + 10
-                    }
-                }
-            }
-        };
-        const seq1 = createOrderedMessage(1, 'one');
 
-        await runtime.admitIncomingMessage(seq2, {
-            kind: 'ws-client',
-            peerId: 'peer-1',
-            authenticatedScope: { applicationId: 'app-1', workspaceId: 'workspace-1' }
-        });
-        await vi.advanceTimersByTimeAsync(30_000);
-        await runtime.admitIncomingMessage(seq1, {
-            kind: 'ws-client',
-            peerId: 'peer-1',
-            authenticatedScope: { applicationId: 'app-1', workspaceId: 'workspace-1' }
-        });
+        await runtime.admitIncomingMessage(createOrderedMessageExpiringIn(2, 'two', 10), WS_CLIENT_SOURCE);
+        await vi.advanceTimersByTimeAsync(4_000);
+        await runtime.admitIncomingMessage(createOrderedMessage(1, 'one'), WS_CLIENT_SOURCE);
 
         await vi.advanceTimersByTimeAsync(30_000);
         expect(dispatchedTexts).toEqual(['one']);
+    });
+
+    it('drops a 1 that arrives after the give-up although no live copy was held behind it, and tells the app', async () => {
+        vi.useFakeTimers();
+
+        const { runtime, dispatchedTexts, orderingSkips } = createInboundHarness();
+
+        await runtime.admitIncomingMessage(createOrderedMessageExpiringIn(2, 'two', 10), WS_CLIENT_SOURCE);
+        await vi.advanceTimersByTimeAsync(30_000);
+        expect(orderingSkips).toEqual([
+            { fromSeq: 1, throughSeq: 1, reason: 'gave-up' },
+            { fromSeq: 2, throughSeq: 2, reason: 'held-message-expired' }
+        ]);
+        await runtime.admitIncomingMessage(createOrderedMessage(1, 'one'), WS_CLIENT_SOURCE);
+
+        await vi.advanceTimersByTimeAsync(30_000);
+        expect(dispatchedTexts).toEqual([]);
     });
 
     it('replays persisted durable effects after runtime restart', async () => {
@@ -1046,7 +1046,15 @@ interface InboundHarness {
     readonly controlMessages: ALMessage[];
     readonly forwardedIds: string[];
     readonly controlAcceptances: ALControlAcceptance[];
+    /** Each `ordering-skip` the runtime stated: what a page's `onOrderingTrackBreak` listener is told. */
+    readonly orderingSkips: StatedSkip[];
 }
+
+const WS_CLIENT_SOURCE = {
+    kind: 'ws-client',
+    peerId: 'peer-1',
+    authenticatedScope: { applicationId: 'app-1', workspaceId: 'workspace-1' }
+} as const;
 
 function createInboundHarness(
     stores = createDefaultInMemoryALInboundRuntimeStores(),
@@ -1056,6 +1064,7 @@ function createInboundHarness(
     const controlMessages: ALMessage[] = [];
     const forwardedIds: string[] = [];
     const controlAcceptances: ALControlAcceptance[] = [];
+    const orderingSkips: InboundHarness['orderingSkips'] = [];
 
     const runtime = new ALInboundMessageRuntime({
         ...createDefaultALInboundRuntimeResources({
@@ -1095,7 +1104,11 @@ function createInboundHarness(
             forwardedIds.push(msg.id.msgId);
         }),
         canForwardMessage: overrides.canForwardMessage,
-        diagnostics: undefined
+        diagnostics: (event) => {
+            if (event.kind === 'ordering-skip') {
+                orderingSkips.push({ fromSeq: event.fromSeq, throughSeq: event.throughSeq, reason: event.reason });
+            }
+        }
     });
     onTestFinished(() => runtime.dispose());
 
@@ -1104,7 +1117,8 @@ function createInboundHarness(
         dispatchedTexts,
         controlMessages,
         forwardedIds,
-        controlAcceptances
+        controlAcceptances,
+        orderingSkips
     };
 }
 
@@ -1134,6 +1148,14 @@ function readAckPayloads(messages: readonly ALMessage[]) {
         const parsed = parseALControlMessage(message);
         return parsed?.type === 'ack' ? [parsed.payload] : [];
     });
+}
+
+function createOrderedMessageExpiringIn(seq: number, text: string, lifetimeMs: number): ALMessage {
+    return {
+        ...createOrderedMessage(seq, text),
+        constraints: undefined,
+        qos: { expiry: { algo: 'expires-at', opts: { expiresAtMs: Date.now() + lifetimeMs } } }
+    };
 }
 
 function createOrderedMessage(

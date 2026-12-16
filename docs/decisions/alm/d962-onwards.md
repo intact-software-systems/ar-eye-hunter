@@ -4879,7 +4879,15 @@ The third question and its options, word for word as put to the maintainer on 20
 - Limit:
   - A copy that arrives after the give-up, by another route such as a slow WS copy, is below the
     new position: it is dropped `stale` and NACKed `before-entry`, never delivered out of order.
-    `al-inbound-gap-give-up.test.ts` pins it.
+    `al-inbound-gap-give-up.test.ts` pins it. The give-up comes even where no live copy is held
+    behind the gap, every held copy having expired: it delivers nothing, and the missing sequence
+    arriving later is dropped (`al-inbound-message-runtime.test.ts`, "drops a 1 that arrives after
+    the give-up although no live copy was held behind it, and tells the app"). Keeping the gap open
+    while nothing live is held was measured and rejected: with 1 lost and one message every 10 s
+    living 5 s it delivered nothing and told nothing, while this rule delivers 3 to 8
+    (`al-inbound-session-skip-rule.test.ts`). On `main` a session whose copy named no prior never
+    ended that hold, so the late 1 was delivered there, and a 1 that never came stopped the
+    conversation.
   - A session sends no receipt for a message it gave up. A receipted send's receipt at its origin
     ends `receipt-exhausted` for that recipient (`rtc-relay-gap-give-up.test.ts`).
   - A skip right after a reload is told only with the next delivered message of its conversation.
