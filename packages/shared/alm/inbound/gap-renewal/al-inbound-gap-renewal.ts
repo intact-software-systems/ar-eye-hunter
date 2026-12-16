@@ -116,6 +116,11 @@ type ALInboundHeldEntryCommit =
     | Extract<ALOrderingHeldEntry, { readonly kind: 'entered'; }>
     | Readonly<{ kind: 'retry'; result: ALInboundGapRenewal.Result; }>;
 
+/** A run's end, or the timer rows it retains; `heldEnded` when it also committed a hold's end first. */
+type ALInboundGapRenewalStep =
+    | { readonly kind: 'ended'; readonly result: ALInboundGapRenewal.Result; }
+    | { readonly kind: 'renewed'; readonly rows: readonly ALInboundDurableEffectWrite[]; readonly heldEnded: boolean; };
+
 const NOTHING_RENEWED: ALInboundGapRenewal.Result = { outcome: { status: 'completed' }, wroteWork: false };
 const HELD_ENTRY_RETRIED: ALInboundGapRenewal.Result = { outcome: { status: 'retry' }, wroteWork: false };
 const HELD_END_COMMITTED: ALInboundGapRenewal.Result = { outcome: { status: 'completed' }, wroteWork: true };
@@ -147,17 +152,16 @@ export class ALInboundGapRenewal {
         if (position === undefined || effect.expireAtTimestamp <= nowMs) {
             return NOTHING_RENEWED;
         }
-        if (computeALInboundStillMissingRanges(payload.range, position).length === 0) {
-            return await this.handOver(effect, payload, position);
-        }
-        const renewal = await this.readRenewal(effect, payload, position);
+        const renewal = computeALInboundStillMissingRanges(payload.range, position).length === 0
+            ? await this.handOver(effect, payload, position)
+            : await this.readRenewal(effect, payload, position);
         if (renewal.kind === 'ended') {
             return renewal.result;
         }
         for (const row of renewal.rows) {
             await this.dependencies.workPort.retainIfAbsent(row.entry);
         }
-        return { outcome: { status: 'completed' }, wroteWork: renewal.rows.length > 0 };
+        return { outcome: { status: 'completed' }, wroteWork: renewal.rows.length > 0 || renewal.heldEnded };
     }
 
     /**
@@ -172,7 +176,7 @@ export class ALInboundGapRenewal {
         effect: ALPersistedInboundEffect,
         payload: ALInboundGapRenewalEffect,
         filled: ALOrderingTrackSnapshot
-    ): Promise<ALInboundGapRenewal.Result> {
+    ): Promise<ALInboundGapRenewalStep> {
         const { admissionStore, clock, orderingObserver, workQueue } = this.dependencies;
         let position: ALOrderingTrackSnapshot | undefined = filled;
         let ended = false;
@@ -196,8 +200,8 @@ export class ALInboundGapRenewal {
                 computeALGapRenewalDelayMs(timer.payload.requestNumber + 1, this.dependencies.stretch) === undefined
             );
             if (due === undefined) {
-                const armed = await this.armUntimedRuns(effect, payload, missing, timers, nowMs);
-                return { outcome: { status: 'completed' }, wroteWork: armed || ended };
+                const rows = await this.readUntimedRunRows(effect, payload, missing, timers, nowMs);
+                return { kind: 'renewed', rows, heldEnded: ended };
             }
             const result = await this.endHold(due.effect, due.payload, await this.readFacts(due.payload, nowMs));
             if (result?.wroteWork !== true) {
@@ -206,21 +210,21 @@ export class ALInboundGapRenewal {
             ended = true;
             position = await admissionStore.readOrderingSnapshot(payload.trackKey, clock.nowMs());
         }
-        return ended ? HELD_END_COMMITTED : NOTHING_RENEWED;
+        return { kind: 'ended', result: ended ? HELD_END_COMMITTED : NOTHING_RENEWED };
     }
 
     /** A first timer over each of `missing`'s runs no live timer covers, named for the lowest live copy behind it. */
-    private async armUntimedRuns(
+    private async readUntimedRunRows(
         effect: ALPersistedInboundEffect,
         payload: ALInboundGapRenewalEffect,
         missing: readonly ALSeqRange[],
         timers: readonly ALInboundLiveGapTimer[],
         nowMs: number
-    ): Promise<boolean> {
-        const { admissionStore, stretch, workPort } = this.dependencies;
+    ): Promise<readonly ALInboundDurableEffectWrite[]> {
+        const { admissionStore, stretch } = this.dependencies;
         const untimed = computeALInboundUntimedRanges(missing, timers.map((timer) => timer.payload.range));
         if (untimed.length === 0) {
-            return false;
+            return [];
         }
         const track = await admissionStore.readOrderingTrack({
             trackKey: payload.trackKey,
@@ -229,7 +233,7 @@ export class ALInboundGapRenewal {
         });
         const live = track.observations.ordering?.buffered ?? [];
         const dueAtMs = nowMs + computeALGapRenewalDelayMs(AL_FIRST_GAP_RENEWAL_REQUEST_NUMBER, stretch)!;
-        const rows = untimed.flatMap((range) => {
+        return untimed.flatMap((range) => {
             const behind = live.filter((copy) => copy.seq > range.to).sort((left, right) => left.seq - right.seq)[0];
             if (behind === undefined) {
                 return [];
@@ -252,10 +256,6 @@ export class ALInboundGapRenewal {
             });
             return [toALInboundWorkEntryDueAt(row, dueAtMs)];
         });
-        for (const row of rows) {
-            await workPort.retainIfAbsent(row.entry);
-        }
-        return rows.length > 0;
     }
 
     /** The facts a run of the timer writes under, read with the arrival it names while that is retained. */
@@ -273,10 +273,7 @@ export class ALInboundGapRenewal {
         effect: ALPersistedInboundEffect,
         payload: ALInboundGapRenewalEffect,
         position: ALOrderingTrackSnapshot
-    ): Promise<
-        | { readonly kind: 'ended'; readonly result: ALInboundGapRenewal.Result; }
-        | { readonly kind: 'renewed'; readonly rows: readonly ALInboundDurableEffectWrite[]; }
-    > {
+    ): Promise<ALInboundGapRenewalStep> {
         const { admissionStore, clock, effectPreparation, receiptProofs, diagnostics } = this.dependencies;
         const nowMs = clock.nowMs();
         const missingRanges = computeALInboundStillMissingRanges(payload.range, position);
@@ -301,7 +298,7 @@ export class ALInboundGapRenewal {
                 diagnostics
             }
         );
-        return { kind: 'renewed', rows };
+        return { kind: 'renewed', rows, heldEnded: false };
     }
 
     /**
