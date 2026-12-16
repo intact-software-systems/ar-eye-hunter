@@ -1,4 +1,5 @@
 import type { ReactNode } from 'react';
+import { MagicPaint } from '../materials/magic-paint.tsx';
 
 import { EditFace } from '../drawing/face-workshop.tsx';
 import { EditSwimming } from '../swimming/edit-swimming.tsx';
@@ -34,6 +35,11 @@ export function WorkshopPanel({ studio, audio, item, children, buildSpot }: Work
                 </button>
             </div>
             <div className="workshop-tools">
+                {!studio.room && (
+                    <div className="creative-tools">
+                        <MagicPaint studio={studio} item={item} />
+                    </div>
+                )}
                 {!studio.room && item.swim && <SwimmerTools studio={studio} item={item} />}
                 {editing && !studio.room && <EditFace studio={studio} source={item} />}
                 {editing && !studio.room && (item.swim || item.swimDesign) && (

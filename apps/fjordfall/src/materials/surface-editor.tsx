@@ -247,7 +247,7 @@ function AreaControls({ area, ink, save, issue }: AreaControlsProps) {
         </>
     );
 }
-function withPaintFinish(
+export function withPaintFinish(
     item: WorldObject,
     ink: number,
     { effect, properties }: { effect: SurfaceFinish['effect']; properties: PaintProperties | undefined; }

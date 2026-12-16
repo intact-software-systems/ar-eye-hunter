@@ -34,11 +34,35 @@ they can tell two personalities apart without reading labels and whether they
 recognise the same friend on their next visit. Test with sound off and with
 reduced motion. Avoid changing quest outcomes or requiring affection for rewards.
 
-### Where to explore after these two slices
+### Magic paint
+
+**I can make a colour come alive.** After Make 3D, pick any paint in the
+drawing. Turn an orange tail into glowing embers, make the scales ripple like
+the tide and give the eyes starlight. Let the player mix several finishes on
+a live model before keeping them as one undoable change. Leave custom faces,
+hidden parts and locked parts alone. Start still with reduced motion.
+
+Try a scribble and a multicolour fish. Check for a visible difference, an
+easy way out and the same look after a visit. Watch whether players can tell
+which patches will change together.
+
+### Musical drawings
+
+**I can teach my drawing a tune.** Suggest a first tune from its paint,
+then let the player change each of three beats on a five-note keyboard.
+Make the sequence readable in silence. Let the player listen, start again
+or keep a tune that plays on Interact. A row of drawings can become a band.
+
+Check that choosing a tune leaves other abilities intact, cancel keeps the
+previous sound, mute stays in force and the same notes play in order after
+saving. In a player session, see if someone can make two drawings answer
+each other without instructions.
+
+### Where to explore next
 
 | Direction | Ideas to try | What would make it worthwhile |
 | --- | --- | --- |
-| Creativity | Magic paint, musical drawings, evolving creatures, transformations and inventions assembled from several drawings | A player combines a boat and wheels or invents a new way across a broken bridge. |
+| Creativity | Evolving creatures, transformations and inventions assembled from several drawings | A player combines a boat and wheels or invents a new way across a broken bridge. |
 | Living worlds | Several companions with separate memories, friendships, gardens, villages built from drawings, keepsakes and a journal | A returning player recognises a place they changed and finds a reason to revisit it. |
 | Visual magic | A Nordic storybook landscape with better water, mist, warm windows, weather, auroras and trails | The drawing remains easy to recognise on a small screen. Compare the same route on real devices before increasing detail. |
 | Creative adventures | Restore missing colours, wake a giant with music or exhibit inventions at a festival. Explore Cloud Kingdom and the Deep Blue first. | Different creations can solve the same problem. |

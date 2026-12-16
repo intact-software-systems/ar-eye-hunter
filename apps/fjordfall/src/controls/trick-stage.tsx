@@ -132,6 +132,7 @@ export function createTrickStage(canvas: HTMLCanvasElement, drawing: WorldObject
         const view = startStage(canvas, renderer, createPivot(model));
         return {
             life: { ...view.life, model },
+            atlas,
             draw: view.draw,
             showHome: view.showHome,
             dispose() {
@@ -239,4 +240,30 @@ function createPivot(model: CreationMesh) {
     pivot.add(model.root);
     pivot.scale.setScalar(2 / Math.max(.001, bounds.getSize(new THREE.Vector3()).length()));
     return pivot;
+}
+
+interface PaintPreviewProps {
+    readonly drawing: WorldObject;
+    readonly level: number;
+    readonly paused: boolean;
+}
+
+export function PaintPreview({ drawing, level, paused }: PaintPreviewProps) {
+    const { canvas, stage, failed } = useStage(drawing, level);
+    useEffect(() => {
+        const preview = stage.current;
+        if (!preview) {
+            return;
+        }
+        const render = () => {
+            preview.atlas.animate(performance.now() / 1000, paused);
+            preview.draw({ lift: .32, yaw: 0, roll: 0 });
+        };
+        render();
+        if (!paused) {
+            const timer = window.setInterval(render, 125);
+            return () => window.clearInterval(timer);
+        }
+    }, [stage, drawing, paused, level]);
+    return failed ? <p>Preview unavailable</p> : <canvas ref={canvas} aria-label="Magic paint preview" />;
 }
