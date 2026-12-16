@@ -391,7 +391,7 @@ sdkReceiptTest('actual SDK provenance survives native persistence, restore, disk
     const receipt = assertRight(toRtcCaptureReadout(decodeJsonValue(witness.receipt)));
     const invocation = decodeRecord(witness.invocation);
     const source = await readFile(
-        new URL('../../../packages/tests/shared-test/rallar-browser-runtime/recipe-rtc-capture-application.test.ts', import.meta.url)
+        new URL('../../../packages/tests/shared-test/rallar-browser-runtime/recipe-rtc-capture-provenance.test.ts', import.meta.url)
     );
     expect(producer.sourceSha256).toEqual(await sha256(source));
     expect(producer.test).toEqual('actual SDK distributed Off receipt and replay');
