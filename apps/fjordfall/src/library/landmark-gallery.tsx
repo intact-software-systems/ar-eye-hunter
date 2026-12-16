@@ -30,19 +30,24 @@ function Gallery({ studio, close }: { studio: Studio; close: () => void; }) {
     useLayoutEffect(() => dialog.current?.showModal(), []);
     const { world } = studio.snapshot();
 
+    function dismiss() {
+        dialog.current?.close();
+        close();
+    }
+
     function choose(item: WorldObject) {
         const pending = { ...item, id: studio.nextId() };
         const air = item.id === 'Cloud' || item.id === 'Ruin' || item.id === 'Stream';
         const spot = findSpot(world, { pending }, air ? 'Air' : 'Land');
-        dialog.current?.close();
+        dismiss();
         studio.beginCopy(typeof spot === 'string' ? pending : spot);
     }
 
     return (
-        <dialog className="landmark-gallery" aria-label="Landmarks" ref={dialog} onClose={close}>
+        <dialog className="landmark-gallery" aria-label="Landmarks" ref={dialog} onCancel={dismiss}>
             <div className="row">
                 <h2>Landmarks</h2>
-                <button onClick={() => dialog.current?.close()}>Close</button>
+                <button onClick={dismiss}>Close</button>
             </div>
             <p>Pick a drawing to place. You can paint it or attach your own creation.</p>
             <div className="landmark-shelves">

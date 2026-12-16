@@ -19,7 +19,17 @@ test(
         if (info.project.name === 'phone') {
             await page.setViewportSize({ width: 320, height: 568 });
         }
-        await button(page, 'Landmarks').click();
+        const trigger = button(page, 'Landmarks');
+        if (info.project.name === 'desktop') {
+            await trigger.press('Enter');
+            await expect(button(page, 'Close')).toBeFocused();
+            await page.keyboard.press('Escape');
+            await page.keyboard.press('Space');
+            await expect(button(page, 'Close')).toBeFocused();
+            await page.keyboard.press('Escape');
+            await expect(trigger).toBeFocused();
+        }
+        await trigger.click();
         await expect(button(page, 'Boathouse').locator('svg')).toBeVisible();
         await button(page, 'Boathouse').click();
         await button(page, 'Cancel').click();
