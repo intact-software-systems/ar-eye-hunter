@@ -328,6 +328,44 @@ it('casts the shadow of a newly placed creation without waiting for another chun
     }
 });
 
+it('keeps roof shadows on the first frame after editing a companion home in play', () => {
+    const { graphics, scene } = openScene();
+    const world = { ...createWorld('home'), terrain: createTerrain('Blank world', 256, 1) };
+    const companion = createObject(world, 'companion', { x: 0, z: 6 });
+    const play = new SoloPlay(world).advance(0, idleInput);
+    const cabin = { roof: 'Gable', paint: 'Berry', left: 'Empty', right: 'Empty' } as const;
+    const ray = new THREE.Raycaster(new THREE.Vector3(0, 3, 6), new THREE.Vector3(0, -1, 0));
+    function roof() {
+        const surfaces: THREE.Mesh[] = [];
+        frame.mock.lastCall![0].traverseVisible((node) => {
+            if (node instanceof THREE.Mesh) {
+                surfaces.push(node);
+            }
+        });
+        const hit = ray.intersectObjects(surfaces, false)[0];
+        expect(hit.point.y).toBeGreaterThan(1);
+        return hit.object;
+    }
+    try {
+        graphics.choose('High');
+        scene.environment(world.terrain);
+        const remove = scene.placeCompanionHome(companion, cabin);
+        scene.play(play, 0);
+        expect(roof()).toMatchObject({ castShadow: true, receiveShadow: true });
+
+        remove();
+        scene.placeCompanionHome(companion, { ...cabin, right: 'Lantern' });
+        scene.play(play, 0);
+        expect(roof()).toMatchObject({ castShadow: true, receiveShadow: true });
+        graphics.choose('Low');
+        scene.draw();
+        expect(roof()).toMatchObject({ castShadow: false, receiveShadow: false });
+    }
+    finally {
+        scene.dispose();
+    }
+});
+
 it('moves the sky, fog and shadows by simulation tick and restores fixed light on exit', () => {
     const { graphics, scene } = openScene();
     const base = createTerrain('Grasslands', 256, 3);

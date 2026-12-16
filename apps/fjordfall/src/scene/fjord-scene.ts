@@ -587,6 +587,7 @@ export class FjordScene {
         house.scale.setScalar(cabinScale);
         house.rotation.y = item.turns * Math.PI / 2;
         this.scene.add(house);
+        this.level = -1;
         return () => {
             house.removeFromParent();
             if (!this.disposed) {
