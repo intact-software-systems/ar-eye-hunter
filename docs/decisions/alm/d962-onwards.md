@@ -4486,9 +4486,9 @@ header "Overlap":
 > - Answer: "State it as a limit (Recommended)".
 
 Correction, found 2026-12-16 after the answer: the question's second case was misdescribed, since
-two released messages that wait on one earlier one are handed over one after the other, and on
-`main` the next starts early only when the one before it expires while its handler runs and the two
-are adjacent sequences.
+the later of two released messages that wait on one earlier one does not start while the other's
+handler runs, and on `main` the next starts early only when the one before it expires while its
+handler runs and the two are adjacent sequences.
 
 ### D1107
 
