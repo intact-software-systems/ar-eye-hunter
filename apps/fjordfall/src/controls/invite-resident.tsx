@@ -1,9 +1,4 @@
-import {
-    useEffect,
-    useMemo,
-    useRef,
-    useState
-} from 'react';
+import { useMemo, useState } from 'react';
 
 import { resolveGuestActivity, type ResidentGuest } from '../play/resident-guest.ts';
 import { Thumbnail } from '../rules/rule-editor.tsx';
@@ -11,6 +6,7 @@ import { ResidentPortrait } from '../terrain/resident-choice.tsx';
 import type { ResidentName } from '../terrain/residents.ts';
 import type { WorldObject } from '../world/fjord-world.ts';
 import type { PlayerInput } from './player-input.ts';
+import { usePlayDialog } from './use-play-dialog.ts';
 
 interface InvitationProps {
     readonly name: ResidentName;
@@ -48,19 +44,7 @@ export function InviteResident({ objects, ...props }: InvitationProps) {
 }
 
 function InvitationDialog({ input, name, invite, invitedTo, destinations, close }: InvitationDialogProps) {
-    const dialog = useRef<HTMLDialogElement>(null);
-    useEffect(() => {
-        const node = dialog.current!;
-        document.exitPointerLock?.();
-        input.clear();
-        input.previewing = true;
-        node.showModal();
-        return () => {
-            node.close();
-            input.clear();
-            input.previewing = false;
-        };
-    }, [input]);
+    const dialog = usePlayDialog(input);
     function choose(id: string | undefined) {
         invite(id);
         close();

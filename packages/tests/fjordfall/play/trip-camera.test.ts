@@ -1,8 +1,10 @@
+import { PerspectiveCamera, Vector3 } from 'three';
 import { expect, it } from 'vitest';
 
 import { setAbility } from '../../../../apps/fjordfall/src/abilities/ability.ts';
 import { createTrout } from '../../../../apps/fjordfall/src/drawing/create-trout.ts';
 import { idleInput, SoloPlay } from '../../../../apps/fjordfall/src/play/solo-play.ts';
+import { nearClip, verticalFovDegrees } from '../../../../apps/fjordfall/src/play/visibility.ts';
 import { createTerrain } from '../../../../apps/fjordfall/src/terrain/landscapes.ts';
 import { cameraDepth, lagoonSites } from '../../../../apps/fjordfall/src/terrain/swimming-water.ts';
 import { createObject, createWorld, type WorldObject } from '../../../../apps/fjordfall/src/world/fjord-world.ts';
@@ -116,4 +118,64 @@ it('keeps the low lens in front of a low wall that the normal chase clears', () 
     const { camera } = play.tripFrame({ ...playback, frame });
     expect(camera.z).toBeLessThan(wall.z - .3);
     expect(camera.z).toBeGreaterThan(car.z + 1);
+});
+
+it('reports free flight depth only when the smooth dive camera actually passes underwater', () => {
+    const terrain = createTerrain('Archipelago', 256, 715);
+    const { shore } = lagoonSites(terrain, { radius: 2.3, height: 2 })[0];
+    const play = new SoloPlay({ ...world, terrain });
+    play.restoreWalk({ ...shore, yaw: 0, pitch: 0, thirdPerson: false });
+    play.tripCamera.select('Dive');
+    function fly(move: number, lift: number) {
+        const sample = { ...idleInput, move, lift };
+        const frame = play.advance(1 / 60, sample, 'Fly');
+        const presented = play.tripFrame({ ...playback, frame, sample, view: 'Fly' });
+        return { frame, presented };
+    }
+    for (let step = 0; step < 60; step++) {
+        fly(1, 0);
+    }
+    for (let step = 0; step < 15; step++) {
+        fly(0, -1);
+    }
+    const { frame, presented } = fly(0, -1);
+    expect(frame.depth).toBeGreaterThan(1);
+    expect(presented.camera.y).toBeGreaterThan(0);
+    expect(presented.depth).toBe(0);
+    for (let step = 0; step < 20; step++) {
+        fly(0, -1);
+    }
+    const submerged = fly(0, -1).presented;
+    expect(submerged.camera.y).toBeLessThan(0);
+    expect(submerged.depth).toBeCloseTo(-submerged.camera.y);
+});
+
+it('abandons an awakening when a wall pins the lens inside the creation', () => {
+    const wall = { ...creation, id: 'wall', z: 3.6 };
+    const play = new SoloPlay({ ...world, objects: [creation, wall] });
+    const frame = play.advance(0, idleInput);
+    play.tripCamera.select('Awakening', creation.id);
+    const presented = play.tripFrame({ ...playback, frame, elapsed: 2.45 });
+    expect(presented.camera).toEqual(frame.camera);
+    expect(play.tripCamera.shot).toBe('Steady');
+});
+
+it('frames both ends of a nearby trout through the middle of a phone arrival', () => {
+    const sample = { ...idleInput, aspect: 390 / 844 };
+    const lens = new PerspectiveCamera(verticalFovDegrees, sample.aspect, nearClip, 300);
+    const play = new SoloPlay({ ...world, objects: [creation] });
+    play.restoreWalk({ x: 0, z: creation.z + 2.5, yaw: 0, pitch: -.25, thirdPerson: false });
+    const frame = play.advance(0, sample);
+    play.tripCamera.select('Arrival');
+    for (const elapsed of [.76, .54, .17]) {
+        const { camera } = play.tripFrame({ ...playback, frame, sample, elapsed });
+        lens.position.set(camera.x, camera.y, camera.z);
+        lens.rotation.set(camera.pitch, camera.yaw, 0, 'YXZ');
+        lens.updateMatrixWorld();
+        for (const x of [-2.2, 2.2]) {
+            const tip = new Vector3(x, .8, creation.z + .3).project(lens);
+            expect(Math.abs(tip.x)).toBeLessThan(.96);
+            expect(Math.abs(tip.y)).toBeLessThan(.5);
+        }
+    }
 });

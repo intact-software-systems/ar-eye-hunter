@@ -1,12 +1,9 @@
-import {
-    useLayoutEffect,
-    useRef,
-    useState
-} from 'react';
+import { useState } from 'react';
 
 import type { TripShot } from '../play/trip-camera.ts';
 import type { WorldObject } from '../world/fjord-world.ts';
 import type { PlayerInput } from './player-input.ts';
+import { usePlayDialog } from './use-play-dialog.ts';
 import type { Display } from './use-play-session.ts';
 import './trip-shots.css';
 
@@ -56,9 +53,8 @@ export function TripShots(props: TripShotsProps) {
 }
 
 function TripDialog({ trip, select, input, objects, focus, close }: TripShotsProps & { readonly close: () => void; }) {
-    const dialog = useRef<HTMLDialogElement>(null);
+    const dialog = usePlayDialog(input);
     const [subject, choose] = useState(focus ?? objects.at(-1)?.id);
-    useShotMenu(dialog, input);
 
     function option(shot: keyof typeof labels) {
         const enabled = trip.available.includes(shot) && (shot !== 'Awakening' || !!subject);
@@ -102,19 +98,4 @@ function TripDialog({ trip, select, input, objects, focus, close }: TripShotsPro
             <small>Tap Steady to return. Move or tap Skip to end a reveal.</small>
         </dialog>
     );
-}
-
-function useShotMenu(dialog: React.RefObject<HTMLDialogElement | null>, input: PlayerInput) {
-    useLayoutEffect(() => {
-        const node = dialog.current!;
-        document.exitPointerLock?.();
-        input.clear();
-        input.previewing = true;
-        node.showModal();
-        return () => {
-            node.close();
-            input.clear();
-            input.previewing = false;
-        };
-    }, [input]);
 }

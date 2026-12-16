@@ -42,15 +42,14 @@ export function ActionButtons(props: ActionButtonsProps) {
             </div>
         );
     }
+    if (input.view.mode === 'Follow') {
+        return shots;
+    }
     return (
         <div className="hud bottom">
             {shots}
-            {input.view.mode === 'Become' && (
-                <>
-                    {actionButton(input, 'KeyQ', 'Dive')}
-                    {actionButton(input, 'KeyR', 'Rise')}
-                </>
-            )}
+            {actionButton(input, 'KeyQ', 'Dive')}
+            {actionButton(input, 'KeyR', 'Rise')}
         </div>
     );
 }

@@ -606,7 +606,7 @@ export class SoloPlay {
     }
 
     readonly tripCamera = new TripCamera();
-    tripFrame(playback: TripCamera.Playback): PlayFrame {
+    tripFrame(playback: TripCamera.Playback): SoloFrame {
         return this.tripCamera.present(playback, {
             player: this.players.get('solo'),
             companion: this.companion?.body,

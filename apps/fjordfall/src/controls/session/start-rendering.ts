@@ -73,7 +73,7 @@ export function startRendering(playback: Playback, launch: string | undefined) {
         for (const sound of frame.sounds) {
             audio.play(sound);
         }
-        const display = displayFor(frame, now, focus);
+        const display = displayFor({ frame, presented, now, focus });
         if (
             travel && play && !demo && !view.testing && !input.view && !frame.occupied &&
             (display.portal || view.returnWorld)

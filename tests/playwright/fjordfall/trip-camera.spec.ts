@@ -41,6 +41,12 @@ test('bank and dive keep flight, shore and photo controls available', async ({ p
     await expect(button(page, 'Steady')).toHaveAccessibleDescription('Gentle bank');
     await choose(page, ['Return to avatar', 'Follow fish', 'Shots', 'Smooth dive']);
     await expect(button(page, 'Steady')).toHaveAccessibleDescription('Smooth dive');
+    if (test.info().project.name === 'phone') {
+        const steady = (await button(page, 'Steady').boundingBox())!;
+        const shore = (await button(page, 'Return to shore').boundingBox())!;
+        expect(steady.height).toBeGreaterThanOrEqual(44);
+        expect(steady.y).toBeLessThanOrEqual(shore.y);
+    }
     await page.getByLabel('Play speed').selectOption('0');
     await button(page, 'Photo mode').click();
     await expect(page.getByRole('dialog', { name: 'Photo mode' })).toBeVisible();
@@ -56,9 +62,36 @@ test('skip reveals, follow a companion and return to steady with reduced motion'
     await page.keyboard.press('w');
     await choose(page, ['Shots', 'Follow companion']);
     await expect(button(page, 'Steady')).toHaveAccessibleDescription('Follow companion');
+    if (test.info().project.name === 'phone') {
+        const camera = (await button(page, 'Camera').boundingBox())!;
+        const flight = (await button(page, 'Free flight').boundingBox())!;
+        expect(camera.y).toBeCloseTo(flight.y, 0);
+    }
     await picture(page, 'follow');
     await page.emulateMedia({ reducedMotion: 'reduce' });
     await expect(button(page, 'Steady')).toBeHidden();
     await expect(button(page, 'Shots')).toBeHidden();
     await expect(button(page, 'Camera')).toBeVisible();
+});
+
+test('shots leave the compact vehicle camera and horn within reach', async ({ page }) => {
+    await page.setViewportSize({ width: 320, height: 568 });
+    await choose(page, [
+        'Drive',
+        'Keep Drive',
+        'Bring to life',
+        'Fly',
+        'Choose world',
+        'Fjordfall · 0 objects',
+        'Take flight'
+    ]);
+    await expect(button(page, 'Shots')).toBeVisible();
+    await picture(page, 'compact-controls');
+    const shots = (await button(page, 'Shots').boundingBox())!;
+    for (const name of ['Camera', 'Honk', 'Show controls']) {
+        const control = (await button(page, name).boundingBox())!;
+        const overlap = shots.x < control.x + control.width && shots.x + shots.width > control.x &&
+            shots.y < control.y + control.height && shots.y + shots.height > control.y;
+        expect(overlap, name).toBe(false);
+    }
 });

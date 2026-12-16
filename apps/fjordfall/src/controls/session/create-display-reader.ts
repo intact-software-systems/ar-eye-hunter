@@ -4,8 +4,16 @@ import type { PlayFrame, SoloFrame } from '../../play/solo-play.ts';
 import { cameraDepth } from '../../terrain/swimming-water.ts';
 import type { Display, Playback } from '../use-play-session.ts';
 
+interface DisplayFrame {
+    readonly frame: PlayFrame;
+    readonly presented: SoloFrame;
+    readonly now: number;
+    readonly focus: string | undefined;
+}
+
 function computeDisplay(
-    frame: SoloFrame,
+    frame: PlayFrame,
+    presented: SoloFrame,
     colours: ReadonlyMap<string, string>
 ): Display {
     let lit = false;
@@ -18,14 +26,14 @@ function computeDisplay(
             }
         }
     }
-    const depth = frame.depth;
+    const depth = presented.depth;
     return {
         underwater: depth !== undefined && depth > 0,
         flightHeight: depth === undefined
             ? undefined
             : depth > 0
             ? 'Underwater · ' + depth.toFixed(1) + ' m deep'
-            : Math.round(frame.camera.y) + ' m',
+            : Math.round(presented.camera.y) + ' m',
         game: frame.game,
         prompt: frame.prompt,
         message: frame.message,
@@ -66,8 +74,8 @@ export function createDisplayReader(playback: Playback) {
     const colours = new Map(world.objects.map((item) => [item.id, item.light]));
     let lightUntil = 0;
     let glow: string | undefined;
-    return function readDisplay (frame: PlayFrame, now: number, focus: string | undefined) {
-        const display = computeDisplay(frame, colours);
+    return function readDisplay ({ frame, presented, now, focus }: DisplayFrame) {
+        const display = computeDisplay(frame, presented, colours);
         display.transformation = sandbox?.transformation;
         display.invitedTo = sandbox?.invitation.invitedTo;
         display.companionGuide = guide(frame);

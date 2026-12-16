@@ -1,9 +1,10 @@
 import type { Terrain } from '../terrain/landscapes.ts';
+import { cameraDepth } from '../terrain/swimming-water.ts';
 import { groundLevel } from '../terrain/voxel-world.ts';
 import { computeChaseOffset } from './compute-chase-offset.ts';
 import type { Participant } from './participant.ts';
 import type { PlayObject } from './play-space.ts';
-import type { PlayFrame, PlayInput } from './solo-play.ts';
+import type { PlayFrame, PlayInput, SoloFrame } from './solo-play.ts';
 import type { SwimmerView } from './swimmer-view.ts';
 import { verticalFovDegrees, type Point } from './visibility.ts';
 
@@ -67,7 +68,7 @@ export class TripCamera {
         this.height = undefined;
     }
 
-    present(playback: TripCamera.Playback, scene: TripCamera.Scene): PlayFrame {
+    present(playback: TripCamera.Playback, scene: TripCamera.Scene): SoloFrame {
         const { frame, sample, elapsed, reduced, cancel } = playback;
         this.options = resolveTripShots(playback, scene);
         if (this.selected === 'Steady') {
@@ -86,6 +87,9 @@ export class TripCamera {
         if (!camera) {
             this.select('Steady');
             return frame;
+        }
+        if (playback.view === 'Fly' && this.selected === 'Dive') {
+            return { ...frame, camera, depth: scene.terrain ? cameraDepth(scene.terrain, camera) : 0 };
         }
         return { ...frame, camera };
     }
@@ -110,7 +114,7 @@ export class TripCamera {
         }
         const progress = this.seconds / revealSeconds;
         if (this.selected === 'Arrival') {
-            return computeArrival(frame.camera, scene, progress);
+            return computeArrival(playback, scene, progress);
         }
         const subject = this.selected === 'Companion'
             ? scene.companion
@@ -212,13 +216,15 @@ function computeLowDrive(frame: PlayFrame, scene: TripCamera.Scene, driver: Play
     return shot;
 }
 
-function computeArrival(camera: PlayFrame['camera'], scene: TripCamera.Scene, progress: number) {
-    const lift = Math.sin(progress * Math.PI) ** 2;
+function computeArrival({ frame: { camera }, sample }: TripCamera.Playback, scene: TripCamera.Scene, progress: number) {
+    // A narrow lens needs more distance and more time near the top of the arc.
+    const width = Math.max(.45, Math.min(1, sample.aspect));
+    const lift = 1 - (Math.cos(progress * Math.PI) ** 2) ** (1 / width);
     return computeChase(scene, {
         origin: camera,
         subject: undefined,
         yaw: camera.yaw,
-        distance: lift * 3.5,
+        distance: lift * 3.5 / width,
         slope: .8,
         pitch: camera.pitch - lift * .24
     }) ?? camera;
@@ -233,14 +239,18 @@ function computePortrait(playback: TripCamera.Playback, scene: TripCamera.Scene,
     const sweep = reveal === undefined ? 0 : .55 * (1 - smooth(reveal));
     const yaw = frame.camera.yaw + sweep;
     const slope = .24 + .35 * sweep;
-    return computeChase(scene, {
-        origin: computeSubjectCenter(subject),
+    const origin = computeSubjectCenter(subject);
+    const portrait = computeChase(scene, {
+        origin,
         subject,
         yaw,
         distance,
         slope,
         pitch: -Math.atan(slope)
     });
+    if (portrait && Math.hypot(portrait.x - origin.x, portrait.z - origin.z) > radius + .15) {
+        return portrait;
+    }
 }
 
 function computeChase(scene: TripCamera.Scene, shot: ChaseShot) {
