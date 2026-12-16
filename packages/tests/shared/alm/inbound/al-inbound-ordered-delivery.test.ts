@@ -301,7 +301,7 @@ async function createReleasableStore(predecessor: 'completed' | 'pending'): Prom
         expect(await createInboundTestOrderedDelivery(admissionStore).complete(first, 'delivered', 0)).toEqual(completedThrough(1));
     }
     const effectId = (await readReleaseSlot(admissionStore))!.snapshot.delivery!.effectId;
-    return { stores, admissionStore, release: { trackKey: TRACK_KEY, seq: 2, effectId, carrier: 'ws' } };
+    return { stores, admissionStore, release: { trackKey: TRACK_KEY, seq: 2, effectId } };
 }
 
 async function readReleaseSlot(admissionStore: ALInboundAdmissionStore) {

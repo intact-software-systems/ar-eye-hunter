@@ -1023,10 +1023,6 @@ function toTranscriptReceiptValue(handleId: string, sender: RallarBlackBoxTestRe
     };
 }
 
-/**
- * A page's record of the forwards it relayed: in each group, the receiver's gap NACK at the floor its refusal wait
- * names, refused as the origin's, associated with the NACK the page generated toward the origin, and that NACK's send.
- */
 /** Every send of every track the page does not originate, once and in order: no receiver gave a lost send up. */
 function toTranscriptRelayedLossArrivals(command: RallarBlackBoxTestMessagesReceivedCommand, role: string): ApiJsonObject {
     const prefix = command.commandId!.slice(0, command.commandId!.indexOf(`-${role}-received-`));
@@ -1059,15 +1055,17 @@ function toTranscriptLostRecordValue(command: RallarBlackBoxTestParallelCommand,
             groupId: group.groupId ?? null,
             results: group.commands.map((child) => {
                 const event = events[group.groupId ?? ''];
-                return {
-                    originalCommandId: child.commandId ?? null,
-                    result: { ok: event !== undefined, value: event === undefined ? { matched: false } : { matched: true, event } }
-                };
+                const value: ApiJsonObject = event === undefined ? { matched: false } : { matched: true, event };
+                return { originalCommandId: child.commandId ?? null, result: { ok: event !== undefined, value } };
             })
         }))
     };
 }
 
+/**
+ * A page's record of the forwards it relayed: in each group, the receiver's gap NACK at the floor its refusal wait
+ * names, refused as the origin's, associated with the NACK the page generated toward the origin, and that NACK's send.
+ */
 function toTranscriptRelayForwardsValue(command: RallarBlackBoxTestParallelCommand, role: string): ApiJsonObject {
     const relay = `${role}-session`;
     return {

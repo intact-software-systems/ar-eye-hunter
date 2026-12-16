@@ -1,0 +1,483 @@
+import { vi } from 'vitest';
+
+import type { ALMessage } from '@shared/al-contracts/al-contract.ts';
+import { decodeALPeerControlMessage } from '@shared/al-contracts/al-control.ts';
+import { toALOrderingTrackKey } from '@shared/al-contracts/al-runtime.ts';
+import { computeALInboundWaitedSeq } from '@shared/alm/inbound/admission/al-inbound-delivery-progress.ts';
+import type { ALInboundMessageRuntime, ALInboundRuntimeStores } from '@shared/alm/inbound/al-inbound-message-runtime.ts';
+import { decodeALInboundWorkEntry } from '@shared/alm/inbound/al-inbound-work-entry.ts';
+import { createPassThroughIndexedDbOperationObserver } from '@shared/persistence/indexed-db-operation-observer.ts';
+import { EntityStatus } from '@shared/queuebox/ResourceEntry.ts';
+import { DEFAULT_RESOURCE_INBOX_RETRY_POLICY } from '@shared/queuebox/ResourceInboxRetryPolicy.ts';
+
+import {
+    createInboundTestRuntime,
+    createInboundTestStores,
+    INBOUND_TEST_SENDER_PEER_ID,
+    INBOUND_TEST_SOURCE,
+    type InboundTestRuntime,
+    type InboundTestStorage
+} from '../inbound-runtime-test-fixture.ts';
+import { session, withoutRepair } from './held-track-steps.ts';
+
+/** How one random case of a session's ordered conversation is staged. */
+export interface SessionGapRuleCase {
+    readonly seed: number;
+    readonly storage: InboundTestStorage;
+    /** `lanes`: a ws and an rtc lane of one page on one store, with different stretch; `pages`: two pages, one database. */
+    readonly receivers: 'one' | 'lanes' | 'pages';
+    readonly forOthers: number;
+    readonly withoutRepair: number;
+}
+
+/** Each break of the rule, and of the outcome it promises, that one case showed. */
+export interface SessionGapRuleFaults {
+    readonly faults: readonly string[];
+}
+
+const START_MS = Date.UTC(2026, 11, 16, 12);
+const STEP_MS = 250;
+const TRACK_TTL_MS = 3_600_000;
+const GIVE_UP_FLOOR_MS = 7_000;
+const RTC_SOURCE: ALInboundMessageRuntime.Source = { kind: 'rtc-peer', peerId: 'sender' };
+
+function createRandom(seed: number): () => number {
+    let state = seed;
+    return () => {
+        state = (state + 0x6D2B79F5) | 0;
+        let value = Math.imul(state ^ (state >>> 15), 1 | state);
+        value = (value + Math.imul(value ^ (value >>> 7), 61 | value)) ^ value;
+        return ((value ^ (value >>> 14)) >>> 0) / 4294967296;
+    };
+}
+
+interface Arrival {
+    readonly atMs: number;
+    readonly seq: number;
+    readonly copy: () => ALMessage;
+}
+
+interface Staging {
+    readonly arrivals: readonly Arrival[];
+    readonly lastSeq: number;
+    readonly ownLastSeq: number;
+    readonly forOthers: ReadonlySet<number>;
+    readonly withoutRepairOnly: boolean;
+    readonly quietFromMs: number | undefined;
+    readonly quietMs: number;
+    readonly reloadAtMs: number | undefined;
+    readonly sleepAtMs: number | undefined;
+    readonly refusesCommits: boolean;
+    readonly endMs: number;
+}
+
+/** The sender's copies to this page: some lost, late, repeated, short-lived, latest-wins, without repair or record. */
+function stageArrivals(input: SessionGapRuleCase, random: () => number): Staging {
+    const burst = random() < 0.3 ? { from: 2 + Math.floor(random() * 10), length: 10 + Math.floor(random() * 51) } : undefined;
+    const lastSeq = burst === undefined ? 24 : burst.from + burst.length + 6;
+    const forOthers = new Set<number>();
+    const arrivals: Arrival[] = [];
+    let priorSeq = 0;
+    for (let seq = 1; seq <= lastSeq; seq += 1) {
+        const inBurst = burst !== undefined && seq >= burst.from && seq < burst.from + burst.length;
+        if (seq > 1 && !inBurst && random() < input.forOthers) {
+            forOthers.add(seq);
+            continue;
+        }
+        const prior = priorSeq;
+        priorSeq = seq;
+        const ttlMs = random() < 0.35 ? 300 + Math.floor(random() * 2_700) : random() < 0.5 ? 30_000 : 60_000;
+        const repairs = random() >= input.withoutRepair;
+        const recorded = random() >= 0.2;
+        const supersedenceKey = random() < 0.15 ? 'feed' : undefined;
+        const copy = (): ALMessage => {
+            const message = session({ seq, priorSeq: prior, ttlMs, supersedenceKey });
+            const sent = recorded ? message : { ...message, ordering: { orderingKey: 'chat', seq } } as ALMessage;
+            return repairs ? sent : withoutRepair(sent);
+        };
+        const sentAtMs = seq * 150;
+        if (inBurst) {
+            if ((seq - burst.from) % 2 === 1) {
+                arrivals.push({ atMs: sentAtMs + 500, seq, copy });
+            }
+            continue;
+        }
+        const fate = random();
+        if (fate < 0.15 && seq > 1) {
+            continue;
+        }
+        const atMs = fate < 0.35 ? sentAtMs + Math.floor(random() * 9_000) : sentAtMs + Math.floor(random() * 200);
+        arrivals.push({ atMs, seq, copy });
+        if (random() < 0.1) {
+            arrivals.push({ atMs: atMs + Math.floor(random() * 3_000), seq, copy });
+        }
+    }
+    const scheduleMs = lastSeq * 150 + 12_000;
+    return {
+        arrivals: arrivals.sort((left, right) => left.atMs - right.atMs),
+        lastSeq,
+        ownLastSeq: priorSeq,
+        forOthers,
+        withoutRepairOnly: input.withoutRepair === 1,
+        quietFromMs: random() < 0.3 ? Math.floor(random() * scheduleMs) : undefined,
+        quietMs: 5_000 + Math.floor(random() * 55_000),
+        reloadAtMs: random() < 0.2 ? Math.floor(random() * scheduleMs) : undefined,
+        sleepAtMs: random() < 0.15 ? Math.floor(random() * scheduleMs) : undefined,
+        refusesCommits: random() < 0.3,
+        endMs: scheduleMs
+    };
+}
+
+/** Refuses three in ten commits as a conflict, as a write another page's commit raced would be refused. */
+function withRefusedCommits(
+    stores: ALInboundRuntimeStores,
+    random: () => number,
+    refusedCompletions: Set<number>
+): ALInboundRuntimeStores {
+    const store = stores.admissionStore;
+    const admissionStore = new Proxy(store, {
+        get(target, property) {
+            if (property === 'commitBundle') {
+                return async (...args: Parameters<typeof store.commitBundle>) => random() < 0.3 ? 'conflict' : await target.commitBundle(...args);
+            }
+            if (property === 'commitDeliveryCompletion') {
+                return async (completion: Parameters<typeof store.commitDeliveryCompletion>[0]) => {
+                    if (random() < 0.3) {
+                        refusedCompletions.add(completion.seq);
+                        return 'conflict';
+                    }
+                    return await target.commitDeliveryCompletion(completion);
+                };
+            }
+            const value: unknown = Reflect.get(target, property, target);
+            return typeof value === 'function' ? value.bind(target) : value;
+        }
+    });
+    return { ...stores, admissionStore };
+}
+
+/** One lane of a page: its carrier, its stores and the draw that sets its stretch. */
+interface Lane {
+    readonly carrier: 'ws' | 'rtc';
+    readonly stores: ALInboundRuntimeStores;
+    readonly stretchDraw: number;
+}
+
+interface Receiver extends Lane {
+    fixture: InboundTestRuntime;
+}
+
+interface CaseState {
+    readonly delivered: number[][];
+    readonly forOthers: ReadonlySet<number>;
+    resyncs: number;
+    readonly openedAtMs: Map<number, number>;
+    readonly faults: Set<string>;
+    readonly refusedCompletions: Set<number>;
+    listening: boolean;
+}
+
+/** Runs one case: steps of 250 ms, the rule read from the stored rows after each, then an in-order tail. */
+export async function runSessionGapRuleCase(input: SessionGapRuleCase): Promise<SessionGapRuleFaults> {
+    const random = createRandom(input.seed);
+    vi.setSystemTime(START_MS);
+    const staging = stageArrivals(input, random);
+    const name = `gap-rule-${input.storage}-${input.receivers}-${input.seed}`;
+    const state: CaseState = {
+        delivered: [[]],
+        forOthers: staging.forOthers,
+        resyncs: 0,
+        openedAtMs: new Map(),
+        faults: new Set(),
+        refusedCompletions: new Set(),
+        listening: true
+    };
+    const baseStores = createInboundTestStores({
+        namespace: name,
+        storage: input.storage,
+        observer: createPassThroughIndexedDbOperationObserver(),
+        dbName: name,
+        orderingTrackTtlMs: TRACK_TTL_MS
+    });
+    const toStores = (stores: ALInboundRuntimeStores): ALInboundRuntimeStores =>
+        staging.refusesCommits ? withRefusedCommits(stores, random, state.refusedCompletions) : stores;
+    const secondStores = input.receivers === 'pages'
+        ? createInboundTestStores({
+            namespace: name,
+            storage: input.storage,
+            observer: createPassThroughIndexedDbOperationObserver(),
+            dbName: name,
+            orderingTrackTtlMs: TRACK_TTL_MS
+        })
+        : baseStores;
+    const lanes: Lane[] = [{ carrier: 'ws', stores: toStores(baseStores), stretchDraw: 0 }];
+    if (input.receivers !== 'one') {
+        lanes.push({ carrier: 'rtc', stores: toStores(secondStores), stretchDraw: 0.999 });
+    }
+    const receivers: Receiver[] = lanes.map((lane) => ({ ...lane, fixture: createReceiver(lane, name, state) }));
+    const trackKey = toALOrderingTrackKey(session({ seq: 1, priorSeq: 0 }))!;
+    let next = 0;
+    let requestsSeen = 0;
+    let sleptMs = 0;
+    for (let atMs = 0; atMs <= staging.endMs; atMs += STEP_MS) {
+        if (staging.sleepAtMs !== undefined && atMs === Math.floor(staging.sleepAtMs / STEP_MS) * STEP_MS) {
+            sleptMs = 600_000;
+        }
+        vi.setSystemTime(START_MS + atMs + sleptMs);
+        if (staging.reloadAtMs !== undefined && atMs === Math.floor(staging.reloadAtMs / STEP_MS) * STEP_MS) {
+            await receivers[0]!.fixture.runtime.dispose();
+            state.delivered.push([]);
+            receivers[0]!.fixture = createReceiver(receivers[0]!, name, state);
+        }
+        state.listening = staging.quietFromMs === undefined || atMs < staging.quietFromMs ||
+            atMs >= staging.quietFromMs + staging.quietMs;
+        while (next < staging.arrivals.length && staging.arrivals[next]!.atMs <= atMs) {
+            const arrival = staging.arrivals[next]!;
+            next += 1;
+            const receiver = receivers[Math.floor(random() * receivers.length)]!;
+            await receiver.fixture.runtime.admitIncomingMessage(
+                arrival.copy(),
+                receiver.carrier === 'ws' ? INBOUND_TEST_SOURCE : RTC_SOURCE
+            );
+        }
+        await settle(receivers);
+        await checkRule(baseStores, trackKey, state);
+        requestsSeen = checkRequests(receivers, staging, state, requestsSeen, await readPosition(baseStores, trackKey));
+    }
+    state.listening = true;
+    await runTail(receivers, staging, async () => await checkRule(baseStores, trackKey, state));
+    return { faults: toOutcomeFaults(staging, state) };
+}
+
+function createReceiver(receiver: Lane, name: string, state: CaseState): InboundTestRuntime {
+    const delivered = state.delivered.at(-1)!;
+    return createInboundTestRuntime({
+        carrier: receiver.carrier,
+        orderingObserver: 'addressed',
+        stores: receiver.stores,
+        random: () => receiver.stretchDraw,
+        effectWorkerId: `${name}-${receiver.carrier}-${state.delivered.length}`,
+        canDispatchMessage: () => state.listening,
+        gateDispatch: async (msg) => {
+            delivered.push(msg.ordering!.seq!);
+        },
+        onResyncRequired: () => {
+            state.resyncs += 1;
+        },
+        onDiagnostic: (event) => {
+            if (event.kind !== 'ordering-skip' || event.reason !== 'gave-up') {
+                return;
+            }
+            for (let seq = event.fromSeq; seq <= event.throughSeq; seq += 1) {
+                const openedAtMs = state.openedAtMs.get(seq);
+                if (!state.forOthers.has(seq) && (openedAtMs === undefined || Date.now() - openedAtMs < GIVE_UP_FLOOR_MS)) {
+                    state.faults.add('given-up-early');
+                }
+            }
+        }
+    });
+}
+
+/** Runs every receiver's lanes until no row is claimed or due now, twice in a row. */
+async function settle(receivers: readonly Receiver[]): Promise<void> {
+    let quietRounds = 0;
+    for (let round = 0; round < 80 && quietRounds < 2; round += 1) {
+        await Promise.all(receivers.map(async (receiver) => await receiver.fixture.queueEngine.runOnce()));
+        await new Promise((resolve) => setTimeout(resolve, 0));
+        quietRounds = await isWorkDue(receivers[0]!.stores) ? 0 : quietRounds + 1;
+    }
+}
+
+async function isWorkDue(stores: ALInboundRuntimeStores): Promise<boolean> {
+    for (const key of await stores.workQueue.getAllKeys()) {
+        const entry = await stores.workQueue.getItem(key);
+        if (entry === undefined || entry === null || entry.audit.expiryTs.epochMilliseconds <= Date.now()) {
+            continue;
+        }
+        const pending = entry.status === EntityStatus.NEW || entry.status === EntityStatus.RETRY;
+        if (
+            entry.status === EntityStatus.RESERVED ||
+            (pending && (entry.dequeueAudit.nextTs?.epochMilliseconds ?? 0) <= Date.now())
+        ) {
+            return true;
+        }
+    }
+    return false;
+}
+
+async function readPosition(stores: ALInboundRuntimeStores, trackKey: string): Promise<number> {
+    return (await stores.admissionStore.readOrderingSnapshot(trackKey, Date.now()))?.lastContiguousSeq ?? 0;
+}
+
+interface TimerRow {
+    readonly from: number;
+    readonly to: number;
+    readonly runnable: boolean;
+    readonly livesForTrack: (openedAtMs: number) => boolean;
+}
+
+/**
+ * The rule, from the stored rows: every run of missing sequences below the track's top buffered sequence has exactly one
+ * unfinished timer row of its own (no missing sequence lies in two rows' ranges) or, between a filled timer's fill and
+ * its next run, that timer's hand-on; and that row can still run: attempts left, and alive at least a track's lifetime
+ * from when the run opened.
+ */
+async function checkRule(
+    stores: ALInboundRuntimeStores,
+    trackKey: string,
+    state: CaseState
+): Promise<void> {
+    const nowMs = Date.now();
+    const track = await stores.admissionStore.readOrderingTrack({ trackKey, message: { senderId: INBOUND_TEST_SENDER_PEER_ID, msgId: '1' }, nowMs });
+    const position = track.observations.ordering?.snapshot;
+    const live = track.observations.ordering?.buffered ?? [];
+    // A sequence a live copy's record steps over is not this page's.
+    const unheld = position === undefined || position.bufferedSeqs.length === 0 ? [] : Array.from(
+        { length: Math.max(...position.bufferedSeqs) - position.lastContiguousSeq - 1 },
+        (_, offset) => position.lastContiguousSeq + 1 + offset
+    ).filter((seq) => !position.bufferedSeqs.includes(seq));
+    for (const seq of [...state.openedAtMs.keys()].filter((seq) => !unheld.includes(seq))) {
+        state.openedAtMs.delete(seq);
+    }
+    for (const seq of unheld.filter((seq) => !state.openedAtMs.has(seq))) {
+        state.openedAtMs.set(seq, nowMs);
+    }
+    const missing = unheld.filter((seq) => !live.some((copy) => computeALInboundWaitedSeq(copy.plan.orderingRuntime, copy.seq) < seq && seq < copy.seq));
+    if (missing.length === 0) {
+        return;
+    }
+    const timers = await readTimerRows(stores, trackKey, nowMs);
+    for (const run of toRuns(missing)) {
+        const own = timers.filter((timer) => timer.from <= run.to && timer.to >= run.from);
+        if (run.seqs.some((seq) => own.filter((timer) => seq >= timer.from && seq <= timer.to).length > 1)) {
+            state.faults.add('two-timers');
+        }
+        if (own.length > 0) {
+            if (!own.some((timer) => timer.runnable && timer.livesForTrack(state.openedAtMs.get(run.from)!))) {
+                state.faults.add('timer-cannot-run');
+            }
+            continue;
+        }
+        // A run no record stepped over any more, which no arrival revealed: the next hand-on of the track's timers.
+        if (run.seqs.some((seq) => !state.forOthers.has(seq))) {
+            state.faults.add('no-timer-own');
+        }
+        if (!timers.some((timer) => timer.runnable)) {
+            state.faults.add('no-timer');
+        }
+    }
+}
+
+async function readTimerRows(stores: ALInboundRuntimeStores, trackKey: string, nowMs: number): Promise<TimerRow[]> {
+    const rows: TimerRow[] = [];
+    for (const key of await stores.workQueue.getAllKeys()) {
+        const entry = await stores.workQueue.getItem(key);
+        if (
+            entry === undefined || entry === null ||
+            (entry.status !== EntityStatus.NEW && entry.status !== EntityStatus.RETRY && entry.status !== EntityStatus.RESERVED) ||
+            entry.audit.expiryTs.epochMilliseconds <= nowMs
+        ) {
+            continue;
+        }
+        const payload = decodeALInboundWorkEntry(entry, stores.admissionStore.namespace).payload;
+        if (payload.kind !== 'renew-gap' || payload.trackKey !== trackKey) {
+            continue;
+        }
+        const expireAtMs = entry.audit.expiryTs.epochMilliseconds;
+        const dueAtMs = entry.dequeueAudit.nextTs?.epochMilliseconds ?? nowMs;
+        rows.push({
+            from: payload.range.from,
+            to: payload.range.to,
+            runnable: entry.dequeueAudit.attempts < DEFAULT_RESOURCE_INBOX_RETRY_POLICY.maxAttempts &&
+                expireAtMs > Math.max(nowMs, dueAtMs),
+            livesForTrack: (openedAtMs) => expireAtMs >= openedAtMs + TRACK_TTL_MS
+        });
+    }
+    return rows;
+}
+
+function toRuns(missing: readonly number[]): readonly { readonly from: number; readonly to: number; readonly seqs: number[]; }[] {
+    const runs: { from: number; to: number; seqs: number[]; }[] = [];
+    for (const seq of missing) {
+        const last = runs.at(-1);
+        if (last !== undefined && last.to === seq - 1) {
+            last.to = seq;
+            last.seqs.push(seq);
+        }
+        else {
+            runs.push({ from: seq, to: seq, seqs: [seq] });
+        }
+    }
+    return runs;
+}
+
+/** In a conversation without repair, a gap request is sent only at the track's start with no live copy held (D1109). */
+function checkRequests(
+    receivers: readonly Receiver[],
+    staging: Staging,
+    state: CaseState,
+    seen: number,
+    position: number
+): number {
+    const requests = receivers.flatMap((receiver) => readRequestRanges(receiver.fixture));
+    if (staging.withoutRepairOnly && requests.slice(seen).some((from) => from !== 1 || position !== 0)) {
+        state.faults.add('asked-without-repair');
+    }
+    return requests.length;
+}
+
+function readRequestRanges(fixture: InboundTestRuntime): number[] {
+    return fixture.controlSends.flat().flatMap((msg) => {
+        const control = decodeALPeerControlMessage(msg).right;
+        const asks = (control?.type === 'nack' && control.payload.reason === 'gap') ||
+            (control?.type === 'repair' && control.payload.reason === 'missing-seq');
+        return asks ? [control.payload.missingRanges?.[0]?.from ?? 0] : [];
+    });
+}
+
+/** Two copies in order after the last one, with repair and a record, and 45 s of lane runs. */
+async function runTail(
+    receivers: readonly Receiver[],
+    staging: Staging,
+    check: () => Promise<void>
+): Promise<void> {
+    const tail = [
+        session({ seq: staging.lastSeq + 1, priorSeq: staging.ownLastSeq }),
+        session({ seq: staging.lastSeq + 2, priorSeq: staging.lastSeq + 1 })
+    ];
+    for (const copy of tail) {
+        await receivers[0]!.fixture.runtime.admitIncomingMessage(copy, INBOUND_TEST_SOURCE);
+        await check();
+        for (let second = 0; second < 15; second += 1) {
+            vi.setSystemTime(Date.now() + 1_000);
+            await settle(receivers);
+            await check();
+        }
+    }
+}
+
+/**
+ * What the case promised: the last copy delivered, nothing out of order on a page, nothing twice but where a refused
+ * completion commit repeats it, no resync, and no sequence of this page given up before 7 s after it opened.
+ */
+function toOutcomeFaults(staging: Staging, state: CaseState): readonly string[] {
+    const faults = new Set(state.faults);
+    const all = state.delivered.flat();
+    if (all.at(-1) !== staging.lastSeq + 2) {
+        faults.add('stop');
+    }
+    if (state.delivered.some((page) => page.some((seq, index) => index > 0 && seq < page[index - 1]!))) {
+        faults.add('order');
+    }
+    const counts = new Map<number, number>();
+    for (const seq of all) {
+        counts.set(seq, (counts.get(seq) ?? 0) + 1);
+    }
+    if ([...counts].some(([seq, count]) => count > 1 && !state.refusedCompletions.has(seq))) {
+        faults.add('twice');
+    }
+    if (state.resyncs > 0) {
+        faults.add('resync');
+    }
+    return [...faults].sort();
+}

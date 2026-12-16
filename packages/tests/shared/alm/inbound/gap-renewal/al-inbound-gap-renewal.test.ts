@@ -465,30 +465,30 @@ describe('a receiver whose ordered track has a gap', () => {
         expect(renewedRanges(fixture, 2)).toEqual([]);
     });
 
+    // A timer over the track's start asks, as on `main`, while no live copy is held at all (D1109).
     it('a session renews past the revealing message\'s deadline and gives the gap up at its last timer', async () => {
         const fixture = createRenewalFixture('memory', { retention: { durableEffectTtlMs: 500 } });
         await fixture.runtime.admitIncomingMessage(orderedMessage(2, { ttlMs: 500 }), INBOUND_TEST_SOURCE);
-        await fixture.runtime.admitIncomingMessage(orderedMessage(3), INBOUND_TEST_SOURCE);
         await advanceThrough(fixture, [1_000, 3_000, 7_000]);
 
         expect(renewedRanges(fixture, 2)).toEqual([[{ from: 1, to: 1 }], [{ from: 1, to: 1 }]]);
         expect(renewedRanges(fixture, 4)).toEqual([]);
         await advanceTo(fixture, 29_000);
         expect(await readInboundTestWorkDueAtMs(fixture.stores.workQueue)).toBeUndefined();
-        expect(fixture.deliveredMessages.map((msg) => msg.ordering?.seq)).toEqual([3]);
     });
 
-    // A session's timer asks only while a copy held behind its gap asks for repair (D1109): here none is left.
-    it('a session renews without asking once no copy held behind the gap is live, and still gives the gap up', async () => {
+    // Above a delivered position a session's timer asks only while a copy held behind its gap asks for repair (D1109).
+    it('a session renews without asking once no copy held behind a gap above its position is live, and still gives the gap up', async () => {
         const fixture = createRenewalFixture('memory', { retention: { durableEffectTtlMs: 500 } });
-        await fixture.runtime.admitIncomingMessage(orderedMessage(2, { ttlMs: 500 }), INBOUND_TEST_SOURCE);
+        await fixture.runtime.admitIncomingMessage(orderedMessage(1), INBOUND_TEST_SOURCE);
+        await fixture.runtime.admitIncomingMessage(orderedMessage(3, { ttlMs: 500 }), INBOUND_TEST_SOURCE);
         await advanceThrough(fixture, [1_000, 3_000, 7_000]);
 
         expect([2, 3, 4].flatMap((requestNumber) => renewedRanges(fixture, requestNumber))).toEqual([]);
         await advanceTo(fixture, 29_000);
         expect(await readInboundTestWorkDueAtMs(fixture.stores.workQueue)).toBeUndefined();
         expect(fixture.diagnostics.flatMap((event) => event.kind === 'ordering-skip' ? [[event.fromSeq, event.reason]] : []))
-            .toEqual([[1, 'gave-up'], [2, 'held-message-expired']]);
+            .toEqual([[2, 'gave-up'], [3, 'held-message-expired']]);
     });
 });
 
