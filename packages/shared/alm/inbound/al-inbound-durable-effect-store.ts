@@ -18,16 +18,18 @@ import {
 import type { ALOrderingObserver } from './admission/resolve-al-ordering-observer-role.ts';
 import {
     assertALInboundDeliveryOwner,
-    decodeALInboundBufferedSnapshot,
     decodeALInboundDeliveryProgress,
     decodeALInboundOrderingSnapshot,
     readALInboundBufferedMessage,
-    toALInboundBufferedSlot,
-    toALInboundBufferedTrackPrefix,
     type ALInboundOrderedDeliverySnapshot,
     type ALInboundResolvedDeliverySnapshot,
     type ALStoredInboundBufferedSnapshot
 } from './al-inbound-ordering-validation.ts';
+import {
+    findALInboundTrackSlotAbove,
+    readALInboundTrackSlot,
+    type ALInboundTrackSlotRange
+} from './al-inbound-track-slots.ts';
 import {
     decodeALInboundWorkEntry,
     toALInboundWorkKey,
@@ -49,17 +51,6 @@ export interface ALInboundOrderedDeliveryRead {
 export type ALInboundDeliveryPredecessor =
     | { readonly kind: 'effect'; }
     | { readonly kind: 'resync-required'; };
-
-/** The slots of a track between the progress and `beforeSeq`, and which tracks the runtime reading them observes. */
-interface ALInboundSlotRange {
-    readonly trackKey: string;
-    readonly completedThrough: number;
-    readonly beforeSeq: number;
-    readonly observer: ALOrderingObserver;
-}
-
-/** How many sequences above the progress the WS server reads one by one before it lists its track's slots. */
-const AL_INBOUND_POINT_READ_SPAN = 8;
 
 /** The delivery row a track's slot names, and the carrier whose lane claims it. */
 export interface ALInboundOrderedSuccessor {
@@ -110,7 +101,7 @@ export class ALInboundDurableEffectStore {
             }
             const next = await this.readSlotMessage(
                 session,
-                await this.readSlot(session, trackKey, completedThrough + 1)
+                await readALInboundTrackSlot({ session, namespace: this.namespace }, trackKey, completedThrough + 1)
             );
             return {
                 completedThrough,
@@ -135,7 +126,11 @@ export class ALInboundDurableEffectStore {
         if (owed !== undefined) {
             return owed;
         }
-        const own = await this.readSlot(session, delivery.trackKey, delivery.seq);
+        const own = await readALInboundTrackSlot(
+            { session, namespace: this.namespace },
+            delivery.trackKey,
+            delivery.seq
+        );
         const predecessorSeq = own === undefined
             ? delivery.seq - 1
             : computeALInboundWaitedSeq(own.plan.orderingRuntime, delivery.seq);
@@ -171,10 +166,11 @@ export class ALInboundDurableEffectStore {
         observer: ALOrderingObserver
     ): Promise<ALInboundOrderedSuccessor | undefined> {
         return await this.backend.readWithin(async (session) => {
-            const next = await this.readSlot(session, trackKey, completedThrough + 1) ??
-                (observer === 'every-track'
-                    ? await this.readPassedSlotAbove(session, { trackKey, completedThrough, observer })
-                    : undefined);
+            const next =
+                await readALInboundTrackSlot({ session, namespace: this.namespace }, trackKey, completedThrough + 1) ??
+                    (observer === 'every-track'
+                        ? await this.readPassedSlotAbove(session, { trackKey, completedThrough, observer })
+                        : undefined);
             return next?.delivery === undefined
                 ? undefined
                 : { effectId: next.delivery.effectId, carrier: next.carrier };
@@ -184,7 +180,7 @@ export class ALInboundDurableEffectStore {
     /** The lowest slot above `completedThrough` that the track's position passed; none to read while it passed none. */
     private async readPassedSlotAbove(
         session: ALAdmissionReadSession,
-        range: Omit<ALInboundSlotRange, 'beforeSeq'>
+        range: Omit<ALInboundTrackSlotRange, 'beforeSeq'>
     ): Promise<ALStoredInboundBufferedSnapshot | undefined> {
         const ordering = await session.read(
             `${this.namespace}:ordering:${range.trackKey}`,
@@ -193,57 +189,11 @@ export class ALInboundDurableEffectStore {
         if (ordering === undefined || ordering.lastContiguousSeq <= range.completedThrough + 1) {
             return undefined;
         }
-        return await this.findSlotAbove(
-            session,
+        return await findALInboundTrackSlotAbove(
+            { session, namespace: this.namespace },
             { ...range, beforeSeq: ordering.lastContiguousSeq + 1 },
             async (slot) => slot
         );
-    }
-
-    /**
-     * The first slot that `find` answers for, with its answer. A session lists the track's slots and asks in listed
-     * order, whatever their sequence. The WS server asks only for the slots between the progress and `beforeSeq`, lowest
-     * first: it reads the first `AL_INBOUND_POINT_READ_SPAN` sequences one by one and lists only past them, so a run of
-     * copies released past sequences with no stored slot costs each delivery a few reads, not a list of the run (D1106).
-     */
-    private async findSlotAbove<T>(
-        session: ALAdmissionReadSession,
-        range: ALInboundSlotRange,
-        find: (slot: ALStoredInboundBufferedSnapshot) => Promise<T | undefined>
-    ): Promise<T | undefined> {
-        const serving = range.observer === 'every-track';
-        const listedFromSeq = serving
-            ? Math.min(range.completedThrough + 1 + AL_INBOUND_POINT_READ_SPAN, range.beforeSeq)
-            : range.completedThrough + 1;
-        for (let seq = range.completedThrough + 1; seq < listedFromSeq; seq += 1) {
-            const slot = await this.readSlot(session, range.trackKey, seq);
-            const found = slot === undefined ? undefined : await find(slot);
-            if (found !== undefined) {
-                return found;
-            }
-        }
-        if (serving && listedFromSeq >= range.beforeSeq) {
-            return undefined;
-        }
-        const listed = (await this.readSlots(session, range.trackKey))
-            .filter((slot) => !serving || (listedFromSeq <= slot.seq && slot.seq < range.beforeSeq))
-            .sort((left, right) => serving ? left.seq - right.seq : 0);
-        for (const slot of listed) {
-            const found = await find(slot);
-            if (found !== undefined) {
-                return found;
-            }
-        }
-        return undefined;
-    }
-
-    private async readSlot(
-        session: ALAdmissionReadSession,
-        trackKey: string,
-        seq: number
-    ): Promise<ALStoredInboundBufferedSnapshot | undefined> {
-        const slot = toALInboundBufferedSlot(this.namespace, trackKey, seq);
-        return await session.read(slot.key, (value) => decodeALInboundBufferedSnapshot(value, slot));
     }
 
     /**
@@ -255,12 +205,15 @@ export class ALInboundDurableEffectStore {
         session: ALAdmissionReadSession,
         waited: ALInboundOrderedDeliveryInput & ALInboundDeliveryPosition
     ): Promise<ALInboundResolvedDeliverySnapshot | undefined> {
-        const own = await this.readSlotMessage(session, await this.readSlot(session, waited.trackKey, waited.seq));
+        const own = await this.readSlotMessage(
+            session,
+            await readALInboundTrackSlot({ session, namespace: this.namespace }, waited.trackKey, waited.seq)
+        );
         if (own !== undefined) {
             return own;
         }
-        const reaching = await this.findSlotAbove(
-            session,
+        const reaching = await findALInboundTrackSlotAbove(
+            { session, namespace: this.namespace },
             { ...waited, beforeSeq: waited.seq },
             async (slot) => isALInboundDeliveryReaching(slot, waited.seq) ? slot : undefined
         );
@@ -275,24 +228,12 @@ export class ALInboundDurableEffectStore {
         session: ALAdmissionReadSession,
         delivery: ALInboundOrderedDeliveryInput & ALInboundDeliveryPosition
     ): Promise<ALInboundResolvedDeliverySnapshot | undefined> {
-        return await this.findSlotAbove(
-            session,
+        return await findALInboundTrackSlotAbove(
+            { session, namespace: this.namespace },
             { ...delivery, beforeSeq: delivery.seq },
             async (slot) =>
                 isALInboundDeliveryOwedBelow(slot, delivery) ? await this.readSlotMessage(session, slot) : undefined
         );
-    }
-
-    private async readSlots(
-        session: ALAdmissionReadSession,
-        trackKey: string
-    ): Promise<readonly ALStoredInboundBufferedSnapshot[]> {
-        const prefix = toALInboundBufferedTrackPrefix(this.namespace, trackKey);
-        const slots = await session.list(
-            prefix,
-            (value, key) => decodeALInboundBufferedSnapshot(value, { trackKey, prefix, key })
-        );
-        return slots.map((slot) => slot.value);
     }
 
     /** The slot's message, or `undefined` for no slot: none was read, or it expired with its message meanwhile. */

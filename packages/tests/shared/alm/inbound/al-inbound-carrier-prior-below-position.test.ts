@@ -406,18 +406,29 @@ describe('a copy handed to the application', () => {
             async (storage) => {
                 const toCopy = (seq: number, priorSeq: number) => observer === 'addressed' ? sessionCopy(seq, priorSeq) : copy(seq, priorSeq);
                 let evicting = true;
+                const name = `carrier-prior-below-position-evicted-${observer}-${storage}`;
+                const stores = createInboundTestStores({
+                    namespace: name,
+                    storage,
+                    observer: createPassThroughIndexedDbOperationObserver(),
+                    maxOrderingTracks: 2
+                });
+                // A second runtime on the same stores admits while the first one's application holds 5.
+                const arrivals = createInboundTestRuntime({
+                    carrier: 'ws',
+                    orderingObserver: observer,
+                    canDispatchMessage: () => true,
+                    stores,
+                    random: () => 0,
+                    effectWorkerId: `${name}-arrivals`
+                });
                 const fixture = createInboundTestRuntime({
                     carrier: 'ws',
                     orderingObserver: observer,
                     canDispatchMessage: () => true,
-                    stores: createInboundTestStores({
-                        namespace: `carrier-prior-below-position-evicted-${observer}-${storage}`,
-                        storage,
-                        observer: createPassThroughIndexedDbOperationObserver(),
-                        maxOrderingTracks: 2
-                    }),
+                    stores,
                     random: () => 0,
-                    effectWorkerId: `carrier-prior-below-position-evicted-${observer}-${storage}`,
+                    effectWorkerId: name,
                     gateDispatch: async (msg) => {
                         if (msg.ordering?.orderingKey !== 'chat' || msg.ordering.seq !== 5 || !evicting) {
                             return;
@@ -425,9 +436,10 @@ describe('a copy handed to the application', () => {
                         evicting = false;
                         for (const orderingKey of ['other-1', 'other-2', 'other-3']) {
                             await waitForTheClock();
-                            await fixture.runtime.admitIncomingMessage(onOrderingKey(orderingKey, withMsgId(orderingKey, toCopy(1, 0))), INBOUND_TEST_SOURCE);
+                            const other = onOrderingKey(orderingKey, withMsgId(orderingKey, toCopy(1, 0)));
+                            await arrivals.runtime.admitIncomingMessage(other, INBOUND_TEST_SOURCE);
                         }
-                        await fixture.runtime.admitIncomingMessage(toCopy(3, 2), INBOUND_TEST_SOURCE);
+                        await arrivals.runtime.admitIncomingMessage(toCopy(3, 2), INBOUND_TEST_SOURCE);
                     }
                 });
                 for (const msg of [toCopy(1, 0), toCopy(2, 1)]) {
