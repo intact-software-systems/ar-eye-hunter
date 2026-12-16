@@ -55,7 +55,8 @@ function writeOfflineManifest(bundle: Rolldown.OutputBundle) {
     }
 
     const files = Object.keys(bundle).filter((file) =>
-        file === 'index.html' || file.startsWith('assets/') && !file.endsWith('.map')
+        file === 'index.html' ||
+        file.startsWith('assets/') && !file.endsWith('.map') && !file.startsWith('assets/fjord-alpine.')
     ).sort();
     const manifest = JSON.stringify(files.map((path) => {
         const file = bundle[path];

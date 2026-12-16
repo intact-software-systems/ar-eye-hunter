@@ -11,12 +11,14 @@ import {
     type Footprint
 } from '../../../world/footprint.ts';
 import type { Daylight } from '../daylight.ts';
+import { alpinePack, subscribeAlpinePack } from './alpine-pack.ts';
 import {
     computeMeadow,
     supportsMeadow,
     type Plant,
     type Planting
 } from './compute-meadow.ts';
+import { computeVisiblePlantings } from './compute-visible-plantings.ts';
 import { createFallbackPlant } from './create-fallback-plant.ts';
 import { createMeadowMaterial, resolveLeafSeason, type MeadowWind } from './meadow-wind.ts';
 
@@ -84,21 +86,43 @@ export class Meadow {
             this.batches.set(kind, batch);
             this.root.add(batch);
         }
-        void this.load(this.lifetime.signal);
+        const { signal } = this.lifetime;
+        void this.load('fjord-meadow', signal);
+        if (alpinePack) {
+            this.watchScenery(signal);
+        }
     }
 
-    private async load(signal: AbortSignal) {
-        const { right } = await this.models.read('fjord-meadow', 0, signal);
+    private async load(model: 'fjord-meadow' | 'fjord-alpine', signal: AbortSignal) {
+        const { right } = await this.models.read(model, 0, signal);
         if (signal.aborted || !right) {
             return;
         }
         for (const [kind, batch] of this.batches) {
             const part = right.root.getObjectByName(kind);
             if (part instanceof THREE.Mesh && part.geometry.hasAttribute('color')) {
-                batch.borrow(part.geometry);
+                batch.borrow(model, part.geometry);
             }
         }
         this.refresh();
+    }
+
+    private watchScenery(signal: AbortSignal) {
+        let choice = new AbortController();
+        const unsubscribe = subscribeAlpinePack(() => {
+            for (const batch of this.batches.values()) {
+                batch.restoreBase();
+            }
+            choice.abort();
+            choice = new AbortController();
+            this.refresh();
+            void this.load('fjord-alpine', choice.signal);
+        });
+        signal.addEventListener('abort', () => {
+            unsubscribe();
+            choice.abort();
+        }, { once: true });
+        void this.load('fjord-alpine', choice.signal);
     }
 
     reserve(objects: readonly WorldObject[]) {
@@ -181,7 +205,9 @@ export class Meadow {
 }
 
 export class MeadowBatch extends THREE.InstancedMesh<THREE.BufferGeometry, THREE.MeshLambertMaterial> {
-    private borrowed = false;
+    private readonly fallback: THREE.BufferGeometry;
+    private base?: THREE.BufferGeometry;
+    private alpine?: THREE.BufferGeometry;
     private readonly reach: THREE.Uniform<number>;
 
     constructor(kind: Plant, shape: THREE.BufferGeometry, wind: MeadowWind) {
@@ -191,23 +217,34 @@ export class MeadowBatch extends THREE.InstancedMesh<THREE.BufferGeometry, THREE
             this.customDepthMaterial = new THREE.MeshDepthMaterial({ depthPacking: THREE.RGBADepthPacking });
             this.customDepthMaterial.onBeforeCompile = this.material.onBeforeCompile;
         }
+        this.fallback = shape;
         this.reach = reach;
         this.name = kind;
         this.frustumCulled = false;
         this.raycast = () => {};
     }
 
-    borrow(geometry: THREE.BufferGeometry) {
-        this.geometry.dispose();
-        this.geometry = geometry;
-        this.borrowed = true;
+    borrow(model: 'fjord-meadow' | 'fjord-alpine', geometry: THREE.BufferGeometry) {
+        if (model === 'fjord-alpine') {
+            this.alpine = geometry;
+        }
+        else {
+            this.base = geometry;
+            this.fallback.dispose();
+        }
+        this.geometry = this.alpine ?? this.base ?? this.fallback;
+    }
+
+    restoreBase() {
+        this.alpine = undefined;
+        this.geometry = this.base ?? this.fallback;
     }
 
     release() {
         this.removeFromParent();
         this.dispose();
-        if (!this.borrowed) {
-            this.geometry.dispose();
+        if (!this.base) {
+            this.fallback.dispose();
         }
         this.material.dispose();
         this.customDepthMaterial?.dispose();
@@ -235,25 +272,4 @@ export class MeadowBatch extends THREE.InstancedMesh<THREE.BufferGeometry, THREE
         }
         this.instanceMatrix.needsUpdate = true;
     }
-}
-
-interface PlantView {
-    readonly kind: Plant;
-    readonly center: GroundPoint;
-    readonly level: number;
-    readonly range: number;
-    readonly patches: Iterable<Record<Plant, Planting[]>>;
-}
-
-function computeVisiblePlantings({ kind, center, level, range, patches }: PlantView) {
-    const roots: Planting[] = [];
-    const minimumScale = !level && kind !== 'Pine' ? .91 : 0;
-    for (const beds of patches) {
-        for (const root of beds[kind]) {
-            if (root.scale >= minimumScale && (root.x - center.x) ** 2 + (root.z - center.z) ** 2 < range ** 2) {
-                roots.push(root);
-            }
-        }
-    }
-    return roots;
 }

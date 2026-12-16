@@ -28,6 +28,15 @@
     }
   },
   {
+    "id": "fjord-alpine",
+    "fullDetailOnly": true,
+    "budget": {
+      "bytes": 32768,
+      "triangles": 230,
+      "materials": 1
+    }
+  },
+  {
     "id": "fjord-meadow",
     "fullDetailOnly": true,
     "budget": {

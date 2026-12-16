@@ -37,6 +37,7 @@ import { ChimneySmoke } from './landscape/landmarks/chimney-smoke.ts';
 import { LandmarkSkyline } from './landscape/landmarks/landmark-skyline.ts';
 import { LandscapeEffects } from './landscape/landscape-effects.ts';
 import { LostLighthouse } from './landscape/lost-lighthouse.ts';
+import { alpinePack, readAlpinePack } from './landscape/meadow/alpine-pack.ts';
 import { Meadow, MeadowBatch } from './landscape/meadow/meadow.ts';
 import { Precipitation } from './landscape/precipitation.ts';
 import { resolveWalkerFeet } from './landscape/weather-surfaces/snow-tracks.ts';
@@ -69,7 +70,12 @@ function createDefaultModels() {
     return new ThreeRigidModels({
         files: import.meta.env.GAME_ASSET_FILES ?? {},
         baseUrl: import.meta.env.BASE_URL,
-        fetch: globalThis.fetch,
+        async fetch(url, init) {
+            if (alpinePack && url === import.meta.env.BASE_URL + alpinePack.file) {
+                return await readAlpinePack() ?? new Response(null, { status: 503 });
+            }
+            return globalThis.fetch(url, init);
+        },
         parse: parseRigidModel
     });
 }

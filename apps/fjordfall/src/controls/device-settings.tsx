@@ -15,6 +15,7 @@ import {
     type DeviceChange,
     type DeviceChoices
 } from './persistence/device-preferences.ts';
+import { SceneryPack } from './scenery-pack.tsx';
 import {
     readSoundSettings,
     type SoundBank,
@@ -172,6 +173,7 @@ export function DeviceSettings({ studio, compact = false }: { studio: Studio; co
             </label>
             <SoundChoice />
             <Appearance />
+            <SceneryPack />
             <FullScreen />
             {compact
                 ? (
