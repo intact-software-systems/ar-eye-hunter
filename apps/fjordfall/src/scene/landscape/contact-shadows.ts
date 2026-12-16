@@ -5,16 +5,13 @@ import { terrainCell, type Cell } from '../../terrain/voxel-world.ts';
 import { COVE_GROUND } from '../../world/cove.ts';
 import type { WorldObject } from '../../world/fjord-world.ts';
 import { computeFootprint, type Footprint } from '../../world/footprint.ts';
+import type { CreationMesh } from '../creation-mesh.ts';
 
 const capacity = 256;
 const corners = [[0, 0], [0, 1], [1, 1], [1, 0]];
 
-interface Drawing {
-    readonly item: WorldObject;
-    readonly root: THREE.Group;
-}
-
 export class ContactShadows extends THREE.Mesh<THREE.BufferGeometry, THREE.MeshBasicMaterial> {
+    private readonly feet = new THREE.Vector3();
     private readonly sizes = new WeakMap<WorldObject, Footprint>();
     private readonly positions = new THREE.BufferAttribute(new Float32Array(capacity * 12), 3);
     private readonly uv = new THREE.BufferAttribute(new Float32Array(capacity * 8), 2);
@@ -37,10 +34,15 @@ export class ContactShadows extends THREE.Mesh<THREE.BufferGeometry, THREE.MeshB
         this.geometry.setAttribute('color', this.colors);
     }
 
-    draw(terrain: Terrain | undefined, drawings: Iterable<Drawing>, camera: THREE.Vector3) {
+    draw(terrain: Terrain | undefined, drawings: Iterable<CreationMesh>, camera: THREE.Vector3) {
         this.tiles = 0;
-        for (const { item, root } of drawings) {
-            if (!root.visible || root.position.distanceToSquared(camera) > 24 ** 2) {
+        for (const drawing of drawings) {
+            const { item, root, pieces } = drawing;
+            if (!root.visible || !pieces.length) {
+                continue;
+            }
+            drawing.computeContactPoint(this.feet);
+            if (this.feet.distanceToSquared(camera) > 24 ** 2) {
                 continue;
             }
             let size = this.sizes.get(item);
@@ -48,8 +50,7 @@ export class ContactShadows extends THREE.Mesh<THREE.BufferGeometry, THREE.MeshB
                 size = computeFootprint(item);
                 this.sizes.set(item, size);
             }
-            this.project(terrain, root, size);
-            if (this.tiles === capacity) {
+            if (!this.project(terrain, root.rotation.y, size) || this.tiles === capacity) {
                 break;
             }
         }
@@ -61,23 +62,27 @@ export class ContactShadows extends THREE.Mesh<THREE.BufferGeometry, THREE.MeshB
         this.colors.needsUpdate = true;
     }
 
-    private project(terrain: Terrain | undefined, root: THREE.Group, size: Footprint) {
-        const feet = root.position;
+    private project(terrain: Terrain | undefined, yaw: number, size: Footprint) {
+        const feet = this.feet;
         const floor = Math.floor(feet.y + .04);
         const opacity = 1 - THREE.MathUtils.smoothstep(feet.y - floor, 0, .85);
         if (size.width <= 0 || size.depth <= 0 || !opacity || (!terrain && floor !== 0)) {
-            return;
+            return true;
         }
         const width = Math.min(1.6, .22 + size.width * .87);
         const depth = Math.min(1.6, .22 + size.depth * .87);
         const radius = Math.max(width, depth);
-        const cos = Math.cos(root.rotation.y), sin = Math.sin(root.rotation.y);
+        const cos = Math.cos(yaw), sin = Math.sin(yaw);
+        let tiles = this.tiles;
         for (let x = Math.floor(feet.x - radius); x < feet.x + radius; x++) {
             for (let z = Math.floor(feet.z - radius); z < feet.z + radius; z++) {
                 if (!receives(terrain, { x, y: floor, z })) {
                     continue;
                 }
-                let i = this.tiles * 4;
+                if (tiles === capacity) {
+                    return false;
+                }
+                let i = tiles * 4;
                 for (const [u, v] of corners) {
                     const dx = x + u - feet.x, dz = z + v - feet.z;
                     this.positions.setXYZ(i, x + u, floor + .014, z + v);
@@ -89,12 +94,11 @@ export class ContactShadows extends THREE.Mesh<THREE.BufferGeometry, THREE.MeshB
                     this.colors.setXYZW(i, 1, 1, 1, opacity);
                     i++;
                 }
-                this.tiles++;
-                if (this.tiles === capacity) {
-                    return;
-                }
+                tiles++;
             }
         }
+        this.tiles = tiles;
+        return true;
     }
 }
 

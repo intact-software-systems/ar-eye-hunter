@@ -225,6 +225,13 @@ export class CreationMesh {
         this.fin?.pose(reduced ? 0 : pose.swimTicks ?? 0);
         this.travel?.pose(pose.travel, tick, reduced);
     }
+    computeContactPoint(target: THREE.Vector3) {
+        if (!this.whole) {
+            return target.copy(this.root.position);
+        }
+        // Whole clips rotate and translate around a block pivot above the drawing's base.
+        return this.motion.localToWorld(target.copy(this.pivot).negate());
+    }
     drawingBounds() {
         const bounds = new THREE.Box3();
         const piece = new THREE.Box3();
