@@ -27,6 +27,7 @@ import {
 } from './alm-conformance-step-identities.ts';
 import { toAlmCellRequestId } from './cell/to-alm-cell-request-id.ts';
 import { toWaitHistoryMetadata, type AlmWaitHistory } from './cell/to-cell-history-marked-commands.ts';
+import { installsRecoveryOwner } from './lane/installs-recovery-owner.ts';
 
 const ENSURE_TIMEOUT_MS = 5_000;
 const CONNECT_READINESS_INTERVAL_MS = 100;
@@ -209,11 +210,6 @@ export function toConnectCommand(step: AlmConformanceStepInput): RallarBlackBoxT
             }
         })
     };
-}
-
-/** Only a recipient's channel receives, so only its connect installs the lane's recording owner. */
-export function installsRecoveryOwner(step: AlmConformanceStepInput): boolean {
-    return step.input.recoveryOwner === 'record' && (step.role === 'receiver' || step.role === 'recipient-b');
 }
 
 /**

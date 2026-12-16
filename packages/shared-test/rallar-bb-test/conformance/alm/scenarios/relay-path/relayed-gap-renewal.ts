@@ -32,11 +32,11 @@ import {
     type AlmConformanceScenarioId,
     type AlmConformanceStepInput
 } from '../../alm-conformance-scenario-definition.ts';
-import { installsRecoveryOwner } from '../../alm-conformance-session-commands.ts';
 import { toCommandId } from '../../alm-conformance-step-identities.ts';
 import { computeCommandsTimeoutMs } from '../../cell/compute-commands-timeout-ms.ts';
 import { toLayoutReadCommands } from '../../cell/to-layout-read-commands.ts';
 import { toPathTopologyConfigCommand } from '../../cell/to-path-topology-config-command.ts';
+import { installsRecoveryOwner } from '../../lane/installs-recovery-owner.ts';
 import { toCueStep } from '../receipted-audience.ts';
 import {
     toCueListenCommands,
