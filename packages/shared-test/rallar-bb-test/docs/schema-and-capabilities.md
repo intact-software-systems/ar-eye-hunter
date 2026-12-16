@@ -906,14 +906,22 @@ third, a late timer and the cues, a remainder the cell asserts nothing about. On
 recipient-b, which runs no track, the request and give-up waits count the track budget
 from its entry into the track. Every receiver enters each origin's track at the first, releases the
 third from its buffer and hands it to its application (the release's
-`dispatch-decision` reads `port-returned`), and omits nothing; that wait counts the
+`dispatch-decision` reads `port-returned`, its `atEpochMs` no earlier than the page's
+`gave-up-2-<origin>`), and omits nothing; that wait counts the
 track budget from the page's entry into the track: the budgets of the origin's
 commands from its first send's admission to its release, plus 30 s. The released copy
 is not delivered: once every origin it hears read its handles, no page has received
-more than the first and third of each track. Each origin reads its first and third
-handles `acknowledged` (`transport-accepted` unreceipted) and the second's within a
-release budget of 30 s from the start of its read: `failed` with `receipt-exhausted`
-in the receipted cell, taken by its carrier in the other. Both are exempt from the
+more than the first and third of each track. Each origin reads its first handle
+`acknowledged` (`transport-accepted` unreceipted). The receipted cell reads its third
+at either end of its receipt, `acknowledged` or `failed` (`assert-ended-3`): its
+retries can run out before the receivers hand the third over, and the identity
+assessment accepts `failed` only with `receipt-exhausted` (the maintainer's ruling of
+2026-12-16, "Receipt"). The unreceipted cell reads its third `transport-accepted`.
+The second's handle is read within a release budget of 30 s from the start of its
+read: taken by its carrier in the unreceipted cell; in the receipted cell `failed`
+with `receipt-exhausted`, after the origin first read, within another 30 s, its commit
+of a receiver's `before-entry` NACK of the released copy (`refused-2`), which the
+origin's durable batch can hold back for 20 s on slow storage. Both are exempt from the
 skip guard over `rtc`. Each send states a lifetime, the sum of the origin's command
 budgets from the held send to its handle with the hold counted once, so the held send
 outlives the hold, the release and the give-up. Every role's run budget is extended by
@@ -931,7 +939,8 @@ cell unless some page's record shows the whole chain: the refused NACK at or pas
 number, an association of that same NACK whose committed attempt generated a NACK for
 the same receiver from the relay toward the owner the refused NACK's ordering key
 names, and that NACK's send settled. The sender recipe's metadata
-`almRelayedGapRenewalForwards` names the number and each page's record. Beside it, `assessAlmLayoutHeld` fails the cell
+`almRelayedGapRenewalForwards` names the number, each page's record and, in the
+receipted cell, each origin's read of its third handle (`eitherEndReads`). Beside it, `assessAlmLayoutHeld` fails the cell
 when an origin's two layout reads differ on any key of the layout identity, naming the
 role, the key and both values, from the recorded results whether the origin's recipe
 passed, failed or was cancelled. No hosted manifest carries either. A cell of the two that fails

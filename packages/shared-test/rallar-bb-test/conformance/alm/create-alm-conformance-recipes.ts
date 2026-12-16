@@ -22,6 +22,7 @@ import type {
     AlmCellResettle,
     AlmConformanceCellRoom,
     AlmConformanceContinuationDefinition,
+    AlmConformanceEitherEndRead,
     AlmConformanceLaneFamily,
     AlmConformanceMessages,
     AlmConformanceOwnerEnd,
@@ -231,6 +232,8 @@ interface AlmConformanceRecipeInput extends AlmConformanceCellPartsInput {
     readonly relayedReceiptOrigins: readonly AlmConformanceRole[] | undefined;
     /** Set only on the sender of a scenario at least one of whose origins must admit a relayed gap request. */
     readonly relayedGapRenewalRequestNumber: number | undefined;
+    /** Set only on the sender of a scenario with a relayed gap renewal whose receipt may end either way. */
+    readonly relayedGapRenewalEitherEndRead: AlmConformanceEitherEndRead | undefined;
     /** Set only on the sender of a scenario none of whose receipts may confirm that role. */
     readonly unconfirmedReceiptRole: AlmConformanceRole | undefined;
     /** Set on every role of a scenario whose longest step outlasts the lane's ordinary recipe budget. */
@@ -583,6 +586,7 @@ function toRoleCells(
             reloadCheckpoint: definition.toReloadCheckpoint?.(step),
             relayedReceiptOrigins: role === 'sender' ? definition.relayedReceiptOrigins : undefined,
             relayedGapRenewalRequestNumber: role === 'sender' ? definition.relayedGapRenewalRequestNumber : undefined,
+            relayedGapRenewalEitherEndRead: role === 'sender' ? definition.relayedGapRenewalEitherEndRead : undefined,
             unconfirmedReceiptRole: role === 'sender' ? definition.unconfirmedReceiptRole : undefined,
             recipeRunExtensionMs: computeRecipeRunExtensionMs(definition, step),
             resettles: definition.resettles ?? []
@@ -673,7 +677,8 @@ function toAlmConformanceRecipeMetadata(recipe: AlmConformanceRecipeInput): Rall
             : {
                 almRelayedGapRenewalForwards: toRelayedGapRenewalForwardsMetadata(
                     recipe,
-                    recipe.relayedGapRenewalRequestNumber
+                    recipe.relayedGapRenewalRequestNumber,
+                    recipe.relayedGapRenewalEitherEndRead
                 )
             }),
         ...(recipe.unconfirmedReceiptRole === undefined
@@ -704,13 +709,23 @@ function toRelayedReceiptOriginsMetadata(
     return origins.map((role) => ({ role, handleId: toSendHandleId({ ...step, role, index: 1 }) }));
 }
 
-/** Names the lowest request number a relay must have forwarded and every page's record of the forwards it relayed. */
+/**
+ * Names the lowest request number a relay must have forwarded, every page's record of the forwards it relayed, and the
+ * handle reads whose receipt may end either way.
+ */
 function toRelayedGapRenewalForwardsMetadata(
     step: AlmConformanceStepInput,
-    requestNumber: number
+    requestNumber: number,
+    eitherEndRead: AlmConformanceEitherEndRead | undefined
 ): RallarBlackBoxTestRecord {
     return {
         requestNumber,
-        records: step.roles.map((role) => ({ role, commandId: toCommandId({ ...step, role }, RELAY_FORWARDS_NAME) }))
+        records: step.roles.map((role) => ({ role, commandId: toCommandId({ ...step, role }, RELAY_FORWARDS_NAME) })),
+        eitherEndReads: eitherEndRead === undefined
+            ? []
+            : eitherEndRead.roles.map((role) => ({
+                role,
+                commandId: toCommandId({ ...step, role }, eitherEndRead.resultName)
+            }))
     };
 }

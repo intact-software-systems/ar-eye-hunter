@@ -7,11 +7,11 @@
  * and 90 s `buffered-track-drains`. At their worst those two take 980 s (890 s of budget, 60 s of grace, 30 s of send
  * lifetime) and 622 s (370 + 60 + 192), so the family's worst case is 2,208 s over rtc
  * (`alm-conformance-fairness.test.ts`). Over ws it was 976 s before the wait and the cancel's grace were counted, and
- * is about 1,198 s with them. The three-agent family over rtc is 3,007 s at worst: 711 s measured in front of its two
- * relayed gap renewal cells in run 46060486161, then those two at 783 s each and `relayed-loss-repair` at 730 s, each
- * failed and waited out (`alm-relayed-gap-renewal.test.ts`). Over rtc-with-ws-fallback the family runs
- * `relayed-loss-repair` alone of the three. The limit clears the largest, 3,007 s, by 93 s: `relayed-loss-repair`, at
- * its shortest (one send past each loss), fits beside the two gap cells in no less. The rtc leg that runs the two-agent
+ * is about 1,198 s with them. The three-agent family over rtc is 3,037 s at worst: 711 s measured in front of its two
+ * relayed gap renewal cells in run 46060486161, then `relayed-gap-renewal` at 813 s, `relayed-unreceipted-gap-renewal`
+ * at 783 s and `relayed-loss-repair` at 730 s, each failed and waited out (`alm-relayed-gap-renewal.test.ts`). Over
+ * rtc-with-ws-fallback the family runs `relayed-loss-repair` alone of the three. The limit clears the largest, 3,037 s,
+ * by 63 s. The rtc leg that runs the two-agent
  * family runs `addressed` and `same-context` after it, which took 1.1 and 1.4 minutes in that run, so this limit plus
  * those, 3,250 s, fits the full scope's 55-minute global timeout, which sits under the job's 60 minutes, and this limit
  * ends a hung family before the global timeout can.
