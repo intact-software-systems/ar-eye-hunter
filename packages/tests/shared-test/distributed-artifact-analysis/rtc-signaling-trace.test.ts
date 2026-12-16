@@ -370,3 +370,19 @@ it('tracks observed outstanding envelopes per replica in event time and flags de
         { publisher: 2, worker: null, peakOutstanding: 0, unmatchedDequeues: 1, seconds: [{ epochSecond: 1, dequeued: 1, outstanding: 0 }] }
     ]);
 });
+
+it('isolates completed local generation reads from retries with publication or missing query evidence', async () => {
+    const queries = { queryCount: 4, queryPreSendMs: 1, queryResponseMs: 2, queryCompletionMs: 0 };
+    const details = { ...relay.details, recipientCount: 1, sentCount: 1, currentnessMs: 3 };
+    const local = { ...relay, operation: 'local-send', durationMs: 3, details: { ...details, ...queries } };
+    const report = await readTrace([diagnostic('a', { ...outbound, disposition: 'submission' })], [
+        local,
+        { ...local, details: { ...local.details, queryCount: 1 } },
+        { ...local, details },
+        { ...local, details: { ...relay.details, recipientCount: 1, sentCount: 1, ...queries } },
+        { ...local, status: 'error' },
+        { ...local, operation: 'cluster-notice', details: { ...local.details, publicationMs: 0 } }
+    ]);
+    expect(report.summary.Offer.localGenerationReads).toEqual({ attempts: 4, byQueryCount: { 1: 1, 4: 1 } });
+    expect(report.summary.Answer.localGenerationReads).toEqual({ attempts: 0, byQueryCount: {} });
+});

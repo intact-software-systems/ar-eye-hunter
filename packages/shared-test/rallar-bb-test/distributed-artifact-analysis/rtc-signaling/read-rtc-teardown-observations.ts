@@ -3,6 +3,7 @@ import { isNonEmptyText, isTextArray } from '../artifact-json-value-guards.ts';
 import { decodeJsonlControlEventEnvelope } from '../decode-jsonl-control-envelopes.ts';
 
 export interface RtcTeardownReportInput {
+    readonly apiTimings: Iterable<string>;
     readonly lines: Iterable<string> | AsyncIterable<string>;
     readonly runId: string;
     readonly expectedAgents: number;
@@ -12,7 +13,8 @@ export interface AgentObservations {
     readonly sessions: Set<string>;
     readonly desired: Map<number, readonly string[]>;
     readonly closes: Map<string, Set<number>>;
-    readonly sends: Set<number>;
+    readonly sends: { at: number; data: ApiJsonObject; }[];
+    openingReceipt: boolean;
     openingLayout: number | undefined;
     closingLayout: number | undefined;
     outcome: number | undefined;
@@ -69,7 +71,8 @@ function createAgentObservations(): AgentObservations {
         sessions: new Set(),
         desired: new Map(),
         closes: new Map(),
-        sends: new Set(),
+        sends: [],
+        openingReceipt: false,
         openingLayout: undefined,
         closingLayout: undefined,
         outcome: undefined,
@@ -111,13 +114,14 @@ function recordObservation(agent: AgentObservations, at: number, event: ApiJsonO
         agent.closes.set(data.peerId, times.add(at));
     }
     if (topic === 'rallar.browser.realtime.send_completed' && data.status === 'sent') {
-        agent.sends.add(at);
+        agent.sends.push({ at, data });
     }
     if (
-        topic === 'rallar.browser.realtime.message' && data.topic === 'black-box.convergence.closing' &&
+        topic === 'rallar.browser.realtime.message' &&
         data.marker === 'same-room-positive-control'
     ) {
-        agent.closingReceipt = true;
+        agent.closingReceipt ||= data.topic === 'black-box.convergence.closing';
+        agent.openingReceipt ||= data.topic === 'black-box.convergence.opening';
     }
 }
 

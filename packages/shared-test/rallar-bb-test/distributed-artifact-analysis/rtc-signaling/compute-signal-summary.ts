@@ -10,6 +10,11 @@ export interface SignalSummary {
     readonly socketSendMs: DurationSummary;
     readonly currentnessMs: DurationSummary;
     readonly publicationMs: DurationSummary;
+    /** Count every successful local send, attributing queries only to observed currentness checks. */
+    readonly localGenerationReads: {
+        readonly attempts: number;
+        readonly byQueryCount: Readonly<Record<number, number>>;
+    };
     /** Query durations are totals per relay attempt. Missing query evidence has no implied count. */
     readonly queryCount: number | null;
     readonly queryPreSendMs: DurationSummary;
@@ -24,6 +29,8 @@ export function computeSignalSummary(messages: readonly TracedMessage[]): Signal
     const relays: number[] = [];
     const phases: RtcRelayPhases[] = [];
     let queryCount = 0;
+    let localChecks = 0;
+    const byQueryCount = new Map<number, number>();
     for (const message of messages) {
         outcomes.set(message.outcome, (outcomes.get(message.outcome) ?? 0) + 1);
         for (const event of message.server) {
@@ -39,6 +46,12 @@ export function computeSignalSummary(messages: readonly TracedMessage[]): Signal
             relays.push(event.durationMs);
             phases.push(event);
             queryCount += event.queryCount ?? 0;
+            if (event.stage === 'local-send' && event.status === 'ok') {
+                localChecks++;
+                if (event.currentnessMs !== undefined && event.queryCount !== undefined) {
+                    byQueryCount.set(event.queryCount, (byQueryCount.get(event.queryCount) ?? 0) + 1);
+                }
+            }
         }
     }
     return {
@@ -50,6 +63,7 @@ export function computeSignalSummary(messages: readonly TracedMessage[]): Signal
         currentnessMs: computePhaseSummary(phases, 'currentnessMs'),
         publicationMs: computePhaseSummary(phases, 'publicationMs'),
         queryCount: queryCount || null,
+        localGenerationReads: { attempts: localChecks, byQueryCount: Object.fromEntries(byQueryCount) },
         queryPreSendMs: computePhaseSummary(phases, 'queryPreSendMs'),
         queryResponseMs: computePhaseSummary(phases, 'queryResponseMs'),
         queryCompletionMs: computePhaseSummary(phases, 'queryCompletionMs')

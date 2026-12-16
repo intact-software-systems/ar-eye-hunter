@@ -41,7 +41,7 @@ it('joins desired lane closures to earlier counterpart cleanup across interleave
         slow.observed(18, 'realtime.message', closing),
         slow.observed(19, 'cleanup.started')
     ];
-    const report = await computeRtcTeardownReport({ lines, runId: 'run', expectedAgents: 2 });
+    const report = await computeRtcTeardownReport({ lines, apiTimings: [], runId: 'run', expectedAgents: 2 });
     expect(report).toMatchObject({
         observedAgents: 2,
         cleanupAgents: 2,
@@ -67,7 +67,7 @@ it('counts outcome releases before local cleanup even when the recipe never reac
         fast.observed(8, 'cleanup.started'),
         fast.observed(6, 'realtime.message', { ...closing, marker: 'other' })
     ];
-    expect(await computeRtcTeardownReport({ lines, runId: 'run', expectedAgents: 2 })).toMatchObject({
+    expect(await computeRtcTeardownReport({ lines, apiTimings: [], runId: 'run', expectedAgents: 2 })).toMatchObject({
         outcomesCollectedAgents: 2,
         cleanupBeforeOutcomeReleaseAgents: 0,
         closingReceiptAgents: 0,
@@ -84,11 +84,127 @@ it('leaves incomplete captures unresolved and rejects wrong-run and broken evide
         '{',
         JSON.stringify({ runId: 'other' })
     ];
-    expect(await computeRtcTeardownReport({ lines, runId: 'run', expectedAgents: 2 })).toMatchObject({
+    expect(await computeRtcTeardownReport({ lines, apiTimings: [], runId: 'run', expectedAgents: 2 })).toMatchObject({
         firstCleanupAfterLastClosingLayoutMs: null,
         missingClosingLayoutAgents: 2,
         openingSendAgents: 0,
         cleanupBeforeOutcomeReleaseAgents: 1,
         malformedRows: 2
     });
+});
+
+const roomRef = { groupId: 'private-room', applicationId: 'app', workspaceId: 'workspace' };
+const opening = { groupRevision: 80, presenceRevision: 8, version: 4, state: 'active' };
+const promoted = { ...opening, groupRevision: 82, version: 5 };
+const promotion = {
+    type: 'rallar.timing',
+    component: 'group-topology-publication',
+    operation: 'promote',
+    status: 'ok',
+    traceId: 'private-trace',
+    ...roomRef,
+    atEpochMs: 31,
+    details: { planned: 'group=82;presence=8;version=5;state=active', outcome: 'promoted' }
+};
+const initial = { ...promotion, atEpochMs: 4, details: { ...promotion.details, planned: 'group=80;presence=8;version=4;state=active' } };
+const rtt = {
+    type: 'rallar.timing',
+    component: 'app-inbox-handler',
+    operation: 'RTC_RTT_SUBMIT',
+    status: 'ok',
+    traceId: promotion.traceId,
+    atEpochMs: 29
+};
+function send(acceptedLayoutIdentity: object, desiredPeerIds: string[]) {
+    return { status: 'sent', roomRef, selection: { room: { acceptedLayoutIdentity, desiredPeerIds } } };
+}
+const paired = [
+    fast.release(10, 'opening-layout-1'),
+    fast.observed(11, 'realtime.send_completed', send(opening, ['private-one', 'two'])),
+    fast.observed(12, 'realtime.message', { ...closing, topic: 'black-box.convergence.opening' }),
+    fast.release(50, 'closing-layout-1'),
+    fast.observed(51, 'realtime.send_completed', send(promoted, ['two', 'three'])),
+    fast.observed(52, 'realtime.message', closing)
+];
+
+async function readLayout(rows: object[], lines = paired) {
+    const apiTimings = rows.map((row) => JSON.stringify(row));
+    return (await computeRtcTeardownReport({ lines, apiTimings, runId: 'run', expectedAgents: 1 })).layout;
+}
+
+it('links a room promotion to earlier RTT work by trace and compares desired edges at the actual sends', async () => {
+    const report = await readLayout([
+        initial,
+        promotion,
+        rtt,
+        { ...promotion, workspaceId: 'other', atEpochMs: 22 },
+        { ...promotion, atEpochMs: 60 },
+        { ...promotion, details: { ...promotion.details, outcome: 'replay' } }
+    ]);
+    expect(report).toMatchObject({
+        pairedSendAgents: 1,
+        changedLayoutAgents: 1,
+        desired: { changedAgents: 1, addedDirectedEdges: 1, removedDirectedEdges: 1 },
+        sent: { pairedAgents: 0 },
+        openingReceiptAgents: 1,
+        commonWindowMs: 40,
+        longestPromotionFreeMs: 20,
+        opening,
+        closing: promoted,
+        promotions: [{ afterOpeningMs: 20, layout: promoted, rtt: 'matched', rttLeadMs: 2 }]
+    });
+    expect(JSON.stringify(report)).not.toContain('private');
+});
+
+it('distinguishes an unchanged peer set from an unchanged layout, and never infers RTT from proximity', async () => {
+    const lines = [...paired.slice(0, 4), fast.observed(51, 'realtime.send_completed', send(promoted, ['two', 'private-one']))];
+    expect(await readLayout([promotion, { ...rtt, traceId: 'other' }], lines)).toMatchObject({
+        changedLayoutAgents: 1,
+        desired: { changedAgents: 0 },
+        promotions: [{ rtt: 'unmatched', rttLeadMs: null }]
+    });
+    expect((await readLayout([promotion, rtt, rtt])).promotions).toMatchObject([{ rtt: 'ambiguous' }]);
+    expect((await readLayout([promotion, { ...rtt, atEpochMs: 32 }])).promotions).toMatchObject([{ rtt: 'unmatched' }]);
+});
+
+it('does not infer stability from absent or incomplete timing, missing releases or duplicate sends', async () => {
+    expect(await readLayout([])).toMatchObject({ longestPromotionFreeMs: null, promotions: null });
+    expect(await readLayout([rtt])).toMatchObject({ longestPromotionFreeMs: null });
+    for (const lines of [paired.slice(1), [...paired, paired[1]]]) {
+        expect(await readLayout([promotion], lines)).toMatchObject({ pairedSendAgents: 0, commonWindowMs: null, promotions: null });
+    }
+});
+
+it('compares only successful target results and keeps incomplete observations separate', async () => {
+    const sent = (peerId: string) => ({ peerId, result: { status: 'sent' } });
+    const dropped = { peerId: 'b', result: { status: 'dropped' } };
+    const data = { ...send(opening, ['a', 'b']), peerIds: ['a', 'b'] };
+    const first = fast.observed(11, 'realtime.send_completed', { ...data, results: [sent('a'), dropped] });
+    const last = fast.observed(51, 'realtime.send_completed', { ...data, results: [sent('b'), sent('a')] });
+    const report = await readLayout([initial], [paired[0], first, paired[3], last]);
+    expect(report).toMatchObject({
+        sent: { pairedAgents: 1, changedAgents: 1, addedDirectedEdges: 1, removedDirectedEdges: 0 },
+        desired: { changedAgents: 0 },
+        longestPromotionFreeMs: 40,
+        promotions: []
+    });
+    const invalid = fast.observed(51, 'realtime.send_completed', { ...data, results: [sent('a'), { peerId: 'b', result: { status: 'bogus' } }] });
+    expect((await readLayout([initial], [paired[0], first, paired[3], invalid])).sent.pairedAgents).toBe(0);
+    const incomplete = fast.observed(51, 'realtime.send_completed', { ...data, results: [sent('a')] });
+    expect((await readLayout([initial], [paired[0], first, paired[3], incomplete])).sent.pairedAgents).toBe(0);
+});
+
+it('requires a unique opening promotion for stable observation, including RTT before the common window', async () => {
+    const rows = [{ ...rtt, atEpochMs: 2 }, initial, promotion];
+    expect((await readLayout(rows)).openingPromotion).toMatchObject({ layout: opening, afterOpeningMs: -7, rtt: 'matched', rttLeadMs: 2 });
+    for (const ambiguous of [[promotion], [...rows, initial], [...rows, { ...initial, atEpochMs: 7, details: { ...initial.details, planned: 'invalid' } }]]) {
+        expect(await readLayout(ambiguous)).toMatchObject({ openingPromotion: null, longestPromotionFreeMs: null });
+    }
+});
+
+it('never treats a tombstone or a duplicated desired identity as a valid active send snapshot', async () => {
+    for (const malformed of [send({ ...opening, state: 'removed' }, ['a']), send(opening, ['a', 'a'])]) {
+        const lines = [paired[0], fast.observed(11, 'realtime.send_completed', malformed), ...paired.slice(2)];
+        expect((await readLayout([initial, promotion], lines)).pairedSendAgents).toBe(0);
+    }
 });

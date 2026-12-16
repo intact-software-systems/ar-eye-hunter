@@ -120,6 +120,7 @@ test('measures 75-agent signaling across three API replicas sharing PostgreSQL',
         expect(analysis.right?.variant).toBe('distributed-run');
         const teardown = await computeRtcTeardownReport({
             lines: createInterface({ input: createReadStream(join(artifactDir, 'events.jsonl')), crlfDelay: Infinity }),
+            apiTimings: timings.flatMap((journal) => journal.split('\n')),
             runId: manifest.controlRunId,
             expectedAgents: credentials.length
         });
@@ -151,11 +152,21 @@ test('measures 75-agent signaling across three API replicas sharing PostgreSQL',
             expect(hasLagSample).toBe(true);
         }
         const signals = Object.values(trace.summary);
-        expect(signals.some((signal) => typeof signal.queryCount === 'number' && signal.queryCount > 0)).toBe(true);
+        expect(signals.some((signal) => signal.localGenerationReads.attempts > 0)).toBe(true);
         for (const signal of signals) {
             expect(signal.socketSendMs.measured).toBe(signal.relayDurationMs.measured);
+            const { attempts, byQueryCount } = signal.localGenerationReads;
+            if (attempts > 0) {
+                expect(byQueryCount).toEqual({ 1: attempts });
+            }
         }
         expect(result.right, 'See the distributed run and trace for the recipe outcome').toBe(true);
+        expect(teardown.layout.pairedSendAgents).toBe(credentials.length);
+        expect(teardown.layout.changedLayoutAgents).toBe(0);
+        expect(teardown.layout.openingReceiptAgents).toBe(credentials.length);
+        expect(teardown.layout.openingPromotion).not.toBeNull();
+        expect(teardown.layout.longestPromotionFreeMs).not.toBeNull();
+        expect(teardown.layout.sent.pairedAgents).toBe(credentials.length);
     }
     finally {
         await stopWorkers();

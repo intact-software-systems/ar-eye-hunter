@@ -1,3 +1,4 @@
+import { computeRtcLayoutReport, type RtcLayoutReport } from './compute-rtc-layout-report.ts';
 import {
     readRtcTeardownObservations,
     type AgentObservations,
@@ -5,6 +6,7 @@ import {
 } from './read-rtc-teardown-observations.ts';
 
 export interface RtcTeardownReport extends LaneOverlap {
+    readonly layout: RtcLayoutReport;
     readonly observedAgents: number;
     readonly expectedAgents: number;
     readonly cleanupAgents: number;
@@ -40,6 +42,7 @@ export async function computeRtcTeardownReport(input: RtcTeardownReportInput): P
     const outcomesCollectedAgents = agents.filter((agent) => agent.outcome !== undefined).length;
     const missing = (count: number) => Math.max(0, expectedAgents - count);
     return {
+        layout: computeRtcLayoutReport(agents, input),
         observedAgents: agents.length,
         malformedRows,
         expectedAgents,
@@ -56,7 +59,7 @@ export async function computeRtcTeardownReport(input: RtcTeardownReportInput): P
         firstCleanupAfterLastClosingLayoutMs: complete ? Math.min(...cleanups) - Math.max(...layouts) : null,
         openingSendAgents:
             agents.filter((agent) =>
-                [...agent.sends].some((at) =>
+                agent.sends.some(({ at }) =>
                     agent.openingLayout !== undefined && at >= agent.openingLayout &&
                     (agent.closingLayout === undefined || at < agent.closingLayout)
                 )
@@ -70,7 +73,7 @@ export async function computeRtcTeardownReport(input: RtcTeardownReportInput): P
 // The convergence recipe sends once after each ready layout. Missing releases cannot establish send phase.
 function completedClosingSend(agent: AgentObservations) {
     const { closingLayout } = agent;
-    return closingLayout !== undefined && [...agent.sends].some((at) => at >= closingLayout);
+    return closingLayout !== undefined && agent.sends.some(({ at }) => at >= closingLayout);
 }
 
 // Same-host clocks only. Strictly earlier cleanup shows temporal overlap, not who initiated a close.

@@ -1,3 +1,4 @@
+import { decodeGroupLayoutLabel } from '../../../packages/shared-test/rallar-bb-test/distributed-artifact-analysis/rtc-signaling/decode-group-layout-label.ts';
 import {
     decodeEventLoopLagSample,
     decodeRtcTiming,
@@ -8,11 +9,6 @@ import {
     type ApiJsonObject,
     type ApiJsonValue
 } from '../../../packages/shared/api/api-json-value.ts';
-import {
-    GROUP_LAYOUT_IDENTITY_STATES,
-    isGroupLayoutIdentity,
-    type GroupLayoutIdentity
-} from '../../../packages/shared/api/group-lifecycle/group-layout-identity.ts';
 
 import {
     API_TIMING_DEQUEUE_LANES,
@@ -153,8 +149,8 @@ function toSafeTopologyPromotionRecord(record: ApiTimingEnvelope): ApiTimingEnve
         !isSafeApiTimingIdentity(record.groupId) ||
         !isApiJsonObject(record.details) ||
         !isAllowedApiTimingString(record.details.outcome, PROMOTION_OUTCOMES) ||
-        !isValidLayoutIdentityLabel(record.details.expected) ||
-        !isValidLayoutIdentityLabel(record.details.planned) ||
+        decodeGroupLayoutLabel(record.details.expected) === undefined ||
+        decodeGroupLayoutLabel(record.details.planned) === undefined ||
         ((record.details.outcome === 'promoted' || record.details.outcome === 'promoted-newer') &&
             record.details.planned === 'none')
     ) {
@@ -179,27 +175,6 @@ function toSafeTopologyPromotionRecord(record: ApiTimingEnvelope): ApiTimingEnve
             outcome: record.details.outcome
         }
     };
-}
-
-function isValidLayoutIdentityLabel(value: ApiJsonValue): value is string {
-    if (value === 'none') {
-        return true;
-    }
-    if (typeof value !== 'string') {
-        return false;
-    }
-    const match = /^group=(0|[1-9]\d*);presence=(0|[1-9]\d*);version=(0|[1-9]\d*);state=([a-z]+)$/.exec(value);
-    const state = GROUP_LAYOUT_IDENTITY_STATES.find((candidate) => candidate === match?.[4]);
-    if (match === null || state === undefined) {
-        return false;
-    }
-    const identity: GroupLayoutIdentity = {
-        groupRevision: Number(match[1]),
-        presenceRevision: Number(match[2]),
-        version: Number(match[3]),
-        state
-    };
-    return isGroupLayoutIdentity(identity);
 }
 
 function toSafeTimingContext(record: ApiTimingEnvelope): ApiJsonObject {
