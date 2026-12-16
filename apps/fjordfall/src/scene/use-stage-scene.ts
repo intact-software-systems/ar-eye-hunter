@@ -6,6 +6,7 @@ import {
     type RefObject
 } from 'react';
 
+import { useAmbientWildlife } from '../controls/device-settings.tsx';
 import type { StudioView } from '../world/studio-view.ts';
 import type { Studio } from '../world/studio.ts';
 import { bindBuildAim, bindBuildPointers } from './bind-build-pointers.ts';
@@ -84,6 +85,8 @@ export function useStageScene(
 ): StageScene {
     const surface = useScene(studio, onLantern);
     const { scene } = surface;
+    const wildlife = useAmbientWildlife();
+    useLayoutEffect(() => scene?.showWildlife(wildlife), [scene, wildlife]);
     const overlay = useRef<SVGSVGElement>(null);
     const { from, to, draft, world } = useSceneContents(scene, studio, view);
     useBuildPointers(surface, studio, view);

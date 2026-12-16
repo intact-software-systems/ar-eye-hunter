@@ -1,106 +1,101 @@
-import { rallar } from '@shared-web/browser/rallar.ts';
-import { createContext, useContext, useEffect, useRef, useState, type ReactNode } from 'react';
+import {
+    createContext,
+    useContext,
+    useEffect,
+    useRef,
+    useState,
+    type ReactNode
+} from 'react';
+
 import { qualities } from '../scene/graphics-quality.ts';
 import type { Studio } from '../world/studio.ts';
-import { readSoundSettings, type SoundBank, type SoundSettings } from './sound-bank.ts';
+import {
+    readDevicePreferences,
+    writeDevicePreference,
+    type DeviceChange,
+    type DeviceChoices
+} from './persistence/device-preferences.ts';
+import {
+    readSoundSettings,
+    type SoundBank,
+    type SoundSettings
+} from './sound-bank.ts';
 import {
     actionSizes,
     defaultLayout,
     readTheme,
-    readTouchLayout,
     stickSizes,
     themes,
-    type Theme,
     type TouchLayout
 } from './touch-layout.ts';
-import { defaultWorkspace, readWorkspace, type WorkspaceLayout } from './workspace-layout.ts';
+import { defaultWorkspace } from './workspace-layout.ts';
 import { WorkspaceSettings } from './workspace-settings.tsx';
 import './device-settings.css';
 import './themes.css';
 
-type DeviceChange = { sound: SoundSettings; } | { touch: TouchLayout; } | { theme: Theme; } | {
-    workspace: WorkspaceLayout;
-};
-async function deviceSettings(change?: DeviceChange) {
-    const store = await rallar.data.open<TouchLayout | Theme | WorkspaceLayout | SoundSettings>('controls', {
-        dbName: 'fjordfall-controls',
-        scope: 'app',
-        durability: 'write-through',
-        hydrate: 'lazy',
-        sync: false
-    });
-    try {
-        if (change) {
-            if ('sound' in change) {
-                await store.set('sound', change.sound);
-                return;
-            }
-            if ('touch' in change) {
-                await store.set('touch', change.touch);
-            }
-            else if ('workspace' in change) {
-                await store.set('workspace', change.workspace);
-            }
-            else {
-                await store.set('theme', change.theme);
-            }
-            return;
-        }
-        return {
-            sound: readSoundSettings(await store.get('sound')),
-            workspace: readWorkspace(await store.get('workspace')),
-            layout: readTouchLayout(await store.get('touch')),
-            theme: readTheme(await store.get('theme'))
-        };
-    }
-    finally {
-        await store.close();
-    }
-}
-
-interface Settings {
-    readonly sound: SoundSettings;
-    readonly layout: TouchLayout;
-    readonly theme: Theme;
+interface Settings extends DeviceChoices {
     readonly busy: boolean;
     readonly notice: string;
-    readonly workspace: WorkspaceLayout;
     readonly save: (change: DeviceChange) => void;
 }
+
+interface DevicePreferencesProps {
+    readonly children: ReactNode;
+    readonly audio: SoundBank;
+}
+
 const DeviceContext = createContext<Settings | null>(null);
+const notices = {
+    sound: { label: 'Sound', failure: 'Sound settings last for this session.' },
+    touch: { label: 'Touch controls', failure: 'These controls last for this session.' },
+    theme: { label: 'Theme', failure: 'This theme lasts for this session.' },
+    workspace: { label: 'Layout', failure: 'This layout lasts for this session.' },
+    wildlife: { label: 'Ambient wildlife', failure: 'This choice lasts for this session.' }
+};
 
 export function useWorkspaceLayout() {
     return useContext(DeviceContext)?.workspace ?? defaultWorkspace;
 }
+
+export function useAmbientWildlife() {
+    return useContext(DeviceContext)?.wildlife ?? false;
+}
+
 export function useSoundSettings() {
     const settings = useContext(DeviceContext);
     if (!settings) {
         throw new Error('Sound controls need device preferences.');
     }
-    return { sound: settings.sound, busy: settings.busy, change: (sound: SoundSettings) => settings.save({ sound }) };
+    return {
+        sound: settings.sound,
+        busy: settings.busy,
+        change: (value: SoundSettings) => settings.save({ key: 'sound', value })
+    };
 }
-export function DevicePreferences({ children, audio }: { children: ReactNode; audio: SoundBank; }) {
-    const [sound, setSound] = useState<SoundSettings>({ muted: true, cues: true });
-    const [workspace, setWorkspace] = useState(defaultWorkspace);
-    const [theme, setTheme] = useState<Theme>('Dark');
-    const [layout, apply] = useState(defaultLayout);
+
+function useStoredChoices(audio: SoundBank) {
+    // Keep audio and ambient movement quiet until the saved choices arrive.
+    const [choices, apply] = useState<DeviceChoices>({
+        sound: { muted: true, cues: true },
+        touch: defaultLayout,
+        workspace: defaultWorkspace,
+        theme: 'Dark',
+        wildlife: false
+    });
     const [busy, wait] = useState(true);
     const [notice, message] = useState('');
     useEffect(() => {
         let active = true;
-        void deviceSettings().then((value) => {
-            if (active && value) {
+        void readDevicePreferences().then((value) => {
+            if (active) {
                 audio.configure(value.sound);
-                setSound(value.sound);
-                apply(value.layout);
-                setTheme(value.theme);
-                setWorkspace(value.workspace);
+                apply(value);
             }
         }).catch(() => {
             if (active) {
-                const defaults = readSoundSettings(undefined);
-                audio.configure(defaults);
-                setSound(defaults);
+                const sound = readSoundSettings(undefined);
+                audio.configure(sound);
+                apply((current) => ({ ...current, sound, wildlife: true }));
                 message('Could not load device settings. Using defaults.');
             }
         }).finally(() => {
@@ -112,47 +107,40 @@ export function DevicePreferences({ children, audio }: { children: ReactNode; au
             active = false;
         };
     }, [audio]);
-    async function save(next: DeviceChange) {
+    return { choices, apply, busy, wait, notice, message };
+}
+
+function useDevicePreferences(audio: SoundBank): Settings {
+    const { choices, apply, busy, wait, notice, message } = useStoredChoices(audio);
+    async function save(change: DeviceChange) {
         wait(true);
         message('');
-        let saved, failure;
-        if ('sound' in next) {
-            audio.configure(next.sound);
-            setSound(next.sound);
-            if (!next.sound.muted) {
+        apply((current) => ({ ...current, [change.key]: change.value }));
+        if (change.key === 'sound') {
+            audio.configure(change.value);
+            if (!change.value.muted) {
                 audio.unlock();
             }
-            saved = 'Sound saved on this device.';
-            failure = 'Could not save. Sound settings last for this session.';
-        }
-        else if ('theme' in next) {
-            setTheme(next.theme);
-            saved = 'Theme saved on this device.';
-            failure = 'Could not save. This theme lasts for this session.';
-        }
-        else if ('workspace' in next) {
-            setWorkspace(next.workspace);
-            saved = 'Layout saved on this device.';
-            failure = 'Could not save. This layout lasts for this session.';
-        }
-        else {
-            apply(next.touch);
-            saved = 'Touch controls saved on this device.';
-            failure = 'Could not save. These controls last for this session.';
         }
         try {
-            await deviceSettings(next);
-            message(saved);
+            await writeDevicePreference(change);
+            message(`${notices[change.key].label} saved on this device.`);
         }
         catch {
-            message(failure);
+            message(`Could not save. ${notices[change.key].failure}`);
         }
         finally {
             wait(false);
         }
     }
+    return { ...choices, busy, notice, save };
+}
+
+export function DevicePreferences({ children, audio }: DevicePreferencesProps) {
+    const settings = useDevicePreferences(audio);
+    const { theme, touch: layout } = settings;
     return (
-        <DeviceContext.Provider value={{ sound, layout, workspace, theme, busy, notice, save }}>
+        <DeviceContext.Provider value={settings}>
             <div
                 className="touch-layout"
                 data-theme={theme}
@@ -223,10 +211,20 @@ function Appearance() {
     return (
         <>
             <label className="quality-choice">
+                Ambient wildlife<select
+                    value={settings.wildlife ? 'On' : 'Off'}
+                    disabled={settings.busy}
+                    onChange={(event) => settings.save({ key: 'wildlife', value: event.target.value === 'On' })}
+                >
+                    <option>On</option>
+                    <option>Off</option>
+                </select>
+            </label>
+            <label className="quality-choice">
                 Interface theme<select
                     value={settings.theme}
                     disabled={settings.busy}
-                    onChange={(event) => settings.save({ theme: readTheme(event.target.value) })}
+                    onChange={(event) => settings.save({ key: 'theme', value: readTheme(event.target.value) })}
                 >
                     {themes.map((theme) => <option key={theme}>{theme}</option>)}
                 </select>
@@ -234,7 +232,7 @@ function Appearance() {
             <WorkspaceSettings
                 current={settings.workspace}
                 busy={settings.busy}
-                apply={(workspace) => settings.save({ workspace })}
+                apply={(workspace) => settings.save({ key: 'workspace', value: workspace })}
             />
             {settings.notice && <small role="status">{settings.notice}</small>}
         </>
@@ -298,8 +296,8 @@ function TouchSettings() {
     if (!settings) {
         return null;
     }
-    const { layout, busy } = settings;
-    const save = (touch: TouchLayout) => settings.save({ touch });
+    const { touch: layout, busy } = settings;
+    const save = (touch: TouchLayout) => settings.save({ key: 'touch', value: touch });
     return (
         <fieldset className="touch-settings" disabled={busy}>
             <legend>Touch controls</legend>
