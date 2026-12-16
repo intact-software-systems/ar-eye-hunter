@@ -1,4 +1,5 @@
 import type { Terrain } from '../terrain/landscapes.ts';
+import { onRainbowBridge } from '../terrain/travel-surface.ts';
 import { inside, terrainCell } from '../terrain/voxel-world.ts';
 import {
     BRIDGE_PIER,
@@ -10,13 +11,16 @@ import { onGround, overlaps } from '../world/footprint.ts';
 import type { Participant } from './participant.ts';
 import { overlapsHeight, type PlaySpace } from './play-space.ts';
 
-export interface RainbowBridge {
+interface BridgeRoute {
     readonly start: GroundPoint;
-    readonly end: GroundPoint;
     readonly floor: number;
-    readonly length: number;
     readonly width: number;
     readonly direction: 'North' | 'East' | 'South' | 'West';
+}
+
+export interface RainbowBridge extends BridgeRoute {
+    readonly end: GroundPoint;
+    readonly length: number;
 }
 
 export interface RainbowBridgeAim {
@@ -28,6 +32,12 @@ export interface RainbowBridgeAim {
 export const bridgeReach = 24;
 const width = 2;
 const directions = ['North', 'East', 'South', 'West'] as const;
+const axes = {
+    North: { along: 'z', across: 'x', sign: -1 },
+    East: { along: 'x', across: 'z', sign: 1 },
+    South: { along: 'z', across: 'x', sign: 1 },
+    West: { along: 'x', across: 'z', sign: -1 }
+} as const;
 
 export function resolveRainbowBridge(player: Participant, space: PlaySpace): RainbowBridgeAim {
     const direction = directions[(Math.round(-player.yaw * 2 / Math.PI) % 4 + 4) % 4];
@@ -72,6 +82,11 @@ export function canStopRainbowBridge(player: Participant, space: PlaySpace) {
     if (!space.terrain) {
         return onGround(player.pedestrian);
     }
+    const bridge = space.rainbowBridge;
+    if (bridge && onRainbowBridge(player.pedestrian, space)) {
+        const { along } = axes[bridge.direction];
+        return rowAtDeck(space.terrain, bridge, Math.floor(player.pedestrian[along])) === 'bank';
+    }
     const { x, z } = player.pedestrian;
     return columnAtDeck(space.terrain, { x: Math.floor(x), z: Math.floor(z) }, player.floor) === 'bank';
 }
@@ -97,36 +112,44 @@ function resolveCoveBank(start: GroundPoint, direction: RainbowBridge['direction
     return 'Face across the water.';
 }
 
-function resolveTerrainBank(route: Pick<RainbowBridge, 'start' | 'floor' | 'direction'>, terrain: Terrain) {
-    const { start, floor, direction } = route;
-    const along = direction === 'North' || direction === 'South' ? 'z' : 'x';
-    const across = along === 'z' ? 'x' : 'z';
-    const sign = direction === 'North' || direction === 'West' ? -1 : 1;
-    const point = { x: 0, z: 0 };
+function resolveTerrainBank(route: BridgeRoute, terrain: Terrain) {
+    const { start, direction } = route;
+    const { along, sign } = axes[direction];
     const first = Math.floor(start[along]);
     let gap = false;
     for (let row = first; Math.abs(row + .5 - start[along]) <= bridgeReach; row += sign) {
-        point[along] = row;
-        let bank = true;
-        for (let cell = Math.floor(start[across] - width / 2); cell <= Math.floor(start[across] + width / 2); cell++) {
-            point[across] = cell;
-            const column = columnAtDeck(terrain, point, floor);
-            if (column === 'blocked') {
-                return 'Find a clear path between level banks.';
-            }
-            if (column === 'gap') {
-                bank = false;
-                gap ||= cell === Math.floor(start[across]);
-            }
+        const surface = rowAtDeck(terrain, route, row);
+        if (surface === 'blocked') {
+            return 'Find a clear path between level banks.';
         }
-        if (row === first && !bank) {
+        if (row === first && surface !== 'bank') {
             return 'Step back onto a wider bank.';
         }
-        if (gap && bank) {
+        gap ||= surface === 'gap';
+        if (gap && surface === 'bank') {
             return { ...start, [along]: row + .5 };
         }
     }
     return gap ? 'No level bank within reach.' : 'Face a gap or water.';
+}
+
+function rowAtDeck(terrain: Terrain, route: BridgeRoute, row: number) {
+    const { start, floor, direction, width } = route;
+    const { along, across } = axes[direction];
+    const point = { x: 0, z: 0 };
+    point[along] = row;
+    let surface: 'bank' | 'edge' | 'gap' = 'bank';
+    for (let cell = Math.floor(start[across] - width / 2); cell <= Math.floor(start[across] + width / 2); cell++) {
+        point[across] = cell;
+        const column = columnAtDeck(terrain, point, floor);
+        if (column === 'blocked') {
+            return 'blocked';
+        }
+        if (column === 'gap' && surface !== 'gap') {
+            surface = cell === Math.floor(start[across]) ? 'gap' : 'edge';
+        }
+    }
+    return surface;
 }
 
 function columnAtDeck(terrain: Terrain, point: GroundPoint, floor: number) {

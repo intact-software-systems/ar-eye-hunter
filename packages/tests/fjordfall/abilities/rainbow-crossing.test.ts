@@ -100,6 +100,43 @@ it('resumes Quick build on the starting bank mid-crossing and in place after cro
     expect(across.walkingView()).toEqual(play.walkingView());
 });
 
+it('keeps an isolated pillar mid-crossing out of Stop and Quick build return points', () => {
+    const edits: Record<string, 'Air'> = {};
+    for (let x = -4; x <= 4; x++) {
+        for (let z = -8; z <= 0; z++) {
+            if (x === 0 && z === -4) {
+                continue;
+            }
+            for (let y = -4; y < 0; y++) {
+                edits[[x, y, z].join(',')] = 'Air';
+            }
+        }
+    }
+    const world = { ...cove, terrain: { ...createTerrain('Blank world', 256, 1), edits } };
+    const play = new SoloPlay(world);
+    const start = { ...bank, x: .5, z: 2 };
+    play.restoreWalk(start);
+    play.changeEffect(source.id, true);
+    expect(play.effectControl()).toMatchObject({ active: true, issue: '', bridge: { end: { z: -8.5 } } });
+    for (let i = 0; i < 83; i++) {
+        play.advance(step, forward);
+    }
+    expect(Math.floor(play.walkingView()!.z)).toBe(-4);
+    const back = new ReturnToPlay();
+    back.remember(world, undefined, play);
+    const resumed = new SoloPlay(world);
+    back.resume(world, resumed);
+    expect.soft(resumed.walkingView()).toEqual(start);
+    play.changeEffect(source.id, false);
+    expect(play.effectControl()).toMatchObject({ active: true, issue: 'Finish crossing before you stop.' });
+    for (let i = 83; i < 156; i++) {
+        play.advance(step, forward);
+    }
+    expect(play.walkingView()?.z).toBeCloseTo(-8.4);
+    play.changeEffect(source.id, false);
+    expect(play.advance(0, idleInput).rainbowBridge).toBeUndefined();
+});
+
 it('starts a bridge trial beside the existing bridge on foot even for a flying drawing', () => {
     const fly = setAbility({ ...source, x: 0 }, 'Fly', true);
     const play = new SoloPlay({ ...bay, objects: [fly] }, fly.id, { mode: 'trial', test: 'World effect' });

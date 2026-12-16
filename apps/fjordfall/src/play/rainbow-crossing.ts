@@ -27,17 +27,16 @@ export class RainbowCrossing {
 
     returnBank(player: Participant, space: PlaySpace) {
         const bridge = this.bridge;
-        if (
-            bridge && onRainbowBridge(player.pedestrian, { ...space, rainbowBridge: bridge }) &&
-            !canStopRainbowBridge(player, space)
-        ) {
+        const crossing = { ...space, rainbowBridge: bridge };
+        if (bridge && onRainbowBridge(player.pedestrian, crossing) && !canStopRainbowBridge(player, crossing)) {
             return bridge.start;
         }
     }
 
     control(player: Participant, space: PlaySpace, source?: PlayObject): RainbowBridgeControl | undefined {
         if (this.span) {
-            const issue = canStopRainbowBridge(player, space) ? '' : 'Finish crossing before you stop.';
+            const crossing = { ...space, rainbowBridge: this.span.bridge };
+            const issue = canStopRainbowBridge(player, crossing) ? '' : 'Finish crossing before you stop.';
             return { ...this.span, kind: 'Rainbow bridge', active: true, direction: this.span.bridge.direction, issue };
         }
         const drawing = source ?? nearestBridgeDrawing(player, space.objects);
