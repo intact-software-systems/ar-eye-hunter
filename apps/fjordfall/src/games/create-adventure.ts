@@ -78,12 +78,19 @@ export function createAdventure(
     const size = computeSize(volume);
     const scale = Math.max(.5, Math.min(2, 2.6 / Math.max(size.width, size.height, size.depth)));
     const ride = createRide(source, power, scale);
-    const project = buildCourse(adventure, world, ride, rocky);
+    const project = buildCourse({ adventure, world, ride, rocky });
     const issue = validateWorld(project)[0];
     return issue ? Either.ofLeft(issue) : Either.ofRight(project);
 }
 
-function buildCourse(adventure: Adventure, world: FjordWorld, ride: WorldObject, rocky: boolean) {
+interface CourseInput {
+    readonly adventure: Adventure;
+    readonly world: FjordWorld;
+    readonly ride: WorldObject;
+    readonly rocky: boolean;
+}
+
+function buildCourse({ adventure, world, ride, rocky }: CourseInput) {
     switch (adventure) {
         case 'Rescue':
             return createRescue(world, ride);
