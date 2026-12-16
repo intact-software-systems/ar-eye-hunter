@@ -1,4 +1,5 @@
 import { bridgeDrawingRange, type RainbowBridgeControl } from '../abilities/world-effect.ts';
+import { onRainbowBridge } from '../terrain/travel-surface.ts';
 import { Participant } from './participant.ts';
 import { resolveSpawn, type PlayObject, type PlaySpace } from './play-space.ts';
 import { canStopRainbowBridge, resolveRainbowBridge, type RainbowBridge } from './rainbow-bridge.ts';
@@ -22,6 +23,16 @@ export class RainbowCrossing {
 
     get bridge() {
         return this.span?.bridge;
+    }
+
+    returnBank(player: Participant, space: PlaySpace) {
+        const bridge = this.bridge;
+        if (
+            bridge && onRainbowBridge(player.pedestrian, { ...space, rainbowBridge: bridge }) &&
+            !canStopRainbowBridge(player, space)
+        ) {
+            return bridge.start;
+        }
     }
 
     control(player: Participant, space: PlaySpace, source?: PlayObject): RainbowBridgeControl | undefined {

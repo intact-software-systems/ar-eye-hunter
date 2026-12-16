@@ -1,6 +1,7 @@
 import { expect, it } from 'vitest';
 
 import { setAbility } from '../../../../apps/fjordfall/src/abilities/ability.ts';
+import { ReturnToPlay } from '../../../../apps/fjordfall/src/controls/return-to-play.ts';
 import { createTrout } from '../../../../apps/fjordfall/src/drawing/create-trout.ts';
 import { idleInput, SoloPlay } from '../../../../apps/fjordfall/src/play/solo-play.ts';
 import { createTerrain } from '../../../../apps/fjordfall/src/terrain/landscapes.ts';
@@ -61,21 +62,42 @@ it('blocks a cast with no gap or a distant drawing and excludes free flight', ()
     expect(play.effectControl()).toBeUndefined();
 });
 
-it('crosses an editable ravine with a fixed bridge', () => {
+it('resumes Quick build on the starting bank mid-crossing and in place after crossing an editable ravine', () => {
     const edits: Record<string, 'Air'> = {};
     for (let x = -2; x <= 2; x++) {
         edits[x + ',-1,0'] = 'Air';
         edits[x + ',-2,0'] = 'Air';
     }
     const terrain = { ...createTerrain('Blank world', 256, 1), edits };
-    const play = new SoloPlay({ ...cove, terrain });
-    play.restoreWalk({ ...bank, x: 0, z: 2 });
+    const world = { ...cove, terrain };
+    const play = new SoloPlay(world);
+    const start = { ...bank, x: 0, z: 2 };
+    play.restoreWalk(start);
     play.changeEffect(source.id, true);
     expect(play.advance(0, idleInput).rainbowBridge?.direction).toBe('North');
-    for (let i = 0; i < 60; i++) {
+    for (let i = 0; i < 24; i++) {
+        play.advance(step, forward);
+    }
+    const back = new ReturnToPlay();
+    const live = play.walkingView()!;
+    expect(live.z).toBeCloseTo(.4);
+    expect(back.remember(world, undefined, play)?.z).toBeCloseTo(live.z - 4);
+    expect(play.walkingView()).toEqual(live);
+    const resumed = new SoloPlay(world);
+    back.resume(world, resumed);
+    expect(resumed.walkingView()).toEqual(start);
+    const frame = resumed.advance(step, idleInput);
+    expect(frame.rainbowBridge).toBeUndefined();
+    expect(frame.camera.y).toBeCloseTo(1.6);
+
+    for (let i = 24; i < 60; i++) {
         play.advance(step, forward);
     }
     expect(play.walkingView()?.z).toBeCloseTo(-2);
+    back.remember(world, undefined, play);
+    const across = new SoloPlay(world);
+    back.resume(world, across);
+    expect(across.walkingView()).toEqual(play.walkingView());
 });
 
 it('starts a bridge trial beside the existing bridge on foot even for a flying drawing', () => {

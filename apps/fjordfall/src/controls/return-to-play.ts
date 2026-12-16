@@ -18,10 +18,15 @@ interface ResidentPlacement {
 
 export class ReturnToPlay {
     borrowedVersion?: string;
-    private saved?: { world: string; creation: string | undefined; view: WalkingView; };
+    private saved?: {
+        world: string;
+        creation: string | undefined;
+        view: WalkingView;
+        bank: GroundPoint | undefined;
+    };
     remember(world: FjordWorld, creation: string | undefined, play: SoloPlay) {
         const view = play.walkingView();
-        this.saved = view ? { world: world.id, creation, view } : undefined;
+        this.saved = view ? { world: world.id, creation, view, bank: play.bridgeReturnBank() } : undefined;
         return this.buildSpot(world);
     }
     buildSpot(world: FjordWorld, borrowed?: ResidentPlacement) {
@@ -74,7 +79,8 @@ export class ReturnToPlay {
     }
     resume(world: FjordWorld, play: SoloPlay) {
         if (this.saved && this.available(world)) {
-            play.restoreWalk(this.saved.view);
+            // Build from the live view, but the temporary deck is gone when play resumes.
+            play.restoreWalk({ ...this.saved.view, ...this.saved.bank });
         }
         this.clear();
     }

@@ -584,6 +584,12 @@ export class SoloPlay {
         const { yaw, pitch, thirdPerson, pedestrian } = player;
         return { x: pedestrian.x, z: pedestrian.z, yaw, pitch, thirdPerson };
     }
+    bridgeReturnBank(): GroundPoint | undefined {
+        const player = this.players.get('solo');
+        if (player && this.crossing.bridge) {
+            return this.crossing.returnBank(player, this.space(player));
+        }
+    }
     restoreWalk(view: WalkingView) {
         this.stopWatchingRelease();
         const player = new Participant('solo', resolveSpawn(this.space(), view));
