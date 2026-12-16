@@ -247,10 +247,9 @@ stronger current. **Showers** leaves the current alone.
 | ![Rain on the path to the cabin](first-play/phone-showers.png) | ![A rainbow spans the waterfall and the roof](first-play/phone-rainbow.png) | ![Streaks of light above the fjord](first-play/phone-falling-stars.png) |
 
 For **Falling stars**, turn on **Night** or let the day cycle reach
-night. For the summer midnight sun, switch the day cycle off and
-choose **Night** to see the stars. Reduced motion keeps the streaks
-still. Freeze play to hold
-the sky for a photo. Try **Snowlands** at night with fog set to 80
+night. In Summer, set **Day cycle** to **Off** and choose **Night**
+to see falling stars. Reduced motion keeps the streaks still.
+Freeze play to hold the sky for a photo. Try **Snowlands** at night with fog set to 80
 and compare the [old lantern](first-play/phone-fog-before.png) with
 [the light in the fog](first-play/phone-fog-halo.png).
 
