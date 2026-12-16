@@ -25,11 +25,8 @@ export interface ALInboundDeliveryCompletion {
     readonly observedProgress: ALInboundDeliveryProgress;
     /** The owner row of a message the completion hands the application nothing of; `null` after a delivery. */
     readonly undeliveredOwner: ALInboundUndeliveredOwnerMutation | null;
-    /**
-     * The `completedThrough` the delivery's readiness found it ready at before the application was handed it;
-     * `undefined` when no readiness was read for it (`computeALInboundDeliveryCompletion`).
-     */
-    readonly readyThrough: number | undefined;
+    /** The `completedThrough` the delivery's readiness found it ready at (`computeALInboundDeliveryCompletion`). */
+    readonly readyThrough: number;
 }
 
 /**
@@ -93,8 +90,8 @@ export interface ALInboundDeliveryCompletionInput {
     readonly observation: ALOrderingObservation;
     /** What the copy's slot says its completion reaches: `seq`, or past the copies a bounded hold passed after it. */
     readonly completesThrough: number;
-    /** The `completedThrough` the delivery's readiness found it ready at; `undefined` when none was read. */
-    readonly readyThrough: number | undefined;
+    /** The `completedThrough` the delivery's readiness found it ready at. */
+    readonly readyThrough: number;
 }
 
 /**

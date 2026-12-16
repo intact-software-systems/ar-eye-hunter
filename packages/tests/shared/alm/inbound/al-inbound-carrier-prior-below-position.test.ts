@@ -223,10 +223,11 @@ describe('the WS server releases a held WS-leg copy whose carrier prior the trac
         await fixture.runtime.admitIncomingMessage(copy(2, 1), INBOUND_TEST_SOURCE);
         fixture.runtime.dispose();
         const delivery = createInboundTestOrderedDelivery(fixture.stores.admissionStore, { orderingObserver: 'every-track' });
-        await delivery.complete(copy(2, 1), 'delivered', undefined);
+        await delivery.complete(copy(2, 1), 'delivered', 1);
 
         expect(await delivery.readiness(copy(5, 3))).toEqual({ kind: 'waiting' });
-        expect(await delivery.complete(copy(5, 3), 'delivered', undefined)).toBe('retry');
+        // A completion of 5 after a readiness read made before 2 completed.
+        expect(await delivery.complete(copy(5, 3), 'delivered', 1)).toBe('retry');
         expect(await delivery.readiness(copy(4, 3))).toEqual({ kind: 'ready', readyThrough: 2 });
         expect(await delivery.complete(copy(4, 3), 'delivered', 2)).toMatchObject({ position: { completedThrough: 4 } });
         expect(await delivery.readiness(copy(5, 3))).toEqual({ kind: 'ready', readyThrough: 4 });
@@ -541,6 +542,58 @@ describe('a copy whose lifetime ends while it is next in order', () => {
 
         expect(fixture.deliveredMessages.map((msg) => msg.ordering?.seq)).toEqual(delivered);
         expect(resyncs.map((resync) => resync.msg.ordering?.seq)).toEqual(resynced);
+    });
+
+    // 2 ends while its consumer is unavailable, and 3 names it; 4 replaces 3 under one supersedence key before 3 is
+    // handed over, so 3 completes undelivered past 2, which its track passed with no stored slot. Its completion follows
+    // the progress its readiness decided at, as a delivered copy's does, and the track goes on.
+    describe.each(['throws', 'is unavailable'] as const)('while the consumer %s', (consumer) => {
+        it.each(['chat', 'chat-a', 'chat-c', 'k', 'an-ordering-key-of-more-than-thirty-five-characters'])(
+            'completes a replaced copy past it and delivers the rest of %s',
+            async (orderingKey) => {
+                vi.useFakeTimers({ toFake: ['Date'] });
+                vi.setSystemTime(1_800_000_000_000);
+                let down = false;
+                const resyncs: ALInboundResyncRequired[] = [];
+                const fixture = createInboundTestRuntime({
+                    carrier: 'ws',
+                    orderingObserver: 'every-track',
+                    canDispatchMessage: () => consumer === 'throws' || !down,
+                    stores: createInboundTestStores({
+                        namespace: `carrier-prior-below-position-replaced-${consumer}-${orderingKey}`,
+                        storage: 'memory',
+                        observer: createPassThroughIndexedDbOperationObserver()
+                    }),
+                    random: () => 0,
+                    effectWorkerId: `carrier-prior-below-position-replaced-${consumer}-${orderingKey}`,
+                    onResyncRequired: (resync) => resyncs.push(resync),
+                    gateDispatch: async () => {
+                        if (down) {
+                            throw new Error('the consumer is down');
+                        }
+                    }
+                });
+                const onKey = (msg: ALMessage) => onOrderingKey(orderingKey, msg);
+                await admitAndRun(fixture, onKey(copy(1, 0)));
+                down = true;
+                await admitAndRun(fixture, onKey(copy(2, 1, undefined, 1_000)));
+                vi.setSystemTime(1_800_000_002_000);
+                await admitAndRun(fixture, onKey(copy(3, 2, 'S')));
+                await admitAndRun(fixture, onKey(copy(4, 3, 'S')));
+                down = false;
+                for (let round = 0; round < 4; round += 1) {
+                    vi.setSystemTime(Date.now() + 5_000);
+                    await runInboundWorkDueNow(fixture);
+                }
+                for (const msg of [copy(5, 4), copy(6, 5)]) {
+                    await admitAndRun(fixture, onKey(msg));
+                }
+                fixture.runtime.dispose();
+
+                expect(fixture.deliveredMessages.map((msg) => msg.ordering?.seq)).toEqual([1, 4, 5, 6]);
+                expect(resyncs).toEqual([]);
+            }
+        );
     });
 
     // Two workers on one store. A hands 2 to the application, which holds it past 2's lifetime of 2 s; then B admits 3,

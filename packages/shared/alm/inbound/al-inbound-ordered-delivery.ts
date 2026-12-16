@@ -61,14 +61,17 @@ export namespace ALInboundOrderedDelivery {
     export type Outcome = 'delivered' | 'undelivered';
 
     /**
-     * `ready` names the `completedThrough` it was decided at, which the delivery's completion may follow
-     * (`computeALInboundDeliveryCompletion`); `undefined` for a message on no ordering track.
+     * A delivery's readiness on its track: `ready` names the `completedThrough` it was decided at, which its completion
+     * may follow (`computeALInboundDeliveryCompletion`).
      */
-    export type Readiness =
-        | { readonly kind: 'ready'; readonly readyThrough: number | undefined; }
+    export type TrackReadiness =
+        | { readonly kind: 'ready'; readonly readyThrough: number; }
         | { readonly kind: 'waiting'; }
         | { readonly kind: 'completed'; readonly completedThrough: number; }
         | { readonly kind: 'resync-required'; readonly completedThrough: number; };
+
+    /** A message on no ordering track is ready at no progress. */
+    export type Readiness = TrackReadiness | { readonly kind: 'ready'; readonly readyThrough: undefined; };
 
     export interface Dependencies extends
         Pick<
@@ -177,7 +180,7 @@ export class ALInboundOrderedDelivery {
             return await this.confirmCompletion(trackKey, seq);
         }
         const plan = await this.planRelease(read, effectId);
-        const readiness = await this.readiness(read.snapshot.msg);
+        const readiness = await this.readTrackReadiness(trackKey, seq);
         if (shouldRetryALInboundDelivery(plan) || readiness.kind === 'waiting') {
             return 'retry';
         }
@@ -223,7 +226,7 @@ export class ALInboundOrderedDelivery {
     private async writeRelease(
         read: ALInboundBufferedReleaseReadDto,
         plan: ALMessageHandlingPlan,
-        readyThrough: number | undefined
+        readyThrough: number
     ): Promise<ALInboundReleaseAttempt> {
         const facts = readALInboundEffectFacts(
             read.nowMs,
@@ -259,6 +262,10 @@ export class ALInboundOrderedDelivery {
         if (seq === undefined || trackKey === undefined) {
             return { kind: 'ready', readyThrough: undefined };
         }
+        return await this.readTrackReadiness(trackKey, seq);
+    }
+
+    private async readTrackReadiness(trackKey: string, seq: number): Promise<ALInboundOrderedDelivery.TrackReadiness> {
         const read = await this.dependencies.admissionStore.readOrderedDelivery(
             trackKey,
             seq,
@@ -380,7 +387,7 @@ export class ALInboundOrderedDelivery {
     async complete(
         msg: ALMessage,
         outcome: ALInboundOrderedDelivery.Outcome,
-        readyThrough: number | undefined
+        readyThrough: number
     ): Promise<ALInboundOrderedDelivery.Completion> {
         const trackKey = toALOrderingTrackKey(msg);
         const seq = msg.ordering?.seq;
@@ -398,7 +405,7 @@ export class ALInboundOrderedDelivery {
     private async completeOnce(
         msg: ALMessage,
         outcome: ALInboundOrderedDelivery.Outcome,
-        position: Readonly<{ trackKey: string; seq: number; readyThrough: number | undefined; }>
+        position: Readonly<{ trackKey: string; seq: number; readyThrough: number; }>
     ): Promise<ALInboundCompletionAttempt> {
         const { trackKey, seq, readyThrough } = position;
         const read = await this.dependencies.admissionStore.readBufferedRelease({

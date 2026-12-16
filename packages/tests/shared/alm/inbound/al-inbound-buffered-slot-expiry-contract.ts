@@ -226,7 +226,7 @@ export function describeALInboundBufferedSlotExpiryContract(backend: ALInboundBu
                 toRecordedCopy(3, 1)
             ]);
             for (const { stores } of [pair.torn, pair.late]) {
-                expect(await createInboundTestOrderedDelivery(stores.admissionStore).complete(toRecordedCopy(3, 1), 'delivered', undefined))
+                expect(await createInboundTestOrderedDelivery(stores.admissionStore).complete(toRecordedCopy(3, 1), 'delivered', 1))
                     .toMatchObject({ kind: 'completed' });
             }
             expireBeforeMessageRead(pair);
@@ -278,7 +278,7 @@ export function describeALInboundBufferedSlotExpiryContract(backend: ALInboundBu
                     return await commitDeliveryCompletion(completion);
                 });
 
-                const completing = createInboundTestOrderedDelivery(store).complete(createOrderedMessage(2), 'delivered', undefined);
+                const completing = createInboundTestOrderedDelivery(store).complete(createOrderedMessage(2), 'delivered', 1);
 
                 await expect(completing).rejects.toBeInstanceOf(NonRetryableException);
                 await expect(completing).rejects.toThrow('Inbound buffered message is missing without durable completion evidence');
@@ -418,7 +418,7 @@ async function seedTrack(store: ALInboundAdmissionStore, messages: readonly ALMe
     for (const message of messages) {
         expect(await store.commitBundle(await readInboundTestAdmission(store, message))).toBe('committed');
         if (message === messages[0]) {
-            expect(await createInboundTestOrderedDelivery(store).complete(message, 'delivered', undefined)).toMatchObject({ kind: 'completed' });
+            expect(await createInboundTestOrderedDelivery(store).complete(message, 'delivered', 0)).toMatchObject({ kind: 'completed' });
         }
     }
 }
@@ -537,7 +537,7 @@ function toCompletion(pair: SeededTrackPair, read: ALInboundBufferedReleaseReadD
     return {
         trackKey: pair.trackKey,
         seq: pair.shortSeq,
-        readyThrough: undefined,
+        readyThrough: read.observations.deliveryProgress!.value!.completedThrough,
         observedSlot: read.snapshot,
         observedProgress: read.observations.deliveryProgress!.value!,
         undeliveredOwner: null

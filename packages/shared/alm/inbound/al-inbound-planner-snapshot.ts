@@ -271,7 +271,7 @@ export interface ALInboundPredecessorRead {
 
 export function computeALInboundPredecessorReadiness(
     read: ALInboundPredecessorRead
-): ALInboundOrderedDelivery.Readiness {
+): ALInboundOrderedDelivery.TrackReadiness {
     const { orderedDelivery, seq } = read;
     if (seq <= orderedDelivery.completedThrough) {
         return { kind: 'completed', completedThrough: orderedDelivery.completedThrough };

@@ -330,14 +330,6 @@ export class ALInboundAdmittedDelivery {
             effect.expireAtTimestamp
         );
         this.requireDispatchTime(entry.audit.expiryTs.epochMilliseconds, effect, observed);
-        if (plan.dropReason) {
-            this.recordDispatchDecision(effect, observed.msg, 'plan-dropped');
-            return await this.orderedDelivery.complete(msg, 'undelivered', undefined);
-        }
-        if (!plan.localDelivery.enabled) {
-            this.recordDispatchDecision(effect, observed.msg, 'local-disabled');
-            return await this.orderedDelivery.complete(msg, 'undelivered', undefined);
-        }
         return await this.dispatchInOrder(observed, effect, entry);
     }
 
@@ -355,6 +347,10 @@ export class ALInboundAdmittedDelivery {
                 ordered.completion === 'retry' ? 'ordering-retry' : 'ordering-completed'
             );
             return ordered.completion;
+        }
+        if (plan.dropReason || !plan.localDelivery.enabled) {
+            this.recordDispatchDecision(effect, observed.msg, plan.dropReason ? 'plan-dropped' : 'local-disabled');
+            return await this.completeDispatch(msg, 'undelivered', ordered.readyThrough);
         }
         if (this.shutdown.signal.aborted || this.dependencies.canDispatchMessage?.(msg) === false) {
             this.recordDispatchDecision(
@@ -378,7 +374,18 @@ export class ALInboundAdmittedDelivery {
             return 'retry';
         }
         this.recordDispatchDecision(effect, observed.msg, 'port-returned');
-        return await this.orderedDelivery.complete(msg, 'delivered', ordered.readyThrough);
+        return await this.completeDispatch(msg, 'delivered', ordered.readyThrough);
+    }
+
+    /** A message on no ordering track completes with no position; one on a track at the progress it was ready at. */
+    private async completeDispatch(
+        msg: ALMessage,
+        outcome: ALInboundOrderedDelivery.Outcome,
+        readyThrough: number | undefined
+    ): Promise<ALInboundOrderedDelivery.Completion> {
+        return readyThrough === undefined
+            ? AL_INBOUND_COMPLETED_OFF_TRACK
+            : await this.orderedDelivery.complete(msg, outcome, readyThrough);
     }
 
     private requireDispatchTime(

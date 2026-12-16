@@ -285,6 +285,36 @@ describe('the WS server holding a browser origin\'s track at its start, when the
     }, 20_000);
 });
 
+// The server's own consumer of the room's chat throws while it is down. chat-2 ends while it is down; chat-3 names it,
+// and chat-4 replaces chat-3 under one key before chat-3 is handed over, so the server completes chat-3 undelivered past
+// chat-2, which its track passed with no stored copy. Its consumer then takes chat-4 and the copies after it.
+describe('the WS server whose consumer fails while a copy ends', () => {
+    it('completes a replaced copy past the ended one and hands its consumer the copies after it', async () => {
+        const link = await createLossyLink({}, []);
+        let down = false;
+        const consumed: string[] = [];
+        link.consumeAtServer(async (msg) => {
+            if (down) {
+                throw new Error('the consumer is down');
+            }
+            consumed.push(msg.id.msgId);
+        });
+        await link.send(1);
+        await expect.poll(() => consumed, { timeout: 4_000, interval: 50 }).toEqual(['chat-1']);
+        down = true;
+        await link.send(2, { ttlMs: 1_000 });
+        await link.run(1_500);
+        await link.send(3, { supersedenceKey: 'K' });
+        await link.send(4, { supersedenceKey: 'K' });
+        down = false;
+        await link.send(5);
+        await link.send(6);
+
+        await expect.poll(() => consumed, { timeout: 12_000, interval: 100 })
+            .toEqual(['chat-1', 'chat-4', 'chat-5', 'chat-6']);
+    }, 20_000);
+});
+
 interface SendSpec {
     readonly supersedenceKey?: string;
     readonly ttlMs?: number;
@@ -305,6 +335,8 @@ interface LossyLink {
     deliverLost(msgId: string): Promise<void>;
     /** The deadline the first copy of a sent message states. */
     expiresAtMs(msgId: string): number;
+    /** Hands each chat message the server delivers to its own consumer, `consume`. */
+    consumeAtServer(consume: (msg: ALMessage) => Promise<void>): void;
 }
 
 /**
@@ -382,6 +414,9 @@ async function createLossyLink(
                 .toMatchObject({ right: {} });
         },
         expiresAtMs: (msgId) => firstCopies.get(msgId)!.constraints!.expiresAtMs!,
+        consumeAtServer: (consume) => {
+            server.instance.service.onInboxMessageDo('chat.message.v1', { onMessage: consume });
+        },
         receivedByPeer: async () => {
             await runOnce();
             return toReceivedChatIds(server.peer);

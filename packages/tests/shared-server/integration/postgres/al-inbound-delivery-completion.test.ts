@@ -83,7 +83,7 @@ describe('Postgres inbound delivery completion', () => {
         });
         onTestFinished(() => held.mockRestore());
 
-        expect(await createInboundTestOrderedDelivery(completingStore).complete(first, 'delivered', undefined)).toEqual({
+        expect(await createInboundTestOrderedDelivery(completingStore).complete(first, 'delivered', 0)).toEqual({
             kind: 'completed',
             position: { trackKey, completedThrough: 1 }
         });
@@ -105,7 +105,7 @@ describe('Postgres inbound delivery completion', () => {
             await admitPostgresInboundTestMessage(completingStore, message);
         }
         const orderedDelivery = createInboundTestOrderedDelivery(completingStore);
-        expect(await orderedDelivery.complete(predecessor, 'delivered', undefined)).toMatchObject({ kind: 'completed' });
+        expect(await orderedDelivery.complete(predecessor, 'delivered', 0)).toMatchObject({ kind: 'completed' });
         const ownerRow = { backend, namespace, msgId: 'owner-moved', senderId: INBOUND_TEST_SENDER_PEER_ID };
         const moved = { ...await readInboundTestMessageOwner(ownerRow), supersedenceKey: 'moved-after-read' };
         const begin = completing!.begin;
@@ -120,7 +120,7 @@ describe('Postgres inbound delivery completion', () => {
         });
         onTestFinished(() => hold.mockRestore());
 
-        expect(await orderedDelivery.complete(held, 'undelivered', undefined)).toEqual({
+        expect(await orderedDelivery.complete(held, 'undelivered', 1)).toEqual({
             kind: 'completed',
             position: { trackKey: toALOrderingTrackKey(held), completedThrough: 2 }
         });
@@ -147,7 +147,7 @@ describe('Postgres inbound delivery completion', () => {
             await admitPostgresInboundTestMessage(store, message);
         }
         const orderedDelivery = createInboundTestOrderedDelivery(store);
-        expect(await orderedDelivery.complete(first, 'delivered', undefined)).toMatchObject({ kind: 'completed' });
+        expect(await orderedDelivery.complete(first, 'delivered', 0)).toMatchObject({ kind: 'completed' });
         await new Promise((resolve) => setTimeout(resolve, 400));
         const expiredSlot = `${namespace}:buffered:${toALOrderingTrackKey(expiring)}:60`;
         const readSlotKeys = async () =>
@@ -156,7 +156,7 @@ describe('Postgres inbound delivery completion', () => {
         `).map((row) => row.store_key);
         expect(await readSlotKeys()).toContain(expiredSlot);
 
-        expect(await orderedDelivery.complete(past, 'delivered', undefined)).toMatchObject({
+        expect(await orderedDelivery.complete(past, 'delivered', 1)).toMatchObject({
             kind: 'completed',
             position: { completedThrough: 3 }
         });
