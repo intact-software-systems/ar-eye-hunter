@@ -19,11 +19,12 @@ it('measures distance to solid banks across unloaded chunk edges only on the fre
         const depths = geometry.getAttribute('waterDepth');
         const { a, b, c } = hit.face!;
         const weights = hit.barycoord!;
-        const banks = new THREE.Vector4(0, 0, 0, 0);
-        for (const [index, weight] of [[a, weights.x], [b, weights.y], [c, weights.z]]) {
-            banks.addScaledVector(new THREE.Vector4().fromBufferAttribute(distance, index), weight);
-        }
-        return { depth: depths.getX(a), nearest: Math.min(...banks.toArray()) };
+        const banks = [0, 1, 2, 3].map((side) =>
+            distance.getComponent(a, side) * weights.x +
+            distance.getComponent(b, side) * weights.y +
+            distance.getComponent(c, side) * weights.z
+        );
+        return { depth: depths.getX(a), nearest: Math.min(...banks) };
     }
     const down = new THREE.Vector3(0, -1, 0);
     const near = new THREE.Vector3(15.95, 4, 4.5);
