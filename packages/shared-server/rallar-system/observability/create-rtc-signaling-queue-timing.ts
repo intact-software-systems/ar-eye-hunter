@@ -8,7 +8,7 @@ import { toALInboundWorkKey } from '@shared/alm/inbound/al-inbound-work-entry.ts
 import { AppTopics } from '@shared/api/api-config.ts';
 import { InMemoryQueueBox } from '@shared/queuebox/in-memory-queue-box.ts';
 import { EntityStatus, toKeyAsString } from '@shared/queuebox/ResourceEntry.ts';
-import { RTC_SIGNALING_QUEUE_STAGES } from '@shared/webrtc/rtc-signaling-diagnostics.ts';
+import { RTC_SIGNALING_STAGES } from '@shared/webrtc/rtc-signaling-diagnostics.ts';
 
 import { recordRallarTiming, type RallarTimingSink } from './timing.ts';
 
@@ -49,7 +49,7 @@ export function createRtcSignalingQueueTiming(
         });
     }
     function record(event: ALInboundRuntimeDiagnosticsEvent): void {
-        if (event.kind !== 'queue-timing' || !RTC_SIGNALING_QUEUE_STAGES.some((stage) => stage === event.stage)) {
+        if (event.kind !== 'queue-timing' || !RTC_SIGNALING_STAGES.queue.some((stage) => stage === event.stage)) {
             return;
         }
         if (event.stage === 'queued' && stores && queue instanceof InMemoryQueueBox) {

@@ -1,9 +1,5 @@
 import { isApiJsonObject, type ApiJsonObject, type ApiJsonValue } from '../../../../shared/api/api-json-value.ts';
-import {
-    RTC_SIGNALING_QUEUE_STAGES,
-    RTC_SIGNALING_RECEIVER_STAGES,
-    RTC_SIGNALING_RELAY_STAGES
-} from '../../../../shared/webrtc/rtc-signaling-diagnostics.ts';
+import { RTC_SIGNALING_STAGES } from '../../../../shared/webrtc/rtc-signaling-diagnostics.ts';
 import { isFiniteNumber, isOneOf } from '../artifact-json-value-guards.ts';
 
 interface Timing extends ApiJsonObject {
@@ -19,7 +15,7 @@ interface MessageKey extends ApiJsonObject {
 }
 interface QueueTiming extends Timing {
     readonly component: 'rtc-signaling-queue';
-    readonly operation: typeof RTC_SIGNALING_QUEUE_STAGES[number];
+    readonly operation: typeof RTC_SIGNALING_STAGES.queue[number];
     readonly details: MessageKey & {
         readonly publisherId: string;
         readonly queueAgeMs: number;
@@ -28,13 +24,13 @@ interface QueueTiming extends Timing {
 }
 interface RelayTiming extends Timing {
     readonly component: 'rtc-signaling-relay';
-    readonly operation: typeof RTC_SIGNALING_RELAY_STAGES[number];
+    readonly operation: typeof RTC_SIGNALING_STAGES.relay[number];
     readonly sessionId: string;
     readonly details: MessageKey & { readonly recipientCount: number; readonly sentCount: number; };
 }
 interface ReceiverTiming extends Timing {
     readonly component: 'rtc-signaling-receiver';
-    readonly operation: typeof RTC_SIGNALING_RECEIVER_STAGES[number];
+    readonly operation: typeof RTC_SIGNALING_STAGES.receiver[number];
     readonly sessionId: string;
     readonly details: MessageKey & {
         readonly receiverId: string;
@@ -69,7 +65,7 @@ export function decodeRtcTiming(row: ApiJsonObject): QueueTiming | RelayTiming |
     if (component === 'rtc-signaling-queue') {
         const { queueAgeMs, expiresAtMs } = details;
         if (
-            !isOneOf(operation, RTC_SIGNALING_QUEUE_STAGES) || !isIdentity(publisherId) || !isTime(queueAgeMs) ||
+            !isOneOf(operation, RTC_SIGNALING_STAGES.queue) || !isIdentity(publisherId) || !isTime(queueAgeMs) ||
             !isTime(expiresAtMs)
         ) {
             return undefined;
@@ -82,7 +78,7 @@ export function decodeRtcTiming(row: ApiJsonObject): QueueTiming | RelayTiming |
     if (component === 'rtc-signaling-receiver') {
         const { receiverId, socketGenerationStartedAtEpochMs } = details;
         if (
-            !isOneOf(operation, RTC_SIGNALING_RECEIVER_STAGES) || !isIdentity(publisherId) || !isIdentity(receiverId) ||
+            !isOneOf(operation, RTC_SIGNALING_STAGES.receiver) || !isIdentity(publisherId) || !isIdentity(receiverId) ||
             (operation === 'local-send') !== (sentCount === 1) ||
             (operation === 'send-failed') !== (status === 'error') ||
             (socketGenerationStartedAtEpochMs !== undefined && !isTime(socketGenerationStartedAtEpochMs))
@@ -107,7 +103,7 @@ export function decodeRtcTiming(row: ApiJsonObject): QueueTiming | RelayTiming |
     const { recipientCount } = details;
     // A stale local socket can receive the signal before a cluster publication.
     if (
-        component !== 'rtc-signaling-relay' || !isOneOf(operation, RTC_SIGNALING_RELAY_STAGES) ||
+        component !== 'rtc-signaling-relay' || !isOneOf(operation, RTC_SIGNALING_STAGES.relay) ||
         (recipientCount !== 0 && recipientCount !== 1) || sentCount > recipientCount ||
         (operation === 'local-send' && sentCount !== 1) || (operation === 'undelivered' && sentCount !== 0) ||
         (operation === 'expired-before-dispatch' && recipientCount !== 0) ||

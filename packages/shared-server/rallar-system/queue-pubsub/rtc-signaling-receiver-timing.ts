@@ -1,6 +1,6 @@
 import type { ALMessage } from '@shared/al-contracts/al-contract.ts';
 import type { WsServerLiveSendResult } from '@shared/services/ws-queue-box-server/ws-queue-box-server-contracts.ts';
-import type { RTC_SIGNALING_RECEIVER_STAGES } from '@shared/webrtc/rtc-signaling-diagnostics.ts';
+import type { RTC_SIGNALING_STAGES } from '@shared/webrtc/rtc-signaling-diagnostics.ts';
 
 import { recordRallarTiming, type RallarTimingSink } from '../observability/timing.ts';
 import { isRtcSignalingMessage, type LiveWsNotice } from './live-ws-notice.ts';
@@ -13,7 +13,7 @@ export interface RtcSignalingReceiverTiming {
     ) => { readonly isOpen: boolean; readonly generationStartedAtEpochMs: number; } | undefined;
 }
 
-type ReceiverStage = typeof RTC_SIGNALING_RECEIVER_STAGES[number];
+type ReceiverStage = typeof RTC_SIGNALING_STAGES.receiver[number];
 
 export function recordExpiredRtcNotice(receiver: RtcSignalingReceiverTiming, notice: LiveWsNotice): void {
     // An expired key has no topic or trace. Do not fetch expired content for diagnostics.
