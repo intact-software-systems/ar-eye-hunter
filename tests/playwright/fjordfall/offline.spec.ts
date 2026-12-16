@@ -47,3 +47,41 @@ test('reopen offline, draw an original swimmer and edit it after release', async
     expect(world.objects[0].swim?.personality).toBe('Playful');
     expect(world.objects[0].sketch.grid.filter(Boolean).length).toBeGreaterThan(30);
 });
+
+test('play without a missing offline landmark model and load it again after reconnecting', async ({ page, context }) => {
+    await page.goto('/');
+    await expect(button(page, 'Start drawing')).toBeVisible();
+    const model = await page.evaluate(async () => {
+        await navigator.serviceWorker.ready;
+        const name = (await caches.keys()).find((key) => key.startsWith('fjordfall-shell-'));
+        if (!name) {
+            throw new Error('Missing offline shell');
+        }
+        const shell = await caches.open(name);
+        const landmark = (await shell.keys()).find((file) => file.url.includes('/assets/fjord-landmarks.'));
+        if (!landmark || !await shell.delete(landmark)) {
+            throw new Error('Cannot evict the landmark model');
+        }
+        return landmark.url;
+    });
+    await page.close();
+    await context.setOffline(true);
+    const game = await context.newPage();
+    const errors: string[] = [];
+    game.on('pageerror', (error) => errors.push(error.message));
+    await game.goto('/');
+    await button(game, 'Choose world').click();
+    await button(game, 'Grasslands').click();
+    await expect(button(game, 'Edit world')).toBeVisible();
+    await button(game, 'Edit world').click();
+    await expect(button(game, 'Enter world')).toBeVisible();
+    expect(errors).toEqual([]);
+
+    await context.setOffline(false);
+    const recovered = game.waitForResponse(model);
+    await game.reload();
+    await button(game, 'Enter world').click();
+    expect((await recovered).ok()).toBe(true);
+    await expect(button(game, 'Edit world')).toBeVisible();
+    expect(errors).toEqual([]);
+});

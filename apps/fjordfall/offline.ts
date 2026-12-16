@@ -49,5 +49,17 @@ self.addEventListener('fetch', (event) => {
 
 async function loadAsset(url: string, request: Request) {
     const cached = await caches.match(url, { cacheName: version });
-    return cached ?? fetch(request);
+    if (cached) {
+        return cached;
+    }
+    if (!url.endsWith('.glb')) {
+        return fetch(request);
+    }
+    try {
+        return await fetch(request);
+    }
+    catch {
+        // A model may be evicted while offline. Let the scene use its fallback without rejecting respondWith.
+        return new Response(null, { status: 503 });
+    }
 }
