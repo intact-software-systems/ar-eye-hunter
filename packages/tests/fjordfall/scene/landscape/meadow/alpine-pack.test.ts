@@ -20,18 +20,28 @@ afterEach(() => {
     vi.unstubAllGlobals();
 });
 
-it('keeps scenery optional, rejects incorrect downloads, and only reads verified offline bytes until removal', async () => {
+function createPackStorage() {
     const files = new Map<string, Response>();
     const cache = {
         put: async (url: string, response: Response) => files.set(url, response),
-        delete: async (url: string) => files.delete(url)
+        keys: async () => Array.from(files.keys(), (key) => new Request(new URL(key, 'https://example.org'))),
+        delete: async (key: string | Request) => files.delete(typeof key === 'string' ? key : new URL(key.url).pathname)
     };
     vi.stubGlobal('window', new EventTarget());
     vi.stubGlobal('navigator', { locks: { request: async (_: string, action: () => Promise<void>) => action() } });
     vi.stubGlobal('caches', {
         match: async (url: string) => files.get(url)?.clone(),
-        open: async () => cache
+        open: async () => cache,
+        delete: async () => {
+            files.clear();
+            return true;
+        }
     });
+    return files;
+}
+
+it('keeps scenery optional, rejects incorrect downloads, and only reads verified offline bytes until removal', async () => {
+    const files = createPackStorage();
     let downloaded = new Uint8Array([11, 25, 42]);
     let network = false;
     vi.stubGlobal('fetch', async () => {
@@ -65,6 +75,39 @@ it('keeps scenery optional, rejects incorrect downloads, and only reads verified
     expect(files.size).toBe(0);
     expect(changed).toBe(false);
     expect(network).toBe(false);
+});
+
+it('keeps the old version through a failed download and removes it after a verified replacement', async () => {
+    const files = createPackStorage();
+    const replacement = new Uint8Array([11, 25, 42]);
+    const digest = createHash('sha256').update(replacement).digest('hex');
+    const next = { file: 'assets/fjord-alpine.' + digest + '.glb', bytes: replacement.byteLength };
+    vi.stubGlobal('fetch', async () => new Response(bytes));
+    expect((await writeAlpinePack('download', pack)).right).toBe(true);
+    expect((await writeAlpinePack('download', next)).left).toBeTruthy();
+    expect(await readAlpinePack(pack)).toBeDefined();
+
+    vi.stubGlobal('fetch', async () => new Response(replacement));
+    vi.spyOn(files, 'set').mockImplementationOnce(() => {
+        throw new DOMException('Full', 'QuotaExceededError');
+    });
+    expect((await writeAlpinePack('download', next)).left).toBeTruthy();
+    expect(await readAlpinePack(pack)).toBeDefined();
+    expect(await readAlpinePack(next)).toBeUndefined();
+
+    expect((await writeAlpinePack('download', next)).right).toBe(true);
+    expect(await readAlpinePack(next)).toBeDefined();
+    expect(await readAlpinePack(pack)).toBeUndefined();
+    expect(files.size).toBe(1);
+});
+
+it('removes earlier cached revisions as well as the selected pack', async () => {
+    const files = createPackStorage();
+    vi.stubGlobal('fetch', async () => new Response(bytes));
+    expect((await writeAlpinePack('download', pack)).right).toBe(true);
+    files.set('/assets/fjord-alpine.old.glb', new Response('previous'));
+    expect((await writeAlpinePack('remove', pack)).right).toBe(false);
+    expect(files.size).toBe(0);
 });
 
 it('keeps the base meadow available when device storage is inaccessible', async () => {

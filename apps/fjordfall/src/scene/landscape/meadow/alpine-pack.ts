@@ -53,9 +53,8 @@ export async function writeAlpinePack(
 }
 
 async function updateAlpineCache(action: 'download' | 'remove', url: string, pack: Pick<ModelLevel, 'file' | 'bytes'>) {
-    const cache = await caches.open(cacheName);
     if (action === 'remove') {
-        await cache.delete(url);
+        await caches.delete(cacheName);
         return false;
     }
     const response = await fetch(url, { cache: 'no-store', signal: AbortSignal.timeout(30000) });
@@ -63,7 +62,14 @@ async function updateAlpineCache(action: 'download' | 'remove', url: string, pac
     if (!verified) {
         return;
     }
+    const cache = await caches.open(cacheName);
+    const previous = await cache.keys();
     await cache.put(url, verified);
+    for (const entry of previous) {
+        if (!entry.url.endsWith('/' + pack.file)) {
+            await cache.delete(entry);
+        }
+    }
     return true;
 }
 
