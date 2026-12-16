@@ -344,12 +344,14 @@ describe('the WS server releases a held WS-leg copy whose carrier prior the trac
 describe('the WS server releasing stored copies past sequences with no stored slot', () => {
     // Each copy 4, 6, 8, ... waits on the odd sequence below it, which ended at the origin; the last copy names 2. 2's
     // arrival releases them all, each past a sequence with no stored slot: each completion hands on the next copy
-    // directly, so a released copy costs the same reads and lists whatever the number of copies stored with it.
-    it('reads and lists the same per released copy for eight copies as for thirty-two', async () => {
+    // directly, and the WS server reads the few sequences above its progress one by one rather than list the track,
+    // so a released copy costs about the same reads whatever the number of copies stored with it, and lists nothing.
+    it('reads about the same per released copy for eight copies as for thirty-two, and lists the track twice in all', async () => {
         const [few, many] = [await readReleaseCost(8), await readReleaseCost(32)];
 
         expect(many.delivered).toBe(32 + 3);
-        expect(many.listsPerCopy).toBeLessThanOrEqual(few.listsPerCopy + 1);
+        expect(many.lists).toBeLessThanOrEqual(few.lists);
+        expect(many.lists).toBeLessThanOrEqual(2);
         expect(many.readsPerCopy).toBeLessThanOrEqual(few.readsPerCopy + 5);
     });
 });
@@ -596,6 +598,40 @@ describe('a copy whose lifetime ends while it is next in order', () => {
         );
     });
 
+    // 4 names 3, which ended at the origin, and 6 names 2. 2's arrival releases 4 past 3 while the consumer is unavailable,
+    // and 7 replaces 4 under one supersedence key before 4 is handed over: 4's release completes it undelivered past 3,
+    // at the progress its readiness decided, and 6 and 7 follow.
+    it.each(['chat', 'chat-a', 'chat-c', 'k'])('completes a released copy its key replaced past an ended sequence on %s', async (orderingKey) => {
+        let available = true;
+        const fixture = createInboundTestRuntime({
+            carrier: 'ws',
+            orderingObserver: 'every-track',
+            canDispatchMessage: () => available,
+            stores: createInboundTestStores({
+                namespace: `carrier-prior-below-position-released-replaced-${orderingKey}`,
+                storage: 'memory',
+                observer: createPassThroughIndexedDbOperationObserver()
+            }),
+            random: () => 0,
+            effectWorkerId: `carrier-prior-below-position-released-replaced-${orderingKey}`
+        });
+        for (const msg of [copy(1, 0), copy(4, 3, 'S'), copy(6, 2)]) {
+            await admitAndRun(fixture, onOrderingKey(orderingKey, msg));
+        }
+        available = false;
+        for (const msg of [copy(2, 1), copy(7, 6, 'S')]) {
+            await admitAndRun(fixture, onOrderingKey(orderingKey, msg));
+        }
+        available = true;
+        for (let round = 0; round < HANDED_BACK_ROUNDS; round += 1) {
+            await runInboundWorkDueNow(fixture);
+            await new Promise((resolve) => setTimeout(resolve, 40));
+        }
+        fixture.runtime.dispose();
+
+        expect(fixture.deliveredMessages.map((msg) => msg.ordering?.seq)).toEqual([1, 2, 6, 7]);
+    });
+
     // Two workers on one store. A hands 2 to the application, which holds it past 2's lifetime of 2 s; then B admits 3,
     // which names 2. Nothing stored says that 2 is still with the application: its slot and its work row left with its
     // lifetime. So the WS server hands 3 over before the application returns 2 (a stated limit). A session answers 3
@@ -652,9 +688,8 @@ describe('a copy whose lifetime ends while it is next in order', () => {
     });
 });
 
-/** A turn of the clock, so each track the store keeps is used at its own time. */
-/** The backend reads and lists per copy that releasing `count` stored copies past ended sequences takes. */
-async function readReleaseCost(count: number): Promise<{ delivered: number; readsPerCopy: number; listsPerCopy: number; }> {
+/** The backend reads per copy, and lists in all, that releasing `count` stored copies past ended sequences takes. */
+async function readReleaseCost(count: number): Promise<{ delivered: number; readsPerCopy: number; lists: number; }> {
     const namespace = `carrier-prior-below-position-release-cost-${count}`;
     const { backend, stores } = createInboundTestBackendStores({
         namespace,
@@ -690,9 +725,10 @@ async function readReleaseCost(count: number): Promise<{ delivered: number; read
     calls.counting = true;
     await admitAndRun(fixture, copy(2, 1));
     fixture.runtime.dispose();
-    return { delivered: fixture.deliveredMessages.length, readsPerCopy: calls.read / count, listsPerCopy: calls.list / count };
+    return { delivered: fixture.deliveredMessages.length, readsPerCopy: calls.read / count, lists: calls.list };
 }
 
+/** A turn of the clock, so each track the store keeps is used at its own time. */
 async function waitForTheClock(): Promise<void> {
     await new Promise((resolve) => setTimeout(resolve, 3));
 }
