@@ -28,6 +28,8 @@ import {
 import { materialFor, physicsFor } from './material-physics.ts';
 import { occupiedBounds, type OccupiedBounds } from './occupied-bounds.ts';
 import type { Participant } from './participant.ts';
+import { transportTools } from './physics/transport-contact.ts';
+import type { Grip } from './physics/transports.ts';
 import { resolveSwimHeading } from './swim-heading.ts';
 
 const gateLift = GRID_SIZE * BLOCK_SIZE + 1;
@@ -51,6 +53,9 @@ export class PlayObject {
     altitude = 0;
     heldBy = '';
     carrier?: PlayObject;
+    grip?: Grip;
+    settling = false;
+    readonly tools: ReturnType<typeof transportTools>;
     load?: PlayObject;
     waypoint = 0;
     swimTicks = 0;
@@ -141,6 +146,7 @@ export class PlayObject {
         if (!count) {
             this.broken = true;
         }
+        this.tools = transportTools(item, volume);
         this.bounds = occupiedBounds({ ...volume, count: count || volume.count }, item.scale, facesRight);
     }
 }
@@ -255,7 +261,7 @@ function obstructed({ body, space, feet, height, driving, platform }: Obstructed
     for (const object of space.objects) {
         if (
             object === platform || object.open || object.broken || object.heldBy ||
-            (object.carrier && object.carrier.load !== object)
+            (object.carrier && !object.grip && object.carrier.load !== object)
         ) {
             continue;
         }

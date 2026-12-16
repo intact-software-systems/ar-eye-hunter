@@ -21,6 +21,7 @@ import { FishMeal } from './fish-meal.ts';
 import { moveObjects } from './move-objects.ts';
 import { nearestVisible } from './nearest-interaction.ts';
 import { Participant, step } from './participant.ts';
+import { moveTransports } from './physics/transports.ts';
 import {
     blocksTransition,
     computePlaySpace,
@@ -647,21 +648,7 @@ export class SoloPlay {
             for (const player of players) {
                 player.interactWith({ ...this.space(), inventions }, this.tick);
             }
-            const space = this.space();
-            moveObjects(
-                players,
-                { ...space, inventions, steering: solo?.steering, feeding: this.meal?.diner(this.tick) },
-                this.tick
-            );
-            const leader = this.players.get('solo');
-            if (leader && this.companion) {
-                this.moveCompanion(leader, solo?.steering, false);
-            }
-            this.game?.advance({ tick: this.tick, players, objects: this.byId, space });
-            this.timeline.beginTick(this.tick, players);
-            for (const source of this.objects) {
-                this.evaluate(source, players);
-            }
+            this.advanceObjectsAndRules(players, solo?.steering, inventions);
             for (const player of players) {
                 this.trial?.motion(player, this.terrain, this.tick);
                 player.clearEdges();
@@ -669,6 +656,30 @@ export class SoloPlay {
             this.watchRelease();
         }
         return this.frames(everyone, !!solo);
+    }
+
+    private advanceObjectsAndRules(players: Participant[], steering: Steering | undefined, inventions: boolean) {
+        const space = this.space();
+        moveObjects(
+            players,
+            { ...space, inventions, steering, feeding: this.meal?.diner(this.tick) },
+            this.tick
+        );
+        const leader = this.players.get('solo');
+        if (leader && this.companion) {
+            this.moveCompanion(leader, steering, false);
+        }
+        this.game?.advance({ tick: this.tick, players, objects: this.byId, space });
+        this.timeline.beginTick(this.tick, players);
+        for (const source of this.objects) {
+            this.evaluate(source, players);
+        }
+        if (inventions) {
+            const message = moveTransports(this.space(), this.tick);
+            if (message) {
+                leader?.hint(message, this.tick);
+            }
+        }
     }
 
     private enterPreview(player: Participant) {
@@ -849,7 +860,7 @@ export class SoloPlay {
             return;
         }
         const space = this.space();
-        if (space.occupied.has(target) || target.carrier?.load === target) {
+        if (space.occupied.has(target) || target.grip || target.carrier?.load === target) {
             return;
         }
         if (blocksTransition(target, space, open)) {

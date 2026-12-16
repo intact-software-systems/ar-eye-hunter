@@ -1,4 +1,5 @@
 import type { ObjectPart } from './part-selection.ts';
+import { matchesTransport, type Transport } from './transport/transport-clip.ts';
 
 export const presets = ['Flap', 'Swing', 'Pulse', 'Bob', 'Bounce', 'Shake', 'Spin'] as const;
 export type Axis = 'x' | 'y' | 'z';
@@ -12,6 +13,7 @@ export interface AnimationKey extends PartPose {
     readonly time: number;
 }
 export interface AnimationClip {
+    readonly transport?: Transport;
     readonly name: string;
     readonly duration: number;
     readonly speed: number;
@@ -80,6 +82,9 @@ export function interpolatePose(clip: AnimationClip, time: number): PartPose {
 export function validateAnimation(part: ObjectPart) {
     const issues: string[] = [];
     const clip = part.clip;
+    if (clip && !matchesTransport(clip)) {
+        issues.push('Refit this transport to match its motion.');
+    }
     if (!clip && part.ability !== 'Manual' && part.ability !== 'Light up') {
         issues.push('Choose a clip for this part ability.');
     }

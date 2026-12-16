@@ -14,6 +14,7 @@ import {
 } from './animation.ts';
 import { MechanismTools } from './mechanism-tools.tsx';
 import type { ObjectPart } from './part-selection.ts';
+import { TransportTools } from './transport/transport-tools.tsx';
 
 interface TimelineFocus {
     readonly studio: Studio;
@@ -43,6 +44,7 @@ export function Timeline(focus: TimelineFocus) {
         <>
             <h3>Animation</h3>
             <MechanismTools part={part} save={save} />
+            <TransportTools key={part.id} part={part} save={save} />
             <small>{part.clip ? 'Replace this clip with a preset.' : 'Choose a motion to start recording.'}</small>
             <div style={{ display: 'grid', gridTemplateColumns: 'repeat(3,1fr)', gap: 4 }}>
                 {presets.map((name) => (
@@ -143,7 +145,7 @@ function Playback(focus: ClipFocus) {
                     </button>
                 ))}
             </div>
-            {!playing && <KeyEditor {...focus} key={time} time={time} />}
+            {!clip.transport && !playing && <KeyEditor {...focus} key={time} time={time} />}
             <ClipSettings {...focus} />
         </>
     );
@@ -247,6 +249,17 @@ function ClipSettings({ part, clip, save }: ClipFocus) {
     function remove() {
         const { clip: removed, ...rest } = part;
         save({ ...rest, ability: part.ability === 'Light up' ? 'Light up' : 'Manual' });
+    }
+    if (clip.transport) {
+        return (
+            <>
+                <small>
+                    {clip.name} · {clip.transport.distance} blocks along{' '}
+                    {clip.transport.axis.toUpperCase()}. Refit to change the motion.
+                </small>
+                <button onClick={remove}>Remove clip</button>
+            </>
+        );
     }
     return (
         <fieldset>

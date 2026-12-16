@@ -50,6 +50,9 @@ function attachCargo(space: PlaySpace) {
     // Attach after movement so cargo follows this tick's position and terrain height in either object order.
     for (const cargo of space.objects) {
         const carrier = cargo.carrier;
+        if (cargo.grip) {
+            continue;
+        }
         if (carrier?.broken) {
             unloadCargo(cargo, carrier, space);
         }
