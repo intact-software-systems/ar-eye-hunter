@@ -2,7 +2,11 @@ import type { ALMessage } from '../../../al-contracts/al-contract.ts';
 import type { ALOrderingObservation, ALOrderingTrackSnapshot, ALSeqRange } from '../../../al-contracts/al-runtime.ts';
 import { isALOrderingSnapshotLive } from '../../../al-contracts/al-runtime.ts';
 import { computeALOrderingEntry } from '../../compute-al-ordering-observation.ts';
-import { toALInboundBufferedPriorSeqs, type ALInboundBufferedCopy } from '../admission/al-inbound-delivery-progress.ts';
+import {
+    computeALInboundWaitedSeq,
+    toALInboundBufferedPriorSeqs,
+    type ALInboundBufferedCopy
+} from '../admission/al-inbound-delivery-progress.ts';
 import {
     isALOrderingTrackStartOwed,
     toALOrderingTrackStartSeq,
@@ -42,7 +46,9 @@ export type ALOrderingHeldEntry =
         trackKey: string;
         /** The position the hold ended from: `0` at a start, the last sequence delivered in order above it. */
         previousPosition: number;
-        /** The buffered sequences the end passed whose copies are gone: expired, or replaced by a newer message. */
+        /** The sequences the end passed that no copy of the track holds, and no live copy steps over: given up. */
+        gaveUpSeqs: readonly number[];
+        /** The buffered sequences the end passed whose copies are gone, and no live copy steps over: they expired. */
         passedSeqs: readonly number[];
         /** The lowest live copy, which the track enters at. */
         msg: ALMessage;
@@ -57,6 +63,7 @@ export type ALOrderingHeldEntry =
         kind: 'passed';
         trackKey: string;
         previousPosition: number;
+        gaveUpSeqs: readonly number[];
         passedSeqs: readonly number[];
         nextSnapshot: ALOrderingTrackSnapshot;
     }>;
@@ -93,14 +100,14 @@ export function computeALOrderingHeldEntry(input: ComputeALOrderingHeldEntryInpu
         return undefined;
     }
     const previousPosition = snapshot.lastContiguousSeq;
-    const reachedThrough = computeReachedThrough(snapshot);
+    const reachedThrough = computeReachedThrough(snapshot, input.live);
     const [lowest, ...successors] = input.live.filter((copy) => copy.seq > previousPosition);
     if (lowest === undefined || lowest.seq > reachedThrough) {
         return {
             kind: 'passed',
             trackKey,
             previousPosition,
-            passedSeqs: snapshot.bufferedSeqs.filter((seq) => seq <= reachedThrough),
+            ...computePassedSkips(snapshot, input.live, reachedThrough),
             nextSnapshot: {
                 lastContiguousSeq: reachedThrough,
                 bufferedSeqs: snapshot.bufferedSeqs.filter((seq) => seq > reachedThrough),
@@ -109,7 +116,7 @@ export function computeALOrderingHeldEntry(input: ComputeALOrderingHeldEntryInpu
         };
     }
     const liveSeqs = input.live.map((copy) => copy.seq);
-    const passed = computePassedPriorSeqs(liveSeqs, snapshot.bufferedSeqs);
+    const passed = computePassedPriorSeqs(input.live, snapshot.bufferedSeqs);
     const priorSeqs = toALInboundBufferedPriorSeqs({
         buffered: input.live,
         bufferedSeqs: snapshot.bufferedSeqs,
@@ -144,7 +151,7 @@ export function computeALOrderingHeldEntry(input: ComputeALOrderingHeldEntryInpu
         kind: 'entered',
         trackKey,
         previousPosition,
-        passedSeqs: snapshot.bufferedSeqs.filter((seq) => seq <= lastContiguousSeq && !liveSeqs.includes(seq)),
+        ...computePassedSkips(snapshot, input.live, lastContiguousSeq),
         msg: lowest.msg,
         observation: {
             ...observation,
@@ -154,7 +161,12 @@ export function computeALOrderingHeldEntry(input: ComputeALOrderingHeldEntryInpu
             lastContiguousSeq,
             releasableSeqs: [observation.seq, ...observation.releasableSeqs]
         },
-        nextSnapshot: { ...nextSnapshot, lastContiguousSeq },
+        // The buffered sequences above the new position stay, expired ones included: a later end passes them.
+        nextSnapshot: {
+            ...nextSnapshot,
+            lastContiguousSeq,
+            bufferedSeqs: snapshot.bufferedSeqs.filter((seq) => seq > lastContiguousSeq)
+        },
         passedPriorSeqs: Object.fromEntries(
             Object.entries(passed).filter(([seq]) => observation.releasableSeqs.includes(Number(seq)))
         ),
@@ -169,18 +181,51 @@ function isALOrderingHoldEnding(input: ComputeALOrderingHeldEntryInput, snapshot
 
 /**
  * The highest sequence the hold's end may pass: at `0` the top buffered sequence; above it the end of the run of
- * consecutive buffered sequences that starts at the lowest one, beyond which another gap opens.
+ * consecutive buffered sequences that starts at the lowest one, carried on past a live copy whose record names a prior
+ * the run reaches, since nothing between them is this session's; beyond that another gap opens.
  */
-function computeReachedThrough(snapshot: ALOrderingTrackSnapshot): number {
+function computeReachedThrough(
+    snapshot: ALOrderingTrackSnapshot,
+    live: readonly ALInboundBufferedCopy[]
+): number {
     const buffered = [...snapshot.bufferedSeqs].sort((a, b) => a - b);
     if (snapshot.lastContiguousSeq === 0) {
         return buffered.at(-1)!;
     }
     let reachedThrough = buffered[0]!;
-    while (buffered.includes(reachedThrough + 1)) {
-        reachedThrough += 1;
+    for (;;) {
+        const next = buffered.includes(reachedThrough + 1)
+            ? reachedThrough + 1
+            : live.find((copy) => copy.seq > reachedThrough && toWaitedSeq(copy) <= reachedThrough)?.seq;
+        if (next === undefined) {
+            return reachedThrough;
+        }
+        reachedThrough = next;
     }
-    return reachedThrough;
+}
+
+/**
+ * What the end states for the sequences it passes above the position through `passedThrough`: those no copy of the
+ * track holds were given up, the buffered ones whose copies are gone expired. A sequence a live copy's record steps
+ * over is not this session's, or was stated when a newer message of its key replaced it.
+ */
+function computePassedSkips(
+    snapshot: ALOrderingTrackSnapshot,
+    live: readonly ALInboundBufferedCopy[],
+    passedThrough: number
+): Readonly<{ gaveUpSeqs: readonly number[]; passedSeqs: readonly number[]; }> {
+    const passed = Array.from(
+        { length: Math.max(0, passedThrough - snapshot.lastContiguousSeq) },
+        (_, offset) => snapshot.lastContiguousSeq + 1 + offset
+    ).filter((seq) => !live.some((copy) => copy.seq === seq || (toWaitedSeq(copy) < seq && seq < copy.seq)));
+    return {
+        gaveUpSeqs: passed.filter((seq) => !snapshot.bufferedSeqs.includes(seq)),
+        passedSeqs: passed.filter((seq) => snapshot.bufferedSeqs.includes(seq))
+    };
+}
+
+function toWaitedSeq(copy: ALInboundBufferedCopy): number {
+    return computeALInboundWaitedSeq(copy.plan.orderingRuntime, copy.seq);
 }
 
 /** The released run's end moved past each expired buffered copy that follows it: none of them will be delivered. */
@@ -197,17 +242,23 @@ function computeExpiredRunEnd(
     return passedThrough;
 }
 
-/** Each live copy whose every sequence back to the previous live copy is buffered and expired, by that copy's prior. */
+/**
+ * Each live copy released after the previous live one, by that copy's prior: every sequence between them is buffered
+ * and gone, or one its record says is not this session's.
+ */
 function computePassedPriorSeqs(
-    liveSeqs: readonly number[],
+    live: readonly ALInboundBufferedCopy[],
     bufferedSeqs: readonly number[]
 ): Readonly<Record<number, number>> {
     const buffered = new Set(bufferedSeqs);
-    return Object.fromEntries(liveSeqs.flatMap((seq, index) => {
-        const previous = liveSeqs[index - 1];
+    return Object.fromEntries(live.flatMap((copy, index) => {
+        const previous = live[index - 1]?.seq;
         const between = previous === undefined
             ? []
-            : Array.from({ length: seq - previous - 1 }, (_, k) => previous + 1 + k);
-        return between.length > 0 && between.every((missing) => buffered.has(missing)) ? [[seq, previous]] : [];
+            : Array.from({ length: copy.seq - previous - 1 }, (_, k) => previous + 1 + k);
+        const waitedSeq = toWaitedSeq(copy);
+        return between.length > 0 && between.every((seq) => buffered.has(seq) || seq > waitedSeq)
+            ? [[copy.seq, previous]]
+            : [];
     }));
 }

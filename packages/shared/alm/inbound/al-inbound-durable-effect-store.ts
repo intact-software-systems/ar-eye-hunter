@@ -11,7 +11,6 @@ import type {
 import {
     computeALInboundWaitedSeq,
     isALInboundDeliveryOwedBelow,
-    isALInboundDeliveryPassing,
     isALInboundDeliveryReaching,
     type ALInboundDeliveryPosition
 } from './admission/al-inbound-delivery-progress.ts';
@@ -21,8 +20,6 @@ import {
     type ALInboundSlotRange,
     type ALOrderingObserver
 } from './admission/resolve-al-ordering-observer-role.ts';
-import type { ALInboundDeliveryProgress } from './al-inbound-admission-store.ts';
-import { toALInboundReleaseEffectId } from './al-inbound-effect-intent.ts';
 import {
     assertALInboundDeliveryOwner,
     decodeALInboundBufferedSnapshot,
@@ -53,30 +50,10 @@ export interface ALInboundOrderedDeliveryRead {
     readonly predecessor: ALInboundDeliveryPredecessor | undefined;
 }
 
-/**
- * What a delivery waits on: a delivery row still to run (`effect`), a predecessor whose slot is gone after the track's
- * position passed it while its release row is still to run (`passed`), or nothing it can wait on (`resync-required`).
- */
+/** What a delivery waits on: a delivery row still to run (`effect`), or nothing it can wait on (`resync-required`). */
 export type ALInboundDeliveryPredecessor =
     | { readonly kind: 'effect'; }
-    | { readonly kind: 'passed'; }
     | { readonly kind: 'resync-required'; };
-
-/**
- * What a release finds for a sequence whose slot is gone: `completed` once the progress reached it; `passing` when the
- * track's position passed it and no delivery is still owed below it, so the progress steps over it from `progress`;
- * `waiting` while a delivery below it is owed; `unreleased` when the track holds no progress or its position has not
- * passed the sequence, which no release can answer.
- */
-export type ALInboundGoneSlotRead =
-    | { readonly kind: 'completed'; readonly completedThrough: number; }
-    | Readonly<{
-        kind: 'passing';
-        progress: ALInboundDeliveryProgress;
-        /** A stored slot already waits past the sequence: a newer message of its key replaced the copy. */
-        replaced: boolean;
-    }>
-    | { readonly kind: 'waiting' | 'unreleased'; };
 
 /** The delivery row a track's slot names, and the carrier whose lane claims it. */
 export interface ALInboundOrderedSuccessor {
@@ -135,37 +112,6 @@ export class ALInboundDurableEffectStore {
                     ? await this.readOwnPredecessor(session, { trackKey, seq: beforeSeq, observer, completedThrough })
                     : await this.readDeliveryPredecessor(session, next)
             };
-        });
-    }
-
-    /** Where a release whose slot is gone stands: read with the progress, the position and the slots below it. */
-    async readGoneSlot(trackKey: string, seq: number, observer: ALOrderingObserver): Promise<ALInboundGoneSlotRead> {
-        return await this.backend.readWithin(async (session): Promise<ALInboundGoneSlotRead> => {
-            const progress = await session.read(
-                `${this.namespace}:delivered:${trackKey}`,
-                decodeALInboundDeliveryProgress
-            );
-            if (progress !== undefined && seq <= progress.completedThrough) {
-                return { kind: 'completed', completedThrough: progress.completedThrough };
-            }
-            const ordering = await session.read(
-                `${this.namespace}:ordering:${trackKey}`,
-                decodeALInboundOrderingSnapshot
-            );
-            if (progress === undefined || ordering === undefined || ordering.lastContiguousSeq < seq) {
-                return { kind: 'unreleased' };
-            }
-            const owed = await this.readOwedSlotMessageBelow(session, {
-                trackKey,
-                seq,
-                observer,
-                completedThrough: progress.completedThrough
-            });
-            if (owed !== undefined) {
-                return { kind: 'waiting' };
-            }
-            const slots = await this.readSlots(session, trackKey);
-            return { kind: 'passing', progress, replaced: slots.some((slot) => isALInboundDeliveryPassing(slot, seq)) };
         });
     }
 
@@ -344,10 +290,9 @@ export class ALInboundDurableEffectStore {
 
     /**
      * What a delivery waits on when the sequence it waits on, `waited.seq`, has no stored slot: that sequence while the
-     * track has not reached it. Once the track passed it, no delivery will complete it: a newer message of its key
-     * deleted it, or it expired. The WS server steps over it (`undefined`, D1106). A session waits on that sequence's
-     * release row while it is still to run, which passes it (`passed`, D1109), and is answered `resync-required`
-     * otherwise, as is either observer once the track itself is gone.
+     * track has not reached it. Once the track passed it, no delivery will complete it: it expired, or a newer message of
+     * its key deleted it. The delivery steps over it (`undefined`, D1106, and at a session D1109, where the completion
+     * states the skip), and is answered `resync-required` once the track itself is gone.
      */
     private async readOrderingPredecessor(
         session: ALAdmissionReadSession,
@@ -360,18 +305,7 @@ export class ALInboundDurableEffectStore {
         if (ordering === undefined) {
             return { kind: 'resync-required' };
         }
-        if (ordering.lastContiguousSeq < waited.seq) {
-            return { kind: 'effect' };
-        }
-        if (waited.observer === 'every-track') {
-            return undefined;
-        }
-        const release = await session.readWork(
-            toALInboundWorkKey(this.namespace, toALInboundReleaseEffectId(waited.trackKey, waited.seq))
-        );
-        return release !== undefined && NOT_COMPLETED_RETRYABLE_STATUSES.has(release.status)
-            ? { kind: 'passed' }
-            : { kind: 'resync-required' };
+        return ordering.lastContiguousSeq < waited.seq ? { kind: 'effect' } : undefined;
     }
 
     private async readDeliveryPredecessor(

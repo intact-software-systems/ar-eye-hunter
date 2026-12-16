@@ -280,7 +280,7 @@ export function computeALInboundPredecessorReadiness(
     if (predecessor === undefined) {
         return { kind: 'ready', readyThrough: orderedDelivery.completedThrough };
     }
-    if (predecessor.kind === 'effect' || predecessor.kind === 'passed') {
+    if (predecessor.kind === 'effect') {
         return { kind: 'waiting' };
     }
     return { kind: 'resync-required', completedThrough: orderedDelivery.completedThrough };

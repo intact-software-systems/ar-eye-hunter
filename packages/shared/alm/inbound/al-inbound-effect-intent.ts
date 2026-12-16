@@ -113,13 +113,11 @@ export function toALInboundBufferedReleaseEffects(read: ALInboundMessageReadDto)
         bufferedBySequence.has(seq) ||
         !read.bufferedSnapshots.some((snapshot) => isALInboundDeliveryPassing(snapshot, seq))
     );
-    // At a session the row outlives its message: a copy that expires before its release runs is passed there (D1109).
-    const outlivesMessage = read.orderingObserver !== 'every-track';
     return releasableSeqs.map((seq) => {
         const buffered = bufferedBySequence.get(seq);
         return {
             effectId: toALInboundReleaseEffectId(trackKey, seq),
-            expireAtTimestamp: buffered === undefined || outlivesMessage
+            expireAtTimestamp: buffered === undefined
                 ? undefined
                 : resolveALMessageExpireAtMs(buffered.msg, buffered.plan.effective),
             // A vanished slot names no carrier; its row only confirms completion and dispatches nothing.
@@ -265,6 +263,11 @@ export function shouldRetryALInboundDelivery(plan: ALMessageHandlingPlan): boole
     return plan.dropReasonCode === 'not-yet-in-sync' ||
         (Boolean(plan.dropReason) && plan.nack.reason === 'overloaded') ||
         (!plan.dropReason && shouldDeferALInboundLocalDelivery(plan));
+}
+
+/** How a message its plan does not deliver completes: as replaced when a newer message of its key superseded it. */
+export function resolveALInboundUndeliveredOutcome(plan: ALMessageHandlingPlan): 'undelivered' | 'replaced' {
+    return plan.dropReasonCode === 'superseded' ? 'replaced' : 'undelivered';
 }
 
 /** Why a planned message completes without reaching the application, or undefined when it is handed over. */
