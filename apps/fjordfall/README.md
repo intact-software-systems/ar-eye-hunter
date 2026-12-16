@@ -805,7 +805,7 @@ While on foot in a solo sandbox, choose **Free flight** to explore with a detach
 In solo free play choose **Shots**. On foot, try **Arrival** to look
 around or choose a drawing and **Awakening** to see it up close. Move,
 look around or tap **Skip** to take over. The two reveals last under
-three seconds. Reduced motion keeps your regular camera.
+three seconds at normal speed. Reduced motion keeps your regular camera.
 
 | Arrival | Low drive | Follow companion |
 | --- | --- | --- |
