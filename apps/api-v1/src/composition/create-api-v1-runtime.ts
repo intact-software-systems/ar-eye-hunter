@@ -62,8 +62,8 @@ import {
     RALLAR_ALM_RECEIPT_DIAGNOSTICS_CAPACITY,
     type RallarAlmReceiptDiagnosticsRecorder
 } from '@shared-server/rallar-system/observability/alm-receipt-diagnostics.ts';
+import { createRtcSignalingQueueTiming } from '@shared-server/rallar-system/observability/create-rtc-signaling-queue-timing.ts';
 import { createRallarPSqlReleaseTiming } from '@shared-server/rallar-system/observability/p-sql-release-timing.ts';
-import { createRtcSignalingQueueTiming } from '@shared-server/rallar-system/observability/rtc-signaling-queue-timing.ts';
 import type { RallarTimingSink } from '@shared-server/rallar-system/observability/timing.ts';
 import type { AppInboxCompletionNoticeChannel } from '@shared-server/rallar-system/queue-pubsub/app-inbox-completion-notice.ts';
 import { RtcRttInboxService } from '@shared-server/rallar-system/rtc-rtt/inbox/rtc-rtt-inbox-service.ts';

@@ -8,7 +8,7 @@ import type { WsQueueBoxServerService } from '@shared/services/ws-queue-box-serv
 import type { ConnectionContext } from '@shared/websocket/json-web-socket-server.ts';
 
 import { toError } from '@shared/resilience/to-error.ts';
-import type { RTC_SIGNALING_RELAY_STAGES } from '@shared/webrtc/rtc-signaling-timing.ts';
+import type { RTC_SIGNALING_RELAY_STAGES } from '@shared/webrtc/rtc-signaling-diagnostics.ts';
 import { recordRallarTiming, type RallarTimingSink } from '../observability/timing.ts';
 import { encodeLiveWsNotice } from '../queue-pubsub/live-ws-notice.ts';
 import type { RallarServerWsRouterOptions } from '../websocket/router/rallar-server-ws-router-contracts.ts';

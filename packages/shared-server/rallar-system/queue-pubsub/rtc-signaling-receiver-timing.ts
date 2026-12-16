@@ -1,6 +1,6 @@
 import type { ALMessage } from '@shared/al-contracts/al-contract.ts';
 import type { WsServerLiveSendResult } from '@shared/services/ws-queue-box-server/ws-queue-box-server-contracts.ts';
-import type { RTC_SIGNALING_RECEIVER_STAGES } from '@shared/webrtc/rtc-signaling-timing.ts';
+import type { RTC_SIGNALING_RECEIVER_STAGES } from '@shared/webrtc/rtc-signaling-diagnostics.ts';
 
 import { recordRallarTiming, type RallarTimingSink } from '../observability/timing.ts';
 import { isRtcSignalingMessage, type LiveWsNotice } from './live-ws-notice.ts';

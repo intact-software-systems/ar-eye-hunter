@@ -3,7 +3,7 @@ import {
     RTC_SIGNALING_QUEUE_STAGES,
     RTC_SIGNALING_RECEIVER_STAGES,
     RTC_SIGNALING_RELAY_STAGES
-} from '../../../../shared/webrtc/rtc-signaling-timing.ts';
+} from '../../../../shared/webrtc/rtc-signaling-diagnostics.ts';
 import { isFiniteNumber, isOneOf } from '../artifact-json-value-guards.ts';
 
 interface Timing extends ApiJsonObject {
