@@ -161,6 +161,7 @@ export class ALInboundStoreLane {
         this.workSelector = createALInboundWorkSelector({
             delivery: this.delivery,
             admissionStore: input.stores.admissionStore,
+            orderingObserver: this.dependencies.orderingObserver,
             namespace: input.stores.admissionStore.namespace,
             // Selection schedules work; delivery rechecks authority with the strict runtime clock.
             nowMs: () => this.dependencies.workClock.nowMs(),

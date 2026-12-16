@@ -110,10 +110,10 @@ describe('the inbound store\'s delivered markers', () => {
 
         const store = fixture.inbound.stores.admissionStore;
         const marked = await readMarkedTracks(fixture.backend);
-        const answers = await Promise.all(marked.map(async (trackKey) => await store.readOrderedDelivery(trackKey, 1)));
+        const answers = await Promise.all(marked.map(async (trackKey) => await store.readOrderedDelivery(trackKey, 1, 'addressed')));
         expect(marked).toHaveLength(AL_INBOUND_MAX_DELIVERED_MARKERS);
         expect(answers).toEqual(marked.map(() => ({ completedThrough: 1, predecessor: undefined })));
-        expect(await store.readOrderedDelivery(toTrackKey(0), 1)).toEqual({
+        expect(await store.readOrderedDelivery(toTrackKey(0), 1, 'addressed')).toEqual({
             completedThrough: 0,
             predecessor: { kind: 'resync-required' }
         });
@@ -168,7 +168,7 @@ describe('the marker pass after a committed admission', () => {
 
         await expect.poll(async () => {
             await fixture.inbound.queueEngine.runOnce();
-            return (await fixture.inbound.stores.admissionStore.readOrderedDelivery(toALOrderingTrackKey(opening)!, 2))
+            return (await fixture.inbound.stores.admissionStore.readOrderedDelivery(toALOrderingTrackKey(opening)!, 2, 'addressed'))
                 .completedThrough;
         }, { timeout: DELIVERY_TIMEOUT_MS }).toBe(1);
         expect(stated).toEqual([]);

@@ -73,7 +73,7 @@ async function readOutcome(runtime: SupersededHoldRuntime) {
     const rows = await readInboundTestWorkRows(fixture.stores);
     return {
         delivered: fixture.deliveredMessages.map((msg) => msg.id.msgId),
-        completedThrough: (await fixture.stores.admissionStore.readOrderedDelivery(TRACK_KEY, Number.MAX_SAFE_INTEGER))
+        completedThrough: (await fixture.stores.admissionStore.readOrderedDelivery(TRACK_KEY, Number.MAX_SAFE_INTEGER, 'every-track'))
             .completedThrough,
         unfinishedRows: rows.filter((row) => row.entry.status !== EntityStatus.COMPLETED)
             .map((row) => ({ kind: row.payload.kind, status: row.entry.status })),

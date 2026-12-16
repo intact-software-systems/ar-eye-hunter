@@ -395,6 +395,7 @@ describe('ALInboundWorkSelector completed rotations', () => {
         const selector = createALInboundWorkSelector({
             delivery: fixture.delivery,
             admissionStore: fixture.admissionStore,
+            orderingObserver: 'addressed',
             namespace: fixture.namespace,
             nowMs: Date.now,
             lane: 'durable',
@@ -1022,6 +1023,7 @@ function createSelectorFixture(clock: SelectorClock = STILL_CLOCK): SelectorFixt
         selector: createALInboundWorkSelector({
             delivery,
             admissionStore,
+            orderingObserver: 'addressed',
             namespace,
             nowMs: clock.nowMs,
             lane: 'durable',
@@ -1089,6 +1091,7 @@ function createTimedSelectorFixture(): TimedSelectorFixture {
         selector: createALInboundWorkSelector({
             delivery,
             admissionStore,
+            orderingObserver: 'addressed',
             namespace,
             nowMs: () => nowMs,
             lane: 'durable',
@@ -1130,6 +1133,7 @@ function createCostBoundaryFixture(): CostBoundaryFixture {
         selector: createALInboundWorkSelector({
             delivery,
             admissionStore,
+            orderingObserver: 'addressed',
             namespace,
             nowMs,
             lane: 'durable',
@@ -1412,7 +1416,7 @@ async function createOrderedSuccessorFixture(input: OrderedSuccessorFixtureInput
     await readInboundTestDispatchEffect(stores, first);
     const successor = await readInboundTestDispatchEffect(stores, next);
     const trackKey = toALOrderingTrackKey(first)!;
-    expect(await createInboundTestOrderedDelivery(stores.admissionStore).complete(first, 'delivered')).toEqual({
+    expect(await createInboundTestOrderedDelivery(stores.admissionStore).complete(first, 'delivered', 0)).toEqual({
         kind: 'completed',
         position: { trackKey, completedThrough: 1 }
     });
@@ -1436,6 +1440,7 @@ async function createOrderedSuccessorFixture(input: OrderedSuccessorFixtureInput
         selector: createALInboundWorkSelector({
             delivery,
             admissionStore: stores.admissionStore,
+            orderingObserver: 'addressed',
             namespace,
             nowMs,
             lane: 'durable',
@@ -1508,6 +1513,7 @@ async function createDispatchPageFixture(
         selector: createALInboundWorkSelector({
             delivery,
             admissionStore: stores.admissionStore,
+            orderingObserver: 'addressed',
             namespace,
             nowMs: Date.now,
             lane: 'durable',

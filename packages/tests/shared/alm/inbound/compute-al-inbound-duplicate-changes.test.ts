@@ -305,7 +305,11 @@ async function completeOrderedDeliveries(
 ): Promise<void> {
     const orderedDelivery = createInboundTestOrderedDelivery(store, { planIncomingMessage: FROZEN_LEAF_PEER.planner });
     for (const msg of messages) {
-        expect(await orderedDelivery.complete(msg, outcome)).toMatchObject({ kind: 'completed' });
+        const readiness = await orderedDelivery.readiness(msg);
+        if (readiness.kind !== 'ready' || readiness.readyThrough === undefined) {
+            throw new Error(`Expected ${msg.id.msgId} ready on its track`);
+        }
+        expect(await orderedDelivery.complete(msg, outcome, readiness.readyThrough)).toMatchObject({ kind: 'completed' });
     }
 }
 
@@ -779,7 +783,7 @@ describe('a frozen recipient whose gap closed before the held copy\'s release', 
         ]);
         expect(await admissionStore.commitBundle(release)).toBe('committed');
         const orderedDelivery = createInboundTestOrderedDelivery(admissionStore, { planIncomingMessage: peer.planner });
-        expect(await orderedDelivery.complete(predecessor, 'delivered')).toMatchObject({ kind: 'completed' });
+        expect(await orderedDelivery.complete(predecessor, 'delivered', 0)).toMatchObject({ kind: 'completed' });
         const pendingParentPeerIds = [...reshapeParentPeerIds];
         const inWindowCopies: ALInboundCommitBundle[] = [];
         const readBufferedRelease = admissionStore.readBufferedRelease.bind(admissionStore);
@@ -794,7 +798,7 @@ describe('a frozen recipient whose gap closed before the held copy\'s release', 
             return read;
         });
 
-        expect(await orderedDelivery.complete(held, 'delivered')).toEqual({
+        expect(await orderedDelivery.complete(held, 'delivered', 1)).toEqual({
             kind: 'completed',
             position: { trackKey: toALOrderingTrackKey(held), completedThrough: 2 }
         });
@@ -875,8 +879,8 @@ describe('a retried copy of a buffered message its track completed without a del
             expect(await admissionStore.commitBundle(await computeArrival(admissionStore, msg, arrival))).toBe('committed');
         }
         const orderedDelivery = createInboundTestOrderedDelivery(admissionStore);
-        expect(await orderedDelivery.complete(predecessor, 'delivered')).toMatchObject({ kind: 'completed' });
-        expect(await orderedDelivery.complete(held, 'undelivered')).toMatchObject({ kind: 'completed' });
+        expect(await orderedDelivery.complete(predecessor, 'delivered', 0)).toMatchObject({ kind: 'completed' });
+        expect(await orderedDelivery.complete(held, 'undelivered', 1)).toMatchObject({ kind: 'completed' });
 
         const retried = await computeArrival(admissionStore, toRetriedHopCopy(held), arrival);
 
@@ -895,7 +899,7 @@ describe('a retried copy of a buffered message its track completed without a del
         }
         expect(
             await createInboundTestOrderedDelivery(admissionStore, { planIncomingMessage: FROZEN_LEAF_PEER.planner })
-                .complete(predecessor, 'delivered')
+                .complete(predecessor, 'delivered', 0)
         ).toMatchObject({ kind: 'completed' });
         const trackKey = toALOrderingTrackKey(held)!;
         const slot = await admissionStore.readBufferedRelease({ trackKey, seq: 2, nowMs: Date.now() });

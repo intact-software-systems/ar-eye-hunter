@@ -4,6 +4,7 @@ import { ALAdmissionCorruptionError } from '../../al-admission-decoder.ts';
 import type { ALWorkClaimResult } from '../../work/al-work-loop.ts';
 import type { ALWorkClaim, ALWorkQueuePort } from '../../work/al-work-queue-port.ts';
 import { resolveALWorkEntryReadyAt } from '../../work/read-al-work-ready-at.ts';
+import type { ALOrderingObserver } from '../admission/resolve-al-ordering-observer-role.ts';
 import type { ALInboundAdmissionStore } from '../al-inbound-admission-store.ts';
 import type { ALInboundAdmittedDelivery } from '../al-inbound-admitted-delivery.ts';
 import type { ALInboundOrderedDelivery } from '../al-inbound-ordered-delivery.ts';
@@ -20,6 +21,8 @@ export namespace ClaimALInboundOrderedSuccessor {
         /** Where the delivery the batch just completed left its track. */
         readonly position: ALInboundOrderedDelivery.Position;
         readonly admissionStore: Pick<ALInboundAdmissionStore, 'readOrderedSuccessor'>;
+        /** Which tracks the runtime observes; the WS server's next delivery can follow a sequence with no stored slot. */
+        readonly orderingObserver: ALOrderingObserver;
         readonly delivery: Pick<ALInboundAdmittedDelivery, 'readReadiness'>;
         readonly namespace: string;
         readonly nowMs: number;
@@ -44,7 +47,11 @@ export async function claimALInboundOrderedSuccessor(
     input: ClaimALInboundOrderedSuccessor.Input
 ): Promise<ClaimALInboundOrderedSuccessor.Claimed | undefined> {
     const { trackKey, completedThrough } = input.position;
-    const successor = await input.admissionStore.readOrderedSuccessor(trackKey, completedThrough);
+    const successor = await input.admissionStore.readOrderedSuccessor(
+        trackKey,
+        completedThrough,
+        input.orderingObserver
+    );
     if (
         successor === undefined ||
         !input.port.workTypes.has(toALInboundWorkType(input.namespace, successor.carrier))

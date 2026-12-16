@@ -308,21 +308,21 @@ describe('ALInboundAdmissionStore.readOrderedSuccessor', () => {
             expect(await admissionStore.commitBundle(await readInboundTestAdmission(admissionStore, msg))).toBe('committed');
         const first = toMessage(1);
 
-        expect(await admissionStore.readOrderedSuccessor(TRACK_KEY, 0)).toBeUndefined();
+        expect(await admissionStore.readOrderedSuccessor(TRACK_KEY, 0, 'addressed')).toBeUndefined();
         await commit(first);
-        expect(await admissionStore.readOrderedSuccessor(TRACK_KEY, 0)).toEqual({
+        expect(await admissionStore.readOrderedSuccessor(TRACK_KEY, 0, 'addressed')).toEqual({
             effectId: toDispatchId(first),
             carrier: 'ws'
         });
         await commit(toMessage(3));
-        expect(await admissionStore.readOrderedSuccessor(TRACK_KEY, 1)).toBeUndefined();
+        expect(await admissionStore.readOrderedSuccessor(TRACK_KEY, 1, 'addressed')).toBeUndefined();
         // A copy buffered behind a gap has a slot and no delivery row until the gap closes: the slot names none.
         const buffered = await admissionStore.readBufferedRelease({ trackKey: TRACK_KEY, seq: 3, nowMs: Date.now() });
         expect(buffered?.snapshot.seq).toBe(3);
         expect(buffered?.snapshot.delivery).toBeUndefined();
-        expect(await admissionStore.readOrderedSuccessor(TRACK_KEY, 2)).toBeUndefined();
+        expect(await admissionStore.readOrderedSuccessor(TRACK_KEY, 2, 'addressed')).toBeUndefined();
         await commit(toMessage(2));
-        expect(await admissionStore.readOrderedSuccessor(TRACK_KEY, 2)).toEqual({
+        expect(await admissionStore.readOrderedSuccessor(TRACK_KEY, 2, 'addressed')).toEqual({
             effectId: toALInboundReleaseEffectId(TRACK_KEY, 3),
             carrier: 'ws'
         });

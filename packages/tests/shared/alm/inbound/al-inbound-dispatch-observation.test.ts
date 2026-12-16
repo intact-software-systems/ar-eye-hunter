@@ -94,6 +94,7 @@ function createDispatchFixture(input: DispatchFixtureInput): DispatchFixture {
         readGapNackRelayHops: () => AL_GAP_NACK_RELAY_HOP_LIMIT,
         lane: 'durable',
         effectWorkerId: 'worker',
+        orderingObserver: 'addressed',
         planIncomingMessage: input.planIncomingMessage ??
             ((msg) => planALMessageHandling(msg, { selfPeerId: 'receiver', nowMs: 100 })),
         canDispatchMessage,
@@ -242,7 +243,7 @@ async function createReleasableEffect(fixture: DispatchFixture, held: ALMessage)
     for (const msg of [held, predecessor]) {
         expect(await admissionStore.commitBundle(await readInboundTestAdmission(admissionStore, msg))).toBe('committed');
     }
-    expect(await createInboundTestOrderedDelivery(admissionStore).complete(predecessor, 'delivered')).toMatchObject({ kind: 'completed' });
+    expect(await createInboundTestOrderedDelivery(admissionStore).complete(predecessor, 'delivered', 0)).toMatchObject({ kind: 'completed' });
     const trackKey = toALOrderingTrackKey(held)!;
     const slot = await admissionStore.readBufferedRelease({ trackKey, seq: 2, nowMs: 100 });
     return toDispatchEffect({ kind: 'release-buffered', trackKey, seq: 2 }, slot!.snapshot.delivery!.effectId);

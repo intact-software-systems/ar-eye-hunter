@@ -24,6 +24,9 @@ rg -n "createRoom|rooms.create|createAndSwitch|waitForPresence|joinRoom|roomId|R
 
 ## Implementation Guidance
 
+Use `rallar-3d-assets` for shared models, animated characters, Blender layouts,
+lighting and Asset Studio inspection in an existing game.
+
 - Keep pure rules in `packages/relic-hunters`; keep browser orchestration in `apps/relic-hunters-v1`.
 - Relic server-side authority and expedition setup live in `apps/relic-hunter-server-v1`.
 - AR Eye’s main browser hook is `useRallarArena`; Relic’s browser hook is `useRelicHunters`.

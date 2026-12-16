@@ -26,9 +26,10 @@ export interface ComputeALOrderingObservationInput {
     readonly observer: ALOrderingObserver;
     readonly selfPeerId: string;
     /**
-     * The positions each buffered copy is released at besides its next sequence's, by its sequence: its own prior for
-     * this receiver, the one a rewrite past deleted slots set, and each deleted sequence that rewrite walked past
-     * (`toALInboundBufferedPriorSeqs`); a copy with none is absent.
+     * The positions each buffered copy is released at besides its next sequence's, by its sequence, at the WS server
+     * also any position past them: its own prior for this receiver, the one a rewrite past deleted slots set, and each
+     * deleted sequence that rewrite walked past (`toALInboundBufferedPriorSeqs`). A session's copy with none is absent;
+     * at the WS server every stored copy has an entry, so the entries name the copies still stored.
      */
     readonly bufferedPriorSeqs: Readonly<Record<number, readonly number[]>>;
     /** Whether the store evicted this track's snapshot at its cap: a position it forgot, not one it never held. */
@@ -158,21 +159,26 @@ function computeContiguousOrdering(
     status: 'in-order' | 'entered' | 'omitted'
 ): ALOrderingAcceptance {
     const buffered = new Set(track.snapshot?.bufferedSeqs ?? []);
-    const releasableSeqs: number[] = [];
+    // The WS server admits the copy past a stored copy between its position and the copy only after releasing that one.
+    const releasableSeqs = track.input.observer === 'every-track'
+        ? toStoredSeqs(buffered, track.input).filter((seq) => seq < track.seq)
+        : [];
+    releasableSeqs.forEach((seq) => buffered.delete(seq));
     let lastContiguousSeq = track.seq;
-    let released = resolveReleasableSeq(buffered, lastContiguousSeq, track.input.bufferedPriorSeqs);
+    let released = resolveReleasableSeq(buffered, lastContiguousSeq, track.input);
     while (released !== undefined) {
         lastContiguousSeq = released;
         buffered.delete(released);
         releasableSeqs.push(released);
-        released = resolveReleasableSeq(buffered, lastContiguousSeq, track.input.bufferedPriorSeqs);
+        released = resolveReleasableSeq(buffered, lastContiguousSeq, track.input);
     }
     const observedContiguousSeq = track.input.apply ? lastContiguousSeq : track.seq;
-    // A copy released through a prior below the sequence just under it steps over the buffered sequences between, which
-    // nothing releases now. On a consistent record each is a slot a newer message of its supersedence key deleted. A
-    // record that contradicts itself can leave stored copies there too, several in one step: letting them go loses each
-    // such copy, where keeping one below the position writes a snapshot the next read refuses, stopping every later
-    // admission on the track.
+    // A copy admitted or released through a prior below the sequence just under it steps over the buffered sequences
+    // between, which nothing releases now. On a consistent record none has a stored slot: a newer message of its key
+    // deleted it, or it expired; the WS server has released each stored copy there first. At a session, a record that
+    // contradicts itself can leave stored copies there too, several in one step: letting them go loses each such copy,
+    // where keeping one below the position writes a snapshot the next read refuses, stopping every later admission on
+    // the track.
     const remainingSeqs = [...buffered].filter((seq) => seq > lastContiguousSeq).sort((a, b) => a - b);
     return {
         observation: {
@@ -191,22 +197,44 @@ function computeContiguousOrdering(
     };
 }
 
-/** The buffered copy that follows `lastContiguousSeq`: its next sequence, or a copy released at it. */
+/**
+ * The buffered copy that follows `lastContiguousSeq`: its next sequence, or the lowest copy above it released there. A
+ * session releases a copy at a prior it names exactly. The WS server releases one at any position at or past one of its
+ * priors, as it reads an arriving copy's carrier prior and a buffered copy in its missing span
+ * (`computeALOrderingMissingSpan`), and releases first each stored copy below it, lowest first: that copy's carrier prior
+ * is the origin's word that it awaited no WS send between its prior and it, so a stored copy between waits on nothing
+ * that will come; a word the origin's capped walk gets wrong passes a send it still awaits (D1106). An arriving copy and
+ * the bounded hold's entry pass stored copies by the same rule.
+ */
 function resolveReleasableSeq(
     buffered: ReadonlySet<number>,
     lastContiguousSeq: number,
-    bufferedPriorSeqs: Readonly<Record<number, readonly number[]>>
+    input: Pick<ComputeALOrderingObservationInput, 'observer' | 'bufferedPriorSeqs'>
 ): number | undefined {
     if (lastContiguousSeq < Number.MAX_SAFE_INTEGER && buffered.has(lastContiguousSeq + 1)) {
         return lastContiguousSeq + 1;
     }
-    let releasable: number | undefined;
-    for (const seq of buffered) {
-        if (bufferedPriorSeqs[seq]?.includes(lastContiguousSeq) && (releasable === undefined || seq < releasable)) {
-            releasable = seq;
-        }
+    const { observer, bufferedPriorSeqs } = input;
+    const isReleasedAt = observer === 'every-track'
+        ? (priorSeq: number) => priorSeq <= lastContiguousSeq
+        : (priorSeq: number) => priorSeq === lastContiguousSeq;
+    const releasableSeqs = [...buffered].filter((seq) => bufferedPriorSeqs[seq]?.some(isReleasedAt) === true);
+    if (releasableSeqs.length === 0) {
+        return undefined;
     }
-    return releasable;
+    return observer === 'every-track' ? toStoredSeqs(buffered, input)[0] : Math.min(...releasableSeqs);
+}
+
+/**
+ * The WS server's stored copies still buffered, lowest first: each is above the position, as its snapshot holds them
+ * and as each release deletes the copies it passes. Every stored copy has an entry in the offered positions there, so a
+ * buffered sequence without one has no stored slot: a newer message of its key deleted it, or it expired.
+ */
+function toStoredSeqs(
+    buffered: ReadonlySet<number>,
+    input: Pick<ComputeALOrderingObservationInput, 'bufferedPriorSeqs'>
+): number[] {
+    return [...buffered].filter((seq) => input.bufferedPriorSeqs[seq] !== undefined).sort((a, b) => a - b);
 }
 
 function computeGapOrdering(track: ALOrderingTrackInput, missing: ALOrderingMissingSpan): ALOrderingAcceptance {

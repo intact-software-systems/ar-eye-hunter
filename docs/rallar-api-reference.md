@@ -2577,6 +2577,10 @@ forwards without ordering.
 | Sender storage          | memory                  | memory                                                          | IndexedDB, forced                                                 |
 | Rate of one track       | not rated per track     | not rated per track                                             | 2 sends a second, burst 2; a faster send is refused at the call   |
 
+At the WS server, a hop-ordered track does not end on a missing message whose
+position the track passed and of which no copy is stored: it is skipped,
+unannounced ([limits page](./rallar-alm-limits.md#delivery-and-repeats)).
+
 Use edge order for a stream where "what this sender did, in order" matters and
 the receivers are pages: chat, one player's moves and commands, collaborative
 events, and with sends nothing retries, live values. Use hop order for a stream

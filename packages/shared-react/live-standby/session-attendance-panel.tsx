@@ -1,13 +1,15 @@
 import type { GroupSessionPreview } from '@shared/api/group-sessions/group-session-schedule.ts';
 
-interface SessionAttendancePanelProps {
+interface AttendanceControls {
     readonly session: GroupSessionPreview;
     readonly busy: boolean;
     readonly start: () => void;
 }
 
-export function SessionAttendancePanel({ session, busy, start }: SessionAttendancePanelProps) {
-    const { attendance } = session;
+type SessionAttendancePanelProps = AttendanceControls | Pick<GroupSessionPreview, 'attendance'>;
+
+export function SessionAttendancePanel(props: SessionAttendancePanelProps) {
+    const attendance = 'session' in props ? props.session.attendance : props.attendance;
     if (!attendance) {
         return null;
     }
@@ -30,11 +32,11 @@ export function SessionAttendancePanel({ session, busy, start }: SessionAttendan
                     Next expiry <time dateTime={nextDeadline.toISOString()}>{nextDeadline.toLocaleTimeString()}</time>
                 </p>
             )}
-            {session.standbyOpen && (
+            {'session' in props && props.session.standbyOpen && (
                 <button
                     type="button"
-                    disabled={busy || session.serverNowEpochMs < session.schedule.startsAtEpochMs}
-                    onClick={start}
+                    disabled={props.busy || props.session.serverNowEpochMs < props.session.schedule.startsAtEpochMs}
+                    onClick={props.start}
                 >
                     Start session and close standby
                 </button>

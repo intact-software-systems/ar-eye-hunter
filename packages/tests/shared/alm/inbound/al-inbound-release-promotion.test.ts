@@ -283,7 +283,7 @@ function readGapNacks(fixture: InboundTestRuntime): readonly ALNackPayload[] {
 
 async function readCompletedThrough(fixture: InboundTestRuntime, seq: number): Promise<number> {
     const trackKey = toALOrderingTrackKey(createInboundTestMessage({ msgId: 'track', seq }))!;
-    return (await fixture.stores.admissionStore.readOrderedDelivery(trackKey, seq)).completedThrough;
+    return (await fixture.stores.admissionStore.readOrderedDelivery(trackKey, seq, 'every-track')).completedThrough;
 }
 
 async function startInboundRuntime(

@@ -215,17 +215,7 @@ export class ALOutboundRepairRetransmission<TPrepared> {
             return;
         }
 
-        await this.dependencies.dispatchAdmission.commit({
-            msg: sent.msg,
-            batchPredecessorSeqs: [],
-            planner: this.dependencies.planOutgoingMessage,
-            intent: 'repair',
-            phase: 'immediate',
-            origin: 'repair',
-            options: {
-                attemptIdentity: options.attemptIdentity
-            }
-        });
+        await this.commitRetransmit(sent.msg, this.dependencies.planOutgoingMessage, options.attemptIdentity);
     }
 
     private async repairByMsgId(run: ALOutboundRepairRetransmission.HintRun): Promise<void> {
@@ -401,7 +391,7 @@ export class ALOutboundRepairRetransmission<TPrepared> {
         if (!retryPlan || retryPlan.dropReason) {
             return;
         }
-        await this.commitReceiptRetry(msg, retryPlan, attemptIdentity);
+        await this.commitRetransmit(msg, () => retryPlan, attemptIdentity);
     }
 
     /**
@@ -426,22 +416,22 @@ export class ALOutboundRepairRetransmission<TPrepared> {
             );
             return;
         }
-        await this.commitReceiptRetry(retryPlan.msg, retryPlan, attemptIdentity);
+        await this.commitRetransmit(retryPlan.msg, () => retryPlan, attemptIdentity);
     }
 
     /**
-     * The receipt window that emitted the hint already charged the receipt retry budget. Gap repair has its own policy
-     * and must not suppress or charge this retry.
+     * Direct retransmits use the outgoing planner. Receipt retries supply the plan for the missing hops,
+     * already charged by the receipt window. Neither path charges the requester's gap repair budget.
      */
-    private async commitReceiptRetry(
+    private async commitRetransmit(
         msg: ALMessage,
-        retryPlan: ALOutboundDispatchPlan<TPrepared>,
+        planner: ALOutboundPlanner<TPrepared>,
         attemptIdentity: string
     ): Promise<void> {
         await this.dependencies.dispatchAdmission.commit({
             msg,
             batchPredecessorSeqs: [],
-            planner: () => retryPlan,
+            planner,
             intent: 'repair',
             phase: 'immediate',
             origin: 'repair',

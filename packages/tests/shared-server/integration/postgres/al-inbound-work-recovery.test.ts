@@ -55,7 +55,7 @@ describe('Postgres inbound ordered work recovery', () => {
         const firstMessage = createMessage('first', 1);
         await second.admitIncomingMessage(firstMessage, SCOPED_WS_SOURCE);
         await expect.poll(() => received).toEqual(['first', 'second']);
-        await expect.poll(() => firstStore.readOrderedDelivery(trackKey, 3))
+        await expect.poll(() => firstStore.readOrderedDelivery(trackKey, 3, 'addressed'))
             .toEqual({ completedThrough: 2, predecessor: undefined });
         await second.dispose();
 
@@ -73,7 +73,7 @@ describe('Postgres inbound ordered work recovery', () => {
         const restarted = createRuntime(firstStores, received);
         await restarted.admitIncomingMessage(createMessage('third', 3), SCOPED_WS_SOURCE);
         await expect.poll(() => received).toEqual(['first', 'second', 'third']);
-        await expect.poll(() => secondStore.readOrderedDelivery(trackKey, 4))
+        await expect.poll(() => secondStore.readOrderedDelivery(trackKey, 4, 'addressed'))
             .toEqual({ completedThrough: 3, predecessor: undefined });
         await restarted.admitIncomingMessage(secondMessage, SCOPED_WS_SOURCE);
 
@@ -96,13 +96,14 @@ describe('Postgres inbound ordered work recovery', () => {
         const completion = {
             trackKey,
             seq: 1,
+            readyThrough: observed.observations.deliveryProgress!.value!.completedThrough,
             observedSlot: observed.snapshot,
             observedProgress: observed.observations.deliveryProgress!.value!,
             undeliveredOwner: null
         };
         expect(await first.commitDeliveryCompletion(completion)).toBe('committed');
         expect(await second.commitDeliveryCompletion(completion)).toBe('conflict');
-        expect(await second.readOrderedDelivery(trackKey, 2))
+        expect(await second.readOrderedDelivery(trackKey, 2, 'addressed'))
             .toEqual({ completedThrough: 1, predecessor: undefined });
     });
 
@@ -129,6 +130,7 @@ describe('Postgres inbound ordered work recovery', () => {
             await second.commitDeliveryCompletion({
                 trackKey,
                 seq: 1,
+                readyThrough: original.completedThrough,
                 observedSlot: observed.snapshot,
                 observedProgress: original,
                 undeliveredOwner: null

@@ -25,6 +25,8 @@ export interface ALInboundDeliveryCompletion {
     readonly observedProgress: ALInboundDeliveryProgress;
     /** The owner row of a message the completion hands the application nothing of; `null` after a delivery. */
     readonly undeliveredOwner: ALInboundUndeliveredOwnerMutation | null;
+    /** The `completedThrough` the delivery's readiness found it ready at (`computeALInboundDeliveryCompletion`). */
+    readonly readyThrough: number;
 }
 
 /**
@@ -53,7 +55,8 @@ export function computeALInboundDeliveryCompletionMutations(
         completedThrough: storedProgress.completedThrough,
         seq,
         observation: storedSlot.plan.orderingRuntime,
-        completesThrough: storedSlot.completesThrough
+        completesThrough: storedSlot.completesThrough,
+        readyThrough: completion.readyThrough
     });
     if (completes === undefined) {
         return Either.ofLeft('conflict');
@@ -87,16 +90,22 @@ export interface ALInboundDeliveryCompletionInput {
     readonly observation: ALOrderingObservation;
     /** What the copy's slot says its completion reaches: `seq`, or past the copies a bounded hold passed after it. */
     readonly completesThrough: number;
+    /** The `completedThrough` the delivery's readiness found it ready at. */
+    readonly readyThrough: number;
 }
 
 /**
- * The progress a delivery moves its track to once its predecessor completed, past any omission: through its own
+ * The progress a delivery moves its track to once it may follow `completedThrough`, past any omission: through its own
  * sequence, or through the expired copies a bounded hold passed after the run this copy ends, which no delivery will
- * complete. `undefined` while it cannot complete.
+ * complete. It may follow once the predecessor its slot records completed, or at the `completedThrough` its readiness
+ * found it ready at: readiness decides what a slot cannot record, such as the WS server stepping over a sequence with
+ * no stored slot (D1106), and a fact it read may change while the application holds the message, which must then not be
+ * handed it again. `undefined` while it cannot complete.
  */
 export function computeALInboundDeliveryCompletion(input: ALInboundDeliveryCompletionInput): number | undefined {
     const predecessorSeq = computeALInboundWaitedSeq(input.observation, input.seq);
-    return input.seq > input.completedThrough && predecessorSeq <= input.completedThrough
+    return input.seq > input.completedThrough &&
+            (predecessorSeq <= input.completedThrough || input.completedThrough === input.readyThrough)
         ? input.completesThrough
         : undefined;
 }
@@ -226,7 +235,8 @@ export interface ToALInboundBufferedPriorSeqsInput {
  * deleted sequence and its rewrite what the lowest deleted slot waited on, which the copy that closes the gap, or the
  * bounded hold, reaches. The next-sequence rule can carry the position onto any deleted sequence of the chain instead,
  * from a stored copy just below it or from the gap-closing copy itself, and the rewrite kept none of them: the track's
- * snapshot still lists each. A copy with no prior is absent.
+ * snapshot still lists each. A session's copy with no prior is absent. At the WS server every stored copy has an entry,
+ * empty for a copy with none, so its release tells a stored copy from a sequence whose slot is gone.
  */
 export function toALInboundBufferedPriorSeqs(
     input: ToALInboundBufferedPriorSeqsInput
@@ -246,7 +256,7 @@ export function toALInboundBufferedPriorSeqs(
             : vanishedSeqs.filter((seq) => waitedPriorSeq < seq && seq < copy.seq);
         const priorSeqs = [...new Set([recordPriorSeq, waitedPriorSeq, ...passedSeqs])]
             .filter((priorSeq) => priorSeq !== undefined);
-        return priorSeqs.length === 0 ? [] : [[copy.seq, priorSeqs]];
+        return priorSeqs.length === 0 && input.observer !== 'every-track' ? [] : [[copy.seq, priorSeqs]];
     }));
 }
 
