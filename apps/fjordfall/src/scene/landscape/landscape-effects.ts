@@ -1,6 +1,9 @@
-import { createSeededRandom } from '@shared/random/create-seeded-random.ts';
 import * as THREE from 'three';
+
+import { createSeededRandom } from '@shared/random/create-seeded-random.ts';
+
 import { COVE_GROUND } from '../../world/cove.ts';
+import { createContactMaterial } from './contact-shadows.ts';
 import { createFjordWater } from './fjord-water.ts';
 import { LandscapeBlocks } from './landscape-blocks.ts';
 
@@ -62,19 +65,8 @@ function groundDetail() {
     return blocks.createMesh(null);
 }
 
-// Soft, baked ambient occlusion under the workshop walls and the bridge uprights.
 function contactShadows() {
-    const pixels = new Uint8Array(32 * 32 * 4);
-    for (let i = 0; i < 32 * 32; i++) {
-        const x = i % 32 - 15.5;
-        const y = Math.floor(i / 32) - 15.5;
-        const falloff = Math.max(0, 1 - Math.hypot(x, y) / 16);
-        pixels.set([255, 255, 255, Math.round(155 * falloff ** 2)], 4 * i);
-    }
-    const map = new THREE.DataTexture(pixels, 32, 32);
-    map.magFilter = THREE.LinearFilter;
-    map.needsUpdate = true;
-    const material = new THREE.MeshBasicMaterial({ color: 0x1c2430, transparent: true, depthWrite: false, map });
+    const material = createContactMaterial();
     const geometry = new THREE.PlaneGeometry(2.6, 2.6).rotateX(-Math.PI / 2);
     const mesh = new THREE.InstancedMesh(geometry, material, 20);
     let index = 0;

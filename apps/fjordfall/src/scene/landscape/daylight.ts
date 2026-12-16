@@ -1,6 +1,6 @@
 import * as THREE from 'three';
-import type { Terrain } from '../../terrain/landscapes.ts';
 
+import type { Terrain } from '../../terrain/landscapes.ts';
 import { createNorthernSky } from './create-northern-sky.ts';
 
 interface SkyView {
@@ -41,23 +41,25 @@ export class Daylight {
         const sky = this.atmosphere.material.uniforms;
         sky.clearSky.value = terrain?.weather === 'Clear';
         sky.aurora.value = sky.clearSky.value ? 1 - THREE.MathUtils.smoothstep(day, 0, .5) : 0;
-        sky.twilight.value = sky.clearSky.value ? 4 * day * (1 - day) : 0;
+        const twilight = 4 * day * (1 - day);
+        sky.twilight.value = sky.clearSky.value ? twilight : 0;
         sky.drift.value = time.reduced || !time.level ? 0 : time.seconds;
         sky.detail.value = time.level > 0;
         sky.sunward.value.copy(this.sun.position).sub(center).normalize();
-        this.ambient.groundColor.setHex(0xffb675).lerp(ground, day);
+
+        this.ambient.groundColor.setHex(0x9d9aba).lerp(ground, day);
+        this.ambient.intensity = .82 + 1.11 * day;
+        this.sun.intensity = .68 * (1 - day) + brightness[time.level] * day + .7 * twilight;
     }
     private lightTerrain(terrain: Terrain | undefined, center: THREE.Vector3, time: SkyView) {
-        const { sun, ambient, sky, fog } = this;
+        const { sun, sky, fog } = this;
         sun.target.position.copy(center);
-        const intensity = brightness[time.level];
+        fog.density = (terrain ? terrain.fog / 1000 : .012) * [1.45, 1.15, 1, .9][time.level];
         if (!terrain?.dayCycleMinutes) {
             const night = terrain?.night;
             this.night = !!night;
             sun.position.set(40, 35, 25).add(center);
-            sun.color.copy(sunlight);
-            sun.intensity = night ? .3 : intensity;
-            ambient.intensity = night ? .4 : 1.93;
+            sun.color.copy(night ? moonlight : sunlight);
             if (!terrain) {
                 sky.setHex(0xffdec1);
             }
@@ -81,9 +83,10 @@ export class Daylight {
         );
         fog.color.copy(midnight).lerp(haze, day).lerp(sky, twilight);
         sun.color.copy(moonlight).lerp(sunlight, day).lerp(golden, twilight);
-        sun.intensity = .3 * (1 - day) + intensity * day;
-        ambient.intensity = .4 * (1 - day) + 1.93 * day;
-        sun.position.set(40 * height + 25 * sweep, 12 + 23 * height * height, 25 * height - 40 * sweep).add(center);
+        if (sweep < 0 && time.level >= 2) {
+            fog.density *= 1 + .85 * twilight;
+        }
+        sun.position.set(40 * height + 25 * sweep, 8 + 27 * height * height, 25 * height - 40 * sweep).add(center);
         return day;
     }
 }

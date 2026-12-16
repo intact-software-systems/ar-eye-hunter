@@ -60,3 +60,15 @@ it('fits a full canvas inside the open doorway without resizing the saved drawin
     expect(item.scale).toBe(.5);
     expect(fitInsideHouse(fitted)).toBe(fitted);
 });
+
+it('lights both window sills and brings the chosen lantern light forward with the rotated porch', () => {
+    const house = createCompanionHouse({ ...cabin, right: 'Lantern' });
+    house.rotation.y = Math.PI / 2;
+    house.updateMatrixWorld();
+    const lights = house.children.filter((child) => child instanceof THREE.PointLight);
+    const warm = lights.filter((light) => light.color.r > light.color.b && light.intensity > 0);
+    const positions = warm.map((light) => light.getWorldPosition(new THREE.Vector3()));
+    expect(positions.some(({ x, z }) => x < 0 && z > .8)).toBe(true);
+    expect(positions.some(({ x, z }) => x > .5 && z < -.8)).toBe(true);
+    expect(lights.every((light) => light.distance > 0 && light.distance < 4 && !light.castShadow)).toBe(true);
+});

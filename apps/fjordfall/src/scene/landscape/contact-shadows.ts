@@ -1,0 +1,122 @@
+import * as THREE from 'three';
+
+import type { Terrain } from '../../terrain/landscapes.ts';
+import { terrainCell, type Cell } from '../../terrain/voxel-world.ts';
+import { COVE_GROUND } from '../../world/cove.ts';
+import type { WorldObject } from '../../world/fjord-world.ts';
+import { computeFootprint, type Footprint } from '../../world/footprint.ts';
+
+const capacity = 256;
+const corners = [[0, 0], [0, 1], [1, 1], [1, 0]];
+
+interface Drawing {
+    readonly item: WorldObject;
+    readonly root: THREE.Group;
+}
+
+export class ContactShadows extends THREE.Mesh<THREE.BufferGeometry, THREE.MeshBasicMaterial> {
+    private readonly sizes = new WeakMap<WorldObject, Footprint>();
+    private readonly positions = new THREE.BufferAttribute(new Float32Array(capacity * 12), 3);
+    private readonly uv = new THREE.BufferAttribute(new Float32Array(capacity * 8), 2);
+    private readonly colors = new THREE.BufferAttribute(new Float32Array(capacity * 16), 4);
+    private tiles = 0;
+
+    constructor() {
+        super(new THREE.BufferGeometry(), createContactMaterial());
+        this.material.vertexColors = true;
+        this.frustumCulled = false;
+        this.visible = false;
+        this.renderOrder = -1;
+        const indices = [];
+        for (let i = 0; i < capacity * 4; i += 4) {
+            indices.push(i, i + 1, i + 2, i, i + 2, i + 3);
+        }
+        this.geometry.setIndex(indices);
+        this.geometry.setAttribute('position', this.positions);
+        this.geometry.setAttribute('uv', this.uv);
+        this.geometry.setAttribute('color', this.colors);
+    }
+
+    draw(terrain: Terrain | undefined, drawings: Iterable<Drawing>, camera: THREE.Vector3) {
+        this.tiles = 0;
+        for (const { item, root } of drawings) {
+            if (!root.visible || root.position.distanceToSquared(camera) > 24 ** 2) {
+                continue;
+            }
+            let size = this.sizes.get(item);
+            if (!size) {
+                size = computeFootprint(item);
+                this.sizes.set(item, size);
+            }
+            this.project(terrain, root, size);
+            if (this.tiles === capacity) {
+                break;
+            }
+        }
+        this.visible = this.tiles > 0;
+        this.geometry.setDrawRange(0, this.tiles * 6);
+        this.geometry.boundingSphere = null;
+        this.positions.needsUpdate = true;
+        this.uv.needsUpdate = true;
+        this.colors.needsUpdate = true;
+    }
+
+    private project(terrain: Terrain | undefined, root: THREE.Group, size: Footprint) {
+        const feet = root.position;
+        const floor = Math.floor(feet.y + .04);
+        const opacity = 1 - THREE.MathUtils.smoothstep(feet.y - floor, 0, .85);
+        if (size.width <= 0 || size.depth <= 0 || !opacity || (!terrain && floor !== 0)) {
+            return;
+        }
+        const width = Math.min(1.6, .22 + size.width * .87);
+        const depth = Math.min(1.6, .22 + size.depth * .87);
+        const radius = Math.max(width, depth);
+        const cos = Math.cos(root.rotation.y), sin = Math.sin(root.rotation.y);
+        for (let x = Math.floor(feet.x - radius); x < feet.x + radius; x++) {
+            for (let z = Math.floor(feet.z - radius); z < feet.z + radius; z++) {
+                if (!receives(terrain, { x, y: floor, z })) {
+                    continue;
+                }
+                let i = this.tiles * 4;
+                for (const [u, v] of corners) {
+                    const dx = x + u - feet.x, dz = z + v - feet.z;
+                    this.positions.setXYZ(i, x + u, floor + .014, z + v);
+                    this.uv.setXY(
+                        i,
+                        .5 + (dx * cos - dz * sin) / (2 * width),
+                        .5 + (dx * sin + dz * cos) / (2 * depth)
+                    );
+                    this.colors.setXYZW(i, 1, 1, 1, opacity);
+                    i++;
+                }
+                this.tiles++;
+                if (this.tiles === capacity) {
+                    return;
+                }
+            }
+        }
+    }
+}
+
+export function createContactMaterial() {
+    const pixels = new Uint8Array(32 * 32 * 4);
+    for (let i = 0; i < 32 * 32; i++) {
+        const x = i % 32 - 15.5;
+        const y = Math.floor(i / 32) - 15.5;
+        const falloff = Math.max(0, 1 - Math.hypot(x, y) / 16);
+        pixels.set([255, 255, 255, Math.round(155 * falloff ** 2)], 4 * i);
+    }
+    const map = new THREE.DataTexture(pixels, 32, 32);
+    map.magFilter = THREE.LinearFilter;
+    map.needsUpdate = true;
+    return new THREE.MeshBasicMaterial({ color: 0x1c2430, transparent: true, depthWrite: false, map });
+}
+
+function receives(terrain: Terrain | undefined, cell: Cell) {
+    const { x, y, z } = cell;
+    if (!terrain) {
+        return COVE_GROUND.some((bank) => x >= bank.minX && x < bank.maxX && z >= bank.minZ && z < bank.maxZ);
+    }
+    const material = terrainCell(terrain, { x, y: y - 1, z });
+    return material !== 'Air' && material !== 'Water' && terrainCell(terrain, cell) === 'Air';
+}

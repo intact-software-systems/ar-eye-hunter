@@ -1,7 +1,11 @@
 import * as THREE from 'three';
 
 import { computeSize, computeVolume } from '../drawing/extrusion.ts';
-import type { CompanionHouse, GrowthStage, HomeDecoration } from '../world/companion-choice.ts';
+import type {
+    CompanionHouse,
+    GrowthStage,
+    HomeDecoration
+} from '../world/companion-choice.ts';
 import type { WorldObject } from '../world/fjord-world.ts';
 import { LandscapeBlocks } from './landscape/landscape-blocks.ts';
 
@@ -20,6 +24,24 @@ export function createCompanionHouse(design: CompanionHouse): THREE.Group {
 
     const house = new THREE.Group();
     house.add(blocks.createMesh(null));
+    const glass = new LandscapeBlocks();
+    for (const side of [-1, 1]) {
+        const lantern = (side < 0 ? design.left : design.right) === 'Lantern';
+        glass.add([side * 1.11, 1.19, -.89], [.68, .83, .04], 0xffc45b);
+        if (lantern) {
+            glass.add([side * 1.22, .61, .68], [.39, .46, .39], 0xffb42f);
+            glass.add([side * 1.22, .61, .68], [.23, .32, .41], 0xfff5ad);
+        }
+        // One pool per side keeps the shader light count stable when the player redecorates.
+        const spill = new THREE.PointLight(0xffb467, lantern ? 1.35 : .92, lantern ? 2.4 : 2, 1);
+        spill.position.set(side * 1.11, lantern ? .79 : 1.19, lantern ? .84 : -.38);
+        house.add(spill);
+    }
+    const panes = glass.createMesh(null);
+    if (panes.material instanceof THREE.MeshLambertMaterial) {
+        panes.material.emissive.setHex(0xffae44);
+    }
+    house.add(panes);
     return house;
 }
 
@@ -41,7 +63,6 @@ function addCabin(blocks: LandscapeBlocks, colour: number) {
         blocks.add([side * 1.72, 1.95, 0], [.17, .15, 2.1], timber);
         const x = side * 1.11;
         blocks.add([x, 1.19, -.95], [.85, 1, .1], timber);
-        blocks.add([x, 1.19, -.89], [.68, .83, .04], 0xffc45b);
         blocks.add([x, 1.19, -.85], [.05, .86, .04], birch);
         blocks.add([x, 1.19, -.85], [.72, .05, .04], birch);
         blocks.add([x, .7, -.89], [.96, .09, .15], birch);
@@ -85,8 +106,6 @@ function addDecoration(blocks: LandscapeBlocks, decoration: HomeDecoration, x: n
         case 'Lantern':
             blocks.add([x, .15, .68], [.18, .3, .18], timber);
             blocks.add([x, .33, .68], [.54, .11, .54], 0x254560);
-            blocks.add([x, .61, .68], [.39, .46, .39], 0xffb42f);
-            blocks.add([x, .61, .68], [.23, .32, .41], 0xfff5ad);
             blocks.add([x, .88, .68], [.6, .12, .6], 0x254560);
             blocks.add([x, 1, .68], [.36, .12, .36], 0x3d7090);
             blocks.add([x, 1.11, .68], [.11, .11, .11], 0xffb42f);

@@ -1,9 +1,11 @@
 import * as THREE from 'three';
+
 import type { Daylight } from './daylight.ts';
 
 const shallows = new THREE.Color(0x198faa);
 const deep = new THREE.Color(0x07365c);
 const uniforms = `
+uniform float cloudShade, drift;
 uniform float waves;
 uniform float strength;
 uniform vec3 sunlightDirection;
@@ -12,6 +14,11 @@ varying vec3 point;
 
 // Project the ripples down the refracted light direction, keeping highlights fixed in world space.
 const seabed = `
+if(cloudShade>0.0){
+    vec2 p=point.xz-vec2(.96,-.28)*drift*1.15;
+    float bank=sin(.23*p.x+.55*sin(.39*p.y))+sin(.31*p.y+.14*p.x)+.42*sin(.54*p.x-.38*p.y);
+    outgoingLight*=1.-cloudShade*smoothstep(.22,1.68,bank)*vec3(1.,.82,.58);
+}
 if(strength>0.0 && submerged>0.0){
     vec3 beam=refract(-sunlightDirection,vec3(0.,1.,0.),0.75);
     vec2 p=point.xz-point.y*beam.xz/beam.y;
@@ -33,6 +40,8 @@ export interface WaterView {
 
 export class UnderwaterLight {
     private readonly uniforms = {
+        drift: { value: 0 },
+        cloudShade: { value: 0 },
         waves: { value: 0 },
         strength: { value: 0 },
         sunlightDirection: { value: new THREE.Vector3() },
@@ -78,10 +87,14 @@ export class UnderwaterLight {
                 shader.fragmentShader.replace('#include <opaque_fragment>', seabed);
         };
     }
-    apply({ sun, sky, fog }: Daylight, view: WaterView) {
+    apply({ sun, sky, fog, ambient, atmosphere }: Daylight, view: WaterView) {
         const { depth, level, seconds, clear } = view;
         const light = this.uniforms;
         light.strength.value = 0;
+        light.drift.value = atmosphere.material.uniforms.drift.value;
+        light.cloudShade.value = level >= 2 && !depth
+            ? THREE.MathUtils.smoothstep(sun.intensity, .8, 2.7) * (clear ? .25 : .34)
+            : 0;
         if (depth === 0) {
             return;
         }
@@ -93,6 +106,9 @@ export class UnderwaterLight {
             light.strength.value = daylight * (clear ? 1 : .35);
         }
         const absorption = 1 - Math.exp(-.12 * depth);
+        ambient.groundColor.r += .36 * (1 - daylight);
+        ambient.groundColor.g += .14 * (1 - daylight);
+        ambient.intensity += .85 * (1 - daylight) * Math.exp(-.18 * depth);
         fog.density += .038 + .052 * absorption;
         fog.color.copy(shallows).lerp(deep, absorption).multiplyScalar(.24 + .76 * daylight);
         light.haze.value.copy(fog.color);

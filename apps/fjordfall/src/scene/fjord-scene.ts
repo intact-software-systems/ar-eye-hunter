@@ -27,6 +27,7 @@ import { CreationMesh } from './creation-mesh.ts';
 import { disposeTree } from './dispose-tree.ts';
 import { FacePreview } from './face/face-preview.ts';
 import { observePower, type GraphicsQuality } from './graphics-quality.ts';
+import { ContactShadows } from './landscape/contact-shadows.ts';
 import { createLandscape } from './landscape/create-landscape.ts';
 import type { Daylight } from './landscape/daylight.ts';
 import { LandscapeEffects } from './landscape/landscape-effects.ts';
@@ -82,6 +83,7 @@ export class FjordScene {
     private readonly daylight: Daylight;
     private surveySeconds = 0;
     private readonly camera = new THREE.PerspectiveCamera(verticalFovDegrees, 1, nearClip, 300);
+    private readonly contacts = new ContactShadows();
     private readonly footprints = new THREE.Group();
     private readonly selection = new THREE.Box3Helper(new THREE.Box3(), 0x50ffd2);
     private readonly avatars = new PlayerAvatars(disposeTree);
@@ -123,7 +125,7 @@ export class FjordScene {
         try {
             this.daylight = createLandscape(this.scene);
             this.meadow = new Meadow(this.daylight, models, this.refresh);
-            this.scene.add(this.meadow.root);
+            this.scene.add(this.meadow.root, this.contacts);
             this.effects = new LandscapeEffects(this.scene);
             this.stopPower = observePower(graphics, this.refresh);
             this.reducedMotion.addEventListener('change', this.refresh);
@@ -160,6 +162,7 @@ export class FjordScene {
                 child.visible = !terrain;
             }
         }
+        this.contacts.visible = false;
         this.surveySeconds = 0;
         this.scene.background = this.daylight.sky;
         this.scene.fog = this.daylight.fog;
@@ -353,6 +356,7 @@ export class FjordScene {
         return (this.terrain ? groundLevel(this.terrain, item) : 0) + (item.height ?? 0);
     }
     edit(options: Omit<BuildCamera.Workspace, 'companions'> & { companions?: readonly WorldObject[]; }) {
+        this.contacts.visible = false;
         this.playing = false;
         this.lastPlay = undefined;
         const { item, mode } = options;
@@ -645,6 +649,7 @@ export class FjordScene {
         }
         this.camera.rotation.set(pitch, yaw, 0, 'YXZ');
         this.showPlayPoses(frame, focus);
+        this.contacts.draw(this.terrain, this.objects.values(), this.camera.position);
         this.walker = walker;
         this.lastPlay = frame;
         this.drawPlay(frame);
@@ -754,7 +759,6 @@ export class FjordScene {
             reduced,
             level
         });
-        this.daylight.fog.density = (this.terrain ? this.terrain.fog / 1000 : .012) * [1.45, 1.15, 1, .9][level];
         const seconds = reduced ? 0 : this.playTime;
         this.weather.draw(
             this.playing && !depth ? this.terrain : undefined,
