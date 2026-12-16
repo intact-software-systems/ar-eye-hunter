@@ -1240,14 +1240,19 @@ included), keeps the mid-track behaviour: the fourth request goes out and the tr
 hold (`heldStart`, set by the admission that arms it), whatever the position. When the last one comes due, the end
 reads the track again and computes the gap still missing from that read, so a copy that arrived since gives up nothing
 and a range filled meanwhile ends nothing; a gap above a lower one waits for the lower one to end first. The same rule,
-`computeALOrderingHeldEntry`, gives the missing sequences up: above a position it reaches across the run of buffered
+`computeALOrderingHeldEntry`, gives the missing sequences up: at a start, as above a position, it reaches across the run of buffered
 sequences that follows the gap and across a live copy whose record names a prior that run reaches, so a later gap
 waits for its own last timer, and the copy it enters at is recorded `omitted` with the position as its prior, so its
 delivery waits on the delivery at the position. The entered snapshot keeps every buffered sequence above the new
 position, expired ones included, so a later end still passes them. The run's copies are released in order, and an
 `ordering-skip` inbound diagnostic states what the end passed that no live copy's record steps over: each sequence no
 copy holds as given up (`reason: 'gave-up'`), at a start too, and each buffered one whose copy is gone as
-`held-message-expired`. A timer whose range is still missing above the new position runs again.
+`held-message-expired`. A timer whose range is still missing above the new position runs again, and one whose range
+is filled runs on over the gap the track still holds copies behind (`computeALInboundSessionHeldGap`): a sequence a
+held copy's record stepped over is missing, unrevealed, once that copy expired, so a held copy behind a gap always has
+a live timer. A passing end whose position is above the delivery progress steps over the deliveries no live copy is
+left for, states them `held-message-expired` and moves the progress with the position
+(`computeALInboundPassingEntry`); while a copy there is still owed it runs again.
 
 **The step-over at delivery (D1109).** At either observer a delivery whose waited sequence the position already passed,
 and that no stored slot holds, steps over it: `readOrderingPredecessor` answers `effect` only while the position is

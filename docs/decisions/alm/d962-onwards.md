@@ -4883,21 +4883,51 @@ The third question and its options, word for word as put to the maintainer on 20
     replacing copy expired before the hold ended, it is stated again as `held-message-expired` and
     counted twice: the fact that it was stated lives on the replacing copy's slot.
   - A copy's statement that sequences below it are not for this page lives only as long as the copy.
-    Once it expired they can be told `gave-up`. When a late copy filled the gap below it, the next
-    gap is asked once and not renewed, so the conversation stops while its copies live.
+    Once it expired they are told `gave-up`; the conversation goes on (round 2 below).
+  - A copy that arrives already past its deadline is refused `expired` and not stored, so a hold
+    that passes its sequence tells it `gave-up`, not `held-message-expired`. Telling it expired would
+    need a write for a copy past its deadline.
   - A handler that holds a message past its lifetime lets a second worker step over it and tell it
     expired although the first then hands it over (`al-inbound-carrier-prior-below-position.test.ts`).
   - A plan without repair arms no timer, so its gap is never given up, and a jump past the 256
     window stays refused `resync-required`; neither is told as a skip.
   - A relay that gave a sequence up forwards no later copy of it.
   - With no listener a break is counted and stated in diagnostics, and the app is told nothing.
-  - The figures after the fix, on the same fuzz: 0, 10, 9 and 4 faulty cases (seeds 100000 to
-    100099), and 1, 14, 16 and 3 on seeds 200000 to 200099, where `c0f8204c96` gave 28, 22, 36 and
-    41. What is left: a sequence not for the page told `gave-up`, a replaced copy told twice, a stop
-    (10 of the 200 omission cases, after an omission statement expired; 4 of the 200 latest-wins
-    cases, cause not traced), a wrong reason, and one still-wanted
-    sequence given up in each seed range (`cut-short`, cause not found). Each kind with a found cause
-    is on the limits page, and pinned in `al-inbound-session-skip-rule.test.ts`.
+  - Round 2 of the review found three stops and a gap given up early, each with its cause, and fixed
+    them test first:
+    - A release or a late fill could leave held copies behind sequences no timer asked for: a
+      timer is armed only for ranges above everything the track held
+      (`computeALInboundNewlyMissingRanges`), and a sequence a held copy's record stepped over
+      becomes missing, unrevealed, when that copy expires. An ended or filled timer at a session now
+      runs on over the gap the track still holds copies behind (`computeALInboundSessionHeldGap`),
+      so a held copy behind a gap always has a live timer. Without omissions every missing sequence
+      below the top was revealed by an arrival and had its own timer.
+    - A hold's end retried for ever when a delivery at or below the position expired untaken: the
+      passing end waited for the progress to reach the position. It now steps over the deliveries
+      no live copy is left for, states them `held-message-expired` and moves the progress with the
+      position (`computeALInboundPassingEntry`; the progress validation accepts that step).
+    - A session's start hold passed every buffered sequence (D713), giving up a later gap whose own
+      timers had not ended. It now reaches the run after its gap, as above a position; the WS server
+      keeps D713.
+  - The figures after round 2, faulty cases of 100 (plain, omissions, latest-wins, expiries): seeds
+    100000 to 100099: 0, 10, 8, 4; 200000 to 200099: 1, 14, 15, 3; 300000 to 300099, held out: 0,
+    15, 16, 2. `c0f8204c96` gave 24, 20, 42, 42 and 28, 22, 36, 41 on the first two. No case
+    stops: the last send is delivered in all 1,200. What is left is told wrong or twice:
+    - A sequence not for the page told `gave-up` (80 sequences): 40 after the copy that stated it
+      expired (the limit above). In the other 40 the fuzz's sender left expired or replaced sends
+      out of a prior, which then names `0` or a sequence below the page's position; the product's
+      record names the last send transported to the recipient, and such a prior is read as no
+      information (`isALOrderingInformativePrior`; `al-ordering-window.test.ts` pins it), so those
+      are the fuzz's sender, not the product's.
+    - A replaced copy told twice: 19 cases (the limit above).
+    - A wrong reason (10 cases): 6 told `gave-up` for a copy that arrived; the one traced arrived
+      in the same step as the give-up, after it. 4 omission cases told `held-message-expired` for a
+      sequence the oracle does not see expire. The other 9 are not traced.
+    - Two `silent` cases are sequences below a latest-wins entry, which owes no start, and two
+      `cut-short` cases are the oracle reading a gap's opening from a later copy: those gaps were
+      given up 8.9 and 9.3 s after they opened.
+    - The WS server is unchanged: over the same 600 every-track cases its deliveries, rows and
+      controls equal `8feaf8fb94`'s after round 2.
 - Code and tests: `packages/shared/alm/inbound/gap-renewal/compute-al-ordering-held-entry.ts`,
   `packages/shared/alm/inbound/gap-renewal/compute-al-inbound-gap-renewal.ts`,
   `packages/shared/alm/inbound/gap-renewal/al-inbound-gap-renewal.ts`,
