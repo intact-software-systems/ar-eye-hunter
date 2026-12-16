@@ -530,5 +530,151 @@
         6
       ]
     }
+  },
+  "exposureEf1bd616b1": {
+    "peers": {
+      "receiver": "session-oKppT7B3Dw4L5MjGH9y92wAn",
+      "recipient-b": "session-0k7qA94gZnt6USAwhZ4jXXlh",
+      "sender": "session-bSE98bHKTOdNYz8UPHVwBdia"
+    },
+    "msgIds": [
+      "f29843e9-00ae-492c-82e8-381428d17605",
+      "78ea856f-d1e8-492e-8953-f29a85e69d6b",
+      "562e3a22-7979-429a-b378-c3854dfcb697",
+      "22a56bc0-672c-4cd9-bb2d-b8aa9f96a694",
+      "1adcb294-3559-4b73-955f-661b5f74973a",
+      "69baf48e-e1ef-4f98-be73-8dbc51289c49"
+    ],
+    "results": {
+      "sender-origin-loss-release": {
+        "status": "ok",
+        "value": {
+          "acted": {
+            "drop": 0,
+            "delay": 0,
+            "rewrite": 1,
+            "not-ready": 0,
+            "backpressure": 0
+          }
+        }
+      },
+      "sender-observe-acknowledged-3": {
+        "status": "ok",
+        "value": {
+          "state": "acknowledged"
+        }
+      },
+      "sender-observe-acknowledged-5": {
+        "status": "ok",
+        "value": {
+          "state": "acknowledged"
+        }
+      }
+    },
+    "failed": [],
+    "events": {
+      "sender": [
+        {
+          "atEpochMs": 1797456756284,
+          "topic": "rallar.browser.alm.outbound_diagnostics",
+          "data": {
+            "kind": "commit-phases",
+            "lane": "durable",
+            "senderId": "session-bSE98bHKTOdNYz8UPHVwBdia",
+            "msgId": "562e3a22-7979-429a-b378-c3854dfcb697",
+            "typeId": "alm.conformance.rtc.relayed-loss-repair",
+            "origin": "repair",
+            "commitOutcome": "committed"
+          }
+        },
+        {
+          "atEpochMs": 1797456765108,
+          "topic": "rallar.browser.alm.outbound_diagnostics",
+          "data": {
+            "kind": "commit-phases",
+            "lane": "durable",
+            "senderId": "session-bSE98bHKTOdNYz8UPHVwBdia",
+            "msgId": "1adcb294-3559-4b73-955f-661b5f74973a",
+            "typeId": "alm.conformance.rtc.relayed-loss-repair",
+            "origin": "repair",
+            "commitOutcome": "committed"
+          }
+        },
+        {
+          "atEpochMs": 1797456765767,
+          "topic": "rallar.browser.alm.outbound_diagnostics",
+          "data": {
+            "kind": "control-admission",
+            "msgId": "f33267b5-e6dd-4c92-9f9c-56043a27c776:0",
+            "typeId": "al.control.nack.v5",
+            "targetMsgId": "69baf48e-e1ef-4f98-be73-8dbc51289c49",
+            "outcome": "committed",
+            "reason": "none",
+            "nackReason": "gap",
+            "nackOrderingKey": "alm-rtc-relayed-loss-repair:sender:session-bSE98bHKTOdNYz8UPHVwBdia:0",
+            "nackGapRequestNumber": 1,
+            "nackLogicalRecipientPeerId": "session-oKppT7B3Dw4L5MjGH9y92wAn",
+            "nackFromPeerId": "session-0k7qA94gZnt6USAwhZ4jXXlh"
+          }
+        },
+        {
+          "atEpochMs": 1797456767483,
+          "topic": "rallar.browser.alm.outbound_diagnostics",
+          "data": {
+            "kind": "commit-phases",
+            "lane": "durable",
+            "senderId": "session-bSE98bHKTOdNYz8UPHVwBdia",
+            "msgId": "1adcb294-3559-4b73-955f-661b5f74973a",
+            "typeId": "alm.conformance.rtc.relayed-loss-repair",
+            "origin": "repair",
+            "commitOutcome": "conflict"
+          }
+        }
+      ],
+      "receiver": [
+        {
+          "atEpochMs": 1797456762144,
+          "topic": "rallar.browser.alm.inbound_diagnostics",
+          "data": {
+            "kind": "admission-outcome",
+            "msgId": "1adcb294-3559-4b73-955f-661b5f74973a",
+            "outcome": "unauthorized",
+            "reason": "unauthorized: missing-proof",
+            "fromPeerId": "session-0k7qA94gZnt6USAwhZ4jXXlh"
+          }
+        }
+      ],
+      "recipient-b": [
+        {
+          "atEpochMs": 1797456754503,
+          "topic": "rallar.browser.alm.inbound_diagnostics",
+          "data": {
+            "kind": "admission-outcome",
+            "msgId": "562e3a22-7979-429a-b378-c3854dfcb697",
+            "outcome": "unauthorized",
+            "reason": "unauthorized: missing-proof",
+            "fromPeerId": "session-bSE98bHKTOdNYz8UPHVwBdia"
+          }
+        }
+      ]
+    },
+    "arrivals": {
+      "receiver": [
+        1,
+        2,
+        3,
+        4,
+        5,
+        6
+      ],
+      "recipient-b": [
+        1,
+        2,
+        3,
+        4,
+        5,
+        6
+      ]
+    }
   }
 }

@@ -256,11 +256,17 @@ describe('the relayed loss of relayed-loss-repair', () => {
         expect(assess({ ...REPAIRED, relays: [] })).toEqual([NO_LOSS]);
     });
 
-    it('fails when the origin stored no repair after the relayed gap request', () => {
+    // The origin's own retry may store the repair before the relayed request is admitted, or before any is sent.
+    it.each([
+        ['before it admitted the relayed gap request', [toRepair(5, 'm3'), toRepair(9, 'm5'), REQUEST]],
+        ['with no gap request admitted', [toRepair(5, 'm3'), toRepair(9, 'm5')]]
+    ])('passes when the origin stored the relayed loss\'s repair %s', (_name, events) => {
+        expect(assess({ ...REPAIRED, events: { sender: events } })).toEqual([]);
+    });
+
+    it('fails when the origin stored no repair of the relayed loss', () => {
         expect(assess({ ...REPAIRED, events: { sender: [toRepair(5, 'm3'), REQUEST] } }))
-            .toEqual([`${KEY} sender's track: lost send 5: the origin stored no repair of it after it admitted the gap request.`]);
-        expect(assess({ ...REPAIRED, events: { sender: [toRepair(5, 'm3'), toRepair(9, 'm5'), REQUEST] } }))
-            .toEqual([`${KEY} sender's track: lost send 5: the origin stored no repair of it after it admitted the gap request.`]);
+            .toEqual([`${KEY} sender's track: lost send 5: the origin stored no repair of it.`]);
     });
 
     it('fails when the origin stored no repair of its own loss', () => {
@@ -336,11 +342,11 @@ describe('the recorded rtc job of run 49867042089, sender\'s track', () => {
         ]);
     });
 
-    it('fails when no repair is stored after the request', () => {
+    it('fails when no repair is stored', () => {
         const events = { ...track.events, sender: track.events.sender!.filter((event) => event.data.kind !== 'commit-phases') };
         expect(assess(toRecordedRun(track, (run) => ({ ...run, events })))).toEqual([
             `${KEY} sender's track: lost send 3: the origin stored no repair of it.`,
-            `${KEY} sender's track: lost send 5: the origin stored no repair of it after it admitted the gap request.`
+            `${KEY} sender's track: lost send 5: the origin stored no repair of it.`
         ]);
     });
 
@@ -359,7 +365,31 @@ describe('the recorded exposure job of run 49867042089, sender\'s track', () => 
     it('failed the old read on the fifth handle, which expired, and fails the new records: no repair of the fifth was stored', () => {
         expect(track.failed).toEqual([['sender-assert-reached-5', expect.any(Number)]]);
         expect(track.results['sender-observe-acknowledged-5']!.value).toEqual({ state: 'expired', failure: { kind: 'expired' } });
-        expect(assess(toRecordedRun(track)))
-            .toEqual([`${KEY} sender's track: lost send 5: the origin stored no repair of it after it admitted the gap request.`]);
+        expect(assess(toRecordedRun(track))).toEqual([`${KEY} sender's track: lost send 5: the origin stored no repair of it.`]);
+    });
+});
+
+/**
+ * The sender's track of `relayed-loss-repair` in the exposure job at ef1bd616b1 (1185-hosted-diagnosis-2.md), whose
+ * after-run assessment failed: the origin's own retry stored the repair of the fifth 659 ms before it admitted the far
+ * receiver's gap request through the relay, and both receivers delivered every send.
+ */
+describe('the recorded exposure job at ef1bd616b1, sender\'s track', () => {
+    const track = RECORDED.exposureEf1bd616b1!;
+
+    it('passes: the origin repaired the fifth before it admitted the relayed request, and both receivers delivered it', () => {
+        const [repair, request] = track.events.sender!.filter((event) => event.data.msgId === track.msgIds[4] || event.data.targetMsgId === track.msgIds[5]);
+        expect(request!.atEpochMs - repair!.atEpochMs).toBe(659);
+        expect(track.arrivals).toEqual({ receiver: [1, 2, 3, 4, 5, 6], 'recipient-b': [1, 2, 3, 4, 5, 6] });
+        expect(assess(toRecordedRun(track))).toEqual([]);
+    });
+
+    it('fails without a stored repair of the fifth', () => {
+        const events = {
+            ...track.events,
+            sender: track.events.sender!.filter((event) => event.data.msgId !== track.msgIds[4])
+        };
+        expect(assess(toRecordedRun(track, (run) => ({ ...run, events }))))
+            .toEqual([`${KEY} sender's track: lost send 5: the origin stored no repair of it.`]);
     });
 });
