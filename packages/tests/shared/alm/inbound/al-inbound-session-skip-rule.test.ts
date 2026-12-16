@@ -269,6 +269,71 @@ describe('a session whose sender states sequences that are not for it', { timeou
     });
 });
 
+// The limits the rule leaves, as the limits page states them: each pins today's outcome, not the wanted one.
+describe('a session at the stated limits of its skip rule', { timeout: 30_000 }, () => {
+    it('stops at a jump past the 256 window and refuses each later copy', async () => {
+        const fixture = createFixture('addressed', 'memory');
+        const outcome = await runSteps(fixture, [
+            session({ seq: 1, priorSeq: 0 }),
+            session({ seq: 300, priorSeq: 299 }),
+            ...RENEWAL_SCHEDULE,
+            session({ seq: 301, priorSeq: 300 }),
+            { advanceMs: 20_000 },
+            session({ seq: 302, priorSeq: 301 })
+        ]);
+
+        expect(outcome).toEqual({ delivered: [1], resynchronized: [300, 301, 302] });
+        expect(readSkips(fixture)).toEqual([]);
+    });
+
+    it('holds behind a gap it may not repair, and states nothing', async () => {
+        const fixture = createFixture('addressed', 'memory');
+        const outcome = await runSteps(fixture, [
+            withoutRepair(session({ seq: 1, priorSeq: 0 })),
+            withoutRepair(session({ seq: 3, priorSeq: 2 })),
+            ...RENEWAL_SCHEDULE,
+            { advanceMs: 20_000 },
+            withoutRepair(session({ seq: 4, priorSeq: 3 }))
+        ]);
+
+        expect(outcome).toEqual({ delivered: [1], resynchronized: [] });
+        expect(readSkips(fixture)).toEqual([]);
+    });
+
+    it('stops when a late 2 fills the gap below a held 4 that expired with its record that 3 was for others', async () => {
+        const fixture = createFixture('addressed', 'memory');
+        const outcome = await runSteps(fixture, [
+            session({ seq: 1, priorSeq: 0 }),
+            session({ seq: 4, priorSeq: 2, ttlMs: SHORT_TTL_MS }),
+            session({ seq: 6, priorSeq: 4 }),
+            ...seconds(3),
+            session({ seq: 2, priorSeq: 1 }),
+            ...seconds(15),
+            session({ seq: 7, priorSeq: 6 }),
+            ...seconds(15)
+        ]);
+
+        expect(outcome).toEqual({ delivered: [1, 2], resynchronized: [] });
+    });
+
+    it('states 3 again as expired when 4, which replaced it, expired before the give-up of 2', async () => {
+        const fixture = createFixture('addressed', 'memory');
+        await runSteps(fixture, [
+            session({ seq: 1, priorSeq: 0 }),
+            session({ seq: 3, priorSeq: 2, supersedenceKey: 'feed' }),
+            session({ seq: 4, priorSeq: 3, supersedenceKey: 'feed', ttlMs: SHORT_TTL_MS }),
+            session({ seq: 5, priorSeq: 4 }),
+            ...seconds(12)
+        ]);
+
+        expect(readSkips(fixture)).toEqual([
+            { fromSeq: 3, throughSeq: 3, reason: 'held-message-replaced' },
+            { fromSeq: 2, throughSeq: 2, reason: 'gave-up' },
+            { fromSeq: 3, throughSeq: 4, reason: 'held-message-expired' }
+        ]);
+    });
+});
+
 // The WS server keeps #1176's behaviour (D1106): its last timer of a gap above a position asks again and ends nothing.
 describe('the WS server, for a gap above its position', () => {
     it('asks for 4 at each of its three timers and ends nothing', async () => {
@@ -312,4 +377,8 @@ function readGapRequestNumbers(fixture: InboundTestRuntime): readonly (number | 
         const control = decodeALPeerControlMessage(msg).right;
         return control?.type === 'nack' && control.payload.reason === 'gap' ? [control.payload.gapRequestNumber] : [];
     });
+}
+
+function withoutRepair(msg: ALMessage): ALMessage {
+    return { ...msg, qos: { ...msg.qos, repair: { algo: 'none' } } } as ALMessage;
 }

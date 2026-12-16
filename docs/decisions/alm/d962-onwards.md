@@ -4705,7 +4705,7 @@ The third question and its options, word for word as put to the maintainer on 20
 
 ### D1109
 
-- Date: 2026-12-12; changed 2026-12-13 and 2026-12-16
+- Date: 2026-12-12; changed 2026-12-13 and 2026-12-16 (twice)
 - Status: In force
 - Other entries: amends D190, D713, D718, D181 and D1106 (at a session); supersedes D142.
 - Question: an ordered conversation at a browser page can stop for good. A message the sender will
@@ -4717,7 +4717,7 @@ The third question and its options, word for word as put to the maintainer on 20
 - Decision: "Yes, fix it in the browser (Recommended)", "Yes, in the browser now (Recommended)",
   "Callback plus counter (Recommended)" and "Same callback, second type (Recommended)" (2026-12-12),
   then "One listener, skips and resyncs (Recommended)", "Fix both, guard skips (Recommended)" and
-  "Rename it (Recommended)" (2026-12-13), then "Keep time, fix tests (Recommended)" (2026-12-16).
+  "Rename it (Recommended)" (2026-12-13), then "Keep time, fix tests (Recommended)" and "Fix it in #1185 (Recommended)" (2026-12-16).
   "Skip listener" replaced the two callback answers: there is no per-channel skip callback, and the
   counter stays.
   - **Gap bound.** At a browser session (any `orderingObserver` but `every-track`) every gap timer
@@ -4729,20 +4729,66 @@ The third question and its options, word for word as put to the maintainer on 20
     gap waits for its own last timer. The copy it enters at waits on the delivery at the position,
     as an omission waits on its prior. Held messages are delivered in order, and an `ordering-skip`
     inbound diagnostic states each skipped range (`fromSeq`, `throughSeq`, `reason: 'gave-up'`).
-  - **Slot pass.** A release or a hold's end that reaches a held copy that expired or was replaced
-    passes it (`passGoneSlot` in `al-inbound-ordered-delivery.ts`, over `readGoneSlot`). This
-    includes the race where the copy expires between the release's commit and its run. The skip is
-    stated once, as `held-message-expired` or `held-message-replaced`. The admission that deletes a
-    replaced copy states it. The release that finds a slot already waiting past its gone one states
-    nothing more. A delivery whose waited sequence the position passed and no slot stores waits
-    while that sequence's release is still to run (`readOrderingPredecessor`), and is answered
-    `resync-required` otherwise, as on `main`. A pass completes at the progress it read
-    (`readyThrough`, D1106). D718 already passed expired copies at the hold's entry; this applies
-    the same rule to every release.
+  - **The rule at a session, as built.** While the app listens, an ordered conversation does not stop
+    for good because of sequences that were lost, expired, replaced or omitted. Every sequence a page
+    moves past without delivering is told and counted once, with the reason that is true, except one
+    the sender stated was not for this page. A message that is still wanted is not skipped: no later
+    gap is cut short. Nothing is delivered out of order or twice. The cases the build leaves are under
+    "Limit". It is built at two places:
+    - **At delivery.** A delivery whose waited sequence the position passed and no stored slot holds
+      steps over it at either observer (`readOrderingPredecessor`: `effect` only while the position is
+      below the waited sequence, `resync-required` only when the track is gone). At a session the
+      delivery that completes past such sequences states them from its committed completion
+      (`recordSteppedOver` in `al-inbound-ordered-delivery.ts`): those between the progress it read
+      and the sequence it waited on as `held-message-expired`, and its own sequence as
+      `held-message-replaced` when its plan dropped it `superseded`
+      (`resolveALInboundUndeliveredOutcome`). This covers a message that arrived in order and expired
+      before it was handed over (no listener yet, a page closed first), a held copy that expired as its
+      gap closed, and the race where the copy expires between the release's commit and its run.
+      Release rows expire with their message. A held copy a newer message of its key replaced is
+      stated by the admission that deleted it.
+    - **At the hold's end.** The last timer reads the track again and computes the missing range from
+      that read, so a copy that arrived meanwhile is not given up and a filled range ends nothing; a
+      session's gap above a lower one waits for the lower one's end. The end reaches across the
+      buffered run and across a live copy whose record names a prior the run reaches. It states what
+      no live copy's record steps over: the sequences no copy holds as `gave-up` (at a start too) and
+      the buffered ones whose copies are gone as `held-message-expired`. The entered snapshot keeps
+      the buffered sequences above the new position, expired ones included, and a timer whose range
+      is still missing above the new position runs again.
+  - **Ruled with the code review, 2026-12-16, header "Expired first", word for word:**
+
+    > Should #1185 also fix one more way an ordered conversation can stop for good in the browser?
+    >
+    > The case: a message arrives in the right order, but expires before the app takes it. That happens when the app has no listener for it yet, or when the page is closed before the message is handed over. A message lives 30 s by default. Every later message in that conversation then waits on the expired one and is never delivered.
+    >
+    > Shown with the real RTC receiver: messages 1 and 2 expired while nobody listened, then a listener was added and message 3 arrived. Nothing was delivered. With a listener all along, 1, 2 and 3 arrived.
+    >
+    > This is not new in #1185; tests of the receiving code give the same result without it. Your earlier rulings cover messages that never came and messages held behind a gap, not this one. The WS server already steps over such a message since #1176.
+    >
+    > - "Fix it in #1185 (Recommended)": The page skips the expired message, tells the app through the same listener and delivers the rest in order. Failing test first. It runs only in the browser, so nothing changes on the server or in PostgreSQL. Cost: #1185 gets one more code change and another review round.
+    > - "Own PR after #1185": #1185 merges with this stated as a limit, and a small PR fixes it afterwards. Until then, a page that starts listening late can lose the rest of a conversation.
+    > - "Keep it as a limit": No code change. The limits page says apps must listen before messages expire, and must start a new conversation after such a stop.
+    >
+    > Answer: "Fix it in #1185 (Recommended)"
+
+  - **Rejected while building it, by measurement.** A seeded session fuzz counted the faulty cases of
+    100 a mode (plain, omissions, latest-wins, expiries; seeds 100000 to 100099; oracle: the rule
+    above, a copy that arrived after its lifetime counting as not arrived). At `c0f8204c96`: 24, 20,
+    42 and 42. A pass of the gone slot at release (`passGoneSlot` over `readGoneSlot`, with release
+    rows outliving their message) was the PR's first form and is deleted: it kept a predecessor kind,
+    a store read and rows past their message's lifetime, and still stopped the conversation. Point
+    fixes at the hold's end and at admission alone left 5, 12, 32 and 13. The step-over at delivery
+    with those point fixes left 0, 10, 21 and 4, and stating a replaced plan at dispatch brought
+    latest-wins to 9: that is the build. Two variants were reverted: starting a session's progress at
+    the entry minus one with no retry of a lower gap made it worse (11, 49, 37 and 13), and filtering
+    the end's skips at or below the completed progress changed nothing.
   - **The WS server keeps D1106.** At `every-track` the timers, the fourth request and the holds
     are as on `main`: only a held start ends a hold there (D713). A delivery whose waited sequence
-    the position passed and no slot stores steps over it unannounced (D1106), so a release whose
-    slot is gone neither passes it nor states a skip. `al-inbound-held-slot-pass.test.ts` ("the WS
+    the position passed and no slot stores steps over it unannounced (D1106), and states no skip. The
+    entered snapshot and the released priors at a hold's end are as in #1176, and an end retries nothing:
+    over 600 seeded every-track cases (seeds 1, 2 with concurrency and 3 with garbage input, 200 each)
+    the deliveries, the stored track and every written row equal `8feaf8fb94`'s, and so do the controls,
+    in an order that differs in 27 concurrent cases as it does between two runs of one commit. `al-inbound-held-slot-pass.test.ts` ("the WS
     server, for the same shapes") pins E8 and E9 at D1106's outcome (`[1, 2, 3, 5, 6]`, none
     `resync-required`), H8 and a gap its sender never fills as on `main`, with no skip stated; the
     tests #1176 added pass unchanged but for its session case, which SE6 replaces.
@@ -4808,13 +4854,31 @@ The third question and its options, word for word as put to the maintainer on 20
   - A skip right after a reload is told only with the next delivered message of its conversation.
     With nothing delivered after it, it is counted but not told.
   - A latest-wins copy replaced while held is stated as `held-message-replaced`, though a newer
-    value of its key was delivered (`al-inbound-held-slot-pass.test.ts`, H1 and H4).
+    value of its key was delivered (`al-inbound-held-slot-pass.test.ts`, H1 and H4). When the
+    replacing copy expired before the hold ended, it is stated again as `held-message-expired` and
+    counted twice: the fact that it was stated lives on the replacing copy's slot.
+  - A copy's statement that sequences below it are not for this page lives only as long as the copy.
+    Once it expired they can be told `gave-up`. When a late copy filled the gap below it, the next
+    gap is asked once and not renewed, so the conversation stops while its copies live.
+  - A handler that holds a message past its lifetime lets a second worker step over it and tell it
+    expired although the first then hands it over (`al-inbound-carrier-prior-below-position.test.ts`).
+  - A plan without repair arms no timer, so its gap is never given up, and a jump past the 256
+    window stays refused `resync-required`; neither is told as a skip.
+  - A relay that gave a sequence up forwards no later copy of it.
   - With no listener a break is counted and stated in diagnostics, and the app is told nothing.
+  - The figures after the fix, on the same fuzz: 0, 10, 9 and 4 faulty cases (seeds 100000 to
+    100099), and 1, 14, 16 and 3 on seeds 200000 to 200099, where `c0f8204c96` gave 28, 22, 36 and
+    41. What is left: a sequence not for the page told `gave-up`, a replaced copy told twice, a stop
+    (10 of the 200 omission cases, after an omission statement expired; 4 of the 200 latest-wins
+    cases, cause not traced), a wrong reason, and one still-wanted
+    sequence given up in each seed range (`cut-short`, cause not found). Each kind with a found cause
+    is on the limits page, and pinned in `al-inbound-session-skip-rule.test.ts`.
 - Code and tests: `packages/shared/alm/inbound/gap-renewal/compute-al-ordering-held-entry.ts`,
   `packages/shared/alm/inbound/gap-renewal/compute-al-inbound-gap-renewal.ts`,
   `packages/shared/alm/inbound/gap-renewal/al-inbound-gap-renewal.ts`,
   `packages/shared/alm/inbound/al-inbound-ordered-delivery.ts`,
   `packages/shared/alm/inbound/al-inbound-durable-effect-store.ts`,
+  `packages/shared/alm/inbound/al-inbound-effect-intent.ts`,
   `packages/shared/alm/inbound/al-inbound-message-admission.ts`,
   `packages/shared/alm/inbound/track-break/record-al-inbound-ordering-skips.ts`,
   `packages/shared/alm/inbound/track-break/al-inbound-ordering-track-break.ts`,
@@ -4822,6 +4886,7 @@ The third question and its options, word for word as put to the maintainer on 20
   `packages/shared-test/rallar-bb-test/conformance/alm/cell/to-alm-cell-skip-guard.ts`,
   `packages/tests/shared/alm/inbound/gap-renewal/al-inbound-gap-give-up.test.ts`,
   `packages/tests/shared/alm/inbound/al-inbound-held-slot-pass.test.ts`,
+  `packages/tests/shared/alm/inbound/al-inbound-session-skip-rule.test.ts`,
   `packages/tests/shared/multicast/rtc-relay-gap-give-up.test.ts`,
   `packages/tests/shared-web/messages/browser-ordering-track-breaks.test.ts`,
   `packages/tests/shared-test/alm-cell-skip-guard.test.ts`,
