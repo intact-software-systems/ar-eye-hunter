@@ -208,3 +208,71 @@ it('never treats a tombstone or a duplicated desired identity as a valid active 
         expect((await readLayout([initial, promotion], lines)).pairedSendAgents).toBe(0);
     }
 });
+
+const acceptedWork = {
+    ...promotion,
+    component: 'rtc-topology-work',
+    operation: 'recompute',
+    durationMs: 1,
+    atEpochMs: 30,
+    details: {
+        workKind: 'rtt-refresh',
+        decision: 'accepted',
+        outcome: 'write',
+        reason: 'layout-at-minimum-age',
+        layoutAgeMs: 16300,
+        planChange: 'reshape',
+        reshapeReason: 'refinement',
+        groupRevision: 82,
+        presenceRevision: 8,
+        overlayVersion: 5
+    }
+};
+
+it('attributes opening and later promotions to committed decisions independently of RTT handler coincidence', async () => {
+    const first = {
+        ...acceptedWork,
+        atEpochMs: 3,
+        details: { ...acceptedWork.details, groupRevision: 80, overlayVersion: 4 }
+    };
+    const report = await readLayout([promotion, initial, acceptedWork, first]);
+    expect(report.openingPromotion?.work).toEqual(first.details);
+    expect(report.promotions).toMatchObject([{ rtt: 'unmatched', work: acceptedWork.details }]);
+    expect(JSON.stringify(report)).not.toContain('private');
+});
+
+it('keeps the cause unknown for missing, ambiguous, late or inconsistent recomputes', async () => {
+    const details = acceptedWork.details;
+    for (
+        const rows of [
+            [],
+            [acceptedWork, acceptedWork],
+            [{ ...acceptedWork, atEpochMs: 32 }],
+            [{ ...acceptedWork, traceId: 'other' }],
+            [{ ...acceptedWork, workspaceId: 'other' }],
+            [{ ...acceptedWork, details: { ...details, decision: 'skipped-unchanged' } }],
+            [{ ...acceptedWork, details: { ...details, groupRevision: 81 } }],
+            [{ ...acceptedWork, details: { ...details, presenceRevision: 9 } }],
+            [{ ...acceptedWork, details: { ...details, overlayVersion: 6 } }]
+        ]
+    ) {
+        const report = await readLayout([initial, promotion, rtt, ...rows]);
+        expect(report.promotions).toMatchObject([{ rtt: 'matched', work: null }]);
+    }
+});
+
+it('does not attribute a state-less work row to a removal or a reused promotion tuple', async () => {
+    const removal = {
+        ...promotion,
+        atEpochMs: 32,
+        details: { ...promotion.details, planned: 'group=82;presence=8;version=5;state=removed' }
+    };
+    const removed = await readLayout([initial, acceptedWork, removal]);
+    expect(removed.promotions).toMatchObject([{ layout: { state: 'removed' }, work: null }]);
+    for (const duplicate of [removal, promotion]) {
+        const ambiguous = await readLayout([initial, acceptedWork, promotion, duplicate, rtt]);
+        expect(ambiguous.promotions).toMatchObject([{ rtt: 'matched', work: null }, { rtt: 'matched', work: null }]);
+    }
+    const distinct = await readLayout([initial, acceptedWork, promotion, { ...removal, traceId: 'other' }]);
+    expect(distinct.promotions).toMatchObject([{ work: acceptedWork.details }, { work: null }]);
+});

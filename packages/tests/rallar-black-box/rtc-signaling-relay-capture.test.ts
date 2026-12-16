@@ -92,3 +92,98 @@ it('rejects malformed queue and receiver evidence', () => {
         expect(toSafeApiTimingRecord(JSON.stringify(row))).toBeUndefined();
     }
 });
+
+const work = {
+    type: 'rallar.timing',
+    component: 'rtc-topology-work',
+    operation: 'recompute',
+    status: 'ok',
+    durationMs: 2.5,
+    atEpochMs: 300,
+    traceId: 'trace-1',
+    applicationId: 'app',
+    workspaceId: 'workspace',
+    groupId: 'room'
+};
+const accepted = {
+    workKind: 'rtt-refresh',
+    decision: 'accepted',
+    outcome: 'write',
+    reason: 'layout-at-minimum-age',
+    layoutAgeMs: 1000,
+    groupRevision: 6,
+    presenceRevision: 4,
+    overlayVersion: 2,
+    planChange: 'reshape',
+    reshapeReason: 'refinement'
+};
+
+it('retains only committed recompute evidence for the scoped room and trace', () => {
+    for (
+        const details of [
+            accepted,
+            { workKind: 'group-revision', decision: 'skipped-fingerprint', groupRevision: 1, presenceRevision: 0 },
+            { workKind: 'reshape-due', decision: 'accepted', outcome: 'write', overlayVersion: 2, groupRevision: 3, presenceRevision: 1, planChange: 'attach' },
+            {
+                workKind: 'rtt-refresh',
+                decision: 'held-young-layout',
+                reason: 'layout-younger-than-minimum-age',
+                layoutAgeMs: 0,
+                groupRevision: 2,
+                presenceRevision: 1
+            }
+        ]
+    ) {
+        const line = JSON.stringify({ ...work, serviceId: 'private', details: { ...details, heldReshapeReasons: 'private', other: 'private' } });
+        expect(toSafeApiTimingRecord(line)).toEqual({ ...work, details });
+    }
+});
+
+it('rejects malformed recompute enums, counters and inconsistent decisions', () => {
+    for (
+        const invalid of [
+            { workKind: 'private' },
+            { workKind: 'group-revision' },
+            { decision: 'unknown' },
+            { outcome: 'private' },
+            { reason: 'private' },
+            { planChange: 'private' },
+            { reshapeReason: 'private' },
+            { groupRevision: -1 },
+            { overlayVersion: 1.4 },
+            { presenceRevision: null },
+            { layoutAgeMs: 'private' },
+            { decision: 'skipped-unchanged' },
+            { planChange: 'repair' },
+            { overlayVersion: undefined }
+        ]
+    ) {
+        expect(toSafeApiTimingRecord(JSON.stringify({ ...work, details: { ...accepted, ...invalid } }))).toBeUndefined();
+    }
+});
+
+it.each([
+    { ...accepted, reason: undefined, layoutAgeMs: undefined },
+    { workKind: 'rtt-refresh', decision: 'skipped-frozen', reason: 'no-active-layout', groupRevision: 6, presenceRevision: 4 },
+    { ...accepted, layoutAgeMs: -1 }
+])('rejects an impossible RTT promotion reason on $decision', (details) => {
+    expect(toSafeApiTimingRecord(JSON.stringify({ ...work, details }))).toBeUndefined();
+});
+
+it.each([
+    { ...accepted, reason: 'no-active-layout', layoutAgeMs: undefined },
+    { ...accepted, reason: 'presence-advanced', layoutAgeMs: -1 },
+    { ...accepted, reason: 'topology-inputs-changed', layoutAgeMs: -1 },
+    {
+        workKind: 'rtt-refresh',
+        decision: 'held-young-layout',
+        reason: 'layout-younger-than-minimum-age',
+        layoutAgeMs: -1,
+        groupRevision: 6,
+        presenceRevision: 4,
+        overlayVersion: 1
+    },
+    { workKind: 'rtt-refresh', decision: 'skipped-frozen', groupRevision: 6, presenceRevision: 4 }
+])('preserves observable RTT decisions including clock skew on $decision', (details) => {
+    expect(toSafeApiTimingRecord(JSON.stringify({ ...work, details }))).toEqual({ ...work, details });
+});

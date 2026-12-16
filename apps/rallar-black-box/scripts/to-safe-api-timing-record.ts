@@ -4,6 +4,7 @@ import {
     decodeRtcTiming,
     decodeVolatileDrain
 } from '../../../packages/shared-test/rallar-bb-test/distributed-artifact-analysis/rtc-signaling/decode-rtc-timing.ts';
+import { decodeRtcTopologyWork } from '../../../packages/shared-test/rallar-bb-test/distributed-artifact-analysis/rtc-signaling/decode-rtc-topology-work.ts';
 import {
     isApiJsonObject,
     type ApiJsonObject,
@@ -109,6 +110,9 @@ export function toSafeApiTimingRecord(
     }
     if (typeof record.component === 'string' && record.component.startsWith('rtc-signaling-')) {
         return decodeRtcTiming(record);
+    }
+    if (record.component === 'rtc-topology-work') {
+        return decodeRtcTopologyWork(record);
     }
     if (record.component === 'runtime') {
         return decodeEventLoopLagSample(record);

@@ -99,7 +99,7 @@ interface ReceiverTiming extends Timing {
     };
 }
 
-function isIdentity(value: ApiJsonValue): value is string {
+export function isApiTimingIdentity(value: ApiJsonValue): value is string {
     return typeof value === 'string' && API_TIMING_IDENTITY.test(value);
 }
 
@@ -149,7 +149,8 @@ export function decodeVolatileDrain(row: ApiJsonObject): VolatileDrain | undefin
         queueWaitMs
     } = details;
     if (
-        !isIdentity(publisherId) || !isNonnegativeInteger(claimedCount) || !isNonnegativeInteger(completedCount) ||
+        !isApiTimingIdentity(publisherId) || !isNonnegativeInteger(claimedCount) ||
+        !isNonnegativeInteger(completedCount) ||
         !isNonnegativeInteger(rescheduledCount) || !isNonnegativeInteger(rejectedCount) ||
         !isNonnegativeInteger(deferredCount) ||
         !isNonnegativeInteger(signalDispatches) || !isNonnegativeInteger(otherDispatches) ||
@@ -189,21 +190,21 @@ export function decodeVolatileDrain(row: ApiJsonObject): VolatileDrain | undefin
 export function decodeRtcTiming(row: ApiJsonObject): RtcTiming | undefined {
     const { component, operation, sessionId, traceId, atEpochMs, durationMs, status, details, type } = row;
     if (
-        type !== 'rallar.timing' || !isIdentity(traceId) || !isNonnegativeNumber(atEpochMs) ||
+        type !== 'rallar.timing' || !isApiTimingIdentity(traceId) || !isNonnegativeNumber(atEpochMs) ||
         !isNonnegativeNumber(durationMs) ||
         !isOneOf(status, ['ok', 'error'] as const) || !isApiJsonObject(details)
     ) {
         return undefined;
     }
     const { senderId, msgId, publisherId, sentCount } = details;
-    if (!isIdentity(senderId) || !isIdentity(msgId)) {
+    if (!isApiTimingIdentity(senderId) || !isApiTimingIdentity(msgId)) {
         return undefined;
     }
     const common: Timing = { type, traceId, atEpochMs, durationMs, status };
     if (component === 'rtc-signaling-queue') {
         const { queueAgeMs, expiresAtMs } = details;
         if (
-            !isOneOf(operation, RTC_SIGNALING_STAGES.queue) || !isIdentity(publisherId) ||
+            !isOneOf(operation, RTC_SIGNALING_STAGES.queue) || !isApiTimingIdentity(publisherId) ||
             !isNonnegativeNumber(queueAgeMs) ||
             !isNonnegativeNumber(expiresAtMs)
         ) {
@@ -211,7 +212,7 @@ export function decodeRtcTiming(row: ApiJsonObject): RtcTiming | undefined {
         }
         return { ...common, component, operation, details: { senderId, msgId, publisherId, queueAgeMs, expiresAtMs } };
     }
-    if (!isIdentity(sessionId) || (sentCount !== 0 && sentCount !== 1)) {
+    if (!isApiTimingIdentity(sessionId) || (sentCount !== 0 && sentCount !== 1)) {
         return undefined;
     }
     const recipient = { ...common, sessionId };
@@ -222,7 +223,7 @@ export function decodeRtcTiming(row: ApiJsonObject): RtcTiming | undefined {
     const { receiverId, socketGenerationStartedAtEpochMs } = details;
     if (
         component !== 'rtc-signaling-receiver' || !isOneOf(operation, RTC_SIGNALING_STAGES.receiver) ||
-        !isIdentity(publisherId) || !isIdentity(receiverId) ||
+        !isApiTimingIdentity(publisherId) || !isApiTimingIdentity(receiverId) ||
         (operation === 'local-send') !== (sentCount === 1) ||
         (operation === 'send-failed') !== (status === 'error') ||
         (socketGenerationStartedAtEpochMs !== undefined && !isNonnegativeNumber(socketGenerationStartedAtEpochMs))
