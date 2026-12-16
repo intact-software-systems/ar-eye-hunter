@@ -11,6 +11,10 @@ import { isIdentityList } from '../../browser/diagnostic-recording/routine-diagn
 import { decodeRtcPeerSendStatus } from '../../runtime/decode-rtc-peer-send-status.ts';
 import { isNonEmptyText } from '../artifact-json-value-guards.ts';
 import { computeSendLayouts } from '../mixed-rtc/qualification/compute-layout-agreement.ts';
+import {
+    computePostPromotionConvergence,
+    type PostPromotionConvergence
+} from './compute-post-promotion-convergence.ts';
 import { readRtcLayoutPromotions, type RtcLayoutPromotion } from './read-rtc-layout-promotions.ts';
 import type { AgentObservations, RtcTeardownReportInput } from './read-rtc-teardown-observations.ts';
 
@@ -21,7 +25,8 @@ interface LayoutSend {
     readonly desired: Set<string>;
     readonly sent: Set<string> | undefined;
 }
-interface SendPair {
+export interface SendPair {
+    readonly agent: AgentObservations;
     readonly opening: LayoutSend;
     readonly closing: LayoutSend;
 }
@@ -42,6 +47,7 @@ export interface RtcLayoutReport extends LayoutWindow {
 }
 
 interface LayoutWindow {
+    readonly postPromotion: PostPromotionConvergence | null;
     readonly openingPromotion: RtcLayoutPromotion | null;
     readonly opening: GroupLayoutIdentity | null;
     readonly closing: GroupLayoutIdentity | null;
@@ -104,7 +110,7 @@ function readSendPair(agent: AgentObservations): SendPair | undefined {
     if (!opening || !closing || !isSameGroupRef(opening.room, closing.room)) {
         return undefined;
     }
-    return { opening, closing };
+    return { agent, opening, closing };
 }
 
 function readSend(send: { at: number; data: ApiJsonObject; } | undefined): LayoutSend | undefined {
@@ -161,6 +167,7 @@ function readSentPeers({ peerIds, results }: ApiJsonObject): Set<string> | undef
 function computeWindow(pairs: SendPair[], apiTimings: Iterable<string>): LayoutWindow {
     const first = pairs[0];
     const missing = {
+        postPromotion: null,
         openingPromotion: null,
         opening: null,
         closing: null,
@@ -187,7 +194,13 @@ function computeWindow(pairs: SendPair[], apiTimings: Iterable<string>): LayoutW
     const commonWindowMs = end - start;
     const final = promotions?.at(-1)?.layout ?? opening;
     const consistent = opening && closing && final && isSameGroupLayoutIdentity(final, closing);
+    const last = promotions?.at(-1);
+    const unique = last &&
+        promotions?.filter(({ layout }) => isSameGroupLayoutIdentity(layout, last.layout)).length === 1;
     return {
+        postPromotion: consistent && openingPromotion && unique && !isSameGroupLayoutIdentity(opening, last.layout)
+            ? computePostPromotionConvergence(pairs, start + last.afterOpeningMs, end)
+            : null,
         opening,
         closing,
         commonWindowMs,
@@ -199,7 +212,7 @@ function computeWindow(pairs: SendPair[], apiTimings: Iterable<string>): LayoutW
     };
 }
 
-function agreedLayout(pairs: SendPair[], phase: keyof SendPair): GroupLayoutIdentity | null {
+function agreedLayout(pairs: SendPair[], phase: 'opening' | 'closing'): GroupLayoutIdentity | null {
     const layouts = computeSendLayouts(pairs.map((pair) => pair[phase].layout));
     return layouts.status === 'agreed' ? layouts.groups[0].identity : null;
 }

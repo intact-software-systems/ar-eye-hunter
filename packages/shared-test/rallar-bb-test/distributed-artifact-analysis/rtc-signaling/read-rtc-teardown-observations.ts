@@ -14,12 +14,13 @@ export interface AgentObservations {
     readonly desired: Map<number, readonly string[]>;
     readonly closes: Map<string, Set<number>>;
     readonly sends: { at: number; data: ApiJsonObject; }[];
+    readonly formations: { at: number; data: ApiJsonObject; }[];
+    readonly receipts: { at: number; payload: ApiJsonObject; }[];
     openingReceipt: boolean;
     openingLayout: number | undefined;
     closingLayout: number | undefined;
     outcome: number | undefined;
     cleanup: number | undefined;
-    closingReceipt: boolean;
 }
 
 interface RtcTeardownObservations {
@@ -60,7 +61,10 @@ function decodeEvent(line: string, runId: string) {
     if (!isApiJsonObject(row) || (row.runId !== undefined && row.runId !== runId)) {
         return undefined;
     }
-    if (row.kind === 'step-result') {
+    if (
+        row.kind === 'step-result' || row.replayed === true ||
+        (isApiJsonObject(row.value) && row.value.replayed === true)
+    ) {
         return null;
     }
     return decodeJsonlControlEventEnvelope(row, runId).right;
@@ -72,18 +76,19 @@ function createAgentObservations(): AgentObservations {
         desired: new Map(),
         closes: new Map(),
         sends: [],
+        formations: [],
+        receipts: [],
         openingReceipt: false,
         openingLayout: undefined,
         closingLayout: undefined,
         outcome: undefined,
-        cleanup: undefined,
-        closingReceipt: false
+        cleanup: undefined
     };
 }
 
 function recordObservation(agent: AgentObservations, at: number, event: ApiJsonObject) {
     const { payload, topic } = event;
-    if (!isApiJsonObject(payload)) {
+    if (!isApiJsonObject(payload) || payload.replayed === true) {
         return;
     }
     if (topic === 'rallar.bb.barrier.resolved') {
@@ -101,6 +106,7 @@ function recordObservation(agent: AgentObservations, at: number, event: ApiJsonO
         topic === 'rallar.browser.formation.changed' && isApiJsonObject(data.room) &&
         isTextArray(data.room.desiredPeerIds)
     ) {
+        agent.formations.push({ at, data });
         agent.desired.set(at, data.room.desiredPeerIds);
     }
     if (topic === 'rallar.browser.rtc.signaling_diagnostics' && isNonEmptyText(data.localSessionId)) {
@@ -120,7 +126,9 @@ function recordObservation(agent: AgentObservations, at: number, event: ApiJsonO
         topic === 'rallar.browser.realtime.message' &&
         data.marker === 'same-room-positive-control'
     ) {
-        agent.closingReceipt ||= data.topic === 'black-box.convergence.closing';
+        if (data.topic === 'black-box.convergence.closing') {
+            agent.receipts.push({ at, payload });
+        }
         agent.openingReceipt ||= data.topic === 'black-box.convergence.opening';
     }
 }

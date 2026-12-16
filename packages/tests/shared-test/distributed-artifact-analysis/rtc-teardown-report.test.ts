@@ -3,15 +3,17 @@ import { expect, it } from 'vitest';
 import { computeRtcTeardownReport } from '../../../shared-test/rallar-bb-test/distributed-artifact-analysis/rtc-signaling/compute-rtc-teardown-report.ts';
 
 function agent(agentId: string) {
-    function event(atEpochMs: number, topic: string, payload: object) {
+    function event(atEpochMs: number, topic: string, payload: object, replayed = false) {
         return JSON.stringify({
             agentId,
+            replayed,
             atEpochMs,
             status: 'event',
             value: { topic, connection: 'convergenceRtc', payload }
         });
     }
     return {
+        event,
         release: (at: number, barrierId: string, layoutStatus = 'ready') =>
             event(at, 'rallar.bb.barrier.resolved', {
                 barrierId,
@@ -275,4 +277,95 @@ it('does not attribute a state-less work row to a removal or a reused promotion 
     }
     const distinct = await readLayout([initial, acceptedWork, promotion, { ...removal, traceId: 'other' }]);
     expect(distinct.promotions).toMatchObject([{ work: acceptedWork.details }, { work: null }]);
+});
+
+function transition(agent: typeof fast, session: string, peer: string, acceptedAt: number, control = { release: 50, receipt: 53 }) {
+    const room = { acceptedLayoutIdentity: promoted, desiredPeerIds: [peer], readyPeerIds: [peer], state: 'open' };
+    return [
+        agent.observed(2, 'rtc.signaling_diagnostics', { localSessionId: session }),
+        agent.release(10, 'opening-layout-1'),
+        agent.observed(11, 'realtime.send_completed', send(opening, [peer])),
+        agent.observed(acceptedAt, 'formation.changed', { roomRef, room }),
+        agent.release(control.release, 'closing-layout-1'),
+        agent.observed(51, 'realtime.send_completed', {
+            ...send(promoted, [peer]),
+            selection: { room },
+            peerIds: [peer],
+            results: [{ peerId: peer, result: { status: 'sent' } }]
+        }),
+        agent.event(control.receipt, 'rallar.browser.realtime.message', { roomRef, remotePeerId: peer, data: closing })
+    ];
+}
+
+const firstSide = transition(fast, 'private-a', 'private-b', 33);
+const secondSide = transition(slow, 'private-b', 'private-a', 34);
+
+async function measure(lines: string[], timings = [initial, promotion]) {
+    const apiTimings = timings.map((row) => JSON.stringify(row));
+    return (await computeRtcTeardownReport({ lines, apiTimings, runId: 'run', expectedAgents: 2 })).layout.postPromotion;
+}
+
+it('measures final observed common readiness from promotion, restarting after a regression and verifying both directed receipts', async () => {
+    const room = { acceptedLayoutIdentity: promoted, desiredPeerIds: ['private-b'], readyPeerIds: [], state: 'connecting' };
+    const report = await measure([
+        ...firstSide,
+        ...secondSide,
+        fast.observed(43, 'formation.changed', { roomRef, room: { ...room, state: 'open', readyPeerIds: ['private-b'] } }),
+        fast.observed(39, 'formation.changed', { roomRef, room }),
+        fast.observed(45, 'formation.changed', { roomRef: { ...roomRef, workspaceId: 'other' }, room })
+    ]);
+    expect(report).toEqual({
+        acceptedAgents: 2,
+        allAcceptedMs: 3,
+        readyAgents: 2,
+        allReadyMs: 12,
+        observedReadyUntilClosingMs: 8,
+        desiredEdges: 2,
+        sentEdges: 2,
+        receivedEdges: 2,
+        allReceivedMs: 22
+    });
+    expect(JSON.stringify(report)).not.toContain('private');
+});
+
+it('requires the actual peer and room on closing receipts and independent formation evidence before closing', async () => {
+    const rows = [
+        ...firstSide.slice(0, -1),
+        ...secondSide.filter((_, index) => index !== 3),
+        fast.event(53, 'rallar.browser.realtime.message', { roomRef, remotePeerId: 'other', data: closing }),
+        fast.event(53, 'rallar.browser.realtime.message', { roomRef: { ...roomRef, applicationId: 'other' }, remotePeerId: 'private-b', data: closing }),
+        fast.event(37, 'rallar.browser.realtime.message', { roomRef, remotePeerId: 'private-b', data: closing })
+    ];
+    expect(await measure(rows)).toMatchObject({
+        readyAgents: 1,
+        allReadyMs: null,
+        allAcceptedMs: null,
+        observedReadyUntilClosingMs: null,
+        receivedEdges: 1,
+        allReceivedMs: null
+    });
+    expect(await measure([...rows, slow.observed(14, 'rtc.signaling_diagnostics', { localSessionId: 'extra' })]))
+        .toMatchObject({ receivedEdges: 0, allReceivedMs: null });
+    expect(await measure(rows, [initial, promotion, promotion])).toBeNull();
+    expect(await measure(rows, [initial])).toBeNull();
+    expect(await measure(firstSide)).toBeNull();
+});
+
+it('invalidates observed readiness when a desired lane closes and excludes replayed receipts', async () => {
+    const rows = [
+        ...firstSide.slice(0, -1),
+        ...secondSide,
+        fast.observed(42, 'rtc.lifecycle', { kind: 'lane-close', peerId: 'private-b' }),
+        fast.event(53, 'rallar.browser.realtime.message', { roomRef, remotePeerId: 'private-b', data: closing }, true)
+    ];
+    expect(await measure(rows)).toMatchObject({ allReadyMs: null, readyAgents: 1, receivedEdges: 1, allReceivedMs: null });
+});
+
+it('does not credit closing receipts before promotion even when the closing barrier released earlier', async () => {
+    const control = { release: 28, receipt: 30 };
+    const early = [
+        ...transition(fast, 'private-a', 'private-b', 33, control),
+        ...transition(slow, 'private-b', 'private-a', 34, control)
+    ];
+    expect(await measure(early)).toMatchObject({ sentEdges: 2, receivedEdges: 0, allReceivedMs: null });
 });

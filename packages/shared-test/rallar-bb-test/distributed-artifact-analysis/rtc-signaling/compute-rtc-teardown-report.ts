@@ -65,7 +65,7 @@ export async function computeRtcTeardownReport(input: RtcTeardownReportInput): P
                 )
             ).length,
         closingSendAgents: agents.filter(completedClosingSend).length,
-        closingReceiptAgents: agents.filter((agent) => agent.closingReceipt).length,
+        closingReceiptAgents: agents.filter((agent) => agent.receipts.length > 0).length,
         ...computeLaneOverlap(agents, Math.min(...layouts))
     };
 }
