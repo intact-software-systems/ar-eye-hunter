@@ -4318,7 +4318,11 @@ The question on the post-admission ends and its options, word for word as put to
   continues, where `main` ended later copies `resync-required`. This includes a copy that is next in
   order and whose consumer fails until its lifetime ends: `main` delivers `[1]` and answers 3 and 4
   `resync-required`; now `[1, 3, 4]` is delivered and nobody is told 2 was lost. The WS server
-  announces no skipped sequence, and #1185 does not add one there.
+  announces no skipped sequence, and #1185 does not add one there. A copy its plan drops now reads
+  readiness before it completes, on both observers, as a release already did on `main`: a session
+  answers such a copy `resync-required` once its track stopped there, where `main`'s dispatch retried
+  it until it expired. In the fuzz this told the application of more copies in 36 of 4,400 session
+  cases, each a superset of `main`'s, and delivered the same copies.
 
   What stays open: a session (`addressed`) keeps `main`'s answer, `resync-required`, and stops there,
   until #1185 (ruled 2026-12-12, D1109). At the WS server, a copy can be handed over while another
