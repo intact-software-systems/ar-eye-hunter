@@ -958,11 +958,13 @@ so its first hop refuses it; once every handle of the first four read `acknowled
 pages armed the same one-frame loss, the relay that forwards the fifth loses that forward. Every handle
 ends; and the cell's skip guard (`HOP_ORDERED`) holds on the owner and recipient-b. Each page then records
 what the identity assessment (`assessAlmRelayedLoss`) judges after the run: some relay's loss acted; the origin
-stored a repair of each lost send, of the relayed one after it admitted a gap request for it through a relay;
-each receiver either delivered the lost send, or gave it up and was told while the origin's handle ended
-`receipt-exhausted` or `expired`; and every other send arrived once and in order. Each receiver's record
-(`skip-record-<origin>`) states which end each lost send took. The cell no longer proves that the repair beats
-the give-up (D1109): the origin's outbound batch can hold the repair past it. Its worst case, 714 s, with the
+stored a repair of each lost send, before or after any gap request, since its own retry may repair first, and
+a gap request it admitted for the relayed one came through a relay; each receiver either delivered the lost
+send, or gave it up and was told while the origin's handle ended `receipt-exhausted` or `expired`; and every
+other send arrived once and in order. Each receiver's record (`skip-record-<origin>`) states which end each lost
+send took. The cell passes when no repair reaches a receiver, for either loss: a stored repair and a told
+give-up suffice. It no longer proves that the repair beats the give-up (D1109): the origin's outbound batch can
+hold the repair past it. Its worst case, 714 s, with the
 two gap renewal cells (788 s and 783 s) puts the three-agent family over `rtc` at 2,996 s, under
 the family's limit of 3,100 s (`alm-lane-family-timeout-ms.ts`).
 

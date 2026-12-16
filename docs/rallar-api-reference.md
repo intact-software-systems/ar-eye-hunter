@@ -1114,9 +1114,11 @@ admissions stated on either carrier, cumulative over the connect (see Ordering
 below), and the sequences it skipped. The positions count events, not distinct
 copies: a repeated `before-entry` refusal or a duplicate `witnessed` counts
 again. `skipped` counts each sequence the session gave up or stepped over,
-once, except a held copy that a newer message of its key replaced and whose
-replacement expired before the gap below it ended, which is counted again as
-expired (see `onOrderingTrackBreak` below and the limits page). `orderedTrackRate` (`{ sendsPerSecond,
+once, except in two cases, where it is counted again: a held copy that a newer
+message of its key replaced and whose replacement expired before the gap below
+it ended, counted again as expired; and a sequence a hold's end told that the
+next delivery steps past and tells again (see `onOrderingTrackBreak` below and
+the limits page). `orderedTrackRate` (`{ sendsPerSecond,
 burst }`) states the rate one hop-ordered track is admitted at, so a page can
 pace itself without sending to learn it (see Ordering below).
 
@@ -2947,8 +2949,8 @@ by `orderingKey`, `senderId` and `epoch`, and is one of two kinds (D1109):
 
 - `kind: 'skipped'`: the session gave up the sequences `fromSeq` to
   `throughSeq` and delivers on in order past them. `reason` is `gave-up` (the
-  gap's last renewal timer ended unanswered, 7 s after it opened at the
-  defaults), `held-message-expired` (a copy expired before it was handed
+  gap's last renewal timer ended unanswered, 7 to 10.5 s after it opened at
+  the defaults, since each page stretches its intervals by a random factor), `held-message-expired` (a copy expired before it was handed
   over: held behind a gap, or in order while the page had no listener for it
   or closed before handing it over) or `held-message-replaced` (a later copy of
   the same supersedence key replaced a held one); `carrier` is `ws` or `rtc`.

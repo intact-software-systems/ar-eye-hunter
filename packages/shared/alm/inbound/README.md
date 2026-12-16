@@ -321,8 +321,8 @@ arrives, 4 is released, then 5. No stored row changes: 4's slot still waits on 3
 a delivery whose waited sequence has no stored slot and that the position passed waits on it no longer, only on each
 delivery still owed below it (`readOrderingPredecessor`, `isALInboundDeliveryOwedBelow`), so 4 goes before 5 in any
 claim order. A session waits on such a sequence while its release row is still to run, and that release passes it
-and states the skip ("The gap given up", below); without one it answers `resync-required`, as on `main`. At the WS
-server such a skip is not announced, and it
+and states the skip ("The gap given up", below); without one the delivery steps over it and states the skip ("The
+step-over at delivery", below). At the WS server such a skip is not announced, and it
 includes a copy that is next in order whose consumer fails until its lifetime ends: 1 delivered, 2 fails until it
 expires, then 3 and 4 are delivered where `main` answers them `resync-required`
 ([limits page](../../../../docs/rallar-alm-limits.md#delivery-and-repeats)).
@@ -1256,19 +1256,30 @@ with or without repair, since there the timer gives the gap up. Whether a run as
 request only while a live copy held behind the range asks for repair and found part of the range missing when it
 arrived, whichever copy armed the timer. A copy without repair never causes a request, a later copy that asks for
 repair is asked for by the timer already running, and a sequence no arrival found missing is never asked for; the
-give-up comes at the same 7 to 10.5 s either way. A timer whose range is filled hands on
-(`computeALInboundSessionHeldGap`): it ends the hold for the lowest run left whose own last timer is due, so stacked
-gaps end together, and arms a first timer, due as an arrival's first, only over the runs no live timer covers (a
-sequence a held copy's record stepped over, or one a held copy filled, is missing again once that copy is gone). It
-finds the live timers by reading the namespace's unfinished `renew-gap` rows on both carriers' lanes
+give-up comes at the same 7 to 10.5 s either way, and over the track's start, before anything was delivered, a run
+with no live copy held asks as on `main`. "Exactly one live timer" means: after every step, each run of missing
+sequences below the top buffered sequence, live or expired, is covered by exactly one unfinished `renew-gap` row, and
+that row can still run: it has attempts left and lives as long as the track. A missing sequence here is one no live
+copy's record steps over. A timer whose range is filled, or whose last run ended its hold, hands on: it arms a first
+timer, due as an arrival's first, over each run the track's snapshot shows missing that no live timer covers (a
+sequence a held copy's record stepped over is missing again once that copy is gone). The snapshot does not know which
+sequences a record stepped over, so such a timer can also cover another page's sequence; it asks nothing for it, since
+no arrival found it missing. Lanes that hand on at once name the same
+row, the one the track's lowest timer names, so the row is written once. It finds the live timers by reading the
+namespace's unfinished `renew-gap` rows on both carriers' lanes
 ([`readALInboundLiveGapTimers`](./gap-renewal/read-al-inbound-live-gap-timers.ts)), so the read grows with the
-namespace's unfinished inbound work. An end that waits, for a lower gap's end or for the delivery at the position
-(which waits for a listener), answers `not-ready` and runs again a first interval later without spending attempts, for
-as long as the timer lives: the track's ordering lifetime from the reveal (60 minutes by default). Many gaps opened
-together end later than their own last timer by the queue's claim order: forty gaps opened in one burst all end within
-2 s of theirs (`al-inbound-session-gap-timers.test.ts`). A passing end whose position is above the delivery progress steps over the deliveries no live copy is
-left for, states them `held-message-expired` and moves the progress with the position
-(`computeALInboundPassingStart`); while a copy there is still owed it runs again.
+namespace's unfinished inbound work. A last timer ends everything from the position through its own range in one run:
+after each committed end it reads the track again and ends the next gap. A gap below its range opened before it, so no
+gap is given up before 7 s after it opened. The one exception is a sequence a held copy's record said was another
+page's: missing again once that copy expired, it ends with the timer over it, which cannot tell when the copy expired
+without a stored field. An end that waits for the delivery at the position (which waits for a listener), answers `not-ready` and runs again a first interval later without spending attempts, for as long as the
+timer lives: the track's ordering lifetime from the reveal (60 minutes by default). An end that already committed and
+then waits spends none either. Many gaps opened together end later than their own last timer by the queue's claim
+order: forty gaps opened in one burst all end within 2 s of theirs (`al-inbound-session-gap-timers.test.ts`). A
+passing end whose position is above the delivery progress steps over the deliveries no live copy is left for, states
+them `held-message-expired` and moves the progress with the position (`computeALInboundPassingStart`); while a copy
+there is still owed it runs again. The rule is checked after every step from the stored rows by the seeded session
+fuzz `al-inbound-session-gap-rule.test.ts`.
 
 **The step-over at delivery (D1109).** At either observer a delivery whose waited sequence the position already passed,
 and that no stored slot holds, steps over it: `readOrderingPredecessor` answers `effect` only while the position is
@@ -1284,8 +1295,7 @@ answers `before-entry`, never delivered out of order. The browser folds each ski
 and tells the page's `onOrderingTrackBreak` listener. At `every-track` none of the statements run: the WS server keeps
 its timers and holds, steps over a passed sequence with no stored slot unannounced (D1106), and its entered snapshot
 and released priors are as before D1109. The cases the rule leaves (an omission statement that expired with its copy,
-a replaced copy whose replacement expired, a handler that holds a message past its lifetime, a plan without repair, a
-jump past the window) are on the [limits page](../../../../docs/rallar-alm-limits.md#ordering) and pinned in
+a replaced copy whose replacement expired, a handler that holds a message past its lifetime, a jump past the window) are on the [limits page](../../../../docs/rallar-alm-limits.md#ordering) and pinned in
 `al-inbound-session-skip-rule.test.ts`.
 
 **Limits:** a fresh recipient whose copy's prior is above 256 enters past the lost frames; a start the origin cannot

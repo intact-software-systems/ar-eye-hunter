@@ -67,10 +67,11 @@ type LossPosition = 'origin' | 'relay';
  * first hop refuses `missing-proof`, and once the first four ended each other page loses the next frame of the cell's
  * type it writes, which only a relay writes: its forward of the fifth. After the run (`assessAlmRelayedLoss`) a relay
  * lost a forward; the origin stored a repair of each lost send, before or after a gap request, since its own retry may
- * repair first, and a gap request it admitted for the relayed one came through the relay; each receiver delivered the lost send, or gave it up and was told while the origin's handle
- * ended `receipt-exhausted` or `expired`; every other send arrived once and in order. Each receiver's record states
- * which end each lost send took. The cell no longer proves that the repair beats the give-up (D1109, 7 to 10.5 s),
- * which nothing promises: the repair waits behind the origin's outbound batch.
+ * repair first, and a gap request it admitted for the relayed one came through the relay; each receiver delivered the
+ * lost send, or gave it up and was told while the origin's handle ended `receipt-exhausted` or `expired`; every other
+ * send arrived once and in order. Each receiver's record states which end each lost send took. The cell passes when no
+ * repair reaches a receiver, for either loss, so it no longer proves that the repair beats the give-up (D1109, 7 to
+ * 10.5 s), which nothing promises: the repair waits behind the origin's outbound batch.
  */
 export const relayedLossRepair: AlmConformanceScenarioDefinition = {
     scenarioId: 'relayed-loss-repair',
@@ -139,7 +140,10 @@ function toOriginCommands(origin: AlmConformanceStepInput): readonly RallarBlack
 /**
  * One phase of the track: the origin phase sends the first four, rewriting one frame of the third; the relay phase
  * sends the rest, the other pages having armed their rewrite. No handle is read between the sends after a loss, so
- * nothing waits on the repair; the phase ends once every handle it sent read `acknowledged`.
+ * nothing waits on the repair; the phase ends once every handle it sent read `acknowledged`. Every send before a loss
+ * is read before that loss is armed: the rewrite takes the next frame of the cell's type the page writes, so a first
+ * frame or an ack-timeout retry of an earlier send written after the arm would take the loss, and only `acknowledged`
+ * proves that none follows.
  */
 function toOriginPhaseCommands(
     origin: AlmConformanceStepInput,
@@ -204,8 +208,8 @@ function toHandleCommands(step: AlmConformanceMessageStepInput): readonly Rallar
 /**
  * The origin's record, once its track is done, of the gap request it admitted for the relayed loss, whose target is the
  * next send, the one that revealed the gap, and of each lost send's repair it stored. The origin repairs either loss
- * once its first hop refused the frame or its ack ran out, before or without any gap request. Each wait is a group of its own, so one
- * that matched nothing leaves the others read; the assessment judges the records after the run.
+ * once its first hop refused the frame or its ack ran out, before or without any gap request. Each wait is a group of
+ * its own, so one that matched nothing leaves the others read; the assessment judges the records after the run.
  */
 function toOriginRecord(origin: AlmConformanceStepInput): RallarBlackBoxTestParallelCommand {
     return toRecord(origin, ORIGIN_RECORD_NAME, [

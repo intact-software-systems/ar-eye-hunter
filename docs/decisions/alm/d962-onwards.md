@@ -4711,8 +4711,9 @@ The third question and its options, word for word as put to the maintainer on 20
 - Question: an ordered conversation at a browser page can stop for good. A message the sender will
   never resend leaves a gap the page asks for and then waits on forever, and a held message that
   expires or is replaced just as its gap closes is still counted as next to deliver. How should the
-  page handle these, and how is the app told? Eight questions and their options, word for word, are
-  below.
+  page handle these, and how is the app told? Eleven questions were asked. Eight of them, with
+  their options, are word for word at the end of this entry; three ("Expired first", "Receipt" and
+  "No repair") are word for word under Decision.
 - Options: as asked, below.
 - Decision: "Yes, fix it in the browser (Recommended)", "Yes, in the browser now (Recommended)",
   "Callback plus counter (Recommended)" and "Same callback, second type (Recommended)" (2026-12-12),
@@ -4756,7 +4757,8 @@ The third question and its options, word for word as put to the maintainer on 20
       no live copy's record steps over: the sequences no copy holds as `gave-up` (at a start too) and
       the buffered ones whose copies are gone as `held-message-expired`. The entered snapshot keeps
       the buffered sequences above the new position, expired ones included, and a timer whose range
-      is still missing above the new position runs again.
+      is still missing above the new position runs again. Since round 4 below, a last timer ends
+      every gap from the position through its own range in one run.
   - **Ruled with the code review, 2026-12-16, header "Expired first", word for word:**
 
     > Should #1185 also fix one more way an ordered conversation can stop for good in the browser?
@@ -4893,11 +4895,12 @@ The third question and its options, word for word as put to the maintainer on 20
     receipted track of six sends from the sender, then from the owner, on a reshaped path: the
     origin loses its own frame of the third, a relay its forward of the fifth. Its skip guard holds,
     and the identity assessment (`assessAlmRelayedLoss`) judges each page's records after the run:
-    a relay's loss acted; the origin stored a repair of each lost send, of the relayed one after it
-    admitted a gap request through a relay; each receiver delivered the lost send, or gave it up and
-    was told while the origin's handle ended `receipt-exhausted` or `expired`; every other send
-    arrived once and in order. Each receiver's record states which end each lost send took. It no
-    longer proves that the repair beats the give-up, which nothing promises: in run 49867042089 the
+    a relay's loss acted; the origin stored a repair of each lost send, before or after any gap
+    request, and a gap request it admitted for the relayed one came through a relay; each receiver
+    delivered the lost send, or gave it up and was told while the origin's handle ended
+    `receipt-exhausted` or `expired`; every other send arrived once and in order. Each receiver's
+    record states which end each lost send took. The cell passes when no repair reaches a receiver,
+    for either loss. It no longer proves that the repair beats the give-up, which nothing promises: in run 49867042089 the
     origin's repair waited 6.6 s in its outbound batch (rtc) and, on the slower runner, the send's
     lifetime ended before its repair was stored (exposure), which the assessment fails. The
     three-agent family over `rtc` is 2,996 s at worst with the three cells, under
@@ -4993,7 +4996,8 @@ The third question and its options, word for word as put to the maintainer on 20
       2 multiplied (controls at 30 % loss, 650 messages: 1,778 against `main`'s 738). Now each gap
       has exactly one live timer, its own (the inbound README's "One timer per gap at a session"):
       a filled timer ends a lower gap whose own last timer is due and arms a first timer only over
-      runs no live timer covers. Controls at 2, 10 and 30 % loss are 158, 464 and 738, as on `main`;
+      runs no live timer covers (round 4 below replaced the end and the arming). Controls at 2,
+      10 and 30 % loss are 158, 464 and 738, as on `main`;
       a 4 arriving at 6.5 s is delivered (`al-inbound-session-gap-timers.test.ts`).
     - A waiting end spent the timer row's 20 attempts, so with no listener for about 7 minutes the
       conversation stopped untold. A waiting end now answers `not-ready` and spends none.
@@ -5014,9 +5018,55 @@ The third question and its options, word for word as put to the maintainer on 20
       above); 20 tell a replaced copy twice (the limit above); 6 tell `gave-up` for a copy that
       arrived in the same millisecond as the give-up; 1 is the oracle reading a gap's opening from
       a later copy (`cut-short`, also before round 3).
+  - Round 4, the third review of #1185 (at `ef1bd616b1`), fixed test first. "Exactly one live
+    timer" now has a checked meaning: after every step, each run of missing sequences below the
+    top buffered sequence, live or expired, of a live track is covered by exactly one unfinished
+    `renew-gap` row, and that row can still run (attempts left, and it lives as long as the track).
+    A missing sequence is one no live copy's record steps over. `al-inbound-session-gap-rule.test.ts`
+    reads the rule from the stored rows after every step of seeded cases (copies for others, copies
+    without repair, latest-wins, bursts up to 60, late and repeated copies, no listener, reload,
+    two lanes of different stretch, two pages on one IndexedDB, 30 % refused commits, sleep). At
+    `ef1bd616b1` its committed seeds and the targeted tests gave 9 failed of 233. At this head
+    163 cases (50 seeds in each of three in-memory modes, 13 on IndexedDB) pass.
+    - A hand-on left a run untimed when no live copy was held behind it: the run then stopped the
+      conversation. Every run the snapshot shows missing that no live timer covers now gets a first
+      timer; lanes handing on at once name the row of the track's lowest timer, so it is written
+      once. A live timer read takes retrying rows again after the reserved ones, since another lane
+      can move a row between two reads (pinned seeds 45 and 8; seed 45 fails without it).
+    - An end that had committed and then had to wait spent an attempt and backed off. A last timer
+      now ends everything from the position through its own range in one run, and an end that
+      committed and waits spends no attempt. A 58-message gap ending in 29 pieces is delivered.
+    - Over the track's start, before anything was delivered, a run with no live copy held asked
+      nothing; as on `main` it asks again. The sender retransmits a requested sequence it sent with
+      repair and sends nothing for one sent without (`al-outbound-repair-exhaustion.test.ts`).
+    - Two parts built in this round were deleted again because no test fails without them, at 12
+      and at 50 seeds of every mode: an end that waited for lower gaps' timers, and a hand-on that
+      left out sequences a live record steps over. A lower gap opened before the timer that ends
+      it, so it is not given up before 7 s. The exception, which needs a stored field to close: a
+      sequence a record said was another page's, missing again once that copy expired, ends with
+      the timer already over it and can be given up sooner; it was another page's.
+    - What is left is stated on the limits page, each with a test in
+      `al-inbound-session-told-limits.test.ts`: a reloaded page is told that messages it delivered
+      before the reload were given up; a conversation mixing `local-inbox` and volatile copies is
+      told delivered messages were given up; time asleep counts toward the give-up.
+    - Controls at 2, 10 and 30 % loss stay 158, 464 and 738, as on `main`. The WS server is
+      unchanged: 700 every-track cases (seeds 5000 to 5699) give the same stored outcome as `main`
+      (`536662bd83`).
+    - `relayed-loss-repair`'s assessment required the relayed loss's repair to be stored after the
+      gap request; the exposure job at `ef1bd616b1` recorded the origin's own retry repairing the
+      fifth 659 ms before it admitted the request. A repair before or without the request now passes;
+      a request admitted must still have come through a relay, and a run with no stored repair
+      fails. The cell keeps reading every send before a loss `acknowledged` before arming it: the
+      armed rewrite takes the next frame of the cell's type, and only `acknowledged` proves that no
+      first frame or retry of an earlier send follows. Its 10 s ack read stays exposed to a slow
+      sender store (run 49907450459).
 - Code and tests: `packages/shared/alm/inbound/gap-renewal/compute-al-ordering-held-entry.ts`,
   `packages/shared/alm/inbound/gap-renewal/compute-al-inbound-gap-renewal.ts`,
   `packages/shared/alm/inbound/gap-renewal/al-inbound-gap-renewal.ts`,
+  `packages/shared/alm/inbound/gap-renewal/al-inbound-gap-hold-end.ts`,
+  `packages/shared/alm/inbound/gap-renewal/compute-al-inbound-gap-hand-on.ts`,
+  `packages/shared/alm/inbound/gap-renewal/read-al-inbound-live-gap-timers.ts`,
+  `packages/shared/alm/inbound/gap-renewal/compute-al-inbound-held-track-entry.ts`,
   `packages/shared/alm/inbound/al-inbound-ordered-delivery.ts`,
   `packages/shared/alm/inbound/al-inbound-durable-effect-store.ts`,
   `packages/shared/alm/inbound/al-inbound-effect-intent.ts`,
@@ -5035,8 +5085,14 @@ The third question and its options, word for word as put to the maintainer on 20
   `packages/shared-test/rallar-bb-test/conformance/alm/scenarios/relay-path/relayed-loss-repair.ts`,
   `packages/shared-test/rallar-bb-test/conformance/alm/lane/alm-lane-family-timeout-ms.ts`,
   `packages/tests/shared-test/alm-relayed-gap-renewal.test.ts`,
-  `packages/tests/shared-test/alm-relayed-loss-repair.test.ts`
-- Source: the step back on #1179 and the maintainer's ten answers, 2026-12-12, 2026-12-13 and
+  `packages/tests/shared-test/alm-relayed-loss-repair.test.ts`,
+  `packages/shared-test/rallar-bb-test/conformance/alm/identity/assess-alm-relayed-loss.ts`,
+  `packages/shared-test/rallar-bb-test/conformance/alm/identity/assess-alm-relayed-gap-renewal.ts`,
+  `packages/tests/shared-test/alm-relayed-loss-identity.test.ts`,
+  `packages/tests/shared/alm/inbound/al-inbound-session-gap-timers.test.ts`,
+  `packages/tests/shared/alm/inbound/al-inbound-session-gap-rule.test.ts`,
+  `packages/tests/shared/alm/inbound/al-inbound-session-told-limits.test.ts`
+- Source: the step back on #1179 and the maintainer's eleven answers, 2026-12-12, 2026-12-13 and
   2026-12-16; #1185.
 
 Asked with the header "Missing message", answered 2026-12-12, word for word:
