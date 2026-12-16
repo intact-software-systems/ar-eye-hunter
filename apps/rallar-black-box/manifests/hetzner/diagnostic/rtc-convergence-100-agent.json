@@ -320,6 +320,13 @@
             "operator": "sameUniqueStringSet",
             "source": "resultCache.closing-send-control.value.peerIds",
             "comparisonSource": "resultCache.opening-send-control.value.peerIds"
+          },
+          {
+            "kind": "barrier",
+            "commandId": "outcomes-collected",
+            "barrierId": "outcomes-collected",
+            "timeoutMs": 30000,
+            "runOnFailure": true
           }
         ]
       },
@@ -348,7 +355,7 @@
     "expectedFailure": false,
     "participantCount": 100,
     "transport": "realtime",
-    "recommendedTerminalTimeoutSeconds": 1206
+    "recommendedTerminalTimeoutSeconds": 1236
   },
   "description": "Require the same reciprocal layout and peers at two checkpoints 30 seconds apart. Every agent must send and receive a fresh control at each checkpoint."
 }

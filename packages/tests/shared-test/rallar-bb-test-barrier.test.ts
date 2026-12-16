@@ -12,6 +12,7 @@ import { validateRallarBlackBoxTestCommand } from '@shared-test/rallar-bb-test/c
 import { distributedRecipePreflight } from '@shared-test/rallar-bb-test/distributed-recipe-preflight/distributed-recipe-preflight.ts';
 import type {
     RallarBlackBoxTestBarrierCommand,
+    RallarBlackBoxTestCommand,
     RallarBlackBoxTestResult,
     RallarBlackBoxTestRuntime
 } from '@shared-test/rallar-bb-test/rallar-black-box-test-contracts.ts';
@@ -55,6 +56,37 @@ async function arriveAt(
 describe('recipe barrier command', () => {
     afterEach(() => {
         vi.useRealTimers();
+    });
+
+    it('refuses standalone and nested terminal arrivals, including a body loaded earlier', async () => {
+        const terminal = { ...BARRIER, runOnFailure: true };
+        const inner = { schemaVersion: 1, recipeId: 'inner', commands: [terminal] } as const;
+        const outer = (child: RallarBlackBoxTestCommand): RallarBlackBoxTestCommand => ({
+            kind: 'recipe.run',
+            recipe: { schemaVersion: 1, recipeId: 'outer', commands: [child, { kind: 'stats' }] }
+        });
+        const commands: RallarBlackBoxTestCommand[] = [
+            terminal,
+            outer({ kind: 'loop', count: 1, commands: [terminal] }),
+            outer({ kind: 'parallel', groups: [{ commands: [terminal] }] }),
+            outer({ kind: 'recipe.run', recipe: inner })
+        ];
+        for (const command of commands) {
+            expect(validateRallarBlackBoxTestCommand(command)).toMatchObject({ ok: false, error: expect.stringContaining('top-level') });
+        }
+        const runtime = createDefaultRallarBlackBoxTestRuntime();
+        expect((await runtime.run({ kind: 'recipe.load', recipe: inner })).ok).toBe(true);
+        for (const command of [...commands, outer({ kind: 'recipe.run' })]) {
+            expect((await runtime.run(command)).ok).toBe(false);
+        }
+        expect(runtime.state().events.some((event) => event.topic === RALLAR_BLACK_BOX_BARRIER_ARRIVED_TOPIC)).toBe(false);
+        expect(validateRallarBlackBoxTestCommand({ kind: 'recipe.load', recipe: inner })).toEqual({ ok: true });
+        const valid = runtime.run({ kind: 'recipe.run' });
+        await vi.waitFor(() =>
+            expect(runtime.state().events.find((event) => event.topic === RALLAR_BLACK_BOX_BARRIER_ARRIVED_TOPIC)?.payload).toMatchObject({ terminal: true })
+        );
+        runtime.recordEvent(toBarrierResolvedEvent(toResolution({ outcome: 'released', arrivedAgentIds: ['agent-1'] })));
+        expect((await valid).ok).toBe(true);
     });
 
     it('requires teardown coordination to be explicitly requested on the last barrier', () => {

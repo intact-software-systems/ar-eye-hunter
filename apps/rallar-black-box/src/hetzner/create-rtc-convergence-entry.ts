@@ -75,6 +75,13 @@ export function createRtcConvergenceCommands(): readonly RallarBlackBoxTestComma
             operator: 'sameUniqueStringSet',
             source: 'resultCache.closing-send-control.value.peerIds',
             comparisonSource: 'resultCache.opening-send-control.value.peerIds'
+        },
+        {
+            kind: 'barrier',
+            commandId: 'outcomes-collected',
+            barrierId: 'outcomes-collected',
+            timeoutMs: 30_000,
+            runOnFailure: true
         }
     ];
 }

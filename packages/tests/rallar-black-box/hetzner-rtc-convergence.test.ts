@@ -60,9 +60,10 @@ async function exercise(count: 75 | 100, change: 'none' | 'stale' | 'layout' | '
 
 describe.each([75, 100] as const)('%i agent convergence', (count) => {
     it('accepts fresh reciprocal controls across 30 seconds despite reordered neighbours', async () => {
-        const { result, sentAt } = await exercise(count, 'none');
+        const { result, sentAt, cache } = await exercise(count, 'none');
         expect(result).toMatchObject({ ok: true });
         expect(sentAt[1] - sentAt[0]).toBeGreaterThanOrEqual(30_000);
+        expect(cache['outcomes-collected']).toMatchObject({ ok: true });
     });
 
     it.each(
@@ -76,5 +77,6 @@ describe.each([75, 100] as const)('%i agent convergence', (count) => {
         const { result, cache } = await exercise(count, change);
         expect(result.ok).toBe(false);
         expect(cache[reason]).toMatchObject({ ok: false });
+        expect(cache['outcomes-collected']).toMatchObject({ ok: true });
     });
 });

@@ -5,6 +5,11 @@ import { computeAssertCommandOutcome } from '../assert/compute-assert-command-ou
 import { waitForBarrier, type WaitForBarrierInput } from '../barrier/wait-for-barrier.ts';
 import { createLayoutWait } from '../barrier/wait-for-layout.ts';
 import type { ControlClientIdentity, ControlCommandEnvelope } from '../control-protocol.ts';
+import {
+    recipeChildScope,
+    terminalBarrierIssue,
+    type CommandScope
+} from '../control/validate-barrier-control-command.ts';
 import { toRallarBlackBoxRuntimeDiagnostic } from '../diagnostics.ts';
 import { LoopCommandExecution } from '../loop/loop-command-execution.ts';
 import { ParallelCommandExecution } from '../parallel/parallel-command-execution.ts';
@@ -160,6 +165,7 @@ namespace InMemoryRallarBlackBoxTestRuntime {
     }
 
     export interface RunCommandInput extends EventOwnership {
+        readonly scope: CommandScope;
         readonly command: RallarBlackBoxTestCommand;
         readonly cachePolicy: ResultCachePolicy;
         readonly eventHistoryRunOverride: boolean;
@@ -177,6 +183,7 @@ namespace InMemoryRallarBlackBoxTestRuntime {
     }
 
     export interface CommandAdmission extends EventOwnership {
+        readonly scope: CommandScope;
         readonly eventHistoryRunOverride: boolean;
         readonly eventHistory: RallarBlackBoxEventHistoryPolicy | undefined;
         readonly captureSequence: RecipeCaptureSequence;
@@ -442,6 +449,7 @@ class InMemoryRallarBlackBoxTestRuntime implements RallarBlackBoxTestRuntime {
         const selection = owned?.selection ?? eventHistorySelection;
         const accepted = this.toCommandWithId(submitted);
         return await this.runCommand({
+            scope: 'root',
             command: accepted,
             eventHistory: selection?.policy,
             eventHistoryRunOverride: selection?.runOverride ?? false,
@@ -517,6 +525,7 @@ class InMemoryRallarBlackBoxTestRuntime implements RallarBlackBoxTestRuntime {
     ): InMemoryRallarBlackBoxTestRuntime.CommandAdmission {
         const { command, captureSequence, cacheOwner, control, resultRootCommandId } = input;
         return {
+            scope: input.scope,
             captureSequence,
             resultRootCommandId,
             eventHistory: input.eventHistory,
@@ -702,6 +711,10 @@ class InMemoryRallarBlackBoxTestRuntime implements RallarBlackBoxTestRuntime {
         if (admission.cacheOwner !== this.cacheOwner) {
             return toAssignmentChangedOutcome();
         }
+        const barrierIssue = terminalBarrierIssue(command, admission.scope);
+        if (barrierIssue) {
+            return toInvalidRecipeOutcome([barrierIssue]);
+        }
         const captureIssues = validateExecutableCommand(command);
         if (captureIssues.length > 0) {
             return toInvalidRecipeOutcome(captureIssues);
@@ -815,7 +828,10 @@ class InMemoryRallarBlackBoxTestRuntime implements RallarBlackBoxTestRuntime {
                 invocation,
                 timeoutMs: command.timeoutMs,
                 deadlineEpochMs,
-                ports: this.toCompositePorts({ ...admission, captureSequence: sequence })
+                ports: this.toCompositePorts(
+                    { ...admission, captureSequence: sequence },
+                    recipeChildScope(admission.scope)
+                )
             });
             if (outcome.status !== 'ok') {
                 await this.cleanupOwnedResources({
@@ -1118,7 +1134,8 @@ class InMemoryRallarBlackBoxTestRuntime implements RallarBlackBoxTestRuntime {
     }
 
     private toCompositePorts(
-        admission: InMemoryRallarBlackBoxTestRuntime.CommandAdmission
+        admission: InMemoryRallarBlackBoxTestRuntime.CommandAdmission,
+        childScope: CommandScope = 'nested'
     ): LoopCommandExecution.Ports & ParallelCommandExecution.Ports {
         const { captureSequence, cacheOwner, control } = admission;
         return {
@@ -1127,6 +1144,7 @@ class InMemoryRallarBlackBoxTestRuntime implements RallarBlackBoxTestRuntime {
             runChildCommand: (command) =>
                 this.runCommand({
                     command,
+                    scope: childScope,
                     cachePolicy: 'bypass',
                     eventHistory: admission.eventHistory,
                     eventHistoryRunOverride: admission.eventHistoryRunOverride,
@@ -1143,6 +1161,7 @@ class InMemoryRallarBlackBoxTestRuntime implements RallarBlackBoxTestRuntime {
                 return (command) =>
                     this.runCommand({
                         command,
+                        scope: 'nested',
                         cachePolicy: 'bypass',
                         eventHistory: admission.eventHistory,
                         eventHistoryRunOverride: admission.eventHistoryRunOverride,

@@ -42,3 +42,15 @@ it('injects the same terminal failure after the real checks in both cleanup mode
         }
     }
 });
+
+it('keeps one authored hold and budgets the membership release and longest wave', async () => {
+    const authored = await readSignalingExperiment('authored', 'coordinated');
+    const waves = await readSignalingExperiment('waves', 'coordinated');
+    const immediate = await readSignalingExperiment('waves', 'immediate');
+    const seconds = Number(authored.manifest.metadata.recommendedTerminalTimeoutSeconds);
+    expect(waves.manifest.metadata.recommendedTerminalTimeoutSeconds).toBe(seconds + 120 + 49);
+    expect(immediate.manifest.metadata.recommendedTerminalTimeoutSeconds).toBe(seconds + 120 + 49 - 30);
+    for (const entry of immediate.manifest.recipes) {
+        expect(entry.recipe?.commands.at(-1)?.commandId).toBe('same-peers');
+    }
+});

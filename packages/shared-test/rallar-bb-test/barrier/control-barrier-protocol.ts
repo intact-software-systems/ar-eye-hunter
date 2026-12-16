@@ -31,6 +31,8 @@ export type ControlBarrierFailureReason = typeof CONTROL_BARRIER_FAILURE_REASONS
 
 /** What an agent reports on reaching a barrier; the control server keys it by the envelope's agent. */
 export interface RallarBlackBoxBarrierArrival {
+    /** This agent has finished its recipe body and can no longer reach an earlier barrier. */
+    readonly terminal?: true;
     readonly barrierId: string;
     readonly timeoutMs: number;
     /** Undefined: every target agent the distributed run started takes part. */
@@ -75,6 +77,7 @@ export function toBarrierArrivedEvent(
         payload: {
             barrierId: command.barrierId,
             timeoutMs: command.timeoutMs,
+            ...(command.runOnFailure === true ? { terminal: true } : {}),
             ...(layout === undefined ? {} : { layout }),
             ...(command.participants === undefined ? {} : { participants: [...command.participants] })
         }
@@ -98,7 +101,7 @@ export function decodeBarrierArrival(event: unknown): Either<string, RallarBlack
     ) {
         return Either.ofLeft('Not a barrier arrival.');
     }
-    const { barrierId, timeoutMs, participants, layout } = event.payload;
+    const { barrierId, timeoutMs, participants, layout, terminal } = event.payload;
     if (
         !isIdentity(barrierId) ||
         typeof timeoutMs !== 'number' || !Number.isInteger(timeoutMs) || timeoutMs < 1
@@ -107,6 +110,12 @@ export function decodeBarrierArrival(event: unknown): Either<string, RallarBlack
     }
     if (participants !== undefined && !isTextList(participants)) {
         return Either.ofLeft('Barrier participants are role names.');
+    }
+    if (terminal !== undefined) {
+        if (terminal !== true || layout !== undefined) {
+            return Either.ofLeft('Only a terminal barrier may declare completion of the recipe body.');
+        }
+        return Either.ofRight({ barrierId, timeoutMs, participants, terminal });
     }
     if (layout === undefined) {
         return Either.ofRight({ barrierId, timeoutMs, participants });

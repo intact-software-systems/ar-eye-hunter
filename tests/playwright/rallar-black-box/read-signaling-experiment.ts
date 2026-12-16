@@ -1,4 +1,5 @@
 import { readFile } from 'node:fs/promises';
+import { computeDistributedRunTerminalTimeoutSeconds } from '../../../packages/shared-test/rallar-bb-test/distributed-recipe-targeting/compute-distributed-run-terminal-timeout-seconds.ts';
 import { decodeDistributedRunManifest } from '../../../packages/shared-test/rallar-bb-test/distributed-run-validation.ts';
 
 export const manifestPath =
@@ -16,7 +17,11 @@ async function selectWorkload(schedule: string, coordinated: boolean, injectClos
         if (!entry.recipe) {
             throw new Error('Expected an inline convergence recipe');
         }
-        const commands = entry.recipe.commands;
+        const commands = [...entry.recipe.commands];
+        const teardown = commands.pop();
+        if (teardown?.kind !== 'barrier' || !teardown.runOnFailure) {
+            throw new Error('Expected a coordinated convergence recipe');
+        }
         const delay = commands.find((command) => command.commandId === 'before-login');
         if (delay?.kind !== 'wait') {
             throw new Error('Expected authored login wave delay');
@@ -29,10 +34,10 @@ async function selectWorkload(schedule: string, coordinated: boolean, injectClos
         const membership = {
             ...delay,
             commandId: 'before-membership',
-            match: { kind: 'diagnostic', topic: 'rallar.browser.rtc.lifecycle' }
+            match: { kind: 'diagnostic', topic: 'rallar.browser.rtc.lifecycle' } as const
         };
         const workload = schedule === 'authored'
-            ? [...commands]
+            ? commands
             : commands.flatMap((command) =>
                 command.commandId === 'authenticated' && schedule === 'waves'
                     ? [command, membership]
@@ -50,17 +55,20 @@ async function selectWorkload(schedule: string, coordinated: boolean, injectClos
             });
         }
         if (coordinated) {
-            workload.push({
-                kind: 'barrier',
-                commandId: 'outcomes-collected',
-                barrierId: 'outcomes-collected',
-                runOnFailure: true,
-                timeoutMs: 30_000
-            });
+            workload.push(teardown);
         }
         return { ...entry, recipe: { ...entry.recipe, commands: workload } };
     });
-    const workload = decodeDistributedRunManifest({ ...decoded, recipes }).right;
+    const recommendedTerminalTimeoutSeconds = computeDistributedRunTerminalTimeoutSeconds({
+        recipes: recipes.map((entry) => entry.recipe),
+        ackTimeoutMs: decoded.ackTimeoutMs,
+        barrier: decoded.barrier
+    });
+    const workload = decodeDistributedRunManifest({
+        ...decoded,
+        recipes,
+        metadata: { ...decoded.metadata, recommendedTerminalTimeoutSeconds }
+    }).right;
     if (!workload) {
         throw new Error('Invalid membership-wave recipe');
     }

@@ -56,7 +56,7 @@ test('measures 75-agent signaling across three API replicas sharing PostgreSQL',
         readFullStackApiBaseUrl({ VITE_RALLAR_API_BASE_URL: process.env.VITE_RALLAR_API_BASE_URL_B }),
         readFullStackApiBaseUrl({ VITE_RALLAR_API_BASE_URL: process.env.VITE_RALLAR_API_BASE_URL_C })
     ];
-    const variant = process.env.RALLAR_BLACK_BOX_SIGNALING_VARIANT ?? 'immediate';
+    const variant = process.env.RALLAR_BLACK_BOX_SIGNALING_VARIANT ?? 'coordinated';
     const injectClosingFailure = process.env.RALLAR_BLACK_BOX_INJECT_CLOSING_FAILURE === '1';
     const { manifest, replicaByWorker } = await readSignalingExperiment(schedule, variant, injectClosingFailure);
     const deadlines = computeAllLocalAlmObservationDeadlines(manifest);

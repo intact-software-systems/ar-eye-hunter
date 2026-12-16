@@ -40,6 +40,7 @@ interface BarrierClock {
 
 interface ArrivalInput {
     readonly agentId: string;
+    readonly terminal?: true;
     readonly runId?: string;
     readonly barrierId?: string;
     readonly timeoutMs?: number;
@@ -88,6 +89,7 @@ function toArrival(input: ArrivalInput): ControlEventEnvelope {
             payload: {
                 barrierId,
                 timeoutMs: input.timeoutMs ?? 5_000,
+                ...(input.terminal ? { terminal: true } : {}),
                 ...(input.participants === undefined ? {} : { participants: input.participants })
             }
         }
@@ -470,6 +472,72 @@ test('the agent socket carries a due barrier resolution beside its commands', ()
 
     const frames = sent.map((text) => decodeControlBarrierEnvelope(text, { runId: 'run-1', agentId: 'agent-1' }));
     expect(frames.flatMap((frame) => frame.right === undefined ? [] : [frame.right.barrierId])).toEqual([BARRIER_ID]);
+});
+
+test('a terminal barrier must agree on its purpose and cannot end a later run on the same agents', () => {
+    const clock = { now: 10000 };
+    const service = toRunningTwoAgentRun(clock);
+    const agents = ['agent-1', 'agent-2'];
+    service.receiveClientEnvelope(toArrival({ agentId: 'agent-1', barrierId: 'conflict', terminal: true }));
+    service.receiveClientEnvelope(toArrival({ agentId: 'agent-2', barrierId: 'conflict' }));
+    expect(toResolutions(service, 'run-1', 'agent-1')).toMatchObject([{ reason: 'conflicting-arrival' }]);
+    expect(toResolutions(service, 'run-1', 'agent-2')).toMatchObject([{ reason: 'conflicting-arrival' }]);
+    for (const agentId of agents) {
+        service.receiveClientEnvelope(toArrival({ agentId, barrierId: 'outcomes', terminal: true }));
+    }
+    for (const agentId of agents) {
+        expect(toResolutions(service, 'run-1', agentId)).toMatchObject([{ outcome: 'released' }]);
+    }
+    acknowledgeDispatched(service, 'run-1', agents);
+    clock.now++;
+    assertRight(service.createDistributedRun(toDistributedManifest({ distributedRunId: 'dist-2' })));
+    assertRight(service.stageDistributedRun('dist-2'));
+    acknowledgeDispatched(service, 'run-1', agents);
+    assertRight(service.startDistributedRun('dist-2'));
+    service.receiveClientEnvelope(toArrival({ agentId: 'agent-1', barrierId: 'second' }));
+    expect(toResolutions(service, 'run-1', 'agent-1')).toEqual([]);
+    service.receiveClientEnvelope(toArrival({ agentId: 'agent-2', barrierId: 'second' }));
+    expect(toResolutions(service, 'run-1', 'agent-1')).toMatchObject([{ outcome: 'released' }]);
+});
+
+test.each([true, false])('a failed participant unblocks a prerequisite and collects both outcomes, failed first %p', async (failedFirst) => {
+    const service = toRunningTwoAgentRun({ now: 10_000 });
+    const failed = createDefaultRallarBlackBoxTestRuntime();
+    const waiting = createDefaultRallarBlackBoxTestRuntime();
+    const stop = bridgeBarrierEvents(service, [{ agentId: 'agent-1', runtime: failed }, { agentId: 'agent-2', runtime: waiting }]);
+    const run = (runtime: RallarBlackBoxTestRuntime, expected: number) =>
+        runtime.run({
+            kind: 'recipe.run',
+            recipe: {
+                schemaVersion: 1,
+                recipeId: 'race',
+                commands: [
+                    { kind: 'assert', commandId: 'connect', source: 'state.commandHistory.length', operator: 'gte', expected },
+                    { kind: 'barrier', commandId: 'connected', barrierId: 'connected', timeoutMs: 600 },
+                    { kind: 'barrier', commandId: 'outcomes', barrierId: 'outcomes', timeoutMs: 200, runOnFailure: true }
+                ]
+            }
+        });
+    try {
+        const arrived = Promise.withResolvers<void>();
+        const unsubscribe = (failedFirst ? failed : waiting).subscribe((state) => {
+            if (state.events.some((event) => event.topic === RALLAR_BLACK_BOX_BARRIER_ARRIVED_TOPIC)) {
+                arrived.resolve();
+            }
+        });
+        const first = failedFirst ? run(failed, 100) : run(waiting, 0);
+        await arrived.promise;
+        unsubscribe();
+        const second = failedFirst ? run(waiting, 0) : run(failed, 100);
+        await Promise.all([first, second]);
+        expect(waiting.state().resultCache.connected?.error?.details).toMatchObject({ reason: 'participant-failed' });
+        for (const runtime of [failed, waiting]) {
+            expect(runtime.state().resultCache.outcomes).toMatchObject({ ok: true });
+        }
+    }
+    finally {
+        stop();
+    }
 });
 
 test('two real runtimes pass one recipe barrier through the control service', async () => {

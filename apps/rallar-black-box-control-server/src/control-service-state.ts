@@ -89,6 +89,7 @@ export interface ControlRecipeBarrierParticipant {
 
 /** One recipe barrier of a control run, in memory only: a restarted control server forgets it. */
 export interface ControlRecipeBarrierState {
+    readonly terminal: boolean;
     readonly barrierId: string;
     readonly timeoutMs: number;
     /** The authored participant roles, sorted and JSON-encoded, or `every-started-agent`; arrivals must agree. */

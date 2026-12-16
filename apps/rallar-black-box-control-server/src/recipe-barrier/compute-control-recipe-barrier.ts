@@ -80,8 +80,23 @@ export function computeControlRecipeBarrierDelivery(
     read: ControlRecipeBarrierDeliveryRead
 ): ControlRecipeBarrierDelivery {
     const resolved: ControlRecipeBarrierState[] = [];
-    const delivered = [...read.run.barriers.values()].map((barrier) => {
-        const resolution = computeControlRecipeBarrierResolution(barrier, read);
+    const barriers = [...read.run.barriers.values()];
+    // A failed recipe cannot publish its root result until teardown releases. Its terminal arrival
+    // already proves it will never reach a missing prerequisite, even when that barrier opens later.
+    const finishedStartCommands = new Set<string>();
+    for (const barrier of barriers) {
+        if (!barrier.terminal || barrier.issue !== undefined) {
+            continue;
+        }
+        const arrived = new Set(barrier.arrivedAgentIds);
+        for (const participant of barrier.participants) {
+            if (arrived.has(participant.agentId) && !barrier.lateArrivalIssues[participant.agentId]) {
+                finishedStartCommands.add(participant.startCommandId);
+            }
+        }
+    }
+    const delivered = barriers.map((barrier) => {
+        const resolution = computeControlRecipeBarrierResolution(barrier, read, finishedStartCommands);
         if (resolution === barrier.resolution) {
             return toDeliveredBarrier(barrier, read.agent);
         }
@@ -120,7 +135,8 @@ export function recordControlRecipeBarrierResolutionTiming(
 
 function computeControlRecipeBarrierResolution(
     barrier: ControlRecipeBarrierState,
-    read: Pick<ControlRecipeBarrierDeliveryRead, 'run' | 'nowEpochMs'>
+    read: Pick<ControlRecipeBarrierDeliveryRead, 'run' | 'nowEpochMs'>,
+    finishedStartCommands: ReadonlySet<string>
 ): ControlBarrierResolution | undefined {
     if (barrier.resolution !== undefined) {
         return barrier.resolution;
@@ -131,6 +147,7 @@ function computeControlRecipeBarrierResolution(
     const required = layoutRound ? barrier.participants : missing;
     const participantFailed = required.some(({ agentId, startCommandId }) =>
         read.run.results.get(startCommandId)?.ok === false ||
+        (!barrier.terminal && finishedStartCommands.has(startCommandId)) ||
         (layoutRound && !read.run.agents.get(agentId)?.connected)
     );
     const expired = read.nowEpochMs >= barrier.openedAtEpochMs + barrier.timeoutMs;
@@ -164,6 +181,7 @@ function toOpenedBarrier(
     );
     return {
         barrierId: arrival.barrierId,
+        terminal: arrival.terminal === true,
         timeoutMs: arrival.timeoutMs,
         authoredParticipants: toAuthoredParticipants(arrival.participants),
         participants: participants.right ?? [],
@@ -184,7 +202,7 @@ function resolveArrivalIssue(
     agentId: string
 ): ControlBarrierFailureReason | undefined {
     if (
-        barrier.timeoutMs !== arrival.timeoutMs ||
+        barrier.terminal !== (arrival.terminal === true) || barrier.timeoutMs !== arrival.timeoutMs ||
         (barrier.layouts === undefined) !== (arrival.layout === undefined) ||
         barrier.authoredParticipants !== toAuthoredParticipants(arrival.participants)
     ) {
