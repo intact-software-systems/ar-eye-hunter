@@ -51,7 +51,7 @@ which patches will change together.
 **I can teach my drawing a tune.** Suggest a first tune from its paint,
 then let the player change each of three beats on a five-note keyboard.
 Make the sequence readable in silence. Let the player listen, start again
-or keep a tune that plays on Interact. A row of drawings can become a band.
+or keep a tune that plays on Interact. Let players trigger different drawings in turn to trade musical phrases.
 
 Check that choosing a tune leaves other abilities intact, cancel keeps the
 previous sound, mute stays in force and the same notes play in order after

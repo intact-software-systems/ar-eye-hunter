@@ -11,8 +11,8 @@ import {
 
 import { useSoundSettings } from '../controls/device-settings.tsx';
 import type { SoundBank } from '../controls/sound-bank.ts';
-import { sounds } from '../rules/object-rule.ts';
 import { RuleEditor, type RuleFocus } from '../rules/rule-editor.tsx';
+import { SoundPicker } from '../rules/sound-picker.tsx';
 import { AbilityIcon } from './ability-icon.tsx';
 import {
     abilities,
@@ -274,20 +274,7 @@ function SoundSettings({ settings, patch, audio }: SettingFields & { readonly au
     const { sound, busy, change: changeSound } = useSoundSettings();
     return (
         <>
-            <label>
-                Sound<select
-                    aria-label="Sound"
-                    value={settings.sound}
-                    onChange={(e) => {
-                        const sound = sounds.find((value) => value === e.target.value);
-                        if (sound) {
-                            patch({ sound });
-                        }
-                    }}
-                >
-                    {sounds.map((sound) => <option key={sound}>{sound}</option>)}
-                </select>
-            </label>
+            <SoundPicker value={settings.sound} choose={(sound) => patch({ sound })} />
             <button
                 disabled={busy}
                 onClick={() => {

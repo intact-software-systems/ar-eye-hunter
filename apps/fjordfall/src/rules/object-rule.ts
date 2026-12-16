@@ -1,4 +1,5 @@
 import type { WorldObject } from '../world/fjord-world.ts';
+import { tunes } from './tunes.ts';
 
 export const inputTriggers = ['Interact', 'Touch begins', 'Honk input', 'Lights input'] as const;
 export const triggers = [...inputTriggers, 'Timer', 'Proximity'] as const;
@@ -26,7 +27,8 @@ export const actions = [
     ...variableActions,
     'Wait'
 ] as const;
-export const sounds = ['Horn', 'Bell', 'Chime'] as const;
+export const instruments = ['Horn', 'Bell', 'Chime'] as const;
+export const sounds = [...instruments, ...tunes] as const;
 export const SELF = 'self';
 
 export interface VariableWrite {

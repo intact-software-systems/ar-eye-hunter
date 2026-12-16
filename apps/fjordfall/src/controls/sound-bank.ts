@@ -1,4 +1,9 @@
 import type { sounds } from '../rules/object-rule.ts';
+import {
+    frequency,
+    scoreOf,
+    type Pitch
+} from '../rules/tunes.ts';
 
 export interface SoundSettings {
     readonly muted: boolean;
@@ -25,6 +30,7 @@ export class SoundBank {
     private context: AudioContext | undefined;
     private readonly voices = new Set<OscillatorNode>();
     private readonly cues = new Set<OscillatorNode>();
+    private readonly preview = new Set<OscillatorNode>();
     private settings: SoundSettings = readSoundSettings(undefined);
     get muted() {
         return this.settings.muted;
@@ -38,25 +44,40 @@ export class SoundBank {
             this.stopCues();
         }
     }
+    private starting?: Promise<boolean>;
     unlock() {
-        if (!window.AudioContext || this.muted || this.context?.state === 'running') {
-            return;
+        if (!window.AudioContext || this.muted) {
+            return false;
+        }
+        if (this.starting) {
+            return this.starting;
+        }
+        if (this.context?.state === 'running') {
+            return true;
         }
         try {
             const context = this.context ??= new AudioContext();
-            void context.resume().catch(() => {
+            this.starting = context.resume().then(() => {
+                if (this.context !== context) {
+                    return false;
+                }
+                this.starting = undefined;
+                return !this.muted;
+            }).catch(() => {
                 if (this.context === context) {
                     this.dispose();
                 }
+                return false;
             });
+            return this.starting;
         }
         catch {
-            // The browser may refuse an audio device. Keep the game usable and retry on the next gesture.
             this.dispose();
+            return false;
         }
     }
     cue(action: keyof typeof feedback) {
-        if (!this.settings.cues || this.voices.size + feedback[action].length > 5) {
+        if (!this.settings.cues || this.voices.size + this.preview.size + feedback[action].length > 5) {
             return;
         }
         this.stopCues();
@@ -65,6 +86,15 @@ export class SoundBank {
         }
     }
     play(sound: typeof sounds[number]) {
+        this.stopPreview();
+        if (sound !== 'Horn' && sound !== 'Chime' && sound !== 'Bell') {
+            const score = scoreOf(sound);
+            if (score && this.voices.size + score.length <= 5) {
+                this.stopCues();
+                this.melody(this.voices, score);
+            }
+            return;
+        }
         if (this.voices.size + this.cues.size >= 5) {
             this.stopCues();
         }
@@ -75,6 +105,38 @@ export class SoundBank {
             duration: .65,
             type: sound === 'Horn' ? 'triangle' : 'sine'
         });
+    }
+    private auditionId = 0;
+    async audition(notes: readonly Pitch[]) {
+        this.stopPreview();
+        if (notes.length > 3 || this.muted || this.voices.size + notes.length > 5) {
+            return false;
+        }
+        const id = this.auditionId;
+        if (!await this.unlock() || !this.context || this.muted || id !== this.auditionId) {
+            return false;
+        }
+        this.stopCues();
+        this.melody(this.preview, notes);
+        return true;
+    }
+    private melody(group: Set<OscillatorNode>, notes: readonly Pitch[]) {
+        for (const [index, pitch] of notes.entries()) {
+            this.note(group, {
+                frequency: frequency[pitch],
+                delay: index * .24,
+                volume: .11,
+                duration: .35,
+                type: 'sine'
+            });
+        }
+    }
+    stopPreview() {
+        this.auditionId++;
+        for (const note of this.preview) {
+            note.stop();
+        }
+        this.preview.clear();
     }
     private note(
         group: Set<OscillatorNode>,
@@ -114,6 +176,7 @@ export class SoundBank {
         this.cues.clear();
     }
     stop() {
+        this.stopPreview();
         this.stopCues();
         for (const voice of this.voices) {
             voice.stop();
@@ -123,6 +186,7 @@ export class SoundBank {
     dispose() {
         this.stop();
         void this.context?.close().catch(() => {});
+        this.starting = undefined;
         this.context = undefined;
     }
 }

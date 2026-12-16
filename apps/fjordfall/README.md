@@ -201,6 +201,23 @@ Open **My companion** to change movement whenever you like. Your choice survives
 | --- | --- | --- |
 | ![Winged boot at 10 metres](first-play/phone-companion-aloft.png) | ![Trout in open water](first-play/phone-companion-swimming.png) | ![Waiting for water in My companion](first-play/phone-companion-dry-world.png) |
 
+### Magic paint and musical drawings
+
+Draw a boot or try the trout, then choose **Make 3D**. Both tools are in the solo Create workshop. You can also open an existing drawing for editing.
+
+1. Open **Magic paint**. Pick a colour and material, then try **Starlight** for a pulse, **Tide** for ripples or **Embers** for glowing cracks. Change another colour in the same preview. Custom faces keep their own finish. If a hidden or locked part shares a paint, show or unlock it first.
+2. Pause the preview, **Start over**, **Cancel** or **Keep paint**. Reduced motion starts paused. **Undo** reverses the whole mix in one step.
+3. Open **Make music**. Three notes come from the drawing’s most common paints. Select beat 1 and tap **G**, **E**, **C** in turn. **Listen** plays all three. **From colours** restores the suggestion. You can compose and save while muted.
+4. **Keep tune** sets the drawing’s **Play sound** ability, replacing its previous sound. **Cancel** keeps the old sound. Place the drawing or apply your edits. Enter the world, move close and tap **Interact** or press **E**. Try alternating between two drawings.
+
+| Mix two paints | Compose a tune |
+| --- | --- |
+| ![Starlight and Tide on a trout](first-play/phone-magic.png) | ![Three beats and a five-note keyboard](first-play/phone-music.png) |
+
+![A painted boot with its suggested tune on a small landscape screen](first-play/phone-boot-score.png)
+
+A tune uses three of the five audio voices. Leave a beat between tunes if several sounds are already playing. Worlds with songs need a version of Fjordfall that recognises the new sounds.
+
 ### Wake up a drawing
 
 Draw something, tap **Make 3D** and choose **Bring to life**. Watch your drawing stir and scatter sparks in its own colours. If you gave it eyes, watch them open. Sound follows the game setting. Choose any action immediately or tap **Skip awakening**. Use **Replay awakening** to watch again. With reduced motion, enjoy a still greeting and choose **See preview** when ready.

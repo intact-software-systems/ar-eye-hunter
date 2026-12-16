@@ -1,4 +1,10 @@
-import { afterEach, expect, it, vi } from 'vitest';
+import {
+    afterEach,
+    expect,
+    it,
+    vi
+} from 'vitest';
+
 import { SoundBank } from '../../../../apps/fjordfall/src/controls/sound-bank.ts';
 
 afterEach(() => vi.unstubAllGlobals());
@@ -85,5 +91,52 @@ it('recovers on a later gesture after an audio device rejects startup', () => {
     audio.unlock();
     audio.play('Chime');
     expect(notes).toHaveLength(1);
+    audio.dispose();
+});
+
+it('plays the three notes on successive beats and respects game-only sound and mute', () => {
+    const { audio, notes } = open();
+    audio.unlock();
+    audio.configure({ muted: false, cues: false });
+    audio.play('Song GEC');
+    expect(notes.map((note) => note.frequency.value)).toEqual([392, 330, 262]);
+    expect(notes.map((note) => note.start.mock.calls[0][0])).toEqual([0, .24, .48]);
+    audio.configure({ muted: true, cues: false });
+    audio.play('Song AAA');
+    expect(notes).toHaveLength(3);
+    audio.dispose();
+});
+
+it('reports a rejected resume and allows a later audition to recover', async () => {
+    const { audio, notes } = open();
+    const Working = window.AudioContext;
+    class Blocked extends Working {
+        async resume() {
+            throw new Error('Audio suspended');
+        }
+    }
+    vi.stubGlobal('AudioContext', Blocked);
+    expect(await audio.audition(['A'])).toBe(false);
+    vi.stubGlobal('AudioContext', Working);
+    expect(await audio.audition(['C'])).toBe(true);
+    expect(notes.at(-1)?.frequency.value).toBe(262);
+    audio.dispose();
+});
+
+it('never starts an audition that was dismissed while audio resumed', async () => {
+    const { audio, notes } = open();
+    const pending = audio.audition(['C', 'E', 'A']);
+    audio.stopPreview();
+    expect(await pending).toBe(false);
+    expect(notes).toHaveLength(0);
+    audio.dispose();
+});
+
+it('skips a whole tune when fewer than three voices are available', () => {
+    const { audio, notes } = open();
+    audio.unlock();
+    audio.play('Song ECA');
+    audio.play('Song DGG');
+    expect(notes.map((note) => note.frequency.value)).toEqual([330, 262, 440]);
     audio.dispose();
 });

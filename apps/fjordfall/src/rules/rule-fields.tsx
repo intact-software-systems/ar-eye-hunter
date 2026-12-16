@@ -5,7 +5,6 @@ import {
     namedActions,
     SELF,
     simpleActions,
-    sounds,
     triggers,
     variableChecks,
     type RuleAction,
@@ -13,6 +12,7 @@ import {
     type RuleTrigger
 } from './object-rule.ts';
 import { triggerLabels, type RuleDraft } from './rule-draft.ts';
+import { SoundPicker } from './sound-picker.tsx';
 
 interface RuleFieldsProps {
     readonly draft: RuleDraft;
@@ -141,20 +141,19 @@ export function ActionFields({ action, change, parts, animated, names }: ActionF
                 </select>
             </label>
             {action?.kind === 'Play sound' && (
-                <label>
-                    Sound<select
-                        value={action.sound}
-                        onChange={(event) => {
-                            const sound = sounds.find((value) => value === event.target.value);
-                            if (sound) {
-                                change({ ...action, sound });
-                            }
-                        }}
-                    >
-                        {sounds.map((sound) => <option key={sound}>{sound}</option>)}
-                    </select>
-                </label>
+                <SoundPicker
+                    value={action.sound}
+                    choose={(sound) => change({ ...action, sound })}
+                />
             )}
+            <ActionDetails action={action} change={change} parts={parts} names={names} />
+        </>
+    );
+}
+
+function ActionDetails({ action, change, parts, names }: Omit<ActionFieldsProps, 'animated'>) {
+    return (
+        <>
             {action && (action.kind === 'Start animation' || action.kind === 'Stop animation')
                 ? (
                     <label>

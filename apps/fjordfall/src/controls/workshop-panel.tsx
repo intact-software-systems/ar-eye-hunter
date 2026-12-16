@@ -1,13 +1,14 @@
 import type { ReactNode } from 'react';
-import { MagicPaint } from '../materials/magic-paint.tsx';
 
 import { EditFace } from '../drawing/face-workshop.tsx';
+import { MagicPaint } from '../materials/magic-paint.tsx';
 import { EditSwimming } from '../swimming/edit-swimming.tsx';
 import { PersonalityPicker } from '../swimming/personality-picker.tsx';
 import { RestControls } from '../swimming/rest-controls.tsx';
 import { SwimWorkshop } from '../swimming/swim-workshop.tsx';
 import type { GroundPoint, WorldObject } from '../world/fjord-world.ts';
 import type { Studio } from '../world/studio.ts';
+import { MusicMaker } from './music-maker.tsx';
 import type { SoundBank } from './sound-bank.ts';
 import './workshop-panel.css';
 
@@ -38,6 +39,7 @@ export function WorkshopPanel({ studio, audio, item, children, buildSpot }: Work
                 {!studio.room && (
                     <div className="creative-tools">
                         <MagicPaint studio={studio} item={item} />
+                        <MusicMaker studio={studio} item={item} audio={audio} />
                     </div>
                 )}
                 {!studio.room && item.swim && <SwimmerTools studio={studio} item={item} />}

@@ -50,3 +50,4 @@ The [decision record](README.md) describes the format. The area uses the prefix 
 - [FJ46](fjordfall/fj46.md#fj46) Teach the current companion named tricks and copy its moves — In force
 - [FJ47](fjordfall/fj47.md#fj47) Build and decorate a cabin at the companion’s saved spot — In force
 - [FJ48](fjordfall/fj48.md#fj48) Wake a drawing and remember a companion’s personality and favourite interaction — In force
+- [FJ49](fjordfall/fj49.md#fj49) Mix magic paint by pigment and compose three-note songs for drawings — In force
