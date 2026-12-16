@@ -1237,21 +1237,40 @@ delivered anything, or whose start range's revealing copy owes no start (an unre
 included), keeps the mid-track behaviour: the fourth request goes out and the track waits.
 
 **The gap given up (D1109).** At a browser session (any `orderingObserver` but `every-track`) every gap timer ends a
-hold (`heldStart`, set by the admission that arms it), whatever the position. When the last one comes due with the
-gap still open, the same rule, `computeALOrderingHeldEntry`, gives the missing sequences up: above a position it
-reaches only across the run of buffered sequences that follows the gap, so a later gap waits for its own last timer,
-and the copy it enters at is recorded `omitted` with the position as its prior, so its delivery waits on the delivery
-at the position. The run's copies are released in order, and an `ordering-skip` inbound diagnostic states each range
-given up (`reason: 'gave-up'`), and each expired copy the end passed that no live copy already waits past as
-`held-message-expired` (a replaced copy was stated by the admission that deleted it). A release that finds its slot gone passes it the same way (`passGoneSlot` in
-[`al-inbound-ordered-delivery.ts`](./al-inbound-ordered-delivery.ts), over `readGoneSlot`): once no delivery below it
-is owed, the progress steps over the sequence, guarded by the progress it read. The skip is stated once: by the
-admission that deleted a replaced copy, and otherwise by the release; a release that finds a slot already waiting past
-its gone one states nothing more. The
-session sends no receipt for a sequence it gave up, and a copy of it that arrives later is `stale` and answers
-`before-entry`, never delivered out of order. The browser folds each skip into `readUsage().ordering.skipped` and tells
-the page's `onOrderingTrackBreak` listener. At `every-track` none of this runs: the WS server keeps its timers and
-holds, steps over a passed sequence with no stored slot unannounced (D1106) and states no skip.
+hold (`heldStart`, set by the admission that arms it), whatever the position. When the last one comes due, the end
+reads the track again and computes the gap still missing from that read, so a copy that arrived since gives up nothing
+and a range filled meanwhile ends nothing; a gap above a lower one waits for the lower one to end first. The same rule,
+`computeALOrderingHeldEntry`, gives the missing sequences up: at a start, as above a position, it reaches across the run of buffered
+sequences that follows the gap and across a live copy whose record names a prior that run reaches, so a later gap
+waits for its own last timer, and the copy it enters at is recorded `omitted` with the position as its prior, so its
+delivery waits on the delivery at the position. The entered snapshot keeps every buffered sequence above the new
+position, expired ones included, so a later end still passes them. The run's copies are released in order, and an
+`ordering-skip` inbound diagnostic states what the end passed that no live copy's record steps over: each sequence no
+copy holds as given up (`reason: 'gave-up'`), at a start too, and each buffered one whose copy is gone as
+`held-message-expired`. A timer whose range is still missing above the new position runs again, and one whose range
+is filled runs on over the gap the track still holds copies behind (`computeALInboundSessionHeldGap`): a sequence a
+held copy's record stepped over is missing, unrevealed, once that copy expired, so a held copy behind a gap always has
+a live timer. A passing end whose position is above the delivery progress steps over the deliveries no live copy is
+left for, states them `held-message-expired` and moves the progress with the position
+(`computeALInboundPassingStart`); while a copy there is still owed it runs again.
+
+**The step-over at delivery (D1109).** At either observer a delivery whose waited sequence the position already passed,
+and that no stored slot holds, steps over it: `readOrderingPredecessor` answers `effect` only while the position is
+below the waited sequence, `resync-required` only when the track is gone, and otherwise nothing to wait on. At a
+session the delivery that completes past such sequences states them, from its own committed completion: every sequence
+between the progress it read (`completedThrough`) and the one it waited on as `held-message-expired`, and its own
+sequence as `held-message-replaced` when its plan dropped it as `superseded` (`resolveALInboundUndeliveredOutcome`).
+So a copy that arrived in order but expired before it was handed over, because the page had no listener for it yet or
+closed first, is stepped over by the next delivery, as a held copy that expired just as its gap closed is; release
+rows expire with their message. A held copy a newer message of its key replaced is stated by the admission that
+deleted it. The session sends no receipt for a sequence it gave up, and a copy of it that arrives later is `stale` and
+answers `before-entry`, never delivered out of order. The browser folds each skip into `readUsage().ordering.skipped`
+and tells the page's `onOrderingTrackBreak` listener. At `every-track` none of the statements run: the WS server keeps
+its timers and holds, steps over a passed sequence with no stored slot unannounced (D1106), and its entered snapshot
+and released priors are as before D1109. The cases the rule leaves (an omission statement that expired with its copy,
+a replaced copy whose replacement expired, a handler that holds a message past its lifetime, a plan without repair, a
+jump past the window) are on the [limits page](../../../../docs/rallar-alm-limits.md#ordering) and pinned in
+`al-inbound-session-skip-rule.test.ts`.
 
 **Limits:** a fresh recipient whose copy's prior is above 256 enters past the lost frames; a start the origin cannot
 serve (its retention ended, it left, or the path repairs nothing) holds the later copies until the bounded hold ends

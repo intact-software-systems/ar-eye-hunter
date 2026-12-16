@@ -7,6 +7,7 @@ import {
 import type { ALOrderingObservation, ALOrderingTrackSnapshot, ALSeqRange } from '../../../al-contracts/al-runtime.ts';
 import { computeALOrderingMissingRanges } from '../../compute-al-ordering-observation.ts';
 import { toALOrderingTrackStartInput } from '../admission/is-al-ordering-track-start-owed.ts';
+import type { ALOrderingObserver } from '../admission/resolve-al-ordering-observer-role.ts';
 import type {
     ALInboundCommitBundle,
     ALInboundDurableEffect,
@@ -62,6 +63,24 @@ export function computeALInboundStillMissingRanges(
         range.to + 1,
         new Set(position.bufferedSeqs)
     );
+}
+
+/**
+ * At a session, the span from the first sequence missing above the position to the last below its top held copy: the
+ * gap the track holds copies behind. None at the WS server or with nothing held.
+ */
+export function computeALInboundSessionHeldGap(
+    position: ALOrderingTrackSnapshot,
+    observer: ALOrderingObserver
+): ALSeqRange | undefined {
+    if (observer === 'every-track' || position.bufferedSeqs.length === 0) {
+        return undefined;
+    }
+    const missing = computeALInboundStillMissingRanges(
+        { from: position.lastContiguousSeq + 1, to: Math.max(...position.bufferedSeqs) },
+        position
+    );
+    return missing.length === 0 ? undefined : { from: missing[0]!.from, to: missing.at(-1)!.to };
 }
 
 /** The factor this receiver stretches every renewal interval by, between 1 and the most a stretch may be. */

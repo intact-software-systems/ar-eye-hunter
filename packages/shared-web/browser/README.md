@@ -318,7 +318,10 @@ Message ownership is concentrated under [`messages/`](./messages/):
   is the page's one `rallar.messages.onOrderingTrackBreak` listener set (D1109).
   A hop-ordered track at a browser session is delivered in order, and the page
   is told what was skipped: the session gives up a gap its last renewal timer
-  leaves open, 7 to 10.5 s after it opened (inbound README, "The gap given up").
+  leaves open, 7 to 10.5 s after it opened (inbound README, "The gap given up"),
+  and its next delivery steps over a message that expired or was replaced
+  before it was handed over, as when the page had no listener for it yet
+  (inbound README, "The step-over at delivery").
   The set is composed once per page in
   [create-browser-participant-core.ts](./composition/create-browser-participant-core.ts)
   and bound to each connect's `storage` diagnostics port by the middleware. Each

@@ -2017,8 +2017,9 @@ Notes on the rows that need them:
   carry principal state across runs, and about 160 room creates a run are refused because every
   role ensures its room.
 - **G7.** The carrier matrix of #922 states each single-carrier proof as a cell (T4 in section
-  5.7). Of this item's list: the recovery owner is asserted over `ws` too, where `ordering-resync`
-  waits for its absence when the lane records an owner; `all` is pinned by unit tests as a refusal
+  5.7). Of this item's list: the page's track-break listener (`rallar.messages.onOrderingTrackBreak`,
+  D1109) is asserted over `ws` too, where `ordering-resync` waits for its absence when the lane records
+  a listener; `all` is pinned by unit tests as a refusal
   at the call on every carrier; `repair-exhausted` runs over `ws` in the lane, where the server is
   the one requester; `fenced-rejection` over the RTC carriers and `repair-exhausted` over the
   fallback strategy are `unproven` proofs of the matrix; T1 slice 5 closed the second with a lane

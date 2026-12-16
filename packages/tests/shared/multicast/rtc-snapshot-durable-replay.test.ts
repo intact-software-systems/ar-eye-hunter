@@ -259,7 +259,9 @@ describe('RTC admitted-message consumption', () => {
         }
     });
 
-    it('requests resynchronization when its predecessor retry work has expired', async () => {
+    // A session steps over a predecessor whose stored copy expired with its retry work before it was handed over, and
+    // delivers the next in order (D1109, ruled 2026-12-16).
+    it('steps over a predecessor whose retry work has expired and delivers the next', async () => {
         const fixture = createReplayFixture(
             false,
             createDefaultInMemoryALInboundRuntimeStores({
@@ -281,14 +283,13 @@ describe('RTC admitted-message consumption', () => {
 
             await fixture.runtime.admitIncomingMessage(second, { kind: 'rtc-peer', peerId: 'sender' });
 
-            expect(fixture.delivered).toEqual([]);
             await expect.poll(async () => {
                 await fixture.engine.runOnce();
-                return fixture.controls.map(parseALControlMessage);
-            }).toContainEqual({
-                type: 'nack',
-                payload: expect.objectContaining({ msgId: second.id.msgId, reason: 'resync-required', missingRanges: [] })
-            });
+                return fixture.delivered;
+            }).toEqual([second.id.msgId]);
+            expect(fixture.controls.map(parseALControlMessage)).not.toContainEqual(
+                expect.objectContaining({ type: 'nack' })
+            );
         }
         finally {
             await fixture.runtime.dispose();

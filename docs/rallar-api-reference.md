@@ -1113,8 +1113,10 @@ ledger it states `repliesHeld`, the retained deliveries that hold a matched repl
 admissions stated on either carrier, cumulative over the connect (see Ordering
 below), and the sequences it skipped. The positions count events, not distinct
 copies: a repeated `before-entry` refusal or a duplicate `witnessed` counts
-again. `skipped` counts each sequence the session gave up or passed once (see
-`onOrderingTrackBreak` below). `orderedTrackRate` (`{ sendsPerSecond,
+again. `skipped` counts each sequence the session gave up or stepped over,
+once, except a held copy that a newer message of its key replaced and whose
+replacement expired before the gap below it ended, which is counted again as
+expired (see `onOrderingTrackBreak` below and the limits page). `orderedTrackRate` (`{ sendsPerSecond,
 burst }`) states the rate one hop-ordered track is admitted at, so a page can
 pace itself without sending to learn it (see Ordering below).
 
@@ -1139,7 +1141,8 @@ sends for 60 minutes, as long as a durable message's own rows, so a cancelled
 message picked up late within that hour still does not send; the browser's
 record of the tracks it has resynchronized for 5 minutes after the track's last
 resynchronization and for at most 256 tracks, so a track that needs a resync
-again after longer than that calls the channel's recovery handler again; and
+again after longer than that tells `rallar.messages.onOrderingTrackBreak`
+again; and
 RTC round-trip measurements are numbered from one counter for all peers, with
 no entry per peer. Each of the browser's inbound stores also keeps at most 256
 ordering snapshots (`AL_INBOUND_MAX_ORDERING_TRACKS`, D191): the track that
@@ -2799,7 +2802,12 @@ arrives, so its renewed requests keep crossing the relay as a directly linked
 recipient's do, and an ended receipt keeps its row for them. Under persistent
 loss the handle of the message that revealed the gap therefore reads `failed`
 (`failure.kind: 'receipt-exhausted'`), never `acknowledged` for a delivery that
-did not happen.
+did not happen. The converse does not hold at a browser session: it holds the
+copy unconfirmed until it gives the gap up, 7 to 10.5 s after the gap opened,
+and then delivers it (D1109), while the sender's receipt runs out after about
+8 s (4 repairs, 2 s apart), so the handle can read `failed` with
+`receipt-exhausted` for a message delivered a moment later. Read
+`receipt-exhausted` there as "may have been delivered" (the limits page).
 
 **Limits:** a live-only send records no positions; in a cluster the dequeue
 records every captured session with a live connection generation anywhere, and a
@@ -2940,11 +2948,17 @@ by `orderingKey`, `senderId` and `epoch`, and is one of two kinds (D1109):
 - `kind: 'skipped'`: the session gave up the sequences `fromSeq` to
   `throughSeq` and delivers on in order past them. `reason` is `gave-up` (the
   gap's last renewal timer ended unanswered, 7 s after it opened at the
-  defaults), `held-message-expired` (a held copy expired before its release)
-  or `held-message-replaced` (a later copy of the same supersedence key
-  replaced a held one); `carrier` is `ws` or `rtc`. A sequence the sender
-  omitted on purpose is no skip and is not told. A copy of a skipped sequence
-  that arrives after the skip is dropped, never delivered out of order.
+  defaults), `held-message-expired` (a copy expired before it was handed
+  over: held behind a gap, or in order while the page had no listener for it
+  or closed before handing it over) or `held-message-replaced` (a later copy of
+  the same supersedence key replaced a held one); `carrier` is `ws` or `rtc`.
+  The session steps over such a sequence where its next delivery reads its
+  predecessor, so the conversation goes on in order. A sequence the sender
+  omitted on purpose is no skip and is not told, while the copy that said so
+  lives. A copy of a skipped sequence that arrives after the skip is dropped,
+  never delivered out of order. A conversation whose plan has no repair, or
+  that jumps past the 256-sequence window, is not given up; the limits page
+  states these and the other cases the rule leaves.
 - `kind: 'resync-required'`: the session can no longer order the sender's
   messages on that track, told once per track (ordering key, sender, epoch)
   while it goes on resynchronizing (a track that resynchronizes again after 5

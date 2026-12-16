@@ -515,7 +515,7 @@ export const GROWTH_SURFACES: readonly GrowthSurface[] = [
     toPageHeapSurface(
         56,
         'browser ordering track break conversations, unnamed skips and resynchronized tracks',
-        'packages/shared-web/browser/connection/browser-ordering-track-breaks.ts'
+        'packages/shared-web/browser/messages/browser-ordering-track-breaks.ts'
     ),
     {
         id: 57,

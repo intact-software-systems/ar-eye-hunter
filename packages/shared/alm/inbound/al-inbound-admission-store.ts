@@ -62,7 +62,6 @@ import {
 } from './al-inbound-canonical-message.ts';
 import {
     ALInboundDurableEffectStore,
-    type ALInboundGoneSlotRead,
     type ALInboundOrderedDeliveryRead,
     type ALInboundOrderedSuccessor
 } from './al-inbound-durable-effect-store.ts';
@@ -499,9 +498,6 @@ export interface ALInboundAdmissionStore extends ALReadyable {
         observer: ALOrderingObserver
     ): Promise<ALInboundOrderedDeliveryRead>;
 
-    /** Where a release whose slot is gone, expired or deleted, stands on its track, in one read. */
-    readGoneSlot(trackKey: string, seq: number, observer: ALOrderingObserver): Promise<ALInboundGoneSlotRead>;
-
     /**
      * The delivery row named by the track's slot after `completedThrough`, in one read; absent when no slot stands
      * there (the next message is not admitted, or the track continues after an omission) or the slot names no delivery.
@@ -833,10 +829,6 @@ class ProviderBackedALInboundAdmissionStore implements ALInboundAdmissionStore {
         observer: ALOrderingObserver
     ): Promise<ALInboundOrderedDeliveryRead> {
         return await this.effects.readOrderedDelivery(trackKey, beforeSeq, observer);
-    }
-
-    async readGoneSlot(trackKey: string, seq: number, observer: ALOrderingObserver): Promise<ALInboundGoneSlotRead> {
-        return await this.effects.readGoneSlot(trackKey, seq, observer);
     }
 
     async readOrderedSuccessor(

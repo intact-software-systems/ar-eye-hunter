@@ -116,6 +116,8 @@ export interface RtcRelayOverlayFixtureInput {
 /** A real RTC receive pipeline for one relay: inbound admission, the relay row, and its own forwarding. */
 export interface RtcRelayOverlayFixture {
     receive(message: ALMessage, fromPeerId: string): Promise<void>;
+    /** Receives a message without waiting for its work, which stays due while the session has no inbox listener. */
+    receiveUnsettled(message: ALMessage, fromPeerId: string): Promise<void>;
     /** Receives each of `messages` from `fromPeerId` in order, then waits once for the work they queued. */
     receiveEach(messages: readonly ALMessage[], fromPeerId: string): Promise<void>;
     readSent(peerId: string): Promise<readonly ALMessage[]>;
@@ -123,6 +125,10 @@ export interface RtcRelayOverlayFixture {
     readSentControls(peerId: string): Promise<readonly ALPeerControlMessage[]>;
     /** The messages this session delivered to its own inbox, in arrival order. */
     readonly delivered: readonly ALMessage[];
+    /** Removes the session's inbox listener, as an application that has not subscribed yet has none. */
+    stopListening(): void;
+    /** Adds the inbox listener again, which records what the session delivers in `delivered`. */
+    listen(): void;
     /** Admits a message this session sends, as the browser sender hands it to the RTC carrier. */
     enqueue(message: ALMessage): Promise<ALOutboundEnqueueResult>;
     /** Replaces the room this relay sees, as a membership change reaches it. */
@@ -215,11 +221,7 @@ class RtcRelayOverlaySession implements RtcRelayOverlayFixture {
         this.outboundAdmissionStore = dependencies.outboundResources.admissionStore;
         const { connection, service } = dependencies;
         service.setRttReportingPeerIds([]);
-        service.onAllInboxMessagesDo({
-            onMessage: async (message) => {
-                this.delivered.push(message);
-            }
-        });
+        this.listen();
         this.ready = Promise.all(neighbourPeerIds.map((peerId) => {
             connection.service.ensurePeerConnectionStarted(peerId, true);
             const peer = connection.service.readPeer(peerId);
@@ -231,16 +233,32 @@ class RtcRelayOverlaySession implements RtcRelayOverlayFixture {
         }));
     }
 
+    listen(): void {
+        this.dependencies.service.onAllInboxMessagesDo({
+            onMessage: async (message) => {
+                this.delivered.push(message);
+            }
+        });
+    }
+
+    stopListening(): void {
+        this.dependencies.service.removeInboxMessageCallback('*');
+    }
+
     async receive(message: ALMessage, fromPeerId: string): Promise<void> {
         await this.receiveEach([message], fromPeerId);
     }
 
-    async receiveEach(messages: readonly ALMessage[], fromPeerId: string): Promise<void> {
+    async receiveUnsettled(message: ALMessage, fromPeerId: string): Promise<void> {
         await this.ready;
-        const { connection, inboundStores, outboundResources } = this.dependencies;
+        await this.dependencies.connection.nativePeer(fromPeerId).channels[0].receive(JSON.stringify(message));
+    }
+
+    async receiveEach(messages: readonly ALMessage[], fromPeerId: string): Promise<void> {
         for (const message of messages) {
-            await connection.nativePeer(fromPeerId).channels[0].receive(JSON.stringify(message));
+            await this.receiveUnsettled(message, fromPeerId);
         }
+        const { inboundStores, outboundResources } = this.dependencies;
         await waitForOwnedQueueWork(inboundStores.workQueue);
         await waitForOwnedQueueWork(outboundResources.workQueue);
     }

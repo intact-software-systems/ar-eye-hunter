@@ -248,7 +248,11 @@ What the sender reads, on the handle's `lifecycle()`
   timed-out aggregate at the message deadline, naming the missing recipient, and keeps its final
   snapshot"; the lane cell `missing-recipient-retry`).
 - **`failed` with `failure.kind: 'receipt-exhausted'`.** The sender's own retries ran out, or a hop
-  refused the message for good.
+  refused the message for good. It does not prove the message was not delivered: a browser page
+  holding it behind a lost message delivers it once it gives that one up, 7 to 10.5 s after the gap
+  opened, which can be after the receipt ran out (D1109). Sending again after `receipt-exhausted`
+  can show the same content twice; to recognise a repeat, give the content your own message id and
+  let the receiving app drop one it has already handled.
 - **`rejected`.** A carrier, the server or a peer refused the send; `evidence.failure` or
   `evidence.relayRejection` names who and why.
 

@@ -132,10 +132,20 @@ function isObservedProgressStep(completedThrough: number, bundle: ALInboundCommi
     const witnessedPosition = bundle.mutations.find((candidate) => candidate.kind === 'set-ordering')?.snapshot;
     // Of the admissions that move a track, only a witness retains no slot for its copy.
     const witnessed = !bundle.mutations.some((candidate) => candidate.kind === 'set-buffered');
-    return completedThrough === observedCompletedThrough || (witnessedPosition !== undefined && witnessed &&
-        completedThrough === computeALInboundWitnessedCompletedThrough({
-                completedThrough: observedCompletedThrough,
-                previousPosition: observed.ordering.snapshot?.lastContiguousSeq ?? 0,
-                witnessedPosition: witnessedPosition.lastContiguousSeq
-            }));
+    if (completedThrough === observedCompletedThrough) {
+        return true;
+    }
+    if (witnessedPosition === undefined || !witnessed) {
+        return false;
+    }
+    const previousPosition = observed.ordering.snapshot?.lastContiguousSeq ?? 0;
+    // A hold's end that steps over deliveries no copy is left for moves the progress with the position.
+    const undeliverable = !observed.ordering.buffered.some((slot) =>
+        slot.seq > observedCompletedThrough && slot.seq <= previousPosition
+    );
+    return completedThrough === computeALInboundWitnessedCompletedThrough({
+        completedThrough: observedCompletedThrough,
+        previousPosition: undeliverable ? observedCompletedThrough : previousPosition,
+        witnessedPosition: witnessedPosition.lastContiguousSeq
+    });
 }

@@ -5,7 +5,10 @@ import { toALOrderingTrackKey, type ALOrderingObservation } from '../../al-contr
 import { resolveALMessageExpireAtMs } from '../../al-contracts/expiry/resolve-al-message-expire-at-ms.ts';
 import { NonRetryableException } from '../../queuebox/resource-inbox/create-default-resource-inbox-dequeuer.ts';
 import { toALInboundUndeliveredOwnerMutation } from './admission/al-inbound-delivery-mutations.ts';
-import { computeALInboundDeliveryCompletion } from './admission/al-inbound-delivery-progress.ts';
+import {
+    computeALInboundDeliveryCompletion,
+    computeALInboundWaitedSeq
+} from './admission/al-inbound-delivery-progress.ts';
 import {
     computeALInboundBufferedRelease,
     type ALInboundBufferedRelease
@@ -15,6 +18,7 @@ import { validateALInboundCommitBundle } from './admission/validate-al-inbound-c
 import type { ALInboundBufferedReleaseReadDto, ALInboundCommitBundle } from './al-inbound-admission-store.ts';
 import {
     resolveALInboundUndeliveredDisposition,
+    resolveALInboundUndeliveredOutcome,
     shouldRetryALInboundDelivery,
     type ALInboundEffectIntent
 } from './al-inbound-effect-intent.ts';
@@ -68,8 +72,11 @@ export namespace ALInboundOrderedDelivery {
     /** What a delivery answers its claim: completed, or `retry`, which hands the work back. */
     export type Completion = Completed | 'retry';
 
-    /** Whether a completed message was handed to the application, which its owner row states to a later copy. */
-    export type Outcome = 'delivered' | 'undelivered';
+    /**
+     * Whether a completed message was handed to the application, which its owner row states to a later copy; `replaced`
+     * is undelivered because a newer message of its supersedence key replaced it.
+     */
+    export type Outcome = 'delivered' | 'undelivered' | 'replaced';
 
     /**
      * A delivery's readiness on its track: `ready` names the `completedThrough` it was decided at, which its completion
@@ -191,9 +198,7 @@ export class ALInboundOrderedDelivery {
             nowMs: this.dependencies.clock.nowMs()
         });
         if (!read) {
-            return this.dependencies.orderingObserver === 'every-track'
-                ? await this.confirmCompletion(trackKey, seq)
-                : await this.passGoneSlot(input);
+            return await this.confirmCompletion(trackKey, seq);
         }
         const plan = await this.planRelease(read, effectId);
         const readiness = await this.readTrackReadiness(trackKey, seq);
@@ -212,7 +217,11 @@ export class ALInboundOrderedDelivery {
                 kind: 'undelivered',
                 msg: read.snapshot.msg,
                 disposition,
-                completion: await this.complete(read.snapshot.msg, 'undelivered', readiness.readyThrough)
+                completion: await this.complete(
+                    read.snapshot.msg,
+                    resolveALInboundUndeliveredOutcome(plan),
+                    readiness.readyThrough
+                )
             };
         }
         return await this.writeRelease(read, plan);
@@ -456,57 +465,46 @@ export class ALInboundOrderedDelivery {
             seq,
             observedSlot: read.snapshot,
             observedProgress: progress,
-            undeliveredOwner: outcome === 'undelivered'
+            undeliveredOwner: outcome !== 'delivered'
                 ? toALInboundUndeliveredOwnerMutation(read, read.snapshot.msg, read.snapshot.plan.effective)
                 : null,
             readyThrough
         });
-        return status === 'conflict' ? 'conflict' : toALInboundCompleted(trackKey, completes);
-    }
-
-    /**
-     * A session's release whose slot is gone, its message expired or replaced since the release committed, passes it
-     * (D1109): once no delivery is owed below it, the progress steps over its sequence, guarded by the progress it read,
-     * and the skip is stated. A replaced copy was stated by the admission that deleted it, so a stored slot that already
-     * waits past it marks it. A sequence the position never passed ends as `confirmCompletion` does.
-     */
-    private async passGoneSlot(input: ALInboundOrderedDelivery.ReleaseInput): Promise<ALInboundReleaseAttempt> {
-        const { trackKey, seq } = input;
-        const gone = await this.dependencies.admissionStore.readGoneSlot(
-            trackKey,
-            seq,
-            this.dependencies.orderingObserver
-        );
-        switch (gone.kind) {
-            case 'completed':
-                return toALInboundCompleted(trackKey, gone.completedThrough);
-            case 'waiting':
-                return 'retry';
-            case 'unreleased':
-                throw new NonRetryableException(MISSING_WITHOUT_COMPLETION);
-        }
-        if (this.dependencies.signal.aborted) {
-            return 'retry';
-        }
-        const status = await this.dependencies.admissionStore.commitDeliveryCompletion({
-            trackKey,
-            seq,
-            observedSlot: null,
-            observedProgress: gone.progress,
-            undeliveredOwner: null,
-            readyThrough: gone.progress.completedThrough
-        });
         if (status === 'conflict') {
             return 'conflict';
         }
-        if (!gone.replaced) {
-            recordALInboundOrderingSkips(this.dependencies.diagnostics, {
-                workerId: this.dependencies.effectWorkerId,
-                carrier: input.carrier,
-                skips: toALInboundOrderingSkips(trackKey, [seq], 'held-message-expired')
-            });
+        this.recordSteppedOver(read, progress.completedThrough, outcome);
+        return toALInboundCompleted(trackKey, completes);
+    }
+
+    /**
+     * At a session, after the commit: the sequences a completion moved the progress over that its slot waits on, which no
+     * stored copy holds any more, so they expired before they were handed over (D1109). Those its slot's record says
+     * are not this session's, and those a hold's end or a replacing admission passed, are not among them: the slot
+     * waits past them. A slot completed as replaced is told as well. The WS server states none (D1106).
+     */
+    private recordSteppedOver(
+        read: ALInboundBufferedReleaseReadDto,
+        completedThrough: number,
+        outcome: ALInboundOrderedDelivery.Outcome
+    ): void {
+        if (this.dependencies.orderingObserver === 'every-track') {
+            return;
         }
-        return toALInboundCompleted(trackKey, seq);
+        const { trackKey, seq, plan } = read.snapshot;
+        const waitedSeq = computeALInboundWaitedSeq(plan.orderingRuntime, seq);
+        const expired = Array.from(
+            { length: Math.max(0, waitedSeq - completedThrough) },
+            (_, offset) => completedThrough + 1 + offset
+        );
+        recordALInboundOrderingSkips(this.dependencies.diagnostics, {
+            workerId: this.dependencies.effectWorkerId,
+            carrier: read.snapshot.carrier,
+            skips: [
+                ...toALInboundOrderingSkips(trackKey, expired, 'held-message-expired'),
+                ...toALInboundOrderingSkips(trackKey, outcome === 'replaced' ? [seq] : [], 'held-message-replaced')
+            ]
+        });
     }
 
     private async confirmCompletion(trackKey: string, seq: number): Promise<ALInboundOrderedDelivery.Completed> {

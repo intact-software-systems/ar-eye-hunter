@@ -20,6 +20,7 @@ describe('the bounded hold: a track whose last gap renewal went unanswered', () 
             kind: 'entered',
             trackKey: expect.any(String),
             previousPosition: 0,
+            gaveUpSeqs: [1],
             passedSeqs: [],
             msg: recordedMessage(2, {}),
             observation: {
@@ -97,6 +98,7 @@ describe('the bounded hold: a track whose last gap renewal went unanswered', () 
             kind: 'passed',
             trackKey: expect.any(String),
             previousPosition: 0,
+            gaveUpSeqs: [1],
             passedSeqs: [2, 3],
             nextSnapshot: { lastContiguousSeq: 3, bufferedSeqs: [], updatedAtMs: 1_001 }
         });
@@ -140,6 +142,7 @@ describe('the bounded hold: a track whose last gap renewal went unanswered', () 
             kind: 'passed',
             trackKey: expect.any(String),
             previousPosition: 1,
+            gaveUpSeqs: [2],
             passedSeqs: [3],
             nextSnapshot: { lastContiguousSeq: 3, bufferedSeqs: [5], updatedAtMs: 1_001 }
         });
