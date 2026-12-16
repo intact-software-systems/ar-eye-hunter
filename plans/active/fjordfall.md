@@ -170,11 +170,29 @@ drawing or an exposed part. Keep the vehicle controls familiar in solo play.
 Watch whether players can judge cable length and line up a hover pickup.
 Try a ground marker if they struggle to see where the parcel will land.
 
+### Automated delivery lines
+
+**My drawing can notice a delivery and pass it on.** Build the first line
+in a solo sandbox. Give any drawing a job, from ringing the doorbell to
+starting the next machine.
+
+- **Sense an arrival.** React once when another solid creation touches the
+  drawing, or listen only for free cargo. Test that a parked vehicle stays
+  quiet and a second arrival can still ring the bell.
+- **Pass the parcel.** Use an arrival switch to start, stop or toggle up
+  to four parts on the same or other drawings. A running crane keeps its grip
+  when the next signal arrives. Watch a crane feed a waiting belt, then use
+  the receiving platform to stop the belt.
+
+[Build a line](../../apps/fjordfall/README.md#automated-delivery-lines).
+Watch whether a player can tell which drawing detected a parcel and why a
+handoff stalled. Explore visible connections and queues if needed.
+
 ### Where to explore next
 
 | Direction | Ideas to try | What would make it worthwhile |
 | --- | --- | --- |
-| Creativity | Preview the landing spot and trigger a switch when a parcel arrives | A player invents a way across a broken bridge and can explain what makes it work. |
+| Creativity | Preview the landing spot and trace which machines receive each arrival signal | A player invents a way across a broken bridge and can explain what makes it work. |
 | Living worlds | Several companions with separate memories, friendships, gardens, villages built from drawings, keepsakes and a journal | A returning player recognises a place they changed and finds a reason to revisit it. |
 | Visual magic | A Nordic storybook landscape with better water, mist, warm windows, weather, auroras and trails | The drawing remains easy to recognise on a small screen. Compare the same route on real devices before increasing detail. |
 | Creative adventures | Restore missing colours, wake a giant with music or exhibit inventions at a festival. Explore Cloud Kingdom and the Deep Blue first. | Different creations can solve the same problem. |

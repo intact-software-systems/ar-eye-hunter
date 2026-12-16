@@ -8,7 +8,9 @@ import type { GameStatus } from '../games/game-definition.ts';
 import { GameSession } from '../games/game-session.ts';
 import type { HostPermissions } from '../multiplayer/host-permissions.ts';
 import {
+    isAnimationAction,
     SELF,
+    type AnimationAction,
     type RuleAction,
     type sounds
 } from '../rules/object-rule.ts';
@@ -300,13 +302,21 @@ export class SoloPlay {
         const item = travelling ? followingCompanion(model, movement) : rest;
         const [body] = createPlayObjects({ ...this.world, objects: [item] });
         this.companion = { body, source: home, original, travelling, movement, waiting: false };
+        this.placeCompanion(this.companion, entry);
+        return item;
+    }
+
+    private placeCompanion(
+        { body, original, travelling, movement }: NonNullable<SoloPlay['companion']>,
+        entry: SoloPlay.SetCompanionInput['entry']
+    ) {
         // Scouts appear only in solo poses. Collision, quest and rule lookups keep the course unchanged.
         if (this.adventure) {
             const player = this.players.get('solo');
             if (player) {
                 this.moveCompanion(player, undefined, true);
             }
-            return item;
+            return;
         }
         if (original) {
             this.objects[this.objects.indexOf(original)] = body;
@@ -314,12 +324,11 @@ export class SoloPlay {
         else {
             this.objects.push(body);
         }
-        this.byId.set(item.id, body);
+        this.byId.set(body.item.id, body);
         if (entry === 'arrival' && travelling && movement !== 'Ground') {
             const player = this.players.get('solo') ?? new Participant('solo', this.soloStart());
             this.moveCompanion(player, undefined, true);
         }
-        return item;
     }
 
     private moveCompanion(player: Participant, steering: Steering | undefined, arrival: boolean) {
@@ -728,12 +737,17 @@ export class SoloPlay {
             let on = 0, off = 0;
             let switched = '';
             for (
-                const action of this.timeline.actions({ source, player, events, firstPlayer: player === players[0] })
+                const { action, trigger } of this.timeline.actions({
+                    source,
+                    player,
+                    events,
+                    firstPlayer: player === players[0]
+                })
             ) {
                 const wasOpen = source.open;
                 const previousTeleport = player.teleportUntil;
                 const change = this.apply(player, source, action);
-                if (change && events.Interact) {
+                if (change && (events.Interact || trigger === 'Cargo arrives' || trigger === 'Creation arrives')) {
                     switched = change.name;
                     if (change.running) {
                         on++;
@@ -757,6 +771,9 @@ export class SoloPlay {
         if (!target) {
             return;
         }
+        if (isAnimationAction(action)) {
+            return this.controlAnimation(target, action);
+        }
         switch (action.kind) {
             case 'Drive':
                 if (this.access && !this.access.canDrive(player.id, target.item.id)) {
@@ -770,15 +787,6 @@ export class SoloPlay {
             case 'Teleport':
             case 'Light up':
                 this.performAbility(player, target, action.kind);
-                break;
-            case 'Toggle animation': {
-                const running = !target.animations.has(action.name);
-                this.animate(target, action.name, running);
-                return { name: target.item.name, running };
-            }
-            case 'Start animation':
-            case 'Stop animation':
-                this.animate(target, action.name, action.kind === 'Start animation');
                 break;
             case 'Give item':
                 player.inventory.add(action.name);
@@ -847,6 +855,39 @@ export class SoloPlay {
             player.floor = exit.floor;
             player.teleportUntil = this.tick + 60;
         }
+    }
+    private controlAnimation(target: PlayObject, action: AnimationAction) {
+        switch (action.kind) {
+            case 'Switch on':
+                return this.switchOn(target, action.name);
+            case 'Toggle animation': {
+                const running = !target.animations.has(action.name);
+                this.animate(target, action.name, running);
+                return { name: target.item.name, running };
+            }
+            case 'Start animation':
+                this.animate(target, action.name, true);
+                break;
+            case 'Stop animation':
+                if (target.animations.delete(action.name)) {
+                    return { name: target.item.name, running: false };
+                }
+                break;
+        }
+    }
+    private switchOn(target: PlayObject, name: string) {
+        const clip = target.item.parts?.find((part) => part.id === name)?.clip;
+        if (!clip) {
+            return;
+        }
+        const start = target.animations.get(name);
+        if (
+            start !== undefined && (clip.loop || (this.tick - start) * step * clip.speed < clip.duration * clip.repeat)
+        ) {
+            return;
+        }
+        this.animate(target, name, true);
+        return { name: target.item.name, running: true };
     }
     private animate(target: PlayObject, name: string, play: boolean) {
         if (play) {

@@ -57,7 +57,7 @@ export class RuleTimeline {
     }
 
     // Resume at the rule's original position so concurrent actions still see earlier changes.
-    *actions(event: RuleEvent): Generator<RuleAction> {
+    *actions(event: RuleEvent) {
         for (const rule of event.source.item.rules) {
             for (const next of this.due.get(rule) ?? []) {
                 if (next.player ? next.player === event.player : event.firstPlayer) {
@@ -138,12 +138,12 @@ export class RuleTimeline {
         }
     }
 
-    private *sequence({ player, rule, index }: Continuation): Generator<RuleAction> {
+    private *sequence({ player, rule, index }: Continuation) {
         for (; index < rule.actions.length; index++) {
             const action = rule.actions[index];
             if (action.kind !== 'Wait') {
                 if (player || !needsPlayer(action)) {
-                    yield action;
+                    yield { action, trigger: rule.trigger };
                 }
                 continue;
             }

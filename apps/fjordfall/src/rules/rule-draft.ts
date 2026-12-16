@@ -175,12 +175,13 @@ function actionPhrase(action: RuleAction, item: WorldObject, objects: readonly W
             return 'give me ' + action.name;
         case 'Join team':
             return 'join ' + action.name;
+        case 'Switch on':
         case 'Start animation':
         case 'Toggle animation':
         case 'Stop animation': {
             const target = action.target === SELF ? item : objects.find((object) => object.id === action.target);
             const part = target?.parts?.find((part) => part.id === action.name);
-            const verb = action.kind === 'Start animation'
+            const verb = action.kind === 'Switch on' ? 'switch on' : action.kind === 'Start animation'
                 ? 'start'
                 : action.kind === 'Stop animation'
                 ? 'stop'

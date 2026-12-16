@@ -1,11 +1,19 @@
 import { useState } from 'react';
 
 import type { WorldObject } from '../world/fjord-world.ts';
-import { SELF, type RuleAction } from './object-rule.ts';
+import { arrivalTriggers, SELF, type RuleAction } from './object-rule.ts';
 import { computeRuleCandidate, targetLabel } from './rule-draft.ts';
 import type { RuleFocus } from './rule-editor.tsx';
 
-function connections(source: WorldObject, objects: readonly WorldObject[]) {
+const switchTriggers = ['Interact', ...arrivalTriggers] as const;
+const responses = ['Switch on', 'Stop animation', 'Toggle animation'] as const;
+
+interface SwitchSettings {
+    readonly trigger: typeof switchTriggers[number];
+    readonly response: typeof responses[number];
+}
+
+function connections(source: WorldObject, objects: readonly WorldObject[], kind: SwitchSettings['response']) {
     const options = [];
     for (const item of [source, ...objects.filter((item) => item.id !== source.id)]) {
         const target = item === source ? SELF : item.id;
@@ -14,7 +22,7 @@ function connections(source: WorldObject, objects: readonly WorldObject[]) {
             if (!part.clip || part.hidden || part.ability !== 'Manual') {
                 continue;
             }
-            const action: RuleAction = { kind: 'Toggle animation', target, name: part.id };
+            const action: RuleAction = { kind, target, name: part.id };
             options.push({
                 key: target + '/' + part.id,
                 label: label + ' · ' + part.name + ' · ' + part.clip.name,
@@ -26,15 +34,16 @@ function connections(source: WorldObject, objects: readonly WorldObject[]) {
 }
 
 export function SwitchEditor({ studio, item, close }: RuleFocus & { readonly close: () => void; }) {
+    const [settings, configure] = useState<SwitchSettings>({ trigger: 'Interact', response: 'Toggle animation' });
     const [source] = useState(item);
     const [id] = useState(() => studio.nextId());
     const [failure, report] = useState('');
     const [selected, select] = useState<string[]>([]);
     const { objects } = studio.snapshot().world;
-    const options = connections(source, objects);
+    const options = connections(source, objects, settings.response);
     const actions = options.filter((option) => selected.includes(option.key)).map((option) => option.action);
     const candidate = computeRuleCandidate(
-        { id, when: { trigger: 'Interact' }, condition: undefined, actions },
+        { id, when: { trigger: settings.trigger }, condition: undefined, actions },
         source,
         objects
     );
@@ -58,8 +67,88 @@ export function SwitchEditor({ studio, item, close }: RuleFocus & { readonly clo
     return (
         <fieldset className="switch-editor">
             <legend>Switch on {source.name}</legend>
-            <small>Interact to switch each connected part between motion and rest.</small>
-            {!options.length && <p>Fit a hinge or motor in Animate, or set a clip to From a rule.</p>}
+            <SwitchControls
+                settings={settings}
+                change={(next) => {
+                    report('');
+                    configure(next);
+                }}
+            />
+            <ConnectedParts options={options} selected={selected} toggle={toggle} />
+            <small aria-live="polite">
+                {failure || (selected.length && issue ? issue : selected.length + ' of 4 connected')}
+            </small>
+            <div className="row">
+                <button onClick={close}>Cancel</button>
+                <button className="primary" disabled={!!issue || !actions.length} onClick={save}>Connect switch</button>
+            </div>
+        </fieldset>
+    );
+}
+
+interface ControlsProps {
+    readonly settings: SwitchSettings;
+    readonly change: (settings: SwitchSettings) => void;
+}
+
+function SwitchControls({ settings, change }: ControlsProps) {
+    const { trigger, response } = settings;
+    return (
+        <>
+            <label>
+                Switch trigger<select
+                    value={trigger}
+                    onChange={(event) => {
+                        const next = switchTriggers.find((t) => t === event.target.value);
+                        if (next) {
+                            change({ trigger: next, response: next === 'Interact' ? 'Toggle animation' : 'Switch on' });
+                        }
+                    }}
+                >
+                    {switchTriggers.map((t) => <option key={t}>{t}</option>)}
+                </select>
+            </label>
+            {trigger === 'Interact'
+                ? <small>Interact to switch each connected part between motion and rest.</small>
+                : (
+                    <>
+                        <label>
+                            On arrival<select
+                                value={response}
+                                onChange={(event) => {
+                                    const next = responses.find((kind) => kind === event.target.value);
+                                    if (next) {
+                                        change({ trigger, response: next });
+                                    }
+                                }}
+                            >
+                                <option>Switch on</option>
+                                <option value="Stop animation">Switch off</option>
+                                <option value="Toggle animation">Toggle</option>
+                            </select>
+                        </label>
+                        <small>
+                            Solo play · {trigger === 'Cargo arrives'
+                                ? 'Release cargo onto the belt or against the gripper. Belts move Push or Lift cargo. Grippers need Lift.'
+                                : 'Any solid drawing touching this one counts, including at the start.'}{' '}
+                            {response === 'Switch on' && 'Running parts keep moving.'}
+                        </small>
+                    </>
+                )}
+        </>
+    );
+}
+
+interface ConnectedPartsProps {
+    readonly options: ReturnType<typeof connections>;
+    readonly selected: readonly string[];
+    readonly toggle: (key: string) => void;
+}
+
+function ConnectedParts({ options, selected, toggle }: ConnectedPartsProps) {
+    return (
+        <>
+            {!options.length && <p>Fit a gripper, belt, hinge or motor in Animate, or set a clip to From a rule.</p>}
             {options.map(({ key, label }) => {
                 const checked = selected.includes(key);
                 return (
@@ -74,13 +163,6 @@ export function SwitchEditor({ studio, item, close }: RuleFocus & { readonly clo
                     </label>
                 );
             })}
-            <small aria-live="polite">
-                {failure || (selected.length && issue ? issue : selected.length + ' of 4 connected')}
-            </small>
-            <div className="row">
-                <button onClick={close}>Cancel</button>
-                <button className="primary" disabled={!!issue || !actions.length} onClick={save}>Connect switch</button>
-            </div>
-        </fieldset>
+        </>
     );
 }

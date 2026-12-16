@@ -224,11 +224,31 @@ Open **My companion** to change movement whenever you like. Your choice survives
 | --- | --- | --- |
 | ![Winged boot at 10 metres](first-play/phone-companion-aloft.png) | ![Trout in open water](first-play/phone-companion-swimming.png) | ![Waiting for water in My companion](first-play/phone-companion-dry-world.png) |
 
+### Automated delivery lines
+
+Make a crane feed a belt that waits for a parcel. No player needs to press a button once play starts.
+
+1. In a solo sandbox, fit a **Crane & gripper** to one full-size trout and a **Conveyor belt** to another. Use the X axis, a 60-block reach and a belt speed of 5 blocks per second. Keep **Start animation → From a rule** on both. Put the belt six metres to the right of the crane at the same height and orientation.
+2. Select the crane. Open **Abilities → Advanced rules → Add switch**. Set **Switch trigger** to **Cargo arrives** and keep **On arrival → Switch on**. Check the crane’s own gripper and choose **Connect switch**.
+3. Repeat on the belt, checking its own conveyor. A switch can control up to four parts, including parts on other drawings.
+4. Give a smaller drawing **Shape → Physics → Invention cargo → Lift and carry**. Use **Snap to creation → Top** to place it on the crane. **Enter world**. The crane grips the parcel. The belt stays still until the crane releases the parcel onto it.
+5. Try a third drawing as a receiving platform. Snap it against the far end of the belt with the tops level. Give it **Add rule → When → Cargo arrives → Then → Play sound → Bell**. Or use **Add switch → Cargo arrives → Switch off** and select the sending belt to stop it at first contact.
+
+| Connect the receiving belt | Watch the parcel move along |
+| --- | --- |
+| ![Cargo arrives starts the selected conveyor](first-play/phone-arrival-switch.png) | ![A small trout travels along the receiving belt](first-play/phone-delivery-line.png) |
+
+**Creation arrives** senses a solid drawing, including a driven vehicle. Neighbouring fixtures already touching at the start count too. Use **Cargo arrives** to ignore fixtures and wait for free **Push** or **Lift** cargo. On fitted machines the parcel must touch a working face. Belts receive on top. A gripper can move only **Lift** cargo.
+
+Each new contact counts once. A parcel can leave and come back, and a second parcel can arrive while the first is still there. Simultaneous arrivals fire the same trigger once. **Switch on** leaves a running part alone. **Toggle** alternates between running and stopped. Leave room between parcels because a busy gripper finishes its cycle before the next pickup.
+
+Switches save with the world. Re-entering resets delivery positions and contact history. Remove arrival rules and **Switch on** actions before sharing with older versions.
+
 ### Mobile cranes and grippers
 
 Build a rescue truck, a flying fish or a creature that carries a friend. In a solo sandbox, choose two solid drawings.
 
-1. On your vehicle, choose **Animate → Crane & gripper → Fit gripper**. Leave **Start animation** on **Manual**. To use just a claw, select it in **Parts** and fit the gripper there. Keep the claw exposed.
+1. On your vehicle, choose **Animate → Crane & gripper → Fit gripper**. Leave **Start animation** on **From a rule**. To use just a claw, select it in **Parts** and fit the gripper there. Keep the claw exposed.
 2. Give the vehicle **Drive**, **Fly** or both under **Abilities**. On the other drawing choose **Shape → Physics → Invention cargo → Lift and carry**.
 3. **Enter world** and take the controls. Drive until the gripper touches the side of the parcel, or hover directly over it. Choose **Grip** when the path is clear.
 4. Drive or fly to the destination. The parcel turns with you, so allow extra room around corners. **Deliver** lowers it onto clear ground or a solid platform, including a conveyor. If you are too high, descend and try again. Fly clear of the parcel before landing.
@@ -245,8 +265,8 @@ After delivery, move clear or exit and re-enter to grip again. Only one parcel t
 
 Turn a big fish into a crane that delivers a small fish to a conveyor in a solo sandbox.
 
-1. Draw a fish or use **Try the trout**. In **Animate**, choose **Crane & gripper** for the whole drawing. Keep the 60-block reach along X and choose **Fit gripper**. Set **Start animation** to **Automatic**. Place it on level ground with space to the right.
-2. Make another full-size trout. Choose **Animate → Conveyor belt**, set **Blocks per second** to 20 and choose **Fit belt**. Set **Start animation** to **Automatic**. Place it six metres to the right of the first trout, facing the same way. Keep both bases solid and still.
+1. Draw a fish or use **Try the trout**. In **Animate**, choose **Crane & gripper** for the whole drawing. Keep the 60-block reach along X and choose **Fit gripper**. Set **Start animation** to **Automatically**. Place it on level ground with space to the right.
+2. Make another full-size trout. Choose **Animate → Conveyor belt**, set **Blocks per second** to 20 and choose **Fit belt**. Set **Start animation** to **Automatically**. Place it six metres to the right of the first trout, facing the same way. Keep both bases solid and still.
 3. Make a half-size trout. Set **Shape → Physics → Invention cargo** to **Lift and carry**. When placing it, use **Snap to creation** and choose the first trout and **Top**.
 4. **Enter world**. The gripper lifts the parcel, moves across, lowers it onto the belt and returns empty. The belt carries the fish until it clears the edge. Re-enter to replay.
 
@@ -254,7 +274,7 @@ Turn a big fish into a crane that delivers a small fish to a conveyor in a solo 
 | --- | --- |
 | ![Crane settings for the large trout](first-play/phone-gripper.png) | ![Conveyor settings with reverse travel selected](first-play/phone-conveyor.png) |
 
-For a switch, leave the fitted motion on **Manual**. Choose **Abilities → Advanced rules → Add switch**, select the part and choose **Connect switch**. Interact again to stop. A stopped crane releases its parcel. A stopped belt leaves it in place.
+For a switch, leave the fitted motion on **From a rule**. Choose **Abilities → Advanced rules → Add switch**, select the part and choose **Connect switch**. Interact again to stop. A stopped crane releases its parcel. A stopped belt leaves it in place.
 
 Try fitting just a named part in **Parts**. Keep its top or side exposed and leave whole-creation motion off. A gripper takes one touching **Lift and carry** drawing per cycle. A whole hook can also lift from underneath. Belts accept either cargo setting on top. Line up equal-height belts to pass parcels along. A wide parcel needs enough reach to clear the base.
 

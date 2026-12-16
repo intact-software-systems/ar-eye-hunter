@@ -16,7 +16,7 @@ export const simpleActions = [
     'Light up'
 ] as const;
 export const nonAnimationActions = ['Give item', 'Join team', 'Set state'] as const;
-export const animationActions = ['Start animation', 'Stop animation', 'Toggle animation'] as const;
+export const animationActions = ['Start animation', 'Stop animation', 'Toggle animation', 'Switch on'] as const;
 export const namedActions = [...nonAnimationActions, ...animationActions] as const;
 export const variableActions = ['Set variable', 'Add to variable'] as const;
 export const variableChecks = ['Variable equals', 'Variable at least', 'Variable below'] as const;
@@ -39,7 +39,7 @@ export interface VariableWrite {
     readonly amount: number;
 }
 
-interface AnimationAction {
+export interface AnimationAction {
     readonly kind: typeof animationActions[number];
     readonly target: string;
     readonly name: string;
