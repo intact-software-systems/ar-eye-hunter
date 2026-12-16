@@ -1788,6 +1788,14 @@ cancelled recipe leaves it `cancelled`. A barrier id is single-use per control r
 (`RALLAR_BLACK_BOX_BARRIER_REUSED` on the same page). Barrier state is in-memory on the control server:
 a restart forgets open barriers. Outside a control agent nothing resolves the barrier.
 
+To coordinate teardown, end each participant's recipe with the same barrier and set
+`runOnFailure: true` on that command. A failing agent skips the remaining regular commands
+under fail-fast and arrives before automatic failure cleanup. Its first failure remains the
+recipe error even if the barrier times out. The barrier result appears after the failed result.
+The enclosing deadline still bounds the wait and explicit cancellation still stops it.
+Use this on a final top-level command in a single uninterrupted recipe execution. It cannot
+defer explicit closes, cleanup of nested recipes or failures in earlier execution segments.
+
 Triage. Barrier state is keyed by control run and barrier id, not by distributed run: a second
 distributed run reusing a control run id (an operator `--control-run-id` override, or a re-dispatch
 with an explicit run id) hears the first run's recorded verdicts for the same generated ids, so give

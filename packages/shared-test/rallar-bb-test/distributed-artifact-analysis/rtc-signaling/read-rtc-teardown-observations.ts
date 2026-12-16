@@ -1,0 +1,136 @@
+import { isApiJsonObject, type ApiJsonObject, type ApiJsonValue } from '../../../../shared/api/api-json-value.ts';
+import { isNonEmptyText, isTextArray } from '../artifact-json-value-guards.ts';
+import { decodeJsonlControlEventEnvelope } from '../decode-jsonl-control-envelopes.ts';
+
+export interface RtcTeardownReportInput {
+    readonly lines: Iterable<string> | AsyncIterable<string>;
+    readonly runId: string;
+    readonly expectedAgents: number;
+}
+
+export interface AgentObservations {
+    readonly sessions: Set<string>;
+    readonly desired: Map<number, readonly string[]>;
+    readonly closes: Map<string, Set<number>>;
+    readonly sends: Set<number>;
+    openingLayout: number | undefined;
+    closingLayout: number | undefined;
+    outcome: number | undefined;
+    cleanup: number | undefined;
+    closingReceipt: boolean;
+}
+
+export async function readRtcTeardownObservations(input: RtcTeardownReportInput) {
+    const agents = new Map<string, AgentObservations>();
+    let malformedRows = 0;
+    for await (const line of input.lines) {
+        if (!line.trim()) {
+            continue;
+        }
+        const event = decodeEvent(line, input.runId);
+        if (event === undefined) {
+            malformedRows++;
+            continue;
+        }
+        if (!event || !isApiJsonObject(event.payload)) {
+            continue;
+        }
+        const agent = agents.get(event.agentId) ?? createAgentObservations();
+        agents.set(event.agentId, agent);
+        recordObservation(agent, event.atEpochMs, event.payload);
+    }
+    return { agents: [...agents.values()], malformedRows };
+}
+
+function decodeEvent(line: string, runId: string) {
+    let row: ApiJsonValue;
+    try {
+        row = JSON.parse(line);
+    }
+    catch {
+        return undefined;
+    }
+    if (!isApiJsonObject(row) || (row.runId !== undefined && row.runId !== runId)) {
+        return undefined;
+    }
+    if (row.kind === 'step-result') {
+        return null;
+    }
+    return decodeJsonlControlEventEnvelope(row, runId).right;
+}
+
+function createAgentObservations(): AgentObservations {
+    return {
+        sessions: new Set(),
+        desired: new Map(),
+        closes: new Map(),
+        sends: new Set(),
+        openingLayout: undefined,
+        closingLayout: undefined,
+        outcome: undefined,
+        cleanup: undefined,
+        closingReceipt: false
+    };
+}
+
+function recordObservation(agent: AgentObservations, at: number, event: ApiJsonObject) {
+    const { payload, topic } = event;
+    if (!isApiJsonObject(payload)) {
+        return;
+    }
+    if (topic === 'rallar.bb.barrier.resolved') {
+        recordRelease(agent, at, payload);
+        return;
+    }
+    const { data } = payload;
+    if (event.connection === 'convergenceRtc' && topic === 'rallar.browser.cleanup.started') {
+        agent.cleanup = Math.min(agent.cleanup ?? at, at);
+    }
+    if (!isApiJsonObject(data)) {
+        return;
+    }
+    if (
+        topic === 'rallar.browser.formation.changed' && isApiJsonObject(data.room) &&
+        isTextArray(data.room.desiredPeerIds)
+    ) {
+        agent.desired.set(at, data.room.desiredPeerIds);
+    }
+    if (topic === 'rallar.browser.rtc.signaling_diagnostics' && isNonEmptyText(data.localSessionId)) {
+        agent.sessions.add(data.localSessionId);
+    }
+    if (event.connection !== 'convergenceRtc') {
+        return;
+    }
+    if (topic === 'rallar.browser.rtc.lifecycle' && data.kind === 'lane-close' && isNonEmptyText(data.peerId)) {
+        const times = agent.closes.get(data.peerId) ?? new Set<number>();
+        agent.closes.set(data.peerId, times.add(at));
+    }
+    if (topic === 'rallar.browser.realtime.send_completed' && data.status === 'sent') {
+        agent.sends.add(at);
+    }
+    if (
+        topic === 'rallar.browser.realtime.message' && data.topic === 'black-box.convergence.closing' &&
+        data.marker === 'same-room-positive-control'
+    ) {
+        agent.closingReceipt = true;
+    }
+}
+
+function recordRelease(agent: AgentObservations, at: number, payload: ApiJsonObject) {
+    const { barrierId, resolution } = payload;
+    if (!isApiJsonObject(resolution) || resolution.outcome !== 'released') {
+        return;
+    }
+    if (barrierId === 'outcomes-collected') {
+        agent.outcome = Math.min(agent.outcome ?? at, at);
+    }
+    if (!isNonEmptyText(barrierId) || resolution.layoutStatus !== 'ready') {
+        return;
+    }
+    if (/^opening-layout-\d+$/.test(barrierId)) {
+        agent.openingLayout = Math.min(agent.openingLayout ?? at, at);
+    }
+    if (/^closing-layout-\d+$/.test(barrierId)) {
+        agent.closingLayout = Math.min(agent.closingLayout ?? at, at);
+    }
+}

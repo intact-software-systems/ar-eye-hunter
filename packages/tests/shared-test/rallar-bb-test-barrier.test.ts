@@ -57,6 +57,83 @@ describe('recipe barrier command', () => {
         vi.useRealTimers();
     });
 
+    it('requires teardown coordination to be explicitly requested on the last barrier', () => {
+        const barrier = { ...BARRIER, runOnFailure: true };
+        expect(validateJsonSchema(RALLAR_BLACK_BOX_TEST_COMMAND_SCHEMA, barrier).ok).toBe(true);
+        expect(validateRallarBlackBoxTestCommand({ ...barrier, runOnFailure: 'yes' }).ok).toBe(false);
+        expect(validateRallarBlackBoxTestCommand({
+            kind: 'recipe.run',
+            recipe: { schemaVersion: 1, recipeId: 'misplaced', commands: [barrier, { kind: 'stats' }] }
+        })).toMatchObject({ ok: false, error: expect.stringContaining('last') });
+    });
+
+    it.each(['timeout', 'cancel'] as const)('honors %s during failure collection', async (end) => {
+        vi.useFakeTimers();
+        const runtime = createDefaultRallarBlackBoxTestRuntime();
+        const result = runtime.run({
+            kind: 'recipe.run',
+            recipe: {
+                schemaVersion: 1,
+                recipeId: 'timeout',
+                commands: [
+                    { kind: 'assert', commandId: 'check', operator: 'exists', source: 'resultCache.missing' },
+                    { ...BARRIER, runOnFailure: true, timeoutMs: 1000 }
+                ]
+            }
+        });
+        await vi.waitFor(() => expect(runtime.state().events.some((event) => event.topic === RALLAR_BLACK_BOX_BARRIER_ARRIVED_TOPIC)).toBe(true));
+        if (end === 'cancel') {
+            await runtime.run({ kind: 'recipe.cancel', reason: 'stop' });
+            expect(await result).toMatchObject({ status: 'cancelled' });
+        }
+        else {
+            await vi.advanceTimersByTimeAsync(1000 + RALLAR_BLACK_BOX_BARRIER_RESOLUTION_GRACE_MS);
+            expect(await result).toMatchObject({
+                status: 'failed',
+                error: { details: { code: 'RALLAR_BLACK_BOX_ASSERT_FAILED' } },
+                value: { results: [{ commandId: 'check' }, { error: { code: 'RALLAR_BLACK_BOX_BARRIER_TIMEOUT' } }] }
+            });
+        }
+    });
+
+    it('holds failure cleanup and successful completion until all agents reach the terminal barrier', async () => {
+        let cleaned = false;
+        const cleanup = () => {
+            cleaned = true;
+        };
+        const failed = createDefaultRallarBlackBoxTestRuntime({ cleanup });
+        const passed = createDefaultRallarBlackBoxTestRuntime();
+        const barrier = { ...BARRIER, runOnFailure: true };
+        const run = (runtime: RallarBlackBoxTestRuntime, expected: number) =>
+            runtime.run({
+                kind: 'recipe.run',
+                recipe: {
+                    schemaVersion: 1,
+                    recipeId: 'closing',
+                    commands: [
+                        { kind: 'assert', commandId: 'closing-check', source: 'state.commandHistory.length', operator: 'gte', expected },
+                        { kind: 'stats', commandId: 'after-check' },
+                        barrier
+                    ]
+                }
+            });
+        const failure = run(failed, 100);
+        await vi.waitFor(() => expect(cleaned || failed.state().events.some((event) => event.topic === RALLAR_BLACK_BOX_BARRIER_ARRIVED_TOPIC)).toBe(true));
+        expect(cleaned).toBe(false);
+        const success = run(passed, 0);
+        await vi.waitFor(() => expect(passed.state().events.some((event) => event.topic === RALLAR_BLACK_BOX_BARRIER_ARRIVED_TOPIC)).toBe(true));
+        const release = toBarrierResolvedEvent(toResolution({ outcome: 'released', arrivedAgentIds: ['agent-1', 'agent-2'] }));
+        failed.recordEvent(release);
+        passed.recordEvent(release);
+        expect(await failure).toMatchObject({
+            status: 'failed',
+            error: { details: { code: 'RALLAR_BLACK_BOX_ASSERT_FAILED' } },
+            value: { results: [{ commandId: 'closing-check', ok: false }, { commandId: BARRIER.commandId, ok: true }] }
+        });
+        expect(cleaned).toBe(true);
+        expect(await success).toMatchObject({ ok: true, value: { results: [{ ok: true }, { ok: true }, { ok: true }] } });
+    });
+
     it('validates a barrier and refuses one without an id, a window or real participants', () => {
         expect(validateJsonSchema(RALLAR_BLACK_BOX_TEST_COMMAND_SCHEMA, BARRIER).ok).toBe(true);
         expect(validateRallarBlackBoxTestCommand({ ...BARRIER, participants: ['sender', 'receiver'] }))

@@ -296,6 +296,8 @@ export type RallarBlackBoxTestBarrierCommand =
     & RallarBlackBoxTestCommandBase<'barrier'>
     & Readonly<{
         barrierId: string;
+        /** A final recipe barrier also runs on fail-fast before cleanup, preserving the failed command. */
+        runOnFailure?: boolean;
         timeoutMs: number;
         participants?: readonly string[];
     }>;
