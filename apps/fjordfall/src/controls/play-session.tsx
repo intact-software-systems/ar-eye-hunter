@@ -1,5 +1,6 @@
 import { useState, type PointerEvent } from 'react';
 
+import { effectRadius } from '../abilities/world-effect.ts';
 import { isBrokenBridge } from '../games/broken-bridge.ts';
 import { adventureFor, type Adventure } from '../games/create-adventure.ts';
 import { standingLabel, type GameStatus } from '../games/game-definition.ts';
@@ -115,6 +116,7 @@ function PlaybackBar({ props, session, canAdjust, replay, rate, speed }: Playbac
             hud={hud}
             restart={replay}
         >
+            {rate !== 0 && <EffectButton session={session} />}
             {canAdjust && (
                 <select
                     aria-label="Play speed"
@@ -137,6 +139,26 @@ function PlaybackBar({ props, session, canAdjust, replay, rate, speed }: Playbac
             )}
             {studio.room && !testing && <QuickMessages room={studio.room} />}
         </SessionBar>
+    );
+}
+
+function EffectButton({ session }: { readonly session: PlayControls['session']; }) {
+    const control = session.hud.effect;
+    if (!control) {
+        return null;
+    }
+    const label = (control.active ? 'Stop ' : 'Start ') + control.kind;
+    return (
+        <button
+            className="effect-button"
+            aria-label={label}
+            aria-description={control.name + ' · ' + effectRadius + ' m radius · ' + control.seconds + ' s'}
+            onClick={() => session.changeEffect(control)}
+        >
+            <span>{label}</span>
+            <small>{control.name}</small>
+            <small>{effectRadius} m radius · {control.seconds} s</small>
+        </button>
     );
 }
 
@@ -176,14 +198,12 @@ export function AdventureScore({ adventure, game, replay, guide, companionName }
     );
 }
 
-function PlayReadouts({ props, session, mode, canAdjust, replay }: PlayControls) {
+function PlayReadouts(controls: PlayControls) {
+    const { props, session, canAdjust, replay } = controls;
     const { studio } = props;
     const { hud, input } = session;
-    const { portals, worlds, returnWorld, testing, world } = props.demo ?? studio.snapshot();
+    const { testing, world } = props.demo ?? studio.snapshot();
     const adventure = canAdjust && (isBrokenBridge(world) ? 'The Broken Bridge' : adventureFor(world));
-    const destination = portals.find((link) => link.object === hud.portal)?.world;
-    const target = worlds.find((slot) => slot.id === destination);
-    const back = worlds.find((slot) => slot.id === returnWorld);
     return (
         <>
             <div className="play-readouts">
@@ -221,22 +241,7 @@ function PlayReadouts({ props, session, mode, canAdjust, replay }: PlayControls)
                 </div>
             </div>
             <span className="reticle" />
-            {!studio.room && !props.demo && !testing && !mode && !hud.driving && (target || back) && (
-                <div className="hud portal-actions">
-                    <kbd aria-hidden="true">T</kbd>
-                    {target && (
-                        <button
-                            className="primary"
-                            onClick={() => void studio.travel(hud.portal)}
-                        >
-                            Travel to {portalLabel(target, worlds)}
-                        </button>
-                    )}
-                    {back && back !== target && (
-                        <button onClick={() => void studio.travel()}>Back to {portalLabel(back, worlds)}</button>
-                    )}
-                </div>
-            )}
+            <PortalActions {...controls} />
             <div className={hud.glow ? 'play-status lit' : 'play-status'} style={{ color: hud.glow }} role="status">
                 {(hud.message || (hud.lit && !adventure)) && <span>{hud.message || 'Lights on'}</span>}
             </div>
@@ -380,5 +385,34 @@ function Stick({ input }: { input: PlayerInput; }) {
         >
             <span />
         </button>
+    );
+}
+
+function PortalActions({ props, session, mode }: PlayControls) {
+    const { studio } = props;
+    const { hud } = session;
+    const { portals, worlds, returnWorld, testing } = props.demo ?? studio.snapshot();
+    const destination = portals.find((link) => link.object === hud.portal)?.world;
+    const target = worlds.find((slot) => slot.id === destination);
+    const back = worlds.find((slot) => slot.id === returnWorld);
+    return (
+        <>
+            {!studio.room && !props.demo && !testing && !mode && !hud.driving && (target || back) && (
+                <div className="hud portal-actions">
+                    <kbd aria-hidden="true">T</kbd>
+                    {target && (
+                        <button
+                            className="primary"
+                            onClick={() => void studio.travel(hud.portal)}
+                        >
+                            Travel to {portalLabel(target, worlds)}
+                        </button>
+                    )}
+                    {back && back !== target && (
+                        <button onClick={() => void studio.travel()}>Back to {portalLabel(back, worlds)}</button>
+                    )}
+                </div>
+            )}
+        </>
     );
 }

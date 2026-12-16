@@ -44,6 +44,7 @@ import { TerrainMesh } from './terrain-mesh.ts';
 import { SurfaceAtlas } from './voxel-mesh.ts';
 import { Wildlife } from './wildlife/wildlife.ts';
 import { Workshop } from './workshop.ts';
+import { WorldEffectDisplay } from './world-effect/world-effect-display.ts';
 
 interface WeatherView {
     readonly center: THREE.Vector3;
@@ -94,6 +95,7 @@ export class FjordScene {
     private readonly brush = new THREE.Box3Helper(new THREE.Box3(), 0x60edc3);
     private pendingChunk = 0;
     private readonly lamps = new FogLamps();
+    private readonly worldEffect = new WorldEffectDisplay(this.lamps);
     private readonly renderer: THREE.WebGLRenderer;
     private readonly scene = new THREE.Scene();
     private readonly daylight: Daylight;
@@ -141,7 +143,7 @@ export class FjordScene {
         try {
             this.daylight = createLandscape(this.scene);
             this.skyline = new LandmarkSkyline(models, this.refresh);
-            this.scene.add(this.skyline.root, this.lamps);
+            this.scene.add(this.skyline.root, this.lamps, this.worldEffect);
             this.meadow = new Meadow(this.daylight, models, this.refresh);
             this.wildlife = new Wildlife(models, this.refresh);
             this.scene.add(this.meadow.root, this.contacts, this.wildlife.root);
@@ -253,6 +255,7 @@ export class FjordScene {
     partTool?: PartTool;
     show(objects: readonly WorldObject[], selected: string, preview: ScenePreview | false) {
         this.preview = preview;
+        this.worldEffect.reset();
         this.lamps.reset();
         this.markers.show([], this.objects);
         this.avatars.show([]);
@@ -379,6 +382,8 @@ export class FjordScene {
     edit(options: Omit<BuildCamera.Workspace, 'companions'> & { companions?: readonly WorldObject[]; }) {
         this.contacts.visible = false;
         this.playing = false;
+        this.worldEffect.reset();
+        this.lamps.reset();
         this.lastPlay = undefined;
         const { item, mode } = options;
         const floor = item && mode !== 'Create' ? this.base(item) : 0;
@@ -683,6 +688,11 @@ export class FjordScene {
         }
         this.camera.rotation.set(pitch, yaw, 0, 'YXZ');
         this.showPlayPoses(frame, focus);
+        this.worldEffect.draw(frame, {
+            terrain: this.terrain,
+            level: this.graphics.level,
+            reduced: this.reducedMotion.matches
+        });
         this.playFocus = focus;
         this.contacts.draw(this.terrain, this.objects.values(), this.camera.position);
         this.walker = walker;

@@ -228,3 +228,20 @@
 .companion-guide b { display: inline-block; color: #ffda86; max-width: 10ch; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; vertical-align: bottom; }
 .play .transform-action { display:flex; flex-direction:column; align-items:center; background:#102d43e6; color:white; border-radius:16px; padding-bottom:4px; position:absolute; right:14px; top:30%; z-index:1; box-shadow:0 3px 14px #05142370; }
 [data-hand="left"] .play .transform-action { right:auto; left:14px; }
+
+.hud.top .effect-button {
+    position: absolute;
+    top: calc(100% + 6px);
+    left: 0;
+    display: grid;
+    grid-template-columns: auto 1fr;
+    gap: 2px 10px;
+    width: min(290px, calc(100vw - 24px));
+    padding: 7px 12px;
+    background: var(--ui-panel, #101821ed);
+    border-color: var(--mint);
+    font-variant-numeric: tabular-nums;
+}
+.effect-button span { color: var(--mint); grid-row: span 2; font-size: 14px; }
+.effect-button small { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: 12px; }
+.world-effects { display: grid; grid-template-columns: repeat(2, 1fr); gap: 6px; }

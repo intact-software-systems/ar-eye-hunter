@@ -10,7 +10,11 @@ import type { Steering } from './swimmer-view.ts';
 
 export function moveObjects(
     players: readonly Participant[],
-    space: PlaySpace & { readonly steering?: Steering; readonly feeding?: SwimContext['feeding']; },
+    space: PlaySpace & {
+        readonly call?: PlayObject;
+        readonly steering?: Steering;
+        readonly feeding?: SwimContext['feeding'];
+    },
     tick: number
 ) {
     // Publish the accepted grip before autonomous movers test their paths.
@@ -48,7 +52,7 @@ export function moveObjects(
             swim(body, { school, space, tick, step, players, steering: space.steering, feeding: space.feeding });
             continue;
         }
-        moveAutonomous(body, { players, space, tick });
+        moveAutonomous(body, { players, space, tick, call: space.call });
     }
     attachCargo(space);
 }

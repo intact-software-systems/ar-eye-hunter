@@ -6,6 +6,7 @@ import {
 } from 'react';
 
 import type { TravelForm } from '../abilities/travel-design.ts';
+import type { WorldEffectControl } from '../abilities/world-effect.ts';
 import { isBrokenBridge } from '../games/broken-bridge.ts';
 import { companionGuide, splitRockClearance } from '../games/companion-guide.ts';
 import { adventureFor } from '../games/create-adventure.ts';
@@ -38,6 +39,7 @@ export interface SessionProps {
 }
 
 export interface Display {
+    effect?: WorldEffectControl;
     transformation?: SoloPlay['transformation'];
     companionGuide?: string;
     waitingForWater?: boolean;
@@ -83,6 +85,7 @@ interface FrameStep {
 }
 
 interface PlaySessionState {
+    readonly changeEffect: (control: WorldEffectControl) => void;
     readonly transform: (id: string, form: TravelForm) => void;
     readonly companion: ReturnType<typeof usePlayCompanion>;
     readonly feed: (id: string) => void;
@@ -127,6 +130,11 @@ export function usePlaySession(props: SessionProps): PlaySessionState {
         demo: !!demo,
         waitingForWater: !!hud.waitingForWater
     });
+    function changeEffect(control: WorldEffectControl) {
+        if (!input.previewing && input.soloElapsed(1) > 0) {
+            solo.current?.changeEffect(control.source, !control.active, input.view);
+        }
+    }
     function remember(creation?: string) {
         if (solo.current) {
             return returnToPlay?.remember(studio.snapshot().world, creation, solo.current);
@@ -140,6 +148,7 @@ export function usePlaySession(props: SessionProps): PlaySessionState {
     }
     return {
         companion,
+        changeEffect,
         input,
         hud,
         resident,
@@ -183,23 +192,17 @@ function computeDisplay(
     };
 }
 
-function createDisplayReader({ session, view, sandbox, play }: Playback) {
-    const { input, demo } = session;
+function createGuideReader({ view, play }: Playback) {
     const world = view.testing?.world ?? view.world;
     const hazard = world.game?.objectives.find((goal) => goal.kind === 'Hazard')?.object;
     const splitRock = adventureFor(world) === 'The Lost Lighthouse' ? splitRockClearance(world) : undefined;
-    const colours = new Map(world.objects.map((item) => [item.id, item.light]));
-    let lightUntil = 0;
-    let glow: string | undefined;
-    return function readDisplay (frame: PlayFrame, now: number, focus: string | undefined) {
-        const display = computeDisplay(frame, colours);
-        display.transformation = sandbox?.transformation;
+    return function guide (frame: PlayFrame) {
         const target = play?.companionTarget;
         if (play && target) {
             const walking = play.walkingView();
             const origin = walking ? { ...walking, y: 0 } : frame.poses.find((pose) => pose.id === frame.occupied);
             if (origin) {
-                display.companionGuide = companionGuide({
+                return companionGuide({
                     origin,
                     yaw: frame.camera.yaw,
                     poses: frame.poses,
@@ -209,6 +212,21 @@ function createDisplayReader({ session, view, sandbox, play }: Playback) {
                 });
             }
         }
+    };
+}
+
+function createDisplayReader(playback: Playback) {
+    const { session, view, sandbox, play } = playback;
+    const { input, demo } = session;
+    const world = view.testing?.world ?? view.world;
+    const guide = createGuideReader(playback);
+    const colours = new Map(world.objects.map((item) => [item.id, item.light]));
+    let lightUntil = 0;
+    let glow: string | undefined;
+    return function readDisplay (frame: PlayFrame, now: number, focus: string | undefined) {
+        const display = computeDisplay(frame, colours);
+        display.transformation = sandbox?.transformation;
+        display.companionGuide = guide(frame);
         if (world.game?.diving && world.terrain) {
             const depth = cameraDepth(world.terrain, frame.camera);
             if (depth > 0) {
@@ -225,6 +243,9 @@ function createDisplayReader({ session, view, sandbox, play }: Playback) {
             display.glow = glow;
         }
         display.focus = focus;
+        if (!demo) {
+            display.effect = play?.effectControl(input.view);
+        }
         display.controller = input.controller.connected;
         display.waitingForWater = play?.waitingForWater;
         if (sandbox) {
@@ -287,6 +308,9 @@ function startSession(session: SessionDependencies) {
         else {
             play?.startAtCreation(released, scene.aspect);
         }
+    }
+    else if (testing?.label === 'World effect') {
+        play?.startAtCreation(testing.source, scene.aspect);
     }
     else if (play && !testing && !demo) {
         returnToPlay?.resume(world, play);

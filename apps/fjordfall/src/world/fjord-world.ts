@@ -1,5 +1,6 @@
 import { setAbility, type AbilitySettings } from '../abilities/ability.ts';
 import type { Gait } from '../abilities/travel-design.ts';
+import type { WorldEffect } from '../abilities/world-effect.ts';
 import { createSketch, type Sketch } from '../drawing/extrusion.ts';
 import type { PaintProperties, surfaceEffects } from '../drawing/palette.ts';
 import type { GameDefinition } from '../games/game-definition.ts';
@@ -83,6 +84,7 @@ export interface WorldObject extends GroundPoint {
     readonly travelDesign?: TravelDesign;
     readonly behavior?: Behavior;
     readonly parts?: readonly ObjectPart[];
+    readonly worldEffect?: WorldEffect;
     readonly abilities?: AbilitySettings;
     readonly rules: readonly ObjectRule[];
 }

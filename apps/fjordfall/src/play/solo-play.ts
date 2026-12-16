@@ -3,6 +3,7 @@ import { FixedStepClock } from '@shared/resilience/timing/fixed-step-clock.ts';
 import { AbilityTrial } from '../abilities/ability-trial.ts';
 import { controlsMotion } from '../abilities/ability.ts';
 import { canTransform, type TravelForm } from '../abilities/travel-design.ts';
+import type { ActiveWorldEffect, WorldEffectControl } from '../abilities/world-effect.ts';
 import { BridgeDelivery, isBrokenBridge } from '../games/broken-bridge.ts';
 import { adventureFor, type Adventure } from '../games/create-adventure.ts';
 import type { GameStatus } from '../games/game-definition.ts';
@@ -52,6 +53,7 @@ import {
     type CompanionMovement
 } from './travelling-companion.ts';
 import { verticalFovDegrees } from './visibility.ts';
+import { WorldEffectSession } from './world-effect-session.ts';
 
 export interface WalkingView extends GroundPoint {
     readonly yaw: number;
@@ -108,6 +110,7 @@ export interface SoloFrame extends PlayFrame {
         readonly swimTicks?: number;
         readonly travel?: { readonly flying: boolean; readonly metres: number; };
     })[];
+    readonly effect?: ActiveWorldEffect;
     readonly food?: GroundPoint & { readonly y: number; };
     readonly depth?: number;
 }
@@ -214,6 +217,7 @@ export class SoloPlay {
             this.bridge = BridgeDelivery.start(this.byId);
         }
         const target = previewId ? this.byId.get(previewId) : undefined;
+        this.effects = new WorldEffectSession(preview?.test === 'World effect' ? target : undefined, world.terrain);
         const name = target?.item.abilities?.enabled.find((ability) => ability === preview?.test);
         if (target && name) {
             this.trial = new AbilityTrial(target, name);
@@ -373,6 +377,42 @@ export class SoloPlay {
                 waiting: arrival || companion.waiting,
                 tick: arrival ? 0 : this.tick
             });
+        }
+    }
+
+    private readonly effects: WorldEffectSession;
+    effectControl(view?: SwimmerView | 'Fly'): WorldEffectControl | undefined {
+        const player = this.players.get('solo');
+        if (!player || this.access || this.game || player.spectating) {
+            return;
+        }
+        const source = this.effects.source ?? this.previewId ?? (view === 'Fly'
+            ? undefined
+            : view?.id ?? player.driver?.item.id ?? player.held?.item.id ?? this.nearbyEffect(player));
+        return this.effects.control(source ? this.byId.get(source) : undefined, this.tick);
+    }
+
+    private nearbyEffect(player: Participant) {
+        if (!this.objects.some((body) => body.item.worldEffect)) {
+            return;
+        }
+        return nearestVisible({
+            player: player.eyes,
+            view: player,
+            space: this.space(),
+            eligible: (body) => !!body.item.worldEffect
+        })?.item.id;
+    }
+    changeEffect(source: string, start: boolean, view?: SwimmerView | 'Fly') {
+        const control = this.effectControl(view);
+        if (!control || control.source !== source || control.active === start) {
+            return;
+        }
+        if (start) {
+            this.effects.start(control, this.tick);
+        }
+        else {
+            this.effects.stop();
         }
     }
 
@@ -576,9 +616,10 @@ export class SoloPlay {
                 };
             }
         }
-        return this.meal?.show(display) ?? display;
+        return this.effects.show(this.meal?.show(display) ?? display, input);
     }
     advanceRoom(elapsedSeconds: number, inputs: ReadonlyMap<string, PlayInput | TickInput>) {
+        this.effects.stop();
         this.stopWatchingRelease();
         return this.simulate(elapsedSeconds, inputs);
     }
@@ -675,9 +716,10 @@ export class SoloPlay {
 
     private advanceObjectsAndRules(players: Participant[], steering: Steering | undefined, inventions: boolean) {
         const space = this.space();
+        const call = this.effects.advance(this.tick, this.byId);
         moveObjects(
             players,
-            { ...space, inventions, steering, feeding: this.meal?.diner(this.tick) },
+            { ...space, inventions, steering, call, feeding: this.meal?.diner(this.tick) },
             this.tick
         );
         const leader = this.players.get('solo');
@@ -927,12 +969,11 @@ export class SoloPlay {
             ? this.tick * step * settings.spin * Math.PI / 180
             : 0;
     }
-    private frames(players: readonly Participant[], solo: boolean) {
-        const space = this.space();
+    private poses(solo: boolean) {
         const visible = solo && this.adventure && this.companion && !this.access
             ? [...this.objects, this.companion.body]
             : this.objects;
-        const poses = visible.filter((object) =>
+        return visible.filter((object) =>
             !object.broken && !(this.companion?.waiting && this.companion.body === object)
         ).map((
             { box, elevation, hoist, item, flashTick, lit, animations, breach, swimTicks, flying, groundMetres }
@@ -960,6 +1001,10 @@ export class SoloPlay {
             lit: lit || this.tick - flashTick < 15 ||
                 (this.adventure === 'The Lost Lighthouse' && this.companion?.body.item === item)
         }));
+    }
+    private frames(players: readonly Participant[], solo: boolean) {
+        const space = this.space();
+        const poses = this.poses(solo);
         const walkers = players.filter((player) =>
             !player.spectating && (!player.driver || player.driver.item.abilities?.rideable)
         ).map(({ id, pedestrian, yaw, floor, altitude, driver }) => ({

@@ -1,0 +1,89 @@
+import { expect, test } from '@playwright/test';
+
+import { button, drawBoot, picture, place } from './studio-controls.ts';
+
+test('a flying boot can start and stop a decorative rainbow without leaving the seat', async ({ page }) => {
+    await page.goto('/#studio');
+    await drawBoot(page);
+    await place(page);
+    const effect = button(page, 'World effect');
+    await effect.click();
+    await button(page, 'Rainbow trail').click();
+    await expect(page.getByText(/cannot carry you across water/)).toBeVisible();
+    await button(page, 'Keep ability').click();
+    await expect(effect).toHaveAttribute('aria-pressed', 'true');
+    await button(page, 'Fly').click();
+    await button(page, 'Try Fly').click();
+
+    const start = button(page, 'Start Rainbow trail');
+    await expect(start).toBeInViewport({ ratio: 1 });
+    await expect(start).toHaveAccessibleDescription('Creation 1 · 4 m radius · 12 s');
+    await start.click();
+    await page.keyboard.down('r');
+    await page.keyboard.down('w');
+    try {
+        await expect(page.getByText(/^[1-9][0-9]* km\/h$/)).toBeVisible();
+        const stop = button(page, 'Stop Rainbow trail');
+        await expect(stop).toContainText(/4 m radius · (1[01]|[1-9]) s/);
+        await expect(stop).toBeInViewport({ ratio: 1 });
+        await picture(page, 'flying-rainbow');
+        await stop.click();
+    }
+    finally {
+        await page.keyboard.up('w');
+        await page.keyboard.up('r');
+    }
+    await expect(start).toBeVisible();
+    await expect(button(page, 'Exit Creation 1')).toBeInViewport();
+    await button(page, 'Back').click();
+    await button(page, 'Close settings').click();
+    await button(page, 'Undo').click();
+    await expect(effect).toHaveAttribute('aria-pressed', 'false');
+});
+
+test('try flowers around a stationary drawing on Low with reduced motion', async ({ page }) => {
+    await page.emulateMedia({ reducedMotion: 'reduce' });
+    await page.goto('/#studio');
+    await button(page, 'Worlds').click();
+    await page.getByLabel('Graphics quality').selectOption('Low');
+    await button(page, 'Close').click();
+    await button(page, 'Try the trout').click();
+    await place(page);
+    await button(page, 'World effect').click();
+    await button(page, 'Open flowers').click();
+    await button(page, 'Try World effect').click();
+    const start = button(page, 'Start Open flowers');
+    await expect(start).toBeInViewport({ ratio: 1 });
+    const petals = async () => page.evaluate(countPetalPixels, (await page.screenshot()).toString('base64'));
+    const before = await petals();
+    await start.click();
+    const stop = button(page, 'Stop Open flowers');
+    await expect(stop).toBeInViewport({ ratio: 1 });
+    await picture(page, 'flowers');
+    await expect.poll(petals).toBeGreaterThan(before + 20);
+    await stop.click();
+    await expect(start).toBeVisible();
+    await expect.poll(petals).toBeLessThan(before + 10);
+});
+
+async function countPetalPixels(bytes: string) {
+    const image = new Image();
+    image.src = 'data:image/png;base64,' + bytes;
+    await image.decode();
+    const canvas = document.createElement('canvas');
+    canvas.width = image.width;
+    canvas.height = image.height;
+    const context = canvas.getContext('2d')!;
+    context.drawImage(image, 0, 0);
+    const pixels = context.getImageData(0, image.height * .3, image.width, image.height * .4).data;
+    let count = 0;
+    for (let i = 0; i < pixels.length; i += 4) {
+        const red = pixels[i], green = pixels[i + 1], blue = pixels[i + 2];
+        const pink = red > 210 && red > blue + 45 && blue > green + 15 && blue > 110;
+        const violet = blue > 210 && blue > red + 40 && red > green + 12 && green > 100;
+        if (pink || violet) {
+            count++;
+        }
+    }
+    return count;
+}

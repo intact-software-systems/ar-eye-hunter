@@ -2,6 +2,7 @@ import Ajv from 'ajv';
 
 import { abilities } from '../abilities/ability.ts';
 import { gaits } from '../abilities/travel-design.ts';
+import { worldEffects } from '../abilities/world-effect.ts';
 import { AREA, MAX_DEPTH } from '../drawing/extrusion.ts';
 import {
     drawingStyles,
@@ -212,6 +213,7 @@ export const worldObject = record({
         effect: { enum: ['Light up', 'Open'] }
     }),
     parts: partsSchema,
+    worldEffect: { enum: worldEffects },
     abilities: record({
         enabled: { ...list({ enum: abilities }, 12, 1), uniqueItems: true },
         horn: { type: 'boolean' },

@@ -7,6 +7,14 @@ import type { WorldObject } from '../../world/fjord-world.ts';
 import { computeFootprint, type Footprint } from '../../world/footprint.ts';
 import type { CreationMesh } from '../creation-mesh.ts';
 
+interface Projection {
+    readonly floor: number;
+    readonly opacity: number;
+    readonly yaw: number;
+    readonly width: number;
+    readonly depth: number;
+}
+
 const capacity = 256;
 const corners = [[0, 0], [0, 1], [1, 1], [1, 0]];
 
@@ -50,10 +58,34 @@ export class ContactShadows extends THREE.Mesh<THREE.BufferGeometry, THREE.MeshB
                 size = computeFootprint(item);
                 this.sizes.set(item, size);
             }
-            if (!this.project(terrain, root.rotation.y, size) || this.tiles === capacity) {
+            const floor = Math.floor(this.feet.y + .04);
+            const opacity = 1 - THREE.MathUtils.smoothstep(this.feet.y - floor, 0, .85);
+            if (size.width <= 0 || size.depth <= 0 || !opacity || (!terrain && floor !== 0)) {
+                continue;
+            }
+            const width = Math.min(1.6, .22 + size.width * .87);
+            const depth = Math.min(1.6, .22 + size.depth * .87);
+            if (
+                !this.project(terrain, { floor, opacity, width, depth, yaw: root.rotation.y }) ||
+                this.tiles === capacity
+            ) {
                 break;
             }
         }
+        this.finish();
+    }
+
+    drawGlow(terrain: Terrain | undefined, source: THREE.Vector3Like, radius: number) {
+        this.tiles = 0;
+        this.feet.copy(source);
+        this.material.color.setHex(0xff952b);
+        this.material.blending = THREE.AdditiveBlending;
+        this.renderOrder = 0;
+        this.project(terrain, { floor: Math.floor(source.y), opacity: 1, width: radius, depth: radius, yaw: 0 });
+        this.finish();
+    }
+
+    private finish() {
         this.visible = this.tiles > 0;
         this.geometry.setDrawRange(0, this.tiles * 6);
         this.geometry.boundingSphere = null;
@@ -62,21 +94,14 @@ export class ContactShadows extends THREE.Mesh<THREE.BufferGeometry, THREE.MeshB
         this.colors.needsUpdate = true;
     }
 
-    private project(terrain: Terrain | undefined, yaw: number, size: Footprint) {
+    private project(terrain: Terrain | undefined, { floor, opacity, yaw, width, depth }: Projection) {
         const feet = this.feet;
-        const floor = Math.floor(feet.y + .04);
-        const opacity = 1 - THREE.MathUtils.smoothstep(feet.y - floor, 0, .85);
-        if (size.width <= 0 || size.depth <= 0 || !opacity || (!terrain && floor !== 0)) {
-            return true;
-        }
-        const width = Math.min(1.6, .22 + size.width * .87);
-        const depth = Math.min(1.6, .22 + size.depth * .87);
         const radius = Math.max(width, depth);
         const cos = Math.cos(yaw), sin = Math.sin(yaw);
         let tiles = this.tiles;
         for (let x = Math.floor(feet.x - radius); x < feet.x + radius; x++) {
             for (let z = Math.floor(feet.z - radius); z < feet.z + radius; z++) {
-                if (!receives(terrain, { x, y: floor, z })) {
+                if (!receivesContact(terrain, { x, y: floor, z })) {
                     continue;
                 }
                 if (tiles === capacity) {
@@ -116,10 +141,11 @@ export function createContactMaterial() {
     return new THREE.MeshBasicMaterial({ color: 0x1c2430, transparent: true, depthWrite: false, map });
 }
 
-function receives(terrain: Terrain | undefined, cell: Cell) {
+export function receivesContact(terrain: Terrain | undefined, cell: Cell) {
     const { x, y, z } = cell;
     if (!terrain) {
-        return COVE_GROUND.some((bank) => x >= bank.minX && x < bank.maxX && z >= bank.minZ && z < bank.maxZ);
+        return y === 0 &&
+            COVE_GROUND.some((bank) => x >= bank.minX && x < bank.maxX && z >= bank.minZ && z < bank.maxZ);
     }
     const material = terrainCell(terrain, { x, y: y - 1, z });
     return material !== 'Air' && material !== 'Water' && terrainCell(terrain, cell) === 'Air';

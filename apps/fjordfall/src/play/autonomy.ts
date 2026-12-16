@@ -1,3 +1,4 @@
+import { effectRadius } from '../abilities/world-effect.ts';
 import type { GroundPoint, WorldObject } from '../world/fjord-world.ts';
 import type { Participant } from './participant.ts';
 import { unloadCargo } from './physics/unload-cargo.ts';
@@ -31,6 +32,7 @@ export function defaultBehavior(item: WorldObject): Behavior {
     };
 }
 interface Context {
+    readonly call?: PlayObject;
     readonly players: readonly Participant[];
     readonly space: PlaySpace;
     readonly tick: number;
@@ -94,6 +96,10 @@ export function destinationFor(body: PlayObject, context: Context): GroundPoint 
         return point;
     }
     if (kind === 'Follow') {
+        const call = context.call;
+        if (call && call !== body && !call.broken && distance(call.box) <= effectRadius) {
+            return distance(call.box) > 1 ? call.box : undefined;
+        }
         return nearest && distance(nearest) > (settings?.spacing ?? 2) ? nearest : undefined;
     }
     if (!settings) {
@@ -113,20 +119,22 @@ export function destinationFor(body: PlayObject, context: Context): GroundPoint 
                 settings.home;
         case 'Carry':
             return cargoGoal(body, settings, context.space);
-        case 'React': {
-            const active = !!nearest && distance(nearest) <= settings.range;
-            if (settings.effect === 'Light up') {
-                body.lit = active;
-            }
-            else if (
-                active ||
-                !context.space.walkers.some((point) =>
-                    distance(point) < Math.hypot(body.box.width, body.box.depth) / 2 + 0.32
-                )
-            ) {
-                body.open = active;
-            }
+        case 'React':
+            reactToPlayer(body, context.space, !!nearest && distance(nearest) <= settings.range);
             return;
-        }
+    }
+}
+
+function reactToPlayer(body: PlayObject, space: PlaySpace, active: boolean) {
+    if (body.item.behavior?.effect === 'Light up') {
+        body.lit = active;
+    }
+    else if (
+        active || !space.walkers.some((point) =>
+            Math.hypot(point.x - body.box.x, point.z - body.box.z) <
+                Math.hypot(body.box.width, body.box.depth) / 2 + .32
+        )
+    ) {
+        body.open = active;
     }
 }

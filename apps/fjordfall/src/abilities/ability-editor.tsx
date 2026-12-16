@@ -1,6 +1,7 @@
 import {
     Check,
     ChevronRight,
+    Sparkles,
     X
 } from 'lucide-react';
 import {
@@ -28,6 +29,7 @@ import { DemoButton } from './demo-button.tsx';
 import { PortalPicker } from './portal-picker.tsx';
 import { TravelAppearance } from './travel-appearance.tsx';
 import { groundSpeed } from './travel-design.ts';
+import { WorldEffectSettings } from './world-effect-settings.tsx';
 
 const help: Record<Ability, string> = {
     Drive: 'Steer your creation across the ground.',
@@ -47,7 +49,7 @@ interface AbilityFocus extends RuleFocus {
     readonly audio: SoundBank;
 }
 export function AbilityEditor(focus: AbilityFocus) {
-    const [choice, select] = useState<{ name: Ability; item: RuleFocus['item']; }>();
+    const [choice, select] = useState<{ name: Ability | 'World effect'; item: RuleFocus['item']; }>();
     if (choice && choice.item !== focus.item) {
         select(undefined);
     }
@@ -69,12 +71,24 @@ export function AbilityEditor(focus: AbilityFocus) {
             </>
         );
     }
+    if (name === 'World effect') {
+        return <WorldEffectSettings {...focus} close={() => select(undefined)} />;
+    }
     if (name) {
         return <Settings {...focus} name={name} close={() => select(undefined)} />;
     }
     return (
         <>
             <h2>What can {item.name} do?</h2>
+            {!studio.room && (
+                <button
+                    aria-label="World effect"
+                    aria-pressed={!!item.worldEffect}
+                    onClick={() => select({ name: 'World effect', item })}
+                >
+                    <Sparkles /> World effect {item.worldEffect && ' · ' + item.worldEffect}
+                </button>
+            )}
             <div className="ability-grid">
                 {abilities.map((ability) => {
                     const active = item.abilities?.enabled.includes(ability) ?? false;
