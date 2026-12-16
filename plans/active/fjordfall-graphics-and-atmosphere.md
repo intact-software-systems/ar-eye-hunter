@@ -266,6 +266,9 @@ covers seabed travel and guidance.
 [Cloud Kingdom and Dragon Island](../../apps/fjordfall/README.md#cloud-kingdom-and-dragon-island)
 add a high crossing and a warm rescue. [FJ80](../../docs/decisions/fjordfall/fj80.md#fj80)
 covers altitude, companions and pickup visibility.
+[The Enchanted Forest and The Forgotten Valley](../../apps/fjordfall/README.md#the-enchanted-forest-and-the-forgotten-valley)
+give a lantern and a machine new jobs. [FJ81](../../docs/decisions/fjordfall/fj81.md#fj81)
+records how a light or a motor changes the destination.
 
 Choose the next destination by the invention it inspires. Explore **The
 Deep Blue** with a homemade submarine, **Cloud Kingdom** with an airship,

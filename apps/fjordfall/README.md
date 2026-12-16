@@ -1080,6 +1080,17 @@ On [Dragon Island](first-play/phone-dragon-island.png), choose **Walk** or
 **Crawl**. Collect the ember and watch its light follow your creature.
 Take the fire flowers on the left or ice spires on the right to the dragon.
 
+### The Enchanted Forest and The Forgotten Valley
+
+Take a [lantern](first-play/phone-enchanted-forest.png) through the dusk
+lamps. Follow the mushrooms left or the fireflies right around the pine.
+Light the dawn lamps and reach the Heart Tree.
+
+Drive a [machine](first-play/phone-forgotten-valley.png) through the gear
+and coil. At the cairn take the pines left or the mill wheels right. Pass
+between the furnaces to make a motor. Take it to the workshop doors to
+start the chimneys. **Replay** lets you try the other road.
+
 ### The Broken Bridge
 
 1. Choose a drawing or **Use starter**. The course fits a flying gripper to a copy, replacing its whole animation and transport controls. A drawing with 32 individual parts needs one slot freed first.
