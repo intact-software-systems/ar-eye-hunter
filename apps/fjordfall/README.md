@@ -224,6 +224,23 @@ Open **My companion** to change movement whenever you like. Your choice survives
 | --- | --- | --- |
 | ![Winged boot at 10 metres](first-play/phone-companion-aloft.png) | ![Trout in open water](first-play/phone-companion-swimming.png) | ![Waiting for water in My companion](first-play/phone-companion-dry-world.png) |
 
+### Mobile cranes and grippers
+
+Build a rescue truck, a flying fish or a creature that carries a friend. In a solo sandbox, choose two solid drawings.
+
+1. On your vehicle, choose **Animate → Crane & gripper → Fit gripper**. Leave **Start animation** on **Manual**. To use just a claw, select it in **Parts** and fit the gripper there. Keep the claw exposed.
+2. Give the vehicle **Drive**, **Fly** or both under **Abilities**. On the other drawing choose **Shape → Physics → Invention cargo → Lift and carry**.
+3. **Enter world** and take the controls. Drive until the gripper touches the side of the parcel, or hover directly over it. Choose **Grip** when the path is clear.
+4. Drive or fly to the destination. The parcel turns with you, so allow extra room around corners. **Deliver** lowers it onto clear ground or a solid platform, including a conveyor. If you are too high, descend and try again. Fly clear of the parcel before landing.
+
+| Drive with a side load | Hover with a parcel underneath |
+| --- | --- |
+| ![A large trout carrying a smaller one using a crane arm](first-play/phone-mobile-crane.png) | ![A small trout suspended below a flying trout](first-play/phone-flying-crane.png) |
+
+**Lift in blocks** sets the side lift and the cable range. At normal scale 20 blocks give two metres. For a hover pickup, leave a gap between the parcel and the vehicle within that range. **Reach**, axis and reverse travel control the stationary cycle. You steer the mobile crane yourself.
+
+After delivery, move clear or exit and re-enter to grip again. Only one parcel travels at a time. Collision checks cover the drawing and its load. The arm and cable are visual. Re-entering the world restores the original positions. Vehicles without a manual gripper keep the [deck lift](#invention-physics).
+
 ### Cranes and conveyor belts
 
 Turn a big fish into a crane that delivers a small fish to a conveyor in a solo sandbox.

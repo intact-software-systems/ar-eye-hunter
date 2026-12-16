@@ -2,9 +2,10 @@ import { groundLevel } from '../../terrain/voxel-world.ts';
 import { onGround, overlaps, type Footprint } from '../../world/footprint.ts';
 import { blocked, type PlayObject, type PlaySpace } from '../play-space.ts';
 import { availableCargo } from './sweep.ts';
-import { inContact, rotateOffset, type Tool } from './transport-contact.ts';
+import { inContact, rotateOffset, toolFootprint, type Tool } from './transport-contact.ts';
 
 export interface Hoist {
+    readonly reach: number;
     readonly x: number;
     readonly z: number;
     readonly yaw: number;
@@ -31,18 +32,32 @@ function clearVertical(cargo: PlayObject, space: PlaySpace, bottom: number) {
 
 function pickup(driver: PlayObject, tool: Tool, space: PlaySpace) {
     const settings = tool.clip.transport;
-    if (settings?.kind !== 'Gripper' || driver.altitude >= .1 || driver.animations.has(tool.id)) {
+    if (
+        settings?.kind !== 'Gripper' || driver.animations.has(tool.id) ||
+        driver.item.parts?.some((part) => part.whole && driver.animations.has(part.id))
+    ) {
         return;
     }
-    const height = tool.unit * settings.rise;
+    const reach = tool.unit * settings.rise;
     for (const cargo of space.objects) {
         if (
             cargo === driver || cargo.item.cargo !== 'Lift' ||
-            !availableCargo(cargo, space) ||
-            overlaps(driver.box, cargo.box) || !inContact(driver, tool, cargo)
+            !availableCargo(cargo, space)
         ) {
             continue;
         }
+        const hanging = driver.flying && overlaps(toolFootprint(driver, tool), cargo.box);
+        if (hanging) {
+            const gap = driver.elevation - cargo.deck;
+            if (gap > reach + 1e-8 || gap < Math.min(.25, reach / 2)) {
+                continue;
+            }
+        }
+        else if (driver.flying || overlaps(driver.box, cargo.box) || !inContact(driver, tool, cargo)) {
+            continue;
+        }
+        const clearance = Math.min(.5, (driver.elevation - cargo.deck) * .65);
+        const height = hanging ? -cargo.bounds.height - clearance : reach;
         const bottom = driver.elevation + height;
         if (bottom <= cargo.bottom || !clearVertical(cargo, space, bottom)) {
             continue;
@@ -50,6 +65,7 @@ function pickup(driver: PlayObject, tool: Tool, space: PlaySpace) {
         const offset = rotateOffset(-driver.box.yaw, cargo.box.x - driver.box.x, cargo.box.z - driver.box.z);
         const hoist: Hoist = {
             ...offset,
+            reach,
             yaw: cargo.box.yaw - driver.box.yaw,
             height,
             top: height + cargo.bounds.height,
@@ -75,10 +91,7 @@ export function craneAction(driver: PlayObject, space: PlaySpace) {
     if (driver.load) {
         return;
     }
-    const hooks = driver.tools.filter((tool) =>
-        tool.clip.transport?.kind === 'Gripper' &&
-        driver.item.parts?.some((part) => part.id === tool.id && part.ability === 'Manual')
-    );
+    const hooks = driver.mobileHooks;
     if (!hooks.length) {
         return;
     }
@@ -123,8 +136,9 @@ export function followHoist(driver: PlayObject, cargo: PlayObject) {
 
 function deliver(driver: PlayObject, cargo: PlayObject, space: PlaySpace) {
     followHoist(driver, cargo);
-    if (driver.altitude >= .1) {
-        return 'Land to deliver.';
+    const hoist = driver.hoist;
+    if (!hoist) {
+        return 'Load released.';
     }
     const floor = space.terrain ? groundLevel(space.terrain, cargo.box) : 0;
     if (floor <= -256 || !space.terrain && !onGround(cargo.box)) {
@@ -142,7 +156,10 @@ function deliver(driver: PlayObject, cargo: PlayObject, space: PlaySpace) {
             landing = Math.max(landing, other.deck);
         }
     }
-    if (landing > cargo.bottom || !clearVertical(cargo, space, landing)) {
+    if (driver.elevation - landing - (hoist.height < 0 ? cargo.bounds.height : 0) > hoist.reach + 1e-8) {
+        return 'Descend closer to deliver.';
+    }
+    if (landing > cargo.bottom + 1e-8 || !clearVertical(cargo, space, landing)) {
         return 'Make room below the load.';
     }
     cargo.floor = floor;

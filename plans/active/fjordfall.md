@@ -154,6 +154,22 @@ a whole creation or a named part. Pick a start condition or connect a switch.
 Watch whether a player can line up the handoff without help. If reach or
 height is hard to judge, try a landing preview before adding more tools.
 
+### Mobile cranes and grippers
+
+**I can take my crane to the parcel.** Use a manual gripper on a whole
+drawing or an exposed part. Keep the vehicle controls familiar in solo play.
+
+- **Drive a delivery.** Grip one Lift drawing at the touching side. The
+  load keeps its position through turns and can stop the truck at a narrow
+  opening. Set it down on a platform or pass it to a working belt.
+- **Fly a delivery.** Hover above a drawing, winch it up and carry it below
+  the flyer. Keep the parcel attached until the landing is clear and within
+  cable range. Protect the delivered drawing while the pilot moves away.
+
+[Try both deliveries](../../apps/fjordfall/README.md#mobile-cranes-and-grippers).
+Watch whether players can judge cable length and line up a hover pickup.
+Try a ground marker if they struggle to see where the parcel will land.
+
 ### Where to explore next
 
 | Direction | Ideas to try | What would make it worthwhile |

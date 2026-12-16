@@ -157,14 +157,24 @@ export class Participant {
         const rise = Math.max(-6 * step, Math.min(6 * step, distance));
         const previous = driver.altitude;
         driver.altitude = Math.min(256, Math.max(0, previous + rise));
+        const crane = space.inventions && driver.mobileHooks.length > 0;
         if (
-            driver.load
+            driver.load || crane
                 ? !clearLanding(driver, space)
                 : this.targetHeight !== undefined && !canAdvance(driver.box, driver, space)
         ) {
             driver.altitude = previous;
             this.targetHeight = undefined;
-            this.hint(driver.load ? 'Make room for the load.' : 'Find a clear spot to change form.', tick);
+            this.hint(
+                driver.delivered
+                    ? 'Move clear of the delivery.'
+                    : driver.load
+                    ? 'Make room for the load.'
+                    : crane
+                    ? 'Move clear before changing height.'
+                    : 'Find a clear spot to change form.',
+                tick
+            );
             return;
         }
         if (driver.altitude === this.targetHeight) {

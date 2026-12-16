@@ -57,6 +57,7 @@ export class PlayObject {
     grip?: Grip;
     settling = false;
     readonly tools: ReturnType<typeof transportTools>;
+    readonly mobileHooks: ReturnType<typeof transportTools>;
     load?: PlayObject;
     hoist?: Hoist;
     delivered?: PlayObject;
@@ -150,6 +151,10 @@ export class PlayObject {
             this.broken = true;
         }
         this.tools = transportTools(item, volume);
+        this.mobileHooks = this.tools.filter((tool) =>
+            tool.clip.transport?.kind === 'Gripper' &&
+            item.parts?.some((part) => part.id === tool.id && part.ability === 'Manual')
+        );
         this.bounds = occupiedBounds({ ...volume, count: count || volume.count }, item.scale, facesRight);
     }
 }
@@ -370,7 +375,11 @@ function clearDeck(candidate: Footprint, driver: PlayObject, space: PlaySpace) {
     const rise = (floor ?? driver.floor) - driver.floor;
     if (driver.hoist) {
         const body = suspendedBox(candidate, cargo, driver.hoist);
-        const feet = driver.elevation + driver.hoist.height + rise;
+        const feet = driver.elevation + driver.hoist.height +
+            (driver.altitude > 0 ? Math.max(0, rise - driver.altitude) : rise);
+        if (feet < -1e-8 && !space.terrain) {
+            return false;
+        }
         if (space.terrain && groundLevel(space.terrain, body) > feet + 1e-8) {
             return false;
         }

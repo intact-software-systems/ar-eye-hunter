@@ -1,11 +1,14 @@
+import { MeshLambertMaterial } from 'three';
 import { expect, it } from 'vitest';
 
 import { setAbility } from '../../../../../apps/fjordfall/src/abilities/ability.ts';
 import { createTrout } from '../../../../../apps/fjordfall/src/drawing/create-trout.ts';
+import { computeVolume } from '../../../../../apps/fjordfall/src/drawing/extrusion.ts';
 import { wholeCreation } from '../../../../../apps/fjordfall/src/parts/animation-track.ts';
 import { transportClip } from '../../../../../apps/fjordfall/src/parts/transport/transport-clip.ts';
 import { PlayObject } from '../../../../../apps/fjordfall/src/play/play-space.ts';
 import { idleInput, SoloPlay } from '../../../../../apps/fjordfall/src/play/solo-play.ts';
+import { CreationMesh } from '../../../../../apps/fjordfall/src/scene/creation-mesh.ts';
 import { createObject, createWorld, type WorldObject } from '../../../../../apps/fjordfall/src/world/fjord-world.ts';
 import { validateWorld } from '../../../../../apps/fjordfall/src/world/world-file.ts';
 
@@ -68,4 +71,93 @@ it('stops the vehicle when only the raised parcel would hit a beam', () => {
     expect(load.z).toBeGreaterThanOrEqual(beam.z + new PlayObject(base).box.depth * .75 - 1e-8);
     expect(load.z).toBeLessThan(parcel.z);
     expect(frame.prompt).toBe('Deliver Parcel');
+});
+
+const flyer = setAbility({ ...base, parts: [hook] }, 'Fly', true);
+const hovering = { ...flyer, height: 1.6 };
+const underneath = { ...parcel, z: base.z };
+it('winches a parcel from below, flies it across the world and lowers it within reach', () => {
+    const play = start(hovering, [underneath]);
+    expect(play.advance(0, idleInput).prompt).toBe('Grip Parcel');
+    const pickup = play.advance(1 / 60, act);
+    const hanging = pickup.poses.find((p) => p.id === 'parcel')!;
+    expect(hanging.y).toBeGreaterThan(0);
+    expect(hanging.y + new PlayObject(parcel).bounds.height).toBeLessThan(hovering.height);
+    for (let i = 0; i < 50; i++) {
+        play.advance(1 / 60, { ...idleInput, move: 1, lift: 1 });
+    }
+    const high = play.advance(1 / 60, act);
+    expect(high.prompt).toBe('Deliver Parcel');
+    expect(high.poses.find((p) => p.id === 'parcel')!.y).toBeGreaterThan(4);
+    for (let i = 0; i < 50; i++) {
+        play.advance(1 / 60, { ...idleInput, lift: -1 });
+    }
+    const landed = play.advance(1 / 60, act);
+    expect(landed.prompt).toBe('Exit Creation 1');
+    const load = landed.poses.find((p) => p.id === 'parcel')!;
+    expect(load.y).toBeCloseTo(0);
+    expect(load.z).toBeLessThan(7);
+    expect(landed.poses.find((p) => p.id === 'base')!.y).toBeGreaterThan(1);
+});
+it('holds above the ground while descending with a suspended load', () => {
+    const play = start(hovering, [underneath]);
+    play.advance(1 / 60, act);
+    for (let i = 0; i < 40; i++) {
+        play.advance(1 / 60, { ...idleInput, lift: -1 });
+    }
+    const frame = play.advance(0, idleInput);
+    expect(frame.prompt).toBe('Deliver Parcel');
+    expect(frame.poses.find((p) => p.id === 'parcel')!.y).toBeGreaterThanOrEqual(-1e-8);
+    expect(frame.poses.find((p) => p.id === 'base')!.y).toBeGreaterThan(.8);
+});
+
+it('cannot descend through the parcel immediately after an airborne delivery', () => {
+    const play = start(hovering, [underneath]);
+    play.advance(1 / 60, act);
+    play.advance(1 / 60, act);
+    for (let i = 0; i < 20; i++) {
+        play.advance(1 / 60, { ...idleInput, lift: -1 });
+    }
+    const frame = play.advance(0, idleInput);
+    expect(frame.poses.find((p) => p.id === 'base')!.y).toBeGreaterThanOrEqual(new PlayObject(parcel).deck - 1e-8);
+});
+
+it('stops above the parcel while lining up a pickup and keeps the cable in range', () => {
+    const play = start(hovering, [underneath]);
+    for (let i = 0; i < 24; i++) {
+        play.advance(1 / 60, { ...idleInput, lift: -1 });
+    }
+    expect(play.advance(0, idleInput).poses.find((p) => p.id === 'base')!.y).toBeGreaterThanOrEqual(.8 - 1e-8);
+    for (let i = 0; i < 40; i++) {
+        play.advance(1 / 60, { ...idleInput, lift: 1 });
+    }
+    expect(play.advance(0, idleInput).prompt).toBe('Exit Creation 1');
+});
+it('mounts a crane for the accepted pose and disposes it on release', () => {
+    const play = start(hovering, [underneath]);
+    const material = new MeshLambertMaterial();
+    const mesh = new CreationMesh(hovering, material);
+    const frame = play.advance(1 / 60, act);
+    const pilot = frame.poses.find((p) => p.id === 'base')!;
+    mesh.play(pilot, frame.tick, false);
+    const arm = mesh.root.getObjectByName('Crane arm');
+    expect(arm).toBeDefined();
+    mesh.play(pilot, frame.tick, false);
+    expect(mesh.root.getObjectByName('Crane arm')).toBe(arm);
+    const released = play.advance(1 / 60, act);
+    mesh.play(released.poses.find((p) => p.id === 'base')!, released.tick, false);
+    expect(arm!.parent).toBeNull();
+    mesh.dispose();
+    material.dispose();
+});
+
+it('requires the parcel to touch the selected part of a driven drawing', () => {
+    const volume = computeVolume(base.sketch);
+    const blocks = Array.from(volume.cells.keys()).filter((i) => volume.cells[i]);
+    const { whole, ...track } = hook;
+    const part = { ...track, blocks, pivot: blocks[0] };
+    const machine = { ...truck, parts: [part] };
+    expect(start(machine).advance(0, idleInput).prompt).toBe('Grip Parcel');
+    const isolated = { ...part, blocks: [part.pivot] };
+    expect(start({ ...truck, parts: [isolated] }).advance(0, idleInput).prompt).toBe('Exit Creation 1');
 });
