@@ -314,6 +314,7 @@ function PlayActions(controls: PlayControls & { readonly occupied: WorldObject |
                     place={placeBorrowedCopy}
                 />
             )}
+            {occupied && <TransformAction session={session} occupied={occupied} />}
             <ActionButtons
                 input={input}
                 hud={hud}
@@ -327,6 +328,25 @@ function PlayActions(controls: PlayControls & { readonly occupied: WorldObject |
     );
 }
 
+function TransformAction(
+    { session, occupied }: { readonly session: PlayControls['session']; readonly occupied: WorldObject; }
+) {
+    const { transformation } = session.hud;
+    if (!transformation) {
+        return null;
+    }
+    return (
+        <div className="transform-action">
+            <button
+                className="primary"
+                onClick={() => session.transform(occupied.id, transformation.form === 'Wheels' ? 'Wings' : 'Wheels')}
+            >
+                {transformation.form === 'Wheels' ? 'Take flight' : 'Land'}
+            </button>
+            <small aria-label="Height above ground">{transformation.height.toFixed(1)} m</small>
+        </div>
+    );
+}
 function Stick({ input }: { input: PlayerInput; }) {
     function move(event: PointerEvent<HTMLButtonElement>) {
         const target = event.currentTarget;

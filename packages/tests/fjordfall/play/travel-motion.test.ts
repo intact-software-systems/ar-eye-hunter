@@ -2,9 +2,17 @@ import { expect, it } from 'vitest';
 
 import { defaults } from '../../../../apps/fjordfall/src/abilities/ability.ts';
 import { travelParts } from '../../../../apps/fjordfall/src/abilities/travel-parts.ts';
-import { idleInput, SoloPlay, type PlayInput } from '../../../../apps/fjordfall/src/play/solo-play.ts';
+import {
+    idleInput,
+    SoloPlay,
+    type PlayInput
+} from '../../../../apps/fjordfall/src/play/solo-play.ts';
 import { createTestCourse } from '../../../../apps/fjordfall/src/play/test-course.ts';
-import { createObject, createWorld, type WorldObject } from '../../../../apps/fjordfall/src/world/fjord-world.ts';
+import {
+    createObject,
+    createWorld,
+    type WorldObject
+} from '../../../../apps/fjordfall/src/world/fjord-world.ts';
 
 const world = createWorld('cove');
 const boot: WorldObject = {
@@ -70,4 +78,46 @@ it('does not send presentation fields in room frames', () => {
     const frame = room.advanceRoom(1 / 60, new Map([['guest', idleInput]])).get('guest');
     expect(frame?.poses[0]).toBeDefined();
     expect(frame?.poses[0]).not.toHaveProperty('travel');
+});
+
+it('changes form on command, keeping the same vehicle and yielding to manual lift', () => {
+    const play = new SoloPlay({ ...world, objects: [decorated] }, boot.id, { mode: 'workshop' });
+    advance(play, 1, idleInput);
+    expect(play.transformation?.form).toBe('Wheels');
+    play.transform('other', 'Wings');
+    expect(advance(play, 30, idleInput).travel?.flying).toBe(false);
+    play.transform(boot.id, 'Wings');
+    const sky = advance(play, 90, ahead);
+    expect(play.transformation?.form).toBe('Wings');
+    expect(sky.y).toBeCloseTo(4);
+    expect(sky.z).toBeLessThan(8);
+    play.transform(boot.id, 'Wheels');
+    advance(play, 12, idleInput);
+    const manual = advance(play, 2, { ...idleInput, lift: 1 });
+    expect(advance(play, 30, idleInput).y).toBeCloseTo(manual.y);
+    play.transform(boot.id, 'Wheels');
+    const road = advance(play, 90, idleInput);
+    expect(road.y).toBeCloseTo(0);
+    expect(play.transformation?.form).toBe('Wheels');
+    expect(road.travel?.flying).toBe(false);
+});
+
+it('does not offer a transformation on a plain driver or a flyer without wheels', () => {
+    for (const item of [boot, { ...decorated, abilities: { ...defaults, enabled: ['Fly'] as const } }]) {
+        const play = new SoloPlay({ ...world, objects: [item] }, boot.id, { mode: 'workshop' });
+        advance(play, 1, idleInput);
+        expect(play.transformation?.form).toBeUndefined();
+        play.transform(boot.id, 'Wings');
+        expect(advance(play, 40, idleInput).y).toBeCloseTo(0);
+    }
+});
+
+it('keeps a nonfloating hybrid airborne over open water', () => {
+    const vehicle: WorldObject = { ...decorated, x: 8, z: -12, material: 'Metal' };
+    const play = new SoloPlay({ ...world, objects: [vehicle] }, boot.id, { mode: 'workshop' });
+    advance(play, 1, idleInput);
+    play.transform(boot.id, 'Wings');
+    expect(advance(play, 90, idleInput).y).toBeCloseTo(4);
+    play.transform(boot.id, 'Wheels');
+    expect(advance(play, 90, idleInput).travel?.flying).toBe(true);
 });

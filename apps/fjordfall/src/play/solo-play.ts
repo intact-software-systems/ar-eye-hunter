@@ -2,6 +2,7 @@ import { FixedStepClock } from '@shared/resilience/timing/fixed-step-clock.ts';
 
 import { AbilityTrial } from '../abilities/ability-trial.ts';
 import { controlsMotion } from '../abilities/ability.ts';
+import { canTransform, type TravelForm } from '../abilities/travel-design.ts';
 import { adventureFor, type Adventure } from '../games/create-adventure.ts';
 import type { GameStatus } from '../games/game-definition.ts';
 import { GameSession } from '../games/game-session.ts';
@@ -207,6 +208,20 @@ export class SoloPlay {
         const name = target?.item.abilities?.enabled.find((ability) => ability === preview?.test);
         if (target && name) {
             this.trial = new AbilityTrial(target, name);
+        }
+    }
+
+    get transformation(): { form: TravelForm; height: number; } | undefined {
+        const driver = this.players.get('solo')?.driver;
+        if (!driver || this.access || this.game || !canTransform(driver.item)) {
+            return;
+        }
+        return { form: driver.flying ? 'Wings' : 'Wheels', height: driver.altitude };
+    }
+    transform(id: string, form: TravelForm) {
+        const player = this.players.get('solo');
+        if (player?.driver?.item.id === id && this.transformation) {
+            player.transform(form);
         }
     }
 

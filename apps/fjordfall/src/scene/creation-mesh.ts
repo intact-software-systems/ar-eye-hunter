@@ -208,7 +208,7 @@ export class CreationMesh {
         this.face?.pose();
         this.growth?.pose();
         this.fin?.pose(reduced ? 0 : pose.swimTicks ?? 0);
-        this.travel?.pose(reduced ? undefined : pose.travel, tick);
+        this.travel?.pose(pose.travel, tick, reduced);
     }
     drawingBounds() {
         const bounds = new THREE.Box3();

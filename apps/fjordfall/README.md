@@ -201,6 +201,17 @@ Open **My companion** to change movement whenever you like. Your choice survives
 | --- | --- | --- |
 | ![Winged boot at 10 metres](first-play/phone-companion-aloft.png) | ![Trout in open water](first-play/phone-companion-swimming.png) | ![Waiting for water in My companion](first-play/phone-companion-dry-world.png) |
 
+### Evolving creatures and transformations
+
+Draw a boot, choose **Make 3D** and open **Bring to life**. Try either path in solo play.
+
+- **Grow a flower together.** Choose **Companion**, pick a world and **Meet companion**. Open **My companion → Personality → Grow together**. A new friend starts with a sprout. Try **Pet** for a bud, then **Greet** and **Play → High five** for a bloom. Any order works. Past interactions count on this device. **Show original** hides the plant and keeps your progress.
+- **Drive into the sky.** Choose **Drive** or **Fly**, pick a colour and tap **Wings and wheels**. Wheels replace walking or crawling legs. Use **Keep Drive** or **Keep Fly** to save both parts in one undoable edit, or **Choose world** to play with a copy. In the driving seat, **Take flight** spreads the wings and raises the drawing to four metres. Steer while climbing, or use **Ascend** and **Descend** to take over. **Land** brings the wheels back. If the path is blocked, move to a clear spot and try again.
+
+| Bloom after reopening | Wheels on the road | Wings at four metres |
+| --- | --- | --- |
+| ![Flower growing on a boot](first-play/phone-bloom.png) | ![Boot with folded wings and berry wheels](first-play/phone-transform-wheels.png) | ![The same boot with wings open and wheels tucked away](first-play/phone-transform-wings.png) |
+
 ### Magic paint and musical drawings
 
 Draw a boot or try the trout, then choose **Make 3D**. Both tools are in the solo Create workshop. You can also open an existing drawing for editing.

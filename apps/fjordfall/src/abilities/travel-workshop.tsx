@@ -5,7 +5,14 @@ import { LaunchHeader, LaunchStudio } from '../world/launch-studio.tsx';
 import type { Studio } from '../world/studio.ts';
 import { MotionPreview } from './motion-preview.tsx';
 import { TravelAppearance } from './travel-appearance.tsx';
-import { proposeGait, proposeTravel, type Gait, type TravelControl } from './travel-design.ts';
+import {
+    canTransform,
+    proposeGait,
+    proposeTravel,
+    wingsAndWheels,
+    type Gait,
+    type TravelControl
+} from './travel-design.ts';
 
 interface TravelWorkshopProps {
     readonly studio: Studio;
@@ -15,7 +22,7 @@ interface TravelWorkshopProps {
     readonly cancel: () => void;
 }
 
-export function TravelWorkshop({ studio, source, name, back, cancel }: TravelWorkshopProps) {
+function useTravelDraft({ studio, source, name, cancel }: TravelWorkshopProps) {
     const view = studio.snapshot();
     const [original] = useState(source);
     const [model, change] = useState(() =>
@@ -23,7 +30,6 @@ export function TravelWorkshop({ studio, source, name, back, cancel }: TravelWor
             ? proposeTravel(view.world, original, name)
             : proposeGait(view.world, original, name)
     );
-    const [launching, launch] = useState(false);
     const [error, report] = useState('');
     const stale = studio.room || view.mode !== 'Create' || view.draft !== original || view.editing || view.pending ||
         view.revision;
@@ -39,6 +45,12 @@ export function TravelWorkshop({ studio, source, name, back, cancel }: TravelWor
             report(studio.snapshot().notice || 'Could not save this design.');
         }
     }
+    return { view, original, model, change, keep, error, stale, locked };
+}
+export function TravelWorkshop(props: TravelWorkshopProps) {
+    const { studio, name, back, cancel } = props;
+    const { view, original, model, change, keep, error, stale, locked } = useTravelDraft(props);
+    const [launching, launch] = useState(false);
     if (launching && typeof model !== 'string') {
         return (
             <LaunchStudio
@@ -64,7 +76,7 @@ export function TravelWorkshop({ studio, source, name, back, cancel }: TravelWor
                             label={name + ' preview'}
                         />
                         <div className="recipe-fields">
-                            <TravelAppearance name={name} item={model} change={change} />
+                            <TravelTools name={name} model={model} change={change} />
                             {original.travelDesign?.wheels && model.travelDesign?.gait && (
                                 <small>Legs replace wheels on this design.</small>
                             )}
@@ -84,6 +96,23 @@ export function TravelWorkshop({ studio, source, name, back, cancel }: TravelWor
                         </div>
                     </div>
                 )}
+        </>
+    );
+}
+
+function TravelTools(
+    { name, model, change }: {
+        readonly name: TravelControl | Gait;
+        readonly model: WorldObject;
+        readonly change: (item: WorldObject) => void;
+    }
+) {
+    return (
+        <>
+            <TravelAppearance name={name} item={model} change={change} />
+            {(name === 'Drive' || name === 'Fly') && (canTransform(model)
+                ? <small role="status">Wings and wheels · Take flight or land while driving in solo play.</small>
+                : <button onClick={() => change(wingsAndWheels(model))}>Wings and wheels</button>)}
         </>
     );
 }

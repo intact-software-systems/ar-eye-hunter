@@ -58,11 +58,38 @@ previous sound, mute stays in force and the same notes play in order after
 saving. In a player session, see if someone can make two drawings answer
 each other without instructions.
 
+### Evolving creatures
+
+**My friend shows how we have played together.** Let a sprout on any
+companion become a bud after one kind of interaction and flower after
+greeting, petting and completing a game together. Count earlier play and
+keep the flower through visits. Repeating one action never substitutes
+for trying another. Keep growth optional and reversible. The drawing,
+its abilities and its exported world stay intact.
+
+Check that the flower fits inside the cabin and stays attached as the
+drawing moves. In a player session, see whether someone can explain why
+the bud opened and find their original drawing again.
+
+### Transformations
+
+**The same boot can leave the road and fly over the bridge.** Fit wings
+and wheels together in one edit. Let the player decide when to take off,
+steer, change height and land in solo play. Show the change even with
+motion reduced. Keep one drawing, its colours and its seat. Stop automatic
+descent if the landing would put it inside an obstacle or on unsupported water.
+
+Check the round trip from both workshop entry points, including undo and
+redo. Watch whether a player can spot a landing place and return to driving
+without leaving the seat. Fins and underwater transitions remain open.
+
+[Try both paths with a boot](../../apps/fjordfall/README.md#evolving-creatures-and-transformations).
+
 ### Where to explore next
 
 | Direction | Ideas to try | What would make it worthwhile |
 | --- | --- | --- |
-| Creativity | Evolving creatures, transformations and inventions assembled from several drawings | A player combines a boat and wheels or invents a new way across a broken bridge. |
+| Creativity | Inventions assembled from several drawings | A player combines a boat and wheels or invents a new way across a broken bridge. |
 | Living worlds | Several companions with separate memories, friendships, gardens, villages built from drawings, keepsakes and a journal | A returning player recognises a place they changed and finds a reason to revisit it. |
 | Visual magic | A Nordic storybook landscape with better water, mist, warm windows, weather, auroras and trails | The drawing remains easy to recognise on a small screen. Compare the same route on real devices before increasing detail. |
 | Creative adventures | Restore missing colours, wake a giant with music or exhibit inventions at a festival. Explore Cloud Kingdom and the Deep Blue first. | Different creations can solve the same problem. |

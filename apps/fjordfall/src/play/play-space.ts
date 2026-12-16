@@ -318,7 +318,7 @@ export function resolveSpawn(
     throw new Error('No room for a player on the spawn bank.');
 }
 
-function canAdvance(candidate: Footprint, driver: PlayObject | undefined, space: PlaySpace) {
+export function canAdvance(candidate: Footprint, driver: PlayObject | undefined, space: PlaySpace) {
     if (!space.terrain && (Math.abs(candidate.x) > 18 || candidate.z > 18 || candidate.z < -42)) {
         return false;
     }

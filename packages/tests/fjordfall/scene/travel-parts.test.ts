@@ -119,6 +119,7 @@ it('rolls the real wheels in proportion to signed metres and flaps symmetrically
         creation.root.updateMatrixWorld(true);
         expect(bounds(wings[0]).max.y).not.toBeCloseTo(peak);
         creation.play(flight, 10, true);
+        expect(visible(creation, travelParts.wheels.tint)).toHaveLength(0);
         creation.root.updateMatrixWorld(true);
         expect(bounds(wings[0]).max.y).toBeCloseTo(rest);
         expect(angle(wheels[0])).toBeCloseTo(0);
@@ -447,5 +448,40 @@ it('keeps turning wings visible while the whole drawing spins', () => {
     finally {
         creation.dispose();
         material.dispose();
+    }
+});
+
+it('opens folded wings and retracts the entire undercarriage until landing', async () => {
+    const paint = new THREE.MeshLambertMaterial();
+    const creation = new CreationMesh({ ...boot, forward: 1 }, paint);
+    const pose = new SoloPlay({ ...world, objects: [boot] }).advance(0, idleInput).poses[0];
+    try {
+        const body = creation.drawingBounds();
+        const markers = visible(creation, travelParts.wings.tint).map(bounds).sort((a, b) => a.min.z - b.min.z);
+        expect(markers[0].max.z).toBeCloseTo(body.min.z, 2);
+        expect(markers[1].min.z).toBeCloseTo(body.max.z, 2);
+        await creation.travel!.load(models(art), () => {});
+        const wings = visible(creation, travelParts.wings.tint);
+        const span = () => bounds(wings[0]).union(bounds(wings[1])).getSize(new THREE.Vector3()).z;
+        const folded = span();
+        creation.play({ ...pose, travel: { flying: true, metres: 4 } }, 0, false);
+        expect(visible(creation, travelParts.wheels.tint)).toHaveLength(0);
+        expect(span()).toBeGreaterThan(folded * 1.2);
+        creation.travel!.root.traverseVisible((node) => {
+            if (node instanceof THREE.Mesh) {
+                expect(bounds(node).min.y).toBeGreaterThanOrEqual(body.min.y - .001);
+            }
+        });
+        creation.play({ ...pose, travel: { flying: false, metres: 4 } }, 30, false);
+        const wheels = visible(creation, travelParts.wheels.tint);
+        expect(wheels).toHaveLength(4);
+        for (const wheel of wheels) {
+            expect(bounds(wheel).min.y).toBeCloseTo(0, 2);
+        }
+        expect(span()).toBeCloseTo(folded);
+    }
+    finally {
+        creation.dispose();
+        paint.dispose();
     }
 });

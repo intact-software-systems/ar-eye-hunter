@@ -3,7 +3,7 @@ import type {
     TravelPart,
     WorldObject
 } from '../world/fjord-world.ts';
-import { defaults } from './ability.ts';
+import { defaults, setAbility } from './ability.ts';
 import { applyRecipe } from './motion-recipe.ts';
 import { travelParts } from './travel-parts.ts';
 
@@ -82,4 +82,24 @@ export function withTravelPart(
         return { ...rest, travelDesign: { version: 1, wings } };
     }
     return wheels ? { ...rest, travelDesign: { version: 1, wheels } } : rest;
+}
+
+export type TravelForm = 'Wings' | 'Wheels';
+
+export function canTransform(item: WorldObject) {
+    const enabled = item.abilities?.enabled;
+    return !!(item.travelDesign?.wings && item.travelDesign.wheels && enabled?.includes('Drive') &&
+        enabled.includes('Fly'));
+}
+
+export function wingsAndWheels(item: WorldObject): WorldObject {
+    const hybrid = setAbility(setAbility(item, 'Drive', true), 'Fly', true);
+    return {
+        ...hybrid,
+        travelDesign: {
+            version: 1,
+            wings: item.travelDesign?.wings ?? travelParts.wings,
+            wheels: item.travelDesign?.wheels ?? travelParts.wheels
+        }
+    };
 }

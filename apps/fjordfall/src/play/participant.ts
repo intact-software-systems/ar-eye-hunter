@@ -4,7 +4,11 @@ import {
     Vector3
 } from 'three';
 
-import { activeGait, groundSpeed } from '../abilities/travel-design.ts';
+import {
+    activeGait,
+    groundSpeed,
+    type TravelForm
+} from '../abilities/travel-design.ts';
 import { BLOCK_SIZE } from '../drawing/extrusion.ts';
 import { sampleAnimation } from '../parts/animation.ts';
 import type { inputTriggers, ObjectRule } from '../rules/object-rule.ts';
@@ -17,6 +21,7 @@ import {
 import {
     blocked,
     blocksTransition,
+    canAdvance,
     computeDistance,
     overlapsHeight,
     resolveExit,
@@ -134,7 +139,33 @@ export class Participant {
         this.pendingLookY += input.lookY;
     }
 
-    move({ source, tail, space, tick }: Participant.Motion) {
+    private targetHeight?: number;
+
+    transform(form: TravelForm) {
+        this.targetHeight = form === 'Wings' ? 4 : 0;
+    }
+
+    private lift(driver: PlayObject, manual: number, { space, tick }: Participant.Motion) {
+        if (manual) {
+            this.targetHeight = undefined;
+        }
+        const distance = this.targetHeight === undefined ? manual * 6 * step : this.targetHeight - driver.altitude;
+        const rise = Math.max(-6 * step, Math.min(6 * step, distance));
+        const previous = driver.altitude;
+        driver.altitude = Math.min(256, Math.max(0, previous + rise));
+        if (this.targetHeight !== undefined && !canAdvance(driver.box, driver, space)) {
+            driver.altitude = previous;
+            this.targetHeight = undefined;
+            this.hint('Find a clear spot to change form.', tick);
+            return;
+        }
+        if (driver.altitude === this.targetHeight) {
+            this.targetHeight = undefined;
+        }
+    }
+
+    move(motion: Participant.Motion) {
+        let { source, tail, space, tick } = motion;
         let input: PlayInput;
         if ('sample' in source) {
             // Network samples precede the tick and have no local render interval to split.
@@ -159,7 +190,7 @@ export class Participant {
             return;
         }
         if (driver?.item.abilities?.enabled.includes('Fly')) {
-            driver.altitude = Math.min(256, Math.max(0, driver.altitude + (input.lift ?? 0) * 6 * step));
+            this.lift(driver, input.lift ?? 0, motion);
         }
         this.altitude = Math.max(0, this.altitude + this.impulse * step);
         this.impulse = this.altitude > 0 ? this.impulse - this.gravity * step : 0;
@@ -273,6 +304,7 @@ export class Participant {
         this.impulse = 0;
         this.floor = exit.floor;
         this.pedestrian = exit.point;
+        this.targetHeight = undefined;
         this.driver = undefined;
         this.thirdPerson = false;
         this.mounted = false;
@@ -310,6 +342,7 @@ export class Participant {
             this.hint('Ask others to move clear of ' + target.item.name + '.', tick);
             return;
         }
+        this.targetHeight = undefined;
         this.driver = target;
         this.thirdPerson = !!target.item.abilities;
         this.yaw = target.driveYaw(target.box.yaw);

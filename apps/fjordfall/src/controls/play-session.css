@@ -225,3 +225,5 @@
 .adventure-score:has(.companion-guide) { display: block; }
 .companion-guide { padding: 5px 4px; border-top: 1px solid #ffffff38; font-variant-numeric: tabular-nums; }
 .companion-guide b { display: inline-block; color: #ffda86; max-width: 10ch; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; vertical-align: bottom; }
+.play .transform-action { display:flex; flex-direction:column; align-items:center; background:#102d43e6; color:white; border-radius:16px; padding-bottom:4px; position:absolute; right:14px; top:30%; z-index:1; box-shadow:0 3px 14px #05142370; }
+[data-hand="left"] .play .transform-action { right:auto; left:14px; }

@@ -5,6 +5,7 @@ import {
     useState
 } from 'react';
 
+import type { TravelForm } from '../abilities/travel-design.ts';
 import { companionGuide, splitRockClearance } from '../games/companion-guide.ts';
 import { adventureFor } from '../games/create-adventure.ts';
 import { lagoonLantern } from '../home/lagoon.ts';
@@ -36,6 +37,7 @@ export interface SessionProps {
 }
 
 export interface Display {
+    transformation?: SoloPlay['transformation'];
     companionGuide?: string;
     waitingForWater?: boolean;
     nearResident?: boolean;
@@ -80,6 +82,7 @@ interface FrameStep {
 }
 
 interface PlaySessionState {
+    readonly transform: (id: string, form: TravelForm) => void;
     readonly companion: ReturnType<typeof usePlayCompanion>;
     readonly feed: (id: string) => void;
     readonly remember: (creation?: string) => GroundPoint | undefined;
@@ -131,7 +134,19 @@ export function usePlaySession(props: SessionProps): PlaySessionState {
     function feed(id: string) {
         solo.current?.feed(id);
     }
-    return { companion, input, hud, resident, remember, feed, restart: () => setReset((value) => value + 1) };
+    function transform(id: string, form: TravelForm) {
+        solo.current?.transform(id, form);
+    }
+    return {
+        companion,
+        input,
+        hud,
+        resident,
+        remember,
+        feed,
+        transform,
+        restart: () => setReset((value) => value + 1)
+    };
 }
 
 function computeDisplay(
@@ -177,6 +192,7 @@ function createDisplayReader({ session, view, sandbox, play }: Playback) {
     let glow: string | undefined;
     return function readDisplay (frame: PlayFrame, now: number, focus: string | undefined) {
         const display = computeDisplay(frame, colours);
+        display.transformation = sandbox?.transformation;
         const target = play?.companionTarget;
         if (play && target) {
             const walking = play.walkingView();
