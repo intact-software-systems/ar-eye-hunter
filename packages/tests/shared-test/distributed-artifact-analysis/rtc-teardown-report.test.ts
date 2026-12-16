@@ -279,12 +279,24 @@ it('does not attribute a state-less work row to a removal or a reused promotion 
     expect(distinct.promotions).toMatchObject([{ work: acceptedWork.details }, { work: null }]);
 });
 
-function transition(agent: typeof fast, session: string, peer: string, acceptedAt: number, control = { release: 50, receipt: 53 }) {
+const firstAgent = { agent: fast, session: 'private-a', peer: 'private-b' };
+const secondAgent = { agent: slow, session: 'private-b', peer: 'private-a' };
+
+interface TransitionInput {
+    readonly acceptedAt: number;
+    readonly control?: { release: number; receipt: number; };
+    readonly firstLayout?: typeof opening;
+}
+
+function transition(
+    { agent, session, peer }: typeof firstAgent,
+    { acceptedAt, control = { release: 50, receipt: 53 }, firstLayout = opening }: TransitionInput
+) {
     const room = { acceptedLayoutIdentity: promoted, desiredPeerIds: [peer], readyPeerIds: [peer], state: 'open' };
     return [
         agent.observed(2, 'rtc.signaling_diagnostics', { localSessionId: session }),
         agent.release(10, 'opening-layout-1'),
-        agent.observed(11, 'realtime.send_completed', send(opening, [peer])),
+        agent.observed(11, 'realtime.send_completed', send(firstLayout, [peer])),
         agent.observed(acceptedAt, 'formation.changed', { roomRef, room }),
         agent.release(control.release, 'closing-layout-1'),
         agent.observed(51, 'realtime.send_completed', {
@@ -297,10 +309,10 @@ function transition(agent: typeof fast, session: string, peer: string, acceptedA
     ];
 }
 
-const firstSide = transition(fast, 'private-a', 'private-b', 33);
-const secondSide = transition(slow, 'private-b', 'private-a', 34);
+const firstSide = transition(firstAgent, { acceptedAt: 33 });
+const secondSide = transition(secondAgent, { acceptedAt: 34 });
 
-async function measure(lines: string[], timings = [initial, promotion]) {
+async function measure(lines: string[], timings: object[] = [initial, promotion]) {
     const apiTimings = timings.map((row) => JSON.stringify(row));
     return (await computeRtcTeardownReport({ lines, apiTimings, runId: 'run', expectedAgents: 2 })).layout.postPromotion;
 }
@@ -315,9 +327,11 @@ it('measures final observed common readiness from promotion, restarting after a 
         fast.observed(45, 'formation.changed', { roomRef: { ...roomRef, workspaceId: 'other' }, room })
     ]);
     expect(report).toEqual({
+        phase: 'common-window',
         acceptedAgents: 2,
         allAcceptedMs: 3,
         readyAgents: 2,
+        formationReadyAgents: 2,
         allReadyMs: 12,
         observedReadyUntilClosingMs: 8,
         desiredEdges: 2,
@@ -364,8 +378,57 @@ it('invalidates observed readiness when a desired lane closes and excludes repla
 it('does not credit closing receipts before promotion even when the closing barrier released earlier', async () => {
     const control = { release: 28, receipt: 30 };
     const early = [
-        ...transition(fast, 'private-a', 'private-b', 33, control),
-        ...transition(slow, 'private-b', 'private-a', 34, control)
+        ...transition(firstAgent, { acceptedAt: 33, control }),
+        ...transition(secondAgent, { acceptedAt: 34, control })
     ];
     expect(await measure(early)).toMatchObject({ sentEdges: 2, receivedEdges: 0, allReceivedMs: null });
+});
+
+it('measures a verified pre-opening RTT promotion without counting initial attachment or mere RTT coincidence', async () => {
+    const lines = [
+        ...transition(firstAgent, { acceptedAt: 8, firstLayout: promoted }),
+        ...transition(secondAgent, { acceptedAt: 9, firstLayout: promoted })
+    ];
+    const handler = { ...rtt, atEpochMs: 5 };
+    const work = { ...acceptedWork, atEpochMs: 6 };
+    const before = { ...promotion, atEpochMs: 7 };
+    expect(await measure(lines, [initial, handler, work, before])).toMatchObject({
+        phase: 'before-opening',
+        allAcceptedMs: 2,
+        allReadyMs: 2,
+        observedReadyUntilClosingMs: 42,
+        allReceivedMs: 46
+    });
+    const waiting = { acceptedLayoutIdentity: promoted, desiredPeerIds: ['private-b'], state: 'connecting', readyPeerIds: [] };
+    const snapshot = (readyPeerIds: string[]) =>
+        fast.observed(11, 'realtime.send_completed', {
+            status: 'sent',
+            roomRef,
+            selection: { room: { ...waiting, state: 'open', readyPeerIds } }
+        });
+    const origin = [initial, handler, work, before];
+    const pending = [...lines.slice(0, 2), ...lines.slice(4), fast.observed(8, 'formation.changed', { roomRef, room: waiting })];
+    const completed = [...pending, snapshot(['private-b'])];
+    expect(await measure(completed, origin)).toMatchObject({ formationReadyAgents: 1, readyAgents: 2, allReadyMs: 4 });
+    expect(await measure([...pending, snapshot(['foreign'])], origin)).toMatchObject({ allReadyMs: null });
+    expect(await measure([...completed, fast.observed(15, 'formation.changed', { roomRef, room: waiting })], origin))
+        .toMatchObject({ allReadyMs: null });
+    const tie = fast.observed(11, 'formation.changed', { roomRef, room: waiting });
+    expect(await measure([...completed, tie], origin)).toMatchObject({ readyAgents: 1, allReadyMs: null });
+    const attachment = { ...work, details: { ...work.details, workKind: 'group-revision', planChange: 'attach', reshapeReason: undefined } };
+    for (const rows of [[handler, before], [attachment, handler, before], [work, before], [handler, work, before, before]]) {
+        expect(await measure(lines, rows)).toBeNull();
+    }
+});
+
+it('requires later evidence to resolve simultaneous conflicting observations regardless of journal order', async () => {
+    const room = { acceptedLayoutIdentity: promoted, desiredPeerIds: ['private-b'], readyPeerIds: ['private-b'], state: 'open' };
+    const observed = fast.observed(40, 'formation.changed', { roomRef, room });
+    const stale = fast.observed(40, 'formation.changed', { roomRef, room: { ...room, acceptedLayoutIdentity: opening } });
+    const later = fast.observed(43, 'formation.changed', { roomRef, room });
+    for (const tie of [[observed, stale], [stale, observed]]) {
+        const lines = [...firstSide, ...secondSide, ...tie];
+        expect(await measure(lines)).toMatchObject({ allAcceptedMs: null, allReadyMs: null, readyAgents: 1 });
+        expect(await measure([...lines, later])).toMatchObject({ allAcceptedMs: 12, allReadyMs: 12, readyAgents: 2 });
+    }
 });

@@ -19,6 +19,7 @@ import { readRtcLayoutPromotions, type RtcLayoutPromotion } from './read-rtc-lay
 import type { AgentObservations, RtcTeardownReportInput } from './read-rtc-teardown-observations.ts';
 
 interface LayoutSend {
+    readonly selection: ApiJsonObject;
     readonly at: number;
     readonly room: GroupRef;
     readonly layout: GroupLayoutIdentity;
@@ -128,6 +129,7 @@ function readSend(send: { at: number; data: ApiJsonObject; } | undefined): Layou
         const room = decodeExactGroupRef(send.data.roomRef, 'send');
         return {
             at: send.at,
+            selection: send.data.selection.room,
             room,
             layout: acceptedLayoutIdentity,
             desired: new Set(desiredPeerIds),
@@ -192,14 +194,12 @@ function computeWindow(pairs: SendPair[], apiTimings: Iterable<string>): LayoutW
     const openingPromotion = matching?.length === 1 && matching[0] === origin ? origin : null;
     const promotions = history?.filter((event) => event.afterOpeningMs > 0) ?? null;
     const commonWindowMs = end - start;
-    const final = promotions?.at(-1)?.layout ?? opening;
-    const consistent = opening && closing && final && isSameGroupLayoutIdentity(final, closing);
-    const last = promotions?.at(-1);
-    const unique = last &&
-        promotions?.filter(({ layout }) => isSameGroupLayoutIdentity(layout, last.layout)).length === 1;
+    const last = promotions?.at(-1) ?? openingPromotion;
+    const consistent = opening && closing && last && isSameGroupLayoutIdentity(last.layout, closing);
+    const unique = last && history?.filter(({ layout }) => isSameGroupLayoutIdentity(layout, last.layout)).length === 1;
     return {
-        postPromotion: consistent && openingPromotion && unique && !isSameGroupLayoutIdentity(opening, last.layout)
-            ? computePostPromotionConvergence(pairs, start + last.afterOpeningMs, end)
+        postPromotion: consistent && openingPromotion && unique
+            ? computePostPromotionConvergence({ pairs, promotion: last, start, end })
             : null,
         opening,
         closing,

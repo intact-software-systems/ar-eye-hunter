@@ -16,6 +16,7 @@ export function computeClosingDelivery(pairs: readonly SendPair[], promoted: num
     let sentEdges = 0;
     for (const pair of pairs) {
         const [sender] = pair.agent.sessions;
+        const earliest = Math.max(promoted, pair.agent.closingLayout ?? Infinity);
         for (const peer of pair.closing.desired) {
             desiredEdges++;
             if (!pair.closing.sent?.has(peer)) {
@@ -26,7 +27,7 @@ export function computeClosingDelivery(pairs: readonly SendPair[], promoted: num
             if (!receiver || receiver === pair || owners.get(sender) !== pair) {
                 continue;
             }
-            const at = firstReceipt(receiver, sender, pair.agent.closingLayout, promoted);
+            const at = firstReceipt(receiver, sender, earliest);
             if (at !== undefined) {
                 received.push(at);
             }
@@ -51,14 +52,11 @@ function indexSessions(pairs: readonly SendPair[]) {
 }
 
 // A receiver can observe a message before the sender records send completion.
-function firstReceipt(receiver: SendPair, sender: string, release: number | undefined, promoted: number) {
-    if (release === undefined) {
-        return undefined;
-    }
+function firstReceipt(receiver: SendPair, sender: string, earliestAllowed: number) {
     let earliest: number | undefined;
     for (const { at, payload } of receiver.agent.receipts) {
         if (
-            at >= Math.max(release, promoted) && at < (receiver.agent.cleanup ?? Infinity) &&
+            at >= earliestAllowed && at < (receiver.agent.cleanup ?? Infinity) &&
             payload.remotePeerId === sender && isApiJsonObject(payload.roomRef) &&
             matchesFleetRoom(payload, receiver.closing.room)
         ) {
