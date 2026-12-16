@@ -203,7 +203,7 @@ export class ALInboundOrderedDelivery {
                 completion: await this.complete(read.snapshot.msg, 'undelivered', readiness.readyThrough)
             };
         }
-        return await this.writeRelease(read, plan, readiness.readyThrough);
+        return await this.writeRelease(read, plan);
     }
 
     /** The plan of a slot this work still owns, under its stored scope, before the message expired. */
@@ -230,8 +230,7 @@ export class ALInboundOrderedDelivery {
     /** The release's signing and its one conditional write; the delivery it answers is dispatched only once it committed. */
     private async writeRelease(
         read: ALInboundBufferedReleaseReadDto,
-        plan: ALMessageHandlingPlan,
-        readyThrough: number
+        plan: ALMessageHandlingPlan
     ): Promise<ALInboundReleaseAttempt> {
         const facts = readALInboundEffectFacts(
             read.nowMs,
@@ -239,6 +238,12 @@ export class ALInboundOrderedDelivery {
             () => this.dependencies.readGapNackRelayHops(read.snapshot.msg, [])
         );
         const computed = computeALInboundBufferedRelease({ read, plan, facts });
+        const delivery = computed.localDelivery;
+        // Every inbound planner drops a copy its supersedence observation names superseded, so a plan the check above
+        // let through always delivers.
+        if (delivery === undefined) {
+            throw new TypeError('Inbound planner delivered a superseded copy');
+        }
         const validated = validateALInboundCommitBundle(computed, read.namespace);
         if (validated.left) {
             throw new NonRetryableException(validated.left.message);
@@ -251,14 +256,7 @@ export class ALInboundOrderedDelivery {
         if (this.dependencies.signal.aborted) {
             return 'retry';
         }
-        if (status === 'conflict') {
-            return 'conflict';
-        }
-        const delivery = computed.localDelivery;
-        if (delivery === undefined) {
-            return await this.complete(read.snapshot.msg, 'undelivered', readyThrough);
-        }
-        return delivery;
+        return status === 'conflict' ? 'conflict' : delivery;
     }
 
     async readiness(msg: ALMessage): Promise<ALInboundOrderedDelivery.Readiness> {
