@@ -152,9 +152,3 @@ root.render(
 if (import.meta.hot) {
     import.meta.hot.dispose(() => root.unmount());
 }
-
-if (import.meta.env.PROD && 'serviceWorker' in navigator) {
-    navigator.serviceWorker.register('./offline.js', { scope: './', updateViaCache: 'none' }).catch(() => {
-        console.warn('Fjordfall could not prepare offline play. Reopen while connected to try again.');
-    });
-}

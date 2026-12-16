@@ -55,3 +55,4 @@ The [decision record](README.md) describes the format. The area uses the prefix 
 - [FJ51](fjordfall/fj51.md#fj51) Combine saved drawings as editable parts of one invention — In force
 - [FJ52](fjordfall/fj52.md#fj52) Drive hinges and motors with switches between drawings — In force
 - [FJ53](fjordfall/fj53.md#fj53) Move opted-in cargo with whole drawings in solo play — In force
+- [FJ54](fjordfall/fj54.md#fj54) Share the first download with the offline installer — In force

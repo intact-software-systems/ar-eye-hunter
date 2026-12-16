@@ -11,6 +11,29 @@ Open the production build over HTTPS or localhost once while connected. After th
 
 The service worker caches only the built page and its static assets. A failed download or a file from another build prevents installation. Close all Fjordfall tabs to let a downloaded update take over. Clearing site data removes the offline game and local saves. Export worlds first.
 
+### First visit download budget
+
+Keep a fresh visit through offline installation below **2,000,000 gzip response bytes**.
+Serve the production build over HTTPS with compression for JavaScript, CSS, HTML and
+GLB models. The full-resolution WebP already uses image compression. The budget
+excludes transport headers, multiplayer traffic and player files.
+
+The [build](vite.config.ts) puts the [starter](src/start.ts) in the page and holds the
+game tags in a template. On first use, the [worker](offline.ts) verifies the complete
+build before the game requests its assets. A separate request for `index.html` checks
+that the page belongs to the same build. Returning players can start from the installed
+copy while the browser checks for updates. A host with a strict script policy must
+authorize the inline module by its build-specific hash.
+
+If installation fails or takes more than eight seconds, the game can start from the
+network. On a slow connection that fallback can repeat transfers. Wait for installation
+before disconnecting. A browser that blocks service workers needs a connection.
+
+Run `npm -w fjordfall run test:browser -- first-visit.spec.ts offline.spec.ts --workers 1`.
+The [first-visit test](../../tests/playwright/fjordfall/first-visit.spec.ts) measures
+response bodies at a local server, checks for repeat asset downloads and reopens
+offline. Its **Cold visit** attachment lists each transfer.
+
 ## From Home
 
 Choose **Start drawing** to open your canvas or **Continue** to resume. **Worlds → Home** brings you back. You can also open [the editor directly](http://localhost:5181/#studio). Select a recent project or use **Choose world** to see saved worlds and start a new landscape. Each new landscape has its own save. The small illustrations sample terrain heights and surface colours. Trees and sky are decorative. [Compare the seven landscapes](first-play/desktop-landscapes.png)

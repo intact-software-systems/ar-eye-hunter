@@ -1,0 +1,104 @@
+import { expect, test } from '@playwright/test';
+import { once } from 'node:events';
+import { createServer } from 'node:http';
+import { setTimeout } from 'node:timers/promises';
+import { gzipSync } from 'node:zlib';
+
+import { button } from './studio-controls.ts';
+
+// Browser routing disables the HTTP cache. Count actual response bodies at the server instead.
+async function startDownloadServer(origin: string, worker: 'install' | 'stall') {
+    const transfers: { path: string; bytes: number; }[] = [];
+    const server = createServer(async (request, response) => {
+        const path = request.url ?? '/';
+        if (!/^\/(index\.html|offline\.js|assets\/[\w.-]+)?$/.test(path)) {
+            response.writeHead(404).end();
+            return;
+        }
+        try {
+            const asset = await fetch(new URL(path, origin));
+            if (!asset.ok) {
+                response.writeHead(asset.status).end();
+                return;
+            }
+            const body = gzipSync(new Uint8Array(await asset.arrayBuffer()));
+            transfers.push({ path, bytes: body.length });
+            if (worker === 'stall' && path === '/offline.js') {
+                return;
+            }
+            // A slow backdrop can still be in flight when the offline installer starts.
+            if (asset.headers.get('content-type')?.startsWith('image/')) {
+                await setTimeout(300);
+            }
+            response.writeHead(200, {
+                'Content-Type': asset.headers.get('content-type') ?? 'application/octet-stream',
+                'Content-Encoding': 'gzip',
+                'Cache-Control': path.startsWith('/assets/') ? 'public, max-age=31536000, immutable' : 'no-cache'
+            }).end(body);
+        }
+        catch {
+            response.writeHead(502).end();
+        }
+    });
+    server.listen(0, '127.0.0.1');
+    await once(server, 'listening');
+    const address = server.address();
+    if (!address || typeof address === 'string') {
+        server.close();
+        throw new Error('Missing loopback port');
+    }
+    const url = 'http://127.0.0.1:' + address.port + '/';
+    return {
+        url,
+        transfers,
+        close() {
+            server.close();
+            server.closeAllConnections();
+        }
+    };
+}
+
+test(
+    'finish the first visit and offline install under 2 MB without repeated asset bodies',
+    async ({ page, context, baseURL }, info) => {
+        const { url, transfers, close } = await startDownloadServer(baseURL!, 'install');
+        try {
+            await page.goto(url);
+            await expect(button(page, 'Start drawing')).toBeVisible();
+            const lagoon = page.getByRole('img', { name: 'Fjordfall lagoon' });
+            await expect(lagoon).toHaveJSProperty('naturalWidth', 1672);
+            await expect(lagoon).toHaveJSProperty('naturalHeight', 941);
+            await expect.poll(() =>
+                page.evaluate(async () => !!(await navigator.serviceWorker.getRegistration())?.active)
+            ).toBe(true);
+            const assets = transfers.map((file) => file.path).filter((path) => path.startsWith('/assets/'));
+            const bytes = transfers.reduce((sum, file) => sum + file.bytes, 0);
+            await info.attach('Cold visit', {
+                body: JSON.stringify({ bytes, transfers }, null, 2),
+                contentType: 'application/json'
+            });
+            expect(bytes).toBeLessThan(2_000_000);
+            expect(assets).toEqual([...new Set(assets)]);
+            await context.setOffline(true);
+            await page.reload();
+            await expect(lagoon).toHaveJSProperty('naturalWidth', 1672);
+            await button(page, 'Start drawing').click();
+            await expect(button(page, 'Try the trout')).toBeVisible();
+        }
+        finally {
+            close();
+        }
+    }
+);
+
+test('open online even when the offline worker never responds', async ({ page, baseURL }) => {
+    const { url, transfers, close } = await startDownloadServer(baseURL!, 'stall');
+    try {
+        await page.goto(url, { waitUntil: 'commit' });
+        await expect(button(page, 'Start drawing')).toBeVisible({ timeout: 11000 });
+        expect(transfers.some((file) => file.path === '/offline.js')).toBe(true);
+    }
+    finally {
+        close();
+    }
+});

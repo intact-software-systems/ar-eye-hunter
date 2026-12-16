@@ -13,19 +13,25 @@ self.addEventListener('install', (event) => {
 
 async function install() {
     const cache = await caches.open(version);
-    await cache.addAll([...files].map(([url, integrity]) => new Request(url, { cache: 'reload', integrity })));
+    // Asset URLs are content hashed. Only the stable HTML entry needs a fresh build check.
+    const entry = new URL('index.html', root).href;
+    const requests = [...files].map(([url, integrity]) =>
+        new Request(url, { cache: url === entry ? 'reload' : 'force-cache', integrity })
+    );
+    await cache.addAll(requests);
 }
 
 self.addEventListener('activate', (event) => {
-    event.waitUntil(removeOldBuilds());
+    event.waitUntil(activate());
 });
 
-async function removeOldBuilds() {
+async function activate() {
     for (const name of await caches.keys()) {
         if (name.startsWith(prefix) && name !== version) {
             await caches.delete(name);
         }
     }
+    await self.clients.claim();
 }
 
 self.addEventListener('fetch', (event) => {
