@@ -116,7 +116,8 @@ export function computeALOrderingHeldEntry(input: ComputeALOrderingHeldEntryInpu
         };
     }
     const liveSeqs = input.live.map((copy) => copy.seq);
-    const passed = computePassedPriorSeqs(input.live, snapshot.bufferedSeqs);
+    const session = input.observer !== 'every-track';
+    const passed = computePassedPriorSeqs(input.live, snapshot.bufferedSeqs, session);
     const priorSeqs = toALInboundBufferedPriorSeqs({
         buffered: input.live,
         bufferedSeqs: snapshot.bufferedSeqs,
@@ -161,11 +162,13 @@ export function computeALOrderingHeldEntry(input: ComputeALOrderingHeldEntryInpu
             lastContiguousSeq,
             releasableSeqs: [observation.seq, ...observation.releasableSeqs]
         },
-        // The buffered sequences above the new position stay, expired ones included: a later end passes them.
+        // A session keeps the buffered sequences above the new position, expired ones included: a later end passes them.
         nextSnapshot: {
             ...nextSnapshot,
             lastContiguousSeq,
-            bufferedSeqs: snapshot.bufferedSeqs.filter((seq) => seq > lastContiguousSeq)
+            bufferedSeqs: session
+                ? snapshot.bufferedSeqs.filter((seq) => seq > lastContiguousSeq)
+                : nextSnapshot.bufferedSeqs
         },
         passedPriorSeqs: Object.fromEntries(
             Object.entries(passed).filter(([seq]) => observation.releasableSeqs.includes(Number(seq)))
@@ -244,11 +247,12 @@ function computeExpiredRunEnd(
 
 /**
  * Each live copy released after the previous live one, by that copy's prior: every sequence between them is buffered
- * and gone, or one its record says is not this session's.
+ * and gone, or, at a session, one its record says is not the session's.
  */
 function computePassedPriorSeqs(
     live: readonly ALInboundBufferedCopy[],
-    bufferedSeqs: readonly number[]
+    bufferedSeqs: readonly number[],
+    session: boolean
 ): Readonly<Record<number, number>> {
     const buffered = new Set(bufferedSeqs);
     return Object.fromEntries(live.flatMap((copy, index) => {
@@ -257,7 +261,7 @@ function computePassedPriorSeqs(
             ? []
             : Array.from({ length: copy.seq - previous - 1 }, (_, k) => previous + 1 + k);
         const waitedSeq = toWaitedSeq(copy);
-        return between.length > 0 && between.every((seq) => buffered.has(seq) || seq > waitedSeq)
+        return between.length > 0 && between.every((seq) => buffered.has(seq) || (session && seq > waitedSeq))
             ? [[copy.seq, previous]]
             : [];
     }));
