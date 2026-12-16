@@ -219,9 +219,11 @@ describe('the RTC signaling relay', () => {
             publisherId: 'publisher-a',
             serviceId: 'api-a'
         });
+        const stores = createVolatileALInboundRuntimeStores({ namespace: 'rtc-drain', nowMs: Date.now }, undefined);
         const fixture = await createServerIngressFixture(undefined, 'sender', {
             receiptObserver,
-            inboundDiagnostics: createRtcSignalingQueueTiming({ sink: record, publisherId: 'publisher-a', stores: undefined, nowMs: Date.now })
+            inboundVolatileStores: stores,
+            inboundDiagnostics: createRtcSignalingQueueTiming({ sink: record, publisherId: 'publisher-a', stores, nowMs: Date.now })
         });
         await connectReceiver(fixture);
         installRtcSignalingWsTopic({
@@ -238,6 +240,17 @@ describe('the RTC signaling relay', () => {
         await fixture.service.acceptIncomingMessage(remote, 'sender');
 
         await expect.poll(() => timing.filter((event) => event.component === 'rtc-signaling-relay').length).toBe(2);
+        await expect.poll(() =>
+            timing
+                .filter((event) => event.component === 'ws-volatile-worker')
+                .map((event) => toSafeApiTimingRecord(JSON.stringify(event)))
+                .reduce((count, row) => {
+                    const details = row?.details;
+                    return count + (details && typeof details === 'object' && 'signalDispatches' in details
+                        ? Number(details.signalDispatches)
+                        : 0);
+                }, 0)
+        ).toBe(2);
         for (const message of [local, remote]) {
             const queue = timing.filter((event) => event.component === 'rtc-signaling-queue' && event.traceId === message.id.traceId);
             expect(queue.map((event) => event.operation).sort()).toEqual(['dequeued', 'queued']);

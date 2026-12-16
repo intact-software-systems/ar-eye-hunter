@@ -1,4 +1,7 @@
-import { decodeRtcTiming } from '../../../packages/shared-test/rallar-bb-test/distributed-artifact-analysis/rtc-signaling/decode-rtc-timing.ts';
+import {
+    decodeRtcTiming,
+    decodeVolatileDrain
+} from '../../../packages/shared-test/rallar-bb-test/distributed-artifact-analysis/rtc-signaling/decode-rtc-timing.ts';
 import { isApiJsonObject, type ApiJsonValue } from '../../../packages/shared/api/api-json-value.ts';
 import {
     GROUP_LAYOUT_IDENTITY_STATES,
@@ -100,6 +103,9 @@ export function toSafeApiTimingRecord(
     }
     if (!isApiJsonObject(record)) {
         return undefined;
+    }
+    if (record.component === 'ws-volatile-worker') {
+        return decodeVolatileDrain(record);
     }
     if (typeof record.component === 'string' && record.component.startsWith('rtc-signaling-')) {
         return decodeRtcTiming(record);

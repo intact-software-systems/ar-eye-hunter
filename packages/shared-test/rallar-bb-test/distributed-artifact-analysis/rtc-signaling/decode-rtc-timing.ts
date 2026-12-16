@@ -1,5 +1,6 @@
 import { isApiJsonObject, type ApiJsonObject, type ApiJsonValue } from '../../../../shared/api/api-json-value.ts';
 import { RTC_SIGNALING_STAGES } from '../../../../shared/webrtc/rtc-signaling-diagnostics.ts';
+import { isNonnegativeInteger } from '../../browser/diagnostic-recording/routine-diagnostic-values.ts';
 import { isFiniteNumber, isOneOf } from '../artifact-json-value-guards.ts';
 
 interface Timing extends ApiJsonObject {
@@ -46,6 +47,65 @@ function isIdentity(value: ApiJsonValue): value is string {
 }
 function isTime(value: ApiJsonValue): value is number {
     return isFiniteNumber(value) && value >= 0;
+}
+
+/** Replica work spans messages and has no single trace id. Never retain worker or effect keys. */
+export function decodeVolatileDrain(row: ApiJsonObject) {
+    const { type, component, operation, status, durationMs, atEpochMs, details } = row;
+    if (
+        component !== 'ws-volatile-worker' || type !== 'rallar.timing' || operation !== 'effect-drain' ||
+        status !== 'ok' || !isTime(atEpochMs) || !isTime(durationMs) || !isApiJsonObject(details)
+    ) {
+        return undefined;
+    }
+    const {
+        publisherId,
+        claimedCount,
+        completedCount,
+        rescheduledCount,
+        rejectedCount,
+        deferredCount,
+        signalDispatches,
+        otherDispatches,
+        selectionDurationMs,
+        claimDurationMs,
+        runDurationMs,
+        releaseDurationMs,
+        queueWaitMs
+    } = details;
+    if (
+        !isIdentity(publisherId) || !isNonnegativeInteger(claimedCount) || !isNonnegativeInteger(completedCount) ||
+        !isNonnegativeInteger(rescheduledCount) || !isNonnegativeInteger(rejectedCount) ||
+        !isNonnegativeInteger(deferredCount) ||
+        !isNonnegativeInteger(signalDispatches) || !isNonnegativeInteger(otherDispatches) ||
+        signalDispatches + otherDispatches > claimedCount || !isTime(selectionDurationMs) || !isTime(claimDurationMs) ||
+        !isTime(runDurationMs) || !isTime(releaseDurationMs) || !isTime(queueWaitMs)
+    ) {
+        return undefined;
+    }
+    return {
+        type,
+        component,
+        operation,
+        status,
+        durationMs,
+        atEpochMs,
+        details: {
+            publisherId,
+            claimedCount,
+            completedCount,
+            rescheduledCount,
+            rejectedCount,
+            deferredCount,
+            signalDispatches,
+            otherDispatches,
+            selectionDurationMs,
+            claimDurationMs,
+            runDurationMs,
+            releaseDurationMs,
+            queueWaitMs
+        }
+    } as const;
 }
 
 /** Rebuild from closed scalar fields. Never forward candidate, SDP, route or exception payloads. */

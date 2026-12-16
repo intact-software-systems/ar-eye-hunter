@@ -256,7 +256,34 @@ it('tracks observed outstanding envelopes per replica in event time and flags de
         operation,
         details: { senderId, msgId, publisherId, queueAgeMs: 5, expiresAtMs: 30000 }
     });
+    const batch = {
+        type: 'rallar.timing',
+        component: 'ws-volatile-worker',
+        operation: 'effect-drain',
+        status: 'ok',
+        atEpochMs: 1050,
+        durationMs: 40,
+        details: {
+            publisherId: 'one',
+            claimedCount: 4,
+            completedCount: 3,
+            rescheduledCount: 1,
+            rejectedCount: 0,
+            signalDispatches: 1,
+            otherDispatches: 2,
+            selectionDurationMs: 1,
+            claimDurationMs: 2,
+            runDurationMs: 33,
+            releaseDurationMs: 3,
+            queueWaitMs: 90,
+            deferredCount: 2,
+            workerId: 'private-worker'
+        }
+    };
     const report = await readTrace([id.msgId, 'other', 'last'].map((msgId) => diagnostic('a', { ...submitted, msgId })), [
+        batch,
+        { ...batch, atEpochMs: 1120 },
+        { ...batch, details: { ...batch.details, claimedCount: -1 } },
         queue(1001, 'dequeued', id.msgId),
         queue(7, 'queued', id.msgId),
         queue(90, 'queued', 'other'),
@@ -264,9 +291,22 @@ it('tracks observed outstanding envelopes per replica in event time and flags de
         queue(1002, 'dequeued', 'last', 'two'),
         queue(31000, 'expired-unclaimed', 'other')
     ]);
+    expect(report.matchedServerRows).toBe(6);
+    expect(report.availableServerRows).toBe(6);
+    expect(JSON.stringify(report)).not.toContain('private-worker');
     expect(report.observedQueue).toMatchObject([
         {
             publisher: 1,
+            worker: {
+                batches: 2,
+                busyMs: 80,
+                runMs: 66,
+                claimed: 8,
+                signalDispatches: 2,
+                otherDispatches: 4,
+                peakDeferred: 2,
+                peakQueueWaitMs: 90
+            },
             peakOutstanding: 2,
             unmatchedDequeues: 0,
             seconds: [{ epochSecond: 0, dequeued: 0, outstanding: 2 }, { epochSecond: 1, dequeued: 1, outstanding: 1 }, {
@@ -275,6 +315,6 @@ it('tracks observed outstanding envelopes per replica in event time and flags de
                 outstanding: 0
             }]
         },
-        { publisher: 2, peakOutstanding: 0, unmatchedDequeues: 1, seconds: [{ epochSecond: 1, dequeued: 1, outstanding: 0 }] }
+        { publisher: 2, worker: null, peakOutstanding: 0, unmatchedDequeues: 1, seconds: [{ epochSecond: 1, dequeued: 1, outstanding: 0 }] }
     ]);
 });

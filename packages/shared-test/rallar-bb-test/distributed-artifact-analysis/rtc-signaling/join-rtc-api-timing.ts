@@ -1,7 +1,7 @@
 import { AppTopics } from '../../../../shared/api/api-config.ts';
 import { isApiJsonObject, type ApiJsonObject } from '../../../../shared/api/api-json-value.ts';
 import { isFiniteNumber, isNonEmptyText, isOneOf } from '../artifact-json-value-guards.ts';
-import { decodeRtcTiming } from './decode-rtc-timing.ts';
+import { decodeRtcTiming, decodeVolatileDrain } from './decode-rtc-timing.ts';
 
 export interface Observation {
     readonly atEpochMs: number;
@@ -42,6 +42,7 @@ export interface ServerJoin {
 interface ServerCoverage {
     readonly availableServerRows: number;
     readonly matchedServerRows: number;
+    readonly drains: Map<number, NonNullable<ReturnType<typeof decodeVolatileDrain>>[]>;
 }
 
 export function joinRtcApiTiming(
@@ -49,9 +50,18 @@ export function joinRtcApiTiming(
     rows: Iterable<ApiJsonObject>
 ): ServerCoverage {
     const replicas = new Map<string, number>();
+    const drains: ServerCoverage['drains'] = new Map();
     let availableServerRows = 0;
     let matchedServerRows = 0;
     for (const row of rows) {
+        const drain = decodeVolatileDrain(row);
+        if (drain) {
+            const publisher = replicaIndex(replicas, drain.details.publisherId);
+            const batches = drains.get(publisher) ?? [];
+            batches.push(drain);
+            drains.set(publisher, batches);
+            continue;
+        }
         const match = recordTiming(joins, row, replicas);
         if (match === 'ignored') {
             continue;
@@ -61,7 +71,7 @@ export function joinRtcApiTiming(
             matchedServerRows++;
         }
     }
-    return { availableServerRows, matchedServerRows };
+    return { availableServerRows, matchedServerRows, drains };
 }
 
 // Only the closed projection from the API timing adapter enters this join.

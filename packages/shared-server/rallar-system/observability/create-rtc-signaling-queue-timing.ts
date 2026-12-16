@@ -29,6 +29,7 @@ export function createRtcSignalingQueueTiming(
 ): ALInboundRuntimeDiagnosticsSink {
     const queue = stores?.workQueue;
     const pending = new Map<string, UnclaimedSignal>();
+    const dispatches = new Map<string, string>();
     // The volatile queue owns this observer for its lifetime. Stop tracking on the first reservation,
     // even if delivery later retries. A claimed row's own worker reports any subsequent expiration.
     if (queue instanceof InMemoryQueueBox) {
@@ -49,6 +50,50 @@ export function createRtcSignalingQueueTiming(
         });
     }
     function record(event: ALInboundRuntimeDiagnosticsEvent): void {
+        if (event.kind === 'dispatch-decision' && event.lane === 'volatile' && event.typeId !== null) {
+            dispatches.set(event.effectId, event.typeId);
+            return;
+        }
+        if (event.kind === 'effect-drain' && event.lane === 'volatile') {
+            // Join only the effects this completed batch actually ran. A thrown batch has no drain.
+            let signalDispatches = 0;
+            let otherDispatches = 0;
+            for (const id of event.claimedEffectIds) {
+                const type = dispatches.get(id);
+                if (type === AppTopics.rtcSignaling) {
+                    signalDispatches++;
+                }
+                else if (type !== undefined) {
+                    otherDispatches++;
+                }
+            }
+            dispatches.clear();
+            recordRallarTiming({
+                sink,
+                event: {
+                    component: 'ws-volatile-worker',
+                    operation: event.kind,
+                    details: {
+                        publisherId,
+                        claimedCount: event.claimedCount,
+                        completedCount: event.completedCount,
+                        rescheduledCount: event.rescheduledCount,
+                        rejectedCount: event.rejectedCount,
+                        selectionDurationMs: event.selectionDurationMs,
+                        claimDurationMs: event.claimDurationMs,
+                        runDurationMs: event.runDurationMs,
+                        releaseDurationMs: event.releaseDurationMs,
+                        queueWaitMs: event.queueWaitMs,
+                        deferredCount: event.deferred.length,
+                        signalDispatches,
+                        otherDispatches
+                    }
+                },
+                status: 'ok',
+                durationMs: event.durationMs
+            });
+            return;
+        }
         if (event.kind !== 'queue-timing' || !RTC_SIGNALING_STAGES.queue.some((stage) => stage === event.stage)) {
             return;
         }

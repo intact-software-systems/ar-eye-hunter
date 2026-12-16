@@ -101,7 +101,7 @@ export function computeRtcSignalingTrace(input: RtcSignalingTraceInput): RtcSign
         }
     }
     const joins = indexMessages(evidence);
-    const coverage = joinRtcApiTiming(joins, input.timings);
+    const { drains, ...coverage } = joinRtcApiTiming(joins, input.timings);
     const negotiations = Array.from(evidence.negotiations.values(), (exchange) => ({
         offerer: resolveAgent(evidence, exchange.offerer),
         answerer: resolveAgent(evidence, exchange.answerer),
@@ -121,7 +121,7 @@ export function computeRtcSignalingTrace(input: RtcSignalingTraceInput): RtcSign
     return {
         malformedRows,
         ...coverage,
-        observedQueue: computeObservedQueue(joins),
+        observedQueue: computeObservedQueue(joins, drains),
         iceCandidates,
         summary: {
             Offer: computeSignalSummary(negotiations.flatMap((exchange) => exchange.offer.messages)),
