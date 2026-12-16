@@ -13,10 +13,10 @@ import {
     useRef,
     useState
 } from 'react';
-import { Adventures } from '../games/adventures.tsx';
 
 import { DeviceSettings } from '../controls/device-settings.tsx';
 import type { SoundBank } from '../controls/sound-bank.ts';
+import { Adventures } from '../games/adventures.tsx';
 import { LibraryPanel } from '../library/library-panel.tsx';
 import { Together } from '../multiplayer/together.tsx';
 import { Thumbnail } from '../rules/rule-editor.tsx';
@@ -35,7 +35,7 @@ import {
 import type { Studio } from '../world/studio.ts';
 import { LagoonDemo } from './lagoon-demo.tsx';
 import { LagoonLife } from './lagoon-life.tsx';
-import lagoon from './lagoon.png';
+import lagoon from './lagoon.webp';
 import './home-screen.css';
 
 type Panel = 'Choose world' | 'My library' | 'Play together' | 'Settings';
