@@ -207,7 +207,7 @@ function decodeAlmControlTraceId(record: RallarBlackBoxTestRecord, input: AlmCon
     return requireAlmTraceIdField(record, path);
 }
 
-function isAlmAdmissionVerdictKind(value: unknown): value is ALDeliveryAdmissionVerdict['kind'] {
+export function isAlmAdmissionVerdictKind(value: unknown): value is ALDeliveryAdmissionVerdict['kind'] {
     return typeof value === 'string' && Object.hasOwn(ALM_ADMISSION_VERDICT_KINDS, value);
 }
 

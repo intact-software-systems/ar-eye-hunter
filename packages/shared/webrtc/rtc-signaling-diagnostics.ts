@@ -1,6 +1,8 @@
+import type { ALMessage } from '../al-contracts/al-contract.ts';
+import type { ALDeliveryAdmissionVerdict } from '../alm/delivery/al-delivery-lifecycle.ts';
 import { computeUtf8ByteLength } from '../encoding/compute-utf8-byte-length.ts';
 import type { WebRtcConnectionService } from '../services/web-rtc-connection-service.ts';
-import type { QRtcSignalingType } from './qrtc-signaling-contracts.ts';
+import type { QRtcSignalingMessage, QRtcSignalingType } from './qrtc-signaling-contracts.ts';
 import { RtcNativeObservationScope } from './rtc-native-observation-scope.ts';
 
 export const RTC_SERVICE_SIGNAL_DISPOSITIONS = [
@@ -333,8 +335,23 @@ export namespace RtcSignalingDiagnostics {
         readonly offerId: string | undefined;
     }
 
+    export type TransportSubmission =
+        | { readonly disposition: 'submission' | 'submission-error'; }
+        | { readonly disposition: 'admission'; readonly admission: ALDeliveryAdmissionVerdict['kind']; };
+
     export type Observation =
         | NativeObservation
+        | (TransportSubmission | { readonly disposition: 'receipt'; }) & {
+            readonly kind: 'signal-transport';
+            readonly localSessionId: string;
+            readonly peerSessionId: string;
+            readonly signalType: 'Offer' | 'Answer';
+            readonly offerId: string;
+            readonly senderId: string;
+            readonly msgId: string;
+            readonly traceId: string;
+            readonly connectionGeneration: number;
+        }
         | SignalIdentity
             & (
                 | {
@@ -388,6 +405,34 @@ export interface RtcSignalingDiagnostics {
     readonly nativeObservation?: RtcNativeObservationScope.Capability;
     readonly nowEpochMs: () => number;
     readonly record: (event: RtcSignalingDiagnostics.Event) => void;
+}
+
+export function recordRtcSignalTransport(
+    diagnostics: RtcSignalingDiagnostics,
+    signal: QRtcSignalingMessage,
+    transport:
+        & (RtcSignalingDiagnostics.TransportSubmission | {
+            readonly disposition: 'receipt';
+            readonly localSessionId: string;
+        })
+        & { readonly id: ALMessage['id']; }
+): void {
+    if (signal.signalType === 'IceCandidate') {
+        return;
+    }
+    const { id, disposition } = transport;
+    recordRtcSignalingObservation(diagnostics, {
+        kind: 'signal-transport',
+        localSessionId: disposition === 'receipt' ? transport.localSessionId : signal.fromId,
+        peerSessionId: disposition === 'receipt' ? signal.fromId : signal.toId,
+        signalType: signal.signalType,
+        offerId: signal.offerId,
+        senderId: id.senderId,
+        msgId: id.msgId,
+        traceId: id.traceId,
+        connectionGeneration: signal.connectionGeneration,
+        ...(disposition === 'admission' ? { disposition, admission: transport.admission } : { disposition })
+    });
 }
 
 export function recordRtcSignalingObservation(

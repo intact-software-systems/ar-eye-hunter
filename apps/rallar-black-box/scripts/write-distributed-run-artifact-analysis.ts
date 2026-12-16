@@ -1,19 +1,28 @@
-import { mkdir, readdir, readFile, writeFile } from 'node:fs/promises';
+import { mkdir, readdir, readFile, rm, writeFile } from 'node:fs/promises';
 import { join } from 'node:path';
 import { pathToFileURL } from 'node:url';
 
 import {
-    computeDistributedRunArtifactAnalysis,
+    computeParsedRunAnalysis,
     type DistributedRunArtifactAnalysis,
     type DistributedRunArtifactFiles,
     type DistributedRunArtifactRejection
 } from '@shared-test/rallar-bb-test/distributed-artifact-analysis.ts';
+import { computeRtcSignalingTrace } from '@shared-test/rallar-bb-test/distributed-artifact-analysis/compute-rtc-signaling-trace.ts';
+import {
+    distributedArtifactPipelineJsonlRows,
+    parseDistributedArtifactPipeline
+} from '@shared-test/rallar-bb-test/distributed-artifact-pipeline.ts';
 import type { Either } from '@shared/resilience/Either.ts';
+
+import { toSafeApiTimingRecord } from './to-safe-api-timing-record.ts';
 
 export interface WriteDistributedRunArtifactAnalysisInput {
     readonly artifactDir: string;
     readonly outDir: string;
     readonly generatedAtEpochMs: number;
+    /** Absent for a browser-only recording. */
+    readonly apiJournal?: string;
 }
 
 async function main(): Promise<void> {
@@ -26,6 +35,7 @@ async function main(): Promise<void> {
     }
     const analyzed = await writeDistributedRunArtifactAnalysis({
         artifactDir,
+        apiJournal: args['api-journal'],
         outDir: args['out-dir'] ?? join(artifactDir, 'analysis'),
         generatedAtEpochMs: Date.now()
     });
@@ -39,14 +49,39 @@ export async function writeDistributedRunArtifactAnalysis(
     input: WriteDistributedRunArtifactAnalysisInput
 ): Promise<Either<DistributedRunArtifactRejection, DistributedRunArtifactAnalysis>> {
     const files = await readArtifactFiles(input.artifactDir);
-    const analyzed = computeDistributedRunArtifactAnalysis({
-        files,
-        generatedAtEpochMs: input.generatedAtEpochMs
-    });
+    const parsed = parseDistributedArtifactPipeline(files, { projection: 'literal-loose-files' });
+    const analyzed = computeParsedRunAnalysis(parsed, input.generatedAtEpochMs);
     if (analyzed.right !== undefined) {
         await writeAnalysisFiles(input.outDir, analyzed.right);
+        const path = join(input.outDir, 'rtc-signaling.json');
+        const events = files['events.jsonl'];
+        if (analyzed.right.variant === 'distributed-run' && events?.includes('rallar.browser.rtc.')) {
+            const journal = input.apiJournal ? await readFile(input.apiJournal, 'utf8') : '';
+            const trace = computeRtcSignalingTrace({
+                runId: analyzed.right.analysis.controlRunId,
+                events: distributedArtifactPipelineJsonlRows(parsed, 'events.jsonl'),
+                timings: toApiTimings(journal)
+            });
+            await writeFile(path, JSON.stringify(trace) + '\n');
+        }
+        else {
+            await rm(path, { force: true });
+        }
     }
     return analyzed;
+}
+
+function* toApiTimings(journal: string) {
+    for (const line of journal.split('\n')) {
+        const start = line.indexOf('{');
+        if (start < 0) {
+            continue;
+        }
+        const timing = toSafeApiTimingRecord(line.slice(start));
+        if (timing) {
+            yield timing;
+        }
+    }
 }
 
 async function writeAnalysisFiles(outDir: string, artifactAnalysis: DistributedRunArtifactAnalysis): Promise<void> {

@@ -29,6 +29,7 @@ import {
     disposeRtcNativeObservationScope,
     recordRtcNativeObservation,
     recordRtcSignalingObservation,
+    recordRtcSignalTransport,
     type RtcSignalingDiagnostics
 } from '../webrtc/rtc-signaling-diagnostics.ts';
 import { toPeerLaneOpenResultFromError, waitForRtcPeerLane } from '../webrtc/wait-for-rtc-peer-lane.ts';
@@ -495,7 +496,8 @@ export class WebRtcConnectionService {
             {
                 sessionId: this.input.sessionId,
                 token: this.input.token,
-                callbacks: this.toSignalingProtocol()
+                callbacks: this.toSignalingProtocol(),
+                signalingDiagnostics: this.dependencies.signalingDiagnostics
             }
         );
 
@@ -600,6 +602,13 @@ export class WebRtcConnectionService {
                     throw new TypeError(signal.left.message);
                 }
                 if (signal.right) {
+                    if (this.dependencies.signalingDiagnostics) {
+                        recordRtcSignalTransport(this.dependencies.signalingDiagnostics, signal.right, {
+                            disposition: 'receipt',
+                            localSessionId: sessionId,
+                            id: message.id
+                        });
+                    }
                     this.heldInboundSignals.forget(message);
                     return await this.receiveSignal(signal.right, message);
                 }

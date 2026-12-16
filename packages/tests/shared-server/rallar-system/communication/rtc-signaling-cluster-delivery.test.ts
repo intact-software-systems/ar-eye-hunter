@@ -17,10 +17,12 @@ import { RepositoryManager } from '@shared/cache/RepositoryManager.ts';
 import { configureClientStateSnapshotRepository } from '@shared/repository/client-state-snapshots-repository.ts';
 import { ConnectionContext } from '@shared/websocket/json-web-socket-server.ts';
 
+import { createApiV1WsReceiptObserver } from '../../../../../apps/api-v1/src/composition/create-api-v1-ws-receipt-observer.ts';
 import {
     createCurrentAuthorisedWsConnectionReader,
     rememberAuthorisedWsConnection
 } from '../../../../../apps/api-v1/src/runtime/rtc-topology/authorised-ws-connection-registry.ts';
+import { toSafeApiTimingRecord } from '../../../../../apps/rallar-black-box/scripts/to-safe-api-timing-record.ts';
 
 import { SimulatedWebSocket } from '../../../shared/native-websocket-fixture.ts';
 import {
@@ -206,16 +208,23 @@ describe('the RTC signaling relay', () => {
         });
     });
 
-    it('records each relayed signal as a timing row named for where it went', async () => {
-        const fixture = await createServerIngressFixture(undefined, 'sender');
-        await connectReceiver(fixture);
+    it('correlates safe API socket decisions with local sends and cluster publications', async () => {
         const timing: RallarTimingEvent[] = [];
+        const record = (event: RallarTimingEvent) => timing.push(event);
+        const receiptObserver = createApiV1WsReceiptObserver({
+            enabled: true,
+            timing: record,
+            publisherId: 'publisher-a',
+            serviceId: 'api-a'
+        });
+        const fixture = await createServerIngressFixture(undefined, 'sender', { receiptObserver });
+        await connectReceiver(fixture);
         installRtcSignalingWsTopic({
             service: fixture.service,
             publication: { transport: createLiveWsNoticeBus(), channel: CHANNEL, publisherId: 'publisher-a' },
             readConnectionCurrentness: async () => true,
             nowEpochMs: Date.now,
-            timing: (event) => timing.push(event)
+            timing: record
         });
         const local = signalingMessage('offer-1');
         const remote = signalingMessage('offer-2', { toId: 'remote' });
@@ -223,8 +232,23 @@ describe('the RTC signaling relay', () => {
         await fixture.service.acceptIncomingMessage(local, 'sender');
         await fixture.service.acceptIncomingMessage(remote, 'sender');
 
-        await expect.poll(() => timing.length).toBe(2);
-        expect(timing).toEqual(expect.arrayContaining([
+        await expect.poll(() => timing.filter((event) => event.component === 'rtc-signaling-relay').length).toBe(2);
+        const captured = timing.map((event) => toSafeApiTimingRecord(JSON.stringify(event)));
+        expect(captured).toEqual(expect.arrayContaining([
+            ...[local, remote].map((message) =>
+                expect.objectContaining({
+                    component: 'ws-receipt',
+                    operation: 'business-socket-decision',
+                    traceId: message.id.traceId,
+                    wsReceipt: expect.objectContaining({
+                        msgId: message.id.msgId,
+                        senderId: 'sender',
+                        topicId: 'rtc-signaling',
+                        typeId: 'rtc-signaling',
+                        outcome: 'admitted'
+                    })
+                })
+            ),
             expect.objectContaining({
                 component: 'rtc-signaling-relay',
                 operation: 'local-send',

@@ -1,4 +1,4 @@
-import type { ApiJsonValue } from '../../../packages/shared/api/api-json-value.ts';
+import { isApiJsonObject, type ApiJsonValue } from '../../../packages/shared/api/api-json-value.ts';
 import {
     GROUP_LAYOUT_IDENTITY_STATES,
     isGroupLayoutIdentity,
@@ -8,6 +8,7 @@ import {
     API_TIMING_DEQUEUE_LANES,
     decodeSafeApiDequeuePassDetails
 } from './decode-safe-api-dequeue-pass-details.ts';
+import { decodeSafeApiRtcRelayFields } from './decode-safe-api-rtc-relay-fields.ts';
 import { decodeSafeApiTransactionDetails } from './decode-safe-api-transaction-details.ts';
 import {
     isAllowedApiTimingString,
@@ -76,6 +77,7 @@ const COMPONENTS = [
     'app-inbox-handler',
     'group-state-service',
     'ws-receipt',
+    'rtc-signaling-relay',
     'group-topology-publication'
 ];
 const PROMOTION_OUTCOMES = [
@@ -98,7 +100,7 @@ export function toSafeApiTimingRecord(
         return undefined;
     }
     if (
-        !isApiTimingRecord(record) || record.type !== 'rallar.timing' ||
+        !isApiJsonObject(record) || record.type !== 'rallar.timing' ||
         !isAllowedApiTimingString(record.component, COMPONENTS) ||
         !isSafeApiTimingIdentity(record.operation) || (record.status !== 'ok' && record.status !== 'error') ||
         !isNonNegativeApiTimingNumber(record.durationMs) || !isNonNegativeApiTimingNumber(record.atEpochMs)
@@ -107,6 +109,12 @@ export function toSafeApiTimingRecord(
     }
     if (record.component === 'group-topology-publication') {
         return toSafeTopologyPromotionRecord(record);
+    }
+    const context = record.component === 'rtc-signaling-relay'
+        ? decodeSafeApiRtcRelayFields(record)
+        : toSafeTimingContext(record);
+    if (!context) {
+        return undefined;
     }
     const wsReceipt = record.component === 'ws-receipt' ? toSafeApiWsReceiptObservation(record.wsReceipt) : undefined;
     if (record.component === 'ws-receipt' && (wsReceipt === undefined || record.operation !== wsReceipt.kind)) {
@@ -119,7 +127,7 @@ export function toSafeApiTimingRecord(
         status: record.status,
         durationMs: record.durationMs,
         atEpochMs: record.atEpochMs,
-        ...toSafeTimingContext(record)
+        ...context
     };
     if (wsReceipt !== undefined) {
         safe.wsReceipt = wsReceipt;

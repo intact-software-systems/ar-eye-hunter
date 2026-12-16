@@ -31,7 +31,7 @@ import {
     toDistributedRecipeResult,
     toDistributedRunResultError
 } from './distributed-recipe-results.ts';
-import { toDistributedBarrierTimeoutMs } from './distributed-run-commands.ts';
+import { resolveDistributedRootBudgetMs, toDistributedBarrierTimeoutMs } from './distributed-run-commands.ts';
 import { toRolesForAgent } from './distributed-run-targeting.ts';
 
 export interface DistributedRunEvaluationInput {
@@ -94,7 +94,7 @@ export function toDistributedRunRollup(
         redaction
     });
 
-    return rollupDistributedRunResult({
+    const rollup = rollupDistributedRunResult({
         stateHint: distributedRun.state === 'passed' && recipes.some((recipe) => recipe.ok === false)
             ? 'failed'
             : distributedRun.state,
@@ -102,6 +102,26 @@ export function toDistributedRunRollup(
         recipes,
         groupAssertions
     });
+    // Both the exporter and headless workers stop polling at the first terminal state.
+    return shouldCollectOutstandingResults(distributedRun, recipes, nowEpochMs)
+        ? { ...rollup, state: 'running' }
+        : rollup;
+}
+
+function shouldCollectOutstandingResults(
+    distributedRun: ControlDistributedRunState,
+    recipes: readonly RallarBlackBoxDistributedRecipeResult[],
+    nowEpochMs: number
+): boolean {
+    if (
+        distributedRun.state !== 'running' || distributedRun.startedAtEpochMs === undefined ||
+        !recipes.some((recipe) => recipe.state === 'failed') ||
+        !recipes.some((recipe) => recipe.state === 'pending' || recipe.state === 'running')
+    ) {
+        return false;
+    }
+    const budgetMs = resolveDistributedRootBudgetMs(distributedRun);
+    return budgetMs !== undefined && nowEpochMs < distributedRun.startedAtEpochMs + budgetMs;
 }
 
 function assessAlmRecipeResults(
