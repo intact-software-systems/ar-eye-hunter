@@ -37,6 +37,15 @@
     }
   },
   {
+    "id": "fjord-wildlife",
+    "fullDetailOnly": true,
+    "budget": {
+      "bytes": 196608,
+      "triangles": 1800,
+      "materials": 1
+    }
+  },
+  {
     "id": "pebble-eye",
     "budget": {
       "bytes": 49152,
