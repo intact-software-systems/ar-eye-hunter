@@ -10,6 +10,7 @@ import { PlaySession } from '../controls/play-session.tsx';
 import type { ReturnToPlay } from '../controls/return-to-play.ts';
 import { PlayControls } from '../controls/session-bar.tsx';
 import type { SoundBank } from '../controls/sound-bank.ts';
+import { WeatherPreview } from '../terrain/authoring/weather-preview.tsx';
 import type { StudioView } from '../world/studio-view.ts';
 import type { Studio } from '../world/studio.ts';
 import type { FjordScene } from './fjord-scene.ts';
@@ -36,8 +37,8 @@ export function Stage({ studio, view, audio, backHome, returnToPlay, onLantern }
     const editable = mode === 'Build' || mode === 'Create';
     return (
         <div className="stage">
-            {mode !== 'Play' && !draft && world.terrain && world.terrain.weather !== 'Clear' && (
-                <div className={'weather ' + world.terrain.weather} />
+            {mode !== 'Play' && !draft && world.terrain && (
+                <WeatherPreview weather={world.terrain.weather} seconds={0} night={world.terrain.night} />
             )}
             <canvas
                 key={generation}

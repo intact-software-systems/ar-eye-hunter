@@ -14,11 +14,11 @@ import {
 import { GRID_SIZE } from '../../drawing/extrusion.ts';
 import type { FjordScene } from '../../scene/fjord-scene.ts';
 import type { Quality } from '../../scene/graphics-quality.ts';
-import { computePrecipitation } from '../../scene/landscape/daylight.ts';
 import { PreviewCanvas } from '../../scene/preview-canvas.tsx';
 import { createWorld, type FjordWorld } from '../../world/fjord-world.ts';
 import { LandscapePreview } from '../landscape-preview.tsx';
 import type { Terrain } from '../landscapes.ts';
+import { WeatherPreview } from './weather-preview.tsx';
 
 interface SurveyPosition {
     readonly mark: number | undefined;
@@ -39,12 +39,12 @@ interface SurveyViewProps {
     readonly start: (scene: FjordScene) => () => void;
     readonly loading: boolean;
     readonly seconds: number;
-    readonly showStars: boolean;
+    readonly night: boolean;
 }
 
 export const previewPhases = { Noon: 0, Sunset: .25, Midnight: .5, Sunrise: .75 };
 export function LandscapeSurvey({ mark, atStart, showStart, light, terrain, quality }: SurveyProps) {
-    const { dayCycleMinutes: minutes, night, size, weather } = terrain;
+    const { dayCycleMinutes: minutes, night, size } = terrain;
     const [ready, finish] = useState<Terrain>();
     const scene = useRef<FjordScene | null>(null);
     const world = useMemo(() => ({ ...createWorld('preview'), terrain }), [terrain]);
@@ -84,7 +84,7 @@ export function LandscapeSurvey({ mark, atStart, showStart, light, terrain, qual
                 start={start}
                 loading={ready !== terrain}
                 seconds={seconds}
-                showStars={weather === 'Falling stars' && (phase === undefined ? night : phase === .5)}
+                night={phase === undefined ? night : phase === .5}
             />
             <SurveyButtons scene={scene} mark={mark} atStart={atStart} showStart={showStart} center={center} />
         </div>
@@ -127,9 +127,7 @@ function SurveyButtons(
     );
 }
 
-function SurveyView({ scene, world, quality, start, loading, seconds, showStars }: SurveyViewProps) {
-    const { weather } = world.terrain;
-    const precipitation = computePrecipitation(weather, seconds);
+function SurveyView({ scene, world, quality, start, loading, seconds, night }: SurveyViewProps) {
     return (
         <div
             className="survey-view"
@@ -155,10 +153,7 @@ function SurveyView({ scene, world, quality, start, loading, seconds, showStars 
                     </div>
                 )}
 
-                {precipitation !== 'Clear' && (
-                    <div className={'weather ' + precipitation} role="img" aria-label={weather + ' preview'} />
-                )}
-                {showStars && <div className="star-trails" role="img" aria-label="Falling stars preview" />}
+                <WeatherPreview weather={world.terrain.weather} seconds={seconds} night={night} />
             </PreviewCanvas>
         </div>
     );

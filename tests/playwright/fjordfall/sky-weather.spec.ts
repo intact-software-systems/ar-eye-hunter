@@ -26,9 +26,15 @@ test('daytime Showers clear to a rainbow even with reduced motion on Low', async
     }
     await page.getByLabel('Landscape type').selectOption('Blank world');
     await page.getByLabel('Weather').selectOption('Showers');
-    for (const name of ['Create world', 'Build', 'Enter world']) {
+    const showers = page.getByRole('img', { name: 'Showers preview' });
+    await expect(showers).toBeVisible();
+    const rain = await showers.evaluate((element) => getComputedStyle(element).backgroundImage);
+    for (const name of ['Create world', 'Build']) {
         await button(page, name).click();
     }
+    await expect(showers).toHaveCSS('background-image', rain);
+    await button(page, 'Enter world').click();
+    await expect(showers).toBeHidden();
 
     await page.getByLabel('Play speed').selectOption('0');
     const storm = await photograph(page, 'storm');
@@ -60,15 +66,20 @@ test('Falling stars selected in Terrain leave still bright trails after reopenin
     await button(page, 'Terrain').click();
     await page.getByLabel('Landscape type').selectOption('Blank world');
     await button(page, 'Create terrain').click();
-    await page.getByRole('checkbox', { name: 'Night' }).check();
     await page.getByLabel('Weather').selectOption('Falling stars');
+    const stars = page.getByRole('img', { name: 'Falling stars preview' });
+    await expect(stars).toBeHidden();
+    await page.getByRole('checkbox', { name: 'Night' }).check();
+    await expect(stars).toBeVisible();
     await button(page, 'Done').click();
     await expect.poll(() => page.evaluate(async () => !!(await navigator.serviceWorker.getRegistration())?.active))
         .toBe(true);
     await context.setOffline(true);
     await page.reload();
     await button(page, 'Build').click();
+    await expect(stars).toBeVisible();
     await button(page, 'Enter world').click();
+    await expect(stars).toBeHidden();
 
     await page.getByLabel('Play speed').selectOption('0');
     const night = await photograph(page, 'stars');
