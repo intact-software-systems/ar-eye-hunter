@@ -1,7 +1,7 @@
 import * as THREE from 'three';
 import type { Terrain } from '../../terrain/landscapes.ts';
 
-import { createNorthernSky } from './northern-sky.ts';
+import { createNorthernSky } from './create-northern-sky.ts';
 
 interface SkyView {
     readonly seconds: number;
