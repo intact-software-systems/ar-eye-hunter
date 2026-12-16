@@ -10,7 +10,6 @@ import {
     RALLAR_BLACK_BOX_CONTROL_PROTOCOL_VERSION,
     type ControlEventEnvelope
 } from '@shared-test/rallar-bb-test/control-protocol.ts';
-import { computeLayoutAgreement } from '@shared-test/rallar-bb-test/distributed-artifact-analysis/mixed-rtc/qualification/compute-layout-agreement.ts';
 import { Either } from '@shared/resilience/Either.ts';
 
 import type {
@@ -20,6 +19,11 @@ import type {
     ControlRecipeBarrierState,
     ControlRunState
 } from '../control-service-state.ts';
+import {
+    collectFinishedStartCommands,
+    computeControlRecipeBarrierResolution,
+    type BarrierResolutionRead
+} from './compute-control-recipe-barrier-resolution.ts';
 
 export interface ControlRecipeBarrierArrivalRead {
     readonly run: ControlRunState;
@@ -28,10 +32,8 @@ export interface ControlRecipeBarrierArrivalRead {
     readonly nowEpochMs: number;
 }
 
-export interface ControlRecipeBarrierDeliveryRead {
-    readonly run: ControlRunState;
+export interface ControlRecipeBarrierDeliveryRead extends BarrierResolutionRead {
     readonly agent: ControlAgentState;
-    readonly nowEpochMs: number;
 }
 
 export interface ControlRecipeBarrierDelivery {
@@ -81,20 +83,7 @@ export function computeControlRecipeBarrierDelivery(
 ): ControlRecipeBarrierDelivery {
     const resolved: ControlRecipeBarrierState[] = [];
     const barriers = [...read.run.barriers.values()];
-    // A failed recipe cannot publish its root result until teardown releases. Its terminal arrival
-    // already proves it will never reach a missing prerequisite, even when that barrier opens later.
-    const finishedStartCommands = new Set<string>();
-    for (const barrier of barriers) {
-        if (!barrier.terminal || barrier.issue !== undefined) {
-            continue;
-        }
-        const arrived = new Set(barrier.arrivedAgentIds);
-        for (const participant of barrier.participants) {
-            if (arrived.has(participant.agentId) && !barrier.lateArrivalIssues[participant.agentId]) {
-                finishedStartCommands.add(participant.startCommandId);
-            }
-        }
-    }
+    const finishedStartCommands = collectFinishedStartCommands(barriers);
     const delivered = barriers.map((barrier) => {
         const resolution = computeControlRecipeBarrierResolution(barrier, read, finishedStartCommands);
         if (resolution === barrier.resolution) {
@@ -131,44 +120,6 @@ export function recordControlRecipeBarrierResolutionTiming(
         status: barrier.resolution?.outcome === 'released' ? 'ok' : 'error',
         durationMs: nowEpochMs - barrier.lastArrivedAtEpochMs
     });
-}
-
-function computeControlRecipeBarrierResolution(
-    barrier: ControlRecipeBarrierState,
-    read: Pick<ControlRecipeBarrierDeliveryRead, 'run' | 'nowEpochMs'>,
-    finishedStartCommands: ReadonlySet<string>
-): ControlBarrierResolution | undefined {
-    if (barrier.resolution !== undefined) {
-        return barrier.resolution;
-    }
-    const arrived = new Set(barrier.arrivedAgentIds);
-    const missing = barrier.participants.filter((participant) => !arrived.has(participant.agentId));
-    const layoutRound = barrier.layouts !== undefined;
-    const required = layoutRound ? barrier.participants : missing;
-    const participantFailed = required.some(({ agentId, startCommandId }) =>
-        read.run.results.get(startCommandId)?.ok === false ||
-        (!barrier.terminal && finishedStartCommands.has(startCommandId)) ||
-        (layoutRound && !read.run.agents.get(agentId)?.connected)
-    );
-    const expired = read.nowEpochMs >= barrier.openedAtEpochMs + barrier.timeoutMs;
-    // Layout observations must still be fresh when the common verdict is issued, even between deadline sweeps.
-    const reason = barrier.issue ?? (participantFailed ? 'participant-failed' : undefined) ??
-        (expired && (layoutRound || missing.length > 0) ? 'timed-out' : undefined);
-    if (reason === undefined && missing.length === 0) {
-        const { arrivedAgentIds, layouts } = barrier;
-        if (layouts === undefined) {
-            return { outcome: 'released', arrivedAgentIds };
-        }
-        const sessions = layouts.map((layout) => layout.agentId);
-        const agreement = computeLayoutAgreement(sessions, layouts);
-        return { outcome: 'released', arrivedAgentIds, layoutStatus: agreement.status };
-    }
-    return reason === undefined ? undefined : {
-        outcome: 'failed',
-        reason,
-        arrivedAgentIds: barrier.arrivedAgentIds,
-        missingAgentIds: missing.map((participant) => participant.agentId)
-    };
 }
 
 function toOpenedBarrier(

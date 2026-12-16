@@ -4,18 +4,35 @@ import {
     type RtcTeardownReportInput
 } from './read-rtc-teardown-observations.ts';
 
-export async function computeRtcTeardownReport(input: RtcTeardownReportInput) {
+export interface RtcTeardownReport extends LaneOverlap {
+    readonly observedAgents: number;
+    readonly expectedAgents: number;
+    readonly cleanupAgents: number;
+    readonly missingCleanupAgents: number;
+    readonly outcomesCollectedAgents: number;
+    readonly missingOutcomeReleaseAgents: number;
+    readonly cleanupBeforeOutcomeReleaseAgents: number;
+    readonly closingLayoutAgents: number;
+    readonly missingClosingLayoutAgents: number;
+    readonly firstCleanupAfterLastClosingLayoutMs: number | null;
+    readonly openingSendAgents: number;
+    readonly closingSendAgents: number;
+    readonly closingReceiptAgents: number;
+    readonly malformedRows: number;
+}
+
+interface LaneOverlap {
+    readonly desiredLaneCloses: number;
+    readonly desiredLaneClosesAfterPeerCleanup: number;
+    readonly unresolvedPeerCleanups: number;
+    readonly missingDesiredSnapshots: number;
+    readonly affectedClosingSenders: number;
+    readonly affectedWithoutClosingSend: number;
+}
+
+export async function computeRtcTeardownReport(input: RtcTeardownReportInput): Promise<RtcTeardownReport> {
     const { agents, malformedRows } = await readRtcTeardownObservations(input);
-    return { ...computeFleetObservations(agents, input.expectedAgents), malformedRows };
-}
-
-// The convergence recipe sends once after each ready layout. Missing releases cannot establish send phase.
-function completedClosingSend(agent: AgentObservations) {
-    const { closingLayout } = agent;
-    return closingLayout !== undefined && [...agent.sends].some((at) => at >= closingLayout);
-}
-
-function computeFleetObservations(agents: AgentObservations[], expectedAgents: number) {
+    const { expectedAgents } = input;
     const layouts = agents.flatMap((agent) => agent.closingLayout ?? []);
     const cleanups = agents.flatMap((agent) => agent.cleanup ?? []);
     const complete = agents.length === expectedAgents && layouts.length === expectedAgents &&
@@ -24,6 +41,7 @@ function computeFleetObservations(agents: AgentObservations[], expectedAgents: n
     const missing = (count: number) => Math.max(0, expectedAgents - count);
     return {
         observedAgents: agents.length,
+        malformedRows,
         expectedAgents,
         cleanupAgents: cleanups.length,
         missingCleanupAgents: missing(cleanups.length),
@@ -49,8 +67,14 @@ function computeFleetObservations(agents: AgentObservations[], expectedAgents: n
     };
 }
 
+// The convergence recipe sends once after each ready layout. Missing releases cannot establish send phase.
+function completedClosingSend(agent: AgentObservations) {
+    const { closingLayout } = agent;
+    return closingLayout !== undefined && [...agent.sends].some((at) => at >= closingLayout);
+}
+
 // Same-host clocks only. Strictly earlier cleanup shows temporal overlap, not who initiated a close.
-function computeLaneOverlap(agents: AgentObservations[], firstRelease: number) {
+function computeLaneOverlap(agents: readonly AgentObservations[], firstRelease: number): LaneOverlap {
     let desiredLaneCloses = 0;
     let desiredLaneClosesAfterPeerCleanup = 0;
     let unresolvedPeerCleanups = 0;

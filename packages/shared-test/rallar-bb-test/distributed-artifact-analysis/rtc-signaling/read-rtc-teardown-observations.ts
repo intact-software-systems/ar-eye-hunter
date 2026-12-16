@@ -20,7 +20,12 @@ export interface AgentObservations {
     closingReceipt: boolean;
 }
 
-export async function readRtcTeardownObservations(input: RtcTeardownReportInput) {
+interface RtcTeardownObservations {
+    readonly agents: readonly AgentObservations[];
+    readonly malformedRows: number;
+}
+
+export async function readRtcTeardownObservations(input: RtcTeardownReportInput): Promise<RtcTeardownObservations> {
     const agents = new Map<string, AgentObservations>();
     let malformedRows = 0;
     for await (const line of input.lines) {
