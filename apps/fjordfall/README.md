@@ -253,6 +253,24 @@ Start near your drawing. One effect runs at a time within 4 m for 12
 seconds of play. Tap **Stop** even if you have moved away. The choice
 stays with your drawing. The effect ends when you leave play.
 
+### Walk across a rainbow
+
+In the starter cove choose **World effect → Rainbow bridge → Try World
+effect**. Tap **Start Rainbow bridge** and walk straight across. You
+can pause for a photo halfway. **Stop Rainbow bridge** becomes available
+again when you reach dry land.
+
+| Near the steel bridge | Halfway across | Over a trench in the rain |
+| --- | --- | --- |
+| ![A rainbow deck between the wildflowers](first-play/phone-rainbow-cove.png) | ![Stop waits for the walker to reach the bank](first-play/phone-rainbow-crossing.png) | ![An eleven-metre crossing over a gap cut into the grass](first-play/phone-rainbow-cut.png) |
+
+Choose **Keep ability** to use it in your world. On foot, stay within
+18 m of the drawing. Step beside the steel bridge or find a gap with
+level banks. Face across it. The button shows the compass direction
+and distance, or what to change if the way is blocked. The deck reaches
+up to 24 m and stays put even if the drawing moves. Leaving play ends
+the crossing. A vehicle still needs its own way across.
+
 ### Stand still and look
 
 Pause on foot for a moment with a clear view. In **Fjordfall**, a

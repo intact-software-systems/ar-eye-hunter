@@ -205,6 +205,9 @@ and never compete with a player's companion for attention or controls.
 [Try six local effects](../../apps/fjordfall/README.md#give-a-drawing-a-world-effect)
 in solo free play. [FJ72](../../docs/decisions/fjordfall/fj72.md#fj72)
 explains why a moving drawing keeps its own Start and Stop controls.
+[Walk across a rainbow](../../apps/fjordfall/README.md#walk-across-a-rainbow)
+shows the separate [walking surface](../../docs/decisions/fjordfall/fj73.md#fj73)
+over the cove and a trench.
 
 Let players assign an effect to any shape. A flying shoe leaves a rainbow,
 a refrigerator makes rain, a lamp warms the jetty and a wand opens flowers.
