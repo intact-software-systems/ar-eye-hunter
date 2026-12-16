@@ -4905,7 +4905,7 @@ The third question and its options, word for word as put to the maintainer on 20
     - A hold's end retried for ever when a delivery at or below the position expired untaken: the
       passing end waited for the progress to reach the position. It now steps over the deliveries
       no live copy is left for, states them `held-message-expired` and moves the progress with the
-      position (`computeALInboundPassingEntry`; the progress validation accepts that step).
+      position (`computeALInboundPassingStart`; the progress validation accepts that step).
     - A session's start hold passed every buffered sequence (D713), giving up a later gap whose own
       timers had not ended. It now reaches the run after its gap, as above a position; the WS server
       keeps D713.

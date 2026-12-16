@@ -50,7 +50,7 @@ import {
 import {
     computeALInboundHeldTrackEntry,
     computeALInboundPassedTrack,
-    computeALInboundPassingEntry
+    computeALInboundPassingStart
 } from './compute-al-inbound-held-track-entry.ts';
 import { computeALOrderingHeldEntry, type ALOrderingHeldEntry } from './compute-al-ordering-held-entry.ts';
 
@@ -265,10 +265,15 @@ export class ALInboundGapRenewal {
             const entered = await this.enterHeldTrack(payload, entry.msg, facts);
             return entered?.kind === 'entered' ? this.recordHoldEnd(effect, payload, entered) : entered?.result;
         }
-        const passing = computeALInboundPassingEntry(track, entry, this.dependencies.orderingObserver);
-        if (passing === undefined) {
+        const start = computeALInboundPassingStart(track, entry, this.dependencies.orderingObserver);
+        if (start === undefined) {
             return HELD_ENTRY_RETRIED;
         }
+        const passing = {
+            ...entry,
+            previousPosition: start.previousPosition,
+            passedSeqs: [...start.steppedOverSeqs, ...entry.passedSeqs]
+        };
         const passed = await this.commitHoldEnd(computeALInboundPassedTrack(track, passing));
         return passed === HELD_END_COMMITTED ? this.recordHoldEnd(effect, payload, passing) : passed;
     }

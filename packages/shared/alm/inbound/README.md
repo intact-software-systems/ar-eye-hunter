@@ -1252,7 +1252,7 @@ is filled runs on over the gap the track still holds copies behind (`computeALIn
 held copy's record stepped over is missing, unrevealed, once that copy expired, so a held copy behind a gap always has
 a live timer. A passing end whose position is above the delivery progress steps over the deliveries no live copy is
 left for, states them `held-message-expired` and moves the progress with the position
-(`computeALInboundPassingEntry`); while a copy there is still owed it runs again.
+(`computeALInboundPassingStart`); while a copy there is still owed it runs again.
 
 **The step-over at delivery (D1109).** At either observer a delivery whose waited sequence the position already passed,
 and that no stored slot holds, steps over it: `readOrderingPredecessor` answers `effect` only while the position is

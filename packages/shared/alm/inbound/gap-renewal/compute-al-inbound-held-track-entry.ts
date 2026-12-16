@@ -129,19 +129,26 @@ export function computeALInboundPassedTrack(
     };
 }
 
+/** Where a passing end steps from: the delivery progress, and the sequences between it and the end's position. */
+export interface ALInboundPassingStart {
+    readonly previousPosition: number;
+    readonly steppedOverSeqs: readonly number[];
+}
+
 /**
- * The passing end a hold may commit: as computed while the delivery progress reached the position it ends from. Below
- * it, a session steps over the deliveries no live copy is left for, stating them expired, and moves the progress with
- * the position; `undefined`, to run the timer again, while a copy there is still owed, and always at the WS server.
+ * Where a hold's passing end may step from: the position it was computed from while the delivery progress reached it.
+ * Below it, a session steps over the deliveries no live copy is left for, which the end states expired, and moves the
+ * progress with the position; `undefined`, to run the timer again, while a copy there is still owed, and always at the
+ * WS server.
  */
-export function computeALInboundPassingEntry(
+export function computeALInboundPassingStart(
     track: ALInboundOrderingTrackRead,
     entry: Extract<ALOrderingHeldEntry, { readonly kind: 'passed'; }>,
     observer: ALOrderingObserver
-): Extract<ALOrderingHeldEntry, { readonly kind: 'passed'; }> | undefined {
+): ALInboundPassingStart | undefined {
     const completedThrough = track.observations.deliveryProgress?.value?.completedThrough ?? 0;
     if (completedThrough >= entry.previousPosition) {
-        return entry;
+        return { previousPosition: entry.previousPosition, steppedOverSeqs: [] };
     }
     const owed = (track.observations.ordering?.buffered ?? []).some((copy) =>
         copy.seq > completedThrough && copy.seq <= entry.previousPosition
@@ -153,6 +160,5 @@ export function computeALInboundPassingEntry(
         { length: entry.previousPosition - completedThrough },
         (_, offset) => completedThrough + 1 + offset
     );
-    const fromProgress = { ...entry, previousPosition: completedThrough };
-    return { ...fromProgress, passedSeqs: [...steppedOverSeqs, ...entry.passedSeqs] };
+    return { previousPosition: completedThrough, steppedOverSeqs };
 }
