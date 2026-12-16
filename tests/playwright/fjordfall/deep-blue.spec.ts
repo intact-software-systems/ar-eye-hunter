@@ -31,7 +31,9 @@ test('steer a drawing underwater and collect the pearl offline', async ({ page, 
         await page.keyboard.down('w');
     }
     try {
-        await expect(page.getByText('Quest 1 / 2 · Reach Drowned bell tower')).toBeVisible({ timeout: 16000 });
+        await expect(page.getByText('Quest 1 / 2 · Reach Bell via kelp left or coral right')).toBeVisible({
+            timeout: 16000
+        });
     }
     finally {
         if (hasTouch) {

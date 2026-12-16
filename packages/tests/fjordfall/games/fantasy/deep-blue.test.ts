@@ -42,6 +42,7 @@ it.each([
         }
         if (target.z !== -19) {
             expect(frame.game?.inventory).toEqual(['Pearl']);
+            expect(frame.game?.progress).toMatch(/kelp left or coral right/i);
             const ride = frame.poses.find((pose) => pose.id === 'ride')!;
             expect(Math.hypot(ride.x - target.x, ride.z - target.z)).toBeLessThan(.45);
         }

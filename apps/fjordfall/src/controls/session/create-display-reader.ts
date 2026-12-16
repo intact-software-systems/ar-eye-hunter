@@ -1,7 +1,8 @@
-import { companionGuide, splitRockClearance } from '../../games/companion-guide.ts';
+import { companionGuide, computeRockClearance } from '../../games/companion-guide.ts';
 import { adventureFor } from '../../games/create-adventure.ts';
 import type { PlayFrame, SoloFrame } from '../../play/solo-play.ts';
 import { cameraDepth } from '../../terrain/swimming-water.ts';
+import { groundLevel } from '../../terrain/voxel-world.ts';
 import type { Display, Playback } from '../use-play-session.ts';
 
 interface DisplayFrame {
@@ -12,8 +13,8 @@ interface DisplayFrame {
 }
 
 function computeDisplay(
-    frame: PlayFrame,
-    presented: SoloFrame,
+    { frame, presented }: DisplayFrame,
+    world: Playback['world'],
     colours: ReadonlyMap<string, string>
 ): Display {
     let lit = false;
@@ -26,7 +27,8 @@ function computeDisplay(
             }
         }
     }
-    const depth = presented.depth;
+    const dive = world.game?.diving && world.terrain ? cameraDepth(world.terrain, frame.camera) : 0;
+    const depth = dive > 0 ? dive : presented.depth;
     return {
         underwater: depth !== undefined && depth > 0,
         flightHeight: depth === undefined
@@ -45,25 +47,27 @@ function computeDisplay(
     };
 }
 
-function createGuideReader({ world, play }: Playback) {
+export function createGuideReader({ world, play }: Pick<Playback, 'world' | 'play'>) {
     const hazard = world.game?.objectives.find((goal) => goal.kind === 'Hazard')?.object;
-    const splitRock = adventureFor(world) === 'The Lost Lighthouse' ? splitRockClearance(world) : undefined;
+    const adventure = adventureFor(world);
+    const clearance = adventure === 'The Lost Lighthouse'
+        ? computeRockClearance(world, 'split-rock')
+        : adventure === 'The Deep Blue'
+        ? computeRockClearance(world, 'crag')
+        : undefined;
     return function guide (frame: PlayFrame) {
         const target = play?.companionTarget;
-        if (play && target) {
-            const walking = play.walkingView();
-            const origin = walking ? { ...walking, y: 0 } : frame.poses.find((pose) => pose.id === frame.occupied);
-            if (origin) {
-                return companionGuide({
-                    origin,
-                    yaw: frame.camera.yaw,
-                    poses: frame.poses,
-                    target,
-                    splitRock,
-                    hazard
-                });
-            }
+        if (!play || !target) {
+            return;
         }
+        const walking = play.walkingView();
+        const origin = walking
+            ? { ...walking, y: world.terrain ? groundLevel(world.terrain, walking, world.game?.diving) : 0 }
+            : frame.poses.find((pose) => pose.id === frame.occupied);
+        if (!origin) {
+            return;
+        }
+        return companionGuide({ origin, yaw: frame.camera.yaw, poses: frame.poses, target, clearance, hazard });
     };
 }
 
@@ -74,18 +78,12 @@ export function createDisplayReader(playback: Playback) {
     const colours = new Map(world.objects.map((item) => [item.id, item.light]));
     let lightUntil = 0;
     let glow: string | undefined;
-    return function readDisplay ({ frame, presented, now, focus }: DisplayFrame) {
-        const display = computeDisplay(frame, presented, colours);
+    return function readDisplay (snapshot: DisplayFrame) {
+        const { frame, now, focus } = snapshot;
+        const display = computeDisplay(snapshot, world, colours);
         display.transformation = sandbox?.transformation;
         display.invitedTo = sandbox?.invitation.invitedTo;
         display.companionGuide = guide(frame);
-        if (world.game?.diving && world.terrain) {
-            const depth = cameraDepth(world.terrain, frame.camera);
-            if (depth > 0) {
-                display.underwater = true;
-                display.flightHeight = 'Underwater · ' + depth.toFixed(1) + ' m deep';
-            }
-        }
         if (display.lit) {
             lightUntil = now + 550;
             glow = display.glow;
@@ -105,13 +103,8 @@ export function createDisplayReader(playback: Playback) {
         }
         display.controller = input.controller.connected;
         display.waitingForWater = play?.waitingForWater;
-        if (sandbox) {
-            display.directions = input.navigation.update(frame, sandbox.walkingView(), input.view);
-        }
-        else if (!play && input.navigation.target) {
-            display.directions = input.navigation.update(frame, undefined, undefined);
-        }
         display.trialSuccess = play?.trialSuccess;
+        display.directions = updateDirections(frame, playback);
         if (play && !view.testing && !demo && !input.view && view.portals.length) {
             display.portal = play.nearbyPortal(view.portals);
         }
@@ -119,4 +112,14 @@ export function createDisplayReader(playback: Playback) {
         display.jumping = input.view && input.view !== 'Fly' ? play?.jumping(input.view.id) : undefined;
         return display;
     };
+}
+
+function updateDirections(frame: PlayFrame, { session, sandbox, play }: Playback) {
+    const { input } = session;
+    if (sandbox) {
+        return input.navigation.update(frame, sandbox.walkingView(), input.view);
+    }
+    if (!play && input.navigation.target) {
+        return input.navigation.update(frame, undefined, undefined);
+    }
 }

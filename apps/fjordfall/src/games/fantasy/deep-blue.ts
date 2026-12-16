@@ -190,7 +190,7 @@ export function createDeepBlue(world: FjordWorld, ride: WorldObject): FjordWorld
             { ...createObject(world, 'pearl', { x: 20, z: 0 }), name: 'Pearl', sketch: pearl, scale: 2, solid: false },
             {
                 ...createObject(world, 'bell', { x: 20, z: -19 }),
-                name: 'Drowned bell tower',
+                name: 'Bell via kelp left or coral right',
                 sketch: tower,
                 scale: 2,
                 light: '#ffcc69',

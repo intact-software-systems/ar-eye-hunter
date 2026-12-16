@@ -1,6 +1,8 @@
 import { expect, it } from 'vitest';
+
+import { createGuideReader } from '../../../../apps/fjordfall/src/controls/session/create-display-reader.ts';
 import { starter, starterPatterns } from '../../../../apps/fjordfall/src/drawing/starters.ts';
-import { companionGuide, splitRockClearance } from '../../../../apps/fjordfall/src/games/companion-guide.ts';
+import { companionGuide, computeRockClearance } from '../../../../apps/fjordfall/src/games/companion-guide.ts';
 import { createAdventure } from '../../../../apps/fjordfall/src/games/create-adventure.ts';
 import { GameSession } from '../../../../apps/fjordfall/src/games/game-session.ts';
 import { instantiate } from '../../../../apps/fjordfall/src/games/templates.ts';
@@ -27,7 +29,7 @@ it('leads a plane over the actual Split Rock before descending to finish the que
     const world = createWorld('island');
     const source = { ...createObject(world, 'plane', { x: 0, z: 7 }), sketch: starter(starterPatterns.Plane) };
     const project = createAdventure({ world, source, adventure: 'The Lost Lighthouse', power: 'Fly', rocky: true }).right!;
-    const splitRock = splitRockClearance(project);
+    const clearance = computeRockClearance(project, 'split-rock');
     const play = new SoloPlay(project);
     play.startAtCreation('ride');
     play.setCompanion({ home: source, here: false, travelling: true, movement: 'Fly' });
@@ -38,7 +40,7 @@ it('leads a plane over the actual Split Rock before descending to finish the que
         }
         const origin = frame.poses.find((pose) => pose.id === 'ride')!;
         const target = play.companionTarget;
-        return target && companionGuide({ target, origin, poses: frame.poses, splitRock, yaw: frame.camera.yaw });
+        return target && companionGuide({ target, origin, poses: frame.poses, clearance, yaw: frame.camera.yaw });
     }
     fly(80, 0);
     expect(fly(15, 1)).toContain('Climb');
@@ -72,7 +74,7 @@ it('guides the crossing around Split Rock before calling for descent at the sea 
     const rock = { yaw: 0, id: 'split-rock', x: 0, y: 0, z: -4.5 };
     const guide = {
         target: gate.id,
-        splitRock: { obstacle: { height: 2.4, width: 1.8, depth: .6 }, vehicle: { width: 1, depth: 1, height: 1 } },
+        clearance: { obstacle: { height: 2.4, width: 1.8, depth: .6 }, vehicle: { width: 1, depth: 1, height: 1 } },
         poses: [gate, rock],
         origin: { ...ride, z: 1 },
         yaw: 0
@@ -91,10 +93,44 @@ it('asks a low pilot to climb until the entire ride is safely over Split Rock', 
         target: gate.id,
         poses: [gate, rock],
         yaw: 0,
-        splitRock: { obstacle: { height: 2.4, width: 1.8, depth: .6 }, vehicle: { width: 3, depth: 2, height: 1 } }
+        clearance: { obstacle: { height: 2.4, width: 1.8, depth: .6 }, vehicle: { width: 3, depth: 2, height: 1 } }
     };
     expect(companionGuide({ ...guide, origin: { yaw: 0, x: 0, z: -.65, y: 1.75 } })).toContain('Climb');
     expect(companionGuide({ ...guide, origin: { yaw: 0, x: 2, z: -4, y: 0 } })).toContain('Steer around');
     expect(companionGuide({ ...guide, origin: { yaw: 0, x: 0, z: -5, y: 4 } })).toContain('Stay above');
     expect(companionGuide({ ...guide, origin: { yaw: 0, x: 0, z: -8, y: 4 } })).toContain('Descend');
+});
+
+it('guides a diver on the sea floor without asking them to descend after exiting the sub', () => {
+    const world = createWorld('dive');
+    const source = { ...createObject(world, 'sub', { x: 0, z: 0 }), sketch: starter(['WWW']) };
+    const project = createAdventure({ world, source, adventure: 'The Deep Blue', power: 'Drive' }).right!;
+    const play = new SoloPlay(project);
+    play.startAtCreation('ride');
+    play.setCompanion({ home: source, here: false, travelling: true });
+    const frame = play.advance(1 / 60, { ...idleInput, interact: true });
+    expect(frame.occupied).toBeUndefined();
+    const guide = createGuideReader({ world: project, play });
+    expect(guide(frame)).toMatch(/^Pearl · (Ahead|Left|Right)/);
+});
+
+it('offers both paths around the reef until the diver is clear of it', () => {
+    const world = createWorld('reef');
+    const source = { ...createObject(world, 'sub', { x: 0, z: 0 }), sketch: starter(['WWW']) };
+    const project = createAdventure({ world, source, adventure: 'The Deep Blue', power: 'Drive' }).right!;
+    const play = new SoloPlay(project);
+    play.startAtCreation('ride');
+    play.setCompanion({ home: source, here: false, travelling: true });
+    let frame = play.advance(0, idleInput);
+    for (let i = 0; i < 105; i++) {
+        frame = play.advance(1 / 60, { ...idleInput, move: 1 });
+    }
+    const origin = frame.poses.find((pose) => pose.id === 'ride')!;
+    const target = play.companionTarget!;
+    expect(target).toBe('bell');
+    const guide = { target, origin, poses: frame.poses, yaw: frame.camera.yaw, clearance: computeRockClearance(project, 'crag') };
+    const readGuide = createGuideReader({ world: project, play });
+    expect(readGuide(frame)).toMatch(/kelp left or coral right/i);
+    expect(companionGuide({ ...guide, yaw: Math.PI })).toContain('Turn around');
+    expect(companionGuide({ ...guide, origin: { ...origin, z: -12 } })).toContain('Ahead');
 });

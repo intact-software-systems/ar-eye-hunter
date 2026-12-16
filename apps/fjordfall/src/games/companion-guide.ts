@@ -1,6 +1,10 @@
 import { computeSize, computeVolume } from '../drawing/extrusion.ts';
 import type { FjordWorld, GroundPoint } from '../world/fjord-world.ts';
-import { overlaps, projectedRadius } from '../world/footprint.ts';
+import {
+    overlaps,
+    projectedRadius,
+    type Footprint
+} from '../world/footprint.ts';
 
 interface GuidePoint extends GroundPoint {
     readonly y: number;
@@ -8,7 +12,7 @@ interface GuidePoint extends GroundPoint {
 }
 
 interface GuideInput {
-    readonly splitRock?: ReturnType<typeof splitRockClearance>;
+    readonly clearance?: ReturnType<typeof computeRockClearance>;
     readonly origin: GuidePoint;
     readonly yaw: number;
     readonly target: string;
@@ -16,8 +20,8 @@ interface GuideInput {
     readonly hazard?: string;
 }
 
-export function splitRockClearance(world: FjordWorld) {
-    const rock = world.objects.find((item) => item.id === 'split-rock' && item.solid);
+export function computeRockClearance(world: FjordWorld, id: 'split-rock' | 'crag') {
+    const rock = world.objects.find((item) => item.id === id && item.solid);
     const ride = world.objects.find((item) => item.id === 'ride');
     if (!rock || !ride) {
         return;
@@ -58,7 +62,7 @@ function directions({ distance, right, ahead }: ReturnType<typeof bearing>) {
     return right < 0 ? 'Left' : 'Right';
 }
 
-export function companionGuide({ origin, yaw, target, poses, hazard, splitRock }: GuideInput) {
+export function companionGuide({ origin, yaw, target, poses, hazard, clearance }: GuideInput) {
     const goal = poses.find((pose) => pose.id === target);
     const label = labels.get(target);
     if (!goal || !label) {
@@ -66,21 +70,19 @@ export function companionGuide({ origin, yaw, target, poses, hazard, splitRock }
     }
     const course = bearing(origin, yaw, goal);
     const metres = Math.ceil(course.distance) + ' m';
-    const split = target === 'sea-gate' && poses.find((pose) => pose.id === 'split-rock');
-    if (split && splitRock) {
-        const route = Math.atan2(origin.x - goal.x, origin.z - goal.z);
-        const obstacle = bearing(origin, route, split);
-        const rock = { ...splitRock.obstacle, ...split };
-        const ride = { ...splitRock.vehicle, ...origin };
-        const width = projectedRadius(rock, route) + projectedRadius(ride, route);
+    if (clearance && (target === 'bell' || target === 'sea-gate')) {
+        const obstacleId = target === 'bell' ? 'crag' : 'split-rock';
+        const obstacle = poses.find((pose) => pose.id === obstacleId);
         if (
-            overlaps(rock, ride) ||
-            (obstacle.ahead > 0 && obstacle.ahead < course.distance && Math.abs(obstacle.right) < width)
+            obstacle && blocksRoute({ ...origin, ...clearance.vehicle }, goal, { ...obstacle, ...clearance.obstacle })
         ) {
-            if (origin.y >= split.y + rock.height + .1) {
+            if (target === 'bell') {
+                return course.ahead > 0 ? 'Kelp left or coral right' : label + ' · ' + directions(course);
+            }
+            if (origin.y >= obstacle.y + clearance.obstacle.height + .1) {
                 return label + ' · Stay above Split Rock';
             }
-            return label + (origin.y > split.y ? ' · Climb or go around Split Rock' : ' · Split Rock! Steer around');
+            return label + (origin.y > obstacle.y ? ' · Climb or go around Split Rock' : ' · Split Rock! Steer around');
         }
     }
     if (origin.y > goal.y + 1) {
@@ -97,4 +99,13 @@ export function companionGuide({ origin, yaw, target, poses, hazard, splitRock }
         }
     }
     return label + ' · ' + directions(course) + ' · ' + metres;
+}
+
+function blocksRoute(origin: Footprint, goal: GroundPoint, rock: Footprint) {
+    const route = Math.atan2(origin.x - goal.x, origin.z - goal.z);
+    const obstacle = bearing(origin, route, rock);
+    const width = projectedRadius(rock, route) + projectedRadius(origin, route);
+    const distance = Math.hypot(origin.x - goal.x, origin.z - goal.z);
+    return overlaps(rock, origin) ||
+        (obstacle.ahead > 0 && obstacle.ahead < distance && Math.abs(obstacle.right) < width);
 }
