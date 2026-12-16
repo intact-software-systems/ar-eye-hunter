@@ -19,6 +19,15 @@
     }
   },
   {
+    "id": "fjord-meadow",
+    "fullDetailOnly": true,
+    "budget": {
+      "bytes": 73728,
+      "triangles": 550,
+      "materials": 1
+    }
+  },
+  {
     "id": "pebble-eye",
     "budget": {
       "bytes": 49152,
