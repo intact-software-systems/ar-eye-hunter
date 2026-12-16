@@ -1,4 +1,4 @@
-import { describe, expect, it } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 import { newALBroadcastMessage, newALRoute, type ALMessage } from '@shared/al-contracts/al-contract.ts';
 import { decodeALControlMessage, type ALParsedControlMessage } from '@shared/al-contracts/al-control.ts';
@@ -242,6 +242,47 @@ describe.concurrent('the WS server delivers the copies released after one that e
             interval: 50
         }).toEqual(['chat-1', 'chat-2', 'chat-6', 'chat-7', 'chat-8']);
     });
+});
+
+// Carried over from #1175. The origin's first two sends end before its third, so its next copy names no WS send while
+// the server still holds chat-2 at the track's start. The server keeps admitting the track and, once the bounded hold
+// ends, delivers the later copies in order. The server draws each track's renewal stretch at random; the shortest keeps
+// the hold's end, 7 s after the gap, inside the run.
+describe('the WS server holding a browser origin\'s track at its start, when the origin\'s next copy names no WS send', () => {
+    beforeEach(() => {
+        vi.spyOn(Math, 'random').mockReturnValue(0);
+    });
+
+    afterEach(() => {
+        vi.restoreAllMocks();
+    });
+
+    it('keeps admitting the track and delivers the later copies in order once the bounded hold ends', async () => {
+        const link = await createLossyLink({ 'chat-1': Number.POSITIVE_INFINITY }, []);
+        await link.send(1, { ttlMs: 2_000 });
+        await link.send(2, { ttlMs: 2_000 });
+        await link.run(2_500);
+        await link.send(3);
+        await link.send(4);
+
+        expect(link.carrierPriorSeqs()).toMatchObject({ 'chat-2': 1, 'chat-3': 0, 'chat-4': 3 });
+        await expect.poll(link.receivedByPeer, { timeout: 12_000, interval: 100 }).toEqual(['chat-3', 'chat-4']);
+    }, 20_000);
+
+    // The server's receipt confirms 3, so the origin stops naming it; 4 is lost and ends.
+    it('delivers the origin\'s next copy after the held copy it follows, a sequence between, once the hold ends', async () => {
+        const lost = Number.POSITIVE_INFINITY;
+        const link = await createLossyLink({ 'chat-1': lost, 'chat-2': lost, 'chat-4': lost }, []);
+        await link.send(1, { ttlMs: 2_000 });
+        await link.send(2, { ttlMs: 2_000 });
+        await link.send(3, { ack: 'receiver' });
+        await link.send(4, { ttlMs: 2_000 });
+        await link.run(2_500);
+        await link.send(5);
+
+        expect(link.carrierPriorSeqs()).toMatchObject({ 'chat-3': 2, 'chat-5': 0 });
+        await expect.poll(link.receivedByPeer, { timeout: 12_000, interval: 100 }).toEqual(['chat-3', 'chat-5']);
+    }, 20_000);
 });
 
 interface SendSpec {
