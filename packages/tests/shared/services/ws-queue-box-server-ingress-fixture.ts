@@ -55,6 +55,8 @@ export interface ServerIngressFixtureOptions {
     /** The figures its capacity gates judge by; the ruled defaults when absent. */
     readonly capacityLimits?: WsQueueBoxServerCapacityLimits;
     /** Records each socket decision and receipt fact the server reports; none is observed when absent. */
+    readonly inboundVolatileStores?: WsQueueBoxServerService.Input['inboundVolatileStores'];
+    readonly inboundDiagnostics?: WsQueueBoxServerService.Input['inboundDiagnostics'];
     readonly receiptObserver?: WsQueueBoxServerReceiptObserver;
 }
 
@@ -99,12 +101,13 @@ export async function createServerIngressFixture(
         authorizeInboundMessage,
         readAuthenticatedConnectionScope,
         inboundStores: { admissionStore, workQueue: admission.workQueue },
-        inboundVolatileStores: undefined,
+        inboundVolatileStores: options.inboundVolatileStores,
         queueEngine: engine,
         parkLosses,
         capacityCounts: options.capacityLimits === undefined
             ? undefined
             : new WsQueueBoxServerCapacityCounts(options.capacityLimits),
+        inboundDiagnostics: options.inboundDiagnostics,
         receiptObserver: options.receiptObserver
     };
     const service = createDefaultWsQueueBoxServerService(input);

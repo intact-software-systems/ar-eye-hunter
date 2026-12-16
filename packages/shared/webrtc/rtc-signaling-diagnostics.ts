@@ -345,8 +345,8 @@ export namespace RtcSignalingDiagnostics {
             readonly kind: 'signal-transport';
             readonly localSessionId: string;
             readonly peerSessionId: string;
-            readonly signalType: 'Offer' | 'Answer';
-            readonly offerId: string;
+            readonly signalType: QRtcSignalingType;
+            readonly offerId: string | undefined;
             readonly senderId: string;
             readonly msgId: string;
             readonly traceId: string;
@@ -417,16 +417,13 @@ export function recordRtcSignalTransport(
         })
         & { readonly id: ALMessage['id']; }
 ): void {
-    if (signal.signalType === 'IceCandidate') {
-        return;
-    }
     const { id, disposition } = transport;
     recordRtcSignalingObservation(diagnostics, {
         kind: 'signal-transport',
         localSessionId: disposition === 'receipt' ? transport.localSessionId : signal.fromId,
         peerSessionId: disposition === 'receipt' ? signal.fromId : signal.toId,
         signalType: signal.signalType,
-        offerId: signal.offerId,
+        offerId: signal.signalType === 'IceCandidate' ? undefined : signal.offerId,
         senderId: id.senderId,
         msgId: id.msgId,
         traceId: id.traceId,

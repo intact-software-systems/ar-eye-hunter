@@ -151,7 +151,11 @@ export function createFullStackApiV1WebServer(
     const apiBaseUrl = normalizeBaseUrl(input.apiBaseUrl);
     const spaBaseUrl = normalizeBaseUrl(input.spaBaseUrl);
 
-    const apiInvocation = toFullStackApiInvocation(input.timingCaptureDirectory, mode, input.appInboxPhaseTiming);
+    const apiInvocation = toFullStackApiInvocation(
+        input.timingCaptureDirectory,
+        mode === 'memory' || input.requireFreshPostgres,
+        input.appInboxPhaseTiming
+    );
     const iceRequests = mode === 'memory'
         ? readFullStackRtcIceFixtureRequests({
             environment: input.environment,
@@ -345,14 +349,14 @@ function createPostgresApiCommand(apiBaseUrl: string, spaBaseUrl: string, apiInv
 
 function toFullStackApiInvocation(
     directory: string | undefined,
-    mode: FullStackApiServerMode,
+    fresh: boolean,
     appInboxPhaseTiming: boolean
 ): string {
     if (directory === undefined) {
         return 'bun --no-env-file';
     }
-    if (mode !== 'memory' || !path.isAbsolute(directory)) {
-        throw new Error('Setup timing capture requires the local memory API and an absolute recorder directory.');
+    if (!fresh || !path.isAbsolute(directory)) {
+        throw new Error('Setup timing capture requires a fresh local API and an absolute recorder directory.');
     }
     const quotedDirectory = toShellValue(directory);
     return `RALLAR_TIMING_LOGS=true RALLAR_APP_INBOX_PHASE_TIMING=${appInboxPhaseTiming} node --import tsx apps/rallar-black-box/scripts/run-full-stack-api-with-timing.ts ${quotedDirectory} -- bun --no-env-file`;

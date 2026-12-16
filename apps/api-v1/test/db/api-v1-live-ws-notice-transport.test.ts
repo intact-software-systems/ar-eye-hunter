@@ -1,8 +1,9 @@
 import { test } from 'bun:test';
 import assert from 'node:assert/strict';
 
+import type { RallarTimingEvent } from '@shared-server/rallar-system/observability/timing.ts';
 import type { JsonWireValue } from '@shared-server/rallar-system/protocol/json-wire-identity.ts';
-import { installLiveWsNoticeSubscriber } from '@shared-server/rallar-system/queue-pubsub/live-ws-notice-subscriber.ts';
+import { installLiveWsNoticeSubscriber, sendReceivedLiveWsNotice } from '@shared-server/rallar-system/queue-pubsub/live-ws-notice-subscriber.ts';
 import type { LiveWsNotice } from '@shared-server/rallar-system/queue-pubsub/live-ws-notice.ts';
 import { ConnectionContext, JsonWebSocketServer } from '@shared/websocket/json-web-socket-server.ts';
 
@@ -187,4 +188,89 @@ test('a separate local receiver sends only to its currently authenticated addres
     };
     await publisher.publish(inline);
     assert.deepEqual(sent, ['remote-session']);
+});
+
+test('RTC subscriber distinguishes expired, ineligible, absent, failed and sent outcomes at PostgreSQL receipt', async () => {
+    const listeners: Array<(payload: string) => void | Promise<void>> = [];
+    const transport = createApiV1LiveWsNoticeTransport({
+        mode: 'postgres',
+        publisherId: 'receiver',
+        localBus: createLocalQueuePubSubBus(),
+        nowMs: () => 42,
+        notification: {
+            notify: async () => {},
+            listen: async (_channel, listener) => {
+                listeners.push(listener);
+            }
+        }
+    });
+    const events: RallarTimingEvent[] = [];
+    const sent: string[] = [];
+    await installLiveWsNoticeSubscriber({
+        transport,
+        channel: 'ws-channel',
+        publisherId: 'receiver',
+        nowMs: () => 42,
+        timing: (event) => events.push(event),
+        readSocket: (session) => session === 'absent' ? undefined : { isOpen: true, generationStartedAtEpochMs: 12 },
+        inboundStores: [],
+        resolveBroadRecipientSessionIds: () => [],
+        filterEligibleRecipientSessionIds: (ids) => ids.filter((id) => id === 'success' || id === 'failure'),
+        sendToTargetsWithResult: (delivery) =>
+            sendReceivedLiveWsNotice({
+                sendToTargetsWithResult: ({ message }) => {
+                    const id = delivery.recipientSessionIds[0];
+                    sent.push(id);
+                    const success = id === 'success';
+                    return {
+                        status: success ? 'sent-live' : 'failed',
+                        message,
+                        recipients: [{ peerId: id, connectionId: id }],
+                        recipientCount: 1,
+                        sentCount: success ? 1 : 0,
+                        failedCount: success ? 0 : 1,
+                        failures: success ? [] : [{ peerId: id, connectionId: id, reason: 'socket failure' }],
+                        belowPositionPeerIds: []
+                    };
+                }
+            }, delivery)
+    });
+    for (const id of ['expired', 'self', 'filtered', 'absent', 'failure', 'success']) {
+        const inline: LiveWsNotice = {
+            kind: 'live-ws',
+            version: 1,
+            channel: 'ws-channel',
+            publisherId: id === 'self' ? 'receiver' : 'publisher',
+            scope: notice.scope,
+            expiresAtMs: id === 'expired' ? 42 : 100,
+            delivery: 'inline',
+            audience: { mode: 'peer', recipientSessionIds: [id] },
+            message: {
+                id: { v: 4, msgId: id, ts: 1, senderId: 'sender', traceId: 'trace-api-v1-live-ws-notice-transport' },
+                route: { topicId: 'rtc-signaling', resourceId: 'signal', contextId: id },
+                targets: { mode: 'unicast', toPeerId: id },
+                constraints: { expiresAtMs: 100 },
+                payload: { typeId: 'rtc-signaling', resource: '{"candidate":"private"}' }
+            }
+        };
+        await listeners[0](JSON.stringify(inline));
+    }
+    assert.deepEqual(sent, ['failure', 'success']);
+    assert.deepEqual(events.map((row) => [row.sessionId, row.operation, row.details?.sentCount]), [
+        ['expired', 'expired-on-receipt', 0],
+        ['filtered', 'ineligible', 0],
+        ['absent', 'no-local-socket', 0],
+        ['failure', 'send-failed', 0],
+        ['success', 'local-send', 1]
+    ]);
+    for (const row of events) {
+        assert.equal(row.component, 'rtc-signaling-receiver');
+        assert.equal(row.details?.msgId, row.sessionId);
+        assert.equal(row.details?.publisherId, 'publisher');
+        assert.equal(row.details?.receiverId, 'receiver');
+        assert.equal(row.traceId, 'trace-api-v1-live-ws-notice-transport');
+    }
+    assert.equal(events.at(-1)?.details?.socketGenerationStartedAtEpochMs, 12);
+    assert.equal(JSON.stringify(events).includes('private'), false);
+    await transport.stop();
 });

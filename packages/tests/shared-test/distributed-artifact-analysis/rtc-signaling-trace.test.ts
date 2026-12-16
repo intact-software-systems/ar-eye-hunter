@@ -146,3 +146,135 @@ it('distinguishes caller release from native application and rejects unrelated d
         { source: 'signal-caller-release', stage: 'application-threw' }
     ]);
 });
+
+it('accounts for individual ICE messages by sender, generation and envelope without inventing an offer', async () => {
+    const candidate = { ...outbound, offerId: undefined, signalType: 'IceCandidate', disposition: 'submission' };
+    const report = await readTrace([
+        diagnostic('a', { kind: 'peer-created', peerId: peer, status: { sessionId: senderId } }, 'rallar.browser.rtc.lifecycle'),
+        diagnostic('a', candidate),
+        diagnostic('a', { ...candidate, msgId: 'other' }),
+        diagnostic('b', { ...candidate, localSessionId: peer, peerSessionId: senderId, disposition: 'receipt' })
+    ], [socket, relay]);
+    expect(report.negotiations).toEqual([]);
+    expect(report.pairsWithoutSignals).toEqual([]);
+    expect(report.iceCandidates).toMatchObject([
+        { sender: 'a', recipient: 'b', generation: 3, outcome: 'received', server: [{ stage: 'admitted' }, { stage: 'cluster-notice' }] },
+        { sender: 'a', recipient: 'b', generation: 3, outcome: 'submission' }
+    ]);
+});
+
+it('does not mistake an ineligible bystander or publication for delivery, and separates queue from relay latency', async () => {
+    const queue = {
+        ...timing,
+        component: 'rtc-signaling-queue',
+        operation: 'dequeued',
+        details: { senderId, msgId: id.msgId, publisherId: 'one', queueAgeMs: 220, expiresAtMs: 27000 }
+    };
+    const receiver = {
+        ...relay,
+        component: 'rtc-signaling-receiver',
+        operation: 'ineligible',
+        details: { senderId, msgId: id.msgId, publisherId: 'one', receiverId: 'two', sentCount: 0 }
+    };
+    const report = await readTrace([diagnostic('a', { ...outbound, disposition: 'submission' })], [queue, relay, receiver, {
+        ...receiver,
+        operation: 'local-send',
+        details: { ...receiver.details, receiverId: 'three', sentCount: 1, socketGenerationStartedAtEpochMs: 95 }
+    }]);
+    expect(report.negotiations[0].offer.messages[0]).toMatchObject({
+        outcome: 'socket-sent',
+        server: [{ stage: 'dequeued', queueAgeMs: 220 }, { stage: 'cluster-notice', durationMs: 2 }, { stage: 'ineligible' }, {
+            stage: 'local-send',
+            socketGenerationStartedAtEpochMs: 95
+        }]
+    });
+});
+
+it('reports receiver expiry after publication unless a sibling sent or the browser received', async () => {
+    const submitted = diagnostic('a', { ...outbound, disposition: 'submission' });
+    const expired = {
+        ...relay,
+        component: 'rtc-signaling-receiver',
+        operation: 'expired-on-receipt',
+        details: { senderId, msgId: id.msgId, publisherId: 'one', receiverId: 'two', sentCount: 0 }
+    };
+    const sibling = { ...expired, details: { ...expired.details, receiverId: 'three' } };
+    const both = await readTrace([submitted], [relay, expired, sibling]);
+    expect(both.summary.Offer.outcomes).toEqual({ 'expired-on-receipt': 1 });
+    const sent = await readTrace([submitted], [relay, expired, {
+        ...sibling,
+        operation: 'local-send',
+        details: { ...sibling.details, sentCount: 1, socketGenerationStartedAtEpochMs: 95 }
+    }]);
+    expect(sent.summary.Offer.outcomes).toEqual({ 'socket-sent': 1 });
+    const received = await readTrace([submitted, diagnostic('b', { ...outbound, ...inbound, disposition: 'receipt' })], [relay, expired]);
+    expect(received.summary.Offer.outcomes).toEqual({ received: 1 });
+});
+
+it('distinguishes explicit queue expiry from incomplete evidence after server admission', async () => {
+    const queue = {
+        ...timing,
+        component: 'rtc-signaling-queue',
+        operation: 'expired',
+        details: { senderId, msgId: id.msgId, publisherId: 'one', queueAgeMs: 220, expiresAtMs: 101 }
+    };
+    const event = diagnostic('a', { ...outbound, disposition: 'submission' });
+    const gap = await readTrace([event], [socket]);
+    const expired = await readTrace([event], [socket, queue]);
+    expect(gap.negotiations[0].offer.messages[0].outcome).toBe('admitted-without-dispatch');
+    expect(expired.negotiations[0].offer.messages[0].outcome).toBe('expired');
+});
+
+it('counts messages once per signal type and measures dequeue and relay times separately from browser clocks', async () => {
+    const candidate = { ...outbound, offerId: undefined, signalType: 'IceCandidate', disposition: 'submission' };
+    const queue = {
+        ...timing,
+        component: 'rtc-signaling-queue',
+        operation: 'dequeued',
+        details: { senderId, msgId: id.msgId, publisherId: 'one', queueAgeMs: 45, expiresAtMs: 30000 }
+    };
+    const report = await readTrace([
+        diagnostic('a', candidate),
+        diagnostic('a', { ...candidate, disposition: 'admission', admission: 'admitted' }),
+        diagnostic('a', { ...candidate, msgId: 'another' })
+    ], [queue, relay]);
+    expect(report.summary.IceCandidate).toMatchObject({
+        messages: 2,
+        outcomes: { 'cluster-notice': 1, submission: 1 },
+        dequeueAgeMs: { measured: 1, median: 45, p95: 45, max: 45 },
+        relayDurationMs: { measured: 1, median: 2, p95: 2, max: 2 }
+    });
+    expect(report.summary.Offer.dequeueAgeMs).toMatchObject({ measured: 0, median: null });
+});
+
+it('tracks observed outstanding envelopes per replica in event time and flags dequeues without a captured enqueue', async () => {
+    const submitted = { ...outbound, disposition: 'submission' };
+    const queue = (atEpochMs: number, operation: string, msgId: string, publisherId = 'one') => ({
+        ...timing,
+        atEpochMs,
+        component: 'rtc-signaling-queue',
+        operation,
+        details: { senderId, msgId, publisherId, queueAgeMs: 5, expiresAtMs: 30000 }
+    });
+    const report = await readTrace([id.msgId, 'other', 'last'].map((msgId) => diagnostic('a', { ...submitted, msgId })), [
+        queue(1001, 'dequeued', id.msgId),
+        queue(7, 'queued', id.msgId),
+        queue(90, 'queued', 'other'),
+        queue(90, 'queued', 'other'),
+        queue(1002, 'dequeued', 'last', 'two'),
+        queue(31000, 'expired-unclaimed', 'other')
+    ]);
+    expect(report.observedQueue).toMatchObject([
+        {
+            publisher: 1,
+            peakOutstanding: 2,
+            unmatchedDequeues: 0,
+            seconds: [{ epochSecond: 0, dequeued: 0, outstanding: 2 }, { epochSecond: 1, dequeued: 1, outstanding: 1 }, {
+                epochSecond: 31,
+                dequeued: 0,
+                outstanding: 0
+            }]
+        },
+        { publisher: 2, peakOutstanding: 0, unmatchedDequeues: 1, seconds: [{ epochSecond: 1, dequeued: 1, outstanding: 0 }] }
+    ]);
+});

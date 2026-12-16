@@ -50,3 +50,34 @@ it('discards malformed or inconsistent relay observations', () => {
         expect(toSafeApiTimingRecord(JSON.stringify(row))).toBeUndefined();
     }
 });
+
+const identity = { senderId: 'origin', msgId: 'ice-1', publisherId: 'replica-A' };
+const queue = { ...relay, component: 'rtc-signaling-queue', operation: 'dequeued', details: { ...identity, queueAgeMs: 30, expiresAtMs: 30000 } };
+const receiver = {
+    ...relay,
+    component: 'rtc-signaling-receiver',
+    operation: 'local-send',
+    details: { ...identity, receiverId: 'replica-B', sentCount: 1, socketGenerationStartedAtEpochMs: 100 }
+};
+
+it('preserves queue age, expiry and destination socket evidence without ICE or SDP payloads', () => {
+    const expired = { ...relay, operation: 'expired-before-dispatch', details: { ...relay.details, recipientCount: 0, sentCount: 0 } };
+    for (const row of [queue, receiver, expired]) {
+        const safe = toSafeApiTimingRecord(JSON.stringify({ ...row, details: { ...row.details, candidate: 'private', sdp: 'private' } }));
+        expect(safe?.details).toEqual(row.details);
+    }
+});
+
+it('rejects malformed queue and receiver evidence', () => {
+    for (
+        const row of [
+            { ...queue, details: { ...queue.details, queueAgeMs: -1 } },
+            { ...queue, operation: 'unknown' },
+            { ...receiver, details: { ...receiver.details, receiverId: 'invalid id' } },
+            { ...receiver, details: { ...receiver.details, sentCount: 0 } },
+            { ...receiver, details: { ...receiver.details, socketGenerationStartedAtEpochMs: -1 } }
+        ]
+    ) {
+        expect(toSafeApiTimingRecord(JSON.stringify(row))).toBeUndefined();
+    }
+});

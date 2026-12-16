@@ -8,6 +8,7 @@ import type { WsQueueBoxServerService } from '@shared/services/ws-queue-box-serv
 import type { ConnectionContext } from '@shared/websocket/json-web-socket-server.ts';
 
 import { toError } from '@shared/resilience/to-error.ts';
+import type { RTC_SIGNALING_RELAY_STAGES } from '@shared/webrtc/rtc-signaling-timing.ts';
 import { recordRallarTiming, type RallarTimingSink } from '../observability/timing.ts';
 import { encodeLiveWsNotice } from '../queue-pubsub/live-ws-notice.ts';
 import type { RallarServerWsRouterOptions } from '../websocket/router/rallar-server-ws-router-contracts.ts';
@@ -47,11 +48,11 @@ interface PublishRtcSignalingNoticeInput {
 /** One signal's local send, which every later step of its relay is timed and reported against. */
 interface RtcSignalingRelayAttempt {
     readonly relay: RelayRtcSignalingMessageInput;
-    readonly sent: WsServerLiveSendResult;
+    readonly sent: Pick<WsServerLiveSendResult, 'sentCount' | 'recipientCount'>;
     readonly dispatchedAtMs: number;
 }
 
-type RtcSignalingRelayOperation = 'local-send' | 'cluster-notice' | 'undelivered';
+type RtcSignalingRelayOperation = typeof RTC_SIGNALING_RELAY_STAGES[number];
 
 export function installRtcSignalingWsTopic(input: InstallRtcSignalingWsTopicInput): void {
     input.service.onInboxMessageDo(AppTopics.rtcSignaling, {
@@ -93,6 +94,11 @@ async function relayRtcSignalingMessage(relay: RelayRtcSignalingMessageInput): P
     const expiresAtMs = relay.entry.audit.expiryTs.epochMilliseconds;
     const dispatchedAtMs = relay.nowEpochMs();
     if (expiresAtMs <= dispatchedAtMs) {
+        recordRtcSignalingRelayTiming(
+            { relay, sent: { recipientCount: 0, sentCount: 0 }, dispatchedAtMs },
+            'expired-before-dispatch',
+            undefined
+        );
         return;
     }
     const sent = sendRtcSignalHere(relay, scope, expiresAtMs);

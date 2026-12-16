@@ -107,6 +107,17 @@ it.each(['enabled', 'disabled'] as const)('records signaling with %s routine pol
         {
             ...signalIdentity,
             kind: 'signal-transport',
+            signalType: 'IceCandidate',
+            offerId: undefined,
+            disposition: 'receipt',
+            senderId: signalIdentity.peerSessionId,
+            msgId: 'candidate-message',
+            traceId: 'candidate-trace',
+            connectionGeneration: 1
+        },
+        {
+            ...signalIdentity,
+            kind: 'signal-transport',
             disposition: 'submission',
             senderId: signalIdentity.localSessionId,
             msgId: 'message-1',

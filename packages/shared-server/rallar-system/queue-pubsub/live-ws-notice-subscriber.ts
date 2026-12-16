@@ -12,18 +12,22 @@ import {
     resolveLiveWsRoomGroupRef
 } from './live-ws-audience.ts';
 import {
-    decodeLiveWsNotice,
+    decodeReceivedLiveWsNotice,
     resolvePeerKeyRecovery,
     type LiveWsAudience,
     type LiveWsNotice,
     type LiveWsNoticeTransport
 } from './live-ws-notice.ts';
+import {
+    recordExpiredRtcNotice,
+    recordRtcReceiverOutcome,
+    type RtcSignalingReceiverTiming
+} from './rtc-signaling-receiver-timing.ts';
 
-export interface InstallLiveWsNoticeSubscriberInput {
+export interface InstallLiveWsNoticeSubscriberInput extends RtcSignalingReceiverTiming {
     readonly transport: LiveWsNoticeTransport;
     readonly onSubscribed?: () => void;
     readonly channel: string;
-    readonly publisherId: string;
     readonly nowMs: () => number;
     readonly inboundStores: readonly Pick<ALInboundAdmissionStore, 'namespace' | 'readDeliverySurface'>[];
     readonly resolveBroadRecipientSessionIds: (message: ALMessage) => readonly string[];
@@ -35,6 +39,7 @@ export interface InstallLiveWsNoticeSubscriberInput {
 }
 
 export interface LiveWsNoticeSendInputDto {
+    readonly receiver?: RtcSignalingReceiverTiming;
     readonly message: ALMessage;
     readonly recipientSessionIds: readonly string[];
     readonly notice: LiveWsNotice;
@@ -60,27 +65,40 @@ type UnresolvedLiveWsKeyReason =
     | 'audience cannot be rebuilt from the stored row';
 
 export function installLiveWsNoticeSubscriber(input: InstallLiveWsNoticeSubscriberInput): Promise<void> {
-    return input.transport.subscribe(input.channel, async (notice) => {
-        try {
-            await receiveLiveWsNotice(notice, input);
-        }
-        catch (error) {
-            console.error('Live WS notice receive failed:', error);
-        }
-    }, input.onSubscribed);
+    const onExpired = input.timing ? (notice: LiveWsNotice) => recordExpiredRtcNotice(input, notice) : undefined;
+    return input.transport.subscribe(
+        input.channel,
+        async (notice) => {
+            try {
+                const decoded = decodeReceivedLiveWsNotice({
+                    value: notice,
+                    expectedChannel: input.channel,
+                    nowMs: input.nowMs(),
+                    onExpired
+                });
+                if (decoded && decoded.publisherId !== input.publisherId) {
+                    await receiveLiveWsNotice(decoded, input);
+                }
+            }
+            catch (error) {
+                console.error('Live WS notice receive failed:', error);
+            }
+        },
+        input.onSubscribed,
+        onExpired
+    );
 }
 
 async function receiveLiveWsNotice(
-    value: LiveWsNotice,
+    notice: LiveWsNotice,
     input: InstallLiveWsNoticeSubscriberInput
 ): Promise<void> {
-    const notice = decodeLiveWsNotice(value, input.channel, input.nowMs());
-    if (!notice || notice.publisherId === input.publisherId) {
+    const delivery = await readLiveWsDelivery(notice, input);
+    if (!delivery) {
         return;
     }
-
-    const delivery = await readLiveWsDelivery(notice, input);
-    if (!delivery || notice.expiresAtMs <= input.nowMs()) {
+    if (notice.expiresAtMs <= input.nowMs()) {
+        recordRtcReceiverOutcome({ receiver: input, notice, message: delivery.message, outcome: 'expired-on-receipt' });
         return;
     }
 
@@ -89,14 +107,24 @@ async function receiveLiveWsNotice(
         : delivery.audience.recipientSessionIds;
     const eligible = input.filterEligibleRecipientSessionIds(candidates, notice);
     if (eligible.length === 0) {
+        recordRtcReceiverOutcome({ receiver: input, notice, message: delivery.message, outcome: 'ineligible' });
         return;
     }
-    input.sendToTargetsWithResult({
-        message: delivery.message,
-        recipientSessionIds: eligible,
-        notice,
-        audience: delivery.audience
-    });
+    try {
+        input.sendToTargetsWithResult({
+            receiver: input.timing
+                ? { timing: input.timing, readSocket: input.readSocket, publisherId: input.publisherId }
+                : undefined,
+            message: delivery.message,
+            recipientSessionIds: eligible,
+            notice,
+            audience: delivery.audience
+        });
+    }
+    catch (error) {
+        recordRtcReceiverOutcome({ receiver: input, notice, message: delivery.message, outcome: 'send-failed' });
+        throw error;
+    }
 }
 
 /** A key notice that resolves to nothing is otherwise silent on this process, so each one prints its reason once. */
@@ -233,9 +261,9 @@ function toRecoveredRoomAudience(
 /** A receiving API sends the decoded authority to its actual local sockets. It never re-resolves a captured room audience. */
 export function sendReceivedLiveWsNotice(
     service: Pick<WsQueueBoxServerService, 'sendToTargetsWithResult'>,
-    { message, recipientSessionIds, notice, audience }: LiveWsNoticeSendInputDto
+    { message, recipientSessionIds, notice, audience, receiver }: LiveWsNoticeSendInputDto
 ): void {
-    service.sendToTargetsWithResult({
+    const result = service.sendToTargetsWithResult({
         message,
         sentPositions: null,
         expiresAtMs: notice.expiresAtMs,
@@ -248,4 +276,5 @@ export function sendReceivedLiveWsNotice(
         roomSessionGenerations: audience.mode === 'generation-room' ? audience.generations : undefined,
         requireAuthenticatedRecipient: true
     });
+    recordRtcReceiverOutcome({ receiver, notice, message, outcome: result });
 }

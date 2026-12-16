@@ -63,6 +63,7 @@ import {
     type RallarAlmReceiptDiagnosticsRecorder
 } from '@shared-server/rallar-system/observability/alm-receipt-diagnostics.ts';
 import { createRallarPSqlReleaseTiming } from '@shared-server/rallar-system/observability/p-sql-release-timing.ts';
+import { createRtcSignalingQueueTiming } from '@shared-server/rallar-system/observability/rtc-signaling-queue-timing.ts';
 import type { RallarTimingSink } from '@shared-server/rallar-system/observability/timing.ts';
 import type { AppInboxCompletionNoticeChannel } from '@shared-server/rallar-system/queue-pubsub/app-inbox-completion-notice.ts';
 import { RtcRttInboxService } from '@shared-server/rallar-system/rtc-rtt/inbox/rtc-rtt-inbox-service.ts';
@@ -590,6 +591,7 @@ function createSharedMiddleware(
 ): RallarMiddlewareRuntime {
     const { mutation, rtcTopology } = input;
     const { inboundStores } = input;
+    const inboundVolatileStores = createServerWsQBoxALVolatileInboundRuntimeStores(input.wsRuntimeName);
     const runtime = createRallarMiddleware({
         inbox: mutation.queueBox,
         outbox: mutation.queueBox,
@@ -599,14 +601,14 @@ function createSharedMiddleware(
         ...createWsDeliveryAuthority(input),
         wsRuntimeName: input.wsRuntimeName,
         inboundStores,
-        inboundVolatileStores: createServerWsQBoxALVolatileInboundRuntimeStores(input.wsRuntimeName),
+        inboundVolatileStores,
         keepsVolatileMessageInMemory: input.databasePubSubMode === 'postgres' ? isInstanceLocalRtcSignal : undefined,
         outboundStores: resolveServerWsQBoxALOutboundRuntimeStores(input.wsRuntimeName),
         receiptRecordStores: createServerWsQBoxALReceiptRecordStores(
             input.wsRuntimeName,
             mutation.runtimeStateRepository
         ),
-        ...createWsDeliveryObservers(input),
+        ...createWsDeliveryObservers(input, inboundVolatileStores),
         ...createMiddlewareInboxServiceFactories(input),
         resilience: mutation.resilience,
         clientsRepository: mutation.clientsRepository,
@@ -627,9 +629,11 @@ function createSharedMiddleware(
 
 /** The WS lane reports delivery, outbound work, settlements, receipts, capacity and parked losses to these owners. */
 function createWsDeliveryObservers(
-    input: CreateSharedMiddlewareInput
+    input: CreateSharedMiddlewareInput,
+    inboundVolatileStores: ALVolatileInboundRuntimeStores
 ): Pick<
     CreateRallarMiddlewareOptions,
+    | 'wsInboundDiagnostics'
     | 'wsDeliveryDiagnostics'
     | 'wsOutboundDiagnostics'
     | 'wsOutboundSettlements'
@@ -639,6 +643,14 @@ function createWsDeliveryObservers(
     | 'wsParkLosses'
 > {
     return {
+        wsInboundDiagnostics: input.outboxStageTiming === undefined
+            ? undefined
+            : createRtcSignalingQueueTiming({
+                sink: input.outboxStageTiming,
+                publisherId: input.queuePubSubPublisherId,
+                stores: inboundVolatileStores,
+                nowMs: input.nowEpochMs
+            }),
         wsDeliveryDiagnostics: input.mutation.groupFormationMetrics.wsDelivery,
         wsOutboundDiagnostics: input.mutation.groupFormationMetrics.outboundWork,
         wsOutboundSettlements: input.almReceiptDiagnostics.settlements,
@@ -828,6 +840,8 @@ function createApiV1LiveWsNoticeSubscriber(
     return {
         transport,
         channel: API_V1_LIVE_WS_NOTICE_CHANNEL,
+        timing: input.wsReceiptObserver ? input.timing : undefined,
+        readSocket: (sessionId) => input.mutation.webSocketServer.connections.get(sessionId),
         publisherId: input.queuePubSubPublisherId,
         nowMs: input.nowEpochMs,
         filterEligibleRecipientSessionIds: (candidateSessionIds, notice) =>

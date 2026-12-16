@@ -7,10 +7,12 @@ import {
 } from '@shared-server/rallar-system/client-state/snapshot/cached-client-state-service.ts';
 import { ClientStateSnapshotReadThroughCache } from '@shared-server/rallar-system/client-state/snapshot/client-state-snapshot-read-through-cache.ts';
 import { installRtcSignalingWsTopic } from '@shared-server/rallar-system/communication/install-rtc-signaling-ws-topic.ts';
+import { createRtcSignalingQueueTiming } from '@shared-server/rallar-system/observability/rtc-signaling-queue-timing.ts';
 import type { RallarTimingEvent } from '@shared-server/rallar-system/observability/timing.ts';
 import { installLiveWsNoticeSubscriber } from '@shared-server/rallar-system/queue-pubsub/live-ws-notice-subscriber.ts';
 import type { LiveWsNotice, LiveWsNoticeTransport } from '@shared-server/rallar-system/queue-pubsub/live-ws-notice.ts';
 import { newALEventRoute, newALUnicastMessage, type ALMessage } from '@shared/al-contracts/al-contract.ts';
+import { createVolatileALInboundRuntimeStores } from '@shared/alm/al-runtime-stores.ts';
 import { AppTopics } from '@shared/api/api-config.ts';
 import type { ClientSession, ClientSnapshot } from '@shared/api/client-types.ts';
 import { RepositoryManager } from '@shared/cache/RepositoryManager.ts';
@@ -217,7 +219,10 @@ describe('the RTC signaling relay', () => {
             publisherId: 'publisher-a',
             serviceId: 'api-a'
         });
-        const fixture = await createServerIngressFixture(undefined, 'sender', { receiptObserver });
+        const fixture = await createServerIngressFixture(undefined, 'sender', {
+            receiptObserver,
+            inboundDiagnostics: createRtcSignalingQueueTiming({ sink: record, publisherId: 'publisher-a', stores: undefined, nowMs: Date.now })
+        });
         await connectReceiver(fixture);
         installRtcSignalingWsTopic({
             service: fixture.service,
@@ -233,6 +238,21 @@ describe('the RTC signaling relay', () => {
         await fixture.service.acceptIncomingMessage(remote, 'sender');
 
         await expect.poll(() => timing.filter((event) => event.component === 'rtc-signaling-relay').length).toBe(2);
+        for (const message of [local, remote]) {
+            const queue = timing.filter((event) => event.component === 'rtc-signaling-queue' && event.traceId === message.id.traceId);
+            expect(queue.map((event) => event.operation).sort()).toEqual(['dequeued', 'queued']);
+            expect(queue).toMatchObject(
+                ['queued', 'dequeued'].map(() => ({
+                    details: {
+                        senderId: 'sender',
+                        msgId: message.id.msgId,
+                        publisherId: 'publisher-a',
+                        queueAgeMs: expect.any(Number),
+                        expiresAtMs: message.constraints?.expiresAtMs
+                    }
+                }))
+            );
+        }
         const captured = timing.map((event) => toSafeApiTimingRecord(JSON.stringify(event)));
         expect(captured).toEqual(expect.arrayContaining([
             ...[local, remote].map((message) =>
@@ -266,6 +286,50 @@ describe('the RTC signaling relay', () => {
                 details: { msgId: remote.id.msgId, senderId: 'sender', recipientCount: 0, sentCount: 0 }
             })
         ]));
+    });
+
+    it('records a signal removed by the volatile sweep before a worker takes it', async () => {
+        const timing: RallarTimingEvent[] = [];
+        let now = Date.now();
+        const stores = createVolatileALInboundRuntimeStores({ namespace: 'rtc-expiry', nowMs: () => now }, undefined);
+        const fixture = await createServerIngressFixture(undefined, 'sender', {
+            inboundVolatileStores: stores,
+            inboundDiagnostics: createRtcSignalingQueueTiming({ sink: (event) => timing.push(event), publisherId: 'publisher-a', stores, nowMs: () => now })
+        });
+        await fixture.engine.stop();
+        const local = signalingMessage('unclaimed');
+        expect((await fixture.service.acceptIncomingMessage(local, 'sender')).right?.kind).toBe('admitted');
+        stores.evictExpired();
+        expect(timing.map((event) => event.operation)).toEqual(['queued']);
+        now += 35000;
+        stores.evictExpired();
+        stores.evictExpired();
+        expect(timing.map((event) => event.operation)).toEqual(['queued', 'expired-unclaimed']);
+        expect(timing[1]).toMatchObject({ traceId: local.id.traceId, details: { msgId: local.id.msgId, publisherId: 'publisher-a' } });
+    });
+
+    it('reports the expired relay without publishing or delivering it', async () => {
+        const timing: RallarTimingEvent[] = [];
+        const fixture = await createServerIngressFixture(undefined, 'sender');
+        const receiver = await connectReceiver(fixture);
+        const bus = createLiveWsNoticeBus();
+        installRtcSignalingWsTopic({
+            service: fixture.service,
+            publication: { transport: bus, channel: CHANNEL, publisherId: 'publisher-a' },
+            readConnectionCurrentness: async () => true,
+            nowEpochMs: () => Number.MAX_SAFE_INTEGER,
+            timing: (event) => timing.push(event)
+        });
+        const local = signalingMessage('expired');
+        expect((await fixture.service.acceptIncomingMessage(local, 'sender')).right?.kind).toBe('admitted');
+        await expect.poll(() => timing).toMatchObject([{
+            component: 'rtc-signaling-relay',
+            operation: 'expired-before-dispatch',
+            traceId: local.id.traceId,
+            details: { msgId: local.id.msgId, senderId: 'sender', sentCount: 0, recipientCount: 0 }
+        }]);
+        expect(receiver.sent).toEqual([]);
+        expect(bus.published).toEqual([]);
     });
 
     it('keeps non-RTC unicast on the ordinary forwarding path', async () => {
@@ -489,7 +553,7 @@ function signalingMessage(
                 connectionGeneration: 1,
                 payload: { description: { type: 'offer', sdp }, candidate: null }
             },
-            options: { traceId }
+            options: { traceId, ttlMs: 30000 }
         }
     );
 }

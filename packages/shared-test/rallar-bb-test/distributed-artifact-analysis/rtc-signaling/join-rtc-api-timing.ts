@@ -1,7 +1,7 @@
 import { AppTopics } from '../../../../shared/api/api-config.ts';
 import { isApiJsonObject, type ApiJsonObject } from '../../../../shared/api/api-json-value.ts';
-import { isNonnegativeInteger } from '../../browser/diagnostic-recording/routine-diagnostic-values.ts';
 import { isFiniteNumber, isNonEmptyText, isOneOf } from '../artifact-json-value-guards.ts';
+import { decodeRtcTiming } from './decode-rtc-timing.ts';
 
 export interface Observation {
     readonly atEpochMs: number;
@@ -14,6 +14,12 @@ export interface Observation {
 interface ServerObservation extends Observation {
     readonly status: string;
     readonly sentCount?: number;
+    readonly durationMs?: number;
+    readonly queueAgeMs?: number;
+    readonly expiresAtMs?: number;
+    readonly publisher?: number;
+    readonly receiver?: number;
+    readonly socketGenerationStartedAtEpochMs?: number;
 }
 
 export interface Message {
@@ -33,11 +39,20 @@ export interface ServerJoin {
     readonly message: Message;
 }
 
-export function joinRtcApiTiming(joins: ReadonlyMap<string, ServerJoin | null>, rows: Iterable<ApiJsonObject>) {
+interface ServerCoverage {
+    readonly availableServerRows: number;
+    readonly matchedServerRows: number;
+}
+
+export function joinRtcApiTiming(
+    joins: ReadonlyMap<string, ServerJoin | null>,
+    rows: Iterable<ApiJsonObject>
+): ServerCoverage {
+    const replicas = new Map<string, number>();
     let availableServerRows = 0;
     let matchedServerRows = 0;
     for (const row of rows) {
-        const match = recordTiming(joins, row);
+        const match = recordTiming(joins, row, replicas);
         if (match === 'ignored') {
             continue;
         }
@@ -48,17 +63,17 @@ export function joinRtcApiTiming(joins: ReadonlyMap<string, ServerJoin | null>, 
     }
     return { availableServerRows, matchedServerRows };
 }
+
 // Only the closed projection from the API timing adapter enters this join.
 function recordTiming(
     joins: ReadonlyMap<string, ServerJoin | null>,
-    row: ApiJsonObject
+    row: ApiJsonObject,
+    replicas: Map<string, number>
 ): 'ignored' | 'unmatched' | 'matched' {
-    const { component, operation, status, atEpochMs, wsReceipt, details } = row;
-    if (!isFiniteNumber(atEpochMs) || !isOneOf(status, ['ok', 'error'])) {
-        return 'ignored';
-    }
+    const { component, operation, status, atEpochMs, wsReceipt } = row;
     if (
-        component === 'ws-receipt' && operation === 'business-socket-decision' && isApiJsonObject(wsReceipt) &&
+        component === 'ws-receipt' && isFiniteNumber(atEpochMs) && isOneOf(status, ['ok', 'error']) &&
+        operation === 'business-socket-decision' && isApiJsonObject(wsReceipt) &&
         wsReceipt.topicId === AppTopics.rtcSignaling && wsReceipt.typeId === AppTopics.rtcSignaling &&
         wsReceipt.traceId === row.traceId && isNonEmptyText(wsReceipt.outcome)
     ) {
@@ -69,16 +84,88 @@ function recordTiming(
         join.message.server.push({ source: component, stage: wsReceipt.outcome, atEpochMs, status });
         return 'matched';
     }
-    if (
-        component !== 'rtc-signaling-relay' || !isApiJsonObject(details) || !isNonnegativeInteger(details.sentCount) ||
-        !isOneOf(operation, ['local-send', 'cluster-notice', 'undelivered'])
-    ) {
+
+    const timing = decodeRtcTiming(row);
+    if (!timing) {
         return 'ignored';
     }
-    const join = joins.get(toMessageKey({ ...details, traceId: row.traceId }) ?? '');
-    if (!join || join.target !== row.sessionId) {
+    const key = toMessageKey({ ...timing.details, traceId: timing.traceId });
+    const join = joins.get(key ?? '');
+    if (!join || (timing.component !== 'rtc-signaling-queue' && join.target !== timing.sessionId)) {
         return 'unmatched';
     }
-    join.message.server.push({ source: component, stage: operation, atEpochMs, status, sentCount: details.sentCount });
+    const common = {
+        source: timing.component,
+        stage: timing.operation,
+        atEpochMs: timing.atEpochMs,
+        status: timing.status,
+        durationMs: timing.durationMs
+    };
+    const evidence = join.message.server;
+    if (timing.component === 'rtc-signaling-queue') {
+        const { publisherId, queueAgeMs, expiresAtMs } = timing.details;
+        evidence.push({ ...common, publisher: replicaIndex(replicas, publisherId), queueAgeMs, expiresAtMs });
+    }
+    else if (timing.component === 'rtc-signaling-receiver') {
+        const { publisherId, receiverId, socketGenerationStartedAtEpochMs, sentCount } = timing.details;
+        evidence.push({
+            ...common,
+            publisher: replicaIndex(replicas, publisherId),
+            receiver: replicaIndex(replicas, receiverId),
+            socketGenerationStartedAtEpochMs,
+            sentCount
+        });
+    }
+    else {
+        evidence.push({ ...common, sentCount: timing.details.sentCount });
+    }
     return 'matched';
+}
+
+function replicaIndex(replicas: Map<string, number>, id: string): number {
+    const index = replicas.get(id) ?? replicas.size + 1;
+    replicas.set(id, index);
+    return index;
+}
+
+export interface TracedMessage extends Message {
+    readonly outcome: string;
+}
+
+// Only a destination observation proves browser receipt. Ineligible sibling replicas are expected during fan-out.
+export function summarizeSignal(message: Message): TracedMessage {
+    return { ...message, outcome: resolveOutcome(message) };
+}
+
+function resolveOutcome({ transport, server }: Message): string {
+    if (transport.some((event) => event.stage === 'receipt')) {
+        return 'received';
+    }
+    if (server.some((event) => event.stage === 'local-send' && event.sentCount === 1 && event.status === 'ok')) {
+        return 'socket-sent';
+    }
+    const relay = server.find((event) => event.source === 'rtc-signaling-relay');
+    if (relay?.status === 'error') {
+        return 'relay-error';
+    }
+    if (server.some((event) => event.stage === 'send-failed')) {
+        return 'send-failed';
+    }
+    // A subscriber observed expiry. Other replicas may have no captured result.
+    if (server.some((event) => event.source === 'rtc-signaling-receiver' && event.stage === 'expired-on-receipt')) {
+        return 'expired-on-receipt';
+    }
+    if (relay) {
+        return relay.stage;
+    }
+    const queue = server.filter((event) => event.source === 'rtc-signaling-queue');
+    const last = queue.at(-1);
+    if (last) {
+        return last.stage;
+    }
+    const decision = server.find((event) => event.source === 'ws-receipt');
+    if (decision) {
+        return decision.stage === 'admitted' ? 'admitted-without-dispatch' : decision.stage;
+    }
+    return transport.at(-1)?.stage ?? 'unknown';
 }

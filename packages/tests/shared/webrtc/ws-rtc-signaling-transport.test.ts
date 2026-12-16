@@ -107,7 +107,17 @@ describe('WsRtcSignalingTransportUsingWsQBox', () => {
             nowEpochMs: Date.now,
             record: (event) => events.push(event)
         });
-        const payload = createSignalingPayload();
+        const payload: QRtcSignalingMessage = {
+            channel: QRtcSignalingChannel.RtcSignal,
+            type: QRtcSignalingMsgType.Signal,
+            fromId: 'peer-1',
+            toId: 'peer-2',
+            sessionId: 'session-1',
+            token: 'token-1',
+            signalType: 'IceCandidate',
+            connectionGeneration: 1,
+            payload: { description: null, candidate: { candidate: 'private-candidate' } }
+        };
 
         // Admission returns before its own send batch; wait for that batch to settle before asserting it.
         await transport.send(payload);
@@ -115,11 +125,14 @@ describe('WsRtcSignalingTransportUsingWsQBox', () => {
         const sent = decodePersistedALMessage(socket.sent[0]);
         expect(events).toContainEqual(expect.objectContaining({
             disposition: 'submission',
+            signalType: 'IceCandidate',
+            connectionGeneration: 1,
             localSessionId: sent.id.senderId,
             senderId: sent.id.senderId,
             msgId: sent.id.msgId,
             traceId: sent.id.traceId
         }));
+        expect(JSON.stringify(events)).not.toMatch(/private-candidate|token-1|payload|offerId/);
         expect(sent.payload.typeId).toBe('rtc');
         expect(sent.id.senderId).toBe(payload.fromId);
         expect(JSON.parse(sent.payload.resource)).toEqual(payload);

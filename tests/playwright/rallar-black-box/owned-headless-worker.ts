@@ -28,6 +28,8 @@ export interface OwnedHeadlessWorkerLaunch {
     readonly credentials: readonly OwnedHeadlessWorkerCredential[];
     /** The worker ends itself when its run has reached no terminal state after this long. */
     readonly idleExitMs: number;
+    /** Only a shard uses pre-registered users and a non-local starting ordinal. */
+    readonly registeredShardStart?: number;
 }
 
 /** The user an agent registers, or signs in as when a caller registered it first, named as its agent id. */
@@ -80,13 +82,13 @@ export function startOwnedHeadlessWorker(launch: OwnedHeadlessWorkerLaunch): Chi
             RALLAR_BLACK_BOX_RUN_ID: manifest.controlRunId,
             RALLAR_BLACK_BOX_TARGET_DISTRIBUTED_RUN_ID: manifest.distributedRunId,
             RALLAR_BLACK_BOX_AGENT_COUNT: String(launch.credentials.length),
-            RALLAR_BLACK_BOX_AGENT_START_INDEX: '1',
+            RALLAR_BLACK_BOX_AGENT_START_INDEX: String(launch.registeredShardStart ?? 1),
             RALLAR_BLACK_BOX_AGENT_PREFIX: 'controller',
             RALLAR_BLACK_BOX_APPLICATION_ID: manifest.group.applicationId,
             RALLAR_BLACK_BOX_WORKSPACE_ID: manifest.group.workspaceId,
             RALLAR_BLACK_BOX_ROOM_ID: manifest.group.groupId,
             RALLAR_BLACK_BOX_HEADLESS_ENTRY: 'headless',
-            RALLAR_BLACK_BOX_REGISTER: 'true',
+            RALLAR_BLACK_BOX_REGISTER: String(launch.registeredShardStart === undefined),
             RALLAR_BLACK_BOX_EXIT_MODE: 'after-target-distributed-run-terminal',
             RALLAR_BLACK_BOX_IDLE_EXIT_MS: String(launch.idleExitMs)
         }

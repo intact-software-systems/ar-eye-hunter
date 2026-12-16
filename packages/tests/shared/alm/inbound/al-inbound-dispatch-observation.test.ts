@@ -43,6 +43,7 @@ interface DispatchFixtureInput {
     readonly returned: 'completed' | 'retry' | Error;
     readonly canDispatch: boolean;
     readonly sinkThrows: boolean;
+    readonly observeSignalQueue?: boolean;
     /** Absent plans every copy as the policy does. */
     readonly planIncomingMessage?: ALInboundPlanner;
 }
@@ -106,12 +107,12 @@ function createDispatchFixture(input: DispatchFixtureInput): DispatchFixture {
             }
             return input.returned;
         },
-        diagnostics: (event: ALInboundRuntimeDiagnosticsEvent) => {
+        diagnostics: Object.assign((event: ALInboundRuntimeDiagnosticsEvent) => {
             events.push(event);
             if (input.sinkThrows) {
                 throw new Error('private diagnostic failure');
             }
-        }
+        }, { queueTimingTypeId: input.observeSignalQueue ? 'rtc-signaling' : undefined })
     });
     onTestFinished(() => delivery.dispose());
     return { delivery, resources, calls, events, canDispatchMessage };
@@ -369,6 +370,17 @@ it.each<OrderedDispatchScenario>([
         expect(fixture.events).toMatchObject([{ disposition }]);
     }
 );
+
+it('identifies a claimed, expired local copy before any port receives it', async () => {
+    const fixture = createDispatchFixture({ returned: 'completed', canDispatch: true, sinkThrows: true, observeSignalQueue: true });
+    const { effect, observed } = createObservedDispatch((plan) => plan);
+    await expect(fixture.delivery.deliver({ ...effect, expireAtTimestamp: 100 }, observed)).rejects.toThrow('Inbound work expired before delivery');
+    expect(fixture.events.filter((event) => event.kind === 'queue-timing')).toMatchObject([
+        { stage: 'dequeued', msgId: 'signal', traceId: 'trace-signal', queueAgeMs: 100, expiresAtMs: 100 },
+        { stage: 'expired', msgId: 'signal', traceId: 'trace-signal', queueAgeMs: 100, expiresAtMs: 100 }
+    ]);
+    expect(fixture.calls).toEqual([]);
+});
 
 it('records a plan retry before any port call', async () => {
     const fixture = createDispatchFixture({ returned: 'completed', canDispatch: true, sinkThrows: false });
