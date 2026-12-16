@@ -72,6 +72,35 @@ it('waits for stillness, poses without an asset connection, freezes and yields t
         wildlife.dispose();
     }
 });
+
+it.each([2.3, 11.9])('keeps the puffin clear of Wood along its flight at %s seconds', (seconds) => {
+    const { at, wildlife, view } = watch('Highlands');
+    try {
+        const flight = at(seconds).get('Puffin')!;
+        const body = new THREE.Vector3(0, .15, 0).applyMatrix4(new THREE.Matrix4().fromArray(flight));
+        const terrain = editTerrain(view.terrain, body.floor(), { mode: 'Place', radius: 0, material: 'Wood' });
+        wildlife.reset();
+        at(0, { terrain });
+        expect(at(seconds, { terrain }).get('Puffin')).not.toEqual(flight);
+    }
+    finally {
+        wildlife.dispose();
+    }
+});
+
+it.each([2.3, 11.9])('yields the puffin flight path to a moving drawing at %s seconds', (seconds) => {
+    const { at, wildlife, view } = watch('Archipelago');
+    try {
+        const flight = at(seconds).get('Puffin')!;
+        const pose = { id: 'kite', x: flight[12], y: flight[13], z: flight[14], animations: [], rx: 0, rz: 0, yaw: 0, lit: false };
+        expect(at(seconds, { frame: { ...view.frame, tick: seconds * 60, poses: [pose] } }).size).toBe(0);
+        expect(at(seconds).get('Puffin')).toEqual(flight);
+    }
+    finally {
+        wildlife.dispose();
+    }
+});
+
 it('separates the salmon jump and distant surfacing, and keeps blank worlds empty', () => {
     const { at, wildlife } = watch('Fjordfall');
     try {
@@ -124,6 +153,21 @@ it('lands only on a visible bloom and leaves when the meadow is removed', () => 
             expect(transform[13]).toBeLessThan(.75);
         }
         expect(at(6).size).toBe(0);
+    }
+    finally {
+        wildlife.dispose();
+    }
+});
+
+it('leaves a flower alone when the butterfly would fly through the neighbouring wall', () => {
+    const { at, wildlife, view } = watch('Grasslands');
+    try {
+        const flowers = [{ x: .26, z: 6.43, y: 0, scale: 1, turn: 0 }];
+        const terrain = editTerrain(view.terrain, { x: -1, y: 1, z: 6 }, { mode: 'Place', radius: 0, material: 'Wood' });
+        expect(at(9.6, { flowers }).size).toBeGreaterThan(0);
+        wildlife.reset();
+        at(0, { terrain, flowers });
+        expect(at(9.6, { terrain, flowers }).size).toBe(0);
     }
     finally {
         wildlife.dispose();

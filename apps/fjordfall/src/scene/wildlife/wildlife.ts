@@ -10,7 +10,7 @@ import type { CreationMesh } from '../creation-mesh.ts';
 import { disposeTree } from '../dispose-tree.ts';
 import { Butterfly } from '../face/butterfly.ts';
 import type { Planting } from '../landscape/meadow/compute-meadow.ts';
-import { resolveHabitat, type Habitat } from './resolve-habitat.ts';
+import { puffinFlight, resolveHabitat, type Habitat } from './resolve-habitat.ts';
 import { WildlifeEffects } from './wildlife-effects.ts';
 import { WildlifeModel } from './wildlife-model.ts';
 
@@ -183,7 +183,11 @@ export class Wildlife {
         const flight = approach + depart;
         bird.show(t < 12);
         bird.material.opacity = smooth(t, 0, .6) * (1 - smooth(t, 11, 12));
-        bird.position.set(-5 * approach + 4 * depart, flight * (2.9 + .13 * Math.sin(t * 10)), flight * 3);
+        bird.position.set(
+            -puffinFlight.fromLeft * approach + puffinFlight.toRight * depart,
+            flight * (2.9 + .13 * Math.sin(t * 10)),
+            flight * puffinFlight.towardCamera
+        );
         bird.rotation.set(
             -.18 * flight,
             .69 + approach - 1.58 * smooth(t, 5.6, 6.3) + 2.36 * smooth(t, 8, 9),

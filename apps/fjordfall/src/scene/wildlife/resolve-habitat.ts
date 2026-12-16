@@ -4,6 +4,10 @@ import { columnEdits, groundLevel, terrainCell, type Cell } from '../../terrain/
 import type { GroundPoint } from '../../world/fjord-world.ts';
 import type { Planting } from '../landscape/meadow/compute-meadow.ts';
 
+export const puffinFlight = { fromLeft: 5, toRight: 4, towardCamera: 3 } as const;
+const puffinRadius = 1.2 + Math.hypot(Math.max(puffinFlight.fromLeft, puffinFlight.toRight), puffinFlight.towardCamera);
+const butterflyRadius = 1;
+
 export interface Habitat extends Cell {
     readonly kind: 'Puffin' | 'Butterfly' | 'Rabbit' | 'Fish' | 'Whale';
     readonly yaw: number;
@@ -23,9 +27,9 @@ export function resolveHabitat(survey: Survey, distant: boolean): Habitat | unde
         case 'Blank world':
             return;
         case 'Grasslands': {
-            const flower = resolveFlower(survey.flowers, camera);
+            const flower = resolveFlower(survey);
             if (flower) {
-                return { ...flower, y: flower.y + .53 * flower.scale, kind: 'Butterfly', yaw, radius: 1 };
+                return { ...flower, y: flower.y + .53 * flower.scale, kind: 'Butterfly', yaw, radius: butterflyRadius };
             }
             return;
         }
@@ -64,7 +68,7 @@ function computeSpot(camera: PlayFrame['camera'], ahead: number, side: number): 
     return { x: x + side * Math.cos(yaw) - ahead * Math.sin(yaw), z: z - side * Math.sin(yaw) - ahead * Math.cos(yaw) };
 }
 
-function resolveFlower(flowers: readonly Planting[], camera: PlayFrame['camera']) {
+function resolveFlower({ flowers, frame: { camera }, terrain }: Survey) {
     let best: Planting | undefined;
     let score = Infinity;
     for (const flower of flowers) {
@@ -75,7 +79,7 @@ function resolveFlower(flowers: readonly Planting[], camera: PlayFrame['camera']
             continue;
         }
         const distance = Math.abs(ahead - 4) + Math.abs(side);
-        if (distance < score) {
+        if (distance < score && clearArea(terrain, flower, { radius: butterflyRadius })) {
             best = flower;
             score = distance;
         }
@@ -89,18 +93,13 @@ function resolveLedge(terrain: Terrain, camera: PlayFrame['camera']): Habitat | 
             const spot = computeSpot(camera, ahead, ahead * offset);
             const x = Math.floor(spot.x), z = Math.floor(spot.z);
             const y = groundLevel(terrain, { x, z });
-            if (
-                y < camera.y + 1.3 || columnEdits(terrain, x, z).length ||
-                terrainCell(terrain, { x, z, y: y - 1 }) === 'Water'
-            ) {
+            if (y < camera.y + 1.3 || terrainCell(terrain, { x, z, y: y - 1 }) === 'Water') {
                 continue;
             }
             const below = computeSpot(camera, ahead - 1, ahead * offset);
-            if (
-                groundLevel(terrain, below) < y &&
-                !columnEdits(terrain, Math.floor(below.x), Math.floor(below.z)).length
-            ) {
-                return { x: x + .5, z: z + .5, y, kind: 'Puffin', yaw: camera.yaw, radius: 1.2 };
+            const perch = { x: x + .5, z: z + .5, y };
+            if (groundLevel(terrain, below) < y && clearArea(terrain, perch, { radius: puffinRadius })) {
+                return { ...perch, kind: 'Puffin', yaw: camera.yaw, radius: puffinRadius };
             }
         }
     }
@@ -110,17 +109,22 @@ function resolveWater(terrain: Terrain, camera: PlayFrame['camera'], distant: bo
     const radius = distant ? 5 : 1.5;
     for (let ahead = distant ? 24 : 6; ahead <= (distant ? 41 : 26); ahead++) {
         const { x, z } = computeSpot(camera, ahead, 0);
-        if (clearPool(terrain, { x, z }, radius)) {
+        if (clearArea(terrain, { x, z }, { radius, waterDepth: distant ? 2 : 1 })) {
             return { x, y: 0, z, kind: distant ? 'Whale' : 'Fish', yaw: camera.yaw, radius };
         }
     }
 }
 
-function clearPool(terrain: Terrain, center: GroundPoint, radius: number) {
+function clearArea(
+    terrain: Terrain,
+    center: GroundPoint,
+    { radius, waterDepth = 0 }: { radius: number; waterDepth?: number; }
+) {
     for (let x = Math.floor(center.x - radius); x < center.x + radius; x++) {
         for (let z = Math.floor(center.z - radius); z < center.z + radius; z++) {
             if (
-                columnEdits(terrain, x, z).length || terrainCell(terrain, { x, y: radius > 2 ? -2 : -1, z }) !== 'Water'
+                columnEdits(terrain, x, z).length ||
+                (waterDepth && terrainCell(terrain, { x, y: -waterDepth, z }) !== 'Water')
             ) {
                 return false;
             }
