@@ -141,6 +141,22 @@ ripples still. Try **Photo mode** to compare the waterline at different times.
 | Day | [Old lake edge](first-play/phone-water-day-before.png) | [Foam on the near bank](first-play/phone-water-day-after.png) |
 | Night | [Old midnight lake](first-play/phone-water-night-before.png) | [Reflected aurora](first-play/phone-water-night-after.png) |
 
+### Follow a wake
+
+Set graphics to **High**, then choose **Adventures → The Lost Lighthouse →
+Use starter → Boat**. Sail through the Sunstone and turn right. Look behind
+the boat. Two lines of foam curve back towards the gate. Freeze the scene
+and take a photo, then resume and let the boat coast to a stop.
+
+| Same turn on a WebKit phone profile | Before | During the turn | After stopping |
+| --- | --- | --- | --- |
+| Looking towards the island | [Clear channel](first-play/phone-wake-before.png) | [Curving wake](first-play/phone-wake-turn.png) | [Still water](first-play/phone-wake-stop.png) |
+
+Try **Companion → Swim → Archipelago → Meet companion** with a drawing.
+Watch for the [expanding ring](first-play/phone-wake-ring.png), a smaller
+wake near the surface and bubbles as it dives. Low graphics and reduced
+motion leave these effects off.
+
 ### Draw a map
 
 Select **Draw map**. Use **Relief** to fill a blank world with water, brush in islands and draw a line of hills. On Sky Islands, **Gap** paints open sky. The white ring marks your protected starting area. Switch to **Biomes** to paint meadow, dunes, tundra or cliffs without changing heights. Raise **Blend edges** to soften slopes and mix surface colours.

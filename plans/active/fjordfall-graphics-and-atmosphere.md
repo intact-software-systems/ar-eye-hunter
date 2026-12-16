@@ -43,6 +43,9 @@ show the starting look. The phases below describe proposed improvements.
 [Compare the same painted lake by day and night](../../apps/fjordfall/README.md#watch-the-shoreline).
 The [surface decision](../../docs/decisions/fjordfall/fj61.md#fj61) explains
 why editable shores use the neighbouring terrain and the visible sky.
+[Follow the boat through a turn](../../apps/fjordfall/README.md#follow-a-wake)
+to see how [short trails](../../docs/decisions/fjordfall/fj62.md#fj62)
+preserve the shape of a crossing until the water settles.
 
 **I can follow my drawing by the trail it leaves.** Start in Archipelago.
 Swim beside a companion, take a homemade boat out past the shallows, turn
@@ -68,6 +71,24 @@ produce the same travel and delivery result.
 
 If players can read depth and movement, explore waterfall spray, bubbles,
 drifting kelp, reflections of nearby creations and bioluminescent coves.
+
+#### Can I still see my drawing?
+
+Compare a six-block charcoal cross on the left, a single gold block on
+the right and the pearl ahead. These are fixed views of an imported reef
+in Archipelago, seed 44, with the bank raised beside the route. The
+surface and diving variants place the targets at the player's depth.
+Each photo matched its online counterpart after reopening offline and
+selecting High again on a WebKit phone profile with reduced motion.
+
+| View | Noon | Midnight |
+| --- | --- | --- |
+| Surface | [Bank and pearl](../../apps/fjordfall/first-play/phone-crossing-noon-surface.png) | [Night crossing](../../apps/fjordfall/first-play/phone-crossing-midnight-surface.png) |
+| 2.4 m underwater | [Sunlit reef](../../apps/fjordfall/first-play/phone-crossing-noon-reef.png) | [Dark reef](../../apps/fjordfall/first-play/phone-crossing-midnight-reef.png) |
+
+The small shapes lose contrast underwater at midnight. Use this view in
+the lighting phase to judge whether the player can spot both drawings
+while the water still looks dark. Player observations remain open.
 
 ### Phase 2 · Wind and living vegetation
 

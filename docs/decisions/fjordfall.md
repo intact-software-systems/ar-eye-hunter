@@ -63,3 +63,4 @@ The [decision record](README.md) describes the format. The area uses the prefix 
 - [FJ59](fjordfall/fj59.md#fj59) Score the original parcel in The Broken Bridge — In force
 - [FJ60](fjordfall/fj60.md#fj60) Compare first-visit transfers as the artwork grows — In force
 - [FJ61](fjordfall/fj61.md#fj61) Shade editable shores using terrain faces and the landscape sky — In force
+- [FJ62](fjordfall/fj62.md#fj62) Trace a creation's wake from its positions in play — In force
