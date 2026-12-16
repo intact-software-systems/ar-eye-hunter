@@ -36,8 +36,8 @@ const socket = {
     }
 };
 
-function diagnostic(agentId: string, data: object, topic = 'rallar.browser.rtc.signaling_diagnostics') {
-    return { agentId, kind: 'rtc-diagnostic', status: 'diagnostic', atEpochMs: 110, value: { kind: 'diagnostic', topic, atEpochMs: 101, payload: { data } } };
+function diagnostic(agentId: string, data: object, topic = 'rallar.browser.rtc.signaling_diagnostics', atEpochMs = 101) {
+    return { agentId, kind: 'rtc-diagnostic', status: 'diagnostic', atEpochMs: 110, value: { kind: 'diagnostic', topic, atEpochMs, payload: { data } } };
 }
 
 async function readTrace(rows: readonly object[], timingRows: readonly object[]) {
@@ -385,4 +385,148 @@ it('isolates completed local generation reads from retries with publication or m
     ]);
     expect(report.summary.Offer.localGenerationReads).toEqual({ attempts: 4, byQueryCount: { 1: 1, 4: 1 } });
     expect(report.summary.Answer.localGenerationReads).toEqual({ attempts: 0, byQueryCount: {} });
+});
+
+function nativeIdentity(value: string) {
+    return { peerConnectionId: { status: 'observed', value }, channelId: { status: 'unavailable', reason: 'not-applicable' } };
+}
+
+const answerSubmission = {
+    ...outbound,
+    ...inbound,
+    signalType: 'Answer',
+    senderId: peer,
+    disposition: 'submission',
+    connectionGeneration: 9
+};
+const receipt = { ...answerSubmission, localSessionId: senderId, peerSessionId: peer, disposition: 'receipt' };
+const description = {
+    ...inbound,
+    kind: 'native-signal-decision',
+    disposition: 'local-answer-description-returned',
+    capturedPeerConnection: true,
+    currentPeerConnection: true,
+    nativeIdentity: nativeIdentity('private-pc')
+};
+const timeout = {
+    peerId: senderId,
+    stage: 'establishment-timeout',
+    setupId: { status: 'observed', value: 'private-setup' },
+    setup: { phase: 'in-flight', startedAtEpochMs: 10, peerId: senderId },
+    native: { identity: nativeIdentity('private-pc') },
+    watchStartedAtEpochMs: 11,
+    watchTimedOutAtEpochMs: 30011,
+    removalDisposition: 'original-removed'
+};
+const timeoutEvent = { kind: 'service-peer-observation', localSessionId: peer, peerSessionId: senderId, service: timeout };
+const answerRows = [
+    diagnostic('b', description, undefined, 19),
+    diagnostic('b', answerSubmission, undefined, 20),
+    diagnostic('a', receipt, undefined, 36011),
+    diagnostic('b', timeoutEvent, undefined, 30014)
+];
+
+it('links an answer to the exact native attempt that timed out and retired before receipt', async () => {
+    const retirement = { ...timeoutEvent, service: undefined, kind: 'native-lifetime', action: 'retiring', native: timeout.native };
+    const replacement = { ...timeout, native: { identity: nativeIdentity('private-replacement') }, watchTimedOutAtEpochMs: 36000 };
+    const report = await readTrace([
+        ...answerRows,
+        diagnostic('b', { ...timeoutEvent, service: replacement }),
+        diagnostic('b', retirement, undefined, 30013),
+        diagnostic(
+            'a',
+            {
+                ...description,
+                localSessionId: senderId,
+                peerSessionId: peer,
+                signalType: 'Answer',
+                disposition: 'remote-description-returned',
+                nativeIdentity: nativeIdentity('private-receiver')
+            },
+            undefined,
+            36015
+        )
+    ], []);
+    expect(report.negotiations[0].answerTiming).toMatchObject({
+        generation: 9,
+        submittedAtEpochMs: 20,
+        receivedAtEpochMs: 36011,
+        transportMs: 35991,
+        answerer: {
+            descriptionAtEpochMs: 19,
+            startedAtEpochMs: 10,
+            timedOutAtEpochMs: 30011,
+            removalDisposition: 'original-removed',
+            retiringAtEpochMs: 30013
+        },
+        offerer: { descriptionAtEpochMs: 36015, timedOutAtEpochMs: null },
+        receiptMinusAnswererTimeoutMs: 6000,
+        receiptMinusAnswererRetirementMs: 5998,
+        applicationMinusAnswererRetirementMs: 6002,
+        receiptToApplicationMs: 4
+    });
+});
+
+it('preserves unknowns for missing or ambiguous attempts, messages and generation mismatches', async () => {
+    const ambiguous = await readTrace([...answerRows, diagnostic('b', description)], []);
+    expect(ambiguous.negotiations[0].answerTiming).toMatchObject({ answerer: null, receiptMinusAnswererTimeoutMs: null });
+    const mismatch = await readTrace([diagnostic('b', answerSubmission), diagnostic('a', { ...receipt, connectionGeneration: 10 })], []);
+    expect(mismatch.negotiations[0].answerTiming).toBeNull();
+    const duplicate = await readTrace([...answerRows, diagnostic('b', { ...answerSubmission, msgId: 'different' })], []);
+    expect(duplicate.negotiations[0].answerTiming).toBeNull();
+});
+
+it('ignores channel retirement and mismatched setup evidence, including service fields injected into lifetime samples', async () => {
+    const channel = { ...timeout.native.identity, channelId: { status: 'observed', value: 'private-channel' } };
+    const retire = { ...timeoutEvent, kind: 'native-lifetime', action: 'retiring' };
+    const report = await readTrace([
+        ...answerRows.slice(0, 3),
+        diagnostic('b', { ...retire, native: { identity: channel } }, undefined, 40),
+        diagnostic('b', { ...retire, native: timeout.native }, undefined, 30014)
+    ], []);
+    expect(report.negotiations[0].answerTiming.answerer).toMatchObject({ retiringAtEpochMs: 30014, timedOutAtEpochMs: null });
+    const conflict = { ...timeout, setupId: { status: 'observed', value: 'another' } };
+    const other = await readTrace([...answerRows, diagnostic('b', { ...timeoutEvent, service: conflict })], []);
+    expect(other.negotiations[0].answerTiming.answerer).toBeNull();
+});
+
+it('uses the observation clock when diagnostic publication lags the native operation', async () => {
+    const report = await readTrace([
+        diagnostic('b', { ...description, atEpochMs: 19 }, undefined, 20),
+        diagnostic('b', { ...answerSubmission, atEpochMs: 20 }, undefined, 21),
+        diagnostic('a', { ...receipt, atEpochMs: 25 }, undefined, 27)
+    ], []);
+    expect(report.negotiations[0].answerTiming).toMatchObject({
+        answerer: { descriptionAtEpochMs: 19 },
+        submittedAtEpochMs: 20,
+        receivedAtEpochMs: 25,
+        transportMs: 5
+    });
+});
+
+it('rejects descriptions on the wrong side of their own endpoint transport and setup times', async () => {
+    const application = { ...description, localSessionId: senderId, peerSessionId: peer, signalType: 'Answer', disposition: 'remote-description-returned' };
+    const evidence = [
+        diagnostic('b', answerSubmission, undefined, 20),
+        diagnostic('a', receipt, undefined, 100),
+        diagnostic('a', application, undefined, 35),
+        diagnostic(
+            'b',
+            {
+                ...timeoutEvent,
+                service: { ...timeout, setup: { ...timeout.setup, startedAtEpochMs: 55 }, watchStartedAtEpochMs: 55, watchTimedOutAtEpochMs: 88 }
+            },
+            undefined,
+            88
+        )
+    ];
+    for (const atEpochMs of [19, 56]) {
+        const report = await readTrace([...evidence, diagnostic('b', description, undefined, atEpochMs)], []);
+        expect(report.negotiations[0].answerTiming).toMatchObject({
+            answerer: null,
+            offerer: null,
+            receiptToApplicationMs: null,
+            receiptMinusAnswererTimeoutMs: null
+        });
+    }
 });

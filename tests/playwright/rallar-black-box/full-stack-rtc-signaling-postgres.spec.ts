@@ -99,7 +99,7 @@ test('measures 75-agent signaling across three API replicas sharing PostgreSQL',
             manifestPath,
             manifestText: JSON.stringify(manifest),
             artifactDir,
-            rtcCaptureMode: 'signaling',
+            rtcCaptureMode: 'native',
             terminalTimeoutMs: deadlines.terminalTimeoutMs,
             signal,
             prepareEvidenceExport: stopWorkers
@@ -144,6 +144,10 @@ test('measures 75-agent signaling across three API replicas sharing PostgreSQL',
             expect(queue.worker?.batches).toBeGreaterThan(0);
         }
         expect(trace.matchedServerRows).toBeGreaterThan(0);
+        const nativeAttemptObserved = trace.negotiations.some(({ answerTiming }) =>
+            answerTiming?.answerer?.startedAtEpochMs != null
+        );
+        expect(nativeAttemptObserved, 'Missing native answering peer evidence').toBe(true);
         for (const journal of timings) {
             const hasLagSample = journal.split('\n').some((line) => {
                 const sample = toSafeApiTimingRecord(line);

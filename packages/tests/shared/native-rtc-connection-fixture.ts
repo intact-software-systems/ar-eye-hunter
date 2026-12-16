@@ -8,6 +8,7 @@ import type {
     QRtcSignalingTransport,
     QRtcSignalingTransportInput
 } from '@shared/webrtc/qrtc-signaling-contracts.ts';
+import type { RtcSignalingDiagnostics } from '@shared/webrtc/rtc-signaling-diagnostics.ts';
 
 import { DeterministicRtcOfferIds } from './webrtc/deterministic-rtc-offer-ids.ts';
 
@@ -97,6 +98,7 @@ class NativeRtcSignalingTransport implements QRtcSignalingTransport {
 
 /** What the fixture's service is built with besides its input. */
 export interface NativeRtcConnectionPorts {
+    readonly signalingDiagnostics?: RtcSignalingDiagnostics;
     readonly faultPort: TransportFaultPort;
     readonly peerAdmission: WebRtcConnectionService.PeerAdmission;
 }
@@ -109,6 +111,7 @@ export function createNativeRtcConnectionFixture(
     const signaler = new NativeRtcSignalingTransport(input);
     const broughtDueSenderIds: string[] = [];
     const dependencies = {
+        signalingDiagnostics: ports.signalingDiagnostics,
         faultPort: ports.faultPort,
         createOfferId: new DeterministicRtcOfferIds().createOfferId,
         nowEpochMs: () => Date.now(),

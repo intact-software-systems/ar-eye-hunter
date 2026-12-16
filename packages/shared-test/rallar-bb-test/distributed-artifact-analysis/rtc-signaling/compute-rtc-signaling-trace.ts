@@ -1,21 +1,26 @@
 import { isApiJsonObject, type ApiJsonObject } from '../../../../shared/api/api-json-value.ts';
 import type { QRtcSignalingType } from '../../../../shared/webrtc/qrtc-signaling-contracts.ts';
-import { ALM_ADMISSION_VERDICTS } from '../../alm/decode-alm-runtime-record.ts';
 import { isNonnegativeInteger } from '../../browser/diagnostic-recording/routine-diagnostic-values.ts';
 import type { ParsedDistributedArtifactJsonlRow } from '../../distributed-artifact-pipeline.ts';
-import { isNonEmptyText, isOneOf } from '../artifact-json-value-guards.ts';
+import { isNonEmptyText } from '../artifact-json-value-guards.ts';
 import { computeObservedQueue, type ObservedQueue } from './compute-observed-queue.ts';
 import { computeSignalSummary, type SignalSummary } from './compute-signal-summary.ts';
-import { decodeBrowserSample, resolveSignalDecision, type BrowserSample } from './decode-browser-sample.ts';
+import {
+    decodeBrowserSample,
+    decodeTransport,
+    isAnswerDescription,
+    resolveSignalDecision,
+    type BrowserSample
+} from './decode-browser-sample.ts';
 import {
     joinRtcApiTiming,
     summarizeSignal,
-    toMessageKey,
     type Message,
     type Observation,
     type ServerJoin,
     type TracedMessage
 } from './join-rtc-api-timing.ts';
+import { RtcAnswerTiming, type AnswerTiming } from './rtc-answer-timing.ts';
 
 export interface RtcSignalingTraceInput {
     readonly runId: string;
@@ -29,6 +34,7 @@ interface Direction {
 }
 
 interface Negotiation {
+    readonly descriptions: BrowserSample[];
     readonly offerer: string;
     readonly answerer: string;
     readonly offer: Direction;
@@ -44,6 +50,7 @@ interface IceCandidateEvidence {
 }
 
 interface BrowserEvidence {
+    readonly answerTiming: RtcAnswerTiming;
     readonly candidates: Map<string, IceCandidateEvidence>;
     readonly agents: Map<string, Set<string>>;
     readonly layouts: Map<string, number>;
@@ -57,6 +64,7 @@ interface SignalDirection {
 }
 
 interface TracedNegotiation {
+    readonly answerTiming: AnswerTiming | null;
     readonly offerer: string | null;
     readonly answerer: string | null;
     readonly offer: SignalDirection;
@@ -83,6 +91,7 @@ export interface RtcSignalingTrace {
 
 export function computeRtcSignalingTrace(input: RtcSignalingTraceInput): RtcSignalingTrace {
     const evidence: BrowserEvidence = {
+        answerTiming: new RtcAnswerTiming(),
         agents: new Map(),
         candidates: new Map(),
         layouts: new Map(),
@@ -103,6 +112,7 @@ export function computeRtcSignalingTrace(input: RtcSignalingTraceInput): RtcSign
     const joins = indexMessages(evidence);
     const { drains, ...coverage } = joinRtcApiTiming(joins, input.timings);
     const negotiations = Array.from(evidence.negotiations.values(), (exchange) => ({
+        answerTiming: measureAnswer(evidence, exchange, joins),
         offerer: resolveAgent(evidence, exchange.offerer),
         answerer: resolveAgent(evidence, exchange.answerer),
         offer: toDirection(exchange.offer),
@@ -132,6 +142,19 @@ export function computeRtcSignalingTrace(input: RtcSignalingTraceInput): RtcSign
         negotiations,
         pairsWithoutSignals
     };
+}
+
+function measureAnswer(
+    evidence: BrowserEvidence,
+    exchange: Negotiation,
+    joins: ReadonlyMap<string, ServerJoin | null>
+): AnswerTiming | null {
+    const { answer, descriptions, offerer, answerer } = exchange;
+    if (answer.messages.size !== 1 || !resolveAgent(evidence, offerer) || !resolveAgent(evidence, answerer)) {
+        return null;
+    }
+    const [[key, message]] = answer.messages;
+    return joins.get(key) ? evidence.answerTiming.measure(message, descriptions) : null;
 }
 
 function recordBrowserSample(evidence: BrowserEvidence, sample: BrowserSample): void {
@@ -177,6 +200,7 @@ function recordSignal(evidence: BrowserEvidence, sample: BrowserSample): void {
     ) {
         return;
     }
+    evidence.answerTiming.record(sample);
     const sending = kind === 'signal-transport' && disposition !== 'receipt';
     const [source, target] = sending ? [local, peer] : [peer, local];
     const layoutVersion = evidence.layouts.get(agentId);
@@ -202,6 +226,7 @@ function recordSignal(evidence: BrowserEvidence, sample: BrowserSample): void {
     const [offerer, answerer] = signalType === 'Offer' ? [source, target] : [target, source];
     const key = JSON.stringify([offerer, answerer, offerId]);
     const exchange: Negotiation = evidence.negotiations.get(key) ?? {
+        descriptions: [],
         offerer,
         answerer,
         offer: { messages: new Map(), decisions: [] },
@@ -218,40 +243,13 @@ function recordSignal(evidence: BrowserEvidence, sample: BrowserSample): void {
         if (!decision) {
             return;
         }
+        if (isAnswerDescription(data)) {
+            exchange.descriptions.push(sample);
+        }
         direction.decisions.push({ ...decision, atEpochMs, layoutVersion });
     }
     recordAgent(evidence, local, agentId);
     evidence.negotiations.set(key, exchange);
-}
-
-interface SignalTransport {
-    readonly observation: Observation;
-    readonly generation: number;
-    readonly key: string;
-}
-function decodeTransport(
-    { data, atEpochMs }: BrowserSample,
-    source: string,
-    layoutVersion: number | undefined
-): SignalTransport | undefined {
-    const key = toMessageKey(data);
-    const stage = resolveTransportStage(data);
-    const generation = data.connectionGeneration;
-    if (!stage || !key || data.senderId !== source || !isNonnegativeInteger(generation)) {
-        return;
-    }
-    return {
-        key,
-        generation,
-        observation: { source: 'signal-transport', stage, atEpochMs, layoutVersion, generation }
-    };
-}
-
-function resolveTransportStage({ disposition, admission }: ApiJsonObject): string | undefined {
-    if (disposition === 'admission') {
-        return isOneOf(admission, ALM_ADMISSION_VERDICTS) ? admission : undefined;
-    }
-    return isOneOf(disposition, ['submission', 'receipt', 'submission-error']) ? disposition : undefined;
 }
 
 function indexMessages(evidence: BrowserEvidence) {
