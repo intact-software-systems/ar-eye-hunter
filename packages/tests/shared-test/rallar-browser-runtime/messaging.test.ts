@@ -1,5 +1,6 @@
 import type {
     BlackBoxRallarConnectDiagnostics,
+    BlackBoxRallarEvent,
     BlackBoxRallarWsSendDiagnostics
 } from '@shared-test/black-box-runner/browser/rallar-browser-runtime/black-box-rallar-operation-contracts.ts';
 import type { BlackBoxRallarRuntime } from '@shared-test/black-box-runner/browser/rallar-browser-runtime/black-box-rallar-runtime-contract.ts';
@@ -613,7 +614,7 @@ function listenForTrackBreaks(): { readonly tell: (trackBreak: typeof SKIPPED_BR
     };
 }
 
-function readTrackBreakDiagnostics(): readonly unknown[] {
+function readTrackBreakDiagnostics(): readonly BlackBoxRallarEvent[] {
     return events.filter((event) => event.topic === 'rallar.browser.messages.ordering_track_break');
 }
 
