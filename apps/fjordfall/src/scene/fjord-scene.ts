@@ -27,6 +27,7 @@ import { CreationMesh } from './creation-mesh.ts';
 import { disposeTree } from './dispose-tree.ts';
 import { FacePreview } from './face/face-preview.ts';
 import { observePower, type GraphicsQuality } from './graphics-quality.ts';
+import type { CoveShore } from './landscape/add-shore.ts';
 import { ContactShadows } from './landscape/contact-shadows.ts';
 import { createLandscape } from './landscape/create-landscape.ts';
 import type { Daylight } from './landscape/daylight.ts';
@@ -99,6 +100,7 @@ export class FjordScene {
     private readonly renderer: THREE.WebGLRenderer;
     private readonly scene = new THREE.Scene();
     private readonly daylight: Daylight;
+    private readonly shore: CoveShore;
     private surveySeconds = 0;
     private readonly camera = new THREE.PerspectiveCamera(verticalFovDegrees, 1, nearClip, 300);
     private readonly contacts = new ContactShadows();
@@ -141,7 +143,9 @@ export class FjordScene {
         this.graphics = graphics;
         this.renderer = new THREE.WebGLRenderer({ canvas, antialias: false });
         try {
-            this.daylight = createLandscape(this.scene);
+            const landscape = createLandscape(this.scene);
+            this.daylight = landscape.daylight;
+            this.shore = landscape.shore;
             this.skyline = new LandmarkSkyline(models, this.refresh);
             this.scene.add(this.skyline.root, this.lamps, this.worldEffect);
             this.meadow = new Meadow(this.daylight, models, this.refresh);
@@ -689,6 +693,7 @@ export class FjordScene {
         this.camera.rotation.set(pitch, yaw, 0, 'YXZ');
         this.showPlayPoses(frame, focus);
         this.worldEffect.draw(frame, {
+            shore: this.terrain ? undefined : this.shore,
             terrain: this.terrain,
             level: this.graphics.level,
             reduced: this.reducedMotion.matches

@@ -2,7 +2,7 @@ import {
     effectRadius,
     effectSeconds,
     type ActiveWorldEffect,
-    type WorldEffectControl
+    type TimedEffectControl
 } from '../abilities/world-effect.ts';
 import type { Terrain } from '../terrain/landscapes.ts';
 import { groundLevel } from '../terrain/voxel-world.ts';
@@ -26,8 +26,8 @@ export class WorldEffectSession {
         return this.active?.source;
     }
 
-    control(body: PlayObject | undefined, tick: number): WorldEffectControl | undefined {
-        if (!body || body.broken || !body.item.worldEffect) {
+    control(body: PlayObject | undefined, tick: number): TimedEffectControl | undefined {
+        if (!body || body.broken || !body.item.worldEffect || body.item.worldEffect === 'Rainbow bridge') {
             return;
         }
         return {
@@ -39,7 +39,7 @@ export class WorldEffectSession {
         };
     }
 
-    start(control: WorldEffectControl, tick: number) {
+    start(control: TimedEffectControl, tick: number) {
         this.active = {
             source: control.source,
             kind: control.kind,

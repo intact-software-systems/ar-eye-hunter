@@ -31,6 +31,7 @@ import type { Participant } from './participant.ts';
 import { suspendedBox, type Hoist } from './physics/mobile-crane.ts';
 import { transportTools } from './physics/transport-contact.ts';
 import type { Grip } from './physics/transports.ts';
+import type { RainbowBridge } from './rainbow-bridge.ts';
 import { resolveSwimHeading } from './swim-heading.ts';
 
 const gateLift = GRID_SIZE * BLOCK_SIZE + 1;
@@ -160,6 +161,8 @@ export class PlayObject {
 }
 
 export interface PlaySpace {
+    readonly rainbowBridge?: RainbowBridge;
+    readonly walkingFrom?: Footprint;
     readonly inventions?: boolean;
     readonly diving?: boolean;
     readonly terrain?: Terrain;

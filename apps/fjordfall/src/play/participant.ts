@@ -12,6 +12,7 @@ import {
 import { BLOCK_SIZE } from '../drawing/extrusion.ts';
 import { sampleAnimation } from '../parts/animation.ts';
 import type { inputTriggers, ObjectRule } from '../rules/object-rule.ts';
+import { onRainbowBridge } from '../terrain/travel-surface.ts';
 import { groundLevel, supportAt } from '../terrain/voxel-world.ts';
 import type { Footprint } from '../world/footprint.ts';
 import {
@@ -214,7 +215,12 @@ export class Participant {
         this.impulse = this.altitude > 0 ? this.impulse - this.gravity * step : 0;
         const from = driver?.box ?? this.pedestrian;
         const to = driver ? this.drive(input, driver) : this.walk(input);
-        const { box, contacts, stopped } = sweep({ from, to, driver, space: { ...space, altitude: this.altitude } });
+        const { box, contacts, stopped } = sweep({
+            from,
+            to,
+            driver,
+            space: { ...space, altitude: this.altitude, walkingFrom: driver ? undefined : from }
+        });
         this.updateFloor(space, box);
         if (driver) {
             // Measure the accepted segment before an impact changes the sign of the speed.
@@ -251,6 +257,9 @@ export class Participant {
     }
 
     private updateFloor(space: PlaySpace, box: Footprint) {
+        if (!this.driver && onRainbowBridge(box, space)) {
+            return;
+        }
         const driver = this.driver;
         if (space.terrain) {
             const floor = supportAt({

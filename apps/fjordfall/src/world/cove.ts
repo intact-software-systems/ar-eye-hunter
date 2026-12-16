@@ -5,3 +5,6 @@ export const COVE_GROUND = [
 ] as const;
 
 export const SPAWN = { x: 0, z: 10 } as const;
+
+export const WORKSHOP_ISLAND = { x: -13, width: 12 } as const;
+export const BRIDGE_PIER = { offset: 0.32, width: 0.95 } as const;

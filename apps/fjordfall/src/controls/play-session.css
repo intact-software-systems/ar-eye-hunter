@@ -244,4 +244,17 @@
 }
 .effect-button span { color: var(--mint); grid-row: span 2; font-size: 14px; }
 .effect-button small { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: 12px; }
-.world-effects { display: grid; grid-template-columns: repeat(2, 1fr); gap: 6px; }
+.world-effects { display: flex; flex-wrap: wrap; gap: 5px; }
+.inspector .world-effects button {
+    flex: 1 1 22%;
+    min-width: 0;
+    padding: 3px;
+    font-size: 14px;
+    line-height: 1.15;
+    overflow-wrap: anywhere;
+}
+
+.hud.top .crossing-button { width: min(320px, calc(100vw - 24px)); }
+.hud.top .crossing-button:disabled { opacity: 1; border-color: #ffda86; }
+.crossing-button:disabled span { color: #ffda86; }
+.crossing-button b { grid-column: 1 / -1; white-space: normal; overflow-wrap: anywhere; font-size: 13px; }

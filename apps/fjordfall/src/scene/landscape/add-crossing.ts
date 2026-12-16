@@ -1,4 +1,8 @@
-import { COVE_GROUND, SPAWN } from '../../world/cove.ts';
+import {
+    BRIDGE_PIER,
+    COVE_GROUND,
+    SPAWN
+} from '../../world/cove.ts';
 import type { LandscapeBlocks } from './landscape-blocks.ts';
 
 const gravel = [0xb49a80, 0xaf9583, 0xc5ac96, 0xb99e85, 0xc1a58c];
@@ -17,7 +21,7 @@ export function addCrossing(blocks: LandscapeBlocks, random: () => number): void
         const shadow = (z - bridge.minZ) % 4 === 0;
         blocks.add([0, -0.24, z + 0.25], [bridge.maxX - bridge.minX, 0.48, 0.5], shadow ? 0x7d635e : 0xb88b66);
     }
-    for (const x of [bridge.minX - 0.32, bridge.maxX + 0.32]) {
+    for (const x of [bridge.minX - BRIDGE_PIER.offset, bridge.maxX + BRIDGE_PIER.offset]) {
         addTruss(blocks, x);
         for (const y of [-0.46, 0.55, 1.05, 7.65]) {
             blocks.add([x, y, bridge.minZ + span / 2], [0.28, 0.18, span], orange);
@@ -56,7 +60,7 @@ function addTruss(blocks: LandscapeBlocks, x: number): void {
     for (let post = 0; post <= 4; post++) {
         const z = bridge.minZ + 0.4 + post * bay;
         blocks.add([x, 3.8, z], [0.44, 7.6, 0.4], orange);
-        blocks.add([x, -1.95, z], [0.95, 3.9, 0.78], 0x857b77);
+        blocks.add([x, -1.95, z], [BRIDGE_PIER.width, 3.9, 0.78], 0x857b77);
         for (const y of [0.42, 7.62]) {
             blocks.add([x, y, z], [0.58, 0.78, 0.56], 0xb74b21);
             for (const dx of [-0.18, 0.18]) {

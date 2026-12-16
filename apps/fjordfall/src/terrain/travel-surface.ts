@@ -11,6 +11,9 @@ export interface VehicleTravel {
 }
 
 export function supportedTravel(body: Footprint, space: PlaySpace, travel: VehicleTravel | false) {
+    if (!travel && onRainbowBridge(body, space)) {
+        return true;
+    }
     if (space.terrain) {
         if (!inside(space.terrain, body.x, body.z)) {
             return false;
@@ -18,12 +21,16 @@ export function supportedTravel(body: Footprint, space: PlaySpace, travel: Vehic
         if (travel && travel.altitude >= .1) {
             return true;
         }
-        return supportAt({
+        const floor = supportAt({
             world: space.terrain,
             point: body,
             feet: space.floor ?? 0,
             diving: travel ? travel.diving : space.diving
-        }) !== undefined;
+        });
+        if (!travel && space.walkingFrom && onRainbowBridge(space.walkingFrom, space)) {
+            return floor !== undefined && floor >= (space.floor ?? 0);
+        }
+        return floor !== undefined;
     }
     if (travel && (travel.afloat || travel.altitude >= .1)) {
         return true;
@@ -48,4 +55,17 @@ export function surfaceAllows(driver: PlayObject, box: Footprint, space: PlaySpa
         return driver.material === 'Wood' || enabled?.includes('Float');
     }
     return !enabled || enabled.includes('Drive') || !enabled.some((name) => name === 'Fly' || name === 'Float');
+}
+
+export function onRainbowBridge(body: Footprint, space: PlaySpace) {
+    const bridge = space.rainbowBridge;
+    if (!bridge || space.diving || (space.floor ?? 0) !== bridge.floor) {
+        return false;
+    }
+    const { start, end, width } = bridge;
+    const along = start.x === end.x ? 'z' : 'x';
+    const across = along === 'z' ? 'x' : 'z';
+    return body[along] >= Math.min(start[along], end[along]) &&
+        body[along] <= Math.max(start[along], end[along]) &&
+        Math.abs(body[across] - start[across]) <= width / 2;
 }

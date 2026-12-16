@@ -5,8 +5,10 @@ import {
     useState
 } from 'react';
 
+import { bridgeReach } from '../play/rainbow-bridge.ts';
 import type { RuleFocus } from '../rules/rule-editor.tsx';
 import {
+    bridgeDrawingRange,
     effectRadius,
     effectSeconds,
     worldEffects,
@@ -14,6 +16,7 @@ import {
 } from './world-effect.ts';
 
 const effectHelp: Record<WorldEffect, string> = {
+    'Rainbow bridge': 'Walk across a gap. Stand on a bank within ' + bridgeDrawingRange + ' m of this drawing.',
     'Rainbow trail': 'Leave a ribbon of colour. It cannot carry you across water.',
     Rain: 'Make a small shower around your drawing.',
     Warmth: 'Cast amber light around your drawing.',
@@ -71,16 +74,24 @@ export function WorldEffectSettings({ studio, item, close }: RuleFocus & { reado
                 ))}
             </div>
             <p>{effectHelp[kind]}</p>
-            <p>
-                Solo play · Tap Start nearby. The effect follows your drawing for {effectSeconds} s in a {effectRadius}
-                {' '}
-                m radius. Stop anytime.
-            </p>
-            {worldEffect && <button disabled={busy} onClick={() => keep(withoutEffect)}>Remove ability</button>}
+            {kind === 'Rainbow bridge'
+                ? (
+                    <p>
+                        Face the far bank and tap Start. Up to {bridgeReach}{' '}
+                        m · Stays until you tap Stop on land or leave play.
+                    </p>
+                )
+                : (
+                    <p>
+                        Solo play · Tap Start nearby. The effect follows your drawing for {effectSeconds} s in a{' '}
+                        {effectRadius} m radius. Stop anytime.
+                    </p>
+                )}
             <div className="row try-actions">
                 <button disabled={busy} onClick={() => studio.tryObject(draft, 'World effect')}>
                     Try World effect
                 </button>
+                {worldEffect && <button disabled={busy} onClick={() => keep(withoutEffect)}>Remove ability</button>}
                 <button disabled={busy} className="primary" onClick={() => keep(draft)}>Keep ability</button>
             </div>
         </>

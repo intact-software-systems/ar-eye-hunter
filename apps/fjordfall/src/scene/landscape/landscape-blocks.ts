@@ -7,6 +7,10 @@ export class LandscapeBlocks {
     private readonly transforms: THREE.Matrix4[] = [];
     private readonly colors: number[] = [];
 
+    get count() {
+        return this.transforms.length;
+    }
+
     add(center: BlockCenter, size: BlockSize, color: number): void {
         this.transforms.push(new THREE.Matrix4().makeScale(...size).setPosition(...center));
         this.colors.push(color);

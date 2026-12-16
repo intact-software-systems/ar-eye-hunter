@@ -1,14 +1,16 @@
+import { WORKSHOP_ISLAND } from '../../world/cove.ts';
 import type { LandscapeBlocks } from './landscape-blocks.ts';
 
 const timber = 0x623a2d;
 
 export function addWorkshop(blocks: LandscapeBlocks): void {
-    for (let i = 0; i < 12; i++) {
+    const { x, width } = WORKSHOP_ISLAND;
+    for (let i = 0; i < width; i++) {
         const height = 3.1 + Math.sin(i * 19) * 0.4;
-        blocks.add([-18.5 + i, -0.8, -13], [1, height + 2, 10 + (i % 4) * 0.5], 0x736c65);
+        blocks.add([x - width / 2 + 0.5 + i, -0.8, -13], [1, height + 2, 10 + (i % 4) * 0.5], 0x736c65);
     }
-    blocks.add([-13, 2, -13], [11.8, 1, 10], 0x858160);
-    blocks.add([-13, 2.58, -12], [11.8, 0.16, 8], 0xad754b);
+    blocks.add([x, 2, -13], [width - 0.2, 1, 10], 0x858160);
+    blocks.add([x, 2.58, -12], [width - 0.2, 0.16, 8], 0xad754b);
     blocks.add([-13, 4.65, -13], [9, 4, 6], timber);
     for (let x = -17; x <= -9; x++) {
         blocks.add([x, 4.65, -10], [0.92, 4, 0.24], 0xac6237);

@@ -1,11 +1,12 @@
 import { useState, type PointerEvent } from 'react';
 
-import { effectRadius } from '../abilities/world-effect.ts';
+import { effectRadius, type RainbowBridgeControl } from '../abilities/world-effect.ts';
 import { isBrokenBridge } from '../games/broken-bridge.ts';
 import { adventureFor, type Adventure } from '../games/create-adventure.ts';
 import { standingLabel, type GameStatus } from '../games/game-definition.ts';
 import { HostControls } from '../multiplayer/host-controls.tsx';
 import { QuickMessages, RoomNote } from '../multiplayer/quick-messages.tsx';
+import { bridgeReach } from '../play/rainbow-bridge.ts';
 import { RepeatSwimmer } from '../swimming/repeat-swimmer.tsx';
 import type { WorldObject } from '../world/fjord-world.ts';
 import { portalLabel } from '../world/studio-view.ts';
@@ -147,6 +148,9 @@ function EffectButton({ session }: { readonly session: PlayControls['session']; 
     if (!control) {
         return null;
     }
+    if (control.kind === 'Rainbow bridge') {
+        return <BridgeButton session={session} control={control} />;
+    }
     const label = (control.active ? 'Stop ' : 'Start ') + control.kind;
     return (
         <button
@@ -158,6 +162,28 @@ function EffectButton({ session }: { readonly session: PlayControls['session']; 
             <span>{label}</span>
             <small>{control.name}</small>
             <small>{effectRadius} m radius · {control.seconds} s</small>
+        </button>
+    );
+}
+
+function BridgeButton(
+    { session, control }: { readonly session: PlayControls['session']; readonly control: RainbowBridgeControl; }
+) {
+    const label = (control.active ? 'Stop ' : 'Start ') + control.kind;
+    const extent = control.bridge ? Math.ceil(control.bridge.length) + ' m' : bridgeReach + ' m reach';
+    const hint = control.issue || (control.active ? 'Safe to stop here.' : 'Face across the gap and tap Start.');
+    return (
+        <button
+            className="effect-button crossing-button"
+            aria-label={label}
+            aria-description={[control.name, control.direction, extent, 'Until Stop', hint].join(' · ')}
+            disabled={!!control.issue}
+            onClick={() => session.changeEffect(control)}
+        >
+            <span>{label}</span>
+            <small>{control.direction} · {extent}</small>
+            <small>Until Stop</small>
+            <b>{hint}</b>
         </button>
     );
 }

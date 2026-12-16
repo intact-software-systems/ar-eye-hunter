@@ -4,12 +4,17 @@ import { createSeededRandom } from '@shared/random/create-seeded-random.ts';
 
 import { addCrossing } from './add-crossing.ts';
 import { addFjord } from './add-fjord.ts';
-import { addShore } from './add-shore.ts';
+import { addShore, CoveShore } from './add-shore.ts';
 import { addWorkshop } from './add-workshop.ts';
 import { Daylight } from './daylight.ts';
 import { LandscapeBlocks } from './landscape-blocks.ts';
 
-export function createLandscape(scene: THREE.Scene): Daylight {
+interface Landscape {
+    readonly daylight: Daylight;
+    readonly shore: CoveShore;
+}
+
+export function createLandscape(scene: THREE.Scene): Landscape {
     const daylight = new Daylight(scene);
     scene.add(createSky());
 
@@ -17,14 +22,15 @@ export function createLandscape(scene: THREE.Scene): Daylight {
     const grain = createGrain(createSeededRandom(275));
     const crossing = new LandscapeBlocks();
     addCrossing(crossing, random);
-    addShore(crossing, random);
+    const ledges = addShore(crossing, random);
     addWorkshop(crossing);
-    scene.add(crossing.createMesh(grain));
+    const mesh = crossing.createMesh(grain);
+    scene.add(mesh);
 
     const fjord = new LandscapeBlocks();
     addFjord(fjord, random);
     scene.add(fjord.createMesh(grain));
-    return daylight;
+    return { daylight, shore: new CoveShore(ledges, mesh) };
 }
 
 function createSky(): THREE.Mesh {

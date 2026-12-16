@@ -4,12 +4,16 @@ import type { ActiveWorldEffect } from '../../abilities/world-effect.ts';
 import type { SoloFrame } from '../../play/solo-play.ts';
 import type { Terrain } from '../../terrain/landscapes.ts';
 import { groundLevel } from '../../terrain/voxel-world.ts';
+import { disposeTree } from '../dispose-tree.ts';
+import type { CoveShore } from '../landscape/add-shore.ts';
 import { ContactShadows, receivesContact } from '../landscape/contact-shadows.ts';
 import type { FogLamps } from '../landscape/fog-lamps.ts';
 import { EffectMarks } from './effect-marks.ts';
+import { RainbowDeck } from './rainbow-deck.ts';
 import { RainbowTrail } from './rainbow-trail.ts';
 
 interface EffectView {
+    readonly shore?: CoveShore;
     readonly terrain: Terrain | undefined;
     readonly level: number;
     readonly reduced: boolean;
@@ -23,6 +27,7 @@ export class WorldEffectDisplay extends THREE.Group {
     private readonly marks = new EffectMarks();
     private readonly trail = new RainbowTrail();
     private active?: ActiveWorldEffect;
+    private deck?: RainbowDeck;
 
     constructor(lamps: FogLamps) {
         super();
@@ -33,13 +38,32 @@ export class WorldEffectDisplay extends THREE.Group {
     }
 
     reset() {
+        if (this.deck) {
+            this.deck.removeFromParent();
+            disposeTree(this.deck);
+            this.deck = undefined;
+        }
         this.visible = false;
         this.pool.visible = false;
         this.trail.reset();
         this.active = undefined;
     }
 
-    draw(frame: Pick<SoloFrame, 'camera' | 'tick' | 'effect' | 'poses'>, view: EffectView) {
+    draw(frame: Pick<SoloFrame, 'camera' | 'tick' | 'effect' | 'rainbowBridge' | 'poses'>, view: EffectView) {
+        if (frame.rainbowBridge) {
+            if (this.deck?.bridge !== frame.rainbowBridge) {
+                this.reset();
+                this.visible = true;
+                this.marks.visible = false;
+                this.deck = new RainbowDeck(frame.rainbowBridge, view.shore);
+                this.add(this.deck);
+            }
+            return;
+        }
+        this.drawTimed(frame, view);
+    }
+
+    private drawTimed(frame: Pick<SoloFrame, 'camera' | 'tick' | 'effect' | 'poses'>, view: EffectView) {
         const { tick, effect, camera } = frame;
         if (!effect) {
             this.reset();
@@ -59,6 +83,7 @@ export class WorldEffectDisplay extends THREE.Group {
         this.active = effect;
         this.visible = true;
         this.pool.visible = false;
+        this.marks.visible = true;
         this.marks.count = 0;
         this.marks.position.set(pose.x, pose.y, pose.z);
         const seconds = view.reduced ? 2 : (tick - effect.startTick) / 60;

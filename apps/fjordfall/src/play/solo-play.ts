@@ -34,6 +34,8 @@ import {
     type PlayObject,
     type WalkingPosition
 } from './play-space.ts';
+import type { RainbowBridge } from './rainbow-bridge.ts';
+import { RainbowCrossing } from './rainbow-crossing.ts';
 import { swimShore } from './swim.ts';
 import {
     swimmerControls,
@@ -110,6 +112,7 @@ export interface SoloFrame extends PlayFrame {
         readonly swimTicks?: number;
         readonly travel?: { readonly flying: boolean; readonly metres: number; };
     })[];
+    readonly rainbowBridge?: RainbowBridge;
     readonly effect?: ActiveWorldEffect;
     readonly food?: GroundPoint & { readonly y: number; };
     readonly depth?: number;
@@ -187,6 +190,7 @@ export class SoloPlay {
             floor: exclude?.driver?.floor ?? exclude?.floor
         };
     }
+    private readonly bridgeTrial: boolean;
     private readonly previewId?: string;
     private readonly previewMode?: SoloPlay.Preview['mode'];
     private readonly trial?: AbilityTrial;
@@ -217,7 +221,11 @@ export class SoloPlay {
             this.bridge = BridgeDelivery.start(this.byId);
         }
         const target = previewId ? this.byId.get(previewId) : undefined;
-        this.effects = new WorldEffectSession(preview?.test === 'World effect' ? target : undefined, world.terrain);
+        this.bridgeTrial = preview?.test === 'World effect' && target?.item.worldEffect === 'Rainbow bridge';
+        this.effects = new WorldEffectSession(
+            preview?.test === 'World effect' && !this.bridgeTrial ? target : undefined,
+            world.terrain
+        );
         const name = target?.item.abilities?.enabled.find((ability) => ability === preview?.test);
         if (target && name) {
             this.trial = new AbilityTrial(target, name);
@@ -380,16 +388,28 @@ export class SoloPlay {
         }
     }
 
+    private readonly crossing = new RainbowCrossing();
     private readonly effects: WorldEffectSession;
     effectControl(view?: SwimmerView | 'Fly'): WorldEffectControl | undefined {
         const player = this.players.get('solo');
         if (!player || this.access || this.game || player.spectating) {
             return;
         }
+        if (this.crossing.bridge) {
+            return this.crossing.control(player, this.space(player));
+        }
         const source = this.effects.source ?? this.previewId ?? (view === 'Fly'
             ? undefined
             : view?.id ?? player.driver?.item.id ?? player.held?.item.id ?? this.nearbyEffect(player));
-        return this.effects.control(source ? this.byId.get(source) : undefined, this.tick);
+        const body = source ? this.byId.get(source) : undefined;
+        const timed = this.effects.control(body, this.tick);
+        if (
+            timed || view || player.driver || this.bridge ||
+            !this.objects.some((object) => object.item.worldEffect === 'Rainbow bridge')
+        ) {
+            return timed;
+        }
+        return this.crossing.control(player, this.space(player), body);
     }
 
     private nearbyEffect(player: Participant) {
@@ -408,7 +428,10 @@ export class SoloPlay {
         if (!control || control.source !== source || control.active === start) {
             return;
         }
-        if (start) {
+        if (control.kind === 'Rainbow bridge') {
+            this.crossing.change(control);
+        }
+        else if (start) {
             this.effects.start(control, this.tick);
         }
         else {
@@ -487,6 +510,10 @@ export class SoloPlay {
         }
         const body = this.byId.get(id);
         if (!body || this.players.size || body.broken) {
+            return;
+        }
+        if (this.bridgeTrial) {
+            this.players.set('solo', this.crossing.trialPlayer(body, this.space()));
             return;
         }
         if (body.item.swim && !meeting) {
@@ -616,9 +643,13 @@ export class SoloPlay {
                 };
             }
         }
-        return this.effects.show(this.meal?.show(display) ?? display, input);
+        display = this.meal?.show(display) ?? display;
+        return this.crossing.bridge
+            ? { ...display, rainbowBridge: this.crossing.bridge }
+            : this.effects.show(display, input);
     }
     advanceRoom(elapsedSeconds: number, inputs: ReadonlyMap<string, PlayInput | TickInput>) {
+        this.crossing.clear();
         this.effects.stop();
         this.stopWatchingRelease();
         return this.simulate(elapsedSeconds, inputs);
@@ -697,7 +728,7 @@ export class SoloPlay {
                 player.move({
                     source: inputs.get(player.id)!,
                     tail,
-                    space: { ...this.space(player), inventions },
+                    space: { ...this.space(player), inventions, rainbowBridge: this.crossing.bridge },
                     tick: this.tick
                 });
             }

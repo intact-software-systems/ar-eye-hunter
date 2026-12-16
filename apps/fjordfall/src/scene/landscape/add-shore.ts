@@ -1,12 +1,59 @@
+import * as THREE from 'three';
+
 import { COVE_GROUND } from '../../world/cove.ts';
 import type { LandscapeBlocks } from './landscape-blocks.ts';
 
-export function addShore(blocks: LandscapeBlocks, random: () => number): void {
+interface FlowerLedge {
+    readonly x: number;
+    readonly first: number;
+    readonly end: number;
+}
+
+const ledgeWidth = .85;
+
+export class CoveShore {
+    private readonly ledges: readonly FlowerLedge[];
+    private readonly mesh: THREE.InstancedMesh;
+    private readonly raised = new Map<number, THREE.Matrix4>();
+
+    constructor(ledges: readonly FlowerLedge[], mesh: THREE.InstancedMesh) {
+        this.ledges = ledges;
+        this.mesh = mesh;
+    }
+
+    openLandings(x: number, width: number) {
+        const lowered = new THREE.Matrix4();
+        for (const ledge of this.ledges) {
+            if (Math.abs(ledge.x - x) >= (ledgeWidth + width) / 2) {
+                continue;
+            }
+            for (let i = ledge.first; i < ledge.end; i++) {
+                const original = new THREE.Matrix4();
+                this.mesh.getMatrixAt(i, original);
+                this.raised.set(i, original);
+                // Sink the entire patch, including its tallest flowers, below the deck's underside.
+                this.mesh.setMatrixAt(i, lowered.makeTranslation(0, -1.4, 0).multiply(original));
+            }
+        }
+        this.mesh.instanceMatrix.needsUpdate = true;
+    }
+
+    restore() {
+        for (const [i, original] of this.raised) {
+            this.mesh.setMatrixAt(i, original);
+        }
+        this.raised.clear();
+        this.mesh.instanceMatrix.needsUpdate = true;
+    }
+}
+
+export function addShore(blocks: LandscapeBlocks, random: () => number): readonly FlowerLedge[] {
+    const ledges: FlowerLedge[] = [];
     const [nearBank, bridge, farBank] = COVE_GROUND;
     for (const bank of [nearBank, farBank]) {
         const direction = bank === nearBank ? -1 : 1;
         const edge = bank === nearBank ? bank.minZ : bank.maxZ;
-        addWildflowers(blocks, edge + direction * 0.4, random);
+        ledges.push(...addWildflowers(blocks, edge + direction * 0.4, random));
         for (const side of [-1, 1]) {
             for (let x = bridge.maxX + 0.75; x < bank.maxX; x += 1.1) {
                 const z = edge + direction * (1.4 + random() * 0.35);
@@ -24,15 +71,18 @@ export function addShore(blocks: LandscapeBlocks, random: () => number): void {
             }
         }
     }
+    return ledges;
 }
 
-function addWildflowers(blocks: LandscapeBlocks, z: number, random: () => number): void {
+function addWildflowers(blocks: LandscapeBlocks, z: number, random: () => number): FlowerLedge[] {
+    const ledges: FlowerLedge[] = [];
     const [bank, bridge] = COVE_GROUND;
     for (const side of [-1, 1]) {
-        for (let x = bridge.maxX + 0.6; x < bank.maxX; x += 0.85) {
+        for (let x = bridge.maxX + 0.6; x < bank.maxX; x += ledgeWidth) {
+            const first = blocks.count;
             const height = random() * 0.7;
-            blocks.add([side * x, height / 2 - 1.85, z], [0.85, height + 3.5, 0.78], 0x898078);
-            blocks.add([side * x, height - 0.05, z], [0.85, 0.1, 0.78], 0x88a140);
+            blocks.add([side * x, height / 2 - 1.85, z], [ledgeWidth, height + 3.5, 0.78], 0x898078);
+            blocks.add([side * x, height - 0.05, z], [ledgeWidth, 0.1, 0.78], 0x88a140);
             for (let i = 0; i < 4; i++) {
                 const stemX = side * x + random() * 0.7 - 0.35;
                 const stemZ = z + random() * 0.5 - 0.25;
@@ -42,6 +92,8 @@ function addWildflowers(blocks: LandscapeBlocks, z: number, random: () => number
                     blocks.add([stemX, height + length, stemZ], [0.12, 0.13, 0.12], i % 2 ? 0xffad47 : 0xe085b1);
                 }
             }
+            ledges.push({ x: side * x, first, end: blocks.count });
         }
     }
+    return ledges;
 }
