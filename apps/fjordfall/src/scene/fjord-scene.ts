@@ -32,6 +32,7 @@ import { ContactShadows } from './landscape/contact-shadows.ts';
 import { createLandscape } from './landscape/create-landscape.ts';
 import type { Daylight } from './landscape/daylight.ts';
 import { FogLamps } from './landscape/fog-lamps.ts';
+import { ChimneySmoke } from './landscape/landmarks/chimney-smoke.ts';
 import { LandmarkSkyline } from './landscape/landmarks/landmark-skyline.ts';
 import { LandscapeEffects } from './landscape/landscape-effects.ts';
 import { LostLighthouse } from './landscape/lost-lighthouse.ts';
@@ -99,6 +100,7 @@ export class FjordScene {
     private readonly worldEffect = new WorldEffectDisplay(this.lamps);
     private readonly renderer: THREE.WebGLRenderer;
     private readonly scene = new THREE.Scene();
+    private readonly smoke = new ChimneySmoke(this.scene);
     private readonly daylight: Daylight;
     private readonly shore: CoveShore;
     private surveySeconds = 0;
@@ -292,6 +294,7 @@ export class FjordScene {
                 this.showSelection(entry, preview && preview.invalid);
             }
         }
+        this.smoke.show(this.objects.values());
     }
 
     private removeOutdated(objects: readonly WorldObject[]) {
@@ -386,6 +389,7 @@ export class FjordScene {
     edit(options: Omit<BuildCamera.Workspace, 'companions'> & { companions?: readonly WorldObject[]; }) {
         this.contacts.visible = false;
         this.playing = false;
+        this.smoke.reset();
         this.worldEffect.reset();
         this.lamps.reset();
         this.lastPlay = undefined;
@@ -692,6 +696,11 @@ export class FjordScene {
         }
         this.camera.rotation.set(pitch, yaw, 0, 'YXZ');
         this.showPlayPoses(frame, focus);
+        this.smoke.play(frame.tick, frame.camera, {
+            terrain: this.terrain,
+            level: this.graphics.level,
+            reduced: this.reducedMotion.matches
+        });
         this.worldEffect.draw(frame, {
             shore: this.terrain ? undefined : this.shore,
             terrain: this.terrain,

@@ -60,7 +60,7 @@ dialog.landmark-gallery {
     padding: 6px 2px;
 }
 
-.landmark-shelves svg {
+.landmark-shelves section > div svg {
     width: 72px;
     height: 72px;
 }
@@ -82,8 +82,22 @@ dialog.landmark-gallery {
         gap: 4px;
         padding-block: 6px;
     }
-    .landmark-shelves svg {
+    .landmark-shelves section > div svg {
         width: 52px;
         height: 52px;
     }
+}
+
+.inspector .village-shelf > button {
+    width: 100%;
+    flex-direction: row;
+    gap: 8px;
+}
+
+.village-shelf p {
+    margin: 8px 0;
+}
+
+.village-shelf > div {
+    margin-top: 8px;
 }

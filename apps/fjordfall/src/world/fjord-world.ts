@@ -5,6 +5,7 @@ import { createSketch, type Sketch } from '../drawing/extrusion.ts';
 import type { PaintProperties, surfaceEffects } from '../drawing/palette.ts';
 import type { GameDefinition } from '../games/game-definition.ts';
 import { bakedSketch, type Drawing } from '../layers/drawing-layers.ts';
+import type { VillagePart } from '../library/village/village-part.ts';
 import type { ObjectPart } from '../parts/part-selection.ts';
 import type { Behavior } from '../play/autonomy.ts';
 import type { materials, Physics } from '../play/material-physics.ts';
@@ -61,6 +62,7 @@ type InkFinish = PaintProperties | { readonly style: NonNullable<PaintProperties
 export interface WorldObject extends GroundPoint {
     readonly id: string;
     readonly libraryVersion?: string;
+    readonly villagePart?: VillagePart;
     readonly disabledRules?: readonly LinkedRule[];
     readonly group?: string;
     readonly name: string;

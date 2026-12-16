@@ -33,6 +33,7 @@ interface Clearance {
 
 const reach = 24;
 const nearby = computeOffsets();
+const snapped = nearby.filter(({ x, z }) => Number.isInteger(x) && Number.isInteger(z));
 
 export function findSpot(
     world: FjordWorld,
@@ -64,12 +65,9 @@ export function findSpot(
     const unit = gridSnap ? 1 : 2;
     const originX = Math.round(pending.x * unit) / unit;
     const originZ = Math.round(pending.z * unit) / unit;
-    for (const delta of nearby) {
+    for (const delta of gridSnap ? snapped : nearby) {
         if (delta.x ** 2 + delta.z ** 2 > radius ** 2) {
             break;
-        }
-        if (gridSnap && (!Number.isInteger(delta.x) || !Number.isInteger(delta.z))) {
-            continue;
         }
         const x = originX + delta.x;
         const z = originZ + delta.z;
@@ -80,15 +78,21 @@ export function findSpot(
     return 'No clear ' + surface.toLowerCase() + ' spot within ' + radius + ' m. Try another area.';
 }
 
-function createClearanceCheck(world: FjordWorld, surface: Surface, { members, clearAhead }: Clearance) {
-    const [pending] = members;
+// A building needs one level foundation, even where individual pieces would fit on different terraces.
+export function findBuildingSite(world: FjordWorld, foundation: Footprint): GroundPoint | undefined {
+    const clear = createSiteCheck(world, 'Land', []);
+    for (const delta of nearby) {
+        const box = { ...foundation, x: foundation.x + delta.x, z: foundation.z + delta.z };
+        if (clear(box)) {
+            return box;
+        }
+    }
+}
+
+function createSiteCheck(world: FjordWorld, surface: Surface, members: readonly WorldObject[]) {
     const fits = world.terrain
         ? createTerrainFitCheck(world.terrain, surface)
         : (box: Footprint) => fitsCove(box, surface);
-    const shapes = members.map((item) => ({
-        box: computeTravelBounds(item, clearAhead),
-        clearance: item.swim ? swimClearance(item) : undefined
-    }));
     const obstacles = world.objects.filter((item) => !members.some((member) => member.id === item.id)).map((item) =>
         computeFootprint(item)
     );
@@ -96,11 +100,21 @@ function createClearanceCheck(world: FjordWorld, surface: Surface, { members, cl
     if (world.game) {
         obstacles.push({ ...spawnPad, ...world.game.spawn });
     }
+    return (box: Footprint) => fits(box) && !obstacles.some((other) => overlaps(box, other));
+}
+
+function createClearanceCheck(world: FjordWorld, surface: Surface, { members, clearAhead }: Clearance) {
+    const [pending] = members;
+    const clearSite = createSiteCheck(world, surface, members);
+    const shapes = members.map((item) => ({
+        box: computeTravelBounds(item, clearAhead),
+        clearance: item.swim ? swimClearance(item) : undefined
+    }));
 
     return function clear (point: GroundPoint) {
         for (const { box, clearance } of shapes) {
             const moved = { ...box, x: point.x + (box.x - pending.x), z: point.z + (box.z - pending.z) };
-            if (!fits(moved) || obstacles.some((other) => overlaps(moved, other))) {
+            if (!clearSite(moved)) {
                 return false;
             }
             if (clearance && world.terrain && !swimmingWater(world.terrain, moved, clearance)) {
