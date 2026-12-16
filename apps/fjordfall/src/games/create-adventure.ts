@@ -13,6 +13,8 @@ import { createCloudKingdom } from './fantasy/cloud-kingdom.ts';
 import { createDeepBlue } from './fantasy/deep-blue.ts';
 import { fantasyDestination } from './fantasy/destination.ts';
 import { createDragonIsland } from './fantasy/dragon-island.ts';
+import { createEnchantedForest } from './fantasy/enchanted-forest.ts';
+import { createForgottenValley } from './fantasy/forgotten-valley.ts';
 import { journeyFor } from './fantasy/journeys.ts';
 import type { Objective } from './game-definition.ts';
 import { instantiate } from './templates.ts';
@@ -23,7 +25,9 @@ export type Adventure =
     | 'The Broken Bridge'
     | 'The Deep Blue'
     | 'Cloud Kingdom'
-    | 'Dragon Island';
+    | 'Dragon Island'
+    | 'The Enchanted Forest'
+    | 'The Forgotten Valley';
 export type AdventurePower = 'Drive' | 'Fly' | 'Boat' | Gait;
 
 function createCrossing(rocky: boolean): readonly Objective[] {
@@ -108,6 +112,10 @@ function buildCourse({ adventure, world, ride, rocky }: CourseInput) {
             return createLighthouse(world, ride, rocky);
         case 'The Broken Bridge':
             return brokenBridge(world, ride);
+        case 'The Enchanted Forest':
+            return createEnchantedForest(world, ride);
+        case 'The Forgotten Valley':
+            return createForgottenValley(world, ride);
         case 'Cloud Kingdom':
             return createCloudKingdom(world, ride);
         case 'Dragon Island':

@@ -701,6 +701,11 @@ export class FjordScene {
         this.camera.rotation.set(pitch, yaw, frame.camera.roll ?? 0, 'YXZ');
         this.showPlayPoses(frame, focus);
         this.smoke.play(frame.tick, frame.camera, {
+            workshop: this.destination === 'The Forgotten Valley' && frame.poses.some((pose) =>
+                    pose.id === 'workshop' && pose.lit
+                )
+                ? this.objects.get('workshop')
+                : undefined,
             terrain: this.terrain,
             level: this.graphics.level,
             reduced: this.reducedMotion.matches
@@ -772,7 +777,12 @@ export class FjordScene {
             if (mesh.visible && focus === pose.id) {
                 this.showSelection(entry, false);
             }
-            if (pose.id === 'ride' && this.destination === 'Dragon Island' && frame.game?.inventory.includes('Ember')) {
+            if (pose.id === 'ride' && this.destination === 'The Enchanted Forest') {
+                this.lamps.lightDrawing(pose, '#ffcb65');
+            }
+            else if (
+                pose.id === 'ride' && this.destination === 'Dragon Island' && frame.game?.inventory.includes('Ember')
+            ) {
                 this.lamps.lightDrawing(pose, '#ff6220');
             }
             else if (pose.lit && !this.reducedMotion.matches) {

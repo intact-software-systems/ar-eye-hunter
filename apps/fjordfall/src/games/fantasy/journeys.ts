@@ -62,6 +62,49 @@ const journeys = [
                 '  RRY   RRY'
             ]
         }
+    },
+    {
+        name: 'The Enchanted Forest',
+        powers: ['Drive'],
+        instructions: 'Light both lamps to wake the Heart Tree. At the pine follow mushrooms left or fireflies right.',
+        pitch: 'Take a lantern into a forest that sleeps under the stars.',
+        example: {
+            name: 'Lantern',
+            rows: [
+                '     NNN',
+                '    N   N',
+                '    N   N',
+                '   BBBBBBB',
+                '  NNNNNNNNN',
+                '   NYWWWYN',
+                '   NYWWWYN',
+                '   NYWWWYN',
+                '   NYWWWYN',
+                '   NRRRRRN',
+                '  BBBBBBBBB'
+            ]
+        }
+    },
+    {
+        name: 'The Forgotten Valley',
+        powers: ['Drive'],
+        instructions:
+            'Collect the gear and coil. Follow the pines or mill wheels to forge a motor and restart the workshop.',
+        pitch: 'Make a machine to bring a silent workshop back to life.',
+        example: {
+            name: 'Tinker',
+            rows: [
+                '  NNN',
+                '   R    YYYYY',
+                '   R    YWWNY',
+                '  BBBBBBBWWNY',
+                ' YBBBBBBYYYYYY',
+                ' YWRRRRRRRRRRR',
+                ' NNNNNNNNNNNNN',
+                '  NYN     NYN',
+                '  NNN     NNN'
+            ]
+        }
     }
 ] satisfies {
     name: Adventure;

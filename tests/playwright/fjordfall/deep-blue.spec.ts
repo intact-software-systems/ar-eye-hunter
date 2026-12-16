@@ -17,6 +17,22 @@ const missions = [
         forward: 'Forward',
         first: 'Collect Ember',
         after: 'Reach Dragon via fire left or ice right'
+    },
+    {
+        name: 'The Enchanted Forest',
+        starter: 'Lantern',
+        forward: 'Gas',
+        first: 'Reach Dusk lamp',
+        after: 'Reach Dawn lamp',
+        steps: 3
+    },
+    {
+        name: 'The Forgotten Valley',
+        starter: 'Tinker',
+        forward: 'Gas',
+        first: 'Collect Gear',
+        after: 'Collect Coil',
+        steps: 4
     }
 ];
 
@@ -42,7 +58,7 @@ for (const mission of missions) {
             await button(page, 'Crawl').click();
         }
         await button(page, 'Start adventure').click();
-        await expect(page.getByText('Quest 0 / 2 · ' + mission.first)).toBeVisible();
+        await expect(page.getByText('Quest 0 / ' + (mission.steps ?? 2) + ' · ' + mission.first)).toBeVisible();
         await expect(button(page, hasTouch ? 'Exit ' + mission.starter : 'Exit My ride')).toBeVisible();
         await picture(page, mission.starter);
         if (hasTouch) {
@@ -53,7 +69,7 @@ for (const mission of missions) {
             await page.keyboard.down('w');
         }
         try {
-            await expect(page.getByText('Quest 1 / 2 · ' + mission.after)).toBeVisible({
+            await expect(page.getByText('Quest 1 / ' + (mission.steps ?? 2) + ' · ' + mission.after)).toBeVisible({
                 timeout: 16000
             });
         }

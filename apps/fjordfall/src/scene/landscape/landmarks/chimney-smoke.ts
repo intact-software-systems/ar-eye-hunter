@@ -7,6 +7,7 @@ import { disposeTree } from '../../dispose-tree.ts';
 import { EffectMarks } from '../../world-effect/effect-marks.ts';
 
 interface SmokeView {
+    readonly workshop?: CreationMesh;
     readonly level: number;
     readonly reduced: boolean;
     readonly terrain: Terrain | undefined;
@@ -55,6 +56,15 @@ export class ChimneySmoke {
         }
         const limit = view.level ? 8 : 4;
         let burning = 0;
+        const mill = view.workshop?.root;
+        if (mill?.visible && mill.position.distanceToSquared(camera) <= 48 ** 2) {
+            for (const [x, y] of [[-1.2, 2.8], [.8, 2.6]]) {
+                const opening = mill.localToWorld(new THREE.Vector3(x, y, 0));
+                if (this.emit({ opening, camera, view, tick, scale: 1 })) {
+                    burning++;
+                }
+            }
+        }
         for (const chimney of this.chimneys) {
             if (!chimney.root.visible || chimney.root.position.distanceToSquared(camera) > 48 ** 2) {
                 continue;
@@ -66,13 +76,7 @@ export class ChimneySmoke {
             const opening = bounds.getCenter(new THREE.Vector3());
             opening.y = bounds.max.y;
             const scale = Math.min(1.6, chimney.root.scale.y);
-            const clearance = computeClearance(camera, opening, scale);
-            if (!clearance || covered(view.terrain, opening)) {
-                continue;
-            }
-            const seconds = view.reduced ? 0 : tick / 60;
-            this.plume(opening, scale, { seconds, count: view.reduced || !view.level ? 4 : 8, clearance });
-            if (++burning === limit) {
+            if (this.emit({ opening, camera, view, tick, scale }) && ++burning === limit) {
                 break;
             }
         }
@@ -80,6 +84,24 @@ export class ChimneySmoke {
             this.smoke.visible = true;
             this.smoke.finish();
         }
+    }
+
+    private emit(
+        { opening, camera, view, tick, scale }: {
+            readonly opening: THREE.Vector3;
+            readonly camera: THREE.Vector3Like;
+            readonly view: SmokeView;
+            readonly tick: number;
+            readonly scale: number;
+        }
+    ) {
+        const clearance = computeClearance(camera, opening, scale);
+        if (!clearance || covered(view.terrain, opening)) {
+            return false;
+        }
+        const seconds = view.reduced ? 0 : tick / 60;
+        this.plume(opening, scale, { seconds, count: view.reduced || !view.level ? 4 : 8, clearance });
+        return true;
     }
 
     private plume(opening: THREE.Vector3, scale: number, { seconds, count, clearance }: Plume) {

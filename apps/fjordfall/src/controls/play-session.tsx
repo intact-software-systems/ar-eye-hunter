@@ -116,6 +116,8 @@ export function AdventureScore({ adventure, game, replay, guide, companionName }
     const victory = {
         'The Broken Bridge': 'Parcel delivered!',
         'The Lost Lighthouse': 'Lighthouse lit!',
+        'The Enchanted Forest': 'The Heart Tree wakes!',
+        'The Forgotten Valley': 'Workshop running!',
         'Cloud Kingdom': 'Sky Crown lit!',
         'Dragon Island': 'The dragon wakes!',
         'The Deep Blue': 'The sunken bell rings!',

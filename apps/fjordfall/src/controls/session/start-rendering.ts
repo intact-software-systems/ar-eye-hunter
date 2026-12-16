@@ -91,6 +91,8 @@ export function startRendering(playback: Playback, launch: string | undefined) {
 }
 
 const melodies = {
+    'The Enchanted Forest': { quiet: [523, 659, 523], carrying: [784, 659, 1047], finish: 'Chime' },
+    'The Forgotten Valley': { quiet: [131, 196, 165], carrying: [262, 330, 392], finish: 'Bell' },
     'The Deep Blue': { quiet: [196, 392, 196], carrying: [392, 587, 392], finish: 'Bell' },
     'Cloud Kingdom': { quiet: [659, 988, 1319], carrying: [784, 988, 1568], finish: 'Chime' },
     'Dragon Island': { quiet: [110, 82, 55], carrying: [147, 165, 220], finish: 'Horn' }
@@ -109,7 +111,13 @@ function createSoundscape(audio: Playback['session']['audio'], destination: Retu
         }
         if (!frame.game?.result && frame.tick >= next) {
             next = frame.tick + 360;
-            audio.echo(frame.game?.inventory.length ? melody.carrying : melody.quiet);
+            audio.echo(
+                frame.game?.inventory.length ||
+                    (destination === 'The Enchanted Forest' &&
+                        frame.poses.some((pose) => pose.id === 'dusk-lamp' && pose.lit))
+                    ? melody.carrying
+                    : melody.quiet
+            );
         }
     };
 }

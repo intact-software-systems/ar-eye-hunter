@@ -175,3 +175,24 @@ it.each(['Ground', 'Fly', 'Swim'] as const)('guides the %s companion around the 
     expect(frame.game?.inventory).toEqual(['Ember']);
     expect(guide(frame)).toMatch(/fire left or ice right/i);
 });
+
+it.each(
+    [
+        { adventure: 'The Enchanted Forest', target: 'dawn-lamp', hint: 'Mushrooms left or fireflies right' },
+        { adventure: 'The Forgotten Valley', target: 'forge', hint: 'Pines left or mill wheels right' }
+    ] as const
+)('guides a swimming friend along the two land routes in $adventure', ({ adventure, target, hint }) => {
+    const world = createWorld('forest');
+    const source = { ...createObject(world, 'lamp', { x: 0, z: 0 }), sketch: starter(['W']) };
+    const project = createAdventure({ world, source, adventure, power: 'Drive' }).right!;
+    const play = new SoloPlay(project);
+    play.startAtCreation('ride');
+    const visitor = play.setCompanion({ home: source, here: false, travelling: true, movement: 'Swim' });
+    const guide = createGuideReader({ world: project, play });
+    let frame = play.advance(0, idleInput);
+    for (let i = 0; i < 300 && play.companionTarget !== target; i++) {
+        frame = play.advance(1 / 60, { ...idleInput, move: 1 });
+    }
+    expect(frame.poses.some((pose) => pose.id === visitor?.id)).toBe(true);
+    expect(guide(frame)).toBe(hint);
+});

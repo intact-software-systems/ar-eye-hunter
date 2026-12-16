@@ -128,7 +128,9 @@ export function adventureMovement(adventure: Adventure, movement: CompanionMovem
     if (adventure === 'Cloud Kingdom' || adventure === 'The Lost Lighthouse' && movement === 'Ground') {
         return 'Fly';
     }
-    return (adventure === 'Rescue' || adventure === 'Dragon Island') && movement === 'Swim' ? 'Ground' : movement;
+    const onLand = adventure === 'Rescue' || adventure === 'Dragon Island' || adventure === 'The Enchanted Forest' ||
+        adventure === 'The Forgotten Valley';
+    return onLand && movement === 'Swim' ? 'Ground' : movement;
 }
 
 interface ScoutAheadInput {

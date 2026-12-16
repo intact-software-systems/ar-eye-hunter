@@ -8,7 +8,22 @@ export function fantasyDestination(game: GameDefinition | undefined) {
     if (!game?.quest || game.teams || game.objectives.length < 2) {
         return;
     }
-    const [pickup, goal] = game.objectives;
+    const [pickup, goal, third, finish] = game.objectives;
+    if (
+        game.objectives.length >= 3 && pickup.kind === 'Checkpoint' && pickup.object === 'dusk-lamp' &&
+        goal.kind === 'Checkpoint' && goal.object === 'dawn-lamp' && third.kind === 'Finish' &&
+        third.object === 'heart-tree'
+    ) {
+        return 'The Enchanted Forest';
+    }
+    if (
+        game.objectives.length >= 4 && pickup.kind === 'Collect' && pickup.object === 'gear' &&
+        goal.kind === 'Collect' && goal.object === 'coil' && third.kind === 'Craft' && third.object === 'forge' &&
+        finish.kind === 'Deliver' && finish.object === 'workshop'
+    ) {
+        return 'The Forgotten Valley';
+    }
+
     if (pickup.kind !== 'Collect' || goal.kind !== 'Deliver' || pickup.item !== goal.item) {
         return;
     }

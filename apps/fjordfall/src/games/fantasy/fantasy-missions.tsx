@@ -2,6 +2,28 @@ import type { Adventure } from '../create-adventure.ts';
 import { journeys } from './journeys.ts';
 
 const paintings = {
+    'The Enchanted Forest': (
+        <svg viewBox="0 0 160 96" aria-hidden="true">
+            <path fill="#24214e" d="M0 0h160v96H0z" />
+            <circle cx="111" cy="22" r="14" fill="#fff6bc" />
+            <path fill="#19586a" d="M0 58L19 5l17 42 11-20 21 55 40-18 24-49 8 26 20-30v85H0z" />
+            <path fill="#0e3342" d="M0 80l30-15 48 11 47-11 35 12v19H0z" />
+            <path fill="#eaab50" d="M60 31l13-17h12l13 17-5 37 8 5H57l8-5z" />
+            <path fill="#fff4a8" d="M66 35h26l-4 28H70zM34 32h4v4h-4zm75 23h5v5h-5zm-55-6h-5v-5h5z" />
+            <path fill="#fb82a8" d="M9 78q14-29 28 0zm112 3q10-23 22 0z" />
+        </svg>
+    ),
+    'The Forgotten Valley': (
+        <svg viewBox="0 0 160 96" aria-hidden="true">
+            <path fill="#f4be76" d="M0 0h160v96H0z" />
+            <path fill="#627d78" d="M0 7l60 60 55-38 12 4 33-29v92H0z" />
+            <path fill="#744553" d="M51 42h22V9h10v32l18-14 15 10V16h10v29l9 8v32H51z" />
+            <path fill="#ffc048" d="M88 50h12v14H88zm20 0h12v14h-12z" />
+            <path fill="#88c8ce" d="M0 83h160v13H0z" />
+            <circle fill="#9e5333" stroke="#e68843" strokeWidth="7" cx="47" cy="60" r="24" />
+            <path fill="none" stroke="#ffb34f" strokeWidth="5" d="M47 36v48M23 60h48M30 43l34 34M30 77l34-34" />
+        </svg>
+    ),
     'The Deep Blue': (
         <svg viewBox="0 0 160 96" aria-hidden="true">
             <path fill="#105279" d="M0 0h160v96H0z" />

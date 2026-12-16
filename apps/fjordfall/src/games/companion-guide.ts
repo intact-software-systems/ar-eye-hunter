@@ -15,6 +15,8 @@ interface Crossing {
 const crossings: Partial<Record<Adventure, Crossing>> = {
     'The Lost Lighthouse': { id: 'split-rock', target: 'sea-gate' },
     'The Deep Blue': { id: 'crag', target: 'bell' },
+    'The Enchanted Forest': { id: 'pine-0', target: 'dawn-lamp' },
+    'The Forgotten Valley': { id: 'Cairn', target: 'forge' },
     'Cloud Kingdom': { id: 'arch', target: 'crown' },
     'Dragon Island': { id: 'basalt', target: 'dragon' }
 };
@@ -61,7 +63,14 @@ const labels = new Map([
     ['star', 'Star'],
     ['crown', 'Sky Crown'],
     ['ember', 'Ember'],
-    ['dragon', 'Dragon']
+    ['dragon', 'Dragon'],
+    ['dusk-lamp', 'Dusk lamp'],
+    ['dawn-lamp', 'Dawn lamp'],
+    ['heart-tree', 'Heart Tree'],
+    ['gear', 'Gear'],
+    ['coil', 'Coil'],
+    ['forge', 'Forge'],
+    ['workshop', 'Workshop']
 ]);
 
 function bearing(origin: GroundPoint, yaw: number, point: GroundPoint) {
@@ -104,6 +113,10 @@ export function companionGuide({ origin, yaw, target, poses, hazard, clearance }
             switch (target) {
                 case 'bell':
                     return 'Kelp left or coral right';
+                case 'dawn-lamp':
+                    return 'Mushrooms left or fireflies right';
+                case 'forge':
+                    return 'Pines left or mill wheels right';
                 case 'dragon':
                     return 'Fire left or ice right';
                 case 'crown':

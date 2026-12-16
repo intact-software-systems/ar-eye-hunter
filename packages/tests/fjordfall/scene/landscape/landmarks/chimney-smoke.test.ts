@@ -81,3 +81,19 @@ it('suppresses broken, flooded and near-camera chimney smoke, releasing the batc
     chimney.dispose();
     other.dispose();
 });
+
+it('starts both stacks with workshop power and clears them on replay', () => {
+    const scene = new THREE.Scene();
+    const smoke = new ChimneySmoke(scene);
+    const workshop = new CreationMesh({ ...part, scale: 2 }, new THREE.MeshLambertMaterial());
+    smoke.play(12, camera, view);
+    expect(puffs(scene)).toEqual([]);
+    smoke.play(13, camera, { ...view, workshop });
+    const steam = puffs(scene);
+    expect(steam.some((point) => point.x < 0 && point.y > 5.6)).toBe(true);
+    expect(steam.some((point) => point.x > 0 && point.y > 5.2)).toBe(true);
+    smoke.play(0, camera, view);
+    expect(puffs(scene)).toEqual([]);
+    smoke.reset();
+    workshop.dispose();
+});
