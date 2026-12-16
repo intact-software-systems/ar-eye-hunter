@@ -4,6 +4,7 @@ import type { ALMessage } from '@shared/al-contracts/al-contract.ts';
 import { decodeALPeerControlMessage } from '@shared/al-contracts/al-control.ts';
 import { toALOrderingTrackKey } from '@shared/al-contracts/al-runtime.ts';
 import { computeALInboundWaitedSeq } from '@shared/alm/inbound/admission/al-inbound-delivery-progress.ts';
+import type { ALInboundAdmissionStore } from '@shared/alm/inbound/al-inbound-admission-store.ts';
 import type { ALInboundMessageRuntime, ALInboundRuntimeStores } from '@shared/alm/inbound/al-inbound-message-runtime.ts';
 import { decodeALInboundWorkEntry } from '@shared/alm/inbound/al-inbound-work-entry.ts';
 import { createPassThroughIndexedDbOperationObserver } from '@shared/persistence/indexed-db-operation-observer.ts';
@@ -149,8 +150,8 @@ function withRefusedCommits(
                     return await target.commitDeliveryCompletion(completion);
                 };
             }
-            const value: unknown = Reflect.get(target, property, target);
-            return typeof value === 'function' ? value.bind(target) : value;
+            const member = target[property as keyof ALInboundAdmissionStore];
+            return typeof member === 'function' ? member.bind(target) : member;
         }
     });
     return { ...stores, admissionStore };
