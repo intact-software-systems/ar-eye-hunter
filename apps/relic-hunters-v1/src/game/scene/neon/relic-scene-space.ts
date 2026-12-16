@@ -4,6 +4,8 @@ export const ROOM_FLOOR_SIZE = 12.4;
 
 export const ROOM_HALF_ROAM = 5.0;
 
+export const FLOOR_Y = 0.2;
+
 export const AVATAR_Y = 0.72;
 
 export function clamp(value: number, min: number, max: number): number {

@@ -8,7 +8,6 @@ import { jsonEquals } from '../../repository/state-utils.ts';
 import { Either } from '../../resilience/Either.ts';
 import { ALAdmissionCorruptionError } from '../al-admission-decoder.ts';
 import type { ALWorkQueuePort } from '../work/al-work-queue-port.ts';
-import { isALInboundDeliveryPassing } from './admission/al-inbound-delivery-progress.ts';
 import { computeALInboundAdmission } from './admission/compute-al-inbound-admission.ts';
 import { recordALInboundOrderingPosition } from './admission/record-al-inbound-ordering-position.ts';
 import {
@@ -281,7 +280,7 @@ export class ALInboundMessageAdmission {
         if (acceptance.kind === 'admitted' && msg.ordering !== undefined) {
             this.dependencies.onOrderedAdmission?.(msg);
         }
-        this.recordPassedHeldCopies(signed, read, source);
+        this.recordReplacedHeldCopies(signed, source);
         return Either.ofRight({ kind: 'completed', acceptance, wroteWork: signed.durableEffects.length > 0 });
     }
 
@@ -317,14 +316,9 @@ export class ALInboundMessageAdmission {
 
     /**
      * After the commit, at a session: each held copy the admission deleted because this newer message of its
-     * supersedence key replaced it, and each held copy that expired below the run this copy releases, is a sequence the
-     * track passes (D1109). The WS server states none.
+     * supersedence key replaced it is a sequence the track will pass (D1109). The WS server states none.
      */
-    private recordPassedHeldCopies(
-        bundle: ALInboundCommitBundle,
-        read: ALInboundAdmissionRead,
-        source: ALInboundMessageRuntime.Source
-    ): void {
+    private recordReplacedHeldCopies(bundle: ALInboundCommitBundle, source: ALInboundMessageRuntime.Source): void {
         if (this.dependencies.orderingObserver === 'every-track') {
             return;
         }
@@ -332,14 +326,9 @@ export class ALInboundMessageAdmission {
         recordALInboundOrderingSkips(this.dependencies.diagnostics, {
             workerId: this.dependencies.effectWorkerId,
             carrier: toALDeliveryCarrier(source),
-            skips: [
-                ...deleted.flatMap((mutation) =>
-                    toALInboundOrderingSkips(mutation.trackKey, [mutation.seq], 'held-message-replaced')
-                ),
-                ...toExpiredReleasedCopies(bundle, read).flatMap((release) =>
-                    toALInboundOrderingSkips(release.trackKey, [release.seq], 'held-message-expired')
-                )
-            ]
+            skips: deleted.flatMap((mutation) =>
+                toALInboundOrderingSkips(mutation.trackKey, [mutation.seq], 'held-message-replaced')
+            )
         });
     }
 
@@ -528,28 +517,6 @@ function computeAttemptBundle(
         retriedCopyNextHopPeerIds: routing.forwardsRetriedCopy ? preparation.prePlan.forwarding.nextHopPeerIds : [],
         facts: preparation.facts
     });
-}
-
-/**
- * The releases the commit writes for a held copy that expired before it, whose sequence a slot the commit rewrites now
- * waits past: the admission states their skip, and the release that finds a slot waiting past its gone one states none.
- */
-function toExpiredReleasedCopies(
-    bundle: ALInboundCommitBundle,
-    read: ALInboundAdmissionRead
-): readonly Readonly<{ trackKey: string; seq: number; }>[] {
-    const rewritten = bundle.mutations.flatMap((mutation) =>
-        mutation.kind === 'set-buffered' ? [mutation.snapshot] : []
-    );
-    return bundle.durableEffects.flatMap(({ payload }) =>
-        payload.kind === 'release-buffered' &&
-            !read.bufferedSnapshots.some((slot) => slot.trackKey === payload.trackKey && slot.seq === payload.seq) &&
-            rewritten.some((slot) =>
-                slot.trackKey === payload.trackKey && isALInboundDeliveryPassing(slot, payload.seq)
-            )
-            ? [{ trackKey: payload.trackKey, seq: payload.seq }]
-            : []
-    );
 }
 
 /** The admission retained to run again after its commit conflicted. */

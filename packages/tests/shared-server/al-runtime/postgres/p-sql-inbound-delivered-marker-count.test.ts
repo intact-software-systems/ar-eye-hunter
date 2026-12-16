@@ -37,7 +37,7 @@ it('keeps every marker of the shared server store until its expiry, counts them,
     }
 
     expect(await store.readDeliveredMarkerCount(Date.now())).toBe(OPENED_TRACKS);
-    expect(await store.readOrderedDelivery(toALOrderingTrackKey(createTrackMessage(0, 1))!, 1))
+    expect(await store.readOrderedDelivery(toALOrderingTrackKey(createTrackMessage(0, 1))!, 1, 'addressed'))
         .toMatchObject({ predecessor: undefined });
     expect(await store.readDeliveredMarkerCount(Date.now() + TRACK_TTL_MS)).toBe(0);
 }, CHURN_TIMEOUT_MS);

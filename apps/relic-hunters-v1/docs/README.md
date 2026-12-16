@@ -7,6 +7,6 @@ These notes describe the current state of the Relic Hunters SPA.
 - [Runtime Data Flow](./runtime-data-flow.md): REST commands, Rallar rooms, WS snapshots, RTC repair, and review state.
 - [Visual Direction](./visual-direction.md): scene readability targets and asset plan.
 - [Scene Contracts](./scene-contracts.md): Babylon scene data, interaction, camera, lighting, asset, and visual baseline contracts.
-- [Asset Pipeline Decision](./asset-pipeline-decision.md): S7 procedural-first decision, measurements, and future hybrid asset gate.
+- [Asset Pipeline Decision](./asset-pipeline-decision.md): model selection, device limits and loading behavior.
 
 Last reviewed: 2026-05-19.

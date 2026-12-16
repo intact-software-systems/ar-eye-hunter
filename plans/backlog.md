@@ -83,15 +83,22 @@ and it has no status list.
   worker; a per-message persistence barrier; the Temporal polyfill leaving the
   browser bundle (an estimated 39.7 KiB brotli, D110); and the fence-snapshot
   fold (§7.3), which merges the D17 fence snapshot into the decision read.
-- An ordered ALM track whose position rests on a sequence with no stored
-  slot delivers nothing more: a held copy at the top of a released run that
-  expired first, or a sequence a newer message of its `supersedenceKey`
-  deleted that a release stepped over last. No delivery completes it, every
-  later copy waits on it, and the strict gate (D1103) ends each
-  `resync-required`, at a session and at the WS server, as on `main` before
-  #1176 (D1106; stated in `docs/rallar-alm-limits.md`, "Delivery and
-  repeats"). Letting the track move past such a position needs a ruling on
-  what replaces the wait, and any new write it brings asked separately.
+- At the WS server, a track that has delivered waits without bound behind a
+  WS send that never reaches it while the origin keeps sending unreceipted
+  ("holds each later unreceipted copy behind it while their lifetimes last"
+  in `al-inbound-carrier-prior-below-position.test.ts`; the same on `main`;
+  stated in `docs/rallar-alm-limits.md`, "Delivery and repeats"). It ends only
+  when the origin goes quiet past every held copy's deadline, the track holds
+  256 copies, or its lifetime of about 60 minutes without a send ends. A bound
+  at the WS server needs a ruling.
+- The origin's carrier-prior walk reads at most 32 lower sends
+  (`resolveALOutboundCarrierPriorSeq`): when all 32 ended or were replaced it
+  states 0 though an older send it still awaits lies below, and the WS server
+  passes that send. In a run with a real origin and WS server, `chat-2` lost
+  and newer values of one key following for about 17 s, `chat-36` states 0
+  and 1, 35 and 36 are delivered, on `main` too. Stated in
+  `docs/rallar-alm-limits.md`, "Delivery and repeats". Own PR in the sender
+  track, red test first.
 - `packages/shared/api/auth.ts` keeps one module-wide session over Web Storage
   (`configuredStorageKind`, `activeStorageKind`, `memorySession`; S9-R2,
   D610). Ruled its own slice (D642): an injected session-store port, its Web

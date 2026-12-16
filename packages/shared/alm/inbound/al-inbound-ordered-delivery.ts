@@ -17,7 +17,11 @@ import {
 import { retryALInboundLostWrite } from './admission/retry-al-inbound-lost-write.ts';
 import { validateALInboundCommitBundle } from './admission/validate-al-inbound-commit-bundle.ts';
 import type { ALInboundBufferedReleaseReadDto, ALInboundCommitBundle } from './al-inbound-admission-store.ts';
-import { shouldRetryALInboundDelivery, type ALInboundEffectIntent } from './al-inbound-effect-intent.ts';
+import {
+    resolveALInboundUndeliveredDisposition,
+    shouldRetryALInboundDelivery,
+    type ALInboundEffectIntent
+} from './al-inbound-effect-intent.ts';
 import type { ALInboundMessageRuntime } from './al-inbound-message-runtime.ts';
 import {
     computeALInboundBufferedReleasePlanningObservations,
@@ -67,9 +71,18 @@ export namespace ALInboundOrderedDelivery {
     /** Whether a completed message was handed to the application, which its owner row states to a later copy. */
     export type Outcome = 'delivered' | 'undelivered';
 
-    export type Readiness =
-        | { readonly kind: 'ready' | 'waiting'; }
-        | { readonly kind: 'completed' | 'resync-required'; readonly completedThrough: number; };
+    /**
+     * A delivery's readiness on its track: `ready` names the `completedThrough` it was decided at, which its completion
+     * may follow (`computeALInboundDeliveryCompletion`).
+     */
+    export type TrackReadiness =
+        | { readonly kind: 'ready'; readonly readyThrough: number; }
+        | { readonly kind: 'waiting'; }
+        | { readonly kind: 'completed'; readonly completedThrough: number; }
+        | { readonly kind: 'resync-required'; readonly completedThrough: number; };
+
+    /** A message on no ordering track is ready at no progress. */
+    export type Readiness = TrackReadiness | { readonly kind: 'ready'; readonly readyThrough: undefined; };
 
     export interface Dependencies extends
         Pick<
@@ -183,7 +196,7 @@ export class ALInboundOrderedDelivery {
                 : await this.passGoneSlot(input);
         }
         const plan = await this.planRelease(read, effectId);
-        const readiness = await this.readiness(read.snapshot.msg);
+        const readiness = await this.readTrackReadiness(trackKey, seq);
         if (shouldRetryALInboundDelivery(plan) || readiness.kind === 'waiting') {
             return 'retry';
         }
@@ -193,12 +206,13 @@ export class ALInboundOrderedDelivery {
         if (readiness.kind === 'resync-required') {
             return await this.reject(read.snapshot.msg, readiness.completedThrough);
         }
-        if (plan.dropReason || !plan.localDelivery.enabled) {
+        const disposition = resolveALInboundUndeliveredDisposition(plan);
+        if (disposition) {
             return {
                 kind: 'undelivered',
                 msg: read.snapshot.msg,
-                disposition: plan.dropReason ? 'plan-dropped' : 'local-disabled',
-                completion: await this.complete(read.snapshot.msg, 'undelivered')
+                disposition,
+                completion: await this.complete(read.snapshot.msg, 'undelivered', readiness.readyThrough)
             };
         }
         return await this.writeRelease(read, plan);
@@ -236,6 +250,12 @@ export class ALInboundOrderedDelivery {
             () => this.dependencies.readGapNackRelayHops(read.snapshot.msg, [])
         );
         const computed = computeALInboundBufferedRelease({ read, plan, facts });
+        const delivery = computed.localDelivery;
+        // Every inbound planner drops a copy its supersedence observation names superseded, so a plan the check above
+        // let through always delivers.
+        if (delivery === undefined) {
+            throw new TypeError('Inbound planner delivered a superseded copy');
+        }
         const validated = validateALInboundCommitBundle(computed, read.namespace);
         if (validated.left) {
             throw new NonRetryableException(validated.left.message);
@@ -248,27 +268,27 @@ export class ALInboundOrderedDelivery {
         if (this.dependencies.signal.aborted) {
             return 'retry';
         }
-        if (status === 'conflict') {
-            return 'conflict';
-        }
-        const delivery = computed.localDelivery;
-        if (delivery === undefined) {
-            return await this.complete(read.snapshot.msg, 'undelivered');
-        }
-        return delivery;
+        return status === 'conflict' ? 'conflict' : delivery;
     }
 
     async readiness(msg: ALMessage): Promise<ALInboundOrderedDelivery.Readiness> {
         const seq = msg.ordering?.seq;
         const trackKey = toALOrderingTrackKey(msg);
         if (seq === undefined || trackKey === undefined) {
-            return { kind: 'ready' };
+            return { kind: 'ready', readyThrough: undefined };
         }
-        const read = await this.dependencies.admissionStore.readOrderedDelivery(trackKey, seq);
+        return await this.readTrackReadiness(trackKey, seq);
+    }
+
+    private async readTrackReadiness(trackKey: string, seq: number): Promise<ALInboundOrderedDelivery.TrackReadiness> {
+        const read = await this.dependencies.admissionStore.readOrderedDelivery(
+            trackKey,
+            seq,
+            this.dependencies.orderingObserver
+        );
         return computeALInboundPredecessorReadiness({
             orderedDelivery: read,
-            seq,
-            observer: this.dependencies.orderingObserver
+            seq
         });
     }
 
@@ -368,10 +388,12 @@ export class ALInboundOrderedDelivery {
      * (`retryALInboundLostWrite`) rather than send the work back to be dispatched again.
      *
      * Hands the work back (`retry`) when every attempt's write lost or the shutdown signal aborted it; after a dispatch,
-     * the application is then handed the message again. It also hands the work back when the predecessor has not
-     * completed, which no dispatch can precede: only a dropped plan or a disabled local delivery, which hand the
-     * application nothing, reach that answer. An attempt ends in a `NonRetryableException` when the slot holds another
-     * message, when the progress row is gone, or when the slot is gone and the position has not moved past the message.
+     * the application is then handed the message again. It also hands the work back when the delivery may not follow the
+     * progress (`computeALInboundDeliveryCompletion`): the predecessor its slot records has not completed, and the
+     * progress is not the one `readyThrough`, its readiness before the dispatch, found it ready at. A dispatch follows a
+     * readiness read, so after one the completion is placed at least where that read decided. An attempt ends in a
+     * `NonRetryableException` when the slot holds another message, when the progress row is gone, or when the slot is
+     * gone and the position has not moved past the message.
      *
      * Answers `completed` with the track's position: the one its write committed, or the one it read when it found the
      * message already completed. A message on no ordering track completes with no position. An `undelivered` completion
@@ -379,7 +401,8 @@ export class ALInboundOrderedDelivery {
      */
     async complete(
         msg: ALMessage,
-        outcome: ALInboundOrderedDelivery.Outcome
+        outcome: ALInboundOrderedDelivery.Outcome,
+        readyThrough: number
     ): Promise<ALInboundOrderedDelivery.Completion> {
         const trackKey = toALOrderingTrackKey(msg);
         const seq = msg.ordering?.seq;
@@ -387,7 +410,7 @@ export class ALInboundOrderedDelivery {
             return AL_INBOUND_COMPLETED_OFF_TRACK;
         }
         const completed = await retryALInboundLostWrite({
-            attempt: () => this.completeOnce(msg, outcome, { trackKey, seq }),
+            attempt: () => this.completeOnce(msg, outcome, { trackKey, seq, readyThrough }),
             isLostWrite: (attempt) => attempt === 'conflict'
         });
         return completed === 'conflict' ? 'retry' : completed;
@@ -397,9 +420,9 @@ export class ALInboundOrderedDelivery {
     private async completeOnce(
         msg: ALMessage,
         outcome: ALInboundOrderedDelivery.Outcome,
-        position: Readonly<{ trackKey: string; seq: number; }>
+        position: Readonly<{ trackKey: string; seq: number; readyThrough: number; }>
     ): Promise<ALInboundCompletionAttempt> {
-        const { trackKey, seq } = position;
+        const { trackKey, seq, readyThrough } = position;
         const read = await this.dependencies.admissionStore.readBufferedRelease({
             trackKey,
             seq,
@@ -422,7 +445,8 @@ export class ALInboundOrderedDelivery {
             completedThrough: progress.completedThrough,
             seq,
             observation: read.snapshot.plan.orderingRuntime,
-            completesThrough: read.snapshot.completesThrough
+            completesThrough: read.snapshot.completesThrough,
+            readyThrough
         });
         if (completes === undefined || this.dependencies.signal.aborted) {
             return 'retry';
@@ -434,7 +458,8 @@ export class ALInboundOrderedDelivery {
             observedProgress: progress,
             undeliveredOwner: outcome === 'undelivered'
                 ? toALInboundUndeliveredOwnerMutation(read, read.snapshot.msg, read.snapshot.plan.effective)
-                : null
+                : null,
+            readyThrough
         });
         return status === 'conflict' ? 'conflict' : toALInboundCompleted(trackKey, completes);
     }
@@ -442,13 +467,16 @@ export class ALInboundOrderedDelivery {
     /**
      * A session's release whose slot is gone, its message expired or replaced since the release committed, passes it
      * (D1109): once no delivery is owed below it, the progress steps over its sequence, guarded by the progress it read,
-     * and the skip is stated. A stored slot that already waits past the sequence marks one the admission that rewrote the
-     * slot stated: a copy it replaced, or one that expired below the run it released. A sequence the position never passed
-     * ends as `confirmCompletion` does.
+     * and the skip is stated. A replaced copy was stated by the admission that deleted it, so a stored slot that already
+     * waits past it marks it. A sequence the position never passed ends as `confirmCompletion` does.
      */
     private async passGoneSlot(input: ALInboundOrderedDelivery.ReleaseInput): Promise<ALInboundReleaseAttempt> {
         const { trackKey, seq } = input;
-        const gone = await this.dependencies.admissionStore.readGoneSlot(trackKey, seq);
+        const gone = await this.dependencies.admissionStore.readGoneSlot(
+            trackKey,
+            seq,
+            this.dependencies.orderingObserver
+        );
         switch (gone.kind) {
             case 'completed':
                 return toALInboundCompleted(trackKey, gone.completedThrough);
@@ -465,12 +493,13 @@ export class ALInboundOrderedDelivery {
             seq,
             observedSlot: null,
             observedProgress: gone.progress,
-            undeliveredOwner: null
+            undeliveredOwner: null,
+            readyThrough: gone.progress.completedThrough
         });
         if (status === 'conflict') {
             return 'conflict';
         }
-        if (!gone.stated) {
+        if (!gone.replaced) {
             recordALInboundOrderingSkips(this.dependencies.diagnostics, {
                 workerId: this.dependencies.effectWorkerId,
                 carrier: input.carrier,
@@ -481,7 +510,11 @@ export class ALInboundOrderedDelivery {
     }
 
     private async confirmCompletion(trackKey: string, seq: number): Promise<ALInboundOrderedDelivery.Completed> {
-        const progress = await this.dependencies.admissionStore.readOrderedDelivery(trackKey, seq);
+        const progress = await this.dependencies.admissionStore.readOrderedDelivery(
+            trackKey,
+            seq,
+            this.dependencies.orderingObserver
+        );
         if (seq <= progress.completedThrough) {
             return toALInboundCompleted(trackKey, progress.completedThrough);
         }

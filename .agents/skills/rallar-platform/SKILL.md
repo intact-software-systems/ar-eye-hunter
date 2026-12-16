@@ -31,6 +31,7 @@ rg --files packages/shared packages/shared-web packages/shared-server packages/s
 - `packages/shared-web` owns browser facades and browser persistence/transports.
 - `packages/shared-server` owns middleware, repositories, server facades, Postgres adapters, auth, state sync, and server RallarAI.
 - `packages/shared-test` owns black-box recipes, runners, providers, and test harness contracts.
+- `packages/game-assets` owns reusable 3D presentation. Use `rallar-3d-assets` for its boundary with asset preparation and game renderers.
 - `apps/api-v1` composes the shared-server Rallar API.
 - Game apps should consume package APIs rather than duplicating platform behavior.
 

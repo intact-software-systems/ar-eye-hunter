@@ -1,6 +1,13 @@
 [
   {
+    "paths": ["tests/playwright/game-assets"],
+    "owner": "Knut-Helge Vik",
+    "command": "npx playwright test --config tests/playwright/game-assets/playwright.config.ts",
+    "reason": "This manual browser suite runs the production arena under /arena/ and the standalone Three.js studio to verify that both render the same prepared assets."
+  },
+  {
     "paths": [
+      "tests/playwright/relic-hunters/vault.spec.ts",
       "tests/playwright/relic-hunters/web.spec.ts"
     ],
     "owner": "Knut-Helge Vik",

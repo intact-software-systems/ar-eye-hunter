@@ -1,0 +1,61 @@
+<!DOCTYPE html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1">
+    <title>Rallar · World route</title>
+    <link rel="stylesheet" href="./studio.css">
+    <link rel="stylesheet" href="./pose.css">
+  </head>
+  <body>
+    <header>
+      <strong>Rallar</strong><span>World route</span>
+      <a href="./">Asset studio</a>
+    </header>
+    <main inert>
+      <aside>
+        <h2>Test scene</h2>
+        <label>Actors
+          <select id="actors">
+            <option>1</option><option selected>10</option><option>50</option><option>100</option>
+          </select>
+        </label>
+        <label>Quality <select id="quality"></select></label>
+        <p>Auto adapts to sustained frame times. Choose a fixed quality to compare views.</p>
+        <section>
+          <h2>Out and back</h2>
+          <p>Travel from the west arena through the vault to the east arena. Each circuit takes 15 seconds.</p>
+        </section>
+      </aside>
+      <article>
+        <div id="stage">
+          <h1>Vault crossing</h1>
+          <output id="status">Loading…</output>
+          <canvas aria-label="World route"></canvas>
+        </div>
+        <footer>
+          <button id="play">Pause</button>
+          <input type="range" min="0" step="0.01" value="0" id="scrub" aria-label="Route time">
+          <output id="time"></output>
+        </footer>
+      </article>
+      <aside>
+        <h2>Streaming</h2>
+        <dl id="metrics">
+          <div><dt>Active areas</dt><dd id="areas"></dd></div>
+          <div><dt>Visible actors</dt><dd id="actors-visible"></dd></div>
+          <div><dt>Model quality</dt><dd id="tier"></dd></div>
+          <div><dt>Pending loads</dt><dd id="pending"></dd></div>
+          <div><dt>Sources</dt><dd id="sources"></dd></div>
+          <div><dt>Evictions</dt><dd id="evictions"></dd></div>
+          <div><dt>Source estimate</dt><dd id="memory"></dd></div>
+        </dl>
+        <section>
+          <h2>Source budget</h2>
+          <p>Includes GLB files and estimated texture memory. Live models can exceed the 16 MiB target until they leave the scene.</p>
+        </section>
+      </aside>
+    </main>
+    <script type="module" src="./route.ts"></script>
+  </body>
+</html>

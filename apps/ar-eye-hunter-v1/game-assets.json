@@ -1,0 +1,57 @@
+[
+  {
+    "id": "signal-pillar",
+    "budget": {
+      "bytes": 262144,
+      "triangles": 2000,
+      "materials": 1,
+      "textureSize": 512,
+      "textureBytes": 5592400
+    }
+  },
+  {
+    "id": "atlas-beacon",
+    "budget": {
+      "bytes": 589824,
+      "triangles": 4800,
+      "materials": 1,
+      "textureSize": 256,
+      "textureBytes": 1398100,
+      "animationSeconds": 6
+    }
+  },
+  {
+    "id": "rallar-explorer",
+    "budget": {
+      "bytes": 1258291,
+      "triangles": 6500,
+      "materials": 1,
+      "textureSize": 256,
+      "textureBytes": 1398100,
+      "animationSeconds": 8,
+      "joints": 17
+    }
+  },
+  {
+    "id": "rallar-scout",
+    "budget": {
+      "bytes": 1258291,
+      "triangles": 6500,
+      "materials": 1,
+      "textureSize": 256,
+      "textureBytes": 1398100,
+      "animationSeconds": 8,
+      "joints": 17
+    }
+  },
+  {
+    "id": "fern-screen",
+    "budget": {
+      "bytes": 65536,
+      "triangles": 80,
+      "materials": 3,
+      "textureSize": 256,
+      "textureBytes": 349524
+    }
+  }
+]

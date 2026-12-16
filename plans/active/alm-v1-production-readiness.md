@@ -1370,44 +1370,23 @@ Notes on the rows that need them:
   limits 11 to 13 are restated and limit 17 added; the cluster recipe is
   `api-v1-websocket-large-room-unicast-cluster`.
 - **R26.** [Reproduced: red unit tests and a real-path test at a running WS server, 2026-12-11.] At
-  the WS server (`every-track`) the release let a held copy go only at a position equal to one of
-  its priors, and the buffered read takes a WS-leg copy's carrier prior no lower than the position
-  at the read. Two held copies that name one carrier prior, their sequences not adjacent, therefore
-  stalled: the release delivered the lower one and passed the prior the higher one names, which
-  then stayed held, with every later copy of the track, until the origin went quiet past every held
-  copy's deadline, the track buffered 256 copies or its lifetime ended. An origin names one carrier
-  prior on two copies when the server confirmed the lower, or a newer message of its key replaced
-  it, while the send below is awaited. Ruled "Own PR now, test first (Recommended)" (D1106): #1176
-  releases the lowest held copy above the position once the position reaches or passes one of its
-  priors, at `every-track` only. Against `main`, the realistic-prior fuzz (seeds 1 and 2, 240 cases
-  for each observer) faults no case `main` handles cleanly, takes `every-track` stalls above 0 from
-  7 to 0 on each leg and leaves `addressed` identical; the 79 stalls at 0 are R23's. A release
-  that stepped over a stored copy whose own prior is above the position, which a consistent origin
-  writes with receipted sends, let that copy go. Ruled 2026-12-12 "Deliver both in order
-  (Recommended)" (D1106): #1176 releases each stored copy below the one released past it first,
-  lowest first, and rewrites each such copy's slot to wait on the position it was released at, a
-  write outside AppInbox in the approved store `alm-inbound-admission`, recorded in its registry
-  entry. The arrival path (a copy admitted in order past a stored copy) and the bounded hold's entry
-  let such a copy go too, as `main` does. Ruled 2026-12-12 "Extend #1176 now (Recommended)"
-  (D1106): both release it first by the same rule and write the same slot rewrite, the arrival in
-  its admission commit and the bounded hold in its own commit. A stored copy released after a
-  sequence with no stored slot (deleted by a newer message of its key, or expired) waits on the copy
-  released before it, not on that sequence, which no delivery completes (review of 2026-12-12); the
-  fuzz against `main` on seeds 1 to 4 faults no case `main` handles cleanly and takes `every-track`
-  stalls above 0 from 14 to 0. Each stored copy released on the three paths is delivered in order.
-  Not closed by #1176, at the WS server or a session, as on `main`: a track whose position rests on
-  a sequence with no stored slot, which a held copy at the top of a released run reaches when it
-  expires first, delivers nothing more, and each later copy ends `resync-required`. It is its own
-  limits entry ("Stated; not ruled", under Delivery and repeats) and backlog item. #1185 (D1109)
-  closes it at a session, which passes the sequence and states the skip; the WS server keeps it.
+  the WS server a held copy whose carrier prior the release had passed waited for good, and a stored
+  copy a later copy passed was let go. #1176 releases both in order on the release, arrival and
+  bounded-hold paths, and delivery steps over a passed sequence with no stored slot; no row is
+  rewritten (fourth ruling). Rulings, evidence and what stays open:
+  [D1106](../../docs/decisions/alm/d962-onwards.md#d1106). The WS server's unbounded wait mid-track,
+  the origin's 32-send walk, the cost of copies 9 or more apart and overlapping handlers (ruled
+  2026-12-16) are limits entries under Delivery and repeats. The session stop is closed by #1185
+  (R27).
 - **R27.** Closed by #1185 (D1109). A browser session's ordered track that had delivered something
   and then met a gap no copy filled sent its fourth request and waited with no bound; D713's 7 to
   10.5 s bound held only for a track that had delivered nothing. A held copy that expired or was
   replaced just as its gap closed also stopped the track for good. Ruled 2026-12-12, "Yes, fix it in
   the browser (Recommended)" and "Yes, in the browser now (Recommended)": a session gives up a gap
   at its last renewal timer, at any position, passes a gone held copy, delivers on in order and
-  tells the page through `rallar.messages.onOrderingTrackBreak`. The WS server is unchanged. A copy
-  of a given-up sequence that arrives later is dropped `stale`, the stated price.
+  tells the page through `rallar.messages.onOrderingTrackBreak`. The WS server keeps #1176's rule
+  and states no skip. A copy of a given-up sequence that arrives later is dropped `stale`, the
+  stated price.
 
 ### 5.2 Security and trust
 

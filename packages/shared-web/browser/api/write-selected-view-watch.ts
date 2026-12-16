@@ -3,7 +3,10 @@ import { toApiMutationRequestPath } from '@shared/api/mutation/api-mutation-requ
 import type { StateScope } from '@shared/api/state-types.ts';
 import { decodeViewWatchResult, type ViewWatchFamily, type ViewWatchResult } from '@shared/api/views/view-watch.ts';
 import { Command } from '@shared/cache/Command.ts';
+
 import { readApiBaseUrl } from '../api-client-config.ts';
+import { shouldRetryApiMutation } from './is-definitive-api-mutation-failure.ts';
+import { throwApiTransportError } from './read-api-view.ts';
 import type { SelectedViewWatch } from './selected-view-watch.ts';
 import { sendApiHttpRequest } from './send-api-http-request.ts';
 import { toStateScopeHttpPath } from './state-http-path.ts';
@@ -27,7 +30,13 @@ export async function writeSelectedViewWatch(
             method: 'POST',
             body: input.request,
             options: { authSession: input.session, signal }
-        });
+        }).catch(throwApiTransportError);
         return decodeViewWatchResult(response);
-    }, { signal: input.signal, timeoutMs: 10_000, maxAttempts: 2, errorOnNull: false }).run();
+    }, {
+        signal: input.signal,
+        timeoutMs: 10_000,
+        maxAttempts: 2,
+        shouldRetry: shouldRetryApiMutation,
+        errorOnNull: false
+    }).run();
 }

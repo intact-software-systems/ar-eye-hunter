@@ -4275,146 +4275,90 @@ The question on the post-admission ends and its options, word for word as put to
 
 ### D1106
 
-- Date: 2026-12-11; changed 2026-12-12
-- Status: In force
-- Question: On `main`, an ordered WS stream can stall for good at the WS server's `every-track`
-  observer: its release lets a held copy go only when the delivered position equals the copy's
-  stated predecessor exactly, so a copy whose predecessor was already passed waits forever. How
-  should this be handled? Asked in the session of 2026-12-11; the question and its options, word for
-  word, are below. On 2026-12-12 a second question asked what the release does with a stored copy
-  it would pass, and a third whether an arriving copy and the bounded hold's entry do the same; they
-  and their options, word for word, are below too.
+- Date: 2026-12-11; changed 2026-12-12, 2026-12-15 and 2026-12-16
+- Status: In force; amended by D1109
+- Question: At the WS server's `every-track` observer an ordered track could stop for good. The
+  release let a held copy go only when the delivered position equalled the copy's stated
+  predecessor exactly, so a copy whose predecessor the position had already passed waited forever.
+  Five questions were put; each, with its options and answer, is quoted word for word below.
 - Options: as asked, below.
-- Decision: "Own PR now, test first (Recommended)", then, on 2026-12-12, "Deliver both in order
-  (Recommended)" and "Extend #1176 now (Recommended)". At `every-track` the release
-  (`resolveReleasableSeq` in `compute-al-ordering-observation.ts`) lets a held copy above the
-  position go once the position reaches or passes any position the owner offers it at
-  (`toALInboundBufferedPriorSeqs`), the next sequence still first. Before a copy it passes a stored
-  copy for, the WS server releases each stored copy between the position and it, lowest first, on
-  all three paths: the release past a copy (`resolveReleasableSeq`), an arriving copy admitted in
-  order past stored ones (`computeContiguousOrdering`, `omitted`), and the bounded hold's entry
-  (`computeALOrderingEntry`, `entered`), one rule over one helper (`toStoredSeqsAbove`). The copy's
-  carrier prior says the origin awaited no WS send between that prior and it when it sent it, so a
-  stored copy between waits on nothing that will come. Every stored copy at the WS server has an entry in the offered
-  positions, empty when it offers none, so the release tells a stored copy from a sequence whose
-  slot a newer message of its key deleted, which it still steps over. In the same commit, each
-  stored copy released at a position below the sequence its slot waits on has that slot rewritten
-  to wait on the position it was released at: the stored or arriving copy released before it, or
-  the track's position for the lowest (`toALInboundRewrittenSlots` in
-  `al-inbound-delivery-mutations.ts`). A released sequence with no stored slot (deleted by a newer
-  message of its key, or expired) is no position: no delivery completes it. A first build took the
-  positions from every released sequence, so a stored copy released after a deleted one waited on
-  it, and the gate held the whole track (review of 2026-12-12). Taking no position from an expired
-  sequence also delivers a case `main` does not: 3 waiting on 2 expires, 4 names 3, then 2 and 5
-  arrive; #1176 delivers `[1, 2, 4, 5]`, where `main` delivers `[1, 2]` and ends 4 and 5
-  `resync-required`. The arrival
-  writes it in its admission commit, combined with item 17 slice C's rewrite past a deleted slot;
-  the bounded hold writes it in its own commit (`computeALInboundHeldTrackEntry`), merged with its
-  existing rewrite of a copy released past expired ones (`passedPriorSeqs`), which makes such a
-  copy wait on the released copy before it even where it waited lower, on a sequence before the
-  entry that is never delivered; a slot that rewrite reaches needs no other. Deleting
-  `passedPriorSeqs` for the one rule stopped a session's track in the realistic-prior fuzz (seed 2,
-  case 84), now pinned by a test. Each slot gets one `set-buffered`, merged with its delivery
-  ownership and clipped to its owner row's retention (`computeDeliveryOwnerMutations`). Without the
-  rewrite the copy's delivery would wait on a sequence no delivery completes, and every later
-  delivery of the track behind it. The commit's guard over the track's buffered slots comes first
-  on each path: a copy committed on the track between the read and the commit conflicts it, and the
-  fresh attempt, or the hold's next run, releases that copy too. A held copy below the position is
-  one the release stepped over and is never released: a first build released 5 at 2 and then 4,
-  moving the position back to 4 and ending both `resync-required`. A session
-  (`addressed`: the RTC receiver and the WS client) keeps the exact rule: it admits a copy whose
-  prior is behind its position as a gap from that position, so a prior behind the position says
-  nothing it does not know. That sessions are unchanged rests on this reasoning and on the
-  realistic-prior fuzz, identical for `addressed` on `main` and #1176, not on a proof. The release
-  now considers only buffered copies above the position at a session too (`seq >
-  lastContiguousSeq` in `resolveReleasableSeq`); that changes nothing there: every position a copy is
-  offered at is below its own sequence, so a copy below the position is never offered at it. The
-  slot rewrite is not gated on the observer: `toALInboundRewrittenSlots` rewrites any slot a commit
-  releases below what it waits on, and only the stored-copy rule above produces one. Only the WS
-  server composes the inbound runtime on PostgreSQL, so in the store this is the WS server's write.
-  No stored row changes shape. The slot rewrite is a write outside AppInbox, in the approved
-  transport store `alm-inbound-admission`, recorded in its registry entry
-  (`docs/app-inbox-direct-write-registry.md`) with both questions word for word. On all three paths
-  the WS server now delivers each stored copy it releases, in order after the copy released before
-  it. A held older copy of a latest-wins key that a newer one replaced is deleted, by design. One
-  case #1176 does not change, at the WS server or at a session: a track whose position rests on a
-  sequence with no stored slot, deleted or expired. A held copy at the top of the run a release
-  delivers can expire first, which needs no supersedence key: 3 held, 4 held with a 2 s lifetime
-  that ends, then 2 arrives, and `[1, 2, 3]` is delivered with the position at 4. A release can also
-  step over a deleted slot last, once the copy that waited on it expired. No delivery completes that
-  sequence, and every later copy waits on it, as an arriving copy is read at the position: nothing
-  more is delivered on the track, and the strict gate ends each later copy `resync-required`. Where
-  #1176 releases stored copies with such an arriving copy, they end so too, where `main` keeps them
-  held until they expire. It is its own limits entry and backlog item, not closed by #1176. Pinned
-  by tests (`al-inbound-carrier-prior-below-position.test.ts`), which pass on `main` too.
-- Reason, as the question or the chosen option gives it: the question names the cause, "it releases
-  a held message only when the delivered position equals its stated predecessor exactly, so a
-  message whose predecessor was already passed waits forever", and the fix, "release the lowest
-  held message whose predecessor is at or below the position". At the WS server it agrees with how
-  the same observer already reads an arriving copy (its carrier prior read no lower than the position,
-  `resolveALOrderingObserverPriorSeq`) and a buffered one in its missing span
-  (`computeALCarrierPriorMissingSpan`, a buffered copy whose lowest prior is at or below the
-  position waits on nothing below it), and with a delivery's readiness, which completes once its
-  predecessor is at or below the completed progress (`computeALInboundDeliveryCompletion`). The
-  second answer gives "No loss, no wait, and consistent with D1103": the strict delivery gate
-  delivers nothing past an undelivered stored lower copy, and the release no longer leaves one. The
-  third gives "No stored copy is lost on any path; D1103 holds fully". The code falls short of
-  that in the one case the Decision states: a position that rests on a sequence with no stored
-  slot.
-- Evidence: red on `main` 196ad6bc1, green on #1176: the inbound runtime at the WS server's setting,
-  keyed and unkeyed, delivered `[1, 9, 10]` where `[1, 9, 10, 12]` is due; the bounded hold kept the
-  successor that names the carrier prior its entry passed; a real origin and the real WS server over
-  a wire that only loses frames delivered `chat-1` to `chat-3` and never `chat-5`, the newest value of
-  its key. The realistic-prior fuzz (seeds 1 and 2, 240 cases for each observer) has no case clean on
-  `main` that faults on #1176; `every-track` stalls above position 0 go from 7 to 0 on each leg, its
-  79 stalls at 0 are unchanged (#1172's), and `addressed` is identical. Three cases clean on both
-  deliver a different older message of a latest-wins key, in order, the newest of every key
-  delivered on both. A real origin's runs on #1176: the stall case delivers `chat-5`, and a sender
-  that keeps sending gets every message through `chat-40`. For the second ruling, red at #1176's
-  head 7c36c594c, as on `main`: the receipted step-over delivered `chat-1`, `chat-2` and `chat-5`,
-  never `chat-4`, at a running WS server with a real origin, and `[1, 2, 5]` in the inbound runtime;
-  green, `chat-1`, `chat-2`, `chat-4`, `chat-5`, then `chat-6` and `chat-7`. #1175's case of a
-  stored 10 waiting on 9 and an arriving 8 that 12 names releases `[10, 12]`. For the third
-  ruling, red at #1176's head 838cf5914, as on `main`: with 1 and 2 delivered, a stored 4 waiting on
-  3 and an arriving 5 naming 2 delivered `chat-1`, `chat-2`, `chat-5`, never `chat-4`, at a running
-  WS server with a real origin, `[1, 2, 5]` in the inbound runtime and on PostgreSQL; a track held
-  at 0 with 3 (prior 2), 5 (prior 4) and 6 (prior 3) delivered `[3, 6]` when its hold ended, in the
-  runtime and on PostgreSQL. Green: `chat-1`, `chat-2`, `chat-4`, `chat-5`, then `chat-6` and
-  `chat-7`; `[1, 2, 4, 5]`; `[3, 5, 6]`. With the commit guard off, the arrival and hold guard tests
-  commit instead of conflicting; with the rewrite off, both paths stall behind the released copy;
-  with the retention clip off, the three retention tests fail. The review of 2026-12-12 at
-  bae441a0b found the deleted sequence among the release positions: with a stored 3 of key K
-  waiting on 2, a stored 5 waiting on the ended 4, a stored 6 naming 3, and a 7 of key K that
-  replaced 3, the arrival of 2 delivered `[1, 2]` and then sent 4 or more `resync-required`, in the
-  inbound runtime, on PostgreSQL and at a real origin and WS server, where `main` delivers
-  `[1, 2, 6, 7, 8]` and lets 5 go. Red at 70f40b35e, green at 1a884e8b0: `[1, 2, 5, 6, 7, 8]` in
-  each, and `chat-1`, `chat-2`, `chat-5` to `chat-8` at the real origin, unreceipted and receipted.
-  The realistic-prior fuzz at 1a884e8b0 against `main` d9b836a0e, seeds 1 to 4 (480 cases for each
-  observer): no case clean on `main` faults; `every-track` stalls above 0 go from 14 to 0 on each
-  leg, its 147 stalls at 0 are unchanged, and `addressed` is identical. Four cases clean on both
-  deliver a different older message of a latest-wins key, in order, the newest of every key
-  delivered on both. The second review at 4142936b5 found the case of a position resting on a
-  sequence with no stored slot wider than first stated: in the inbound runtime, with an expired copy
-  and no supersedence key, `[1, 2, 3]` and 5 and 6 `resync-required`; at a real origin and WS
-  server, `chat-1` to `chat-3`, and `chat-5` to `chat-7` `resync-required`; at a session the same.
-  `main` and #1176 match on each. It also found the expired-slot case above, red on `main` and on
-  PostgreSQL (`[1, 2]`, 4 and 5 `resync-required`), green on #1176 (`[1, 2, 4, 5]`).
-- Not changed: a session's release.
+- Decision: "Own PR now, test first (Recommended)" (2026-12-11), "Deliver both in order
+  (Recommended)" and "Extend #1176 now (Recommended)" (2026-12-12), "No write, fix the check
+  (Recommended)" (2026-12-15), "State it as a limit (Recommended)" (2026-12-16).
+
+  The rule, at the WS server only. A held copy is released once the position reaches or passes a
+  position its owner offers it at (`resolveReleasableSeq`, `toALInboundBufferedPriorSeqs`). Before a
+  copy that passes stored copies, each stored copy between is released too, lowest first, on all
+  three paths: a release, an arrival admitted in order, and the bounded hold's entry (`toStoredSeqs`).
+  A copy's carrier prior is the origin's word that it awaited nothing between that prior and the
+  copy, so a stored copy between waits on nothing that will come. The rule is as sound as that word.
+  The word is wrong where the origin's walk stops: it reads at most 32 lower sends, and when all of
+  them ended or were replaced it states 0 though an older send it still awaits lies below
+  (`resolveALOutboundCarrierPriorSeq`). The WS server then passes that send, as `main` does (limits
+  page).
+
+  Delivery decides the rest; no stored row is rewritten. A released copy's slot can still wait on a
+  sequence the position passed and no slot stores (a newer copy of its key deleted it, or it
+  expired). For such a sequence readiness (`readOrderingPredecessor`) answers that the WS server waits
+  no longer, and the delivery then waits on each delivery still owed below it, so copies released
+  together are delivered lowest first in any claim order. Readiness answers `ready` with the
+  progress it decided at (`readyThrough`). The completion's write reads only the copy's slot and the
+  progress, as on `main`, and commits when the slot's own predecessor completed or the progress is
+  still the one readiness decided at (`computeALInboundDeliveryCompletion`); otherwise it conflicts.
+  Every completion carries that progress, also of a copy its plan drops, so a copy handed to the
+  application is not refused for a change in what it waited on. The next copy in such a run is
+  handed on directly (`readOrderedSuccessor` at `every-track` takes the lowest slot the position
+  passed). The WS server reads the 8 sequences above the progress one by one and lists the track
+  only past them, so copies up to 8 apart cost a few reads each; copies further apart cost one or
+  more lists of the track each, more as there are more of them, a stated limit (the store offers no
+  ordered or limited read).
+
+  Why not the rewrite: the second and third rulings rewrote each released slot to wait on the copy
+  before it, outside AppInbox. The review of 2026-12-15 showed it missed slots, depending on the
+  order the queue claimed rows in, and the track stopped (`[1, 2, 4]` and nothing more). The fourth
+  ruling replaced it; the rewrite, its retention clip and its registry text are gone. Nothing in this
+  decision writes outside AppInbox.
+
+  What changes besides: a WS server track whose position rests on a sequence with no stored slot now
+  continues, where `main` ended later copies `resync-required`. This includes a copy that is next in
+  order and whose consumer fails until its lifetime ends: `main` delivers `[1]` and answers 3 and 4
+  `resync-required`; now `[1, 3, 4]` is delivered and nobody is told 2 was lost. The WS server
+  announces no skipped sequence, and #1185 does not add one there. A copy its plan drops now reads
+  readiness before it completes, on both observers, as a release already did on `main`: a session
+  answers such a copy `resync-required` once its track stopped there, where `main`'s dispatch retried
+  it until it expired. In the fuzz this told the application of more copies in 36 of 4,400 session
+  cases, each a superset of `main`'s, and delivered the same copies.
+
+  What stays open: a session (`addressed`) keeps `main`'s answer, `resync-required`, and stops there,
+  until #1185 (ruled 2026-12-12, D1109). At the WS server, a copy can be handed over while another
+  worker's application still holds the one before it, once that one's slot expired mid-consumer;
+  `main` did so only for a released copy next to the expired one. With `main`'s other way to the same
+  overlap, a handler past the 10 s lease, it is a stated limit (ruled 2026-12-16, limits page).
+  Ordered means that messages start in order. A held older copy of a latest-wins key that a newer one replaced is not delivered,
+  by design.
+- Reason, as the chosen options give it: "release the lowest held message whose predecessor is at
+  or below the position"; "No loss, no wait, and consistent with D1103"; "No stored copy is lost on
+  any path; D1103 holds fully"; "The rule lives where delivery is decided, so no row can be missed".
+- Evidence: the tests listed below, each red on `main` or at the head it fixed. The realistic-prior
+  fuzz against `main`: `addressed` delivers the same copies in 4,399 of 4,400 cases and answers more
+  copies `resync-required` in 36 (above); `every-track` gains deliveries and adds no disorder or
+  double delivery. Two runtimes on one store with forced conflicts (250 cases each,
+  e6c1c963f9): no message missed, `main` 138; no disorder. Real origin and WS server:
+  `chat-1` to `chat-7` in order where `main` lost `chat-4` and `chat-5`.
 - Code and tests: `packages/shared/alm/compute-al-ordering-observation.ts`,
-  `packages/shared/alm/inbound/admission/al-inbound-delivery-mutations.ts`,
   `packages/shared/alm/inbound/admission/al-inbound-delivery-progress.ts`,
-  `packages/shared/alm/inbound/prepare-al-inbound-commit-bundle.ts`,
-  `packages/shared/alm/inbound/gap-renewal/compute-al-inbound-held-track-entry.ts`,
+  `packages/shared/alm/inbound/al-inbound-durable-effect-store.ts`,
+  `packages/shared/alm/inbound/al-inbound-ordered-delivery.ts`,
+  `packages/shared/alm/inbound/al-inbound-admitted-delivery.ts`,
   `packages/tests/shared/alm/inbound/al-inbound-carrier-prior-below-position.test.ts`,
   `packages/tests/shared/alm/compute-al-ordering-observation-carrier-prior.test.ts`,
   `packages/tests/shared/alm/inbound/gap-renewal/compute-al-ordering-held-entry.test.ts`,
-  `packages/tests/shared/alm/inbound/gap-renewal/al-inbound-gap-renewal.test.ts`,
   `packages/tests/shared/services/ws-queue-box-server-ws-leg-carrier-prior-passed.test.ts`,
-  `packages/tests/shared-server/integration/postgres/al-inbound-superseded-held-release.test.ts`
-- Source: Maintainer answers in the sessions of 2026-12-11 and 2026-12-12; #1176. Closes the limits
-  entries "two held WS-leg copies of one ordered track that name the same carrier prior" and, on all
-  three paths, the stored copy the WS server steps over (R26). The position that rests on a
-  sequence with no stored slot stays open, as its own limits entry.
+  `packages/tests/shared-server/integration/postgres/al-inbound-delivery-completion.test.ts`
+- Source: Maintainer answers in the sessions of 2026-12-11, 2026-12-12, 2026-12-15 and 2026-12-16;
+  #1176.
+  Closes the limits entries "two held WS-leg copies of one ordered track that name the same carrier
+  prior" and the stored copy the WS server steps over (R26).
 
 The question and its options, word for word as put to the maintainer on 2026-12-11:
 
@@ -4496,6 +4440,55 @@ The third question and its options, word for word as put to the maintainer on 20
 >   - "State as limits": No new write; the arrival and bounded-hold losses stay as stated 1.0 limits
 >     beside D1103.
 > - Answer: "Extend #1176 now (Recommended)".
+
+The fourth question and its options, word for word as put to the maintainer on 2026-12-15:
+
+> #1176 can stop a track for good at the WS server. Example: message 3 was given up by its sender,
+> 4 and 5 are held, then 2 arrives. The PR delivers 1, 2, 4 and then nothing; main delivers 1, 2, 6,
+> 7 and loses 4 and 5. The PR tells later steps that 3 was passed by rewriting held messages' stored
+> rows, outside AppInbox. It misses some rows, and which ones matter depends on queue order. The
+> alternative needs no such write: just before delivering, the WS server already looks up the
+> message being waited for. If the track has passed that message and no copy is stored, it would
+> deliver the next one in order instead of ending it as 'resync required'. The skipped message is
+> not announced to the app until a later change. In tests on a trial build this fixed every WS
+> server case, and 2,400 random cases showed no disorder or double delivery. Not yet run on
+> PostgreSQL. How should #1176 be fixed?
+>
+> - Options:
+>   - "No write, fix the check (Recommended)": The rule lives where delivery is decided, so no row
+>     can be missed. Removes the PR's write outside AppInbox and its registry text, and leaves
+>     browser sessions as on main. It changes one stated limit: a WS server track whose missing
+>     message expired or was replaced now continues instead of stopping.
+>   - "Keep the write, rewrite all": Every released held message's row is rewritten to wait on the
+>     track's position. Also passed all new tests and is a one-line change. This writes outside
+>     AppInbox: the same rows in store alm-inbound-admission, but with new content in more of them,
+>     and also for browser sessions. AppInbox cost: not measured.
+> - Answer: "No write, fix the check (Recommended)".
+
+The fifth question and its options, word for word as put to the maintainer on 2026-12-16, with the
+header "Overlap":
+
+> This is about #1176, the fix for ordered conversations that stop for good at the WS server. Should an ordered message be allowed to start while the app is still handling the one before it?
+>
+> It only concerns servers: two or more API processes on one database, with a slow handler. Browser pages behave as on main.
+>
+> main already allows it in two cases. One is when a handler takes longer than 10 s: the same message is then also handled twice. The other is when two released messages wait on the same earlier one.
+>
+> #1176 adds a third case: a message expires while its handler is still running, and the next one starts. On main the conversation stopped there instead. It needs a message with less than about 10 s left to live and a handler slower than that.
+>
+> The harm: a handler that reads, works and then writes can put an older value over a newer one. An app avoids this by comparing message numbers when it writes.
+>
+> Shown with two workers on an in-memory store, not on real PostgreSQL. What should happen?
+>
+> - "State it as a limit (Recommended)": No code change. The limits page names all three cases, and the developer guide tells apps to compare message numbers when they write. Ordered then means messages start in order, not that only one is handled at a time. Both reviewers recommend this, because closing only the new case would still leave the two on main.
+> - "Close the new case": The server keeps a message's stored row until its handler is done, so the next one waits. This writes outside AppInbox: the held message's row (buffered:<track>:<seq>) in the approved store alm-inbound-admission, PostgreSQL, on the message delivery path. It departs from the rule that every incoming database mutation goes through AppInbox. AppInbox cost: not measured. A crashed server could block the conversation until the row expires (not tested). The two cases on main stay.
+> - "Close all cases, own PR": #1176 merges with the limit stated, and a separate design looks at one handler at a time on the server, including handlers slower than 10 s. Nothing is designed or measured yet, and it would probably need new writes, which would come back to you. It adds work before ALM can be called production ready.
+> - Answer: "State it as a limit (Recommended)".
+
+Correction, found 2026-12-16 after the answer: the question's second case was misdescribed: waiting on
+the same earlier message does not by itself let the later one start early. On `main` that happens when
+a handler runs past the 10 s lease (the first case), or when a released message expires while its
+handler runs and the next is the adjacent sequence.
 
 ### D1107
 
@@ -4674,20 +4667,21 @@ The third question and its options, word for word as put to the maintainer on 20
 
 ### D1109
 
-- Date: 2026-12-12; changed 2026-12-13
+- Date: 2026-12-12; changed 2026-12-13 and 2026-12-16
 - Status: In force
-- Other entries: amends D190, D713, D718 and D181; supersedes D142.
+- Other entries: amends D190, D713, D718, D181 and D1106 (at a session); supersedes D142.
 - Question: an ordered conversation at a browser page can stop for good. A message the sender will
   never resend leaves a gap the page asks for and then waits on forever, and a held message that
   expires or is replaced just as its gap closes is still counted as next to deliver. How should the
-  page handle these, and how is the app told? Seven questions and their options, word for word, are
+  page handle these, and how is the app told? Eight questions and their options, word for word, are
   below.
 - Options: as asked, below.
 - Decision: "Yes, fix it in the browser (Recommended)", "Yes, in the browser now (Recommended)",
   "Callback plus counter (Recommended)" and "Same callback, second type (Recommended)" (2026-12-12),
   then "One listener, skips and resyncs (Recommended)", "Fix both, guard skips (Recommended)" and
-  "Rename it (Recommended)" (2026-12-13). "Skip listener" replaced the two callback answers: there
-  is no per-channel skip callback, and the counter stays.
+  "Rename it (Recommended)" (2026-12-13), then "Keep time, fix tests (Recommended)" (2026-12-16).
+  "Skip listener" replaced the two callback answers: there is no per-channel skip callback, and the
+  counter stays.
   - **Gap bound.** At a browser session (any `orderingObserver` but `every-track`) every gap timer
     ends a hold (`heldStart` in `compute-al-inbound-gap-renewal.ts`). Requests 2 and 3 go out as
     before. When the last timer, 7 to 10.5 s after the gap, comes due with the gap still open, the
@@ -4701,15 +4695,19 @@ The third question and its options, word for word as put to the maintainer on 20
     passes it (`passGoneSlot` in `al-inbound-ordered-delivery.ts`, over `readGoneSlot`). This
     includes the race where the copy expires between the release's commit and its run. The skip is
     stated once, as `held-message-expired` or `held-message-replaced`. The admission that deletes a
-    replaced copy states it. So does the admission whose release rewrite (D1106) makes a slot wait
-    past an expired copy. The release that finds a slot already waiting past its gone one states
-    nothing more. D718 already passed expired copies at the hold's entry; this applies the same
-    rule to every release.
-  - **The WS server is unchanged.** At `every-track` the timers, the fourth request, the holds and
-    every write are as on `main`: only a held start ends a hold there (D713), and a release whose
-    slot is gone ends as before (`confirmCompletion`). `al-inbound-held-slot-pass.test.ts` ("the WS
-    server, for the same shapes") pins E8, E9, H8 and a gap its sender never fills, with no skip
-    stated, and the PostgreSQL inbound integration suite passes unchanged.
+    replaced copy states it. The release that finds a slot already waiting past its gone one states
+    nothing more. A delivery whose waited sequence the position passed and no slot stores waits
+    while that sequence's release is still to run (`readOrderingPredecessor`), and is answered
+    `resync-required` otherwise, as on `main`. A pass completes at the progress it read
+    (`readyThrough`, D1106). D718 already passed expired copies at the hold's entry; this applies
+    the same rule to every release.
+  - **The WS server keeps D1106.** At `every-track` the timers, the fourth request and the holds
+    are as on `main`: only a held start ends a hold there (D713). A delivery whose waited sequence
+    the position passed and no slot stores steps over it unannounced (D1106), so a release whose
+    slot is gone neither passes it nor states a skip. `al-inbound-held-slot-pass.test.ts` ("the WS
+    server, for the same shapes") pins E8 and E9 at D1106's outcome (`[1, 2, 3, 5, 6]`, none
+    `resync-required`), H8 and a gap its sender never fills as on `main`, with no skip stated; the
+    tests #1176 added pass unchanged but for its session case, which SE6 replaces.
   - **The app is told** through one page listener, `rallar.messages.onOrderingTrackBreak`, of two
     kinds: `skipped` (the conversation's `orderingKey`, `senderId` and `epoch`, `fromSeq`,
     `throughSeq` and `reason`) and `resync-required` (the cursor `onResyncRequired` used to carry).
@@ -4732,8 +4730,12 @@ The third question and its options, word for word as put to the maintainer on 20
     chained cells. Only `repair-exhausted` and `lost-stream-start-bounded` are exempt, over `rtc`.
     In a demonstration that was not committed, a sender that never releases seq 2 over `rtc`, with
     the receiver's checks loosened to 1 and 3, failed the guarded cell on `assert-none-skipped` and
-    passed unguarded. `relayed-gap-renewal` is unchanged: it passed in five `rtc` runs, where its
-    copy came 2.48 to 3.12 s before the earliest give-up, and in one on `main` (2.80 to 3.32 s).
+    passed unguarded. `relayed-gap-renewal` passed in five `rtc` runs, where its copy came 2.48
+    to 3.12 s before the earliest give-up, and in one on `main` (2.80 to 3.32 s), but it and its
+    sibling without receipts then failed in both hosted `rtc` jobs: the relay took longer than the
+    give-up. Ruled 2026-12-16, "Keep time, fix tests (Recommended)": the give-up time stays, both
+    cells expect the skip, the app told and the rest in order, and a new cell proves a message lost
+    once is repaired through a relay.
 - Reason: by the last timer the sender has not answered the page's three requests, so waiting
   longer gains nothing from it. The maintainer's question stated the price, and the record keeps it.
 - Corrected fact: "Missing message" said the page asks four times over 7 to 10.5 s, then waits
@@ -4766,8 +4768,8 @@ The third question and its options, word for word as put to the maintainer on 20
   `packages/tests/shared/multicast/rtc-relay-gap-give-up.test.ts`,
   `packages/tests/shared-web/connection/browser-ordering-track-breaks.test.ts`,
   `packages/tests/shared-test/alm-cell-skip-guard.test.ts`
-- Source: the step back on #1179 and the maintainer's seven answers, 2026-12-12 and 2026-12-13;
-  #1185.
+- Source: the step back on #1179 and the maintainer's eight answers, 2026-12-12, 2026-12-13 and
+  2026-12-16; #1185.
 
 Asked with the header "Missing message", answered 2026-12-12, word for word:
 
@@ -4910,3 +4912,19 @@ Asked with the header "Event name", answered 2026-12-13, word for word:
 > Option 3, "Remove it": Smallest. The test relies on the internal "can't continue" result instead, so it no longer proves the app was told.
 >
 > ANSWER: "Rename it (Recommended)"
+
+Asked with the header "Relay tests", answered 2026-12-16, word for word:
+
+> This is about #1185, where a browser page gives up on a missing message after 7 to 10.5 s. You ruled that the relayed-gap-renewal test only changes if a run shows it must, and then it comes back to you. It has: that test and its sibling without receipts failed in both hosted RTC jobs, because of #1185.
+>
+> Why they fail: each test holds a message back until the page's repeated requests have come through a relay. That can take 10 s or more, so the page gives up first. The tests assume no message is ever given up.
+>
+> Is the give-up time too short for relays? I measured it with main's code on hosted runners. On normal runners, all 373 gaps were repaired, the slowest in 5.47 s. On runners I overloaded on purpose, 53 were repaired, 10 of them later than 7 s, and 34 were not repaired within about 30 s. Not tested: a runner that is slow by itself.
+>
+> No option writes to storage outside AppInbox. How should this be resolved?
+>
+> - "Keep time, fix tests (Recommended)": The give-up time stays. Both tests still prove that a relay passes the repeated requests on, but then expect the message to be skipped, the app to be told, and the rest to arrive in order. The new measuring test is added to prove that a message lost once is repaired through a relay. Cost: one more browser test, and the time limit for its test group must be raised or the test shortened. It could fail on an overloaded runner.
+> - "Give up later": The give-up time becomes longer than the slowest repair measured, 16.5 s, and the tests are adjusted to fit. Some late messages on overloaded devices are then delivered instead of skipped. Cost: every message that is really lost stops its conversation for longer, also on fast devices. This changes the product and needs new tests and hosted runs.
+> - "Fix tests, no new one": The give-up time stays and both tests expect the skip, as in the first option, but the measuring test is not added. Smaller and no time limit to change. Cost: no browser test proves that a lost message is repaired through a relay.
+>
+> ANSWER: "Keep time, fix tests (Recommended)"

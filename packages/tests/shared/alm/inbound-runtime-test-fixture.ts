@@ -455,7 +455,7 @@ export interface CreateInboundTestOrderedDeliveryInput {
     readonly signal?: AbortSignal;
     /** Absent verifies no publication proof, as a runtime given no verifier. */
     readonly verifyPublicationProof?: (msg: ALMessage) => Promise<boolean>;
-    /** Absent delivers as a browser session does. */
+    /** Absent observes a browser session's own tracks. */
     readonly orderingObserver?: ALOrderingObserver;
 }
 

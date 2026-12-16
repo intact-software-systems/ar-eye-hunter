@@ -1,46 +1,147 @@
-import type { ArenaLayoutProp, ArenaLayoutSpec, Vec3Tuple } from '@ar-eye-hunter/arena-contracts.ts';
+import { DirectionalLight } from '@babylonjs/core/Lights/directionalLight.js';
 import { HemisphericLight } from '@babylonjs/core/Lights/hemisphericLight.js';
-import { PointLight } from '@babylonjs/core/Lights/pointLight.js';
 import { StandardMaterial } from '@babylonjs/core/Materials/standardMaterial.js';
 import { DynamicTexture } from '@babylonjs/core/Materials/Textures/dynamicTexture.js';
+import { Texture } from '@babylonjs/core/Materials/Textures/texture.js';
 import { Color3 } from '@babylonjs/core/Maths/math.color.js';
 import { Vector3 } from '@babylonjs/core/Maths/math.vector.js';
+import '@babylonjs/core/Meshes/instancedMesh.js';
 import { Mesh } from '@babylonjs/core/Meshes/mesh.js';
 import { MeshBuilder } from '@babylonjs/core/Meshes/meshBuilder.js';
 import { TransformNode } from '@babylonjs/core/Meshes/transformNode.js';
 import type { Scene } from '@babylonjs/core/scene.js';
+
+import type {
+    ArenaLayoutProp,
+    ArenaLayoutSpec,
+    Vec3Tuple
+} from '@ar-eye-hunter/arena-contracts.ts';
+import type { AdaptiveModel, AdaptiveModels } from '../../../../../packages/game-assets/adaptive-models.ts';
+import { applyEnvironment } from '../../../../../packages/game-assets/apply-environment.ts';
+import type { GameLayout, LayoutEnvironment } from '../../../../../packages/game-assets/layout.ts';
+
 import { ARENA_SCENE_THEME } from './arena-scene-theme.ts';
+import { createMatrixGridTexture, createStadiumTexture } from './stadium-textures.ts';
 
-const MATRIX_SIGNS = [
-    ['MORALE PATCH 404', 'fun deprecated, proceed anyway'],
-    ['TERMS ACCEPTED', 'you clicked by existing'],
-    ['PRIVACY POLICY WITNESS', 'it has seen enough'],
-    ['COMPLIANCE ORB STORAGE', 'please enjoy against policy'],
-    ['EXIT INTERVIEW PORTAL', 'survival is not a benefit']
-] as const;
-
-export function buildArena(scene: Scene, layout: ArenaLayoutSpec, nowMs: () => number): void {
-    const materials = createArenaMaterials(scene);
-    createArenaFloor(scene, layout.halfSize * 2);
-    createArenaWalls(scene, layout.halfSize, materials.wallMaterial);
-    createArenaLanes(scene, layout.halfSize * 2, materials);
-    createArenaPillars(scene, layout.halfSize * 2, materials);
-    createArenaSigns(scene, layout.halfSize, nowMs);
-    createArenaLights(scene, layout.halfSize);
+interface ArenaWorldInput {
+    readonly scene: Scene;
+    readonly layout: ArenaLayoutSpec;
+    readonly lanes: GameLayout | undefined;
+    readonly nowMs: () => number;
+    readonly models: AdaptiveModels;
 }
 
-function createArenaFloor(scene: Scene, arenaSize: number): void {
+const PROP_ACCENTS = {
+    hazard: ARENA_SCENE_THEME.danger,
+    portal: ARENA_SCENE_THEME.magenta,
+    'bounce-pad': ARENA_SCENE_THEME.amber,
+    ramp: ARENA_SCENE_THEME.cyan,
+    cover: ARENA_SCENE_THEME.cyan
+};
+
+export function createArenaWorld({ scene, layout, lanes, models, nowMs }: ArenaWorldInput): ArenaShadows {
+    const shadows = new ArenaShadows(scene);
+    const size = layout.halfSize * 2;
+    createArenaLights(scene, lanes?.environment);
+    models.setEnvironment(lanes?.environment);
+    createArenaFloor(scene, size, models);
+    createArenaWalls(scene, layout.halfSize);
+    const root = new TransformNode('arena-lanes', scene);
+    const laneRings = new Map<string, Mesh>();
+    for (const { placement, anchor, model } of models.placeLayout(root, lanes, size)) {
+        if (placement.model === 'atlas-beacon') {
+            shadows.attach(model, anchor, 2.4);
+        }
+        if (placement.model === 'signal-pillar') {
+            const accent = placement.id.startsWith('magenta-') ? ARENA_SCENE_THEME.magenta : ARENA_SCENE_THEME.acid;
+            const name = 'ring-' + placement.id;
+            const source = laneRings.get(accent);
+            const ring = source ? source.createInstance(name) : createLaneRing(scene, name, accent);
+            ring.parent = anchor;
+            ring.position.y = 4.25;
+            ring.rotation.x = Math.PI / 2;
+            // Lane rings face down the arena regardless of the decorative pillar's yaw.
+            ring.rotation.y = -anchor.rotation.y;
+            ring.isPickable = false;
+            if (ring instanceof Mesh) {
+                laneRings.set(accent, ring);
+            }
+        }
+    }
+    createArenaSigns(scene, layout.halfSize, nowMs);
+    createLayoutProps(scene, layout, nowMs);
+    return shadows;
+}
+
+function createLaneRing(scene: Scene, name: string, accent: string): Mesh {
+    const ring = MeshBuilder.CreateTorus(name, { diameter: 2, thickness: 0.055, tessellation: 24 }, scene);
+    const warning = accent === ARENA_SCENE_THEME.magenta;
+    ring.material = createMatrixMaterial({
+        scene,
+        name: name + '-mat',
+        diffuseHex: accent,
+        emissiveHex: accent,
+        emissiveScale: warning ? 0.86 : 1,
+        alpha: warning ? 0.86 : 0.88
+    });
+    return ring;
+}
+
+export class ArenaShadows {
+    private readonly shade: StandardMaterial;
+    constructor(scene: Scene) {
+        const opacity = new DynamicTexture('footprint', 64, scene);
+        const paint = opacity.getContext();
+        opacity.hasAlpha = true;
+        for (let y = 0; y < 64; y++) {
+            for (let x = 0; x < 64; x++) {
+                const radius = Math.hypot(x - 32, y - 32) / 32;
+                paint.fillStyle = 'rgba(0,0,0,' + Math.max(0, 1 - radius * radius) ** 2 + ')';
+                paint.fillRect(x, y, 1, 1);
+            }
+        }
+        opacity.update();
+        this.shade = new StandardMaterial('contact', scene);
+        this.shade.disableLighting = true;
+        this.shade.opacityTexture = opacity;
+    }
+
+    attach(placement: AdaptiveModel, parent: TransformNode, size: number): void {
+        const shadow = MeshBuilder.CreateGround(
+            'contact-' + parent.name,
+            { width: size, height: size },
+            parent.getScene()
+        );
+        shadow.material = this.shade;
+        shadow.position.y = 0.016;
+        shadow.parent = parent;
+        shadow.isPickable = false;
+        const redraw = parent.getScene().onBeforeRenderObservable;
+        const observer = redraw.add(() => {
+            shadow.isVisible = !!placement.model?.isEnabled();
+        });
+        shadow.onDisposeObservable.addOnce(() => redraw.remove(observer));
+    }
+}
+
+function createArenaFloor(scene: Scene, arenaSize: number, models: AdaptiveModels): void {
     const floorMaterial = createMatrixMaterial({
-        scene: scene,
+        scene,
         name: 'matrix-floor-mat',
-        diffuseHex: ARENA_SCENE_THEME.graphite,
-        emissiveHex: ARENA_SCENE_THEME.acid,
-        emissiveScale: 0.11
+        diffuseHex: '#8093b8',
+        emissiveHex: '#e6efff',
+        emissiveScale: 0.7,
+        alpha: 1
     });
     const gridTexture = createMatrixGridTexture(scene);
+    gridTexture.wrapU = Texture.WRAP_ADDRESSMODE;
+    gridTexture.wrapV = Texture.WRAP_ADDRESSMODE;
+    gridTexture.uScale = 8;
+    gridTexture.vScale = 8;
     floorMaterial.diffuseTexture = gridTexture;
-    floorMaterial.emissiveTexture = gridTexture;
-    floorMaterial.specularColor = Color3.FromHexString(ARENA_SCENE_THEME.cyan).scale(0.24);
+
+    floorMaterial.specularColor = new Color3(0.042, 0.10, 0.16);
+    floorMaterial.specularPower = 48;
 
     const floor = MeshBuilder.CreateGround('floor', {
         width: arenaSize,
@@ -48,187 +149,86 @@ function createArenaFloor(scene: Scene, arenaSize: number): void {
         subdivisions: 24
     }, scene);
     floor.material = floorMaterial;
+    // Leave headroom for the key. The full-strength emissive grid saturates even in shade.
+    models.addShadowFloor(floor, { material: floorMaterial, emissive: 0.14, diffuse: 0.67 });
 }
 
-interface ArenaWorldMaterials {
-    readonly wallMaterial: StandardMaterial;
-    readonly laneMaterial: StandardMaterial;
-    readonly warningMaterial: StandardMaterial;
-}
-function createArenaMaterials(scene: Scene): ArenaWorldMaterials {
-    const wallMaterial = createMatrixMaterial({
-        scene: scene,
-        name: 'matrix-black-glass-wall',
-        diffuseHex: ARENA_SCENE_THEME.glass,
-        emissiveHex: ARENA_SCENE_THEME.cyan,
-        emissiveScale: 0.16,
-        alpha: 0.92
-    });
-    wallMaterial.specularColor = Color3.FromHexString(ARENA_SCENE_THEME.white).scale(0.26);
+function createArenaWalls(scene: Scene, halfSize: number): void {
+    const wallMaterial = new StandardMaterial('stadium', scene);
+    wallMaterial.disableLighting = true;
 
-    const laneMaterial = createMatrixMaterial({
-        scene: scene,
-        name: 'matrix-data-lane-mat',
-        diffuseHex: ARENA_SCENE_THEME.acid,
-        emissiveHex: ARENA_SCENE_THEME.acid,
-        emissiveScale: 1.0,
-        alpha: 0.88
-    });
-    const warningMaterial = createMatrixMaterial({
-        scene: scene,
-        name: 'matrix-warning-lane-mat',
-        diffuseHex: ARENA_SCENE_THEME.magenta,
-        emissiveHex: ARENA_SCENE_THEME.magenta,
-        emissiveScale: 0.86,
-        alpha: 0.86
-    });
-
-    return { wallMaterial, laneMaterial, warningMaterial };
-}
-
-function createArenaWalls(scene: Scene, halfSize: number, wallMaterial: StandardMaterial): void {
-    const arenaSize = halfSize * 2;
-    const walls = [
-        { name: 'north-wall', position: [0, 2.6, halfSize], scaling: [arenaSize, 5.2, 0.7] },
-        { name: 'south-wall', position: [0, 2.6, -halfSize], scaling: [arenaSize, 5.2, 0.7] },
-        { name: 'east-wall', position: [halfSize, 2.6, 0], scaling: [0.7, 5.2, arenaSize] },
-        { name: 'west-wall', position: [-halfSize, 2.6, 0], scaling: [0.7, 5.2, arenaSize] }
-    ] as const;
-
-    for (const spec of walls) {
-        const wall = MeshBuilder.CreateBox(spec.name, { size: 1 }, scene);
-        wall.position.set(spec.position[0], spec.position[1], spec.position[2]);
-        wall.scaling.set(spec.scaling[0], spec.scaling[1], spec.scaling[2]);
+    wallMaterial.emissiveTexture = createStadiumTexture(scene);
+    for (let side = 0; side < 4; side++) {
+        const yaw = side * Math.PI / 2;
+        const wall = MeshBuilder.CreatePlane('stands-' + side, { width: halfSize * 2, height: halfSize }, scene);
+        wall.position.set(Math.sin(yaw) * halfSize, halfSize / 2, Math.cos(yaw) * halfSize);
+        wall.rotation.y = yaw;
         wall.material = wallMaterial;
-    }
-}
-
-function createArenaLanes(scene: Scene, arenaSize: number, materials: ArenaWorldMaterials): void {
-    const { laneMaterial, warningMaterial } = materials;
-    const lanePositions = [-0.42, -0.28, -0.14, 0, 0.14, 0.28, 0.42].map((value) =>
-        Math.round(value * arenaSize * 100) / 100
-    );
-    for (const [index, x] of lanePositions.entries()) {
-        const lane = MeshBuilder.CreateBox(`matrix-longitude-${index}`, {
-            width: index % 3 === 0 ? 0.09 : 0.045,
-            height: 0.035,
-            depth: arenaSize * 0.88
-        }, scene);
-        lane.position.set(x, 0.055, 0);
-        lane.material = index % 3 === 0 ? warningMaterial : laneMaterial;
-    }
-
-    for (const [index, z] of lanePositions.entries()) {
-        const lane = MeshBuilder.CreateBox(`matrix-latitude-${index}`, {
-            width: arenaSize * 0.88,
-            height: 0.035,
-            depth: index % 3 === 0 ? 0.09 : 0.045
-        }, scene);
-        lane.position.set(0, 0.06, z);
-        lane.material = index % 3 === 0 ? warningMaterial : laneMaterial;
-    }
-}
-
-function createArenaPillars(scene: Scene, arenaSize: number, materials: ArenaWorldMaterials): void {
-    const { wallMaterial, laneMaterial, warningMaterial } = materials;
-    for (const [index, x] of [-0.32, -0.12, 0.16, 0.34].map((value) => value * arenaSize).entries()) {
-        for (const z of [-0.34, -0.08, 0.22].map((value) => value * arenaSize)) {
-            const pillar = MeshBuilder.CreateCylinder(`pulse-pillar-${index}-${z}`, {
-                height: 4.8,
-                diameterTop: 0.7,
-                diameterBottom: 1.35,
-                tessellation: 6
-            }, scene);
-            pillar.position.set(x, 2.4, z);
-            pillar.rotation.y = index * 0.4;
-            pillar.material = wallMaterial;
-
-            const ring = MeshBuilder.CreateTorus(`signal-ring-${index}-${z}`, {
-                diameter: 2.0,
-                thickness: 0.055,
-                tessellation: 24
-            }, scene);
-            ring.position.set(x, 4.25, z);
-            ring.rotation.x = Math.PI / 2;
-            ring.material = index % 2 === 0 ? laneMaterial : warningMaterial;
-        }
     }
 }
 
 function createArenaSigns(scene: Scene, halfSize: number, nowMs: () => number): void {
     createArenaRainPanels(scene, halfSize, nowMs);
-    for (const [index, sign] of MATRIX_SIGNS.entries()) {
-        const side = index % 2 === 0 ? 1 : -1;
-        const x = index < 3 ? -halfSize * 0.4 + index * halfSize * 0.4 : side * (halfSize - 1.1);
-        const z = index < 3 ? side * (halfSize - 1.05) : -halfSize * 0.25 + index * halfSize * 0.1;
-        const rotation = index < 3 ? (side > 0 ? Math.PI : 0) : (side > 0 ? -Math.PI / 2 : Math.PI / 2);
+    const front = halfSize - 1.05;
+    const side = halfSize - 1.1;
+    const signs = [
+        {
+            title: 'MORALE PATCH 404',
+            detail: 'fun deprecated, proceed anyway',
+            x: -halfSize * 0.4,
+            z: front,
+            yaw: Math.PI
+        },
+        { title: 'TERMS ACCEPTED', detail: 'you clicked by existing', x: 0, z: -front, yaw: 0 },
+        { title: 'PRIVACY POLICY WITNESS', detail: 'it has seen enough', x: halfSize * 0.4, z: front, yaw: Math.PI },
+        {
+            title: 'COMPLIANCE ORB STORAGE',
+            detail: 'please enjoy against policy',
+            x: -side,
+            z: halfSize * 0.05,
+            yaw: Math.PI / 2
+        },
+        {
+            title: 'EXIT INTERVIEW PORTAL',
+            detail: 'survival is not a benefit',
+            x: side,
+            z: halfSize * 0.15,
+            yaw: -Math.PI / 2
+        }
+    ];
+    for (const [index, sign] of signs.entries()) {
         createHologramSign({
-            scene: scene,
+            scene,
             name: `matrix-sign-${index}`,
-            title: sign[0],
-            detail: sign[1],
-            position: [x, 3.35, z],
-            rotationY: rotation,
+            title: sign.title,
+            detail: sign.detail,
+            position: [sign.x, 3.35, sign.z],
+            rotationY: sign.yaw,
             accent: index % 2 === 0 ? ARENA_SCENE_THEME.acid : ARENA_SCENE_THEME.cyan
         });
     }
-
-    createPortalRings({
-        scene: scene,
-        name: 'matrix-portal-nw',
-        position: [-halfSize * 0.72, 2.8, halfSize * 0.66],
-        accent: ARENA_SCENE_THEME.cyan,
-        nowMs
-    });
-    createPortalRings({
-        scene: scene,
-        name: 'matrix-portal-se',
-        position: [halfSize * 0.7, 2.8, -halfSize * 0.64],
-        accent: ARENA_SCENE_THEME.magenta,
-        nowMs
-    });
-    createPortalRings({
-        scene: scene,
-        name: 'matrix-portal-ne',
-        position: [halfSize * 0.66, 2.2, halfSize * 0.64],
-        accent: ARENA_SCENE_THEME.amber,
-        nowMs
-    });
 }
 
-function createArenaLights(scene: Scene, halfSize: number): void {
-    const hemi = new HemisphericLight('arena-hemi', new Vector3(0.1, 1, -0.2), scene);
-    hemi.intensity = 1.16;
-    hemi.groundColor = Color3.FromHexString(ARENA_SCENE_THEME.acid).scale(0.18);
-
-    const magenta = new PointLight('magenta-hotspot', new Vector3(-halfSize * 0.4, 5.6, -halfSize * 0.34), scene);
-    magenta.diffuse = Color3.FromHexString(ARENA_SCENE_THEME.magenta);
-    magenta.intensity = 0.82;
-    magenta.range = halfSize * 0.72;
-
-    const cyan = new PointLight('cyan-hotspot', new Vector3(halfSize * 0.4, 4, halfSize * 0.3), scene);
-    cyan.diffuse = Color3.FromHexString(ARENA_SCENE_THEME.cyan);
-    cyan.intensity = 0.94;
-    cyan.range = halfSize * 0.7;
-
-    const acid = new PointLight('acid-hotspot', new Vector3(0, 7.2, 0), scene);
-    acid.diffuse = Color3.FromHexString(ARENA_SCENE_THEME.acid);
-    acid.intensity = 0.72;
-    acid.range = halfSize * 0.9;
+function createArenaLights(scene: Scene, environment: LayoutEnvironment | undefined): void {
+    const hemi = new HemisphericLight('arena-hemi', new Vector3(0, 1, 0), scene);
+    hemi.intensity = 1.12;
+    const key = new DirectionalLight('concourse-amber', new Vector3(0.55, -0.65, 0.76), scene);
+    key.intensity = 2.4;
+    applyEnvironment(hemi, key, environment);
+    const rim = new DirectionalLight('concourse-cyan', new Vector3(-0.7, -0.3, -1), scene);
+    rim.intensity = 2.2;
+    rim.diffuse = Color3.FromHexString('#42dbff');
 }
 
-export function buildLayoutProps(
-    scene: Scene,
-    root: TransformNode,
-    { layout, nowMs }: ArenaWorldLayoutInput
-): void {
+function createLayoutProps(scene: Scene, layout: ArenaLayoutSpec, nowMs: () => number): void {
+    const root = new TransformNode('arena-layout-props', scene);
     for (const prop of layout.props) {
         createLayoutProp(scene, root, { prop, nowMs });
     }
 
     for (const sign of layout.signs) {
         createHologramSign({
-            scene: scene,
+            scene,
             name: `layout-sign-${sign.id}`,
             title: sign.title,
             detail: sign.detail,
@@ -244,20 +244,14 @@ function createLayoutProp(
     root: TransformNode,
     { prop, nowMs }: ArenaWorldPropInput
 ): void {
-    const color = prop.kind === 'hazard'
-        ? ARENA_SCENE_THEME.danger
-        : prop.kind === 'portal'
-        ? ARENA_SCENE_THEME.magenta
-        : prop.kind === 'bounce-pad'
-        ? ARENA_SCENE_THEME.amber
-        : ARENA_SCENE_THEME.cyan;
+    const color = PROP_ACCENTS[prop.kind];
     const material = createMatrixMaterial({
-        scene: scene,
+        scene,
         name: `layout-prop-${prop.id}-mat`,
         diffuseHex: prop.blocksShots ? ARENA_SCENE_THEME.glass : ARENA_SCENE_THEME.graphite,
         emissiveHex: color,
         emissiveScale: prop.kind === 'cover' ? 0.22 : 0.74,
-        alpha: prop.kind === 'cover' ? 0.92 : 0.76
+        alpha: prop.kind === 'portal' ? 0.14 : prop.kind === 'cover' ? 0.92 : 0.76
     });
 
     const mesh = MeshBuilder.CreateBox(`layout-prop-${prop.id}`, {
@@ -272,7 +266,7 @@ function createLayoutProp(
 
     if (prop.kind === 'portal') {
         createPortalRings({
-            scene: scene,
+            scene,
             name: `layout-portal-${prop.id}`,
             position: prop.position,
             accent: color,
@@ -282,7 +276,7 @@ function createLayoutProp(
 
     if (prop.label) {
         createHologramSign({
-            scene: scene,
+            scene,
             name: `layout-prop-sign-${prop.id}`,
             title: prop.label,
             detail: 'facilities says this is intentional',
@@ -299,11 +293,11 @@ interface CreateMatrixMaterialInput {
     readonly diffuseHex: string;
     readonly emissiveHex: string;
     readonly emissiveScale: number;
-    readonly alpha?: number;
+    readonly alpha: number;
 }
 
 export function createMatrixMaterial(
-    { scene, name, diffuseHex, emissiveHex, emissiveScale, alpha = 1 }: CreateMatrixMaterialInput
+    { scene, name, diffuseHex, emissiveHex, emissiveScale, alpha }: CreateMatrixMaterialInput
 ): StandardMaterial {
     const material = new StandardMaterial(name, scene);
     material.diffuseColor = Color3.FromHexString(diffuseHex);
@@ -312,48 +306,6 @@ export function createMatrixMaterial(
     material.alpha = alpha;
     material.backFaceCulling = alpha >= 1;
     return material;
-}
-
-function createMatrixGridTexture(scene: Scene): DynamicTexture {
-    const texture = new DynamicTexture('matrix-floor-grid', { width: 1024, height: 1024 }, scene);
-    const ctx = texture.getContext();
-    ctx.fillStyle = ARENA_SCENE_THEME.void;
-    ctx.fillRect(0, 0, 1024, 1024);
-
-    ctx.font = '18px ui-monospace, SFMono-Regular, Menlo, monospace';
-    for (let column = 0; column < 1024; column += 42) {
-        for (let row = 0; row < 1024; row += 34) {
-            const char = (column * 17 + row * 7) % 9;
-            ctx.globalAlpha = 0.08 + ((column + row) % 5) * 0.025;
-            ctx.fillStyle = (column + row) % 4 === 0 ? ARENA_SCENE_THEME.cyan : ARENA_SCENE_THEME.acid;
-            ctx.fillText(String(char), column + 8, row + 24);
-        }
-    }
-
-    for (let i = 0; i <= 1024; i += 64) {
-        ctx.strokeStyle = i % 256 === 0 ? ARENA_SCENE_THEME.cyan : ARENA_SCENE_THEME.acid;
-        ctx.globalAlpha = i % 256 === 0 ? 0.82 : 0.34;
-        ctx.lineWidth = i % 256 === 0 ? 3 : 1;
-        ctx.beginPath();
-        ctx.moveTo(i, 0);
-        ctx.lineTo(i, 1024);
-        ctx.moveTo(0, i);
-        ctx.lineTo(1024, i);
-        ctx.stroke();
-    }
-
-    ctx.globalAlpha = 0.42;
-    ctx.strokeStyle = ARENA_SCENE_THEME.magenta;
-    ctx.lineWidth = 2;
-    for (let i = 128; i < 1024; i += 256) {
-        ctx.beginPath();
-        ctx.moveTo(i, 0);
-        ctx.lineTo(1024, 1024 - i);
-        ctx.stroke();
-    }
-    ctx.globalAlpha = 1;
-    texture.update();
-    return texture;
 }
 
 interface CreateCodeRainPanelInput {
@@ -372,24 +324,24 @@ function createCodeRainPanel(
 ): void {
     const texture = new DynamicTexture(`${name}-texture`, { width: 512, height: 512 }, scene);
     texture.hasAlpha = true;
-    const ctx = texture.getContext();
-    ctx.clearRect(0, 0, 512, 512);
-    ctx.fillStyle = 'rgba(0, 18, 13, 0.72)';
-    ctx.fillRect(0, 0, 512, 512);
-    ctx.font = '22px ui-monospace, SFMono-Regular, Menlo, monospace';
+    const paint = texture.getContext();
+    paint.clearRect(0, 0, 512, 512);
+    paint.fillStyle = 'rgba(0, 18, 13, 0.72)';
+    paint.fillRect(0, 0, 512, 512);
+    paint.font = '22px ui-monospace, SFMono-Regular, Menlo, monospace';
     for (let x = 12; x < 512; x += 28) {
         for (let y = -20; y < 532; y += 32) {
             const value = (x * 11 + y * 5 + seed * 31) % 16;
-            ctx.globalAlpha = 0.18 + ((x + y + seed) % 7) * 0.075;
-            ctx.fillStyle = value % 5 === 0 ? ARENA_SCENE_THEME.cyan : ARENA_SCENE_THEME.acid;
-            ctx.fillText(value.toString(16).toUpperCase(), x, y + ((seed * 9 + x) % 32));
+            paint.globalAlpha = 0.18 + ((x + y + seed) % 7) * 0.075;
+            paint.fillStyle = value % 5 === 0 ? ARENA_SCENE_THEME.cyan : ARENA_SCENE_THEME.acid;
+            paint.fillText(value.toString(16).toUpperCase(), x, y + ((seed * 9 + x) % 32));
         }
     }
-    ctx.globalAlpha = 0.58;
-    ctx.strokeStyle = ARENA_SCENE_THEME.cyan;
-    ctx.lineWidth = 3;
-    ctx.strokeRect(6, 6, 500, 500);
-    ctx.globalAlpha = 1;
+    paint.globalAlpha = 0.58;
+    paint.strokeStyle = ARENA_SCENE_THEME.cyan;
+    paint.lineWidth = 3;
+    paint.strokeRect(6, 6, 500, 500);
+    paint.globalAlpha = 1;
     texture.update();
 
     const material = new StandardMaterial(`${name}-mat`, scene);
@@ -424,7 +376,7 @@ function createHologramSign(
 ): void {
     const texture = new DynamicTexture(`${name}-texture`, { width: 768, height: 256 }, scene);
     texture.hasAlpha = true;
-    drawMatrixPanel({ texture: texture, title: title, detail: detail, accent: accent });
+    drawMatrixPanel({ texture, title, detail, accent });
 
     const material = new StandardMaterial(`${name}-mat`, scene);
     material.diffuseTexture = texture;
@@ -452,7 +404,7 @@ function createPortalRings({ scene, name, position, accent, nowMs }: CreatePorta
     root.position = new Vector3(...position);
 
     const primary = createMatrixMaterial({
-        scene: scene,
+        scene,
         name: `${name}-primary`,
         diffuseHex: accent,
         emissiveHex: accent,
@@ -460,7 +412,7 @@ function createPortalRings({ scene, name, position, accent, nowMs }: CreatePorta
         alpha: 0.84
     });
     const secondary = createMatrixMaterial({
-        scene: scene,
+        scene,
         name: `${name}-secondary`,
         diffuseHex: ARENA_SCENE_THEME.acid,
         emissiveHex: ARENA_SCENE_THEME.acid,
@@ -494,22 +446,22 @@ interface DrawMatrixPanelInput {
 }
 
 export function drawMatrixPanel({ texture, title, detail, accent }: DrawMatrixPanelInput): void {
-    const ctx = texture.getContext();
-    ctx.clearRect(0, 0, 768, 256);
-    ctx.fillStyle = 'rgba(1, 8, 8, 0.86)';
-    ctx.fillRect(0, 0, 768, 256);
-    ctx.strokeStyle = accent;
-    ctx.lineWidth = 7;
-    ctx.strokeRect(12, 12, 744, 232);
-    ctx.fillStyle = accent;
-    ctx.font = '700 42px ui-monospace, SFMono-Regular, Menlo, monospace';
-    ctx.fillText(title.slice(0, 24), 38, 94);
-    ctx.fillStyle = ARENA_SCENE_THEME.white;
-    ctx.font = '500 30px system-ui, sans-serif';
-    ctx.fillText(detail.slice(0, 42), 40, 152);
-    ctx.fillStyle = 'rgba(73, 255, 134, 0.42)';
-    ctx.font = '18px ui-monospace, SFMono-Regular, Menlo, monospace';
-    ctx.fillText('AUDIT TRAIL: definitely fine', 42, 210);
+    const paint = texture.getContext();
+    paint.clearRect(0, 0, 768, 256);
+    paint.fillStyle = 'rgba(1, 8, 8, 0.86)';
+    paint.fillRect(0, 0, 768, 256);
+    paint.strokeStyle = accent;
+    paint.lineWidth = 7;
+    paint.strokeRect(12, 12, 744, 232);
+    paint.fillStyle = accent;
+    paint.font = '700 42px ui-monospace, SFMono-Regular, Menlo, monospace';
+    paint.fillText(title.slice(0, 24), 38, 94);
+    paint.fillStyle = ARENA_SCENE_THEME.white;
+    paint.font = '500 30px system-ui, sans-serif';
+    paint.fillText(detail.slice(0, 42), 40, 152);
+    paint.fillStyle = 'rgba(73, 255, 134, 0.42)';
+    paint.font = '18px ui-monospace, SFMono-Regular, Menlo, monospace';
+    paint.fillText('AUDIT TRAIL: definitely fine', 42, 210);
     texture.update();
 }
 
@@ -521,11 +473,13 @@ interface ArenaBillboardInput {
     readonly position: Vec3Tuple;
     readonly parent?: TransformNode;
 }
+
 export interface ArenaBillboard {
     readonly label: Mesh;
     readonly labelTexture: DynamicTexture;
     readonly labelMaterial: StandardMaterial;
 }
+
 export function createArenaBillboard(input: ArenaBillboardInput): ArenaBillboard {
     const labelTexture = new DynamicTexture(`${input.name}-texture`, input.textureSize, input.scene);
     labelTexture.hasAlpha = true;
@@ -541,6 +495,7 @@ export function createArenaBillboard(input: ArenaBillboardInput): ArenaBillboard
     label.material = labelMaterial;
     return { label, labelTexture, labelMaterial };
 }
+
 const MATRIX_RAIN_PANELS = [{
     name: 'matrix-rain-north-a',
     positionScale: [-0.32, 1],
@@ -590,6 +545,7 @@ const MATRIX_RAIN_PANELS = [{
     height: 4.4,
     seed: 6
 }] as const;
+
 function createArenaRainPanels(scene: Scene, halfSize: number, nowMs: () => number): void {
     for (const panel of MATRIX_RAIN_PANELS) {
         createCodeRainPanel({
@@ -607,11 +563,6 @@ function createArenaRainPanels(scene: Scene, halfSize: number, nowMs: () => numb
             nowMs
         });
     }
-}
-
-interface ArenaWorldLayoutInput {
-    readonly layout: ArenaLayoutSpec;
-    readonly nowMs: () => number;
 }
 
 interface ArenaWorldPropInput {

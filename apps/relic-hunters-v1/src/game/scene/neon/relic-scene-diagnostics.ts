@@ -9,12 +9,16 @@ export function writeDiagnostics(runtime: RelicSceneRuntime): void {
     runtime.canvas.dataset.sceneFirstPersonRig = String(runtime.firstPersonRig.root.isEnabled());
     const localAvatar = runtime.localPlayerId.value ? runtime.avatars.get(runtime.localPlayerId.value) : undefined;
     runtime.canvas.dataset.sceneLocalAvatarVisible = String(
-        localAvatar?.parts.some((part) => part.isEnabled()) ?? false
+        localAvatar?.feet.isEnabled() ?? false
     );
     runtime.canvas.dataset.sceneReady = 'true';
     runtime.canvas.dataset.sceneReadyMs = String(Math.round(performance.now()));
     runtime.canvas.dataset.sceneVisualTheme = 'neon-dystopian';
-    runtime.canvas.dataset.assetPipeline = 'procedural';
+    const now = performance.now();
+    if (runtime.terminal || now >= runtime.nextModelReportMs) {
+        runtime.canvas.dataset.sceneModels = JSON.stringify(runtime.models.diagnostics());
+        runtime.nextModelReportMs = now + 200;
+    }
     runtime.canvas.dataset.cameraMode = runtime.cameraMode.value;
     runtime.canvas.dataset.cameraControl = isAvatarCameraMode(runtime.cameraMode.value)
         ? `${runtime.cameraMode.value}:look`
@@ -23,11 +27,7 @@ export function writeDiagnostics(runtime: RelicSceneRuntime): void {
     runtime.canvas.dataset.sceneMeshCount = String(runtime.scene.meshes.length);
     runtime.canvas.dataset.sceneActiveMeshCount = String(runtime.scene.getActiveMeshes().length);
     runtime.canvas.dataset.sceneMaterialCount = String(runtime.scene.materials.length);
-    runtime.canvas.dataset.sceneParticleSystemCount = '0';
-    runtime.canvas.dataset.sceneActiveParticleSystemCount = '0';
     runtime.canvas.dataset.sceneActiveRoomLightCount = String(runtime.rooms.size);
-    runtime.canvas.dataset.sceneStaticBatchCount = '0';
-    runtime.canvas.dataset.sceneBatchedMeshCount = '0';
     runtime.canvas.dataset.sceneActiveEffectCount = String(runtime.effects.length);
     runtime.canvas.dataset.sceneEffectMeshCount = String(
         runtime.effects.reduce((total, effect) => total + effect.meshes.length, 0)
@@ -66,18 +66,14 @@ export function clearSceneDiagnostics(canvas: HTMLCanvasElement): void {
     delete canvas.dataset.scenePendingData;
     delete canvas.dataset.sceneReadyMs;
     delete canvas.dataset.sceneVisualTheme;
-    delete canvas.dataset.assetPipeline;
+    delete canvas.dataset.sceneModels;
     delete canvas.dataset.cameraMode;
     delete canvas.dataset.cameraControl;
     delete canvas.dataset.lightingPreset;
     delete canvas.dataset.sceneMeshCount;
     delete canvas.dataset.sceneActiveMeshCount;
     delete canvas.dataset.sceneMaterialCount;
-    delete canvas.dataset.sceneParticleSystemCount;
-    delete canvas.dataset.sceneActiveParticleSystemCount;
     delete canvas.dataset.sceneActiveRoomLightCount;
-    delete canvas.dataset.sceneStaticBatchCount;
-    delete canvas.dataset.sceneBatchedMeshCount;
     delete canvas.dataset.sceneActiveEffectCount;
     delete canvas.dataset.sceneEffectMeshCount;
     delete canvas.dataset.reviewPlaybackState;

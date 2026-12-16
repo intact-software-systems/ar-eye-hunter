@@ -98,7 +98,8 @@ describe('the WS server\'s gate on a browser origin\'s track, whose sequences th
     it('asks from its position up to a buffered copy that names no carrier prior, as that copy asked', () => {
         const snapshot = { ...positionAt(2), bufferedSeqs: [5] };
 
-        const acceptance = observeAt('every-track', snapshot, wsLegCopy(6, 5));
+        // The WS server's owner offers that stored copy at no position: an empty entry (`toALInboundBufferedPriorSeqs`).
+        const acceptance = observeAt('every-track', snapshot, wsLegCopy(6, 5), { 5: [] });
 
         expect(acceptance.observation).toMatchObject({ status: 'gap', missingRanges: [{ from: 3, to: 4 }] });
     });
@@ -155,6 +156,14 @@ describe('the WS server\'s gate on a browser origin\'s track, whose sequences th
         const acceptance = observeAt('every-track', snapshot, wsLegCopy(5, 2), { 4: [3] });
 
         expect(acceptance.observation).toMatchObject({ status: 'omitted', seq: 5, releasableSeqs: [4], lastContiguousSeq: 5 });
+        expect(acceptance.nextSnapshot).toMatchObject({ lastContiguousSeq: 5, bufferedSeqs: [] });
+    });
+
+    it('steps over a buffered sequence with no stored slot, releasing only the stored copy before the arrival', () => {
+        // 3 has no stored slot (deleted by a newer message of its key, or expired): it has no offered position.
+        const acceptance = observeAt('every-track', { ...positionAt(1), bufferedSeqs: [3, 4] }, wsLegCopy(5, 1), { 4: [3] });
+
+        expect(acceptance.observation).toMatchObject({ lastContiguousSeq: 5, releasableSeqs: [4] });
         expect(acceptance.nextSnapshot).toMatchObject({ lastContiguousSeq: 5, bufferedSeqs: [] });
     });
 

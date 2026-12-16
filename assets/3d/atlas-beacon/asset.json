@@ -1,0 +1,23 @@
+{
+  "id": "atlas-beacon",
+  "sourceRevision": "1",
+  "rights": "Original Rallar orrery artwork and motion created with Codex for reuse in Rallar games.",
+  "bounds": {
+    "min": [-0.882, 0, -0.882],
+    "max": [0.882, 2.93, 0.882]
+  },
+  "pivot": "base-centre",
+  "animation": {
+    "kind": "rigid",
+    "clips": ["Orbit"],
+    "attachments": []
+  },
+  "budget": {
+    "bytes": 589824,
+    "triangles": 4800,
+    "materials": 1,
+    "textureSize": 256,
+    "textureBytes": 1398100,
+    "animationSeconds": 6
+  }
+}

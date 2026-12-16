@@ -29,6 +29,8 @@ export interface ALInboundDeliveryCompletion {
     readonly observedProgress: ALInboundDeliveryProgress;
     /** The owner row of a message the completion hands the application nothing of; `null` after a delivery. */
     readonly undeliveredOwner: ALInboundUndeliveredOwnerMutation | null;
+    /** The `completedThrough` the delivery's readiness found it ready at (`computeALInboundDeliveryCompletion`). */
+    readonly readyThrough: number;
 }
 
 /**
@@ -62,7 +64,8 @@ export function computeALInboundDeliveryCompletionMutations(
         completedThrough: storedProgress.completedThrough,
         seq,
         observation: storedSlot.plan.orderingRuntime,
-        completesThrough: storedSlot.completesThrough
+        completesThrough: storedSlot.completesThrough,
+        readyThrough: completion.readyThrough
     });
     if (completes === undefined) {
         return Either.ofLeft('conflict');
@@ -106,16 +109,22 @@ export interface ALInboundDeliveryCompletionInput {
     readonly observation: ALOrderingObservation;
     /** What the copy's slot says its completion reaches: `seq`, or past the copies a bounded hold passed after it. */
     readonly completesThrough: number;
+    /** The `completedThrough` the delivery's readiness found it ready at. */
+    readonly readyThrough: number;
 }
 
 /**
- * The progress a delivery moves its track to once its predecessor completed, past any omission: through its own
+ * The progress a delivery moves its track to once it may follow `completedThrough`, past any omission: through its own
  * sequence, or through the expired copies a bounded hold passed after the run this copy ends, which no delivery will
- * complete. `undefined` while it cannot complete.
+ * complete. It may follow once the predecessor its slot records completed, or at the `completedThrough` its readiness
+ * found it ready at: readiness decides what a slot cannot record, such as the WS server stepping over a sequence with
+ * no stored slot (D1106), and a fact it read may change while the application holds the message, which must then not be
+ * handed it again. `undefined` while it cannot complete.
  */
 export function computeALInboundDeliveryCompletion(input: ALInboundDeliveryCompletionInput): number | undefined {
     const predecessorSeq = computeALInboundWaitedSeq(input.observation, input.seq);
-    return input.seq > input.completedThrough && predecessorSeq <= input.completedThrough
+    return input.seq > input.completedThrough &&
+            (predecessorSeq <= input.completedThrough || input.completedThrough === input.readyThrough)
         ? input.completesThrough
         : undefined;
 }

@@ -1,6 +1,7 @@
 import { execFileSync } from 'node:child_process';
 import { existsSync, readFileSync } from 'node:fs';
 
+import { commandOutputMaxBuffer } from './command-output-max-buffer.mjs';
 import { compareCandidates, isTestPath, scanSources } from './test-structure-coupling-source-analysis.mjs';
 
 export function resolveCommit(reference, name) {
@@ -195,7 +196,10 @@ function runGitBuffer(args) {
 
 function tryGit(args) {
     try {
-        return execFileSync('git', args, { stdio: ['ignore', 'pipe', 'ignore'] });
+        return execFileSync('git', args, {
+            stdio: ['ignore', 'pipe', 'ignore'],
+            maxBuffer: commandOutputMaxBuffer
+        });
     }
     catch {
         return undefined;

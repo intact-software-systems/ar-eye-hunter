@@ -67,7 +67,7 @@ describe('AL inbound canonical validation', () => {
             }, { kind: 'rtc-peer', peerId: 'sender' });
             const trackKey = toALOrderingTrackKey({ ...base, ordering: { orderingKey: 'ordered', seq: 2 } })!;
             await expect.poll(async () => {
-                return (await fixture.admissionStore.readOrderedDelivery(trackKey, 3)).completedThrough;
+                return (await fixture.admissionStore.readOrderedDelivery(trackKey, 3, 'addressed')).completedThrough;
             }, { timeout: 4_000 }).toBeGreaterThanOrEqual(2);
             const retried = await fixture.runtime.admitIncomingMessage(overflow, { kind: 'rtc-peer', peerId: 'sender' });
             expect(retried.right?.kind).toBe('admitted');

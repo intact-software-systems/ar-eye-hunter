@@ -87,7 +87,7 @@ it('admits an ordered message whose predecessor completed during its admission, 
         if (request.msg.id.msgId === SECOND.id.msgId && !held) {
             held = true;
             await runInboundWorkDueNow(fixture);
-            expect((await admissionStore.readOrderedDelivery(TRACK_KEY, 2)).completedThrough).toBe(1);
+            expect((await admissionStore.readOrderedDelivery(TRACK_KEY, 2, 'addressed')).completedThrough).toBe(1);
         }
         return read;
     });
@@ -97,7 +97,7 @@ it('admits an ordered message whose predecessor completed during its admission, 
     expect(await readRetainedAdmissions(fixture.stores)).toEqual([]);
     await runInboundWorkDueNow(fixture);
     expect(readDeliveredIds(fixture)).toEqual(['message-1', 'message-2']);
-    expect((await admissionStore.readOrderedDelivery(TRACK_KEY, 3)).completedThrough).toBe(2);
+    expect((await admissionStore.readOrderedDelivery(TRACK_KEY, 3, 'addressed')).completedThrough).toBe(2);
 });
 
 // The bound holds: a fourth attempt would reach the store and commit, and no arrival would be parked any more.
@@ -394,7 +394,7 @@ describe('a replay of a retained admission', () => {
         expect(await readRetainedAdmissions(replay.fixture.stores))
             .toEqual([{ msgId: 'message-1', status: EntityStatus.COMPLETED, attempts: 1 }]);
         expect(readDeliveredIds(replay.fixture)).toEqual(['message-1', 'message-2']);
-        expect((await admissionStore.readOrderedDelivery(TRACK_KEY, 3)).completedThrough).toBe(2);
+        expect((await admissionStore.readOrderedDelivery(TRACK_KEY, 3, 'addressed')).completedThrough).toBe(2);
         expect(replay.handedOver).toEqual(['message-1']);
         // The claim's first attempt lost its write and its second, asking the authority again, admitted.
         expect(replay.authorityReads).toEqual(['message-1', 'message-1']);

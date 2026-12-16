@@ -170,8 +170,6 @@ describe('a session that reaches a held copy that expired or was replaced', { ti
     });
 });
 
-// The WS server observes every track and is out of D1109's scope: what it delivers and refuses for the same shapes stays
-// as on `main` (#1176's E8 and E9, re-reviewed for D1106, and H8), and it states no skip.
 // D1109: a session names a track by its admitted copies, so a skip stated by the track's key alone can be reported.
 describe('a session told of each ordered copy it admitted', () => {
     it('is told of every admitted copy, and of the replacing copy before the skip its admission states', async () => {
@@ -216,6 +214,9 @@ describe('a session told of each ordered copy it admitted', () => {
     });
 });
 
+// The WS server observes every track and is out of D1109's scope, and it states no skip. For E8 and E9 it steps over the
+// expired sequence, which no stored slot holds, and delivers the rest in order (D1106, ruled 2026-12-15: "No write, fix
+// the check"); H8 and the unfilled gap stay as on `main`.
 describe('the WS server, for the same shapes', () => {
     it.each(
         [
@@ -230,7 +231,7 @@ describe('the WS server, for the same shapes', () => {
                     wsLeg({ seq: 5, priorSeq: 4 }),
                     wsLeg({ seq: 6, priorSeq: 5 })
                 ],
-                outcome: { delivered: [1, 2, 3], resynchronized: [5, 6] }
+                outcome: { delivered: [1, 2, 3, 5, 6], resynchronized: [] }
             },
             {
                 name: 'E9: as E8, the next copy naming the copy below the expired one',
@@ -243,7 +244,7 @@ describe('the WS server, for the same shapes', () => {
                     wsLeg({ seq: 5, priorSeq: 3 }),
                     wsLeg({ seq: 6, priorSeq: 5 })
                 ],
-                outcome: { delivered: [1, 2, 3], resynchronized: [5, 6] }
+                outcome: { delivered: [1, 2, 3, 5, 6], resynchronized: [] }
             },
             {
                 name: 'H8: a held start with a replaced and an expired copy, ended by the bounded hold',

@@ -4,7 +4,7 @@ Last reviewed: 2026-10-23.
 
 ## Current presentation
 
-The active gameplay scene is the procedural neon facility in
+The active gameplay scene is the neon expedition vault in
 `src/game/relic-scene.tsx`. Its palette is `scene/neonTheme.ts`; facility
 positions, room callsigns, signage, and camera planning are in
 `scene/relic-scene-model.ts`. The opening scene remains a lightweight ambient
@@ -50,8 +50,7 @@ measure the current workload before making performance claims or adding assets.
 The gameplay loop is capped at 45 fps, but that cap is not evidence of achieved
 frame rate on any device.
 
-Procedural geometry is the current runtime path. Any future asset loader needs
-an explicit loading/failure owner, source/license and size information, and
-measured scene impact before becoming a gameplay dependency. Historical asset
-experiments live in [asset-pipeline-decision.md](asset-pipeline-decision.md).
+Cyan inlays trace the vault floor. Warm brass highlights mark the search
+mechanisms. Hunter rings and nameplates remain visible during downloads.
+See [model selection and limits](asset-pipeline-decision.md).
 Current interaction boundaries live in [scene-contracts.md](scene-contracts.md).
