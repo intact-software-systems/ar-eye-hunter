@@ -1,5 +1,4 @@
 import type { ALMessage } from '../../al-contracts/al-contract.ts';
-import type { ALDeliveryCarrier } from '../../al-contracts/al-control-value-codec.ts';
 import type { ALMessageHandlingPlan } from '../../al-contracts/al-policy.ts';
 import { toALOrderingTrackKey, type ALOrderingObservation } from '../../al-contracts/al-runtime.ts';
 import { resolveALMessageExpireAtMs } from '../../al-contracts/expiry/resolve-al-message-expire-at-ms.ts';
@@ -113,8 +112,6 @@ export namespace ALInboundOrderedDelivery {
         readonly trackKey: string;
         readonly seq: number;
         readonly effectId: string;
-        /** The carrier of the release row, which a skip its pass states names. */
-        readonly carrier: ALDeliveryCarrier;
     }
 
     /**

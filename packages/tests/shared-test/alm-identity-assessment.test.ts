@@ -954,6 +954,10 @@ function transcriptValue({ command, role, document, sender }: TranscriptValueInp
     if (command.kind === 'http.request') {
         return toTranscriptHttpValue(command, sender);
     }
+    if (command.kind === 'fault.inject' && command.commandId?.endsWith('-relay-loss-receiver-release') && role === 'recipient-b') {
+        // The relay of a three-page path lost its forward of the owner's fifth, as the relay-loss pin reads after the run.
+        return { acted: { rewrite: 1 } };
+    }
     if (command.kind === 'parallel' && command.commandId?.endsWith('-relay-forwards')) {
         return toTranscriptRelayForwardsValue(command, role);
     }

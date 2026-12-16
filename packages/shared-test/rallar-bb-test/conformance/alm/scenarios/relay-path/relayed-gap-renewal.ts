@@ -123,44 +123,24 @@ const ORIGINS: readonly AlmConformanceRole[] = ['sender', 'receiver'];
 const SEQS = [1, 2, 3] as const;
 
 /**
- * A gap renewal crosses a relay: the start state reshapes the room into a path, and the sender and the owner each
- * originate an ordered `ack: 'receiver'` track of three to the other two pages. Three sessions in a tree whose degree is
- * at most two form a path with one middle, so at least one of two origins is an end: its far receiver reaches it only
- * through the middle, which forwards that receiver's gap NACKs. Each origin holds its own second send at its RTC
- * transport by message id, once both receivers entered its track at the first: the hold drops the original, every
- * gap repair and every receipt retry of it alike, so the gap stays open while each receiver renews its request. Each
- * receiver reads at its own page that it sent request 3: the timer numbered 3 ran on that origin's track, and the NACK
- * it wrote left the page. Request 3 is the proof: it leaves after the origin's 2 s receipt retry of the third send, the
- * message that revealed the gap, so a relay must still forward a renewal once that retry passed it. After the run every
- * page's record of a relay's forward is read: the identity assessment fails the cell unless some page refused a gap
- * NACK numbered 3 or later that another page sent, as not the owner of its message, and its forward of it toward the
- * origin left the page. The cell asserts neither which page relays nor whose track, and no step waits for the origin's
- * commit of a request, which a slow origin's storage can hold back past the give-up.
+ * A gap renewal crosses a relay. The room is reshaped into a path of three, so at least one of the two origins (the
+ * sender and the owner, each with an ordered `ack: 'receiver'` track of three) is an end whose far receiver reaches it
+ * only through the middle, which forwards that receiver's gap NACKs. Once both receivers entered its track, each origin
+ * holds its second send at its RTC transport by message id (original, repairs and receipt retries alike), so the gap
+ * stays open while each receiver renews. Request 3 is the proof: it leaves after the origin's 2 s receipt retry of the
+ * revealing third, and each receiver reads at its page that it sent it. After the run the identity assessment fails the
+ * cell unless some page refused, as not its owner, a gap NACK numbered 3 or later from another page and forwarded it
+ * toward the origin; which page relays, and whose track, is not asserted.
  *
- * Request 3 is a browser session's last (D1109): its last renewal timer, 7 to 10.5 s after the gap opened, gives the
- * second send up instead. Each receiver waits for that give-up once it sent request 3, and the origin keeps its hold
- * until each receiver cued it, so the give-up is the cell's outcome, not a race with the repair: each receiver states
- * an `ordering-skip` of the second alone, reason `gave-up`, on that origin's track; a page that listens for track
- * breaks, as the lane's recording listener does on the owner and on recipient-b, is told the same skip with the
- * conversation's key and sender; and the third is released from the buffer and handed to the application in order,
- * no earlier than the give-up. Only then does the origin release its hold. The
- * released copy arrives below the receiver's position and is dropped, or the relay that gave it up forwards nothing:
- * no page receives more than the first and third of each track, read after the origin's handles. The receipted origin
- * reads a receiver's `before-entry` NACK of the released copy, then the given-up send's handle `failed` with
- * `receipt-exhausted` (a session sends no receipt for a send it gave up), the unreceipted one reads it taken by its
- * carrier. The receipted third's receipt may run out before the receivers hand the third over, so its handle reads
- * either end; the first's reads as before. Every wait of the hold
- * shares one budget from the third send; the sends state a lifetime that covers every command from the held send to
- * its handle.
- *
- * The cell needs the middle to stand for as long as an origin holds: a copy prepared before a re-plan keeps its old next
- * hop. So the lane's server is started with an RTT re-plan age far longer than any hold measured, each origin reads its
- * accepted layout before its hold and right after its release, and the two are compared after the run. Over `rtc`
- * alone: a WS fallback would carry the held message or the renewal around the relay. The tracks run on one type, so
- * each origin's track has its own ordering key and a receiver tells them apart by the key and the sender's peer id,
- * which each page states on the cue channel before `start`. A middle origin's type hold, which covers its second send
- * until the message hold takes over, can drop a forward of the other origin's frame once; that attempt settles
- * `not-ready` and is resubmitted. The owner resets the topology only once both origins read their last handle.
+ * Request 3 is a session's last (D1109): 7 to 10.5 s after the gap opened its timer gives the second up instead. Each
+ * receiver waits for that give-up and cues the origin, which only then releases its hold, so the give-up is the outcome:
+ * each receiver states an `ordering-skip` of the second, `gave-up`, a track-break listener is told the same, the third
+ * is handed over in order no earlier, and the late copy is dropped. No page receives more than the first and third. The
+ * origin reads a `before-entry` NACK, the given-up handle `failed` with `receipt-exhausted` (receipted) or taken by its
+ * carrier (unreceipted), and the third's handle either end. The lane's server re-plans RTT only after far longer than a
+ * hold, and each origin reads its layout before its hold and after its release, compared after the run. Over `rtc`
+ * alone, one type with a key per origin's track; a middle origin's type hold can drop one forward, which settles
+ * `not-ready` and is resubmitted.
  */
 export const relayedGapRenewal: AlmConformanceScenarioDefinition = toRelayedGapRenewal({
     scenarioId: 'relayed-gap-renewal',

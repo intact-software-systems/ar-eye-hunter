@@ -116,14 +116,34 @@ export function isALInboundGapNackIntent(intent: ALInboundEffectIntent): boolean
 
 /**
  * Whether a session's gap timer asks for its range when it renews: while a live copy held behind the range asks for
- * repair, whichever copy armed the timer. A copy without repair never causes a request, and a later copy that asks
- * for repair is asked for by the timer already running (D1109).
+ * repair and found some of the range missing when it arrived, whichever copy armed the timer. A copy without repair
+ * never causes a request, a later copy that asks for repair is asked for by the timer already running, and a sequence
+ * no arrival found missing (one a lost record had said was not this session's) is never asked for (D1109).
  */
 export function isALInboundGapRepairAsked(
     range: ALSeqRange,
     live: readonly Pick<ALBufferedOrderedMessageSnapshot, 'seq' | 'plan'>[]
 ): boolean {
-    return live.some((copy) => copy.seq > range.to && copy.plan.effective.repair.algo !== 'none');
+    return live.some((copy) =>
+        copy.seq > range.to && copy.plan.effective.repair.algo !== 'none' &&
+        copy.plan.orderingRuntime.missingRanges.some((missing) => missing.from <= range.to && missing.to >= range.from)
+    );
+}
+
+/** The runs of `missing` that none of `timed` covers. */
+export function computeALInboundUntimedRanges(
+    missing: readonly ALSeqRange[],
+    timed: readonly ALSeqRange[]
+): readonly ALSeqRange[] {
+    return missing.flatMap((run) => {
+        const covered = new Set<number>();
+        for (const range of timed) {
+            for (let seq = Math.max(run.from, range.from); seq <= Math.min(run.to, range.to); seq += 1) {
+                covered.add(seq);
+            }
+        }
+        return computeALOrderingMissingRanges(run.from, run.to + 1, covered);
+    });
 }
 
 /**

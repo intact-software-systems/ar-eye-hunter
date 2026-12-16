@@ -287,8 +287,7 @@ export class ALInboundAdmittedDelivery {
                     {
                         trackKey: effect.payload.trackKey,
                         seq: effect.payload.seq,
-                        effectId: effect.effectId,
-                        carrier: effect.carrier
+                        effectId: effect.effectId
                     },
                     effect
                 );

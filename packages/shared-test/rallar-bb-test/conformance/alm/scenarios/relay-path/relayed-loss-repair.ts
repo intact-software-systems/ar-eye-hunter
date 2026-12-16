@@ -46,24 +46,14 @@ const ORIGINS: readonly AlmConformanceRole[] = ['sender', 'receiver'];
 type LossPosition = 'origin' | 'relay';
 
 /**
- * A loss on a relayed path is repaired while the track keeps going. The start state reshapes the room into a path of
- * three, so at least one of the two origins is an end, whose track reaches its far receiver only through the middle.
- * The sender's track runs first, then the owner's, each a receipted ordered track of six sends one publication cadence
- * apart. Each origin rewrites exactly one frame of its third send without its proof as it writes it, so the first hop
- * refuses it `missing-proof` and the origin's carrier reports it sent: a loss nothing holds back, which only the
- * receivers' gap reports and the origin's receipt can repair. The send after it keeps its cadence. Once every handle
- * of the first four read `acknowledged`, each other page rewrites exactly one frame of the cell's type it writes next,
- * which only a page that relays the track writes: its forward of the fifth send, which the far receiver alone misses.
- * Every page records its next hops; the cell asserts neither which page relays nor which receiver repaired what. Each
- * receiver enters each track at its first send, receives every send of both tracks and omits nothing, and each origin
- * reads every handle `acknowledged`, a lost send's within its lifetime. Each origin reads its accepted layout before
- * its first loss and after its last handle, so a re-plan under the track fails the cell by name.
- *
- * The repair races a browser receiver's give-up (D1109), 7 to 10.5 s after its gap opened. A runner too loaded to
- * carry the repair through the relay in that time fails the cell plainly rather than passing it: the owner's and
- * recipient-b's skip guard finds the page's skipped count moved, and the origin reads the lost send's handle `failed`
- * with `receipt-exhausted`, which `assert-lost-<seq>-repaired-before-a-receiver-gave-it-up` names before the handle's
- * `assert-reached-<seq>` fails.
+ * A loss on a relayed path is repaired while the track keeps going. The room is reshaped into a path of three, so at
+ * least one origin is an end whose far receiver is reached only through the middle. Each origin in turn sends a
+ * receipted ordered track of six; it loses its own frame of the third, which the first hop refuses `missing-proof`, and
+ * once the first four read `acknowledged` each other page loses the next frame of the cell's type it writes, which only
+ * a relay writes: its forward of the fifth. Each receiver enters at the first send, receives every send once and omits
+ * nothing; each origin reads every handle `acknowledged` and its layout unchanged. After the run some page's release
+ * must read that its loss acted (`assessAlmRelayedLoss`). A runner too loaded to repair before a browser's give-up
+ * (D1109, 7 to 10.5 s) fails plainly, the lost send's handle reading `receipt-exhausted`.
  */
 export const relayedLossRepair: AlmConformanceScenarioDefinition = {
     scenarioId: 'relayed-loss-repair',
@@ -75,6 +65,12 @@ export const relayedLossRepair: AlmConformanceScenarioDefinition = {
     laneFamily: 'three-agent',
     hopOrdering: HOP_ORDERED,
     connect: { minReadyPeers: 1 },
+    relayedLossReleases: ORIGINS.flatMap((origin) =>
+        ALM_CONFORMANCE_THREE_AGENT_ROLES.filter((role) => role !== origin).map((role) => ({
+            role,
+            name: toRelayLossReleaseName(origin)
+        }))
+    ),
     toRecipeRunExtensionMs: (step) =>
         ORIGINS.reduce((sumMs, origin) => sumMs + computeTrackMs({ ...step, role: origin }), 0),
     toSenderCommands: (sender) => [
@@ -207,7 +203,7 @@ function toNotGivenUpAssertion(step: AlmConformanceMessageStepInput): RallarBlac
 
 /**
  * `remaining: 1` rewrites the next RTC frame of the cell's type this page writes without its proof, which the page it
- * reaches refuses; `remaining: 0` under the same id clears it, whether or not it acted.
+ * reaches refuses; `remaining: 0` under the same id clears it and reads whether it acted.
  */
 function toOneFrameLoss(step: AlmConformanceStepInput, name: string, remaining: 1 | 0): RallarBlackBoxTestCommand {
     return toRtcRewriteFaultCommand(step, { name, rewrite: 'strip-proof', remaining });
@@ -227,7 +223,7 @@ function toHopCommands(hop: AlmConformanceStepInput, origin: AlmConformanceRole)
         toOneFrameLoss(hop, `relay-loss-${origin}`, 1),
         ...toCueSendCommands(cue, toArmedCue(hop.role, origin)),
         { ...toCueWait(cue, toDoneCue(origin)), timeoutMs: computePhaseMs(originStep, 'relay') },
-        toOneFrameLoss(hop, `relay-loss-${origin}-release`, 0),
+        toOneFrameLoss(hop, toRelayLossReleaseName(origin), 0),
         toOrderingPositionWait(hop, { name: `no-omitted-${origin}`, status: 'omitted', track, absent: true })
     ];
 }
@@ -260,6 +256,11 @@ function toTrackOrderingKey(step: AlmConformanceStepInput, origin: AlmConformanc
 
 function toOtherRoles(step: AlmConformanceStepInput): readonly AlmConformanceRole[] {
     return step.roles.filter((role) => role !== step.role);
+}
+
+/** A page's release of the loss it armed for `origin`'s track, whose result the identity assessment reads. */
+function toRelayLossReleaseName(origin: AlmConformanceRole): string {
+    return `relay-loss-${origin}-release`;
 }
 
 function toReadyCue(role: AlmConformanceRole): string {

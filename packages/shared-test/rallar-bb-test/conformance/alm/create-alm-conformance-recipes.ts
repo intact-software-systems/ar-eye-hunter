@@ -27,6 +27,7 @@ import type {
     AlmConformanceMessages,
     AlmConformanceOwnerEnd,
     AlmConformanceRecipeGate,
+    AlmConformanceRoleCommandName,
     AlmConformanceRoomTopology,
     AlmConformanceScenarioDefinition,
     AlmConformanceScenarioId,
@@ -232,6 +233,8 @@ interface AlmConformanceRecipeInput extends AlmConformanceCellPartsInput {
     readonly relayedReceiptOrigins: readonly AlmConformanceRole[] | undefined;
     /** Set only on the sender of a scenario at least one of whose origins must admit a relayed gap request. */
     readonly relayedGapRenewalRequestNumber: number | undefined;
+    /** Set only on the sender of a scenario some page of which must lose a relayed forward. */
+    readonly relayedLossReleases: readonly AlmConformanceRoleCommandName[] | undefined;
     /** Set only on the sender of a scenario with a relayed gap renewal whose receipt may end either way. */
     readonly relayedGapRenewalEitherEndRead: AlmConformanceEitherEndRead | undefined;
     /** Set only on the sender of a scenario none of whose receipts may confirm that role. */
@@ -587,6 +590,7 @@ function toRoleCells(
             relayedReceiptOrigins: role === 'sender' ? definition.relayedReceiptOrigins : undefined,
             relayedGapRenewalRequestNumber: role === 'sender' ? definition.relayedGapRenewalRequestNumber : undefined,
             relayedGapRenewalEitherEndRead: role === 'sender' ? definition.relayedGapRenewalEitherEndRead : undefined,
+            relayedLossReleases: role === 'sender' ? definition.relayedLossReleases : undefined,
             unconfirmedReceiptRole: role === 'sender' ? definition.unconfirmedReceiptRole : undefined,
             recipeRunExtensionMs: computeRecipeRunExtensionMs(definition, step),
             resettles: definition.resettles ?? []
@@ -680,6 +684,14 @@ function toAlmConformanceRecipeMetadata(recipe: AlmConformanceRecipeInput): Rall
                     recipe.relayedGapRenewalRequestNumber,
                     recipe.relayedGapRenewalEitherEndRead
                 )
+            }),
+        ...(recipe.relayedLossReleases === undefined
+            ? {}
+            : {
+                almRelayedLossReleases: recipe.relayedLossReleases.map(({ role, name }) => ({
+                    role,
+                    commandId: toCommandId({ ...recipe, role }, name)
+                }))
             }),
         ...(recipe.unconfirmedReceiptRole === undefined
             ? {}

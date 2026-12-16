@@ -904,7 +904,7 @@ describe('a retried copy of a buffered message its track completed without a del
         const trackKey = toALOrderingTrackKey(held)!;
         const slot = await admissionStore.readBufferedRelease({ trackKey, seq: 2, nowMs: Date.now() });
         const fenced = createInboundTestOrderedDelivery(admissionStore, { planIncomingMessage: FENCED_SENDER_PEER.planner });
-        expect(await fenced.release({ trackKey, seq: 2, effectId: slot!.snapshot.delivery!.effectId, carrier: 'ws' })).toMatchObject({
+        expect(await fenced.release({ trackKey, seq: 2, effectId: slot!.snapshot.delivery!.effectId })).toMatchObject({
             kind: 'undelivered',
             completion: { kind: 'completed' }
         });

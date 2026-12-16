@@ -1436,6 +1436,7 @@ function createDirectRenewal(
     const renewal = new ALInboundGapRenewal({
         admissionStore: Object.assign(Object.create(admissionStore) as typeof admissionStore, store),
         workPort: createTestALInboundWorkPort({ ...fixture.stores, nowMs: Date.now, carrier: 'ws' }),
+        workQueue: fixture.stores.workQueue,
         clock: { nowMs: Date.now },
         orderingObserver: 'addressed',
         planIncomingMessage: planInboundTestMessage,

@@ -353,6 +353,12 @@ export const ALM_CONFORMANCE_LANE_FAMILIES = [
 export type AlmConformanceLaneFamily = typeof ALM_CONFORMANCE_LANE_FAMILIES[number];
 
 /** The handle read each of `roles` runs as `resultName`. */
+/** A command of one role's recipe, by the name its id ends in. */
+export interface AlmConformanceRoleCommandName {
+    readonly role: AlmConformanceRole;
+    readonly name: string;
+}
+
 export interface AlmConformanceEitherEndRead {
     readonly roles: readonly AlmConformanceRole[];
     readonly resultName: string;
@@ -431,6 +437,11 @@ interface AlmConformanceScenarioCore {
      * forwarded: the identity assessment reads every page's record of the forwards it relayed after the run.
      */
     readonly relayedGapRenewalRequestNumber?: number;
+    /**
+     * Absent when the cell injects no relay loss. Otherwise each page's release of its armed one-frame loss, by role and
+     * name: the identity assessment reads after the run that at least one of them rewrote a frame.
+     */
+    readonly relayedLossReleases?: readonly AlmConformanceRoleCommandName[];
     /**
      * Absent when no receipt of a relayed gap renewal may end either way. Otherwise the handle read, on each of its
      * roles, that the identity assessment accepts only `acknowledged`, or `failed` with `receipt-exhausted` alone.
