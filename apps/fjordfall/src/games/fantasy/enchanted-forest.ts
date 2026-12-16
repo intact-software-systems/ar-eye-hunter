@@ -209,7 +209,7 @@ const swarms = [
 export function createEnchantedForest(world: FjordWorld, ride: WorldObject): FjordWorld {
     const lamps = [
         { id: 'dusk-lamp', name: 'Dusk lamp', z: 0 },
-        { id: 'dawn-lamp', name: 'Dawn lamp', z: -18 }
+        { id: 'dawn-lamp', name: 'Dawn lamp via mushrooms left or fireflies right', z: -18 }
     ];
     return {
         ...world,

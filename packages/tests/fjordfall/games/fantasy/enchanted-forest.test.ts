@@ -29,7 +29,8 @@ it.each([
     expect(reopened.right?.objects.find((item) => item.id === 'ride')?.sketch).toEqual(original.sketch);
 
     const play = new SoloPlay(reopened.right!);
-    play.startAtCreation('ride');
+    const aspect = 390 / 844;
+    play.startAtCreation('ride', aspect);
     let frame = play.advance(0, idleInput);
     const stops = [
         { x: 20, z: 0 },
@@ -41,11 +42,17 @@ it.each([
         expect(frame.poses.find((item) => item.id === 'heart-tree')?.lit).toBe(false);
         for (let tick = 0; tick < 360 && !frame.game?.result; tick++) {
             const ride = frame.poses.find((item) => item.id === 'ride')!;
+            if (Math.abs(ride.z) < 1 || Math.abs(ride.z + 18) < 1) {
+                expect(Math.hypot(frame.camera.x - ride.x, frame.camera.z - ride.z)).toBeGreaterThan(1);
+            }
             if (Math.hypot(ride.x - stop.x, ride.z - stop.z) < .4) {
                 break;
             }
             const turn = ride.yaw - Math.atan2(ride.x - stop.x, ride.z - stop.z);
-            frame = play.advance(1 / 60, { ...idleInput, move: .8, turn: Math.sin(turn) * 12 });
+            frame = play.advance(1 / 60, { ...idleInput, aspect, move: .8, turn: Math.sin(turn) * 12 });
+        }
+        if (stop.z === 0) {
+            expect(frame.game?.progress).toMatch(/mushrooms left or fireflies right/i);
         }
         expect(frame.occupied).toBe('ride');
         expect(frame.poses.find((item) => item.id === 'dusk-lamp')?.lit).toBe(true);

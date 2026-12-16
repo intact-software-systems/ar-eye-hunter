@@ -132,7 +132,7 @@ export function createForgottenValley(world: FjordWorld, ride: WorldObject): Fjo
             { ...createObject(world, 'coil', { x: 0, z: -4 }), name: 'Coil', sketch: coil, scale: 1.7, solid: false },
             {
                 ...createObject(world, 'forge', { x: 0, z: -22 }),
-                name: 'Forge',
+                name: 'Forge via pines left or mills right',
                 sketch: forge,
                 scale: 1.4,
                 solid: false

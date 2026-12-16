@@ -28,7 +28,8 @@ it.each([
     expect(reopened.right!.objects.find((item) => item.id === 'ride')?.sketch).toEqual(original.sketch);
 
     const play = new SoloPlay(reopened.right!);
-    play.startAtCreation('ride');
+    const aspect = 390 / 844;
+    play.startAtCreation('ride', aspect);
     let frame = play.advance(0, idleInput);
     expect(frame.game?.inventory).toEqual([]);
     const stops = [
@@ -41,11 +42,17 @@ it.each([
     for (const target of stops) {
         for (let tick = 0; tick < 360 && !frame.game?.result; tick++) {
             const pose = frame.poses.find((item) => item.id === 'ride')!;
+            if (Math.abs(pose.z + 22) < 1) {
+                expect(Math.hypot(frame.camera.x - pose.x, frame.camera.z - pose.z)).toBeGreaterThan(1);
+            }
             if (Math.hypot(pose.x - target.x, pose.z - target.z) < .35) {
                 break;
             }
             const turn = pose.yaw - Math.atan2(pose.x - target.x, pose.z - target.z);
-            frame = play.advance(1 / 60, { ...idleInput, move: .6, turn: Math.sin(turn) * 12 });
+            frame = play.advance(1 / 60, { ...idleInput, aspect, move: .6, turn: Math.sin(turn) * 12 });
+        }
+        if (target.z === -4) {
+            expect(frame.game?.progress).toMatch(/pines left or mills right/i);
         }
         expect(frame.occupied).toBe('ride');
         expect(frame.game?.inventory).toEqual(target.inventory);
