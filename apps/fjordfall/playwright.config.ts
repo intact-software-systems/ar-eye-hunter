@@ -1,4 +1,5 @@
 import { defineConfig, devices } from '@playwright/test';
+import { chromiumLaunch } from './chromium-launch.ts';
 
 const origin = 'http://127.0.0.1:4281';
 // Software rendering can stall clicks, screenshots and visual assertions during world switches.
@@ -6,10 +7,10 @@ const softwareRendering = {
     timeout: 90000,
     expect: { timeout: 15000 }
 };
-const swiftShader = {
+const chromium = {
     ...devices['Desktop Chrome'],
     actionTimeout: 15000,
-    launchOptions: { args: ['--use-angle=swiftshader', '--enable-unsafe-swiftshader'] }
+    launchOptions: chromiumLaunch
 };
 
 export default defineConfig({
@@ -23,7 +24,7 @@ export default defineConfig({
             ...softwareRendering,
             testIgnore: ['touch.spec.ts', 'multiplayer.spec.ts'],
             use: {
-                ...swiftShader,
+                ...chromium,
                 viewport: { width: 1366, height: 768 }
             }
         },
@@ -32,7 +33,7 @@ export default defineConfig({
             ...softwareRendering,
             testIgnore: ['desktop.spec.ts', 'multiplayer.spec.ts'],
             use: {
-                ...swiftShader,
+                ...chromium,
                 viewport: { width: 820, height: 1180 },
                 hasTouch: true
             }

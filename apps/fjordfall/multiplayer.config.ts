@@ -1,4 +1,5 @@
 import { defineConfig, devices } from '@playwright/test';
+import { chromiumLaunch } from './chromium-launch.ts';
 
 const running = process.env.FJORDFALL_TEST_ORIGIN;
 const origin = running || 'http://127.0.0.1:4282';
@@ -16,7 +17,7 @@ export default defineConfig({
         ...devices['Desktop Chrome'],
         baseURL: origin,
         viewport: { width: 1366, height: 768 },
-        launchOptions: { args: ['--use-angle=swiftshader', '--enable-unsafe-swiftshader'] },
+        launchOptions: chromiumLaunch,
         actionTimeout: 15_000,
         trace: 'off',
         screenshot: 'off',

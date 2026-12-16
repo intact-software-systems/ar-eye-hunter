@@ -8,6 +8,7 @@ import {
 } from 'vitest';
 
 interface WorkflowStep {
+    readonly env?: Readonly<Record<string, string>>;
     readonly run?: string;
     readonly if?: string;
     readonly uses?: string;
@@ -67,13 +68,24 @@ describe('Games Release Gate lanes', () => {
         expect(shards.toSorted((a, b) => a - b)).toEqual(Array.from({ length: shards.length }, (_, i) => i + 1));
         expect(solo.strategy?.['fail-fast']).toBe(false);
         const soloRun = toRunText({ solo });
-        expect(soloRun).toContain('apps/fjordfall/playwright.config.ts');
         expect(soloRun).toContain('--shard=${{ matrix.shard }}/${{ strategy.job-total }}');
         expect(soloRun).not.toContain('apps/fjordfall/multiplayer.config.ts');
 
         const roomsRun = toRunText({ rooms });
-        expect(roomsRun).toContain('apps/fjordfall/multiplayer.config.ts');
         expect(roomsRun).not.toContain('apps/fjordfall/playwright.config.ts');
+    });
+
+    it('provides Mesa a virtual display only for the two Fjordfall browser commands', () => {
+        const mesa = Object.entries(gamesReleaseGate.jobs).flatMap(([job, definition]) =>
+            (definition.steps ?? [])
+                .filter((step) => step.env?.FJORDFALL_CHROMIUM_RENDERER === 'mesa')
+                .map((step) => [job, step.run])
+        );
+        const command = 'xvfb-run -a npx playwright test --config apps/fjordfall/';
+        expect(mesa.toSorted()).toEqual([
+            ['e2e-game-rooms', expect.stringContaining(command + 'multiplayer.config.ts')],
+            ['fjordfall-solo', expect.stringContaining(command + 'playwright.config.ts')]
+        ]);
     });
 
     it('keeps private Fjordfall room output out of release artifacts even after a failure', () => {
