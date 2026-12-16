@@ -280,3 +280,20 @@ dialog.swim-workshop[open]:has(.fin-editor) { padding:12px; gap:8px; scroll-padd
     .motion-controls .life-options { grid-template-columns: repeat(4,minmax(0,1fr)); }
     .motion-controls .life-options button { padding-inline: 4px; }
 }
+
+.swim-window.awakening {
+    background: radial-gradient(ellipse at 50% 56%, #417f87, #163751 60%, #111e35);
+    isolation: isolate;
+}
+.awakening strong {
+    position: absolute;
+    top: 10px;
+    left: 12px;
+    max-width: calc(100% - 24px);
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+    text-shadow: 0 2px 4px #061322;
+}
+.swim-window .replay-awakening { left: 10px; right: auto; }
+.awakening button, .swim-window .replay-awakening { font-size: 13px; }

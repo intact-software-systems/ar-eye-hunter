@@ -37,7 +37,7 @@ export function WorkshopPanel({ studio, audio, item, children, buildSpot }: Work
                 {!studio.room && item.swim && <SwimmerTools studio={studio} item={item} />}
                 {editing && !studio.room && <EditFace studio={studio} source={item} />}
                 {editing && !studio.room && (item.swim || item.swimDesign) && (
-                    <SwimWorkshop studio={studio} item={item} />
+                    <SwimWorkshop audio={audio} studio={studio} item={item} />
                 )}
                 {children}
             </div>
@@ -50,7 +50,7 @@ export function WorkshopPanel({ studio, audio, item, children, buildSpot }: Work
                             <button onClick={() => studio.cancelEdit()}>Cancel</button>
                         </>
                     )
-                    : <NewCreationActions studio={studio} item={item} buildSpot={buildSpot} />}
+                    : <NewCreationActions audio={audio} studio={studio} item={item} buildSpot={buildSpot} />}
             </div>
         </>
     );
@@ -76,7 +76,9 @@ function SwimmerTools({ studio, item }: Pick<WorkshopProps, 'studio' | 'item'>) 
     );
 }
 
-function NewCreationActions({ studio, item, buildSpot }: Pick<WorkshopProps, 'studio' | 'item' | 'buildSpot'>) {
+function NewCreationActions(
+    { studio, item, buildSpot, audio }: Pick<WorkshopProps, 'audio' | 'studio' | 'item' | 'buildSpot'>
+) {
     function place() {
         studio.beginPlacement('new');
         if (buildSpot && studio.snapshot().pending?.id === item.id) {
@@ -86,7 +88,7 @@ function NewCreationActions({ studio, item, buildSpot }: Pick<WorkshopProps, 'st
     return (
         <>
             <button className={studio.room ? 'primary' : undefined} onClick={place}>Place in world</button>
-            {!studio.room && <SwimWorkshop studio={studio} item={item} />}
+            {!studio.room && <SwimWorkshop audio={audio} studio={studio} item={item} />}
         </>
     );
 }

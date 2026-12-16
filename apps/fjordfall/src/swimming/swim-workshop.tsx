@@ -1,5 +1,7 @@
 import { Waves } from 'lucide-react';
 import {
+    useCallback,
+    useEffect,
     useMemo,
     useRef,
     useState
@@ -8,6 +10,8 @@ import {
 import { RecipeEditor } from '../abilities/recipe-editor.tsx';
 import type { Gait, TravelControl } from '../abilities/travel-design.ts';
 import { TravelWorkshop } from '../abilities/travel-workshop.tsx';
+import type { SoundBank } from '../controls/sound-bank.ts';
+import { LifeStage } from '../controls/trick-stage.tsx';
 import { FaceWorkshop } from '../drawing/face-workshop.tsx';
 import { designSwimmer, type SwimmerDesign } from '../drawing/swimmer-design.ts';
 import { companionModel } from '../play/travelling-companion.ts';
@@ -43,6 +47,7 @@ import { useWorkshopNavigation } from './use-workshop-navigation.ts';
 import './swim-workshop.css';
 
 interface WorkshopProps {
+    readonly audio: SoundBank;
     readonly studio: Studio;
     readonly item: WorldObject;
 }
@@ -67,6 +72,9 @@ export function SwimWorkshop(props: WorkshopProps) {
         radius: 6
     });
     function show() {
+        if (!editing) {
+            props.audio.cue('Release');
+        }
         setOpen(true);
         dialog.current!.showModal();
     }
@@ -104,7 +112,8 @@ export function SwimWorkshop(props: WorkshopProps) {
     );
 }
 
-function useWorkshop({ studio, item: source, recipe, close, change }: SessionProps) {
+function useWorkshop(props: SessionProps) {
+    const { studio, item: source } = props;
     const [choice, chooseMotion] = useState<QuickMotion>();
     const [face, showFace] = useState(false);
     const [travel, chooseTravel] = useState<TravelControl | Gait>();
@@ -113,7 +122,7 @@ function useWorkshop({ studio, item: source, recipe, close, change }: SessionPro
     const [design, setDesign] = useState<SwimmerDesign>();
     const { draft, draftSource, editing, world } = studio.snapshot();
     const drawing = draft === source ? draftSource : undefined;
-    const navigation = useWorkshopNavigation(source, !!editing, close);
+    const navigation = useWorkshopNavigation(source, !!editing, props.close);
     const { target, route, history, finEdit } = navigation;
     const model = useMemo(() => designSwimmer(source, design, drawing), [source, design, drawing]);
     const item = useMemo(() => finEdit ? { ...model, swimDesign: finEdit.design } : model, [model, finEdit]);
@@ -129,9 +138,9 @@ function useWorkshop({ studio, item: source, recipe, close, change }: SessionPro
         () => choice || editedWorld ? undefined : prepareIsland({ studio, item, selected }, target),
         [editedWorld, choice, studio, item, selected, target]
     );
-    const trial = useMemo(() => prepared && swimTrial({ prepared, recipe, route, history }), [
+    const trial = useMemo(() => prepared && swimTrial({ prepared, recipe: props.recipe, route, history }), [
         prepared,
-        recipe,
+        props.recipe,
         route,
         history
     ]);
@@ -142,11 +151,8 @@ function useWorkshop({ studio, item: source, recipe, close, change }: SessionPro
         showFace,
         travel,
         chooseTravel,
-        studio,
+        ...props,
         source,
-        recipe,
-        change,
-        close,
         choice,
         chooseMotion,
         rate,
@@ -165,8 +171,26 @@ function useWorkshop({ studio, item: source, recipe, close, change }: SessionPro
 
 type Workshop = ReturnType<typeof useWorkshop>;
 
+function useGreeting(workshop: Workshop) {
+    const [greeting, greet] = useState(true);
+    const finish = useCallback(() => greet(false), []);
+    const welcome = !workshop.step && !workshop.choice && !workshop.finEdit && !workshop.face &&
+        !workshop.travel && !workshop.launching && !workshop.recipes;
+    useEffect(() => {
+        if (!welcome) {
+            finish();
+        }
+    }, [welcome, finish]);
+    const replay = () => {
+        workshop.audio.cue('Release');
+        greet(true);
+    };
+    return { greeting, welcome, finish, replay };
+}
+
 function WorkshopSession(props: SessionProps) {
     const workshop = useWorkshop(props);
+    const { greeting, welcome, finish, replay } = useGreeting(workshop);
     const { studio, source, close, launching, launch, back, recipes, step, area } = workshop;
     if (workshop.face) {
         return <FaceWorkshop studio={studio} source={source} close={close} back={() => workshop.showFace(false)} />;
@@ -203,8 +227,11 @@ function WorkshopSession(props: SessionProps) {
             </div>
             {area || recipes ? <WorkshopChoices {...workshop} /> : (
                 <>
-                    <WorkshopPreview {...workshop} />
-                    <WorkshopControls {...workshop} />
+                    {welcome && greeting
+                        ? <Awakening studio={studio} item={source} finish={finish} />
+                        : <WorkshopPreview {...workshop} replay={welcome ? replay : undefined} />}
+
+                    <WorkshopControls {...workshop} finish={finish} />
                 </>
             )}
         </>
@@ -243,7 +270,7 @@ function WorkshopChoices(
     );
 }
 
-function WorkshopControls(workshop: Workshop) {
+function WorkshopControls(workshop: Workshop & { readonly finish: () => void; }) {
     const { finEdit, editFin, studio, back, step } = workshop;
     if (finEdit) {
         return <FinEditor studio={studio} edit={finEdit} change={editFin} done={back} />;
@@ -260,7 +287,10 @@ function WorkshopControls(workshop: Workshop) {
                     item={workshop.source}
                     previewing={!!workshop.previewWorld}
                     paused={workshop.paused}
-                    toggle={() => workshop.setPaused(!workshop.paused)}
+                    toggle={() => {
+                        workshop.finish();
+                        workshop.setPaused(!workshop.paused);
+                    }}
                     choice={workshop.choice}
                     choose={workshop.chooseMotion}
                     speed={workshop.rate}
@@ -303,12 +333,39 @@ function SwimDestinations({ studio, item, choose, chooseArea }: Workshop) {
     );
 }
 
+function Awakening(
+    { studio, item, finish }: Pick<WorkshopProps, 'studio' | 'item'> & { readonly finish: () => void; }
+) {
+    const [reduced] = useState(() => window.matchMedia('(prefers-reduced-motion: reduce)').matches);
+    const hold = useCallback(() => {}, []);
+    return (
+        <div className="swim-window awakening">
+            <LifeStage
+                drawing={item}
+                level={studio.graphics.level}
+                reduced={reduced}
+                reaction="Awaken"
+                replay={0}
+                onFinish={reduced ? hold : finish}
+            />
+            <strong role="status">Hello, {item.name}!</strong>
+            <button onClick={finish}>{reduced ? 'See preview' : 'Skip awakening'}</button>
+        </div>
+    );
+}
+
 function WorkshopPreview(
-    { quick, trial, previewWorld, issue, rate, paused, setPaused, studio, step, drawingLoop, routes, finEdit }: Workshop
+    { quick, trial, previewWorld, issue, rate, paused, setPaused, studio, step, drawingLoop, routes, finEdit, replay }:
+        & Workshop
+        & { readonly replay?: () => void; }
 ) {
     const swimming = step !== 0 || !!finEdit;
     if (!previewWorld) {
-        return swimming && issue ? <p role="alert">{issue}</p> : null;
+        return swimming && issue
+            ? <p role="alert">{issue}</p>
+            : replay
+            ? <button onClick={replay}>Replay awakening</button>
+            : null;
     }
     return (
         <div className="swim-window">
@@ -323,6 +380,7 @@ function WorkshopPreview(
                     ? (points) => routes.change(points, trial.history)
                     : undefined}
             />
+            {replay && <button className="replay-awakening" onClick={replay}>Replay awakening</button>}
             {trial?.size && <span className="swim-size">Swimming copy · {trial.size}</span>}
             {swimming && (
                 <button onClick={() => setPaused(!paused)}>{paused ? 'Resume preview' : 'Pause preview'}</button>

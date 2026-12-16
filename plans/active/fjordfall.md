@@ -1,5 +1,54 @@
 # Fjordfall • draw something, then step inside
 
+## A living imagination playground
+
+**Anything I imagine can become part of a living world that remembers me.**
+Draw a wonky boot. Watch it wake up in its own colours. Give it a shy streak,
+teach it a dance and build it a home. Tomorrow it still likes the game you
+played together. Keep quiet building available and let players leave for as
+long as they like without chores, streaks or penalties.
+
+### The moment my drawing comes alive
+
+Open **Bring to life** and meet the drawing by name. Let the camera ease in,
+the body stir, any mounted eyes open and a handful of sparks lift from the
+player’s palette. Keep the existing sound preferences, offer a still greeting
+with reduced motion and let any choice interrupt the moment. The player can
+replay it. Preserve the original drawing and its motion tracks.
+
+Check a scribble, a named drawing and a drawing with eyes. Verify that choosing
+a motion immediately, cancelling, returning and retrying a failed preview work.
+Compare particle budgets from Low to Ultra. On a physical phone, measure the
+delay to the first visible reaction and watch for stalls as the preview changes.
+
+### My companion has a personality
+
+Let players choose Curious, Playful, Brave or Shy and change their minds.
+Give a greeting, a pet and a game distinct responses. Let the companion
+remember what the player does most, react to arriving home, meeting residents
+and setting off on adventures, and keep the same character between worlds.
+Keep its movement, learned tricks and house independent of that choice.
+
+In an unaided session, ask the player what their drawing likes. Observe whether
+they can tell two personalities apart without reading labels and whether they
+recognise the same friend on their next visit. Test with sound off and with
+reduced motion. Avoid changing quest outcomes or requiring affection for rewards.
+
+### Where to explore after these two slices
+
+| Direction | Ideas to try | What would make it worthwhile |
+| --- | --- | --- |
+| Creativity | Magic paint, musical drawings, evolving creatures, transformations and inventions assembled from several drawings | A player combines a boat and wheels or invents a new way across a broken bridge. |
+| Living worlds | Several companions with separate memories, friendships, gardens, villages built from drawings, keepsakes and a journal | A returning player recognises a place they changed and finds a reason to revisit it. |
+| Visual magic | A Nordic storybook landscape with better water, mist, warm windows, weather, auroras and trails | The drawing remains easy to recognise on a small screen. Compare the same route on real devices before increasing detail. |
+| Creative adventures | Restore missing colours, wake a giant with music or exhibit inventions at a festival. Explore Cloud Kingdom and the Deep Blue first. | Different creations can solve the same problem. |
+| Playing together | Private invitations, visits, cooperative building, races and sharing copies by choice | Each participant can tell what stays private, what visitors can change and how to leave. |
+
+Use Blender for reusable buildings, furniture, plants and character rigs,
+with several levels of detail where measurements justify them. Let Three.js
+handle light, weather, movement and reactions. Keep the player’s own lines
+and colours at the centre of each scene. These directions are proposals.
+
 ## Creative adventures
 
 **Anything I imagine, I can draw. Anything I draw comes alive. Anything I create
