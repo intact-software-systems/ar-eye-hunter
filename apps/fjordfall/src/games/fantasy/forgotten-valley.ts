@@ -7,6 +7,7 @@ import {
     type FjordWorld,
     type WorldObject
 } from '../../world/fjord-world.ts';
+import { createPassage } from './create-passage.ts';
 
 const mission = {
     quest: true,
@@ -31,7 +32,7 @@ const mission = {
             ingredients: ['Gear', 'Coil'],
             item: 'Motor',
             points: 10,
-            dialogue: 'Pines left or mill wheels right. Drive through my fire to forge a motor!'
+            dialogue: 'Pines left or mill wheels right. Drive between the fires to forge a motor!'
         },
         {
             kind: 'Deliver',
@@ -71,7 +72,7 @@ const coil = extrude([
     'DCCCCCCCD'
 ], 5);
 
-const forge = extrude([
+const furnace = [
     '   ECCCCE   ',
     '    DCCD    ',
     '    CDDC    ',
@@ -88,7 +89,8 @@ const forge = extrude([
     'ECCCCCCCCCCE',
     'DDDEEDDEEDDD',
     'EEE      EEE'
-], 8);
+];
+const forge = createPassage(furnace, 8);
 
 const workshop = extrude([
     '   ECCCCCE                           ',

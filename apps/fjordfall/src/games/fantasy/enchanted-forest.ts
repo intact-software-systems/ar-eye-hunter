@@ -5,6 +5,7 @@ import {
     type FjordWorld,
     type WorldObject
 } from '../../world/fjord-world.ts';
+import { createPassage } from './create-passage.ts';
 
 const mission = {
     quest: true,
@@ -38,7 +39,7 @@ const mission = {
     ]
 } as const;
 
-const lamp = extrude([
+const lamp = [
     '222',
     '2   2',
     '2   2',
@@ -59,7 +60,8 @@ const lamp = extrude([
     'BBB',
     'DBBBD',
     'DDDDDDD'
-], 6);
+];
+const lampPair = createPassage(lamp, 6);
 
 const heart = createTree([
     '88888',
@@ -162,7 +164,7 @@ const pines = [
     [10, -17, 2],
     [30, -17, 1.45],
     [14, -19, 1.35],
-    [26, -19, 2],
+    [26.6, -19, 2],
     [11, -23, 2],
     [29, -23, 1.7],
     [13, -27, 1.5],
@@ -176,7 +178,7 @@ const caps = [
     [18, 4.5, .75],
     [17.2, 3.4, 1.35],
     [16.4, 2.4, .65],
-    [17, .5, .8],
+    [17, .95, .8],
     [15, -2, 1.4],
     [12, -5, 1.1],
     [11.2, -7, .65],
@@ -201,7 +203,7 @@ const swarms = [
     [27.8, -13, 1.2],
     [26, -14, .75],
     [24.8, -16.4, 1.55],
-    [23, -18, .6],
+    [23, -17.1, .6],
     [24, -21, 1.1],
     [17.3, -23, 1.65]
 ];
@@ -220,7 +222,7 @@ export function createEnchantedForest(world: FjordWorld, ride: WorldObject): Fjo
             ...lamps.map(({ id, name, z }) => ({
                 ...createObject(world, id, { x: 20, z }),
                 name,
-                sketch: lamp,
+                sketch: lampPair,
                 scale: 1.4,
                 solid: false,
                 light: '#ffbd47'
