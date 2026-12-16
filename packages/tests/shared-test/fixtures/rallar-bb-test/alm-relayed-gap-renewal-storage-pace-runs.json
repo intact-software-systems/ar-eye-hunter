@@ -28,7 +28,9 @@
             "status": "ok",
             "startedAtEpochMs": 1797434526601,
             "endedAtEpochMs": 1797434526602,
-            "value": { "state": "acknowledged" }
+            "value": {
+              "state": "acknowledged"
+            }
           },
           "observe-failed-2": {
             "status": "ok",
@@ -36,7 +38,10 @@
             "endedAtEpochMs": 1797434532839,
             "value": {
               "state": "failed",
-              "failure": { "kind": "receipt-exhausted", "cause": "budget" }
+              "failure": {
+                "kind": "receipt-exhausted",
+                "cause": "budget"
+              }
             }
           },
           "observe-acknowledged-3": {
@@ -45,7 +50,10 @@
             "endedAtEpochMs": 1797434532840,
             "value": {
               "state": "failed",
-              "failure": { "kind": "receipt-exhausted", "cause": "budget" }
+              "failure": {
+                "kind": "receipt-exhausted",
+                "cause": "budget"
+              }
             }
           }
         },
@@ -54,7 +62,9 @@
             "status": "ok",
             "startedAtEpochMs": 1797434526592,
             "endedAtEpochMs": 1797434526592,
-            "value": { "state": "acknowledged" }
+            "value": {
+              "state": "acknowledged"
+            }
           },
           "observe-failed-2": {
             "status": "failed",
@@ -323,7 +333,9 @@
             "status": "ok",
             "startedAtEpochMs": 1797431906752,
             "endedAtEpochMs": 1797431906753,
-            "value": { "state": "acknowledged" }
+            "value": {
+              "state": "acknowledged"
+            }
           },
           "observe-failed-2": {
             "status": "failed",
@@ -337,7 +349,9 @@
             "status": "ok",
             "startedAtEpochMs": 1797431906779,
             "endedAtEpochMs": 1797431906779,
-            "value": { "state": "acknowledged" }
+            "value": {
+              "state": "acknowledged"
+            }
           },
           "observe-failed-2": {
             "status": "ok",
@@ -345,14 +359,19 @@
             "endedAtEpochMs": 1797431921123,
             "value": {
               "state": "failed",
-              "failure": { "kind": "receipt-exhausted", "cause": "budget" }
+              "failure": {
+                "kind": "receipt-exhausted",
+                "cause": "budget"
+              }
             }
           },
           "observe-acknowledged-3": {
             "status": "ok",
             "startedAtEpochMs": 1797431921129,
             "endedAtEpochMs": 1797431921130,
-            "value": { "state": "acknowledged" }
+            "value": {
+              "state": "acknowledged"
+            }
           }
         }
       },
@@ -574,7 +593,9 @@
             "status": "ok",
             "startedAtEpochMs": 1797432063504,
             "endedAtEpochMs": 1797432063507,
-            "value": { "state": "acknowledged" }
+            "value": {
+              "state": "acknowledged"
+            }
           },
           "observe-failed-2": {
             "status": "failed",
@@ -588,7 +609,9 @@
             "status": "ok",
             "startedAtEpochMs": 1797432062890,
             "endedAtEpochMs": 1797432062891,
-            "value": { "state": "acknowledged" }
+            "value": {
+              "state": "acknowledged"
+            }
           },
           "observe-failed-2": {
             "status": "failed",
@@ -758,6 +781,520 @@
             "data": {
               "kind": "control-admission",
               "targetMsgId": "8fd40dcb-d756-425a-8540-f52798aa1353",
+              "outcome": "rejected",
+              "nackReason": "before-entry"
+            }
+          }
+        ],
+        "recipient-b": []
+      }
+    }
+  },
+  "exposure49867042089": {
+    "relayed-gap-renewal": {
+      "peers": {
+        "receiver": "session-drzGU0nkXqYU-P3TBrEFNxmH",
+        "recipient-b": "session-FqW4N9TaOkADmeKy20llWB7f",
+        "sender": "session-zA3DCqNLdMDkox2cce2k2ckN"
+      },
+      "anchors": {
+        "sender-entered-receiver": 1797445350141,
+        "sender-gave-up-2-receiver": 1797445364832,
+        "receiver-entered-sender": 1797445348911,
+        "receiver-gave-up-2-sender": 1797445368900,
+        "recipient-b-entered-sender": 1797445346412,
+        "recipient-b-gave-up-2-sender": 1797445367056,
+        "recipient-b-entered-receiver": 1797445349898,
+        "recipient-b-gave-up-2-receiver": 1797445363899,
+        "sender-release-message-2-rtc": 1797445369803,
+        "receiver-release-message-2-rtc": 1797445368937
+      },
+      "msgIds": {
+        "sender": "5865b161-607f-4872-a48d-863c5be494d7",
+        "receiver": "e5715ba7-97c0-4fe0-9a4e-2f732631dc57"
+      },
+      "handles": {
+        "sender": {
+          "observe-acknowledged-1": {
+            "status": "ok",
+            "startedAtEpochMs": 1797445369810,
+            "endedAtEpochMs": 1797445369811,
+            "value": {
+              "state": "acknowledged"
+            }
+          },
+          "observe-failed-2": {
+            "status": "failed",
+            "startedAtEpochMs": 1797445378722,
+            "endedAtEpochMs": 1797445408797,
+            "value": {}
+          }
+        },
+        "receiver": {
+          "observe-acknowledged-1": {
+            "status": "ok",
+            "startedAtEpochMs": 1797445368955,
+            "endedAtEpochMs": 1797445368956,
+            "value": {
+              "state": "acknowledged"
+            }
+          },
+          "observe-failed-2": {
+            "status": "ok",
+            "startedAtEpochMs": 1797445381884,
+            "endedAtEpochMs": 1797445404887,
+            "value": {
+              "state": "failed",
+              "failure": {
+                "kind": "receipt-exhausted",
+                "cause": "budget"
+              }
+            }
+          },
+          "observe-acknowledged-3": {
+            "status": "ok",
+            "startedAtEpochMs": 1797445404892,
+            "endedAtEpochMs": 1797445404894,
+            "value": {
+              "state": "acknowledged"
+            }
+          }
+        }
+      },
+      "events": {
+        "sender": [
+          {
+            "atEpochMs": 1797445378721,
+            "topic": "rallar.browser.alm.outbound_diagnostics",
+            "data": {
+              "kind": "control-admission",
+              "targetMsgId": "5865b161-607f-4872-a48d-863c5be494d7",
+              "outcome": "committed",
+              "nackReason": "before-entry"
+            }
+          },
+          {
+            "atEpochMs": 1797445388702,
+            "topic": "rallar.browser.alm.outbound_diagnostics",
+            "data": {
+              "kind": "control-admission",
+              "targetMsgId": "5865b161-607f-4872-a48d-863c5be494d7",
+              "outcome": "rejected",
+              "nackReason": "before-entry"
+            }
+          },
+          {
+            "atEpochMs": 1797445389987,
+            "topic": "rallar.browser.alm.outbound_diagnostics",
+            "data": {
+              "kind": "control-admission",
+              "targetMsgId": "5865b161-607f-4872-a48d-863c5be494d7",
+              "outcome": "rejected",
+              "nackReason": "before-entry"
+            }
+          },
+          {
+            "atEpochMs": 1797445394543,
+            "topic": "rallar.browser.alm.outbound_diagnostics",
+            "data": {
+              "kind": "control-admission",
+              "targetMsgId": "5865b161-607f-4872-a48d-863c5be494d7",
+              "outcome": "rejected",
+              "nackReason": "before-entry"
+            }
+          },
+          {
+            "atEpochMs": 1797445394545,
+            "topic": "rallar.browser.alm.outbound_diagnostics",
+            "data": {
+              "kind": "control-admission",
+              "targetMsgId": "5865b161-607f-4872-a48d-863c5be494d7",
+              "outcome": "rejected",
+              "nackReason": "before-entry"
+            }
+          },
+          {
+            "atEpochMs": 1797445403176,
+            "topic": "rallar.browser.alm.outbound_diagnostics",
+            "data": {
+              "kind": "control-admission",
+              "targetMsgId": "5865b161-607f-4872-a48d-863c5be494d7",
+              "outcome": "rejected",
+              "nackReason": "before-entry"
+            }
+          }
+        ],
+        "receiver": [
+          {
+            "atEpochMs": 1797445381883,
+            "topic": "rallar.browser.alm.outbound_diagnostics",
+            "data": {
+              "kind": "control-admission",
+              "targetMsgId": "e5715ba7-97c0-4fe0-9a4e-2f732631dc57",
+              "outcome": "committed",
+              "nackReason": "before-entry"
+            }
+          },
+          {
+            "atEpochMs": 1797445382687,
+            "topic": "rallar.browser.alm.outbound_diagnostics",
+            "data": {
+              "kind": "control-admission",
+              "targetMsgId": "e5715ba7-97c0-4fe0-9a4e-2f732631dc57",
+              "outcome": "rejected",
+              "nackReason": "before-entry"
+            }
+          },
+          {
+            "atEpochMs": 1797445382688,
+            "topic": "rallar.browser.alm.outbound_diagnostics",
+            "data": {
+              "kind": "control-admission",
+              "targetMsgId": "e5715ba7-97c0-4fe0-9a4e-2f732631dc57",
+              "outcome": "rejected",
+              "nackReason": "before-entry"
+            }
+          },
+          {
+            "atEpochMs": 1797445382689,
+            "topic": "rallar.browser.alm.outbound_diagnostics",
+            "data": {
+              "kind": "control-admission",
+              "targetMsgId": "e5715ba7-97c0-4fe0-9a4e-2f732631dc57",
+              "outcome": "rejected",
+              "nackReason": "before-entry"
+            }
+          },
+          {
+            "atEpochMs": 1797445383271,
+            "topic": "rallar.browser.alm.outbound_diagnostics",
+            "data": {
+              "kind": "control-admission",
+              "targetMsgId": "e5715ba7-97c0-4fe0-9a4e-2f732631dc57",
+              "outcome": "rejected",
+              "nackReason": "before-entry"
+            }
+          },
+          {
+            "atEpochMs": 1797445383284,
+            "topic": "rallar.browser.alm.outbound_diagnostics",
+            "data": {
+              "kind": "control-admission",
+              "targetMsgId": "e5715ba7-97c0-4fe0-9a4e-2f732631dc57",
+              "outcome": "rejected",
+              "nackReason": "before-entry"
+            }
+          },
+          {
+            "atEpochMs": 1797445383297,
+            "topic": "rallar.browser.alm.outbound_diagnostics",
+            "data": {
+              "kind": "control-admission",
+              "targetMsgId": "e5715ba7-97c0-4fe0-9a4e-2f732631dc57",
+              "outcome": "rejected",
+              "nackReason": "before-entry"
+            }
+          },
+          {
+            "atEpochMs": 1797445387856,
+            "topic": "rallar.browser.alm.outbound_diagnostics",
+            "data": {
+              "kind": "control-admission",
+              "targetMsgId": "e5715ba7-97c0-4fe0-9a4e-2f732631dc57",
+              "outcome": "rejected",
+              "nackReason": "before-entry"
+            }
+          },
+          {
+            "atEpochMs": 1797445394553,
+            "topic": "rallar.browser.alm.outbound_diagnostics",
+            "data": {
+              "kind": "control-admission",
+              "targetMsgId": "e5715ba7-97c0-4fe0-9a4e-2f732631dc57",
+              "outcome": "rejected",
+              "nackReason": "before-entry"
+            }
+          },
+          {
+            "atEpochMs": 1797445404042,
+            "topic": "rallar.browser.alm.outbound_diagnostics",
+            "data": {
+              "kind": "control-admission",
+              "targetMsgId": "e5715ba7-97c0-4fe0-9a4e-2f732631dc57",
+              "outcome": "rejected",
+              "nackReason": "before-entry"
+            }
+          }
+        ],
+        "recipient-b": []
+      }
+    }
+  },
+  "rtc49867042089": {
+    "relayed-gap-renewal": {
+      "peers": {
+        "receiver": "session-LrNlM4QjflJnc1MHeNnuZuyF",
+        "recipient-b": "session-1NdZWVKZJwZP1_Q5o4yJ4OTf",
+        "sender": "session-qTqsYWEmM2Hq6b8Zo0ZRP653"
+      },
+      "anchors": {
+        "sender-entered-receiver": 1797444987143,
+        "sender-gave-up-2-receiver": 1797445003220,
+        "receiver-entered-sender": 1797444988969,
+        "receiver-gave-up-2-sender": 1797445000707,
+        "recipient-b-entered-sender": 1797444989062,
+        "recipient-b-gave-up-2-sender": 1797445002489,
+        "recipient-b-entered-receiver": 1797444987286,
+        "recipient-b-gave-up-2-receiver": 1797445003937,
+        "sender-release-message-2-rtc": 1797445003288,
+        "receiver-release-message-2-rtc": 1797445004175
+      },
+      "msgIds": {
+        "sender": "9d0f647d-7bdc-42a9-a73e-bd299f18684e",
+        "receiver": "fa697c0c-54f5-4bf3-bc14-d8cd281c0b47"
+      },
+      "handles": {
+        "sender": {
+          "observe-acknowledged-1": {
+            "status": "ok",
+            "startedAtEpochMs": 1797445003296,
+            "endedAtEpochMs": 1797445003301,
+            "value": {
+              "state": "acknowledged"
+            }
+          },
+          "observe-failed-2": {
+            "status": "ok",
+            "startedAtEpochMs": 1797445008313,
+            "endedAtEpochMs": 1797445025619,
+            "value": {
+              "state": "failed",
+              "failure": {
+                "kind": "receipt-exhausted",
+                "cause": "budget"
+              }
+            }
+          },
+          "observe-acknowledged-3": {
+            "status": "ok",
+            "startedAtEpochMs": 1797445025624,
+            "endedAtEpochMs": 1797445025624,
+            "value": {
+              "state": "acknowledged"
+            }
+          }
+        },
+        "receiver": {
+          "observe-acknowledged-1": {
+            "status": "ok",
+            "startedAtEpochMs": 1797445004179,
+            "endedAtEpochMs": 1797445004180,
+            "value": {
+              "state": "acknowledged"
+            }
+          },
+          "observe-failed-2": {
+            "status": "ok",
+            "startedAtEpochMs": 1797445005780,
+            "endedAtEpochMs": 1797445019764,
+            "value": {
+              "state": "failed",
+              "failure": {
+                "kind": "receipt-exhausted",
+                "cause": "budget"
+              }
+            }
+          },
+          "observe-acknowledged-3": {
+            "status": "ok",
+            "startedAtEpochMs": 1797445019781,
+            "endedAtEpochMs": 1797445019782,
+            "value": {
+              "state": "acknowledged"
+            }
+          }
+        }
+      },
+      "events": {
+        "sender": [
+          {
+            "atEpochMs": 1797445008312,
+            "topic": "rallar.browser.alm.outbound_diagnostics",
+            "data": {
+              "kind": "control-admission",
+              "targetMsgId": "9d0f647d-7bdc-42a9-a73e-bd299f18684e",
+              "outcome": "committed",
+              "nackReason": "before-entry"
+            }
+          },
+          {
+            "atEpochMs": 1797445016975,
+            "topic": "rallar.browser.alm.outbound_diagnostics",
+            "data": {
+              "kind": "control-admission",
+              "targetMsgId": "9d0f647d-7bdc-42a9-a73e-bd299f18684e",
+              "outcome": "committed",
+              "nackReason": "before-entry"
+            }
+          },
+          {
+            "atEpochMs": 1797445017028,
+            "topic": "rallar.browser.alm.outbound_diagnostics",
+            "data": {
+              "kind": "control-admission",
+              "targetMsgId": "9d0f647d-7bdc-42a9-a73e-bd299f18684e",
+              "outcome": "rejected",
+              "nackReason": "before-entry"
+            }
+          },
+          {
+            "atEpochMs": 1797445017672,
+            "topic": "rallar.browser.alm.outbound_diagnostics",
+            "data": {
+              "kind": "control-admission",
+              "targetMsgId": "9d0f647d-7bdc-42a9-a73e-bd299f18684e",
+              "outcome": "rejected",
+              "nackReason": "before-entry"
+            }
+          },
+          {
+            "atEpochMs": 1797445019102,
+            "topic": "rallar.browser.alm.outbound_diagnostics",
+            "data": {
+              "kind": "control-admission",
+              "targetMsgId": "9d0f647d-7bdc-42a9-a73e-bd299f18684e",
+              "outcome": "rejected",
+              "nackReason": "before-entry"
+            }
+          },
+          {
+            "atEpochMs": 1797445019520,
+            "topic": "rallar.browser.alm.outbound_diagnostics",
+            "data": {
+              "kind": "control-admission",
+              "targetMsgId": "9d0f647d-7bdc-42a9-a73e-bd299f18684e",
+              "outcome": "rejected",
+              "nackReason": "before-entry"
+            }
+          },
+          {
+            "atEpochMs": 1797445019526,
+            "topic": "rallar.browser.alm.outbound_diagnostics",
+            "data": {
+              "kind": "control-admission",
+              "targetMsgId": "9d0f647d-7bdc-42a9-a73e-bd299f18684e",
+              "outcome": "rejected",
+              "nackReason": "before-entry"
+            }
+          },
+          {
+            "atEpochMs": 1797445019530,
+            "topic": "rallar.browser.alm.outbound_diagnostics",
+            "data": {
+              "kind": "control-admission",
+              "targetMsgId": "9d0f647d-7bdc-42a9-a73e-bd299f18684e",
+              "outcome": "rejected",
+              "nackReason": "before-entry"
+            }
+          }
+        ],
+        "receiver": [
+          {
+            "atEpochMs": 1797445005775,
+            "topic": "rallar.browser.alm.outbound_diagnostics",
+            "data": {
+              "kind": "control-admission",
+              "targetMsgId": "fa697c0c-54f5-4bf3-bc14-d8cd281c0b47",
+              "outcome": "committed",
+              "nackReason": "before-entry"
+            }
+          },
+          {
+            "atEpochMs": 1797445006235,
+            "topic": "rallar.browser.alm.outbound_diagnostics",
+            "data": {
+              "kind": "control-admission",
+              "targetMsgId": "fa697c0c-54f5-4bf3-bc14-d8cd281c0b47",
+              "outcome": "rejected",
+              "nackReason": "before-entry"
+            }
+          },
+          {
+            "atEpochMs": 1797445006778,
+            "topic": "rallar.browser.alm.outbound_diagnostics",
+            "data": {
+              "kind": "control-admission",
+              "targetMsgId": "fa697c0c-54f5-4bf3-bc14-d8cd281c0b47",
+              "outcome": "rejected",
+              "nackReason": "before-entry"
+            }
+          },
+          {
+            "atEpochMs": 1797445007565,
+            "topic": "rallar.browser.alm.outbound_diagnostics",
+            "data": {
+              "kind": "control-admission",
+              "targetMsgId": "fa697c0c-54f5-4bf3-bc14-d8cd281c0b47",
+              "outcome": "rejected",
+              "nackReason": "before-entry"
+            }
+          },
+          {
+            "atEpochMs": 1797445008245,
+            "topic": "rallar.browser.alm.outbound_diagnostics",
+            "data": {
+              "kind": "control-admission",
+              "targetMsgId": "fa697c0c-54f5-4bf3-bc14-d8cd281c0b47",
+              "outcome": "rejected",
+              "nackReason": "before-entry"
+            }
+          },
+          {
+            "atEpochMs": 1797445009746,
+            "topic": "rallar.browser.alm.outbound_diagnostics",
+            "data": {
+              "kind": "control-admission",
+              "targetMsgId": "fa697c0c-54f5-4bf3-bc14-d8cd281c0b47",
+              "outcome": "rejected",
+              "nackReason": "before-entry"
+            }
+          },
+          {
+            "atEpochMs": 1797445009942,
+            "topic": "rallar.browser.alm.outbound_diagnostics",
+            "data": {
+              "kind": "control-admission",
+              "targetMsgId": "fa697c0c-54f5-4bf3-bc14-d8cd281c0b47",
+              "outcome": "rejected",
+              "nackReason": "before-entry"
+            }
+          },
+          {
+            "atEpochMs": 1797445013156,
+            "topic": "rallar.browser.alm.outbound_diagnostics",
+            "data": {
+              "kind": "control-admission",
+              "targetMsgId": "fa697c0c-54f5-4bf3-bc14-d8cd281c0b47",
+              "outcome": "rejected",
+              "nackReason": "before-entry"
+            }
+          },
+          {
+            "atEpochMs": 1797445014924,
+            "topic": "rallar.browser.alm.outbound_diagnostics",
+            "data": {
+              "kind": "control-admission",
+              "targetMsgId": "fa697c0c-54f5-4bf3-bc14-d8cd281c0b47",
+              "outcome": "rejected",
+              "nackReason": "before-entry"
+            }
+          },
+          {
+            "atEpochMs": 1797445018966,
+            "topic": "rallar.browser.alm.outbound_diagnostics",
+            "data": {
+              "kind": "control-admission",
+              "targetMsgId": "fa697c0c-54f5-4bf3-bc14-d8cd281c0b47",
               "outcome": "rejected",
               "nackReason": "before-entry"
             }

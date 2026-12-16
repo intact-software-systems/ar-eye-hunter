@@ -449,28 +449,50 @@ describe('the recorded local run of relayed-gap-renewal on fast storage, the thi
     });
 });
 
+/**
+ * The given-up second's handle at an origin's read right after its `refused-2`, which the recordings did not take: their
+ * reads waited for `failed`. A handle wait also ends at any terminal state, so a recorded read that ran out ended with
+ * the handle open, `acknowledged` included; one that ended returned the handle's end.
+ */
+const OPEN_STATES = ['submitted', 'accepted', 'queued', 'transport-accepted'] as const;
+
+function toSecondReads(read: RecordedHandleRead): readonly RecordedHandleRead[] {
+    return read.status === 'ok' ? [read] : OPEN_STATES.map((state) => ({ ...read, value: { state } }));
+}
+
 describe.each(
     [
-        { run: 'exposure49818962378', origins: ['sender'] },
-        { run: 'rtc49818962378', origins: ['sender', 'receiver'] }
+        { run: 'exposure49818962378', origins: ['sender', 'receiver'] },
+        { run: 'rtc49818962378', origins: ['sender', 'receiver'] },
+        { run: 'exposure49867042089', origins: ['sender', 'receiver'] },
+        { run: 'rtc49867042089', origins: ['sender', 'receiver'] }
     ] as const
 )('the recorded hosted run $run of relayed-gap-renewal on slow storage', ({ run, origins }) => {
     const cell = PACED[run]![GAP_KEY]!;
 
-    it.each(origins)('gives %s\'s read of its given-up second a deadline past the last moment the recording saw it open', (origin) => {
-        const read = cell.handles[origin]!['observe-failed-2']!;
+    it.each(origins)('has %s read a receiver\'s refusal of its released second within its budget and its handle not acknowledged', async (origin) => {
+        const reads = toSecondReads(cell.handles[origin]!['observe-failed-2']!);
 
-        expect(read.status, 'the recording\'s read ended with the handle still open').not.toBe('ok');
-        expect(computeReadDeadline(cell, origin, 'observe-failed-2')).toBeGreaterThan(read.endedAtEpochMs);
+        expect(computeReadDeadline(cell, origin, 'receipts-2')).toBeGreaterThan(cell.anchors[`${origin}-release-message-2-rtc`]!);
+        for (const read of reads) {
+            expect(await readAssertionFailures(origin, 'receipts-2', read), JSON.stringify(read.value)).toEqual([]);
+        }
+    });
+
+    it.each(origins)('fails %s when its given-up second\'s handle reads acknowledged', async (origin) => {
+        const read = { ...cell.handles[origin]!['observe-failed-2']!, value: { state: 'acknowledged' } };
+
+        expect(await readAssertionFailures(origin, 'receipts-2', read)).toEqual([`${GAP_PREFIX}-${origin}-assert-unconfirmed-2`]);
     });
 });
 
-describe('the recorded hosted run exposure49818962378 of relayed-gap-renewal, at its receiver', () => {
-    it('reads the given-up second failed with its receipt exhausted, by its deadline', async () => {
-        const cell = PACED.exposure49818962378![GAP_KEY]!;
-        const read = cell.handles.receiver!['observe-failed-2']!;
+describe('the recorded hosted run exposure49867042089 of relayed-gap-renewal, at its sender', () => {
+    it('ran out the wait for the given-up second\'s receipt to run out, 30 s after its refusal, which the read no longer takes', () => {
+        const cell = PACED.exposure49867042089![GAP_KEY]!;
+        const read = cell.handles.sender!['observe-failed-2']!;
 
-        expect(read.endedAtEpochMs).toBeLessThanOrEqual(computeReadDeadline(cell, 'receiver', 'observe-failed-2'));
-        expect(await readAssertionFailures('receiver', 'observe-failed-2', read)).toEqual([]);
+        expect(read.status).toBe('failed');
+        expect(read.endedAtEpochMs - read.startedAtEpochMs).toBeGreaterThanOrEqual(30_000);
+        expect(toRecipes(GAP_KEY).sender.commands.map((command) => command.commandId)).not.toContain(`${GAP_PREFIX}-sender-observe-failed-2`);
     });
 });

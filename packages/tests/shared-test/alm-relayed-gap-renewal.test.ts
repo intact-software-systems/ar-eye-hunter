@@ -54,14 +54,17 @@ const RELEASE_BUDGET_MS = 30_000;
  * family, of which the two relayed gap renewal cells took 76 s and 94 s; `relayed-loss-repair` did not yet run.
  */
 const THREE_AGENT_FAMILY_BEFORE_THE_CELLS_MS = 711_000;
-/** Each cell, and the state its origin reads each handle in: the given-up second's, then the first's and third's. */
+/**
+ * Each cell, its origin's read of the given-up second's handle, and the state it reads the first and third handles in.
+ * The receipted second's handle is read at once after a receiver's refusal of its released copy, not waited for.
+ */
 const CELLS = [
-    { key: 'relayed-gap-renewal', requestNumber: 3, ack: 'receiver', givenUpState: 'failed', handleState: 'acknowledged' },
+    { key: 'relayed-gap-renewal', requestNumber: 3, ack: 'receiver', givenUpRead: 'receipts-2', handleState: 'acknowledged' },
     {
         key: 'relayed-unreceipted-gap-renewal',
         requestNumber: 2,
         ack: 'none',
-        givenUpState: 'transport-accepted',
+        givenUpRead: 'observe-transport-accepted-2',
         handleState: 'transport-accepted'
     }
 ] as const;
@@ -450,10 +453,10 @@ function toLayoutParticipant(
     };
 }
 
-describe.each(CELLS)('the $key cell', ({ key, requestNumber, ack, givenUpState, handleState }) => {
+describe.each(CELLS)('the $key cell', ({ key, requestNumber, ack, givenUpRead, handleState }) => {
     const prefix = `alm-rtc-${key}`;
-    /** The state each handle is read in, by sequence. */
-    const handleStates = [handleState, givenUpState, handleState];
+    /** The read of each handle, by sequence. */
+    const handleReads = [`observe-${handleState}-1`, givenUpRead, `observe-${handleState}-3`];
     const layout: GroupLayoutIdentity = { groupRevision: 4, presenceRevision: 9, version: 14, state: 'active' };
 
     it('reads each origin\'s accepted layout before its hold and right after its release, asserting nothing', () => {
@@ -494,7 +497,7 @@ describe.each(CELLS)('the $key cell', ({ key, requestNumber, ack, givenUpState, 
     it('names a layout change under the hold even when the origin\'s recipe failed at a later handle', () => {
         const scenario = toScenario(key);
         const replanned = { ...layout, groupRevision: 5 };
-        const failedAt = `${prefix}-sender-observe-${givenUpState}-2`;
+        const failedAt = `${prefix}-sender-${givenUpRead}`;
 
         expect(assessAlmLayoutHeld([
             toLayoutParticipant('sender', scenario.sender, { beforeHold: layout, afterRelease: replanned, failedAt })
@@ -737,20 +740,20 @@ describe.each(CELLS)('the $key cell', ({ key, requestNumber, ack, givenUpState, 
         const scenario = toScenario(key);
         for (const [role, recipe] of toOriginRecipes(scenario)) {
             const page = `${prefix}-${role}`;
-            const lifetimeMs = toRangeMs(recipe, `${page}-send-2`, `${page}-observe-${givenUpState}-2`);
+            const lifetimeMs = toRangeMs(recipe, `${page}-send-2`, `${page}-${givenUpRead}`);
             const sends = SEQS.map((seq) => toCommand(recipe, `${page}-send-${seq}`));
 
             expect(sends, role).toEqual(SEQS.map(() => expect.objectContaining({ kind: 'messages.send', timeoutMs: 10_000, ttlMs: lifetimeMs })));
         }
     });
 
-    it('reads the held send\'s handle within the release budget and the others within the ordinary one', () => {
+    it('reads the held send\'s handle within the release budget, or at once once refused, and the others within the ordinary one', () => {
         const scenario = toScenario(key);
         for (const [role, recipe] of toOriginRecipes(scenario)) {
             const page = `${prefix}-${role}`;
 
-            expect(SEQS.map((seq) => toCommand(recipe, `${page}-observe-${handleStates[seq - 1]}-${seq}`)?.timeoutMs), role)
-                .toEqual([10_000, RELEASE_BUDGET_MS, 10_000]);
+            expect(SEQS.map((seq) => toCommand(recipe, `${page}-${handleReads[seq - 1]}`)?.timeoutMs), role)
+                .toEqual([10_000, ack === 'receiver' ? 5_000 : RELEASE_BUDGET_MS, 10_000]);
         }
     });
 
@@ -875,21 +878,21 @@ describe.each(CELLS)('the $key cell', ({ key, requestNumber, ack, givenUpState, 
         }
     });
 
-    it(`reads the given-up second's handle ${givenUpState}${ack === 'receiver' ? ' with its receipt exhausted' : ''}`, () => {
+    it(`reads the given-up second's handle ${ack === 'receiver' ? 'not acknowledged' : 'taken by its carrier'}`, () => {
         const scenario = toScenario(key);
         for (const [role, recipe] of toOriginRecipes(scenario)) {
             const page = `${prefix}-${role}`;
             const ids = toCommandIds(recipe);
-            const read = ids.indexOf(`${page}-observe-${givenUpState}-2`);
+            const read = ids.indexOf(`${page}-${givenUpRead}`);
 
             expect(read, role).toBeGreaterThan(ids.indexOf(`${page}-release-message-2-rtc`));
             expect(toCommand(recipe, ids[read + 1]!), role).toMatchObject(
                 ack === 'receiver'
                     ? {
                         kind: 'assert',
-                        source: `resultCache.${page}-observe-failed-2.value.failure.kind`,
-                        operator: 'equals',
-                        expected: 'receipt-exhausted'
+                        source: `resultCache.${page}-receipts-2.value.state`,
+                        operator: 'notEquals',
+                        expected: 'acknowledged'
                     }
                     : {
                         kind: 'assert',
@@ -917,7 +920,7 @@ describe.each(CELLS)('the $key cell', ({ key, requestNumber, ack, givenUpState, 
                     payloadFields: { 'data.kind': 'control-admission', 'data.outcome': 'committed', 'data.nackReason': 'before-entry' }
                 }
             });
-            expect(ids.indexOf(`${page}-refused-2`), role).toBe(ids.indexOf(`${page}-observe-failed-2`) - 1);
+            expect(ids.indexOf(`${page}-refused-2`), role).toBe(ids.indexOf(`${page}-receipts-2`) - 1);
             expect(ids.indexOf(`${page}-refused-2`), role).toBeGreaterThan(ids.indexOf(`${page}-assert-reached-1`));
         }
     });
@@ -973,7 +976,7 @@ describe.each(CELLS)('the $key cell', ({ key, requestNumber, ack, givenUpState, 
             );
             expect(sends, role).toEqual([1, 2, 3].map((seq) => [ack, `${prefix}:${role}`, seq]));
             for (const index of [1, 2, 3]) {
-                expect(toCommand(recipe, `${page}-observe-${handleStates[index - 1]}-${index}`), `${role} ${index}`).toBeDefined();
+                expect(toCommand(recipe, `${page}-${handleReads[index - 1]}`), `${role} ${index}`).toBeDefined();
             }
         }
     });

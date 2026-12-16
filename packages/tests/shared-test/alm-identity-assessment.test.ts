@@ -24,6 +24,7 @@ import { readAlmReceiptRolesEntries } from '@shared-test/rallar-bb-test/conforma
 import type {
     RallarBlackBoxTestCommand,
     RallarBlackBoxTestHttpRequestCommand,
+    RallarBlackBoxTestMessagesReceivedCommand,
     RallarBlackBoxTestParallelCommand,
     RallarBlackBoxTestRecipe,
     RallarBlackBoxTestResult
@@ -942,6 +943,9 @@ function transcriptValue({ command, role, document, sender }: TranscriptValueInp
     if (command.kind === 'messages.receipts') {
         return toTranscriptReceiptValue(command.handleId, sender);
     }
+    if (command.kind === 'messages.received' && command.commandId?.includes('-relayed-loss-repair-') === true) {
+        return toTranscriptRelayedLossArrivals(command, role);
+    }
     if (command.kind === 'messages.received') {
         return {
             typeId: command.typeId,
@@ -957,6 +961,9 @@ function transcriptValue({ command, role, document, sender }: TranscriptValueInp
     if (command.kind === 'fault.inject' && command.commandId?.endsWith('-relay-loss-receiver-release') && role === 'recipient-b') {
         // The relay of a three-page path lost its forward of the owner's fifth, as the relay-loss pin reads after the run.
         return { acted: { rewrite: 1 } };
+    }
+    if (command.kind === 'parallel' && command.commandId?.endsWith('-lost-record')) {
+        return toTranscriptLostRecordValue(command, role);
     }
     if (command.kind === 'parallel' && command.commandId?.endsWith('-relay-forwards')) {
         return toTranscriptRelayForwardsValue(command, role);
@@ -1020,6 +1027,47 @@ function toTranscriptReceiptValue(handleId: string, sender: RallarBlackBoxTestRe
  * A page's record of the forwards it relayed: in each group, the receiver's gap NACK at the floor its refusal wait
  * names, refused as the origin's, associated with the NACK the page generated toward the origin, and that NACK's send.
  */
+/** Every send of every track the page does not originate, once and in order: no receiver gave a lost send up. */
+function toTranscriptRelayedLossArrivals(command: RallarBlackBoxTestMessagesReceivedCommand, role: string): ApiJsonObject {
+    const prefix = command.commandId!.slice(0, command.commandId!.indexOf(`-${role}-received-`));
+    const origins = ['sender', 'receiver'].filter((origin) => origin !== role);
+    return {
+        typeId: command.typeId,
+        count: command.count,
+        observed: origins.length * 6,
+        absent: true,
+        received: origins.flatMap((origin) => [1, 2, 3, 4, 5, 6].map((seq) => ({ msgId: `original:${prefix}-${origin}-send-${seq}` })))
+    };
+}
+
+/**
+ * The owner's track lost its fifth at the relay (the relay-loss release above): the owner admitted recipient-b's gap
+ * request through the relay and then stored a repair. The sender's track lost nothing, so its record matched nothing.
+ */
+function toTranscriptLostRecordValue(command: RallarBlackBoxTestParallelCommand, role: string): ApiJsonObject {
+    const events: Readonly<Record<string, ApiJsonObject>> = role === 'receiver'
+        ? {
+            'request-5': {
+                atEpochMs: 1,
+                payload: { data: { kind: 'control-admission', nackFromPeerId: 'relay-session', nackLogicalRecipientPeerId: 'far-leaf-session' } }
+            },
+            'repair-5': { atEpochMs: 2, payload: { data: { kind: 'commit-phases', origin: 'repair' } } }
+        }
+        : {};
+    return {
+        groups: command.groups.map((group) => ({
+            groupId: group.groupId ?? null,
+            results: group.commands.map((child) => {
+                const event = events[group.groupId ?? ''];
+                return {
+                    originalCommandId: child.commandId ?? null,
+                    result: { ok: event !== undefined, value: event === undefined ? { matched: false } : { matched: true, event } }
+                };
+            })
+        }))
+    };
+}
+
 function toTranscriptRelayForwardsValue(command: RallarBlackBoxTestParallelCommand, role: string): ApiJsonObject {
     const relay = `${role}-session`;
     return {

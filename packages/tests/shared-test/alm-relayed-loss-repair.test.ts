@@ -1,17 +1,11 @@
 import { describe, expect, it } from 'vitest';
 
 import { isRallarBlackBoxTestMessagesSendCommand } from '@shared-test/rallar-bb-test/alm/is-rallar-black-box-test-messages-send-command.ts';
-import { computeAssertCommandOutcome } from '@shared-test/rallar-bb-test/assert/compute-assert-command-outcome.ts';
 import type { AlmConformanceCarrier } from '@shared-test/rallar-bb-test/conformance/alm/alm-conformance-carriers.ts';
 import type { AlmConformanceRole } from '@shared-test/rallar-bb-test/conformance/alm/alm-conformance-roles.ts';
 import { computeAlmRecipeRunTimeoutMs } from '@shared-test/rallar-bb-test/conformance/alm/alm-recipe-run-extension.ts';
 import { createAlmConformanceRecipes, type AlmConformanceScenario } from '@shared-test/rallar-bb-test/conformance/alm/create-alm-conformance-recipes.ts';
-import type {
-    RallarBlackBoxTestCommand,
-    RallarBlackBoxTestCommandOutcome,
-    RallarBlackBoxTestRecipe
-} from '@shared-test/rallar-bb-test/rallar-black-box-test-contracts.ts';
-import { createDefaultRallarBlackBoxTestRuntime } from '@shared-test/rallar-bb-test/runtime/create-rallar-black-box-test-runtime.ts';
+import type { RallarBlackBoxTestCommand, RallarBlackBoxTestRecipe } from '@shared-test/rallar-bb-test/rallar-black-box-test-contracts.ts';
 
 import { toConformanceInput } from './alm-conformance-test-input.ts';
 import { LANE_RECIPE_RUN_MS } from './compute-alm-lane-worst-case-cell-ms.ts';
@@ -27,7 +21,8 @@ const CADENCE_MS = 2_000;
 type Scenario = AlmConformanceScenario & { readonly recipientB: RallarBlackBoxTestRecipe; };
 
 function toScenario(carrier: AlmConformanceCarrier): Scenario {
-    const scenario = createAlmConformanceRecipes(toConformanceInput(carrier)).find((candidate) => candidate.scenarioKey === KEY);
+    const scenario = createAlmConformanceRecipes({ ...toConformanceInput(carrier), trackBreakListener: 'record' })
+        .find((candidate) => candidate.scenarioKey === KEY);
     if (scenario?.recipientB === undefined) {
         throw new Error(`The generated ${KEY} scenario over ${carrier} must declare recipient-b.`);
     }
@@ -55,32 +50,6 @@ function toBetween(recipe: RallarBlackBoxTestRecipe, after: string, before: stri
     const ids = toIds(recipe);
     expect(ids.indexOf(after)).toBeLessThan(ids.indexOf(before));
     return ids.slice(ids.indexOf(after) + 1, ids.indexOf(before));
-}
-
-/**
- * Runs the lost send's handle read against `observed`, the value the page's observe returned, then judges the two
- * assertions after it over the result cache; the ids of those that fail.
- */
-async function readLostHandleFailures(
-    recipe: RallarBlackBoxTestRecipe,
-    seq: number,
-    observed: RallarBlackBoxTestCommandOutcome['value']
-): Promise<readonly string[]> {
-    const ids = toIds(recipe);
-    const observeAt = ids.findIndex((id) => id.endsWith(`-observe-acknowledged-${seq}`));
-    const runtime = createDefaultRallarBlackBoxTestRuntime({ commandRunner: () => ({ status: 'ok', value: observed }) });
-    expect((await runtime.run(recipe.commands[observeAt]!)).status).toBe('ok');
-    return recipe.commands.slice(observeAt + 1, observeAt + 3).flatMap((command) => {
-        if (command.kind !== 'assert') {
-            throw new Error(`${command.commandId} is not an assertion.`);
-        }
-        const outcome = computeAssertCommandOutcome({
-            command: { ...command, commandId: command.commandId! },
-            state: runtime.state(),
-            config: undefined
-        });
-        return outcome.status === 'ok' ? [] : [command.commandId!.slice(command.commandId!.indexOf('-assert-') + 1)];
-    });
 }
 
 describe('the relayed-loss-repair cell', () => {
@@ -125,44 +94,53 @@ describe('the relayed-loss-repair cell', () => {
             });
         });
 
-        it('names a lost send a receiver gave up before comparing its handle\'s state', () => {
-            for (const seq of [ORIGIN_LOSS_SEQ, RELAY_LOSS_SEQ]) {
-                const ids = toIds(recipe);
-                const named = `${prefix}-assert-lost-${seq}-repaired-before-a-receiver-gave-it-up`;
+        it('reads each lost send\'s handle once it ended, within its lifetime, and leaves its end to the assessment', () => {
+            const ids = toIds(recipe);
+            for (let seq = 1; seq <= SENDS; seq += 1) {
+                const lost = seq === ORIGIN_LOSS_SEQ || seq === RELAY_LOSS_SEQ;
+                const observe = `${prefix}-observe-acknowledged-${seq}`;
 
-                expect(toCommand(recipe, named)).toMatchObject({
-                    kind: 'assert',
-                    source: `resultCache.${prefix}-observe-acknowledged-${seq}.value.failure.kind`,
-                    operator: 'notEquals',
-                    expected: 'receipt-exhausted'
-                });
-                expect(ids.indexOf(named)).toBe(ids.indexOf(`${prefix}-observe-acknowledged-${seq}`) + 1);
-                expect(ids.indexOf(`${prefix}-assert-reached-${seq}`)).toBe(ids.indexOf(named) + 1);
+                expect(ids[ids.indexOf(observe) + 1], `${seq}`).toEqual(lost ? expect.not.stringContaining('-assert-') : `${prefix}-assert-reached-${seq}`);
+                expect(toCommand(recipe, observe).timeoutMs, `${seq}`).toBeGreaterThanOrEqual(lost ? 30_000 : 0);
             }
-            expect(toIds(recipe).filter((id) => id.includes('-repaired-before-a-receiver-gave-it-up'))).toHaveLength(2);
+            expect(ids.filter((id) => /-assert-(?:reached|lost)-[35]/.test(id))).toEqual([]);
         });
 
-        it.each([ORIGIN_LOSS_SEQ, RELAY_LOSS_SEQ])(
-            'fails send %i by name when a receiver gave it up, and passes it once every receipt arrived',
-            async (seq) => {
-                const gaveUp = await readLostHandleFailures(recipe, seq, {
-                    state: 'failed',
-                    failure: { kind: 'receipt-exhausted' }
-                });
-                const repaired = await readLostHandleFailures(recipe, seq, { state: 'acknowledged' });
+        it('records, once its track is done, the gap request for the relayed loss and each lost send\'s repair', () => {
+            const record = toCommand(recipe, `${prefix}-lost-record`);
+            const ids = toIds(recipe);
 
-                expect(gaveUp).toEqual([`assert-lost-${seq}-repaired-before-a-receiver-gave-it-up`, `assert-reached-${seq}`]);
-                expect(repaired).toEqual([]);
-            }
-        );
-
-        it('reads every handle acknowledged, the lost one within its lifetime', () => {
-            for (let seq = 1; seq <= SENDS; seq += 1) {
-                expect(toCommand(recipe, `${prefix}-assert-reached-${seq}`)).toMatchObject({ expected: 'acknowledged' });
-            }
-            for (const seq of [ORIGIN_LOSS_SEQ, RELAY_LOSS_SEQ]) {
-                expect(toCommand(recipe, `${prefix}-observe-acknowledged-${seq}`).timeoutMs).toBeGreaterThanOrEqual(30_000);
-            }
+            expect(ids.indexOf(record.commandId!)).toBe(ids.indexOf(`alm-rtc-${KEY}-cues-${origin}-cue-${origin}-done-sent`) + 1);
+            expect(record).toMatchObject({
+                kind: 'parallel',
+                continueOnFailure: true,
+                groups: [
+                    {
+                        groupId: `request-${RELAY_LOSS_SEQ}`,
+                        commands: [{
+                            commandId: `${prefix}-gap-request-${RELAY_LOSS_SEQ}`,
+                            timeoutMs: 1_000,
+                            match: {
+                                topic: 'rallar.browser.alm.outbound_diagnostics',
+                                contains: `"targetMsgId":"{resultCache.${prefix}-send-${RELAY_LOSS_SEQ + 1}.value.msgId}"`,
+                                payloadFields: { 'data.kind': 'control-admission', 'data.outcome': 'committed', 'data.nackReason': 'gap' }
+                            }
+                        }]
+                    },
+                    ...[ORIGIN_LOSS_SEQ, RELAY_LOSS_SEQ].map((seq) => ({
+                        groupId: `repair-${seq}`,
+                        commands: [{
+                            commandId: `${prefix}-repair-stored-${seq}`,
+                            timeoutMs: 1_000,
+                            match: {
+                                topic: 'rallar.browser.alm.outbound_diagnostics',
+                                contains: `"msgId":"{resultCache.${prefix}-send-${seq}.value.msgId}"`,
+                                payloadFields: { 'data.kind': 'commit-phases', 'data.origin': 'repair', 'data.commitOutcome': 'committed' }
+                            }
+                        }]
+                    }))
+                ]
+            });
         });
 
         it(`sends ${RELAY_LOSS_SEQ} only once both other pages armed a loss of one frame they write`, () => {
@@ -198,14 +176,14 @@ describe('the relayed-loss-repair cell', () => {
     });
 
     it.each(['sender', 'receiver', 'recipient-b'] as const)(
-        'has %s receive every other track in full, entered at its first send and omitting nothing',
+        'has %s read its arrivals of every other track, entered at its first send, omitting nothing, and record its give-ups',
         (role) => {
             const recipe = toRecipe(toScenario('rtc'), role);
             const prefix = `alm-rtc-${KEY}-${role}`;
             const tracks = ORIGINS.filter((origin) => origin !== role);
             const expected = tracks.length * SENDS;
 
-            expect(toCommand(recipe, `${prefix}-received-${expected}`)).toMatchObject({ count: expected, absent: false });
+            expect(toIds(recipe).filter((id) => id.includes('-received-'))).toEqual([`${prefix}-received-${expected + 1}`]);
             expect(toCommand(recipe, `${prefix}-received-${expected + 1}`)).toMatchObject({ count: expected + 1, absent: true });
             for (const origin of tracks) {
                 expect(JSON.stringify(toCommand(recipe, `${prefix}-entered-${origin}`))).toContain(`"trackKey\\":\\"alm-rtc-${KEY}:${origin}:`);
@@ -215,6 +193,36 @@ describe('the relayed-loss-repair cell', () => {
                 expect(toCommand(recipe, `${prefix}-no-omitted-${origin}`)).toMatchObject({
                     absent: true,
                     match: { payloadFields: { 'data.status': 'omitted' } }
+                });
+                const told = (seq: number) =>
+                    role === 'sender' ? [] : [{
+                        commandId: `${prefix}-told-gave-up-${seq}-${origin}`,
+                        match: {
+                            topic: 'rallar.browser.alm.storage',
+                            payloadFields: {
+                                'data.kind': 'ordering-track-break-reported',
+                                'data.trackBreak.kind': 'skipped',
+                                'data.trackBreak.orderingKey': `alm-rtc-${KEY}:${origin}`,
+                                'data.trackBreak.fromSeq': seq,
+                                'data.trackBreak.throughSeq': seq,
+                                'data.trackBreak.reason': 'gave-up'
+                            }
+                        }
+                    }];
+                expect(toCommand(recipe, `${prefix}-skip-record-${origin}`)).toMatchObject({
+                    kind: 'parallel',
+                    continueOnFailure: true,
+                    groups: [ORIGIN_LOSS_SEQ, RELAY_LOSS_SEQ].map((seq) => ({
+                        groupId: `skipped-${seq}`,
+                        commands: [{
+                            commandId: `${prefix}-gave-up-${seq}-${origin}`,
+                            match: {
+                                topic: 'rallar.browser.alm.inbound_diagnostics',
+                                contains: `"trackKey":"alm-rtc-${KEY}:${origin}:`,
+                                payloadFields: { 'data.kind': 'ordering-skip', 'data.fromSeq': seq, 'data.throughSeq': seq, 'data.reason': 'gave-up' }
+                            }
+                        }, ...told(seq)]
+                    }))
                 });
             }
         }
