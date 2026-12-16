@@ -1,4 +1,5 @@
 import { ClientStateRepositoryInvariantCorruptionError } from '@shared-server/rallar-system/client-state/persistence/client-state-persistence-contracts.ts';
+import { clientStatePrincipalStorageKey } from '@shared-server/rallar-system/client-state/persistence/client-state-principal-storage-key.ts';
 import { ClientStateRepository } from '@shared-server/rallar-system/client-state/persistence/client-state-repository.ts';
 import { groupStateGroupStorageKey } from '@shared-server/rallar-system/group-state/persistence/aggregate/group-aggregate-storage-keys.ts';
 import { GroupStateRepository } from '@shared-server/rallar-system/group-state/persistence/group-state-repository.ts';
@@ -6,21 +7,14 @@ import { groupStateMemberStorageKey } from '@shared-server/rallar-system/group-s
 import { groupStatePresenceSessionStorageKey } from '@shared-server/rallar-system/group-state/persistence/presence/group-presence-storage-keys.ts';
 import { readStateEventListQuery } from '@shared-server/rallar-system/state-events/state-event-listing.ts';
 import type { RuntimeStateReadBatchSelection, RuntimeStateReadBatchSelector } from '@shared-server/runtime-state/read-batch/runtime-state-read-batch.ts';
-import { selectRuntimeStateReadBatch } from '@shared-server/runtime-state/read-batch/select-runtime-state-read-batch.ts';
-import type {
-    RuntimeStateEntry,
-    RuntimeStateRevisionWriteInput,
-    RuntimeStateTransactionalRepositoryLike,
-    RuntimeStateWriteInput
-} from '@shared-server/runtime-state/runtime-state-repository.ts';
+import type { RuntimeStateEntry, RuntimeStateEntryPageOptions } from '@shared-server/runtime-state/runtime-state-repository.ts';
 import { createTestClientStateRepository, createTestGroupStateRepository } from '@shared-test/shared-server/create-test-state-repositories.ts';
-import { TestClientStateEventStore } from '@shared-test/shared-server/test-client-state-event-store.ts';
-import { TestGroupStateEventStore } from '@shared-test/shared-server/test-group-state-event-store.ts';
-import type { AuditStamp as ClientAuditStamp, ClientEvent, ClientInstance, ClientPrincipal, ClientSession } from '@shared/api/client-types.ts';
-import type { AuditStamp as GroupAuditStamp, Group, GroupEvent, GroupMember, GroupPresenceSession, GroupPresenceSummary } from '@shared/api/group-types.ts';
+import type { AuditStamp, ClientEvent, ClientInstance, ClientPrincipal, ClientSession } from '@shared/api/client-types.ts';
+import type { Group, GroupEvent, GroupMember, GroupPresenceSession, GroupPresenceSummary } from '@shared/api/group-types.ts';
 import { NEVER_EXPIRE_AT_TIMESTAMP } from '@shared/persistence/PersistenceProvider.ts';
 import { describe, expect, expectTypeOf, it } from 'vitest';
 import { createTestGroup } from '../create-test-group.ts';
+import { FakeRuntimeStateRepository } from '../shared-server/runtime-state/test-support/fake-runtime-state-repository.ts';
 
 describe('ClientStateRepository', () => {
     it('exposes only conditional client-state mutation methods', () => {
@@ -31,10 +25,7 @@ describe('ClientStateRepository', () => {
         expectTypeOf<ClientStateRepository>().not.toHaveProperty('putSession');
         expectTypeOf<ClientStateRepository>().not.toHaveProperty('removeSession');
 
-        const clientRepository = createTestClientStateRepository(
-            new FakeRuntimeStateRepository(),
-            new TestClientStateEventStore()
-        );
+        const clientRepository = createTestClientStateRepository(new FakeRuntimeStateRepository());
         expect(Object.hasOwn(Object.getPrototypeOf(clientRepository), 'putPrincipal'))
             .toBe(false);
         expect(Object.hasOwn(Object.getPrototypeOf(clientRepository), 'removeSession'))
@@ -43,7 +34,7 @@ describe('ClientStateRepository', () => {
 
     it('fails closed when a persisted client row omits its workspace identity', async () => {
         const repository = new FakeRuntimeStateRepository();
-        const clientRepository = createTestClientStateRepository(repository, new TestClientStateEventStore());
+        const clientRepository = createTestClientStateRepository(repository);
         const canonical = createClientPrincipal();
         const noncanonical = {
             applicationId: canonical.applicationId,
@@ -74,7 +65,7 @@ describe('ClientStateRepository', () => {
 
     it('fails closed when a client row identity differs from its canonical slot', async () => {
         const repository = new FakeRuntimeStateRepository();
-        const clientRepository = createTestClientStateRepository(repository, new TestClientStateEventStore());
+        const clientRepository = createTestClientStateRepository(repository);
         const expected = createClientPrincipal();
         await repository.upsert(
             {
@@ -92,8 +83,7 @@ describe('ClientStateRepository', () => {
 
     it('stores durable client records, expires sessions, and assembles snapshots', async () => {
         const repository = new FakeRuntimeStateRepository();
-        const eventStore = new TestClientStateEventStore();
-        const clientRepository = createTestClientStateRepository(repository, eventStore);
+        const clientRepository = createTestClientStateRepository(repository);
         const now = Date.now();
 
         const principal = createClientPrincipal();
@@ -174,15 +164,15 @@ describe('ClientStateRepository', () => {
             createClientEvent('evt-2', now + 2_000)
         ]);
 
-        expect(repository.findStoredEntry('client-state:principals')).toMatchObject({
+        expect((await repository.findAllEntries('client-state:principals'))[0]).toMatchObject({
             expireAtTimestamp: NEVER_EXPIRE_AT_TIMESTAMP
         });
-        expect(repository.findStoredEntry('client-state:events')).toBeUndefined();
+        expect((await repository.findAllEntries('client-state:events'))[0]).toBeUndefined();
     });
 
     it('exposes the durable principal-row revision without changing snapshotVersion', async () => {
         const repository = new FakeRuntimeStateRepository();
-        const clientRepository = createTestClientStateRepository(repository, new TestClientStateEventStore());
+        const clientRepository = createTestClientStateRepository(repository);
         const principal = createClientPrincipal();
 
         await insertClientPrincipal(clientRepository, principal);
@@ -206,7 +196,7 @@ describe('ClientStateRepository', () => {
 
     it('allows one of two concurrent client compare-and-set writes to win', async () => {
         const repository = new FakeRuntimeStateRepository();
-        const clientRepository = createTestClientStateRepository(repository, new TestClientStateEventStore());
+        const clientRepository = createTestClientStateRepository(repository);
         const principal = createClientPrincipal();
 
         await insertClientPrincipal(clientRepository, principal);
@@ -224,9 +214,9 @@ describe('ClientStateRepository', () => {
         expect(snapshot?.principal.snapshotVersion).toBe(principal.snapshotVersion);
     });
 
-    it('retries a client snapshot when the principal revision changes during child reads', async () => {
-        const repository = new FakeRuntimeStateRepository();
-        const clientRepository = createTestClientStateRepository(repository, new TestClientStateEventStore());
+    it('keeps the principal and instance from the same snapshot when both change after selection', async () => {
+        const repository = new ObservedRuntimeStateRepository();
+        const clientRepository = createTestClientStateRepository(repository);
         const principal = createClientPrincipal();
 
         await insertClientPrincipal(clientRepository, principal);
@@ -234,11 +224,7 @@ describe('ClientStateRepository', () => {
             clientRepository,
             createClientInstance('instance-a')
         );
-        repository.onReadRuntimeStateBatch = async () => {
-            if (repository.readRuntimeStateBatchCalls !== 2) {
-                return;
-            }
-            repository.onReadRuntimeStateBatch = undefined;
+        repository.afterNextSelection = async () => {
             await updateClientInstance(clientRepository, {
                 ...createClientInstance('instance-a'),
                 platform: 'desktop'
@@ -249,21 +235,23 @@ describe('ClientStateRepository', () => {
             }, 0);
         };
 
-        const snapshot = await clientRepository.readSnapshot(principal);
-
-        expect(snapshot).toMatchObject({
+        await expect(clientRepository.readSnapshot(principal)).resolves.toMatchObject({
+            stateRevision: 1,
+            principal: { displayName: principal.displayName },
+            instances: [{ platform: 'web' }]
+        });
+        await expect(clientRepository.readSnapshot(principal)).resolves.toMatchObject({
             stateRevision: 2,
             principal: { displayName: 'Current principal' },
             instances: [{ platform: 'desktop' }]
         });
     });
 
-    it('returns absent when a client principal is created after the aggregate probe', async () => {
-        const repository = new FakeRuntimeStateRepository();
-        const clientRepository = createTestClientStateRepository(repository, new TestClientStateEventStore());
+    it('observes a principal created after selection on the next snapshot only', async () => {
+        const repository = new ObservedRuntimeStateRepository();
+        const clientRepository = createTestClientStateRepository(repository);
         const principal = createClientPrincipal();
-        repository.onFindEntryAfterRead = async () => {
-            repository.onFindEntryAfterRead = undefined;
+        repository.afterNextSelection = async () => {
             await insertClientPrincipal(clientRepository, principal);
             await insertClientInstance(
                 clientRepository,
@@ -272,11 +260,15 @@ describe('ClientStateRepository', () => {
         };
 
         await expect(clientRepository.readSnapshot(principal)).resolves.toBeUndefined();
+        await expect(clientRepository.readSnapshot(principal)).resolves.toMatchObject({
+            principal,
+            instances: [{ clientInstanceId: 'instance-a' }]
+        });
     });
 
     it('lists client snapshots with scope-wide child reads instead of per-principal fanout', async () => {
-        const repository = new FakeRuntimeStateRepository();
-        const clientRepository = createTestClientStateRepository(repository, new TestClientStateEventStore());
+        const repository = new ObservedRuntimeStateRepository();
+        const clientRepository = createTestClientStateRepository(repository);
         const now = Date.now();
         const clientCount = 50;
 
@@ -318,8 +310,8 @@ describe('ClientStateRepository', () => {
     });
 
     it('target-reads only changed clients and omits clients deleted during full-list validation', async () => {
-        const repository = new FakeRuntimeStateRepository();
-        const clientRepository = createTestClientStateRepository(repository, new TestClientStateEventStore());
+        const repository = new ObservedRuntimeStateRepository();
+        const clientRepository = createTestClientStateRepository(repository);
         for (const principalId of ['principal-0', 'principal-1', 'principal-2']) {
             await insertClientPrincipal(
                 clientRepository,
@@ -366,14 +358,17 @@ describe('ClientStateRepository', () => {
                 expect.objectContaining({ clientInstanceId: 'instance-new' })
             ])
         });
-        expect(repository.readRuntimeStateBatchCalls).toBe(6);
-        expect(repository.findEntryCalls).toBe(2);
+        expect(repository.readRuntimeStateBatchCalls).toBe(5);
+        expect(repository.findEntryCalls).toBe(0);
+        const targeted = repository.readRuntimeStateBatchSelectors.flat().filter((selector) => selector.kind === 'key');
+        expect(targeted.map((selector) => selector.key)).toEqual([
+            clientStatePrincipalStorageKey(createClientPrincipal('principal-0'))
+        ]);
     });
 
     it('lists client event pages with event-type filtering through dedicated event-store paging', async () => {
-        const repository = new FakeRuntimeStateRepository();
-        const eventStore = new TestClientStateEventStore();
-        const clientRepository = createTestClientStateRepository(repository, eventStore);
+        const repository = new ObservedRuntimeStateRepository();
+        const clientRepository = createTestClientStateRepository(repository);
         const ref = {
             applicationId: 'app-1',
             workspaceId: 'workspace-1',
@@ -420,7 +415,7 @@ describe('ClientStateRepository', () => {
 
     it('preserves client event cursor order when snapshot versions diverge from timestamps', async () => {
         const repository = new FakeRuntimeStateRepository();
-        const clientRepository = createTestClientStateRepository(repository, new TestClientStateEventStore());
+        const clientRepository = createTestClientStateRepository(repository);
         const ref = {
             applicationId: 'app-1',
             workspaceId: 'workspace-1',
@@ -528,7 +523,7 @@ async function insertClientSession(
 describe('GroupStateRepository', () => {
     it('rejects group rows that omit current identity and audit fields', async () => {
         const repository = new FakeRuntimeStateRepository();
-        const groupRepository = createTestGroupStateRepository(repository, new TestGroupStateEventStore());
+        const groupRepository = createTestGroupStateRepository(repository);
         const ref = {
             applicationId: 'app-1',
             workspaceId: 'workspace-1',
@@ -611,7 +606,7 @@ describe('GroupStateRepository', () => {
 
     it('rejects explicit null and wrong-slot persisted group identities', async () => {
         const repository = new FakeRuntimeStateRepository();
-        const groupRepository = createTestGroupStateRepository(repository, new TestGroupStateEventStore());
+        const groupRepository = createTestGroupStateRepository(repository);
         const expected = createGroup('expected-group');
         await repository.upsert(
             {
@@ -639,8 +634,7 @@ describe('GroupStateRepository', () => {
 
     it('stores groups by scope, supports slug lookup, and assembles group snapshots', async () => {
         const repository = new FakeRuntimeStateRepository();
-        const eventStore = new TestGroupStateEventStore();
-        const groupRepository = createTestGroupStateRepository(repository, eventStore);
+        const groupRepository = createTestGroupStateRepository(repository);
         const now = Date.now();
 
         const group = createGroup();
@@ -714,12 +708,12 @@ describe('GroupStateRepository', () => {
                 groupId: group.groupId
             })
         ).toEqual([createGroupEvent('evt-1', now + 1_000), createGroupEvent('evt-2', now + 2_000)]);
-        expect(repository.findStoredEntry('group-state:events')).toBeUndefined();
+        expect((await repository.findAllEntries('group-state:events'))[0]).toBeUndefined();
     });
 
     it('exposes the canonical causal group revision without changing snapshotVersion', async () => {
         const repository = new FakeRuntimeStateRepository();
-        const groupRepository = createTestGroupStateRepository(repository, new TestGroupStateEventStore());
+        const groupRepository = createTestGroupStateRepository(repository);
         const group = createGroup();
 
         await putGroupFixture(groupRepository, group);
@@ -740,7 +734,7 @@ describe('GroupStateRepository', () => {
 
     it('assigns distinct causal revisions to concurrent group writes with one domain version', async () => {
         const repository = new FakeRuntimeStateRepository();
-        const groupRepository = createTestGroupStateRepository(repository, new TestGroupStateEventStore());
+        const groupRepository = createTestGroupStateRepository(repository);
         const group = createGroup();
 
         await groupRepository.putMember(createGroupOwner(group));
@@ -756,8 +750,8 @@ describe('GroupStateRepository', () => {
     });
 
     it('retries a group snapshot when the aggregate revision changes during child reads', async () => {
-        const repository = new FakeRuntimeStateRepository();
-        const groupRepository = createTestGroupStateRepository(repository, new TestGroupStateEventStore());
+        const repository = new ObservedRuntimeStateRepository();
+        const groupRepository = createTestGroupStateRepository(repository);
         const group = { ...createGroup(), activeMemberCount: 2 };
 
         await putGroupFixture(groupRepository, group);
@@ -786,8 +780,8 @@ describe('GroupStateRepository', () => {
     });
 
     it('returns absent when a group is deleted during child reads', async () => {
-        const repository = new FakeRuntimeStateRepository();
-        const groupRepository = createTestGroupStateRepository(repository, new TestGroupStateEventStore());
+        const repository = new ObservedRuntimeStateRepository();
+        const groupRepository = createTestGroupStateRepository(repository);
         const group = createGroup('group-delete');
         await putGroupFixture(groupRepository, group);
         await groupRepository.putMember(
@@ -802,8 +796,8 @@ describe('GroupStateRepository', () => {
     });
 
     it('uses one current group authority snapshot without an extra reread', async () => {
-        const repository = new FakeRuntimeStateRepository();
-        const groupRepository = createTestGroupStateRepository(repository, new TestGroupStateEventStore());
+        const repository = new ObservedRuntimeStateRepository();
+        const groupRepository = createTestGroupStateRepository(repository);
         const group = createGroup();
 
         await putGroupFixture(groupRepository, group);
@@ -824,8 +818,8 @@ describe('GroupStateRepository', () => {
     });
 
     it('lists group snapshots with scope-wide child reads instead of per-group fanout', async () => {
-        const repository = new FakeRuntimeStateRepository();
-        const groupRepository = createTestGroupStateRepository(repository, new TestGroupStateEventStore());
+        const repository = new ObservedRuntimeStateRepository();
+        const groupRepository = createTestGroupStateRepository(repository);
         const now = Date.now();
         const groupCount = 50;
 
@@ -882,8 +876,8 @@ describe('GroupStateRepository', () => {
     });
 
     it('target-reads only changed groups and omits groups deleted during full-list validation', async () => {
-        const repository = new FakeRuntimeStateRepository();
-        const groupRepository = createTestGroupStateRepository(repository, new TestGroupStateEventStore());
+        const repository = new ObservedRuntimeStateRepository();
+        const groupRepository = createTestGroupStateRepository(repository);
         for (const groupId of ['group-0', 'group-1', 'group-2']) {
             await putGroupFixture(groupRepository, createGroup(groupId));
             await groupRepository.putMember(
@@ -927,8 +921,8 @@ describe('GroupStateRepository', () => {
     });
 
     it('lists bounded group snapshot pages without scanning every group row', async () => {
-        const repository = new FakeRuntimeStateRepository();
-        const groupRepository = createTestGroupStateRepository(repository, new TestGroupStateEventStore());
+        const repository = new ObservedRuntimeStateRepository();
+        const groupRepository = createTestGroupStateRepository(repository);
         const now = Date.now();
         const groupCount = 5;
 
@@ -977,7 +971,7 @@ describe('GroupStateRepository', () => {
 
     it('fills bounded group snapshot pages after expired raw group rows are skipped', async () => {
         const repository = new FakeRuntimeStateRepository();
-        const groupRepository = createTestGroupStateRepository(repository, new TestGroupStateEventStore());
+        const groupRepository = createTestGroupStateRepository(repository);
 
         await putGroupFixture(groupRepository, {
             ...createGroup('group-0000'),
@@ -1004,8 +998,8 @@ describe('GroupStateRepository', () => {
     });
 
     it('omits groups deleted during page validation while retaining the scanned cursor', async () => {
-        const repository = new FakeRuntimeStateRepository();
-        const groupRepository = createTestGroupStateRepository(repository, new TestGroupStateEventStore());
+        const repository = new ObservedRuntimeStateRepository();
+        const groupRepository = createTestGroupStateRepository(repository);
         await putGroupFixture(groupRepository, createGroup('group-0000'));
         await putGroupFixture(groupRepository, createGroup('group-0001'));
         repository.onReadRuntimeStateBatch = async (selectors) => {
@@ -1029,8 +1023,8 @@ describe('GroupStateRepository', () => {
     });
 
     it('target-reads a group changed during exact-key page validation', async () => {
-        const repository = new FakeRuntimeStateRepository();
-        const groupRepository = createTestGroupStateRepository(repository, new TestGroupStateEventStore());
+        const repository = new ObservedRuntimeStateRepository();
+        const groupRepository = createTestGroupStateRepository(repository);
         const group = createGroup('group-0000');
         await putGroupFixture(groupRepository, group);
         await groupRepository.putMember(
@@ -1069,7 +1063,7 @@ describe('GroupStateRepository', () => {
 
     it('keeps paged group snapshot scans inside the exact workspace scope', async () => {
         const repository = new FakeRuntimeStateRepository();
-        const groupRepository = createTestGroupStateRepository(repository, new TestGroupStateEventStore());
+        const groupRepository = createTestGroupStateRepository(repository);
 
         await putGroupFixture(groupRepository, createGroup('room-current'));
         await putGroupFixture(groupRepository, {
@@ -1095,9 +1089,8 @@ describe('GroupStateRepository', () => {
     });
 
     it('lists group event pages with cursor order through dedicated event-store paging', async () => {
-        const repository = new FakeRuntimeStateRepository();
-        const eventStore = new TestGroupStateEventStore();
-        const groupRepository = createTestGroupStateRepository(repository, eventStore);
+        const repository = new ObservedRuntimeStateRepository();
+        const groupRepository = createTestGroupStateRepository(repository);
         const ref = {
             applicationId: 'app-1',
             workspaceId: 'workspace-1',
@@ -1139,7 +1132,7 @@ describe('GroupStateRepository', () => {
 
     it('preserves group event cursor order when snapshot versions diverge from timestamps', async () => {
         const repository = new FakeRuntimeStateRepository();
-        const groupRepository = createTestGroupStateRepository(repository, new TestGroupStateEventStore());
+        const groupRepository = createTestGroupStateRepository(repository);
         const ref = {
             applicationId: 'app-1',
             workspaceId: 'workspace-1',
@@ -1191,8 +1184,8 @@ function createClientPrincipal(principalId = 'principal-1'): ClientPrincipal {
         snapshotVersion: 3,
         profileVersion: 1,
         presenceVersion: 2,
-        created: createClientAuditStamp(1),
-        updated: createClientAuditStamp(2),
+        created: createAuditStamp(1),
+        updated: createAuditStamp(2),
         lastSeenAtEpochMs: null
     };
 }
@@ -1213,8 +1206,8 @@ function createClientInstance(
         appVersion: null,
         userAgent: null,
         capabilities: ['rtc'],
-        registered: createClientAuditStamp(1),
-        updated: createClientAuditStamp(2)
+        registered: createAuditStamp(1),
+        updated: createAuditStamp(2)
     };
 }
 
@@ -1301,8 +1294,8 @@ function createGroup(groupId = 'group-1'): Group {
         metadataVersion: 1,
         rosterVersion: 2,
         presenceVersion: 3,
-        created: createGroupAuditStamp(1),
-        updated: createGroupAuditStamp(2)
+        created: createAuditStamp(1),
+        updated: createAuditStamp(2)
     });
 }
 
@@ -1311,7 +1304,7 @@ function createGroupMember(
     status: GroupMember['status'],
     groupId = 'group-1'
 ): GroupMember {
-    const updated = createGroupAuditStamp(2);
+    const updated = createAuditStamp(2);
     const role: GroupMember['role'] = principalId === ownerPrincipalIdFor(groupId)
         ? 'owner'
         : 'member';
@@ -1321,7 +1314,7 @@ function createGroupMember(
         groupId,
         principalId,
         role,
-        joined: createGroupAuditStamp(1),
+        joined: createAuditStamp(1),
         updated,
         invitedByPrincipalId: null,
         invitationExpiresAtEpochMs: null
@@ -1364,8 +1357,8 @@ function createGroupOwner(group: Group): GroupMember {
         principalId: group.ownerPrincipalId,
         role: 'owner',
         status: 'active',
-        joined: createGroupAuditStamp(1),
-        updated: createGroupAuditStamp(2),
+        joined: createAuditStamp(1),
+        updated: createAuditStamp(2),
         invitedByPrincipalId: null,
         invitationExpiresAtEpochMs: null,
         left: null,
@@ -1482,7 +1475,7 @@ function createGroupEvent(
     };
 }
 
-function createClientAuditStamp(atEpochMs: number): ClientAuditStamp {
+function createAuditStamp(atEpochMs: number): AuditStamp {
     return {
         atEpochMs,
         actor: { kind: 'service', serviceId: 'seed' },
@@ -1492,258 +1485,69 @@ function createClientAuditStamp(atEpochMs: number): ClientAuditStamp {
     };
 }
 
-function createGroupAuditStamp(atEpochMs: number): GroupAuditStamp {
-    return {
-        atEpochMs,
-        actor: { kind: 'service', serviceId: 'seed' },
-        reason: null,
-        traceId: null,
-        requestId: null
-    };
+interface PrefixPageRead extends RuntimeStateEntryPageOptions {
+    readonly namespace: string;
+    readonly keyPrefix: string;
 }
 
-class FakeRuntimeStateRepository implements RuntimeStateTransactionalRepositoryLike {
-    readonly data = new Map<string, RuntimeStateEntry>();
+class ObservedRuntimeStateRepository extends FakeRuntimeStateRepository {
     findEntryCalls = 0;
     findEntriesByPrefixCalls = 0;
-    readonly findEntriesByPrefixCallsByNamespace = new Map<string, number>();
-    findEntriesByKeysCalls = 0;
-    maxRowsReturnedPerFindEntriesByPrefix = 0;
-    readRuntimeStateBatchCalls = 0;
     readonly readRuntimeStateBatchSelectors: RuntimeStateReadBatchSelector[][] = [];
+    readonly findEntriesByPrefixPageCalls: PrefixPageRead[] = [];
     maxRowsReturnedPerBatchSelection = 0;
-    onFindEntryAfterRead?: (
-        namespace: string,
-        key: string
-    ) => void | Promise<void>;
-    onFindEntriesByPrefix?: () => void | Promise<void>;
-    onFindEntriesByKeys?: () => void | Promise<void>;
+    afterNextSelection?: () => Promise<void>;
     onReadRuntimeStateBatch?: (
         selectors: readonly RuntimeStateReadBatchSelector[]
-    ) => void | Promise<void>;
-    findEntriesByPrefixPageCalls: Array<
-        Readonly<{
-            namespace: string;
-            keyPrefix: string;
-            afterKey?: string;
-            limit: number;
-        }>
-    > = [];
+    ) => Promise<void>;
 
-    async begin<T>(
-        fn: (repository: RuntimeStateTransactionalRepositoryLike) => Promise<T>
-    ): Promise<T> {
-        return await fn(this);
+    get readRuntimeStateBatchCalls(): number {
+        return this.readRuntimeStateBatchSelectors.length;
     }
 
-    async findEntry(namespace: string, key: string): Promise<RuntimeStateEntry | undefined> {
+    override findEntry(namespace: string, key: string): Promise<RuntimeStateEntry | undefined> {
         this.findEntryCalls += 1;
-        const entry = this.data.get(this.toKey(namespace, key));
-        await this.onFindEntryAfterRead?.(namespace, key);
-        return entry ? { ...entry } : undefined;
+        return super.findEntry(namespace, key);
     }
 
-    async findAllEntries(namespace: string): Promise<readonly RuntimeStateEntry[]> {
-        return [...this.data.entries()]
-            .filter(([compositeKey]) => this.toNamespace(compositeKey) === namespace)
-            .map(([, entry]) => ({ ...entry }))
-            .sort((left, right) => left.key.localeCompare(right.key));
-    }
-
-    async readRuntimeStateBatch(
+    override async readRuntimeStateBatch(
         selectors: readonly RuntimeStateReadBatchSelector[]
     ): Promise<readonly RuntimeStateReadBatchSelection[]> {
-        this.readRuntimeStateBatchCalls += 1;
-        this.readRuntimeStateBatchSelectors.push(
-            selectors.map((selector) => ({ ...selector }))
-        );
+        this.readRuntimeStateBatchSelectors.push([...selectors]);
         await this.onReadRuntimeStateBatch?.(selectors);
-        const selections = selectRuntimeStateReadBatch(
-            [...this.data].map(([compositeKey, entry]) => ({
-                namespace: this.toNamespace(compositeKey),
-                entry
-            })),
-            selectors
-        );
+        const selections = await super.readRuntimeStateBatch(selectors);
+        const afterSelection = this.afterNextSelection;
+        this.afterNextSelection = undefined;
+        await afterSelection?.();
         this.maxRowsReturnedPerBatchSelection = Math.max(
             this.maxRowsReturnedPerBatchSelection,
-            0,
             ...selections.map((selection) => selection.entries.length)
         );
         return selections;
     }
 
-    async findEntriesByPrefix(
+    override findEntriesByPrefix(
         namespace: string,
         keyPrefix: string
     ): Promise<readonly RuntimeStateEntry[]> {
         this.findEntriesByPrefixCalls += 1;
-        this.findEntriesByPrefixCallsByNamespace.set(
-            namespace,
-            (this.findEntriesByPrefixCallsByNamespace.get(namespace) ?? 0) + 1
-        );
-        await this.onFindEntriesByPrefix?.();
-        const rows = [...this.data.entries()]
-            .filter(
-                ([compositeKey]) =>
-                    this.toNamespace(compositeKey) === namespace &&
-                    this.toStoreKey(compositeKey).startsWith(keyPrefix)
-            )
-            .map(([, entry]) => ({ ...entry }))
-            .sort((left, right) => left.key.localeCompare(right.key));
-        this.maxRowsReturnedPerFindEntriesByPrefix = Math.max(
-            this.maxRowsReturnedPerFindEntriesByPrefix,
-            rows.length
-        );
-        return rows;
+        return super.findEntriesByPrefix(namespace, keyPrefix);
     }
 
-    async findEntriesByKeys(
-        namespace: string,
-        keys: readonly string[]
-    ): Promise<readonly RuntimeStateEntry[]> {
-        this.findEntriesByKeysCalls += 1;
-        await this.onFindEntriesByKeys?.();
-        const keySet = new Set(keys);
-        return [...this.data.entries()]
-            .filter(
-                ([compositeKey]) =>
-                    this.toNamespace(compositeKey) === namespace &&
-                    keySet.has(this.toStoreKey(compositeKey))
-            )
-            .map(([, entry]) => ({ ...entry }))
-            .sort((left, right) => left.key.localeCompare(right.key));
-    }
-
-    async findEntriesByPrefixPage(
+    override findEntriesByPrefixPage(
         namespace: string,
         keyPrefix: string,
-        options: Readonly<{
-            afterKey?: string;
-            limit: number;
-        }>
+        options: RuntimeStateEntryPageOptions
     ): Promise<readonly RuntimeStateEntry[]> {
-        this.findEntriesByPrefixPageCalls.push({
-            namespace,
-            keyPrefix,
-            afterKey: options.afterKey,
-            limit: options.limit
-        });
-
-        return [...this.data.entries()]
-            .filter(
-                ([compositeKey]) =>
-                    this.toNamespace(compositeKey) === namespace &&
-                    this.toStoreKey(compositeKey).startsWith(keyPrefix)
-            )
-            .map(([, entry]) => ({ ...entry }))
-            .sort((left, right) => left.key.localeCompare(right.key))
-            .filter((entry) =>
-                options.afterKey === undefined ||
-                entry.key.localeCompare(options.afterKey) > 0
-            )
-            .slice(0, options.limit);
-    }
-
-    async upsert(
-        { namespace, key, value, expireAtTimestamp }: RuntimeStateWriteInput
-    ): Promise<void> {
-        const compositeKey = this.toKey(namespace, key);
-        const current = this.data.get(compositeKey);
-        this.data.set(compositeKey, {
-            key,
-            value,
-            expireAtTimestamp,
-            updatedTimestamp: new Date().toISOString(),
-            revision: current ? current.revision + 1 : 0
-        });
-    }
-
-    async insertIfAbsent(
-        { namespace, key, value, expireAtTimestamp }: RuntimeStateWriteInput
-    ): Promise<{ status: 'applied'; revision: number; } | { status: 'conflict'; }> {
-        const compositeKey = this.toKey(namespace, key);
-        if (this.data.has(compositeKey)) {
-            return { status: 'conflict' };
-        }
-        await this.upsert({ namespace, key, value, expireAtTimestamp });
-        return { status: 'applied', revision: 0 };
-    }
-
-    async upsertIfRevision(
-        { namespace, key, value, expireAtTimestamp, expectedRevision }: RuntimeStateRevisionWriteInput
-    ): Promise<{ status: 'applied'; revision: number; } | { status: 'conflict'; }> {
-        const current = this.data.get(this.toKey(namespace, key));
-        if (!current || current.revision !== expectedRevision) {
-            return { status: 'conflict' };
-        }
-        await this.upsert({ namespace, key, value, expireAtTimestamp });
-        return { status: 'applied', revision: expectedRevision + 1 };
-    }
-
-    async deleteIfRevision(
-        namespace: string,
-        key: string,
-        expectedRevision: number
-    ): Promise<{ status: 'applied'; } | { status: 'conflict'; }> {
-        const current = this.data.get(this.toKey(namespace, key));
-        if (!current || current.revision !== expectedRevision) {
-            return { status: 'conflict' };
-        }
-        await this.deleteByKey(namespace, key);
-        return { status: 'applied' };
-    }
-
-    async deleteByKey(namespace: string, key: string): Promise<void> {
-        this.data.delete(this.toKey(namespace, key));
-    }
-
-    async deleteExpired(namespace: string): Promise<number> {
-        let deleted = 0;
-
-        for (const [compositeKey, entry] of this.data.entries()) {
-            if (this.toNamespace(compositeKey) !== namespace) {
-                continue;
-            }
-
-            if (entry.expireAtTimestamp > Date.now()) {
-                continue;
-            }
-
-            this.data.delete(compositeKey);
-            deleted += 1;
-        }
-
-        return deleted;
-    }
-
-    findStoredEntry(namespace: string): RuntimeStateEntry | undefined {
-        return [...this.data.entries()].find(
-            ([compositeKey]) => this.toNamespace(compositeKey) === namespace
-        )?.[1];
+        this.findEntriesByPrefixPageCalls.push({ namespace, keyPrefix, ...options });
+        return super.findEntriesByPrefixPage(namespace, keyPrefix, options);
     }
 
     resetCounters(): void {
         this.findEntryCalls = 0;
         this.findEntriesByPrefixCalls = 0;
-        this.findEntriesByPrefixCallsByNamespace.clear();
-        this.findEntriesByKeysCalls = 0;
-        this.maxRowsReturnedPerFindEntriesByPrefix = 0;
-        this.readRuntimeStateBatchCalls = 0;
         this.readRuntimeStateBatchSelectors.length = 0;
         this.maxRowsReturnedPerBatchSelection = 0;
         this.findEntriesByPrefixPageCalls.length = 0;
-    }
-
-    private toKey(namespace: string, key: string): string {
-        return `${namespace}::${key}`;
-    }
-
-    private toNamespace(compositeKey: string): string {
-        return compositeKey.split('::', 1)[0] ?? '';
-    }
-
-    private toStoreKey(compositeKey: string): string {
-        return compositeKey.slice(this.toNamespace(compositeKey).length + 2);
     }
 }
