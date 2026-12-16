@@ -214,6 +214,24 @@ with the [same roof made solid](first-play/phone-canopy-solid.png).
 Watch the exposed pools grow for three seconds. These marks disappear
 when you leave play. **Blank world** stays free of automatic puddles.
 
+### Watch a shower clear
+
+In **Design your world** or **Build → Terrain**, set **Weather** to
+**Showers**. Look out across the water in Fjordfall. Each 24-second
+cycle starts with six seconds of rain. Watch the pools drain and look
+for the rainbow as the clouds lift in daylight. **Rain** still gives a
+stronger current. **Showers** leaves the current alone.
+
+| During the shower | After the rain | Falling stars |
+| --- | --- | --- |
+| ![Rain on the path to the cabin](first-play/phone-showers.png) | ![A rainbow spans the waterfall and the roof](first-play/phone-rainbow.png) | ![Streaks of light above the fjord](first-play/phone-falling-stars.png) |
+
+For **Falling stars**, turn on **Night** or let the day cycle reach
+night. Reduced motion keeps the streaks still. Freeze play to hold
+the sky for a photo. Try **Snowlands** at night with fog set to 80
+and compare the [old lantern](first-play/phone-fog-before.png) with
+[the light in the fog](first-play/phone-fog-halo.png).
+
 ### Six skylines
 
 Choose a world and look beyond your neighbour. Try **Hide residents** for

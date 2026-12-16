@@ -176,6 +176,10 @@ leave weight, grip, collision and the outcome of a race unchanged.
 shows the same companion in rain and snow and compares two roofs.
 [FJ68](../../docs/decisions/fjordfall/fj68.md#fj68) covers shelter and
 temporary marks on the ground.
+[Watch a shower clear](../../apps/fjordfall/README.md#watch-a-shower-clear)
+shows the weather cycle, falling stars and the lantern in fog.
+[FJ70](../../docs/decisions/fjordfall/fj70.md#fj70) explains how the
+sky and water share the play clock.
 
 Make weather readable through its surroundings. Rain fills puddles, snow
 takes footprints, fog catches lamplight and a rainbow appears after a
