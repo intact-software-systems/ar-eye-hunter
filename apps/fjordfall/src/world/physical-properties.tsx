@@ -37,6 +37,28 @@ const controls = [
         hint: 'Higher gravity pulls you down faster after using Springboard.'
     }
 ] as const;
+function CargoSettings({ item, studio }: RuleFocus) {
+    const { cargo, ...fixed } = item;
+    return (
+        <>
+            <label>
+                Invention cargo<select
+                    value={cargo ?? ''}
+                    onChange={(event) =>
+                        studio.update(event.target.value === 'Push' ? { ...item, solid: true, cargo: 'Push' } : fixed)}
+                >
+                    <option value="">Off</option>
+                    <option disabled={!!item.swim} value="Push">Push on contact</option>
+                </select>
+            </label>
+            <small>
+                {item.swim ? 'Remove Swim before using this drawing as cargo.' : cargo && !item.solid
+                    ? 'Turn on Solid to move cargo.'
+                    : 'In solo play, drive into this drawing or send a moving platform against it. Choosing cargo turns on Solid.'}
+            </small>
+        </>
+    );
+}
 export function PhysicalProperties({ item, studio }: RuleFocus) {
     const physics = physicsFor(item);
     const { physics: override, ...preset } = item;
@@ -64,6 +86,7 @@ export function PhysicalProperties({ item, studio }: RuleFocus) {
             </small>
             <details>
                 <summary>Physics</summary>
+                <CargoSettings item={item} studio={studio} />
                 <small>These settings change movement. Your colours and textures stay the same.</small>
                 {controls.map((control) => (
                     <MaterialSlider

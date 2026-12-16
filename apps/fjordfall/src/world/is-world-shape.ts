@@ -188,6 +188,7 @@ export const worldObject = record({
     },
     material: { enum: Object.keys(materials) },
     camera: record({ block: integer(0, AREA * MAX_DEPTH - 1), yaw: integer(-180, 180), pitch: integer(-85, 85) }),
+    cargo: { enum: ['Push'] },
     physics: record({
         weight: { type: 'number', minimum: 0.1, maximum: 10 },
         grip: { type: 'number', minimum: 0, maximum: 2 },

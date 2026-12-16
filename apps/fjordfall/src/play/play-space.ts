@@ -145,6 +145,7 @@ export class PlayObject {
 }
 
 export interface PlaySpace {
+    readonly inventions?: boolean;
     readonly diving?: boolean;
     readonly terrain?: Terrain;
     readonly floor?: number;
@@ -349,6 +350,58 @@ export function touchesSolid(box: Footprint, target: Footprint, driving: boolean
     return overlaps(reach, target);
 }
 
+export function availableCargo(body: PlayObject, space: PlaySpace) {
+    return body.item.solid && !body.broken && !body.open && !body.heldBy && !body.carrier &&
+        !space.occupied.has(body) && !body.item.swim && !space.objects.some((other) => other.carrier === body);
+}
+
+// Every member moves by the same small translation. Commit only if the entire chain clears.
+function pushCargo({ from, to, driver, space }: Travel) {
+    if (
+        !driver || !space.inventions || !driver.item.solid || driver.open || driver.broken || driver.heldBy ||
+        driver.carrier
+    ) {
+        return false;
+    }
+    const dx = to.x - from.x, dz = to.z - from.z;
+    if (!dx && !dz) {
+        return false;
+    }
+    const chain = new Map<PlayObject, Footprint>([[driver, to]]);
+    for (const [source, box] of chain) {
+        for (const other of space.objects) {
+            if (
+                !chain.has(other) && other.item.cargo === 'Push' &&
+                overlapsHeight(other, source.bottom, source.bounds.height) && overlaps(box, other.box) &&
+                availableCargo(other, space)
+            ) {
+                chain.set(other, { ...other.box, x: other.box.x + dx, z: other.box.z + dz });
+            }
+        }
+    }
+    if (chain.size === 1) {
+        return false;
+    }
+    const obstacles = space.objects.filter((other) => !chain.has(other));
+    for (const [body, box] of chain) {
+        if (!canAdvance(box, body, { ...space, objects: obstacles, floor: body.floor })) {
+            return false;
+        }
+        if (body !== driver && overlaps(to, box) && overlapsHeight(body, driver.bottom, driver.bounds.height)) {
+            return false;
+        }
+        if (space.terrain && supportAt({ world: space.terrain, point: box, feet: body.floor }) !== body.floor) {
+            return false;
+        }
+    }
+    for (const [body, box] of chain) {
+        if (body !== driver) {
+            body.box = box;
+        }
+    }
+    return true;
+}
+
 export function sweep({ from, to, driver, space }: Travel): TravelResult {
     const dx = to.x - from.x, dz = to.z - from.z, turn = to.yaw - from.yaw;
     // Bound even the outer corner's travel to less than one painted cell per sample.
@@ -369,7 +422,7 @@ export function sweep({ from, to, driver, space }: Travel): TravelResult {
             z: from.z + dz * i / steps,
             yaw: from.yaw + turn * i / steps
         };
-        if (!canAdvance(candidate, driver, space)) {
+        if (!canAdvance(candidate, driver, space) && !pushCargo({ from: box, to: candidate, driver, space })) {
             stopped = true;
             break;
         }

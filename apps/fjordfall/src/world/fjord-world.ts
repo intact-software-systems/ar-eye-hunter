@@ -72,6 +72,7 @@ export interface WorldObject extends GroundPoint {
     readonly paintProperties?: Readonly<Partial<Record<number, PaintProperties>>>;
     readonly surfaceEffects?: Readonly<Partial<Record<number, typeof surfaceEffects[number]>>>;
     readonly material?: keyof typeof materials;
+    readonly cargo?: 'Push';
     readonly physics?: Physics;
     readonly camera?: { readonly block: number; readonly yaw: number; readonly pitch: number; };
     readonly swim?: Swimming;

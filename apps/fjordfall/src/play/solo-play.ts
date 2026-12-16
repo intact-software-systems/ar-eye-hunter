@@ -607,6 +607,7 @@ export class SoloPlay {
         solo?: { readonly steering: Steering | undefined; }
     ): ReadonlyMap<string, PlayFrame> {
         this.cues = [];
+        const inventions = !!solo && !this.access && !this.game;
         let { everyone, players } = this.roster(inputs);
         if (!this.tick) {
             this.watchRelease();
@@ -636,7 +637,12 @@ export class SoloPlay {
                 }
             }
             for (const player of players) {
-                player.move({ source: inputs.get(player.id)!, tail, space: this.space(player), tick: this.tick });
+                player.move({
+                    source: inputs.get(player.id)!,
+                    tail,
+                    space: { ...this.space(player), inventions },
+                    tick: this.tick
+                });
             }
             for (const player of players) {
                 player.interactWith(this.space(), this.tick);
@@ -644,7 +650,7 @@ export class SoloPlay {
             const space = this.space();
             moveObjects(
                 players,
-                { ...space, steering: solo?.steering, feeding: this.meal?.diner(this.tick) },
+                { ...space, inventions, steering: solo?.steering, feeding: this.meal?.diner(this.tick) },
                 this.tick
             );
             const leader = this.players.get('solo');
