@@ -172,6 +172,11 @@ leave weight, grip, collision and the outcome of a race unchanged.
 
 ### Phase 6 · Interactive weather
 
+[Follow the tracks](../../apps/fjordfall/README.md#follow-the-tracks)
+shows the same companion in rain and snow and compares two roofs.
+[FJ68](../../docs/decisions/fjordfall/fj68.md#fj68) covers shelter and
+temporary marks on the ground.
+
 Make weather readable through its surroundings. Rain fills puddles, snow
 takes footprints, fog catches lamplight and a rainbow appears after a
 shower. Explore shelter, storm clouds and player-chosen magical weather

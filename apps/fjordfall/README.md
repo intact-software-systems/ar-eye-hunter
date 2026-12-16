@@ -198,6 +198,22 @@ the same cycle, so poses and timing vary slightly. On **High**
 and **Ultra**, cloud shadows drift over the land. Reduced motion holds
 them still. Nearby drawings cast soft shadows on solid ground even on **Low**.
 
+### Follow the tracks
+
+Take a walking companion to **Snowlands**. Walk backwards to see two
+sets of tracks. Try a drawing with tall ears. Snow settles on their
+tips. In **Grasslands**, choose **Rain** and look for beads of water
+on the same drawing.
+
+| Snowlands | Grasslands |
+| --- | --- |
+| ![Tracks behind a cat with snowy ears](first-play/phone-cat-snow.png) | ![Blue drops catch the light above the cat’s eyes](first-play/phone-cat-rain.png) |
+
+Build a roof over a patch of grass. Compare a [pass-through canopy](first-play/phone-canopy-open.png)
+with the [same roof made solid](first-play/phone-canopy-solid.png).
+Watch the exposed pools grow for three seconds. These marks disappear
+when you leave play. **Blank world** stays free of automatic puddles.
+
 ### Six skylines
 
 Choose a world and look beyond your neighbour. Try **Hide residents** for
