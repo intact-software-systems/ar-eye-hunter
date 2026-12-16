@@ -260,6 +260,10 @@ steady camera available and give the player immediate control back.
 
 ### Phase 12 · New fantasy landscapes
 
+[The Deep Blue](../../apps/fjordfall/README.md#the-deep-blue) opens with
+a homemade submarine. [FJ79](../../docs/decisions/fjordfall/fj79.md#fj79)
+covers seabed travel and guidance.
+
 Choose the next destination by the invention it inspires. Explore **The
 Deep Blue** with a homemade submarine, **Cloud Kingdom** with an airship,
 **Dragon Island** with a heat-loving creature, **The Enchanted Forest**

@@ -80,3 +80,4 @@ The [decision record](README.md) describes the format. The area uses the prefix 
 - [FJ76](fjordfall/fj76.md#fj76) Choose a season and opt into winter skating — In force
 - [FJ77](fjordfall/fj77.md#fj77) Choose an optional camera while keeping control — In force
 - [FJ78](fjordfall/fj78.md#fj78) Keep framed postcards in this browser profile — In force
+- [FJ79](fjordfall/fj79.md#fj79) Steer a drawing along the seabed in The Deep Blue — In force

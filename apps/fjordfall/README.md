@@ -1051,7 +1051,7 @@ the original scene. A new rule can address any creation.
 
 ## Bring a creation into an adventure
 
-Choose **Home → Choose world → Adventures** or **Build → Games → Adventures**. In Build, deselect the current object first. Pick **Rescue**, **The Lost Lighthouse** or **The Broken Bridge**.
+Choose **Home → Choose world → Adventures** or **Build → Games → Adventures**. In Build, deselect the current object first. Pick **Rescue**, **The Lost Lighthouse**, **The Broken Bridge** or a fantasy landscape below.
 
 | Pick a mission | Fly a boot in Rescue | Find the Sunstone | Light the beacon |
 | --- | --- | --- | --- |
@@ -1059,9 +1059,16 @@ Choose **Home → Choose world → Adventures** or **Build → Games → Adventu
 
 - **Draw something new** opens a small drawing pad. Draw with a finger or mouse, or use arrows and Enter. Choose **Use drawing**.
 - **My drawing** uses the current canvas. **My 3D draft** uses the model you last worked on. **In this world** lets you take a single placed creation.
-- **My creations** offers saved creations and drafts from this device. **Use starter** supplies a car, boat or plane.
+- **My creations** offers saved creations and drafts from this device. **Use starter** supplies a drawing for that mission.
 
 Choose a travel mode if offered and press **Start adventure**. You start aboard a copy in a new solo project. The copy keeps the artwork and attached parts. The course sets its size, speed and controls. It leaves behind the original rules, custom physics and behaviour. **Cancel** before launch to leave the project alone.
+
+### The Deep Blue
+
+Choose a drawing to make a [submarine](first-play/phone-deep-blue.png).
+Hold **Gas** or **W** to reach the pearl. The submarine follows the seabed.
+After the pearl, turn left through the kelp arch or right along the coral
+shelf. Turn back towards the tower to light it and hear the bell.
 
 ### The Broken Bridge
 
