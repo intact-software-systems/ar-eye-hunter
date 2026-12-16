@@ -352,6 +352,12 @@ export const ALM_CONFORMANCE_LANE_FAMILIES = [
 
 export type AlmConformanceLaneFamily = typeof ALM_CONFORMANCE_LANE_FAMILIES[number];
 
+/** The handle read each of `roles` runs as `resultName`. */
+export interface AlmConformanceEitherEndRead {
+    readonly roles: readonly AlmConformanceRole[];
+    readonly resultName: string;
+}
+
 /**
  * How a family's pages hold their sessions from cell to cell: `opened`, each page connects for each cell; `chained`, a
  * same-context cell's successor page takes its owner page's session into the next cell and the receiver page stays
@@ -425,6 +431,11 @@ interface AlmConformanceScenarioCore {
      * forwarded: the identity assessment reads every page's record of the forwards it relayed after the run.
      */
     readonly relayedGapRenewalRequestNumber?: number;
+    /**
+     * Absent when no receipt of a relayed gap renewal may end either way. Otherwise the handle read, on each of its
+     * roles, that the identity assessment accepts only `acknowledged`, or `failed` with `receipt-exhausted` alone.
+     */
+    readonly relayedGapRenewalEitherEndRead?: AlmConformanceEitherEndRead;
     /**
      * Absent when the body changes the room before no other page must admit a frame. Otherwise the cell's mid-body
      * re-settles, in the order its body reaches them.

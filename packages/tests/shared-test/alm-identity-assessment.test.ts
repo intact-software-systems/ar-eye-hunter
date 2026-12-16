@@ -934,7 +934,7 @@ function transcriptValue({ command, role, document, sender }: TranscriptValueInp
     if (command.kind === 'messages.observe') {
         return {
             handleId: command.handleId,
-            state: command.state.length === 1 && command.state[0] === 'unobservable' ? 'unobservable' : 'accepted',
+            state: command.state.length === 1 ? command.state[0] : 'accepted',
             enqueued: true,
             submitted: false
         };

@@ -3,6 +3,7 @@ import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { describe, expect, it } from 'vitest';
 
+import { computeAssertCommandOutcome } from '@shared-test/rallar-bb-test/assert/compute-assert-command-outcome.ts';
 import type { AlmConformanceRole } from '@shared-test/rallar-bb-test/conformance/alm/alm-conformance-roles.ts';
 import { createAlmConformanceRecipes } from '@shared-test/rallar-bb-test/conformance/alm/create-alm-conformance-recipes.ts';
 import type { RecordedAlmConformanceParticipant } from '@shared-test/rallar-bb-test/conformance/alm/identity/assess-alm-conformance-identity.ts';
@@ -50,6 +51,36 @@ const repoRoot = fileURLToPath(new URL('../../..', import.meta.url));
 const RECORDED: Readonly<Record<string, Readonly<Record<string, RecordedCell>>>> = JSON.parse(
     readFileSync(
         path.join(repoRoot, 'packages/tests/shared-test/fixtures/rallar-bb-test/alm-relayed-gap-renewal-recorded-runs.json'),
+        'utf8'
+    )
+);
+/**
+ * Three runs of `relayed-gap-renewal` whose origins' handles ended at storage's pace: a local run on fast storage
+ * (`local1`), whose third sends' receipts ran out before the receivers handed them over, and the two hosted runs of run
+ * 49818962378 on slow storage, whose released second sends left the origins up to 19 s after the release. Each keeps
+ * the cue peer ids, each page's recorded entry into and give-up of each track it hears, each origin's release, the
+ * message id of its second send and its handle reads, and the events the cell's later waits match: each page's release
+ * of a third send to its application, and each origin's admissions of controls that target its second send.
+ */
+interface PacedCell {
+    readonly peers: Readonly<Record<string, string>>;
+    readonly anchors: Readonly<Record<string, number>>;
+    readonly msgIds: Readonly<Record<string, string>>;
+    readonly handles: Readonly<Record<string, Readonly<Record<string, RecordedHandleRead>>>>;
+    readonly events: Readonly<Record<string, readonly RecordedEvent[]>>;
+}
+
+/** A recorded handle read: `ok` with the handle's value, or ended without it, the handle still open, at its end. */
+interface RecordedHandleRead {
+    readonly status: string;
+    readonly startedAtEpochMs: number;
+    readonly endedAtEpochMs: number;
+    readonly value: ApiJsonObject;
+}
+
+const PACED: Readonly<Record<string, Readonly<Record<string, PacedCell>>>> = JSON.parse(
+    readFileSync(
+        path.join(repoRoot, 'packages/tests/shared-test/fixtures/rallar-bb-test/alm-relayed-gap-renewal-storage-pace-runs.json'),
         'utf8'
     )
 );
@@ -106,7 +137,11 @@ function toFirstMatch(
 }
 
 /** Each page's cue arrivals that name the other pages' peer ids, and the anchors its deadlines count from. */
-function toPageCache(key: string, page: AlmConformanceRole, cell: RecordedCell): Record<string, RallarBlackBoxTestResult> {
+function toPageCache(
+    key: string,
+    page: AlmConformanceRole,
+    cell: Pick<RecordedCell, 'peers' | 'anchors'>
+): Record<string, RallarBlackBoxTestResult> {
     const prefix = `alm-rtc-${key}`;
     return Object.fromEntries([
         ...ROLES.filter((role) => role !== page).map((role) => {
@@ -167,9 +202,12 @@ async function assessRecords(
         const recipe = recipes[role];
         const record = await runForwardRecord(recipe, select(role, cell.events[role] ?? []));
         expect(record.ok, `${key} ${role}'s record passes whatever it read`).toBe(true);
+        // The forwards are this file's subject: each origin's third handle reads acknowledged, an end the pin accepts.
         const results = new Map(recipe.commands.map((command) => [
             command.commandId!,
-            command.commandId === record.commandId ? record : toResult(command.commandId!, {})
+            command.commandId === record.commandId
+                ? record
+                : toResult(command.commandId!, command.commandId!.endsWith('-observe-acknowledged-3') ? { state: 'acknowledged' } : {})
         ]));
         return { participant: { role, agentId: role, commandId: `${role}-root`, recipe, result: undefined }, results };
     }));
@@ -245,5 +283,140 @@ describe('the recorded main488665 run of relayed-gap-renewal', () => {
         expect(
             await assessRecords('relayed-gap-renewal', cell, (_page, events) => events.filter((event) => isOfTrack(event, 'receiver', cell.peers.receiver!)))
         ).toEqual([]);
+    });
+});
+
+const GAP_KEY = 'relayed-gap-renewal';
+const GAP_PREFIX = `alm-rtc-${GAP_KEY}`;
+
+/** The origin's commands from the first after `firstId` to `lastId`, both by their ids, that one. */
+function toCommandsAfter(recipe: RallarBlackBoxTestRecipe, firstId: string, lastId: string): readonly RallarBlackBoxTestCommand[] {
+    const ids = recipe.commands.map((command) => command.commandId);
+    expect(ids.indexOf(lastId), `${recipe.recipeId} runs ${lastId}`).toBeGreaterThan(ids.indexOf(firstId));
+    return recipe.commands.slice(ids.indexOf(firstId) + 1, ids.indexOf(lastId) + 1);
+}
+
+/**
+ * The deadline of the origin's read of `readId` when its commands after its release run over the recording: a handle read
+ * ends when the recording's read did, a wait at its first recorded match, which it must make within its own deadline,
+ * and every other command at once.
+ */
+function computeReadDeadline(cell: PacedCell, origin: AlmConformanceRole, readId: string): number {
+    const recipe = toRecipes(GAP_KEY)[origin];
+    const page = `${GAP_PREFIX}-${origin}`;
+    const events = (cell.events[origin] ?? []).map(toEvent);
+    const cache = {
+        ...toPageCache(GAP_KEY, origin, cell),
+        [`${page}-send-2`]: toResult(`${page}-send-2`, { msgId: cell.msgIds[origin] })
+    };
+    let atEpochMs = cell.anchors[`${origin}-release-message-2-rtc`]!;
+    for (const command of toCommandsAfter(recipe, `${page}-release-message-2-rtc`, `${page}-${readId}`)) {
+        if (command.commandId === `${page}-${readId}`) {
+            return atEpochMs + command.timeoutMs!;
+        }
+        if (command.kind === 'messages.observe') {
+            atEpochMs = cell.handles[origin]![command.commandId!.slice(page.length + 1)]!.endedAtEpochMs;
+        }
+        else if (command.kind === 'wait') {
+            const matched = toFirstMatch(command, events, cache);
+            expect(matched, `${origin} matched ${command.commandId}`).toBeDefined();
+            expect(matched!.atEpochMs, command.commandId).toBeLessThanOrEqual(atEpochMs + command.timeoutMs!);
+            atEpochMs = Math.max(atEpochMs, matched!.atEpochMs);
+        }
+    }
+    throw new Error(`${origin} never reads ${readId}.`);
+}
+
+/** The assertions after the origin's read of `readId`, judged over the value the recording's read returned. */
+async function readAssertionFailures(origin: AlmConformanceRole, readId: string, read: RecordedHandleRead): Promise<readonly string[]> {
+    const recipe = toRecipes(GAP_KEY)[origin];
+    const ids = recipe.commands.map((command) => command.commandId);
+    const at = ids.indexOf(`${GAP_PREFIX}-${origin}-${readId}`);
+    const runtime = createDefaultRallarBlackBoxTestRuntime({ commandRunner: () => ({ status: 'ok', value: read.value }) });
+    expect((await runtime.run(recipe.commands[at]!)).status).toBe('ok');
+    const assertions = recipe.commands.slice(at + 1).filter((_command, index, rest) => rest.slice(0, index + 1).every((command) => command.kind === 'assert'));
+    expect(assertions.length, `${origin} asserts on ${readId}`).toBeGreaterThan(0);
+    return assertions.flatMap((command) => {
+        if (command.kind !== 'assert') {
+            return [];
+        }
+        const outcome = computeAssertCommandOutcome({ command: { ...command, commandId: command.commandId! }, state: runtime.state(), config: undefined });
+        return outcome.status === 'ok' ? [] : [command.commandId!];
+    });
+}
+
+/** Whether `page`'s wait for `origin`'s third send matches the recording, its events those `select` keeps. */
+function isThirdHandedOver(
+    cell: PacedCell,
+    page: AlmConformanceRole,
+    origin: AlmConformanceRole,
+    select: (events: readonly RecordedEvent[]) => readonly RecordedEvent[] = (events) => events
+): boolean {
+    const wait = toWait(toRecipes(GAP_KEY)[page], `${GAP_PREFIX}-${page}-release-buffered-3-${origin}`);
+    const anchor = resolveWaitTimeoutFromEpochMs(wait.timeoutFrom!, toPageCache(GAP_KEY, page, cell)).fold(() => Number.NaN, (epochMs) => epochMs);
+    const matched = toFirstMatch(wait, select(cell.events[page] ?? []).map(toEvent), toPageCache(GAP_KEY, page, cell));
+    return matched !== undefined && matched.atEpochMs <= anchor + wait.timeoutMs!;
+}
+
+/** Each page and an origin whose track it receives. */
+const TRACK_RECEIVERS = ROLES.flatMap((page) => ORIGINS.filter((origin) => origin !== page).map((origin) => [page, origin] as const));
+
+describe('the recorded local run of relayed-gap-renewal on fast storage, the third sends\' receipts run out', () => {
+    const cell = PACED.local1![GAP_KEY]!;
+
+    it('reads the sender\'s third handle, failed with its receipt exhausted, as an end the cell accepts', async () => {
+        const read = cell.handles.sender!['observe-acknowledged-3']!;
+
+        expect(read.value).toEqual({ state: 'failed', failure: { kind: 'receipt-exhausted', cause: 'budget' } });
+        expect(await readAssertionFailures('sender', 'observe-acknowledged-3', read)).toEqual([]);
+    });
+
+    it.each(TRACK_RECEIVERS)('has %s hand %s\'s third send to its application once it gave the second up', (page, origin) => {
+        expect(isThirdHandedOver(cell, page, origin)).toBe(true);
+    });
+
+    it.each(TRACK_RECEIVERS)('fails %s when it never handed %s\'s third send to its application', (page, origin) => {
+        expect(
+            isThirdHandedOver(
+                cell,
+                page,
+                origin,
+                (events) => events.filter((event) => event.data.kind !== 'dispatch-decision' || event.data.disposition !== 'port-returned')
+            )
+        ).toBe(false);
+    });
+
+    it.each(TRACK_RECEIVERS)('fails %s when it handed %s\'s third send over before it gave the second up', (page, origin) => {
+        const gaveUp = cell.anchors[`${page}-gave-up-2-${origin}`]!;
+        const early = { ...cell, anchors: { ...cell.anchors, [`${page}-gave-up-2-${origin}`]: Number.MAX_SAFE_INTEGER } };
+
+        expect(gaveUp).toBeLessThan(Number.MAX_SAFE_INTEGER);
+        expect(isThirdHandedOver(early, page, origin)).toBe(false);
+    });
+});
+
+describe.each(
+    [
+        { run: 'exposure49818962378', origins: ['sender'] },
+        { run: 'rtc49818962378', origins: ['sender', 'receiver'] }
+    ] as const
+)('the recorded hosted run $run of relayed-gap-renewal on slow storage', ({ run, origins }) => {
+    const cell = PACED[run]![GAP_KEY]!;
+
+    it.each(origins)('gives %s\'s read of its given-up second a deadline past the last moment the recording saw it open', (origin) => {
+        const read = cell.handles[origin]!['observe-failed-2']!;
+
+        expect(read.status, 'the recording\'s read ended with the handle still open').not.toBe('ok');
+        expect(computeReadDeadline(cell, origin, 'observe-failed-2')).toBeGreaterThan(read.endedAtEpochMs);
+    });
+});
+
+describe('the recorded hosted run exposure49818962378 of relayed-gap-renewal, at its receiver', () => {
+    it('reads the given-up second failed with its receipt exhausted, by its deadline', async () => {
+        const cell = PACED.exposure49818962378![GAP_KEY]!;
+        const read = cell.handles.receiver!['observe-failed-2']!;
+
+        expect(read.endedAtEpochMs).toBeLessThanOrEqual(computeReadDeadline(cell, 'receiver', 'observe-failed-2'));
+        expect(await readAssertionFailures('receiver', 'observe-failed-2', read)).toEqual([]);
     });
 });

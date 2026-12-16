@@ -12,10 +12,14 @@ export interface AlmRelayedGapRenewalInput {
     readonly participants: readonly RecordedAlmConformanceParticipant[];
 }
 
-/** The lowest request number a relay must have forwarded, and each page's record of the forwards it relayed. */
+/**
+ * The lowest request number a relay must have forwarded, each page's record of the forwards it relayed, and the handle
+ * reads whose receipt may end either way.
+ */
 interface AlmRelayedGapRenewalForwards {
     readonly requestNumber: number;
     readonly records: readonly AlmRelayedGapRenewalRecord[];
+    readonly eitherEndReads: readonly AlmRelayedGapRenewalRecord[];
 }
 
 interface AlmRelayedGapRenewalRecord {
@@ -51,18 +55,43 @@ export function assessAlmRelayedGapRenewal(input: AlmRelayedGapRenewalInput): re
     const cell = typeof recipe.metadata?.scenarioId === 'string' ? recipe.metadata.scenarioId : recipe.recipeId;
     if (!isAlmRelayedGapRenewalForwards(forwards)) {
         return [
-            `${cell}: the relayed gap renewal pin does not name its request number and each page's forward record.`
+            `${cell}: the relayed gap renewal pin does not name its request number, each page's forward record and ` +
+            'its either-end handle reads.'
         ];
     }
-    return forwards.records.some((record) =>
-            toForwardEvents(record, input.participants).some((events) =>
-                isRelayedForward(events, forwards.requestNumber)
-            )
-        )
-        ? []
-        : [
+    const relayed = forwards.records.some((record) =>
+        toForwardEvents(record, input.participants).some((events) => isRelayedForward(events, forwards.requestNumber))
+    );
+    return [
+        ...(relayed ? [] : [
             `${cell}: no page forwarded a gap request numbered ${forwards.requestNumber} or later toward its origin ` +
             'for another page, so no renewal was relayed.'
+        ]),
+        ...forwards.eitherEndReads.flatMap((read) => assessEitherEnd(cell, read, input.participants))
+    ];
+}
+
+/**
+ * The receipt ended `acknowledged`, or `failed` because it was exhausted (the maintainer's ruling of 2026-12-16,
+ * "Receipt"); no other end, and no other failure.
+ */
+function assessEitherEnd(
+    cell: string,
+    read: AlmRelayedGapRenewalRecord,
+    participants: readonly RecordedAlmConformanceParticipant[]
+): readonly string[] {
+    const participant = participants.find((candidate) => candidate.participant.role === read.role);
+    const command = participant?.participant.recipe.commands.find((candidate) =>
+        candidate.commandId === read.commandId
+    );
+    const handle = participant === undefined ? undefined : toRecordedAlmResultValue(participant, command);
+    const state = toText(handle, 'state');
+    const failure = toText(handle, 'failure.kind');
+    return state === 'acknowledged' || (state === 'failed' && failure === 'receipt-exhausted')
+        ? []
+        : [
+            `${cell}: ${read.commandId} read ${state ?? 'no state'}` +
+            `${failure === undefined ? '' : ` (${failure})`}, neither acknowledged nor exhausted.`
         ];
 }
 
@@ -163,8 +192,11 @@ function isAlmRelayedGapRenewalForwards(value: unknown): value is AlmRelayedGapR
     return isJsonRecordValue(value) && typeof value.requestNumber === 'number' &&
         Number.isInteger(value.requestNumber) && value.requestNumber > 0 && Array.isArray(value.records) &&
         value.records.length > 0 &&
-        value.records.every((record) =>
-            isJsonRecordValue(record) && typeof record.role === 'string' && isAlmConformanceRole(record.role) &&
-            typeof record.commandId === 'string'
-        );
+        value.records.every(isRelayedGapRenewalRecord) && Array.isArray(value.eitherEndReads) &&
+        value.eitherEndReads.every(isRelayedGapRenewalRecord);
+}
+
+function isRelayedGapRenewalRecord(value: unknown): value is AlmRelayedGapRenewalRecord {
+    return isJsonRecordValue(value) && typeof value.role === 'string' && isAlmConformanceRole(value.role) &&
+        typeof value.commandId === 'string';
 }

@@ -192,12 +192,26 @@ function toForwardRecordValue({ chain, requestNumber }: ForwardRecord) {
     };
 }
 
-/** Every command of the recipe recorded ok; its forward record recorded `record`, or nothing it relayed. */
-function toParticipant(role: string, recipe: RallarBlackBoxTestRecipe, record: ForwardRecord | undefined): AlmConformanceIdentityParticipant {
+/**
+ * Every command of the recipe recorded ok; its forward record recorded `record`, or nothing it relayed, and the read of
+ * its third send's handle `thirdHandle`.
+ */
+function toParticipant(
+    role: string,
+    recipe: RallarBlackBoxTestRecipe,
+    record: ForwardRecord | undefined,
+    thirdHandle: object = { state: 'acknowledged' }
+): AlmConformanceIdentityParticipant {
+    const toValue = (commandId: string | undefined) => {
+        if (commandId?.endsWith('-relay-forwards') && record !== undefined) {
+            return toForwardRecordValue(record);
+        }
+        return commandId?.endsWith('-observe-acknowledged-3') ? thirdHandle : {};
+    };
     const results = recipe.commands.map((command): RallarBlackBoxTestResult => ({
         commandId: command.commandId!,
         kind: command.kind,
-        value: command.commandId?.endsWith('-relay-forwards') && record !== undefined ? toForwardRecordValue(record) : {},
+        value: toValue(command.commandId),
         ok: true,
         status: 'ok',
         startedAtEpochMs: 1,
@@ -258,7 +272,11 @@ function toClaimEvent(data: object): RallarBlackBoxTestEvent {
 }
 
 /** A page's inbound diagnostic of one decision on a release's effect: its claim settled, or it handed the send over. */
-function toReleaseEvent(effectId: string, decision: 'claim-settled' | ALInboundDispatchDisposition): RallarBlackBoxTestEvent {
+function toReleaseEvent(
+    effectId: string,
+    decision: 'claim-settled' | ALInboundDispatchDisposition,
+    atEpochMs = 1
+): RallarBlackBoxTestEvent {
     const data = decision === 'claim-settled'
         ? { kind: 'claim-settled', effectId, msgId: null, typeId: null, subjectMsgId: null, payloadKind: 'release-buffered' }
         : {
@@ -270,10 +288,10 @@ function toReleaseEvent(effectId: string, decision: 'claim-settled' | ALInboundD
             typeId: 'alm.conformance',
             carrier: 'rtc',
             attempts: 1,
-            atEpochMs: 1,
+            atEpochMs,
             disposition: decision
         };
-    return { eventId: `${decision}-${effectId}`, kind: 'diagnostic', topic: 'rallar.browser.alm.inbound_diagnostics', atEpochMs: 1, payload: { data } };
+    return { eventId: `${decision}-${effectId}`, kind: 'diagnostic', topic: 'rallar.browser.alm.inbound_diagnostics', atEpochMs, payload: { data } };
 }
 
 /** The peer id each role states on the cue channel, as the recorded cue arrivals name it. */
@@ -492,36 +510,43 @@ describe.each(CELLS)('the $key cell', ({ key, requestNumber, ack, givenUpState, 
         ])).toEqual([]);
     });
 
-    it('waits, for each track, for the release that handed the third send to the application', () => {
+    it('waits, for each track, for the release that handed the third send to the application once it gave the second up', () => {
         const scenario = toScenario(key);
         const wait = toCommand(scenario.recipientB, `${prefix}-recipient-b-release-buffered-3-sender`);
+        const toWaitResult = (commandId: string, event: object): RallarBlackBoxTestResult => ({
+            commandId,
+            kind: 'wait',
+            ok: true,
+            status: 'ok',
+            value: { event },
+            startedAtEpochMs: 1,
+            endedAtEpochMs: 2,
+            durationMs: 1
+        });
         const cueId = `alm-rtc-${key}-cues-recipient-b-cue-sender-here-received`;
+        const gaveUpId = `${prefix}-recipient-b-gave-up-2-sender`;
         const resultCache = {
-            [cueId]: {
-                commandId: cueId,
-                kind: 'wait',
-                ok: true,
-                status: 'ok',
-                value: { event: { payload: { senderId: 'sender-session' } } },
-                startedAtEpochMs: 1,
-                endedAtEpochMs: 2,
-                durationMs: 1
-            } satisfies RallarBlackBoxTestResult
+            [cueId]: toWaitResult(cueId, { payload: { senderId: 'sender-session' } }),
+            [gaveUpId]: toWaitResult(gaveUpId, { atEpochMs: 500 })
         };
         if (wait?.kind !== 'wait') {
             throw new Error('The track step must be a wait.');
         }
-        const match = resolveWaitMatchResultReferences(wait.match, resultCache).fold(({ reference }) => {
+        const resolved = resolveWaitMatchResultReferences(wait.match, resultCache).fold(({ reference }) => {
             throw new Error(`Unresolved reference: ${reference}`);
-        }, (resolved) => resolved);
+        }, (match) => match);
+        const match = resolveWaitPayloadMinimums(resolved, resultCache).fold((invalid) => {
+            throw new Error(`Unresolved floor: ${JSON.stringify(invalid)}`);
+        }, (minimums) => minimums);
         const release = `release:${encodeURIComponent(`${prefix}:sender:sender-session:0`)}:3`;
         const matches = (event: RallarBlackBoxTestEvent) => resolveLatestWaitEvent([event], match) !== undefined;
 
-        expect(matches(toReleaseEvent(release, 'port-returned'))).toBe(true);
+        expect(matches(toReleaseEvent(release, 'port-returned', 500))).toBe(true);
+        expect(matches(toReleaseEvent(release, 'port-returned', 499))).toBe(false);
         // The claim settles also when the release hands nothing over, which is how a dropped send ends.
-        expect(matches(toReleaseEvent(release, 'claim-settled'))).toBe(false);
-        expect(matches(toReleaseEvent(release, 'port-retry'))).toBe(false);
-        expect(matches(toReleaseEvent(release.replace(/:3$/u, ':2'), 'port-returned'))).toBe(false);
+        expect(matches(toReleaseEvent(release, 'claim-settled', 500))).toBe(false);
+        expect(matches(toReleaseEvent(release, 'port-retry', 500))).toBe(false);
+        expect(matches(toReleaseEvent(release.replace(/:3$/u, ':2'), 'port-returned', 500))).toBe(false);
     });
 
     it.each(ORIGINS)('has every receiver of the %s track wait for its own give-up of the second send alone, then cue it', (origin) => {
@@ -653,7 +678,12 @@ describe.each(CELLS)('the $key cell', ({ key, requestNumber, ack, givenUpState, 
             expect(ids.indexOf(`${page}-hold-message-2-rtc`)).toBeLessThan(ids.indexOf(`${page}-send-3`));
             expect(Math.min(...gaveUp), role).toBeGreaterThan(ids.indexOf(`${page}-send-3`));
             expect(releases, role).toEqual([Math.max(...gaveUp) + 1]);
-            expect(JSON.stringify(recipe.commands), role).not.toContain('"data.outcome":"committed"');
+            const commits = recipe.commands.filter((command) => JSON.stringify(command).includes('"data.outcome":"committed"'));
+            expect(commits.map((command) => command.commandId), role)
+                .toEqual(ack === 'receiver' ? [`${page}-refused-2`] : []);
+            if (ack === 'receiver') {
+                expect(ids.indexOf(`${page}-refused-2`), role).toBeGreaterThan(releases[0]!);
+            }
         }
     });
 
@@ -871,6 +901,67 @@ describe.each(CELLS)('the $key cell', ({ key, requestNumber, ack, givenUpState, 
         }
     });
 
+    it.runIf(ack === 'receiver')('reads, before the given-up second\'s handle, a receiver\'s refusal of its released copy committed at the origin', () => {
+        const scenario = toScenario(key);
+        for (const [role, recipe] of toOriginRecipes(scenario)) {
+            const page = `${prefix}-${role}`;
+            const ids = toCommandIds(recipe);
+
+            expect(toCommand(recipe, `${page}-refused-2`), role).toMatchObject({
+                kind: 'wait',
+                timeoutMs: RELEASE_BUDGET_MS,
+                match: {
+                    kind: 'diagnostic',
+                    topic: 'rallar.browser.alm.outbound_diagnostics',
+                    contains: `"targetMsgId":"{resultCache.${page}-send-2.value.msgId}"`,
+                    payloadFields: { 'data.kind': 'control-admission', 'data.outcome': 'committed', 'data.nackReason': 'before-entry' }
+                }
+            });
+            expect(ids.indexOf(`${page}-refused-2`), role).toBe(ids.indexOf(`${page}-observe-failed-2`) - 1);
+            expect(ids.indexOf(`${page}-refused-2`), role).toBeGreaterThan(ids.indexOf(`${page}-assert-reached-1`));
+        }
+    });
+
+    it.runIf(ack === 'receiver')('reads the third send\'s handle at either end of its receipt, its failure judged after the run', () => {
+        const scenario = toScenario(key);
+        for (const [role, recipe] of toOriginRecipes(scenario)) {
+            const page = `${prefix}-${role}`;
+            const ids = toCommandIds(recipe);
+
+            expect(toCommand(recipe, ids[ids.indexOf(`${page}-observe-acknowledged-3`) + 1]!), role).toEqual({
+                kind: 'assert',
+                commandId: `${page}-assert-ended-3`,
+                source: `resultCache.${page}-observe-acknowledged-3.value.state`,
+                operator: 'matches',
+                expected: '^(acknowledged|failed)$',
+                timeoutMs: 2_000
+            });
+        }
+    });
+
+    it.runIf(ack === 'receiver').each(
+        [
+            ['acknowledged', { state: 'acknowledged' }, []],
+            ['failed with its receipt exhausted', { state: 'failed', failure: { kind: 'receipt-exhausted', cause: 'budget' } }, []],
+            ['failed otherwise', { state: 'failed', failure: { kind: 'attempt-failed', outcome: 'failed' } }, ['failed (attempt-failed)']],
+            ['expired', { state: 'expired', failure: { kind: 'expired' } }, ['expired (expired)']],
+            ['unread', {}, ['no state']]
+        ] as const
+    )('judges the third send\'s handle %s at either origin', (_name, thirdHandle, reads) => {
+        const scenario = toScenario(key);
+        const forwarded: ForwardRecord = { chain: 'forwarded', requestNumber };
+
+        expect(assessAlmConformanceIdentity({
+            runId: RUN_ID,
+            roles: ROLES,
+            participants: [
+                toParticipant('sender', scenario.sender, undefined),
+                toParticipant('receiver', scenario.receiver, undefined, thirdHandle),
+                toParticipant('recipient-b', scenario.recipientB, forwarded)
+            ]
+        })).toEqual(reads.map((read) => `${key}: ${prefix}-receiver-observe-acknowledged-3 read ${read}, neither acknowledged nor exhausted.`));
+    });
+
     it(`sends each origin's track with ack ${ack} on a key of its own and reads the first and third handles ${handleState}`, () => {
         const scenario = toScenario(key);
         for (const [role, recipe] of [['sender', scenario.sender], ['receiver', scenario.receiver]] as const) {
@@ -923,7 +1014,13 @@ describe.each(CELLS)('the $key cell', ({ key, requestNumber, ack, givenUpState, 
         const scenario = toScenario(key);
         const { almRelayedGapRenewalForwards: pin, ...metadata } = scenario.sender.metadata ?? {};
 
-        expect(pin).toEqual({ requestNumber, records: ROLES.map((role) => ({ role, commandId: `${prefix}-${role}-relay-forwards` })) });
+        expect(pin).toEqual({
+            requestNumber,
+            records: ROLES.map((role) => ({ role, commandId: `${prefix}-${role}-relay-forwards` })),
+            eitherEndReads: ack === 'receiver'
+                ? ORIGINS.map((role) => ({ role, commandId: `${prefix}-${role}-observe-acknowledged-3` }))
+                : []
+        });
         const participants = [
             toParticipant('sender', { ...scenario.sender, metadata }, undefined),
             toParticipant('receiver', scenario.receiver, undefined)
@@ -936,7 +1033,10 @@ describe.each(CELLS)('the $key cell', ({ key, requestNumber, ack, givenUpState, 
         const metadata = { ...scenario.sender.metadata, almRelayedGapRenewalForwards: { requestNumber } };
 
         expect(assessForward(key, { chain: 'forwarded', requestNumber }, { ...scenario.sender, metadata }))
-            .toEqual([`${key}: the relayed gap renewal pin does not name its request number and each page's forward record.`]);
+            .toEqual([
+                `${key}: the relayed gap renewal pin does not name its request number, each page's forward record and its ` +
+                'either-end handle reads.'
+            ]);
     });
 });
 
