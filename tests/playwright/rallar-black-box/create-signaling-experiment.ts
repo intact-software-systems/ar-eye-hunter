@@ -1,6 +1,13 @@
 import { createAuthenticationEntry } from '../../../apps/rallar-black-box/src/hetzner/create-authentication-entry.ts';
 import { computeDistributedRunTerminalTimeoutSeconds } from '../../../packages/shared-test/rallar-bb-test/distributed-recipe-targeting/compute-distributed-run-terminal-timeout-seconds.ts';
 import { decodeDistributedRunManifest } from '../../../packages/shared-test/rallar-bb-test/distributed-run-validation.ts';
+import type { RallarBlackBoxDistributedRunManifest } from '../../../packages/shared-test/rallar-bb-test/distributed-run.ts';
+
+export interface SignalingExperiment {
+    readonly manifestPath: string;
+    readonly manifest: RallarBlackBoxDistributedRunManifest;
+    readonly replicaByWorker: readonly number[];
+}
 
 const { filePath: manifestPath, manifest: authored } = createAuthenticationEntry('staggered-convergence');
 
@@ -69,13 +76,18 @@ function selectWorkload(schedule: string, coordinated: boolean, injectClosingFai
     return workload;
 }
 
-export function createSignalingExperiment(schedule: string, variant: string, injectClosingFailure = false) {
-    if (!['coordinated', 'skewed', 'immediate'].includes(variant)) {
+export function createSignalingExperiment(
+    schedule: string,
+    variant: string,
+    injectClosingFailure = false
+): SignalingExperiment {
+    const target = ['skewed-a', 'skewed-b', 'skewed-c'].indexOf(variant);
+    if (target < 0 && variant !== 'coordinated' && variant !== 'immediate') {
         throw new Error('Unknown signaling experiment variant');
     }
     const manifest = selectWorkload(schedule, variant !== 'immediate', injectClosingFailure);
-    // Three contexts per worker. Keep all replicas active, including in each five-worker wave.
-    const rotation = variant === 'skewed' ? [0, 1, 0, 2, 0] : [0, 1, 2];
+    // Rotate the same three heavy workers in each five-worker wave, preserving agent roles.
+    const rotation = target < 0 ? [0, 1, 2] : [0, 1, 0, 2, 0].map((offset) => (target + offset) % 3);
     const replicaByWorker = Array.from({ length: 25 }, (_, index) => rotation[index % rotation.length]);
     return { manifestPath, manifest, replicaByWorker };
 }

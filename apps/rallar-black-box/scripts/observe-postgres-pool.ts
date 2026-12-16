@@ -2,6 +2,10 @@ import { channel, tracingChannel, type Channel, type ChannelListener } from 'nod
 import { appendFileSync, mkdirSync, writeFileSync } from 'node:fs';
 import { isAbsolute, join } from 'node:path';
 
+import { isNonnegativeNumber } from '../../../packages/shared-test/rallar-bb-test/browser/diagnostic-recording/routine-diagnostic-values.ts';
+
+import { PostgresTransactionLeases } from './postgres-transaction-leases.ts';
+
 interface Wait {
     readonly waiting: number;
     readonly leased: number;
@@ -13,11 +17,6 @@ interface Wait {
 interface Dispatch {
     wait?: Wait;
     deferredAt?: number;
-}
-
-const directory = process.env.RALLAR_BLACK_BOX_POOL_DIR;
-if (directory) {
-    observePostgresPool(directory);
 }
 
 function observePostgresPool(directory: string): void {
@@ -38,7 +37,12 @@ function observePostgresPool(directory: string): void {
     // Bun can collect a subscribed channel before the application imports postgres.
     // Keep the channels and their listeners alive until the final flush.
     const subscriptions = new Map<Channel, ChannelListener>();
-    function observe(source: Channel, listener: ChannelListener): void {
+    function observe(source: Channel, receive: (payload: object) => void): void {
+        const listener: ChannelListener = (payload) => {
+            if (payload && typeof payload === 'object') {
+                receive(payload);
+            }
+        };
         subscriptions.set(source, listener);
         source.subscribe(listener);
     }
@@ -49,29 +53,40 @@ function observePostgresPool(directory: string): void {
         flush();
     });
 
+    const transaction = tracingChannel('postgres:transaction');
+    const transactions = new PostgresTransactionLeases();
+    observe(transaction.start, (trace) => transactions.begin(trace));
+    observe(transaction.asyncEnd, (trace) => {
+        const record = transactions.finish(trace);
+        if (record) {
+            buffer += JSON.stringify(record) + '\n';
+        }
+    });
     const query = tracingChannel('postgres:query');
     const dispatches = new WeakMap<object, Dispatch>();
     const active: object[] = [];
     observe(query.start, (trace) => {
-        if (typeof trace === 'object' && trace) {
-            dispatches.set(trace, {});
-            active.push(trace);
-        }
+        dispatches.set(trace, {});
+        active.push(trace);
     });
     observe(channel('postgres:pool'), (event) => {
-        if (!event || typeof event !== 'object' || !('event' in event)) {
+        if (!('event' in event)) {
             return;
         }
         if (
             event.event === 'lease' && 'kind' in event && 'waited' in event &&
-            (event.kind === 'reserve' || event.kind === 'transaction') && validTime(event.waited)
+            (event.kind === 'reserve' || event.kind === 'transaction') && isNonnegativeNumber(event.waited)
         ) {
+            transactions.acquire(event, event.waited);
             buffer += JSON.stringify({
                 kind: 'lease',
                 atEpochMs: Date.now(),
                 leaseKind: event.kind,
                 waitedMs: event.waited
             }) + '\n';
+        }
+        if (event.event === 'release') {
+            transactions.release(event);
         }
         const current = active.at(-1);
         const dispatch = current && dispatches.get(current);
@@ -80,7 +95,7 @@ function observePostgresPool(directory: string): void {
         }
     });
     observe(query.end, (trace) => {
-        if (!trace || typeof trace !== 'object' || active.at(-1) !== trace) {
+        if (active.at(-1) !== trace) {
             return;
         }
         active.pop();
@@ -91,7 +106,6 @@ function observePostgresPool(directory: string): void {
     });
     observe(query.asyncEnd, (trace) => {
         if (
-            !trace || typeof trace !== 'object' ||
             !('queued' in trace && 'sent' in trace && 'firstByte' in trace && 'complete' in trace)
         ) {
             return;
@@ -100,7 +114,8 @@ function observePostgresPool(directory: string): void {
         dispatches.delete(trace);
         const { queued, sent, firstByte, complete } = trace;
         if (
-            !dispatch || !validTime(queued) || !validTime(sent) || !validTime(firstByte) || !validTime(complete) ||
+            !dispatch || !isNonnegativeNumber(queued) || !isNonnegativeNumber(sent) ||
+            !isNonnegativeNumber(firstByte) || !isNonnegativeNumber(complete) ||
             sent < queued || firstByte < sent || complete < firstByte
         ) {
             return;
@@ -108,6 +123,7 @@ function observePostgresPool(directory: string): void {
         // A deferred write may also reflect a lease's promise chain. Only a synchronous wait event
         // supplies queue pressure evidence, and neither timestamp reports ordinary query assignment.
         const end = dispatch.deferredAt;
+        transactions.query(trace, firstByte - sent);
         const deferredMs = end !== undefined && queued <= end && end <= sent ? sent - end : null;
         const wait = deferredMs === null ? undefined : dispatch.wait;
         buffer += JSON.stringify({
@@ -126,10 +142,6 @@ function observePostgresPool(directory: string): void {
     });
 }
 
-function validTime(value: unknown): value is number {
-    return typeof value === 'number' && Number.isFinite(value) && value >= 0;
-}
-
 function readWait(stats: object): Wait | undefined {
     if (
         !('waiting' in stats && 'leased' in stats && 'idle' in stats &&
@@ -138,7 +150,15 @@ function readWait(stats: object): Wait | undefined {
         return;
     }
     const { waiting, leased, idle, opening, connections } = stats;
-    if (validTime(waiting) && validTime(leased) && validTime(idle) && validTime(opening) && validTime(connections)) {
+    if (
+        isNonnegativeNumber(waiting) && isNonnegativeNumber(leased) && isNonnegativeNumber(idle) &&
+        isNonnegativeNumber(opening) && isNonnegativeNumber(connections)
+    ) {
         return { waiting, leased, idle, opening, connections };
     }
+}
+
+const directory = process.env.RALLAR_BLACK_BOX_POOL_DIR;
+if (directory) {
+    observePostgresPool(directory);
 }

@@ -1,6 +1,9 @@
 import assert from 'node:assert/strict';
 import { setTimeout as delay } from 'node:timers/promises';
 
+import { readPostgresSnapshot } from '../../../../../shared-server/postgres/read-postgres-snapshot.ts';
+import { toPSqlSql } from './postgres-sql-adapter.ts';
+
 const url = process.env.DATABASE_URL;
 if (!url) {
     throw new Error('DATABASE_URL required for PostgreSQL probe');
@@ -37,9 +40,21 @@ try {
     finally {
         assigned.release();
     }
-    await sql.begin(async (tx) => {
-        await tx`select 1`;
+    const blocker = await sql.reserve();
+    const snapshot = readPostgresSnapshot(toPSqlSql(sql), async (tx) => {
+        await tx`select pg_sleep(0.1)`;
     });
+    const aborted = sql.begin(async () => {
+        const until = performance.now() + 100;
+        while (performance.now() < until) {
+            // Isolate a synchronous callback stall while the connection is held.
+        }
+        throw new Error('private-query');
+    });
+    await delay(100);
+    blocker.release();
+    await snapshot;
+    await assert.rejects(aborted, /private-query/);
 }
 finally {
     await sql.end();

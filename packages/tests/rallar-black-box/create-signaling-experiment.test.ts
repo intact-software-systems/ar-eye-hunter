@@ -1,4 +1,5 @@
 import { expect, it } from 'vitest';
+
 import { createSignalingExperiment } from '../../../tests/playwright/rallar-black-box/create-signaling-experiment.ts';
 
 it('holds every wave through the closing assertions, with immediate cleanup as the matched control', () => {
@@ -13,15 +14,23 @@ it('holds every wave through the closing assertions, with immediate cleanup as t
     }
 });
 
-it('varies only replica assignment for the skewed cohort and keeps all three replicas active', () => {
+it.each(
+    [
+        ['skewed-a', [0, 1, 0, 2, 0]],
+        ['skewed-b', [1, 2, 1, 0, 1]],
+        ['skewed-c', [2, 0, 2, 1, 2]]
+    ] as const
+)('rotates %s identically for every wave without changing roles or deadlines', (variant, wave) => {
     const balanced = createSignalingExperiment('waves', 'coordinated');
-    const skewed = createSignalingExperiment('waves', 'skewed');
+    const skewed = createSignalingExperiment('waves', variant);
     expect(skewed.manifest).toEqual(balanced.manifest);
-    function counts(indices: readonly number[]) {
-        return [0, 1, 2].map((replica) => indices.filter((index) => index === replica).length);
-    }
-    expect(counts(balanced.replicaByWorker)).toEqual([9, 8, 8]);
-    expect(counts(skewed.replicaByWorker)).toEqual([15, 5, 5]);
+    expect(skewed.replicaByWorker).toEqual([wave, wave, wave, wave, wave].flat());
+});
+
+it('keeps the balanced control round-robin and rejects an unspecified skew target', () => {
+    const balanced = createSignalingExperiment('waves', 'coordinated');
+    expect(balanced.replicaByWorker).toEqual(Array.from({ length: 25 }, (_, i) => i % 3));
+    expect(() => createSignalingExperiment('waves', 'skewed')).toThrow(/variant/);
     expect(() => createSignalingExperiment('waves', 'typo')).toThrow(/variant/);
 });
 

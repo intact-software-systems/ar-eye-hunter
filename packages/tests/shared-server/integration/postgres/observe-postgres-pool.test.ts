@@ -22,9 +22,24 @@ it.skipIf(process.env.RALLAR_POSTGRES_INTEGRATION !== '1')(
             expect(queued).toHaveLength(1);
             expect(queued[0].deferredMs).toBeGreaterThan(90);
             expect(queued[0].queryPreSendMs).toBeGreaterThanOrEqual(queued[0].deferredMs);
-            expect(rows.filter((row) => row.kind === 'query' && row.waiting === null && row.queryResponseMs >= 90)).toHaveLength(2);
+            expect(rows.filter((row) => row.kind === 'query' && row.waiting === null && row.queryResponseMs >= 90)).toHaveLength(3);
             expect(rows.some((row) => row.kind === 'lease' && row.leaseKind === 'reserve' && row.waitedMs >= 90)).toBe(true);
-            expect(rows.some((row) => row.kind === 'lease' && row.leaseKind === 'transaction')).toBe(true);
+            const transactions = rows.filter((row) => row.kind === 'transaction');
+            expect(transactions).toHaveLength(2);
+            const [snapshot, stalled] = transactions;
+            expect(snapshot.owner).toBe('snapshot');
+            expect(snapshot.outcome).toBe('commit');
+            expect(snapshot.backendPid).toBeGreaterThan(0);
+            expect(snapshot.waitedMs).toBeGreaterThan(90);
+            expect(snapshot.responseMs).toBeGreaterThan(90);
+            expect(snapshot.heldMs).toBeGreaterThanOrEqual(snapshot.responseMs);
+            expect(snapshot.queryCount).toBe(4);
+            expect(stalled.outcome).toBe('rollback');
+            expect(stalled.backendPid).toBe(snapshot.backendPid);
+            expect(stalled.waitedMs).toBeGreaterThan(180);
+            expect(stalled.heldMs - stalled.responseMs).toBeGreaterThan(90);
+            expect(stalled.queryCount).toBe(2);
+            expect(lines).not.toContain('run-pool-contention');
         }
         finally {
             rmSync(directory, { recursive: true, force: true });

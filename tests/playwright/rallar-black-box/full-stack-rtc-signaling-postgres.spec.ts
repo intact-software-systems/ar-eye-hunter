@@ -12,11 +12,13 @@ import {
 } from '../../../apps/rallar-black-box/playwright-full-stack-api-server.ts';
 import { readFullStackControlBaseUrl } from '../../../apps/rallar-black-box/playwright-full-stack-control-server.ts';
 import { readCloseEvidence } from '../../../apps/rallar-black-box/scripts/headless-worker-close.ts';
+import { startPostgresWaitSampling } from '../../../apps/rallar-black-box/scripts/start-postgres-wait-sampling.ts';
 import { toSafeApiTimingRecord } from '../../../apps/rallar-black-box/scripts/to-safe-api-timing-record.ts';
 import { writeDistributedRunArtifactAnalysis } from '../../../apps/rallar-black-box/scripts/write-distributed-run-artifact-analysis.ts';
 import { computeRtcPoolPressure } from '../../../packages/shared-test/rallar-bb-test/distributed-artifact-analysis/rtc-signaling/compute-rtc-pool-pressure.ts';
 import type { RtcSignalingTrace } from '../../../packages/shared-test/rallar-bb-test/distributed-artifact-analysis/rtc-signaling/compute-rtc-signaling-trace.ts';
 import { computeRtcTeardownReport } from '../../../packages/shared-test/rallar-bb-test/distributed-artifact-analysis/rtc-signaling/compute-rtc-teardown-report.ts';
+import { computeRtcTransactions } from '../../../packages/shared-test/rallar-bb-test/distributed-artifact-analysis/rtc-signaling/compute-rtc-transactions.ts';
 import { AL_VOLATILE_STORE_EVICTION_INTERVAL_MS } from '../../../packages/shared/alm/ALStoreRetention.ts';
 import type { ApiJsonValue } from '../../../packages/shared/api/api-json-value.ts';
 
@@ -64,6 +66,7 @@ test('measures 75-agent signaling across three API replicas sharing PostgreSQL',
         readFullStackApiBaseUrl({ VITE_RALLAR_API_BASE_URL: process.env.VITE_RALLAR_API_BASE_URL_C })
     ];
     const variant = process.env.RALLAR_BLACK_BOX_SIGNALING_VARIANT ?? 'coordinated';
+    expect(new Set(apiUrls).size, 'Replica rotation requires three distinct API endpoints').toBe(3);
     const injectClosingFailure = process.env.RALLAR_BLACK_BOX_INJECT_CLOSING_FAILURE === '1';
     const { manifestPath, manifest, replicaByWorker } = createSignalingExperiment(
         schedule,
@@ -89,6 +92,15 @@ test('measures 75-agent signaling across three API replicas sharing PostgreSQL',
             idleExitMs: deadlines.harnessTimeoutMs
         })
     );
+    const replicaByAgent = Object.fromEntries(
+        launches.flatMap(({ credentials, services }) =>
+            credentials.map(({ username }) => [username, apiUrls.indexOf(services.apiBaseUrl)])
+        )
+    );
+    await writeFile(join(storage, 'rtc-placement.json'), JSON.stringify({ variant, schedule, replicaByAgent }), {
+        mode: 0o600,
+        flag: 'wx'
+    });
     await Promise.all(launches.map((launch) => registerShard(launch, signal)));
     const workers: ChildProcess[] = [];
     async function stopWorkers() {
@@ -102,6 +114,7 @@ test('measures 75-agent signaling across three API replicas sharing PostgreSQL',
             workers.push(worker);
         }
         await waitForOwnedWorkerAgents(workers[0], { ...launches[0], credentials }, signal);
+        const sampler = await startPostgresWaitSampling(storage);
         const result = await runOwnedWorkerManifest({
             controlBaseUrl,
             manifestPath,
@@ -120,7 +133,7 @@ test('measures 75-agent signaling across three API replicas sharing PostgreSQL',
                     signal
                 }, stopWorkers);
             }
-        });
+        }).finally(() => sampler.stop());
         // Let the volatile store report pre-claim expirations after browser teardown.
         await wait(AL_VOLATILE_STORE_EVICTION_INTERVAL_MS, undefined, { signal });
         const apiJournal = join(storage, 'api-journal.log');
@@ -144,14 +157,34 @@ test('measures 75-agent signaling across three API replicas sharing PostgreSQL',
         await writeFile(join(storage, 'analysis', 'rtc-teardown.json'), JSON.stringify(teardown, null, 2), {
             mode: 0o600
         });
-        const pressure = await Promise.all(apiUrls.map(async (url, index) => {
+        const pools = await Promise.all(apiUrls.map(async (url) => {
             const path = join(storage, 'api-' + new URL(url).port, 'pool.jsonl');
-            const pool = (await readFile(path, 'utf8')).trim().split('\n').filter(Boolean)
-                .map((line): ApiJsonValue => JSON.parse(line));
+            return readJournal(path);
+        }));
+        const trace: RtcSignalingTrace = JSON.parse(
+            await readFile(join(storage, 'analysis', 'rtc-signaling.json'), 'utf8')
+        );
+        const transactions = computeRtcTransactions({
+            pools,
+            replicaByAgent,
+            negotiations: trace.negotiations,
+            samples: await readJournal(join(storage, 'postgres-waits.jsonl'))
+        });
+        await writeFile(join(storage, 'analysis', 'rtc-transactions.json'), JSON.stringify(transactions, null, 2), {
+            mode: 0o600
+        });
+        const pressure = pools.map((pool, index) => {
             const rows = timings[index].split('\n').map(toSafeApiTimingRecord).filter((row) => row !== undefined);
             return computeRtcPoolPressure(rows, pool);
-        }));
+        });
         await writeFile(join(storage, 'analysis', 'rtc-pool.json'), JSON.stringify(pressure, null, 2), { mode: 0o600 });
+        for (const replica of transactions.replicas) {
+            expect(replica.invalidTransactions).toBe(0);
+            expect(
+                replica.owners.some((owner) => owner.owner !== 'unknown' && Object.keys(owner.samples).length > 0),
+                'Missing sampled PostgreSQL transaction with a known owner'
+            ).toBe(true);
+        }
         for (const replica of pressure) {
             expect(replica.overall.correlated).toBeGreaterThan(0);
             expect(replica.overall.eventLoopMaxLagMs.measured).toBeGreaterThan(0);
@@ -169,9 +202,6 @@ test('measures 75-agent signaling across three API replicas sharing PostgreSQL',
         const distributed = await readNativeDistributedRun(artifactDir);
         const { passedRecipes, failedRecipes } = distributed.rollup.summary;
         expect(passedRecipes + failedRecipes).toBe(credentials.length);
-        const trace: RtcSignalingTrace = JSON.parse(
-            await readFile(join(storage, 'analysis', 'rtc-signaling.json'), 'utf8')
-        );
         expect(trace.observedQueue).toHaveLength(apiUrls.length);
         for (const queue of trace.observedQueue) {
             expect(queue.worker?.batches).toBeGreaterThan(0);
@@ -202,3 +232,7 @@ test('measures 75-agent signaling across three API replicas sharing PostgreSQL',
         await stopWorkers();
     }
 });
+
+async function readJournal(path: string): Promise<ApiJsonValue[]> {
+    return (await readFile(path, 'utf8')).split('\n').filter(Boolean).map((line): ApiJsonValue => JSON.parse(line));
+}
