@@ -136,6 +136,10 @@ distinguish a path from a drop and find a dark-coloured companion.
 
 ### Phase 4 · Handcrafted Blender environment kits
 
+[See the six starting views](../../apps/fjordfall/README.md#six-skylines),
+open the [Blender kit](../../assets/3d/fjord-landmarks/) or read the
+[placement rules](../../docs/decisions/fjordfall/fj65.md#fj65).
+
 Give each landscape a recognisable skyline and a few objects a player
 would want to borrow for their own world. Offer reusable pieces with
 editable colours and natural places to attach a drawing.

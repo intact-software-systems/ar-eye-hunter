@@ -198,6 +198,24 @@ the same cycle, so poses and timing vary slightly. On **High**
 and **Ultra**, cloud shadows drift over the land. Reduced motion holds
 them still. Nearby drawings cast soft shadows on solid ground even on **Low**.
 
+### Six skylines
+
+Choose a world and look beyond your neighbour. Try **Hide residents** for
+a quiet view. The windmill and turbine turn during play. Choose **Low**
+or turn on reduced motion to hold their blades still.
+
+| World | Look for |
+| --- | --- |
+| [Fjordfall](first-play/phone-skyline-fjordfall.png) | A stepped waterfall between pines |
+| [Archipelago](first-play/phone-skyline-archipelago.png) | A striped lighthouse and a red boathouse |
+| [Highlands](first-play/phone-skyline-highlands.png) | Cairns with a band of flowering heather |
+| [Snowlands](first-play/phone-skyline-snowlands.png) | A lantern outside a snow-capped cabin |
+| [Grasslands](first-play/phone-skyline-grasslands.png) | Canvas sails beyond a meadow |
+| [Sky Islands](first-play/phone-skyline-sky-islands.png) | A suspended arch and a three-blade turbine |
+
+These are distant views. They fade as you approach and leave the ground
+free in Build. **Blank world** starts empty.
+
 ### Draw a map
 
 Select **Draw map**. Use **Relief** to fill a blank world with water, brush in islands and draw a line of hills. On Sky Islands, **Gap** paints open sky. The white ring marks your protected starting area. Switch to **Biomes** to paint meadow, dunes, tundra or cliffs without changing heights. Raise **Blend edges** to soften slopes and mix surface colours.
