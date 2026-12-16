@@ -4485,10 +4485,10 @@ header "Overlap":
 > - "Close all cases, own PR": #1176 merges with the limit stated, and a separate design looks at one handler at a time on the server, including handlers slower than 10 s. Nothing is designed or measured yet, and it would probably need new writes, which would come back to you. It adds work before ALM can be called production ready.
 > - Answer: "State it as a limit (Recommended)".
 
-Correction, found 2026-12-16 after the answer: the question's second case was misdescribed, since
-the later of two released messages that wait on one earlier one does not start while the other's
-handler runs, and on `main` the next starts early only when the one before it expires while its
-handler runs and the two are adjacent sequences.
+Correction, found 2026-12-16 after the answer: the question's second case was misdescribed: waiting on
+the same earlier message does not by itself let the later one start early. On `main` that happens when
+a handler runs past the 10 s lease (the first case), or when a released message expires while its
+handler runs and the next is the adjacent sequence.
 
 ### D1107
 
