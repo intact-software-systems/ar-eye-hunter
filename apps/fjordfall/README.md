@@ -232,6 +232,24 @@ the sky for a photo. Try **Snowlands** at night with fog set to 80
 and compare the [old lantern](first-play/phone-fog-before.png) with
 [the light in the fog](first-play/phone-fog-halo.png).
 
+### Stand still and look
+
+Pause on foot for a moment with a clear view. In **Fjordfall**, a
+salmon leaps before a whale surfaces further out. Look up at the
+ledges in **Highlands** and **Archipelago**. Watch the flowers in
+**Grasslands**. In **Snowlands** and **Sky Islands**, look behind a
+small rock. At night, take a companion along to attract fireflies.
+
+| Across the water | Wings | On the ground |
+| --- | --- | --- |
+| ![A salmon jumps in the gap beside the waterfall](first-play/phone-salmon.png) | ![A butterfly settles on a flower](first-play/phone-butterfly.png) | ![Fireflies surround a small charcoal cat](first-play/phone-fireflies.png) |
+| ![A whale surfaces beyond Pip](first-play/phone-whale.png) | ![A puffin perches between cairns](first-play/phone-puffin.png) | ![A rabbit beside its cover in the snow](first-play/phone-rabbit.png) |
+
+Move on to end the visit. Reduced motion shows a still pose.
+For a quiet walk, set **Settings → Ambient wildlife** to **Off**.
+This device remembers the choice. You can still visit your companion
+and choose whether to meet residents. **Blank world** stays quiet.
+
 ### Six skylines
 
 Choose a world and look beyond your neighbour. Try **Hide residents** for

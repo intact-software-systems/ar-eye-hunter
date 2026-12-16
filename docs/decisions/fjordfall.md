@@ -72,3 +72,4 @@ The [decision record](README.md) describes the format. The area uses the prefix 
 - [FJ68](fjordfall/fj68.md#fj68) Show weather on the ground and on a companion — In force
 - [FJ69](fjordfall/fj69.md#fj69) Let offline play continue with an evicted model — In force
 - [FJ70](fjordfall/fj70.md#fj70) Let the sky clear over the same water and ground — In force
+- [FJ71](fjordfall/fj71.md#fj71) Reward standing still with a quiet wildlife visit — In force

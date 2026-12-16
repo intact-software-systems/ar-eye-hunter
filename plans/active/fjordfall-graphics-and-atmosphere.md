@@ -189,6 +189,11 @@ ice that changes handling belongs to an explicit gameplay choice.
 
 ### Phase 7 · Wildlife and ambient life
 
+[See the six visits](../../apps/fjordfall/README.md#stand-still-and-look)
+or inspect the [four painted animals](../../assets/3d/fjord-wildlife/).
+[FJ71](../../docs/decisions/fjordfall/fj71.md#fj71) covers the quiet setting
+and how to leave room for a player's creations.
+
 Reward standing still. Puffins settle on cliffs, butterflies visit flowers,
 fish jump, rabbits hide, whales surface in the distance and fireflies
 gather near a companion. Let players choose a quiet world. Wildlife should
