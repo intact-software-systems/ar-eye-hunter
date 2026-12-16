@@ -12,6 +12,7 @@ import {
     palette,
     surfaceEffects
 } from '../drawing/palette.ts';
+import { resolvePaintFinish } from '../materials/finish-area.ts';
 import { shadePaint } from '../materials/finish-shader.ts';
 import type { WorldObject } from '../world/fjord-world.ts';
 import {
@@ -89,12 +90,15 @@ export function createVoxelMesh(
 ): VoxelMesh {
     const surface: Surface = { positions: [], indices: [], uv: [], normals: [], faces: [] };
     const finishesByVertex: number[] | undefined = item?.paintProperties || item?.sketch.faceFinishes ? [] : undefined;
+    const finishes = item?.paintProperties && new Map(
+        Object.keys(item.paintProperties).map(Number).map((ink) => [ink, resolvePaintFinish(item, ink).properties])
+    );
     let translucent = false, animated = false;
     for (const cell of exposedFaces(volume.cells)) {
         const ink = resolveFaceInk(volume, cell.i, cell.face);
         const local = item?.sketch.faceFinishes?.[cell.i * 6 + cell.face];
         const effect = local?.effect === 'None' ? undefined : local?.effect ?? item?.surfaceEffects?.[ink];
-        const finish = local?.properties ?? item?.paintProperties?.[ink];
+        const finish = local?.properties ?? finishes?.get(ink);
         if (finishesByVertex) {
             for (let corner = 0; corner < 4; corner++) {
                 if (finish) {

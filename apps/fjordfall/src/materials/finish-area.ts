@@ -150,19 +150,31 @@ export function computeFinish(current: SurfaceFinish, change: FinishChange): Sur
 export function resolvePaintFinish(item: WorldObject, ink: number): SurfaceFinish {
     const effect = item.surfaceEffects?.[ink] ?? 'None';
     const glass = effect === 'None' && palette[ink - 1].material === 'Glass';
-    const properties = item.paintProperties?.[ink] ?? {
+    const properties: PaintProperties = {
         gloss: 0,
         reflection: 0,
-        transparency: effect === 'Water' ? 16 : glass ? 39 : 0
+        transparency: effect === 'Water' ? 16 : glass ? 39 : 0,
+        ...item.paintProperties?.[ink]
     };
     return { effect, properties };
 }
 
 export function withDrawingStyle(item: WorldObject, ink: number, style: PaintProperties['style']): WorldObject {
-    const { style: previous, ...numbers } = resolvePaintFinish(item, ink).properties;
-    if (previous === style) {
+    const current = item.paintProperties?.[ink];
+    if (current?.style === style) {
         return item;
     }
-    const properties = style ? { ...numbers, style } : numbers;
-    return { ...item, paintProperties: { ...item.paintProperties, [ink]: properties } };
+    const { paintProperties, ...plain } = item;
+    const next = { ...paintProperties };
+    if (style) {
+        next[ink] = { ...current, style };
+    }
+    else if (current && 'gloss' in current) {
+        const { style: removed, ...numbers } = current;
+        next[ink] = numbers;
+    }
+    else {
+        delete next[ink];
+    }
+    return Object.keys(next).length ? { ...plain, paintProperties: next } : plain;
 }

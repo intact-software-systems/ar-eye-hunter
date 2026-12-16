@@ -55,6 +55,8 @@ export interface SwimDesign {
     readonly heading: 'Left' | 'Right';
     readonly fin?: BlockMount & TravelPart;
 }
+type InkFinish = PaintProperties | { readonly style: NonNullable<PaintProperties['style']>; };
+
 export interface WorldObject extends GroundPoint {
     readonly id: string;
     readonly libraryVersion?: string;
@@ -69,7 +71,7 @@ export interface WorldObject extends GroundPoint {
     readonly speed: number;
     readonly solid: boolean;
     readonly light: string;
-    readonly paintProperties?: Readonly<Partial<Record<number, PaintProperties>>>;
+    readonly paintProperties?: Readonly<Partial<Record<number, InkFinish>>>;
     readonly surfaceEffects?: Readonly<Partial<Record<number, typeof surfaceEffects[number]>>>;
     readonly material?: keyof typeof materials;
     readonly cargo?: 'Push' | 'Lift';

@@ -183,7 +183,7 @@ export const worldObject = record({
         type: 'object',
         minProperties: 1,
         propertyNames: { enum: palette.map((_, index) => String(index + 1)) },
-        additionalProperties: paintPropertiesSchema
+        additionalProperties: { anyOf: [paintPropertiesSchema, record({ style: { enum: drawingStyles } })] }
     },
     surfaceEffects: {
         type: 'object',
