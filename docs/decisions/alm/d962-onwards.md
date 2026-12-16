@@ -4280,11 +4280,11 @@ The question on the post-admission ends and its options, word for word as put to
 - Question: At the WS server's `every-track` observer an ordered track could stop for good. The
   release let a held copy go only when the delivered position equalled the copy's stated
   predecessor exactly, so a copy whose predecessor the position had already passed waited forever.
-  Four questions were put; each, with its options and answer, is quoted word for word below.
+  Five questions were put; each, with its options and answer, is quoted word for word below.
 - Options: as asked, below.
 - Decision: "Own PR now, test first (Recommended)" (2026-12-11), "Deliver both in order
   (Recommended)" and "Extend #1176 now (Recommended)" (2026-12-12), "No write, fix the check
-  (Recommended)" (2026-12-15).
+  (Recommended)" (2026-12-15), "State it as a limit (Recommended)" (2026-12-16).
 
   The rule, at the WS server only. A held copy is released once the position reaches or passes a
   position its owner offers it at (`resolveReleasableSeq`, `toALInboundBufferedPriorSeqs`). Before a
@@ -4301,9 +4301,12 @@ The question on the post-admission ends and its options, word for word as put to
   progress it decided at (`readyThrough`). The completion's write reads only the copy's slot and the
   progress, as on `main`, and commits when the slot's own predecessor completed or the progress is
   still the one readiness decided at (`computeALInboundDeliveryCompletion`); otherwise it conflicts.
-  A copy handed to the application is therefore never refused for a fact that changed while it held
-  it. The next copy in such a run is handed on directly (`readOrderedSuccessor` at `every-track`
-  takes the lowest slot the position passed), so each released copy costs a fixed number of reads.
+  Every completion carries that progress, also of a copy its plan drops, so a copy handed to the
+  application is not refused for a change in what it waited on. The next copy in such a run is
+  handed on directly (`readOrderedSuccessor` at `every-track` takes the lowest slot the position
+  passed). The WS server reads the 8 sequences above the progress one by one and lists the track
+  only past them, so copies up to 8 apart cost a few reads each; copies further apart cost a list of
+  the track each, a stated limit (the store offers no ordered or limited read).
 
   Why not the rewrite: the second and third rulings rewrote each released slot to wait on the copy
   before it, outside AppInbox. The review of 2026-12-15 showed it missed slots, depending on the
@@ -4319,8 +4322,9 @@ The question on the post-admission ends and its options, word for word as put to
 
   What stays open: a session (`addressed`) keeps `main`'s answer, `resync-required`, and stops there,
   until #1185 (ruled 2026-12-12, D1109). At the WS server, a copy can be handed over while another
-  worker's application still holds the one before it, once that one's slot expired mid-consumer
-  (limits page). A held older copy of a latest-wins key that a newer one replaced is not delivered,
+  worker's application still holds the one before it, once that one's slot expired mid-consumer; with
+  `main`'s two ways to the same overlap it is a stated limit (ruled 2026-12-16, limits page). Ordered
+  means that messages start in order. A held older copy of a latest-wins key that a newer one replaced is not delivered,
   by design.
 - Reason, as the chosen options give it: "release the lowest held message whose predecessor is at
   or below the position"; "No loss, no wait, and consistent with D1103"; "No stored copy is lost on
@@ -4340,7 +4344,8 @@ The question on the post-admission ends and its options, word for word as put to
   `packages/tests/shared/alm/inbound/gap-renewal/compute-al-ordering-held-entry.test.ts`,
   `packages/tests/shared/services/ws-queue-box-server-ws-leg-carrier-prior-passed.test.ts`,
   `packages/tests/shared-server/integration/postgres/al-inbound-delivery-completion.test.ts`
-- Source: Maintainer answers in the sessions of 2026-12-11, 2026-12-12 and 2026-12-15; #1176.
+- Source: Maintainer answers in the sessions of 2026-12-11, 2026-12-12, 2026-12-15 and 2026-12-16;
+  #1176.
   Closes the limits entries "two held WS-leg copies of one ordered track that name the same carrier
   prior" and the stored copy the WS server steps over (R26).
 
@@ -4448,6 +4453,26 @@ The fourth question and its options, word for word as put to the maintainer on 2
 >     AppInbox: the same rows in store alm-inbound-admission, but with new content in more of them,
 >     and also for browser sessions. AppInbox cost: not measured.
 > - Answer: "No write, fix the check (Recommended)".
+
+The fifth question and its options, word for word as put to the maintainer on 2026-12-16, with the
+header "Overlap":
+
+> This is about #1176, the fix for ordered conversations that stop for good at the WS server. Should an ordered message be allowed to start while the app is still handling the one before it?
+>
+> It only concerns servers: two or more API processes on one database, with a slow handler. Browser pages behave as on main.
+>
+> main already allows it in two cases. One is when a handler takes longer than 10 s: the same message is then also handled twice. The other is when two released messages wait on the same earlier one.
+>
+> #1176 adds a third case: a message expires while its handler is still running, and the next one starts. On main the conversation stopped there instead. It needs a message with less than about 10 s left to live and a handler slower than that.
+>
+> The harm: a handler that reads, works and then writes can put an older value over a newer one. An app avoids this by comparing message numbers when it writes.
+>
+> Shown with two workers on an in-memory store, not on real PostgreSQL. What should happen?
+>
+> - "State it as a limit (Recommended)": No code change. The limits page names all three cases, and the developer guide tells apps to compare message numbers when they write. Ordered then means messages start in order, not that only one is handled at a time. Both reviewers recommend this, because closing only the new case would still leave the two on main.
+> - "Close the new case": The server keeps a message's stored row until its handler is done, so the next one waits. This writes outside AppInbox: the held message's row (buffered:<track>:<seq>) in the approved store alm-inbound-admission, PostgreSQL, on the message delivery path. It departs from the rule that every incoming database mutation goes through AppInbox. AppInbox cost: not measured. A crashed server could block the conversation until the row expires (not tested). The two cases on main stay.
+> - "Close all cases, own PR": #1176 merges with the limit stated, and a separate design looks at one handler at a time on the server, including handlers slower than 10 s. Nothing is designed or measured yet, and it would probably need new writes, which would come back to you. It adds work before ALM can be called production ready.
+> - Answer: "State it as a limit (Recommended)".
 
 ### D1107
 

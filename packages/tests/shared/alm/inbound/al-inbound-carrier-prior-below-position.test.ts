@@ -356,6 +356,15 @@ describe('the WS server releasing stored copies past sequences with no stored sl
     });
 });
 
+describe('the WS server behind a WS send that never reaches it', () => {
+    // An unreceipted origin still awaits 2, which never arrives, so each later send names the one before it and is held
+    // behind 2 for as long as its lifetime lasts (a stated limit, as on `main`).
+    it('holds each later unreceipted copy behind it while their lifetimes last', async () => {
+        expect(await admitInOrder([copy(1, 0), ...Array.from({ length: 8 }, (_, index) => copy(index + 3, index + 2))]))
+            .toEqual([1]);
+    });
+});
+
 describe('a browser session past a held copy that expired', () => {
     afterEach(() => {
         vi.useRealTimers();

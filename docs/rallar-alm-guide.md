@@ -205,6 +205,13 @@ with `requestId: message.raw.id.msgId`
 ([`relic-game-service.ts`](../apps/relic-hunter-server-v1/src/relic-game-service.ts)). A record in
 one instance's memory does not see a repeat another instance runs.
 
+On a hop-ordered track, ordered means that messages start in order, not that one is handled at a
+time: with two or more instances on one database, the next message can start while another
+instance's handler still runs the one before it (ruled 2026-12-16, a stated limit; the three ways
+are on the [limits page](./rallar-alm-limits.md#delivery-and-repeats)). A handler that reads, works
+and then writes can put an older value over a newer one, so compare the message's sequence
+(`message.raw.ordering.seq`) with the last one written when you write.
+
 ## Receipts
 
 A receipt says who confirmed a send. A confirmation is the ALM ACK a recipient's page sends when

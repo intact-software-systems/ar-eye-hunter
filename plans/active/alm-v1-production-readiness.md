@@ -1373,8 +1373,9 @@ Notes on the rows that need them:
   copy a later copy passed was let go. #1176 releases both in order on the release, arrival and
   bounded-hold paths, and delivery steps over a passed sequence with no stored slot; no row is
   rewritten (fourth ruling). Rulings, evidence and what stays open:
-  [D1106](../../docs/decisions/alm/d962-onwards.md#d1106). The session stop and the WS server's
-  unbounded wait mid-track are limits entries under Delivery and repeats.
+  [D1106](../../docs/decisions/alm/d962-onwards.md#d1106). The session stop, the WS server's
+  unbounded wait mid-track, the cost of copies 9 or more apart and overlapping handlers (ruled
+  2026-12-16) are limits entries under Delivery and repeats.
 
 ### 5.2 Security and trust
 
