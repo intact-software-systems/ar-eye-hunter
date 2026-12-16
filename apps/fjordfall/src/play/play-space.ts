@@ -28,6 +28,7 @@ import {
 import { materialFor, physicsFor } from './material-physics.ts';
 import { occupiedBounds, type OccupiedBounds } from './occupied-bounds.ts';
 import type { Participant } from './participant.ts';
+import { suspendedBox, type Hoist } from './physics/mobile-crane.ts';
 import { transportTools } from './physics/transport-contact.ts';
 import type { Grip } from './physics/transports.ts';
 import { resolveSwimHeading } from './swim-heading.ts';
@@ -57,6 +58,8 @@ export class PlayObject {
     settling = false;
     readonly tools: ReturnType<typeof transportTools>;
     load?: PlayObject;
+    hoist?: Hoist;
+    delivered?: PlayObject;
     waypoint = 0;
     swimTicks = 0;
     groundMetres = 0;
@@ -365,6 +368,17 @@ function clearDeck(candidate: Footprint, driver: PlayObject, space: PlaySpace) {
     }
     const floor = space.terrain ? supportAt({ world: space.terrain, point: candidate, feet: driver.floor }) : 0;
     const rise = (floor ?? driver.floor) - driver.floor;
+    if (driver.hoist) {
+        const body = suspendedBox(candidate, cargo, driver.hoist);
+        const feet = driver.elevation + driver.hoist.height + rise;
+        if (space.terrain && groundLevel(space.terrain, body) > feet + 1e-8) {
+            return false;
+        }
+        if (!space.terrain && (Math.abs(body.x) > 18 || body.z > 18 || body.z < -42)) {
+            return false;
+        }
+        return !blocked(body, space, { altitude: 1, bottom: feet, height: cargo.bounds.height });
+    }
     const bottom = driver.deck + (driver.altitude > 0 ? Math.max(-driver.altitude, rise) : rise);
     return !obstructed({
         body: { ...cargo.box, x: candidate.x, z: candidate.z },

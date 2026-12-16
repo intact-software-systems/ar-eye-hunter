@@ -45,7 +45,8 @@ export function TransportTools({ part, save }: TransportProps) {
                 {draft.kind === 'Gripper'
                     ? 'Snap a Lift and carry drawing on top, against the side or under a whole gripper.'
                     : 'Snap a Push on contact or Lift and carry drawing on top.'}{' '}
-                Keep the base still. Starts off. Add a switch or choose Automatic in Animate.
+                Starts off. Add a switch or choose Automatic for a fixed base. {draft.kind === 'Gripper' &&
+                    'For a mobile crane keep Manual, add Drive and touch the parcel with the side.'}
             </small>
             <div className="mechanism-tools">
                 <button onClick={() => edit(undefined)}>Cancel</button>

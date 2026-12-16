@@ -18,6 +18,7 @@ import {
     computePrompt,
     nearestInteraction
 } from './nearest-interaction.ts';
+import { craneAction } from './physics/mobile-crane.ts';
 import { sweep } from './physics/sweep.ts';
 import { resolveLift, unloadCargo } from './physics/unload-cargo.ts';
 import {
@@ -28,6 +29,7 @@ import {
     computeDistance,
     overlapsHeight,
     resolveExit,
+    touchesSolid,
     walkingFootprint,
     type PlayObject,
     type PlaySpace,
@@ -211,6 +213,9 @@ export class Participant {
                 driver.groundMetres += Math.sign(this.speed) * Math.hypot(box.x - from.x, box.z - from.z);
             }
             driver.box = box;
+            if (driver.delivered && !touchesSolid(box, driver.delivered.box, true)) {
+                driver.delivered = undefined;
+            }
             this.yaw += box.yaw - from.yaw;
             if (stopped) {
                 this.impact(driver, tick);
@@ -275,6 +280,12 @@ export class Participant {
             this.interaction = nearestInteraction(this.eyes, this, space);
             return;
         }
+        const crane = craneAction(this.driver, space);
+        if (crane?.perform) {
+            this.speed = 0;
+            this.hint(crane.perform(), tick);
+            return;
+        }
         if (this.driver.load) {
             const cargo = this.driver.load;
             if (this.driver.altitude < .1) {
@@ -283,7 +294,7 @@ export class Participant {
             this.hint(cargo.carrier ? 'Land in a clear spot to unload.' : 'Unloaded ' + cargo.item.name, tick);
             return;
         }
-        const cargo = resolveLift(this.driver, space);
+        const cargo = crane ? undefined : resolveLift(this.driver, space);
         if (cargo) {
             this.driver.load = cargo;
             cargo.carrier = this.driver;
@@ -335,6 +346,9 @@ export class Participant {
         this.floor = exit.floor;
         this.pedestrian = exit.point;
         this.targetHeight = undefined;
+        if (this.driver) {
+            this.driver.delivered = undefined;
+        }
         this.driver = undefined;
         this.thirdPerson = false;
         this.mounted = false;
@@ -460,10 +474,14 @@ export class Participant {
         if (!this.driver) {
             return computePrompt(this.promptTarget);
         }
+        const crane = craneAction(this.driver, space);
+        if (crane?.prompt) {
+            return crane.prompt;
+        }
         if (this.driver.load) {
             return 'Unload ' + this.driver.load.item.name;
         }
-        const cargo = resolveLift(this.driver, space);
+        const cargo = crane ? undefined : resolveLift(this.driver, space);
         if (cargo) {
             return 'Lift ' + cargo.item.name;
         }

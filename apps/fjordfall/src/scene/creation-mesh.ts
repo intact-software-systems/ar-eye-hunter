@@ -20,6 +20,7 @@ import type { GrowthStage } from '../world/companion-choice.ts';
 import type { WorldObject } from '../world/fjord-world.ts';
 import { CompanionGrowth } from './companion-growth.ts';
 import { MountedFace } from './face/mounted-face.ts';
+import { CraneArm } from './inventions/crane-arm.ts';
 import { MountedFin } from './mounted-fin.ts';
 import { MountedTravelParts } from './mounted-travel-parts.ts';
 import { SwimWave } from './swim-wave.ts';
@@ -55,6 +56,19 @@ export class CreationMesh {
     private readonly motion = new THREE.Group();
     private readonly pivot = new THREE.Vector3();
     private readonly whole?: ObjectPart;
+    private crane?: CraneArm;
+    private hoist?: SoloFrame['poses'][number]['hoist'];
+    private mountCrane(hoist?: SoloFrame['poses'][number]['hoist']) {
+        if (this.hoist === hoist) {
+            return;
+        }
+        this.hoist = hoist;
+        this.crane?.dispose();
+        this.crane = hoist ? new CraneArm(hoist, this.item.scale ?? 1) : undefined;
+        if (this.crane) {
+            this.root.add(this.crane.root);
+        }
+    }
     readonly pieces: Piece[] = [];
     readonly item: WorldObject;
     readonly tool?: PartTool;
@@ -151,6 +165,7 @@ export class CreationMesh {
         }
     }
     build(tool?: PartTool) {
+        this.mountCrane();
         if (this.orientation) {
             this.orientation.rotation.y = 0;
         }
@@ -175,6 +190,7 @@ export class CreationMesh {
         this.root.updateMatrixWorld(true);
     }
     play(pose: SoloFrame['poses'][number], tick: number, reduced: boolean) {
+        this.mountCrane(pose.hoist);
         if (this.orientation) {
             this.orientation.rotation.y = Math.PI;
         }
@@ -224,6 +240,7 @@ export class CreationMesh {
         return bounds;
     }
     dispose() {
+        this.mountCrane();
         this.face?.dispose();
         this.growth?.dispose();
         this.fin?.dispose();

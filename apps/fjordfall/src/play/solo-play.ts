@@ -114,6 +114,7 @@ interface Camera extends GroundPoint {
     readonly pitch: number;
 }
 interface Pose extends GroundPoint {
+    readonly hoist?: PlayObject['hoist'];
     readonly id: string;
     readonly y: number;
     readonly yaw: number;
@@ -887,7 +888,7 @@ export class SoloPlay {
         const poses = visible.filter((object) =>
             !object.broken && !(this.companion?.waiting && this.companion.body === object)
         ).map((
-            { box, elevation, item, flashTick, lit, animations, breach, swimTicks, flying, groundMetres }
+            { box, elevation, hoist, item, flashTick, lit, animations, breach, swimTicks, flying, groundMetres }
         ) => ({
             id: item.id,
             x: box.x,
@@ -905,6 +906,7 @@ export class SoloPlay {
                 }
                 : {}),
             y: elevation,
+            ...(hoist ? { hoist } : {}),
             animations: [...animations].map(([id, start]) => ({ id, start: this.completedTicks + start })),
             rx: this.spin(item, 'x'),
             rz: breach?.pitch ?? this.spin(item, 'z'),

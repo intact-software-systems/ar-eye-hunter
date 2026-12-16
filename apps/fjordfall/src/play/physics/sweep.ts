@@ -78,7 +78,11 @@ function pushCargo({ from, to, driver, space }: Travel) {
 export function sweep({ from, to, driver, space }: Travel): TravelResult {
     const dx = to.x - from.x, dz = to.z - from.z, turn = to.yaw - from.yaw;
     // Bound even the outer corner's travel to less than one painted cell per sample.
-    const cornerTravel = Math.hypot(dx, dz) + Math.abs(turn) * Math.hypot(from.width, from.depth) / 2;
+    const radius = Math.hypot(from.width, from.depth) / 2;
+    const reach = driver?.hoist && driver.load
+        ? Math.hypot(driver.hoist.x, driver.hoist.z) + Math.hypot(driver.load.box.width, driver.load.box.depth) / 2
+        : 0;
+    const cornerTravel = Math.hypot(dx, dz) + Math.abs(turn) * Math.max(radius, reach);
     const steps = Math.max(1, Math.ceil(cornerTravel / collisionStride));
     const contacts = new Set<PlayObject>();
     const feet = driver?.bottom ?? (space.floor ?? 0) + (space.altitude ?? 0);

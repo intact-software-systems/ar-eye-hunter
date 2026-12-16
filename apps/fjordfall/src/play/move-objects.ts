@@ -1,6 +1,7 @@
 import { supportAt } from '../terrain/voxel-world.ts';
 import { destinationFor } from './autonomy.ts';
 import { step, type Participant } from './participant.ts';
+import { followHoist } from './physics/mobile-crane.ts';
 import { sweep } from './physics/sweep.ts';
 import { unloadCargo } from './physics/unload-cargo.ts';
 import type { PlayObject, PlaySpace } from './play-space.ts';
@@ -12,6 +13,12 @@ export function moveObjects(
     space: PlaySpace & { readonly steering?: Steering; readonly feeding?: SwimContext['feeding']; },
     tick: number
 ) {
+    // Publish the accepted grip before autonomous movers test their paths.
+    for (const driver of space.occupied) {
+        if (driver.hoist && driver.load) {
+            followHoist(driver, driver.load);
+        }
+    }
     // Social swimmers all steer from the same tick, before any movement mutates a neighbour.
     const school = space.objects.some((body) => body.item.swim?.personality === 'Social')
         ? space.objects.filter((body) => body.item.swim && !body.broken).map((body) => body.box)
@@ -51,6 +58,10 @@ function attachCargo(space: PlaySpace) {
     for (const cargo of space.objects) {
         const carrier = cargo.carrier;
         if (cargo.grip) {
+            continue;
+        }
+        if (carrier?.hoist && carrier.load === cargo) {
+            followHoist(carrier, cargo);
             continue;
         }
         if (carrier?.broken) {
