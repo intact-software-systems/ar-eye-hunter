@@ -218,6 +218,10 @@ can tell when it is safe to cross.
 
 ### Phase 9 · Living villages
 
+[Build a mill](../../apps/fjordfall/README.md#build-a-mill) in one edit
+or borrow individual drawings. [FJ74](../../docs/decisions/fjordfall/fj74.md#fj74)
+records how the workshop leaves room for a resident.
+
 Return home to smoke rising from a chimney, a turning waterwheel and a
 delivery line carrying parcels between buildings. Combine editable walls,
 windows, furniture, paths, gardens and lamps with player-built homes.

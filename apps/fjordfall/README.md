@@ -307,6 +307,25 @@ or turn on reduced motion to hold their blades still.
 These are distant views. They fade as you approach and leave the ground
 free in Build. **Blank world** starts empty.
 
+### Build a mill
+
+In **Grasslands** choose **Edit world → Build → Landmarks → Village**.
+Choose **Add workshop** to place a complete mill on a clear 8 × 8 m
+plot. One Undo removes the whole workshop. Your unfinished drawing
+is still in Draw.
+
+| Borrow one piece | Meet Bramble at the mill |
+| --- | --- |
+| ![The Village picker with a roof, lamp, seat and waterwheel](first-play/phone-village-kit.png) | ![Bramble in the garden of a red mill with smoke rising above its chimney](first-play/phone-mill.png) |
+
+The workshop is made of 18 separate drawings. Repaint a window, move
+the seat or change the speed of the waterwheel motor. Enter the world
+to open the door and switch on the lamp. Step back and look up to see
+the smoke. The workshop also works with residents hidden.
+
+Use an updated copy of Fjordfall on every device sharing a world with
+village drawings or world effects. Older builds can reject these files.
+
 ### Borrow a landmark
 
 In **Build**, open [Landmarks](first-play/phone-landmark-gallery.png).
