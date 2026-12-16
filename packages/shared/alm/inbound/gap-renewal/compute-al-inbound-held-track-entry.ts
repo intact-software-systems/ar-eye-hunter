@@ -1,6 +1,7 @@
 import type { ALMessageHandlingPlan } from '../../../al-contracts/al-policy.ts';
 import { computeALInboundWitnessedCompletedThrough } from '../admission/al-inbound-delivery-progress.ts';
 import type { ALInboundOrderingPositionStatement } from '../admission/record-al-inbound-ordering-position.ts';
+import type { ALOrderingObserver } from '../admission/resolve-al-ordering-observer-role.ts';
 import type {
     ALInboundAdmissionRead,
     ALInboundCommitBundle,
@@ -126,4 +127,31 @@ export function computeALInboundPassedTrack(
         }],
         durableEffects: []
     };
+}
+
+/**
+ * The passing end a hold may commit: as computed while the delivery progress reached the position it ends from. Below
+ * it, a session steps over the deliveries no live copy is left for, stating them expired, and moves the progress with
+ * the position; `undefined`, to run the timer again, while a copy there is still owed, and always at the WS server.
+ */
+export function computeALInboundPassingEntry(
+    track: ALInboundOrderingTrackRead,
+    entry: Extract<ALOrderingHeldEntry, { readonly kind: 'passed'; }>,
+    observer: ALOrderingObserver
+): Extract<ALOrderingHeldEntry, { readonly kind: 'passed'; }> | undefined {
+    const completedThrough = track.observations.deliveryProgress?.value?.completedThrough ?? 0;
+    if (completedThrough >= entry.previousPosition) {
+        return entry;
+    }
+    const owed = (track.observations.ordering?.buffered ?? []).some((copy) =>
+        copy.seq > completedThrough && copy.seq <= entry.previousPosition
+    );
+    if (observer === 'every-track' || owed) {
+        return undefined;
+    }
+    const steppedOver = Array.from(
+        { length: entry.previousPosition - completedThrough },
+        (_, offset) => completedThrough + 1 + offset
+    );
+    return { ...entry, previousPosition: completedThrough, passedSeqs: [...steppedOver, ...entry.passedSeqs] };
 }

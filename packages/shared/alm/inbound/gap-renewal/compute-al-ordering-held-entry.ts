@@ -85,9 +85,10 @@ export function isALOrderingHeldStartRange(input: ALOrderingHeldStartRangeInput)
  * sequences and releases nothing, so its next copy follows in order. A copy below the new position that arrives later
  * is stale, as at any entry.
  *
- * On a track that has delivered nothing (position `0`) the hold ends only for a timer that holds the start, and passes
- * every buffered sequence (D713). Above a position only a browser session ends it (D1109): it reaches only across the
- * buffered run that follows the gap, so a later gap waits for its own last renewal, and the copy it enters at waits on
+ * On a track that has delivered nothing (position `0`) the hold ends only for a timer that holds the start, and at the
+ * WS server passes every buffered sequence (D713). Above a position only a browser session ends it (D1109): there, and
+ * at its start, it reaches only across the buffered run that follows the gap, so a later gap waits for its own last
+ * renewal, and the copy it enters at waits on
  * the delivery at the position, as an omission waits on its prior. `undefined`, keeping today's behaviour, for any
  * other track or timer. The track alone decides it: the copy that revealed the gap need not be held any more.
  */
