@@ -1,4 +1,8 @@
-import { SELF, type ObjectRule, type sounds } from '../rules/object-rule.ts';
+import {
+    SELF,
+    type ObjectRule,
+    type sounds
+} from '../rules/object-rule.ts';
 import type { WorldObject } from '../world/fjord-world.ts';
 
 export const abilities = [
@@ -16,10 +20,7 @@ export const abilities = [
     'Spin'
 ] as const;
 export type Ability = typeof abilities[number];
-// Keep the stored action name stable across shared worlds and older files.
-export function abilityLabel(name: string) {
-    return name === 'Bounce' ? 'Springboard' : name;
-}
+
 export interface AbilitySettings {
     readonly enabled: readonly Ability[];
     readonly rideable?: boolean;
@@ -43,12 +44,25 @@ export const defaults: AbilitySettings = {
     destination: '',
     route: []
 };
+
+// Keep the stored action name stable across shared worlds and older files.
+export function abilityLabel(name: string) {
+    return name === 'Bounce' ? 'Springboard' : name;
+}
+
 export function isTravelControl(name: Ability | undefined) {
     return name === 'Drive' || name === 'Fly';
 }
+
 export function controlsMotion(name: Ability) {
     return isTravelControl(name) || name === 'Float';
 }
+
+export function hasNonSwimmingMotion(item: WorldObject) {
+    return !!item.behavior ||
+        !!item.abilities?.enabled.some((name) => !['Light up', 'Play sound', 'Bounce', 'Teleport'].includes(name));
+}
+
 export function setAbility(item: WorldObject, name: Ability, on: boolean): WorldObject {
     const settings = item.abilities ?? defaults;
     const enabled = on ? [...new Set([...settings.enabled, name])] : settings.enabled.filter((entry) => entry !== name);
@@ -62,6 +76,7 @@ export function setAbility(item: WorldObject, name: Ability, on: boolean): World
     }
     return { ...item, abilities: { ...settings, enabled } };
 }
+
 export function abilityConflict(item: WorldObject): string {
     const enabled = item.abilities?.enabled ?? [];
     if (item.abilities?.rideable && (!enabled.includes('Move') || item.behavior)) {
@@ -90,6 +105,7 @@ export function abilityConflict(item: WorldObject): string {
     }
     return '';
 }
+
 export function abilityRules(item: WorldObject): ObjectRule[] {
     const settings = item.abilities;
     if (!settings) {

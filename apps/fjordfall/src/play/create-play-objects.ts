@@ -1,3 +1,4 @@
+import { hasNonSwimmingMotion } from '../abilities/ability.ts';
 import { isDeepBlue } from '../games/fantasy/destination.ts';
 import { groundLevel } from '../terrain/voxel-world.ts';
 import type { FjordWorld } from '../world/fjord-world.ts';
@@ -17,7 +18,7 @@ export function createPlayObjects(world: FjordWorld) {
             body.placementHeight = 0;
         }
         if (world.terrain) {
-            const scenery = deepBlue && !item.abilities && !item.behavior;
+            const scenery = deepBlue && !hasNonSwimmingMotion(item);
             const objective = world.game?.diving && world.game.objectives.some((goal) => goal.object === item.id);
             const submerged = !item.swim && (submarine || scenery || objective);
             body.floor = groundLevel(world.terrain, body.box, submerged);

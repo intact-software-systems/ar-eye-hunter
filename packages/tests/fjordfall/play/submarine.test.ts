@@ -2,6 +2,7 @@ import { expect, it } from 'vitest';
 
 import { setAbility } from '../../../../apps/fjordfall/src/abilities/ability.ts';
 import { starter } from '../../../../apps/fjordfall/src/drawing/starters.ts';
+import { createDeepBlue } from '../../../../apps/fjordfall/src/games/fantasy/deep-blue.ts';
 import { underwaterAdventure } from '../../../../apps/fjordfall/src/games/reef.ts';
 import { idleInput, SoloPlay } from '../../../../apps/fjordfall/src/play/solo-play.ts';
 import { createObject, createWorld } from '../../../../apps/fjordfall/src/world/fjord-world.ts';
@@ -82,6 +83,15 @@ it('follows a raised seabed but stops before the hull would leave the water', ()
     expect(submarine.y).toBe(-2);
     expect(submarine.z).toBeGreaterThanOrEqual(7);
     expect(submarine.z).toBeLessThan(7.1);
+});
+
+it('keeps the Split reef on the seabed when the player adds a light', () => {
+    const world = createDeepBlue(createWorld('lit-reef'), ride);
+    const objects = world.objects.map((item) => item.id === 'crag' ? setAbility(item, 'Light up', true) : item);
+    const play = new SoloPlay({ ...world, objects });
+    play.startAtCreation('ride');
+    const frame = play.advance(1 / 60, idleInput);
+    expect(frame.poses.find((pose) => pose.id === 'crag')).toMatchObject({ y: -11 });
 });
 
 it('keeps an ordinary vehicle at the surface when diving outside the quest', () => {

@@ -1,3 +1,4 @@
+import { hasNonSwimmingMotion } from '../abilities/ability.ts';
 import { swimmingWater } from '../terrain/swimming-water.ts';
 import type { FjordWorld, WorldObject } from '../world/fjord-world.ts';
 import { computeFootprint, overlaps } from '../world/footprint.ts';
@@ -8,10 +9,7 @@ export function swimIssue(item: WorldObject, world: FjordWorld) {
     if (!settings) {
         return '';
     }
-    if (
-        item.behavior || item.height ||
-        item.abilities?.enabled.some((name) => !['Light up', 'Play sound', 'Bounce', 'Teleport'].includes(name))
-    ) {
+    if (item.height || hasNonSwimmingMotion(item)) {
         return 'Remove other movement before swimming.';
     }
     const terrain = world.terrain;
