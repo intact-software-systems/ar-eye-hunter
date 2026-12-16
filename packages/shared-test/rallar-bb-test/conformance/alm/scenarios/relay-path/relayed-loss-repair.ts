@@ -66,8 +66,8 @@ type LossPosition = 'origin' | 'relay';
  * three. Each origin in turn sends a receipted ordered track of six; it loses its own frame of the third, which the
  * first hop refuses `missing-proof`, and once the first four ended each other page loses the next frame of the cell's
  * type it writes, which only a relay writes: its forward of the fifth. After the run (`assessAlmRelayedLoss`) a relay
- * lost a forward; the origin stored a repair of each lost send, of the relayed one after it admitted a gap request for
- * it through the relay; each receiver delivered the lost send, or gave it up and was told while the origin's handle
+ * lost a forward; the origin stored a repair of each lost send, before or after a gap request, since its own retry may
+ * repair first, and a gap request it admitted for the relayed one came through the relay; each receiver delivered the lost send, or gave it up and was told while the origin's handle
  * ended `receipt-exhausted` or `expired`; every other send arrived once and in order. Each receiver's record states
  * which end each lost send took. The cell no longer proves that the repair beats the give-up (D1109, 7 to 10.5 s),
  * which nothing promises: the repair waits behind the origin's outbound batch.
@@ -203,8 +203,8 @@ function toHandleCommands(step: AlmConformanceMessageStepInput): readonly Rallar
 
 /**
  * The origin's record, once its track is done, of the gap request it admitted for the relayed loss, whose target is the
- * next send, the one that revealed the gap, and of each lost send's repair it stored. The origin repairs its own loss
- * once its first hop refused the frame, before or without any gap request. Each wait is a group of its own, so one
+ * next send, the one that revealed the gap, and of each lost send's repair it stored. The origin repairs either loss
+ * once its first hop refused the frame or its ack ran out, before or without any gap request. Each wait is a group of its own, so one
  * that matched nothing leaves the others read; the assessment judges the records after the run.
  */
 function toOriginRecord(origin: AlmConformanceStepInput): RallarBlackBoxTestParallelCommand {

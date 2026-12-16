@@ -52,9 +52,9 @@ export function hasAlmRelayedLossPin(recipe: RallarBlackBoxTestRecipe): boolean 
 /**
  * A cell that pins a relayed loss fails unless some page's release reads that its armed loss rewrote a frame, which
  * only a page that relays writes. On each track, for each send its origin or a relay lost, the origin stored a repair
- * of it, for the relayed loss after it admitted a gap request for it through a relay; and each receiver either
- * delivered it, or gave it up and was told, while the origin's handle ended `receipt-exhausted` or `expired`. Every
- * other send arrived at every receiver once and in order.
+ * of it, before or after any gap request, and a gap request it admitted for the relayed loss came through a relay;
+ * and each receiver either delivered it, or gave it up and was told, while the origin's handle ended
+ * `receipt-exhausted` or `expired`. Every other send arrived at every receiver once and in order.
  */
 export function assessAlmRelayedLoss(input: AlmRelayedLossInput): readonly string[] {
     const recipe = input.sender.participant.recipe;
@@ -95,31 +95,23 @@ function assessTrack(run: AlmRelayedLossTrackRun): readonly string[] {
 }
 
 /**
- * The origin stored a repair of the lost send. For the relayed loss it first admitted a gap request for it through a
- * relay, whose target is the next send, which revealed the gap; it repairs its own loss once its first hop refused it.
+ * The origin stored a repair of the lost send, before or after any gap request: its own ack-timeout retry may repair the
+ * relayed loss before the receiver's request through a relay is admitted, or before the next send reveals the gap at
+ * all, so the request is recorded but not required. One it admitted came through a relay.
  */
 function assessRepair(run: AlmRelayedLossTrackRun, seq: number): readonly string[] {
     const { cell, track, participants } = run;
-    const repair = readMatched(
-        readGroup(readValue(participants, track.origin, track.record), `repair-${seq}`),
-        `repair-stored-${seq}`
-    );
+    const record = readValue(participants, track.origin, track.record);
     const name = `${cell} ${track.origin}'s track: lost send ${seq}`;
-    if (seq !== track.relayLoss.seq) {
-        return repair === undefined ? [`${name}: the origin stored no repair of it.`] : [];
+    if (readMatched(readGroup(record, `repair-${seq}`), `repair-stored-${seq}`) === undefined) {
+        return [`${name}: the origin stored no repair of it.`];
     }
-    const request = readMatched(
-        readGroup(readValue(participants, track.origin, track.record), `request-${seq}`),
-        `gap-request-${seq}`
-    );
-    if (request === undefined) {
-        return [`${name}: the origin admitted no gap request for it.`];
-    }
-    if (toText(request.data, 'nackFromPeerId') === toText(request.data, 'nackLogicalRecipientPeerId')) {
-        return [`${name}: the gap request the origin admitted came from its receiver, not through a relay.`];
-    }
-    return repair === undefined || repair.atEpochMs < request.atEpochMs
-        ? [`${name}: the origin stored no repair of it after it admitted the gap request.`]
+    const request = seq === track.relayLoss.seq
+        ? readMatched(readGroup(record, `request-${seq}`), `gap-request-${seq}`)
+        : undefined;
+    return request !== undefined &&
+            toText(request.data, 'nackFromPeerId') === toText(request.data, 'nackLogicalRecipientPeerId')
+        ? [`${name}: the gap request the origin admitted came from its receiver, not through a relay.`]
         : [];
 }
 
