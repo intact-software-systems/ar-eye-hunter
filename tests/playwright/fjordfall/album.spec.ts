@@ -89,6 +89,14 @@ test('focus and weather change a still while the original scene stays frozen', a
     await button(page, 'Photo mode').click();
     const preview = page.getByLabel('Photo preview');
     const image = () => preview.evaluate((canvas: HTMLCanvasElement) => canvas.toDataURL());
+
+    // Distant terrain can still load while play is frozen. Compare effects on a stable landscape.
+    await expect(async () => {
+        const previous = await image();
+        await button(page, 'Back to freeze').click();
+        await button(page, 'Photo mode').click();
+        expect(await image() === previous).toBe(true);
+    }).toPass({ timeout: 15000 });
     const original = await image();
     const focus = page.getByLabel('Focus distance');
     await focus.selectOption('Near');

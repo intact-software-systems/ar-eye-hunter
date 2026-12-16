@@ -248,6 +248,9 @@ a frozen lake traversable. Nobody loses progress by spending time away.
 [Film a trip](../../apps/fjordfall/README.md#film-a-trip) with six optional
 views. [FJ77](../../docs/decisions/fjordfall/fj77.md#fj77) covers quick
 exits, obstacles, water depth and the steady default.
+[My Fjordfall Album](../../apps/fjordfall/README.md#my-fjordfall-album)
+adds focus, weather previews and local postcards. [FJ78](../../docs/decisions/fjordfall/fj78.md#fj78)
+records the storage limits and privacy choices.
 
 Let players frame a low driving shot, follow a companion, bank gently
 during flight or pass smoothly below the surface. Offer skippable arrival

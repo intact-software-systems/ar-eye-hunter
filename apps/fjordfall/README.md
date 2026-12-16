@@ -823,6 +823,22 @@ In solo Play, open **1×** beside the sound button. Choose **¼× Slow** to watc
 
 To save a picture, choose **1× → Freeze → Photo mode**. Use the original view or choose a square, portrait or landscape frame. Zoom in and adjust the horizontal and vertical positions. The numbers beside the shape show the exported pixel dimensions. **Save PNG** saves the framed image on this device. It includes the underwater tint and omits the controls and screen overlays such as weather particles. **Back to freeze** returns to the paused game. [Desktop](first-play/desktop-photo-mode.png) · [Phone](first-play/phone-photo-mode.png)
 
+### My Fjordfall Album
+
+In **Photo mode**, try [Near](first-play/phone-photo-Near.png) for a companion
+or [Far](first-play/phone-photo-Far.png) for the skyline. If you rotate the
+screen, reopen Photo mode to use the new frame size.
+
+Try [Weather time-lapse](first-play/phone-photo-weather.png) in Showers,
+Rain, Snow or a world with a day cycle. Drag the slider or play the preview.
+With reduced motion, drag at your own pace. Changing weather clears focus.
+Pick one frame to save. The game stays frozen.
+
+**Save to album** keeps the crop in [My Fjordfall Album](first-play/phone-album.png).
+Anyone using this browser profile can see it, even offline. Nothing uploads.
+Use **Download PNG** before clearing browser data. At eight pictures or
+24 MiB total, download directly or delete a picture and confirm.
+
 Release starts a single splash above the new swimmer. Moving swimmers leave a wake near the surface. Bubbles rise underwater. Low graphics quality and reduced motion turn these effects off. [Phone release](first-play/phone-release.png)
 
 [Desktop preview](first-play/desktop-swim.png) · [Phone preview](first-play/phone-swim.png) · [Desktop landing](first-play/desktop-shore.png) · [Tablet shoreline](first-play/tablet-shore.png) · [Phone landing](first-play/phone-shore.png) · [Phone rotated](first-play/phone-shore-landscape.png) · [Phone path controls](first-play/phone-route.png)
