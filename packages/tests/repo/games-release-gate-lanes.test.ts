@@ -9,6 +9,7 @@ import {
 
 interface WorkflowStep {
     readonly env?: Readonly<Record<string, string>>;
+    readonly shell?: string;
     readonly run?: string;
     readonly if?: string;
     readonly uses?: string;
@@ -79,12 +80,13 @@ describe('Games Release Gate lanes', () => {
         const mesa = Object.entries(gamesReleaseGate.jobs).flatMap(([job, definition]) =>
             (definition.steps ?? [])
                 .filter((step) => step.env?.FJORDFALL_CHROMIUM_RENDERER === 'mesa')
-                .map((step) => [job, step.run])
+                .map((step) => [job, step.shell, step.run])
         );
-        const command = 'xvfb-run -a npx playwright test --config apps/fjordfall/';
+        const display = 'xvfb-run -a bash --noprofile --norc -eo pipefail {0}';
+        const command = /^npx playwright test --config apps\/fjordfall\/playwright\.config\.ts\s/;
         expect(mesa.toSorted()).toEqual([
-            ['e2e-game-rooms', expect.stringContaining(command + 'multiplayer.config.ts')],
-            ['fjordfall-solo', expect.stringContaining(command + 'playwright.config.ts')]
+            ['e2e-game-rooms', display, 'npx playwright test --config apps/fjordfall/multiplayer.config.ts'],
+            ['fjordfall-solo', display, expect.stringMatching(command)]
         ]);
     });
 

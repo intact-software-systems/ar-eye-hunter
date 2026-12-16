@@ -89,10 +89,12 @@ jobs:
       - name: Install WebKit for the phone profile
         run: npx playwright install --with-deps webkit
       - name: Run Fjordfall solo browser tests
+        # Wrap the shell so test reachability sees the direct Playwright command.
+        shell: xvfb-run -a bash --noprofile --norc -eo pipefail {0}
         env:
           FJORDFALL_CHROMIUM_RENDERER: mesa
         run: >-
-          xvfb-run -a npx playwright test --config apps/fjordfall/playwright.config.ts
+          npx playwright test --config apps/fjordfall/playwright.config.ts
           --workers=1 --trace=retain-on-failure --reporter=list
           --shard=${{ matrix.shard }}/${{ strategy.job-total }}
       - name: Upload solo browser failure evidence
@@ -140,9 +142,10 @@ jobs:
 
       - name: Run Fjordfall multiplayer browser tests
         if: ${{ matrix.lane == 'fjordfall' }}
+        shell: xvfb-run -a bash --noprofile --norc -eo pipefail {0}
         env:
           FJORDFALL_CHROMIUM_RENDERER: mesa
-        run: xvfb-run -a npx playwright test --config apps/fjordfall/multiplayer.config.ts
+        run: npx playwright test --config apps/fjordfall/multiplayer.config.ts
 
       - name: Run Dropworks workshop browser tests
         if: ${{ matrix.lane == 'dropworks' }}
