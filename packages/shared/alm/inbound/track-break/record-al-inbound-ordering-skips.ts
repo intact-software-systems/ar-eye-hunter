@@ -1,4 +1,6 @@
 import type { ALDeliveryCarrier } from '../../../al-contracts/al-control-value-codec.ts';
+import type { ALOrderingObserver } from '../admission/resolve-al-ordering-observer-role.ts';
+import type { ALInboundCommitBundle } from '../al-inbound-admission-store.ts';
 import {
     recordALInboundDiagnostic,
     type ALInboundOrderingSkipReason,
@@ -33,6 +35,37 @@ export function recordALInboundOrderingSkips(
             carrier: statement.carrier
         });
     }
+}
+
+/** A committed admission, read by the lane that wrote it, for the held copies it deleted. */
+export interface ALInboundReplacedHeldCopiesStatement {
+    readonly workerId: string;
+    readonly carrier: ALDeliveryCarrier;
+    readonly orderingObserver: ALOrderingObserver;
+    readonly bundle: ALInboundCommitBundle;
+}
+
+/**
+ * After the commit, at a session: each held copy the admission deleted because a newer message of its supersedence key
+ * replaced it is a sequence the track will pass (D1109). The WS server states none.
+ */
+export function recordALInboundReplacedHeldCopies(
+    sink: ALInboundRuntimeDiagnosticsSink | undefined,
+    statement: ALInboundReplacedHeldCopiesStatement
+): void {
+    if (statement.orderingObserver === 'every-track') {
+        return;
+    }
+    const deleted = statement.bundle.mutations.flatMap((mutation) =>
+        mutation.kind === 'delete-buffered' ? [mutation] : []
+    );
+    recordALInboundOrderingSkips(sink, {
+        workerId: statement.workerId,
+        carrier: statement.carrier,
+        skips: deleted.flatMap((mutation) =>
+            toALInboundOrderingSkips(mutation.trackKey, [mutation.seq], 'held-message-replaced')
+        )
+    });
 }
 
 /** The sequences `seqs` as runs of consecutive sequences, each passed for `reason`. */

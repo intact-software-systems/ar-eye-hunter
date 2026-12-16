@@ -26,10 +26,7 @@ import { readALInboundMessageAuthorization, toALInboundReceiver } from './read-a
 import { resolveALInboundSignFailurePolicy } from './receipt-proof/is-al-inbound-recipient-receipt.ts';
 import { signALInboundReceiptControls } from './receipt-proof/sign-al-inbound-receipt-controls.ts';
 import { toALInboundResyncCursor } from './track-break/al-inbound-resync-required.ts';
-import {
-    recordALInboundOrderingSkips,
-    toALInboundOrderingSkips
-} from './track-break/record-al-inbound-ordering-skips.ts';
+import { recordALInboundReplacedHeldCopies } from './track-break/record-al-inbound-ordering-skips.ts';
 
 /** A replay past its deadline wrote nothing, so it has no work to announce. */
 const REPLAY_EXPIRED: ALInboundMessageAdmission.ReplayResult = {
@@ -280,7 +277,12 @@ export class ALInboundMessageAdmission {
         if (acceptance.kind === 'admitted' && msg.ordering !== undefined) {
             this.dependencies.onOrderedAdmission?.(msg);
         }
-        this.recordReplacedHeldCopies(signed, source);
+        recordALInboundReplacedHeldCopies(this.dependencies.diagnostics, {
+            workerId: this.dependencies.effectWorkerId,
+            carrier: toALDeliveryCarrier(source),
+            orderingObserver: this.dependencies.orderingObserver,
+            bundle: signed
+        });
         return Either.ofRight({ kind: 'completed', acceptance, wroteWork: signed.durableEffects.length > 0 });
     }
 
@@ -311,24 +313,6 @@ export class ALInboundMessageAdmission {
             msg,
             carrier: toALDeliveryCarrier(source),
             plan
-        });
-    }
-
-    /**
-     * After the commit, at a session: each held copy the admission deleted because this newer message of its
-     * supersedence key replaced it is a sequence the track will pass (D1109). The WS server states none.
-     */
-    private recordReplacedHeldCopies(bundle: ALInboundCommitBundle, source: ALInboundMessageRuntime.Source): void {
-        if (this.dependencies.orderingObserver === 'every-track') {
-            return;
-        }
-        const deleted = bundle.mutations.flatMap((mutation) => mutation.kind === 'delete-buffered' ? [mutation] : []);
-        recordALInboundOrderingSkips(this.dependencies.diagnostics, {
-            workerId: this.dependencies.effectWorkerId,
-            carrier: toALDeliveryCarrier(source),
-            skips: deleted.flatMap((mutation) =>
-                toALInboundOrderingSkips(mutation.trackKey, [mutation.seq], 'held-message-replaced')
-            )
         });
     }
 
