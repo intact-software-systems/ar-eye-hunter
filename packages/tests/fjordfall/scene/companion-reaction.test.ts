@@ -1,0 +1,28 @@
+import { expect, it } from 'vitest';
+import { companionEncounter, companionReaction, reactionAtTick } from '../../../../apps/fjordfall/src/scene/companion-reaction.ts';
+
+it('lets a companion recognise home, a neighbour and a new adventure', () => {
+    expect(companionReaction('Brave', 'Home')).toBe('Proud');
+    expect(companionReaction('Brave', 'Resident')).toBe('Look');
+    expect(companionReaction('Shy', 'Adventure')).toBe('Peek');
+    expect(companionReaction('Curious', 'Adventure')).toBe('Look');
+    expect(companionReaction('Playful', 'Adventure')).toBe('Bounce');
+    expect(companionReaction('Brave', 'Adventure')).toBe('Proud');
+});
+
+it('ends a gesture on the simulation clock and leaves other drawings alone', () => {
+    const gesture = { id: 'friend', start: 100, reaction: 'Bounce' } as const;
+    expect(reactionAtTick(gesture, 'other', 130)).toBeUndefined();
+    expect(reactionAtTick(gesture, 'friend', 99)).toBeUndefined();
+    expect(reactionAtTick(gesture, 'friend', 130)?.lift).toBeGreaterThan(0);
+    expect(reactionAtTick(gesture, 'friend', 220)).toBeUndefined();
+});
+
+it('describes where the companion actually is, even if a neighbour is close', () => {
+    const visit = { travelling: true, present: true, waiting: false, adventure: true, resident: true, here: false };
+    expect(companionEncounter(visit)).toBe('Adventure');
+    expect(companionEncounter({ ...visit, travelling: false })).toBe('Home');
+    expect(companionEncounter({ ...visit, present: false })).toBe('NoSpace');
+    expect(companionEncounter({ ...visit, present: false, waiting: true })).toBe('Waiting');
+    expect(companionEncounter({ ...visit, adventure: false })).toBe('Resident');
+});

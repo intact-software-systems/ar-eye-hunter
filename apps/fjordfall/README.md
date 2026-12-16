@@ -201,6 +201,24 @@ Open **My companion** to change movement whenever you like. Your choice survives
 | --- | --- | --- |
 | ![Winged boot at 10 metres](first-play/phone-companion-aloft.png) | ![Trout in open water](first-play/phone-companion-swimming.png) | ![Waiting for water in My companion](first-play/phone-companion-dry-world.png) |
 
+### Wake up a drawing
+
+Draw something, tap **Make 3D** and choose **Bring to life**. Watch your drawing stir and scatter sparks in its own colours. If you gave it eyes, watch them open. Sound follows the game setting. Choose any action immediately or tap **Skip awakening**. Use **Replay awakening** to watch again. With reduced motion, enjoy a still greeting and choose **See preview** when ready.
+
+| A boot says hello | A still greeting |
+| --- | --- |
+| ![A hand-drawn boot wakes up](first-play/phone-awakening.png) | ![Still greeting with reduced motion](first-play/phone-awakening-still.png) |
+
+### Get to know a companion
+
+Choose **Companion**, name your drawing, pick a home spot and tap **Meet companion**. Open the paw and choose **Personality**. Try **Greet** with Curious, Playful, Brave and Shy. Try **Pet**, then **Play** and return the **High five**. Only a completed game counts.
+
+The favourite is the action you use most. Ties favour Greet, then Pet, then Play. Your choice and counts stay with this companion in this browser across solo visits and adventures. You can change personality without losing a trick or changing how your friend travels. Forgetting or replacing a companion clears its preferences.
+
+| Play together | Return after resting |
+| --- | --- |
+| ![Pebble asks for a high five](first-play/phone-friend-invite.png) | ![Pebble remembers Pet after reload](first-play/phone-friend-remember.png) |
+
 ### Build a companion home
 
 Draw anything, then choose **Bring to life → Companion**. Pick a flat, open spot for its home. In solo play, open the paw and choose **Build home**.

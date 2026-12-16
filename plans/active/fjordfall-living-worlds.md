@@ -27,6 +27,8 @@ also offers animation, walking and companion recipes.
 
 ## Play the experiments on PR #1181
 
+Start with [the awakening and personality goals](fjordfall.md#a-living-imagination-playground) and [try both with one drawing](../../apps/fjordfall/README.md#wake-up-a-drawing).
+
 1. [Give your drawing a face](../../apps/fjordfall/README.md#give-a-drawing-a-face).
    Try a single painted block or put a pair of shy eyes on a moving boot.
 2. [Meet Pip](../../apps/fjordfall/README.md#meet-pip) in a new quick

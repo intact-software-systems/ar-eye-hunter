@@ -44,8 +44,9 @@ The [decision record](README.md) describes the format. The area uses the prefix 
 - [FJ40](fjordfall/fj40.md#fj40) Extend the solo experiment to five more landscapes before the phone and player trials — In force
 - [FJ41](fjordfall/fj41.md#fj41) Bring an invention into a new editable solo adventure — In force
 - [FJ42](fjordfall/fj42.md#fj42) Give player drawings two walking boots or six crawling legs — In force
-- [FJ43](fjordfall/fj43.md#fj43) Remember one companion by its saved home and visit other solo worlds — In force, amended by FJ44, FJ45, FJ46 and FJ47
+- [FJ43](fjordfall/fj43.md#fj43) Remember one companion by its saved home and visit other solo worlds — In force, amended by FJ44, FJ45, FJ46, FJ47 and FJ48
 - [FJ44](fjordfall/fj44.md#fj44) Choose ground, flight or swimming for a travelling companion — In force
 - [FJ45](fjordfall/fj45.md#fj45) Let a travelling companion guide both solo adventures — In force
 - [FJ46](fjordfall/fj46.md#fj46) Teach the current companion named tricks and copy its moves — In force
 - [FJ47](fjordfall/fj47.md#fj47) Build and decorate a cabin at the companion’s saved spot — In force
+- [FJ48](fjordfall/fj48.md#fj48) Wake a drawing and remember a companion’s personality and favourite interaction — In force

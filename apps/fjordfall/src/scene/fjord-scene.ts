@@ -21,6 +21,7 @@ import { BuildCamera, type CameraView } from './build-camera.ts';
 import { BuildMarkers, type BuildMarker } from './build-markers.ts';
 import { firstPersonRadius } from './camera-fit.ts';
 import { cabinScale, createCompanionHouse } from './companion-house.ts';
+import { reactionAtTick, type CompanionGesture } from './companion-reaction.ts';
 import { CreationMesh } from './creation-mesh.ts';
 import { disposeTree } from './dispose-tree.ts';
 import { FacePreview } from './face/face-preview.ts';
@@ -565,6 +566,14 @@ export class FjordScene {
         return this.resident?.hitsActor(this.ray(point), this.scene) ?? false;
     }
 
+    private greeting?: CompanionGesture;
+    greetCompanion(id: string, reaction: CompanionGesture['reaction']) {
+        this.greeting = { id, reaction, start: this.lastPlay?.tick ?? 0 };
+        return () => {
+            this.greeting = undefined;
+        };
+    }
+
     placeCompanionHome(item: WorldObject, design: CompanionHouse) {
         const house = createCompanionHouse(design);
         house.position.set(item.x, (this.terrain ? groundLevel(this.terrain, item) : 0) + .01, item.z);
@@ -665,6 +674,15 @@ export class FjordScene {
                 Math.hypot(frame.camera.x - pose.x, frame.camera.z - pose.z) > firstPersonRadius;
             mesh.position.set(pose.x, pose.y, pose.z);
             mesh.rotation.set(pose.rx, pose.yaw, pose.rz, 'YXZ');
+            if (this.greeting && !this.reducedMotion.matches) {
+                const gesture = reactionAtTick(this.greeting, pose.id, frame.tick);
+                if (gesture) {
+                    mesh.position.y += gesture.lift;
+                    mesh.rotation.y += gesture.turn;
+                    mesh.rotation.z += gesture.tilt;
+                    mesh.rotation.x += gesture.nod;
+                }
+            }
             entry.play(pose, frame.tick, this.reducedMotion.matches);
             if (this.lighthouse && pose.id === 'lighthouse') {
                 this.lighthouse.play({

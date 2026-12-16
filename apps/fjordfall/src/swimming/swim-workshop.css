@@ -217,6 +217,7 @@ dialog.swim-workshop {
         font-size: 13px;
     }
     .motion-controls > :not(button) { grid-column: 1/-1; }
+    .motion-controls:has(> button.primary) .life-options { grid-row: 6; }
     .motion-controls > button { grid-row: 4; padding: 4px; }
     .motion-controls > button:only-of-type { grid-column: 1/-1; }
     .motion-picker { grid-template-columns: repeat(4,minmax(0,1fr)); gap: 3px; }

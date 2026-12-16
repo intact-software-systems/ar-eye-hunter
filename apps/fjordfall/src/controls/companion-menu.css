@@ -38,3 +38,15 @@ dialog.companion-menu {
 .home-preview canvas { position: static; display: block; width: 100%; height: 100%; pointer-events: none; }
 .home-porch { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; }
 .home-porch label { display: grid; justify-content: stretch; gap: 5px; }
+.friend-stage {
+    position: relative;
+    height: clamp(130px, 24dvh, 210px);
+    flex: none;
+    overflow: hidden;
+    border-radius: 14px;
+    background: radial-gradient(ellipse at center, #417f87, #163751 60%, #111e35);
+}
+.friend-stage canvas { pointer-events: none; }
+.friend-stage button { position: absolute; bottom: 8px; right: 8px; }
+.friend-traits { display: grid; grid-template-columns: repeat(2,1fr); gap: 6px; }
+.companion-tools svg { width: 18px; height: 18px; }
