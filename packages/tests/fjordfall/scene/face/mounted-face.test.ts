@@ -5,7 +5,7 @@ import { expect, it } from 'vitest';
 import { travelParts } from '../../../../../apps/fjordfall/src/abilities/travel-parts.ts';
 import { createClip } from '../../../../../apps/fjordfall/src/parts/animation.ts';
 import { idleInput, SoloPlay } from '../../../../../apps/fjordfall/src/play/solo-play.ts';
-import { CreationMesh } from '../../../../../apps/fjordfall/src/scene/creation-mesh.ts';
+import { CreationMesh } from '../../../../../apps/fjordfall/src/scene/creations/creation-mesh.ts';
 import { FacePreview } from '../../../../../apps/fjordfall/src/scene/face/face-preview.ts';
 import { motionPreview } from '../../../../../apps/fjordfall/src/swimming/motion-picker.tsx';
 import { createObject, createWorld, type FaceDesign } from '../../../../../apps/fjordfall/src/world/fjord-world.ts';

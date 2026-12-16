@@ -1,0 +1,204 @@
+import { useCallback, useMemo, useState } from 'react';
+import { RecipeEditor } from '../abilities/recipes/recipe-editor.tsx';
+import { LifeStage } from '../controls/trick-stage.tsx';
+import { WorldChoices } from '../terrain/world-choices.tsx';
+import type { FjordWorld } from '../world/fjord-world.ts';
+import { FinEditor, startFinEdit } from './fin-editor.tsx';
+import { MotionPicker } from './motion-picker.tsx';
+import { PersonalityPicker } from './personality-picker.tsx';
+import { releaseDestinations, resolveSwimFit } from './prepare-island.ts';
+import { SwimArea } from './release-position.tsx';
+import { RestControls } from './rest-controls.tsx';
+import { SwimPreview } from './swim-preview.tsx';
+import { SwimRelease } from './swim-release.tsx';
+import type { Workshop, WorkshopProps } from './swim-workshop.tsx';
+import { SwimmerParts } from './swimmer-parts.tsx';
+
+export function WorkshopChoices(
+    { area, item, step, trial, routes, choose, studio, source, close, change, showRecipes, chooseMotion, setStep }:
+        Workshop
+) {
+    if (area) {
+        return (
+            <SwimArea
+                world={area}
+                item={item}
+                history={step === 3 && trial ? trial.history : routes.placements(area)}
+                place={(positions) => {
+                    routes.move(area, positions);
+                    choose(area);
+                }}
+            />
+        );
+    }
+    return (
+        <RecipeEditor
+            studio={studio}
+            item={source}
+            close={close}
+            swim={(recipe) => {
+                change(recipe);
+                showRecipes(false);
+                chooseMotion(undefined);
+                setStep(1);
+            }}
+        />
+    );
+}
+
+export function WorkshopControls(workshop: Workshop & { readonly finish: () => void; }) {
+    const { finEdit, editFin, studio, back, step } = workshop;
+    if (finEdit) {
+        return <FinEditor studio={studio} edit={finEdit} change={editFin} done={back} />;
+    }
+    switch (step) {
+        case 0:
+            return (
+                <MotionPicker
+                    face={() => workshop.showFace(true)}
+                    travel={workshop.chooseTravel}
+                    launch={() => workshop.launch('Choose')}
+                    companion={() => workshop.launch('Companion')}
+                    recipes={() => workshop.showRecipes(true)}
+                    item={workshop.source}
+                    previewing={!!workshop.previewWorld}
+                    paused={workshop.paused}
+                    toggle={() => {
+                        workshop.finish();
+                        workshop.setPaused(!workshop.paused);
+                    }}
+                    choice={workshop.choice}
+                    choose={workshop.chooseMotion}
+                    speed={workshop.rate}
+                    changeSpeed={workshop.changeRate}
+                    swim={() => {
+                        workshop.chooseMotion(undefined);
+                        workshop.setStep(1);
+                    }}
+                    studio={workshop.studio}
+                    quick={workshop.quick}
+                    close={workshop.close}
+                />
+            );
+        case 1:
+            return <SwimSettings {...workshop} />;
+        case 2:
+            return <SwimDestinations {...workshop} />;
+        case 3:
+            return <SwimRelease {...workshop} />;
+    }
+}
+
+function SwimDestinations({ studio, item, choose, chooseArea }: Workshop) {
+    const view = studio.snapshot();
+    const destinations = useMemo(
+        () => releaseDestinations(view.worlds, view.world, !view.editing && !studio.room),
+        [view.worlds, view.world, view.editing, studio.room]
+    );
+    const checkWater = useMemo(() => (world: FjordWorld) => !!resolveSwimFit(world, item), [item]);
+    return (
+        <WorldChoices
+            worlds={destinations}
+            current={view.world.id}
+            locked={view.busy || !!studio.room}
+            open={choose}
+            create={choose}
+            checkWater={checkWater}
+            chooseArea={chooseArea}
+        />
+    );
+}
+
+export function Awakening(
+    { studio, item, finish }: Pick<WorkshopProps, 'studio' | 'item'> & { readonly finish: () => void; }
+) {
+    const [reduced] = useState(() => window.matchMedia('(prefers-reduced-motion: reduce)').matches);
+    const hold = useCallback(() => {}, []);
+    return (
+        <div className="swim-window awakening">
+            <LifeStage
+                drawing={item}
+                level={studio.graphics.level}
+                reduced={reduced}
+                reaction="Awaken"
+                replay={0}
+                onFinish={reduced ? hold : finish}
+            />
+            <strong role="status">Hello, {item.name}!</strong>
+            <button onClick={finish}>{reduced ? 'See preview' : 'Skip awakening'}</button>
+        </div>
+    );
+}
+
+export function WorkshopPreview(
+    { quick, trial, previewWorld, issue, rate, paused, setPaused, studio, step, drawingLoop, routes, finEdit, replay }:
+        & Workshop
+        & { readonly replay?: () => void; }
+) {
+    const swimming = step !== 0 || !!finEdit;
+    if (!previewWorld) {
+        return swimming && issue
+            ? <p role="alert">{issue}</p>
+            : replay
+            ? <button onClick={replay}>Replay awakening</button>
+            : null;
+    }
+    return (
+        <div className="swim-window">
+            <SwimPreview
+                world={previewWorld}
+                clip={quick?.motion.clip}
+                rate={rate}
+                paused={paused}
+                quality={studio.graphics.choice}
+                placement={step === 3}
+                editLoop={step === 3 && drawingLoop && trial
+                    ? (points) => routes.change(points, trial.history)
+                    : undefined}
+            />
+            {replay && <button className="replay-awakening" onClick={replay}>Replay awakening</button>}
+            {trial?.size && <span className="swim-size">Swimming copy · {trial.size}</span>}
+            {swimming && (
+                <button onClick={() => setPaused(!paused)}>{paused ? 'Resume preview' : 'Pause preview'}</button>
+            )}
+        </div>
+    );
+}
+
+function SwimSettings({ source, editFin, design, setDesign, recipe, change, setStep }: Workshop) {
+    return (
+        <div className="swim-settings">
+            <SwimmerParts
+                openFin={() => editFin(startFinEdit(source))}
+                item={source}
+                design={design}
+                change={setDesign}
+            />
+            <PersonalityPicker
+                value={recipe.personality}
+                choose={(personality) => change({ ...recipe, personality })}
+            />
+            <RestControls schedule={recipe.schedule} change={(schedule) => change({ ...recipe, schedule })} />
+            <label>
+                Speed{' '}
+                <input
+                    type="range"
+                    min={1}
+                    max={8}
+                    value={recipe.speed}
+                    onChange={(event) => change({ ...recipe, speed: event.target.valueAsNumber })}
+                />
+                {recipe.speed} m/s
+            </label>
+            <div className="row">
+                <button aria-pressed={!recipe.nearby} onClick={() => change({ ...recipe, nearby: false })}>
+                    Free swim
+                </button>
+                <button aria-pressed={recipe.nearby} onClick={() => change({ ...recipe, nearby: true })}>
+                    Stay nearby
+                </button>
+            </div>
+            <button className="primary" onClick={() => setStep(2)}>Choose world</button>
+        </div>
+    );
+}

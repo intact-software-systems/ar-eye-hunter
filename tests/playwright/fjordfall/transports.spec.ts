@@ -2,7 +2,7 @@ import { expect, test } from '@playwright/test';
 
 import { createTrout } from '../../../apps/fjordfall/src/drawing/create-trout.ts';
 import { createObject, createWorld } from '../../../apps/fjordfall/src/world/fjord-world.ts';
-import { placementBounds } from '../../../apps/fjordfall/src/world/world-file.ts';
+import { placementBounds } from '../../../apps/fjordfall/src/world/geometry/placement-bounds.ts';
 
 import { button, picture, worldFile } from './studio-controls.ts';
 

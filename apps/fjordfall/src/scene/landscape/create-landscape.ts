@@ -2,10 +2,10 @@ import * as THREE from 'three';
 
 import { createSeededRandom } from '@shared/random/create-seeded-random.ts';
 
-import { addCrossing } from './add-crossing.ts';
-import { addFjord } from './add-fjord.ts';
-import { addShore, CoveShore } from './add-shore.ts';
 import { addWorkshop } from './add-workshop.ts';
+import { addCrossing } from './cove/add-crossing.ts';
+import { addFjord } from './cove/add-fjord.ts';
+import { addShore, CoveShore } from './cove/add-shore.ts';
 import { Daylight } from './daylight.ts';
 import { LandscapeBlocks } from './landscape-blocks.ts';
 

@@ -1,7 +1,7 @@
 import { abilityConflict, setAbility } from '../abilities/ability.ts';
 import { inside } from '../terrain/voxel-world.ts';
 import type { FjordWorld, GroundPoint, WorldObject } from '../world/fjord-world.ts';
-import { computeFootprint, onGround } from '../world/footprint.ts';
+import { computeFootprint, onGround } from '../world/geometry/footprint.ts';
 
 export function movementPath(source: WorldObject, route: readonly GroundPoint[], world: FjordWorld) {
     const moving = setAbility(source, 'Move', true);

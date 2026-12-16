@@ -2,25 +2,12 @@ import type { RallarDataStore } from '@shared-web/browser/rallar-data.ts';
 import { jsonEquals } from '@shared/repository/state-utils.ts';
 import { Either } from '@shared/resilience/Either.ts';
 import { KeyedSerialRuns } from '@shared/resilience/keyed-serial-runs.ts';
-
-import { previewBackup, type BackupPreview } from '../library/library-backup.ts';
-import {
-    isVersion,
-    validAncestry,
-    type LibraryVersion
-} from '../library/library-version.ts';
-import { findDraftVersion, readWorkingDrafts } from '../library/working-drafts.ts';
-import {
-    createWorld,
-    type FjordWorld,
-    type WorldObject
-} from './fjord-world.ts';
-import {
-    fitDrawingHistory,
-    validWorkspace,
-    type WorkspaceSlot,
-    type WorkspaceState
-} from './workspace-slot.ts';
+import { type LibraryVersion } from '../library/library-version.ts';
+import { readWorkingDrafts } from '../library/working-drafts.ts';
+import { createWorld, type FjordWorld, type WorldObject } from './fjord-world.ts';
+import { VersionStorage } from './storage/version-storage.ts';
+import { type WorkspaceSlot } from './storage/workspace-slot.ts';
+import { WorkspaceStorage } from './storage/workspace-storage.ts';
 import { validateWorld } from './world-file.ts';
 
 export interface WorldSlot {
@@ -73,12 +60,25 @@ export class WorldLibrary {
     private readonly runs = new KeyedSerialRuns<string>();
     private readonly dependencies: WorldLibrary.Dependencies;
     private readonly savedAt = new Map<string, number>();
-    private readonly workspaces = new Map<string, { slot: WorkspaceSlot | undefined; writable: boolean; }>();
+    private readonly versions: VersionStorage;
+    private readonly workspaces: WorkspaceStorage;
+    readonly readWorkspace;
+    readonly saveWorkspace;
+    readonly readVersions;
+    readonly writeVersion;
+    readonly restoreVersions;
     private revision = 0;
     private disposed = false;
     private lastTime = 0;
     constructor(dependencies: WorldLibrary.Dependencies) {
         this.dependencies = dependencies;
+        this.versions = new VersionStorage(dependencies);
+        this.workspaces = new WorkspaceStorage(dependencies, this.runs, this.savedAt);
+        this.readWorkspace = this.workspaces.readWorkspace.bind(this.workspaces);
+        this.saveWorkspace = this.workspaces.saveWorkspace.bind(this.workspaces);
+        this.readVersions = this.versions.readVersions.bind(this.versions);
+        this.writeVersion = this.versions.writeVersion.bind(this.versions);
+        this.restoreVersions = this.versions.restoreVersions.bind(this.versions);
     }
     async readSlots() {
         const recovery: string[] = [];
@@ -137,119 +137,6 @@ export class WorldLibrary {
     create() {
         return createWorld(this.dependencies.nextId());
     }
-    async readWorkspace(world: FjordWorld): Promise<{ state?: WorkspaceState; draftNotice: string; }> {
-        const open = this.dependencies.openWorkspaces;
-        if (!open) {
-            return { draftNotice: '' };
-        }
-        return this.runs.run('slots', async () => {
-            this.workspaces.delete(world.id);
-            try {
-                const store = await open();
-                try {
-                    const slot = await store.get(world.id);
-                    const savedAt = this.savedAt.get(world.id);
-                    const valid = slot === undefined || validWorkspace(slot, world);
-                    if (valid && (!slot || slot.savedAt === savedAt)) {
-                        this.workspaces.set(world.id, { slot, writable: true });
-                        return { state: slot, draftNotice: '' };
-                    }
-                    if (
-                        valid && slot?.draft && savedAt !== undefined && slot.savedAt < savedAt &&
-                        jsonEquals(slot.draftSource, world.sketch)
-                    ) {
-                        this.workspaces.set(world.id, { slot, writable: true });
-                        const { drawingHistory, ...recovered } = slot;
-                        return {
-                            state: {
-                                ...recovered,
-                                mode: 'Create' as const,
-                                selected: '',
-                                buildInk: 3,
-                                buildTool: 'Orbit' as const,
-                                pending: null,
-                                placement: 'new' as const
-                            },
-                            draftNotice: 'Recovered your last saved draft. Check your edits and place it again.'
-                        };
-                    }
-                    // Keep the observed value for cross-tab comparisons, but never replace an unreadable workspace.
-                    this.workspaces.set(world.id, { slot, writable: false });
-                    return { draftNotice: 'Invalid or outdated workspace. The saved draft was left untouched.' };
-                }
-                finally {
-                    await store.close();
-                }
-            }
-            catch {
-                return { draftNotice: 'Could not read the saved workspace.' };
-            }
-        });
-    }
-    saveWorkspace(world: FjordWorld, state: WorkspaceState) {
-        if (!this.workspaces.get(world.id)?.writable) {
-            return;
-        }
-        return this.runs.run('slots', async () => {
-            try {
-                return await this.dependencies.exclusive(() => this.writeWorkspace(world, state));
-            }
-            catch {
-                return 'Could not save your workspace. Check available storage.';
-            }
-        });
-    }
-    private async writeWorkspace(world: FjordWorld, state: WorkspaceState) {
-        const open = this.dependencies.openWorkspaces;
-        if (!open) {
-            return '';
-        }
-        const savedAt = this.savedAt.get(world.id);
-        const previous = this.workspaces.get(world.id)?.slot;
-        const conflict = 'The workspace changed in another tab. Reload before editing.';
-        const worlds = await this.dependencies.open('lazy');
-        try {
-            const current = await worlds.get(world.id);
-            if (savedAt === undefined || current?.savedAt !== savedAt || !jsonEquals(world, current.world)) {
-                return conflict;
-            }
-        }
-        finally {
-            await worlds.close();
-        }
-        const store = await open();
-        try {
-            if (!jsonEquals(previous, await store.get(world.id))) {
-                return conflict;
-            }
-            let slot = fitDrawingHistory({
-                ...state,
-                version: 1,
-                worldId: world.id,
-                savedAt,
-                revision: (previous?.revision ?? 0) + 1
-            });
-            if (!validWorkspace(slot, world)) {
-                return 'Could not save this workspace. Check the draft and its size.';
-            }
-            try {
-                await store.set(world.id, slot);
-            }
-            catch (error) {
-                if (!slot.drawingHistory || !(error instanceof Error) || error.name !== 'QuotaExceededError') {
-                    throw error;
-                }
-                const { drawingHistory, ...draft } = slot;
-                slot = draft;
-                await store.set(world.id, slot);
-            }
-            this.workspaces.set(world.id, { slot, writable: true });
-            return '';
-        }
-        finally {
-            await store.close();
-        }
-    }
     save(world: FjordWorld, notify: (status: WorldLibrary.Status) => void, intent: 'create' | 'update' = 'update') {
         const revision = ++this.revision;
         notify('Saving');
@@ -266,18 +153,6 @@ export class WorldLibrary {
             }
             return status;
         });
-    }
-    private async workspaceChanged(id: string) {
-        if (!this.dependencies.openWorkspaces) {
-            return false;
-        }
-        const store = await this.dependencies.openWorkspaces();
-        try {
-            return !jsonEquals(this.workspaces.get(id)?.slot, await store.get(id));
-        }
-        finally {
-            await store.close();
-        }
     }
     private async writeWorld(
         world: FjordWorld,
@@ -298,7 +173,7 @@ export class WorldLibrary {
                 return 'Conflict';
             }
             // Advancing savedAt also invalidates the workspace bound to the previous world revision.
-            if (await this.workspaceChanged(world.id) || (current && !current())) {
+            if (await this.workspaces.workspaceChanged(world.id) || (current && !current())) {
                 return 'Conflict';
             }
             this.lastTime = Math.max(this.lastTime + 1, this.dependencies.now());
@@ -320,93 +195,6 @@ export class WorldLibrary {
                 return { drafts: [], incomplete: true };
             }
         });
-    }
-    async readVersions(open: WorldLibrary.OpenVersions): Promise<Either<string, LibraryVersion[]>> {
-        try {
-            const store = await open();
-            try {
-                const entries = await store.getEntries();
-                if (
-                    entries.some(([id, entry]) => !isVersion(entry) || entry.id !== id) ||
-                    !validAncestry(new Map(entries))
-                ) {
-                    return Either.ofLeft('Invalid library. No copies changed.');
-                }
-                return Either.ofRight(entries.map(([, entry]) => entry));
-            }
-            finally {
-                await store.close();
-            }
-        }
-        catch {
-            return Either.ofLeft('Could not read the local library.');
-        }
-    }
-    async writeVersion(
-        open: WorldLibrary.OpenVersions,
-        draft: Omit<LibraryVersion, 'id'>,
-        intent: WorldLibrary.VersionIntent = 'revision'
-    ): Promise<Either<string, LibraryVersion>> {
-        const version = { ...draft, id: this.dependencies.nextId() };
-        try {
-            return await this.dependencies.exclusive(async () => {
-                const store = await open();
-                try {
-                    return await this.appendVersion(
-                        version,
-                        typeof intent === 'string' ? { store, intent } : { store, ...intent, intent: 'pin' }
-                    );
-                }
-                finally {
-                    await store.close();
-                }
-            });
-        }
-        catch {
-            return Either.ofLeft('Could not save this version. Check available storage.');
-        }
-    }
-    private async appendVersion(
-        version: LibraryVersion,
-        write: WorldLibrary.VersionWrite
-    ): Promise<Either<string, LibraryVersion>> {
-        const { store, intent } = write;
-        if (!isVersion(version)) {
-            return Either.ofLeft('Invalid library item. Check the name, links and size.');
-        }
-        const entries = await store.getEntries();
-        const versions = new Map(entries);
-        if (
-            this.disposed || versions.has(version.id) ||
-            entries.some(([id, entry]) => id !== entry.id || !isVersion(entry))
-        ) {
-            return Either.ofLeft('Invalid library. No copies changed.');
-        }
-        versions.set(version.id, version);
-        if (!validAncestry(versions)) {
-            return Either.ofLeft('Could not add a version.');
-        }
-        if ('current' in write && !write.current()) {
-            return Either.ofLeft('Placement changed before saving.');
-        }
-        if (intent !== 'revision') {
-            const sourceVersion = intent === 'keep' ? undefined : write.sourceVersion;
-            const match = findDraftVersion(entries.map(([, entry]) => entry), version.world, sourceVersion);
-            if (match) {
-                return Either.ofRight(match);
-            }
-        }
-        try {
-            await store.set(version.id, version);
-        }
-        catch {
-            // The ID was absent under this same writer lock. A rejected set may have lost its acknowledgement.
-            if (intent === 'release') {
-                await store.delete(version.id);
-            }
-            return Either.ofLeft('Could not save this version. Check available storage.');
-        }
-        return Either.ofRight(version);
     }
     saveRelease(open: () => Promise<WorldLibrary.ReleaseStore>, release: WorldLibrary.Release, current: () => boolean) {
         return this.runs.run('slots', async (): Promise<Either<string, WorldLibrary.Released>> => {
@@ -437,7 +225,7 @@ export class WorldLibrary {
         current: () => boolean
     ): Promise<Either<string, WorldLibrary.Released>> {
         const version = { ...draft, id: this.dependencies.nextId() };
-        const saved = await this.appendVersion(version, {
+        const saved = await this.versions.appendVersion(version, {
             store,
             current,
             intent: 'release',
@@ -492,52 +280,12 @@ export class WorldLibrary {
             await store.close();
         }
     }
-    async restoreVersions(
-        open: WorldLibrary.OpenVersions,
-        preview: BackupPreview,
-        choice: 'both' | 'local'
-    ): Promise<Either<string, LibraryVersion[]>> {
-        let written = 0;
-        const count = preview.add.length + (choice === 'both' ? preview.copies.length : 0);
-        try {
-            return await this.dependencies.exclusive(async () => {
-                const store = await open();
-                try {
-                    const entries = await store.getEntries();
-                    if (entries.some(([id, v]) => !isVersion(v) || id !== v.id) || !validAncestry(new Map(entries))) {
-                        return Either.ofLeft('Invalid library. No copies changed.');
-                    }
-                    const local = entries.map(([, v]) => v);
-                    const checked = (await previewBackup(preview.versions, local)).right;
-                    if (!checked || !jsonEquals(preview, checked)) {
-                        return Either.ofLeft('Library changed. Reopen the backup to review it again.');
-                    }
-                    const writes = choice === 'both' ? [...checked.add, ...checked.copies] : checked.add;
-                    for (const version of writes) {
-                        if (this.disposed) {
-                            throw Error('Library closed');
-                        }
-                        await store.set(version.id, version);
-                        written++;
-                    }
-                    return Either.ofRight([...local, ...writes]);
-                }
-                finally {
-                    await store.close();
-                }
-            });
-        }
-        catch {
-            return Either.ofLeft(
-                `Restored ${written} of ${count} versions. Check storage and reopen the backup to resume.`
-            );
-        }
-    }
     async dispose() {
         if (this.disposed) {
             return;
         }
         this.disposed = true;
+        this.versions.dispose();
         await this.runs.whenIdle('slots');
     }
 }

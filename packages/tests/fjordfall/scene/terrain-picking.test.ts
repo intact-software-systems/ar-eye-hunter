@@ -13,7 +13,7 @@ import { idleInput, SoloPlay } from '../../../../apps/fjordfall/src/play/solo-pl
 import { verticalFovDegrees } from '../../../../apps/fjordfall/src/play/visibility.ts';
 import { FjordScene } from '../../../../apps/fjordfall/src/scene/fjord-scene.ts';
 import { GraphicsQuality } from '../../../../apps/fjordfall/src/scene/graphics-quality.ts';
-import { TerrainMesh } from '../../../../apps/fjordfall/src/scene/terrain-mesh.ts';
+import { TerrainMesh } from '../../../../apps/fjordfall/src/scene/landscape/terrain-mesh.ts';
 import { createTerrain } from '../../../../apps/fjordfall/src/terrain/landscapes.ts';
 import { starterTerrain } from '../../../../apps/fjordfall/src/terrain/starter-terrain.ts';
 import { createObject, createWorld } from '../../../../apps/fjordfall/src/world/fjord-world.ts';
@@ -252,7 +252,7 @@ it('keeps the chosen flight height while dragging over open ground', () => {
     const { scene } = openScene();
     const item = { ...createObject(createWorld('cove'), 'bird', { x: 6, z: 3 }), height: 4, sketch: createTrout() };
     try {
-        vi.spyOn(scene, 'ground').mockReturnValue({ x: 3.7, z: 4.3 });
+        scene.survey({ x: 3.7, z: 4.3 });
         expect(scene.placement({ x: 400, z: 300 }, item, false)).toMatchObject({ height: 4, x: 3.7, z: 4.3 });
     }
     finally {

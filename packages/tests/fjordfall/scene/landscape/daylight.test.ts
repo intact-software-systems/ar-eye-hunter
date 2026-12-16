@@ -2,7 +2,7 @@ import * as THREE from 'three';
 import { expect, it } from 'vitest';
 
 import { Daylight } from '../../../../../apps/fjordfall/src/scene/landscape/daylight.ts';
-import { UnderwaterLight } from '../../../../../apps/fjordfall/src/scene/landscape/underwater-light.ts';
+import { UnderwaterLight } from '../../../../../apps/fjordfall/src/scene/landscape/water/underwater-light.ts';
 import { createTerrain } from '../../../../../apps/fjordfall/src/terrain/landscapes.ts';
 
 const land = createTerrain('Fjordfall', 256, 7);

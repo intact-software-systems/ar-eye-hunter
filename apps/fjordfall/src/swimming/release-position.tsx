@@ -1,7 +1,7 @@
 import { useState } from 'react';
 
 import { AreaPicker } from '../controls/area-picker.tsx';
-import type { SwimPoint } from '../play/swim.ts';
+import type { SwimPoint } from '../play/swimming/swim.ts';
 import { lagoonSearchRadius } from '../terrain/swimming-water.ts';
 import type {
     FjordWorld,

@@ -4,10 +4,10 @@ import { setAbility } from '../../../../apps/fjordfall/src/abilities/ability.ts'
 import { createTrout } from '../../../../apps/fjordfall/src/drawing/create-trout.ts';
 import { instantiate } from '../../../../apps/fjordfall/src/games/templates.ts';
 import { idleInput, SoloPlay } from '../../../../apps/fjordfall/src/play/solo-play.ts';
+import { editTerrain } from '../../../../apps/fjordfall/src/terrain/edit-terrain.ts';
 import { createTerrain } from '../../../../apps/fjordfall/src/terrain/landscapes.ts';
 import { swimStarter } from '../../../../apps/fjordfall/src/terrain/starter-terrain.ts';
 import { swimmingWater } from '../../../../apps/fjordfall/src/terrain/swimming-water.ts';
-import { editTerrain } from '../../../../apps/fjordfall/src/terrain/voxel-world.ts';
 import { createObject, createWorld } from '../../../../apps/fjordfall/src/world/fjord-world.ts';
 
 const valley = createTerrain('Grasslands', 256, 1);

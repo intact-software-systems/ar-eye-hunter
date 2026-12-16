@@ -1,8 +1,8 @@
 import { expect, it } from 'vitest';
+import { computeStroke } from '../../../../apps/fjordfall/src/drawing/board/stroke.ts';
 import { createSketch } from '../../../../apps/fjordfall/src/drawing/extrusion.ts';
-import { computeStroke } from '../../../../apps/fjordfall/src/drawing/stroke.ts';
 import { composeDrawing, drawingLayer } from '../../../../apps/fjordfall/src/layers/drawing-layers.ts';
-import { repairOutline } from '../../../../apps/fjordfall/src/layers/outline-repair.ts';
+import { repairOutline } from '../../../../apps/fjordfall/src/layers/repair-outline.ts';
 
 function frame(...holes: number[]) {
     const sketch = createSketch();

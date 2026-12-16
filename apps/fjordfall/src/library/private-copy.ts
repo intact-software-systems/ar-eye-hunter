@@ -1,10 +1,10 @@
 import { decodeBase64Url, toBase64Url } from '@shared/encoding/base64url.ts';
 import { Either } from '@shared/resilience/Either.ts';
 
-import { decompressFile } from '../world/compressed-file.ts';
+import { decompressFile } from '../world/storage/compressed-file.ts';
 import { readVersionFile, type LibraryVersion } from './library-version.ts';
-
 import { compressedLimit } from './version-sync.ts';
+
 interface SealedCopy {
     readonly code: string;
     readonly documentId: string;

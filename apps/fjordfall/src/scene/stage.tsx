@@ -4,20 +4,20 @@ import {
     type RefObject
 } from 'react';
 
-import { bindBuildGestures } from '../controls/bind-build-gestures.ts';
-import { CreationActions } from '../controls/creation-actions.tsx';
+import { PlayControls } from '../controls/actions/session-bar.tsx';
+import { bindBuildGestures } from '../controls/build/bind-build-gestures.ts';
+import { CreationActions } from '../controls/build/creation-actions.tsx';
 import { PlaySession } from '../controls/play-session.tsx';
 import type { ReturnToPlay } from '../controls/return-to-play.ts';
-import { PlayControls } from '../controls/session-bar.tsx';
 import type { SoundBank } from '../controls/sound-bank.ts';
 import { WeatherPreview } from '../terrain/authoring/weather-preview.tsx';
 import type { StudioView } from '../world/studio-view.ts';
 import type { Studio } from '../world/studio.ts';
+import { ViewTools } from './camera/view-tools.tsx';
 import type { FjordScene } from './fjord-scene.ts';
 import { hasMidnightSun } from './landscape/daylight.ts';
 import { MotionSurface } from './motion-surface.tsx';
 import { useStageScene } from './use-stage-scene.ts';
-import { ViewTools } from './view-tools.tsx';
 
 interface StageProps {
     readonly onLantern?: (lit: boolean) => void;

@@ -1,10 +1,10 @@
 import { expect, it } from 'vitest';
 import { AREA, computeVolume } from '../../../../apps/fjordfall/src/drawing/extrusion.ts';
 import { composeDrawing, drawingLayer, drawOnLayer } from '../../../../apps/fjordfall/src/layers/drawing-layers.ts';
-import { mergeWorld } from '../../../../apps/fjordfall/src/multiplayer/merge-world.ts';
+import { mergeWorld } from '../../../../apps/fjordfall/src/multiplayer/publication/merge-world.ts';
 import { createObject, createWorld } from '../../../../apps/fjordfall/src/world/fjord-world.ts';
-import { previewRevision } from '../../../../apps/fjordfall/src/world/revision-preview.ts';
 import { openStudioView } from '../../../../apps/fjordfall/src/world/studio-view.ts';
+import { previewRevision } from '../../../../apps/fjordfall/src/world/studio/revision-preview.ts';
 import { inspectWorld } from '../../../../apps/fjordfall/src/world/world-file.ts';
 
 const world = createWorld('layers');

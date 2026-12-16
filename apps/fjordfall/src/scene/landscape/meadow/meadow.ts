@@ -9,7 +9,7 @@ import {
     computeFootprint,
     projectedRadius,
     type Footprint
-} from '../../../world/footprint.ts';
+} from '../../../world/geometry/footprint.ts';
 import type { Daylight } from '../daylight.ts';
 import { alpinePack, subscribeAlpinePack } from './alpine-pack.ts';
 import {

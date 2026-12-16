@@ -1,6 +1,7 @@
 import type { Participant } from '../play/participant.ts';
-import type { PlayObject, PlaySpace } from '../play/play-space.ts';
-import { onGround, type Footprint } from '../world/footprint.ts';
+import type { PlaySpace } from '../play/physics/play-space.ts';
+import type { PlayObject } from '../play/play-object.ts';
+import { onGround, type Footprint } from '../world/geometry/footprint.ts';
 import { inside, supportAt, terrainCell } from './voxel-world.ts';
 
 export interface VehicleTravel {

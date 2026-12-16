@@ -1,5 +1,5 @@
 import { expect, it } from 'vitest';
-import { PlayerInput } from '../../../../apps/fjordfall/src/controls/player-input.ts';
+import { PlayerInput } from '../../../../apps/fjordfall/src/controls/input/player-input.ts';
 
 it('local time controls only scale solo elapsed time and discard input across a freeze', () => {
     const input = new PlayerInput();

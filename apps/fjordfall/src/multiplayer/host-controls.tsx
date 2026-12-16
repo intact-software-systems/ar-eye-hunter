@@ -1,5 +1,6 @@
 import { useState } from 'react';
-import { Thumbnail } from '../rules/rule-editor.tsx';
+
+import { Thumbnail } from '../rules/target-picker.tsx';
 import { buildAreas, type BuildArea } from './build-area.ts';
 import { roles, type Membership, type ObjectAccess } from './host-permissions.ts';
 import type { RoomSession } from './room-session.ts';

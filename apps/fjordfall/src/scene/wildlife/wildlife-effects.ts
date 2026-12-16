@@ -1,6 +1,6 @@
 import * as THREE from 'three';
 
-import type { CreationMesh } from '../creation-mesh.ts';
+import type { CreationMesh } from '../creations/creation-mesh.ts';
 
 const count = 23;
 export class WildlifeEffects extends THREE.Group {

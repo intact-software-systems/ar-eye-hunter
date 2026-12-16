@@ -7,8 +7,8 @@ import {
     type Waypoint
 } from '../play/exploration-map.ts';
 import type { FjordWorld, GroundPoint } from '../world/fjord-world.ts';
-import { MapSurface } from './map-surface.tsx';
-import './exploration-map.css';
+import { MapSurface } from './map/map-surface.tsx';
+import './map/exploration-map.css';
 
 interface AreaPickerProps {
     readonly world: FjordWorld;

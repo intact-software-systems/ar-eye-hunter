@@ -1,8 +1,8 @@
 import { expect, it } from 'vitest';
 
 import { abilityRules } from '../../../../../apps/fjordfall/src/abilities/ability.ts';
-import { sculptStroke } from '../../../../../apps/fjordfall/src/drawing/block-stroke.ts';
 import { AREA, computeVolume } from '../../../../../apps/fjordfall/src/drawing/extrusion.ts';
+import { sculptStroke } from '../../../../../apps/fjordfall/src/drawing/sculpt/block-stroke.ts';
 import { createVillageDrawing } from '../../../../../apps/fjordfall/src/library/village/village-drawing.ts';
 import { villageParts } from '../../../../../apps/fjordfall/src/library/village/village-part.ts';
 import { sampleAnimation } from '../../../../../apps/fjordfall/src/parts/animation.ts';

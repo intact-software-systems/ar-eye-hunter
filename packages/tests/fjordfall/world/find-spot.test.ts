@@ -1,9 +1,9 @@
 import { expect, it } from 'vitest';
 import { createTrout } from '../../../../apps/fjordfall/src/drawing/create-trout.ts';
 import { createTerrain } from '../../../../apps/fjordfall/src/terrain/landscapes.ts';
-import { findSpot } from '../../../../apps/fjordfall/src/world/find-spot.ts';
 import { createObject, createWorld } from '../../../../apps/fjordfall/src/world/fjord-world.ts';
-import { computeFootprint, overlaps, spawnPad } from '../../../../apps/fjordfall/src/world/footprint.ts';
+import { computeFootprint, overlaps, spawnPad } from '../../../../apps/fjordfall/src/world/geometry/footprint.ts';
+import { findSpot } from '../../../../apps/fjordfall/src/world/release/find-spot.ts';
 const world = { ...createWorld('home'), sketch: createTrout() };
 const pending = createObject(world, 'one', { x: 0, z: 10 });
 const terrain = createTerrain('Blank world', 256, 7);

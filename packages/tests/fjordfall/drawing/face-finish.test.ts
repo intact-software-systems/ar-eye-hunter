@@ -1,19 +1,20 @@
 import { expect, it } from 'vitest';
 
-import { protectedPartIssue, reconcileCreation } from '../../../../apps/fjordfall/src/drawing/reconcile-creation.ts';
+import { reconcileCreation } from '../../../../apps/fjordfall/src/drawing/revision/reconcile-creation.ts';
+import { protectedPartIssue } from '../../../../apps/fjordfall/src/drawing/revision/reconcile-parts.ts';
 import { shapePresets } from '../../../../apps/fjordfall/src/drawing/shape-presets.ts';
 import { designSwimmer } from '../../../../apps/fjordfall/src/drawing/swimmer-design.ts';
 import { editProjection, projectBlocks } from '../../../../apps/fjordfall/src/layers/block-projections.ts';
 import { isVersion, readVersionFile, type LibraryVersion } from '../../../../apps/fjordfall/src/library/library-version.ts';
-import { previewUpdates } from '../../../../apps/fjordfall/src/library/placement-updates.ts';
+import { previewUpdates } from '../../../../apps/fjordfall/src/library/placement/preview-updates.ts';
 import { HostPermissions } from '../../../../apps/fjordfall/src/multiplayer/host-permissions.ts';
-import { mergeWorld } from '../../../../apps/fjordfall/src/multiplayer/merge-world.ts';
-import { packWorld, unpackWorld } from '../../../../apps/fjordfall/src/multiplayer/world-packet.ts';
+import { mergeWorld } from '../../../../apps/fjordfall/src/multiplayer/publication/merge-world.ts';
+import { packWorld, unpackWorld } from '../../../../apps/fjordfall/src/multiplayer/publication/world-packet.ts';
 import { computeSketchEdit } from '../../../../apps/fjordfall/src/parts/part-selection.ts';
-import { CreationMesh } from '../../../../apps/fjordfall/src/scene/creation-mesh.ts';
+import { CreationMesh } from '../../../../apps/fjordfall/src/scene/creations/creation-mesh.ts';
 import { SurfaceAtlas } from '../../../../apps/fjordfall/src/scene/voxel-mesh.ts';
 import { createObject, createWorld, type WorldObject } from '../../../../apps/fjordfall/src/world/fjord-world.ts';
-import { validWorkspace, type WorkspaceSlot } from '../../../../apps/fjordfall/src/world/workspace-slot.ts';
+import { validWorkspace, type WorkspaceSlot } from '../../../../apps/fjordfall/src/world/storage/workspace-slot.ts';
 import { inspectWorld, readWorldFile } from '../../../../apps/fjordfall/src/world/world-file.ts';
 
 const base = createWorld('bay');

@@ -3,11 +3,11 @@ import { afterEach, beforeEach, expect, it, vi } from 'vitest';
 import { Either } from '@shared/resilience/Either.ts';
 
 import { createTrout } from '../../../../apps/fjordfall/src/drawing/create-trout.ts';
-import type { RoomChange } from '../../../../apps/fjordfall/src/multiplayer/room-edits.ts';
-import { isCommand, isTransmission } from '../../../../apps/fjordfall/src/multiplayer/room-protocol.ts';
+import { isCommand, isTransmission } from '../../../../apps/fjordfall/src/multiplayer/channels/room-protocol.ts';
+import type { RoomChange } from '../../../../apps/fjordfall/src/multiplayer/publication/room-edits.ts';
+import { revisionDigest } from '../../../../apps/fjordfall/src/multiplayer/publication/transfer.ts';
+import { packWorld } from '../../../../apps/fjordfall/src/multiplayer/publication/world-packet.ts';
 import { RoomSession } from '../../../../apps/fjordfall/src/multiplayer/room-session.ts';
-import { revisionDigest } from '../../../../apps/fjordfall/src/multiplayer/transfer.ts';
-import { packWorld } from '../../../../apps/fjordfall/src/multiplayer/world-packet.ts';
 import { idleInput } from '../../../../apps/fjordfall/src/play/solo-play.ts';
 import { createObject, createWorld } from '../../../../apps/fjordfall/src/world/fjord-world.ts';
 

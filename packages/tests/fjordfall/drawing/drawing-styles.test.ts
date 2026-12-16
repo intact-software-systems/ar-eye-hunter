@@ -6,9 +6,9 @@ import { instantiate } from '../../../../apps/fjordfall/src/games/templates.ts';
 import { resolvePaintFinish, withDrawingStyle } from '../../../../apps/fjordfall/src/materials/finish-area.ts';
 import { isFinishFile } from '../../../../apps/fjordfall/src/materials/finish-file.ts';
 import { withPaintFinish } from '../../../../apps/fjordfall/src/materials/surface-editor.tsx';
-import { physicsFor } from '../../../../apps/fjordfall/src/play/material-physics.ts';
+import { physicsFor } from '../../../../apps/fjordfall/src/play/physics/material-physics.ts';
 import { idleInput, SoloPlay } from '../../../../apps/fjordfall/src/play/solo-play.ts';
-import { CreationMesh } from '../../../../apps/fjordfall/src/scene/creation-mesh.ts';
+import { CreationMesh } from '../../../../apps/fjordfall/src/scene/creations/creation-mesh.ts';
 import { createObject, createWorld, type FjordWorld } from '../../../../apps/fjordfall/src/world/fjord-world.ts';
 import { inspectWorld, validateWorld } from '../../../../apps/fjordfall/src/world/world-file.ts';
 

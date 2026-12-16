@@ -8,18 +8,15 @@ import { bakedSketch, type Drawing } from '../layers/drawing-layers.ts';
 import type { VillagePart } from '../library/village/village-part.ts';
 import type { ObjectPart } from '../parts/part-selection.ts';
 import type { Behavior } from '../play/autonomy.ts';
-import type { materials, Physics } from '../play/material-physics.ts';
-import type { Swimming } from '../play/swim.ts';
+import type { materials, Physics } from '../play/physics/material-physics.ts';
+import type { Swimming } from '../play/swimming/swim.ts';
 import {
     orderedRules,
     withRules,
     type LinkedRule
 } from '../rules/linked-rules.ts';
-import {
-    SELF,
-    type ObjectRule,
-    type RuleAction
-} from '../rules/object-rule.ts';
+import { SELF, type ObjectRule } from '../rules/object-rule.ts';
+import { type RuleAction } from '../rules/rule-actions.ts';
 import type { Terrain } from '../terrain/landscapes.ts';
 
 export interface GroundPoint {

@@ -2,8 +2,9 @@ import { expect, it } from 'vitest';
 
 import { defaults } from '../../../../apps/fjordfall/src/abilities/ability.ts';
 import { createTrout } from '../../../../apps/fjordfall/src/drawing/create-trout.ts';
-import { copyWorld, externalReferences } from '../../../../apps/fjordfall/src/library/copy-world.ts';
 import { isVersion } from '../../../../apps/fjordfall/src/library/library-version.ts';
+import { copyWorld } from '../../../../apps/fjordfall/src/library/placement/copy-world.ts';
+import { externalReferences } from '../../../../apps/fjordfall/src/library/placement/external-references.ts';
 import { createClip } from '../../../../apps/fjordfall/src/parts/animation.ts';
 import { idleInput, SoloPlay } from '../../../../apps/fjordfall/src/play/solo-play.ts';
 import { reconnectRule, removeRule } from '../../../../apps/fjordfall/src/rules/linked-rules.ts';

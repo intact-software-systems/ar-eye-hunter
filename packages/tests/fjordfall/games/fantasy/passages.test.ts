@@ -5,7 +5,7 @@ import {
     blockCenter,
     computeVolume
 } from '../../../../../apps/fjordfall/src/drawing/extrusion.ts';
-import { starter } from '../../../../../apps/fjordfall/src/drawing/starters.ts';
+import { starter } from '../../../../../apps/fjordfall/src/drawing/guide/starters.ts';
 import { createAdventure } from '../../../../../apps/fjordfall/src/games/create-adventure.ts';
 import { createObject, createWorld } from '../../../../../apps/fjordfall/src/world/fjord-world.ts';
 

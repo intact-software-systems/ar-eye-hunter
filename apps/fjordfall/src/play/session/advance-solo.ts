@@ -1,0 +1,80 @@
+import type { GroundPoint } from '../../world/fjord-world.ts';
+import type { Participant } from '../participant.ts';
+import type { PlayObject } from '../play-object.ts';
+import { idleInput, type Camera, type PlayInput, type SoloFrame } from '../solo-play.ts';
+import { swimmerControls, swimmerFrame, type SwimmerView } from '../swimming/swimmer-view.ts';
+import { fly } from '../travel/fly.ts';
+import { simulate } from './simulate.ts';
+import type { SimulationState } from './simulation-state.ts';
+
+export function advanceSolo(
+    session: SimulationState,
+    { elapsedSeconds, input, view }: { elapsedSeconds: number; input: PlayInput; view?: SwimmerView | 'Fly'; }
+): SoloFrame {
+    if (
+        session.releasedSwimmer && (
+            view || input.move || input.strafe || input.turn || input.lift || input.lookX || input.lookY ||
+            input.camera || input.interact || input.honk || input.lights
+        )
+    ) {
+        session.releasedSwimmer = undefined;
+    }
+    const flying = view === 'Fly' && !session.game && !session.previewId && !session.players.get('solo')?.driver;
+    const watching = view === 'Fly' ? undefined : swimmerControls(view, session.byId, input);
+    const steering = watching?.steering;
+    if (steering) {
+        session.meal = undefined;
+    }
+    if (!flying) {
+        session.flight = undefined;
+    }
+    const frames = simulate(session, {
+        elapsedSeconds,
+        inputs: new Map([['solo', watching || flying ? idleInput : input]]),
+        solo: { steering }
+    });
+    const frame = frames.get('solo')!;
+    let display: SoloFrame = swimmerFrame(frame, watching, input.aspect);
+    if (flying) {
+        const next = fly({
+            camera: session.flight ?? frame.camera,
+            input,
+            seconds: elapsedSeconds,
+            terrain: session.terrain
+        });
+        session.flight = next.camera;
+        display = { ...frame, ...next, prompt: '' };
+    }
+
+    const player = session.players.get('solo');
+    if (!view && session.lighthousePier && player?.thirdPerson && player.driver?.item.id === 'ride') {
+        display = { ...display, camera: computeLighthouseCamera(player, player.driver, session.lighthousePier) };
+    }
+    if (!view && player?.thirdPerson && !player.driver && !player.spectating) {
+        const { x, z } = player.pedestrian;
+        if (Math.hypot(x - frame.camera.x, z - frame.camera.z) > .75) {
+            display = {
+                ...display,
+                players: [{ id: player.id, x, z, y: player.floor + player.altitude, yaw: player.yaw }]
+            };
+        }
+    }
+    display = session.invitation.show(display, session.byId);
+    display = session.meal?.show(display) ?? display;
+    return session.crossing.bridge
+        ? { ...display, rainbowBridge: session.crossing.bridge }
+        : session.effects.show(display, input);
+}
+function computeLighthouseCamera(player: Participant, ride: PlayObject, pier: GroundPoint): Camera {
+    const { x, z } = ride.box;
+    const { yaw, pitch } = player;
+    // Rise and pull back continuously along the crossing, clearing the gate and leaving room for the tower.
+    const distance = Math.max(11, 23 - .45 * Math.hypot(x - pier.x, z - pier.z));
+    return {
+        x: x + Math.sin(yaw) * distance,
+        z: z + Math.cos(yaw) * distance,
+        y: ride.elevation + distance * .337,
+        yaw,
+        pitch: pitch - .145
+    };
+}

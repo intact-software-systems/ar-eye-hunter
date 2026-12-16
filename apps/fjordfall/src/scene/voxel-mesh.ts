@@ -13,7 +13,7 @@ import {
     surfaceEffects
 } from '../drawing/palette.ts';
 import { resolvePaintFinish } from '../materials/finish-area.ts';
-import { shadePaint } from '../materials/finish-shader.ts';
+import { shadePaint } from '../materials/shade-paint.ts';
 import type { WorldObject } from '../world/fjord-world.ts';
 import {
     animateSurfacePixels,

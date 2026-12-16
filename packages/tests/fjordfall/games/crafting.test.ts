@@ -3,7 +3,9 @@ import { ingredientChoices } from '../../../../apps/fjordfall/src/games/game-def
 import { GameSession } from '../../../../apps/fjordfall/src/games/game-session.ts';
 import { instantiate } from '../../../../apps/fjordfall/src/games/templates.ts';
 import { Participant } from '../../../../apps/fjordfall/src/play/participant.ts';
-import { computePlaySpace, PlayObject, walkingFootprint } from '../../../../apps/fjordfall/src/play/play-space.ts';
+import { walkingFootprint } from '../../../../apps/fjordfall/src/play/physics/collision.ts';
+import { computePlaySpace } from '../../../../apps/fjordfall/src/play/physics/play-space.ts';
+import { PlayObject } from '../../../../apps/fjordfall/src/play/play-object.ts';
 import { idleInput, SoloPlay } from '../../../../apps/fjordfall/src/play/solo-play.ts';
 import { createWorld } from '../../../../apps/fjordfall/src/world/fjord-world.ts';
 import { readWorldFile, validateWorld } from '../../../../apps/fjordfall/src/world/world-file.ts';

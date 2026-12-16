@@ -2,8 +2,8 @@ import { expect, it } from 'vitest';
 
 import { abilities, defaults } from '../../../../apps/fjordfall/src/abilities/ability.ts';
 import { createTrout } from '../../../../apps/fjordfall/src/drawing/create-trout.ts';
+import { createTestCourse } from '../../../../apps/fjordfall/src/play/create-test-course.ts';
 import { idleInput, SoloPlay } from '../../../../apps/fjordfall/src/play/solo-play.ts';
-import { createTestCourse } from '../../../../apps/fjordfall/src/play/test-course.ts';
 import { terrainCell } from '../../../../apps/fjordfall/src/terrain/voxel-world.ts';
 import {
     createObject,

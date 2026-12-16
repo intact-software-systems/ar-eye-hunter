@@ -3,7 +3,7 @@ import { instantiate, templates } from '../../../../apps/fjordfall/src/games/tem
 import { idleInput, SoloPlay } from '../../../../apps/fjordfall/src/play/solo-play.ts';
 import { verticalFovDegrees } from '../../../../apps/fjordfall/src/play/visibility.ts';
 import { createWorld } from '../../../../apps/fjordfall/src/world/fjord-world.ts';
-import { computeFootprint } from '../../../../apps/fjordfall/src/world/footprint.ts';
+import { computeFootprint } from '../../../../apps/fjordfall/src/world/geometry/footprint.ts';
 import { readWorldFile, validateWorld } from '../../../../apps/fjordfall/src/world/world-file.ts';
 
 it('starts an editable island playground with no game limits and a working springboard', async () => {

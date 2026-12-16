@@ -1,10 +1,10 @@
 import { afterEach, expect, it, vi } from 'vitest';
-import { revisionDigest } from '../../../../apps/fjordfall/src/multiplayer/transfer.ts';
+import { revisionDigest } from '../../../../apps/fjordfall/src/multiplayer/publication/transfer.ts';
 
 import { Either } from '@shared/resilience/Either.ts';
 
+import { packWorld } from '../../../../apps/fjordfall/src/multiplayer/publication/world-packet.ts';
 import { RoomDocument, type Revision } from '../../../../apps/fjordfall/src/multiplayer/room-document.ts';
-import { packWorld } from '../../../../apps/fjordfall/src/multiplayer/world-packet.ts';
 import { createWorld } from '../../../../apps/fjordfall/src/world/fjord-world.ts';
 
 const roomRef = { applicationId: 'fjordfall', workspaceId: 'default', groupId: 'cove' };

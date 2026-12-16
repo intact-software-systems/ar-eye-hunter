@@ -1,5 +1,5 @@
 import { expect, it } from 'vitest';
-import { photoCrop } from '../../../../apps/fjordfall/src/controls/photo-crop.ts';
+import { photoCrop } from '../../../../apps/fjordfall/src/controls/album/photo-crop.ts';
 
 const original = { width: 1280, height: 720 };
 const frame = { shape: 'Original', zoom: 1, x: .5, y: .5 } as const;

@@ -7,10 +7,10 @@ import {
 
 import { createTrout } from '../../../../apps/fjordfall/src/drawing/create-trout.ts';
 import { instantiate } from '../../../../apps/fjordfall/src/games/templates.ts';
+import { isTransmission, type Command, type Signal } from '../../../../apps/fjordfall/src/multiplayer/channels/room-protocol.ts';
 import type { RoomIdentity } from '../../../../apps/fjordfall/src/multiplayer/connect-room.ts';
 import { HostPermissions } from '../../../../apps/fjordfall/src/multiplayer/host-permissions.ts';
 import { RoomPlay } from '../../../../apps/fjordfall/src/multiplayer/room-play.ts';
-import { isTransmission, type Command, type Signal } from '../../../../apps/fjordfall/src/multiplayer/room-protocol.ts';
 import { idleInput } from '../../../../apps/fjordfall/src/play/solo-play.ts';
 import { createObject, createWorld } from '../../../../apps/fjordfall/src/world/fjord-world.ts';
 import { drivingPreset } from '../rules/driving-preset.ts';

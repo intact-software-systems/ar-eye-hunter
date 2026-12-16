@@ -1,7 +1,7 @@
 import * as THREE from 'three';
 
 import type { RainbowBridge } from '../../play/rainbow-bridge.ts';
-import type { CoveShore } from '../landscape/add-shore.ts';
+import type { CoveShore } from '../landscape/cove/add-shore.ts';
 
 const stripes = [0xf45c69, 0xff9e44, 0xffdb60, 0x54d5a2, 0x48acea, 0x9a77ee];
 const ivory = 0xfff3cb;

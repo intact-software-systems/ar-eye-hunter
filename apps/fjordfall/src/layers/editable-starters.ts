@@ -1,6 +1,6 @@
 import { createTrout } from '../drawing/create-trout.ts';
 import { GRID_SIZE, type Sketch } from '../drawing/extrusion.ts';
-import { starter, starterPatterns } from '../drawing/starters.ts';
+import { starter, starterPatterns } from '../drawing/guide/starters.ts';
 import { composeDrawing, drawingLayer, layerLimit, type Drawing } from './drawing-layers.ts';
 export const starterNames = ['Trout', 'Boat', 'Plane', 'Door', 'Car', 'House', 'Tree'] as const;
 

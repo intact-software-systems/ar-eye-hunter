@@ -5,8 +5,8 @@ import type { ThreeRigidModels } from '../../../../../packages/game-assets/three
 import type { PlayFrame } from '../../play/solo-play.ts';
 import type { Terrain } from '../../terrain/landscapes.ts';
 import type { WorldObject } from '../../world/fjord-world.ts';
-import { computeFootprint } from '../../world/footprint.ts';
-import type { CreationMesh } from '../creation-mesh.ts';
+import { computeFootprint } from '../../world/geometry/footprint.ts';
+import type { CreationMesh } from '../creations/creation-mesh.ts';
 import { disposeTree } from '../dispose-tree.ts';
 import { Butterfly } from '../face/butterfly.ts';
 import type { Planting } from '../landscape/meadow/compute-meadow.ts';

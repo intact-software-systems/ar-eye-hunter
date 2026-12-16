@@ -10,9 +10,9 @@ import {
     challengeCreation,
     challenges,
     starter
-} from '../../../../apps/fjordfall/src/drawing/starters.ts';
+} from '../../../../apps/fjordfall/src/drawing/guide/starters.ts';
 import type { LibraryVersion } from '../../../../apps/fjordfall/src/library/library-version.ts';
-import type { RoomChange } from '../../../../apps/fjordfall/src/multiplayer/room-edits.ts';
+import type { RoomChange } from '../../../../apps/fjordfall/src/multiplayer/publication/room-edits.ts';
 import { RoomSession } from '../../../../apps/fjordfall/src/multiplayer/room-session.ts';
 import { createClip } from '../../../../apps/fjordfall/src/parts/animation.ts';
 import type { ObjectPart } from '../../../../apps/fjordfall/src/parts/part-selection.ts';
@@ -485,12 +485,29 @@ it('keeps private slots locked throughout an in-flight room connection', async (
 });
 
 function leaseSession() {
-    return { acquire: vi.fn(async () => true), token: vi.fn((): string | undefined => 'lease'), preview: vi.fn(), release: vi.fn(), list: [] };
+    let active = false;
+    const acquire = vi.fn(async () => true);
+    return {
+        acquire: async () => {
+            active = await acquire();
+            return active;
+        },
+        grant: acquire,
+        get active() {
+            return active;
+        },
+        token: vi.fn((): string | undefined => active ? 'lease' : undefined),
+        preview: vi.fn(),
+        release() {
+            active = false;
+        },
+        list: []
+    };
 }
 async function joinRoom(
     studio: Studio,
     world: FjordWorld,
-    options: { leases: ReturnType<typeof leaseSession>; edit?: ReturnType<typeof vi.fn>; } = { leases: leaseSession() }
+    options: { leases: ReturnType<typeof leaseSession>; edit?: (proposal: FjordWorld) => void; } = { leases: leaseSession() }
 ) {
     const { leases, edit = vi.fn() } = options;
     await studio.files.save();
@@ -966,10 +983,12 @@ it('requires an active lease before editing and before apply, retaining a revoke
     const studio = await openStudio();
     const gate = createObject(studio.snapshot().world, 'gate', { x: 3, z: 2 });
     const world = { ...createWorld('shared'), objects: [gate] };
-    const leases = leaseSession(), edit = vi.fn();
+    const leases = leaseSession();
+    const proposals: FjordWorld[] = [];
+    const edit = (proposal: FjordWorld) => proposals.push(proposal);
     await joinRoom(studio, world, { leases, edit });
     studio.select(gate.id);
-    leases.acquire.mockResolvedValueOnce(false);
+    leases.grant.mockResolvedValueOnce(false);
     await studio.editCreation();
     expect(studio.snapshot().editing).toBeUndefined();
     await studio.editCreation();
@@ -978,10 +997,10 @@ it('requires an active lease before editing and before apply, retaining a revoke
     expect(leases.preview).toHaveBeenCalledWith(draft);
     leases.token.mockReturnValue(undefined);
     studio.applyChanges();
-    expect(edit).not.toHaveBeenCalled();
+    expect(proposals).toEqual([]);
     expect(studio.snapshot().draft).toEqual(draft);
     studio.cancelEdit();
-    expect(leases.release).toHaveBeenCalled();
+    expect(leases.active).toBe(false);
     await studio.dispose();
 });
 it('releases a late grant after the player switches away', async () => {
@@ -990,12 +1009,12 @@ it('releases a late grant after the player switches away', async () => {
     const leases = leaseSession(), grant = Promise.withResolvers<boolean>();
     await joinRoom(studio, { ...createWorld('shared'), objects: [gate] }, { leases });
     studio.select(gate.id);
-    leases.acquire.mockReturnValueOnce(grant.promise);
+    leases.grant.mockReturnValueOnce(grant.promise);
     const request = studio.editCreation();
     studio.mode('Draw');
     grant.resolve(true);
     await request;
-    expect(leases.release).toHaveBeenCalled();
+    expect(leases.active).toBe(false);
     expect(studio.snapshot().editing).toBeUndefined();
     await studio.dispose();
 });
@@ -1072,21 +1091,23 @@ it('skips the library write when the player moves the preview before storage ope
     const studio = await openStudio();
     studio.create();
     studio.beginPlacement('new');
-    const set = vi.fn();
+    const archived = new Map<string, LibraryVersion>();
     const ready = Promise.withResolvers<void>();
     openVersions.mockResolvedValueOnce({
         getEntries: async () => {
             await ready.promise;
             return [];
         },
-        set,
+        set: async (id: string, entry: LibraryVersion) => {
+            archived.set(id, entry);
+        },
         close: async () => true
     });
     const placing = studio.confirmPlacement();
     studio.placeAt({ x: 4, z: 3 });
     ready.resolve();
     await placing;
-    expect(set).not.toHaveBeenCalled();
+    expect(archived.size).toBe(0);
     expect(studio.snapshot().pending?.x).toBe(4);
     expect(studio.snapshot().world.objects).toHaveLength(0);
     await studio.dispose();
@@ -1094,12 +1115,20 @@ it('skips the library write when the player moves the preview before storage ope
 it('does not archive shared placements in a private library', async () => {
     const studio = await openStudio();
     await joinRoom(studio, { ...studio.snapshot().world, id: 'shared' });
-    openVersions.mockClear();
+    const archived = new Map<string, LibraryVersion>();
+    openVersions.mockResolvedValue({
+        getEntries: async () => [...archived.entries()],
+        set: async (id: string, entry: LibraryVersion) => {
+            archived.set(id, entry);
+        },
+        close: async () => true
+    });
     studio.create();
     studio.beginPlacement('new');
     await studio.confirmPlacement();
     expect(studio.snapshot().world.objects).toHaveLength(1);
-    expect(openVersions).not.toHaveBeenCalled();
+    expect(archived.size).toBe(0);
+    expect(studio.snapshot().world.objects[0].libraryVersion).toBeUndefined();
     await studio.dispose();
 });
 
@@ -1244,14 +1273,14 @@ it('undoes a personal build while retaining a different creation added by a frie
 it('refuses personal undo after a friend repaints the same pixel and sends no replacement', async () => {
     const studio = await openStudio();
     const world = studio.snapshot().world;
-    const edit = vi.fn();
-    const report = await joinRoom(studio, world, { leases: leaseSession(), edit });
+    const proposals: FjordWorld[] = [];
+    const report = await joinRoom(studio, world, { leases: leaseSession(), edit: (proposal) => proposals.push(proposal) });
     const painted = (ink: number) => ({ ...world.sketch, grid: world.sketch.grid.map((v, i) => i === 1 ? ink : v) });
     studio.paint(painted(2));
     report({ world: { ...world, sketch: painted(3) }, resetHistory: false });
     studio.history(false);
     expect(studio.sketch.grid[1]).toBe(3);
-    expect(edit).toHaveBeenCalledTimes(1);
+    expect(proposals.map((proposal) => proposal.sketch.grid[1])).toEqual([2]);
     expect(studio.snapshot().notice).toMatch(/another player/i);
     expect(studio.canRedo).toBe(false);
     await studio.dispose();
@@ -1275,8 +1304,8 @@ it('prevents queuing more changes behind a submitted workshop draft until the ow
     const studio = await openStudio();
     const gate = createObject(studio.snapshot().world, 'gate', { x: 3, z: 2 });
     const world = { ...createWorld('shared'), objects: [gate] };
-    const edit = vi.fn();
-    const report = await joinRoom(studio, world, { leases: leaseSession(), edit });
+    const proposals: FjordWorld[] = [];
+    const report = await joinRoom(studio, world, { leases: leaseSession(), edit: (proposal) => proposals.push(proposal) });
     studio.select(gate.id);
     await studio.editCreation();
     studio.update({ ...gate, name: 'Revised' });
@@ -1284,7 +1313,7 @@ it('prevents queuing more changes behind a submitted workshop draft until the ow
     expect.soft(studio.canUndo).toBe(false);
     studio.history(false);
     expect.soft(studio.commit({ ...studio.snapshot().world, name: 'More' })).toBe(false);
-    expect(edit).toHaveBeenCalledTimes(1);
+    expect(proposals.map((proposal) => [proposal.name, proposal.objects[0].name])).toEqual([[world.name, 'Revised']]);
     report({ world, resetHistory: true, notice: 'Returned' });
     expect(studio.commit({ ...world, name: 'More' })).toBe(true);
     await studio.dispose();

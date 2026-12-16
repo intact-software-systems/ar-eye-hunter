@@ -5,7 +5,7 @@ import {
     vi
 } from 'vitest';
 
-import { bindBuildGestures } from '../../../../apps/fjordfall/src/controls/bind-build-gestures.ts';
+import { bindBuildGestures } from '../../../../apps/fjordfall/src/controls/build/bind-build-gestures.ts';
 import { createObject, createWorld } from '../../../../apps/fjordfall/src/world/fjord-world.ts';
 import { Studio } from '../../../../apps/fjordfall/src/world/studio.ts';
 import { WorldLibrary } from '../../../../apps/fjordfall/src/world/world-library.ts';
@@ -48,8 +48,14 @@ function surface(studio: Studio) {
         placement: vi.fn(),
         pick: ({ x }: { x: number; }) => x < 0 ? undefined : { id: 'fish', block: (studio.snapshot().tool === 'Add' ? 4096 : 0) + x / 10, face: 4 },
         inRectangle: () => [],
-        orbit: vi.fn(),
-        pinch: vi.fn(),
+        yaw: 0,
+        orbit(dx: number) {
+            this.yaw += dx;
+        },
+        scale: 1,
+        pinch(_dx: number, _dy: number, zoom: number) {
+            this.scale *= zoom;
+        },
         focus: vi.fn()
     };
     const stop = bindBuildGestures({ canvas, scene, studio, actions: vi.fn() });
@@ -67,14 +73,14 @@ it('orbits by default and off the model, then paints one undoable stroke only on
     pointer('pointerdown', 0);
     pointer('pointermove', 20);
     pointer('pointerup', 20);
-    expect(scene.orbit).toHaveBeenCalled();
+    expect(scene.yaw).toBeLessThan(0);
     expect(studio.canUndo).toBe(false);
     studio.dragBrush(brush);
-    scene.orbit.mockClear();
+    const yaw = scene.yaw;
     pointer('pointerdown', -20);
     pointer('pointermove', 10);
     pointer('pointerup', 10);
-    expect(scene.orbit).toHaveBeenCalled();
+    expect(scene.yaw).toBeLessThan(yaw);
     expect(studio.canUndo).toBe(false);
     pointer('pointerdown', 0);
     pointer('pointermove', 20);
@@ -99,7 +105,7 @@ it.each(['pointercancel', 'lostpointercapture', 'pinch'])('cancels a Build brush
     if (event === 'pinch') {
         pointer('pointerdown', 30, 2);
         pointer('pointermove', 50, 2);
-        expect(scene.pinch).toHaveBeenCalled();
+        expect(scene.scale).toBeLessThan(1);
         pointer('pointerup', 50, 2);
     }
     else {

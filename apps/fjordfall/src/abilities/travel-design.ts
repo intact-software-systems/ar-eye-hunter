@@ -4,7 +4,7 @@ import type {
     WorldObject
 } from '../world/fjord-world.ts';
 import { defaults, setAbility } from './ability.ts';
-import { applyRecipe } from './motion-recipe.ts';
+import { applyRecipe } from './recipes/motion-recipe.ts';
 import { travelParts } from './travel-parts.ts';
 
 export const gaits = ['Walk', 'Crawl'] as const;

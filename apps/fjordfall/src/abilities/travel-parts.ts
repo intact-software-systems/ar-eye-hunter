@@ -11,6 +11,9 @@ interface TravelDimensions {
     readonly height: number;
 }
 
+interface TravelSize extends TravelDimensions {
+    readonly clearance: number;
+}
 interface TravelFit {
     readonly length: number;
     readonly clearance: number;
@@ -27,7 +30,7 @@ export function isTravelPart(pair: keyof typeof travelParts, part: TravelPart): 
     return part.asset === approved.asset && part.revision === approved.revision;
 }
 
-export function computeTravelSize(size: TravelDimensions, item: WorldObject) {
+export function computeTravelSize(size: TravelDimensions, item: WorldObject): TravelSize {
     const { bounds, clearance } = computeTravelFit(size, item);
     const scale = item.scale ?? 1;
     return {

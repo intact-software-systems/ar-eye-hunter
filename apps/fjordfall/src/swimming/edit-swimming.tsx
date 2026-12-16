@@ -6,12 +6,8 @@ import {
 
 import { jsonEquals } from '@shared/repository/state-utils.ts';
 
-import { swimIssue } from '../play/swim-issue.ts';
-import {
-    swimModes,
-    type Swimming,
-    type SwimPoint
-} from '../play/swim.ts';
+import { swimIssue } from '../play/swimming/swim-issue.ts';
+import { swimModes, type Swimming, type SwimPoint } from '../play/swimming/swim.ts';
 import type { FjordWorld, WorldObject } from '../world/fjord-world.ts';
 import type { Studio } from '../world/studio.ts';
 import { SwimLoop } from './swim-path.tsx';

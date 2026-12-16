@@ -1,7 +1,8 @@
 import { useState } from 'react';
 
 import type { WorldObject } from '../world/fjord-world.ts';
-import { LaunchHeader, LaunchStudio } from '../world/launch-studio.tsx';
+import { LaunchHeader } from '../world/launch/launch-header.tsx';
+import { LaunchStudio } from '../world/launch/launch-studio.tsx';
 import type { Studio } from '../world/studio.ts';
 import { MotionPreview } from './motion-preview.tsx';
 import { TravelAppearance } from './travel-appearance.tsx';

@@ -1,7 +1,7 @@
 import { jsonEquals } from '@shared/repository/state-utils.ts';
 
+import { computeStroke, type Stroke } from '../drawing/board/stroke.ts';
 import { AREA, createSketch, MAX_DEPTH, type Sketch } from '../drawing/extrusion.ts';
-import { computeStroke, type Stroke } from '../drawing/stroke.ts';
 
 export const directions = ['Front', 'Back', 'Centre'] as const;
 export const layerLimit = 8;

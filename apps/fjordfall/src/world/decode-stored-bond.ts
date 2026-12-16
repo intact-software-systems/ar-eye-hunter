@@ -1,0 +1,109 @@
+import { SELF } from '../rules/object-rule.ts';
+import {
+    type CompanionAffection,
+    type CompanionBond,
+    type CompanionHouse,
+    type CompanionPersonality,
+    type CompanionTrick,
+    type HomeDecoration
+} from './companion-choice.ts';
+
+export const maxCount = 9999;
+function isId(value: unknown): value is string {
+    return typeof value === 'string' && value !== SELF && /^[a-zA-Z0-9_-]{1,64}$/.test(value);
+}
+
+function isTrick(value: unknown): value is CompanionTrick {
+    if (
+        !value || typeof value !== 'object' || Object.keys(value).length !== 2 ||
+        !('name' in value && typeof value.name === 'string') || !('moves' in value && Array.isArray(value.moves))
+    ) {
+        return false;
+    }
+    const { name, moves } = value;
+    return name.length > 0 && name.length <= 20 && name === name.trim() &&
+        moves.length > 0 && moves.length <= 5 &&
+        [...moves].every((move) => move === 'Hop' || move === 'Spin' || move === 'Wiggle');
+}
+
+function areTricks(value: unknown): value is readonly CompanionTrick[] {
+    if (!Array.isArray(value) || value.length > 3) {
+        return false;
+    }
+    const tricks = [...value];
+    return tricks.every(isTrick) && new Set(tricks.map((trick) => trick.name.toLowerCase())).size === tricks.length;
+}
+
+function isDecoration(value: unknown): value is HomeDecoration {
+    return typeof value === 'string' && ['Empty', 'Flowers', 'Lantern', 'Tree', 'Cushion'].includes(value);
+}
+
+function isHouse(value: unknown): value is CompanionHouse {
+    return !!value && typeof value === 'object' && Object.keys(value).length === 4 &&
+        'roof' in value && (value.roof === 'Gable' || value.roof === 'Round' || value.roof === 'Flat') &&
+        'paint' in value && (value.paint === 'Berry' || value.paint === 'Lagoon' || value.paint === 'Honey') &&
+        'left' in value && isDecoration(value.left) && 'right' in value && isDecoration(value.right);
+}
+
+function isPersonality(value: unknown): value is CompanionPersonality {
+    return typeof value === 'string' && ['Curious', 'Playful', 'Brave', 'Shy'].includes(value);
+}
+
+function isCount(value: unknown): value is number {
+    return typeof value === 'number' && Number.isSafeInteger(value) && value >= 0 && value <= maxCount;
+}
+
+function isAffection(value: unknown): value is CompanionAffection {
+    return !!value && typeof value === 'object' && Object.keys(value).length === 3 &&
+        'Greet' in value && isCount(value.Greet) &&
+        'Pet' in value && isCount(value.Pet) &&
+        'Play' in value && isCount(value.Play);
+}
+
+const bondFields = [
+    'world',
+    'object',
+    'travelling',
+    'movement',
+    'tricks',
+    'house',
+    'personality',
+    'affection',
+    'growing'
+];
+
+export function isBond(value: unknown): value is CompanionBond {
+    return !!value && typeof value === 'object' && Object.keys(value).every((field) => bondFields.includes(field)) &&
+        'world' in value && isId(value.world) && 'object' in value && isId(value.object) &&
+        'travelling' in value && typeof value.travelling === 'boolean' &&
+        (!('movement' in value) || value.movement === 'Ground' || value.movement === 'Fly' ||
+            value.movement === 'Swim') &&
+        (!('tricks' in value) || areTricks(value.tricks)) && (!('house' in value) || isHouse(value.house)) &&
+        (!('personality' in value) || isPersonality(value.personality)) &&
+        (!('growing' in value) || typeof value.growing === 'boolean') &&
+        (!('affection' in value) || isAffection(value.affection));
+}
+
+export function decodeStoredBond(value: unknown): CompanionBond | undefined {
+    if (!value || typeof value !== 'object') {
+        return;
+    }
+    // Recover independent memories on read only. Reject malformed edits in full.
+    const bond = { ...value };
+    if ('tricks' in bond && !areTricks(bond.tricks)) {
+        delete bond.tricks;
+    }
+    if ('house' in bond && !isHouse(bond.house)) {
+        delete bond.house;
+    }
+    if ('personality' in bond && !isPersonality(bond.personality)) {
+        delete bond.personality;
+    }
+    if ('growing' in bond && typeof bond.growing !== 'boolean') {
+        delete bond.growing;
+    }
+    if ('affection' in bond && !isAffection(bond.affection)) {
+        delete bond.affection;
+    }
+    return isBond(bond) ? bond : undefined;
+}

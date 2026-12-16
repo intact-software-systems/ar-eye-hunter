@@ -1,8 +1,4 @@
-import {
-    remapPull,
-    visibleSurface,
-    type BlockStroke
-} from '../drawing/block-stroke.ts';
+import { computeStroke } from '../drawing/board/stroke.ts';
 import {
     AREA,
     computeVolume,
@@ -10,8 +6,12 @@ import {
     resolveFaceInk,
     type Volume
 } from '../drawing/extrusion.ts';
-import { sculptSurface } from '../drawing/sculpt-surface.ts';
-import { computeStroke } from '../drawing/stroke.ts';
+import {
+    remapPull,
+    visibleSurface,
+    type BlockStroke
+} from '../drawing/sculpt/block-stroke.ts';
+import { sculptSurface } from '../drawing/sculpt/sculpt-surface.ts';
 import { withFacePaint } from '../materials/face-paint.ts';
 import type { WorldObject } from '../world/fjord-world.ts';
 

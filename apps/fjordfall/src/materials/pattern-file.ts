@@ -1,7 +1,8 @@
 import Ajv from 'ajv';
+
 import { palette } from '../drawing/palette.ts';
 import { readPresetFile } from '../library/local-presets.ts';
-import { record } from '../world/is-world-shape.ts';
+import { record } from '../world/geometry/is-world-shape.ts';
 import type { PixelPattern } from './pixel-pattern.ts';
 
 export interface PatternFile {
@@ -9,7 +10,7 @@ export interface PatternFile {
     readonly name: string;
     readonly pattern: PixelPattern;
 }
-const valid = new Ajv({ strict: true }).compile<PatternFile>(record({
+export const isPatternFile = new Ajv({ strict: true }).compile<PatternFile>(record({
     format: { const: 'fjordfall-pattern-v1' },
     name: { type: 'string', maxLength: 40, pattern: '\\S' },
     pattern: record({
@@ -17,6 +18,7 @@ const valid = new Ajv({ strict: true }).compile<PatternFile>(record({
             type: 'array',
             minItems: 16,
             maxItems: 16,
+            contains: { type: 'integer', minimum: 1 },
             items: { type: 'integer', minimum: 0, maximum: palette.length }
         },
         turns: { type: 'integer', minimum: 0, maximum: 3 },
@@ -24,9 +26,6 @@ const valid = new Ajv({ strict: true }).compile<PatternFile>(record({
         channel: { enum: ['Both', 'Surface', 'Colour'] }
     })
 }));
-export function isPatternFile(value: unknown): value is PatternFile {
-    return valid(value) && value.pattern.tile.some(Boolean);
-}
 export function readPatternFile(file: Pick<File, 'size' | 'text'>) {
     return readPresetFile(file, 'pattern', isPatternFile);
 }

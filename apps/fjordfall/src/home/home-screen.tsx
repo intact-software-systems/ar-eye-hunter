@@ -14,12 +14,12 @@ import {
     useState
 } from 'react';
 
-import { DeviceSettings } from '../controls/device-settings.tsx';
+import { DeviceSettings } from '../controls/settings/device-settings.tsx';
 import type { SoundBank } from '../controls/sound-bank.ts';
 import { Adventures } from '../games/adventures.tsx';
 import { LibraryPanel } from '../library/library-panel.tsx';
 import { Together } from '../multiplayer/together.tsx';
-import { Thumbnail } from '../rules/rule-editor.tsx';
+import { Thumbnail } from '../rules/target-picker.tsx';
 import type { Terrain } from '../terrain/landscapes.ts';
 import { useResidentChoice } from '../terrain/resident-choice.tsx';
 import { residentFor } from '../terrain/residents.ts';

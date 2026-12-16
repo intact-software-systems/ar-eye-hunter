@@ -1,5 +1,5 @@
 import { expect, it } from 'vitest';
-import { PlayObject } from '../../../../apps/fjordfall/src/play/play-space.ts';
+import { PlayObject } from '../../../../apps/fjordfall/src/play/play-object.ts';
 
 import { createObject, createWorld } from '../../../../apps/fjordfall/src/world/fjord-world.ts';
 import { FILE_LIMIT, readWorldFile, validateWorld } from '../../../../apps/fjordfall/src/world/world-file.ts';

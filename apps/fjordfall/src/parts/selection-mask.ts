@@ -1,5 +1,5 @@
+import { computeStroke } from '../drawing/board/stroke.ts';
 import { AREA, GRID_SIZE } from '../drawing/extrusion.ts';
-import { computeStroke } from '../drawing/stroke.ts';
 
 export interface FacePoint {
     readonly block: number;

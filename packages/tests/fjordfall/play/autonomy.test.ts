@@ -4,17 +4,14 @@ import { createTrout } from '../../../../apps/fjordfall/src/drawing/create-trout
 import { behaviors, defaultBehavior } from '../../../../apps/fjordfall/src/play/autonomy.ts';
 import { moveObjects } from '../../../../apps/fjordfall/src/play/move-objects.ts';
 import { Participant } from '../../../../apps/fjordfall/src/play/participant.ts';
-import {
-    computeDistance,
-    computePlaySpace,
-    PlayObject,
-    walkingFootprint
-} from '../../../../apps/fjordfall/src/play/play-space.ts';
+import { computeDistance, walkingFootprint } from '../../../../apps/fjordfall/src/play/physics/collision.ts';
+import { computePlaySpace } from '../../../../apps/fjordfall/src/play/physics/play-space.ts';
+import { PlayObject } from '../../../../apps/fjordfall/src/play/play-object.ts';
 import { idleInput, SoloPlay } from '../../../../apps/fjordfall/src/play/solo-play.ts';
 import { SELF, type ObjectRule } from '../../../../apps/fjordfall/src/rules/object-rule.ts';
 import { createTerrain } from '../../../../apps/fjordfall/src/terrain/landscapes.ts';
 import { createObject, createWorld } from '../../../../apps/fjordfall/src/world/fjord-world.ts';
-import { computeFootprint, overlaps } from '../../../../apps/fjordfall/src/world/footprint.ts';
+import { computeFootprint, overlaps } from '../../../../apps/fjordfall/src/world/geometry/footprint.ts';
 import { validateWorld } from '../../../../apps/fjordfall/src/world/world-file.ts';
 
 const world = createWorld('bay');

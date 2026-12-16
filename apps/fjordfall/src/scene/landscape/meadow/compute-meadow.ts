@@ -10,7 +10,7 @@ import {
 } from '../../../terrain/voxel-world.ts';
 import { SPAWN } from '../../../world/cove.ts';
 import type { GroundPoint } from '../../../world/fjord-world.ts';
-import type { Footprint } from '../../../world/footprint.ts';
+import type { Footprint } from '../../../world/geometry/footprint.ts';
 
 export type Plant = 'Grass' | 'Flowers' | 'Reeds' | 'Pine' | 'Leaf';
 export interface Planting extends GroundPoint {

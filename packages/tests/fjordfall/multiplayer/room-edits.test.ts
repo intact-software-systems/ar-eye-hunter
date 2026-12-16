@@ -1,16 +1,12 @@
 import { expect, it } from 'vitest';
 
 import { createTrout } from '../../../../apps/fjordfall/src/drawing/create-trout.ts';
+import { RoomEdits, type RoomChange } from '../../../../apps/fjordfall/src/multiplayer/publication/room-edits.ts';
+import { unpackWorld } from '../../../../apps/fjordfall/src/multiplayer/publication/world-packet.ts';
 import type { Proposal, Revision } from '../../../../apps/fjordfall/src/multiplayer/room-document.ts';
-import { RoomEdits, type RoomChange } from '../../../../apps/fjordfall/src/multiplayer/room-edits.ts';
-import { unpackWorld } from '../../../../apps/fjordfall/src/multiplayer/world-packet.ts';
 import { createObject, createWorld } from '../../../../apps/fjordfall/src/world/fjord-world.ts';
-import {
-    openStudioView,
-    receiveRoomView,
-    updateStudioView,
-    type StudioView
-} from '../../../../apps/fjordfall/src/world/studio-view.ts';
+import { openStudioView, updateStudioView, type StudioView } from '../../../../apps/fjordfall/src/world/studio-view.ts';
+import { receiveRoomView } from '../../../../apps/fjordfall/src/world/studio/receive-room-view.ts';
 
 const world = createWorld('shared');
 function editor() {

@@ -1,7 +1,7 @@
 import { expect, it } from 'vitest';
 
+import { createMillDelivery } from '../../../../../apps/fjordfall/src/library/village/create-mill-delivery.ts';
 import { createWorkshop } from '../../../../../apps/fjordfall/src/library/village/create-workshop.ts';
-import { createMillDelivery } from '../../../../../apps/fjordfall/src/library/village/mill-delivery.ts';
 import { idleInput, SoloPlay } from '../../../../../apps/fjordfall/src/play/solo-play.ts';
 import { ResidentSite } from '../../../../../apps/fjordfall/src/scene/residents/resident-site.ts';
 import { createTerrain } from '../../../../../apps/fjordfall/src/terrain/landscapes.ts';

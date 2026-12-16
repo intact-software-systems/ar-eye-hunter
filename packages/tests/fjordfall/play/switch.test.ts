@@ -1,8 +1,9 @@
 import { expect, it } from 'vitest';
 
 import { createTrout } from '../../../../apps/fjordfall/src/drawing/create-trout.ts';
-import { copyWorld, externalReferences } from '../../../../apps/fjordfall/src/library/copy-world.ts';
-import { mechanismClip } from '../../../../apps/fjordfall/src/parts/mechanism.ts';
+import { copyWorld } from '../../../../apps/fjordfall/src/library/placement/copy-world.ts';
+import { externalReferences } from '../../../../apps/fjordfall/src/library/placement/external-references.ts';
+import { mechanismClip } from '../../../../apps/fjordfall/src/parts/mechanism-clip.ts';
 import type { ObjectPart } from '../../../../apps/fjordfall/src/parts/part-selection.ts';
 import { idleInput, SoloPlay } from '../../../../apps/fjordfall/src/play/solo-play.ts';
 import {

@@ -3,8 +3,8 @@ import * as THREE from 'three';
 import type { RigidInstance, ThreeRigidModels } from '../../../../../packages/game-assets/three/three-rigid-models.ts';
 
 import { travelParts } from '../../abilities/travel-parts.ts';
+import { stripedFin } from '../creations/striped-fin.ts';
 import { FaceExpression } from '../face/face-expression.ts';
-import { stripedFin } from '../striped-fin.ts';
 
 export interface ResidentPose {
     readonly tick: number;

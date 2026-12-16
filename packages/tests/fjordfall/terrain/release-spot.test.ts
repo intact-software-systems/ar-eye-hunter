@@ -1,6 +1,6 @@
 import { expect, it } from 'vitest';
 import { createTrout } from '../../../../apps/fjordfall/src/drawing/create-trout.ts';
-import { swimShore } from '../../../../apps/fjordfall/src/play/swim.ts';
+import { swimShore } from '../../../../apps/fjordfall/src/play/swimming/swimming-space.ts';
 import { releaseArea } from '../../../../apps/fjordfall/src/swimming/release-area.ts';
 import { createTerrain } from '../../../../apps/fjordfall/src/terrain/landscapes.ts';
 import { createObject, createWorld, type WorldObject } from '../../../../apps/fjordfall/src/world/fjord-world.ts';

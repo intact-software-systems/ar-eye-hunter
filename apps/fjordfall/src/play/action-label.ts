@@ -1,3 +1,5 @@
+import type { ApiJsonValue } from '@shared/api/api-json-value.ts';
+
 import type { WorldObject } from '../world/fjord-world.ts';
 
 export function actionLabelKey(world: string, item: WorldObject) {
@@ -12,7 +14,7 @@ export interface ActionLabel {
     readonly icon: typeof actionIcons[number];
     readonly name: string;
 }
-export function readActionLabel(value: unknown): ActionLabel | undefined {
+export function readActionLabel(value: ApiJsonValue | ActionLabel | undefined): ActionLabel | undefined {
     if (
         !value || typeof value !== 'object' || !('name' in value) || !('icon' in value) ||
         typeof value.name !== 'string'

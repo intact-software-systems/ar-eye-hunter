@@ -2,7 +2,7 @@ import * as THREE from 'three';
 
 import type { Terrain } from '../../terrain/landscapes.ts';
 import { groundLevel } from '../../terrain/voxel-world.ts';
-import type { CreationMesh } from '../creation-mesh.ts';
+import type { CreationMesh } from '../creations/creation-mesh.ts';
 import { WeatherShelter } from './weather-shelter.ts';
 import { WeatherSurfaces, type SurfaceView } from './weather-surfaces/weather-surfaces.ts';
 

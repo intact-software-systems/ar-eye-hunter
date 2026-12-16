@@ -2,7 +2,7 @@ import { expect, it } from 'vitest';
 
 import { defaults } from '../../../../apps/fjordfall/src/abilities/ability.ts';
 import { createTrout } from '../../../../apps/fjordfall/src/drawing/create-trout.ts';
-import { isTransmission } from '../../../../apps/fjordfall/src/multiplayer/room-protocol.ts';
+import { isTransmission } from '../../../../apps/fjordfall/src/multiplayer/channels/room-protocol.ts';
 import { idleInput, SoloPlay } from '../../../../apps/fjordfall/src/play/solo-play.ts';
 import {
     createObject,

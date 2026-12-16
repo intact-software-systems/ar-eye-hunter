@@ -11,7 +11,7 @@ import {
     launchNear,
     prepareLaunch,
     type LaunchKind
-} from '../../../../apps/fjordfall/src/world/launch.ts';
+} from '../../../../apps/fjordfall/src/world/release/launch.ts';
 import { validateWorld } from '../../../../apps/fjordfall/src/world/world-file.ts';
 
 const base = { ...createWorld('home'), sketch: createTrout() };

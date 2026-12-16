@@ -3,7 +3,7 @@ import { expect, it } from 'vitest';
 
 import { Daylight } from '../../../../../apps/fjordfall/src/scene/landscape/daylight.ts';
 import { computeMeadow } from '../../../../../apps/fjordfall/src/scene/landscape/meadow/compute-meadow.ts';
-import { TerrainMesh } from '../../../../../apps/fjordfall/src/scene/terrain-mesh.ts';
+import { TerrainMesh } from '../../../../../apps/fjordfall/src/scene/landscape/terrain-mesh.ts';
 import { createTerrain, type Terrain } from '../../../../../apps/fjordfall/src/terrain/landscapes.ts';
 import { SPAWN } from '../../../../../apps/fjordfall/src/world/cove.ts';
 

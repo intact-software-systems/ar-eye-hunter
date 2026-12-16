@@ -1,117 +1,25 @@
 import { computeCadenceBoundaryAtMs, isCadenceDue } from '@shared/resilience/timing/cadence.ts';
-import type { HostPermissions } from './host-permissions.ts';
-import { PoseStream, recoverFrame } from './pose-stream.ts';
 
 import {
     idleInput,
     SoloPlay,
     type PlayFrame,
-    type PlayInput,
-    type TickInput
+    type PlayInput
 } from '../play/solo-play.ts';
 import type { FjordWorld } from '../world/fjord-world.ts';
+import type { RoomLink } from './channels/room-link.ts';
+import { maxSounds, type Command, type Signal } from './channels/room-protocol.ts';
 import type { RoomIdentity } from './connect-room.ts';
-import type { RoomLink } from './room-link.ts';
-import {
-    maxSounds,
-    type Command,
-    type Signal,
-    type Snapshot
-} from './room-protocol.ts';
+import type { HostPermissions } from './host-permissions.ts';
+import { FrameStream } from './simulation/frame-stream.ts';
+import { recoverFrame } from './simulation/pose-stream.ts';
+import { RemotePlayers, sessionExpireMs } from './simulation/remote-players.ts';
 
 const cadenceMs = 50;
-const controlsExpireMs = 250;
-const sessionExpireMs = 2500;
-
-interface QueuedAction {
-    readonly data: Extract<Command, { kind: 'action'; }>;
-    readonly receivedAtMs: number;
-}
 
 interface PendingSound {
     readonly sound: PlayFrame['sounds'][number];
     readonly receivedAtMs: number;
-}
-
-class RemotePlayer implements TickInput {
-    private spectating = false;
-    syncRole(spectating: boolean) {
-        if (this.spectating !== spectating) {
-            this.clear();
-            this.spectating = spectating;
-        }
-    }
-    lastSeen = 0;
-    private lastMove = -Infinity;
-    private lastAction = -1;
-    private movement: PlayInput = idleInput;
-    private lookX = 0;
-    private lookY = 0;
-    readonly actions: QueuedAction[] = [];
-
-    move(data: Extract<Signal, { kind: 'move'; }>, nowMs: number) {
-        const previous = this.movementAt(nowMs);
-        this.lastMove = nowMs;
-        this.lastSeen = nowMs;
-        // Cumulative pointer travel survives replacement of an intermediate live sample.
-        this.movement = {
-            ...idleInput,
-            aspect: data.aspect,
-            move: data.move,
-            strafe: data.strafe,
-            lift: data.lift,
-            turn: data.turn,
-            lookX: previous.lookX + data.lookX - this.lookX,
-            lookY: previous.lookY + data.lookY - this.lookY
-        };
-        this.lookX = data.lookX;
-        this.lookY = data.lookY;
-    }
-
-    clear() {
-        this.actions.length = 0;
-        this.movement = idleInput;
-    }
-    recordAction(data: QueuedAction['data'], nowMs: number) {
-        if (data.seq <= this.lastAction) {
-            return;
-        }
-        this.lastAction = data.seq;
-        this.lastSeen = nowMs;
-        this.expireActions(nowMs);
-        if (this.actions.length < 8) {
-            this.actions.push({ data, receivedAtMs: nowMs });
-        }
-    }
-
-    private expireActions(nowMs: number) {
-        while (this.actions.length && nowMs - this.actions[0].receivedAtMs > sessionExpireMs) {
-            this.actions.shift();
-        }
-    }
-
-    private movementAt(nowMs: number): PlayInput {
-        return nowMs - this.lastMove > controlsExpireMs
-            ? { ...idleInput, aspect: this.movement.aspect }
-            : this.movement;
-    }
-
-    get aspect() {
-        return this.movement.aspect;
-    }
-
-    sample(): PlayInput {
-        const nowMs = performance.now();
-        const movement = this.movementAt(nowMs);
-        this.movement = { ...movement, lookX: 0, lookY: 0 };
-        this.expireActions(nowMs);
-        const action = this.actions.shift();
-        if (!action) {
-            return movement;
-        }
-        const { aspect, interact, lights, honk } = action.data;
-        return { ...movement, aspect, interact, lights, honk, camera: action.data.camera };
-    }
 }
 
 export namespace RoomPlay {
@@ -131,15 +39,14 @@ export class RoomPlay {
     private readonly sharedBuild = Promise.withResolvers<void>();
     readonly builtTogether = this.sharedBuild.promise;
     private reportedBuild = false;
-    private readonly stream = new PoseStream();
-    private readonly capacity: number;
+    private readonly stream: FrameStream;
+    private readonly players: RemotePlayers;
     private paused = false;
     private readonly identity: RoomIdentity;
     private readonly round: number;
     private readonly link: RoomPlay.Link;
     private readonly simulation: SoloPlay | undefined;
-    private readonly guests = new Map<string, RemotePlayer>();
-    private readonly departed = new Set<string>();
+
     // Render time paces simulation and publication. Network data ages even between renders.
     private elapsedMs = 0;
     private boundaryAtMs = 0;
@@ -155,27 +62,27 @@ export class RoomPlay {
     private issueUntil = 0;
 
     constructor(world: FjordWorld, identity: RoomIdentity, options: RoomPlay.Options) {
-        this.capacity = options.capacity ?? 4;
         this.identity = identity;
         this.round = options.round;
+        this.stream = new FrameStream(identity, options.round);
         this.link = options.link;
         this.simulation = identity.own === identity.director ? new SoloPlay(world) : undefined;
         if (this.simulation) {
             this.simulation.access = options.access;
         }
+        this.players = new RemotePlayers(identity, options.capacity ?? 4, this.simulation);
     }
 
     meetingPoint(id: string) {
-        if (this.departed.has(id)) {
+        if (this.players.departed.has(id)) {
             return;
         }
         return this.simulation?.meetingPoint(id);
     }
     pause(value: boolean) {
         this.paused = value;
-        for (const guest of this.guests.values()) {
-            guest.clear();
-        }
+        this.players.clear();
+
         this.pendingSounds = [];
     }
     advance(elapsed: number, input: PlayInput): PlayFrame | undefined {
@@ -195,7 +102,7 @@ export class RoomPlay {
             return this.advanceGuest(input, due);
         }
 
-        const frames = this.simulation.advanceRoom(elapsed, this.playerInputs(input));
+        const frames = this.simulation.advanceRoom(elapsed, this.players.playerInputs(input));
         if (!this.reportedBuild && this.simulation.builtTogether(this.identity.own)) {
             this.reportedBuild = true;
             this.sharedBuild.resolve();
@@ -203,52 +110,14 @@ export class RoomPlay {
         const own = frames.get(this.identity.own)!;
         this.queueSounds(own.sounds);
         if (due) {
-            const sounds = this.takeSounds();
-            const { poses, retained } = this.stream.sample(own, [...frames.values()]);
-            if (frames.size > 4) {
-                void this.publish({ ...this.snapshot(frames, own, sounds), poses, retained });
-            }
-            else {
-                for (const [sender, frame] of frames) {
-                    if (sender !== this.identity.own) {
-                        void this.publish(
-                            { kind: 'frame', round: this.round, retained, frame: { ...frame, poses, sounds } },
-                            sender
-                        );
-                    }
-                }
-            }
+            this.stream.publish(frames, this.takeSounds(), (signal, to) => void this.publish(signal, to));
         }
         return this.issue ? { ...own, message: this.issue } : own;
     }
 
-    private snapshot(frames: ReadonlyMap<string, PlayFrame>, own: PlayFrame, sounds: PlayFrame['sounds']): Snapshot {
-        const players = new Map(own.players.map((player) => [player.id, player]));
-        const views = [];
-        for (const [id, frame] of frames) {
-            if (id === this.identity.own) {
-                continue;
-            }
-            const host = frame.players.find((player) => player.id === this.identity.own);
-            if (host) {
-                players.set(host.id, host);
-            }
-            const { camera, occupied, speed, prompt, message, game } = frame;
-            views.push({ id, camera, occupied, speed, prompt, message, game });
-        }
-        return {
-            kind: 'snapshot',
-            round: this.round,
-            tick: own.tick,
-            poses: own.poses,
-            sounds,
-            players: [...players.values()],
-            views
-        };
-    }
     signal(sender: string, data: Signal) {
         if (data.kind === 'move' && this.simulation && data.round === this.round) {
-            this.guest(sender)?.move(data, performance.now());
+            this.players.guest(sender)?.move(data, performance.now());
         }
         if (
             data.kind === 'snapshot' && !this.simulation && data.round === this.round &&
@@ -308,53 +177,11 @@ export class RoomPlay {
             return;
         }
         if (data.kind === 'depart') {
-            this.guests.delete(sender);
-            this.departed.add(sender);
+            this.players.depart(sender);
+
             return;
         }
-        this.guest(sender)?.recordAction(data, performance.now());
-    }
-
-    private playerInputs(input: PlayInput) {
-        const inputs = new Map<string, PlayInput | TickInput>([[this.identity.own, input]]);
-        const nowMs = performance.now();
-        for (const [sender, guest] of this.guests) {
-            const access = this.simulation?.access;
-            if (access && !access.members.has(sender)) {
-                this.guests.delete(sender);
-                continue;
-            }
-            guest.syncRole(access?.members.get(sender)?.role === 'Spectator');
-            if (nowMs - guest.lastSeen > sessionExpireMs || inputs.size >= this.capacity) {
-                guest.actions.length = 0;
-                continue;
-            }
-            inputs.set(sender, guest);
-        }
-        return inputs;
-    }
-
-    private guest(sender: string) {
-        if (sender === this.identity.own || this.departed.has(sender)) {
-            return;
-        }
-        const existing = this.guests.get(sender);
-        const spectating = this.simulation?.access?.members.get(sender)?.role === 'Spectator';
-        if (existing) {
-            existing.syncRole(spectating);
-            return existing;
-        }
-        if (this.guests.size >= this.capacity - 1) {
-            const stale = [...this.guests].find(([, guest]) => performance.now() - guest.lastSeen > sessionExpireMs);
-            if (!stale) {
-                return;
-            }
-            this.guests.delete(stale[0]);
-        }
-        const guest = new RemotePlayer();
-        guest.syncRole(spectating);
-        this.guests.set(sender, guest);
-        return guest;
+        this.players.guest(sender)?.recordAction(data, performance.now());
     }
 
     private advanceGuest(input: PlayInput, due: boolean) {

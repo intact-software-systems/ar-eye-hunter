@@ -1,5 +1,6 @@
 import { expect, it } from 'vitest';
-import { libraryBackup, previewBackup, readBackup } from '../../../../apps/fjordfall/src/library/library-backup.ts';
+import { libraryBackup, readBackup } from '../../../../apps/fjordfall/src/library/backup/library-backup.ts';
+import { previewBackup } from '../../../../apps/fjordfall/src/library/backup/preview-backup.ts';
 import type { LibraryVersion } from '../../../../apps/fjordfall/src/library/library-version.ts';
 import { createObject, createWorld } from '../../../../apps/fjordfall/src/world/fjord-world.ts';
 import { WorldLibrary } from '../../../../apps/fjordfall/src/world/world-library.ts';
@@ -8,7 +9,7 @@ const root: LibraryVersion = { format: 1, id: 'first', parent: '', kind: 'World'
 const next = { ...root, id: 'next', parent: root.id, description: 'Night' };
 const other = { ...root, id: 'other', folder: 'Islands' };
 const conflict = { ...root, description: 'Changed here' };
-const file = (data: unknown) => new File([JSON.stringify(data)], 'test.json');
+const file = (data: object | null) => new File([JSON.stringify(data)], 'test.json');
 
 it('round trips a versioned library with a parent-first restore, skipping exact copies', async () => {
     const json = libraryBackup([next, root, other]).right!;

@@ -1,8 +1,5 @@
-import {
-    SELF,
-    type ObjectRule,
-    type sounds
-} from '../rules/object-rule.ts';
+import { SELF, type ObjectRule } from '../rules/object-rule.ts';
+import type { sounds } from '../rules/rule-actions.ts';
 import type { WorldObject } from '../world/fjord-world.ts';
 
 export const abilities = [

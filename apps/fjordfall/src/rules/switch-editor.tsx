@@ -1,9 +1,11 @@
 import { useState } from 'react';
 
 import type { WorldObject } from '../world/fjord-world.ts';
-import { arrivalTriggers, SELF, type RuleAction } from './object-rule.ts';
-import { computeRuleCandidate, targetLabel } from './rule-draft.ts';
+import { arrivalTriggers, SELF } from './object-rule.ts';
+import type { RuleAction } from './rule-actions.ts';
+import { computeRuleCandidate } from './rule-draft.ts';
 import type { RuleFocus } from './rule-editor.tsx';
+import { targetLabel } from './rule-sentence.ts';
 
 const switchTriggers = ['Interact', ...arrivalTriggers] as const;
 const responses = ['Switch on', 'Stop animation', 'Toggle animation'] as const;

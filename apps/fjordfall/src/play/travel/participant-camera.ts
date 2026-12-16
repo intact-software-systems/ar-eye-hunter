@@ -1,0 +1,101 @@
+import {
+    Euler,
+    Quaternion,
+    Vector3
+} from 'three';
+
+import { BLOCK_SIZE } from '../../drawing/extrusion.ts';
+import { sampleAnimation } from '../../parts/animation.ts';
+import { step, type Participant } from '../participant.ts';
+import type { PlaySpace } from '../physics/play-space.ts';
+import type { PlayObject } from '../play-object.ts';
+import type { PlayFrame } from '../solo-play.ts';
+import { eyeHeight, verticalFovDegrees } from '../visibility.ts';
+import { computeChaseOffset } from './compute-chase-offset.ts';
+
+function chaseDistance(player: Participant) {
+    if (!player.thirdPerson) {
+        return 0;
+    }
+    const driver = player.driver;
+    if (driver) {
+        const size = driver.travelSize ?? driver.box;
+        const radius = Math.hypot(size.width, size.depth) / 2;
+        const tangent = Math.tan(verticalFovDegrees * Math.PI / 360);
+        const widthFit = radius / (Math.max(.25, player.aspect) * tangent * .9);
+        return driver.item.abilities?.rideable
+            ? Math.max(4, driver.bounds.height + 2, widthFit + radius)
+            : Math.max(3, driver.bounds.height * 2 + 2, widthFit + radius);
+    }
+    return 4;
+}
+
+export function participantCamera(player: Participant, space: PlaySpace, tick: number): PlayFrame['camera'] {
+    const { x, z } = player.driver?.box ?? player.pedestrian;
+    const riding = player.driver?.item.abilities?.rideable;
+    const y = player.driver && riding
+        ? player.driver.deck + eyeHeight
+        : player.driver
+        ? player.driver.elevation + (player.driver.travelSize?.clearance ?? 0) + player.driver.bounds.height +
+            (player.driver.load?.bounds.height ?? 0) + 0.35
+        : player.eyes.y;
+    const offset = computeChaseOffset({
+        origin: { x, y, z },
+        yaw: player.yaw,
+        distance: chaseDistance(player),
+        slope: .35,
+        continuous: false,
+        subject: player.driver,
+        objects: space.objects,
+        terrain: undefined
+    });
+    const camera = player.mounted && player.driver?.mount && player.driver.item.camera
+        ? mountedView(player.driver, tick)
+        : undefined;
+    const tilt = riding && player.driver && offset
+        ? Math.atan2(offset * .35 + (player.driver.bounds.height + eyeHeight) / 2, offset)
+        : offset
+        ? player.driver ? .45 : .10
+        : 0;
+    return camera ??
+        {
+            x: x + Math.sin(player.yaw) * offset,
+            z: z + Math.cos(player.yaw) * offset,
+            y: y + offset * 0.35,
+            yaw: player.yaw,
+            pitch: player.pitch - tilt
+        };
+}
+function mountedView(driver: PlayObject, tick: number): PlayFrame['camera'] {
+    const camera = driver.item.camera!;
+    const radians = Math.PI / 180;
+    const position = new Vector3().fromArray(driver.mount!);
+    const orientation = new Quaternion().setFromEuler(
+        new Euler(camera.pitch * radians, camera.yaw * radians, 0, 'YXZ')
+    );
+    for (const anchor of driver.cameraTracks) {
+        const start = driver.animations.get(anchor.part.id);
+        if (!anchor.part.clip || start === undefined) {
+            continue;
+        }
+        const pose = sampleAnimation(anchor.part.clip, (tick - start) * step);
+        const pivot = new Vector3().fromArray(anchor.pivot);
+        const [x, y, z] = pose.rotation;
+        const turn = new Quaternion().setFromEuler(new Euler(x * radians, y * radians, z * radians));
+        position.sub(pivot).multiplyScalar(pose.scale).applyQuaternion(turn).add(pivot).addScaledVector(
+            new Vector3(...pose.translation),
+            BLOCK_SIZE * (driver.item.scale ?? 1)
+        );
+        orientation.premultiply(turn);
+    }
+    const parent = new Quaternion().setFromEuler(new Euler(0, driver.modelYaw(driver.box.yaw), 0));
+    position.applyQuaternion(parent);
+    const angles = new Euler().setFromQuaternion(orientation.premultiply(parent), 'YXZ');
+    return {
+        x: driver.box.x + position.x,
+        z: driver.box.z + position.z,
+        y: driver.elevation + (driver.travelSize?.clearance ?? 0) + position.y,
+        yaw: angles.y,
+        pitch: angles.x
+    };
+}

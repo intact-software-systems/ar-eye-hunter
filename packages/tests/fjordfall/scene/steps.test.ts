@@ -3,9 +3,9 @@ import { expect, it } from 'vitest';
 import { defaults } from '../../../../apps/fjordfall/src/abilities/ability.ts';
 import { computeTravelSize } from '../../../../apps/fjordfall/src/abilities/travel-parts.ts';
 import { computeSize, computeVolume } from '../../../../apps/fjordfall/src/drawing/extrusion.ts';
-import { starter } from '../../../../apps/fjordfall/src/drawing/starters.ts';
+import { starter } from '../../../../apps/fjordfall/src/drawing/guide/starters.ts';
 import { idleInput, SoloPlay } from '../../../../apps/fjordfall/src/play/solo-play.ts';
-import { CreationMesh } from '../../../../apps/fjordfall/src/scene/creation-mesh.ts';
+import { CreationMesh } from '../../../../apps/fjordfall/src/scene/creations/creation-mesh.ts';
 import { createObject, createWorld, type WorldObject } from '../../../../apps/fjordfall/src/world/fjord-world.ts';
 
 const world = createWorld('steps');

@@ -1,7 +1,7 @@
 import { expect, it } from 'vitest';
-import { remapPull, sculptStroke, type BlockStroke } from '../../../../apps/fjordfall/src/drawing/block-stroke.ts';
 import { createTrout } from '../../../../apps/fjordfall/src/drawing/create-trout.ts';
 import { AREA, computeVolume, createSketch, GRID_SIZE } from '../../../../apps/fjordfall/src/drawing/extrusion.ts';
+import { remapPull, sculptStroke, type BlockStroke } from '../../../../apps/fjordfall/src/drawing/sculpt/block-stroke.ts';
 import { createObject, createWorld } from '../../../../apps/fjordfall/src/world/fjord-world.ts';
 
 const at = 12 * GRID_SIZE + 7;

@@ -2,8 +2,7 @@ import { readFile } from 'node:fs/promises';
 import * as THREE from 'three';
 import {
     expect,
-    it,
-    vi
+    it
 } from 'vitest';
 
 import { ResidentActor } from '../../../../../apps/fjordfall/src/scene/residents/resident-actor.ts';
@@ -58,11 +57,12 @@ it('cancels pending art on teardown without redrawing an abandoned scene', async
     const pending = Promise.withResolvers<Response>();
     const models = new ThreeRigidModels({ files, baseUrl: '', fetch: async () => pending.promise, parse: parseRigidModel });
     const actor = new ResidentActor('Kite');
-    const redraw = vi.fn();
+    const staleFrames: string[] = [];
+    const redraw = () => staleFrames.push(actor.root.uuid);
     const flight = actor.load(models, redraw);
     actor.dispose();
     actor.dispose();
     pending.resolve(await readModel('feather-wing'));
     await flight;
-    expect(redraw).not.toHaveBeenCalled();
+    expect(staleFrames).toEqual([]);
 });

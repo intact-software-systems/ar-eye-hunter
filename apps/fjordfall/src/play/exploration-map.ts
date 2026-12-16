@@ -3,7 +3,7 @@ import { groundLevel, terrainCell } from '../terrain/voxel-world.ts';
 import { COVE_GROUND, SPAWN } from '../world/cove.ts';
 import type { FjordWorld, GroundPoint } from '../world/fjord-world.ts';
 import type { PlayFrame, WalkingView } from './solo-play.ts';
-import type { SwimmerView } from './swimmer-view.ts';
+import type { SwimmerView } from './swimming/swimmer-view.ts';
 
 export interface Waypoint extends GroundPoint {
     readonly name: string;

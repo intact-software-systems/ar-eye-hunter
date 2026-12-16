@@ -1,7 +1,7 @@
 import { expect, it } from 'vitest';
 
 import { sampleAnimation } from '../../../../apps/fjordfall/src/parts/animation.ts';
-import { mechanismClip } from '../../../../apps/fjordfall/src/parts/mechanism.ts';
+import { mechanismClip } from '../../../../apps/fjordfall/src/parts/mechanism-clip.ts';
 
 it('opens a hinge about its chosen axis and holds at the stop', () => {
     const clip = mechanismClip({ kind: 'Hinge', axis: 'z', degrees: 90, backwards: true });

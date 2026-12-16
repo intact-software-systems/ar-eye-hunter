@@ -2,7 +2,7 @@ import { expect, it } from 'vitest';
 
 import type { ObjectPart } from '../../../../apps/fjordfall/src/parts/part-selection.ts';
 import type { ObjectRule } from '../../../../apps/fjordfall/src/rules/object-rule.ts';
-import { toRuleSentence } from '../../../../apps/fjordfall/src/rules/rule-draft.ts';
+import { toRuleSentence } from '../../../../apps/fjordfall/src/rules/rule-sentence.ts';
 import { createObject, createWorld } from '../../../../apps/fjordfall/src/world/fjord-world.ts';
 import { validateWorld } from '../../../../apps/fjordfall/src/world/world-file.ts';
 

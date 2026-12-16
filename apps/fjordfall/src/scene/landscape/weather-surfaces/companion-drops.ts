@@ -1,7 +1,7 @@
 import * as THREE from 'three';
 
 import { BLOCK_SIZE } from '../../../drawing/extrusion.ts';
-import type { CreationMesh } from '../../creation-mesh.ts';
+import type { CreationMesh } from '../../creations/creation-mesh.ts';
 import { SurfaceFrame } from '../../surface-frame.ts';
 import type { VoxelMesh } from '../../voxel-mesh.ts';
 import type { WeatherShelter } from '../weather-shelter.ts';

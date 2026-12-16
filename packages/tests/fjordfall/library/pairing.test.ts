@@ -1,5 +1,5 @@
 import { expect, it } from 'vitest';
-import { IncomingBackup, pairingCode, readPairing } from '../../../../apps/fjordfall/src/library/pairing.ts';
+import { IncomingBackup, pairingCode, readPairing } from '../../../../apps/fjordfall/src/library/backup/pairing.ts';
 
 const offer = { type: 'offer', id: crypto.randomUUID(), expires: 300000, sdp: 'v=0\r\nm=application 9 UDP/DTLS/SCTP webrtc-datachannel\r\n' } as const;
 it('limits a pairing to five minutes and binds the answer to the original invitation', () => {

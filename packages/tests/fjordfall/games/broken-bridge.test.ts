@@ -1,10 +1,10 @@
 import { expect, it } from 'vitest';
 
-import { starter, starterPatterns } from '../../../../apps/fjordfall/src/drawing/starters.ts';
+import { starter, starterPatterns } from '../../../../apps/fjordfall/src/drawing/guide/starters.ts';
 import { createAdventure } from '../../../../apps/fjordfall/src/games/create-adventure.ts';
 import { wholeCreation } from '../../../../apps/fjordfall/src/parts/animation-track.ts';
 import { transportClip } from '../../../../apps/fjordfall/src/parts/transport/transport-clip.ts';
-import { PlayObject } from '../../../../apps/fjordfall/src/play/play-space.ts';
+import { PlayObject } from '../../../../apps/fjordfall/src/play/play-object.ts';
 import { idleInput, SoloPlay } from '../../../../apps/fjordfall/src/play/solo-play.ts';
 import { SELF, type ObjectRule } from '../../../../apps/fjordfall/src/rules/object-rule.ts';
 import { terrainCell } from '../../../../apps/fjordfall/src/terrain/voxel-world.ts';

@@ -1,7 +1,7 @@
 import * as THREE from 'three';
 
 import { computeVolume, type Sketch } from '../drawing/extrusion.ts';
-import type { CreationMesh } from './creation-mesh.ts';
+import type { CreationMesh } from './creations/creation-mesh.ts';
 
 export type LifeReaction = 'Awaken' | 'Look' | 'Bounce' | 'Proud' | 'Peek';
 

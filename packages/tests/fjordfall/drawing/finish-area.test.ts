@@ -13,7 +13,7 @@ import {
     computeFinishArea,
     type FinishScope
 } from '../../../../apps/fjordfall/src/materials/finish-area.ts';
-import { CreationMesh } from '../../../../apps/fjordfall/src/scene/creation-mesh.ts';
+import { CreationMesh } from '../../../../apps/fjordfall/src/scene/creations/creation-mesh.ts';
 import { SurfaceAtlas } from '../../../../apps/fjordfall/src/scene/voxel-mesh.ts';
 import {
     createObject,
@@ -21,8 +21,8 @@ import {
     type FjordWorld,
     type WorldObject
 } from '../../../../apps/fjordfall/src/world/fjord-world.ts';
+import type { WorkspaceSlot } from '../../../../apps/fjordfall/src/world/storage/workspace-slot.ts';
 import { Studio } from '../../../../apps/fjordfall/src/world/studio.ts';
-import type { WorkspaceSlot } from '../../../../apps/fjordfall/src/world/workspace-slot.ts';
 import { inspectWorld } from '../../../../apps/fjordfall/src/world/world-file.ts';
 import { WorldLibrary } from '../../../../apps/fjordfall/src/world/world-library.ts';
 

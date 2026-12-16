@@ -1,6 +1,8 @@
 import { groundLevel } from '../../terrain/voxel-world.ts';
-import { onGround, overlaps, type Footprint } from '../../world/footprint.ts';
-import { blocked, collisionStride, type PlayObject, type PlaySpace } from '../play-space.ts';
+import { onGround, overlaps, type Footprint } from '../../world/geometry/footprint.ts';
+import type { PlayObject } from '../play-object.ts';
+import { collisionStride } from './collision.ts';
+import { blocked, type PlaySpace } from './play-space.ts';
 
 interface Destination {
     readonly x: number;

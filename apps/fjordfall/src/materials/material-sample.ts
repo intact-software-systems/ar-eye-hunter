@@ -1,3 +1,5 @@
+import type { ApiJsonValue } from '@shared/api/api-json-value.ts';
+
 import { GRID_SIZE, type Sketch } from '../drawing/extrusion.ts';
 import { palette } from '../drawing/palette.ts';
 import { projectBlocks, type sides } from '../layers/block-projections.ts';
@@ -13,7 +15,7 @@ export function materialSample(sketch: Sketch, item: WorldObject | undefined, si
         used: [...new Set(inks.filter(Boolean))]
     };
 }
-export function favouriteInks(entries: readonly (readonly [string, unknown])[]) {
+export function favouriteInks(entries: readonly (readonly [string, ApiJsonValue])[]) {
     return entries.flatMap(([key, active]) => {
         const ink = Number(key);
         return active === true && String(ink) === key && Number.isInteger(ink) && ink > 0 && ink <= palette.length

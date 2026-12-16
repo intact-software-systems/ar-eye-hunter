@@ -5,17 +5,17 @@ import {
 } from 'react';
 
 import type { FjordWorld } from '../world/fjord-world.ts';
+import { savedWorldLabel } from './favourites/world-favourites.ts';
+import {
+    FavouriteNotice,
+    useFavouriteWorlds,
+    WorldStar
+} from './favourites/world-star.tsx';
 import { LandscapePreview } from './landscape-preview.tsx';
 import { landscapes, type Terrain } from './landscapes.ts';
 import { MeetResidents, ResidentPortrait } from './resident-choice.tsx';
 import { residentFor, type ResidentName } from './residents.ts';
 import { starterTerrain, swimStarter } from './starter-terrain.ts';
-import { savedWorldLabel } from './world-favourites.ts';
-import {
-    FavouriteNotice,
-    useFavouriteWorlds,
-    WorldStar
-} from './world-star.tsx';
 import './world-choices.css';
 
 const allLandscapes = landscapes.map(starterTerrain);

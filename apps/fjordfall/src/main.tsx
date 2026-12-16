@@ -7,21 +7,21 @@ import {
 } from 'react';
 import { createRoot } from 'react-dom/client';
 
-import { DevicePreferences } from './controls/device-settings.tsx';
+import { StudioHeader } from './controls/actions/studio-header.tsx';
 import { ReturnToPlay } from './controls/return-to-play.ts';
+import { DevicePreferences } from './controls/settings/device-settings.tsx';
 import { SoundBank } from './controls/sound-bank.ts';
-import { StudioHeader } from './controls/studio-header.tsx';
 import { DrawingTools } from './drawing/drawing-tools.tsx';
-import { RevisionPreview } from './drawing/revision-preview.tsx';
-import { useChallenge } from './drawing/use-challenge.ts';
+import { useChallenge } from './drawing/guide/use-challenge.ts';
+import { RevisionPreview } from './drawing/revision/revision-preview.tsx';
 import { HomeScreen } from './home/home-screen.tsx';
 import { RoomNote } from './multiplayer/quick-messages.tsx';
 import { Stage } from './scene/stage.tsx';
+import { FavouriteWorlds } from './terrain/favourites/world-star.tsx';
 import { ResidentPreferences } from './terrain/resident-choice.tsx';
 import { residentFor } from './terrain/residents.ts';
-import { FavouriteWorlds } from './terrain/world-star.tsx';
+import { Inspector } from './world/build/inspector.tsx';
 import { createLocalLibrary } from './world/create-local-library.ts';
-import { Inspector } from './world/inspector.tsx';
 import { Studio } from './world/studio.ts';
 import './studio.css';
 

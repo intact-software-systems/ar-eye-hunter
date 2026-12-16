@@ -1,3 +1,5 @@
+import type { ApiJsonValue } from '@shared/api/api-json-value.ts';
+
 import { inside } from '../terrain/voxel-world.ts';
 import { COVE_GROUND } from '../world/cove.ts';
 import type { FjordWorld, GroundPoint } from '../world/fjord-world.ts';
@@ -33,7 +35,7 @@ export function editPins(pins: readonly MapPin[], change: PinChange): readonly M
     return [...pins, { id, name, x, z }];
 }
 
-function validPoint(world: FjordWorld, value: unknown): value is MapPin {
+function validPoint(world: FjordWorld, value: ApiJsonValue | MapPin): value is MapPin {
     if (
         !value || typeof value !== 'object' || !('x' in value) || !('z' in value) || !('name' in value) ||
         !('id' in value)
@@ -52,7 +54,10 @@ function validPoint(world: FjordWorld, value: unknown): value is MapPin {
         : Math.abs(x) <= COVE_GROUND[0].maxX && z >= COVE_GROUND[2].minZ && z <= COVE_GROUND[0].maxZ;
 }
 
-export function readPins(world: FjordWorld, value: unknown): readonly MapPin[] {
+export function readPins(
+    world: FjordWorld,
+    value: ApiJsonValue | readonly MapPin[] | undefined
+): readonly MapPin[] {
     if (value === undefined) {
         return [];
     }

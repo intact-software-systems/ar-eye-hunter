@@ -7,9 +7,9 @@ import {
 import * as THREE from 'three';
 
 import { createCompanionHouse } from '../scene/companion-house.ts';
-import { CreationMesh } from '../scene/creation-mesh.ts';
+import { CreationMesh } from '../scene/creations/creation-mesh.ts';
 import { disposeTree } from '../scene/dispose-tree.ts';
-import { startLifePerformance, type LifePerformance } from '../scene/life-performance.ts';
+import { startLifePerformance, type LifePerformance, type LifeStageView } from '../scene/life-performance.ts';
 import { SurfaceAtlas } from '../scene/voxel-mesh.ts';
 import type { CompanionHouse, TrickMove } from '../world/companion-choice.ts';
 import type { WorldObject } from '../world/fjord-world.ts';
@@ -31,7 +31,7 @@ type PreviewDrawing = WorldObject | readonly [WorldObject, WorldObject, WorldObj
 
 function useStage(drawing: PreviewDrawing, level = 3) {
     const canvas = useRef<HTMLCanvasElement>(null);
-    const stage = useRef<ReturnType<typeof createTrickStage> | undefined>(undefined);
+    const stage = useRef<TrickStageView | undefined>(undefined);
     const [failed, setFailed] = useState(false);
     useEffect(() => {
         const node = canvas.current;
@@ -114,7 +114,15 @@ export function computeTrickPose(move: TrickMove | undefined, progress: number, 
     };
 }
 
-export function createTrickStage(canvas: HTMLCanvasElement, drawing: PreviewDrawing, level = 3) {
+interface TrickStageView {
+    readonly life: LifeStageView;
+    readonly atlas: SurfaceAtlas;
+    readonly animated: boolean;
+    draw(pose: TrickPose): void;
+    showHome(design: CompanionHouse): void;
+    dispose(): void;
+}
+export function createTrickStage(canvas: HTMLCanvasElement, drawing: PreviewDrawing, level = 3): TrickStageView {
     const renderer = new THREE.WebGLRenderer({ canvas, antialias: level > 0, alpha: true });
     let atlas: SurfaceAtlas | undefined;
     const models: CreationMesh[] = [];

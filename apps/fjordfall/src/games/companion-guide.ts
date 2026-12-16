@@ -4,7 +4,7 @@ import {
     overlaps,
     projectedRadius,
     type Footprint
-} from '../world/footprint.ts';
+} from '../world/geometry/footprint.ts';
 import type { Adventure } from './create-adventure.ts';
 
 interface Crossing {
@@ -26,8 +26,12 @@ interface GuidePoint extends GroundPoint {
     readonly yaw: number;
 }
 
+interface RockClearance extends Crossing {
+    readonly obstacle: ReturnType<typeof computeSize>;
+    readonly vehicle: ReturnType<typeof computeSize>;
+}
 interface GuideInput {
-    readonly clearance?: ReturnType<typeof computeRockClearance>;
+    readonly clearance?: RockClearance;
     readonly origin: GuidePoint;
     readonly yaw: number;
     readonly target: string;
@@ -35,7 +39,7 @@ interface GuideInput {
     readonly hazard?: string;
 }
 
-export function computeRockClearance(world: FjordWorld, adventure: Adventure | undefined) {
+export function computeRockClearance(world: FjordWorld, adventure: Adventure | undefined): RockClearance | undefined {
     const crossing = adventure && crossings[adventure];
     if (!crossing) {
         return;

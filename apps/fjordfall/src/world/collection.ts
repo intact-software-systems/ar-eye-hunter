@@ -1,4 +1,5 @@
-import { copyWorld, externalReferences } from '../library/copy-world.ts';
+import { copyWorld } from '../library/placement/copy-world.ts';
+import { externalReferences } from '../library/placement/external-references.ts';
 import {
     createWorld,
     placeObject,

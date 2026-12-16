@@ -1,0 +1,30 @@
+import { onRainbowBridge } from '../../terrain/travel-surface.ts';
+import { groundLevel, supportAt } from '../../terrain/voxel-world.ts';
+import type { Footprint } from '../../world/geometry/footprint.ts';
+import type { Participant } from '../participant.ts';
+import type { PlaySpace } from '../physics/play-space.ts';
+
+export function updateFloor(player: Participant, space: PlaySpace, box: Footprint) {
+    if (!player.driver && onRainbowBridge(box, space)) {
+        return;
+    }
+    const driver = player.driver;
+    if (space.terrain) {
+        const floor = supportAt({
+            world: space.terrain,
+            point: box,
+            feet: driver?.floor ?? player.floor,
+            diving: driver ? driver.submarine : space.diving
+        });
+        if (driver) {
+            const level = floor ?? groundLevel(space.terrain, box, driver.submarine);
+            if (driver.altitude > 0) {
+                driver.altitude = Math.max(0, driver.floor + driver.altitude - level);
+            }
+            driver.floor = level;
+        }
+        else if (floor !== undefined) {
+            player.floor = floor;
+        }
+    }
+}

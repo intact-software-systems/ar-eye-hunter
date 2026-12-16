@@ -5,10 +5,10 @@ import { expect, it } from 'vitest';
 import { createTrout } from '../../../../../apps/fjordfall/src/drawing/create-trout.ts';
 import { AREA } from '../../../../../apps/fjordfall/src/drawing/extrusion.ts';
 import { idleInput, SoloPlay } from '../../../../../apps/fjordfall/src/play/solo-play.ts';
-import { CreationMesh } from '../../../../../apps/fjordfall/src/scene/creation-mesh.ts';
+import { CreationMesh } from '../../../../../apps/fjordfall/src/scene/creations/creation-mesh.ts';
 import { ResidentEncounter } from '../../../../../apps/fjordfall/src/scene/residents/resident-encounter.ts';
+import { editTerrain } from '../../../../../apps/fjordfall/src/terrain/edit-terrain.ts';
 import { starterTerrain } from '../../../../../apps/fjordfall/src/terrain/starter-terrain.ts';
-import { editTerrain } from '../../../../../apps/fjordfall/src/terrain/voxel-world.ts';
 import { createObject, createWorld } from '../../../../../apps/fjordfall/src/world/fjord-world.ts';
 import { parseRigidModel, ThreeRigidModels } from '../../../../game-assets/three/three-rigid-models.ts';
 

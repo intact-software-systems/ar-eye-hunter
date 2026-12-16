@@ -25,12 +25,12 @@ const cabin: CompanionHouse = { roof: 'Round', paint: 'Berry', left: 'Lantern', 
 const housed = { ...trained, house: cabin };
 const friend: CompanionBond = { ...housed, personality: 'Shy', affection: { Greet: 1, Pet: 2, Play: 3 } };
 
-function memory(initial?: unknown) {
-    const values = new Map<string, unknown>();
+function memory(initial?: object | null) {
+    const values = new Map<string, CompanionBond>();
     return {
         hydrate: async () => {},
         get: async (key: string) => values.has(key) ? values.get(key) : initial,
-        set: async (key: string, value: unknown) => {
+        set: async (key: string, value: CompanionBond) => {
             values.set(key, value);
         },
         delete: async (key: string) => values.delete(key),

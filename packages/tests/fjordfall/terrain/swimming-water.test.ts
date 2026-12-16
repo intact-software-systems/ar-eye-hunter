@@ -2,7 +2,8 @@ import { expect, it } from 'vitest';
 import { createTerrain } from '../../../../apps/fjordfall/src/terrain/landscapes.ts';
 import { starterTerrain, swimStarter } from '../../../../apps/fjordfall/src/terrain/starter-terrain.ts';
 import { lagoonSites, swimmingWater } from '../../../../apps/fjordfall/src/terrain/swimming-water.ts';
-import { terrainCell, validateTerrain } from '../../../../apps/fjordfall/src/terrain/voxel-world.ts';
+import { validateTerrain } from '../../../../apps/fjordfall/src/terrain/validate-terrain.ts';
+import { terrainCell } from '../../../../apps/fjordfall/src/terrain/voxel-world.ts';
 
 const island = createTerrain('Archipelago', 256, 715);
 const fish = { radius: 2.3, height: 1.6 };

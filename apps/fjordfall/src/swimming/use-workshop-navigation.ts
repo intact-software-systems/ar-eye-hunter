@@ -1,6 +1,6 @@
 import { useState } from 'react';
 
-import type { SwimPoint } from '../play/swim.ts';
+import type { SwimPoint } from '../play/swimming/swim.ts';
 import type { FjordWorld, WorldObject } from '../world/fjord-world.ts';
 import type { Destination } from '../world/release-creation.ts';
 import { startFinEdit, type FinEdit } from './fin-editor.tsx';

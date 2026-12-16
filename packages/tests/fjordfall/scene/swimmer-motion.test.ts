@@ -3,7 +3,7 @@ import { expect, it } from 'vitest';
 
 import { createTrout } from '../../../../apps/fjordfall/src/drawing/create-trout.ts';
 import { designSwimmer } from '../../../../apps/fjordfall/src/drawing/swimmer-design.ts';
-import { CreationMesh } from '../../../../apps/fjordfall/src/scene/creation-mesh.ts';
+import { CreationMesh } from '../../../../apps/fjordfall/src/scene/creations/creation-mesh.ts';
 import {
     createObject,
     createWorld,

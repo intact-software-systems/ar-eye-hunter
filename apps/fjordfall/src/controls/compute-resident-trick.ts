@@ -3,7 +3,7 @@ import {
     controlsMotion,
     setAbility
 } from '../abilities/ability.ts';
-import { applyRecipe } from '../abilities/motion-recipe.ts';
+import { applyRecipe } from '../abilities/recipes/motion-recipe.ts';
 import { proposeTravel, withTravelPart } from '../abilities/travel-design.ts';
 import { travelParts } from '../abilities/travel-parts.ts';
 import { hiddenSupport } from '../drawing/block-mount.ts';
@@ -15,9 +15,9 @@ import {
 } from '../drawing/extrusion.ts';
 import { fishProfile } from '../drawing/fish-profile.ts';
 import { defaultBehavior } from '../play/autonomy.ts';
-import { resolveSwimHeading } from '../play/swim-heading.ts';
+import { resolveSwimHeading } from '../play/swimming/resolve-swim-heading.ts';
 import { resolvedActions, SELF } from '../rules/object-rule.ts';
-import { stripedFin } from '../scene/striped-fin.ts';
+import { stripedFin } from '../scene/creations/striped-fin.ts';
 import { resolveSwimFit } from '../swimming/prepare-island.ts';
 import type { ResidentName } from '../terrain/residents.ts';
 import type { FjordWorld, WorldObject } from '../world/fjord-world.ts';

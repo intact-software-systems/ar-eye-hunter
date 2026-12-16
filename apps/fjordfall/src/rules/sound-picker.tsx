@@ -1,6 +1,6 @@
 import { useState } from 'react';
 
-import { instruments, type sounds } from './object-rule.ts';
+import { instruments, type sounds } from './rule-actions.ts';
 import { scoreOf } from './tunes.ts';
 
 interface SoundPickerProps {

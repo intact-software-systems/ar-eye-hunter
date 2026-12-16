@@ -1,18 +1,15 @@
 import type { ObjectPart } from '../parts/part-selection.ts';
+import { SELF, triggers, variableChecks, type RuleCondition, type RuleTrigger } from './object-rule.ts';
 import {
     actions,
     animationActions,
     isAnimationAction,
     namedActions,
-    SELF,
     simpleActions,
-    triggers,
-    variableChecks,
-    type RuleAction,
-    type RuleCondition,
-    type RuleTrigger
-} from './object-rule.ts';
-import { triggerLabels, type RuleDraft } from './rule-draft.ts';
+    type RuleAction
+} from './rule-actions.ts';
+import type { RuleDraft } from './rule-draft.ts';
+import { triggerLabels } from './rule-sentence.ts';
 import { SoundPicker } from './sound-picker.tsx';
 
 interface RuleFieldsProps {

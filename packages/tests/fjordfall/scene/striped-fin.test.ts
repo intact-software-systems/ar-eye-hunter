@@ -3,11 +3,12 @@ import { createElement } from 'react';
 import { renderToStaticMarkup } from 'react-dom/server';
 import * as THREE from 'three';
 import { afterEach, expect, it, vi } from 'vitest';
+import { recordDisposals } from '../../game-assets/three/record-disposals.ts';
 
 import { AREA } from '../../../../apps/fjordfall/src/drawing/extrusion.ts';
 import { createClip } from '../../../../apps/fjordfall/src/parts/animation.ts';
 import { idleInput, SoloPlay } from '../../../../apps/fjordfall/src/play/solo-play.ts';
-import { CreationMesh } from '../../../../apps/fjordfall/src/scene/creation-mesh.ts';
+import { CreationMesh } from '../../../../apps/fjordfall/src/scene/creations/creation-mesh.ts';
 import { FjordScene } from '../../../../apps/fjordfall/src/scene/fjord-scene.ts';
 import { GraphicsQuality } from '../../../../apps/fjordfall/src/scene/graphics-quality.ts';
 import * as previewCanvas from '../../../../apps/fjordfall/src/scene/preview-canvas.tsx';
@@ -91,8 +92,7 @@ it('redraws a paused pair in the current phase, shares geometry across quality c
         expect(fins[0].geometry).toBe(fins[1].geometry);
         expect(fins[0].rotation.x).toBeCloseTo(.64);
         expect(fins[1].rotation.x).toBeCloseTo(-.64);
-        const released = vi.fn();
-        fins[0].geometry.addEventListener('dispose', released);
+        const released = recordDisposals(fins[0].geometry);
         graphics.choose('Low');
         scene.play({ ...frame, poses, tick: 150 }, 0);
         expect(visibleFins()[0].rotation.x).toBeCloseTo(.64);
@@ -103,11 +103,11 @@ it('redraws a paused pair in the current phase, shares geometry across quality c
         scene.show([boot], '', false);
         scene.draw();
         expect(visibleFins()).toHaveLength(1);
-        expect(released).not.toHaveBeenCalled();
+        expect(released).toEqual([]);
         scene.dispose();
         scene.dispose();
         await Promise.resolve();
-        expect(released).toHaveBeenCalledTimes(1);
+        expect(released).toEqual([fins[0].geometry.uuid]);
     }
     finally {
         scene.dispose();
@@ -165,7 +165,11 @@ it('mounts the hinge on the animated, morphed face and flips the width around it
 });
 
 it('keeps unknown revisions and failed art visible without changing picks or placement height', async () => {
-    const fetch = vi.fn(async () => new Response('', { status: 404 }));
+    const downloads: string[] = [];
+    const fetch = async (url: RequestInfo | URL) => {
+        downloads.push(String(url));
+        return new Response('', { status: 404 });
+    };
     const { scene } = openScene(new ThreeRigidModels({ files, baseUrl: '/', fetch, parse: parseRigidModel }));
     const point = { x: 400, z: 300 };
     vi.spyOn(THREE.Raycaster.prototype, 'setFromCamera').mockImplementation(function (this: THREE.Raycaster) {
@@ -184,7 +188,7 @@ it('keeps unknown revisions and failed art visible without changing picks or pla
             expect(bounds.max.y).toBeGreaterThan(.21);
             expect(scene.pick(point)).toEqual({ id: 'boot', block: 0, face: 2 });
             expect(scene.placement(point, { ...item, id: 'pending' }, false)?.height).toBeCloseTo(.2);
-            expect(fetch).toHaveBeenCalledTimes('asset' in identity || 'revision' in identity ? 0 : 1);
+            expect(downloads.toSorted()).toEqual('asset' in identity || 'revision' in identity ? [] : ['/tail.glb']);
         }
     }
     finally {

@@ -1,11 +1,11 @@
 import { effectRadius, type RainbowBridgeControl } from '../../abilities/world-effect.ts';
 import { QuickMessages } from '../../multiplayer/quick-messages.tsx';
 import { bridgeReach } from '../../play/rainbow-bridge.ts';
-import { CompanionMenu } from '../companion-menu.tsx';
-import { ExplorationMap } from '../exploration-map.tsx';
-import { InviteResident } from '../invite-resident.tsx';
+import { SessionBar } from '../actions/session-bar.tsx';
+import { CompanionMenu } from '../encounters/companion-menu.tsx';
+import { InviteResident } from '../encounters/invite-resident.tsx';
+import { ExplorationMap } from '../map/exploration-map.tsx';
 import type { PlayControls } from '../play-session.tsx';
-import { SessionBar } from '../session-bar.tsx';
 
 interface PlaybackControls extends PlayControls {
     readonly rate: number;

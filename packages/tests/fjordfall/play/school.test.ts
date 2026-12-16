@@ -1,7 +1,7 @@
 import { expect, it } from 'vitest';
 import { createTrout } from '../../../../apps/fjordfall/src/drawing/create-trout.ts';
 import { moveObjects } from '../../../../apps/fjordfall/src/play/move-objects.ts';
-import { PlayObject } from '../../../../apps/fjordfall/src/play/play-space.ts';
+import { PlayObject } from '../../../../apps/fjordfall/src/play/play-object.ts';
 import { idleInput, SoloPlay } from '../../../../apps/fjordfall/src/play/solo-play.ts';
 import { createTerrain } from '../../../../apps/fjordfall/src/terrain/landscapes.ts';
 import { createObject, createWorld, type WorldObject } from '../../../../apps/fjordfall/src/world/fjord-world.ts';

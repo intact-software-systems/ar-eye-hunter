@@ -1,26 +1,17 @@
 import type { RallarCrdtDocument } from '@shared-web/browser/rallar-crdt.ts';
 import { rallar } from '@shared-web/browser/rallar.ts';
 import type { GroupRef } from '@shared/api/group-types.ts';
-import { jsonEquals } from '@shared/repository/state-utils.ts';
 import { KeyedSerialRuns } from '@shared/resilience/keyed-serial-runs.ts';
 import { createDefaultTimers } from '@shared/resilience/timers.ts';
 import { runWithClaimableDeadline } from '@shared/resilience/timing/run-with-claimable-deadline.ts';
 
 import type { FjordWorld } from '../world/fjord-world.ts';
 import { hasSoloDesign, soloDesignNotice } from '../world/solo-design.ts';
-import { mergeWorld } from './merge-world.ts';
-import {
-    combineTransfer,
-    revisionDigest,
-    splitTransfer,
-    type Manifest
-} from './transfer.ts';
-import {
-    packetLimit,
-    packWorld,
-    transferLimit,
-    unpackWorld
-} from './world-packet.ts';
+import { publishBoard } from './publication/publish-board.ts';
+import { isNewHead, readBoard } from './publication/read-board.ts';
+import { RevisionHistory } from './publication/revision-history.ts';
+import { revisionDigest, type Manifest } from './publication/transfer.ts';
+import { packWorld, transferLimit } from './publication/world-packet.ts';
 
 export interface Proposal {
     readonly lease?: string;
@@ -34,7 +25,7 @@ export interface Revision {
     readonly author: string;
 }
 
-type Board =
+export type Board =
     & Partial<
         Record<'head', {
             revision: number;
@@ -55,21 +46,21 @@ export class RoomDocument {
     private readonly timers = createDefaultTimers();
     private readonly waiting = new Set<ExpectedHead>();
     private interrupted = false;
-    private readonly history = new Map<number, FjordWorld>();
-    private restoredAt = 0;
+    private readonly revisions = new RevisionHistory();
+
     private readonly queue = new KeyedSerialRuns<string>();
     private readonly document: RallarCrdtDocument<Board>;
     private readonly epoch: number;
     private advertised?: { revision: number; digest: string; restoredAt: number; };
     get lastRestore() {
-        return this.restoredAt;
+        return this.revisions.restoredAt;
     }
     private pending?: Board;
     private fingerprint = '';
     get digest() {
         return this.fingerprint;
     }
-    private current: Revision | undefined;
+
     private readonly receive: (entry: Revision, restored: boolean) => void;
     private stop: (() => void) | undefined;
     private closed = false;
@@ -95,10 +86,10 @@ export class RoomDocument {
         return new RoomDocument(doc, epoch, receive);
     }
     get head() {
-        return this.current;
+        return this.revisions.current;
     }
     get versions() {
-        return Array.from(this.history, ([revision, world]) => ({ revision, world })).reverse();
+        return this.revisions.versions;
     }
     restore(revision: number, expected: number, unavailable: () => string | undefined) {
         return this.queue.run('edits', async () => {
@@ -106,10 +97,10 @@ export class RoomDocument {
             if (issue) {
                 return issue;
             }
-            if (this.current?.revision !== expected) {
+            if (this.revisions.current?.revision !== expected) {
                 return 'The room changed. Preview the version again.';
             }
-            const world = this.history.get(revision);
+            const world = this.revisions.get(revision);
             if (!world || revision >= expected) {
                 return 'That version expired or is already current.';
             }
@@ -117,16 +108,7 @@ export class RoomDocument {
         });
     }
     unchangedSince(object: string, base: number) {
-        const current = this.current?.world.objects.find((item) => item.id === object);
-        if (base < this.restoredAt || !current || !this.history.has(base)) {
-            return false;
-        }
-        for (const [revision, world] of this.history) {
-            if (revision >= base && !jsonEquals(current, world.objects.find((item) => item.id === object))) {
-                return false;
-            }
-        }
-        return true;
+        return this.revisions.unchangedSince(object, base);
     }
 
     get failed() {
@@ -162,7 +144,7 @@ export class RoomDocument {
         }
         // The sync request can finish before the reply. Subscription also delivers the current snapshot.
         this.stop ??= this.document.subscribe((snapshot) => this.read(snapshot.value));
-        if ((this.current?.revision ?? 0) < expected.revision) {
+        if ((this.revisions.current?.revision ?? 0) < expected.revision) {
             await expected.ready.promise;
         }
     }
@@ -170,7 +152,7 @@ export class RoomDocument {
     // Room members can write to the shared map. Only a matching director heartbeat authorizes a head.
     async confirm(revision: number, digest: string, restoredAt = 0) {
         if (
-            restoredAt > revision || revision <= (this.current?.revision ?? 0) ||
+            restoredAt > revision || revision <= (this.revisions.current?.revision ?? 0) ||
             revision < (this.advertised?.revision ?? 0)
         ) {
             return;
@@ -185,42 +167,21 @@ export class RoomDocument {
             return;
         }
         const head = board?.head;
-        if (
-            !head || head.epoch !== this.epoch || !Number.isSafeInteger(head.revision) ||
-            head.revision <= (this.current?.revision ?? 0) || typeof head.data !== 'string' ||
-            typeof head.author !== 'string' || head.author.length > 128
-        ) {
+        if (!isNewHead(head, this.epoch, this.revisions.current?.revision ?? 0)) {
             return;
         }
         this.pending = board;
         if (head.revision !== this.advertised?.revision) {
             return;
         }
-        let data = head.data;
-        if (head.manifest) {
-            const count = head.manifest.count;
-            if (!Number.isInteger(count) || count < 1 || count > 128) {
-                return;
-            }
-            const result = await combineTransfer(
-                head.manifest,
-                Array.from({ length: count }, (_, i) => board[`chunk${(head.revision % 2) * 128 + i}`] ?? '')
-            );
-            if (!result) {
-                return;
-            }
-            data = result;
-        }
-        else if (data.length > packetLimit) {
-            return;
-        }
-        const digest = await revisionDigest({ ...head, data });
-        if (digest !== this.advertised?.digest) {
-            return;
-        }
-        const world = (await unpackWorld(data)).right;
-        if (world && head.revision > (this.current?.revision ?? 0) && digest === this.advertised?.digest) {
+        const decoded = await readBoard(board, head, () => this.advertised?.digest);
+        if (
+            decoded && head.revision > (this.revisions.current?.revision ?? 0) &&
+            decoded.digest === this.advertised?.digest
+        ) {
+            const { world, digest } = decoded;
             this.fingerprint = digest;
+
             if (this.pending === board) {
                 this.pending = undefined;
             }
@@ -232,15 +193,8 @@ export class RoomDocument {
             return;
         }
         const restore = entry.author === 'restore' ? entry.revision : this.advertised?.restoredAt ?? 0;
-        const replaced = restore > this.restoredAt;
-        if (replaced) {
-            this.restoredAt = restore;
-        }
-        this.current = entry;
-        this.history.set(entry.revision, entry.world);
-        if (this.history.size > 16) {
-            this.history.delete(this.history.keys().next().value!);
-        }
+        const replaced = this.revisions.accept(entry, restore);
+
         this.receive(entry, replaced);
         for (const expected of this.waiting) {
             if (entry.revision >= expected.revision) {
@@ -256,25 +210,14 @@ export class RoomDocument {
     }
 
     private async applyProposal(proposal: Proposal, canEdit: (world: FjordWorld) => boolean) {
-        if (proposal.id === 'restore' || proposal.base < this.restoredAt) {
-            return 'The room has been restored. Check the current version and try again.';
+        const merged = await this.revisions.merge(proposal);
+        if (typeof merged === 'string' || !merged) {
+            return merged;
         }
-        const base = this.history.get(proposal.base);
-        if (!base || !this.current) {
-            return 'That revision expired. Repeat the edit.';
-        }
-        const decoded = await unpackWorld(proposal.data);
-        if (!decoded.right) {
-            return decoded.left;
-        }
-        const result = mergeWorld(base, this.current.world, decoded.right);
-        if (!result.right) {
-            return result.left;
-        }
-        if (!canEdit(result.right) || this.closed || this.failed) {
+        if (!canEdit(merged) || this.closed || this.failed) {
             return 'Editing is paused.';
         }
-        return this.write(result.right, proposal.id, canEdit);
+        return this.write(merged, proposal.id, canEdit);
     }
     private async write(world: FjordWorld, author: string, canEdit?: (world: FjordWorld) => boolean) {
         if (hasSoloDesign(world)) {
@@ -284,74 +227,27 @@ export class RoomDocument {
         if (data.length > transferLimit) {
             return 'Too large for a room. Simplify your drawing or export it.';
         }
-        const revision = (this.current?.revision ?? 0) + 1;
+        const revision = (this.revisions.current?.revision ?? 0) + 1;
         if (this.closed || this.failed || canEdit && !canEdit(world)) {
             return 'Editing is paused.';
         }
         const digest = await revisionDigest({ epoch: this.epoch, revision, author, data });
         const entry = { revision, world, author };
-        let result;
-        try {
-            const split = data.length > packetLimit ? await splitTransfer(data) : undefined;
-            if (split) {
-                const issue = await this.writeChunks(split.chunks, entry, canEdit);
-                if (issue) {
-                    return issue;
-                }
-            }
-            if (canEdit && !canEdit(world)) {
-                return 'Editing is paused.';
-            }
-            result = await this.document.applyLocal({
-                kind: 'batch',
-                operations: [{
-                    kind: 'map.set',
-                    path: [],
-                    key: 'head',
-                    value: {
-                        revision,
-                        author,
-                        data: split ? '' : data,
-                        epoch: this.epoch,
-                        ...(split ? { manifest: { ...split.manifest } } : {})
-                    }
-                }]
-            });
+        const issue = await publishBoard({
+            document: this.document,
+            epoch: this.epoch,
+            entry,
+            data,
+            canEdit,
+            failed: () => this.failed,
+            stopPublishing: () => this.stopPublishing()
+        });
+        if (issue) {
+            return issue;
         }
-        catch {
-            // The platform can throw after applying the edit. Reusing its revision would fork the room.
-            return this.stopPublishing();
-        }
-        if (result.left) {
-            return 'The room refused this edit. Reduce the drawing size.';
-        }
-        // An admitted WebSocket update can remain pending after delivery. A rejected parent
-        // prevents peers applying later revisions, so the host must stop editing on refusal.
-        if (this.failed || this.document.health().lastLiveSendStatus !== 'sent') {
-            return this.stopPublishing();
-        }
+
         this.fingerprint = digest;
         this.accept(entry);
-    }
-
-    private async writeChunks(chunks: readonly string[], entry: Revision, canEdit?: (world: FjordWorld) => boolean) {
-        for (const [index, value] of chunks.entries()) {
-            if (canEdit && !canEdit(entry.world)) {
-                return 'Editing is paused.';
-            }
-            const chunk = await this.document.applyLocal({
-                kind: 'batch',
-                operations: [{
-                    kind: 'map.set',
-                    path: [],
-                    key: 'chunk' + ((entry.revision % 2) * 128 + index),
-                    value
-                }]
-            });
-            if (chunk.left || this.failed || this.document.health().lastLiveSendStatus !== 'sent') {
-                return this.stopPublishing();
-            }
-        }
     }
 
     private stopPublishing() {

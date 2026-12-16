@@ -10,13 +10,14 @@ import { createTrout } from '../../../../apps/fjordfall/src/drawing/create-trout
 import { designSwimmer } from '../../../../apps/fjordfall/src/drawing/swimmer-design.ts';
 import { moveObjects } from '../../../../apps/fjordfall/src/play/move-objects.ts';
 import { Participant } from '../../../../apps/fjordfall/src/play/participant.ts';
-import { PlayObject, walkingFootprint } from '../../../../apps/fjordfall/src/play/play-space.ts';
+import { walkingFootprint } from '../../../../apps/fjordfall/src/play/physics/collision.ts';
+import { PlayObject } from '../../../../apps/fjordfall/src/play/play-object.ts';
 import { idleInput, SoloPlay } from '../../../../apps/fjordfall/src/play/solo-play.ts';
-import { personalities } from '../../../../apps/fjordfall/src/play/swim.ts';
+import { personalities } from '../../../../apps/fjordfall/src/play/swimming/swim.ts';
 import { frustum } from '../../../../apps/fjordfall/src/play/visibility.ts';
 import { visibleDistance } from '../../../../apps/fjordfall/src/play/visible-distance.ts';
 import { SELF } from '../../../../apps/fjordfall/src/rules/object-rule.ts';
-import { CreationMesh } from '../../../../apps/fjordfall/src/scene/creation-mesh.ts';
+import { CreationMesh } from '../../../../apps/fjordfall/src/scene/creations/creation-mesh.ts';
 import { createTerrain } from '../../../../apps/fjordfall/src/terrain/landscapes.ts';
 import { lagoonSites, swimmingWater } from '../../../../apps/fjordfall/src/terrain/swimming-water.ts';
 import {

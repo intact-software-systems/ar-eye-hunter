@@ -1,9 +1,10 @@
 import { createTrout } from '../drawing/create-trout.ts';
 import { createObject, createWorld, type FjordWorld } from '../world/fjord-world.ts';
+import { cooperativeBuilding } from './cooperative-building.ts';
 import type { Objective } from './game-definition.ts';
-import { cooperativeBuilding } from './gate.ts';
-import { underwaterAdventure } from './reef.ts';
-import { playground } from './sandbox.ts';
+import { playground } from './playground.ts';
+import { underwaterAdventure } from './underwater-adventure.ts';
+
 const coursesOnLand = ['Race', 'Treasure', 'Escape', 'Obstacle course', 'Delivery', 'Together', 'Rescue'] as const;
 export const templates = [...coursesOnLand, 'Underwater adventure', 'Cooperative building', 'Sandbox'] as const;
 interface Course {

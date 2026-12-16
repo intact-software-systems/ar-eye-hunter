@@ -2,8 +2,8 @@ import * as THREE from 'three';
 
 import type { SoloFrame } from '../../play/solo-play.ts';
 import { nearClip } from '../../play/visibility.ts';
-import { computePreviewBounds, tangent } from '../camera-fit.ts';
-import type { CreationMesh } from '../creation-mesh.ts';
+import { computePreviewBounds, tangent } from '../camera/camera-fit.ts';
+import type { CreationMesh } from '../creations/creation-mesh.ts';
 import { Butterfly } from './butterfly.ts';
 
 export class FacePreview {

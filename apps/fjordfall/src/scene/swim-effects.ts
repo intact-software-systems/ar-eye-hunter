@@ -4,7 +4,7 @@ import type { SoloFrame } from '../play/solo-play.ts';
 import type { Terrain } from '../terrain/landscapes.ts';
 import type { WorldObject } from '../world/fjord-world.ts';
 import { createDefaultShoreLantern, type ShoreLantern } from './landscape/shore-lantern.ts';
-import { WaterTrails } from './landscape/water-trails.ts';
+import { WaterTrails } from './landscape/water/water-trails.ts';
 
 export class SwimEffects {
     private readonly scene: THREE.Scene;

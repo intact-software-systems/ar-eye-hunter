@@ -1,8 +1,9 @@
 import { BLOCK_SIZE, blockCenter, type Volume } from '../../drawing/extrusion.ts';
 import type { AnimationClip } from '../../parts/animation.ts';
 import type { WorldObject } from '../../world/fjord-world.ts';
-import { overlaps } from '../../world/footprint.ts';
-import { overlapsHeight, touchesSolid, type PlayObject } from '../play-space.ts';
+import { overlaps, type Footprint } from '../../world/geometry/footprint.ts';
+import { type PlayObject } from '../play-object.ts';
+import { overlapsHeight, touchesSolid } from './collision.ts';
 
 export interface Tool {
     readonly id: string;
@@ -60,7 +61,7 @@ export function transportTools(item: WorldObject, volume: Volume) {
 export function rotateOffset(yaw: number, x: number, z: number) {
     return { x: x * Math.cos(yaw) + z * Math.sin(yaw), z: z * Math.cos(yaw) - x * Math.sin(yaw) };
 }
-export function toolFootprint(machine: PlayObject, tool: Tool) {
+export function toolFootprint(machine: PlayObject, tool: Tool): Tool['pad'] & Footprint {
     const { pad } = tool;
     const { x, z, yaw } = machine.box;
     const offset = rotateOffset(yaw, pad.x, pad.z);

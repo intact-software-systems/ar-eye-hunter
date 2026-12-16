@@ -1,4 +1,5 @@
-import type { PlayObject, PlaySpace } from './play-space.ts';
+import type { PlaySpace } from './physics/play-space.ts';
+import type { PlayObject } from './play-object.ts';
 import {
     frustum,
     type Point,

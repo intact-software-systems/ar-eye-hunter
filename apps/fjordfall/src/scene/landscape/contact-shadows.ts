@@ -4,8 +4,8 @@ import type { Terrain } from '../../terrain/landscapes.ts';
 import { terrainCell, type Cell } from '../../terrain/voxel-world.ts';
 import { COVE_GROUND } from '../../world/cove.ts';
 import type { WorldObject } from '../../world/fjord-world.ts';
-import { computeFootprint, type Footprint } from '../../world/footprint.ts';
-import type { CreationMesh } from '../creation-mesh.ts';
+import { computeFootprint, type Footprint } from '../../world/geometry/footprint.ts';
+import type { CreationMesh } from '../creations/creation-mesh.ts';
 
 interface Projection {
     readonly floor: number;

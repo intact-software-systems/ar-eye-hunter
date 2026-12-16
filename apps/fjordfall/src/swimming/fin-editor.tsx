@@ -7,8 +7,8 @@ import { PartColours, partColours } from '../abilities/part-colours.tsx';
 import { computeVolume } from '../drawing/extrusion.ts';
 import { fishProfile } from '../drawing/fish-profile.ts';
 import { MountPicker } from '../drawing/mount-picker.tsx';
-import { resolveSwimHeading } from '../play/swim-heading.ts';
-import { isStripedFin, stripedFin } from '../scene/striped-fin.ts';
+import { resolveSwimHeading } from '../play/swimming/resolve-swim-heading.ts';
+import { isStripedFin, stripedFin } from '../scene/creations/striped-fin.ts';
 import type { SwimDesign, WorldObject } from '../world/fjord-world.ts';
 import type { Studio } from '../world/studio.ts';
 

@@ -3,19 +3,19 @@ import { Either } from '@shared/resilience/Either.ts';
 import { setAbility } from '../abilities/ability.ts';
 import { withGait, withoutGait, type Gait } from '../abilities/travel-design.ts';
 import { computeSize, computeVolume } from '../drawing/extrusion.ts';
-import { starter } from '../drawing/starters.ts';
-import { PlayObject } from '../play/play-space.ts';
-import { createTerrain, type TerrainMaterial } from '../terrain/landscapes.ts';
+import { starter } from '../drawing/guide/starters.ts';
+import { PlayObject } from '../play/play-object.ts';
+import { createTerrain, type Terrain, type TerrainMaterial } from '../terrain/landscapes.ts';
 import { createObject, type FjordWorld, type WorldObject } from '../world/fjord-world.ts';
 import { validateWorld } from '../world/world-file.ts';
 import { brokenBridge } from './broken-bridge.ts';
-import { createCloudKingdom } from './fantasy/cloud-kingdom.ts';
-import { createDeepBlue } from './fantasy/deep-blue.ts';
+import { createCloudKingdom } from './fantasy/create-cloud-kingdom.ts';
+import { createDeepBlue } from './fantasy/create-deep-blue.ts';
+import { createDragonIsland } from './fantasy/create-dragon-island.ts';
+import { createEnchantedForest } from './fantasy/create-enchanted-forest.ts';
+import { createForgottenValley } from './fantasy/create-forgotten-valley.ts';
 import { fantasyDestination } from './fantasy/destination.ts';
-import { createDragonIsland } from './fantasy/dragon-island.ts';
-import { createEnchantedForest } from './fantasy/enchanted-forest.ts';
-import { createForgottenValley } from './fantasy/forgotten-valley.ts';
-import { journeyFor } from './fantasy/journeys.ts';
+import { journeyFor } from './fantasy/journey-for.ts';
 import type { Objective } from './game-definition.ts';
 import { instantiate } from './templates.ts';
 
@@ -198,7 +198,7 @@ function createRide(source: WorldObject, power: AdventurePower, scale: number): 
     return setAbility(ground, 'Drive', true);
 }
 
-function createChannel() {
+function createChannel(): Terrain {
     // Cut through the flat spawn clearing into the natural channel leading to the island.
     const edits: Record<string, TerrainMaterial> = {};
     for (let x = -9; x < 9; x++) {

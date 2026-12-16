@@ -1,9 +1,9 @@
 import type { Participant } from '../play/participant.ts';
-import type { PlayObject } from '../play/play-space.ts';
-import type { RuleAction } from '../rules/object-rule.ts';
+import type { PlayObject } from '../play/play-object.ts';
+import type { RuleAction } from '../rules/rule-actions.ts';
 import type { Terrain } from '../terrain/landscapes.ts';
 import { terrainCell } from '../terrain/voxel-world.ts';
-import { onGround } from '../world/footprint.ts';
+import { onGround } from '../world/geometry/footprint.ts';
 import type { Ability } from './ability.ts';
 
 // Trial results stay local to this run. The room protocol and authored world never carry them.

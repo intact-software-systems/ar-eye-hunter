@@ -3,7 +3,7 @@ import { expect, it } from 'vitest';
 
 import { computeVolume } from '../../../../apps/fjordfall/src/drawing/extrusion.ts';
 import { nearClip, verticalFovDegrees } from '../../../../apps/fjordfall/src/play/visibility.ts';
-import { BuildCamera } from '../../../../apps/fjordfall/src/scene/build-camera.ts';
+import { BuildCamera } from '../../../../apps/fjordfall/src/scene/camera/build-camera.ts';
 import { createVoxelMesh } from '../../../../apps/fjordfall/src/scene/voxel-mesh.ts';
 import { createObject, createWorld } from '../../../../apps/fjordfall/src/world/fjord-world.ts';
 

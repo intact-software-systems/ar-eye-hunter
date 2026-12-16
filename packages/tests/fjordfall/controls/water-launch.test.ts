@@ -19,7 +19,7 @@ import { FjordScene } from '../../../../apps/fjordfall/src/scene/fjord-scene.ts'
 import { GraphicsQuality } from '../../../../apps/fjordfall/src/scene/graphics-quality.ts';
 import { starterTerrain } from '../../../../apps/fjordfall/src/terrain/starter-terrain.ts';
 import { createObject, createWorld } from '../../../../apps/fjordfall/src/world/fjord-world.ts';
-import { prepareLaunch } from '../../../../apps/fjordfall/src/world/launch.ts';
+import { prepareLaunch } from '../../../../apps/fjordfall/src/world/release/launch.ts';
 import { Studio } from '../../../../apps/fjordfall/src/world/studio.ts';
 import { WorldLibrary } from '../../../../apps/fjordfall/src/world/world-library.ts';
 

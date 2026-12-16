@@ -8,7 +8,7 @@ import {
     computeFootprint,
     overlaps,
     type Footprint
-} from '../../world/footprint.ts';
+} from '../../world/geometry/footprint.ts';
 
 interface Site extends Footprint {
     readonly sightline: Footprint;

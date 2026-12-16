@@ -1,0 +1,81 @@
+import { controlsMotion } from '../../abilities/ability.ts';
+import { Participant, step } from '../participant.ts';
+import { resolveSpawn } from '../physics/walking-position.ts';
+import type { PlayObject } from '../play-object.ts';
+import type { CompanionMovement } from '../travelling-companion.ts';
+import { verticalFovDegrees } from '../visibility.ts';
+import { moveCompanion } from './move-companion.ts';
+import { setCompanion } from './set-companion.ts';
+import type { SimulationState } from './simulation-state.ts';
+
+export function startAtCreation(session: SimulationState, { id, aspect = 1, meeting }: {
+    id: string;
+    aspect?: number;
+    meeting?: { readonly travelling: boolean; readonly movement?: CompanionMovement; };
+}) {
+    if (meeting && !session.players.size) {
+        const home = session.world.objects.find((item) => item.id === id);
+        if (!home || !setCompanion(session, { home, ...meeting, here: true, entry: 'meeting' })) {
+            return;
+        }
+    }
+    const body = session.byId.get(id);
+    if (!body || session.players.size || body.broken) {
+        return;
+    }
+    if (session.bridgeTrial) {
+        session.players.set('solo', session.crossing.trialPlayer(body, session.space()));
+        return;
+    }
+    if (body.item.swim && !meeting) {
+        if (!session.access && !session.game && !session.previewId) {
+            session.releasedSwimmer = body;
+        }
+        return;
+    }
+    const { x, z, width, depth } = body.box;
+    const radius = Math.hypot(width, depth) / 2;
+    const fit = radius / (Math.max(.25, aspect) * Math.tan(verticalFovDegrees * Math.PI / 360) * .9);
+    const distance = Math.max(4, fit + radius, body.bounds.height * 1.4);
+    const space = session.space();
+    let spawn = resolveSpawn(space, { x, z: z + distance });
+    if (Math.hypot(spawn.point.x - x, spawn.point.z - z) < distance - .01) {
+        spawn = resolveSpawn(space, { x: x + (x > 0 ? -distance : distance), z });
+    }
+    const player = new Participant('solo', spawn);
+    faceCreation(player, body);
+    if (meeting?.travelling) {
+        moveCompanion(session, player, { arrival: true });
+        if (meeting.movement === 'Swim' && !session.companion?.waiting) {
+            faceCreation(player, body);
+        }
+        if (meeting.movement === 'Fly') {
+            player.pitch = 0;
+        }
+    }
+    if (body.item.abilities?.enabled.some(controlsMotion)) {
+        player.enter(body, session.space(), session.tick);
+    }
+    session.players.set('solo', player);
+}
+function faceCreation(player: Participant, body: PlayObject) {
+    const eyes = player.eyes;
+    const dx = eyes.x - body.box.x, dz = eyes.z - body.box.z;
+    player.yaw = Math.atan2(dx, dz);
+    player.pitch = Math.atan2(body.elevation + body.bounds.y - eyes.y, Math.hypot(dx, dz));
+}
+export function watchRelease(session: SimulationState) {
+    const body = session.releasedSwimmer;
+    if (!body) {
+        return;
+    }
+    const player = session.players.get('solo');
+    if (!player || body.broken || player.driver || player.held || player.spectating) {
+        session.releasedSwimmer = undefined;
+        return;
+    }
+    faceCreation(player, body);
+    if (session.tick * step >= 3) {
+        session.releasedSwimmer = undefined;
+    }
+}

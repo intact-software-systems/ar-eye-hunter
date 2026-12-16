@@ -6,18 +6,15 @@ import { GameSession } from '../../../../apps/fjordfall/src/games/game-session.t
 import { instantiate, templates } from '../../../../apps/fjordfall/src/games/templates.ts';
 import { HostPermissions } from '../../../../apps/fjordfall/src/multiplayer/host-permissions.ts';
 import { Participant } from '../../../../apps/fjordfall/src/play/participant.ts';
-import {
-    blocked,
-    computePlaySpace,
-    PlayObject,
-    walkingFootprint
-} from '../../../../apps/fjordfall/src/play/play-space.ts';
+import { walkingFootprint } from '../../../../apps/fjordfall/src/play/physics/collision.ts';
+import { blocked, computePlaySpace } from '../../../../apps/fjordfall/src/play/physics/play-space.ts';
+import { PlayObject } from '../../../../apps/fjordfall/src/play/play-object.ts';
 import { idleInput, SoloPlay } from '../../../../apps/fjordfall/src/play/solo-play.ts';
 import { verticalFovDegrees } from '../../../../apps/fjordfall/src/play/visibility.ts';
 import { SELF } from '../../../../apps/fjordfall/src/rules/object-rule.ts';
 import { createTerrain } from '../../../../apps/fjordfall/src/terrain/landscapes.ts';
 import { createWorld } from '../../../../apps/fjordfall/src/world/fjord-world.ts';
-import { computeFootprint } from '../../../../apps/fjordfall/src/world/footprint.ts';
+import { computeFootprint } from '../../../../apps/fjordfall/src/world/geometry/footprint.ts';
 import { readWorldFile, validateWorld } from '../../../../apps/fjordfall/src/world/world-file.ts';
 
 for (const template of templates.filter((name) => name !== 'Sandbox')) {

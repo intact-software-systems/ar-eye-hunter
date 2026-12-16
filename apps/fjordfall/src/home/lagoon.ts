@@ -4,12 +4,16 @@ import { createTerrain } from '../terrain/landscapes.ts';
 import {
     createObject,
     createWorld,
+    type FjordWorld,
     type WorldObject
 } from '../world/fjord-world.ts';
 
 export const lagoonLantern = { x: 11.5, z: 16.5 } as const;
 
-export function createLagoon() {
+interface Lagoon extends FjordWorld {
+    readonly terrain: ReturnType<typeof createTerrain>;
+}
+export function createLagoon(): Lagoon {
     const world = createWorld('lagoon-demo');
     const terrain = createTerrain('Archipelago', 256, 715);
     const swimmer: WorldObject = {

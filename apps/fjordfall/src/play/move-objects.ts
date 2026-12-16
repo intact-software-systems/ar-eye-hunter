@@ -1,12 +1,13 @@
 import { supportAt } from '../terrain/voxel-world.ts';
 import { destinationFor } from './autonomy.ts';
 import { step, type Participant } from './participant.ts';
-import { followHoist } from './physics/mobile-crane.ts';
+import { followHoist } from './physics/hoist.ts';
+import type { PlaySpace } from './physics/play-space.ts';
 import { sweep } from './physics/sweep.ts';
 import { unloadCargo } from './physics/unload-cargo.ts';
-import type { PlayObject, PlaySpace } from './play-space.ts';
-import { swim, type SwimContext } from './swim.ts';
-import type { Steering } from './swimmer-view.ts';
+import type { PlayObject } from './play-object.ts';
+import { swim, type SwimContext } from './swimming/swim.ts';
+import type { Steering } from './swimming/swimmer-view.ts';
 
 export function moveObjects(
     players: readonly Participant[],

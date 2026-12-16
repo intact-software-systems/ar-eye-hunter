@@ -1,8 +1,8 @@
 import * as THREE from 'three';
 
 import { computeVolume } from '../../drawing/extrusion.ts';
-import { occupiedBounds, type OccupiedBounds } from '../../play/occupied-bounds.ts';
-import type { CreationMesh } from '../creation-mesh.ts';
+import { occupiedBounds, type OccupiedBounds } from '../../play/physics/occupied-bounds.ts';
+import type { CreationMesh } from '../creations/creation-mesh.ts';
 
 function box(target: THREE.Box3, b: OccupiedBounds) {
     target.min.set(b.x - b.width / 2, b.y - b.height / 2, b.z - b.depth / 2);

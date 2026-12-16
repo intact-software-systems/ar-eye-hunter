@@ -1,60 +1,11 @@
 import type { WorldObject } from '../world/fjord-world.ts';
-import { tunes } from './tunes.ts';
+import { isAnimationAction, type RuleAction } from './rule-actions.ts';
 
 export const inputTriggers = ['Interact', 'Touch begins', 'Honk input', 'Lights input'] as const;
 export const arrivalTriggers = ['Creation arrives', 'Cargo arrives'] as const;
 export const triggers = [...inputTriggers, ...arrivalTriggers, 'Timer', 'Proximity'] as const;
-export const simpleActions = [
-    'Open',
-    'Close',
-    'Toggle open',
-    'Flash lights',
-    'Drive',
-    'Bounce',
-    'Pick up',
-    'Teleport',
-    'Light up'
-] as const;
-export const nonAnimationActions = ['Give item', 'Join team', 'Set state'] as const;
-export const animationActions = ['Start animation', 'Stop animation', 'Toggle animation', 'Switch on'] as const;
-export const namedActions = [...nonAnimationActions, ...animationActions] as const;
-export const variableActions = ['Set variable', 'Add to variable'] as const;
 export const variableChecks = ['Variable equals', 'Variable at least', 'Variable below'] as const;
-export const actions = [
-    ...simpleActions,
-    'Play sound',
-    ...nonAnimationActions,
-    'Add count',
-    ...variableActions,
-    'Wait'
-] as const;
-export const instruments = ['Horn', 'Bell', 'Chime'] as const;
-export const sounds = [...instruments, ...tunes] as const;
 export const SELF = 'self';
-
-export interface VariableWrite {
-    readonly kind: typeof variableActions[number];
-    readonly target: string;
-    readonly name: string;
-    readonly amount: number;
-}
-
-export interface AnimationAction {
-    readonly kind: typeof animationActions[number];
-    readonly target: string;
-    readonly name: string;
-}
-export function isAnimationAction(action: RuleAction): action is AnimationAction {
-    return animationActions.some((kind) => kind === action.kind);
-}
-export type RuleAction =
-    | AnimationAction
-    | VariableWrite
-    | { readonly kind: typeof simpleActions[number]; readonly target: string; }
-    | { readonly kind: typeof nonAnimationActions[number]; readonly target: string; readonly name: string; }
-    | { readonly kind: 'Wait'; readonly target: string; readonly seconds: number; }
-    | { readonly kind: 'Add count'; readonly target: string; readonly amount: number; }
-    | { readonly kind: 'Play sound'; readonly target: string; readonly sound: typeof sounds[number]; };
 
 export type RuleCondition =
     | { readonly kind: typeof variableChecks[number]; readonly name: string; readonly amount: number; }
@@ -138,4 +89,18 @@ export function teleportIssue(item: WorldObject, objects: readonly WorldObject[]
         }
     }
     return '';
+}
+
+export function needsPlayer(action: RuleAction) {
+    switch (action.kind) {
+        case 'Give item':
+        case 'Join team':
+        case 'Drive':
+        case 'Pick up':
+        case 'Bounce':
+        case 'Teleport':
+            return true;
+        default:
+            return false;
+    }
 }

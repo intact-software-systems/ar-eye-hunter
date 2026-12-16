@@ -4,7 +4,7 @@ import { expect, it } from 'vitest';
 import { createClip } from '../../../../../apps/fjordfall/src/parts/animation.ts';
 import type { ObjectPart } from '../../../../../apps/fjordfall/src/parts/part-selection.ts';
 import { idleInput, SoloPlay } from '../../../../../apps/fjordfall/src/play/solo-play.ts';
-import { CreationMesh } from '../../../../../apps/fjordfall/src/scene/creation-mesh.ts';
+import { CreationMesh } from '../../../../../apps/fjordfall/src/scene/creations/creation-mesh.ts';
 import { ContactShadows } from '../../../../../apps/fjordfall/src/scene/landscape/contact-shadows.ts';
 import { createTerrain } from '../../../../../apps/fjordfall/src/terrain/landscapes.ts';
 import { createObject, createWorld } from '../../../../../apps/fjordfall/src/world/fjord-world.ts';

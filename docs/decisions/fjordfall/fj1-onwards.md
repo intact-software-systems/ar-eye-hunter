@@ -230,7 +230,7 @@
 - Options: Require an authored path, move only the rendered model, or simulate free swimming with optional containment and paths.
 - Decision: Use free swimming by default. Check the turning footprint against edited water cells. Use the same fixed-step simulation for the isolated preview and Play. Copy the creation with fresh identifiers, validate the destination and enter it only after a successful save. Keep the source workspace private.
 - Reason: A first swimmer should move immediately, stay submerged and survive export. Visual motion alone would leave interaction positions behind. Existing worlds without swimming settings remain valid. Older readers can reject the new settings.
-- Code and tests: `apps/fjordfall/src/play/swim.ts`, `apps/fjordfall/src/swimming/swim-workshop.tsx`, `packages/tests/fjordfall/play/swim.test.ts`, `tests/playwright/fjordfall/first-swim.spec.ts`
+- Code and tests: `apps/fjordfall/src/play/swimming/swim.ts`, `apps/fjordfall/src/swimming/swim-workshop.tsx`, `packages/tests/fjordfall/play/swim.test.ts`, `tests/playwright/fjordfall/first-swim.spec.ts`
 - Source: [First play plan on PR #1181](https://github.com/intact-software-systems/ar-eye-hunter/blob/4481df6c52ca096b7e82b96af6bcffcbc3ef3aef/plans/active/fjordfall-first-play.md).
 
 ### FJ20
@@ -263,7 +263,7 @@
 - Options: Search the entire landscape, or let the player choose an area after the initial search.
 - Decision: Keep the automatic preview. Use the same terrain map for explicit location choices in Launch as and for saved swimming destinations. Search within four metres for a launch and sixteen metres for a swimmer with a suitable bank. Allow a heading change before previewing. Keep terrain turns within four metres of the preview and manual nudges exact. Remember the swimmer’s placement and path together when comparing worlds.
 - Reason: A valid lake 60 metres from the centre could leave a boat without a preview to move. The automatic bank search also missed a lake 110 metres away. A bounded local search lets players choose the lake and preserves clearance checks.
-- Code and tests: `apps/fjordfall/src/controls/area-picker.tsx`, `apps/fjordfall/src/world/launch.ts`, `apps/fjordfall/src/swimming/release-position.tsx`, `apps/fjordfall/src/terrain/swimming-water.ts`, `tests/playwright/fjordfall/launch-area.spec.ts`
+- Code and tests: `apps/fjordfall/src/controls/area-picker.tsx`, `apps/fjordfall/src/world/release/launch.ts`, `apps/fjordfall/src/swimming/release-position.tsx`, `apps/fjordfall/src/terrain/swimming-water.ts`, `tests/playwright/fjordfall/launch-area.spec.ts`
 - Source: [Launch and swimmer placement evidence on PR #1181](https://github.com/intact-software-systems/ar-eye-hunter/pull/1181#issuecomment-7698836230).
 
 ### FJ23
@@ -343,7 +343,7 @@
 - Options: Compare the current paint value with my edit or remember when later room revisions touch the same block.
 - Decision: Keep personal Build history local to the visit. A later edit to the same block supersedes that history entry even when the final colour matches. Protect both Undo and Redo. Independent block changes can still merge. When a gap makes ownership uncertain, skip the affected block history. Keep the private workshop separate.
 - Reason: After the host painted a trout Mint, the guest changed that block to Violet and back to Mint. Both browsers saw all three changes. Undo on the host still cleared the block. The final colour alone cannot establish who painted it last.
-- Code and tests: `apps/fjordfall/src/world/workspaces.ts`, `apps/fjordfall/src/multiplayer/room-edits.ts`, `packages/tests/fjordfall/world/shared-build-history.test.ts`, `tests/playwright/fjordfall/multiplayer.spec.ts`
+- Code and tests: `apps/fjordfall/src/world/workspaces.ts`, `apps/fjordfall/src/multiplayer/publication/room-edits.ts`, `packages/tests/fjordfall/world/shared-build-history.test.ts`, `tests/playwright/fjordfall/multiplayer.spec.ts`
 - Timing: Wait for the outstanding Build proposal before using Undo or Redo. A queued Undo could otherwise erase a friend's newer paint after confirmation. If the only missing update is confirmed as our own, compare the reconstructed local result with the following peer update so unrelated strokes remain undoable.
 - Source: [Two-artist reproduction](https://github.com/intact-software-systems/ar-eye-hunter/pull/1181#issuecomment-7707260802) and [queued Undo review](https://github.com/intact-software-systems/ar-eye-hunter/pull/1181#issuecomment-7707901428).
 
@@ -355,7 +355,7 @@
 - Options: Share movement as a durable edit, relay an expiring cursor or reveal private workshop previews as changes happen.
 - Decision: In Build, show a short-lived marker on the accepted creation. Use the existing room cursor stream. Have the host check the sender and recipient against edit permissions, locks and the current room state. Keep movement out of saving, undo and private drafts.
 - Reason: Two artists could paint the same trout but hovering over one cheek made no visible change for the other artist. The face can be located in the other artist’s view without sending camera motion. A pointer can expire safely if an update is lost.
-- Code and tests: `apps/fjordfall/src/multiplayer/room-pointers.ts`, `packages/tests/fjordfall/multiplayer/room-session.test.ts`, `tests/playwright/fjordfall/multiplayer.spec.ts`
+- Code and tests: `apps/fjordfall/src/multiplayer/pointers/room-pointers.ts`, `packages/tests/fjordfall/multiplayer/room-session.test.ts`, `tests/playwright/fjordfall/multiplayer.spec.ts`
 - Display: Use an outlined ring centred on the face. Scale its diameter with camera depth because the original block-sized ring measured just six pixels across on the phone.
 - Source: [Shared Build investigation on PR #1181](https://github.com/intact-software-systems/ar-eye-hunter/pull/1181#issuecomment-7708181940).
 
@@ -392,4 +392,4 @@
 - Decision: Apply the same peer changes to personal Draw and Build history, even when local confirmation is pending. Protect both Undo and Redo. Preserve disjoint edits when the change can be reconstructed. Ask players to wait for confirmation and skip uncertain entries after an unexplained gap.
 - Reason: A peer changed ink 2 to 3 and back to 2. After a skipped update Undo erased their stroke because the final ink matched. Uncertain history can cost an otherwise safe undo, but a friend’s work is preserved.
 - Source: [Review of PR #1181](https://github.com/intact-software-systems/ar-eye-hunter/pull/1181#issuecomment-7709804266).
-- Code and tests: `apps/fjordfall/src/multiplayer/room-edits.ts`, `apps/fjordfall/src/world/workspaces.ts`, `packages/tests/fjordfall/world/shared-build-history.test.ts`.
+- Code and tests: `apps/fjordfall/src/multiplayer/publication/room-edits.ts`, `apps/fjordfall/src/world/workspaces.ts`, `packages/tests/fjordfall/world/shared-build-history.test.ts`.

@@ -1,0 +1,68 @@
+import type { PlayFrame } from '../../play/solo-play.ts';
+import { visiblePlayers } from '../player-avatars.ts';
+
+import { type FjordScene } from '../fjord-scene.ts';
+import type { SceneStage } from './scene-stage.ts';
+import { showPlayPoses } from './show-play-poses.ts';
+import { stream } from './stage-terrain.ts';
+export function play(stage: SceneStage, frame: PlayFrame, { focus, walker }: FjordScene.PlayOptions = {}) {
+    const entering = !stage.playing;
+    stage.playing = true;
+    if (entering) {
+        stage.markers.show([], stage.objects);
+    }
+    stage.playTime = frame.tick / 60;
+    stage.scene.fog = stage.daylight.fog;
+    stage.selection.visible = false;
+    stage.avatars.show(
+        visiblePlayers(frame, frame.occupied ? stage.objects.get(frame.occupied)?.deckHeight : undefined)
+    );
+    stage.water.play(frame, stage.graphics.level, stage.reducedMotion.matches);
+    const { x, y, z, yaw, pitch } = frame.camera;
+    stage.camera.position.set(x, y, z);
+    stream(stage, frame.camera);
+    if (entering && stage.chunks && frame.poses.some((pose) => stage.objects.get(pose.id)?.item.swim)) {
+        // Prime the shore and its immediate neighbours before displaying the player.
+        for (let i = 0; i < 9; i++) {
+            stage.chunks.buildNext();
+        }
+        stage.level = -1;
+    }
+    stage.camera.rotation.set(pitch, yaw, frame.camera.roll ?? 0, 'YXZ');
+    showPlayPoses(stage, frame, focus);
+    stage.smoke.play(frame.tick, frame.camera, {
+        workshop: stage.destination === 'The Forgotten Valley' && frame.poses.some((pose) =>
+                pose.id === 'workshop' && pose.lit
+            )
+            ? stage.objects.get('workshop')
+            : undefined,
+        terrain: stage.terrain,
+        level: stage.graphics.level,
+        reduced: stage.reducedMotion.matches
+    });
+    stage.worldEffect.draw(frame, {
+        shore: stage.terrain ? undefined : stage.shore,
+        terrain: stage.terrain,
+        level: stage.graphics.level,
+        reduced: stage.reducedMotion.matches
+    });
+    stage.playFocus = focus;
+    stage.contacts.draw(stage.terrain, stage.objects.values(), stage.camera.position);
+    stage.walker = walker;
+    stage.lastPlay = frame;
+    drawPlay(stage, frame);
+}
+
+export function drawPlay(stage: SceneStage, frame: PlayFrame) {
+    stage.resident?.advance(
+        frame,
+        {
+            walker: stage.walker,
+            reduced: stage.reducedMotion.matches,
+            level: stage.graphics.level,
+            night: stage.daylight.night
+        },
+        stage.objects
+    );
+    stage.draw();
+}

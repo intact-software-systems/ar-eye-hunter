@@ -2,7 +2,7 @@ import * as THREE from 'three';
 
 import type { Terrain } from '../../../terrain/landscapes.ts';
 import type { Cell } from '../../../terrain/voxel-world.ts';
-import type { CreationMesh } from '../../creation-mesh.ts';
+import type { CreationMesh } from '../../creations/creation-mesh.ts';
 import type { Daylight } from '../daylight.ts';
 import type { WeatherShelter } from '../weather-shelter.ts';
 import { CompanionDrops } from './companion-drops.ts';

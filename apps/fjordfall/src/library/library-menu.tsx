@@ -1,14 +1,16 @@
 import { ChevronDown, Download, Mountain, Upload, X } from 'lucide-react';
 import { useRef, useState } from 'react';
-import { DeviceSettings } from '../controls/device-settings.tsx';
+
+import { DeviceSettings } from '../controls/settings/device-settings.tsx';
 import { HostControls, ReviewDrafts } from '../multiplayer/host-controls.tsx';
-import { RoomVersions } from '../multiplayer/room-versions.tsx';
+import { RoomVersions } from '../multiplayer/publication/room-versions.tsx';
 import { Together } from '../multiplayer/together.tsx';
-import { FavouriteNotice, useFavouriteWorlds, WorldStar } from '../terrain/world-star.tsx';
+import { FavouriteNotice, useFavouriteWorlds, WorldStar } from '../terrain/favourites/world-star.tsx';
 import type { FjordWorld } from '../world/fjord-world.ts';
 import type { Studio } from '../world/studio.ts';
 import { downloadJson } from './download-json.ts';
 import { LibraryPanel } from './library-panel.tsx';
+
 function download(world: FjordWorld) {
     downloadJson(world.name + '.fjordfall.json', JSON.stringify(world));
 }

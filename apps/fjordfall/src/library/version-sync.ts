@@ -1,14 +1,10 @@
 import { jsonEquals } from '@shared/repository/state-utils.ts';
 import { Either } from '@shared/resilience/Either.ts';
 
-import { compressFile, decompressFile } from '../world/compressed-file.ts';
 import { hasSoloDesign, soloDesignNotice } from '../world/solo-design.ts';
-import {
-    isVersion,
-    readVersionFile,
-    validAncestry,
-    type LibraryVersion
-} from './library-version.ts';
+import { compressFile, decompressFile } from '../world/storage/compressed-file.ts';
+import { isVersion, readVersionFile, type LibraryVersion } from './library-version.ts';
+import { validAncestry } from './version-history.ts';
 
 export const compressedLimit = 10000;
 export const tooLarge = 'Too large for cloud storage. Export a library file instead.';

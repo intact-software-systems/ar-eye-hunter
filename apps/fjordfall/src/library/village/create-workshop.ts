@@ -1,5 +1,5 @@
-import { findBuildingSite } from '../../world/find-spot.ts';
 import type { FjordWorld, GroundPoint } from '../../world/fjord-world.ts';
+import { findBuildingSite } from '../../world/release/find-spot.ts';
 import { createVillageDrawing } from './village-drawing.ts';
 import type { VillagePart } from './village-part.ts';
 

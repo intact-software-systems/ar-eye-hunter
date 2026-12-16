@@ -9,10 +9,10 @@ import {
     type Cell
 } from '../../../terrain/voxel-world.ts';
 import type { GroundPoint } from '../../../world/fjord-world.ts';
-import type { CreationMesh } from '../../creation-mesh.ts';
+import type { CreationMesh } from '../../creations/creation-mesh.ts';
 import type { SurfaceView } from './weather-surfaces.ts';
 
-export function resolveWalkerFeet(frame: PlayFrame | undefined, walker: GroundPoint | undefined) {
+export function resolveWalkerFeet(frame: PlayFrame | undefined, walker: GroundPoint | undefined): Cell | undefined {
     if (!frame || !walker || frame.occupied) {
         return;
     }

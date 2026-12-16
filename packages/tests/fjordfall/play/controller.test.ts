@@ -1,6 +1,6 @@
 import { expect, it } from 'vitest';
 
-import { PlayerInput } from '../../../../apps/fjordfall/src/controls/player-input.ts';
+import { PlayerInput } from '../../../../apps/fjordfall/src/controls/input/player-input.ts';
 
 function pad(axes = [0, 0, 0, 0], pressed: number[] = []) {
     return {

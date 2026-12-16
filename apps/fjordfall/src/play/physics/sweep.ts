@@ -1,14 +1,9 @@
 import { supportAt } from '../../terrain/voxel-world.ts';
-import { overlaps, type Footprint } from '../../world/footprint.ts';
-import {
-    canAdvance,
-    collisionStride,
-    intersects,
-    overlapsHeight,
-    touchesSolid,
-    type PlayObject,
-    type PlaySpace
-} from '../play-space.ts';
+import { overlaps, type Footprint } from '../../world/geometry/footprint.ts';
+import type { PlayObject } from '../play-object.ts';
+import { collisionStride, intersects, overlapsHeight, touchesSolid } from './collision.ts';
+import type { PlaySpace } from './play-space.ts';
+import { canAdvance } from './travel-clearance.ts';
 
 export interface Travel {
     readonly from: Footprint;

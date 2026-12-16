@@ -5,14 +5,14 @@ import {
     useState
 } from 'react';
 
-import { Thumbnail } from '../rules/rule-editor.tsx';
+import { Thumbnail } from '../rules/target-picker.tsx';
 import { fjordLandmarks } from '../scene/landscape/landmarks/fjord-landmarks.ts';
-import { findSpot } from '../world/find-spot.ts';
 import type { FjordWorld, WorldObject } from '../world/fjord-world.ts';
+import { findSpot } from '../world/release/find-spot.ts';
 import type { Studio } from '../world/studio.ts';
-import { createLandmarkDrawing } from './landmark-drawing.ts';
+import { createLandmarkDrawing } from './create-landmark-drawing.ts';
+import { createMillDelivery } from './village/create-mill-delivery.ts';
 import { createWorkshop } from './village/create-workshop.ts';
-import { createMillDelivery } from './village/mill-delivery.ts';
 import { createVillageDrawing } from './village/village-drawing.ts';
 import { villageParts } from './village/village-part.ts';
 import './landmark-gallery.css';
@@ -87,8 +87,9 @@ function Gallery({ studio, close }: { studio: Studio; close: () => void; }) {
 
 function addExample(studio: Studio, example: VillageExample) {
     const { world } = studio.snapshot();
-    const nextId = () => studio.nextId();
-    const built = example === 'Workshop' ? createWorkshop(world, nextId) : createMillDelivery(world, nextId);
+    const built = example === 'Workshop'
+        ? createWorkshop(world, studio.nextId)
+        : createMillDelivery(world, studio.nextId);
     if (typeof built === 'string') {
         studio.message(built);
     }

@@ -1463,7 +1463,7 @@ map, set brush and radius, then **Apply brush**. Each stroke has one undo step.
 [Ability editor](src/abilities/ability-editor.tsx) previews an isolated candidate through Studio. [Rule editor](src/rules/rule-editor.tsx) saves explicit drafts. [Rule timeline](src/rules/rule-timeline.ts) schedules delayed actions by simulation tick.
 
 [Parts](src/parts/part-editor.tsx) use stable occupied cells and [clip sampling](src/parts/animation.ts).
-[Terrain](src/terrain/voxel-world.ts) owns sparse edits and the support query for [play](src/play/play-space.ts) and [chunk meshes](src/scene/terrain-mesh.ts).
+[Terrain](src/terrain/voxel-world.ts) owns sparse edits and the support query for [play](src/play/physics/play-space.ts) and [chunk meshes](src/scene/landscape/terrain-mesh.ts).
 
 ```repository-navigation-v1
 {
@@ -1484,15 +1484,18 @@ map, set brush and radius, then **Apply brush**. Each stroke has one undo step.
 - [App](src/main.tsx) constructs the studio with [app-scoped Rallar Data](src/world/create-local-library.ts).
   [Studio](src/world/studio.ts) owns modes, undo history, placement and the active document.
   [WorldLibrary](src/world/world-library.ts) serializes writes and reports the latest revision.
-- [DrawingBoard](src/drawing/drawing-board.tsx) previews strokes. Release commits once.
+- [DrawingBoard](src/drawing/board/drawing-board.tsx) previews strokes. Release commits once.
   [Extrusion](src/drawing/extrusion.ts) supplies the same occupied bounds to placement,
-  [meshing](src/scene/voxel-mesh.ts) and [movement](src/play/play-space.ts).
+  [meshing](src/scene/voxel-mesh.ts) and [movement](src/play/physics/play-space.ts).
   [World validation](src/world/world-file.ts) refuses unsafe geometry before preview.
 - [Rules](src/rules/object-rule.ts) describe ordered actions. [PlaySession](src/controls/play-session.tsx)
   samples input, advances [SoloPlay](src/play/solo-play.ts) and presents the frame.
+  The [simulation](src/play/session/simulate.ts) advances [session state](src/play/session/simulation-state.ts)
+  in fixed steps, evaluates [creation rules](src/play/actions/evaluate-rules.ts) and
+  produces [a frame per player](src/play/session/frames.ts).
   [Participant](src/play/participant.ts) and [moving objects](src/play/move-objects.ts)
   use [sweep](src/play/physics/sweep.ts) to check travel and push chains against
-  [play space](src/play/play-space.ts). [Cargo clearance](src/play/physics/unload-cargo.ts)
+  [play space](src/play/physics/play-space.ts). [Cargo clearance](src/play/physics/unload-cargo.ts)
   checks both ends of a lift before the frame exposes the new poses.
   [Stage](src/scene/stage.tsx) owns the canvas and rebuilds from the document after context loss.
   [RoomSession](src/multiplayer/room-session.ts) owns membership and rounds.
@@ -1503,8 +1506,8 @@ map, set brush and radius, then **Apply brush**. Each stroke has one undo step.
 - [Abilities](src/abilities/ability-editor.tsx) and [advanced rules](src/rules/rule-editor.tsx)
   edit candidates. [RuleTimeline](src/rules/rule-timeline.ts) schedules their effects.
 - [PartEditor](src/parts/part-editor.tsx) and [animation](src/parts/animation.ts) share
-  local block IDs with [CreationMesh](src/scene/creation-mesh.ts).
-- [Terrain cells](src/terrain/voxel-world.ts) feed [streamed chunks](src/scene/terrain-mesh.ts).
+  local block IDs with [CreationMesh](src/scene/creations/creation-mesh.ts).
+- [Terrain cells](src/terrain/voxel-world.ts) feed [streamed chunks](src/scene/landscape/terrain-mesh.ts).
   [Templates](src/games/templates.ts) create editable [games](src/games/game-session.ts).
 - [LibraryPanel](src/library/library-panel.tsx) presents local versions.
   [CloudLibrary](src/library/cloud-library.ts) coordinates [sync](src/library/version-sync.ts)
@@ -1564,7 +1567,7 @@ The first depth-colour implementation walked water columns even in procedurally 
 On the same host, building and disposing 49 Archipelago chunks took a median of 67 ms with the scan and 54 ms with direct height lookup (ten runs each after three warm-ups). This measures terrain generation in Node. Frame delivery also includes GPU work, simulation and scheduling.
 
 ```sh
-npx tsx -e "import {buildChunk} from './apps/fjordfall/src/scene/build-chunk.ts';import {createTerrain} from './apps/fjordfall/src/terrain/landscapes.ts'; const world=createTerrain('Archipelago',256,715);const samples=[];for(let run=0;run<13;run++){const t=performance.now();for(let x=-48;x<=48;x+=16)for(let z=-16;z<=80;z+=16){const chunk=buildChunk(world,{x,z});chunk.land.dispose();chunk.water?.dispose()}if(run>=3)samples.push(Math.round(performance.now()-t))} console.log(samples)"
+npx tsx -e "import {buildChunk} from './apps/fjordfall/src/scene/landscape/build-chunk.ts';import {createTerrain} from './apps/fjordfall/src/terrain/landscapes.ts'; const world=createTerrain('Archipelago',256,715);const samples=[];for(let run=0;run<13;run++){const t=performance.now();for(let x=-48;x<=48;x+=16)for(let z=-16;z<=80;z+=16){const chunk=buildChunk(world,{x,z});chunk.land.dispose();chunk.water?.dispose()}if(run>=3)samples.push(Math.round(performance.now()-t))} console.log(samples)"
 ```
 
 In another 24 browser runs with depth shading enabled, the dense desktop 95th percentile frame interval measured 28.8–30.7 ms and the edited island measured 18.0–18.2 ms. The dense result overlaps the original measurements. The local chunk timing improvement does not establish an improvement in browser frame rate.

@@ -7,8 +7,8 @@ import type {
     GroundPoint,
     WorldObject
 } from '../world/fjord-world.ts';
-import { computeFootprint, projectedRadius } from '../world/footprint.ts';
-import { placementSizes } from '../world/placement-sizes.ts';
+import { computeFootprint, projectedRadius } from '../world/geometry/footprint.ts';
+import { placementSizes } from '../world/placement/placement-sizes.ts';
 import { computePlacementPreview } from '../world/studio-view.ts';
 
 interface ResidentPlacement {

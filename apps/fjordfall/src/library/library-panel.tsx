@@ -3,12 +3,12 @@ import { useEffect, useState, type ReactNode } from 'react';
 
 import type { Either } from '@shared/resilience/Either.ts';
 
-import { RecipeLibrary } from '../abilities/recipe-library.tsx';
+import { RecipeLibrary } from '../abilities/recipes/recipe-library.tsx';
 import { FinishLibrary, PatternLibrary } from '../materials/pattern-library.tsx';
 import { createWorld } from '../world/fjord-world.ts';
 import type { Studio } from '../world/studio.ts';
+import { LibraryBackupPanel } from './backup/library-backup-panel.tsx';
 import { LibraryAccount } from './library-account.tsx';
-import { LibraryBackup } from './library-backup-panel.tsx';
 import { LibraryCard, WorkingDraftCard } from './library-card.tsx';
 import { versionHeads, type LibraryVersion } from './library-version.ts';
 import type { WorkingDraft, WorkingDraftList } from './working-drafts.ts';
@@ -55,7 +55,7 @@ export function LibraryPanel({ studio, close, children, expanded, visible }: Lib
                 <fieldset disabled={busy}>
                     {notice && <p role="alert">{notice}</p>}
                     {active && !busy && <WorkingDrafts actions={actions} versions={versions} />}
-                    <LibraryBackup
+                    <LibraryBackupPanel
                         studio={studio}
                         versions={versions}
                         clearNotice={() => message('')}

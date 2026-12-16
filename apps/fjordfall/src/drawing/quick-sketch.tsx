@@ -1,9 +1,9 @@
 import { useMemo, useState } from 'react';
 
 import { ProjectionCanvas } from '../layers/projection-canvas.tsx';
+import { computeStroke } from './board/stroke.ts';
 import { GRID_SIZE, type Sketch } from './extrusion.ts';
 import { colourNames, colours } from './palette.ts';
-import { computeStroke } from './stroke.ts';
 import './quick-sketch.css';
 
 interface SketchProps {

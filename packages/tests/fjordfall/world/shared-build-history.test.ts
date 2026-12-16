@@ -5,8 +5,8 @@ import {
 } from 'vitest';
 
 import { finishSculpting, startSculpting } from '../../../../apps/fjordfall/src/controls/sculpt-gesture.ts';
+import { RoomEdits, type RoomChange } from '../../../../apps/fjordfall/src/multiplayer/publication/room-edits.ts';
 import type { Proposal, Revision } from '../../../../apps/fjordfall/src/multiplayer/room-document.ts';
-import { RoomEdits, type RoomChange } from '../../../../apps/fjordfall/src/multiplayer/room-edits.ts';
 import { RoomSession } from '../../../../apps/fjordfall/src/multiplayer/room-session.ts';
 import {
     createObject,

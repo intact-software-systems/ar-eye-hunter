@@ -19,7 +19,7 @@ import {
     type Generation,
     type Terrain
 } from './landscapes.ts';
-import { MapPainter } from './map-painter.tsx';
+import { MapPainter } from './map/map-painter.tsx';
 import { designTerrain } from './starter-terrain.ts';
 import {
     isTemplateFile,

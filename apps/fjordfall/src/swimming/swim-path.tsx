@@ -1,4 +1,4 @@
-import type { SwimPoint } from '../play/swim.ts';
+import type { SwimPoint } from '../play/swimming/swim.ts';
 import type { WorldObject } from '../world/fjord-world.ts';
 
 const directions = [

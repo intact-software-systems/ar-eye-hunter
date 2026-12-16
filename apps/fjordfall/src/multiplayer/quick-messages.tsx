@@ -1,8 +1,9 @@
 import { MessageCircle, X } from 'lucide-react';
 import { useRef } from 'react';
+
 import { GRID_SIZE } from '../drawing/extrusion.ts';
 import type { Navigation } from '../play/exploration-map.ts';
-import { annotations, reactions } from './room-protocol.ts';
+import { annotations, reactions } from './channels/room-protocol.ts';
 import type { RoomSession } from './room-session.ts';
 import './quick-messages.css';
 

@@ -33,9 +33,9 @@ To compare a scene, keep its seed and camera the same and use [Photo mode](READM
 
 ## The original cove
 
-The [starter cove](src/scene/landscape/fjord-water.ts)
+The [starter cove](src/scene/landscape/water/create-fjord-water.ts)
 already approximates reflections of its bridge and skyline. Editable
-landscapes have [underwater lighting](src/scene/landscape/underwater-light.ts),
+landscapes have [underwater lighting](src/scene/landscape/water/underwater-light.ts),
 [daylight and fog](src/scene/landscape/daylight.ts),
 [precipitation](src/scene/landscape/precipitation.ts)
 and a [northern sky](src/scene/landscape/create-northern-sky.ts).

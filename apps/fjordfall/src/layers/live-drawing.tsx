@@ -1,7 +1,7 @@
 import { RotateCcw, X } from 'lucide-react';
 import { useLayoutEffect, useRef, useState, type RefObject } from 'react';
 import type { Sketch } from '../drawing/extrusion.ts';
-import { bindDrawingRenderer } from './drawing-renderer.ts';
+import { bindDrawingRenderer } from './bind-drawing-renderer.ts';
 
 export interface DrawingFeed {
     latest: Sketch;

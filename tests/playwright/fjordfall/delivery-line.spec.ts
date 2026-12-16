@@ -5,7 +5,7 @@ import { wholeCreation } from '../../../apps/fjordfall/src/parts/animation-track
 import { transportClip } from '../../../apps/fjordfall/src/parts/transport/transport-clip.ts';
 import { SELF } from '../../../apps/fjordfall/src/rules/object-rule.ts';
 import { createObject, createWorld } from '../../../apps/fjordfall/src/world/fjord-world.ts';
-import { placementBounds } from '../../../apps/fjordfall/src/world/world-file.ts';
+import { placementBounds } from '../../../apps/fjordfall/src/world/geometry/placement-bounds.ts';
 
 import { button, picture, worldFile } from './studio-controls.ts';
 

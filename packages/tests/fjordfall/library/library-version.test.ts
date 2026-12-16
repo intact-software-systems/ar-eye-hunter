@@ -1,9 +1,10 @@
 import { expect, it } from 'vitest';
 
 import { defaults } from '../../../../apps/fjordfall/src/abilities/ability.ts';
-import { copyWorld, externalReferences } from '../../../../apps/fjordfall/src/library/copy-world.ts';
 import { isVersion, readVersionFile, versionHeads, type LibraryVersion } from '../../../../apps/fjordfall/src/library/library-version.ts';
-import { previewUpdates } from '../../../../apps/fjordfall/src/library/placement-updates.ts';
+import { copyWorld } from '../../../../apps/fjordfall/src/library/placement/copy-world.ts';
+import { externalReferences } from '../../../../apps/fjordfall/src/library/placement/external-references.ts';
+import { previewUpdates } from '../../../../apps/fjordfall/src/library/placement/preview-updates.ts';
 import { createObject, createWorld, type WorldObject } from '../../../../apps/fjordfall/src/world/fjord-world.ts';
 import { validateWorld } from '../../../../apps/fjordfall/src/world/world-file.ts';
 import { WorldLibrary, type WorldSlot } from '../../../../apps/fjordfall/src/world/world-library.ts';

@@ -1,8 +1,8 @@
 import { expect, it } from 'vitest';
 import { AbilityDemo } from '../../../../apps/fjordfall/src/abilities/ability-demo.ts';
 import { setAbility } from '../../../../apps/fjordfall/src/abilities/ability.ts';
-import { applyRecipe, createRecipe, recipeNames } from '../../../../apps/fjordfall/src/abilities/motion-recipe.ts';
-import { isRecipeFile, readRecipeFile } from '../../../../apps/fjordfall/src/abilities/recipe-file.ts';
+import { applyRecipe, createRecipe, recipeNames } from '../../../../apps/fjordfall/src/abilities/recipes/motion-recipe.ts';
+import { isRecipeFile, readRecipeFile } from '../../../../apps/fjordfall/src/abilities/recipes/recipe-file.ts';
 import { createTrout } from '../../../../apps/fjordfall/src/drawing/create-trout.ts';
 import { HostPermissions } from '../../../../apps/fjordfall/src/multiplayer/host-permissions.ts';
 import { defaultBehavior } from '../../../../apps/fjordfall/src/play/autonomy.ts';

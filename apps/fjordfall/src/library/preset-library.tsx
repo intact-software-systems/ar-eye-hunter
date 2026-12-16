@@ -1,10 +1,12 @@
 import { useEffect, useRef, useState, type ReactNode } from 'react';
+
 import { downloadJson } from './download-json.ts';
 import { localPresets, type PresetChange, type SavedPreset } from './local-presets.ts';
 import './preset-library.css';
+
 interface LibraryProps<T> {
     readonly collection: 'patterns' | 'finishes' | 'recipes' | 'templates';
-    readonly validate: (value: unknown) => value is T;
+    readonly validate: (value: T) => boolean;
     readonly readFile: (file: File) => Promise<T | string>;
     readonly create?: ((name: string) => T) | undefined;
     readonly apply?: ((file: T) => void) | undefined;

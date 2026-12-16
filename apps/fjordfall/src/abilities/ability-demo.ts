@@ -1,14 +1,14 @@
+import { createTestCourse } from '../play/create-test-course.ts';
 import {
     idleInput,
     SoloPlay,
     type PlayFrame
 } from '../play/solo-play.ts';
-import { createTestCourse } from '../play/test-course.ts';
 import { eyeHeight } from '../play/visibility.ts';
-import { computePreviewBounds, computePreviewDistance } from '../scene/camera-fit.ts';
+import { computePreviewBounds, computePreviewDistance } from '../scene/camera/camera-fit.ts';
 import type { FjordWorld, WorldObject } from '../world/fjord-world.ts';
 import { defaults, type Ability } from './ability.ts';
-import type { MotionRecipe } from './motion-recipe.ts';
+import type { MotionRecipe } from './recipes/motion-recipe.ts';
 
 export type MotionDemo = MotionRecipe | { readonly kind: 'React'; };
 

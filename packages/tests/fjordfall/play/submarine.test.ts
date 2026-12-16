@@ -1,11 +1,11 @@
 import { expect, it } from 'vitest';
 
 import { setAbility } from '../../../../apps/fjordfall/src/abilities/ability.ts';
-import { starter } from '../../../../apps/fjordfall/src/drawing/starters.ts';
+import { starter } from '../../../../apps/fjordfall/src/drawing/guide/starters.ts';
 import { createAdventure } from '../../../../apps/fjordfall/src/games/create-adventure.ts';
-import { createDeepBlue } from '../../../../apps/fjordfall/src/games/fantasy/deep-blue.ts';
-import { journeyFor } from '../../../../apps/fjordfall/src/games/fantasy/journeys.ts';
-import { underwaterAdventure } from '../../../../apps/fjordfall/src/games/reef.ts';
+import { createDeepBlue } from '../../../../apps/fjordfall/src/games/fantasy/create-deep-blue.ts';
+import { journeyFor } from '../../../../apps/fjordfall/src/games/fantasy/journey-for.ts';
+import { underwaterAdventure } from '../../../../apps/fjordfall/src/games/underwater-adventure.ts';
 import { idleInput, SoloPlay } from '../../../../apps/fjordfall/src/play/solo-play.ts';
 import { createObject, createWorld } from '../../../../apps/fjordfall/src/world/fjord-world.ts';
 

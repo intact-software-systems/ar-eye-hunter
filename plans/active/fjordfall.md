@@ -733,7 +733,7 @@ controls and low-frequency readouts. See [decisions FJ1–FJ15](../../docs/decis
 
 ### Phase 2 • Twelve abilities, material physics and cameras
 
-- [ ] **Motion.** Extend `play/participant.ts`, `play/play-space.ts`, `play/solo-play.ts`,
+- [ ] **Motion.** Extend `play/participant.ts`, `play/physics/play-space.ts`, `play/solo-play.ts`,
   `controls/player-input.ts` and `multiplayer/room-protocol.ts`. Use a single fixed-step
   body with position, heading, velocity, support, driver and held object. Drive steers on
   ground, Fly ascends and descends, Float follows the water surface. Combine freely. Resolve
@@ -747,7 +747,7 @@ controls and low-frequency readouts. See [decisions FJ1–FJ15](../../docs/decis
   return-loop guard, and Spin with signed axis speed and pivot. Let players combine compatible
   effects. Reject simultaneous competing pose owners with actionable feedback. Honor item
   permissions and clean up on exit, reset and disconnect.
-- [ ] **Materials.** In `drawing/palette.ts` and `play/material-physics.ts` supply visible
+- [ ] **Materials.** In `drawing/palette.ts` and `play/physics/material-physics.ts` supply visible
   Wood, Metal, Rubber, Ice, Stone and Glass options alongside existing drawing choices.
   Derive weight, grip, restitution and gravity from material with bounded overrides and a
   reset control. Wood floats, metal carries momentum, rubber rebounds, ice slips, stone is
@@ -803,7 +803,7 @@ controls and low-frequency readouts. See [decisions FJ1–FJ15](../../docs/decis
   tunnels, platforms, lakes, rivers, grass, rock, sand, snow, roads, trees, rocks and props.
   Guard spawn and existing objects. Show selection and brush preview before applying.
 - [ ] **Integration.** In `scene/terrain-mesh.ts`, `scene/build-camera.ts` and
-  `play/play-space.ts` share one cell query for collision, water, spawn, placement, picking
+  `play/physics/play-space.ts` share one cell query for collision, water, spawn, placement, picking
   and meshing. Stream nearby chunks first, cull interior faces, invalidate neighbors at seams,
   limit work per frame, adapt view distance, evict distant geometry and cancel stale generation.
   Provide day/night, weather and fog with reduced motion. Publish environment settings and

@@ -4,14 +4,35 @@ import {
     it,
     vi
 } from 'vitest';
-import { bindBuildGestures } from '../../../../apps/fjordfall/src/controls/bind-build-gestures.ts';
+import { bindBuildGestures } from '../../../../apps/fjordfall/src/controls/build/bind-build-gestures.ts';
 import { createTrout } from '../../../../apps/fjordfall/src/drawing/create-trout.ts';
+import type { SceneHit, Sketch } from '../../../../apps/fjordfall/src/drawing/extrusion.ts';
 import { createObject, createWorld } from '../../../../apps/fjordfall/src/world/fjord-world.ts';
 import { openStudioView, type StudioView } from '../../../../apps/fjordfall/src/world/studio-view.ts';
 
 const world = { ...createWorld('fjord'), sketch: createTrout() };
 const item = createObject(world, 'fish', { x: 3, z: 4 });
 const parts = { object: item.id, part: '', shape: 'Brush', subtract: false, isolate: false, blocks: [] } as const;
+function workshopScene() {
+    return {
+        finishMotion: vi.fn(),
+        ground: vi.fn(),
+        placement: vi.fn(),
+        pick: ({ x }: { x: number; }) => x < 0 ? undefined : { id: item.id, block: 1567, face: 4 },
+        inRectangle: () => [item.id],
+        yaw: 0,
+        zoom: 1,
+        orbit(dx: number, _dy: number, zoom: number) {
+            this.yaw += dx;
+            this.zoom *= zoom;
+        },
+        pinch: vi.fn(),
+        focused: '',
+        focus(target: typeof item) {
+            this.focused = target.id;
+        }
+    };
+}
 function workshop(change: Partial<StudioView> = {}) {
     vi.useFakeTimers();
     const rectangle = {
@@ -24,18 +45,10 @@ function workshop(change: Partial<StudioView> = {}) {
     };
     vi.stubGlobal('document', { createElement: () => rectangle, body: { append: () => rectangle.isConnected = true } });
     const canvas = Object.assign(new EventTarget(), { setPointerCapture: vi.fn() });
-    const scene = {
-        finishMotion: vi.fn(),
-        ground: vi.fn(),
-        placement: vi.fn(),
-        pick: ({ x }: { x: number; }) => x < 0 ? undefined : { id: item.id, block: 1567, face: 4 },
-        inRectangle: () => [item.id],
-        orbit: vi.fn(),
-        pinch: vi.fn(),
-        focus: vi.fn()
-    };
-    const view: StudioView = { ...openStudioView({ ...world, objects: [item] }), mode: 'Create', draft: item, selected: item.id, tool: 'Paint', ...change };
+    const scene = workshopScene();
+    let view: StudioView = { ...openStudioView({ ...world, objects: [item] }), mode: 'Create', draft: item, selected: item.id, tool: 'Paint', ...change };
     const studio = {
+        room: undefined,
         gridSnap: false,
         terrainTool: vi.fn(),
         preview: vi.fn(),
@@ -43,19 +56,33 @@ function workshop(change: Partial<StudioView> = {}) {
         reshape: vi.fn(),
         selection: item,
         snapshot: () => view,
-        sculpt: vi.fn(),
-        paint: vi.fn(),
+        hit: undefined as SceneHit | undefined,
+        sculpt(hit: SceneHit) {
+            this.hit = hit;
+        },
+        sketch: item.sketch,
+        paint(sketch: Sketch) {
+            this.sketch = sketch;
+            return true;
+        },
         message: vi.fn(),
         select: vi.fn(),
-        multi: vi.fn(),
-        partTool: vi.fn()
+        multi(multi?: readonly string[]) {
+            view = { ...view, multi };
+        },
+        partTool(partTool?: StudioView['partTool']) {
+            view = { ...view, partTool };
+        }
     };
-    const actions = vi.fn();
+    const menu = { target: '' };
+    const actions = (id: string) => {
+        menu.target = id;
+    };
     const stop = bindBuildGestures({ canvas, scene, studio, actions });
     function pointer(type: string, x = 5, id = 1) {
         canvas.dispatchEvent(Object.assign(new Event(type), { pointerId: id, clientX: x, clientY: 10, pointerType: 'touch', button: 0 }));
     }
-    return { studio, scene, actions, stop, pointer, canvas };
+    return { studio, scene, menu, stop, pointer, canvas };
 }
 afterEach(() => {
     vi.useRealTimers();
@@ -64,32 +91,33 @@ afterEach(() => {
 
 for (const mode of ['Build', 'Create'] as const) {
     it('opens actions on a stationary ' + mode + ' press without painting, tapping or moving the view', () => {
-        const { pointer, studio, actions, scene } = workshop({ mode });
+        const { pointer, studio, menu, scene } = workshop({ mode });
         pointer('pointerdown');
         pointer('pointermove', 7);
         vi.advanceTimersByTime(550);
-        expect(actions).toHaveBeenCalledWith(item.id);
+        expect(menu.target).toBe(item.id);
         pointer('pointerup');
-        expect(studio.sculpt).not.toHaveBeenCalled();
-        expect(studio.paint).not.toHaveBeenCalled();
-        expect(scene.orbit).not.toHaveBeenCalled();
+        expect(studio.hit).toBeUndefined();
+        expect(studio.sketch).toEqual(item.sketch);
+        expect(scene.yaw).toBe(0);
     });
 }
 
 it('tolerates small finger jitter but cancels actions once a drag leaves the starting area', () => {
-    const { pointer, actions } = workshop();
+    const { pointer, menu } = workshop();
     pointer('pointerdown');
     for (const x of [6, 4, 7, 6, 4, 5]) {
         pointer('pointermove', x);
     }
     vi.advanceTimersByTime(600);
-    expect(actions).toHaveBeenCalledOnce();
+    expect(menu.target).toBe(item.id);
+    menu.target = '';
     pointer('pointerup');
     pointer('pointerdown');
     pointer('pointermove', 20);
     pointer('pointermove', 5);
     vi.advanceTimersByTime(600);
-    expect(actions).toHaveBeenCalledOnce();
+    expect(menu.target).toBe('');
 });
 
 for (const gesture of ['Shift pan', 'background press', 'wheel zoom']) {
@@ -110,14 +138,14 @@ for (const gesture of ['Shift pan', 'background press', 'wheel zoom']) {
         }
         if (gesture === 'wheel zoom') {
             canvas.dispatchEvent(Object.assign(new Event('wheel'), { deltaY: -30 }));
-            expect(scene.orbit).toHaveBeenCalledOnce();
+            expect(scene.zoom).toBeLessThan(1);
         }
         pointer('pointerup', 1);
-        expect(studio.sculpt).not.toHaveBeenCalled();
-        expect(studio.paint).not.toHaveBeenCalled();
+        expect(studio.hit).toBeUndefined();
+        expect(studio.sketch).toEqual(item.sketch);
         pointer('pointerdown');
         pointer('pointerup');
-        expect(studio.paint).toHaveBeenCalledOnce();
+        expect(studio.sketch.overrides[1567]).toBe(0);
     });
 }
 
@@ -125,10 +153,10 @@ it('requires a press on the creation to assign a camera by tapping', () => {
     const { pointer, studio } = workshop({ tool: 'Camera' });
     pointer('pointerdown', -1);
     pointer('pointerup', 1);
-    expect(studio.sculpt).not.toHaveBeenCalled();
+    expect(studio.hit).toBeUndefined();
     pointer('pointerdown');
     pointer('pointerup');
-    expect(studio.sculpt).toHaveBeenCalledOnce();
+    expect(studio.hit).toEqual({ id: item.id, block: 1567, face: 4 });
 });
 
 it('orbits from empty space with a part brush selected, even when crossing the model', () => {
@@ -136,25 +164,25 @@ it('orbits from empty space with a part brush selected, even when crossing the m
     pointer('pointerdown', -15);
     pointer('pointermove', 10);
     pointer('pointerup', 10);
-    expect(scene.orbit).toHaveBeenCalledOnce();
-    expect(studio.partTool).not.toHaveBeenCalled();
+    expect(scene.yaw).toBeLessThan(0);
+    expect(studio.snapshot().partTool?.blocks).toEqual([]);
 });
 
 it('cancels a stroke on pointercancel even when no capture lost event arrives', () => {
-    const { pointer, studio, actions } = workshop();
+    const { pointer, studio, menu } = workshop();
     pointer('pointerdown');
     pointer('pointercancel');
     pointer('pointerup');
-    expect(studio.paint).not.toHaveBeenCalled();
+    expect(studio.sketch).toEqual(item.sketch);
     pointer('pointerdown', 5, 2);
     pointer('pointerup', 5, 2);
     vi.advanceTimersByTime(600);
-    expect(studio.paint).toHaveBeenCalledOnce();
-    expect(actions).not.toHaveBeenCalled();
+    expect(studio.sketch.overrides[1567]).toBe(3);
+    expect(menu.target).toBe('');
 });
 
 it('turns a stroke into pinch and two finger pan and never resumes it on the remaining contact', () => {
-    const { pointer, studio, scene, actions } = workshop();
+    const { pointer, studio, scene, menu } = workshop();
     pointer('pointerdown');
     pointer('pointerdown', 25, 2);
     pointer('pointermove', 45, 2);
@@ -163,9 +191,9 @@ it('turns a stroke into pinch and two finger pan and never resumes it on the rem
     pointer('pointermove', 25);
     vi.advanceTimersByTime(600);
     pointer('pointerup', 25);
-    expect(studio.paint).not.toHaveBeenCalled();
-    expect(studio.sculpt).not.toHaveBeenCalled();
-    expect(actions).not.toHaveBeenCalled();
+    expect(studio.sketch).toEqual(item.sketch);
+    expect(studio.hit).toBeUndefined();
+    expect(menu.target).toBe('');
 });
 
 it('treats successive taps as individual choices in multi-select rather than a camera shortcut', () => {
@@ -173,36 +201,36 @@ it('treats successive taps as individual choices in multi-select rather than a c
     for (let n = 0; n < 2; n++) {
         pointer('pointerdown');
         pointer('pointerup');
+        expect(studio.snapshot().multi).toEqual(n === 0 ? [item.id] : []);
     }
-    expect(studio.multi).toHaveBeenCalledTimes(2);
-    expect(scene.focus).not.toHaveBeenCalled();
+    expect(scene.focused).toBe('');
 });
 
 it('keeps the rectangle active instead of opening actions on a slow multi-select', () => {
-    const { pointer, studio, actions } = workshop({ mode: 'Build', multi: [], tool: 'Orbit' });
+    const { pointer, studio, menu } = workshop({ mode: 'Build', multi: [], tool: 'Orbit' });
     pointer('pointerdown');
     vi.advanceTimersByTime(700);
     pointer('pointermove', 60);
     pointer('pointerup', 60);
-    expect(actions).not.toHaveBeenCalled();
-    expect(studio.multi).toHaveBeenCalledWith([item.id]);
+    expect(menu.target).toBe('');
+    expect(studio.snapshot().multi).toEqual([item.id]);
 });
 
 it('clears delayed actions on capture loss or unmount', () => {
-    const { pointer, actions, stop } = workshop();
+    const { pointer, menu, stop } = workshop();
     pointer('pointerdown');
     pointer('lostpointercapture');
     vi.advanceTimersByTime(600);
     pointer('pointerdown', 10, 2);
     stop();
     vi.advanceTimersByTime(600);
-    expect(actions).not.toHaveBeenCalled();
+    expect(menu.target).toBe('');
 });
 
 it('opens actions from the keyboard on the selected creation', () => {
-    const { canvas, actions } = workshop();
+    const { canvas, menu } = workshop();
     canvas.dispatchEvent(Object.assign(new Event('keydown'), { key: 'F10', shiftKey: true }));
-    expect(actions).toHaveBeenCalledWith(item.id);
+    expect(menu.target).toBe(item.id);
 });
 
 it('paints a selected Build face when the drag brush is active', () => {
@@ -213,6 +241,6 @@ it('paints a selected Build face when the drag brush is active', () => {
     pointer('pointerdown');
     pointer('pointermove', 20);
     pointer('pointerup', 20);
-    expect(studio.paint).toHaveBeenCalledWith(expect.objectContaining({ overrides: { 1567: 3 } }));
-    expect(scene.orbit).not.toHaveBeenCalled();
+    expect(studio.sketch.overrides[1567]).toBe(3);
+    expect(scene.yaw).toBe(0);
 });

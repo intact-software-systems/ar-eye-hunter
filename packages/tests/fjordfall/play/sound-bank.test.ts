@@ -10,20 +10,41 @@ import { SoundBank } from '../../../../apps/fjordfall/src/controls/sound-bank.ts
 afterEach(() => vi.unstubAllGlobals());
 
 function open() {
-    const notes: { frequency: { value: number; }; start: ReturnType<typeof vi.fn>; stop: ReturnType<typeof vi.fn>; }[] = [];
-    const volume = vi.fn();
+    class Note {
+        frequency = { value: 0 };
+        startTime = NaN;
+        stopTime = NaN;
+        start(at: number) {
+            this.startTime = at;
+        }
+        stop(at = 0) {
+            this.stopTime = at;
+        }
+        connect() {
+            return { connect() {} };
+        }
+    }
+    const notes: Note[] = [];
+    const volume: number[] = [];
     class Context {
         currentTime = 0;
         state = 'running';
         async resume() {}
         async close() {}
         createOscillator() {
-            const voice = { frequency: { value: 0 }, start: vi.fn(), stop: vi.fn(), connect: () => ({ connect: vi.fn() }) };
+            const voice = new Note();
             notes.push(voice);
             return voice;
         }
         createGain() {
-            return { gain: { setValueAtTime: volume, exponentialRampToValueAtTime: vi.fn() } };
+            return {
+                gain: {
+                    setValueAtTime: (gain: number) => {
+                        volume.push(gain);
+                    },
+                    exponentialRampToValueAtTime: vi.fn()
+                }
+            };
         }
     }
     vi.stubGlobal('window', { AudioContext: Context });
@@ -38,7 +59,7 @@ it('leaves room for authored sounds and honours both quiet settings during an un
     echo();
     echo();
     expect(notes.map((note) => note.frequency.value)).toEqual([196, 392, 196]);
-    expect(volume.mock.calls.map(([gain]) => gain)).toEqual([.036, .018, expect.closeTo(.012, 6)]);
+    expect(volume).toEqual([.036, .018, expect.closeTo(.012, 6)]);
     audio.configure({ muted: false, cues: false });
     echo();
     audio.play('Bell');
@@ -55,18 +76,18 @@ it('plays brief quiet feedback and keeps authored sound levels independent', () 
     audio.cue('Create');
     expect(notes.length).toBeGreaterThan(0);
     for (const note of notes) {
-        expect(note.stop.mock.calls[0][0]).toBeLessThan(.4);
+        expect(note.stopTime).toBeLessThan(.4);
     }
-    for (const [gain] of volume.mock.calls) {
+    for (const gain of volume) {
         expect(gain).toBeLessThan(.08);
     }
     audio.configure({ muted: false, cues: false });
     audio.cue('Release');
     audio.play('Bell');
     expect(notes.at(-1)?.frequency.value).toBe(988);
-    expect(volume.mock.lastCall?.[0]).toBe(.15);
+    expect(volume.at(-1)).toBe(.15);
     audio.configure({ muted: true, cues: true });
-    expect(notes.at(-1)?.stop).toHaveBeenCalledTimes(2);
+    expect(notes.at(-1)?.stopTime).toBe(0);
     const count = notes.length;
     audio.cue('Release');
     audio.play('Horn');
@@ -85,7 +106,7 @@ it('keeps all five authored voices available during a release and never cancels 
     expect(horns.length).toBe(5);
     audio.configure({ muted: false, cues: false });
     for (const horn of horns) {
-        expect(horn.stop).toHaveBeenCalledTimes(1);
+        expect(horn.stopTime).toBeCloseTo(.70);
     }
     const count = notes.length;
     audio.cue('Create');
@@ -118,7 +139,7 @@ it('plays the three notes on successive beats and respects game-only sound and m
     audio.configure({ muted: false, cues: false });
     audio.play('Song GEC');
     expect(notes.map((note) => note.frequency.value)).toEqual([392, 330, 262]);
-    expect(notes.map((note) => note.start.mock.calls[0][0])).toEqual([0, .24, .48]);
+    expect(notes.map((note) => note.startTime)).toEqual([0, .24, .48]);
     audio.configure({ muted: true, cues: false });
     audio.play('Song AAA');
     expect(notes).toHaveLength(3);

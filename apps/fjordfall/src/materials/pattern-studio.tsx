@@ -5,13 +5,8 @@ import { sides } from '../layers/block-projections.ts';
 import { ViewOptions } from '../layers/view-options.tsx';
 import type { Studio } from '../world/studio.ts';
 import { PatternLibrary } from './pattern-library.tsx';
-import {
-    drawingTarget,
-    modelTarget,
-    previewPattern,
-    type PatternSelection,
-    type PixelPattern
-} from './pixel-pattern.ts';
+import { drawingTarget, modelTarget } from './pattern-target.ts';
+import { previewPattern, type PatternSelection, type PixelPattern } from './pixel-pattern.ts';
 import { patternPreset, TileEditor } from './tile-editor.tsx';
 import './pattern-studio.css';
 

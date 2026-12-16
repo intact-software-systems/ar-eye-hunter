@@ -2,7 +2,7 @@ import { expect, it } from 'vitest';
 import { createTrout } from '../../../../apps/fjordfall/src/drawing/create-trout.ts';
 import { createTerrain } from '../../../../apps/fjordfall/src/terrain/landscapes.ts';
 import { createObject, createWorld } from '../../../../apps/fjordfall/src/world/fjord-world.ts';
-import { repeatCreations, type RepeatStroke } from '../../../../apps/fjordfall/src/world/repeat-creations.ts';
+import { repeatCreations, type RepeatStroke } from '../../../../apps/fjordfall/src/world/repeat/repeat-creations.ts';
 import { validateWorld } from '../../../../apps/fjordfall/src/world/world-file.ts';
 const base = { ...createWorld('home'), sketch: createTrout() };
 const fish = createObject(base, 'fish', { x: 0, z: 7 });

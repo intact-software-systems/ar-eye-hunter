@@ -1,5 +1,5 @@
 import { expect, it } from 'vitest';
-import { favouriteWorldIds, savedWorldLabel } from '../../../../apps/fjordfall/src/terrain/world-favourites.ts';
+import { favouriteWorldIds, savedWorldLabel } from '../../../../apps/fjordfall/src/terrain/favourites/world-favourites.ts';
 import { createWorld } from '../../../../apps/fjordfall/src/world/fjord-world.ts';
 
 it('accepts only true world flags and ignores false, foreign and malformed entries', () => {

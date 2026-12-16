@@ -9,7 +9,7 @@ import {
     useState
 } from 'react';
 
-import { useSoundSettings } from '../controls/device-settings.tsx';
+import { useSoundSettings } from '../controls/settings/device-settings.tsx';
 import type { SoundBank } from '../controls/sound-bank.ts';
 import { RuleEditor, type RuleFocus } from '../rules/rule-editor.tsx';
 import { SoundPicker } from '../rules/sound-picker.tsx';

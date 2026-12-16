@@ -2,7 +2,7 @@ import * as THREE from 'three';
 import { expect, it } from 'vitest';
 
 import { Daylight } from '../../../../apps/fjordfall/src/scene/landscape/daylight.ts';
-import { TerrainMesh } from '../../../../apps/fjordfall/src/scene/terrain-mesh.ts';
+import { TerrainMesh } from '../../../../apps/fjordfall/src/scene/landscape/terrain-mesh.ts';
 import { createTerrain } from '../../../../apps/fjordfall/src/terrain/landscapes.ts';
 
 it('measures distance to solid banks across unloaded chunk edges only on the free surface', () => {

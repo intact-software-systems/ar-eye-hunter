@@ -6,7 +6,7 @@ import {
 } from 'vitest';
 
 import type { SceneHit } from '../../../../apps/fjordfall/src/drawing/extrusion.ts';
-import { bindBuildAim } from '../../../../apps/fjordfall/src/scene/bind-build-pointers.ts';
+import { bindBuildAim } from '../../../../apps/fjordfall/src/scene/editing/bind-build-pointers.ts';
 import { createWorld } from '../../../../apps/fjordfall/src/world/fjord-world.ts';
 import { openStudioView } from '../../../../apps/fjordfall/src/world/studio-view.ts';
 

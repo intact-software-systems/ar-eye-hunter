@@ -5,8 +5,8 @@ import {
 } from 'react';
 import * as THREE from 'three';
 
-import { swimIssue } from '../play/swim-issue.ts';
-import type { SwimPoint } from '../play/swim.ts';
+import { swimIssue } from '../play/swimming/swim-issue.ts';
+import type { SwimPoint } from '../play/swimming/swim.ts';
 import { nearClip, verticalFovDegrees } from '../play/visibility.ts';
 import type { FjordWorld, WorldObject } from '../world/fjord-world.ts';
 import { LoopHandle } from './loop-handle.tsx';

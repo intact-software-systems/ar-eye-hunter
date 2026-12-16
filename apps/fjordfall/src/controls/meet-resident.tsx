@@ -4,18 +4,18 @@ import { createSketch } from '../drawing/extrusion.ts';
 import { FaceWorkshop } from '../drawing/face-workshop.tsx';
 import { QuickSketch } from '../drawing/quick-sketch.tsx';
 import type { Drawing } from '../layers/drawing-layers.ts';
-import { UseCopy } from '../library/library-card.tsx';
 import type { LibraryVersion } from '../library/library-version.ts';
+import { UseCopy } from '../library/placement/use-copy.tsx';
 import { toDrawing } from '../materials/face-paint.ts';
-import { Thumbnail } from '../rules/rule-editor.tsx';
+import { Thumbnail } from '../rules/target-picker.tsx';
 import type { FjordScene } from '../scene/fjord-scene.ts';
 import { ResidentPortrait } from '../terrain/resident-choice.tsx';
 import { demonstrations, type ResidentName } from '../terrain/residents.ts';
 import { createObject, type WorldObject } from '../world/fjord-world.ts';
 import { createPlacementDraft } from '../world/release-creation.ts';
 import type { Studio } from '../world/studio.ts';
-import type { PlayerInput } from './player-input.ts';
-import { ResidentTrick } from './resident-trick.tsx';
+import { ResidentTrick } from './encounters/resident-trick.tsx';
+import type { PlayerInput } from './input/player-input.ts';
 import './meet-resident.css';
 
 interface EncounterProps {

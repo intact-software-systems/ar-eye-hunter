@@ -1,11 +1,11 @@
 import type { Terrain } from '../terrain/landscapes.ts';
 import { cameraDepth } from '../terrain/swimming-water.ts';
 import { groundLevel } from '../terrain/voxel-world.ts';
-import { computeChaseOffset } from './compute-chase-offset.ts';
 import type { Participant } from './participant.ts';
-import type { PlayObject } from './play-space.ts';
+import type { PlayObject } from './play-object.ts';
 import type { PlayFrame, PlayInput, SoloFrame } from './solo-play.ts';
-import type { SwimmerView } from './swimmer-view.ts';
+import type { SwimmerView } from './swimming/swimmer-view.ts';
+import { computeChaseOffset } from './travel/compute-chase-offset.ts';
 import { verticalFovDegrees, type Point } from './visibility.ts';
 
 export type TripShot = 'Steady' | 'Drive' | 'Bank' | 'Dive' | 'Companion' | 'Arrival' | 'Awakening';
@@ -191,7 +191,7 @@ function smooth(progress: number) {
     return progress * progress * (3 - 2 * progress);
 }
 
-function computeSubjectCenter(body: PlayObject) {
+function computeSubjectCenter(body: PlayObject): Point {
     return { x: body.box.x, y: body.elevation + body.bounds.y, z: body.box.z };
 }
 
@@ -253,7 +253,7 @@ function computePortrait(playback: TripCamera.Playback, scene: TripCamera.Scene,
     }
 }
 
-function computeChase(scene: TripCamera.Scene, shot: ChaseShot) {
+function computeChase(scene: TripCamera.Scene, shot: ChaseShot): PlayFrame['camera'] | undefined {
     const { origin, yaw, slope, pitch } = shot;
     const offset = computeChaseOffset({ ...shot, continuous: true, terrain: scene.terrain, objects: scene.objects });
     if (offset <= 0) {

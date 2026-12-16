@@ -1,9 +1,9 @@
 import { expect, it } from 'vitest';
 
-import { sculptStroke } from '../../../../apps/fjordfall/src/drawing/block-stroke.ts';
 import { createTrout } from '../../../../apps/fjordfall/src/drawing/create-trout.ts';
 import { AREA, computeVolume } from '../../../../apps/fjordfall/src/drawing/extrusion.ts';
-import { createLandmarkDrawing } from '../../../../apps/fjordfall/src/library/landmark-drawing.ts';
+import { sculptStroke } from '../../../../apps/fjordfall/src/drawing/sculpt/block-stroke.ts';
+import { createLandmarkDrawing } from '../../../../apps/fjordfall/src/library/create-landmark-drawing.ts';
 import { sampleAnimation } from '../../../../apps/fjordfall/src/parts/animation.ts';
 import { fjordLandmarks } from '../../../../apps/fjordfall/src/scene/landscape/landmarks/fjord-landmarks.ts';
 import { createTerrain } from '../../../../apps/fjordfall/src/terrain/landscapes.ts';

@@ -1,7 +1,7 @@
 import { Either } from '@shared/resilience/Either.ts';
 
-import { compressFile } from '../world/compressed-file.ts';
 import { hasSoloDesign, soloDesignNotice } from '../world/solo-design.ts';
+import { compressFile } from '../world/storage/compressed-file.ts';
 import { isVersion, type LibraryVersion } from './library-version.ts';
 import { sealCopy, unsealCopy } from './private-copy.ts';
 import {

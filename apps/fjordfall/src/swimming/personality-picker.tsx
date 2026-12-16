@@ -1,4 +1,4 @@
-import { personalities, type Swimming } from '../play/swim.ts';
+import { personalities, type Swimming } from '../play/swimming/swim.ts';
 
 interface PersonalityProps {
     readonly value: Swimming['personality'];

@@ -1,8 +1,12 @@
 import { AREA, GRID_SIZE } from '../../drawing/extrusion.ts';
-import { mechanismClip } from '../../parts/mechanism.ts';
+import { mechanismClip } from '../../parts/mechanism-clip.ts';
 import type { ObjectPart } from '../../parts/part-selection.ts';
 
-export function computeWaterwheel() {
+interface Waterwheel {
+    readonly wheel: string[];
+    readonly stand: string[];
+}
+export function computeWaterwheel(): Waterwheel {
     const wheel: string[] = [];
     const stand: string[] = [];
     for (let y = -17; y <= 17; y++) {

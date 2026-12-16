@@ -1,7 +1,7 @@
 import { expect, it } from 'vitest';
 import { createTrout } from '../../../../apps/fjordfall/src/drawing/create-trout.ts';
 import { effectTargets } from '../../../../apps/fjordfall/src/materials/surface-editor.tsx';
-import { CreationMesh } from '../../../../apps/fjordfall/src/scene/creation-mesh.ts';
+import { CreationMesh } from '../../../../apps/fjordfall/src/scene/creations/creation-mesh.ts';
 import { SurfaceAtlas } from '../../../../apps/fjordfall/src/scene/voxel-mesh.ts';
 import { createObject, createWorld } from '../../../../apps/fjordfall/src/world/fjord-world.ts';
 import { inspectWorld } from '../../../../apps/fjordfall/src/world/world-file.ts';

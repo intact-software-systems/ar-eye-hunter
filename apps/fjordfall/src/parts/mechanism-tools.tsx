@@ -1,7 +1,7 @@
 import { useState } from 'react';
 
 import type { Axis } from './animation.ts';
-import { mechanismClip } from './mechanism.ts';
+import { mechanismClip } from './mechanism-clip.ts';
 import type { ObjectPart } from './part-selection.ts';
 
 interface MechanismToolsProps {

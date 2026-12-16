@@ -1,13 +1,11 @@
 import { step, type Participant } from '../play/participant.ts';
-import { computeDistance, type PlayObject, type PlaySpace } from '../play/play-space.ts';
-import { ArrivalSensors } from './arrivals.ts';
-import type {
-    inputTriggers,
-    ObjectRule,
-    RuleAction,
-    RuleCondition,
-    VariableWrite
-} from './object-rule.ts';
+import { computeDistance } from '../play/physics/collision.ts';
+import type { PlaySpace } from '../play/physics/play-space.ts';
+import type { PlayObject } from '../play/play-object.ts';
+import { ArrivalSensors } from './arrival-sensors.ts';
+import type { inputTriggers, ObjectRule, RuleCondition } from './object-rule.ts';
+import { needsPlayer } from './object-rule.ts';
+import type { VariableWrite } from './rule-actions.ts';
 
 interface RuleEvent {
     readonly source: PlayObject;
@@ -158,19 +156,5 @@ export class RuleTimeline {
             this.pending++;
             return;
         }
-    }
-}
-
-function needsPlayer(action: RuleAction) {
-    switch (action.kind) {
-        case 'Give item':
-        case 'Join team':
-        case 'Drive':
-        case 'Pick up':
-        case 'Bounce':
-        case 'Teleport':
-            return true;
-        default:
-            return false;
     }
 }

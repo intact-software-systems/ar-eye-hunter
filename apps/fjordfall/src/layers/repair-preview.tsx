@@ -2,7 +2,7 @@ import { useState } from 'react';
 import { GRID_SIZE } from '../drawing/extrusion.ts';
 import type { Studio } from '../world/studio.ts';
 import { DrawingPixels } from './drawing-pixels.tsx';
-import { repairOutline } from './outline-repair.ts';
+import { repairOutline } from './repair-outline.ts';
 
 interface RepairProps {
     readonly studio: Studio;

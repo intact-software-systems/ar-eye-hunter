@@ -47,7 +47,7 @@ export default defineConfig({
     }
 });
 
-function writeOfflineManifest(bundle: Rolldown.OutputBundle) {
+function writeOfflineManifest(bundle: Rolldown.OutputBundle): void {
     const worker = bundle['offline.js'];
     const html = bundle['index.html'];
     if (worker?.type !== 'chunk' || html?.type !== 'asset') {

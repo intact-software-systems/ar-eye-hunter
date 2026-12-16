@@ -8,7 +8,7 @@ export interface SavedPreset<T> {
 export type PresetChange<T> = { readonly add: T; } | { readonly remove: string; };
 export async function localPresets<T extends { readonly name: string; }>(
     collection: 'patterns' | 'finishes' | 'recipes' | 'templates',
-    isValid: (value: unknown) => value is T,
+    isValid: (value: T) => boolean,
     change?: PresetChange<T>
 ): Promise<SavedPreset<T>[]> {
     const store = await rallar.data.open<T>(collection, {
@@ -37,7 +37,7 @@ export async function localPresets<T extends { readonly name: string; }>(
 export async function readPresetFile<T>(
     file: Pick<File, 'size' | 'text'>,
     kind: string,
-    validate: (value: unknown) => value is T
+    validate: (value: ApiJsonValue | T) => value is T
 ): Promise<T | string> {
     const limit = kind === 'template' ? 24 : 4;
     if (file.size > limit * 1024) {

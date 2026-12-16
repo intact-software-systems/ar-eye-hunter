@@ -1,6 +1,6 @@
 import { rallar } from '@shared-web/browser/rallar.ts';
 
-import type { WorkspaceSlot } from './workspace-slot.ts';
+import type { WorkspaceSlot } from './storage/workspace-slot.ts';
 import { WorldLibrary, type WorldSlot } from './world-library.ts';
 
 export function createLocalLibrary() {

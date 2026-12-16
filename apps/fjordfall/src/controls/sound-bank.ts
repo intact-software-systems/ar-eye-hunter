@@ -1,4 +1,4 @@
-import type { sounds } from '../rules/object-rule.ts';
+import type { sounds } from '../rules/rule-actions.ts';
 import {
     frequency,
     scoreOf,
@@ -9,7 +9,7 @@ export interface SoundSettings {
     readonly muted: boolean;
     readonly cues: boolean;
 }
-export function readSoundSettings(value: unknown): SoundSettings {
+export function decodeSoundSettings(value: unknown): SoundSettings {
     if (
         value && typeof value === 'object' && 'muted' in value && typeof value.muted === 'boolean' && 'cues' in value &&
         typeof value.cues === 'boolean'
@@ -31,7 +31,7 @@ export class SoundBank {
     private readonly voices = new Set<OscillatorNode>();
     private readonly cues = new Set<OscillatorNode>();
     private readonly preview = new Set<OscillatorNode>();
-    private settings: SoundSettings = readSoundSettings(undefined);
+    private settings: SoundSettings = decodeSoundSettings(undefined);
     get muted() {
         return this.settings.muted;
     }

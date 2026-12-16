@@ -2,8 +2,8 @@ import { expect, it } from 'vitest';
 
 import { CloudLibrary, type CloudDocument, type CloudStorage } from '../../../../apps/fjordfall/src/library/cloud-library.ts';
 import type { LibraryVersion } from '../../../../apps/fjordfall/src/library/library-version.ts';
-import { compressFile } from '../../../../apps/fjordfall/src/world/compressed-file.ts';
 import { createWorld } from '../../../../apps/fjordfall/src/world/fjord-world.ts';
+import { compressFile } from '../../../../apps/fjordfall/src/world/storage/compressed-file.ts';
 
 const version: LibraryVersion = { format: 1, id: 'river', parent: '', kind: 'World', folder: 'Maps', world: createWorld('delta') };
 

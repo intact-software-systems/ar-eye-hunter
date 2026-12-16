@@ -3,7 +3,7 @@ import { expect, it } from 'vitest';
 import { setAbility } from '../../../../apps/fjordfall/src/abilities/ability.ts';
 import { withGait } from '../../../../apps/fjordfall/src/abilities/travel-design.ts';
 import { createTrout } from '../../../../apps/fjordfall/src/drawing/create-trout.ts';
-import { starter, starterPatterns } from '../../../../apps/fjordfall/src/drawing/starters.ts';
+import { starter, starterPatterns } from '../../../../apps/fjordfall/src/drawing/guide/starters.ts';
 import { createAdventure } from '../../../../apps/fjordfall/src/games/create-adventure.ts';
 import { instantiate } from '../../../../apps/fjordfall/src/games/templates.ts';
 import { HostPermissions } from '../../../../apps/fjordfall/src/multiplayer/host-permissions.ts';

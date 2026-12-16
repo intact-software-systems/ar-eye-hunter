@@ -2,12 +2,12 @@ import { Box3, MeshLambertMaterial } from 'three';
 import { expect, it } from 'vitest';
 
 import { createTrout } from '../../../../apps/fjordfall/src/drawing/create-trout.ts';
-import { reconcileCreation } from '../../../../apps/fjordfall/src/drawing/reconcile-creation.ts';
-import { copyWorld } from '../../../../apps/fjordfall/src/library/copy-world.ts';
+import { reconcileCreation } from '../../../../apps/fjordfall/src/drawing/revision/reconcile-creation.ts';
+import { copyWorld } from '../../../../apps/fjordfall/src/library/placement/copy-world.ts';
 import { createClip } from '../../../../apps/fjordfall/src/parts/animation.ts';
 import { computeSketchEdit, type ObjectPart } from '../../../../apps/fjordfall/src/parts/part-selection.ts';
 import { idleInput, SoloPlay } from '../../../../apps/fjordfall/src/play/solo-play.ts';
-import { CreationMesh } from '../../../../apps/fjordfall/src/scene/creation-mesh.ts';
+import { CreationMesh } from '../../../../apps/fjordfall/src/scene/creations/creation-mesh.ts';
 import { createObject, createWorld } from '../../../../apps/fjordfall/src/world/fjord-world.ts';
 import { validateWorld } from '../../../../apps/fjordfall/src/world/world-file.ts';
 

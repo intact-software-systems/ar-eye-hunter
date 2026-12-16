@@ -7,18 +7,19 @@ import {
     it,
     vi
 } from 'vitest';
+import { recordDisposals } from '../../game-assets/three/record-disposals.ts';
 
 import { AbilityDemo } from '../../../../apps/fjordfall/src/abilities/ability-demo.ts';
 import { defaults } from '../../../../apps/fjordfall/src/abilities/ability.ts';
 import { travelParts } from '../../../../apps/fjordfall/src/abilities/travel-parts.ts';
 import { createClip } from '../../../../apps/fjordfall/src/parts/animation.ts';
+import { createTestCourse } from '../../../../apps/fjordfall/src/play/create-test-course.ts';
 import {
     idleInput,
     SoloPlay,
     type PlayFrame
 } from '../../../../apps/fjordfall/src/play/solo-play.ts';
-import { createTestCourse } from '../../../../apps/fjordfall/src/play/test-course.ts';
-import { CreationMesh } from '../../../../apps/fjordfall/src/scene/creation-mesh.ts';
+import { CreationMesh } from '../../../../apps/fjordfall/src/scene/creations/creation-mesh.ts';
 import { FjordScene } from '../../../../apps/fjordfall/src/scene/fjord-scene.ts';
 import * as previewCanvas from '../../../../apps/fjordfall/src/scene/preview-canvas.tsx';
 import { motionPreview } from '../../../../apps/fjordfall/src/swimming/motion-picker.tsx';
@@ -27,7 +28,7 @@ import {
     createWorld,
     type WorldObject
 } from '../../../../apps/fjordfall/src/world/fjord-world.ts';
-import { LaunchPreview } from '../../../../apps/fjordfall/src/world/launch-preview.tsx';
+import { LaunchPreview } from '../../../../apps/fjordfall/src/world/release/launch-preview.tsx';
 import { Studio } from '../../../../apps/fjordfall/src/world/studio.ts';
 import { WorldLibrary } from '../../../../apps/fjordfall/src/world/world-library.ts';
 import { parseRigidModel, ThreeRigidModels } from '../../../game-assets/three/three-rigid-models.ts';
@@ -135,7 +136,11 @@ it('rolls the real wheels in proportion to signed metres and flaps symmetrically
 
 it('keeps distinct tinted markers on load failure and never fetches unknown parts or revisions', async () => {
     const material = new THREE.MeshLambertMaterial();
-    const fetch = vi.fn(async () => new Response('', { status: 404 }));
+    const downloads: string[] = [];
+    const fetch = async (url: RequestInfo | URL) => {
+        downloads.push(String(url));
+        return new Response('', { status: 404 });
+    };
     const bank = models(fetch);
     for (const identity of [{ asset: 'atlas-beacon' }, { revision: '9' }, {}]) {
         const wings = { ...travelParts.wings, ...identity, tint: 0xc83163 };
@@ -143,7 +148,7 @@ it('keeps distinct tinted markers on load failure and never fetches unknown part
         const creation = new CreationMesh({ ...boot, travelDesign: { version: 1, wings, wheels } }, material);
         try {
             await creation.travel!.load(bank, () => {});
-            expect(fetch).toHaveBeenCalledTimes('asset' in identity || 'revision' in identity ? 0 : 2);
+            expect(downloads.toSorted()).toEqual('asset' in identity || 'revision' in identity ? [] : ['feather-wing', 'spoke-wheel']);
             const wing = visible(creation, wings.tint)[0];
             const wheel = visible(creation, wheels.tint)[0];
             expect(bounds(wing).min.y).toBeGreaterThan(bounds(wheel).max.y);
@@ -161,7 +166,8 @@ it('cancels both pending loads when the drawing is replaced and never redraws a 
     const creation = new CreationMesh(boot, material);
     const signals: AbortSignal[] = [];
     const request = Promise.withResolvers<Response>();
-    const redraw = vi.fn();
+    const staleFrames: string[] = [];
+    const redraw = () => staleFrames.push(creation.root.uuid);
     const pending = creation.travel!.load(
         models(async (_, init) => {
             signals.push(init!.signal!);
@@ -174,7 +180,7 @@ it('cancels both pending loads when the drawing is replaced and never redraws a 
     request.resolve(new Response('', { status: 404 }));
     await pending;
     expect(signals.map((signal) => signal.aborted)).toEqual([true, true]);
-    expect(redraw).not.toHaveBeenCalled();
+    expect(staleFrames).toEqual([]);
     material.dispose();
 });
 
@@ -339,15 +345,14 @@ it('updates paused art on arrival and frees its shared geometry only after the l
         await Promise.all([first.travel!.load(bank, redraw), second.travel!.load(bank, () => {})]);
         expect(displayed).toEqual(new Set([travelParts.wings.tint, travelParts.wheels.tint]));
         const wing = visible(first, travelParts.wings.tint)[0];
-        const released = vi.fn();
-        wing.geometry.addEventListener('dispose', released);
+        const released = recordDisposals(wing.geometry);
         first.dispose();
         await Promise.resolve();
-        expect(released).not.toHaveBeenCalled();
+        expect(released).toEqual([]);
         expect(visible(second, travelParts.wings.tint)[0].geometry).toBe(wing.geometry);
         second.dispose();
         await Promise.resolve();
-        expect(released).toHaveBeenCalledTimes(1);
+        expect(released).toEqual([wing.geometry.uuid]);
     }
     finally {
         first.dispose();

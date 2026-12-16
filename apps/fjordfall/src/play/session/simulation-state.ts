@@ -1,0 +1,151 @@
+import { FixedStepClock } from '@shared/resilience/timing/fixed-step-clock.ts';
+
+import { AbilityTrial } from '../../abilities/ability-trial.ts';
+import { BridgeDelivery, isBrokenBridge } from '../../games/broken-bridge.ts';
+import { adventureFor, type Adventure } from '../../games/create-adventure.ts';
+import { fantasyDestination } from '../../games/fantasy/destination.ts';
+import { GameSession } from '../../games/game-session.ts';
+import type { HostPermissions } from '../../multiplayer/host-permissions.ts';
+import type { sounds } from '../../rules/rule-actions.ts';
+import { RuleTimeline } from '../../rules/rule-timeline.ts';
+import type { FjordWorld, GroundPoint, WorldObject } from '../../world/fjord-world.ts';
+import { Participant, step } from '../participant.ts';
+import { computePlaySpace } from '../physics/play-space.ts';
+import { resolveSpawn, type WalkingPosition } from '../physics/walking-position.ts';
+import type { PlayObject } from '../play-object.ts';
+import { RainbowCrossing } from '../rainbow-crossing.ts';
+import { ResidentInvitation } from '../resident-guest.ts';
+import type { Camera, SoloPlay } from '../solo-play.ts';
+import { FishMeal } from '../swimming/fish-meal.ts';
+import { swimShore } from '../swimming/swimming-space.ts';
+import type { CompanionMovement } from '../travelling-companion.ts';
+import { WorldEffectSession } from '../world-effect-session.ts';
+import { createPlayObjects } from './create-play-objects.ts';
+
+export class SimulationState {
+    readonly invitation: ResidentInvitation;
+    access?: HostPermissions;
+    // One nanosecond of tolerance keeps exact frame splits from losing a step to rounding.
+    readonly clock = new FixedStepClock({ stepSeconds: step, maxFrameSeconds: 5 * step }, -0.000001);
+    elapsedMs = 0;
+    timeline = new RuleTimeline();
+    readonly world: FjordWorld;
+    completedTicks = 0;
+    tick = 0;
+    objects: PlayObject[];
+    byId: Map<string, PlayObject>;
+
+    readonly players = new Map<string, Participant>();
+    pendingLookSeconds = 0;
+    cues: typeof sounds[number][] = [];
+
+    readonly spawn;
+    readonly game?: GameSession;
+    readonly bridge?: BridgeDelivery;
+    readonly adventure?: Adventure;
+    readonly lighthousePier?: GroundPoint;
+    readonly passThroughMarkers?: ReadonlySet<string>;
+    readonly pickups?: ReadonlySet<string>;
+    readonly terrain;
+    space(exclude?: Participant, objects: readonly PlayObject[] = this.objects) {
+        return {
+            ...computePlaySpace(
+                this.companion?.body.item.swim
+                    ? objects.filter((other) => other !== this.companion?.body)
+                    : objects,
+                this.players.values(),
+                exclude
+            ),
+            diving: this.game?.diving,
+            terrain: this.terrain,
+            floor: exclude?.driver?.floor ?? exclude?.floor
+        };
+    }
+    readonly bridgeTrial: boolean;
+    readonly previewId?: string;
+    readonly previewMode?: SoloPlay.Preview['mode'];
+    readonly trial?: AbilityTrial;
+    constructor(world: FjordWorld, previewId?: string, preview?: SoloPlay.Preview) {
+        this.world = world;
+        this.invitation = new ResidentInvitation(world);
+        const adventure = adventureFor(world);
+        this.adventure = adventure;
+        if (adventure === 'The Lost Lighthouse') {
+            this.lighthousePier = world.objects.find((item) => item.id === 'lighthouse');
+        }
+        if (adventure === 'Rescue' && world.game) {
+            this.passThroughMarkers = new Set(world.game.objectives.map((goal) => goal.object));
+        }
+        if (world.game && fantasyDestination(world.game)) {
+            const markers = world.game.objectives.filter((goal) => goal.kind === 'Checkpoint' || goal.kind === 'Craft');
+            const pickups = world.game.objectives.filter((goal) => goal.kind === 'Collect');
+            if (markers.length) {
+                this.passThroughMarkers = new Set(markers.map((goal) => goal.object));
+            }
+            if (pickups.length) {
+                this.pickups = new Set(pickups.map((goal) => goal.object));
+            }
+        }
+        this.spawn = world.game?.spawn ?? swimShore(world);
+        if (world.game) {
+            this.game = new GameSession(world.game, world.objects);
+        }
+        this.terrain = world.terrain;
+        this.previewMode = preview?.mode;
+        this.previewId = previewId;
+        this.clock.advance(0);
+        this.objects = createPlayObjects(world);
+        this.byId = new Map(this.objects.map((object) => [object.item.id, object]));
+        if (!previewId && !preview && isBrokenBridge(world)) {
+            this.bridge = BridgeDelivery.start(this.byId);
+        }
+        const target = previewId ? this.byId.get(previewId) : undefined;
+        this.bridgeTrial = preview?.test === 'World effect' && target?.item.worldEffect === 'Rainbow bridge';
+        this.effects = new WorldEffectSession(
+            preview?.test === 'World effect' && !this.bridgeTrial ? target : undefined,
+            world.terrain
+        );
+        const name = target?.item.abilities?.enabled.find((ability) => ability === preview?.test);
+        if (target && name) {
+            this.trial = new AbilityTrial(target, name);
+        }
+    }
+
+    get companionTarget() {
+        const player = this.players.get('solo');
+        if (player && this.adventure && this.companion && !this.access) {
+            return this.game?.nextObjective(player);
+        }
+    }
+    companion?: {
+        waiting: boolean;
+        body: PlayObject;
+        source: WorldObject;
+        original: PlayObject | undefined;
+        movement: CompanionMovement;
+        travelling: boolean;
+    };
+    readonly crossing = new RainbowCrossing();
+    readonly effects: WorldEffectSession;
+    meal?: FishMeal;
+    initialLanding?: WalkingPosition;
+    // Resolve once before resuming a saved view or entering a vehicle. An avatar
+    // already standing on this landing would otherwise displace its own marker.
+    soloStart() {
+        return this.initialLanding ??= resolveSpawn(this.space(), this.spawn);
+    }
+    resetPoint(): GroundPoint {
+        const { x, z } = this.soloStart().point;
+        return { x, z };
+    }
+    releasedSwimmer?: PlayObject;
+    meetingPoint(id: string): GroundPoint | undefined {
+        const player = this.players.get(id);
+        if (!player) {
+            return;
+        }
+        const { x, z } = player.driver?.box ?? player.pedestrian;
+        return { x, z };
+    }
+    flight?: Camera;
+}

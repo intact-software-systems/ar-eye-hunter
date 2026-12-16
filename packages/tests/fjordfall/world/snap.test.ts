@@ -1,9 +1,10 @@
 import { expect, it } from 'vitest';
 import { createTrout } from '../../../../apps/fjordfall/src/drawing/create-trout.ts';
 import { createObject, createWorld } from '../../../../apps/fjordfall/src/world/fjord-world.ts';
-import { projectedRadius } from '../../../../apps/fjordfall/src/world/footprint.ts';
-import { attachCreations, snapFaces, snapPlacement } from '../../../../apps/fjordfall/src/world/snap.ts';
-import { placementBounds, validateWorld } from '../../../../apps/fjordfall/src/world/world-file.ts';
+import { projectedRadius } from '../../../../apps/fjordfall/src/world/geometry/footprint.ts';
+import { placementBounds } from '../../../../apps/fjordfall/src/world/geometry/placement-bounds.ts';
+import { attachCreations, snapFaces, snapPlacement } from '../../../../apps/fjordfall/src/world/placement/snap.ts';
+import { validateWorld } from '../../../../apps/fjordfall/src/world/world-file.ts';
 const base = { ...createWorld('bay'), sketch: createTrout() };
 const post = { ...createObject(base, 'post', { x: 0, z: 3 }), turns: 1, height: 4 };
 const sign = { ...createObject(base, 'sign', { x: -7, z: 4 }), scale: .5 };

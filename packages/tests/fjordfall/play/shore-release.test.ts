@@ -5,16 +5,16 @@ import {
 } from 'three';
 import { expect, it } from 'vitest';
 
+import { computeStroke } from '../../../../apps/fjordfall/src/drawing/board/stroke.ts';
 import { createTrout } from '../../../../apps/fjordfall/src/drawing/create-trout.ts';
 import { createSketch, type Sketch } from '../../../../apps/fjordfall/src/drawing/extrusion.ts';
-import { computeStroke } from '../../../../apps/fjordfall/src/drawing/stroke.ts';
 import {
     idleInput,
     SoloPlay,
     type PlayFrame
 } from '../../../../apps/fjordfall/src/play/solo-play.ts';
 import { nearClip, verticalFovDegrees } from '../../../../apps/fjordfall/src/play/visibility.ts';
-import { CreationMesh } from '../../../../apps/fjordfall/src/scene/creation-mesh.ts';
+import { CreationMesh } from '../../../../apps/fjordfall/src/scene/creations/creation-mesh.ts';
 import { releaseSites } from '../../../../apps/fjordfall/src/swimming/prepare-island.ts';
 import { swimStarter } from '../../../../apps/fjordfall/src/terrain/starter-terrain.ts';
 import {

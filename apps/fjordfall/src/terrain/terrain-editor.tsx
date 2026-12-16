@@ -7,6 +7,7 @@ import {
     WeatherChoice
 } from './authoring/terrain-choice.tsx';
 import { DayCycle } from './day-cycle.tsx';
+import { editTerrain, modes, touchesCreation, type Brush } from './edit-terrain.ts';
 import {
     createTerrain,
     landscapes,
@@ -14,13 +15,7 @@ import {
     terrainMaterials,
     type Terrain
 } from './landscapes.ts';
-import {
-    editTerrain,
-    modes,
-    touchesCreation,
-    type Brush,
-    type Cell
-} from './voxel-world.ts';
+import { type Cell } from './voxel-world.ts';
 
 export interface TerrainTool extends Brush {
     readonly center: Cell;

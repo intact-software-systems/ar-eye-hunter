@@ -5,9 +5,9 @@ import { expect, it } from 'vitest';
 import { createTrout } from '../../../../../../apps/fjordfall/src/drawing/create-trout.ts';
 import { createLandmark, fjordLandmarks } from '../../../../../../apps/fjordfall/src/scene/landscape/landmarks/fjord-landmarks.ts';
 import { LandmarkSkyline } from '../../../../../../apps/fjordfall/src/scene/landscape/landmarks/landmark-skyline.ts';
+import { editTerrain } from '../../../../../../apps/fjordfall/src/terrain/edit-terrain.ts';
 import { landscapes } from '../../../../../../apps/fjordfall/src/terrain/landscapes.ts';
 import { starterTerrain } from '../../../../../../apps/fjordfall/src/terrain/starter-terrain.ts';
-import { editTerrain } from '../../../../../../apps/fjordfall/src/terrain/voxel-world.ts';
 import { createObject, createWorld } from '../../../../../../apps/fjordfall/src/world/fjord-world.ts';
 import { parseRigidModel, ThreeRigidModels } from '../../../../../game-assets/three/three-rigid-models.ts';
 

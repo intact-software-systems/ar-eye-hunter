@@ -1,7 +1,7 @@
 import { expect, it, vi } from 'vitest';
 
-import { remapPull, sculptStroke, type BlockStroke } from '../../../../apps/fjordfall/src/drawing/block-stroke.ts';
 import { AREA, computeVolume } from '../../../../apps/fjordfall/src/drawing/extrusion.ts';
+import { remapPull, sculptStroke, type BlockStroke } from '../../../../apps/fjordfall/src/drawing/sculpt/block-stroke.ts';
 import { editProjection, projectBlocks } from '../../../../apps/fjordfall/src/layers/block-projections.ts';
 import { composeDrawing, drawingLayer } from '../../../../apps/fjordfall/src/layers/drawing-layers.ts';
 import type { LibraryVersion } from '../../../../apps/fjordfall/src/library/library-version.ts';

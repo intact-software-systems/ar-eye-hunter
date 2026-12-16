@@ -1,12 +1,12 @@
 import { jsonEquals } from '@shared/repository/state-utils.ts';
 
 import type { FjordWorld } from '../world/fjord-world.ts';
-import { isWorldShape } from '../world/is-world-shape.ts';
+import { isWorldShape } from '../world/geometry/is-world-shape.ts';
 import { createPlacementDraft } from '../world/release-creation.ts';
-import { validWorkspace, type WorkspaceSlot } from '../world/workspace-slot.ts';
+import { validWorkspace, type WorkspaceSlot } from '../world/storage/workspace-slot.ts';
 import type { WorldLibrary, WorldSlot } from '../world/world-library.ts';
-import { matchesDraftCopy } from './copy-world.ts';
 import { isCreation, type LibraryVersion } from './library-version.ts';
+import { matchesDraftCopy } from './placement/copy-world.ts';
 
 export interface WorkingDraft {
     readonly kind: 'Autosave';

@@ -1,7 +1,7 @@
 import { expect, it } from 'vitest';
 
 import { setAbility } from '../../../../apps/fjordfall/src/abilities/ability.ts';
-import { applyRecipe, createRecipe } from '../../../../apps/fjordfall/src/abilities/motion-recipe.ts';
+import { applyRecipe, createRecipe } from '../../../../apps/fjordfall/src/abilities/recipes/motion-recipe.ts';
 import { createTrout } from '../../../../apps/fjordfall/src/drawing/create-trout.ts';
 import { computeVolume, GRID_SIZE } from '../../../../apps/fjordfall/src/drawing/extrusion.ts';
 import { createVillageDrawing, extrude } from '../../../../apps/fjordfall/src/library/village/village-drawing.ts';

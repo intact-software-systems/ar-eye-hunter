@@ -1,10 +1,7 @@
-import type { MotionRecipe } from '../abilities/motion-recipe.ts';
-import { copyWorld } from '../library/copy-world.ts';
-import {
-    swimClearance,
-    type Swimming,
-    type SwimPoint
-} from '../play/swim.ts';
+import type { MotionRecipe } from '../abilities/recipes/motion-recipe.ts';
+import { copyWorld } from '../library/placement/copy-world.ts';
+import { type Swimming, type SwimPoint } from '../play/swimming/swim.ts';
+import { swimClearance } from '../play/swimming/swimming-space.ts';
 import { swimStarter } from '../terrain/starter-terrain.ts';
 import { lagoonSites, type SwimClearance } from '../terrain/swimming-water.ts';
 import {
@@ -14,7 +11,7 @@ import {
     type GroundPoint,
     type WorldObject
 } from '../world/fjord-world.ts';
-import { placementSizes } from '../world/placement-sizes.ts';
+import { placementSizes } from '../world/placement/placement-sizes.ts';
 import type { Destination } from '../world/release-creation.ts';
 import type { Studio } from '../world/studio.ts';
 import { validateWorld } from '../world/world-file.ts';
@@ -71,7 +68,15 @@ export function resolveSwimFit(
     }
 }
 
-function resolveIsland(destination: Destination | 'Preview', item: WorldObject, selected: SwimFit | undefined) {
+interface IslandFit {
+    readonly terrain: FjordWorld['terrain'];
+    readonly fit: SwimFit | undefined;
+}
+function resolveIsland(
+    destination: Destination | 'Preview',
+    item: WorldObject,
+    selected: SwimFit | undefined
+): IslandFit | undefined {
     function fitFor(world: Pick<FjordWorld, 'terrain' | 'objects'>) {
         const search = selected?.search;
         if (search) {

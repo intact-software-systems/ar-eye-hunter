@@ -13,7 +13,7 @@ import {
     computeFootprint,
     overlaps,
     type Footprint
-} from '../../../world/footprint.ts';
+} from '../../../world/geometry/footprint.ts';
 import { createFogHalo } from '../fog-lamps.ts';
 import {
     createLandmark,

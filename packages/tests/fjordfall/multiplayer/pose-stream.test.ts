@@ -1,5 +1,5 @@
 import { expect, it } from 'vitest';
-import { PoseStream, recoverFrame } from '../../../../apps/fjordfall/src/multiplayer/pose-stream.ts';
+import { PoseStream, recoverFrame } from '../../../../apps/fjordfall/src/multiplayer/simulation/pose-stream.ts';
 import type { PlayFrame } from '../../../../apps/fjordfall/src/play/solo-play.ts';
 
 it('sends full poses on a frozen tick so a late guest can join during pause', () => {

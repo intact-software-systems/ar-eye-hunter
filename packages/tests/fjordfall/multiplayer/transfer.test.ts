@@ -1,6 +1,6 @@
 import { expect, it } from 'vitest';
-import { combineTransfer, ProposalInbox, splitTransfer } from '../../../../apps/fjordfall/src/multiplayer/transfer.ts';
-import { packetLimit } from '../../../../apps/fjordfall/src/multiplayer/world-packet.ts';
+import { combineTransfer, ProposalInbox, splitTransfer } from '../../../../apps/fjordfall/src/multiplayer/publication/transfer.ts';
+import { packetLimit } from '../../../../apps/fjordfall/src/multiplayer/publication/world-packet.ts';
 const data = 'a'.repeat(packetLimit) + 'b'.repeat(packetLimit) + 'c';
 it('keeps the same lease on every chunk of a large creation edit', async () => {
     const inbox = new ProposalInbox();

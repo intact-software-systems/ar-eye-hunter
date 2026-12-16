@@ -9,7 +9,7 @@ import {
 import { SELF } from '../rules/object-rule.ts';
 import { residentFor } from '../terrain/residents.ts';
 import type { FjordWorld, WorldObject } from '../world/fjord-world.ts';
-import type { PlayObject } from './play-space.ts';
+import type { PlayObject } from './play-object.ts';
 import type { SoloFrame } from './solo-play.ts';
 
 export interface ResidentGuest {

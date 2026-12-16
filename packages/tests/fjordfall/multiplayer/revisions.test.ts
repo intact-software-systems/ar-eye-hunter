@@ -1,8 +1,8 @@
 import { expect, it } from 'vitest';
 import { createTerrain } from '../../../../apps/fjordfall/src/terrain/landscapes.ts';
 
-import { mergeWorld } from '../../../../apps/fjordfall/src/multiplayer/merge-world.ts';
-import { packWorld, unpackWorld } from '../../../../apps/fjordfall/src/multiplayer/world-packet.ts';
+import { mergeWorld } from '../../../../apps/fjordfall/src/multiplayer/publication/merge-world.ts';
+import { packWorld, unpackWorld } from '../../../../apps/fjordfall/src/multiplayer/publication/world-packet.ts';
 import { createObject, createWorld } from '../../../../apps/fjordfall/src/world/fjord-world.ts';
 
 const world = createWorld('local');

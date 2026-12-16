@@ -2,7 +2,7 @@ import { createElement } from 'react';
 import { renderToStaticMarkup } from 'react-dom/server';
 import { expect, it } from 'vitest';
 import { AREA } from '../../../../apps/fjordfall/src/drawing/extrusion.ts';
-import { Thumbnail } from '../../../../apps/fjordfall/src/rules/rule-editor.tsx';
+import { Thumbnail } from '../../../../apps/fjordfall/src/rules/target-picker.tsx';
 import { createObject, createWorld } from '../../../../apps/fjordfall/src/world/fjord-world.ts';
 it('projects the front visible painted blocks including sculpted overrides', () => {
     const world = createWorld('w');

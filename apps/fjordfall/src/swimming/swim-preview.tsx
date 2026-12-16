@@ -2,7 +2,7 @@ import { useCallback } from 'react';
 import { sampleAnimation, type AnimationClip } from '../parts/animation.ts';
 import { focusTool } from '../parts/selection-draft.ts';
 import { idleInput, SoloPlay } from '../play/solo-play.ts';
-import type { SwimPoint } from '../play/swim.ts';
+import type { SwimPoint } from '../play/swimming/swim.ts';
 import type { FjordScene } from '../scene/fjord-scene.ts';
 import type { Quality } from '../scene/graphics-quality.ts';
 import { PreviewCanvas } from '../scene/preview-canvas.tsx';

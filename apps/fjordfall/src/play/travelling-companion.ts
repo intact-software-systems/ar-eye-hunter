@@ -3,16 +3,16 @@ import { travelParts } from '../abilities/travel-parts.ts';
 import { computeSize, computeVolume } from '../drawing/extrusion.ts';
 import type { Adventure } from '../games/create-adventure.ts';
 import { groundLevel } from '../terrain/voxel-world.ts';
-import { findSpot } from '../world/find-spot.ts';
 import type {
     FjordWorld,
     GroundPoint,
     WorldObject
 } from '../world/fjord-world.ts';
-import { computeFootprint } from '../world/footprint.ts';
+import { computeFootprint } from '../world/geometry/footprint.ts';
+import { findSpot } from '../world/release/find-spot.ts';
 import { defaultBehavior } from './autonomy.ts';
 import { step } from './participant.ts';
-import type { PlayObject } from './play-space.ts';
+import type { PlayObject } from './play-object.ts';
 import { verticalFovDegrees } from './visibility.ts';
 
 // An invitation borrows the drawing and its appearance, never bindings to the original project.

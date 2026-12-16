@@ -1,15 +1,11 @@
 import { expect, it } from 'vitest';
 
 import { defaults } from '../../../../apps/fjordfall/src/abilities/ability.ts';
-import { actions } from '../../../../apps/fjordfall/src/rules/object-rule.ts';
-import {
-    blockLabels,
-    computeRuleCandidate,
-    copyRuleDraft,
-    createRuleDraft,
-    toRuleSentence,
-    variableNames
-} from '../../../../apps/fjordfall/src/rules/rule-draft.ts';
+import { blockLabels } from '../../../../apps/fjordfall/src/rules/block-labels.ts';
+import { actions } from '../../../../apps/fjordfall/src/rules/rule-actions.ts';
+import { computeRuleCandidate, copyRuleDraft, createRuleDraft } from '../../../../apps/fjordfall/src/rules/rule-draft.ts';
+import { toRuleSentence } from '../../../../apps/fjordfall/src/rules/rule-sentence.ts';
+import { variableNames } from '../../../../apps/fjordfall/src/rules/variable-names.ts';
 import {
     createObject,
     createWorld,

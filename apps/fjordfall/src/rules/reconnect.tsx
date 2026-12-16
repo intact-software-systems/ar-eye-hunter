@@ -1,7 +1,7 @@
 import type { WorldObject } from '../world/fjord-world.ts';
 import type { Studio } from '../world/studio.ts';
 import { reconnectRule, removeRule } from './linked-rules.ts';
-import { isAnimationAction } from './object-rule.ts';
+import { isAnimationAction } from './rule-actions.ts';
 
 export function Reconnect({ studio, item }: { studio: Studio; item: WorldObject; }) {
     const { world } = studio.snapshot();

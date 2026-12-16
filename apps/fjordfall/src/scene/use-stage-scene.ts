@@ -6,10 +6,10 @@ import {
     type RefObject
 } from 'react';
 
-import { useAmbientWildlife } from '../controls/device-settings.tsx';
+import { useAmbientWildlife } from '../controls/settings/device-settings.tsx';
 import type { StudioView } from '../world/studio-view.ts';
 import type { Studio } from '../world/studio.ts';
-import { bindBuildAim, bindBuildPointers } from './bind-build-pointers.ts';
+import { bindBuildAim, bindBuildPointers } from './editing/bind-build-pointers.ts';
 import { FjordScene } from './fjord-scene.ts';
 
 interface SceneSurface {

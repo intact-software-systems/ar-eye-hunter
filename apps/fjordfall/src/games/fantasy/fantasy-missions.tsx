@@ -1,5 +1,5 @@
 import type { Adventure } from '../create-adventure.ts';
-import { journeys } from './journeys.ts';
+import { journeys } from './journey-for.ts';
 
 const paintings = {
     'The Enchanted Forest': (

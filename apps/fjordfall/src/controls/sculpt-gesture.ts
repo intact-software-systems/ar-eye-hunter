@@ -1,13 +1,13 @@
 import { jsonEquals } from '@shared/repository/state-utils.ts';
 
+import type { SceneHit, Sketch } from '../drawing/extrusion.ts';
 import {
     remapPull,
     sculptStroke,
     type BlockStroke
-} from '../drawing/block-stroke.ts';
-import type { SceneHit, Sketch } from '../drawing/extrusion.ts';
+} from '../drawing/sculpt/block-stroke.ts';
 import { blocksOverlap, computeChangedBlocks } from '../materials/changed-blocks.ts';
-import { mergeWorld } from '../multiplayer/merge-world.ts';
+import { mergeWorld } from '../multiplayer/publication/merge-world.ts';
 import {
     replaceObject,
     type FjordWorld,

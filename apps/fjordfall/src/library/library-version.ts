@@ -13,16 +13,13 @@ import {
 import { validDrawing } from '../layers/drawing-layers.ts';
 import { validFacePaint } from '../materials/face-paint.ts';
 import { validateParts } from '../parts/part-selection.ts';
-import { validateLinkedRules } from '../rules/linked-rules.ts';
-import {
-    isAnimationAction,
-    resolvedActions,
-    SELF
-} from '../rules/object-rule.ts';
+import { resolvedActions, SELF } from '../rules/object-rule.ts';
+import { isAnimationAction } from '../rules/rule-actions.ts';
+import { validateLinkedRules } from '../rules/validate-linked-rules.ts';
 import type { FjordWorld } from '../world/fjord-world.ts';
-import { isWorldShape, record } from '../world/is-world-shape.ts';
+import { isWorldShape, record } from '../world/geometry/is-world-shape.ts';
 import { FILE_LIMIT, validateWorld } from '../world/world-file.ts';
-import { externalReferences } from './copy-world.ts';
+import { externalReferences } from './placement/external-references.ts';
 
 export interface LibraryVersion {
     readonly format: 1;
@@ -136,36 +133,4 @@ export async function readVersionFile(file: File): Promise<Either<string, Librar
         return Either.ofLeft('Cannot read this library file.');
     }
     return Either.ofLeft('This library file is invalid or unsupported.');
-}
-
-export function versionHistory(head: LibraryVersion, versions: LibraryVersion[]) {
-    const byId = new Map(versions.map((entry) => [entry.id, entry]));
-    const entries: LibraryVersion[] = [];
-    for (let current: LibraryVersion | undefined = head; current; current = byId.get(current.parent)) {
-        entries.push(current);
-        byId.delete(current.id);
-    }
-    return entries;
-}
-
-export function validAncestry(versions: ReadonlyMap<string, LibraryVersion>) {
-    const checked = new Set<string>();
-    for (const version of versions.values()) {
-        const path = new Set<string>();
-        let node: LibraryVersion | undefined = version;
-        while (node && !checked.has(node.id)) {
-            if (path.has(node.id)) {
-                return false;
-            }
-            path.add(node.id);
-            node = versions.get(node.parent);
-            if (node && (node.kind !== version.kind || node.folder !== version.folder)) {
-                return false;
-            }
-        }
-        for (const id of path) {
-            checked.add(id);
-        }
-    }
-    return true;
 }

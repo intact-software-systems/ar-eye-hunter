@@ -2,7 +2,7 @@ import * as THREE from 'three';
 
 import type { Terrain } from '../../../terrain/landscapes.ts';
 import { terrainCell } from '../../../terrain/voxel-world.ts';
-import type { CreationMesh } from '../../creation-mesh.ts';
+import type { CreationMesh } from '../../creations/creation-mesh.ts';
 import { disposeTree } from '../../dispose-tree.ts';
 import { EffectMarks } from '../../world-effect/effect-marks.ts';
 

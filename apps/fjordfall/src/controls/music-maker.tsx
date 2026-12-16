@@ -9,7 +9,8 @@ import {
 import { setAbility } from '../abilities/ability.ts';
 import { colours } from '../drawing/palette.ts';
 import { effectTargets } from '../materials/surface-editor.tsx';
-import { Thumbnail, type RuleFocus } from '../rules/rule-editor.tsx';
+import { type RuleFocus } from '../rules/rule-editor.tsx';
+import { Thumbnail } from '../rules/target-picker.tsx';
 import {
     pitches,
     scoreOf,

@@ -1,7 +1,7 @@
 import { expect, it } from 'vitest';
 
 import { createSketch } from '../../../../apps/fjordfall/src/drawing/extrusion.ts';
-import { starter, starterPatterns } from '../../../../apps/fjordfall/src/drawing/starters.ts';
+import { starter, starterPatterns } from '../../../../apps/fjordfall/src/drawing/guide/starters.ts';
 import { createAdventure } from '../../../../apps/fjordfall/src/games/create-adventure.ts';
 import { idleInput, SoloPlay } from '../../../../apps/fjordfall/src/play/solo-play.ts';
 import { terrainCell } from '../../../../apps/fjordfall/src/terrain/voxel-world.ts';

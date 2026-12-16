@@ -1,5 +1,5 @@
 import { useRef, useState } from 'react';
-import { symmetries } from '../drawing/stroke.ts';
+import { symmetries } from '../drawing/board/stroke.ts';
 import { PatternStudio } from '../materials/pattern-studio.tsx';
 import type { Studio } from '../world/studio.ts';
 import { RepairPreview } from './repair-preview.tsx';

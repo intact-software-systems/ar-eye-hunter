@@ -1,46 +1,24 @@
-import {
-    Euler,
-    Quaternion,
-    Vector3
-} from 'three';
-
-import {
-    activeGait,
-    groundSpeed,
-    type TravelForm
-} from '../abilities/travel-design.ts';
-import { BLOCK_SIZE } from '../drawing/extrusion.ts';
-import { sampleAnimation } from '../parts/animation.ts';
+import { type TravelForm } from '../abilities/travel-design.ts';
 import type { inputTriggers, ObjectRule } from '../rules/object-rule.ts';
-import { computeWalkingSpeed, onRainbowBridge } from '../terrain/travel-surface.ts';
-import { groundLevel, supportAt } from '../terrain/voxel-world.ts';
-import type { Footprint } from '../world/footprint.ts';
-import { computeChaseOffset } from './compute-chase-offset.ts';
-import {
-    computePrompt,
-    nearestInteraction
-} from './nearest-interaction.ts';
-import { craneAction } from './physics/mobile-crane.ts';
+import { computeWalkingSpeed } from '../terrain/travel-surface.ts';
+import { supportAt } from '../terrain/voxel-world.ts';
+import type { Footprint } from '../world/geometry/footprint.ts';
+import { nearestInteraction } from './nearest-interaction.ts';
+import { walkingFootprint } from './physics/collision.ts';
+import { blocked, blocksTransition, type PlaySpace } from './physics/play-space.ts';
 import { sweep } from './physics/sweep.ts';
-import { resolveLift, unloadCargo } from './physics/unload-cargo.ts';
-import {
-    blocked,
-    blocksTransition,
-    canAdvance,
-    clearLanding,
-    resolveExit,
-    touchesSolid,
-    walkingFootprint,
-    type PlayObject,
-    type PlaySpace,
-    type WalkingPosition
-} from './play-space.ts';
+import type { WalkingPosition } from './physics/walking-position.ts';
+import type { PlayObject } from './play-object.ts';
 import type {
     PlayFrame,
     PlayInput,
     TickInput
 } from './solo-play.ts';
-import { eyeHeight, verticalFovDegrees } from './visibility.ts';
+import { participantCamera } from './travel/participant-camera.ts';
+import { updateFloor } from './travel/update-floor.ts';
+import { prompt, vehicleInteraction } from './travel/vehicle-interaction.ts';
+import { VehicleMotion } from './travel/vehicle-motion.ts';
+import { eyeHeight } from './visibility.ts';
 
 export const step = 1 / 60;
 
@@ -101,7 +79,7 @@ export class Participant {
     aspect = 1;
     yaw = 0;
     pitch = -0.25;
-    private speed = 0;
+    readonly vehicle = new VehicleMotion();
     private message = '';
     private messageUntil = 0;
     private pendingLookX = 0;
@@ -144,43 +122,8 @@ export class Participant {
         this.pendingLookY += input.lookY;
     }
 
-    private targetHeight?: number;
-
     transform(form: TravelForm) {
-        this.targetHeight = form === 'Wings' ? 4 : 0;
-    }
-
-    private lift(driver: PlayObject, manual: number, { space, tick }: Participant.Motion) {
-        if (manual) {
-            this.targetHeight = undefined;
-        }
-        const distance = this.targetHeight === undefined ? manual * 6 * step : this.targetHeight - driver.altitude;
-        const rise = Math.max(-6 * step, Math.min(6 * step, distance));
-        const previous = driver.altitude;
-        driver.altitude = Math.min(256, Math.max(0, previous + rise));
-        const crane = space.inventions && driver.mobileHooks.length > 0;
-        if (
-            driver.load || crane
-                ? !clearLanding(driver, space)
-                : this.targetHeight !== undefined && !canAdvance(driver.box, driver, space)
-        ) {
-            driver.altitude = previous;
-            this.targetHeight = undefined;
-            this.hint(
-                driver.delivered
-                    ? 'Move clear of the delivery.'
-                    : driver.load
-                    ? 'Make room for the load.'
-                    : crane
-                    ? 'Move clear before changing height.'
-                    : 'Find a clear spot to change form.',
-                tick
-            );
-            return;
-        }
-        if (driver.altitude === this.targetHeight) {
-            this.targetHeight = undefined;
-        }
+        this.vehicle.transform(form);
     }
 
     move(motion: Participant.Motion) {
@@ -209,32 +152,27 @@ export class Participant {
             return;
         }
         if (driver?.item.abilities?.enabled.includes('Fly')) {
-            this.lift(driver, input.lift ?? 0, motion);
+            const issue = this.vehicle.lift(driver, input.lift ?? 0, motion);
+            if (issue) {
+                this.hint(issue, tick);
+            }
         }
         this.altitude = Math.max(0, this.altitude + this.impulse * step);
         this.impulse = this.altitude > 0 ? this.impulse - this.gravity * step : 0;
         const from = driver?.box ?? this.pedestrian;
-        const to = driver ? this.drive(input, driver) : this.walk(input, motion);
+        const to = driver ? this.vehicle.drive(input, driver) : this.walk(input, motion);
         const { box, contacts, stopped } = sweep({
             from,
             to,
             driver,
             space: { ...space, altitude: this.altitude, walkingFrom: driver ? undefined : from }
         });
-        this.updateFloor(space, box);
+        updateFloor(this, space, box);
         if (driver) {
-            // Measure the accepted segment before an impact changes the sign of the speed.
-            const design = driver.item.travelDesign;
-            if ((design?.wheels || activeGait(driver.item)) && driver.altitude < .1) {
-                driver.groundMetres += Math.sign(this.speed) * Math.hypot(box.x - from.x, box.z - from.z);
-            }
-            driver.box = box;
-            if (driver.delivered && !touchesSolid(box, driver.delivered.box, true)) {
-                driver.delivered = undefined;
-            }
+            this.vehicle.accept(driver, from, box);
             this.yaw += box.yaw - from.yaw;
             if (stopped) {
-                this.impact(driver, tick);
+                this.vehicle.impact(this, driver, tick);
             }
         }
         else {
@@ -242,43 +180,6 @@ export class Participant {
         }
         this.previousContacts = this.contacts;
         this.contacts = contacts;
-    }
-
-    private impact(driver: PlayObject, tick: number) {
-        if (driver.material === 'Glass' && Math.abs(this.speed) > 6) {
-            driver.broken = true;
-            this.leaveSeat({ point: walkingFootprint(driver.box), floor: driver.floor });
-            this.hint('Glass broke. Reset to repair it.', tick);
-            return;
-        }
-        const enabled = driver.item.abilities?.enabled;
-        const groundedFlyer = enabled?.includes('Fly') && driver.altitude < .1 && !enabled.includes('Drive');
-        this.speed = groundedFlyer ? 0 : -this.speed * driver.physics.restitution || 0;
-    }
-
-    private updateFloor(space: PlaySpace, box: Footprint) {
-        if (!this.driver && onRainbowBridge(box, space)) {
-            return;
-        }
-        const driver = this.driver;
-        if (space.terrain) {
-            const floor = supportAt({
-                world: space.terrain,
-                point: box,
-                feet: driver?.floor ?? this.floor,
-                diving: driver ? driver.submarine : space.diving
-            });
-            if (driver) {
-                const level = floor ?? groundLevel(space.terrain, box, driver.submarine);
-                if (driver.altitude > 0) {
-                    driver.altitude = Math.max(0, driver.floor + driver.altitude - level);
-                }
-                driver.floor = level;
-            }
-            else if (floor !== undefined) {
-                this.floor = floor;
-            }
-        }
     }
 
     get eyes() {
@@ -299,46 +200,8 @@ export class Participant {
             this.interaction = nearestInteraction(this.eyes, this, space);
             return;
         }
-        const crane = craneAction(this.driver, space);
-        if (crane?.perform) {
-            this.speed = 0;
-            this.hint(crane.perform(), tick);
-            return;
-        }
-        if (this.driver.load) {
-            const cargo = this.driver.load;
-            if (this.driver.altitude < .1) {
-                unloadCargo(cargo, this.driver, space);
-            }
-            this.hint(cargo.carrier ? 'Land in a clear spot to unload.' : 'Unloaded ' + cargo.item.name, tick);
-            return;
-        }
-        const cargo = crane ? undefined : resolveLift(this.driver, space);
-        if (cargo) {
-            this.driver.load = cargo;
-            cargo.carrier = this.driver;
-            cargo.placementHeight = 0;
-            this.speed = 0;
-            this.hint('Carrying ' + cargo.item.name, tick);
-            return;
-        }
-        if (this.driver.altitude > 0.3) {
-            this.hint('Land before getting out.', tick);
-            return;
-        }
-        const exit = resolveExit(this.driver, space);
-        if (!exit) {
-            this.hint(
-                this.driver.item.abilities?.rideable
-                    ? 'Wait for a clear spot to step off.'
-                    : 'No space to exit. Drive to a clear spot.',
-                tick
-            );
-            return;
-        }
-        this.leaveSeat(exit);
+        vehicleInteraction(this, space, tick);
     }
-
     private dropHeld(space: PlaySpace, tick: number) {
         if (!this.held) {
             return;
@@ -364,14 +227,13 @@ export class Participant {
         this.impulse = 0;
         this.floor = exit.floor;
         this.pedestrian = exit.point;
-        this.targetHeight = undefined;
+        this.vehicle.stop();
         if (this.driver) {
             this.driver.delivered = undefined;
         }
         this.driver = undefined;
         this.thirdPerson = false;
         this.mounted = false;
-        this.speed = 0;
     }
 
     events(source: PlayObject): Record<typeof inputTriggers[number], boolean> {
@@ -405,7 +267,7 @@ export class Participant {
             this.hint('Ask others to move clear of ' + target.item.name + '.', tick);
             return;
         }
-        this.targetHeight = undefined;
+        this.vehicle.cancelTransform();
         this.driver = target;
         this.thirdPerson = !!target.item.abilities;
         this.yaw = target.driveYaw(target.box.yaw);
@@ -417,124 +279,19 @@ export class Participant {
         this.messageUntil = tick + 120;
     }
 
-    private chaseDistance() {
-        if (!this.thirdPerson) {
-            return 0;
-        }
-        const driver = this.driver;
-        if (driver) {
-            const size = driver.travelSize ?? driver.box;
-            const radius = Math.hypot(size.width, size.depth) / 2;
-            const tangent = Math.tan(verticalFovDegrees * Math.PI / 360);
-            const widthFit = radius / (Math.max(.25, this.aspect) * tangent * .9);
-            return driver.item.abilities?.rideable
-                ? Math.max(4, driver.bounds.height + 2, widthFit + radius)
-                : Math.max(3, driver.bounds.height * 2 + 2, widthFit + radius);
-        }
-        return 4;
-    }
-
     view(space: PlaySpace, tick: number): Omit<PlayFrame, 'tick' | 'poses' | 'players' | 'sounds'> {
-        const { x, z } = this.driver?.box ?? this.pedestrian;
-        const riding = this.driver?.item.abilities?.rideable;
-        const y = this.driver && riding
-            ? this.driver.deck + eyeHeight
-            : this.driver
-            ? this.driver.elevation + (this.driver.travelSize?.clearance ?? 0) + this.driver.bounds.height +
-                (this.driver.load?.bounds.height ?? 0) + 0.35
-            : this.eyes.y;
-        const offset = computeChaseOffset({
-            origin: { x, y, z },
-            yaw: this.yaw,
-            distance: this.chaseDistance(),
-            slope: .35,
-            continuous: false,
-            subject: this.driver,
-            objects: space.objects,
-            terrain: undefined
-        });
-        const camera = this.mounted && this.driver?.mount && this.driver.item.camera
-            ? this.mountedView(this.driver, tick)
-            : undefined;
         this.promptTarget = this.spectating || this.held || this.driver
             ? undefined
             : nearestInteraction(this.eyes, this, space);
-        const tilt = riding && this.driver && offset
-            ? Math.atan2(offset * .35 + (this.driver.bounds.height + eyeHeight) / 2, offset)
-            : offset
-            ? this.driver ? .45 : .10
-            : 0;
         return {
-            camera: camera ?? {
-                x: x + Math.sin(this.yaw) * offset,
-                z: z + Math.cos(this.yaw) * offset,
-                y: y + offset * 0.35,
-                yaw: this.yaw,
-                pitch: this.pitch - tilt
-            },
+            camera: participantCamera(this, space, tick),
             occupied: this.driver?.item.id,
-            speed: this.speed,
-            prompt: this.prompt(space),
+            speed: this.vehicle.speed,
+            prompt: prompt(this, space),
             message: tick < this.messageUntil ? this.message : ''
         };
     }
 
-    private prompt(space: PlaySpace) {
-        if (this.spectating) {
-            return '';
-        }
-        if (this.held) {
-            return 'Drop ' + this.held.item.name;
-        }
-        if (!this.driver) {
-            return computePrompt(this.promptTarget);
-        }
-        const crane = craneAction(this.driver, space);
-        if (crane?.prompt) {
-            return crane.prompt;
-        }
-        if (this.driver.load) {
-            return 'Unload ' + this.driver.load.item.name;
-        }
-        const cargo = crane ? undefined : resolveLift(this.driver, space);
-        if (cargo) {
-            return 'Lift ' + cargo.item.name;
-        }
-        return (this.driver.item.abilities?.rideable ? 'Step off ' : 'Exit ') + this.driver.item.name;
-    }
-    private mountedView(driver: PlayObject, tick: number) {
-        const camera = driver.item.camera!;
-        const radians = Math.PI / 180;
-        const position = new Vector3().fromArray(driver.mount!);
-        const orientation = new Quaternion().setFromEuler(
-            new Euler(camera.pitch * radians, camera.yaw * radians, 0, 'YXZ')
-        );
-        for (const anchor of driver.cameraTracks) {
-            const start = driver.animations.get(anchor.part.id);
-            if (!anchor.part.clip || start === undefined) {
-                continue;
-            }
-            const pose = sampleAnimation(anchor.part.clip, (tick - start) * step);
-            const pivot = new Vector3().fromArray(anchor.pivot);
-            const [x, y, z] = pose.rotation;
-            const turn = new Quaternion().setFromEuler(new Euler(x * radians, y * radians, z * radians));
-            position.sub(pivot).multiplyScalar(pose.scale).applyQuaternion(turn).add(pivot).addScaledVector(
-                new Vector3(...pose.translation),
-                BLOCK_SIZE * (driver.item.scale ?? 1)
-            );
-            orientation.premultiply(turn);
-        }
-        const parent = new Quaternion().setFromEuler(new Euler(0, driver.modelYaw(driver.box.yaw), 0));
-        position.applyQuaternion(parent);
-        const angles = new Euler().setFromQuaternion(orientation.premultiply(parent), 'YXZ');
-        return {
-            x: driver.box.x + position.x,
-            z: driver.box.z + position.z,
-            y: driver.elevation + (driver.travelSize?.clearance ?? 0) + position.y,
-            yaw: angles.y,
-            pitch: angles.x
-        };
-    }
     private walk(input: PlayInput, motion: Participant.Motion | undefined): Footprint {
         this.yaw -= input.turn * 2.4 * step;
         const speed = computeWalkingSpeed(this, motion);
@@ -543,22 +300,5 @@ export class Participant {
             x: this.pedestrian.x + distance * (input.strafe * Math.cos(this.yaw) - input.move * Math.sin(this.yaw)),
             z: this.pedestrian.z - distance * (input.strafe * Math.sin(this.yaw) + input.move * Math.cos(this.yaw))
         });
-    }
-
-    private drive(input: PlayInput, driver: PlayObject): Footprint {
-        const limit = driver.flying ? driver.item.speed : groundSpeed(driver.item);
-        const target = Math.max(-limit / 2, Math.min(limit, limit * input.move));
-        const acceleration = (input.move === 0 ? 6 : this.speed * input.move < 0 ? 18 : 9) * driver.physics.grip /
-            driver.physics.weight;
-        this.speed += Math.sign(target - this.speed) * Math.min(Math.abs(target - this.speed), acceleration * step);
-        const turn = Math.max(-1, Math.min(1, input.turn));
-        const yaw = driver.box.yaw - 2 * step * turn * Math.sign(this.speed);
-        const facing = driver.driveYaw(yaw);
-        return {
-            ...driver.box,
-            yaw,
-            x: driver.box.x - this.speed * step * Math.sin(facing),
-            z: driver.box.z - this.speed * step * Math.cos(facing)
-        };
     }
 }

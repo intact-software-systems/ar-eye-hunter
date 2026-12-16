@@ -2,7 +2,7 @@
 import * as THREE from 'three';
 import { expect, it } from 'vitest';
 
-import { renderFocusedPhoto } from '../../../../apps/fjordfall/src/scene/render-focused-photo.ts';
+import { renderFocusedPhoto } from '../../../../apps/fjordfall/src/scene/camera/render-focused-photo.ts';
 
 function createCamera() {
     const camera = new THREE.PerspectiveCamera(65, .75, .1, 300);

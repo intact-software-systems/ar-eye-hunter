@@ -1,9 +1,9 @@
 import * as THREE from 'three';
 import {
     expect,
-    it,
-    vi
+    it
 } from 'vitest';
+import { recordDisposals } from './record-disposals.ts';
 
 import { ThreeRigidModels } from '../../../game-assets/three/three-rigid-models.ts';
 
@@ -26,20 +26,23 @@ function createFixture() {
         bytes: 2,
         clipSeconds: { Orbit: 6 }
     };
-    const fetch = vi.fn(async () => new Response('ok'));
+    const downloads: string[] = [];
+    const fetch = async (url: RequestInfo | URL) => {
+        downloads.push(String(url));
+        return new Response('ok');
+    };
     const files = { beacon: [level, { ...level, file: 'small.glb' }] };
     const models = new ThreeRigidModels({ files, baseUrl: '/game/', fetch, parse: async () => model });
-    return { scene, mesh, model, models, fetch, files };
+    return { scene, mesh, model, models, fetch, files, downloads };
 }
 
 it('shares geometry and colour maps, isolating motion, tint and instance lifetime', async () => {
-    const { models, fetch, mesh } = createFixture();
+    const { models, downloads, mesh } = createFixture();
     const first = new AbortController();
     const second = new AbortController();
-    const disposed = vi.fn();
-    mesh.geometry.addEventListener('dispose', disposed);
+    const disposed = recordDisposals(mesh.geometry);
     const [a, b] = await Promise.all([models.read('beacon', 0, first.signal), models.read('beacon', 0, second.signal)]);
-    expect(fetch).toHaveBeenCalledTimes(1);
+    expect(downloads).toEqual(['/game/beacon.glb']);
     const left = a.right!;
     const right = b.right!;
     left.pose('Orbit', .25, 0xff0000);
@@ -59,17 +62,17 @@ it('shares geometry and colour maps, isolating motion, tint and instance lifetim
     expect(red.material.roughnessMap.colorSpace).toBe(THREE.NoColorSpace);
     left.dispose();
     first.abort();
-    expect(disposed).not.toHaveBeenCalled();
+    expect(disposed).toEqual([]);
     right.pose('Orbit', .5, 0xffffff);
     expect(green.position.x).toBeCloseTo(6);
     second.abort();
     right.dispose();
     await Promise.resolve();
-    expect(disposed).toHaveBeenCalledTimes(1);
+    expect(disposed).toEqual([mesh.geometry.uuid]);
 });
 
 it('releases late parse results and rejects unselected files before fetching', async () => {
-    const { files, fetch, model, mesh } = createFixture();
+    const { files, fetch, model, mesh, downloads } = createFixture();
     const started = Promise.withResolvers<void>();
     const pending = Promise.withResolvers<typeof model>();
     const models = new ThreeRigidModels({
@@ -83,15 +86,15 @@ it('releases late parse results and rejects unselected files before fetching', a
     });
     const controller = new AbortController();
     expect((await models.read('../external', 0, controller.signal)).left).toBeInstanceOf(Error);
-    expect(fetch).not.toHaveBeenCalled();
-    const disposed = vi.fn();
-    mesh.material.map?.addEventListener('dispose', disposed);
+    expect(downloads).toEqual([]);
+    const texture = mesh.material.map!;
+    const disposed = recordDisposals(texture);
     const load = models.read('beacon', 1, controller.signal);
     await started.promise;
     controller.abort();
     pending.resolve(model);
     expect((await load).left?.name).toBe('AbortError');
-    expect(disposed).toHaveBeenCalledTimes(1);
+    expect(disposed).toEqual([texture.uuid]);
 });
 
 it('recolours a rigid part without an authored clip, preserving its base colour', async () => {

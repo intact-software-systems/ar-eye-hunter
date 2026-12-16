@@ -1,13 +1,13 @@
 import { expect, it } from 'vitest';
 
 import { createGuideReader } from '../../../../apps/fjordfall/src/controls/session/create-display-reader.ts';
-import { starter, starterPatterns } from '../../../../apps/fjordfall/src/drawing/starters.ts';
+import { starter, starterPatterns } from '../../../../apps/fjordfall/src/drawing/guide/starters.ts';
 import { companionGuide, computeRockClearance } from '../../../../apps/fjordfall/src/games/companion-guide.ts';
 import { createAdventure } from '../../../../apps/fjordfall/src/games/create-adventure.ts';
 import { GameSession } from '../../../../apps/fjordfall/src/games/game-session.ts';
 import { instantiate } from '../../../../apps/fjordfall/src/games/templates.ts';
 import { Participant } from '../../../../apps/fjordfall/src/play/participant.ts';
-import { walkingFootprint } from '../../../../apps/fjordfall/src/play/play-space.ts';
+import { walkingFootprint } from '../../../../apps/fjordfall/src/play/physics/collision.ts';
 import { idleInput, SoloPlay } from '../../../../apps/fjordfall/src/play/solo-play.ts';
 import { createObject, createWorld } from '../../../../apps/fjordfall/src/world/fjord-world.ts';
 

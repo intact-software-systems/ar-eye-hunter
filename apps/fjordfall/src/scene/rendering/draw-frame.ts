@@ -1,0 +1,86 @@
+import * as THREE from 'three';
+
+import { renderFocusedPhoto, type PhotoFocus } from '../camera/render-focused-photo.ts';
+
+import { applyQuality } from './apply-quality.ts';
+import type { SceneStage } from './scene-stage.ts';
+function drawLink(stage: SceneStage) {
+    if (!stage.link) {
+        return;
+    }
+    const { from, to, overlay } = stage.link;
+    const { clientWidth, clientHeight } = stage.renderer.domElement;
+    const points = [from, to].map((item) => new THREE.Vector3(item.x, 1, item.z).project(stage.lens));
+    const line = overlay.querySelector('line')!;
+    const labels = overlay.querySelectorAll('text');
+    points.forEach((point, index) => {
+        const x = (point.x + 1) * clientWidth / 2, y = (1 - point.y) * clientHeight / 2;
+        line.setAttribute('x' + (index + 1), String(x));
+        line.setAttribute('y' + (index + 1), String(y));
+        labels[index].setAttribute('x', String(Math.min(clientWidth - 50, Math.max(50, x))));
+        labels[index].setAttribute('y', String(y + (index ? -16 : 24)));
+    });
+}
+interface Photo {
+    readonly destination?: CanvasRenderingContext2D;
+    readonly weatherOffset?: number;
+    readonly focus?: PhotoFocus;
+}
+export function drawPhoto(stage: SceneStage, { destination, weatherOffset = 0, focus }: Photo) {
+    const visible = stage.selection.visible;
+    const markers = stage.markers.visible;
+    stage.markers.visible = false;
+    stage.selection.visible = false;
+    try {
+        stage.draw(weatherOffset);
+        if (destination && focus && stage.lens === stage.camera) {
+            renderFocusedPhoto({
+                camera: stage.camera,
+                focus,
+                destination,
+                render: (sample) => {
+                    stage.renderer.render(stage.scene, sample);
+                    return stage.renderer.domElement;
+                }
+            });
+        }
+        else {
+            destination?.drawImage(stage.renderer.domElement, 0, 0);
+        }
+    }
+    finally {
+        stage.selection.visible = visible;
+        stage.markers.visible = markers;
+        if (weatherOffset || focus) {
+            stage.draw();
+        }
+    }
+}
+export function drawFrame(stage: SceneStage, weatherOffset = 0) {
+    if (!stage.disposed) {
+        if (stage.workshop) {
+            stage.workshop.visible = stage.scene.background === stage.workshop.sky &&
+                stage.build.angles.elevation > 0.01;
+        }
+        if (stage.animatedPaint) {
+            stage.atlas.animate(stage.playing ? stage.playTime : performance.now() / 1000, stage.reducedMotion.matches);
+            if (!stage.playing && !stage.reducedMotion.matches && !stage.paintTimer) {
+                stage.paintTimer = setTimeout(() => {
+                    stage.paintTimer = undefined;
+                    if (!stage.playing && stage.animatedPaint) {
+                        stage.draw();
+                    }
+                }, 125);
+            }
+        }
+        applyQuality(stage, weatherOffset);
+        if (!stage.playing && stage.markers.children.length) {
+            stage.markers.fit(stage.lens, stage.renderer.domElement.clientHeight);
+        }
+        stage.renderer.render(stage.scene, stage.lens);
+        if (!stage.playing) {
+            stage.onView?.();
+        }
+        drawLink(stage);
+    }
+}

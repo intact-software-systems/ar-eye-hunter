@@ -1,8 +1,9 @@
 import { jsonEquals } from '@shared/repository/state-utils.ts';
+
 import { resolvedActions, SELF } from '../rules/object-rule.ts';
 import { SPAWN } from '../world/cove.ts';
 import type { FjordWorld, WorldObject } from '../world/fjord-world.ts';
-import { computeFootprint, projectedRadius } from '../world/footprint.ts';
+import { computeFootprint, projectedRadius } from '../world/geometry/footprint.ts';
 
 export const buildAreas = ['Anywhere', 'West half', 'East half', 'Near spawn'] as const;
 export type BuildArea = typeof buildAreas[number];

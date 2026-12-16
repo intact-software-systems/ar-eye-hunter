@@ -4,7 +4,7 @@ import {
     useState
 } from 'react';
 
-import type { PlayerInput } from '../controls/player-input.ts';
+import type { PlayerInput } from '../controls/input/player-input.ts';
 import type { FjordWorld, WorldObject } from '../world/fjord-world.ts';
 import type { Studio } from '../world/studio.ts';
 import { validateWorld } from '../world/world-file.ts';

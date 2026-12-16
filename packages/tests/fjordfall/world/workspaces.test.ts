@@ -6,8 +6,8 @@ import {
 
 import { createTrout } from '../../../../apps/fjordfall/src/drawing/create-trout.ts';
 import { RoomSession } from '../../../../apps/fjordfall/src/multiplayer/room-session.ts';
+import { validWorkspace, type WorkspaceSlot } from '../../../../apps/fjordfall/src/world/storage/workspace-slot.ts';
 import { Studio } from '../../../../apps/fjordfall/src/world/studio.ts';
-import { validWorkspace, type WorkspaceSlot } from '../../../../apps/fjordfall/src/world/workspace-slot.ts';
 import { Workspaces } from '../../../../apps/fjordfall/src/world/workspaces.ts';
 import { WorldLibrary, type WorldSlot } from '../../../../apps/fjordfall/src/world/world-library.ts';
 

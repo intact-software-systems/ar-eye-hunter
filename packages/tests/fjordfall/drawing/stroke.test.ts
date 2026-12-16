@@ -1,7 +1,8 @@
 import { expect, it } from 'vitest';
 
+import { StrokePath } from '../../../../apps/fjordfall/src/drawing/board/stroke-path.ts';
+import { computeStroke } from '../../../../apps/fjordfall/src/drawing/board/stroke.ts';
 import { createSketch } from '../../../../apps/fjordfall/src/drawing/extrusion.ts';
-import { computeStroke, StrokePath } from '../../../../apps/fjordfall/src/drawing/stroke.ts';
 
 it('joins fast strokes and flood fills without crossing an edge', () => {
     const grid = computeStroke(createSketch().grid, { tool: 'Pencil', ink: 1, points: [64, 127] });

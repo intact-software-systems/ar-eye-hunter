@@ -1,5 +1,5 @@
 import { MaterialSlider } from '../materials/material-slider.tsx';
-import type { SwimSchedule } from '../play/swim.ts';
+import type { SwimSchedule } from '../play/swimming/swim.ts';
 interface RestProps {
     readonly schedule: SwimSchedule | undefined;
     readonly change: (schedule: SwimSchedule | undefined) => void;

@@ -1,14 +1,14 @@
 import { MeshLambertMaterial } from 'three';
 import { expect, it } from 'vitest';
 
-import { sculptStroke, visibleSurface } from '../../../../apps/fjordfall/src/drawing/block-stroke.ts';
 import { createTrout } from '../../../../apps/fjordfall/src/drawing/create-trout.ts';
 import { computeVolume, GRID_SIZE } from '../../../../apps/fjordfall/src/drawing/extrusion.ts';
-import { reconcileCreation } from '../../../../apps/fjordfall/src/drawing/reconcile-creation.ts';
+import { reconcileCreation } from '../../../../apps/fjordfall/src/drawing/revision/reconcile-creation.ts';
+import { sculptStroke, visibleSurface } from '../../../../apps/fjordfall/src/drawing/sculpt/block-stroke.ts';
 import { designSwimmer } from '../../../../apps/fjordfall/src/drawing/swimmer-design.ts';
 import { composeDrawing, drawingLayer } from '../../../../apps/fjordfall/src/layers/drawing-layers.ts';
 import { validateParts } from '../../../../apps/fjordfall/src/parts/part-selection.ts';
-import { CreationMesh } from '../../../../apps/fjordfall/src/scene/creation-mesh.ts';
+import { CreationMesh } from '../../../../apps/fjordfall/src/scene/creations/creation-mesh.ts';
 import { createObject, createWorld } from '../../../../apps/fjordfall/src/world/fjord-world.ts';
 
 const options = { flip: false, rounded: false, tail: true, fin: true, eye: true };

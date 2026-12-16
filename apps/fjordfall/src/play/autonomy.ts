@@ -1,12 +1,10 @@
 import { effectRadius } from '../abilities/world-effect.ts';
 import type { GroundPoint, WorldObject } from '../world/fjord-world.ts';
 import type { Participant } from './participant.ts';
+import { touchesSolid } from './physics/collision.ts';
+import type { PlaySpace } from './physics/play-space.ts';
 import { unloadCargo } from './physics/unload-cargo.ts';
-import {
-    touchesSolid,
-    type PlayObject,
-    type PlaySpace
-} from './play-space.ts';
+import type { PlayObject } from './play-object.ts';
 
 export const behaviors = ['Follow', 'Wander', 'Patrol', 'Flee', 'Return home', 'Seek', 'Carry', 'React'] as const;
 export interface Behavior {

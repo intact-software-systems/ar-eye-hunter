@@ -2,7 +2,7 @@ import Ajv from 'ajv';
 
 import type { SurfaceFinish } from '../drawing/palette.ts';
 import { readPresetFile } from '../library/local-presets.ts';
-import { finishFields, record } from '../world/is-world-shape.ts';
+import { finishFields, record } from '../world/geometry/is-world-shape.ts';
 
 export interface FinishFile extends SurfaceFinish {
     readonly format: 'fjordfall-finish-v1';

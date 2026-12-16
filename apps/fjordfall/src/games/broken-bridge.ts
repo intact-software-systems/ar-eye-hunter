@@ -1,8 +1,8 @@
-import { starter } from '../drawing/starters.ts';
+import { starter } from '../drawing/guide/starters.ts';
 import { wholeCreation } from '../parts/animation-track.ts';
 import { transportClip } from '../parts/transport/transport-clip.ts';
 import { defaultBehavior } from '../play/autonomy.ts';
-import type { PlayObject } from '../play/play-space.ts';
+import type { PlayObject } from '../play/play-object.ts';
 import { createTerrain, type TerrainMaterial } from '../terrain/landscapes.ts';
 import { createObject, type FjordWorld, type WorldObject } from '../world/fjord-world.ts';
 import type { GameStatus } from './game-definition.ts';

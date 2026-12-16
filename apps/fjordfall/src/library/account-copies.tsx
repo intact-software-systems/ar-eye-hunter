@@ -3,7 +3,8 @@ import { useEffect, useState } from 'react';
 import type { CloudLibrary } from './cloud-library.ts';
 import { Preview } from './library-card.tsx';
 import type { LibraryActions } from './library-panel.tsx';
-import { versionHeads, versionHistory, type LibraryVersion } from './library-version.ts';
+import { versionHeads, type LibraryVersion } from './library-version.ts';
+import { versionHistory } from './version-history.ts';
 
 export function AccountCopies(
     { cloud, versions, actions }: { cloud: CloudLibrary; versions: LibraryVersion[]; actions: LibraryActions; }

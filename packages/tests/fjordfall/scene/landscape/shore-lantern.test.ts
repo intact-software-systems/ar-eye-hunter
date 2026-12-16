@@ -36,7 +36,8 @@ function lampColour(lantern: ShoreLantern) {
 }
 
 it('keeps the built-in light responsive without any prepared art', () => {
-    const onLantern = vi.fn();
+    const notices: boolean[] = [];
+    const onLantern = (lit: boolean) => notices.push(lit);
     const lantern = new ShoreLantern({ files: {}, baseUrl: '/', fetch, parse: async () => createCore(), onLantern, redraw: vi.fn() });
     lantern.play(start, 1, true);
     const idle = lampColour(lantern);
@@ -45,7 +46,7 @@ it('keeps the built-in light responsive without any prepared art', () => {
     lantern.play({ ...near, tick: 190 }, 1, true);
     lantern.play({ ...start, tick: 220 }, 1, true);
     expect(lampColour(lantern)).toBe(idle);
-    expect(onLantern.mock.calls).toEqual([[true], [false]]);
+    expect(notices).toEqual([true, false]);
     lantern.dispose();
 });
 
@@ -78,8 +79,10 @@ it('shows the latest Orbit phase across a late detail change, then rests and res
 });
 
 it('clears a lit notice during graphics recovery and ignores a core that finishes after disposal', async () => {
-    const onLantern = vi.fn();
-    const redraw = vi.fn();
+    const notices: boolean[] = [];
+    const onLantern = (lit: boolean) => notices.push(lit);
+    const staleFrames: string[] = [];
+    const redraw = () => staleFrames.push(lantern.root.uuid);
     const started = Promise.withResolvers<void>();
     const pending = Promise.withResolvers<ReturnType<typeof createCore>>();
     const lantern = new ShoreLantern({
@@ -106,8 +109,8 @@ it('clears a lit notice during graphics recovery and ignores a core that finishe
     mesh.geometry.addEventListener('dispose', () => released.resolve());
     pending.resolve(model);
     await released.promise;
-    expect(onLantern.mock.calls).toEqual([[true], [false]]);
-    expect(redraw).not.toHaveBeenCalled();
+    expect(notices).toEqual([true, false]);
+    expect(staleFrames).toEqual([]);
     expect(lantern.root.getObjectByName('Crystal')).toBeUndefined();
 });
 
@@ -120,12 +123,15 @@ it.each(['HTTP 404', 'missing Orbit', 'missing metadata'])(
         if (!(mesh instanceof THREE.Mesh)) {
             throw new Error('Missing core');
         }
-        const released = vi.fn();
-        mesh.geometry.addEventListener('dispose', released);
-        const fetch = vi.fn(async (url: RequestInfo | URL) =>
-            url === '/medium.glb' && failure === 'HTTP 404' ? new Response(null, { status: 404 }) : new Response(String(url))
-        );
-        const redraw = vi.fn();
+        const released = Promise.withResolvers<void>();
+        mesh.geometry.addEventListener('dispose', () => released.resolve());
+        const downloads: string[] = [];
+        const fetch = async (url: RequestInfo | URL) => {
+            downloads.push(String(url));
+            return url === '/medium.glb' && failure === 'HTTP 404' ? new Response(null, { status: 404 }) : new Response(String(url));
+        };
+        const frames: string[] = [];
+        const redraw = () => frames.push(lantern.root.getObjectByName('Crystal') ? 'Crystal' : 'Lamp');
         const lantern = new ShoreLantern({
             files: { 'atlas-beacon': [ultra, level, medium] },
             baseUrl: '/',
@@ -137,21 +143,29 @@ it.each(['HTTP 404', 'missing Orbit', 'missing metadata'])(
         lantern.play(start, 2, false);
         await vi.waitFor(() => expect(lantern.root.getObjectByName('Crystal')).toBeDefined());
         lantern.play(near, 1, false);
-        await vi.waitFor(() => expect(released).toHaveBeenCalledOnce());
+        await released.promise;
         expect(lantern.root.getObjectByName('Crystal')).toBeUndefined();
-        expect(redraw).toHaveBeenCalledTimes(2);
+        expect(frames).toEqual(['Crystal', 'Lamp']);
         const lit = lampColour(lantern);
         for (let tick = 151; tick < 210; tick++) {
             lantern.play({ ...start, tick }, 1, false);
         }
         expect(lampColour(lantern)).not.toBe(lit);
-        expect(fetch).toHaveBeenCalledTimes(failure === 'missing metadata' ? 1 : 2);
+        expect(downloads).toEqual(failure === 'missing metadata' ? ['/large.glb'] : ['/large.glb', '/medium.glb']);
         lantern.dispose();
     }
 );
 
 it('drops an attached core immediately on Low and cancels any pending replacement', async () => {
-    const fetch = vi.fn(async (_url: RequestInfo | URL, _init?: RequestInit) => new Response('ok'));
+    const downloads: string[] = [];
+    let replacement: AbortSignal | null | undefined;
+    const fetch = async (url: RequestInfo | URL, init?: RequestInit) => {
+        downloads.push(String(url));
+        if (url === '/medium.glb') {
+            replacement = init?.signal;
+        }
+        return new Response('ok');
+    };
     const lantern = new ShoreLantern({ files, baseUrl: '/', fetch, parse: async () => createCore(), onLantern: vi.fn(), redraw: vi.fn() });
     lantern.play(start, 2, false);
     await vi.waitFor(() => expect(lantern.root.getObjectByName('Crystal')).toBeDefined());
@@ -159,9 +173,9 @@ it('drops an attached core immediately on Low and cancels any pending replacemen
     lantern.play(near, 0, false);
     expect(lantern.root.getObjectByName('Crystal')).toBeUndefined();
     const lit = lampColour(lantern);
-    expect(fetch.mock.calls[1][1]?.signal?.aborted).toBe(true);
+    expect(replacement?.aborted).toBe(true);
     lantern.play({ ...start, tick: 190 }, 0, false);
     expect(lampColour(lantern)).not.toBe(lit);
-    expect(fetch).toHaveBeenCalledTimes(2);
+    expect(downloads).toEqual(['/large.glb', '/medium.glb']);
     lantern.dispose();
 });

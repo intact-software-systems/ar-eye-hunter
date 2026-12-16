@@ -1,7 +1,7 @@
 import { rallar } from '@shared-web/browser/rallar.ts';
 import { Either } from '@shared/resilience/Either.ts';
 
-import type { BackupPreview } from '../library/library-backup.ts';
+import type { BackupPreview } from '../library/backup/library-backup.ts';
 import {
     isVersion,
     readVersionFile,
@@ -10,9 +10,9 @@ import {
 import type { WorkingDraft } from '../library/working-drafts.ts';
 import type { FjordWorld } from './fjord-world.ts';
 import { createPlacementDraft } from './release-creation.ts';
+import type { WorkspaceState } from './storage/workspace-slot.ts';
 import type { StudioView } from './studio-view.ts';
 import type { Studio } from './studio.ts';
-import type { WorkspaceState } from './workspace-slot.ts';
 import { readWorldFile } from './world-file.ts';
 import type { WorldLibrary } from './world-library.ts';
 

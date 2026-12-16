@@ -1,7 +1,7 @@
 import { expect, it } from 'vitest';
 
+import { computeStroke } from '../../../../apps/fjordfall/src/drawing/board/stroke.ts';
 import { computeVolume, createSketch } from '../../../../apps/fjordfall/src/drawing/extrusion.ts';
-import { computeStroke } from '../../../../apps/fjordfall/src/drawing/stroke.ts';
 
 it('preserves holes, islands and hidden removals when depth changes', () => {
     const sketch = createSketch();

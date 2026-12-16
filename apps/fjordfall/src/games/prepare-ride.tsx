@@ -1,12 +1,11 @@
 import { useLayoutEffect, useRef, useState, useSyncExternalStore } from 'react';
 
 import { gaits } from '../abilities/travel-design.ts';
-import { Thumbnail } from '../rules/rule-editor.tsx';
+import { Thumbnail } from '../rules/target-picker.tsx';
 import { createWorld, projectName, type WorldObject } from '../world/fjord-world.ts';
 import type { Studio } from '../world/studio.ts';
 import { createAdventure, type Adventure, type AdventurePower } from './create-adventure.ts';
-
-import { journeyFor } from './fantasy/journeys.ts';
+import { journeyFor } from './fantasy/journey-for.ts';
 
 interface PrepareProps {
     readonly studio: Studio;

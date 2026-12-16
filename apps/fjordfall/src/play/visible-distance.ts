@@ -1,6 +1,6 @@
-import { faceDistance } from '../world/footprint.ts';
-import type { OccupiedBounds } from './occupied-bounds.ts';
-import type { PlayObject } from './play-space.ts';
+import { faceDistance } from '../world/geometry/footprint.ts';
+import type { OccupiedBounds } from './physics/occupied-bounds.ts';
+import type { PlayObject } from './play-object.ts';
 import {
     axes,
     clip,

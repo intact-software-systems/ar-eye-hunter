@@ -1,15 +1,15 @@
 import { useEffect, useRef, useState, type ReactNode } from 'react';
 
 import { createSketch, type Sketch } from '../drawing/extrusion.ts';
+import { starter, starterPatterns } from '../drawing/guide/starters.ts';
 import { QuickSketch } from '../drawing/quick-sketch.tsx';
-import { starter, starterPatterns } from '../drawing/starters.ts';
 import { versionHeads, type LibraryVersion } from '../library/library-version.ts';
-import { Thumbnail } from '../rules/rule-editor.tsx';
+import { Thumbnail } from '../rules/target-picker.tsx';
 import { createObject, type WorldObject } from '../world/fjord-world.ts';
 import type { Studio } from '../world/studio.ts';
 import type { Adventure } from './create-adventure.ts';
 import { FantasyMissions } from './fantasy/fantasy-missions.tsx';
-import { journeyFor } from './fantasy/journeys.ts';
+import { journeyFor } from './fantasy/journey-for.ts';
 import { PrepareRide } from './prepare-ride.tsx';
 import './adventures.css';
 

@@ -7,7 +7,7 @@ import {
 import type { Terrain } from '../terrain/landscapes.ts';
 import { groundLevel } from '../terrain/voxel-world.ts';
 import { step } from './participant.ts';
-import type { PlayObject } from './play-space.ts';
+import type { PlayObject } from './play-object.ts';
 import type { PlayInput, SoloFrame } from './solo-play.ts';
 import { verticalFovDegrees } from './visibility.ts';
 
@@ -91,7 +91,7 @@ export class WorldEffectSession {
     }
 }
 
-function computeTrialCamera(body: PlayObject, aspect: number, terrain: Terrain | undefined) {
+function computeTrialCamera(body: PlayObject, aspect: number, terrain: Terrain | undefined): SoloFrame['camera'] {
     const { x, z, width, depth } = body.box;
     const { height } = body.bounds;
     const halfSpan = Math.max(effectRadius * .8, width * .6, height * .68);

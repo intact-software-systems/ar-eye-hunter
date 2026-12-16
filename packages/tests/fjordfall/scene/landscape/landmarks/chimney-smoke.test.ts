@@ -2,7 +2,7 @@ import * as THREE from 'three';
 import { expect, it } from 'vitest';
 
 import { createVillageDrawing } from '../../../../../../apps/fjordfall/src/library/village/village-drawing.ts';
-import { CreationMesh } from '../../../../../../apps/fjordfall/src/scene/creation-mesh.ts';
+import { CreationMesh } from '../../../../../../apps/fjordfall/src/scene/creations/creation-mesh.ts';
 import { ChimneySmoke } from '../../../../../../apps/fjordfall/src/scene/landscape/landmarks/chimney-smoke.ts';
 import { createTerrain } from '../../../../../../apps/fjordfall/src/terrain/landscapes.ts';
 import { createWorld } from '../../../../../../apps/fjordfall/src/world/fjord-world.ts';

@@ -1,7 +1,6 @@
-import { jsonEquals } from '@shared/repository/state-utils.ts';
-
 import type { FjordWorld, WorldObject } from '../world/fjord-world.ts';
 import { fitsArea, withinBuildArea, type BuildArea } from './build-area.ts';
+import { designOnly, editRefusal, preservesLocks } from './edit-policy.ts';
 
 export const roles = ['Builder', 'Designer', 'Player', 'Spectator'] as const;
 export const invitations = {
@@ -22,19 +21,6 @@ export interface ObjectAccess {
     readonly team: string;
     readonly drive: boolean;
     readonly carry: boolean;
-}
-
-function protectedDesignFields({ sketch, light, paintProperties, surfaceEffects, ...protectedFields }: WorldObject) {
-    return protectedFields;
-}
-
-function designOnly(current: FjordWorld, next: FjordWorld) {
-    const { sketch, objects, ...worldSettings } = current;
-    const { sketch: nextSketch, objects: proposed, ...nextSettings } = next;
-    return jsonEquals(worldSettings, nextSettings) && objects.length === proposed.length &&
-        objects.every((item, index) =>
-            item === proposed[index] || jsonEquals(protectedDesignFields(item), protectedDesignFields(proposed[index]))
-        );
 }
 
 export class HostPermissions {
@@ -130,18 +116,7 @@ export class HostPermissions {
         }
     }
     editRefusal(id: string) {
-        const role = this.members.get(id)?.role;
-        if (!this.locked && (role === 'Spectator' || role === 'Player')) {
-            return role + ' access. Ask the owner for Designer or Builder access to edit.';
-        }
-        const area = this.area(id);
-        if (!this.locked && area !== 'Anywhere') {
-            return role + ' access · ' + area + '. Keep edits inside your area or ask the owner about restrictions.';
-        }
-        if (!this.locked && role === 'Designer') {
-            return 'Designer access. Draw or reshape unlocked creations. Ask the owner for Builder access to do more.';
-        }
-        return 'Editing is paused or this creation is locked.';
+        return editRefusal(this.members.get(id)?.role, this.area(id), this.locked);
     }
     canEdit(id: string) {
         const member = this.members.get(id);
@@ -155,7 +130,7 @@ export class HostPermissions {
     }
     area(id: string): BuildArea {
         const member = this.members.get(id);
-        return member ? this.areas.get(member.principalId) ?? 'Anywhere' : 'Anywhere';
+        return (member && this.areas.get(member.principalId)) ?? 'Anywhere';
     }
     setArea(id: string, area: BuildArea) {
         const member = this.members.get(id);
@@ -202,23 +177,16 @@ export class HostPermissions {
             (!lock || lock[action] && this.owns(id, lock));
     }
     allows(id: string, current: FjordWorld, next: FjordWorld) {
-        if (!this.canEdit(id)) {
-            return false;
-        }
         if (id === this.director) {
             return true;
+        }
+        if (!this.canEdit(id)) {
+            return false;
         }
         if (this.members.get(id)?.role === 'Designer' && !designOnly(current, next)) {
             return false;
         }
-        for (const [object, lock] of this.locks) {
-            if (this.owns(id, lock)) {
-                continue;
-            }
-            if (!jsonEquals(current.objects.find((o) => o.id === object), next.objects.find((o) => o.id === object))) {
-                return false;
-            }
-        }
-        return withinBuildArea(this.area(id), current, next);
+        return preservesLocks(current, next, { locks: this.locks, owns: (lock) => this.owns(id, lock) }) &&
+            withinBuildArea(this.area(id), current, next);
     }
 }

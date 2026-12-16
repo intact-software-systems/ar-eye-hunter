@@ -1,6 +1,6 @@
 import { Box, Brush, Circle, Eraser, Minus, PaintBucket, Pencil, Square } from 'lucide-react';
 import { useRef, useState } from 'react';
-import { PinnedTools } from '../controls/pinned-tools.tsx';
+import { PinnedTools } from '../controls/settings/pinned-tools.tsx';
 import { LiveDrawing, type DrawingFeed } from '../layers/live-drawing.tsx';
 import { StarterPicker } from '../layers/starter-picker.tsx';
 import { MaterialPicker } from '../materials/material-picker.tsx';
@@ -8,11 +8,11 @@ import { MaterialPicker } from '../materials/material-picker.tsx';
 import { DrawingOptionsMenu, type DrawingOptions } from '../layers/drawing-options.tsx';
 import { LayerPanel } from '../layers/layer-panel.tsx';
 import type { Studio } from '../world/studio.ts';
+import { DrawingBoard } from './board/drawing-board.tsx';
+import { tools } from './board/stroke.ts';
 import { createTrout } from './create-trout.ts';
-import { DrawingBoard } from './drawing-board.tsx';
 import { createSketch } from './extrusion.ts';
 import { colours, finishes } from './palette.ts';
-import { tools } from './stroke.ts';
 
 const icons = { Pencil, Brush, Line: Minus, Rectangle: Square, Ellipse: Circle, Fill: PaintBucket, Eraser };
 export function Swatches({ studio }: { studio: Studio; }) {

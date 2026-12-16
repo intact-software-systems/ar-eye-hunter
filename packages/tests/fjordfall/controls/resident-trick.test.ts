@@ -5,8 +5,8 @@ import { setAbility } from '../../../../apps/fjordfall/src/abilities/ability.ts'
 import { computeResidentTrick } from '../../../../apps/fjordfall/src/controls/compute-resident-trick.ts';
 import { ReturnToPlay } from '../../../../apps/fjordfall/src/controls/return-to-play.ts';
 import { createTrout } from '../../../../apps/fjordfall/src/drawing/create-trout.ts';
-import { copyWorld } from '../../../../apps/fjordfall/src/library/copy-world.ts';
 import { isVersion } from '../../../../apps/fjordfall/src/library/library-version.ts';
+import { copyWorld } from '../../../../apps/fjordfall/src/library/placement/copy-world.ts';
 import { sampleAnimation } from '../../../../apps/fjordfall/src/parts/animation.ts';
 import { idleInput, SoloPlay } from '../../../../apps/fjordfall/src/play/solo-play.ts';
 import { frustum } from '../../../../apps/fjordfall/src/play/visibility.ts';

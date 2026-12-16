@@ -1,10 +1,11 @@
 import { expect, it } from 'vitest';
 import { createTrout } from '../../../../apps/fjordfall/src/drawing/create-trout.ts';
 import { idleInput, SoloPlay } from '../../../../apps/fjordfall/src/play/solo-play.ts';
-import { TerrainMesh } from '../../../../apps/fjordfall/src/scene/terrain-mesh.ts';
+import { TerrainMesh } from '../../../../apps/fjordfall/src/scene/landscape/terrain-mesh.ts';
+import { editTerrain, touchesCreation } from '../../../../apps/fjordfall/src/terrain/edit-terrain.ts';
 import { baseLevel, createTerrain, landscapes, sizes } from '../../../../apps/fjordfall/src/terrain/landscapes.ts';
 import { designTerrain } from '../../../../apps/fjordfall/src/terrain/starter-terrain.ts';
-import { chunkKey, editTerrain, groundLevel, terrainCell, touchesCreation } from '../../../../apps/fjordfall/src/terrain/voxel-world.ts';
+import { chunkKey, groundLevel, terrainCell } from '../../../../apps/fjordfall/src/terrain/voxel-world.ts';
 import { createObject, createWorld } from '../../../../apps/fjordfall/src/world/fjord-world.ts';
 import { validateWorld } from '../../../../apps/fjordfall/src/world/world-file.ts';
 for (const landscape of landscapes) {

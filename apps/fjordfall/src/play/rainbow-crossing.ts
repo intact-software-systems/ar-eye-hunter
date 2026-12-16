@@ -1,7 +1,9 @@
 import { bridgeDrawingRange, type RainbowBridgeControl } from '../abilities/world-effect.ts';
 import { onRainbowBridge } from '../terrain/travel-surface.ts';
 import { Participant } from './participant.ts';
-import { resolveSpawn, type PlayObject, type PlaySpace } from './play-space.ts';
+import type { PlaySpace } from './physics/play-space.ts';
+import { resolveSpawn } from './physics/walking-position.ts';
+import type { PlayObject } from './play-object.ts';
 import { canStopRainbowBridge, resolveRainbowBridge, type RainbowBridge } from './rainbow-bridge.ts';
 
 export class RainbowCrossing {

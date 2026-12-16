@@ -1,6 +1,6 @@
 import type { GroundPoint } from '../world/fjord-world.ts';
-import type { OccupiedBounds } from './occupied-bounds.ts';
-import type { PlayObject } from './play-space.ts';
+import type { OccupiedBounds } from './physics/occupied-bounds.ts';
+import type { PlayObject } from './play-object.ts';
 
 export const verticalFovDegrees = 58;
 export const nearClip = 0.025;

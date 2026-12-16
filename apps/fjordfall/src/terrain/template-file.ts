@@ -1,7 +1,7 @@
 import Ajv from 'ajv';
 
 import { readPresetFile } from '../library/local-presets.ts';
-import { generationSchema, landscapeRecord } from '../world/is-world-shape.ts';
+import { generationSchema, landscapeRecord } from '../world/geometry/is-world-shape.ts';
 import type { Generation, Terrain } from './landscapes.ts';
 
 export interface TemplateFile extends Pick<Terrain, 'season' | 'iceWalking'> {

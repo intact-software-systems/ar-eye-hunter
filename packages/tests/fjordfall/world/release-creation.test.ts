@@ -8,13 +8,13 @@ import { setAbility } from '../../../../apps/fjordfall/src/abilities/ability.ts'
 import { createTrout } from '../../../../apps/fjordfall/src/drawing/create-trout.ts';
 import { designSwimmer } from '../../../../apps/fjordfall/src/drawing/swimmer-design.ts';
 import type { LibraryVersion } from '../../../../apps/fjordfall/src/library/library-version.ts';
-import { previewUpdates } from '../../../../apps/fjordfall/src/library/placement-updates.ts';
+import { previewUpdates } from '../../../../apps/fjordfall/src/library/placement/preview-updates.ts';
 import { prepareIsland, swimTrial } from '../../../../apps/fjordfall/src/swimming/prepare-island.ts';
 import type { FjordWorld } from '../../../../apps/fjordfall/src/world/fjord-world.ts';
-import { prepareLaunch } from '../../../../apps/fjordfall/src/world/launch.ts';
 import { releaseCreation } from '../../../../apps/fjordfall/src/world/release-creation.ts';
+import { prepareLaunch } from '../../../../apps/fjordfall/src/world/release/launch.ts';
+import type { WorkspaceSlot } from '../../../../apps/fjordfall/src/world/storage/workspace-slot.ts';
 import { Studio } from '../../../../apps/fjordfall/src/world/studio.ts';
-import type { WorkspaceSlot } from '../../../../apps/fjordfall/src/world/workspace-slot.ts';
 import { WorldLibrary, type WorldSlot } from '../../../../apps/fjordfall/src/world/world-library.ts';
 
 const openVersions = vi.hoisted(() => vi.fn());

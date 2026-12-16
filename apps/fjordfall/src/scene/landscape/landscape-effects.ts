@@ -4,8 +4,8 @@ import { createSeededRandom } from '@shared/random/create-seeded-random.ts';
 
 import { COVE_GROUND } from '../../world/cove.ts';
 import { createContactMaterial } from './contact-shadows.ts';
-import { createFjordWater } from './fjord-water.ts';
 import { LandscapeBlocks } from './landscape-blocks.ts';
+import { createFjordWater } from './water/create-fjord-water.ts';
 
 function distantPeaks() {
     const random = createSeededRandom(41);

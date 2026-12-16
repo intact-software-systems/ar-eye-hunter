@@ -2,13 +2,13 @@ import type { PointerEvent } from 'react';
 
 import { RepeatSwimmer } from '../../swimming/repeat-swimmer.tsx';
 import type { WorldObject } from '../../world/fjord-world.ts';
-import { ActionButtons } from '../action-buttons.tsx';
+import { ActionButtons } from '../actions/action-buttons.tsx';
+import { TripShots } from '../album/trip-shots.tsx';
+import { QuickBuild } from '../build/quick-build.tsx';
+import type { PlayerInput } from '../input/player-input.ts';
+import { stickMotion } from '../input/touch-layout.ts';
 import { MeetResident } from '../meet-resident.tsx';
 import type { PlayControls } from '../play-session.tsx';
-import type { PlayerInput } from '../player-input.ts';
-import { QuickBuild } from '../quick-build.tsx';
-import { stickMotion } from '../touch-layout.ts';
-import { TripShots } from '../trip-shots.tsx';
 
 function SwimActions(
     { props, session, mode, swimmer, watch, edit }: PlayControls & { readonly edit: (id: string) => void; }

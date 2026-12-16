@@ -4,7 +4,7 @@ import type { ThreeRigidModels } from '../../../../../packages/game-assets/three
 
 import type { PlayFrame } from '../../play/solo-play.ts';
 import type { FjordWorld, GroundPoint } from '../../world/fjord-world.ts';
-import type { CreationMesh } from '../creation-mesh.ts';
+import type { CreationMesh } from '../creations/creation-mesh.ts';
 import { Butterfly } from '../face/butterfly.ts';
 import { GuestPlacement } from './guest-placement.ts';
 import { PipKettle } from './pip-kettle.ts';

@@ -1,13 +1,13 @@
 import { rallar } from '@shared-web/browser/rallar.ts';
 
-import { readSoundSettings, type SoundSettings } from '../sound-bank.ts';
 import {
-    readTheme,
-    readTouchLayout,
+    decodeTheme,
+    decodeTouchLayout,
     type Theme,
     type TouchLayout
-} from '../touch-layout.ts';
-import { readWorkspace, type WorkspaceLayout } from '../workspace-layout.ts';
+} from '../input/touch-layout.ts';
+import { decodeWorkspace, type WorkspaceLayout } from '../settings/workspace-layout.ts';
+import { decodeSoundSettings, type SoundSettings } from '../sound-bank.ts';
 
 export interface DeviceChoices {
     readonly sound: SoundSettings;
@@ -35,10 +35,10 @@ export async function readDevicePreferences(): Promise<DeviceChoices> {
     const store = await openDevicePreferences();
     try {
         return {
-            sound: readSoundSettings(await store.get('sound')),
-            workspace: readWorkspace(await store.get('workspace')),
-            touch: readTouchLayout(await store.get('touch')),
-            theme: readTheme(await store.get('theme')),
+            sound: decodeSoundSettings(await store.get('sound')),
+            workspace: decodeWorkspace(await store.get('workspace')),
+            touch: decodeTouchLayout(await store.get('touch')),
+            theme: decodeTheme(await store.get('theme')),
             wildlife: (await store.get('wildlife')) !== false
         };
     }

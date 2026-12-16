@@ -3,7 +3,7 @@ import { expect, it } from 'vitest';
 
 import { createTrout } from '../../../../apps/fjordfall/src/drawing/create-trout.ts';
 import { cabinScale, fitInsideHouse } from '../../../../apps/fjordfall/src/scene/companion-house.ts';
-import { CreationMesh } from '../../../../apps/fjordfall/src/scene/creation-mesh.ts';
+import { CreationMesh } from '../../../../apps/fjordfall/src/scene/creations/creation-mesh.ts';
 import { createObject, createWorld } from '../../../../apps/fjordfall/src/world/fjord-world.ts';
 
 const trout = { ...createObject(createWorld('bay'), 'fish', { x: 0, z: 7 }), sketch: createTrout() };

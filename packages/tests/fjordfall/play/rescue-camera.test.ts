@@ -1,9 +1,9 @@
 import { expect, it } from 'vitest';
 
-import { starter, starterPatterns } from '../../../../apps/fjordfall/src/drawing/starters.ts';
+import { starter, starterPatterns } from '../../../../apps/fjordfall/src/drawing/guide/starters.ts';
 import { createAdventure } from '../../../../apps/fjordfall/src/games/create-adventure.ts';
 import { idleInput, SoloPlay } from '../../../../apps/fjordfall/src/play/solo-play.ts';
-import { firstPersonRadius } from '../../../../apps/fjordfall/src/scene/camera-fit.ts';
+import { firstPersonRadius } from '../../../../apps/fjordfall/src/scene/camera/camera-fit.ts';
 import { createObject, createWorld } from '../../../../apps/fjordfall/src/world/fjord-world.ts';
 
 it.each(['Walk', 'Crawl', 'Drive'] as const)('keeps the %s ride in chase view from pickup through the bridge celebration', (power) => {

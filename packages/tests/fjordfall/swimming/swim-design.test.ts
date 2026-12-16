@@ -7,28 +7,28 @@ import {
 import { Either } from '@shared/resilience/Either.ts';
 
 import { setAbility } from '../../../../apps/fjordfall/src/abilities/ability.ts';
+import { libraryBackup, readBackup } from '../../../../apps/fjordfall/src/library/backup/library-backup.ts';
 import { CloudLibrary } from '../../../../apps/fjordfall/src/library/cloud-library.ts';
-import { copyWorld } from '../../../../apps/fjordfall/src/library/copy-world.ts';
-import { libraryBackup, readBackup } from '../../../../apps/fjordfall/src/library/library-backup.ts';
 import {
     isVersion,
     readVersionFile,
     type LibraryVersion
 } from '../../../../apps/fjordfall/src/library/library-version.ts';
-import { previewUpdates } from '../../../../apps/fjordfall/src/library/placement-updates.ts';
+import { copyWorld } from '../../../../apps/fjordfall/src/library/placement/copy-world.ts';
+import { previewUpdates } from '../../../../apps/fjordfall/src/library/placement/preview-updates.ts';
 import { sealCopy } from '../../../../apps/fjordfall/src/library/private-copy.ts';
 import { isWorkingDraft } from '../../../../apps/fjordfall/src/library/working-drafts.ts';
 import { HostPermissions } from '../../../../apps/fjordfall/src/multiplayer/host-permissions.ts';
+import { packWorld, unpackWorld } from '../../../../apps/fjordfall/src/multiplayer/publication/world-packet.ts';
 import { RoomDocument } from '../../../../apps/fjordfall/src/multiplayer/room-document.ts';
-import { RoomLeases } from '../../../../apps/fjordfall/src/multiplayer/room-leases.ts';
 import { RoomSession } from '../../../../apps/fjordfall/src/multiplayer/room-session.ts';
-import { WorkshopReviews } from '../../../../apps/fjordfall/src/multiplayer/workshop-reviews.ts';
-import { packWorld, unpackWorld } from '../../../../apps/fjordfall/src/multiplayer/world-packet.ts';
-import { compressFile } from '../../../../apps/fjordfall/src/world/compressed-file.ts';
+import { RoomLeases } from '../../../../apps/fjordfall/src/multiplayer/workshop/room-leases.ts';
+import { WorkshopReviews } from '../../../../apps/fjordfall/src/multiplayer/workshop/workshop-reviews.ts';
 import { createObject, createWorld } from '../../../../apps/fjordfall/src/world/fjord-world.ts';
+import { compressFile } from '../../../../apps/fjordfall/src/world/storage/compressed-file.ts';
+import { validWorkspace, type WorkspaceSlot } from '../../../../apps/fjordfall/src/world/storage/workspace-slot.ts';
 import { openStudioView } from '../../../../apps/fjordfall/src/world/studio-view.ts';
 import { Studio } from '../../../../apps/fjordfall/src/world/studio.ts';
-import { validWorkspace, type WorkspaceSlot } from '../../../../apps/fjordfall/src/world/workspace-slot.ts';
 import { Workspaces } from '../../../../apps/fjordfall/src/world/workspaces.ts';
 import { readWorldFile, validateWorld } from '../../../../apps/fjordfall/src/world/world-file.ts';
 import { WorldLibrary } from '../../../../apps/fjordfall/src/world/world-library.ts';
@@ -273,7 +273,11 @@ it('keeps the current drawing and library intact when importing a newer design f
 });
 
 it('blocks hosting before sign-in', async () => {
-    ports.login.mockRejectedValueOnce(new Error('Connected'));
+    const signIns: string[] = [];
+    ports.login.mockImplementation(async ({ username }: { username: string; }) => {
+        signIns.push(username);
+        throw new Error('Connected');
+    });
     const login = { username: '', password: '', register: false, roomId: '' };
     const studio = await openSavedWorld();
     await studio.join((current) => RoomSession.open(login, current));
@@ -281,7 +285,7 @@ it('blocks hosting before sign-in', async () => {
     expect(studio.snapshot().world).toEqual(world);
     expect(studio.snapshot().busy).toBe(false);
     await studio.dispose();
-    expect(ports.login).not.toHaveBeenCalled();
+    expect(signIns).toEqual([]);
 });
 
 it('admits a designed placement only in solo before it enters shared history', () => {

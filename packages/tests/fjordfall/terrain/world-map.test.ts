@@ -1,7 +1,8 @@
 import { expect, it } from 'vitest';
+import { editTerrain } from '../../../../apps/fjordfall/src/terrain/edit-terrain.ts';
 import { baseLevel, createTerrain, sizes } from '../../../../apps/fjordfall/src/terrain/landscapes.ts';
 import { swimmingWater } from '../../../../apps/fjordfall/src/terrain/swimming-water.ts';
-import { editTerrain, groundLevel, terrainCell } from '../../../../apps/fjordfall/src/terrain/voxel-world.ts';
+import { groundLevel, terrainCell } from '../../../../apps/fjordfall/src/terrain/voxel-world.ts';
 import { createWorld } from '../../../../apps/fjordfall/src/world/fjord-world.ts';
 import { validateWorld } from '../../../../apps/fjordfall/src/world/world-file.ts';
 const generation = { mountains: 50, water: 50, islands: 50, vegetation: 0, climate: 'Mild' as const };

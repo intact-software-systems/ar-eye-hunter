@@ -1,5 +1,5 @@
 import { expect, it } from 'vitest';
-import { achieved, adventureWorld } from '../../../../apps/fjordfall/src/drawing/adventures.ts';
+import { achieved, adventureWorld } from '../../../../apps/fjordfall/src/drawing/guide/adventures.ts';
 import { starterTerrain } from '../../../../apps/fjordfall/src/terrain/starter-terrain.ts';
 import { terrainCell } from '../../../../apps/fjordfall/src/terrain/voxel-world.ts';
 

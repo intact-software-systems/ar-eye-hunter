@@ -7,9 +7,10 @@ import {
     WORKSHOP_ISLAND
 } from '../world/cove.ts';
 import type { GroundPoint } from '../world/fjord-world.ts';
-import { onGround, overlaps } from '../world/footprint.ts';
+import { onGround, overlaps } from '../world/geometry/footprint.ts';
 import type { Participant } from './participant.ts';
-import { overlapsHeight, type PlaySpace } from './play-space.ts';
+import { overlapsHeight } from './physics/collision.ts';
+import { type PlaySpace } from './physics/play-space.ts';
 
 interface BridgeRoute {
     readonly start: GroundPoint;
@@ -91,7 +92,7 @@ export function canStopRainbowBridge(player: Participant, space: PlaySpace) {
     return columnAtDeck(space.terrain, { x: Math.floor(x), z: Math.floor(z) }, player.floor) === 'bank';
 }
 
-function resolveCoveBank(start: GroundPoint, direction: RainbowBridge['direction']) {
+function resolveCoveBank(start: GroundPoint, direction: RainbowBridge['direction']): GroundPoint | string {
     const [near, steel, far] = COVE_GROUND;
     if (start.x - width / 2 < near.minX || start.x + width / 2 > near.maxX) {
         return 'Step away from the edge of the world.';
@@ -112,7 +113,7 @@ function resolveCoveBank(start: GroundPoint, direction: RainbowBridge['direction
     return 'Face across the water.';
 }
 
-function resolveTerrainBank(route: BridgeRoute, terrain: Terrain) {
+function resolveTerrainBank(route: BridgeRoute, terrain: Terrain): GroundPoint | string {
     const { start, direction } = route;
     const { along, sign } = axes[direction];
     const first = Math.floor(start[along]);

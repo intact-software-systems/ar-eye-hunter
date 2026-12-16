@@ -1,4 +1,4 @@
-import { mappedLevel, type WorldMap } from './world-map.ts';
+import { mappedLevel, type WorldMap } from './map/world-map.ts';
 
 export const seasons = ['Spring', 'Summer', 'Autumn', 'Winter'] as const;
 export const landscapes = [

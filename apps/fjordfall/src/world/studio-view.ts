@@ -1,25 +1,14 @@
-import { jsonEquals } from '@shared/repository/state-utils.ts';
-
-import { allowsShape, type Brush } from '../drawing/block-stroke.ts';
-import type { Stroke } from '../drawing/stroke.ts';
+import type { Stroke } from '../drawing/board/stroke.ts';
+import { allowsShape, type Brush } from '../drawing/sculpt/block-stroke.ts';
 import type { Drawing } from '../layers/drawing-layers.ts';
-import type { RoomChange } from '../multiplayer/room-edits.ts';
 import type { PartTool } from '../parts/part-selection.ts';
-import type { RuleAction } from '../rules/object-rule.ts';
+import type { RuleAction } from '../rules/rule-actions.ts';
+import { savedWorldLabel } from '../terrain/favourites/world-favourites.ts';
 import type { TerrainTool } from '../terrain/terrain-editor.tsx';
-import { savedWorldLabel } from '../terrain/world-favourites.ts';
-import {
-    moveSource,
-    placementWorld,
-    type Placement
-} from './collection.ts';
-import {
-    type FjordWorld,
-    type PlacementKind,
-    type WorldObject
-} from './fjord-world.ts';
-import type { RevisionPreview } from './revision-preview.ts';
-import type { WorldPortal } from './workspace-slot.ts';
+import { placementWorld, type Placement } from './collection.ts';
+import { type FjordWorld, type PlacementKind, type WorldObject } from './fjord-world.ts';
+import type { WorldPortal } from './storage/workspace-slot.ts';
+import type { RevisionPreview } from './studio/revision-preview.ts';
 import { inspectWorld } from './world-file.ts';
 import type { WorldLibrary } from './world-library.ts';
 
@@ -120,57 +109,6 @@ export function workspaceChanged(view: StudioView, change: Partial<StudioView>) 
         change.brush !== undefined || change.ink !== undefined || change.tool !== undefined ||
         change.selected !== undefined ||
         change.pending !== undefined || change.draft !== undefined;
-}
-
-export function receiveRoomView(view: StudioView, change: RoomChange): Partial<StudioView> {
-    const reset = change.resetHistory ? { dragBrush: undefined } : {};
-    if (!change.world) {
-        return reset;
-    }
-    // A matching acknowledgement updates only the badge. A different accepted order must reach the editor.
-    if (
-        !change.resetHistory && change.playing === undefined && !change.notice && jsonEquals(view.world, change.world)
-    ) {
-        return {};
-    }
-    const next = {
-        ...editView(view, change.world),
-        ...reset,
-        ...(view.testing ? { testing: undefined, mode: 'Build' as const } : {}),
-        notice: change.notice ?? (view.testing ? 'World changed. Try again.' : '')
-    };
-    if (change.playing !== undefined) {
-        return { ...next, mode: change.playing ? 'Play' : 'Build', tool: 'Orbit' };
-    }
-    if (view.testing?.candidate) {
-        // The private draft isn't in the shared world's selection list.
-        return { ...next, mode: 'Create', selected: view.testing.source };
-    }
-    if (!view.pending) {
-        return next;
-    }
-    const { pending, placement } = view;
-    const world = change.world;
-    if (placement === 'move') {
-        const source = moveSource(view.world, pending);
-        const current = moveSource(world, pending);
-        if (!current.length || !jsonEquals(source, current)) {
-            return {
-                ...next,
-                tool: 'Orbit',
-                notice: change.notice || 'The creation changed or was removed. Choose a creation to move again.'
-            };
-        }
-    }
-    if (placement === 'new' && !jsonEquals(view.world.sketch, world.sketch)) {
-        return {
-            ...next,
-            tool: 'Orbit',
-            notice: change.notice || 'The shared drawing changed. Open Draw and try Make 3D again.'
-        };
-    }
-    const preview = computePlacementPreview(world, placement, { pending, companions: view.companions });
-    return { ...next, ...preview, tool: preview.pending ? 'Move' : 'Orbit', notice: change.notice || preview.notice };
 }
 
 export function computePlacementPreview(

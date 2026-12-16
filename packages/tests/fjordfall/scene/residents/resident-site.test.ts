@@ -3,7 +3,7 @@ import { expect, it } from 'vitest';
 
 import { idleInput, SoloPlay } from '../../../../../apps/fjordfall/src/play/solo-play.ts';
 import { nearClip, verticalFovDegrees } from '../../../../../apps/fjordfall/src/play/visibility.ts';
-import type { CreationMesh } from '../../../../../apps/fjordfall/src/scene/creation-mesh.ts';
+import type { CreationMesh } from '../../../../../apps/fjordfall/src/scene/creations/creation-mesh.ts';
 import { ResidentEncounter } from '../../../../../apps/fjordfall/src/scene/residents/resident-encounter.ts';
 import { starterTerrain } from '../../../../../apps/fjordfall/src/terrain/starter-terrain.ts';
 import { createWorld } from '../../../../../apps/fjordfall/src/world/fjord-world.ts';
