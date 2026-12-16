@@ -124,11 +124,13 @@ it('removes partial input registrations and disposes graphics when listener regi
     }
 });
 
-it('observes every pending draw and accepts the complete visible image without disabled shaders', async () => {
-    const fixture = createFixture(() => undefined);
+it('reports current model quality while visible shaders are pending and ignores disabled meshes', async () => {
+    const fixture = createFixture(() => undefined, {}, 4096);
     const runtime = fixture.runtime;
+    runtime.terminal = false;
     runtime.glow.isEnabled = false;
     try {
+        fixture.lifecycle.changeQuality('low');
         const { mesh: visible } = await createReadyBox(runtime.scene, 'visible');
         visible.alwaysSelectAsActiveMesh = true;
         let visibleDrawn = false;
@@ -144,13 +146,16 @@ it('observes every pending draw and accepts the complete visible image without d
         expect(visibleDrawn, 'the first complete intended image actually rendered').toBe(true);
         expect(runtime.scene.getActiveMeshes().data).toContain(visible);
         expect(runtime.canvas.dataset.sceneRenderCount).toBe('1');
+        expect(JSON.parse(runtime.canvas.dataset.sceneModels!)).toMatchObject({ quality: 'low' });
         const readyStamp = runtime.canvas.dataset.sceneReadyMs;
         visibleMaterialReady = false;
+        fixture.lifecycle.changeQuality('ultra');
         expect(renderRelicFrame(runtime, NO_ELAPSED_TIME_MS)).toBe('pending');
         expect(runtime.canvas.dataset.sceneRenderCount).toBe('2');
         expect(runtime.canvas.dataset.sceneReady).toBe('false');
         expect(runtime.canvas.dataset.scenePendingMeshes).toBe('1');
         expect(runtime.canvas.dataset.sceneReadyMs).toBe(readyStamp);
+        expect(JSON.parse(runtime.canvas.dataset.sceneModels!)).toMatchObject({ quality: 'ultra' });
         visibleMaterialReady = true;
         expect(renderRelicFrame(runtime, NO_ELAPSED_TIME_MS)).toBe('ready');
         expect(runtime.canvas.dataset.sceneRenderCount).toBe('3');

@@ -11,14 +11,7 @@ export function writeDiagnostics(runtime: RelicSceneRuntime): void {
     runtime.canvas.dataset.sceneLocalAvatarVisible = String(
         localAvatar?.feet.isEnabled() ?? false
     );
-    runtime.canvas.dataset.sceneReady = 'true';
-    runtime.canvas.dataset.sceneReadyMs = String(Math.round(performance.now()));
     runtime.canvas.dataset.sceneVisualTheme = 'neon-dystopian';
-    const now = performance.now();
-    if (runtime.terminal || now >= runtime.nextModelReportMs) {
-        runtime.canvas.dataset.sceneModels = JSON.stringify(runtime.models.diagnostics());
-        runtime.nextModelReportMs = now + 200;
-    }
     runtime.canvas.dataset.cameraMode = runtime.cameraMode.value;
     runtime.canvas.dataset.cameraControl = isAvatarCameraMode(runtime.cameraMode.value)
         ? `${runtime.cameraMode.value}:look`
@@ -93,13 +86,23 @@ export function writeRelicFrameObservation(
     readiness: RelicFrameReadiness,
     ready: boolean
 ): void {
+    const now = performance.now();
     runtime.renderCount += 1;
     runtime.canvas.dataset.sceneRenderCount = String(runtime.renderCount);
-    runtime.canvas.dataset.sceneRenderedMs = String(Math.round(performance.now()));
+    runtime.canvas.dataset.sceneRenderedMs = String(Math.round(now));
     runtime.canvas.dataset.sceneReady = String(ready);
+    if (ready) {
+        runtime.canvas.dataset.sceneReadyMs = runtime.canvas.dataset.sceneRenderedMs;
+    }
     runtime.canvas.dataset.scenePendingMeshes = String(readiness.pendingMeshes);
     runtime.canvas.dataset.scenePendingGlowMeshes = String(readiness.pendingGlowMeshes);
     runtime.canvas.dataset.scenePendingGlowComposition = String(readiness.pendingGlowComposition);
     runtime.canvas.dataset.scenePendingCamera = String(readiness.pendingCamera);
     runtime.canvas.dataset.scenePendingData = String(readiness.pendingData);
+
+    // The model selection can change while the new materials are still compiling.
+    if (runtime.terminal || now >= runtime.nextModelReportMs) {
+        runtime.canvas.dataset.sceneModels = JSON.stringify(runtime.models.diagnostics());
+        runtime.nextModelReportMs = now + 200;
+    }
 }
