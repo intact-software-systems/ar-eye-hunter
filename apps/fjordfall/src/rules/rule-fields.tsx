@@ -59,6 +59,18 @@ export function TriggerFields({ draft, change }: RuleFieldsProps) {
                     {triggers.map((trigger) => <option key={trigger} value={trigger}>{triggerLabels[trigger]}</option>)}
                 </select>
             </label>
+            {when?.trigger === 'Creation arrives' && (
+                <small>
+                    Solo play · Fires when another solid drawing touches this one. A drawing already touching counts at
+                    the start.
+                </small>
+            )}
+            {when?.trigger === 'Cargo arrives' && (
+                <small>
+                    Solo play · Fires once on contact with free Push or Lift cargo. A carried parcel must be released
+                    first.
+                </small>
+            )}
             {when?.trigger === 'Timer' && (
                 <NumberField
                     label="Every (seconds)"

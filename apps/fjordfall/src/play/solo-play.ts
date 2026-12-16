@@ -671,7 +671,7 @@ export class SoloPlay {
             this.moveCompanion(leader, steering, false);
         }
         this.game?.advance({ tick: this.tick, players, objects: this.byId, space });
-        this.timeline.beginTick(this.tick, players);
+        this.timeline.beginTick(this.tick, players, inventions ? space : undefined);
         for (const source of this.objects) {
             this.evaluate(source, players);
         }

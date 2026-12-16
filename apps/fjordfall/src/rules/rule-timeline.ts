@@ -1,5 +1,6 @@
 import { step, type Participant } from '../play/participant.ts';
-import { computeDistance, type PlayObject } from '../play/play-space.ts';
+import { computeDistance, type PlayObject, type PlaySpace } from '../play/play-space.ts';
+import { ArrivalSensors } from './arrivals.ts';
 import type {
     inputTriggers,
     ObjectRule,
@@ -25,6 +26,7 @@ const maxPending = 1024;
 
 export class RuleTimeline {
     private tick = 0;
+    private readonly arrivals = new ArrivalSensors();
     private pending = 0;
     private readonly waits = new Map<number, Continuation[]>();
     private readonly due = new Map<ObjectRule, Continuation[]>();
@@ -32,8 +34,9 @@ export class RuleTimeline {
     private readonly counts = new Map<PlayObject, number>();
     private readonly variables = new Map<PlayObject, Map<string, number>>();
 
-    beginTick(tick: number, players: readonly Participant[]) {
+    beginTick(tick: number, players: readonly Participant[], space?: PlaySpace) {
         this.tick = tick;
+        this.arrivals.sample(space);
         this.due.clear();
         const ready = this.waits.get(tick);
         if (!ready) {
@@ -84,6 +87,9 @@ export class RuleTimeline {
 
     private triggered(rule: ObjectRule, { source, player, events, firstPlayer }: RuleEvent) {
         switch (rule.trigger) {
+            case 'Creation arrives':
+            case 'Cargo arrives':
+                return firstPlayer && this.arrivals.triggered(source, rule.trigger);
             case 'Timer':
                 return firstPlayer && this.tick % Math.round(rule.seconds / step) === 0;
             case 'Proximity': {

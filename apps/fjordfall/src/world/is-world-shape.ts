@@ -12,6 +12,7 @@ import { materials } from '../play/material-physics.ts';
 import { personalities, swimModes } from '../play/swim.ts';
 import {
     animationActions,
+    arrivalTriggers,
     inputTriggers,
     nonAnimationActions,
     SELF,
@@ -122,7 +123,7 @@ const condition = {
 const sequence = { id, actions: list(action, 4, 1) };
 const rule = {
     oneOf: [
-        record({ ...sequence, trigger: { enum: inputTriggers } }, { condition }),
+        record({ ...sequence, trigger: { enum: [...inputTriggers, ...arrivalTriggers] } }, { condition }),
         record({ ...sequence, trigger: { const: 'Timer' }, seconds }, { condition }),
         record({ ...sequence, trigger: { const: 'Proximity' }, radius: integer(1, 100) }, { condition })
     ]

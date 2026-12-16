@@ -23,6 +23,8 @@ export const triggerLabels: Record<ObjectRule['trigger'], string> = {
     'Honk input': 'I honk',
     'Lights input': 'I use the lights',
     'Touch begins': 'I touch this creation',
+    'Creation arrives': 'another creation arrives',
+    'Cargo arrives': 'cargo arrives',
     Interact: 'I interact',
     Timer: 'A timer rings',
     Proximity: 'I get near'

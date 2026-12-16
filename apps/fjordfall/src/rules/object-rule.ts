@@ -2,7 +2,8 @@ import type { WorldObject } from '../world/fjord-world.ts';
 import { tunes } from './tunes.ts';
 
 export const inputTriggers = ['Interact', 'Touch begins', 'Honk input', 'Lights input'] as const;
-export const triggers = [...inputTriggers, 'Timer', 'Proximity'] as const;
+export const arrivalTriggers = ['Creation arrives', 'Cargo arrives'] as const;
+export const triggers = [...inputTriggers, ...arrivalTriggers, 'Timer', 'Proximity'] as const;
 export const simpleActions = [
     'Open',
     'Close',
@@ -62,7 +63,7 @@ export type RuleCondition =
     | { readonly kind: 'Open' | 'Closed' | 'Driving'; };
 
 export type RuleTrigger =
-    | { readonly trigger: typeof inputTriggers[number]; }
+    | { readonly trigger: typeof inputTriggers[number] | typeof arrivalTriggers[number]; }
     | { readonly trigger: 'Timer'; readonly seconds: number; }
     | { readonly trigger: 'Proximity'; readonly radius: number; };
 
