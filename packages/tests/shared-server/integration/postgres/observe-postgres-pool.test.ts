@@ -11,7 +11,7 @@ it.skipIf(process.env.RALLAR_POSTGRES_INTEGRATION !== '1')(
         try {
             execFileSync('bun', [
                 '--preload',
-                resolve('apps/rallar-black-box/scripts/observe-postgres-pool.ts'),
+                resolve('apps/rallar-black-box/scripts/postgres-observation/observe-postgres-pool.ts'),
                 resolve('packages/tests/shared-server/integration/postgres/test-support/run-pool-contention.ts')
             ], { env: { ...process.env, RALLAR_BLACK_BOX_POOL_DIR: directory }, timeout: 10_000, stdio: 'ignore' });
             const lines = readFileSync(join(directory, 'pool.jsonl'), 'utf8');

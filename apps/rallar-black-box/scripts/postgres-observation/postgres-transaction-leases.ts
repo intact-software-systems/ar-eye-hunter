@@ -1,7 +1,7 @@
 import {
     rtcTransactionOwners,
     type RtcTransaction
-} from '../../../packages/shared-test/rallar-bb-test/distributed-artifact-analysis/rtc-signaling/rtc-transaction.ts';
+} from '../../../../packages/shared-test/rallar-bb-test/distributed-artifact-analysis/rtc-signaling/rtc-transaction.ts';
 
 interface Lease {
     readonly acquired: number;

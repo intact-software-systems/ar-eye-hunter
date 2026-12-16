@@ -12,7 +12,7 @@ import {
 } from '../../../apps/rallar-black-box/playwright-full-stack-api-server.ts';
 import { readFullStackControlBaseUrl } from '../../../apps/rallar-black-box/playwright-full-stack-control-server.ts';
 import { readCloseEvidence } from '../../../apps/rallar-black-box/scripts/headless-worker-close.ts';
-import { startPostgresWaitSampling } from '../../../apps/rallar-black-box/scripts/start-postgres-wait-sampling.ts';
+import { startPostgresWaitSampling } from '../../../apps/rallar-black-box/scripts/postgres-observation/start-postgres-wait-sampling.ts';
 import { toSafeApiTimingRecord } from '../../../apps/rallar-black-box/scripts/to-safe-api-timing-record.ts';
 import { writeDistributedRunArtifactAnalysis } from '../../../apps/rallar-black-box/scripts/write-distributed-run-artifact-analysis.ts';
 import { computeRtcPoolPressure } from '../../../packages/shared-test/rallar-bb-test/distributed-artifact-analysis/rtc-signaling/compute-rtc-pool-pressure.ts';

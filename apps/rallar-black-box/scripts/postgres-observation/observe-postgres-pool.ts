@@ -2,7 +2,7 @@ import { channel, tracingChannel, type Channel, type ChannelListener } from 'nod
 import { appendFileSync, mkdirSync, writeFileSync } from 'node:fs';
 import { isAbsolute, join } from 'node:path';
 
-import { isNonnegativeNumber } from '../../../packages/shared-test/rallar-bb-test/browser/diagnostic-recording/routine-diagnostic-values.ts';
+import { isNonnegativeNumber } from '../../../../packages/shared-test/rallar-bb-test/browser/diagnostic-recording/routine-diagnostic-values.ts';
 
 import { PostgresTransactionLeases } from './postgres-transaction-leases.ts';
 

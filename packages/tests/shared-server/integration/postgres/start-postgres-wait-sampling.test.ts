@@ -4,7 +4,7 @@ import { join } from 'node:path';
 import postgres from 'postgres';
 import { expect, it } from 'vitest';
 
-import { startPostgresWaitSampling } from '../../../../../apps/rallar-black-box/scripts/start-postgres-wait-sampling.ts';
+import { startPostgresWaitSampling } from '../../../../../apps/rallar-black-box/scripts/postgres-observation/start-postgres-wait-sampling.ts';
 
 interface WaitSnapshot {
     readonly atEpochMs: number;

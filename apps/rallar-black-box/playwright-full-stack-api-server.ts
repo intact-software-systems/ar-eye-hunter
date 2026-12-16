@@ -357,7 +357,7 @@ function toFullStackApiInvocation(input: FullStackApiV1WebServerInput): string {
     const recorder =
         `RALLAR_TIMING_LOGS=true RALLAR_APP_INBOX_PHASE_TIMING=${appInboxPhaseTiming} node --import tsx apps/rallar-black-box/scripts/run-full-stack-api-with-timing.ts ${quotedDirectory} -- bun --no-env-file`;
     return capturePool
-        ? `RALLAR_BLACK_BOX_POOL_DIR=${quotedDirectory} ${recorder} --preload=./apps/rallar-black-box/scripts/observe-postgres-pool.ts`
+        ? `RALLAR_BLACK_BOX_POOL_DIR=${quotedDirectory} ${recorder} --preload=./apps/rallar-black-box/scripts/postgres-observation/observe-postgres-pool.ts`
         : recorder;
 }
 
