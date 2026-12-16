@@ -7,8 +7,10 @@ import { ObjectCommands } from '../controls/object-commands.tsx';
 import { PinnedTools } from '../controls/pinned-tools.tsx';
 import type { SoundBank } from '../controls/sound-bank.ts';
 import { WorkshopPanel } from '../controls/workshop-panel.tsx';
+import type { WorkspacePins } from '../controls/workspace-layout.ts';
 import { Depth } from '../drawing/depth.tsx';
 import { Swatches } from '../drawing/drawing-tools.tsx';
+import { LandmarkGallery } from '../library/landmark-gallery.tsx';
 import { SurfaceEditor } from '../materials/surface-editor.tsx';
 import { EditCreation } from '../multiplayer/editing-preview.tsx';
 import { AnimateEditor } from '../parts/animate-editor.tsx';
@@ -66,35 +68,41 @@ function Properties({ studio, item }: RuleFocus) {
 function ObjectPanel(focus: RuleFocus & { audio: SoundBank; }) {
     const { studio } = focus;
     const view = studio.snapshot();
-    const [tabName, openTab] = useState(focus.studio.snapshot().mode === 'Create' ? 'Shape' : 'Abilities');
+    const [tabName, openTab] = useState(view.mode === 'Create' ? 'Shape' : 'Abilities');
     function tab(name: string) {
-        focus.studio.tool('Orbit');
+        studio.tool('Orbit');
         openTab(name);
     }
+    function choose(pin: WorkspacePins['Create'][number]) {
+        switch (pin) {
+            case 'Shape':
+            case 'Abilities':
+            case 'Animate':
+            case 'Parts':
+                tab(pin);
+                return;
+            case 'Raise':
+            case 'Carve':
+            case 'Smooth':
+                openTab('Shape');
+                studio.tool(pin === 'Carve' ? 'Remove' : 'Add');
+                studio.brush({ ...view.brush, shape: pin });
+                return;
+            default:
+                openTab('Shape');
+                studio.tool(pin);
+        }
+    }
+    const shapeTool = view.tool === 'Add' || view.tool === 'Remove' ? view.brush.shape : view.tool;
     return (
         <>
-            <Reconnect studio={focus.studio} item={focus.item} />
+            <Reconnect studio={studio} item={focus.item} />
             {view.mode === 'Create' && (
                 <PinnedTools
                     mode="Create"
                     disabled={() => !!view.partTool?.gesture || !!view.target}
-                    active={(pin) =>
-                        pin === tabName || tabName === 'Shape' && (pin === view.tool ||
-                                (view.tool === 'Add' || view.tool === 'Remove') && pin === view.brush.shape)}
-                    choose={(pin) => {
-                        if (pin === 'Shape' || pin === 'Abilities' || pin === 'Animate' || pin === 'Parts') {
-                            tab(pin);
-                            return;
-                        }
-                        openTab('Shape');
-                        if (pin === 'Raise' || pin === 'Carve' || pin === 'Smooth') {
-                            studio.tool(pin === 'Carve' ? 'Remove' : 'Add');
-                            studio.brush({ ...view.brush, shape: pin });
-                        }
-                        else {
-                            studio.tool(pin);
-                        }
-                    }}
+                    active={(pin) => pin === tabName || tabName === 'Shape' && pin === shapeTool}
+                    choose={choose}
                 />
             )}
             <div className="row object-tabs">
@@ -205,6 +213,7 @@ function WorkspaceTools({ studio, audio, buildSpot }: InspectorProps) {
         <>
             <div className="row object-heading">
                 <h2>Objects · {world.objects.length}</h2>
+                {active === 'Build' && <LandmarkGallery studio={studio} />}
                 <button
                     onClick={() => {
                         studio.select('');
