@@ -17,6 +17,7 @@ import { toALInboundMessageOwnerKey } from '@shared/alm/inbound/al-inbound-sourc
 import {
     createInboundTestMessage,
     createInboundTestOrderedDelivery,
+    INBOUND_TEST_SELF_PEER_ID,
     INBOUND_TEST_SENDER_PEER_ID
 } from '../../../shared/alm/inbound-runtime-test-fixture.ts';
 import { readInboundTestMessageOwner } from '../../../shared/alm/read-inbound-test-message-owner.ts';
@@ -82,7 +83,7 @@ describe('Postgres inbound delivery completion', () => {
         });
         onTestFinished(() => held.mockRestore());
 
-        expect(await createInboundTestOrderedDelivery(completingStore).complete(first, 'delivered')).toEqual({
+        expect(await createInboundTestOrderedDelivery(completingStore).complete(first, 'delivered', undefined)).toEqual({
             kind: 'completed',
             position: { trackKey, completedThrough: 1 }
         });
@@ -104,7 +105,7 @@ describe('Postgres inbound delivery completion', () => {
             await admitPostgresInboundTestMessage(completingStore, message);
         }
         const orderedDelivery = createInboundTestOrderedDelivery(completingStore);
-        expect(await orderedDelivery.complete(predecessor, 'delivered')).toMatchObject({ kind: 'completed' });
+        expect(await orderedDelivery.complete(predecessor, 'delivered', undefined)).toMatchObject({ kind: 'completed' });
         const ownerRow = { backend, namespace, msgId: 'owner-moved', senderId: INBOUND_TEST_SENDER_PEER_ID };
         const moved = { ...await readInboundTestMessageOwner(ownerRow), supersedenceKey: 'moved-after-read' };
         const begin = completing!.begin;
@@ -119,7 +120,7 @@ describe('Postgres inbound delivery completion', () => {
         });
         onTestFinished(() => hold.mockRestore());
 
-        expect(await orderedDelivery.complete(held, 'undelivered')).toEqual({
+        expect(await orderedDelivery.complete(held, 'undelivered', undefined)).toEqual({
             kind: 'completed',
             position: { trackKey: toALOrderingTrackKey(held), completedThrough: 2 }
         });
@@ -130,7 +131,43 @@ describe('Postgres inbound delivery completion', () => {
             deliveredLocally: false
         });
     });
+
+    // A completion's write reads its own slot and the track's progress, nothing else: an expired slot of another message
+    // stays where the sweep finds it, rather than being deleted outside AppInbox by the completion's commit.
+    postgresIt('leaves another message\'s expired slot to the sweep', async () => {
+        const namespace = `${NAMESPACE}:expired-other`;
+        const store = createPostgresInboundAdmissionStore(completing!, namespace);
+        const first = createInboundTestMessage({ msgId: 'expired-other-1', seq: 1 });
+        const expiring = {
+            ...toRecordedCopy(createInboundTestMessage({ msgId: 'expired-other-60', seq: 60 }), 55),
+            constraints: { expiresAtMs: Date.now() + 250 }
+        };
+        const past = toRecordedCopy(createInboundTestMessage({ msgId: 'expired-other-3', seq: 3 }), 1);
+        for (const message of [first, expiring, past]) {
+            await admitPostgresInboundTestMessage(store, message);
+        }
+        const orderedDelivery = createInboundTestOrderedDelivery(store);
+        expect(await orderedDelivery.complete(first, 'delivered', undefined)).toMatchObject({ kind: 'completed' });
+        await new Promise((resolve) => setTimeout(resolve, 400));
+        const expiredSlot = `${namespace}:buffered:${toALOrderingTrackKey(expiring)}:60`;
+        const readSlotKeys = async () =>
+            (await completing!<{ store_key: string; }[]>`
+            select store_key from runtime_state_store where store_namespace = ${namespace}
+        `).map((row) => row.store_key);
+        expect(await readSlotKeys()).toContain(expiredSlot);
+
+        expect(await orderedDelivery.complete(past, 'delivered', undefined)).toMatchObject({
+            kind: 'completed',
+            position: { completedThrough: 3 }
+        });
+        expect(await readSlotKeys()).toContain(expiredSlot);
+    });
 });
+
+/** The copy whose record names, for this receiver, the sequence its sender sent it before this one. */
+function toRecordedCopy(message: ALMessage, priorSeq: number): ALMessage {
+    return { ...message, ordering: { ...message.ordering!, priorSeqByRecipient: { [INBOUND_TEST_SELF_PEER_ID]: priorSeq } } };
+}
 
 async function readProgress(store: ALInboundAdmissionStore, message: ALMessage) {
     const trackKey = toALOrderingTrackKey(message)!;

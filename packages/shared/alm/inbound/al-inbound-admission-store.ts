@@ -501,8 +501,13 @@ export interface ALInboundAdmissionStore extends ALReadyable {
     /**
      * The delivery row named by the track's slot after `completedThrough`, in one read; absent when no slot stands
      * there (the next message is not admitted, or the track continues after an omission) or the slot names no delivery.
+     * At the WS server (`every-track`) a missing slot there is followed by the lowest slot the track's position passed.
      */
-    readOrderedSuccessor(trackKey: string, completedThrough: number): Promise<ALInboundOrderedSuccessor | undefined>;
+    readOrderedSuccessor(
+        trackKey: string,
+        completedThrough: number,
+        observer: ALOrderingObserver
+    ): Promise<ALInboundOrderedSuccessor | undefined>;
 
     /** The track's live ordering snapshot; absent for a track never opened or past its TTL. */
     readOrderingSnapshot(trackKey: string, nowMs: number): Promise<ALOrderingTrackSnapshot | undefined>;
@@ -528,8 +533,8 @@ export interface ALInboundAdmissionStore extends ALReadyable {
     /**
      * Moves a track's delivery progress to the position the stored slot and `completedThrough` place the completion at,
      * and deletes the delivered slot, when both are the ones the completion read. An expiry another commit extended is
-     * kept: the larger of the stored and the observed. `conflict` when either fact moved, or they place no completion:
-     * the delivery still waits on one before it, by the rule its readiness reads; nothing is written then.
+     * kept: the larger of the stored and the observed. `conflict` when either fact moved or they place no completion;
+     * nothing is written then.
      */
     commitDeliveryCompletion(completion: ALInboundDeliveryCompletion): Promise<'committed' | 'conflict'>;
 
@@ -828,9 +833,10 @@ class ProviderBackedALInboundAdmissionStore implements ALInboundAdmissionStore {
 
     async readOrderedSuccessor(
         trackKey: string,
-        completedThrough: number
+        completedThrough: number,
+        observer: ALOrderingObserver
     ): Promise<ALInboundOrderedSuccessor | undefined> {
-        return await this.effects.readOrderedSuccessor(trackKey, completedThrough);
+        return await this.effects.readOrderedSuccessor(trackKey, completedThrough, observer);
     }
 
     async readOrderingSnapshot(trackKey: string, nowMs: number): Promise<ALOrderingTrackSnapshot | undefined> {
@@ -902,13 +908,11 @@ class ProviderBackedALInboundAdmissionStore implements ALInboundAdmissionStore {
         transaction: ALAdmissionWorkWriteContext,
         completion: ALInboundDeliveryCompletion
     ): Promise<readonly ALInboundAdmissionMutation[]> {
-        const { trackKey, seq, observer } = completion;
-        const mutations = computeALInboundDeliveryCompletionMutations(completion, {
-            slot: await this.readBufferedMessage(transaction, trackKey, seq),
-            progress: (await this.readDeliveryProgress(transaction, trackKey))?.value,
-            predecessor:
-                (await this.effects.readOrderedDeliveryWithin(transaction, { trackKey, seq, observer })).predecessor
-        }).fold(rejectALInboundDeliveryCompletion, (computed) => computed);
+        const mutations = computeALInboundDeliveryCompletionMutations(
+            completion,
+            await this.readBufferedMessage(transaction, completion.trackKey, completion.seq),
+            (await this.readDeliveryProgress(transaction, completion.trackKey))?.value
+        ).fold(rejectALInboundDeliveryCompletion, (computed) => computed);
         for (const mutation of mutations) {
             await this.applyMutation(transaction, mutation);
         }

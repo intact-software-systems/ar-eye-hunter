@@ -4,6 +4,7 @@ import { toALOrderingTrackKey, type ALOrderingObservation } from '../../al-contr
 import { resolveALMessageExpireAtMs } from '../../al-contracts/expiry/resolve-al-message-expire-at-ms.ts';
 import { NonRetryableException } from '../../queuebox/resource-inbox/create-default-resource-inbox-dequeuer.ts';
 import { toALInboundUndeliveredOwnerMutation } from './admission/al-inbound-delivery-mutations.ts';
+import { computeALInboundDeliveryCompletion } from './admission/al-inbound-delivery-progress.ts';
 import {
     computeALInboundBufferedRelease,
     type ALInboundBufferedRelease
@@ -59,9 +60,15 @@ export namespace ALInboundOrderedDelivery {
     /** Whether a completed message was handed to the application, which its owner row states to a later copy. */
     export type Outcome = 'delivered' | 'undelivered';
 
+    /**
+     * `ready` names the `completedThrough` it was decided at, which the delivery's completion may follow
+     * (`computeALInboundDeliveryCompletion`); `undefined` for a message on no ordering track.
+     */
     export type Readiness =
-        | { readonly kind: 'ready' | 'waiting'; }
-        | { readonly kind: 'completed' | 'resync-required'; readonly completedThrough: number; };
+        | { readonly kind: 'ready'; readonly readyThrough: number | undefined; }
+        | { readonly kind: 'waiting'; }
+        | { readonly kind: 'completed'; readonly completedThrough: number; }
+        | { readonly kind: 'resync-required'; readonly completedThrough: number; };
 
     export interface Dependencies extends
         Pick<
@@ -185,10 +192,10 @@ export class ALInboundOrderedDelivery {
                 kind: 'undelivered',
                 msg: read.snapshot.msg,
                 disposition: plan.dropReason ? 'plan-dropped' : 'local-disabled',
-                completion: await this.complete(read.snapshot.msg, 'undelivered')
+                completion: await this.complete(read.snapshot.msg, 'undelivered', readiness.readyThrough)
             };
         }
-        return await this.writeRelease(read, plan);
+        return await this.writeRelease(read, plan, readiness.readyThrough);
     }
 
     /** The plan of a slot this work still owns, under its stored scope, before the message expired. */
@@ -215,7 +222,8 @@ export class ALInboundOrderedDelivery {
     /** The release's signing and its one conditional write; the delivery it answers is dispatched only once it committed. */
     private async writeRelease(
         read: ALInboundBufferedReleaseReadDto,
-        plan: ALMessageHandlingPlan
+        plan: ALMessageHandlingPlan,
+        readyThrough: number | undefined
     ): Promise<ALInboundReleaseAttempt> {
         const facts = readALInboundEffectFacts(
             read.nowMs,
@@ -240,7 +248,7 @@ export class ALInboundOrderedDelivery {
         }
         const delivery = computed.localDelivery;
         if (delivery === undefined) {
-            return await this.complete(read.snapshot.msg, 'undelivered');
+            return await this.complete(read.snapshot.msg, 'undelivered', readyThrough);
         }
         return delivery;
     }
@@ -249,7 +257,7 @@ export class ALInboundOrderedDelivery {
         const seq = msg.ordering?.seq;
         const trackKey = toALOrderingTrackKey(msg);
         if (seq === undefined || trackKey === undefined) {
-            return { kind: 'ready' };
+            return { kind: 'ready', readyThrough: undefined };
         }
         const read = await this.dependencies.admissionStore.readOrderedDelivery(
             trackKey,
@@ -358,10 +366,12 @@ export class ALInboundOrderedDelivery {
      * (`retryALInboundLostWrite`) rather than send the work back to be dispatched again.
      *
      * Hands the work back (`retry`) when every attempt's write lost or the shutdown signal aborted it; after a dispatch,
-     * the application is then handed the message again. Its write refuses while the delivery still waits on one before
-     * it, by the rule its readiness reads, so every attempt loses and the work is handed back; no dispatch can precede
-     * that answer: only a dropped plan or a disabled local delivery, which hand the application nothing, reach it. An attempt ends in a `NonRetryableException` when the slot holds another
-     * message, when the progress row is gone, or when the slot is gone and the position has not moved past the message.
+     * the application is then handed the message again. It also hands the work back when the delivery may not follow the
+     * progress (`computeALInboundDeliveryCompletion`): the predecessor its slot records has not completed, and the
+     * progress is not the one `readyThrough`, its readiness before the dispatch, found it ready at. A dispatch follows a
+     * readiness read, so after one the completion is placed at least where that read decided. An attempt ends in a
+     * `NonRetryableException` when the slot holds another message, when the progress row is gone, or when the slot is
+     * gone and the position has not moved past the message.
      *
      * Answers `completed` with the track's position: the one its write committed, or the one it read when it found the
      * message already completed. A message on no ordering track completes with no position. An `undelivered` completion
@@ -369,7 +379,8 @@ export class ALInboundOrderedDelivery {
      */
     async complete(
         msg: ALMessage,
-        outcome: ALInboundOrderedDelivery.Outcome
+        outcome: ALInboundOrderedDelivery.Outcome,
+        readyThrough: number | undefined
     ): Promise<ALInboundOrderedDelivery.Completion> {
         const trackKey = toALOrderingTrackKey(msg);
         const seq = msg.ordering?.seq;
@@ -377,7 +388,7 @@ export class ALInboundOrderedDelivery {
             return AL_INBOUND_COMPLETED_OFF_TRACK;
         }
         const completed = await retryALInboundLostWrite({
-            attempt: () => this.completeOnce(msg, outcome, { trackKey, seq }),
+            attempt: () => this.completeOnce(msg, outcome, { trackKey, seq, readyThrough }),
             isLostWrite: (attempt) => attempt === 'conflict'
         });
         return completed === 'conflict' ? 'retry' : completed;
@@ -387,9 +398,9 @@ export class ALInboundOrderedDelivery {
     private async completeOnce(
         msg: ALMessage,
         outcome: ALInboundOrderedDelivery.Outcome,
-        position: Readonly<{ trackKey: string; seq: number; }>
+        position: Readonly<{ trackKey: string; seq: number; readyThrough: number | undefined; }>
     ): Promise<ALInboundCompletionAttempt> {
-        const { trackKey, seq } = position;
+        const { trackKey, seq, readyThrough } = position;
         const read = await this.dependencies.admissionStore.readBufferedRelease({
             trackKey,
             seq,
@@ -408,20 +419,27 @@ export class ALInboundOrderedDelivery {
         if (seq <= progress.completedThrough) {
             return toALInboundCompleted(trackKey, progress.completedThrough);
         }
-        if (this.dependencies.signal.aborted) {
+        const completes = computeALInboundDeliveryCompletion({
+            completedThrough: progress.completedThrough,
+            seq,
+            observation: read.snapshot.plan.orderingRuntime,
+            completesThrough: read.snapshot.completesThrough,
+            readyThrough
+        });
+        if (completes === undefined || this.dependencies.signal.aborted) {
             return 'retry';
         }
         const status = await this.dependencies.admissionStore.commitDeliveryCompletion({
             trackKey,
             seq,
-            observer: this.dependencies.orderingObserver,
             observedSlot: read.snapshot,
             observedProgress: progress,
             undeliveredOwner: outcome === 'undelivered'
                 ? toALInboundUndeliveredOwnerMutation(read, read.snapshot.msg, read.snapshot.plan.effective)
-                : null
+                : null,
+            readyThrough
         });
-        return status === 'conflict' ? 'conflict' : toALInboundCompleted(trackKey, read.snapshot.completesThrough);
+        return status === 'conflict' ? 'conflict' : toALInboundCompleted(trackKey, completes);
     }
 
     private async confirmCompletion(trackKey: string, seq: number): Promise<ALInboundOrderedDelivery.Completed> {

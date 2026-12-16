@@ -413,8 +413,8 @@ describe('the provenance of an unreceipted volatile message its track completed 
                 .toBe('committed');
         }
         const orderedDelivery = createInboundTestOrderedDelivery(volatile.admissionStore);
-        expect(await orderedDelivery.complete(predecessor, 'delivered')).toMatchObject({ kind: 'completed' });
-        expect(await orderedDelivery.complete(held, 'undelivered')).toMatchObject({ kind: 'completed' });
+        expect(await orderedDelivery.complete(predecessor, 'delivered', undefined)).toMatchObject({ kind: 'completed' });
+        expect(await orderedDelivery.complete(held, 'undelivered', undefined)).toMatchObject({ kind: 'completed' });
 
         volatile.evictExpired();
 

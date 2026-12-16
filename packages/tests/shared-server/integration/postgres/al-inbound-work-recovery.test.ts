@@ -96,7 +96,7 @@ describe('Postgres inbound ordered work recovery', () => {
         const completion = {
             trackKey,
             seq: 1,
-            observer: 'addressed' as const,
+            readyThrough: undefined,
             observedSlot: observed.snapshot,
             observedProgress: observed.observations.deliveryProgress!.value!,
             undeliveredOwner: null
@@ -130,7 +130,7 @@ describe('Postgres inbound ordered work recovery', () => {
             await second.commitDeliveryCompletion({
                 trackKey,
                 seq: 1,
-                observer: 'addressed',
+                readyThrough: undefined,
                 observedSlot: observed.snapshot,
                 observedProgress: original,
                 undeliveredOwner: null

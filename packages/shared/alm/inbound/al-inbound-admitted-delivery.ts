@@ -332,11 +332,11 @@ export class ALInboundAdmittedDelivery {
         this.requireDispatchTime(entry.audit.expiryTs.epochMilliseconds, effect, observed);
         if (plan.dropReason) {
             this.recordDispatchDecision(effect, observed.msg, 'plan-dropped');
-            return await this.orderedDelivery.complete(msg, 'undelivered');
+            return await this.orderedDelivery.complete(msg, 'undelivered', undefined);
         }
         if (!plan.localDelivery.enabled) {
             this.recordDispatchDecision(effect, observed.msg, 'local-disabled');
-            return await this.orderedDelivery.complete(msg, 'undelivered');
+            return await this.orderedDelivery.complete(msg, 'undelivered', undefined);
         }
         return await this.dispatchInOrder(observed, effect, entry);
     }
@@ -348,13 +348,13 @@ export class ALInboundAdmittedDelivery {
     ): Promise<ALInboundOrderedDelivery.Completion> {
         const { msg, plan, source } = observed;
         const ordered = await this.readOrderedDispatchOutcome(msg);
-        if (ordered !== 'dispatch') {
+        if (ordered.kind !== 'dispatch') {
             this.recordDispatchDecision(
                 effect,
                 observed.msg,
-                ordered === 'retry' ? 'ordering-retry' : 'ordering-completed'
+                ordered.completion === 'retry' ? 'ordering-retry' : 'ordering-completed'
             );
-            return ordered;
+            return ordered.completion;
         }
         if (this.shutdown.signal.aborted || this.dependencies.canDispatchMessage?.(msg) === false) {
             this.recordDispatchDecision(
@@ -378,7 +378,7 @@ export class ALInboundAdmittedDelivery {
             return 'retry';
         }
         this.recordDispatchDecision(effect, observed.msg, 'port-returned');
-        return await this.orderedDelivery.complete(msg, 'delivered');
+        return await this.orderedDelivery.complete(msg, 'delivered', ordered.readyThrough);
     }
 
     private requireDispatchTime(
@@ -419,19 +419,23 @@ export class ALInboundAdmittedDelivery {
      * The one decision an eligibility read cannot hand forward: a predecessor can land between that
      * read and the claim, so an ordered message asks the track again at the moment it would dispatch.
      */
-    private async readOrderedDispatchOutcome(
-        msg: ALMessage
-    ): Promise<ALInboundOrderedDelivery.Completion | 'dispatch'> {
+    private async readOrderedDispatchOutcome(msg: ALMessage): Promise<ALInboundOrderedDispatchOutcome> {
         const readiness = await this.orderedDelivery.readiness(msg);
         switch (readiness.kind) {
             case 'waiting':
-                return 'retry';
+                return { kind: 'settled', completion: 'retry' };
             case 'completed':
-                return toALInboundCompleted(toALOrderingTrackKey(msg), readiness.completedThrough);
+                return {
+                    kind: 'settled',
+                    completion: toALInboundCompleted(toALOrderingTrackKey(msg), readiness.completedThrough)
+                };
             case 'resync-required':
-                return await this.orderedDelivery.reject(msg, readiness.completedThrough);
+                return {
+                    kind: 'settled',
+                    completion: await this.orderedDelivery.reject(msg, readiness.completedThrough)
+                };
             case 'ready':
-                return 'dispatch';
+                return { kind: 'dispatch', readyThrough: readiness.readyThrough };
         }
     }
 
@@ -464,3 +468,8 @@ export class ALInboundAdmittedDelivery {
         return forwarded === 'retry' ? 'retry' : AL_INBOUND_COMPLETED_OFF_TRACK;
     }
 }
+
+/** Whether an ordered message may be handed over now, at the progress its readiness decided at, or how its claim ends. */
+type ALInboundOrderedDispatchOutcome =
+    | Readonly<{ kind: 'dispatch'; readyThrough: number | undefined; }>
+    | Readonly<{ kind: 'settled'; completion: ALInboundOrderedDelivery.Completion; }>;

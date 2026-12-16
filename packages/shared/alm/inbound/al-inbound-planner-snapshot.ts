@@ -278,7 +278,7 @@ export function computeALInboundPredecessorReadiness(
     }
     const predecessor = orderedDelivery.predecessor;
     if (predecessor === undefined) {
-        return { kind: 'ready' };
+        return { kind: 'ready', readyThrough: orderedDelivery.completedThrough };
     }
     if (predecessor.kind === 'effect') {
         return { kind: 'waiting' };
