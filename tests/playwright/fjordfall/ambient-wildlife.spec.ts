@@ -63,8 +63,19 @@ async function changeWildlifeAndReenter(page: Page, choice: 'On' | 'Off') {
 }
 
 async function readRabbitPhoto(page: Page, name: string) {
-    await page.waitForTimeout(3200);
-    await page.getByLabel('Play speed').selectOption('0');
+    const speed = page.getByLabel('Play speed');
+    await expect(speed).toHaveValue('1');
+    await page.evaluate(async () => {
+        // SoloPlay caps each frame at five ticks. Allow both settings 60 ticks of stillness plus one capped frame.
+        let previous = await new Promise<number>(requestAnimationFrame);
+        let ticks = 0;
+        while (ticks < 65) {
+            const now = await new Promise<number>(requestAnimationFrame);
+            ticks += Math.min(5, (now - previous) * 60 / 1000);
+            previous = now;
+        }
+    });
+    await speed.selectOption('0');
     await button(page, 'Photo mode').click();
     const photo = page.getByLabel('Photo preview');
     const fur = await photo.evaluate((canvas: HTMLCanvasElement) => {
