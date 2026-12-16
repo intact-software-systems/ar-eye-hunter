@@ -51,7 +51,8 @@ test('winch a drawing underneath a flying crane and deliver without landing', as
     }
     await expect(button(page, 'Ascend')).toBeVisible();
     await expect(button(page, 'Deliver Parcel')).toBeVisible();
-    await expect(page.getByText('Gripped Parcel', { exact: true })).toBeHidden();
+    // The hint lasts 120 simulation ticks. Software rendering can take longer than five wall-clock seconds.
+    await expect(page.getByText('Gripped Parcel', { exact: true })).toBeHidden({ timeout: 20000 });
     await picture(page, 'hover');
     await button(page, 'Deliver Parcel').click();
     await expect(button(page, 'Exit Creation 1')).toBeVisible();
