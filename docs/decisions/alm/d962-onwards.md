@@ -4868,8 +4868,10 @@ The third question and its options, word for word as put to the maintainer on 20
     order and omits nothing, and its skip guard holds. A runner too loaded to repair through the
     relay before the give-up fails it by name: the lost send's
     `assert-lost-<seq>-repaired-before-a-receiver-gave-it-up`, and the guard. The three-agent family
-    over `rtc` is 3,007 s at worst with the three cells, so `ALM_LANE_FAMILY_TIMEOUT_MS` is 3,100 s:
-    the new cell at one send past each loss is 730 s, and each further send adds 58 s.
+    over `rtc` is 3,037 s at worst with the three cells, so `ALM_LANE_FAMILY_TIMEOUT_MS` is 3,100 s:
+    711 s in front of them, `relayed-gap-renewal` at 813 s (its origins wait for a receiver's
+    refusal of the released copy before they read its handle failed), `relayed-unreceipted-gap-renewal`
+    at 783 s, and the new cell at one send past each loss at 730 s; each further send adds 58 s.
 - Reason: by the last timer the sender has not answered the page's three requests, so waiting
   longer gains nothing from it. The maintainer's question stated the price, and the record keeps it.
 - Corrected fact: "Missing message" said the page asks four times over 7 to 10.5 s, then waits

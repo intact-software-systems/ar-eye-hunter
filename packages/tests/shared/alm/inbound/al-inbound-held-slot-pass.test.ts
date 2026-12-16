@@ -161,14 +161,19 @@ describe('a session that reaches a held copy that expired or was replaced', { ti
 // D1109: a session names a track by its admitted copies, so a skip stated by the track's key alone can be reported.
 describe('a session told of each ordered copy it admitted', () => {
     it('is told of every admitted copy, and of the replacing copy before the skip its admission states', async () => {
-        const told: { readonly seq: number | undefined; readonly skipsStated: number; }[] = [];
+        const events: string[] = [];
         const fixture = createInboundTestRuntime({
             carrier: 'ws',
             orderingObserver: 'addressed',
             stores: createInboundTestStores({ namespace: 'held-slot-pass-told', storage: 'memory', observer: createPassThroughIndexedDbOperationObserver() }),
             random: () => 0,
             effectWorkerId: 'held-slot-pass-told',
-            onOrderedAdmission: (msg) => told.push({ seq: msg.ordering?.seq, skipsStated: readSkips(fixture).length })
+            onOrderedAdmission: (msg) => events.push(`told ${msg.ordering?.seq}`),
+            onDiagnostic: (event) => {
+                if (event.kind === 'ordering-skip') {
+                    events.push(`skipped ${event.fromSeq}-${event.throughSeq} ${event.reason}`);
+                }
+            }
         });
 
         await runSteps(fixture, [
@@ -177,8 +182,7 @@ describe('a session told of each ordered copy it admitted', () => {
             session({ seq: 4, priorSeq: 3, supersedenceKey: 'feed' })
         ]);
 
-        expect(told).toEqual([{ seq: 1, skipsStated: 0 }, { seq: 3, skipsStated: 0 }, { seq: 4, skipsStated: 0 }]);
-        expect(readSkips(fixture)).toEqual([{ fromSeq: 3, throughSeq: 3, reason: 'held-message-replaced' }]);
+        expect(events).toEqual(['told 1', 'told 3', 'told 4', 'skipped 3-3 held-message-replaced']);
     });
 
     it('is not told again of a duplicate copy', async () => {

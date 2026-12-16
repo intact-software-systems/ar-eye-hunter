@@ -959,7 +959,7 @@ omits nothing; and the cell's skip guard (`HOP_ORDERED`) holds on the owner and 
 loaded to carry the repair through the relay before a browser receiver's give-up (D1109) fails the cell by
 name: the origin reads the lost send's handle `failed` with `receipt-exhausted`, which
 `assert-lost-<seq>-repaired-before-a-receiver-gave-it-up` names before `assert-reached-<seq>` fails. Its
-worst case, 730 s, with the two gap renewal cells puts the three-agent family over `rtc` at 3,007 s, under
+worst case, 730 s, with the two gap renewal cells (813 s and 783 s) puts the three-agent family over `rtc` at 3,037 s, under
 the family's limit of 3,100 s (`alm-lane-family-timeout-ms.ts`).
 
 A scenario definition's optional `connect.minReadyPeers` sets the readiness its roles' connects wait for;

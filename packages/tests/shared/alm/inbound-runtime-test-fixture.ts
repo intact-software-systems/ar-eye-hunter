@@ -203,6 +203,8 @@ export interface CreateInboundTestRuntimeInput {
     readonly onOrderedAdmission?: (msg: ALMessage) => void;
     /** Absent preserves uncaptured diagnostics; a measurement may observe the actual batch publication boundary. */
     readonly acknowledgementCapture?: ALInboundRuntimeDiagnosticsSink['acknowledgementCapture'];
+    /** Absent observes no event as it is stated; each captured event is passed here once it is captured. */
+    readonly onDiagnostic?: (event: ALInboundRuntimeDiagnosticsEvent) => void;
     /** Absent captures every diagnostic event; `false` composes no sink, as a server composed without an observer. */
     readonly observesDiagnostics?: false;
     /** Absent counts no lost park, as a browser runtime does. */
@@ -292,6 +294,7 @@ export function createInboundTestRuntime(input: CreateInboundTestRuntimeInput): 
         receiptProofs: input.receiptProofs ?? CARRIER_AUTHENTICATED_RECEIPT_PROOFS,
         diagnostics: input.observesDiagnostics === false ? undefined : Object.assign((event: ALInboundRuntimeDiagnosticsEvent) => {
             diagnostics.push(event);
+            input.onDiagnostic?.(event);
         }, {
             acknowledgementCapture: input.acknowledgementCapture
         }),
