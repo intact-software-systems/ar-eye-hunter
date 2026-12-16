@@ -21,6 +21,15 @@ export interface CompanionHouse {
     readonly right: HomeDecoration;
 }
 
+export type CompanionPersonality = 'Curious' | 'Playful' | 'Brave' | 'Shy';
+export type CompanionInteraction = 'Greet' | 'Pet' | 'Play';
+
+interface CompanionAffection {
+    readonly Greet: number;
+    readonly Pet: number;
+    readonly Play: number;
+}
+
 export interface CompanionBond {
     readonly world: string;
     readonly object: string;
@@ -28,9 +37,31 @@ export interface CompanionBond {
     readonly movement?: CompanionMovement;
     readonly tricks?: readonly CompanionTrick[];
     readonly house?: CompanionHouse;
+    readonly personality?: CompanionPersonality;
+    readonly affection?: CompanionAffection;
 }
 
 const key = 'companion';
+const maxCount = 9999;
+
+export function interactWithCompanion(bond: CompanionBond, interaction: CompanionInteraction): CompanionBond {
+    const affection = bond.affection ?? { Greet: 0, Pet: 0, Play: 0 };
+    const count = Math.min(maxCount, affection[interaction] + 1);
+    return { ...bond, affection: { ...affection, [interaction]: count } };
+}
+
+export function favouriteInteraction(bond: CompanionBond): CompanionInteraction | undefined {
+    let favourite: CompanionInteraction | undefined;
+    let highest = 0;
+    for (const interaction of ['Greet', 'Pet', 'Play'] as const) {
+        const count = bond.affection?.[interaction] ?? 0;
+        if (count > highest) {
+            highest = count;
+            favourite = interaction;
+        }
+    }
+    return favourite;
+}
 
 function isId(value: unknown): value is string {
     return typeof value === 'string' && value !== SELF && /^[a-zA-Z0-9_-]{1,64}$/.test(value);
@@ -68,7 +99,22 @@ function isHouse(value: unknown): value is CompanionHouse {
         'left' in value && isDecoration(value.left) && 'right' in value && isDecoration(value.right);
 }
 
-const bondFields = ['world', 'object', 'travelling', 'movement', 'tricks', 'house'];
+function isPersonality(value: unknown): value is CompanionPersonality {
+    return value === 'Curious' || value === 'Playful' || value === 'Brave' || value === 'Shy';
+}
+
+function isCount(value: unknown): value is number {
+    return typeof value === 'number' && Number.isSafeInteger(value) && value >= 0 && value <= maxCount;
+}
+
+function isAffection(value: unknown): value is CompanionAffection {
+    return !!value && typeof value === 'object' && Object.keys(value).length === 3 &&
+        'Greet' in value && isCount(value.Greet) &&
+        'Pet' in value && isCount(value.Pet) &&
+        'Play' in value && isCount(value.Play);
+}
+
+const bondFields = ['world', 'object', 'travelling', 'movement', 'tricks', 'house', 'personality', 'affection'];
 
 function isBond(value: unknown): value is CompanionBond {
     return !!value && typeof value === 'object' && Object.keys(value).every((field) => bondFields.includes(field)) &&
@@ -76,7 +122,9 @@ function isBond(value: unknown): value is CompanionBond {
         'travelling' in value && typeof value.travelling === 'boolean' &&
         (!('movement' in value) || value.movement === 'Ground' || value.movement === 'Fly' ||
             value.movement === 'Swim') &&
-        (!('tricks' in value) || areTricks(value.tricks)) && (!('house' in value) || isHouse(value.house));
+        (!('tricks' in value) || areTricks(value.tricks)) && (!('house' in value) || isHouse(value.house)) &&
+        (!('personality' in value) || isPersonality(value.personality)) &&
+        (!('affection' in value) || isAffection(value.affection));
 }
 
 function decodeStoredBond(value: unknown): CompanionBond | undefined {
@@ -90,6 +138,12 @@ function decodeStoredBond(value: unknown): CompanionBond | undefined {
     }
     if ('house' in bond && !isHouse(bond.house)) {
         delete bond.house;
+    }
+    if ('personality' in bond && !isPersonality(bond.personality)) {
+        delete bond.personality;
+    }
+    if ('affection' in bond && !isAffection(bond.affection)) {
+        delete bond.affection;
     }
     return isBond(bond) ? bond : undefined;
 }

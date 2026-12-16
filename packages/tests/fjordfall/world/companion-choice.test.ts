@@ -2,6 +2,8 @@ import { expect, it } from 'vitest';
 
 import {
     CompanionChoice,
+    favouriteInteraction,
+    interactWithCompanion,
     type CompanionBond,
     type CompanionHouse
 } from '../../../../apps/fjordfall/src/world/companion-choice.ts';
@@ -20,6 +22,7 @@ const trained: CompanionBond = {
 
 const cabin: CompanionHouse = { roof: 'Round', paint: 'Berry', left: 'Lantern', right: 'Flowers' };
 const housed = { ...trained, house: cabin };
+const friend: CompanionBond = { ...housed, personality: 'Shy', affection: { Greet: 1, Pet: 2, Play: 3 } };
 
 function memory(initial?: unknown) {
     const values = new Map<string, unknown>();
@@ -96,7 +99,7 @@ it('keeps the new choice for this session and reports an unavailable store', asy
     expect(choice.snapshot()).toEqual({ bond: fox, busy: false, temporary: true, forgetFailed: false });
 });
 
-it('keeps house and tricks temporary after a failed write until a newer choice is saved', async () => {
+it('keeps memories temporary after a failed write until a newer choice is saved', async () => {
     const store = memory();
     let writable = false;
     const choice = new CompanionChoice(async () => ({
@@ -109,10 +112,10 @@ it('keeps house and tricks temporary after a failed write until a newer choice i
         }
     }));
     await choice.start();
-    await choice.choose(housed);
-    expect(choice.snapshot()).toEqual({ bond: housed, busy: false, temporary: true, forgetFailed: false });
+    await choice.choose(friend);
+    expect(choice.snapshot()).toEqual({ bond: friend, busy: false, temporary: true, forgetFailed: false });
     writable = true;
-    const travelling = { ...housed, travelling: true };
+    const travelling = { ...friend, travelling: true };
     await choice.choose(travelling);
     expect(choice.snapshot()).toEqual({ bond: travelling, busy: false, temporary: false, forgetFailed: false });
     const reopened = new CompanionChoice(async () => store);
@@ -168,16 +171,16 @@ it.each(['Dive', null, 7])('rejects invalid companion movement %j', async (movem
     expect(choice.snapshot().bond).toBeUndefined();
 });
 
-it('remembers the decorated house and ordered tricks across reload until replacing the companion', async () => {
+it('remembers personality, interactions, house and tricks across reload until replacing the companion', async () => {
     const store = memory();
     const choice = new CompanionChoice(async () => store);
     await choice.start();
-    await choice.choose(housed);
+    await choice.choose(friend);
     await choice.dispose();
 
     const reopened = new CompanionChoice(async () => store);
     await reopened.start();
-    expect(reopened.snapshot().bond).toEqual(housed);
+    expect(reopened.snapshot().bond).toEqual(friend);
     const owl = { ...fox, object: 'owl' };
     await reopened.choose(owl);
     await reopened.dispose();
@@ -185,6 +188,58 @@ it('remembers the decorated house and ordered tricks across reload until replaci
     const replaced = new CompanionChoice(async () => store);
     await replaced.start();
     expect(replaced.snapshot().bond).toEqual(owl);
+});
+
+it('starts legacy companions without a favourite and breaks ties in Greet, Pet, Play order', () => {
+    expect(favouriteInteraction(housed)).toBeUndefined();
+    expect(favouriteInteraction({ ...housed, affection: { Greet: 0, Pet: 0, Play: 0 } })).toBeUndefined();
+    const played = interactWithCompanion(housed, 'Play');
+    const petted = interactWithCompanion(played, 'Pet');
+    const greeted = interactWithCompanion(petted, 'Greet');
+    expect(favouriteInteraction(played)).toBe('Play');
+    expect(favouriteInteraction(petted)).toBe('Pet');
+    expect(favouriteInteraction(greeted)).toBe('Greet');
+    expect(greeted).toEqual({ ...housed, affection: { Greet: 1, Pet: 1, Play: 1 } });
+});
+
+it('caps each interaction independently', () => {
+    const busy = { ...friend, affection: { Greet: 9999, Pet: 9998, Play: 2 } };
+    expect(interactWithCompanion(busy, 'Greet')).toEqual(busy);
+    expect(interactWithCompanion(busy, 'Pet').affection).toEqual({ Greet: 9999, Pet: 9999, Play: 2 });
+});
+
+it.each(['Curious', 'Playful', 'Brave', 'Shy'])('recovers %s despite damaged house and tricks', async (personality) => {
+    const bond = { ...fox, personality, affection: friend.affection };
+    const choice = new CompanionChoice(async () => memory({ ...bond, tricks: null, house: null }));
+    await choice.start();
+    expect(choice.snapshot().bond).toEqual(bond);
+});
+
+it('keeps counts despite a damaged personality', async () => {
+    const choice = new CompanionChoice(async () => memory({ ...friend, personality: 'Sleepy' }));
+    await choice.start();
+    expect(choice.snapshot().bond).toEqual({ ...housed, affection: friend.affection });
+});
+
+it.each([
+    null,
+    { Greet: 1, Pet: 2 },
+    { Greet: -1, Pet: 2, Play: 1 },
+    { Greet: 1, Pet: 0.1, Play: 1 },
+    { Greet: 1, Pet: 0, Play: 10000 },
+    { Greet: 1, Pet: '2', Play: 1 },
+    { Greet: 1, Pet: 2, Play: 1, extra: 0 }
+])('discards only malformed interaction counts %j', async (affection) => {
+    const choice = new CompanionChoice(async () => memory({ ...friend, affection }));
+    await choice.start();
+    expect(choice.snapshot().bond).toEqual({ ...housed, personality: 'Shy' });
+});
+
+it('refuses an invalid interaction edit without overwriting the previous memories', async () => {
+    const choice = new CompanionChoice(async () => memory(friend));
+    await choice.start();
+    await choice.choose({ ...friend, affection: { Greet: 0, Pet: NaN, Play: 1 } });
+    expect(choice.snapshot().bond).toEqual(friend);
 });
 
 it('refuses invalid teaching without losing the previous lesson', async () => {
