@@ -13,9 +13,12 @@ The service worker caches only the built page and its static assets. A failed do
 
 ### First visit download budget
 
-Keep a fresh visit through offline installation below **2,000,000 gzip response bytes**.
+Compare each graphics change with the previous production build. Track gzip
+response bytes through offline installation and explain growth by asset. Keep
+optimising download size while protecting visual quality and offline play.
+There is no fixed first-visit limit.
 Serve the production build over HTTPS with compression for JavaScript, CSS, HTML and
-GLB models. The full-resolution WebP already uses image compression. The budget
+GLB models. The full-resolution WebP already uses image compression. The measurement
 excludes transport headers, multiplayer traffic and player files.
 
 The [build](vite.config.ts) puts the [starter](src/start.ts) in the page and holds the

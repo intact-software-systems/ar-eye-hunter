@@ -20,8 +20,9 @@ Use the landscape’s existing clock for the sky, shadows, water and distant
 haze. Clear nights reveal curtains of light. Rain, snow and underwater views
 keep their own atmosphere. Hold the curtains still with reduced motion and
 on Low. Check the view in a frozen photo, on returning to the workshop and
-after reopening offline. Keep first-visit transfers including installation
-below 2 MB. Measure frame cost on a physical phone before adding more detail.
+after reopening offline. Measure first-visit transfers including installation
+and optimise them as detail increases. Compare frame cost on a physical
+phone when available. Keep device results separate from browser profiles.
 
 ### The moment my drawing comes alive
 

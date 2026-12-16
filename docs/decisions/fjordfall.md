@@ -55,9 +55,10 @@ The [decision record](README.md) describes the format. The area uses the prefix 
 - [FJ51](fjordfall/fj51.md#fj51) Combine saved drawings as editable parts of one invention — In force
 - [FJ52](fjordfall/fj52.md#fj52) Drive hinges and motors with switches between drawings — In force
 - [FJ53](fjordfall/fj53.md#fj53) Move opted-in cargo with whole drawings in solo play — In force
-- [FJ54](fjordfall/fj54.md#fj54) Share the first download with the offline installer — In force
+- [FJ54](fjordfall/fj54.md#fj54) Share the first download with the offline installer — In force, amended by FJ60
 - [FJ55](fjordfall/fj55.md#fj55) Transfer cargo with crane grippers and conveyor belts — In force
 - [FJ56](fjordfall/fj56.md#fj56) Drive and fly with a manual gripper and one attached load — In force
 - [FJ57](fjordfall/fj57.md#fj57) Sense arrivals and switch on delivery lines in solo play — In force
 - [FJ58](fjordfall/fj58.md#fj58) Light the northern sky from the landscape clock — In force
 - [FJ59](fjordfall/fj59.md#fj59) Score the original parcel in The Broken Bridge — In force
+- [FJ60](fjordfall/fj60.md#fj60) Compare first-visit transfers as the artwork grows — In force

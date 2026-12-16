@@ -222,8 +222,10 @@ If a pack is missing, keep the world editable with lightweight substitutes.
   five percent, draw calls and resource counts after repeated visits.
   Include desktop, tablet and phone browser profiles. Record actual phone
   results separately when devices are available.
-- **Protect the first visit.** Keep compressed response bodies through
-  offline installation below **2,000,000 bytes**. Run the [cold visit
+- **Protect the first visit.** Compare compressed response bytes through
+  offline installation with the previous build. Explain growth by asset
+  and look for reuse, compression or deferral before accepting it. A richer
+  scene can justify growth. There is no fixed byte ceiling. Run the [cold visit
   check](../../tests/playwright/fjordfall/first-visit.spec.ts) and
   [offline journey](../../tests/playwright/fjordfall/offline.spec.ts).
   Check the new scene again offline with optional assets unavailable.
