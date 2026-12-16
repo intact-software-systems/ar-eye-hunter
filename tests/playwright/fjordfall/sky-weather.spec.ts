@@ -11,6 +11,8 @@ import { button } from './studio-controls.ts';
 
 test.use({ reducedMotion: 'reduce' });
 
+const starHint = 'Choose Night or a day cycle to see falling stars.';
+
 test('dense fog catches the lantern outside the glass', async ({ page }) => {
     const clear = await photographLantern(page, 0);
     const foggy = await photographLantern(page, 80);
@@ -25,7 +27,12 @@ test('daytime Showers clear to a rainbow even with reduced motion on Low', async
         await button(page, name).click();
     }
     await page.getByLabel('Landscape type').selectOption('Blank world');
+    await page.getByLabel('Weather').selectOption('Falling stars');
+    await expect(page.getByLabel('Time of day')).toHaveValue('Day');
+    await expect(page.getByLabel('Weather')).toHaveAccessibleDescription(starHint);
+    await expect(page.getByText(starHint)).toBeVisible();
     await page.getByLabel('Weather').selectOption('Showers');
+    await expect(page.getByText(starHint)).toBeHidden();
     const showers = page.getByRole('img', { name: 'Showers preview' });
     await expect(showers).toBeVisible();
     const rain = await showers.evaluate((element) => getComputedStyle(element).backgroundImage);
@@ -69,7 +76,10 @@ test('Falling stars selected in Terrain leave still bright trails after reopenin
     await page.getByLabel('Weather').selectOption('Falling stars');
     const stars = page.getByRole('img', { name: 'Falling stars preview' });
     await expect(stars).toBeHidden();
+    await expect(page.getByLabel('Weather')).toHaveAccessibleDescription(starHint);
+    await expect(page.getByText(starHint)).toBeVisible();
     await page.getByRole('checkbox', { name: 'Night' }).check();
+    await expect(page.getByText(starHint)).toBeHidden();
     await expect(stars).toBeVisible();
     await button(page, 'Done').click();
     await expect.poll(() => page.evaluate(async () => !!(await navigator.serviceWorker.getRegistration())?.active))

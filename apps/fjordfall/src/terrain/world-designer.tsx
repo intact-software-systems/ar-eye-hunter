@@ -5,14 +5,13 @@ import { PresetLibrary } from '../library/preset-library.tsx';
 import { MaterialSlider } from '../materials/material-slider.tsx';
 import type { Quality } from '../scene/graphics-quality.ts';
 import { LandscapeSurvey, previewPhases } from './authoring/landscape-survey.tsx';
-import { TerrainChoice } from './authoring/terrain-choice.tsx';
+import { TerrainChoice, WeatherChoice } from './authoring/terrain-choice.tsx';
 import { DayCycle } from './day-cycle.tsx';
 import {
     climates,
     createTerrain,
     landscapes,
     sizes,
-    weatherChoices,
     type Generation,
     type Terrain
 } from './landscapes.ts';
@@ -224,9 +223,9 @@ function SkyControls({ design, change }: DesignControls) {
                     change={(light) => change({ ...design, light })}
                 />
             )}
-            <TerrainChoice
-                label="Weather"
-                choices={weatherChoices}
+            <WeatherChoice
+                night={design.night}
+                minutes={design.minutes}
                 value={design.weather}
                 change={(weather) => change({ ...design, weather })}
             />

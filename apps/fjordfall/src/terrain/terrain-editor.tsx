@@ -1,14 +1,13 @@
 import { useState } from 'react';
 
 import type { Studio } from '../world/studio.ts';
-import { TerrainChoice } from './authoring/terrain-choice.tsx';
+import { TerrainChoice, WeatherChoice } from './authoring/terrain-choice.tsx';
 import { DayCycle } from './day-cycle.tsx';
 import {
     createTerrain,
     landscapes,
     sizes,
     terrainMaterials,
-    weatherChoices,
     type Terrain
 } from './landscapes.ts';
 import {
@@ -151,9 +150,9 @@ function EnvironmentControls({ terrain, save }: EnvironmentProps) {
                     save(minutes ? { ...fixed, dayCycleMinutes: minutes } : fixed);
                 }}
             />
-            <TerrainChoice
-                label="Weather"
-                choices={weatherChoices}
+            <WeatherChoice
+                night={terrain.night}
+                minutes={terrain.dayCycleMinutes}
                 value={terrain.weather}
                 change={(weather) => save({ ...terrain, weather })}
             />
