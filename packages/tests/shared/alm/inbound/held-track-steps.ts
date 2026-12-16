@@ -3,6 +3,7 @@ import { vi } from 'vitest';
 import { newALMulticastMessage, type ALMessage } from '@shared/al-contracts/al-contract.ts';
 import { toALFrozenMulticastMessage } from '@shared/al-contracts/al-frozen-multicast-audience.ts';
 import type { ALOrderingObserver } from '@shared/alm/inbound/admission/resolve-al-ordering-observer-role.ts';
+import type { ALInboundOrderingSkipReason } from '@shared/alm/inbound/al-inbound-runtime-diagnostics.ts';
 import { createPassThroughIndexedDbOperationObserver } from '@shared/persistence/indexed-db-operation-observer.ts';
 
 import {
@@ -94,8 +95,15 @@ export async function runSteps(fixture: InboundTestRuntime, steps: readonly Step
     };
 }
 
+/** One `ordering-skip` a runtime stated: the range it moved past and why. */
+export interface StatedSkip {
+    readonly fromSeq: number;
+    readonly throughSeq: number;
+    readonly reason: ALInboundOrderingSkipReason;
+}
+
 /** The skips the runtime stated, in the order it stated them. */
-export function readSkips(fixture: InboundTestRuntime): readonly Readonly<Record<string, unknown>>[] {
+export function readSkips(fixture: InboundTestRuntime): readonly StatedSkip[] {
     return fixture.diagnostics.flatMap((event) =>
         event.kind === 'ordering-skip'
             ? [{ fromSeq: event.fromSeq, throughSeq: event.throughSeq, reason: event.reason }]

@@ -3,6 +3,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import type { ALMessage } from '@shared/al-contracts/al-contract.ts';
 import { decodeALControlMessage, parseALControlMessage } from '@shared/al-contracts/al-control.ts';
 
+import type { StatedSkip } from '../alm/inbound/held-track-steps.ts';
 import { publishOrderedFromOrigin } from './rtc-relay-chain-test-support.ts';
 import {
     advanceChainBy,
@@ -179,7 +180,7 @@ function readDelivered(gap: GapChain): readonly (number | undefined)[] {
 }
 
 /** The skips the leaf stated, in the order it stated them. */
-function readSkips(gap: GapChain): readonly Readonly<Record<string, unknown>>[] {
+function readSkips(gap: GapChain): readonly StatedSkip[] {
     return gap.leaf.diagnostics.flatMap((event) =>
         event.kind === 'ordering-skip'
             ? [{ fromSeq: event.fromSeq, throughSeq: event.throughSeq, reason: event.reason }]
