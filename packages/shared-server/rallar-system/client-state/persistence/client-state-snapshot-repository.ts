@@ -23,7 +23,7 @@ import type { RuntimeStateEntryRead, RuntimeStateEntryValue } from '../../../run
 import type { RuntimeStateEntry, RuntimeStateRepositoryLike } from '../../../runtime-state/runtime-state-repository.ts';
 import type { JsonWireValue } from '../../protocol/json-wire-identity.ts';
 import type { ClientStateEventStore } from '../../state-events/client-state-event-store.ts';
-import { StateSnapshotReadConflictError } from '../../state-events/state-snapshot-read.ts';
+import { StateSnapshotReadConflictError } from '../../state-events/state-snapshot-read-conflict-error.ts';
 import {
     toPrincipalAudienceSessions,
     type PrincipalAudienceSessions

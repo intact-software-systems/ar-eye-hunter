@@ -1,4 +1,4 @@
-import { isApiJsonObject, type ApiJsonObject } from '../../../../shared/api/api-json-value.ts';
+import { isApiJsonObject, type ApiJsonObject, type ApiJsonValue } from '../../../../shared/api/api-json-value.ts';
 import type { GroupLayoutIdentity } from '../../../../shared/api/group-lifecycle/group-layout-identity.ts';
 import type { GroupRef } from '../../../../shared/api/group-types.ts';
 import { isNonnegativeInteger } from '../../browser/diagnostic-recording/routine-diagnostic-values.ts';
@@ -92,7 +92,7 @@ function promotionKey(trace: string | undefined, layout: GroupLayoutIdentity): s
 
 function readTiming(line: string): ApiJsonObject | undefined {
     try {
-        const row: unknown = JSON.parse(line);
+        const row: ApiJsonValue = JSON.parse(line);
         return isApiJsonObject(row) && row.type === 'rallar.timing' ? row : undefined;
     }
     catch {
