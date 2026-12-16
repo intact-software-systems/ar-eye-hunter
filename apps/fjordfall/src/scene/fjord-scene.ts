@@ -734,6 +734,7 @@ export class FjordScene {
     private applyQuality() {
         const level = this.graphics.level;
         const reduced = this.reducedMotion.matches;
+        this.water.trails.configure(level, reduced);
         const cove = !this.facePreview && !this.terrain && this.scene.background !== this.workshop?.sky;
         this.effects?.configure(level, cove, reduced);
         this.effects?.animate(performance.now() / 1000);

@@ -8,7 +8,7 @@ import { WaterTrails } from './landscape/water-trails.ts';
 
 export class SwimEffects {
     private readonly scene: THREE.Scene;
-    private readonly trails: WaterTrails;
+    readonly trails: WaterTrails;
     private feeding = false;
     private pellet?: THREE.Mesh;
     private lantern?: ShoreLantern;

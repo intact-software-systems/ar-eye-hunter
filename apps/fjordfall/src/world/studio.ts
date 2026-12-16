@@ -423,11 +423,11 @@ export class Studio {
             return;
         }
         if (meet && this.view.world.objects.some((item) => item.id === meet)) {
-            this.released = meet;
+            this.released = { visit: meet };
         }
         this.publish({ ...this.tabs.open('Play', this.view), returnWorld });
     }
-    private released?: string;
+    private released?: string | { readonly visit: string; };
     takeRelease() {
         const released = this.released;
         this.released = undefined;

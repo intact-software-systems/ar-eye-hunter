@@ -11,6 +11,7 @@ import { idleInput, SoloPlay } from '../../../../apps/fjordfall/src/play/solo-pl
 import { SwimEffects } from '../../../../apps/fjordfall/src/scene/swim-effects.ts';
 import { createTerrain } from '../../../../apps/fjordfall/src/terrain/landscapes.ts';
 import { lagoonSites } from '../../../../apps/fjordfall/src/terrain/swimming-water.ts';
+import { supportAt } from '../../../../apps/fjordfall/src/terrain/voxel-world.ts';
 import {
     createObject,
     createWorld,
@@ -252,4 +253,61 @@ it('draws longer streaks along the crossing than across it', () => {
     foam.geometry.computeBoundingBox();
     const size = foam.geometry.boundingBox!.clone().applyMatrix4(matrix).getSize(new Vector3());
     expect(size.z).toBeGreaterThan(2 * size.x);
+});
+
+it.each([1, 2, 3])('rings on a supported bank step into water across %i ticks', (elapsed) => {
+    const scene = new Scene();
+    const effects = new SwimEffects(scene);
+    const bank = { ...pool, edits: { ...pool.edits, '0,3,1': 'Rock' as const } };
+    effects.show([boat], bank);
+    const start = crossing(0, .98, 1.5);
+    const end = crossing(elapsed, 1.08, 1.5);
+    const top = supportAt({ world: bank, point: start.poses[0], feet: 4 });
+    expect(top).toBe(4);
+    expect(supportAt({ world: bank, point: end.poses[0], feet: top! })).toBe(3);
+    effects.play({ ...start, poses: [{ ...start.poses[0], y: top! }] }, 2);
+    effects.play(end, 2);
+    expect(particles(scene).length).toBeGreaterThan(8);
+});
+
+it('rejects a one-voxel jump from the air without bank support', () => {
+    const scene = new Scene();
+    const effects = new SwimEffects(scene);
+    effects.show([boat], pool);
+    const start = crossing(0, .98, 1.5);
+    effects.play({ ...start, poses: [{ ...start.poses[0], y: 4 }] }, 2);
+    effects.play(crossing(1, 1.08, 1.5), 2);
+    expect(particles(scene)).toEqual([]);
+});
+
+it('leaves a lighter crest behind a swimming companion than a boat covering the same distance', () => {
+    const companion = { ...boat, sketch: createTrout() };
+    const session = new SoloPlay({ ...base, terrain, objects: [companion] });
+    const meeting = { travelling: true, movement: 'Swim' } as const;
+    session.startAtCreation(companion.id, .46, meeting);
+    const visitor = session.setCompanion({ home: companion, here: true, ...meeting })!;
+    const first = session.advance(0, idleInput);
+    const next = session.advance(.1, { ...idleInput, move: 1 });
+    expect(next.poses[0].y).toBeLessThan(0);
+    function width(item: WorldObject) {
+        const scene = new Scene();
+        const effects = new SwimEffects(scene);
+        effects.show([item], terrain);
+        for (const sample of [first, next]) {
+            const pose = sample.poses[0];
+            effects.play({ ...sample, poses: [{ ...pose, y: item.swim ? pose.y : 0 }] }, 2);
+        }
+        const mesh = scene.children.find((child) => child instanceof InstancedMesh);
+        const matrix = new Matrix4();
+        if (mesh) {
+            for (let i = 0; i < mesh.count; i++) {
+                mesh.getMatrixAt(i, matrix);
+                if (matrix.elements[13] > 0) {
+                    return new Vector3().setFromMatrixScale(matrix).x;
+                }
+            }
+        }
+        throw Error('Expected a surface crest');
+    }
+    expect(width(visitor)).toBeLessThan(width(boat));
 });

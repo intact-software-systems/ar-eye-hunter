@@ -4,6 +4,7 @@ import type { PlayFrame } from '../../play/solo-play.ts';
 import { swimClearance } from '../../play/swim.ts';
 import type { Terrain } from '../../terrain/landscapes.ts';
 import { cameraDepth } from '../../terrain/swimming-water.ts';
+import { supportAt } from '../../terrain/voxel-world.ts';
 import type { GroundPoint, WorldObject } from '../../world/fjord-world.ts';
 import {
     exposed,
@@ -63,16 +64,27 @@ export class WaterTrails {
         this.particles.startFrame(0);
     }
 
-    play(frame: PlayFrame, level: number, reduced: boolean) {
-        const terrain = this.terrain;
-        if (!terrain || !level || reduced) {
-            this.clear();
+    configure(level: number, reduced: boolean) {
+        const nextLevel = reduced ? 0 : level;
+        if (nextLevel === this.level) {
             return;
         }
-        if (frame.tick < this.lastTick || (this.lastTick >= 0 && level !== this.level)) {
+        if (this.lastTick >= 0) {
             this.clear();
         }
-        this.level = level;
+        this.level = nextLevel;
+    }
+
+    play(frame: PlayFrame, level: number, reduced: boolean) {
+        this.configure(level, reduced);
+        const terrain = this.terrain;
+        if (!terrain || !this.level) {
+            this.pending = undefined;
+            return;
+        }
+        if (frame.tick < this.lastTick) {
+            this.clear();
+        }
         this.lastTick = frame.tick;
         this.frame++;
         this.particles.startFrame(frame.tick);
@@ -97,8 +109,10 @@ export class WaterTrails {
         const elapsed = previous ? tick - previous.tick : 0;
         const distance = previous ? Math.hypot(previous.pose.x - pose.x, previous.pose.z - pose.z) : 0;
         // Allow 16 m/s steering plus drift at 60 ticks/s. A longer jump resets the contact history.
-        const continuous = previous && elapsed < lifetime &&
-            Math.hypot(distance, previous.pose.y - pose.y) <= .35 * elapsed;
+        const reach = .35 * elapsed;
+        const continuous = previous && elapsed < lifetime && distance <= reach &&
+            (Math.hypot(distance, previous.pose.y - pose.y) <= reach ||
+                supportedDrop(terrain, previous.pose, pose));
         const track: Track = continuous ? previous : { frame: this.frame, pose, tick, surface: undefined, wake: [] };
         const surface = continuous && !distance && pose.y === track.pose.y
             ? track.surface
@@ -141,6 +155,12 @@ export class WaterTrails {
             this.particles.bubbles(terrain, track.pose, depth);
         }
     }
+}
+
+function supportedDrop(world: Terrain, from: Track['pose'], to: Track['pose']) {
+    return from.y === to.y + 1 &&
+        supportAt({ world, point: from, feet: from.y }) === from.y &&
+        supportAt({ world, point: to, feet: from.y }) === to.y;
 }
 
 function resolveSurface(terrain: Terrain, pose: PlayFrame['poses'][number], { depth, clearance }: SwimDepth) {

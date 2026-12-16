@@ -879,7 +879,7 @@ it('visits the remembered home drawing from a different project without a portal
     expect(studio.snapshot().world.id).toBe(destination);
     await studio.visitCompanionHome();
     expect(studio.snapshot()).toMatchObject({ mode: 'Play', world: { id: source } });
-    expect(studio.takeRelease()).toBe(gate);
+    expect(studio.takeRelease()).toEqual({ visit: gate });
     expect(studio.companion.snapshot().bond?.travelling).toBe(false);
     await studio.dispose();
 });

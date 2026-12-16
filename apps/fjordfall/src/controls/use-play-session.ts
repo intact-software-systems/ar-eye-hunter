@@ -263,7 +263,9 @@ function startSession(session: SessionDependencies) {
     }
 
     const adventure = play && !demo && !testing && (adventureFor(world) || (sandbox && isBrokenBridge(world)));
-    const released = studio.takeRelease() ?? (adventure ? 'ride' : undefined);
+    const entry = studio.takeRelease();
+    const launch = sandbox && !adventure && typeof entry === 'string' ? entry : undefined;
+    const released = typeof entry === 'object' ? entry.visit : entry ?? (adventure ? 'ride' : undefined);
     const motion = released && sandbox ? window.matchMedia('(prefers-reduced-motion: reduce)') : undefined;
     const stopWatching = () => sandbox?.stopWatchingRelease();
     if (released) {
@@ -279,7 +281,6 @@ function startSession(session: SessionDependencies) {
                 sandbox.startAtCreation(released);
                 motion.addEventListener('change', stopWatching, { once: true });
             }
-            scene.water.release(released);
             audio.cue('Release');
         }
         else {
@@ -291,7 +292,7 @@ function startSession(session: SessionDependencies) {
     }
 
     const detach = input.bind(canvas);
-    const stop = startRendering({ session, view, play, sandbox, motion });
+    const stop = startRendering({ session, view, play, sandbox, motion }, launch);
     return () => {
         motion?.removeEventListener('change', stopWatching);
         stop();
@@ -317,7 +318,7 @@ function advanceFrame(playback: Playback, seconds: number, driving: boolean): Fr
     return { frame, travel };
 }
 
-function startRendering(playback: Playback) {
+function startRendering(playback: Playback, launch: string | undefined) {
     const { session, view, play, sandbox } = playback;
     const { studio, scene, input, publish, audio, demo } = session;
     const displayFor = createDisplayReader(playback);
@@ -348,6 +349,10 @@ function startRendering(playback: Playback) {
 
         const focus = input.view ? undefined : sandbox?.focus();
         if (play || studio.room?.host || lastFrame?.tick !== frame.tick) {
+            // The companion inventory replaces the saved drawing before the first play frame.
+            if (!lastFrame && launch) {
+                scene.water.release(launch);
+            }
             scene.play(frame, elapsed, { focus, walker: sandbox?.walkingView() });
             lastFrame = frame;
         }
