@@ -3,6 +3,7 @@ import { expect, it } from 'vitest';
 
 import { createCompanionHouse } from '../../../../../apps/fjordfall/src/scene/companion-house.ts';
 import { CreationMesh } from '../../../../../apps/fjordfall/src/scene/creation-mesh.ts';
+import { Precipitation } from '../../../../../apps/fjordfall/src/scene/landscape/precipitation.ts';
 import { WeatherShelter } from '../../../../../apps/fjordfall/src/scene/landscape/weather-shelter.ts';
 import { WeatherSurfaces } from '../../../../../apps/fjordfall/src/scene/landscape/weather-surfaces/weather-surfaces.ts';
 import { createTerrain } from '../../../../../apps/fjordfall/src/terrain/landscapes.ts';
@@ -30,6 +31,41 @@ function instances(mesh: THREE.InstancedMesh) {
     }
     return transforms;
 }
+
+function createDrawing() {
+    const item = createObject(createWorld('weather'), 'friend', { x: 0, z: 9 });
+    const sketch = { ...item.sketch, overrides: { 0: 1 }, depth: 1 };
+    const drawing = new CreationMesh({ ...item, sketch }, new THREE.MeshLambertMaterial());
+    drawing.root.position.set(0, 0, 9);
+    return drawing;
+}
+
+it.each(['leave play', 'clear skies'])('releases drawing cover on the first frame of %s', (transition) => {
+    const weather = new Precipitation(new THREE.Scene());
+    const drawing = createDrawing();
+    drawing.root.position.y = 2;
+    const point = { x: 0, y: 1, z: 9 };
+    weather.draw(snow, { ...view, weather: 'Snow', seconds: 0 }, [drawing]);
+    expect(weather.shelter.covers(point)).toBe(true);
+    drawing.dispose();
+    weather.draw(transition === 'leave play' ? undefined : snow, { ...view, weather: 'Clear', seconds: 0 }, []);
+    expect(weather.shelter.covers(point)).toBe(false);
+});
+
+it('does not connect tracks across a companion disappearance during a paused frame', () => {
+    const surface = new WeatherSurfaces(new WeatherShelter());
+    const companion = createDrawing();
+    const paused = { ...view, weather: 'Snow' as const };
+    surface.draw(snow, { ...paused, companion });
+    surface.draw(snow, paused);
+    companion.root.position.x = 1;
+    surface.draw(snow, { ...paused, companion, tick: 1 });
+    expect(surface.tracks.count).toBe(0);
+    companion.root.position.x = 1.5;
+    surface.draw(snow, { ...paused, companion, tick: 2 });
+    expect(surface.tracks.count).toBe(1);
+    companion.dispose();
+});
 
 it('fills exposed grass hollows in play time, leaves water and sheltered ground alone and drains after rain', () => {
     const shelter = new WeatherShelter();

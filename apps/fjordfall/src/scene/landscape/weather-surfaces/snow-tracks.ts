@@ -66,7 +66,8 @@ export class SnowTracks extends THREE.InstancedMesh<THREE.PlaneGeometry, THREE.M
     private readonly friend: Stride = { previous: undefined, distance: 0, side: -1, length: .4 };
     private readonly transform = new THREE.Matrix4();
     private readonly dimensions = new THREE.Vector3();
-    private companion?: CreationMesh;
+    private companionRootId?: number;
+    private tick = -1;
 
     constructor() {
         super(
@@ -87,14 +88,19 @@ export class SnowTracks extends THREE.InstancedMesh<THREE.PlaneGeometry, THREE.M
         this.friend.previous = undefined;
         this.walker.side = 1;
         this.friend.side = -1;
-        this.companion = undefined;
+        this.companionRootId = undefined;
+        this.tick = -1;
     }
 
     advance(terrain: Terrain, view: SurfaceView, companion: CreationMesh | undefined) {
-        if (this.companion !== companion) {
+        if (this.companionRootId !== companion?.root.id) {
             this.friend.previous = undefined;
-            this.companion = companion;
+            this.companionRootId = companion?.root.id;
         }
+        if (this.tick === view.tick) {
+            return;
+        }
+        this.tick = view.tick;
         const feet = companion && !companion.item.swim ? companion.computeContactPoint(new THREE.Vector3()) : undefined;
         this.walk(this.walker, view.walker, { terrain, tick: view.tick });
         this.walk(this.friend, feet, { terrain, tick: view.tick });

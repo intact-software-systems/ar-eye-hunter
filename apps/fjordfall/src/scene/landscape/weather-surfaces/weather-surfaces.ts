@@ -54,9 +54,7 @@ export class WeatherSurfaces extends THREE.Group {
             : undefined;
         this.puddles.draw({ terrain, view, shelter: this.shelter, fill: this.saturation });
         this.drops.draw(friend, view, this.shelter);
-        if (this.tick !== tick) {
-            this.tracks.advance(terrain, view, friend);
-        }
+        this.tracks.advance(terrain, view, friend);
         this.tracks.draw(view);
         this.tick = tick;
     }

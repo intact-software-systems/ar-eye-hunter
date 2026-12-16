@@ -51,9 +51,12 @@ export class Precipitation {
             this.columns.length = 0;
             this.terrain = terrain;
         }
-        if (terrain && (view.weather !== 'Clear' || this.surfaces.puddles.visible)) {
-            this.shelter.update(objects, view.center, Math.max(view.level ? 12 : 8, radii[view.level] + 1));
-        }
+        const needsShelter = terrain && (view.weather !== 'Clear' || this.surfaces.puddles.visible);
+        this.shelter.update(
+            needsShelter ? objects : [],
+            view.center,
+            Math.max(view.level ? 12 : 8, radii[view.level] + 1)
+        );
         this.surfaces.draw(terrain, view);
         if (!terrain || view.weather === 'Clear') {
             if (this.mesh) {
