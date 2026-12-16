@@ -40,6 +40,7 @@ import { Meadow, MeadowBatch } from './landscape/meadow/meadow.ts';
 import { Precipitation } from './landscape/precipitation.ts';
 import { resolveWalkerFeet } from './landscape/weather-surfaces/snow-tracks.ts';
 import { PlayerAvatars, visiblePlayers } from './player-avatars.ts';
+import { renderFocusedPhoto, type PhotoFocus } from './render-focused-photo.ts';
 import { ResidentEncounter } from './residents/resident-encounter.ts';
 import { SwimEffects } from './swim-effects.ts';
 import { TerrainMesh } from './terrain-mesh.ts';
@@ -792,7 +793,7 @@ export class FjordScene {
             labels[index].setAttribute('y', String(y + (index ? -16 : 24)));
         });
     }
-    private applyQuality() {
+    private applyQuality(weatherOffset: number) {
         const level = this.graphics.level;
         const reduced = this.reducedMotion.matches;
         this.water.trails.configure(level, reduced);
@@ -802,7 +803,7 @@ export class FjordScene {
         const center = this.playing ? this.camera.position : this.build.center;
         const depth = this.playing && this.terrain ? cameraDepth(this.terrain, center) : 0;
         this.daylight.illuminate(this.terrain, center, {
-            seconds: this.playing ? this.playTime : this.surveySeconds,
+            seconds: this.playing ? this.playTime + weatherOffset : this.surveySeconds,
             skyVisible: !depth && this.lens === this.camera && this.scene.background === this.daylight.sky,
             reduced,
             level
@@ -814,7 +815,7 @@ export class FjordScene {
                 ? { camera: this.camera.position, chunks: this.chunks.origins, seconds, level, reduced }
                 : undefined
         );
-        this.drawWeather({ center, seconds, level, reduced, depth });
+        this.drawWeather({ center, seconds: seconds + weatherOffset, level, reduced, depth });
         if (this.chunks && this.terrain) {
             this.meadow.draw({ center, level, chunks: this.chunks.origins });
             this.chunks.lightWater(this.daylight, {
@@ -876,19 +877,42 @@ export class FjordScene {
             this.objects.values()
         );
     }
-    drawPhoto() {
+    get photoWeather() {
+        return this.playing && this.terrain && !cameraDepth(this.terrain, this.camera.position)
+            ? this.terrain
+            : undefined;
+    }
+    drawPhoto(destination?: CanvasRenderingContext2D, weatherOffset = 0, focus?: PhotoFocus) {
         const visible = this.selection.visible;
+        const markers = this.markers.visible;
         this.markers.visible = false;
         this.selection.visible = false;
         try {
-            this.draw();
+            this.draw(weatherOffset);
+            if (destination && focus && this.lens === this.camera) {
+                renderFocusedPhoto({
+                    camera: this.camera,
+                    focus,
+                    destination,
+                    render: (sample) => {
+                        this.renderer.render(this.scene, sample);
+                        return this.renderer.domElement;
+                    }
+                });
+            }
+            else {
+                destination?.drawImage(this.renderer.domElement, 0, 0);
+            }
         }
         finally {
             this.selection.visible = visible;
-            this.markers.visible = true;
+            this.markers.visible = markers;
+            if (weatherOffset || focus) {
+                this.draw();
+            }
         }
     }
-    draw() {
+    draw(weatherOffset = 0) {
         if (!this.disposed) {
             if (this.workshop) {
                 this.workshop.visible = this.scene.background === this.workshop.sky &&
@@ -905,7 +929,7 @@ export class FjordScene {
                     }, 125);
                 }
             }
-            this.applyQuality();
+            this.applyQuality(weatherOffset);
             if (!this.playing && this.markers.children.length) {
                 this.markers.fit(this.lens, this.renderer.domElement.clientHeight);
             }

@@ -1,56 +1,87 @@
 import { useLayoutEffect, useRef, useState } from 'react';
 import type { FjordScene } from '../scene/fjord-scene.ts';
+import type { PhotoFocus } from '../scene/render-focused-photo.ts';
+import { PhotoAlbum } from './album/photo-album.tsx';
 import { centered, photoCrop, shapes } from './photo-crop.ts';
+import { PhotoWeather } from './photo-weather.tsx';
 import './photo-mode.css';
 
 interface Props {
     readonly scene: FjordScene;
     readonly canvas: HTMLCanvasElement;
 }
-function capture({ scene, canvas }: Props) {
-    const copy = document.createElement('canvas');
-    const w = copy.width = canvas.width, h = copy.height = canvas.height;
-    const ctx = copy.getContext('2d');
-    if (!ctx || !w || !h) {
-        return;
-    }
-    // Copy immediately after rendering, before WebGL discards the drawing buffer.
-    scene.drawPhoto();
-    ctx.drawImage(canvas, 0, 0);
-    return copy;
-}
+const focalPlanes = ['Near', 'Medium', 'Far'] as const;
 
 export function PhotoMode(props: Props) {
     const trigger = useRef<HTMLButtonElement>(null);
     const dialog = useRef<HTMLDialogElement>(null);
     const preview = useRef<HTMLCanvasElement>(null);
-    const [source, setSource] = useState<HTMLCanvasElement>();
+    const [source, setOriginal] = useState<HTMLCanvasElement>();
+    const processed = useRef<HTMLCanvasElement | null>(null);
+    const buffer = useRef<HTMLCanvasElement | null>(null);
+    const [offset, setOffset] = useState(0);
+    const [focus, setFocus] = useState<PhotoFocus>();
+    const [warning, warn] = useState('');
     const [frame, adjust] = useState(centered);
     const [error, report] = useState('');
     const crop = source && photoCrop(source, frame);
+    useLayoutEffect(() => {
+        processed.current = null;
+        warn('');
+        if (!source || (!offset && !focus)) {
+            return;
+        }
+        const copy = buffer.current ??= document.createElement('canvas');
+        if (copy.width !== source.width || copy.height !== source.height) {
+            copy.width = source.width;
+            copy.height = source.height;
+        }
+        const context = copy.getContext('2d');
+        try {
+            if (context) {
+                props.scene.drawPhoto(context, offset, focus);
+                processed.current = copy;
+                return;
+            }
+        }
+        catch {
+            // Continue with the original still if rendering an effect fails.
+        }
+        warn('Effect unavailable. Showing the original photo.');
+    }, [source, focus, offset, props.scene]);
     useLayoutEffect(() => {
         const canvas = preview.current;
         if (!canvas || !source) {
             return;
         }
         const { x, y, width, height } = photoCrop(source, frame);
-        canvas.width = width;
-        canvas.height = height;
+        if (canvas.width !== width || canvas.height !== height) {
+            canvas.width = width;
+            canvas.height = height;
+        }
         const ctx = canvas.getContext('2d');
         if (!ctx) {
             report('Cannot preview this photo. Close photo mode and try again.');
             return;
         }
-        ctx.drawImage(source, x, y, width, height, 0, 0, width, height);
-    }, [frame, source]);
+        ctx.drawImage(processed.current ?? source, x, y, width, height, 0, 0, width, height);
+    }, [frame, source, focus, offset, props.scene]);
     function open() {
         report('');
         adjust(centered);
-        const copy = capture(props);
-        if (!copy) {
+        setOffset(0);
+        setFocus(undefined);
+        const copy = document.createElement('canvas');
+        copy.width = props.canvas.width;
+        copy.height = props.canvas.height;
+        const context = copy.getContext('2d');
+        if (context && copy.width && copy.height) {
+            props.scene.drawPhoto(context);
+            setOriginal(copy);
+        }
+        else {
             report('Cannot capture the scene. Resume play and try again.');
         }
-        setSource(copy);
         dialog.current?.showModal();
     }
     function save() {
@@ -87,7 +118,8 @@ export function PhotoMode(props: Props) {
                 aria-label="Photo mode"
                 className="photo-mode"
                 onClose={() => {
-                    setSource(undefined);
+                    buffer.current = null;
+                    setOriginal(undefined);
                     trigger.current?.focus();
                 }}
             >
@@ -99,6 +131,14 @@ export function PhotoMode(props: Props) {
                 {source && crop && (
                     <>
                         <canvas aria-label="Photo preview" ref={preview} />
+                        <PhotoWeather
+                            terrain={props.scene.photoWeather}
+                            seconds={offset}
+                            onChange={(seconds) => {
+                                setFocus(undefined);
+                                setOffset(seconds);
+                            }}
+                        />
                         <div className="row">
                             <label>
                                 Frame shape<select
@@ -151,6 +191,20 @@ export function PhotoMode(props: Props) {
                             <button onClick={() => adjust(centered)}>Reset framing</button>
                             <button disabled={!!error} className="primary" onClick={save}>Save PNG</button>
                         </div>
+                        {warning && <p role="status">{warning}</p>}
+                        <label>
+                            Focus distance<select
+                                value={focus ?? 'All'}
+                                onChange={(event) =>
+                                    setFocus(focalPlanes.find((plane) => plane === event.target.value))}
+                            >
+                                <option value="All">All sharp</option>
+                                <option value="Near">Near · 3 m</option>
+                                <option value="Medium">Middle · 12 m</option>
+                                <option value="Far">Far · 60 m</option>
+                            </select>
+                        </label>
+                        <PhotoAlbum preview={preview} disabled={!!error} />
                     </>
                 )}
             </dialog>

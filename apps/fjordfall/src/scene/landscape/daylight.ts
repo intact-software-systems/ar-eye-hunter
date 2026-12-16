@@ -26,7 +26,7 @@ const pearl = new THREE.Color(0xffeada);
 const silver = new THREE.Color(0xc4dcff);
 const brightness = [2.46, 2.76, 2.86, 3.05];
 
-const showerPeriod = 24;
+export const showerPeriod = 24;
 
 export function hasMidnightSun(terrain: Terrain) {
     return terrain.season === 'Summer' && !!terrain.dayCycleMinutes;

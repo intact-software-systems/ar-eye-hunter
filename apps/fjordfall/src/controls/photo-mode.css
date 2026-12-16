@@ -28,6 +28,13 @@
 
 .photo-mode select { appearance:none; height:44px; }
 
+.photo-mode:has(.photo-weather[open]) canvas {
+    max-height: min(46dvh, 94dvh - 280px);
+}
+.photo-mode .photo-weather[open] {
+    gap: 4px;
+}
+
 @media (orientation: landscape) and (max-height: 600px) {
     .photo-mode[open] {
         display: grid;
@@ -36,11 +43,12 @@
         padding: 8px;
         font-size: 13px;
     }
-    .photo-mode canvas {
+    .photo-mode canvas, .photo-mode:has(.photo-weather[open]) canvas {
         grid-column: 1;
         grid-row: 1 / span 6;
         max-height: 84dvh;
         justify-self: center;
     }
     .photo-mode > :not(canvas) {grid-column: 2;}
+    .photo-mode .photo-weather:not([open]) { order: 1; }
 }
