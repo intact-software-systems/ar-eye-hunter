@@ -1,0 +1,87 @@
+import { expect, test } from '@playwright/test';
+import { writeFile } from 'node:fs/promises';
+
+import { button } from './studio-controls.ts';
+
+for (const time of ['day', 'night']) {
+    test('Archipelago water at ' + time, async ({ page }) => {
+        const errors: string[] = [];
+        page.on('console', (message) => {
+            if (message.type() === 'error' && /shader|webgl/i.test(message.text())) {
+                errors.push(message.text());
+            }
+        });
+        await page.emulateMedia({ reducedMotion: 'reduce' });
+        await page.goto('/#studio');
+        await button(page, 'Worlds').click();
+        await page.getByLabel('Graphics quality').selectOption('High');
+        for (const name of ['Close', 'Build', 'Terrain']) {
+            await button(page, name).click();
+        }
+        await page.getByLabel('Landscape type').selectOption('Archipelago');
+        await button(page, 'Create terrain').click();
+        await page.getByRole('combobox', { name: 'Brush' }).selectOption('Lake');
+        await page.getByLabel('Terrain X').fill('0');
+        await page.getByLabel('Terrain Z').fill('2');
+        await page.getByRole('slider', { name: /Radius/ }).fill('6');
+        await button(page, 'Apply brush').click();
+        if (time === 'night') {
+            await page.getByRole('checkbox', { name: 'Night' }).check();
+        }
+        await button(page, 'Done').click();
+        await button(page, 'Enter world').click();
+        // Allow the surrounding terrain to stream in before taking the photo.
+        await page.evaluate(async () => {
+            for (let frame = 0; frame < 16; frame++) {
+                await new Promise(requestAnimationFrame);
+            }
+        });
+        await page.getByRole('combobox', { name: 'Play speed' }).selectOption('0');
+        await button(page, 'Photo mode').click();
+        const preview = page.getByLabel('Photo preview');
+        const png = await preview.evaluate((node: HTMLCanvasElement) => node.toDataURL());
+        await writeFile(test.info().outputPath(time + '.png'), Buffer.from(png.split(',')[1], 'base64'));
+        expect(errors).toEqual([]);
+        if (time === 'day') {
+            expect(await preview.evaluate(readFoamContrast)).toBeGreaterThan(15);
+        }
+        else {
+            expect(await preview.evaluate(readAuroraCoverage)).toBeGreaterThan(.02);
+        }
+    });
+}
+
+function readFoamContrast(node: HTMLCanvasElement) {
+    const { width, height } = node;
+    // The near bank crosses the left of the frame. Compare its pale rim to the surrounding water.
+    const pixels = node.getContext('2d')!.getImageData(
+        Math.floor(width * .1),
+        Math.floor(height * .82),
+        Math.floor(width * .35),
+        Math.floor(height * .1)
+    ).data;
+    const cyan: number[] = [];
+    for (let i = 0; i < pixels.length; i += 4) {
+        cyan.push(Math.min(pixels[i + 1], pixels[i + 2]));
+    }
+    cyan.sort((a, b) => a - b);
+    return cyan[Math.floor(cyan.length * .98)] - cyan[Math.floor(cyan.length / 2)];
+}
+
+function readAuroraCoverage(node: HTMLCanvasElement) {
+    const { width, height } = node;
+    // The far half of the lake faces the northern sky. Exclude the pale edges and stars.
+    const pixels = node.getContext('2d')!.getImageData(
+        Math.floor(width * .34),
+        Math.floor(height * .4),
+        Math.floor(width * .32),
+        Math.floor(height * .1)
+    ).data;
+    let count = 0;
+    for (let i = 0; i < pixels.length; i += 4) {
+        if (pixels[i] < 40 && pixels[i + 1] > 75 && pixels[i + 2] > 63) {
+            count++;
+        }
+    }
+    return count * 4 / pixels.length;
+}

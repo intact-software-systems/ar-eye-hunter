@@ -62,3 +62,4 @@ The [decision record](README.md) describes the format. The area uses the prefix 
 - [FJ58](fjordfall/fj58.md#fj58) Light the northern sky from the landscape clock — In force
 - [FJ59](fjordfall/fj59.md#fj59) Score the original parcel in The Broken Bridge — In force
 - [FJ60](fjordfall/fj60.md#fj60) Compare first-visit transfers as the artwork grows — In force
+- [FJ61](fjordfall/fj61.md#fj61) Shade editable shores using terrain faces and the landscape sky — In force

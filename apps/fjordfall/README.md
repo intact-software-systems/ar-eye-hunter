@@ -125,6 +125,22 @@ For the [northern lights](first-play/phone-northern-sky.png), choose **Clear** w
 
 [Desktop islands](first-play/desktop-design-islands.png) · [Phone islands](first-play/phone-design-islands.png) · [Snow at night](first-play/desktop-world-design.png) · [Phone night view](first-play/phone-world-design.png) · [Phone quick choices](first-play/phone-landscapes.png)
 
+### Watch the shoreline
+
+Choose **Archipelago** or use **Build → Terrain → Lake** to paint a pool.
+Look across the water, then raise part of the bank. A thin band of foam
+follows the new edge. Compare the turquoise shallows with the deeper blue
+channel. On a clear night, look along the surface towards the northern lights.
+
+**Medium** adds foam and glints. **High** and **Ultra** reflect the sky.
+**Low** keeps the simpler transparent surface. Reduced motion holds the
+ripples still. Try **Photo mode** to compare the waterline at different times.
+
+| High graphics on a WebKit phone profile | Previous surface | Living water |
+| --- | --- | --- |
+| Day | [Old lake edge](first-play/phone-water-day-before.png) | [Foam on the near bank](first-play/phone-water-day-after.png) |
+| Night | [Old midnight lake](first-play/phone-water-night-before.png) | [Reflected aurora](first-play/phone-water-night-after.png) |
+
 ### Draw a map
 
 Select **Draw map**. Use **Relief** to fill a blank world with water, brush in islands and draw a line of hills. On Sky Islands, **Gap** paints open sky. The white ring marks your protected starting area. Switch to **Biomes** to paint meadow, dunes, tundra or cliffs without changing heights. Raise **Blend edges** to soften slopes and mix surface colours.

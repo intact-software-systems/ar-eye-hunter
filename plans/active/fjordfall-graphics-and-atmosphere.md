@@ -40,6 +40,10 @@ show the starting look. The phases below describe proposed improvements.
 
 ### Phase 1 · Living water
 
+[Compare the same painted lake by day and night](../../apps/fjordfall/README.md#watch-the-shoreline).
+The [surface decision](../../docs/decisions/fjordfall/fj61.md#fj61) explains
+why editable shores use the neighbouring terrain and the visible sky.
+
 **I can follow my drawing by the trail it leaves.** Start in Archipelago.
 Swim beside a companion, take a homemade boat out past the shallows, turn
 back and stop. Let the wake tell the story of the turn and gradually fade.
