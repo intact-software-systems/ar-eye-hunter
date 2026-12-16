@@ -36,6 +36,7 @@ const HOP_ORDERED_SCENARIO_KEYS = [
     'repair-exhausted',
     'relayed-gap-renewal',
     'relayed-unreceipted-gap-renewal',
+    'relayed-loss-repair',
     'subscription-ordered-entry',
     'subscription-ordered-omission',
     'subscription-ordered-reconnect'
@@ -44,7 +45,9 @@ const HOP_ORDERED_SCENARIO_KEYS = [
 /** Written by hand: the carriers on which a cell's receiver gives a message up by design (D1109). */
 const SKIPS_BY_DESIGN: Readonly<Record<string, readonly AlmConformanceCarrier[]>> = {
     'repair-exhausted': ['rtc'],
-    'lost-stream-start-bounded': ['rtc']
+    'lost-stream-start-bounded': ['rtc'],
+    'relayed-gap-renewal': ['rtc'],
+    'relayed-unreceipted-gap-renewal': ['rtc']
 };
 
 const SKIPPED_FIELD = 'value.rallar.alm.ordering.skipped';

@@ -1,21 +1,26 @@
 import { describe, expect, it } from 'vitest';
 
 import { isRallarBlackBoxTestMessagesSendCommand } from '@shared-test/rallar-bb-test/alm/is-rallar-black-box-test-messages-send-command.ts';
+import { computeAssertCommandOutcome } from '@shared-test/rallar-bb-test/assert/compute-assert-command-outcome.ts';
 import type { AlmConformanceCarrier } from '@shared-test/rallar-bb-test/conformance/alm/alm-conformance-carriers.ts';
 import type { AlmConformanceRole } from '@shared-test/rallar-bb-test/conformance/alm/alm-conformance-roles.ts';
 import { computeAlmRecipeRunTimeoutMs } from '@shared-test/rallar-bb-test/conformance/alm/alm-recipe-run-extension.ts';
 import { createAlmConformanceRecipes, type AlmConformanceScenario } from '@shared-test/rallar-bb-test/conformance/alm/create-alm-conformance-recipes.ts';
-import { ALM_LANE_FAMILY_TIMEOUT_MS } from '@shared-test/rallar-bb-test/conformance/alm/lane/alm-lane-family-timeout-ms.ts';
-import type { RallarBlackBoxTestCommand, RallarBlackBoxTestRecipe } from '@shared-test/rallar-bb-test/rallar-black-box-test-contracts.ts';
+import type {
+    RallarBlackBoxTestCommand,
+    RallarBlackBoxTestCommandOutcome,
+    RallarBlackBoxTestRecipe
+} from '@shared-test/rallar-bb-test/rallar-black-box-test-contracts.ts';
+import { createDefaultRallarBlackBoxTestRuntime } from '@shared-test/rallar-bb-test/runtime/create-rallar-black-box-test-runtime.ts';
 
 import { toConformanceInput } from './alm-conformance-test-input.ts';
-import { computeAlmLaneWorstCaseCellMs, LANE_RECIPE_RUN_MS } from './compute-alm-lane-worst-case-cell-ms.ts';
+import { LANE_RECIPE_RUN_MS } from './compute-alm-lane-worst-case-cell-ms.ts';
 
 const KEY = 'relayed-loss-repair';
 const ORIGINS: readonly AlmConformanceRole[] = ['sender', 'receiver'];
-const SENDS = 16;
+const SENDS = 6;
 const ORIGIN_LOSS_SEQ = 3;
-const RELAY_LOSS_SEQ = 10;
+const RELAY_LOSS_SEQ = 5;
 /** The publication cadence: one send every two seconds. */
 const CADENCE_MS = 2_000;
 
@@ -50,6 +55,32 @@ function toBetween(recipe: RallarBlackBoxTestRecipe, after: string, before: stri
     const ids = toIds(recipe);
     expect(ids.indexOf(after)).toBeLessThan(ids.indexOf(before));
     return ids.slice(ids.indexOf(after) + 1, ids.indexOf(before));
+}
+
+/**
+ * Runs the lost send's handle read against `observed`, the value the page's observe returned, then judges the two
+ * assertions after it over the result cache; the ids of those that fail.
+ */
+async function readLostHandleFailures(
+    recipe: RallarBlackBoxTestRecipe,
+    seq: number,
+    observed: RallarBlackBoxTestCommandOutcome['value']
+): Promise<readonly string[]> {
+    const ids = toIds(recipe);
+    const observeAt = ids.findIndex((id) => id.endsWith(`-observe-acknowledged-${seq}`));
+    const runtime = createDefaultRallarBlackBoxTestRuntime({ commandRunner: () => ({ status: 'ok', value: observed }) });
+    expect((await runtime.run(recipe.commands[observeAt]!)).status).toBe('ok');
+    return recipe.commands.slice(observeAt + 1, observeAt + 3).flatMap((command) => {
+        if (command.kind !== 'assert') {
+            throw new Error(`${command.commandId} is not an assertion.`);
+        }
+        const outcome = computeAssertCommandOutcome({
+            command: { ...command, commandId: command.commandId! },
+            state: runtime.state(),
+            config: undefined
+        });
+        return outcome.status === 'ok' ? [] : [command.commandId!.slice(command.commandId!.indexOf('-assert-') + 1)];
+    });
 }
 
 describe('the relayed-loss-repair cell', () => {
@@ -93,6 +124,37 @@ describe('the relayed-loss-repair cell', () => {
                 expected: 1
             });
         });
+
+        it('names a lost send a receiver gave up before comparing its handle\'s state', () => {
+            for (const seq of [ORIGIN_LOSS_SEQ, RELAY_LOSS_SEQ]) {
+                const ids = toIds(recipe);
+                const named = `${prefix}-assert-lost-${seq}-repaired-before-a-receiver-gave-it-up`;
+
+                expect(toCommand(recipe, named)).toMatchObject({
+                    kind: 'assert',
+                    source: `resultCache.${prefix}-observe-acknowledged-${seq}.value.failure.kind`,
+                    operator: 'notEquals',
+                    expected: 'receipt-exhausted'
+                });
+                expect(ids.indexOf(named)).toBe(ids.indexOf(`${prefix}-observe-acknowledged-${seq}`) + 1);
+                expect(ids.indexOf(`${prefix}-assert-reached-${seq}`)).toBe(ids.indexOf(named) + 1);
+            }
+            expect(toIds(recipe).filter((id) => id.includes('-repaired-before-a-receiver-gave-it-up'))).toHaveLength(2);
+        });
+
+        it.each([ORIGIN_LOSS_SEQ, RELAY_LOSS_SEQ])(
+            'fails send %i by name when a receiver gave it up, and passes it once every receipt arrived',
+            async (seq) => {
+                const gaveUp = await readLostHandleFailures(recipe, seq, {
+                    state: 'failed',
+                    failure: { kind: 'receipt-exhausted' }
+                });
+                const repaired = await readLostHandleFailures(recipe, seq, { state: 'acknowledged' });
+
+                expect(gaveUp).toEqual([`assert-lost-${seq}-repaired-before-a-receiver-gave-it-up`, `assert-reached-${seq}`]);
+                expect(repaired).toEqual([]);
+            }
+        );
 
         it('reads every handle acknowledged, the lost one within its lifetime', () => {
             for (let seq = 1; seq <= SENDS; seq += 1) {
@@ -163,14 +225,5 @@ describe('the relayed-loss-repair cell', () => {
         for (const role of ['sender', 'receiver', 'recipient-b'] as const) {
             expect(computeAlmRecipeRunTimeoutMs(toRecipe(scenario, role), LANE_RECIPE_RUN_MS)).toBeGreaterThan(LANE_RECIPE_RUN_MS);
         }
-    });
-
-    // The family's worst case with this cell, 3,431 s against 2,400 s, does not fit the family's limit: the cell is
-    // measured alone (`RALLAR_BLACK_BOX_ALM_ONLY`), where its own worst case must fit.
-    it('keeps its own worst case, failed and waited out, inside the family\'s limit', () => {
-        const scenario = toScenario('rtc');
-
-        expect(computeAlmLaneWorstCaseCellMs([scenario.sender, scenario.receiver, scenario.recipientB]))
-            .toBeLessThan(ALM_LANE_FAMILY_TIMEOUT_MS);
     });
 });

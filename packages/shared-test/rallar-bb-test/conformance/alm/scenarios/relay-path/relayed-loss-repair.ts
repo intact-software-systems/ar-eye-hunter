@@ -16,6 +16,7 @@ import {
 } from '../../alm-conformance-scenario-definition.ts';
 import { toCommandId } from '../../alm-conformance-step-identities.ts';
 import { computeCommandsTimeoutMs } from '../../cell/compute-commands-timeout-ms.ts';
+import { HOP_ORDERED } from '../../cell/to-alm-cell-skip-guard.ts';
 import { toLayoutReadCommands } from '../../cell/to-layout-read-commands.ts';
 import { toPathTopologyConfigCommand } from '../../cell/to-path-topology-config-command.ts';
 import { toPauseCommand } from '../../to-pause-command.ts';
@@ -29,10 +30,14 @@ import {
     toCueWait
 } from '../topic-subscription/topic-subscription-publications.ts';
 
-/** The sends of each origin's track; the origin loses its own frame of the third, a relay its forward of the tenth. */
-const TRACK_SENDS = 16;
+/**
+ * The sends of each origin's track; the origin loses its own frame of the third, a relay its forward of the fifth. One
+ * send follows each loss and reveals the gap to the receiver that missed it; each further send would add 58 s to the
+ * three-agent family's worst case (`alm-lane-family-timeout-ms.ts`).
+ */
+const TRACK_SENDS = 6;
 const ORIGIN_LOSS_SEQ = 3;
-const RELAY_LOSS_SEQ = 10;
+const RELAY_LOSS_SEQ = 5;
 
 /** The pages that originate a track, one after the other; recipient-b only receives. */
 const ORIGINS: readonly AlmConformanceRole[] = ['sender', 'receiver'];
@@ -43,16 +48,22 @@ type LossPosition = 'origin' | 'relay';
 /**
  * A loss on a relayed path is repaired while the track keeps going. The start state reshapes the room into a path of
  * three, so at least one of the two origins is an end, whose track reaches its far receiver only through the middle.
- * The sender's track runs first, then the owner's, each a receipted ordered track of sixteen sends one publication
- * cadence apart. Each origin rewrites exactly one frame of its third send without its proof as it writes it, so the
- * first hop refuses it `missing-proof` and the origin's carrier reports it sent: a loss nothing holds back, which only
- * the receivers' gap reports and the origin's receipt can repair. The sends after it keep their cadence. Once every
- * handle of the first nine read `acknowledged`, each other page rewrites exactly one frame of the cell's type it writes
- * next, which only a page that relays the track writes: its forward of the tenth send, which the far receiver alone
- * misses. Every page records its next hops; the cell asserts neither which page relays nor which receiver repaired
- * what. Each receiver enters each track at its first send, receives every send of both tracks and omits nothing, and
- * each origin reads every handle `acknowledged`, a lost send's within its lifetime. Each origin reads its accepted
- * layout before its first loss and after its last handle, so a re-plan under the track fails the cell by name.
+ * The sender's track runs first, then the owner's, each a receipted ordered track of six sends one publication cadence
+ * apart. Each origin rewrites exactly one frame of its third send without its proof as it writes it, so the first hop
+ * refuses it `missing-proof` and the origin's carrier reports it sent: a loss nothing holds back, which only the
+ * receivers' gap reports and the origin's receipt can repair. The send after it keeps its cadence. Once every handle
+ * of the first four read `acknowledged`, each other page rewrites exactly one frame of the cell's type it writes next,
+ * which only a page that relays the track writes: its forward of the fifth send, which the far receiver alone misses.
+ * Every page records its next hops; the cell asserts neither which page relays nor which receiver repaired what. Each
+ * receiver enters each track at its first send, receives every send of both tracks and omits nothing, and each origin
+ * reads every handle `acknowledged`, a lost send's within its lifetime. Each origin reads its accepted layout before
+ * its first loss and after its last handle, so a re-plan under the track fails the cell by name.
+ *
+ * The repair races a browser receiver's give-up (D1109), 7 to 10.5 s after its gap opened. A runner too loaded to
+ * carry the repair through the relay in that time fails the cell plainly rather than passing it: the owner's and
+ * recipient-b's skip guard finds the page's skipped count moved, and the origin reads the lost send's handle `failed`
+ * with `receipt-exhausted`, which `assert-lost-<seq>-repaired-before-a-receiver-gave-it-up` names before the handle's
+ * `assert-reached-<seq>` fails.
  */
 export const relayedLossRepair: AlmConformanceScenarioDefinition = {
     scenarioId: 'relayed-loss-repair',
@@ -62,6 +73,7 @@ export const relayedLossRepair: AlmConformanceScenarioDefinition = {
     carriers: ALM_CONFORMANCE_RTC_CARRIERS,
     roles: ALM_CONFORMANCE_THREE_AGENT_ROLES,
     laneFamily: 'three-agent',
+    hopOrdering: HOP_ORDERED,
     connect: { minReadyPeers: 1 },
     toRecipeRunExtensionMs: (step) =>
         ORIGINS.reduce((sumMs, origin) => sumMs + computeTrackMs({ ...step, role: origin }), 0),
@@ -116,7 +128,7 @@ function toOriginCommands(origin: AlmConformanceStepInput): readonly RallarBlack
 }
 
 /**
- * One phase of the track: the origin phase sends the first nine, rewriting one frame of the third; the relay phase
+ * One phase of the track: the origin phase sends the first four, rewriting one frame of the third; the relay phase
  * sends the rest, the other pages having armed their rewrite. No handle is read between the sends after a loss, so
  * nothing waits on the repair; the phase ends once every handle it sent read `acknowledged`.
  */
@@ -166,12 +178,31 @@ function toCadencedSendCommands(
     ]);
 }
 
-/** A lost send's handle may read `acknowledged` only once its repair arrived, within the send's lifetime. */
+/**
+ * A lost send's handle may read `acknowledged` only once its repair arrived, within the send's lifetime. A receiver
+ * that gave the send up never receipts it, so the handle ends `failed` with `receipt-exhausted` instead (D1109), which
+ * the lost send's own assertion names before the handle's state is compared.
+ */
 function toHandleCommands(step: AlmConformanceMessageStepInput): readonly RallarBlackBoxTestCommand[] {
-    const lost = step.index === ORIGIN_LOSS_SEQ || step.index === RELAY_LOSS_SEQ;
-    return toReachedCommands(step).map((command) =>
-        lost && command.kind === 'messages.observe' ? { ...command, timeoutMs: NON_EXPIRING_TTL_MS } : command
+    if (step.index !== ORIGIN_LOSS_SEQ && step.index !== RELAY_LOSS_SEQ) {
+        return toReachedCommands(step);
+    }
+    return toReachedCommands(step).flatMap((command) =>
+        command.kind === 'messages.observe'
+            ? [{ ...command, timeoutMs: NON_EXPIRING_TTL_MS }, toNotGivenUpAssertion(step)]
+            : [command]
     );
+}
+
+function toNotGivenUpAssertion(step: AlmConformanceMessageStepInput): RallarBlackBoxTestCommand {
+    return toResultAssertion({
+        step,
+        name: `assert-lost-${step.index}-repaired-before-a-receiver-gave-it-up`,
+        resultName: `observe-acknowledged-${step.index}`,
+        field: 'failure.kind',
+        operator: 'notEquals',
+        expected: 'receipt-exhausted'
+    });
 }
 
 /**

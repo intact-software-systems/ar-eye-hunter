@@ -4727,7 +4727,8 @@ The third question and its options, word for word as put to the maintainer on 20
     Every ordered cell that expects no skip reads the receiver's
     `rallar.alm.ordering.skipped` after its arming run and asserts it unchanged at the end
     (`to-alm-cell-skip-guard.ts`). The guard is cell-relative because the counter accumulates across
-    chained cells. Only `repair-exhausted` and `lost-stream-start-bounded` are exempt, over `rtc`.
+    chained cells. Only `repair-exhausted`, `lost-stream-start-bounded`, `relayed-gap-renewal` and
+    `relayed-unreceipted-gap-renewal` are exempt, over `rtc`.
     In a demonstration that was not committed, a sender that never releases seq 2 over `rtc`, with
     the receiver's checks loosened to 1 and 3, failed the guarded cell on `assert-none-skipped` and
     passed unguarded. `relayed-gap-renewal` passed in five `rtc` runs, where its copy came 2.48
@@ -4736,6 +4737,24 @@ The third question and its options, word for word as put to the maintainer on 20
     give-up. Ruled 2026-12-16, "Keep time, fix tests (Recommended)": the give-up time stays, both
     cells expect the skip, the app told and the rest in order, and a new cell proves a message lost
     once is repaired through a relay.
+  - **The relayed cells after the ruling.** `relayed-gap-renewal` and
+    `relayed-unreceipted-gap-renewal` still fail unless an origin admitted gap request 3 (2
+    unreceipted) that a relay sent for its far receiver. Each origin then holds its second send
+    until every receiver cued that it gave it up: each states `ordering-skip` of 2 alone, reason
+    `gave-up`, on that origin's track (`gave-up-2-<origin>`); the owner and recipient-b, where the
+    lane's recording listener runs, are told the same skip with the conversation's key and sender
+    (`told-gave-up-2-<origin>`, the `ordering-track-break-reported` storage event); the third is
+    delivered in order. The released copy is not delivered: no page counts more than the first and
+    third of each track once its origins read their handles. The receipted origin reads the second's
+    handle `failed`, `receipt-exhausted`. `relayed-loss-repair` (over `rtc` and
+    `rtc-with-ws-fallback`, three-agent) runs a receipted track of six sends from the sender, then
+    from the owner, on a reshaped path: the origin loses its own frame of the third, a relay its
+    forward of the fifth. Every handle reads `acknowledged`, every receiver receives every send in
+    order and omits nothing, and its skip guard holds. A runner too loaded to repair through the
+    relay before the give-up fails it by name: the lost send's
+    `assert-lost-<seq>-repaired-before-a-receiver-gave-it-up`, and the guard. The three-agent family
+    over `rtc` is 3,007 s at worst with the three cells, so `ALM_LANE_FAMILY_TIMEOUT_MS` is 3,100 s:
+    the new cell at one send past each loss is 730 s, and each further send adds 58 s.
 - Reason: by the last timer the sender has not answered the page's three requests, so waiting
   longer gains nothing from it. The maintainer's question stated the price, and the record keeps it.
 - Corrected fact: "Missing message" said the page asks four times over 7 to 10.5 s, then waits
@@ -4767,7 +4786,12 @@ The third question and its options, word for word as put to the maintainer on 20
   `packages/tests/shared/alm/inbound/al-inbound-held-slot-pass.test.ts`,
   `packages/tests/shared/multicast/rtc-relay-gap-give-up.test.ts`,
   `packages/tests/shared-web/messages/browser-ordering-track-breaks.test.ts`,
-  `packages/tests/shared-test/alm-cell-skip-guard.test.ts`
+  `packages/tests/shared-test/alm-cell-skip-guard.test.ts`,
+  `packages/shared-test/rallar-bb-test/conformance/alm/scenarios/relay-path/relayed-gap-renewal.ts`,
+  `packages/shared-test/rallar-bb-test/conformance/alm/scenarios/relay-path/relayed-loss-repair.ts`,
+  `packages/shared-test/rallar-bb-test/conformance/alm/lane/alm-lane-family-timeout-ms.ts`,
+  `packages/tests/shared-test/alm-relayed-gap-renewal.test.ts`,
+  `packages/tests/shared-test/alm-relayed-loss-repair.test.ts`
 - Source: the step back on #1179 and the maintainer's eight answers, 2026-12-12, 2026-12-13 and
   2026-12-16; #1185.
 

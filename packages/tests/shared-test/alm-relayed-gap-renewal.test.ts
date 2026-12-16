@@ -23,7 +23,19 @@ import {
     resolveWaitTimeoutFromEpochMs
 } from '@shared-test/rallar-bb-test/wait/resolve-wait-match-result-references.ts';
 import { resolveLatestWaitEvent } from '@shared-test/rallar-bb-test/wait/wait-event-match.ts';
-import type { ALInboundDispatchDisposition } from '@shared/alm/inbound/al-inbound-runtime-diagnostics.ts';
+import { BrowserOrderingTrackBreaks } from '@shared-web/browser/messages/browser-ordering-track-breaks.ts';
+import { newALUnicastMessage, type ALMessage } from '@shared/al-contracts/al-contract.ts';
+import { toALOrderingTrackKey } from '@shared/al-contracts/al-runtime.ts';
+import type {
+    ALInboundDispatchDisposition,
+    ALInboundOrderingSkipReason,
+    ALInboundRuntimeDiagnosticsEvent
+} from '@shared/alm/inbound/al-inbound-runtime-diagnostics.ts';
+import {
+    recordALInboundOrderingSkips,
+    toALInboundOrderingSkips
+} from '@shared/alm/inbound/track-break/record-al-inbound-ordering-skips.ts';
+import type { ALStorageEvent } from '@shared/alm/storage/al-storage-event.ts';
 import type { GroupLayoutIdentity } from '@shared/api/group-lifecycle/group-layout-identity.ts';
 
 import { toConformanceInput } from './alm-conformance-test-input.ts';
@@ -33,17 +45,24 @@ const RUN_ID = 'run-relayed-gap-renewal';
 const ROLES: readonly AlmConformanceRole[] = ['sender', 'receiver', 'recipient-b'];
 const ORIGINS: readonly AlmConformanceRole[] = ['sender', 'receiver'];
 const SEQS = [1, 2, 3] as const;
-/** The receivers' last request leaves at most (1 + 2 + 4) s, each interval stretched 1.5 times, after the gap opened. */
+/** The receivers give the held send up at most (1 + 2 + 4) s, each interval stretched 1.5 times, after the gap opened. */
 const HOLD_BUDGET_MS = (1_000 + 2_000 + 4_000) * 1.5 + 19_500;
 const RELEASE_BUDGET_MS = 30_000;
 /**
- * The slowest recorded three-agent family over rtc in front of the two cells: run 46060486161 took 881 s for the family,
- * of which the two cells took 76 s and 94 s.
+ * The slowest recorded three-agent family over rtc in front of its relayed cells: run 46060486161 took 881 s for the
+ * family, of which the two relayed gap renewal cells took 76 s and 94 s; `relayed-loss-repair` did not yet run.
  */
 const THREE_AGENT_FAMILY_BEFORE_THE_CELLS_MS = 711_000;
+/** Each cell, and the state its origin reads each handle in: the given-up second's, then the first's and third's. */
 const CELLS = [
-    { key: 'relayed-gap-renewal', requestNumber: 3, ack: 'receiver', handleState: 'acknowledged' },
-    { key: 'relayed-unreceipted-gap-renewal', requestNumber: 2, ack: 'none', handleState: 'transport-accepted' }
+    { key: 'relayed-gap-renewal', requestNumber: 3, ack: 'receiver', givenUpState: 'failed', handleState: 'acknowledged' },
+    {
+        key: 'relayed-unreceipted-gap-renewal',
+        requestNumber: 2,
+        ack: 'none',
+        givenUpState: 'transport-accepted',
+        handleState: 'transport-accepted'
+    }
 ] as const;
 
 type RelayedGapRenewalKey = (typeof CELLS)[number]['key'];
@@ -57,8 +76,9 @@ interface OriginRecord {
     readonly requestNumber: number;
 }
 
+/** The cell as the lane builds it: its spec installs the recording track break listener on every run. */
 function toScenario(key: RelayedGapRenewalKey): AlmConformanceScenario & { readonly recipientB: RallarBlackBoxTestRecipe; } {
-    const scenario = createAlmConformanceRecipes(toConformanceInput('rtc'))
+    const scenario = createAlmConformanceRecipes({ ...toConformanceInput('rtc'), recoveryOwner: 'record' })
         .find((candidate) => candidate.scenarioKey === key);
     if (scenario?.recipientB === undefined) {
         throw new Error(`The generated ${key} scenario must declare recipient-b.`);
@@ -77,18 +97,22 @@ function toOtherRoles(role: AlmConformanceRole): readonly AlmConformanceRole[] {
     return ROLES.filter((candidate) => candidate !== role);
 }
 
+/** A wait of the origin's hold, whose deadline is the hold budget counted from its third send. */
+function isHoldWait(command: RallarBlackBoxTestCommand): boolean {
+    return command.kind === 'wait' && command.timeoutFrom?.endsWith('-send-3.endedAtEpochMs}') === true;
+}
+
 /**
  * The longest the recipe's commands from `firstId` to `lastId`, both included, can run one after another. The origin's
- * two request waits share one budget from its third send, so the range counts the first and leaves the second out.
+ * waits during its hold share one budget from its third send, so the range counts that budget once.
  */
 function toRangeMs(recipe: RallarBlackBoxTestRecipe, firstId: string, lastId: string): number {
     const ids = toCommandIds(recipe);
     const range = recipe.commands.slice(ids.indexOf(firstId), ids.indexOf(lastId) + 1);
-    const firstRequestWait = range.find((command) => command.commandId?.includes('-gap-request-'));
     expect(range.at(-1)?.commandId).toBe(lastId);
     return range
-        .filter((command) => !command.commandId?.includes('-gap-request-') || command === firstRequestWait)
-        .reduce((sum, command) => sum + (command.timeoutMs ?? Number.NaN), 0);
+        .filter((command) => !isHoldWait(command))
+        .reduce((sum, command) => sum + (command.timeoutMs ?? Number.NaN), HOLD_BUDGET_MS);
 }
 
 /**
@@ -239,6 +263,99 @@ function toReleaseEvent(effectId: string, decision: 'claim-settled' | ALInboundD
     return { eventId: `${decision}-${effectId}`, kind: 'diagnostic', topic: 'rallar.browser.alm.inbound_diagnostics', atEpochMs: 1, payload: { data } };
 }
 
+/** The peer id each role states on the cue channel, as the recorded cue arrivals name it. */
+const PEER_IDS: Readonly<Record<AlmConformanceRole, string>> = {
+    sender: 'sender-session',
+    receiver: 'owner-session',
+    'recipient-b': 'recipient-b-session',
+    successor: 'successor-session',
+    sibling: 'sibling-session',
+    'publisher-b': 'publisher-b-session'
+};
+
+/** `origin`'s copy of `seq` on its track of the cell `key`, as the page admitted it. */
+function toTrackCopy(key: RelayedGapRenewalKey, origin: AlmConformanceRole, seq: number): ALMessage {
+    const msg = newALUnicastMessage({
+        createdAtEpochMs: 1,
+        senderId: PEER_IDS[origin],
+        route: { topicId: 'alm.conformance', resourceId: `message-${seq}`, contextId: 'room-alm' },
+        toPeerId: PEER_IDS['recipient-b'],
+        typeId: 'alm.conformance',
+        resource: { seq },
+        options: { ttlMs: 60_000 }
+    });
+    return { ...msg, ordering: { orderingKey: `alm-rtc-${key}:${origin}`, seq, epoch: 0 } };
+}
+
+/** The `ordering-skip` the page's runtime states, through the product's own statement, for `origin`'s track. */
+function toSkipEvent(
+    key: RelayedGapRenewalKey,
+    origin: AlmConformanceRole,
+    skip: Readonly<{ seqs: readonly number[]; reason: ALInboundOrderingSkipReason; }>
+): ALInboundRuntimeDiagnosticsEvent {
+    const stated: ALInboundRuntimeDiagnosticsEvent[] = [];
+    recordALInboundOrderingSkips((event) => stated.push(event), {
+        workerId: 'inbound-worker',
+        carrier: 'rtc',
+        skips: toALInboundOrderingSkips(toALOrderingTrackKey(toTrackCopy(key, origin, 1))!, skip.seqs, skip.reason)
+    });
+    return stated[0]!;
+}
+
+/** What a page that listens is told of the skip, through the product's own listener set, as its storage port states it. */
+function toToldEvent(key: RelayedGapRenewalKey, origin: AlmConformanceRole, skip: ALInboundRuntimeDiagnosticsEvent): ALStorageEvent {
+    const stored: ALStorageEvent[] = [];
+    const breaks = new BrowserOrderingTrackBreaks({ nowMs: () => 1 });
+    breaks.onOrderingTrackBreak(() => {});
+    const connect = breaks.bindConnect((event) => stored.push(event));
+    connect.onOrderedAdmission(toTrackCopy(key, origin, 1));
+    connect.toDiagnosticsSink(() => {})(skip);
+    return stored[0]!;
+}
+
+function toDiagnosticEvent(topic: string, data: object): RallarBlackBoxTestEvent {
+    return { eventId: `${topic}-${JSON.stringify(data)}`, kind: 'diagnostic', topic, atEpochMs: 1, payload: { data } };
+}
+
+/** `page`'s wait `name`, its references to the peer ids each role stated on the cue channel resolved. */
+function toResolvedMatch(key: RelayedGapRenewalKey, page: AlmConformanceRole, name: string) {
+    const recipe = toOriginOrMemberRecipe(toScenario(key), page);
+    const wait = toCommand(recipe, `alm-rtc-${key}-${page}-${name}`);
+    if (wait?.kind !== 'wait') {
+        throw new Error(`${page} has no wait ${name}.`);
+    }
+    const resultCache = Object.fromEntries(
+        toOtherRoles(page).map((role) => {
+            const commandId = `alm-rtc-${key}-cues-${page}-cue-${role}-here-received`;
+            return [
+                commandId,
+                {
+                    commandId,
+                    kind: 'wait',
+                    ok: true,
+                    status: 'ok',
+                    value: { event: { payload: { senderId: PEER_IDS[role] } } },
+                    startedAtEpochMs: 1,
+                    endedAtEpochMs: 2,
+                    durationMs: 1
+                } satisfies RallarBlackBoxTestResult
+            ];
+        })
+    );
+    return resolveWaitMatchResultReferences(wait.match, resultCache).fold(({ reference }) => {
+        throw new Error(`Unresolved reference: ${reference}`);
+    }, (resolved) => resolved);
+}
+
+function toOriginOrMemberRecipe(scenario: ReturnType<typeof toScenario>, role: AlmConformanceRole): RallarBlackBoxTestRecipe {
+    return role === 'sender' ? scenario.sender : role === 'receiver' ? scenario.receiver : scenario.recipientB;
+}
+
+/** Each page that receives `origin`'s track. */
+function toTrackReceivers(origin: AlmConformanceRole): readonly AlmConformanceRole[] {
+    return toOtherRoles(origin);
+}
+
 /** The accepted layout two reads of an origin recorded, and where its recipe ended. */
 interface LayoutRecord {
     readonly beforeHold: GroupLayoutIdentity;
@@ -286,8 +403,10 @@ function toLayoutParticipant(
     };
 }
 
-describe.each(CELLS)('the $key cell', ({ key, requestNumber, ack, handleState }) => {
+describe.each(CELLS)('the $key cell', ({ key, requestNumber, ack, givenUpState, handleState }) => {
     const prefix = `alm-rtc-${key}`;
+    /** The state each handle is read in, by sequence. */
+    const handleStates = [handleState, givenUpState, handleState];
     const layout: GroupLayoutIdentity = { groupRevision: 4, presenceRevision: 9, version: 14, state: 'active' };
 
     it('reads each origin\'s accepted layout before its hold and right after its release, asserting nothing', () => {
@@ -328,7 +447,7 @@ describe.each(CELLS)('the $key cell', ({ key, requestNumber, ack, handleState })
     it('names a layout change under the hold even when the origin\'s recipe failed at a later handle', () => {
         const scenario = toScenario(key);
         const replanned = { ...layout, groupRevision: 5 };
-        const failedAt = `${prefix}-sender-observe-${handleState}-2`;
+        const failedAt = `${prefix}-sender-observe-${givenUpState}-2`;
 
         expect(assessAlmLayoutHeld([
             toLayoutParticipant('sender', scenario.sender, { beforeHold: layout, afterRelease: replanned, failedAt })
@@ -376,6 +495,90 @@ describe.each(CELLS)('the $key cell', ({ key, requestNumber, ack, handleState })
         expect(matches(toReleaseEvent(release.replace(/:3$/u, ':2'), 'port-returned'))).toBe(false);
     });
 
+    it.each(ORIGINS)('has every receiver of the %s track wait for its own give-up of the second send alone, then cue it', (origin) => {
+        for (const page of toTrackReceivers(origin)) {
+            const match = toResolvedMatch(key, page, `gave-up-2-${origin}`);
+            const matches = (event: ALInboundRuntimeDiagnosticsEvent) =>
+                resolveLatestWaitEvent([toDiagnosticEvent('rallar.browser.alm.inbound_diagnostics', event)], match) !== undefined;
+            const recipe = toOriginOrMemberRecipe(toScenario(key), page);
+            const ids = toCommandIds(recipe);
+
+            expect(matches(toSkipEvent(key, origin, { seqs: [2], reason: 'gave-up' })), page).toBe(true);
+            expect(matches(toSkipEvent(key, origin, { seqs: [2, 3], reason: 'gave-up' })), page).toBe(false);
+            expect(matches(toSkipEvent(key, origin, { seqs: [3], reason: 'gave-up' })), page).toBe(false);
+            expect(matches(toSkipEvent(key, origin, { seqs: [2], reason: 'held-message-expired' })), page).toBe(false);
+            expect(matches(toSkipEvent(key, toOtherRoles(origin).find((role) => ORIGINS.includes(role))!, { seqs: [2], reason: 'gave-up' })), page)
+                .toBe(false);
+            expect(ids.indexOf(`alm-rtc-${key}-cues-${page}-cue-${page}-gave-up-${origin}`), page)
+                .toBeGreaterThan(ids.indexOf(`alm-rtc-${key}-${page}-gave-up-2-${origin}`));
+        }
+    });
+
+    it.each(ORIGINS)('has each page that listens for track breaks, the owner and recipient-b, told of the %s track\'s skip', (origin) => {
+        const skip = toSkipEvent(key, origin, { seqs: [2], reason: 'gave-up' });
+        for (const page of toTrackReceivers(origin)) {
+            const recipe = toOriginOrMemberRecipe(toScenario(key), page);
+            const ids = toCommandIds(recipe);
+            if (page === 'sender') {
+                expect(toCommand(recipe, `alm-rtc-${key}-${page}-told-gave-up-2-${origin}`), page).toBeUndefined();
+                continue;
+            }
+            const match = toResolvedMatch(key, page, `told-gave-up-2-${origin}`);
+            const told = (event: ALStorageEvent) => resolveLatestWaitEvent([toDiagnosticEvent('rallar.browser.alm.storage', event)], match) !== undefined;
+
+            expect(told(toToldEvent(key, origin, skip)), page).toBe(true);
+            expect(told(toToldEvent(key, origin, toSkipEvent(key, origin, { seqs: [3], reason: 'gave-up' }))), page).toBe(false);
+            expect(told(toToldEvent(key, origin, toSkipEvent(key, origin, { seqs: [2], reason: 'held-message-replaced' }))), page)
+                .toBe(false);
+            expect(ids.indexOf(`alm-rtc-${key}-${page}-told-gave-up-2-${origin}`), page)
+                .toBe(ids.indexOf(`alm-rtc-${key}-${page}-gave-up-2-${origin}`) + 1);
+        }
+    });
+
+    it('records track breaks on the owner\'s and recipient-b\'s connects alone, as the lane installs its listener', () => {
+        const scenario = toScenario(key);
+        const records = (recipe: RallarBlackBoxTestRecipe) =>
+            recipe.commands.some((command) => command.kind === 'rtc.connect' && JSON.stringify(command).includes('"recoveryOwner":"record"'));
+
+        expect([scenario.sender, scenario.receiver, scenario.recipientB].map(records)).toEqual([false, true, true]);
+    });
+
+    it('bounds recipient-b\'s give-up waits from its entry into each track by that track\'s budget', () => {
+        const scenario = toScenario(key);
+        for (const origin of ORIGINS) {
+            const page = `${prefix}-recipient-b`;
+
+            expect(toCommand(scenario.recipientB, `${page}-gave-up-2-${origin}`), origin).toMatchObject({
+                timeoutFrom: `{resultCache.${page}-entered-${origin}.value.event.atEpochMs}`,
+                timeoutMs: toTrackBudgetMs(toOriginOrMemberRecipe(scenario, origin), `${prefix}-${origin}`)
+            });
+        }
+    });
+
+    it('proves no page receives the released second: its count stays put once every origin it hears read its handles', () => {
+        const scenario = toScenario(key);
+        for (const page of ROLES) {
+            const recipe = toOriginOrMemberRecipe(scenario, page);
+            const ids = toCommandIds(recipe);
+            const origins = ORIGINS.filter((origin) => origin !== page);
+            const count = 2 * origins.length;
+            const reads = origins.map((origin) => ids.indexOf(`alm-rtc-${key}-cues-${page}-cue-${origin}-read-received`));
+
+            expect(toCommand(recipe, `${prefix}-${page}-received-${count}`), page).toMatchObject({ count, absent: false });
+            expect(toCommand(recipe, `${prefix}-${page}-received-${count + 1}`), page).toMatchObject({ count: count + 1, absent: true });
+            expect(Math.min(...reads), page).toBeGreaterThan(ids.indexOf(`${prefix}-${page}-received-${count}`));
+            expect(ids.indexOf(`${prefix}-${page}-received-${count + 1}`), page).toBe(Math.max(...reads) + 1);
+        }
+    });
+
+    it('exempts the cell from the skip guard over rtc, where every receiver gives the second up by design', () => {
+        const scenario = toScenario(key);
+
+        for (const recipe of [scenario.receiver, scenario.recipientB]) {
+            expect(toCommandIds(recipe).some((id) => id.endsWith('-assert-none-skipped')), recipe.recipeId).toBe(false);
+        }
+    });
+
     it('runs over rtc alone, three-agent, in a room it reshapes', () => {
         for (const carrier of ALM_CONFORMANCE_CARRIERS) {
             const keys = createAlmConformanceRecipes(toConformanceInput(carrier)).map((scenario) => scenario.scenarioKey);
@@ -387,27 +590,33 @@ describe.each(CELLS)('the $key cell', ({ key, requestNumber, ack, handleState })
         expect(scenario.roles).toEqual(ROLES);
     });
 
-    it(`holds each origin's second send until it admitted request ${requestNumber} from both receivers, then releases it`, () => {
+    it(`holds each origin's second send past request ${requestNumber} from both receivers until both cued they gave it up`, () => {
         const scenario = toScenario(key);
-        for (const [role, recipe] of [['sender', scenario.sender], ['receiver', scenario.receiver]] as const) {
+        for (const [role, recipe] of toOriginRecipes(scenario)) {
             const ids = toCommandIds(recipe);
             const page = `${prefix}-${role}`;
-            const waits = ROLES.filter((recipient) => recipient !== role)
-                .map((recipient) => ids.indexOf(`${page}-gap-request-${requestNumber}-for-${recipient}`));
+            const cues = `alm-rtc-${key}-cues-${role}`;
+            const requests = toOtherRoles(role).map((recipient) => ids.indexOf(`${page}-gap-request-${requestNumber}-for-${recipient}`));
+            const gaveUp = toOtherRoles(role).map((recipient) => ids.indexOf(`${cues}-cue-${recipient}-gave-up-${role}-received`));
             const releases = ids.flatMap((id, index) => id.startsWith(`${page}-release-message-2`) ? [index] : []);
 
             expect(ids.indexOf(`${page}-hold-message-2-rtc`)).toBeLessThan(ids.indexOf(`${page}-send-3`));
-            expect(waits.every((index) => index > ids.indexOf(`${page}-send-3`)), role).toBe(true);
-            expect(releases, role).toEqual([Math.max(...waits) + 1]);
+            expect(requests.every((index) => index > ids.indexOf(`${page}-send-3`)), role).toBe(true);
+            expect(Math.min(...gaveUp), role).toBeGreaterThan(Math.max(...requests));
+            expect(releases, role).toEqual([Math.max(...gaveUp) + 1]);
         }
     });
 
-    it('gives both of an origin\'s request waits one budget counted from its third send', () => {
+    it('gives every wait of an origin\'s hold one budget counted from its third send', () => {
         const scenario = toScenario(key);
         for (const [role, recipe] of toOriginRecipes(scenario)) {
             const page = `${prefix}-${role}`;
-            const waits = toOtherRoles(role)
-                .map((recipient) => toCommand(recipe, `${page}-gap-request-${requestNumber}-for-${recipient}`));
+            const cues = `alm-rtc-${key}-cues-${role}`;
+            const waits = [
+                ...toOtherRoles(role).map((recipient) => toCommand(recipe, `${page}-gap-request-${requestNumber}-for-${recipient}`)),
+                toCommand(recipe, `${page}-gave-up-2-${ORIGINS.find((origin) => origin !== role)}`),
+                ...toOtherRoles(role).map((recipient) => toCommand(recipe, `${cues}-cue-${recipient}-gave-up-${role}-received`))
+            ];
 
             expect(waits, role).toEqual(waits.map(() =>
                 expect.objectContaining({
@@ -415,6 +624,7 @@ describe.each(CELLS)('the $key cell', ({ key, requestNumber, ack, handleState })
                     timeoutFrom: `{resultCache.${page}-send-3.endedAtEpochMs}`
                 })
             ));
+            expect(recipe.commands.filter(isHoldWait), role).toEqual(waits);
         }
     });
 
@@ -445,7 +655,7 @@ describe.each(CELLS)('the $key cell', ({ key, requestNumber, ack, handleState })
         const scenario = toScenario(key);
         for (const [role, recipe] of toOriginRecipes(scenario)) {
             const page = `${prefix}-${role}`;
-            const lifetimeMs = toRangeMs(recipe, `${page}-send-2`, `${page}-observe-${handleState}-2`);
+            const lifetimeMs = toRangeMs(recipe, `${page}-send-2`, `${page}-observe-${givenUpState}-2`);
             const sends = SEQS.map((seq) => toCommand(recipe, `${page}-send-${seq}`));
 
             expect(sends, role).toEqual(SEQS.map(() => expect.objectContaining({ kind: 'messages.send', timeoutMs: 10_000, ttlMs: lifetimeMs })));
@@ -457,7 +667,7 @@ describe.each(CELLS)('the $key cell', ({ key, requestNumber, ack, handleState })
         for (const [role, recipe] of toOriginRecipes(scenario)) {
             const page = `${prefix}-${role}`;
 
-            expect(SEQS.map((seq) => toCommand(recipe, `${page}-observe-${handleState}-${seq}`)?.timeoutMs), role)
+            expect(SEQS.map((seq) => toCommand(recipe, `${page}-observe-${handleStates[seq - 1]}-${seq}`)?.timeoutMs), role)
                 .toEqual([10_000, RELEASE_BUDGET_MS, 10_000]);
         }
     });
@@ -481,9 +691,9 @@ describe.each(CELLS)('the $key cell', ({ key, requestNumber, ack, handleState })
         }
     });
 
-    it('extends every role\'s run budget by the cell\'s longest step', () => {
+    it('extends every role\'s run budget by the cell\'s longest step, the longer of the two tracks\' budgets', () => {
         const scenario = toScenario(key);
-        const trackBudgetMs = toTrackBudgetMs(scenario.sender, `${prefix}-sender`);
+        const trackBudgetMs = Math.max(...toOriginRecipes(scenario).map(([role, recipe]) => toTrackBudgetMs(recipe, `${prefix}-${role}`)));
 
         for (const recipe of [scenario.sender, scenario.receiver, scenario.recipientB]) {
             expect(computeAlmRecipeRunTimeoutMs(recipe, LANE_RECIPE_RUN_MS), recipe.recipeId)
@@ -536,7 +746,33 @@ describe.each(CELLS)('the $key cell', ({ key, requestNumber, ack, handleState })
         expect(admits(requestNumber + 1, 'peer-session')).toBe(false);
     });
 
-    it(`sends each origin's track with ack ${ack} on a key of its own and reads every handle ${handleState}`, () => {
+    it(`reads the given-up second's handle ${givenUpState}${ack === 'receiver' ? ' with its receipt exhausted' : ''}`, () => {
+        const scenario = toScenario(key);
+        for (const [role, recipe] of toOriginRecipes(scenario)) {
+            const page = `${prefix}-${role}`;
+            const ids = toCommandIds(recipe);
+            const read = ids.indexOf(`${page}-observe-${givenUpState}-2`);
+
+            expect(read, role).toBeGreaterThan(ids.indexOf(`${page}-release-message-2-rtc`));
+            expect(toCommand(recipe, ids[read + 1]!), role).toMatchObject(
+                ack === 'receiver'
+                    ? {
+                        kind: 'assert',
+                        source: `resultCache.${page}-observe-failed-2.value.failure.kind`,
+                        operator: 'equals',
+                        expected: 'receipt-exhausted'
+                    }
+                    : {
+                        kind: 'assert',
+                        source: `resultCache.${page}-observe-transport-accepted-2.value.state`,
+                        operator: 'matches',
+                        expected: '^(transport-accepted|acknowledged)$'
+                    }
+            );
+        }
+    });
+
+    it(`sends each origin's track with ack ${ack} on a key of its own and reads the first and third handles ${handleState}`, () => {
         const scenario = toScenario(key);
         for (const [role, recipe] of [['sender', scenario.sender], ['receiver', scenario.receiver]] as const) {
             const page = `${prefix}-${role}`;
@@ -547,7 +783,7 @@ describe.each(CELLS)('the $key cell', ({ key, requestNumber, ack, handleState })
             );
             expect(sends, role).toEqual([1, 2, 3].map((seq) => [ack, `${prefix}:${role}`, seq]));
             for (const index of [1, 2, 3]) {
-                expect(toCommand(recipe, `${page}-observe-${handleState}-${index}`), `${role} ${index}`).toBeDefined();
+                expect(toCommand(recipe, `${page}-observe-${handleStates[index - 1]}-${index}`), `${role} ${index}`).toBeDefined();
             }
         }
     });
@@ -599,14 +835,19 @@ describe.each(CELLS)('the $key cell', ({ key, requestNumber, ack, handleState })
     });
 });
 
-describe('the three-agent family over rtc with both relayed gap renewal cells', () => {
-    it('keeps the three-agent family\'s worst case, each cell failed and waited out, inside the family\'s limit', () => {
-        // In a shuffled order either cell may be followed by another, so each counts the wait it leaves.
-        const [receipted, unreceipted] = CELLS.map(({ key }) => {
-            const scenario = toScenario(key);
+describe('the three-agent family over rtc with its relayed cells', () => {
+    it('keeps the family\'s worst case, each relayed cell failed and waited out, inside the family\'s limit', () => {
+        // In a shuffled order any cell may be followed by another, so each counts the wait it leaves.
+        const cellsMs = ['relayed-gap-renewal', 'relayed-unreceipted-gap-renewal', 'relayed-loss-repair'].map((key) => {
+            const scenario = createAlmConformanceRecipes({ ...toConformanceInput('rtc'), recoveryOwner: 'record' })
+                .find((candidate) => candidate.scenarioKey === key);
+            if (scenario?.recipientB === undefined) {
+                throw new Error(`The generated ${key} scenario must declare recipient-b.`);
+            }
             return computeAlmLaneWorstCaseCellMs([scenario.sender, scenario.receiver, scenario.recipientB]);
         });
 
-        expect(THREE_AGENT_FAMILY_BEFORE_THE_CELLS_MS + receipted! + unreceipted!).toBeLessThan(ALM_LANE_FAMILY_TIMEOUT_MS);
+        expect(cellsMs.reduce((sumMs, cellMs) => sumMs + cellMs, THREE_AGENT_FAMILY_BEFORE_THE_CELLS_MS))
+            .toBeLessThan(ALM_LANE_FAMILY_TIMEOUT_MS);
     });
 });

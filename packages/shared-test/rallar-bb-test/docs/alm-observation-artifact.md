@@ -368,7 +368,7 @@ window is derived from them in
 Other budgets were added or raised where a GitHub runner's work outlasted the wait that covered it, not
 where a product deadline was missed: `churn-bounded-tracks` extends its recipes' run budget by its
 receiver's count, which fails on a stall rather than a fixed window, and `buffered-track-drains` by its
-cue wait; a family's limit is 40 minutes
+cue wait; a family's limit is 3,100 s
 ([`conformance/alm/lane/alm-lane-family-timeout-ms.ts`](../conformance/alm/lane/alm-lane-family-timeout-ms.ts));
 a publish loop's attempt observes for 15 s, and a publication published once gives its one send the same
 15 s to reach durable admission; a poll starts its attempts for one phase and its deadline

@@ -886,23 +886,34 @@ on the cue channel before the owner cues `start`; then the sender and the owner 
 originate an ordered track of three on an ordering key of its own (`ack: 'receiver'`
 in the first cell, `ack: 'none'` in the second), wait until both receivers entered the
 track at the first, hold the second send by its message id and send the third. Each
-origin releases its hold only once its outbound `control-admission` diagnostics
-committed a gap request numbered 3 or later (2 or later in the unreceipted cell) from
-each receiver, matched by the receiver's peer id and the request number as a floor: a
-later request can commit first. Both request waits share one hold budget of 30 s,
-counted from the end of the origin's third send (`timeoutFrom`): the 10.5 s the
-receivers' renewal schedule takes at its most stretched, and 19.5 s for the relay and
-the origin's commit, a remainder the cell asserts nothing about. Every receiver enters
-each origin's track at the first, releases the third from its buffer and hands it to
-its application (the release's `dispatch-decision` reads `port-returned`), and omits
-nothing; that wait counts the track budget from the page's entry into the track: the
-budgets of the origin's commands from its first send's admission to its release, plus
-30 s. Each origin reads its three handles `acknowledged` (`transport-accepted`
-unreceipted), the held send's within a release budget of 30 s from the start of its
-read. Each send states a lifetime, the sum of the origin's command budgets from the
-held send to its handle with the hold counted once, so the held send outlives the
-hold, the release and the repair. Every role's run budget is extended by the track
-budget, the cell's longest step. Each origin reads its accepted layout right before
+origin first waits until its outbound `control-admission` diagnostics committed a gap
+request numbered 3 or later (2 or later in the unreceipted cell) from each receiver,
+matched by the receiver's peer id and the request number as a floor: a later request
+can commit first. Request 3 is a browser session's last: its last renewal timer gives
+the second send up instead (D1109). So the origin keeps its hold, states its own
+give-up of the other origin's second, and releases only once each receiver cued that it
+gave this origin's second up. A receiver's give-up is its `ordering-skip` inbound
+diagnostic of 2 alone, reason `gave-up`, on that track (`gave-up-2-<origin>`); on the
+owner and recipient-b, whose connects install the lane's recording listener, the
+`ordering-track-break-reported` storage event names the same skip with the
+conversation's ordering key and sender (`told-gave-up-2-<origin>`). Every wait of the
+hold shares one hold budget of 30 s, counted from the end of the origin's third send
+(`timeoutFrom`): the 10.5 s the receivers' give-up takes at its most stretched, and
+19.5 s for the relay, the origin's commit and the cues, a remainder the cell asserts
+nothing about. Every receiver enters each origin's track at the first, releases the
+third from its buffer and hands it to its application (the release's
+`dispatch-decision` reads `port-returned`), and omits nothing; that wait counts the
+track budget from the page's entry into the track: the budgets of the origin's
+commands from its first send's admission to its release, plus 30 s. The released copy
+is not delivered: once every origin it hears read its handles, no page has received
+more than the first and third of each track. Each origin reads its first and third
+handles `acknowledged` (`transport-accepted` unreceipted) and the second's within a
+release budget of 30 s from the start of its read: `failed` with `receipt-exhausted`
+in the receipted cell, taken by its carrier in the other. Both are exempt from the
+skip guard over `rtc`. Each send states a lifetime, the sum of the origin's command
+budgets from the held send to its handle with the hold counted once, so the held send
+outlives the hold, the release and the give-up. Every role's run budget is extended by
+the longer of the two tracks' budgets, the cell's longest step. Each origin reads its accepted layout right before
 its hold and right after its release (`path-before-hold`, `path-after-release`), two
 reads that assert nothing. The lane's scripts start the API with an RTT re-plan age of
 120 s, far longer than any hold measured, so an RTT re-plan is not expected under a
@@ -917,6 +928,20 @@ passed, failed or was cancelled. No hosted manifest carries either. A cell of th
 during its hold leaves its sends alive for up to their lifetime, holding each origin's durable lane,
 so the lane now waits them out before the next cell on the same pages starts ("A failed cell's
 sends" in `alm-observation-artifact.md`); whether that removes the CI knock-on is to be confirmed on CI.
+
+`relayed-loss-repair` (`scenarios/relay-path/`, three-agent, `rtc` and `rtc-with-ws-fallback`, full
+scope) proves a loss on a relayed path is repaired while the track goes on. On the reshaped path the
+sender's track runs, then the owner's: six receipted ordered sends each, one publication cadence (2 s)
+apart. The origin rewrites one frame of its third send without its proof (`strip-proof`, `remaining: 1`),
+so its first hop refuses it; once every handle of the first four read `acknowledged` and the other two
+pages armed the same one-frame loss, the relay that forwards the fifth loses that forward. Every handle
+reads `acknowledged`, a lost one within its lifetime; every page receives each other track in full and
+omits nothing; and the cell's skip guard (`HOP_ORDERED`) holds on the owner and recipient-b. A runner too
+loaded to carry the repair through the relay before a browser receiver's give-up (D1109) fails the cell by
+name: the origin reads the lost send's handle `failed` with `receipt-exhausted`, which
+`assert-lost-<seq>-repaired-before-a-receiver-gave-it-up` names before `assert-reached-<seq>` fails. Its
+worst case, 730 s, with the two gap renewal cells puts the three-agent family over `rtc` at 3,007 s, under
+the family's limit of 3,100 s (`alm-lane-family-timeout-ms.ts`).
 
 A scenario definition's optional `connect.minReadyPeers` sets the readiness its roles' connects wait for;
 absent, each connect waits for every other agent of the cell.
