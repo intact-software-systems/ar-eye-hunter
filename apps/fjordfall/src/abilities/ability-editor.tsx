@@ -1,7 +1,6 @@
 import {
     Check,
     ChevronRight,
-    Sparkles,
     X
 } from 'lucide-react';
 import {
@@ -29,7 +28,7 @@ import { DemoButton } from './demo-button.tsx';
 import { PortalPicker } from './portal-picker.tsx';
 import { TravelAppearance } from './travel-appearance.tsx';
 import { groundSpeed } from './travel-design.ts';
-import { WorldEffectSettings } from './world-effect-settings.tsx';
+import { WorldEffectChoice, WorldEffectSettings } from './world-effect-settings.tsx';
 
 const help: Record<Ability, string> = {
     Drive: 'Steer your creation across the ground.',
@@ -80,15 +79,7 @@ export function AbilityEditor(focus: AbilityFocus) {
     return (
         <>
             <h2>What can {item.name} do?</h2>
-            {!studio.room && (
-                <button
-                    aria-label="World effect"
-                    aria-pressed={!!item.worldEffect}
-                    onClick={() => select({ name: 'World effect', item })}
-                >
-                    <Sparkles /> World effect {item.worldEffect && ' · ' + item.worldEffect}
-                </button>
-            )}
+            <WorldEffectChoice {...focus} open={() => select({ name: 'World effect', item })} />
             <div className="ability-grid">
                 {abilities.map((ability) => {
                     const active = item.abilities?.enabled.includes(ability) ?? false;

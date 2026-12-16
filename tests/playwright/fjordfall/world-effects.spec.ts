@@ -2,6 +2,32 @@ import { expect, test } from '@playwright/test';
 
 import { button, drawBoot, picture, place } from './studio-controls.ts';
 
+test('the full Stop instruction stays above the sticky actions for Call companion', async ({ page }) => {
+    await page.goto('/#studio');
+    await button(page, 'Try the trout').click();
+    await place(page);
+    await button(page, 'World effect').click();
+    await button(page, 'Call companion').click();
+    const instructions = page.getByText(/4 m radius.*Stop/);
+    await expect(instructions).toBeInViewport({ ratio: 1 });
+    expect(
+        await instructions.evaluate((paragraph) => {
+            const { left, bottom } = paragraph.getBoundingClientRect();
+            return document.elementFromPoint(left + 2, bottom - 2) === paragraph;
+        })
+    ).toBe(true);
+});
+
+test('editing a race explains why world effects cannot be added to a gate', async ({ page }) => {
+    await page.goto('/#studio');
+    for (const name of ['Build', 'Games', 'Race', 'Enter world', 'Edit world', 'First gate', 'Abilities']) {
+        await button(page, name).click();
+    }
+    await expect(button(page, 'Drive')).toBeVisible();
+    await expect(button(page, 'World effect')).toHaveCount(0);
+    await expect(page.getByText('World effects are unavailable during games.')).toBeVisible();
+});
+
 test('a flying boot can start and stop a decorative rainbow without leaving the seat', async ({ page }) => {
     await page.goto('/#studio');
     await drawBoot(page);

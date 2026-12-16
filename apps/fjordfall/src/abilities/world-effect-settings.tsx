@@ -22,6 +22,20 @@ const effectHelp: Record<WorldEffect, string> = {
     'Call companion': 'Invite nearby ground companions with Follow. They return to following you when the call ends.'
 };
 
+export function WorldEffectChoice({ studio, item, open }: RuleFocus & { readonly open: () => void; }) {
+    if (studio.room) {
+        return null;
+    }
+    if (studio.snapshot().world.game) {
+        return <p>World effects are unavailable during games.</p>;
+    }
+    return (
+        <button aria-label="World effect" aria-pressed={!!item.worldEffect} onClick={open}>
+            <Sparkles /> World effect {item.worldEffect && ' · ' + item.worldEffect}
+        </button>
+    );
+}
+
 export function WorldEffectSettings({ studio, item, close }: RuleFocus & { readonly close: () => void; }) {
     const [kind, choose] = useState<WorldEffect>(item.worldEffect ?? 'Rainbow trail');
     const draft = { ...item, worldEffect: kind };
@@ -58,8 +72,9 @@ export function WorldEffectSettings({ studio, item, close }: RuleFocus & { reado
             </div>
             <p>{effectHelp[kind]}</p>
             <p>
-                In solo play, tap Start near your drawing. The effect follows it for {effectSeconds} s within a{' '}
-                {effectRadius} m radius. Tap Stop to end it early.
+                Solo play · Tap Start nearby. The effect follows your drawing for {effectSeconds} s in a {effectRadius}
+                {' '}
+                m radius. Stop anytime.
             </p>
             {worldEffect && <button disabled={busy} onClick={() => keep(withoutEffect)}>Remove ability</button>}
             <div className="row try-actions">
