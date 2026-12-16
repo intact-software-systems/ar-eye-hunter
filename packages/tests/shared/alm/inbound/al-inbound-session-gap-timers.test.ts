@@ -195,9 +195,10 @@ describe('a session whose one gap breaks into many pieces', { timeout: 60_000 },
             { advanceMs: 500 },
             ...repaired.map((seq) => session({ seq, priorSeq: seq - 1, ttlMs }))
         ]);
+        // Built now, so each later copy lives long enough to arrive.
         const steps: Step[] = [];
         for (let seq = 61; seq <= 80; seq += 1) {
-            steps.push({ advanceMs: 2_000 }, session({ seq, priorSeq: seq - 1, ttlMs }));
+            steps.push({ advanceMs: 2_000 }, session({ seq, priorSeq: seq - 1, ttlMs: LONG_TTL_MS }));
         }
         const outcome = await runSteps(fixture, steps);
 

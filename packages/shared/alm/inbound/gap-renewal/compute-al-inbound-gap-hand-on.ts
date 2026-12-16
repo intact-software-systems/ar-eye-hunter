@@ -3,6 +3,7 @@ import { AL_FIRST_GAP_RENEWAL_REQUEST_NUMBER } from '../../../al-contracts/al-me
 import type { ALOrderingTrackSnapshot, ALSeqRange } from '../../../al-contracts/al-runtime.ts';
 import type { ALBufferedOrderedMessageSnapshot } from '../../al-runtime-state-snapshots.ts';
 import { computeALOrderingMissingRanges } from '../../compute-al-ordering-observation.ts';
+import { computeALInboundWaitedSeq } from '../admission/al-inbound-delivery-progress.ts';
 import type { ALOrderingObserver } from '../admission/resolve-al-ordering-observer-role.ts';
 import type { ALInboundGapRenewalEffect } from '../al-inbound-admission-store.ts';
 import { toALInboundMessageReference } from '../al-inbound-canonical-message.ts';
@@ -17,7 +18,7 @@ import type { ALInboundLiveGapTimer } from './read-al-inbound-live-gap-timers.ts
 
 export interface ToALInboundUntimedRunRowsInput {
     readonly namespace: string;
-    /** The filled timer handing on; each first timer copies its track and audience. */
+    /** The timer each first timer copies its track and audience from, and its message when no live copy is behind. */
     readonly payload: ALInboundGapRenewalEffect;
     readonly carrier: ALDeliveryCarrier;
     readonly untimed: readonly ALSeqRange[];
@@ -45,27 +46,29 @@ export function computeALInboundSessionHeldGap(
     return missing.length === 0 ? undefined : { from: missing[0]!.from, to: missing.at(-1)!.to };
 }
 
-/** A live timer of the gap's lowest run that is due and whose next request would be past the last: its hold ends. */
-export function resolveALInboundDueLastGapTimer(
-    timers: readonly ALInboundLiveGapTimer[],
-    lowest: ALSeqRange,
-    stretch: number
-): ALInboundLiveGapTimer | undefined {
-    return timers.find((timer) =>
-        timer.due && timer.payload.range.from <= lowest.to && timer.payload.range.to >= lowest.from &&
-        computeALGapRenewalDelayMs(timer.payload.requestNumber + 1, stretch) === undefined
-    );
+/** Whether a live timer has run, or is running, its last request: the gap it covers may be given up now. */
+export function isALInboundGapTimerPastLast(timer: ALInboundLiveGapTimer, stretch: number): boolean {
+    return timer.due && computeALGapRenewalDelayMs(timer.payload.requestNumber + 1, stretch) === undefined;
 }
 
-/** The runs of `missing` that none of `timed` covers. */
+/** Whether a live copy's record steps over `seq`: the sender said it is another page's, so it is not missing here. */
+export function isALInboundSeqSteppedOver(
+    seq: number,
+    live: readonly Pick<ALBufferedOrderedMessageSnapshot, 'seq' | 'plan'>[]
+): boolean {
+    return live.some((copy) => computeALInboundWaitedSeq(copy.plan.orderingRuntime, copy.seq) < seq && seq < copy.seq);
+}
+
+/** The runs of `missing` that none of `timed` covers and no live copy's record steps over. */
 export function computeALInboundUntimedRanges(
     missing: readonly ALSeqRange[],
-    timed: readonly ALSeqRange[]
+    timed: readonly ALSeqRange[],
+    live: readonly Pick<ALBufferedOrderedMessageSnapshot, 'seq' | 'plan'>[]
 ): readonly ALSeqRange[] {
     return missing.flatMap((run) => {
         const covered = new Set<number>();
-        for (const range of timed) {
-            for (let seq = Math.max(run.from, range.from); seq <= Math.min(run.to, range.to); seq += 1) {
+        for (let seq = run.from; seq <= run.to; seq += 1) {
+            if (timed.some((range) => range.from <= seq && range.to >= seq) || isALInboundSeqSteppedOver(seq, live)) {
                 covered.add(seq);
             }
         }
@@ -73,24 +76,26 @@ export function computeALInboundUntimedRanges(
     });
 }
 
-/** A first timer over each untimed run, named for the lowest live copy held behind it, due as an arrival's first. */
+/**
+ * A first timer over each untimed run, due as an arrival's first. It names the lowest live copy held behind the run, or
+ * with none the message `payload` names, only as the copy its requests name: the timer reads the track by its key.
+ */
 export function toALInboundUntimedRunRows(
     input: ToALInboundUntimedRunRowsInput
 ): readonly ALInboundDurableEffectWrite[] {
     const dueAtMs = input.nowMs + computeALGapRenewalDelayMs(AL_FIRST_GAP_RENEWAL_REQUEST_NUMBER, input.stretch)!;
-    return input.untimed.flatMap((range) => {
+    return input.untimed.map((range) => {
         const behind = input.buffered.filter((copy) =>
             copy.seq > range.to
         ).sort((left, right) => left.seq - right.seq)[0];
-        if (behind === undefined) {
-            return [];
-        }
         const first: ALInboundGapRenewalEffect = {
             ...input.payload,
             range,
             requestNumber: AL_FIRST_GAP_RENEWAL_REQUEST_NUMBER,
-            message: toALInboundMessageReference(behind.msg),
-            traceId: behind.msg.id.traceId
+            ...(behind === undefined ? {} : {
+                message: toALInboundMessageReference(behind.msg),
+                traceId: behind.msg.id.traceId
+            })
         };
         const row = computeALInboundWorkEntry({
             namespace: input.namespace,
@@ -101,6 +106,6 @@ export function toALInboundUntimedRunRows(
             carrier: input.carrier,
             signsForRecipient: false
         });
-        return [toALInboundWorkEntryDueAt(row, dueAtMs)];
+        return toALInboundWorkEntryDueAt(row, dueAtMs);
     });
 }

@@ -269,8 +269,12 @@ function createReceiver(receiver: Lane, name: string, state: CaseState): Inbound
                 return;
             }
             for (let seq = event.fromSeq; seq <= event.throughSeq; seq += 1) {
+                // Another page's sequence is not held to the floor: one that is missing again once the copy whose record
+                // stepped over it expired may lie in an older timer's range, which cannot tell when that copy expired.
                 const openedAtMs = state.openedAtMs.get(seq);
-                if (!state.forOthers.has(seq) && (openedAtMs === undefined || Date.now() - openedAtMs < GIVE_UP_FLOOR_MS)) {
+                const early = !state.forOthers.has(seq) &&
+                    (openedAtMs === undefined || Date.now() - openedAtMs < GIVE_UP_FLOOR_MS);
+                if (early) {
                     state.faults.add('given-up-early');
                 }
             }
@@ -336,13 +340,14 @@ async function checkRule(
         { length: Math.max(...position.bufferedSeqs) - position.lastContiguousSeq - 1 },
         (_, offset) => position.lastContiguousSeq + 1 + offset
     ).filter((seq) => !position.bufferedSeqs.includes(seq));
-    for (const seq of [...state.openedAtMs.keys()].filter((seq) => !unheld.includes(seq))) {
+    const missing = unheld.filter((seq) => !live.some((copy) => computeALInboundWaitedSeq(copy.plan.orderingRuntime, copy.seq) < seq && seq < copy.seq));
+    // A run opens when it is missing: revealed, or missing again once the copy whose record stepped over it expired.
+    for (const seq of [...state.openedAtMs.keys()].filter((seq) => !missing.includes(seq))) {
         state.openedAtMs.delete(seq);
     }
-    for (const seq of unheld.filter((seq) => !state.openedAtMs.has(seq))) {
+    for (const seq of missing.filter((seq) => !state.openedAtMs.has(seq))) {
         state.openedAtMs.set(seq, nowMs);
     }
-    const missing = unheld.filter((seq) => !live.some((copy) => computeALInboundWaitedSeq(copy.plan.orderingRuntime, copy.seq) < seq && seq < copy.seq));
     if (missing.length === 0) {
         return;
     }
@@ -353,7 +358,9 @@ async function checkRule(
             state.faults.add('two-timers');
         }
         if (own.length > 0) {
-            if (!own.some((timer) => timer.runnable && timer.livesForTrack(state.openedAtMs.get(run.from)!))) {
+            const ownSeq = run.seqs.find((seq) => !state.forOthers.has(seq));
+            const openedAtMs = ownSeq === undefined ? 0 : state.openedAtMs.get(ownSeq)!;
+            if (!own.some((timer) => timer.runnable && timer.livesForTrack(openedAtMs))) {
                 state.faults.add('timer-cannot-run');
             }
             continue;

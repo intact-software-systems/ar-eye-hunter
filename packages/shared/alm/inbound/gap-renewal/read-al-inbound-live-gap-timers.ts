@@ -1,6 +1,6 @@
 import { AL_DELIVERY_CARRIERS } from '../../../al-contracts/al-control-value-codec.ts';
 import type { QueueBoxResourceEntryRepository, ResourceInboxWorkPage } from '../../../queuebox/queue-box-types.ts';
-import { EntityStatus, NOT_COMPLETED_RETRYABLE_STATUSES } from '../../../queuebox/ResourceEntry.ts';
+import { EntityStatus } from '../../../queuebox/ResourceEntry.ts';
 import { resolveALWorkEntryDueAtMs } from '../../work/read-al-work-ready-at.ts';
 import type { ALInboundGapRenewalEffect } from '../al-inbound-admission-store.ts';
 import {
@@ -10,6 +10,16 @@ import {
 } from '../al-inbound-work-entry.ts';
 
 const AL_INBOUND_GAP_TIMER_PAGE_SIZE = 100;
+/**
+ * A lane running a timer moves its row between statuses while another lane reads them one status at a time: retrying
+ * rows are read again after the reserved ones, so a row released or claimed between two reads is still found.
+ */
+const STATUS_READ_ORDER: readonly EntityStatus[] = [
+    EntityStatus.NEW,
+    EntityStatus.RETRY,
+    EntityStatus.RESERVED,
+    EntityStatus.RETRY
+];
 
 export interface ReadALInboundLiveGapTimersInput {
     readonly workQueue: Pick<QueueBoxResourceEntryRepository, 'readWorkPage'>;
@@ -24,30 +34,30 @@ export interface ReadALInboundLiveGapTimersInput {
 export interface ALInboundLiveGapTimer {
     readonly effect: ALPersistedInboundEffect;
     readonly payload: ALInboundGapRenewalEffect;
-    /** Not running now, and due or already run once: a waiting one is released to run again later. */
+    /** Running now, due, or already run once: a waiting one is released to run again later. */
     readonly due: boolean;
 }
 
 /**
- * The track's timers still to run, on every carrier's lane of the namespace: one key-ordered pass over
- * each lane's pending, retrying and reserved rows, so its cost grows with the namespace's unfinished inbound work.
+ * The track's timers still to run, on every carrier's lane of the namespace: key-ordered passes over each lane's
+ * pending, retrying and reserved rows, so its cost grows with the namespace's unfinished inbound work.
  */
 export async function readALInboundLiveGapTimers(
     input: ReadALInboundLiveGapTimersInput
 ): Promise<readonly ALInboundLiveGapTimer[]> {
-    const timers: ALInboundLiveGapTimer[] = [];
+    const timers = new Map<string, ALInboundLiveGapTimer>();
     for (const carrier of AL_DELIVERY_CARRIERS) {
-        for (const status of NOT_COMPLETED_RETRYABLE_STATUSES) {
+        for (const status of STATUS_READ_ORDER) {
             await readTimers(input, { typeId: toALInboundWorkType(input.namespace, carrier), status }, timers);
         }
     }
-    return timers;
+    return [...timers.values()];
 }
 
 async function readTimers(
     input: ReadALInboundLiveGapTimersInput,
     scope: Readonly<{ typeId: string; status: EntityStatus; }>,
-    timers: ALInboundLiveGapTimer[]
+    timers: Map<string, ALInboundLiveGapTimer>
 ): Promise<void> {
     let cursor: ResourceInboxWorkPage.Cursor | null = null;
     do {
@@ -67,11 +77,10 @@ async function readTimers(
                 payload.kind === 'renew-gap' && payload.trackKey === input.trackKey &&
                 effect.effectId !== input.exceptEffectId
             ) {
-                timers.push({
+                timers.set(effect.effectId, {
                     effect,
                     payload,
-                    due: entry.status === EntityStatus.RETRY ||
-                        (entry.status === EntityStatus.NEW && resolveALWorkEntryDueAtMs(entry) <= input.nowMs)
+                    due: entry.status !== EntityStatus.NEW || resolveALWorkEntryDueAtMs(entry) <= input.nowMs
                 });
             }
         }
