@@ -1,5 +1,8 @@
 # Fjordfall
 
+[Graphics and atmosphere · A living Nordic world](graphics-and-atmosphere.md)
+describes the twelve phases, with playable examples and visual comparisons.
+
 Run `npm --workspace fjordfall run dev` from the repository root and open
 [the studio](http://localhost:5181). Solo play works without login or an API process.
 Worlds are local to the browser profile. Use **Worlds → Export** to take an editable
@@ -22,7 +25,7 @@ GLB models. The full-resolution WebP already uses image compression. The measure
 excludes transport headers, multiplayer traffic and player files.
 
 The [build](vite.config.ts) puts the [starter](src/start.ts) in the page and holds the
-game tags in a template. On first use, the [worker](offline.ts) verifies the complete
+game tags in a template. On first use, the [worker](offline.ts) verifies the core
 build before the game requests its assets. A separate request for `index.html` checks
 that the page belongs to the same build. Returning players can start from the installed
 copy while the browser checks for updates. A host with a strict script policy must
@@ -198,6 +201,19 @@ Paint over a clump, then **Undo** to bring it back.
 site, set **Vegetation** to zero when designing Grasslands or start with
 **Blank world**. Decorative plants let you select the ground through them.
 Trees made from editable blocks still work like other blocks.
+
+### Alpine Flowers
+
+Open [Settings](first-play/phone-optional-scenery.png) to see the download
+size before choosing **Download Alpine Flowers**. Wait for **Saved offline**.
+Revisit Grasslands or a spring meadow. The same plants grow in the same
+places, with violet bells and blue spruce. **Remove Alpine Flowers**
+restores the usual shapes, even offline. The choice applies to this browser.
+You can keep playing and editing without the download.
+
+| [Base meadow](first-play/phone-base-meadow.png) | [Alpine Flowers](first-play/phone-alpine-meadow.png) |
+| --- | --- |
+| ![Blue and yellow flowers near the windmill](first-play/phone-base-meadow.png) | ![Pink and violet flowers below blue spruce](first-play/phone-alpine-meadow.png) |
 
 ### Find the way home at dusk
 

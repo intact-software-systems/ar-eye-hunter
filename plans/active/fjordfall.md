@@ -210,7 +210,7 @@ handoff stalled. Explore visible connections and queues if needed.
 | --- | --- | --- |
 | Creativity | Preview the landing spot and trace which machines receive each arrival signal | A player invents a way across a broken bridge and can explain what makes it work. |
 | Living worlds | Several companions with separate memories, friendships, gardens, villages built from drawings, keepsakes and a journal | A returning player recognises a place they changed and finds a reason to revisit it. |
-| [Graphics and atmosphere](fjordfall-graphics-and-atmosphere.md) | Start with living water and wind in the vegetation. Build towards a Nordic storybook world shaped by player drawings. | The drawing remains easy to recognise on a small screen. Compare the same route on real devices before increasing detail. |
+| [Graphics and atmosphere](../../apps/fjordfall/graphics-and-atmosphere.md) | Start with living water and wind in the vegetation. Build towards a Nordic storybook world shaped by player drawings. | The drawing remains easy to recognise on a small screen. Compare the same route on real devices before increasing detail. |
 | Creative adventures | Restore missing colours, wake a giant with music or exhibit inventions at a festival. Explore Cloud Kingdom and the Deep Blue first. | Different creations can solve the same problem. |
 | Playing together | Private invitations, visits, cooperative building, races and sharing copies by choice | Each participant can tell what stays private, what visitors can change and how to leave. |
 
