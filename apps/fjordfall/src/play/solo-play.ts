@@ -221,14 +221,14 @@ export class SoloPlay {
             this.passThroughMarkers = new Set(world.game.objectives.map((goal) => goal.object));
         }
         if (world.game && fantasyDestination(world.game)) {
-            this.passThroughMarkers = new Set(
-                world.game.objectives.filter((goal) => goal.kind === 'Checkpoint' || goal.kind === 'Craft').map((
-                    goal
-                ) => goal.object)
-            );
-            this.pickups = new Set(
-                world.game.objectives.filter((goal) => goal.kind === 'Collect').map((goal) => goal.object)
-            );
+            const markers = world.game.objectives.filter((goal) => goal.kind === 'Checkpoint' || goal.kind === 'Craft');
+            const pickups = world.game.objectives.filter((goal) => goal.kind === 'Collect');
+            if (markers.length) {
+                this.passThroughMarkers = new Set(markers.map((goal) => goal.object));
+            }
+            if (pickups.length) {
+                this.pickups = new Set(pickups.map((goal) => goal.object));
+            }
         }
         this.spawn = world.game?.spawn ?? swimShore(world);
         if (world.game) {
