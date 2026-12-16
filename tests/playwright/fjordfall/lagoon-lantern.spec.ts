@@ -100,10 +100,15 @@ test.describe('lagoon on an unreliable connection', () => {
 });
 
 async function expectLanternVisit(page: Page) {
-    const lit = page.getByRole('status').filter({ hasText: /Lantern lit/i });
-    await expect(lit).toBeVisible({ timeout: 15000 });
-    await expect(lit).toBeHidden({ timeout: 15000 });
-    await expect(lit).toBeVisible({ timeout: 20000 });
+    // The autonomous return takes nearly twelve simulation seconds at five ticks per frame at most.
+    const software = test.info().project.name !== 'phone';
+    if (software) {
+        test.setTimeout(150000);
+    }
+    const lit = page.getByRole('status', { name: 'Shore lantern' }).filter({ hasText: /Lantern lit/i });
+    await expect(lit).toBeVisible({ timeout: software ? 45000 : 15000 });
+    await expect(lit).toBeHidden({ timeout: software ? 30000 : 15000 });
+    await expect(lit).toBeVisible({ timeout: software ? 60000 : 20000 });
 }
 
 test('the compact landscape notice stays between the controls while following and steering', async ({ page }) => {

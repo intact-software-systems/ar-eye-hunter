@@ -1,5 +1,27 @@
-import { expect, test } from '@playwright/test';
+import {
+    expect,
+    test,
+    type Page
+} from '@playwright/test';
+
 import { button, picture } from './studio-controls.ts';
+
+async function expectSoloWin(page: Page) {
+    // Under software rendering, 18 wall seconds advanced the course clock by only three.
+    const timeout = test.info().project.name === 'phone' ? 18000 : 45000;
+    await expect(page.getByText(/solo won/)).toBeVisible({ timeout });
+}
+
+async function finishCourse(page: Page) {
+    await page.keyboard.down('w');
+    try {
+        await expectSoloWin(page);
+    }
+    finally {
+        await page.keyboard.up('w');
+    }
+}
+
 test('play an editable race, finish and restart', async ({ page }) => {
     await page.goto('/#studio');
     await button(page, 'Build').click();
@@ -8,9 +30,7 @@ test('play an editable race, finish and restart', async ({ page }) => {
     await expect(page.getByLabel('Time limit')).toHaveValue('90');
     await button(page, 'Enter world').click();
     await expect(page.getByText(/Pass the blue gates/)).toBeVisible();
-    await page.keyboard.down('w');
-    await expect(page.getByText(/solo won/)).toBeVisible({ timeout: 18000 });
-    await page.keyboard.up('w');
+    await finishCourse(page);
     await button(page, 'Reset').click();
     await expect(page.getByText(/solo won/)).toBeHidden();
 });
@@ -49,17 +69,14 @@ test('walk the reef and recover three treasures underwater', async ({ page, brow
     await expect(page.getByText(/Underwater · 2.4 m deep/)).toBeVisible();
     await expect(page.getByText(/Find the pearl/)).toBeVisible();
     await picture(page, 'reef');
-    const won = page.getByText(/solo won/);
     if (test.info().project.name === 'desktop') {
-        await page.keyboard.down('w');
-        await expect(won).toBeVisible({ timeout: 18000 });
-        await page.keyboard.up('w');
+        await finishCourse(page);
     }
     else if (browserName === 'webkit') {
         const stick = (await button(page, 'Movement stick').boundingBox())!;
         await page.mouse.move(stick.x + stick.width / 2, stick.y + 8);
         await page.mouse.down();
-        await expect(won).toBeVisible({ timeout: 18000 });
+        await expectSoloWin(page);
         await page.mouse.up();
     }
     else {
@@ -67,7 +84,7 @@ test('walk the reef and recover three treasures underwater', async ({ page, brow
         const touch = await page.context().newCDPSession(page);
         const point = { id: 1, x: stick.x + stick.width / 2, y: stick.y + 8 };
         await touch.send('Input.dispatchTouchEvent', { type: 'touchStart', touchPoints: [point] });
-        await expect(won).toBeVisible({ timeout: 18000 });
+        await expectSoloWin(page);
         await touch.send('Input.dispatchTouchEvent', { type: 'touchEnd', touchPoints: [] });
     }
     await expect(page.getByText(/Pearl · Coral · Shell/)).toBeVisible();
@@ -145,9 +162,7 @@ test('make a crafting station from two treasures and use the result', async ({ p
     await button(page, 'Undo').click();
     await expect(page.getByLabel('Crafted item')).toHaveValue('Sun charm');
     await button(page, 'Enter world').click();
-    await page.keyboard.down('w');
-    await expect(page.getByText(/solo won/)).toBeVisible({ timeout: 18000 });
-    await page.keyboard.up('w');
+    await finishCourse(page);
     await expect(page.getByText(/Sun charm/).first()).toBeVisible();
 });
 

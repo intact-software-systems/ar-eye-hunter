@@ -1,6 +1,7 @@
 import {
     expect,
-    test,
+    test as base,
+    type Browser,
     type Page
 } from '@playwright/test';
 import { randomUUID } from 'node:crypto';
@@ -11,6 +12,19 @@ import {
     place,
     worldFile
 } from './studio-controls.ts';
+
+// Two simultaneous WebGL games can stall one another for seconds on the same software renderer.
+const test = base.extend<{ peer: Browser; }>({
+    peer: async ({ playwright, launchOptions }, use) => {
+        const browser = await playwright.chromium.launch(launchOptions);
+        try {
+            await use(browser);
+        }
+        finally {
+            await browser.close();
+        }
+    }
+});
 
 interface Player {
     readonly page: Page;
@@ -136,9 +150,9 @@ test('independent edits converge, stay in one room and survive rejoining without
     expect(await exported(guest.page)).toEqual(privateWorld);
 });
 
-test('simultaneous seat claims produce one driver and ending play restores the authored creation', async ({ page, browser, baseURL }) => {
+test('simultaneous seat claims produce one driver and ending play restores the authored creation', async ({ page, peer, baseURL }) => {
     const host = await startPlayer(page);
-    const guest = await startPlayer(await browser.newPage({ baseURL }));
+    const guest = await startPlayer(await peer.newPage({ baseURL }));
     await button(page, 'Try the trout').click();
     await place(page);
     await button(page, 'Drive').click();
@@ -208,9 +222,9 @@ test('four players including phone and tablet share one canvas and a fifth canno
     await leave(page);
 });
 
-test('a guest can leave during graphics loss without ending play for the host', async ({ page, browser, baseURL }) => {
+test('a guest can leave during graphics loss without ending play for the host', async ({ page, peer, baseURL }) => {
     const host = await startPlayer(page);
-    const guest = await startPlayer(await browser.newPage({ baseURL }));
+    const guest = await startPlayer(await peer.newPage({ baseURL }));
     await button(guest.page, 'Try the trout').click();
     await expect(button(guest.page, 'Saved')).toBeVisible();
     const original = await exported(guest.page);
@@ -345,9 +359,9 @@ test('play together allows a designer promotion without giving placement authori
     await leave(page);
 });
 
-test('an owner can revoke carrying during play and grant it again', async ({ page, browser, baseURL }) => {
+test('an owner can revoke carrying during play and grant it again', async ({ page, peer, baseURL }) => {
     const host = await startPlayer(page);
-    const guest = await startPlayer(await browser.newPage({ baseURL }));
+    const guest = await startPlayer(await peer.newPage({ baseURL }));
     await button(page, 'Try the trout').click();
     await place(page);
     await button(page, 'Pick up').click();
@@ -555,10 +569,10 @@ test('drawing markers support keyboard placement and end on escape or changing w
     await leave(page);
 });
 
-test('a shared meeting point offers optional directions and clears on a new round', async ({ page, browser, baseURL }) => {
+test('a shared meeting point offers optional directions and clears on a new round', async ({ page, peer, baseURL }) => {
     const host = await startPlayer(page);
     const guest = await startPlayer(
-        await browser.newPage({ baseURL, viewport: { width: 820, height: 1024 }, hasTouch: true })
+        await peer.newPage({ baseURL, viewport: { width: 820, height: 1024 }, hasTouch: true })
     );
     await together(guest, await share(host, 'View only'));
     await expect(button(guest.page, 'Guest · 1')).toBeVisible();
@@ -624,9 +638,9 @@ test('keep a shared project locally and reopen it after leaving and reloading', 
     await leave(page);
 });
 
-test('a phone diver can read the depth, route and score together in a shared reef', async ({ page, browser, baseURL }) => {
+test('a phone diver can read the depth, route and score together in a shared reef', async ({ page, peer, baseURL }) => {
     const host = await startPlayer(page);
-    const phone = await browser.newPage({ baseURL, viewport: { width: 390, height: 844 }, hasTouch: true });
+    const phone = await peer.newPage({ baseURL, viewport: { width: 390, height: 844 }, hasTouch: true });
     const guest = await startPlayer(phone);
     await button(page, 'Build').click();
     await button(page, 'Games').click();
@@ -652,9 +666,9 @@ test('a phone diver can read the depth, route and score together in a shared ree
     await leave(page);
 });
 
-test('builders see one gate as a guest builds first and the host finishes', async ({ page, browser, baseURL }) => {
+test('builders see one gate as a guest builds first and the host finishes', async ({ page, peer, baseURL }) => {
     const host = await startPlayer(page);
-    const visitor = await browser.newPage({ baseURL });
+    const visitor = await peer.newPage({ baseURL });
     const guest = await startPlayer(visitor);
     await button(page, 'Build').click();
     await button(page, 'Games').click();
@@ -677,9 +691,9 @@ test('builders see one gate as a guest builds first and the host finishes', asyn
     await leave(page);
 });
 
-test('a room shares the crafting result while each player keeps a separate inventory', async ({ page, browser, baseURL }) => {
+test('a room shares the crafting result while each player keeps a separate inventory', async ({ page, peer, baseURL }) => {
     const host = await startPlayer(page);
-    const visitor = await browser.newPage({ baseURL });
+    const visitor = await peer.newPage({ baseURL });
     const guest = await startPlayer(visitor);
     await button(page, 'Build').click();
     await button(page, 'Games').click();
@@ -702,9 +716,9 @@ test('a room shares the crafting result while each player keeps a separate inven
     await leave(page);
 });
 
-test('quest dialogue stays personal as a host moves ahead of a phone guest', async ({ page, browser, baseURL }) => {
+test('quest dialogue stays personal as a host moves ahead of a phone guest', async ({ page, peer, baseURL }) => {
     const host = await startPlayer(page);
-    const phone = await browser.newPage({ baseURL, viewport: { width: 390, height: 844 }, hasTouch: true });
+    const phone = await peer.newPage({ baseURL, viewport: { width: 390, height: 844 }, hasTouch: true });
     const guest = await startPlayer(phone);
     await button(page, 'Build').click();
     await button(page, 'Games').click();
@@ -725,9 +739,9 @@ test('quest dialogue stays personal as a host moves ahead of a phone guest', asy
     await leave(page);
 });
 
-test('a phone guest sees both rounds and the host total', async ({ page, browser, baseURL }) => {
+test('a phone guest sees both rounds and the host total', async ({ page, peer, baseURL }) => {
     const host = await startPlayer(page);
-    const phone = await browser.newPage({ baseURL, viewport: { width: 390, height: 844 }, hasTouch: true });
+    const phone = await peer.newPage({ baseURL, viewport: { width: 390, height: 844 }, hasTouch: true });
     const guest = await startPlayer(phone);
     await button(page, 'Build').click();
     await button(page, 'Games').click();
@@ -754,9 +768,9 @@ test('a phone guest sees both rounds and the host total', async ({ page, browser
     await leave(page);
 });
 
-test('collaboration adventure needs a participating guest and keeps credit with the host', async ({ page, browser, baseURL }) => {
+test('collaboration adventure needs a participating guest and keeps credit with the host', async ({ page, peer, baseURL }) => {
     const host = await startPlayer(page);
-    const visitor = await browser.newPage({ baseURL, viewport: { width: 390, height: 844 }, hasTouch: true });
+    const visitor = await peer.newPage({ baseURL, viewport: { width: 390, height: 844 }, hasTouch: true });
     const guest = await startPlayer(visitor);
     await button(page, 'Help').click();
     await expect(button(page, 'Start collaboration')).toBeVisible({ timeout: 2000 });
@@ -800,9 +814,9 @@ test('collaboration adventure needs a participating guest and keeps credit with 
     await expect(visitor.getByText('Collaboration complete', { exact: true })).toHaveCount(0);
 });
 
-test('a shared day cycle follows the room and leaves the private world untouched', async ({ page, browser, baseURL }) => {
+test('a shared day cycle follows the room and leaves the private world untouched', async ({ page, peer, baseURL }) => {
     const host = await startPlayer(page);
-    const phone = await browser.newPage({ baseURL, viewport: { width: 390, height: 844 }, hasTouch: true });
+    const phone = await peer.newPage({ baseURL, viewport: { width: 390, height: 844 }, hasTouch: true });
     const guest = await startPlayer(phone);
     const original = await exported(phone);
     await button(page, 'Build').click();
@@ -935,10 +949,12 @@ test('builders see a friend hover over the same trout face without painting it',
 
     const bounds = (await guest.boundingBox())!;
     const touch = await visitor.context().newCDPSession(visitor);
-    await touch.send('Input.dispatchTouchEvent', {
-        type: 'touchStart',
-        touchPoints: [{ x: bounds.x + bounds.width / 2, y: bounds.y + bounds.height / 2 }]
-    });
+    const x = bounds.x + bounds.width / 2;
+    const y = bounds.y + bounds.height / 2;
+    await touch.send('Input.dispatchTouchEvent', { type: 'touchStart', touchPoints: [{ x, y }] });
+    // A stationary hold opens Creation actions while the other player captures the marker.
+    await touch.send('Input.dispatchTouchEvent', { type: 'touchMove', touchPoints: [{ x: x + 12, y }] });
+    await touch.send('Input.dispatchTouchEvent', { type: 'touchMove', touchPoints: [{ x, y }] });
     await expect(host).toHaveAccessibleDescription(/face.*friend/i, { timeout: 3000 });
     await page.screenshot({ path: test.info().outputPath('build-touch.png') });
     await touch.send('Input.dispatchTouchEvent', { type: 'touchCancel', touchPoints: [] });
