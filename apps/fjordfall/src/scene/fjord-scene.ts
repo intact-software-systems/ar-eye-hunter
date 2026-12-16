@@ -11,6 +11,7 @@ import { cameraDepth } from '../terrain/swimming-water.ts';
 import type { TerrainTool } from '../terrain/terrain-editor.tsx';
 import { groundLevel } from '../terrain/voxel-world.ts';
 import type { CompanionHouse } from '../world/companion-choice.ts';
+import { SPAWN } from '../world/cove.ts';
 import type {
     FjordWorld,
     GroundPoint,
@@ -30,6 +31,7 @@ import { createLandscape } from './landscape/create-landscape.ts';
 import type { Daylight } from './landscape/daylight.ts';
 import { LandscapeEffects } from './landscape/landscape-effects.ts';
 import { LostLighthouse } from './landscape/lost-lighthouse.ts';
+import { Meadow, MeadowBatch } from './landscape/meadow/meadow.ts';
 import { Precipitation } from './landscape/precipitation.ts';
 import { PlayerAvatars, visiblePlayers } from './player-avatars.ts';
 import { ResidentEncounter } from './residents/resident-encounter.ts';
@@ -71,6 +73,7 @@ export class FjordScene {
     private preview: ScenePreview | false = false;
     private terrain?: Terrain;
     private chunks?: TerrainMesh;
+    private readonly meadow: Meadow;
     private readonly brush = new THREE.Box3Helper(new THREE.Box3(), 0x60edc3);
     private pendingChunk = 0;
     private readonly lamps: THREE.PointLight[] = [];
@@ -119,6 +122,8 @@ export class FjordScene {
         this.renderer = new THREE.WebGLRenderer({ canvas, antialias: false });
         try {
             this.daylight = createLandscape(this.scene);
+            this.meadow = new Meadow(this.daylight, models, this.refresh);
+            this.scene.add(this.meadow.root);
             this.effects = new LandscapeEffects(this.scene);
             this.stopPower = observePower(graphics, this.refresh);
             this.reducedMotion.addEventListener('change', this.refresh);
@@ -147,6 +152,7 @@ export class FjordScene {
             this.workshop.visible = false;
         }
         this.terrain = terrain;
+        this.meadow.open(terrain, game?.spawn ?? SPAWN);
         this.lastPlay = undefined;
         this.level = -1;
         for (const child of this.scene.children) {
@@ -228,6 +234,7 @@ export class FjordScene {
         }
         this.markers.show([], this.objects);
         this.avatars.show([]);
+        this.meadow.reserve(objects);
         this.water.show(objects, this.terrain);
         this.animatedPaint = false;
         this.removeOutdated(objects);
@@ -754,6 +761,7 @@ export class FjordScene {
             this.objects.values()
         );
         if (this.chunks && this.terrain) {
+            this.meadow.draw({ center, level, chunks: this.chunks.origins });
             this.chunks.lightWater(this.daylight, {
                 depth,
                 seconds,
@@ -817,6 +825,7 @@ export class FjordScene {
             return;
         }
         this.disposed = true;
+        this.meadow?.dispose();
         this.lighthouse?.dispose();
         this.lastPlay = undefined;
         this.resident?.dispose();
@@ -859,6 +868,9 @@ function configureShadows(node: THREE.Object3D, level: number) {
         shadow.normalBias = .03;
         Object.assign(shadow.camera, { left: -24, right: 24, bottom: -24, top: 24, near: .1, far: 110 });
         shadow.camera.updateProjectionMatrix();
+    }
+    if (node instanceof MeadowBatch) {
+        return;
     }
     if (node instanceof THREE.Mesh && node.material instanceof THREE.MeshLambertMaterial) {
         // Water receives shadows without blocking light to the seabed.

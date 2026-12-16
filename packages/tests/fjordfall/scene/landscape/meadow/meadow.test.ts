@@ -1,0 +1,169 @@
+import * as THREE from 'three';
+import { expect, it } from 'vitest';
+
+import { createTrout } from '../../../../../../apps/fjordfall/src/drawing/create-trout.ts';
+import { Daylight } from '../../../../../../apps/fjordfall/src/scene/landscape/daylight.ts';
+import { Meadow } from '../../../../../../apps/fjordfall/src/scene/landscape/meadow/meadow.ts';
+import { TerrainMesh } from '../../../../../../apps/fjordfall/src/scene/terrain-mesh.ts';
+import { createTerrain, type Terrain } from '../../../../../../apps/fjordfall/src/terrain/landscapes.ts';
+import { starterTerrain } from '../../../../../../apps/fjordfall/src/terrain/starter-terrain.ts';
+import { editTerrain, groundLevel } from '../../../../../../apps/fjordfall/src/terrain/voxel-world.ts';
+import { SPAWN } from '../../../../../../apps/fjordfall/src/world/cove.ts';
+import { createObject, createWorld } from '../../../../../../apps/fjordfall/src/world/fjord-world.ts';
+import { parseRigidModel, ThreeRigidModels } from '../../../../../../packages/game-assets/three/three-rigid-models.ts';
+
+function openMeadow() {
+    const scene = new THREE.Scene();
+    const daylight = new Daylight(scene);
+    const models = new ThreeRigidModels({ files: {}, baseUrl: '', fetch, parse: parseRigidModel });
+    const mesh = new TerrainMesh();
+    const meadow = new Meadow(daylight, models, () => {});
+    scene.add(mesh, meadow.root);
+    function plant(world: Terrain, center = { x: 0, z: 10 }, level = 2) {
+        mesh.update(world, center, 1);
+        while (mesh.buildNext()) {
+        }
+        meadow.open(world, SPAWN);
+        meadow.draw({ chunks: mesh.origins, level, center });
+        const roots: THREE.Vector3[] = [];
+        const matrix = new THREE.Matrix4();
+        scene.traverseVisible((node) => {
+            if (node instanceof THREE.InstancedMesh) {
+                for (let i = 0; i < node.count; i++) {
+                    node.getMatrixAt(i, matrix);
+                    const root = new THREE.Vector3().setFromMatrixPosition(matrix);
+                    if (root.y === groundLevel(world, root)) {
+                        roots.push(root);
+                    }
+                }
+            }
+        });
+        return roots.map((p) => p.toArray()).sort();
+    }
+    function dispose() {
+        meadow.dispose();
+        mesh.dispose();
+        daylight.atmosphere.geometry.dispose();
+        daylight.atmosphere.material.dispose();
+    }
+    return { mesh, meadow, scene, plant, dispose };
+}
+
+it('keeps the meadow rooted across streams, edits and undo even without the kit', () => {
+    const { plant, scene, dispose } = openMeadow();
+    const world = starterTerrain('Grasslands');
+    try {
+        const roots = plant(world);
+        expect(roots.length).toBeGreaterThan(0);
+        expect(roots.some(([x, , z]) => Math.hypot(x, z - 10) < 2)).toBe(false);
+        const [x, y, z] = roots.find(([x, , z]) => Math.abs(x) < 5 && z > 0 && z < 6)!;
+        const ray = new THREE.Raycaster(new THREE.Vector3(x, y + 5, z), new THREE.Vector3(0, -1, 0));
+        expect(ray.intersectObjects(scene.children)[0].point.y).toBe(y);
+        const lake = editTerrain(world, { x: Math.floor(x), y, z: Math.floor(z) }, { mode: 'Lake', material: 'Water', radius: 2 });
+        expect(plant(lake).some(([a, , b]) => a === x && b === z)).toBe(false);
+        plant(world, { x: 64, z: -32 });
+        expect(plant(world)).toEqual(roots);
+        expect(plant({ ...world, seed: 23 })).not.toEqual(roots);
+        expect(plant({ ...world, generation: { vegetation: 0, water: 50, mountains: 50, islands: 50, climate: 'Mild' } })).toEqual([]);
+        expect(plant(createTerrain('Blank world', 256, 715))).toEqual([]);
+    }
+    finally {
+        dispose();
+    }
+});
+it('shares at most five plant batches across visible chunks and keeps them stable while standing', () => {
+    const { scene, plant, dispose } = openMeadow();
+    const world = starterTerrain('Grasslands');
+    function batches() {
+        const result: THREE.InstancedMesh[] = [];
+        scene.traverseVisible((node) => {
+            if (node instanceof THREE.InstancedMesh) {
+                result.push(node);
+            }
+        });
+        return result;
+    }
+    try {
+        plant(world);
+        const before = batches();
+        const buffers = before.map((batch) => batch.instanceMatrix.version);
+        expect(before.length).toBeGreaterThan(0);
+        expect(before.length).toBeLessThanOrEqual(5);
+        plant(world);
+        expect(batches().map((m) => m.uuid)).toEqual(before.map((m) => m.uuid));
+        expect(batches().map((batch) => batch.instanceMatrix.version)).toEqual(buffers);
+        const dense = plant(world);
+        const low = plant(world, SPAWN, 0);
+        expect(low.length).toBeGreaterThan(0);
+        expect(low.length).toBeLessThan(dense.length);
+        expect(plant(world)).toEqual(dense);
+    }
+    finally {
+        dispose();
+    }
+});
+
+it('keeps objects and their approaches clear and restores the patch after a move', () => {
+    const { plant, dispose, meadow } = openMeadow();
+    const terrain = starterTerrain('Grasslands');
+    const parcel = { ...createObject(createWorld('deliver'), 'parcel', { x: 4, z: 4 }), sketch: createTrout(), turns: 1 };
+    try {
+        const aroundParcel = ([x, , z]: number[]) => Math.abs(x - 4) < 2 && Math.abs(z - 4) < 2;
+        const original = plant(terrain);
+        expect(original.some(aroundParcel)).toBe(true);
+        meadow.reserve([parcel]);
+        expect(plant(terrain).some(aroundParcel)).toBe(false);
+        meadow.reserve([]);
+        expect(plant(terrain)).toEqual(original);
+    }
+    finally {
+        dispose();
+    }
+});
+
+it('releases the shared model when leaving the meadow and cancels a return visit before loading', async () => {
+    const scene = new THREE.Scene();
+    const daylight = new Daylight(scene);
+    const kit = new THREE.Group();
+    const grass = new THREE.Mesh(new THREE.BoxGeometry(), new THREE.MeshStandardMaterial());
+    grass.name = 'Grass';
+    grass.geometry.setAttribute('color', new THREE.Float32BufferAttribute(new Float32Array(grass.geometry.getAttribute('position').count * 3), 3));
+    kit.add(grass);
+    let released = false;
+    grass.geometry.addEventListener('dispose', () => {
+        released = true;
+    });
+    const loaded = Promise.withResolvers<void>();
+    const requests: AbortSignal[] = [];
+    const models = new ThreeRigidModels({
+        files: { 'fjord-meadow': [{ file: 'meadow.glb', bytes: 1, textureBytes: 0, textureSize: 0, heightMetres: 2.6, clipSeconds: {} }] },
+        baseUrl: '',
+        fetch: async (_, init) => {
+            if (init?.signal) {
+                requests.push(init.signal);
+            }
+            return new Response(new Uint8Array([1]));
+        },
+        parse: async () => ({ scene: kit, animations: [] })
+    });
+    const meadow = new Meadow(daylight, models, loaded.resolve);
+    const world = starterTerrain('Grasslands');
+    try {
+        meadow.open(world, SPAWN);
+        await loaded.promise;
+        meadow.draw({ chunks: new Map([['0,0', { x: 0, z: 0 }]]), level: 2, center: SPAWN });
+        expect(meadow.root.children.some((child) => child instanceof THREE.InstancedMesh && child.geometry === grass.geometry && child.count > 0)).toBe(true);
+        meadow.open(undefined, SPAWN);
+        await Promise.resolve();
+        expect(released).toBe(true);
+        meadow.open(world, SPAWN);
+        meadow.open(starterTerrain('Blank world'), SPAWN);
+        expect(requests.at(-1)?.aborted).toBe(true);
+        expect(meadow.root.children).toHaveLength(0);
+    }
+    finally {
+        meadow.dispose();
+        daylight.atmosphere.geometry.dispose();
+        daylight.atmosphere.material.dispose();
+    }
+});

@@ -1,0 +1,214 @@
+import * as THREE from 'three';
+
+import type { ThreeRigidModels } from '../../../../../../packages/game-assets/three/three-rigid-models.ts';
+
+import type { Terrain } from '../../../terrain/landscapes.ts';
+import { SPAWN } from '../../../world/cove.ts';
+import type { GroundPoint, WorldObject } from '../../../world/fjord-world.ts';
+import { computeFootprint, projectedRadius, type Footprint } from '../../../world/footprint.ts';
+import type { Daylight } from '../daylight.ts';
+import { computeMeadow, type Plant, type Planting } from './compute-meadow.ts';
+import { createFallbackPlant } from './create-fallback-plant.ts';
+import { createMeadowMaterial } from './meadow-wind.ts';
+
+const travelMargin = 5;
+const plants: readonly Plant[] = ['Grass', 'Flowers', 'Reeds', 'Pine', 'Leaf'];
+
+export namespace Meadow {
+    export interface View {
+        readonly center: GroundPoint;
+        readonly level: number;
+        readonly chunks: ReadonlyMap<string, GroundPoint>;
+    }
+}
+
+export class Meadow {
+    readonly root = new THREE.Group();
+    private readonly models: ThreeRigidModels;
+    private readonly daylight: Daylight;
+    private readonly refresh: () => void;
+    private readonly patches = new Map<string, ReturnType<typeof computeMeadow>>();
+    private readonly batches = new Map<Plant, MeadowBatch>();
+    private lifetime?: AbortController;
+    private world?: Terrain;
+    private spawn: GroundPoint = SPAWN;
+    private objects: readonly WorldObject[] = [];
+    private clearings: Footprint[] = [];
+    private chunks?: ReadonlyMap<string, GroundPoint>;
+    private level = -1;
+    private focus = { x: 0, z: 0 };
+
+    constructor(daylight: Daylight, models: ThreeRigidModels, refresh: () => void) {
+        this.daylight = daylight;
+        this.models = models;
+        this.refresh = refresh;
+    }
+
+    open(world: Terrain | undefined, spawn: GroundPoint) {
+        if (this.world === world && spawn === this.spawn) {
+            return;
+        }
+        this.world = world;
+        this.spawn = spawn;
+        this.patches.clear();
+        this.chunks = undefined;
+        if (world?.landscape !== 'Grasslands' || world.generation?.vegetation === 0) {
+            this.close();
+            return;
+        }
+        if (!this.lifetime) {
+            this.lifetime = new AbortController();
+            for (const kind of plants) {
+                const shape = createFallbackPlant(kind);
+                const batch = new MeadowBatch(kind, shape, this.daylight);
+                this.batches.set(kind, batch);
+                this.root.add(batch);
+            }
+            void this.load(this.lifetime.signal);
+        }
+    }
+
+    private async load(signal: AbortSignal) {
+        const { right } = await this.models.read('fjord-meadow', 0, signal);
+        if (signal.aborted || !right) {
+            return;
+        }
+        for (const [kind, batch] of this.batches) {
+            const part = right.root.getObjectByName(kind);
+            if (part instanceof THREE.Mesh && part.geometry.hasAttribute('color')) {
+                batch.geometry.dispose();
+                batch.geometry = part.geometry;
+                batch.borrowed = true;
+            }
+        }
+        this.refresh();
+    }
+
+    reserve(objects: readonly WorldObject[]) {
+        if (!this.lifetime || this.objects === objects) {
+            return;
+        }
+        this.objects = objects;
+        this.clearings = objects.map((item) => {
+            const box = computeFootprint(item);
+            return { ...box, width: 2 * projectedRadius(box, 0), depth: 2 * projectedRadius(box, Math.PI / 2), yaw: 0 };
+        });
+        this.patches.clear();
+        this.chunks = undefined;
+    }
+
+    draw({ center, chunks, level }: Meadow.View) {
+        const { world, spawn, clearings } = this;
+        if (!world || !this.lifetime) {
+            return;
+        }
+        const moved = Math.hypot(this.focus.x - center.x, this.focus.z - center.z) > travelMargin;
+        if (!moved && this.chunks === chunks && this.level === level) {
+            return;
+        }
+        this.chunks = chunks;
+        this.level = level;
+        this.focus = { x: center.x, z: center.z };
+        for (const key of this.patches.keys()) {
+            if (!chunks.has(key)) {
+                this.patches.delete(key);
+            }
+        }
+        for (const [key, origin] of chunks) {
+            if (!this.patches.has(key)) {
+                this.patches.set(key, computeMeadow({ world, spawn, clearings }, origin));
+            }
+        }
+        for (const [kind, batch] of this.batches) {
+            const reach = kind === 'Pine' ? (level ? 48 : 32) : (level ? 23 : 15);
+            const roots = computeVisiblePlantings({
+                kind,
+                center,
+                level,
+                range: reach + travelMargin,
+                patches: this.patches.values()
+            });
+            batch.plant(roots, level, reach);
+        }
+    }
+
+    private close() {
+        for (const batch of this.batches.values()) {
+            batch.removeFromParent();
+            batch.dispose();
+            if (!batch.borrowed) {
+                batch.geometry.dispose();
+            }
+            batch.material.dispose();
+        }
+        this.batches.clear();
+        this.lifetime?.abort();
+        this.lifetime = undefined;
+        this.objects = [];
+        this.clearings = [];
+    }
+
+    dispose() {
+        this.close();
+        this.patches.clear();
+        this.root.removeFromParent();
+    }
+}
+
+export class MeadowBatch extends THREE.InstancedMesh<THREE.BufferGeometry, THREE.MeshLambertMaterial> {
+    borrowed = false;
+    private readonly reach: THREE.Uniform<number>;
+    constructor(kind: Plant, shape: THREE.BufferGeometry, daylight: Daylight) {
+        const reach = new THREE.Uniform(0);
+        super(shape, createMeadowMaterial(kind, daylight, reach), 256);
+        this.reach = reach;
+        this.name = kind;
+        this.frustumCulled = false;
+        this.raycast = () => {};
+    }
+    plant(roots: Planting[], level: number, reach: number) {
+        if (roots.length > this.instanceMatrix.count) {
+            // Release the old GPU buffer before replacing the attribute that Three tracks on dispose.
+            this.dispose();
+            const capacity = THREE.MathUtils.ceilPowerOfTwo(roots.length);
+            this.instanceMatrix = new THREE.InstancedBufferAttribute(new Float32Array(16 * capacity), 16);
+        }
+        this.reach.value = reach;
+        this.count = roots.length;
+        this.visible = !!roots.length && (this.name !== 'Leaf' || level > 0);
+        this.receiveShadow = level >= 2 && this.name !== 'Leaf';
+        this.castShadow = level >= 2 && this.name === 'Pine';
+        const matrix = new THREE.Matrix4();
+        const scale = new THREE.Vector3();
+        for (const [index, root] of roots.entries()) {
+            matrix.makeRotationY(root.turn);
+            matrix.scale(scale.setScalar(root.scale));
+            matrix.setPosition(root.x, root.y, root.z);
+            this.setMatrixAt(index, matrix);
+        }
+        this.instanceMatrix.needsUpdate = true;
+    }
+}
+
+interface PlantView {
+    readonly kind: Plant;
+    readonly center: GroundPoint;
+    readonly level: number;
+    readonly range: number;
+    readonly patches: Iterable<Record<Plant, Planting[]>>;
+}
+
+function computeVisiblePlantings({ kind, center, level, range, patches }: PlantView) {
+    const roots: Planting[] = [];
+    for (const beds of patches) {
+        for (const root of beds[kind]) {
+            if (!level && kind !== 'Pine' && root.scale < .91) {
+                continue;
+            }
+            if ((root.x - center.x) ** 2 + (root.z - center.z) ** 2 < range ** 2) {
+                roots.push(root);
+            }
+        }
+    }
+    return roots;
+}

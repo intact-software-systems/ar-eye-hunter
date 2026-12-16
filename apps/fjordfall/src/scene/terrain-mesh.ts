@@ -29,14 +29,14 @@ export class TerrainMesh extends THREE.Group {
         }
         else if (view.level > 0) {
             this.ripples ??= new WaterSurface(daylight, this.water);
-            this.ripples.illuminate(daylight, view.level);
+            this.ripples.illuminate(daylight, view.level, this.current?.landscape === 'Grasslands');
             surface = this.ripples;
         }
         if (this.surface === surface) {
             return;
         }
         this.surface = surface;
-        for (const mesh of this.resident.values()) {
+        for (const { mesh } of this.resident.values()) {
             for (const child of mesh.children) {
                 if (child instanceof THREE.Mesh) {
                     child.material = surface;
@@ -46,7 +46,12 @@ export class TerrainMesh extends THREE.Group {
             }
         }
     }
-    private readonly resident = new Map<string, THREE.Mesh>();
+    private readonly resident = new Map<string, { origin: GroundPoint; mesh: THREE.Mesh; }>();
+    private loaded?: ReadonlyMap<string, GroundPoint>;
+    get origins(): ReadonlyMap<string, GroundPoint> {
+        this.loaded ??= new Map([...this.resident].map(([key, chunk]) => [key, chunk.origin]));
+        return this.loaded;
+    }
     private queue: GroundPoint[] = [];
     private center = '';
     update(world: Terrain, point: GroundPoint & { readonly yaw?: number; }, radius: number) {
@@ -97,12 +102,13 @@ export class TerrainMesh extends THREE.Group {
         if (water) {
             mesh.add(new THREE.Mesh(water, this.surface));
         }
-        this.resident.set(chunkKey(point.x, point.z), mesh);
+        this.loaded = undefined;
+        this.resident.set(chunkKey(point.x, point.z), { origin: point, mesh });
         this.add(mesh);
         return true;
     }
     private clearChunks(keep = new Set<string>()) {
-        for (const [id, mesh] of this.resident) {
+        for (const [id, { mesh }] of this.resident) {
             if (!keep.has(id)) {
                 mesh.traverse((node) => {
                     if (node instanceof THREE.Mesh) {
@@ -110,6 +116,7 @@ export class TerrainMesh extends THREE.Group {
                     }
                 });
                 this.remove(mesh);
+                this.loaded = undefined;
                 this.resident.delete(id);
             }
         }
