@@ -9,6 +9,7 @@ import * as THREE from 'three';
 import { createCompanionHouse } from '../scene/companion-house.ts';
 import { CreationMesh } from '../scene/creation-mesh.ts';
 import { disposeTree } from '../scene/dispose-tree.ts';
+import { startLifePerformance, type LifePerformance } from '../scene/life-performance.ts';
 import { SurfaceAtlas } from '../scene/voxel-mesh.ts';
 import type { CompanionHouse, TrickMove } from '../world/companion-choice.ts';
 import type { WorldObject } from '../world/fjord-world.ts';
@@ -26,7 +27,7 @@ interface TrickPose {
     readonly roll: number;
 }
 
-function useStage(drawing: WorldObject) {
+function useStage(drawing: WorldObject, level = 3) {
     const canvas = useRef<HTMLCanvasElement>(null);
     const stage = useRef<ReturnType<typeof createTrickStage> | undefined>(undefined);
     const [failed, setFailed] = useState(false);
@@ -36,7 +37,7 @@ function useStage(drawing: WorldObject) {
             return;
         }
         try {
-            stage.current = createTrickStage(node, drawing);
+            stage.current = createTrickStage(node, drawing, level);
         }
         catch {
             setFailed(true);
@@ -46,8 +47,26 @@ function useStage(drawing: WorldObject) {
             stage.current?.dispose();
             stage.current = undefined;
         };
-    }, [drawing]);
+    }, [drawing, level]);
     return { canvas, stage, failed };
+}
+
+interface LifeStageProps extends LifePerformance {
+    readonly drawing: WorldObject;
+    readonly replay: number;
+}
+
+export function LifeStage({ drawing, level, replay, reduced, reaction, onFinish }: LifeStageProps) {
+    const { canvas, stage, failed } = useStage(drawing, level);
+    useEffect(() => {
+        const preview = stage.current;
+        if (!preview) {
+            onFinish();
+            return;
+        }
+        return startLifePerformance(preview.life, { level, reduced, reaction, onFinish });
+    }, [drawing, level, replay, reduced, reaction, onFinish, stage]);
+    return failed ? <p>Preview unavailable</p> : <canvas ref={canvas} aria-label="Living drawing" />;
 }
 
 export function HomePreview({ drawing, design }: { readonly drawing: WorldObject; readonly design: CompanionHouse; }) {
@@ -93,8 +112,8 @@ export function computeTrickPose(move: TrickMove | undefined, progress: number, 
     };
 }
 
-export function createTrickStage(canvas: HTMLCanvasElement, drawing: WorldObject) {
-    const renderer = new THREE.WebGLRenderer({ canvas, antialias: true, alpha: true });
+export function createTrickStage(canvas: HTMLCanvasElement, drawing: WorldObject, level = 3) {
+    const renderer = new THREE.WebGLRenderer({ canvas, antialias: level > 0, alpha: true });
     let atlas: SurfaceAtlas | undefined;
     let model: CreationMesh | undefined;
     function dispose(failed = false) {
@@ -107,11 +126,12 @@ export function createTrickStage(canvas: HTMLCanvasElement, drawing: WorldObject
         }
     }
     try {
-        renderer.setPixelRatio(Math.min(devicePixelRatio, 2));
+        renderer.setPixelRatio(Math.min(devicePixelRatio, level === 0 ? 1 : 2));
         atlas = new SurfaceAtlas();
         model = new CreationMesh(drawing, atlas.material);
         const view = startStage(canvas, renderer, createPivot(model));
         return {
+            life: { ...view.life, model },
             draw: view.draw,
             showHome: view.showHome,
             dispose() {
@@ -186,6 +206,7 @@ function startStage(canvas: HTMLCanvasElement, renderer: THREE.WebGLRenderer, pi
     }
     const unwatch = watchStage(canvas, resize);
     return {
+        life: { scene, camera, renderer, pivot },
         showHome(design: CompanionHouse) {
             if (!house) {
                 seatDrawing(pivot, -1.34);
