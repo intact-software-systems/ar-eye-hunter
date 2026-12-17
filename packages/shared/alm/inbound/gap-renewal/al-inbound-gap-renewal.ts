@@ -163,7 +163,7 @@ export class ALInboundGapRenewal {
     }
 
     /**
-     * The end's own answer; or, for a session's end whose wait falls due past this timer's row, a timer of the same range
+     * The end's own answer; or, for a session's end that waits in the last half of this timer's row, a timer of the same range
      * and number that lives on and runs when this one would have, this timer then completing, so one timer stays over
      * the range.
      */

@@ -61,7 +61,7 @@ export namespace ALInboundGapHoldEnd {
     >;
 
     /**
-     * An end's answer. `handedUntilMs`: a session's end that waits past its timer's row hands the wait to a timer of
+     * An end's answer. `handedUntilMs`: a session's end that waits late in its timer's row hands the wait to a timer of
      * the same range that lives to this time, the row's own expiry plus the track's lifetime, so that a run a lease
      * recovery repeats names the same row.
      */
@@ -159,8 +159,8 @@ export class ALInboundGapHoldEnd {
     /**
      * A session's end that waits runs again without spending an attempt: at once after an end it committed, whose
      * delivery may already be done; else a first renewal interval later, so an absent listener, a copy that may not be
-     * delivered yet or a refused commit costs one run an interval. A wait that would fall due past the timer's row is
-     * handed over.
+     * delivered yet or a refused commit costs one run an interval. A wait in the last half of its row's track lifetime is
+     * handed over, so a run the page makes late, as a throttled tab does, still finds a row over the gap.
      */
     private waitForHoldEnd(
         effect: ALPersistedInboundEffect,
@@ -174,7 +174,9 @@ export class ALInboundGapHoldEnd {
         const readyAtMs = facts.observedAtEpochMs + delayMs;
         return {
             result: { outcome: { status: 'not-ready', readyAtMs }, wroteWork: committed },
-            handedUntilMs: readyAtMs < effect.expireAtTimestamp ? undefined : effect.expireAtTimestamp + trackTtlMs
+            handedUntilMs: readyAtMs < effect.expireAtTimestamp - trackTtlMs / 2
+                ? undefined
+                : effect.expireAtTimestamp + trackTtlMs
         };
     }
 
