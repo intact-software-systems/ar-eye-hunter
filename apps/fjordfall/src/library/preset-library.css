@@ -5,7 +5,7 @@ dialog.preset-library[open] {
     gap: 10px;
 }
 .preset-library > * { flex-shrink: 0; }
-.preset-library > .row:first-child { position: sticky; top: -16px; background: var(--panel); z-index: 1; padding-block: 4px; }
+.preset-library > .preset-header { position: sticky; top: 0; background: var(--panel); z-index: 1; padding-block: 4px; }
 .preset-library .row { flex-wrap: wrap; }
 .preset-library button { font-size: 14px; padding: 4px 8px; }
 .preset-library small { color: var(--soft); }

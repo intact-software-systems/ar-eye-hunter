@@ -1,5 +1,17 @@
-import { useEffect, useRef, useState, type ReactNode } from 'react';
+import {
+    useEffect,
+    useLayoutEffect,
+    useRef,
+    useState,
+    type ReactNode,
+    type RefObject
+} from 'react';
 
+import {
+    PanelStep,
+    usePanelStep,
+    type PanelOrigin
+} from '../controls/actions/panel-step.tsx';
 import { createSketch, type Sketch } from '../drawing/extrusion.ts';
 import { starter, starterPatterns } from '../drawing/guide/starters.ts';
 import { QuickSketch } from '../drawing/quick-sketch.tsx';
@@ -19,59 +31,61 @@ interface AdventuresProps {
 }
 
 export function Adventures({ studio, enter }: AdventuresProps) {
-    const [open, show] = useState(false);
+    const { origin, open, close } = usePanelStep();
     if (studio.room) {
         return null;
     }
     return (
         <>
-            <button onClick={() => show(true)}>Adventures</button>
-            {open && <AdventureChooser studio={studio} enter={enter} close={() => show(false)} />}
+            <button onClick={open}>Adventures</button>
+            {origin && <AdventureChooser studio={studio} enter={enter} origin={origin} close={close} />}
         </>
     );
 }
 
 interface ChooserProps extends AdventuresProps {
+    readonly origin: PanelOrigin;
     readonly close: () => void;
 }
 
-interface AdventureDialogProps {
-    readonly adventure: Adventure | undefined;
-    readonly pending: boolean;
-    readonly back: () => void;
-    readonly close: () => void;
+interface AdventureStepProps {
+    readonly active: boolean;
+    readonly back: RefObject<HTMLButtonElement | null>;
     readonly children: ReactNode;
 }
 
-function AdventureDialog({ adventure, pending, back, close, children }: AdventureDialogProps) {
-    const dialog = useRef<HTMLDialogElement>(null);
-    useEffect(() => {
-        dialog.current?.showModal();
-    }, []);
+function AdventureStep({ active, back, children }: AdventureStepProps) {
+    const launcher = useRef<HTMLButtonElement | null>(null);
+    const scroll = useRef(0);
+    useLayoutEffect(() => {
+        if (!active) {
+            back.current?.focus();
+            return;
+        }
+        const button = launcher.current;
+        const panel = button?.closest('dialog');
+        if (button && panel) {
+            panel.scrollTop = scroll.current;
+            button.focus({ preventScroll: true });
+        }
+    }, [active, back]);
     return (
-        <dialog
-            ref={dialog}
-            className="adventure-chooser"
-            aria-label="Adventures"
-            onCancel={(event) => {
-                if (pending) {
-                    event.preventDefault();
+        <div
+            className="adventure-step"
+            style={{ display: active ? 'contents' : 'none' }}
+            onClickCapture={({ target }) => {
+                if (target instanceof Element) {
+                    launcher.current = target.closest('button');
+                    scroll.current = target.closest('dialog')?.scrollTop ?? 0;
                 }
             }}
-            onClose={close}
         >
-            <div className="row">
-                {adventure && <button disabled={pending} onClick={back}>Back</button>}
-                <strong>{adventure ?? 'Adventures'}</strong>
-                <button disabled={pending} onClick={close}>Cancel</button>
-            </div>
             {children}
-        </dialog>
+        </div>
     );
 }
 
-function AdventureChooser({ studio, enter, close }: ChooserProps) {
-    const [pending, setPending] = useState(false);
+function useRideChoice(studio: Studio) {
     const [adventure, choose] = useState<Adventure>();
     const [drawing, draw] = useState<Sketch>();
     const [source, take] = useState<WorldObject>();
@@ -95,39 +109,54 @@ function AdventureChooser({ studio, enter, close }: ChooserProps) {
         const item = createObject({ ...world, sketch }, 'drawing', { x: 0, z: 0 });
         take({ ...item, name });
     }
+    return { adventure, choose, drawing, draw, source, take, list, browse, world, back, useSketch };
+}
+
+function AdventureChooser({ studio, enter, close, origin }: ChooserProps) {
+    const backButton = useRef<HTMLButtonElement>(null);
+    const [pending, setPending] = useState(false);
+    const { adventure, choose, drawing, draw, source, take, list, browse, world, back, useSketch } = useRideChoice(
+        studio
+    );
     function startPlaying() {
         close();
         enter?.();
     }
     const launch = { studio, pending, setPending, startPlaying };
     return (
-        <AdventureDialog adventure={adventure} pending={pending} close={close} back={back}>
-            {!adventure ? <Missions choose={choose} /> : source
-                ? <PrepareRide {...launch} adventure={adventure} source={source} />
-                : drawing
-                ? (
+        <PanelStep origin={origin} label="Adventures" className="adventure-chooser" pending={pending} close={close}>
+            <div className="row">
+                {adventure && <button ref={backButton} disabled={pending} onClick={back}>Back</button>}
+                <strong>{adventure ?? 'Adventures'}</strong>
+                <button disabled={pending} onClick={close}>Cancel</button>
+            </div>
+            <AdventureStep active={!adventure} back={backButton}>
+                <Missions choose={choose} />
+            </AdventureStep>
+            {adventure && (
+                <AdventureStep active={!drawing && !list && !source} back={backButton}>
+                    <RideChoices {...{ studio, adventure, draw, take, browse, useSketch }} />
+                </AdventureStep>
+            )}
+            {drawing && (
+                <AdventureStep active={!source} back={backButton}>
                     <QuickSketch
                         sketch={drawing}
                         change={draw}
                         label="Use drawing"
                         next={() => useSketch(drawing, 'My ride')}
                     />
-                )
-                : list === 'My creations'
-                ? <SavedRides studio={studio} take={take} />
-                : list
-                ? <WorldRides objects={world.objects} take={take} />
-                : (
-                    <RideChoices
-                        studio={studio}
-                        adventure={adventure}
-                        draw={draw}
-                        take={take}
-                        browse={browse}
-                        useSketch={useSketch}
-                    />
-                )}
-        </AdventureDialog>
+                </AdventureStep>
+            )}
+            {list && (
+                <AdventureStep active={!source} back={backButton}>
+                    {list === 'My creations'
+                        ? <SavedRides studio={studio} take={take} />
+                        : <WorldRides objects={world.objects} take={take} />}
+                </AdventureStep>
+            )}
+            {source && adventure && <PrepareRide {...launch} adventure={adventure} source={source} />}
+        </PanelStep>
     );
 }
 

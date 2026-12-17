@@ -1,7 +1,16 @@
-import { useEffect, useRef, useState, type ReactNode } from 'react';
+import {
+    useEffect,
+    useState,
+    type ReactNode
+} from 'react';
 
+import { PanelStep, usePanelStep } from '../controls/actions/panel-step.tsx';
 import { downloadJson } from './download-json.ts';
-import { localPresets, type PresetChange, type SavedPreset } from './local-presets.ts';
+import {
+    localPresets,
+    type PresetChange,
+    type SavedPreset
+} from './local-presets.ts';
 import './preset-library.css';
 
 interface LibraryProps<T> {
@@ -17,34 +26,80 @@ function Contents<T extends { readonly name: string; }>(
         close: () => void;
     }
 ) {
+    const shelf = usePresetLibrary(collection, validate);
+    const { kind, pending, status, issue, imported, entries, preview, update } = shelf;
+
+    return (
+        <>
+            <div className="row preset-header">
+                <strong>My {collection}</strong>
+                <button onClick={close}>Close</button>
+            </div>
+            <small>Saved on this device. Export a {kind} to use it elsewhere.</small>
+            <PresetForm shelf={shelf} create={create} validate={validate} readFile={readFile} />
+            {status && <small role="status">{status}</small>}
+            {issue && <small role="alert">{issue}</small>}
+            {imported && (
+                <div className="preset-card">
+                    <div className={collection !== 'patterns' ? 'preset-details' : 'row'}>
+                        <strong>Preview · {imported.name}</strong>
+                        {describe(imported)}
+                    </div>
+                    <div className="row">
+                        <button disabled={pending} onClick={() => preview(undefined)}>Discard</button>
+                        <button className="primary" disabled={pending} onClick={() => void update({ add: imported })}>
+                            Save a copy
+                        </button>
+                    </div>
+                </div>
+            )}
+            {!entries.length && !pending && (
+                <small>
+                    {kind === 'template' ? 'Save this design or import a template here.' : kind === 'pattern'
+                        ? 'Make a tile in Pixel patterns or import one here.'
+                        : kind === 'recipe'
+                        ? 'Save a recipe in Bring to life or import one here.'
+                        : 'Save a finish in Surface effects or import one here.'}
+                </small>
+            )}
+            {entries.map((entry) => (
+                <PresetCard
+                    key={entry.id}
+                    entry={entry}
+                    collection={collection}
+                    shelf={shelf}
+                    apply={apply}
+                    close={close}
+                    describe={describe}
+                />
+            ))}
+        </>
+    );
+}
+export function PresetLibrary<T extends { readonly name: string; }>(props: LibraryProps<T>) {
+    const { origin, open, close } = usePanelStep();
+    return (
+        <>
+            <button aria-haspopup="dialog" onClick={open}>My {props.collection}</button>
+            {origin && (
+                <PanelStep origin={origin} close={close} label={'My ' + props.collection} className="preset-library">
+                    <Contents {...props} close={close} />
+                </PanelStep>
+            )}
+        </>
+    );
+}
+function usePresetLibrary<T extends { readonly name: string; }>(
+    collection: LibraryProps<T>['collection'],
+    validate: LibraryProps<T>['validate']
+) {
     const kind = { patterns: 'pattern', finishes: 'finish', recipes: 'recipe', templates: 'template' }[collection];
     const label = kind[0].toUpperCase() + kind.slice(1);
-    const [entries, refresh] = useState<SavedPreset<T>[]>([]);
     const [name, rename] = useState('');
-    const [pending, busy] = useState(true);
     const [status, report] = useState('');
-    const [issue, warn] = useState('');
     const [imported, preview] = useState<T>();
     const [deleting, confirm] = useState('');
-    useEffect(() => {
-        let active = true;
-        void localPresets(collection, validate).then((data) => {
-            if (active) {
-                refresh(data);
-            }
-        }).catch(() => {
-            if (active) {
-                warn('Could not read ' + collection + ' on this device.');
-            }
-        }).finally(() => {
-            if (active) {
-                busy(false);
-            }
-        });
-        return () => {
-            active = false;
-        };
-    }, [collection, validate]);
+    const { entries, refresh, pending, busy, issue, warn } = useStoredPresets(collection, validate);
     async function update(change: PresetChange<T>, savingCurrent = false) {
         busy(true);
         report('');
@@ -65,6 +120,32 @@ function Contents<T extends { readonly name: string; }>(
             busy(false);
         }
     }
+
+    return {
+        kind,
+        label,
+        pending,
+        busy,
+        entries,
+        name,
+        rename,
+        status,
+        report,
+        issue,
+        warn,
+        imported,
+        preview,
+        deleting,
+        confirm,
+        update
+    };
+}
+interface PresetFormProps<T extends { readonly name: string; }>
+    extends Pick<LibraryProps<T>, 'create' | 'validate' | 'readFile'> {
+    readonly shelf: ReturnType<typeof usePresetLibrary<T>>;
+}
+function PresetForm<T extends { readonly name: string; }>({ shelf, create, validate, readFile }: PresetFormProps<T>) {
+    const { kind, label, pending, busy, report, preview, warn, confirm, name, rename, update } = shelf;
     async function read(file: File) {
         busy(true);
         report('');
@@ -80,14 +161,10 @@ function Contents<T extends { readonly name: string; }>(
         }
         busy(false);
     }
+
     const next = create?.(name.trim());
     return (
         <>
-            <div className="row">
-                <strong>My {collection}</strong>
-                <button onClick={close}>Close</button>
-            </div>
-            <small>Saved on this device. Export a {kind} to use it elsewhere.</small>
             {next && (
                 <div className="row">
                     <input
@@ -118,105 +195,93 @@ function Contents<T extends { readonly name: string; }>(
                     }}
                 />
             </label>
-            {status && <small role="status">{status}</small>}
-            {issue && <small role="alert">{issue}</small>}
-            {imported && (
-                <div className="preset-card">
-                    <div className={collection !== 'patterns' ? 'preset-details' : 'row'}>
-                        <strong>Preview · {imported.name}</strong>
-                        {describe(imported)}
-                    </div>
-                    <div className="row">
-                        <button disabled={pending} onClick={() => preview(undefined)}>Discard</button>
-                        <button className="primary" disabled={pending} onClick={() => void update({ add: imported })}>
-                            Save a copy
-                        </button>
-                    </div>
-                </div>
-            )}
-            {!entries.length && !pending && (
-                <small>
-                    {kind === 'template' ? 'Save this design or import a template here.' : kind === 'pattern'
-                        ? 'Make a tile in Pixel patterns or import one here.'
-                        : kind === 'recipe'
-                        ? 'Save a recipe in Bring to life or import one here.'
-                        : 'Save a finish in Surface effects or import one here.'}
-                </small>
-            )}
-            {entries.map(({ id, file }) => (
-                <div key={id} className="preset-card">
-                    <div className={collection !== 'patterns' ? 'preset-details' : 'row'}>
-                        <strong>{file.name}</strong>
-                        {describe(file)}
-                    </div>
-                    {deleting === id
-                        ? (
-                            <div className="row">
-                                <button onClick={() => confirm('')}>Keep</button>
-                                <button disabled={pending} onClick={() => void update({ remove: id })}>
-                                    Confirm delete
-                                </button>
-                            </div>
-                        )
-                        : (
-                            <div className="row">
-                                {apply && (
-                                    <button
-                                        className="primary"
-                                        aria-label={'Use ' + file.name}
-                                        onClick={() => {
-                                            apply(file);
-                                            close();
-                                        }}
-                                    >
-                                        Use
-                                    </button>
-                                )}
-                                <button
-                                    aria-label={'Export ' + file.name}
-                                    onClick={() => downloadJson(file.name + '.' + kind + '.json', JSON.stringify(file))}
-                                >
-                                    Export
-                                </button>
-                                <button
-                                    disabled={pending}
-                                    aria-label={'Delete ' + file.name}
-                                    onClick={() => confirm(id)}
-                                >
-                                    Delete
-                                </button>
-                            </div>
-                        )}
-                </div>
-            ))}
         </>
     );
 }
-export function PresetLibrary<T extends { readonly name: string; }>(props: LibraryProps<T>) {
-    const dialog = useRef<HTMLDialogElement>(null);
-    const [open, show] = useState(false);
+interface PresetCardProps<T extends { readonly name: string; }>
+    extends Pick<LibraryProps<T>, 'collection' | 'apply' | 'describe'> {
+    readonly entry: SavedPreset<T>;
+    readonly shelf: ReturnType<typeof usePresetLibrary<T>>;
+    readonly close: () => void;
+}
+function PresetCard<T extends { readonly name: string; }>(
+    { entry, shelf, collection, apply, close, describe }: PresetCardProps<T>
+) {
+    const { id, file } = entry;
+    const { kind, deleting, confirm, pending, update } = shelf;
     return (
-        <>
-            <button
-                aria-haspopup="dialog"
-                onClick={() => {
-                    show(true);
-                    dialog.current?.showModal();
-                }}
-            >
-                My {props.collection}
-            </button>
-            <dialog
-                className="preset-library"
-                ref={dialog}
-                aria-label={'My ' + props.collection}
-                onClose={(e) => {
-                    e.stopPropagation();
-                    show(false);
-                }}
-            >
-                {open && <Contents {...props} close={() => dialog.current?.close()} />}
-            </dialog>
-        </>
+        <div className="preset-card">
+            <div className={collection !== 'patterns' ? 'preset-details' : 'row'}>
+                <strong>{file.name}</strong>
+                {describe(file)}
+            </div>
+            {deleting === id
+                ? (
+                    <div className="row">
+                        <button onClick={() => confirm('')}>Keep</button>
+                        <button disabled={pending} onClick={() => void update({ remove: id })}>
+                            Confirm delete
+                        </button>
+                    </div>
+                )
+                : (
+                    <div className="row">
+                        {apply && (
+                            <button
+                                className="primary"
+                                aria-label={'Use ' + file.name}
+                                onClick={() => {
+                                    apply(file);
+                                    close();
+                                }}
+                            >
+                                Use
+                            </button>
+                        )}
+                        <button
+                            aria-label={'Export ' + file.name}
+                            onClick={() => downloadJson(file.name + '.' + kind + '.json', JSON.stringify(file))}
+                        >
+                            Export
+                        </button>
+                        <button
+                            disabled={pending}
+                            aria-label={'Delete ' + file.name}
+                            onClick={() => confirm(id)}
+                        >
+                            Delete
+                        </button>
+                    </div>
+                )}
+        </div>
     );
+}
+function useStoredPresets<T extends { readonly name: string; }>(
+    collection: LibraryProps<T>['collection'],
+    validate: LibraryProps<T>['validate']
+) {
+    const [entries, refresh] = useState<SavedPreset<T>[]>([]);
+    const [pending, busy] = useState(true);
+    const [issue, warn] = useState('');
+    useEffect(() => {
+        let active = true;
+        void localPresets(collection, validate).then((data) => {
+            if (active) {
+                refresh(data);
+            }
+        }).catch(() => {
+            if (active) {
+                warn('Could not read ' + collection + ' on this device.');
+            }
+        }).finally(() => {
+            if (active) {
+                busy(false);
+            }
+        });
+        return () => {
+            active = false;
+        };
+    }, [collection, validate]);
+
+    return { entries, refresh, pending, busy, issue, warn };
 }

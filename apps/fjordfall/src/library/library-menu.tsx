@@ -20,19 +20,26 @@ export function LibraryMenu(
 ) {
     const [visible, setVisible] = useState(false);
     const [list, show] = useState<'All' | 'Favourites'>();
-    const favourites = useRef<HTMLButtonElement>(null);
-    const { world, worlds, status } = studio.snapshot();
+    const close = () => menu.current?.close();
+    const { world, worlds } = studio.snapshot();
     const room = studio.room;
-    const copy = studio.roomCopyStatus;
-    const locked = status !== 'Saved';
+
     return (
         <>
-            <button aria-label="Worlds" className="brand" onClick={() => menu.current?.showModal()}>
+            <button
+                aria-label="Worlds"
+                className="brand"
+                onClick={(event) => {
+                    event.currentTarget.focus({ preventScroll: true });
+                    menu.current?.showModal();
+                }}
+            >
                 <Mountain />
                 <span>{world.name}</span>
                 <ChevronDown />
             </button>
             <dialog
+                data-steps
                 onToggle={(event) => setVisible(event.currentTarget.open)}
                 onClose={(event) => {
                     if (event.target === event.currentTarget) {
@@ -42,115 +49,149 @@ export function LibraryMenu(
                 ref={menu}
                 aria-label={room ? 'Shared world' : 'Local worlds'}
             >
-                <div className="row">
-                    {!room && <button onClick={home}>Home</button>}
-                    <h2>{room ? 'Shared world' : 'Local worlds'}</h2>
-                    <button aria-label="Close" onClick={() => menu.current?.close()}>
-                        <X />
-                    </button>
-                </div>
-                {!room && !!worlds.length && (
-                    <>
-                        <button
-                            aria-pressed={list === 'Favourites'}
-                            ref={favourites}
-                            onClick={() => show(list === 'Favourites' ? undefined : 'Favourites')}
-                        >
-                            Favourite worlds
+                <div data-panel-root style={{ display: 'contents' }}>
+                    <div className="row">
+                        {!room && <button onClick={home}>Home</button>}
+                        <h2>{room ? 'Shared world' : 'Local worlds'}</h2>
+                        <button aria-label="Close" onClick={close}>
+                            <X />
                         </button>
-                        <FavouriteNotice />
-                        {list && (
-                            <WorldList
-                                studio={studio}
-                                filter={list === 'Favourites'
-                                    ? { button: favourites, showAll: () => show('All') }
-                                    : undefined}
-                                close={() => menu.current?.close()}
-                            />
-                        )}
-                    </>
-                )}
-                <DeviceSettings studio={studio} compact />
-                {room
-                    ? (
-                        <>
-                            <p>
-                                {room.offline ? 'Connection lost. ' : ''}Keep version {room.head.revision}{' '}
-                                in Worlds on this device. Anyone using this browser profile can open it. Leaving
-                                restores your solo world.
-                            </p>
-                            <label>
-                                Room code<input readOnly value={room.code} onFocus={(e) => e.target.select()} />
-                            </label>
-                            {room.host && <ReviewDrafts room={room} />}
-                            {room.host && <HostControls room={room} />}
-                            {room.host && !room.play && <RoomVersions room={room} />}
-                            <button
-                                disabled={room.edits.saving || copy === 'Saving' || copy === 'Saved'}
-                                onClick={() => void studio.saveRoomCopy()}
-                            >
-                                {copy === 'Saved'
-                                    ? 'Saved locally'
-                                    : copy === 'Saving'
-                                    ? 'Saving copy…'
-                                    : 'Save local copy'}
-                            </button>
-                            {studio.roomCopyNotice && (
-                                <p role={copy === 'Retry' ? 'alert' : 'status'}>{studio.roomCopyNotice}</p>
-                            )}
-                            <button disabled={room.edits.saving} onClick={() => download(room.head.world)}>
-                                <Download />Export
-                            </button>
-                            <button
-                                disabled={copy === 'Saving'}
-                                onClick={() => {
-                                    menu.current?.close();
-                                    void studio.leave();
-                                }}
-                            >
-                                Leave room
-                            </button>
-                        </>
-                    )
-                    : (
-                        <>
-                            <LibraryPanel visible={visible} studio={studio} close={() => menu.current?.close()}>
-                                <Together studio={studio} />
-                            </LibraryPanel>
-                            <p>
-                                Saved in this browser, visible to anyone using this profile. Export to back up or play
-                                elsewhere.
-                            </p>
-                            <WorldFiles studio={studio} close={() => menu.current?.close()} />
-                            <button
-                                disabled={locked}
-                                onClick={() => {
-                                    menu.current?.close();
-                                    void studio.files.newWorld();
-                                }}
-                            >
-                                New world
-                            </button>
-                            {studio.files.recovery.length > 0 && (
-                                <p>These saves could not open. The originals are still on this device.</p>
-                            )}
-                            {studio.files.recovery.map((json, index) => (
-                                <button
-                                    key={index}
-                                    onClick={() => downloadJson('recovery-' + (index + 1) + '.fjordfall.json', json)}
-                                >
-                                    <Download />Download recovery copy {index + 1}
-                                </button>
-                            ))}
-                            {!list && (
-                                <WorldList
-                                    studio={studio}
-                                    close={() => menu.current?.close()}
-                                />
-                            )}
-                        </>
+                    </div>
+                    {!room && !!worlds.length && (
+                        <FavouriteList
+                            studio={studio}
+                            list={list}
+                            show={show}
+                            close={close}
+                        />
                     )}
+                    <DeviceSettings studio={studio} compact />
+                    {room
+                        ? <SharedWorld studio={studio} room={room} close={close} />
+                        : <LocalWorlds studio={studio} visible={visible} showWorlds={!list} close={close} />}
+                </div>
             </dialog>
+        </>
+    );
+}
+
+interface WorldMenuProps {
+    readonly studio: Studio;
+    readonly close: () => void;
+}
+interface SharedWorldProps extends WorldMenuProps {
+    readonly room: NonNullable<Studio['room']>;
+}
+function SharedWorld({ studio, room, close }: SharedWorldProps) {
+    const copy = studio.roomCopyStatus;
+    return (
+        <>
+            <p>
+                {room.offline ? 'Connection lost. ' : ''}Keep version {room.head.revision}{' '}
+                in Worlds on this device. Anyone using this browser profile can open it. Leaving restores your solo
+                world.
+            </p>
+            <label>
+                Room code<input readOnly value={room.code} onFocus={(e) => e.target.select()} />
+            </label>
+            {room.host && <ReviewDrafts room={room} />}
+            {room.host && <HostControls room={room} />}
+            {room.host && !room.play && <RoomVersions room={room} />}
+            <button
+                disabled={room.edits.saving || copy === 'Saving' || copy === 'Saved'}
+                onClick={() => void studio.saveRoomCopy()}
+            >
+                {copy === 'Saved'
+                    ? 'Saved locally'
+                    : copy === 'Saving'
+                    ? 'Saving copy…'
+                    : 'Save local copy'}
+            </button>
+            {studio.roomCopyNotice && <p role={copy === 'Retry' ? 'alert' : 'status'}>{studio.roomCopyNotice}</p>}
+            <button disabled={room.edits.saving} onClick={() => download(room.head.world)}>
+                <Download />Export
+            </button>
+            <button
+                disabled={copy === 'Saving'}
+                onClick={() => {
+                    close();
+                    void studio.leave();
+                }}
+            >
+                Leave room
+            </button>
+        </>
+    );
+}
+interface LocalWorldsProps extends WorldMenuProps {
+    readonly visible: boolean;
+    readonly showWorlds: boolean;
+}
+function LocalWorlds({ studio, visible, showWorlds, close }: LocalWorldsProps) {
+    const locked = studio.snapshot().status !== 'Saved';
+    return (
+        <>
+            <LibraryPanel visible={visible} studio={studio} close={close}>
+                <Together studio={studio} />
+            </LibraryPanel>
+            <p>
+                Saved in this browser, visible to anyone using this profile. Export to back up or play elsewhere.
+            </p>
+            <WorldFiles studio={studio} close={close} />
+            <button
+                disabled={locked}
+                onClick={() => {
+                    close();
+                    void studio.files.newWorld();
+                }}
+            >
+                New world
+            </button>
+            {studio.files.recovery.length > 0 && (
+                <p>These saves could not open. The originals are still on this device.</p>
+            )}
+            {studio.files.recovery.map((json, index) => (
+                <button
+                    key={index}
+                    onClick={() => downloadJson('recovery-' + (index + 1) + '.fjordfall.json', json)}
+                >
+                    <Download />Download recovery copy {index + 1}
+                </button>
+            ))}
+            {showWorlds && (
+                <WorldList
+                    studio={studio}
+                    close={close}
+                />
+            )}
+        </>
+    );
+}
+interface FavouriteListProps extends WorldMenuProps {
+    readonly list: 'All' | 'Favourites' | undefined;
+    readonly show: (list: 'All' | 'Favourites' | undefined) => void;
+}
+function FavouriteList({ studio, list, show, close }: FavouriteListProps) {
+    const favourites = useRef<HTMLButtonElement>(null);
+    return (
+        <>
+            <button
+                aria-pressed={list === 'Favourites'}
+                ref={favourites}
+                onClick={() => show(list === 'Favourites' ? undefined : 'Favourites')}
+            >
+                Favourite worlds
+            </button>
+            <FavouriteNotice />
+            {list && (
+                <WorldList
+                    studio={studio}
+                    filter={list === 'Favourites'
+                        ? { button: favourites, showAll: () => show('All') }
+                        : undefined}
+                    close={close}
+                />
+            )}
         </>
     );
 }

@@ -1,7 +1,7 @@
 dialog.adventure-chooser { width: min(94vw, 440px); max-height: 94dvh; color: inherit; }
-.adventure-chooser > * { flex-shrink: 0; }
+.adventure-chooser > *, .adventure-step > * { flex-shrink: 0; }
 .adventure-chooser > .row { justify-content: space-between; }
-.adventure-chooser > p { margin: 0; line-height: 1.4; }
+.adventure-chooser > p, .adventure-step > p { margin: 0; line-height: 1.4; }
 .adventure-chooser > small { line-height: 1.45; }
 .adventure-chooser button[aria-pressed] { flex: 1; }
 .adventure-chooser button[aria-pressed=true] { background: var(--ui-selected, #225047); border-color: #3a9581; }
