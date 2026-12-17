@@ -182,6 +182,40 @@ describe('with the engine started, a look that cannot end its gap now', { timeou
         expect(deliveredSeqs(page)).toEqual([1, 3]);
     });
 
+    // Each announcement lists the conversations again at the next probe, between the blocked look's seconds.
+    it.each(STORAGES)('on %s, while the app does not listen, looks again only each second while another tab announces commits', async (storage) => {
+        let listening = true;
+        const readAtMs: number[] = [];
+        const stores = overrideAdmissionStore(createStores(storage, 'faults-blocked-listed'), {
+            readOrderingTrack: async (read, input) => {
+                readAtMs.push(Date.now() - T0);
+                return await read(input);
+            }
+        });
+        const ownership = createTestDurableWorkOwnership(true);
+        const page = await startPage({
+            name: `faults-blocked-listed-${storage}`,
+            storage,
+            stores,
+            durableWorkOwnership: ownership,
+            canDispatchMessage: () => listening
+        });
+        await admitFirstAndThird(page);
+        await advanceEngineTo(500);
+        listening = false;
+
+        await advanceEngineTo(17_000, (atMs) => {
+            if (atMs % 250 === 120) {
+                ownership.deliver({ workType: toALInboundWorkType('faults-blocked-listed', 'ws'), rows: AL_WORK_UNDESCRIBED_COMMIT });
+            }
+        });
+
+        expect(readAtMs.filter((atMs) => atMs >= 7_000 && atMs < 17_000).length).toBeLessThanOrEqual(
+            LOOKS_IN_TEN_SECONDS_AT_MOST
+        );
+        expect(deliveredSeqs(page)).toEqual([1]);
+    });
+
     it.each(STORAGES)('on %s, after a lost commit looks again at once, after a second lost one each second', async (storage) => {
         let losing = true;
         const committedAtMs: number[] = [];
