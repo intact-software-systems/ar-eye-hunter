@@ -43,7 +43,9 @@ export function computeALSessionLookWrites(input: ComputeALSessionLookWritesInpu
     const releases = released.map((copy) => computeReleaseWrite(input, copy));
     const owedSlots = read.buffered
         .filter((slot) => step.completesThrough[slot.seq] !== undefined && !step.releasableSeqs.includes(slot.seq))
-        .map((slot) => toSlotWrite(input, slot, slot, slot.delivery!.effectId));
+        .map((slot) =>
+            toSlotWrite(input, slot, { effectId: slot.delivery!.effectId, expireAtTimestamp: slot.ownerRetainUntilMs })
+        );
     const slots = [...releases.map((release) => release.slot), ...owedSlots];
     return {
         mutations: [
@@ -69,7 +71,12 @@ function computeReleaseWrite(
     copy: ALInboundResolvedDeliverySnapshot
 ): ReleaseWrite {
     const { read } = input;
-    const release = toALInboundBufferedReleaseEffect(read.trackKey, copy.seq, copy, copy.carrier);
+    const release = toALInboundBufferedReleaseEffect({
+        trackKey: read.trackKey,
+        seq: copy.seq,
+        buffered: copy,
+        fallbackCarrier: copy.carrier
+    });
     const row = computeALInboundWorkEntry({
         namespace: input.namespace,
         effectId: release.effectId,
@@ -83,22 +90,20 @@ function computeReleaseWrite(
     const plan = priorSeq === undefined
         ? copy.plan
         : { ...copy.plan, orderingRuntime: { ...copy.plan.orderingRuntime, status: 'omitted' as const, priorSeq } };
-    return { row, slot: toSlotWrite(input, copy, { ...copy, plan }, row.effectId, row.expireAtTimestamp) };
+    return { row, slot: toSlotWrite(input, { ...copy, plan }, row) };
 }
 
-/** A slot rewritten as the admission writes one it releases: owned by `effectId`, never outliving its owner row. */
+/** A slot rewritten as the admission writes one it releases: owned by its row, never outliving it or its own retention. */
 function toSlotWrite(
     input: ComputeALSessionLookWritesInput,
-    copy: ALInboundResolvedDeliverySnapshot,
     written: ALInboundResolvedDeliverySnapshot,
-    effectId: string,
-    rowExpireAtTimestamp = copy.ownerRetainUntilMs
+    owner: Readonly<{ effectId: string; expireAtTimestamp: number; }>
 ): ALInboundAdmissionMutation {
-    const completesThrough = input.step.completesThrough[copy.seq] ?? copy.completesThrough;
+    const completesThrough = input.step.completesThrough[written.seq] ?? written.completesThrough;
     return toALInboundDeliveryOwnerMutation(
         { ...written, completesThrough },
-        effectId,
-        Math.min(rowExpireAtTimestamp, copy.ownerRetainUntilMs)
+        owner.effectId,
+        Math.min(owner.expireAtTimestamp, written.ownerRetainUntilMs)
     );
 }
 

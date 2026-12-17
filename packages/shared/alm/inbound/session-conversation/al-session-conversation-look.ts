@@ -1,4 +1,5 @@
 import type { ALDeliveryCarrier } from '../../../al-contracts/al-control-value-codec.ts';
+import { toError } from '../../../resilience/to-error.ts';
 import { ALAdmissionCorruptionError } from '../../al-admission-decoder.ts';
 import type { ALWorkReadySelection } from '../../work/al-work-loop.ts';
 import type { ALWorkClaim } from '../../work/al-work-queue-port.ts';
@@ -174,7 +175,7 @@ export class ALSessionConversationLook implements ALInboundConversationLook {
                 wroteWork = await this.lookAt(trackKey, look, nowMs) || wroteWork;
             }
             catch (error) {
-                this.memory.rememberFailure(trackKey, look, error, nowMs);
+                this.memory.rememberFailure(trackKey, look, toError(error), nowMs);
             }
         }
         return { wroteWork, nextLookAtMs: await this.memory.readNextLookAtMs(nowMs) };

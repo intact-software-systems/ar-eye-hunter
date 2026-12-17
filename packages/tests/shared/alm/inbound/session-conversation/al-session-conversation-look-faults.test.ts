@@ -3,6 +3,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import type { ALMessage } from '@shared/al-contracts/al-contract.ts';
 import { toALOrderingTrackKey } from '@shared/al-contracts/al-runtime.ts';
 import { ALAdmissionCorruptionError } from '@shared/alm/al-admission-decoder.ts';
+import type { ALInboundRuntimeDiagnosticsEvent } from '@shared/alm/inbound/al-inbound-runtime-diagnostics.ts';
 import { toALInboundWorkType } from '@shared/alm/inbound/al-inbound-work-entry.ts';
 import { AL_WORK_UNDESCRIBED_COMMIT } from '@shared/alm/work/al-work-readiness-memory.ts';
 import { createPassThroughIndexedDbOperationObserver } from '@shared/persistence/indexed-db-operation-observer.ts';
@@ -354,6 +355,8 @@ function createRetainNext(heldKey?: string): RetainNext {
     return state;
 }
 
-function readLookFailures(page: InboundTestRuntime): readonly unknown[] {
-    return page.diagnostics.filter((event) => event.kind === 'session-look-failed');
+function readLookFailures(page: InboundTestRuntime): readonly LookFailure[] {
+    return page.diagnostics.filter((event): event is LookFailure => event.kind === 'session-look-failed');
 }
+
+type LookFailure = Extract<ALInboundRuntimeDiagnosticsEvent, Readonly<{ kind: 'session-look-failed'; }>>;

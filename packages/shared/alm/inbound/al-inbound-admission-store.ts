@@ -925,7 +925,6 @@ class ProviderBackedALInboundAdmissionStore implements ALInboundAdmissionStore {
         return mutations;
     }
 
-    // Handed straight on, so an admission's commit takes no turn more than the validating write itself.
     commitBundle(bundle: ALInboundCommitBundle): Promise<'committed' | 'conflict' | 'expired'> {
         return this.commitValidated(bundle, 'witnessed');
     }
@@ -934,10 +933,7 @@ class ProviderBackedALInboundAdmissionStore implements ALInboundAdmissionStore {
         return this.commitValidated(step, 'passed');
     }
 
-    private async commitValidated(
-        bundle: ALInboundCommitBundle,
-        progressMoves: ALInboundProgressMoves
-    ): Promise<'committed' | 'conflict' | 'expired'> {
+    private async commitValidated(bundle: ALInboundCommitBundle, progressMoves: ALInboundProgressMoves) {
         if (bundle.mutations.length === 0 && bundle.durableEffects.length === 0) {
             return 'committed';
         }

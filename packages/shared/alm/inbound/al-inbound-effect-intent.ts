@@ -115,8 +115,21 @@ export function toALInboundBufferedReleaseEffects(read: ALInboundMessageReadDto)
         !read.bufferedSnapshots.some((snapshot) => isALInboundDeliveryPassing(snapshot, seq))
     );
     return releasableSeqs.map((seq) =>
-        toALInboundBufferedReleaseEffect(trackKey, seq, bufferedBySequence.get(seq), toALDeliveryCarrier(read.source))
+        toALInboundBufferedReleaseEffect({
+            trackKey,
+            seq,
+            buffered: bufferedBySequence.get(seq),
+            fallbackCarrier: toALDeliveryCarrier(read.source)
+        })
     );
+}
+
+export interface ToALInboundBufferedReleaseEffectInput {
+    readonly trackKey: string;
+    readonly seq: number;
+    /** The held copy's slot; `undefined` where it vanished. */
+    readonly buffered: Pick<ALInboundResolvedDeliverySnapshot, 'msg' | 'plan' | 'carrier'> | undefined;
+    readonly fallbackCarrier: ALDeliveryCarrier;
 }
 
 /**
@@ -124,17 +137,15 @@ export function toALInboundBufferedReleaseEffects(read: ALInboundMessageReadDto)
  * confirms completion and dispatches nothing, over `fallbackCarrier`.
  */
 export function toALInboundBufferedReleaseEffect(
-    trackKey: string,
-    seq: number,
-    buffered: Pick<ALInboundResolvedDeliverySnapshot, 'msg' | 'plan' | 'carrier'> | undefined,
-    fallbackCarrier: ALDeliveryCarrier
+    input: ToALInboundBufferedReleaseEffectInput
 ): ALInboundBufferedReleaseIntent {
+    const { trackKey, seq, buffered } = input;
     return {
         effectId: toALInboundReleaseEffectId(trackKey, seq),
         expireAtTimestamp: buffered === undefined
             ? undefined
             : resolveALMessageExpireAtMs(buffered.msg, buffered.plan.effective),
-        carrier: buffered?.carrier ?? fallbackCarrier,
+        carrier: buffered?.carrier ?? input.fallbackCarrier,
         payload: { kind: 'release-buffered', trackKey, seq }
     };
 }

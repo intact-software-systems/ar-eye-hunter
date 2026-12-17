@@ -1,9 +1,6 @@
-import { isALOrderingSnapshotLive } from '../../../al-contracts/al-runtime.ts';
-import {
-    decodeALAdmissionValue,
-    readALAdmissionVerdict,
-    type ALAdmissionCorruptionError
-} from '../../al-admission-decoder.ts';
+import { isALOrderingSnapshotLive, type ALOrderingTrackSnapshot } from '../../../al-contracts/al-runtime.ts';
+import { Either } from '../../../resilience/Either.ts';
+import { ALAdmissionCorruptionError, decodeALAdmissionValue } from '../../al-admission-decoder.ts';
 import type { ALAdmissionWorkBackend } from '../../al-admission-work-backend.ts';
 import { computeALInboundWaitedSeq } from '../admission/al-inbound-delivery-progress.ts';
 import type {
@@ -98,13 +95,8 @@ export async function readALSessionConversationListings(
     input: Readonly<{ prefix: string; orderingTrackTtlMs: number; nowMs: number; }>
 ): Promise<ALSessionConversationList> {
     const { prefix, orderingTrackTtlMs, nowMs } = input;
-    const rows = await backend.readWithin((session) => session.list(prefix, (value: unknown) => value));
-    const decoded = await Promise.all(rows.map(async (row) => ({
-        trackKey: row.key.slice(prefix.length),
-        verdict: await readALAdmissionVerdict(() =>
-            decodeALAdmissionValue(row.value, row.key, decodeALInboundOrderingSnapshot)
-        )
-    })));
+    const rows = await backend.readWithin((session) => session.list(prefix, decodeALSessionListedRow));
+    const decoded = rows.map((row) => ({ trackKey: row.key.slice(prefix.length), verdict: row.value }));
     return {
         conversations: decoded.flatMap(({ trackKey, verdict }) =>
             isALSessionConversation(verdict.right) && isALOrderingSnapshotLive(verdict.right, orderingTrackTtlMs, nowMs)
@@ -115,4 +107,20 @@ export async function readALSessionConversationListings(
             verdict.left === undefined ? [] : [{ trackKey, error: verdict.left }]
         )
     };
+}
+
+/** One listed ordering row, or the corruption that leaves it, and it alone, out of the list. */
+function decodeALSessionListedRow(
+    value: unknown,
+    key: string
+): Either<ALAdmissionCorruptionError, ALOrderingTrackSnapshot | ALSessionConversation> {
+    try {
+        return Either.ofRight(decodeALAdmissionValue(value, key, decodeALInboundOrderingSnapshot));
+    }
+    catch (error) {
+        if (error instanceof ALAdmissionCorruptionError) {
+            return Either.ofLeft(error);
+        }
+        throw error;
+    }
 }

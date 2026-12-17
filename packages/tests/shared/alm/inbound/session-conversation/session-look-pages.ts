@@ -184,14 +184,20 @@ export function overrideAdmissionStore(
     overrides: AdmissionStoreOverrides
 ): ALInboundRuntimeStores {
     const store = stores.admissionStore;
+    const { readOrderingTrack, listConversations, commitConversationStep } = overrides;
     const admissionStore = new Proxy(store, {
         get(target, key) {
+            if (key === 'readOrderingTrack' && readOrderingTrack !== undefined) {
+                return (input: ReadALInboundOrderingTrackInput) => readOrderingTrack(target.readOrderingTrack.bind(target), input);
+            }
+            if (key === 'listConversations' && listConversations !== undefined) {
+                return (nowMs: number) => listConversations(target.listConversations.bind(target), nowMs);
+            }
+            if (key === 'commitConversationStep' && commitConversationStep !== undefined) {
+                return (step: ALInboundCommitBundle) => commitConversationStep(target.commitConversationStep.bind(target), step);
+            }
             const member = Reflect.get(target, key, target);
-            const bound = typeof member === 'function' ? member.bind(target) : member;
-            const override = typeof key === 'string' ? Reflect.get(overrides, key) : undefined;
-            return typeof override === 'function'
-                ? (...args: readonly unknown[]) => Reflect.apply(override, undefined, [bound, ...args])
-                : bound;
+            return typeof member === 'function' ? member.bind(target) : member;
         }
     });
     return { ...stores, admissionStore };

@@ -93,7 +93,7 @@ export class ALSessionLookMemory {
     }
 
     /** A look that failed is reported and looks again after a second. */
-    rememberFailure(trackKey: string, look: ALSessionLookMemory.Look, error: unknown, nowMs: number): void {
+    rememberFailure(trackKey: string, look: ALSessionLookMemory.Look, error: Error, nowMs: number): void {
         this.report('look', trackKey, error);
         this.looks.set(trackKey, { ...look, atMs: nowMs + AL_SESSION_LOOK_RETRY_MS });
     }
@@ -121,7 +121,7 @@ export class ALSessionLookMemory {
             this.nextListAtMs = nowMs + AL_SESSION_CONVERSATION_LIST_INTERVAL_MS;
         }
         catch (error) {
-            this.report('list', null, error);
+            this.report('list', null, toError(error));
             this.nextListAtMs = nowMs + AL_SESSION_LOOK_RETRY_MS;
         }
         return this.nextListAtMs;
@@ -142,13 +142,13 @@ export class ALSessionLookMemory {
         }
     }
 
-    private report(stage: 'look' | 'list' | 'listed-row', trackKey: string | null, error: unknown): void {
+    private report(stage: 'look' | 'list' | 'listed-row', trackKey: string | null, error: Error): void {
         this.dependencies.diagnostics?.({
             kind: 'session-look-failed',
             workerId: this.dependencies.workerId,
             stage,
             trackKey,
-            error: toError(error).message
+            error: error.message
         });
     }
 }
