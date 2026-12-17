@@ -405,8 +405,10 @@ describe('a browser session past a held copy that expired', () => {
     });
 
     // 4, held for 2, expires; its record says 3 went to others, and 5 waits on it. 2 arrives, and the position stops at
-    // it: 4 is reached only past 3. 6 then follows 5 with nothing missing below it to ask for.
-    it('holds a copy behind an expired one past sequences sent to others, asking for nothing', async () => {
+    // it: 4 is reached only past 3. 6 then follows 5 with nothing missing below it to ask for. Nothing tells the app 4
+    // expired, so 5 and 6 are lost untold until the track expires. Task 3 of #1195 slice 2 changes this: the app is told
+    // 4 expired, and 5 and 6 are delivered.
+    it('for now loses the live copies behind an expired one past sequences sent to others, untold and asking for nothing', async () => {
         vi.useFakeTimers({ toFake: ['Date'] });
         vi.setSystemTime(1_800_000_000_000);
         const resyncs: ALInboundResyncRequired[] = [];
@@ -430,6 +432,10 @@ describe('a browser session past a held copy that expired', () => {
         const sentBefore = fixture.controlSends.length;
         for (const msg of [sessionCopy(2, 1), sessionCopy(6, 5)]) {
             await admitAndRun(fixture, msg);
+        }
+        for (let atMs = 3_250; atMs <= 70_000; atMs += 250) {
+            vi.setSystemTime(1_800_000_000_000 + atMs);
+            await runInboundWorkDueNow(fixture);
         }
         fixture.runtime.dispose();
 
