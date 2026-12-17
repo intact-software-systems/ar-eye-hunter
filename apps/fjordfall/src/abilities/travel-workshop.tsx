@@ -1,3 +1,4 @@
+import { ArrowRight, Save } from 'lucide-react';
 import { useLayoutEffect, useRef, useState } from 'react';
 
 import type { RuleFocus } from '../rules/rule-editor.tsx';
@@ -18,7 +19,6 @@ import {
     type Gait,
     type TravelControl
 } from './travel-design.ts';
-
 import { travelParts } from './travel-parts.ts';
 
 export function TravelParts({ studio, item }: RuleFocus) {
@@ -75,7 +75,8 @@ function useTravelDraft({ studio, source, name, back, cancel }: TravelWorkshopPr
     const stale = studio.room || view.mode !== 'Create' || view.draft !== original || view.pending ||
         view.revision || view.testing || view.outline || view.partTool?.gesture ||
         (back ? view.editing : view.editing !== editing);
-    const locked = !!stale || view.busy || studio.savingPlacement || view.draftSaving || view.status !== 'Saved';
+    const busy = view.busy || studio.savingPlacement || view.draftSaving || view.status === 'Saving';
+    const locked = !!stale || busy || view.status !== 'Saved';
     function change(next: WorldObject) {
         const gait = original.travelDesign?.gait;
         if (!back && name === 'Drive' && gait && !next.travelDesign?.wheels) {
@@ -95,11 +96,11 @@ function useTravelDraft({ studio, source, name, back, cancel }: TravelWorkshopPr
             report(studio.snapshot().notice || 'Could not save this design.');
         }
     }
-    return { view, original, model, change, keep, error, stale, locked };
+    return { view, original, model, change, keep, error, stale, busy, locked };
 }
 export function TravelWorkshop(props: TravelWorkshopProps) {
     const { studio, name, back, cancel } = props;
-    const { view, original, model, change, keep, error, stale, locked } = useTravelDraft(props);
+    const { view, original, model, change, keep, error, stale, busy, locked } = useTravelDraft(props);
     const [launching, launch] = useState(false);
     if (launching && typeof model !== 'string') {
         return (
@@ -144,22 +145,46 @@ export function TravelWorkshop(props: TravelWorkshopProps) {
                             {(stale || error) && (
                                 <small role="alert">{stale ? 'Drawing changed. Reopen the preview.' : error}</small>
                             )}
-                            {back
-                                ? (
-                                    <>
-                                        <small>Keep {name} for later, or choose a world to play with a copy.</small>
-                                        <div className="release-actions">
-                                            <button disabled={locked} onClick={keep}>Keep {name}</button>
-                                            <button className="primary" disabled={locked} onClick={() => launch(true)}>
-                                                Choose world
-                                            </button>
-                                        </div>
-                                    </>
-                                )
-                                : <button className="primary" disabled={locked} onClick={keep}>Keep {name}</button>}
+                            <TravelActions
+                                name={name}
+                                busy={busy}
+                                locked={locked}
+                                keep={keep}
+                                chooseWorld={back ? () => launch(true) : undefined}
+                            />
                         </div>
                     </div>
                 )}
+        </>
+    );
+}
+
+interface TravelActionsProps {
+    readonly name: TravelControl | Gait;
+    readonly busy: boolean;
+    readonly locked: boolean;
+    readonly keep: () => void;
+    readonly chooseWorld: (() => void) | undefined;
+}
+
+function TravelActions({ name, busy, locked, keep, chooseWorld }: TravelActionsProps) {
+    const save = (
+        <button className={chooseWorld ? undefined : 'primary'} disabled={locked} aria-busy={busy} onClick={keep}>
+            <Save aria-hidden="true" />Keep {name}
+        </button>
+    );
+    if (!chooseWorld) {
+        return save;
+    }
+    return (
+        <>
+            <small>Keep {name} for later, or choose a world to play with a copy.</small>
+            <div className="release-actions">
+                {save}
+                <button className="primary" disabled={locked} aria-busy={busy} onClick={chooseWorld}>
+                    Choose world<ArrowRight aria-hidden="true" />
+                </button>
+            </div>
         </>
     );
 }

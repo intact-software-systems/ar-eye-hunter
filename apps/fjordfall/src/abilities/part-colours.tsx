@@ -17,6 +17,7 @@ export function PartColours({ label, current, choose }: PartColoursProps) {
                 >
                     <i style={{ background: '#' + tint.toString(16) }} />
                     {name}
+                    {current === tint && <span className="choice-check" aria-hidden="true">✓</span>}
                 </button>
             ))}
         </div>

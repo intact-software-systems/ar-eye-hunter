@@ -1,4 +1,5 @@
 import { expect, test, type Page } from '@playwright/test';
+
 import { button, picture, worldFile } from './studio-controls.ts';
 
 test.beforeEach(async ({ page, context }) => {
@@ -87,7 +88,7 @@ test('fit a saved wing and test its pivot before attaching', async ({ page }) =>
     expect(base.sketch.overrides).toEqual({ [joint]: 6, [joint + 1]: 6, [joint + 2]: 6, [joint + 3]: 6 });
 });
 
-test('equip a trout with wings and wheels offline', async ({ page }) => {
+test('equip a trout with wings and wheels offline', async ({ page, browserName }) => {
     for (const name of ['Try the trout', 'Make 3D', 'Parts']) {
         await button(page, name).click();
     }
@@ -95,6 +96,11 @@ test('equip a trout with wings and wheels offline', async ({ page }) => {
     await button(page, 'Wings').click();
     await expect(page.getByLabel('Fly preview')).toBeInViewport({ ratio: .95 });
     await button(page, 'Berry').click();
+    await button(page, 'Berry').press(browserName === 'webkit' ? 'Alt+Tab' : 'Tab');
+    await expect(button(page, 'Aqua')).toBeFocused();
+    await expect(button(page, 'Berry').getByText('✓')).toBeVisible({ timeout: 2000 });
+    await expect(button(page, 'Aqua').getByText('✓')).toHaveCount(0);
+    await expect(button(page, 'Keep Fly')).toBeEnabled();
     await picture(page, 'wings');
     await button(page, 'Keep Fly').click();
     await button(page, 'Undo').click();
