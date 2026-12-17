@@ -65,7 +65,13 @@ async function runAnsweringSender(
     const fixture = createInboundTestRuntime({
         carrier: 'ws',
         effectWorkerId: name,
-        stores: createInboundTestStores({ namespace: name, storage, observer: createPassThroughIndexedDbOperationObserver(), dbName: name }),
+        // A database of its own: one an earlier run filled would hold this run's copies already, and ask for nothing.
+        stores: createInboundTestStores({
+            namespace: name,
+            storage,
+            observer: createPassThroughIndexedDbOperationObserver(),
+            dbName: `${name}-${crypto.randomUUID()}`
+        }),
         gateDispatch: async (msg) => {
             delivered.push(msg.ordering!.seq!);
         }
