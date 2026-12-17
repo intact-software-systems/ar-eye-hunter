@@ -166,6 +166,7 @@ test('design a new world in a live preview and keep the previous world', async (
     await expect(landscape.getByRole('option')).toHaveCount(7);
     await landscape.selectOption('Archipelago');
     await page.getByLabel('World size').selectOption('512');
+    await button(page, 'Details').click();
     const seed = page.getByLabel('World seed');
     const original = await seed.inputValue();
     await button(page, 'Randomize seed').click();
@@ -209,6 +210,7 @@ test('compare the quick choices without losing a design or showing selection han
     await page.goto('/');
     await button(page, 'Choose world').click();
     await button(page, 'Design your world').click();
+    await button(page, 'Details').click();
     await page.getByLabel('World seed').fill('423');
     const preview = page.getByLabel('World preview', { exact: true });
     await page.getByLabel('Landscape type').selectOption('Blank world');
@@ -250,6 +252,7 @@ test('switch landscapes without overwriting custom settings on a small screen', 
     await page.goto('/');
     await button(page, 'Choose world').click();
     await button(page, 'Design your world').click();
+    await button(page, 'Details').click();
     const seed = page.getByLabel('World seed');
     await seed.fill('2147483647');
     await expect(seed.evaluate((input) => input.scrollWidth <= input.clientWidth)).resolves.toBe(true);
@@ -272,6 +275,7 @@ test('preview daylight without changing the starting time, then edit the cycle i
     await page.goto('/');
     await button(page, 'Choose world').click();
     await button(page, 'Design your world').click();
+    await button(page, 'Details').click();
     const cycle = page.getByRole('combobox', { name: 'Day cycle', exact: true });
     await expect(cycle).toHaveValue('0');
     await cycle.selectOption('2');
@@ -313,6 +317,7 @@ test('preview daylight without changing the starting time, then edit the cycle i
     await button(page, 'Close').click();
     await button(page, 'Build').click();
     await button(page, 'Landscape').click();
+    await button(page, 'Details').click();
     await expect(cycle).toHaveValue('2');
     expect.soft((await cycle.boundingBox())!.height).toBeGreaterThanOrEqual(44);
     await cycle.selectOption('0');

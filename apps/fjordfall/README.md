@@ -97,7 +97,7 @@ In Play, tap the speaker to mute or restore your last sound choice. In **Play so
 
 From **Home → Choose world**, pick a **Quick world** to start immediately or open **Design your world** to experiment. You can compare the two tabs without losing your settings. Closing the picker discards the preview. **Create world** starts a separate save and leaves your other projects alone.
 
-Choose one of seven landscapes and a size from 256 to 2,000 metres. Enter a seed or shuffle it. Drag the preview to orbit or use the rotation and zoom buttons. An illustration covers the view while the 3D terrain around the start loads. Pick a climate, day or night, and clear skies, rain or snow.
+Choose one of seven landscapes and a size from 256 to 2,000 metres. Open **Details** to enter a world seed or shuffle it. Drag the preview to orbit or use the rotation and zoom buttons. An illustration covers the view while the 3D terrain around the start loads. Pick a climate, day or night, and clear skies, rain or snow.
 
 ### Four seasons at the mill
 
@@ -133,9 +133,9 @@ To make a shelter, raise a drawing above the path and turn on **Solid**. Rain an
 | Desktop | [Snow under the canopy](first-play/desktop-open-walk.png) | [Sheltered path](first-play/desktop-covered-walk.png) |
 | Phone | [Snow under the canopy](first-play/phone-open-walk.png) | [Sheltered path](first-play/phone-covered-walk.png) |
 
-**Day cycle** starts off. Choose 2, 10 or 30 minutes for a full day and night in Play. **Time of day** sets the starting light. Try **Preview light** to see sunrise, noon, sunset or midnight without changing that start. Choose **Start** to check how the world will look when you enter.
+Under **Details**, **Day cycle** starts off. Choose 2, 10 or 30 minutes for a full day and night in Play. **Time of day** sets the starting light. Try **Preview light** to see sunrise, noon, sunset or midnight without changing that start. Choose **Start** to check how the world will look when you enter.
 
-In an existing landscape, open **Build → Landscape** to change the cycle. Check **Night** to start at midnight. Pausing solo play stops the light, and shared worlds use the room clock. Worlds and templates save the starting light and cycle length. Choose **Off** to keep the light fixed.
+In an existing landscape, open **Build → Landscape → Details** to change the cycle. Check **Night** to start at midnight. Pausing solo play stops the light, and shared worlds use the room clock. Worlds and templates save the starting light and cycle length. Choose **Off** to keep the light fixed.
 
 For the [northern lights](first-play/phone-northern-sky.png), choose **Clear** weather and **Night**. Enter the world and look towards the horizon. Try **Day cycle → 2 minutes** to see sunrise and sunset, or freeze the view in **Photo mode**. Low graphics and reduced motion keep the ribbons still.
 
@@ -219,7 +219,7 @@ You can keep playing and editing without the download.
 
 Send your companion home and try a **Lantern** on one side of the porch.
 Look for the warm patch on the grass and the light on your companion's face.
-In **Landscape**, turn on **Night** and set **Day cycle** to **2 minutes**
+In **Landscape**, turn on **Night**, open **Details** and set **Day cycle** to **2 minutes**
 to see dawn about half a minute later. Leave the cycle off for a fixed view.
 
 | WebKit phone profile, High | Before | With lighting |
@@ -1635,8 +1635,14 @@ In **Build**, choose **Objects** for everyday edits, **Landscape** for terrain a
 Select **Shape** for physical material, physics, camera placement and autonomous behavior. **Automatic** follows the first painted pixel in the base drawing. Choose Wood to float a vehicle or Rubber to rebound on impact. Open **Physics** to adjust weight, grip, collision bounce or gravity. **Reset physics** keeps the chosen material and restores its sliders. Switching materials also resets the sliders. Neither change repaints the object.
 **Parts** selects painted columns or individual faces, records clips and sets their pivots.
 Use **C** to switch camera, **R** to rise and **Q** to descend in flight.
-Deselect the creation and choose **Landscape** to generate a landscape. Pick a spot on the
-map, set brush and radius, then **Apply brush**. Each stroke has one undo step.
+Deselect the creation and choose **Landscape**. If the world has no ground, choose **Create terrain**.
+Use **Map** to see the whole area. Tap a spot, choose a brush, surface and radius, then **Apply brush**.
+Each stroke has one undo step. Choose **Landmarks** to place a drawing.
+
+To change the ground, pick a landscape type and size. **Details** lets you change the seed for the
+new terrain or adjust the current day cycle. Choose **Preview terrain** to see the proposed ground.
+**Cancel** keeps your map and edits. **Replace terrain** clears the painted map and brush strokes,
+keeping creations in place and preserving weather and light. **Undo** brings back the previous terrain.
 
 ## Navigation
 

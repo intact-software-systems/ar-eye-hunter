@@ -250,7 +250,7 @@ function WorkspaceTools({ studio, audio, list, chooseList }: WorkspaceToolsProps
             <BuildTools studio={studio} intent={intent} chooseIntent={chooseIntent} />
             {(showObjects || item) && <GroupTools studio={studio} />}
             {!multi && item && <ObjectPanel audio={audio} key={item.id} item={item} studio={studio} intent={intent} />}
-            <ObjectActions studio={studio} showObjects={showObjects} />
+            {!terrainTool && <ObjectActions studio={studio} showObjects={showObjects} />}
             {showObjects && <ObjectList studio={studio} />}
         </div>
     );

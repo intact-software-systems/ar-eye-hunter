@@ -10,6 +10,7 @@ test('change season without replacing the landscape, then undo and import the sk
     const skating = page.getByRole('checkbox', { name: 'Skate on frozen lakes' });
     await expect(season).toHaveValue('Original');
     await page.getByLabel('Time of day').selectOption('Night');
+    await button(page, 'Details').click();
     await page.getByLabel('Day cycle').selectOption('10');
     await page.getByLabel('Weather').selectOption('Rain');
     await season.selectOption('Spring');
@@ -60,6 +61,7 @@ test('Summer previews falling stars only on fixed Night in the designer and Buil
     await season.selectOption('Summer');
     await weather.selectOption('Falling stars');
     await expect.soft(weather).toHaveAccessibleDescription(hint);
+    await button(page, 'Details').click();
     await cycle.selectOption('2');
     await page.getByLabel('Preview light').selectOption('Midnight');
     await expect.soft(stars).toBeHidden();
@@ -77,6 +79,7 @@ test('Summer previews falling stars only on fixed Night in the designer and Buil
     await button(page, 'Landscape').click();
     await expect.soft(stars).toBeHidden();
     await expect.soft(weather).toHaveAccessibleDescription(hint);
+    await button(page, 'Details').click();
     await cycle.selectOption('0');
     await expect(stars).toBeVisible();
     await expect(weather).toHaveAccessibleDescription('');

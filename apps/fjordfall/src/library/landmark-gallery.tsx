@@ -29,7 +29,7 @@ export function LandmarkGallery({ studio }: { studio: Studio; }) {
     const [open, setOpen] = useState(false);
     const view = studio.snapshot();
     const disabled = !!(view.busy || view.testing || view.editing || view.multi || view.target ||
-        view.partTool || view.terrainTool || view.revision);
+        view.partTool || view.revision);
     return (
         <>
             <button aria-haspopup="dialog" disabled={disabled} onClick={() => setOpen(true)}>Landmarks</button>

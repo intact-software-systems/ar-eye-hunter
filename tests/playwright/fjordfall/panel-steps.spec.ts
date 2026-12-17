@@ -64,6 +64,7 @@ for (const launcher of ['Settings', 'Worlds', 'Choose world']) {
         await activate(launcher);
         if (design) {
             await activate('Design your world');
+            await button(page, 'Details').click();
             await page.getByLabel('World seed').fill('84');
         }
         const panel = page.getByRole('dialog', { name: parent });

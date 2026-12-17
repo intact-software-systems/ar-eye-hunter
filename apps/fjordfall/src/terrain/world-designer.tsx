@@ -1,4 +1,3 @@
-import { Shuffle } from 'lucide-react';
 import { useMemo, useState } from 'react';
 
 import { PresetLibrary } from '../library/preset-library.tsx';
@@ -10,7 +9,7 @@ import {
     TerrainChoice,
     WeatherChoice
 } from './authoring/terrain-choice.tsx';
-import { DayCycle } from './day-cycle.tsx';
+import { TerrainDetails, validSeed } from './authoring/terrain-details.tsx';
 import {
     climates,
     createTerrain,
@@ -76,6 +75,7 @@ const initial: Design = {
 
 export function WorldDesigner({ active, locked, quality, create }: DesignerProps) {
     const { design, change, applyTemplate, undoTemplate } = useDesign();
+    const [open, toggle] = useState(false);
     const [drawing, draw] = useState(false);
     const { ground, generation, terrain, valid } = useDesignTerrain(design, active);
 
@@ -107,11 +107,14 @@ export function WorldDesigner({ active, locked, quality, create }: DesignerProps
                     quality={quality}
                     terrain={terrain}
                 />
-                <div className="generation">
-                    <LandscapeControls design={design} change={change} valid={valid} />
-                    <SkyControls terrain={terrain} design={design} change={change} />
-                    <ReliefControls design={design} change={change} generation={generation} />
-                </div>
+                <GenerationControls
+                    design={design}
+                    change={change}
+                    open={open}
+                    toggle={toggle}
+                    terrain={terrain}
+                    generation={generation}
+                />
             </div>
             {undoTemplate && <button onClick={undoTemplate}>Undo template</button>}
             <div className="row map-actions">
@@ -146,7 +149,7 @@ function useDesign() {
 
 function useDesignTerrain(design: Design, active: boolean) {
     const { landscape, size, seed, overrides, weather, seasonal, night, minutes } = design;
-    const valid = /^\d+$/.test(seed) && Number(seed) <= 2147483647;
+    const valid = validSeed(seed);
     const value = valid ? Number(seed) : 0;
     const generation = useMemo<Generation>(() => ({
         mountains: 50,
@@ -171,12 +174,41 @@ function useDesignTerrain(design: Design, active: boolean) {
     return { ground, generation, terrain, valid };
 }
 
-function LandscapeControls({ design, change, valid }: DesignControls & { readonly valid: boolean; }) {
-    const { landscape, size, seed } = design;
-    function randomize() {
-        const next = ((valid ? Number(seed) : 0) + 1 + Math.floor(Math.random() * 2147483647)) % 2147483648;
-        change({ ...design, seed: String(next) });
-    }
+interface GenerationControlsProps extends DesignControls {
+    readonly generation: Generation;
+    readonly terrain: Terrain;
+    readonly open: boolean;
+    readonly toggle: (open: boolean) => void;
+}
+
+function GenerationControls({ design, change, open, toggle, terrain, generation }: GenerationControlsProps) {
+    return (
+        <div className="generation">
+            <section aria-label="Terrain">
+                <LandscapeControls design={design} change={change} />
+                <TerrainDetails
+                    open={open}
+                    toggle={toggle}
+                    seed={design.seed}
+                    changeSeed={(seed) => change({ ...design, seed })}
+                    cycle={{
+                        minutes: design.minutes,
+                        change: (minutes) => change({ ...design, minutes, light: 'Start' })
+                    }}
+                />
+            </section>
+            <section aria-label="Sky">
+                <SkyControls terrain={terrain} design={design} change={change} />
+            </section>
+            <section aria-label="Relief">
+                <ReliefControls design={design} change={change} generation={generation} />
+            </section>
+        </div>
+    );
+}
+
+function LandscapeControls({ design, change }: DesignControls) {
+    const { landscape, size } = design;
     return (
         <>
             <TerrainChoice
@@ -192,22 +224,6 @@ function LandscapeControls({ design, change, valid }: DesignControls & { readonl
                 unit=" m"
                 change={(size) => change({ ...design, size })}
             />
-            <div className="row seed-control">
-                <label>
-                    World seed<input
-                        type="number"
-                        min={0}
-                        max={2147483647}
-                        value={seed}
-                        aria-invalid={!valid}
-                        onChange={(e) => change({ ...design, seed: e.target.value })}
-                    />
-                </label>
-                <button aria-label="Randomize seed" onClick={randomize}>
-                    <Shuffle />
-                </button>
-            </div>
-            {!valid && <small role="alert">Use a whole number from 0 to 2147483647.</small>}
         </>
     );
 }
@@ -221,7 +237,6 @@ function SkyControls({ terrain, design, change }: DesignControls & { readonly te
                 value={design.night ? 'Night' : 'Day'}
                 change={(time) => change({ ...design, night: time === 'Night', light: 'Start' })}
             />
-            <DayCycle minutes={design.minutes} change={(minutes) => change({ ...design, minutes, light: 'Start' })} />
             {design.minutes && (
                 <TerrainChoice
                     label="Preview light"

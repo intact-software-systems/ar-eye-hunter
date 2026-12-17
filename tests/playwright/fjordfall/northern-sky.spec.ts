@@ -15,6 +15,7 @@ test('enter a clear night and watch the northern sky above the terrain', async (
     await page.getByLabel('Landscape type').selectOption('Grasslands');
     await button(page, 'Create terrain').click();
     await page.getByRole('checkbox', { name: 'Night' }).check();
+    await button(page, 'Details').click();
     await page.getByRole('combobox', { name: 'Day cycle', exact: true }).selectOption('2');
     await button(page, 'Done').click();
     await button(page, 'Enter world').click();

@@ -830,6 +830,7 @@ test('a shared day cycle follows the room and leaves the private world untouched
     await button(page, 'Build').click();
     await button(page, 'Landscape').click();
     await button(page, 'Create terrain').click();
+    await button(page, 'Details').click();
     await page.getByRole('combobox', { name: 'Day cycle' }).selectOption('10');
     await expect(button(page, 'Saved')).toBeVisible();
     await together(guest, await share(host, 'Play together'));
@@ -1072,6 +1073,33 @@ test('shared Build drag brush respects a demotion during a touch stroke', async 
     await touch.send('Input.dispatchTouchEvent', { type: 'touchEnd', touchPoints: [] });
     await expect(visitor.getByRole('alert')).toContainText('Spectator access');
     expect(await sharedCreation(page, visitor, 1)).toEqual(original);
+    await leave(visitor);
+    await leave(page);
+});
+
+test('a stale terrain preview cannot overwrite another builder’s weather', async ({ page, peer, baseURL }) => {
+    const host = await startPlayer(page);
+    const visitor = await peer.newPage({ baseURL });
+    const guest = await startPlayer(visitor);
+    await button(page, 'Build').click();
+    await button(page, 'Landscape').click();
+    await button(page, 'Create terrain').click();
+    await expect(button(page, 'Saved')).toBeVisible();
+    await together(guest, await share(host));
+    await button(visitor, 'Build').click();
+    await button(visitor, 'Landscape').click();
+    await visitor.getByLabel('Landscape type').selectOption('Archipelago');
+    await button(visitor, 'Preview terrain').click();
+
+    await button(page, 'Build').click();
+    await button(page, 'Landscape').click();
+    await page.getByLabel('Weather').selectOption('Rain');
+    await expect(visitor.getByLabel('Weather')).toHaveValue('Rain');
+    await button(visitor, 'Replace terrain').click();
+    const preview = visitor.getByRole('dialog', { name: 'Terrain preview' });
+    await expect(preview.getByRole('alert')).toContainText('Terrain changed');
+    await button(visitor, 'Cancel').click();
+    expect((await exported(visitor)).terrain).toMatchObject({ landscape: 'Fjordfall', weather: 'Rain' });
     await leave(visitor);
     await leave(page);
 });

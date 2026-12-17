@@ -5,6 +5,7 @@ test('save a template, transfer the painted map and use it in a fresh world', as
     await button(page, 'Choose world').click();
     await button(page, 'Design your world').click();
     await page.getByLabel('Landscape type').selectOption('Archipelago');
+    await button(page, 'Details').click();
     await page.getByLabel('World seed').fill('84');
     await page.getByLabel('Weather').selectOption('Rain');
     await page.getByRole('combobox', { name: 'Day cycle', exact: true }).selectOption('10');
@@ -31,6 +32,7 @@ test('save a template, transfer the painted map and use it in a fresh world', as
     await button(page, 'My templates').click();
     await button(page, 'Use Quiet harbour').click();
     await button(page, 'Undo template').click({ timeout: 1800 });
+    await button(page, 'Details').click();
     await expect(page.getByLabel('World seed')).toHaveValue('7');
     await expect(page.getByRole('combobox', { name: 'Day cycle', exact: true })).toHaveValue('0');
     await expect(page.getByLabel('Landscape type')).toHaveValue('Fjordfall');

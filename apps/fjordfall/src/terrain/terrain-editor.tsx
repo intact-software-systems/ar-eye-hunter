@@ -1,18 +1,26 @@
-import { useState } from 'react';
+import {
+    useLayoutEffect,
+    useRef,
+    useState
+} from 'react';
 
+import { jsonEquals } from '@shared/repository/state-utils.ts';
+
+import { LandmarkGallery } from '../library/landmark-gallery.tsx';
 import type { Studio } from '../world/studio.ts';
 import {
     SeasonChoice,
     TerrainChoice,
     WeatherChoice
 } from './authoring/terrain-choice.tsx';
-import { DayCycle } from './day-cycle.tsx';
+import { TerrainDetails, validSeed } from './authoring/terrain-details.tsx';
 import {
     editTerrain,
     modes,
     touchesCreation,
     type Brush
 } from './edit-terrain.ts';
+import { LandscapePreview } from './landscape-preview.tsx';
 import {
     createTerrain,
     landscapes,
@@ -20,13 +28,14 @@ import {
     terrainMaterials,
     type Terrain
 } from './landscapes.ts';
-import { type Cell } from './voxel-world.ts';
+import type { Cell } from './voxel-world.ts';
+import './terrain-editor.css';
 
 export interface TerrainTool extends Brush {
     readonly center: Cell;
 }
 
-interface BrushProps {
+interface BrushProps extends EnvironmentProps {
     readonly studio: Studio;
     readonly tool: TerrainTool;
 }
@@ -36,71 +45,174 @@ interface EnvironmentProps {
     readonly save: (terrain: Terrain) => void;
 }
 
+interface TerrainProposal {
+    readonly original: Terrain;
+    readonly replacement: Terrain;
+}
+
+interface TerrainSettingsProps {
+    readonly studio: Studio;
+    readonly terrain: Terrain | undefined;
+    readonly save: (terrain: Terrain) => void;
+}
+
+interface TerrainPreviewProps {
+    readonly studio: Studio;
+    readonly proposal: TerrainProposal;
+    readonly cancel: () => void;
+}
+
 export function openTerrain(studio: Studio) {
     studio.terrainTool({ center: { x: 3, y: 0, z: 4 }, mode: 'Raise', radius: 1, material: 'Grass' });
 }
 
-export function TerrainEditor({ studio }: { readonly studio: Studio; }) {
+export function TerrainEditor({ studio, done }: { readonly studio: Studio; readonly done: () => void; }) {
     const { world, terrainTool: tool } = studio.snapshot();
     const terrain = world.terrain;
-    const [type, setType] = useState<Terrain['landscape']>(terrain?.landscape ?? 'Fjordfall');
-    const [size, setSize] = useState<Terrain['size']>(terrain?.size ?? 256);
+    const editor = useRef<HTMLDivElement>(null);
+    useLayoutEffect(() => {
+        const panel = editor.current;
+        panel?.querySelector('select')?.focus({ preventScroll: true });
+        panel?.scrollIntoView({ block: 'start' });
+    }, [!!terrain]);
     if (!tool) {
         return null;
     }
 
     function save(terrain: Terrain) {
-        studio.commit({ ...world, terrain });
+        return studio.commit({ ...world, terrain });
     }
-
     return (
-        <>
-            <div className="row">
-                <h2>Terrain</h2>
-                <button onClick={() => studio.terrainTool()}>Done</button>
+        <div className="terrain-editor" ref={editor}>
+            {terrain && <BrushControls studio={studio} tool={tool} terrain={terrain} save={save} />}
+            <div className="row landscape-actions">
+                <LandmarkGallery studio={studio} />
+                <button onClick={done}>Done</button>
             </div>
-            <TerrainChoice label="Landscape type" choices={landscapes} value={type} change={setType} />
-            <TerrainChoice label="World size" choices={sizes} value={size} change={setSize} unit=" m" />
-            <button
-                onClick={() => {
-                    if (!terrain || window.confirm('Replace the current terrain? You can undo this.')) {
-                        save(createTerrain(type, size, 715));
-                    }
-                }}
-            >
-                {terrain ? 'Replace terrain' : 'Create terrain'}
-            </button>
             {terrain && (
-                <>
-                    <BrushControls studio={studio} tool={tool} />
-                    <button
-                        className="primary"
-                        onClick={() => {
-                            if (touchesCreation(world, tool)) {
-                                studio.message('Move the brush clear of creations and the spawn point.');
-                                return;
-                            }
-                            save(editTerrain(terrain, tool.center, tool));
-                        }}
-                    >
-                        Apply brush
-                    </button>
+                <section aria-label="Sky">
+                    <h2>Weather & light</h2>
                     <EnvironmentControls terrain={terrain} save={save} />
-                </>
+                </section>
             )}
-        </>
+            <TerrainSettings studio={studio} terrain={terrain} save={save} />
+        </div>
     );
 }
 
-function BrushControls({ studio, tool }: BrushProps) {
+function TerrainSettings({ studio, terrain, save }: TerrainSettingsProps) {
+    const [type, setType] = useState<Terrain['landscape']>(terrain?.landscape ?? 'Fjordfall');
+    const [size, setSize] = useState<Terrain['size']>(terrain?.size ?? 256);
+    const [seed, changeSeed] = useState(String(terrain?.seed ?? 715));
+    const [open, toggle] = useState(false);
+    const [proposal, preview] = useState<TerrainProposal>();
+    const trigger = useRef<HTMLButtonElement>(null);
+    function dismiss() {
+        preview(undefined);
+        trigger.current?.focus();
+    }
+    function generate() {
+        if (!terrain) {
+            save(createTerrain(type, size, Number(seed)));
+            return;
+        }
+        const { generation, ...settings } = terrain;
+        preview({
+            original: terrain,
+            replacement: { ...settings, landscape: type, size, seed: Number(seed), edits: {} }
+        });
+    }
     return (
-        <>
-            <TerrainChoice
-                label="Brush"
-                choices={modes}
-                value={tool.mode}
-                change={(mode) => studio.terrainTool({ ...tool, mode })}
+        <section aria-label="Terrain">
+            <h2>Terrain</h2>
+            <TerrainChoice label="Landscape type" choices={landscapes} value={type} change={setType} />
+            <TerrainChoice label="World size" choices={sizes} value={size} change={setSize} unit=" m" />
+            <TerrainDetails
+                open={open}
+                toggle={toggle}
+                seed={seed}
+                changeSeed={changeSeed}
+                cycle={terrain
+                    ? {
+                        minutes: terrain.dayCycleMinutes,
+                        change: (minutes) => {
+                            const { dayCycleMinutes, ...fixed } = terrain;
+                            save(minutes ? { ...fixed, dayCycleMinutes: minutes } : fixed);
+                        }
+                    }
+                    : undefined}
             />
+            <button
+                ref={trigger}
+                className={terrain ? undefined : 'primary'}
+                disabled={!validSeed(seed)}
+                onClick={generate}
+            >
+                {terrain ? 'Preview terrain' : 'Create terrain'}
+            </button>
+            {proposal && <TerrainPreview proposal={proposal} cancel={dismiss} studio={studio} />}
+        </section>
+    );
+}
+
+function TerrainPreview({ studio, proposal, cancel }: TerrainPreviewProps) {
+    const { original, replacement } = proposal;
+    const [issue, setIssue] = useState('');
+    const dialog = useRef<HTMLDialogElement>(null);
+    useLayoutEffect(() => dialog.current?.showModal(), []);
+    function close() {
+        dialog.current?.close();
+        cancel();
+    }
+    function replace() {
+        const current = studio.snapshot();
+        if (!jsonEquals(current.world.terrain, original)) {
+            setIssue('Terrain changed. Cancel and preview again to see the latest changes.');
+            return;
+        }
+        if (studio.commit({ ...current.world, terrain: replacement })) {
+            close();
+            return;
+        }
+        const result = studio.snapshot();
+        setIssue(
+            result !== current && result.notice ? result.notice : 'Cannot replace terrain right now. Try again later.'
+        );
+    }
+    return (
+        <dialog className="terrain-preview" ref={dialog} aria-label="Terrain preview" onCancel={close}>
+            <h2>{replacement.landscape} · {replacement.size} m</h2>
+            <LandscapePreview terrain={replacement} />
+            {issue
+                ? <p role="alert">{issue}</p>
+                : <p>Replace the map and all terrain edits? Creations stay in place. You can undo this.</p>}
+            <div className="row">
+                <button onClick={close}>Cancel</button>
+                <button className="primary" onClick={replace}>Replace terrain</button>
+            </div>
+        </dialog>
+    );
+}
+
+function BrushControls({ studio, tool, terrain, save }: BrushProps) {
+    function apply() {
+        if (touchesCreation(studio.snapshot().world, tool)) {
+            studio.message('Move the brush clear of creations and the spawn point.');
+            return;
+        }
+        save(editTerrain(terrain, tool.center, tool));
+    }
+    return (
+        <section aria-label="Ground tools">
+            <div className="brush-actions">
+                <TerrainChoice
+                    label="Brush"
+                    choices={modes}
+                    value={tool.mode}
+                    change={(mode) => studio.terrainTool({ ...tool, mode })}
+                />
+                <button className="primary" onClick={apply}>Apply brush</button>
+            </div>
             <TerrainChoice
                 label="Surface"
                 choices={terrainMaterials}
@@ -133,7 +245,7 @@ function BrushControls({ studio, tool }: BrushProps) {
                     </label>
                 ))}
             </div>
-        </>
+        </section>
     );
 }
 
@@ -147,13 +259,6 @@ function EnvironmentControls({ terrain, save }: EnvironmentProps) {
                     onChange={() => save({ ...terrain, night: !terrain.night })}
                 />
             </label>
-            <DayCycle
-                minutes={terrain.dayCycleMinutes}
-                change={(minutes) => {
-                    const { dayCycleMinutes, ...fixed } = terrain;
-                    save(minutes ? { ...fixed, dayCycleMinutes: minutes } : fixed);
-                }}
-            />
             <WeatherChoice
                 terrain={terrain}
                 change={(weather) => save({ ...terrain, weather })}

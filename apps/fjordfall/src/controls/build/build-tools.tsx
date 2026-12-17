@@ -1,3 +1,5 @@
+import { useRef } from 'react';
+
 import { GameEditor } from '../../games/game-editor.tsx';
 import { openTerrain, TerrainEditor } from '../../terrain/terrain-editor.tsx';
 import type { Studio } from '../../world/studio.ts';
@@ -17,6 +19,11 @@ interface BuildToolsProps {
 export function BuildTools({ studio, intent, chooseIntent }: BuildToolsProps) {
     const { mode, multi, terrainTool } = studio.snapshot();
     const item = studio.selection;
+    const landscape = useRef<HTMLButtonElement>(null);
+    function done() {
+        studio.terrainTool();
+        landscape.current?.focus({ preventScroll: true });
+    }
 
     function open(intent: BuildIntent) {
         if (intent === 'Landscape') {
@@ -36,18 +43,24 @@ export function BuildTools({ studio, intent, chooseIntent }: BuildToolsProps) {
 
     return (
         <>
+            {terrainTool && !multi && !item && <TerrainEditor studio={studio} done={done} />}
             {mode === 'Build' && <BuildPins studio={studio} intent={intent} chooseIntent={open} />}
             {!item && !multi && (
                 <>
                     <div className="build-intents" role="group" aria-label="Build tools">
                         {intents.map((name) => (
-                            <button key={name} aria-pressed={intent === name} onClick={() => open(name)}>
-                                {name}{intent === name && <span aria-hidden="true">✓</span>}
+                            <button
+                                ref={name === 'Landscape' ? landscape : undefined}
+                                key={name}
+                                aria-pressed={intent === name}
+                                onClick={() => open(name)}
+                            >
+                                {name}
+                                {intent === name && <span aria-hidden="true">✓</span>}
                             </button>
                         ))}
                     </div>
                     {intent === 'Games' && <GameEditor studio={studio} close={() => open('Objects')} />}
-                    {terrainTool && <TerrainEditor studio={studio} />}
                     {intent === 'Machines' && <small>Choose a creation to fit a motor or hinge.</small>}
                     {intent === 'Rules' && <small>Choose a creation to add a rule or switch.</small>}
                 </>
