@@ -1,12 +1,21 @@
 import { useMemo, useState } from 'react';
 
 import { ProjectionEditor } from '../layers/projection-editor.tsx';
-import { PatternStudio } from '../materials/pattern-studio.tsx';
 import type { WorldObject } from '../world/fjord-world.ts';
 import type { Studio } from '../world/studio.ts';
-import { computeSize, computeVolume, MAX_DEPTH } from './extrusion.ts';
+import {
+    computeSize,
+    computeVolume,
+    MAX_DEPTH
+} from './extrusion.ts';
 import { shapePresets } from './shape-presets.ts';
-export function Depth({ studio, item }: { studio: Studio; item: WorldObject; }) {
+
+interface DepthProps {
+    readonly studio: Studio;
+    readonly item: WorldObject;
+}
+
+export function Depth({ studio, item }: DepthProps) {
     const sketch = item.sketch;
     function change(next: typeof sketch) {
         const changed = { ...item, sketch: next };
@@ -17,7 +26,9 @@ export function Depth({ studio, item }: { studio: Studio; item: WorldObject; }) 
             studio.update(changed);
         }
     }
-    const create = studio.snapshot().mode === 'Create' && !item.parts && !item.camera;
+    const { mode, tool } = studio.snapshot();
+    const shaping = mode === 'Create' && tool !== 'Paint' && tool !== 'Add' && tool !== 'Remove';
+    const create = mode === 'Create' && !item.parts && !item.camera;
     const choices = useMemo(() => create ? shapePresets(sketch) : [], [create, sketch]);
     const active = choices.find((choice) => choice.active);
     function resize(depth: number) {
@@ -35,23 +46,14 @@ export function Depth({ studio, item }: { studio: Studio; item: WorldObject; }) 
     const size = computeSize(volume, item.scale);
     return (
         <>
+            {shaping && choices.length > 1 && <ShapeMenu choices={choices} change={change} />}
             <DepthSlider current={sketch.depth} resize={resize} />
             <small>{volume.count} blocks · {size.width.toFixed(1)} × {size.depth.toFixed(1)} m footprint</small>
-            {choices.length > 1 && <ShapeMenu choices={choices} change={change} />}
-            {studio.snapshot().mode === 'Create' && (
-                <div className="layer-pair">
-                    <ProjectionEditor studio={studio} item={item} />
-                    <PatternStudio studio={studio} />
-                </div>
-            )}
+            {shaping && <ProjectionEditor studio={studio} item={item} />}
             {!active && Object.keys(sketch.overrides).length > 0 && (
                 <div>
                     {volume.hidden} hidden edits
-                    <button
-                        onClick={() => change({ ...sketch, overrides: {} })}
-                    >
-                        Reset blocks
-                    </button>
+                    <button onClick={() => change({ ...sketch, overrides: {} })}>Reset blocks</button>
                 </div>
             )}
         </>

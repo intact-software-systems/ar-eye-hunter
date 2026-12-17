@@ -22,7 +22,7 @@ const tips = [
     ],
     [
         'Abilities',
-        'Choose an ability and try it. Keep ability saves it to your creation. Advanced rules can link objects.'
+        'In Create, open Life → Abilities. Try one, then choose Keep ability. Advanced rules can link objects.'
     ],
     ['Play', 'Enter world to explore. Use WASD to walk or drag the stick. Drag to look around.']
 ];
@@ -186,7 +186,7 @@ export function FieldGuide(
                                                 {completed.includes(entry.name) ? ' complete' : ''}
                                             </strong>
                                             <p>{entry.objective}</p>
-                                            <p>Make 3D · Add {entry.ability} · Place</p>
+                                            <p>Make 3D · Life · Abilities · {entry.ability} · Keep ability · Place in world</p>
                                             <button
                                                 disabled={locked}
                                                 onClick={() => start(entry)}

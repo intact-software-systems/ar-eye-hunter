@@ -14,6 +14,7 @@ import {
 async function compose(page: Page) {
     await button(page, 'Try the trout').click();
     await button(page, 'Make 3D').click();
+    await button(page, 'Life').click();
     await button(page, 'Make music').click();
     await button(page, 'Beat 1').click();
     for (const note of ['G', 'E', 'C']) {
@@ -88,12 +89,15 @@ test('a painted boot can keep its light and play a tune suggested by its colours
     for (
         const name of [
             'Make 3D',
+            'Paint',
             'Magic paint',
             'Embers',
             'Keep paint',
+            'Life',
             'Abilities',
             'Light up',
             'Keep ability',
+            'Life',
             'Make music'
         ]
     ) {

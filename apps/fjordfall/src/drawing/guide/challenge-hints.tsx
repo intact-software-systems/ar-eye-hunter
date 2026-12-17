@@ -29,7 +29,7 @@ export function ChallengeHints(
         ? 'Choose Place'
         : draft?.abilities?.enabled.includes(challenge?.ability ?? 'Float')
         ? 'Place in world'
-        : 'Abilities → ' + challenge?.ability + ' → Keep ability';
+        : 'Life → Abilities → ' + challenge?.ability + ' → Keep ability';
     return (
         <>
             {adventure && (

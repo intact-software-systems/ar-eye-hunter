@@ -34,6 +34,7 @@ test.describe('single block without downloaded eyes', () => {
         await button(page, 'Colour #455366').click();
         await page.getByLabel('Drawing canvas').click();
         await button(page, 'Make 3D').click();
+        await button(page, 'Shape').click();
         await page.getByRole('slider', { name: /Depth/ }).press('Home');
     });
 
@@ -73,6 +74,7 @@ test('keep a removable lid on one painted block with still expressions', async (
     await button(page, 'Colour #455366').click();
     await page.getByLabel('Drawing canvas').click();
     await button(page, 'Make 3D').click();
+    await button(page, 'Shape').click();
     await page.getByRole('slider', { name: /Depth/ }).press('Home');
     const original = (await worldFile(page)).world.sketch;
     await button(page, 'Close').click();
@@ -258,6 +260,7 @@ test('apply an expression to a placed creation without changing its drawing', as
     await button(page, 'Close').click();
 
     await button(page, 'Edit creation').click();
+    await button(page, 'Parts').click();
     await button(page, 'Expression').click();
     await button(page, 'Pair').click();
     await button(page, 'Shy').click();

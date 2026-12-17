@@ -27,6 +27,7 @@ for (const [ability, instruction] of activities) {
             await button(page, 'Try the trout').click();
         }
         await button(page, 'Make 3D').click();
+        await button(page, 'Life').click();
         await button(page, 'Abilities').click();
         await button(page, ability).click();
         if (ability === 'Springboard') {
@@ -100,6 +101,7 @@ test('flight controls stay in place as the speed reaches double digits', async (
     await page.goto('/#studio');
     await button(page, 'Try the trout').click();
     await button(page, 'Make 3D').click();
+    await button(page, 'Life').click();
     await button(page, 'Abilities').click();
     await button(page, 'Fly').click();
     await button(page, 'Try Fly').click();
@@ -114,7 +116,7 @@ test('flight controls stay in place as the speed reaches double digits', async (
 
 test('offer only the relevant test and explain missing setup before a trial', async ({ page }) => {
     await page.goto('/#studio');
-    for (const name of ['Try the trout', 'Make 3D', 'Abilities', 'Move']) {
+    for (const name of ['Try the trout', 'Make 3D', 'Life', 'Abilities', 'Move']) {
         await button(page, name).click();
     }
     await expect(button(page, 'Try it')).toHaveCount(0, { timeout: 1500 });
@@ -144,7 +146,7 @@ test('offer only the relevant test and explain missing setup before a trial', as
 test('watch and replay a Springboard demo without saving the ability', async ({ page }) => {
     await page.emulateMedia({ reducedMotion: 'reduce' });
     await page.goto('/#studio');
-    for (const name of ['Try the trout', 'Make 3D', 'Abilities', 'Springboard']) {
+    for (const name of ['Try the trout', 'Make 3D', 'Life', 'Abilities', 'Springboard']) {
         await button(page, name).click();
     }
     await button(page, 'Watch demo').click({ timeout: 2000 });

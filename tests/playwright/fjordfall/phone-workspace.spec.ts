@@ -1,4 +1,9 @@
-import { expect, test, type Page } from '@playwright/test';
+import {
+    expect,
+    test,
+    type Page
+} from '@playwright/test';
+
 import { button, picture } from './studio-controls.ts';
 
 async function checkModes(page: Page, active: string) {
@@ -18,7 +23,7 @@ async function checkModes(page: Page, active: string) {
     }
 }
 
-test('keep phone navigation below the drawing, workshop and world when rotating', async ({ page }) => {
+test('turn, shape and paint a draft, undo the paint and return from Life after rotation', async ({ page }) => {
     await page.emulateMedia({ reducedMotion: 'reduce' });
     await page.setViewportSize({ width: 390, height: 844 });
     await page.goto('/#studio');
@@ -27,13 +32,41 @@ test('keep phone navigation below the drawing, workshop and world when rotating'
     await expect(button(page, 'Make 3D')).toBeInViewport({ ratio: 1 });
     await picture(page, 'bottom-draw');
     await button(page, 'Make 3D').click();
-    await checkModes(page, 'Create');
-    await button(page, 'Expand tools').click();
-    await expect(button(page, 'Bring to life')).toBeInViewport({ ratio: 1 });
-    await button(page, 'Shrink tools').click();
+    const canvas = page.getByLabel('Creation workshop', { exact: true });
+    await expect(canvas).toBeVisible();
     await picture(page, 'bottom-create');
+    await button(page, 'Camera').press('Enter');
+    await button(page, 'Turn right').press('Space');
+    await expect(page.getByLabel('Camera view', { exact: true })).toHaveText('Free');
+    await page.keyboard.press('Escape');
+    await expect(button(page, 'Camera')).toBeFocused();
+    await button(page, 'Focus').click();
+    await button(page, 'Shape').click();
+    const style = page.getByLabel('Shape preset');
+    await style.selectOption('Round');
+    await expect(style).toHaveValue('Round');
+    await button(page, 'Paint').click();
+    await button(page, 'Colour #56e5b4').click();
+    await canvas.click();
+    await button(page, 'Undo').click();
+    await expect(button(page, 'Redo')).toBeEnabled();
     await page.setViewportSize({ width: 844, height: 390 });
-    await checkModes(page, 'Create');
+    await expect(button(page, 'Paint')).toHaveAttribute('aria-pressed', 'true');
+    await expect(button(page, 'Bring to life')).toBeInViewport({ ratio: 1 });
+    await button(page, 'Bring to life').click();
+    await expect(page.getByRole('dialog', { name: 'Bring to life' })).toBeVisible();
+    await button(page, 'Cancel').click();
+    await button(page, 'Shape').click();
+    await expect(style).toHaveValue('Round');
+    await button(page, 'Draw').click();
+    await checkModes(page, 'Draw');
+});
+
+test('keep phone navigation below the world and drawing after placing an inert copy', async ({ page }) => {
+    await page.setViewportSize({ width: 844, height: 390 });
+    await page.goto('/#studio');
+    await button(page, 'Try the trout').click();
+    await button(page, 'Make 3D').click();
     await expect(button(page, 'Place in world')).toBeInViewport({ ratio: 1 });
     await button(page, 'Place in world').click();
     await checkModes(page, 'Build');
@@ -107,7 +140,7 @@ test('keep the guided fish and navigation reachable on a short phone', async ({ 
     for (const size of [{ width: 320, height: 568 }, { width: 568, height: 320 }]) {
         await page.setViewportSize(size);
         await picture(page, 'guided-' + size.width);
-        await checkModes(page, 'Create');
+        await expect(button(page, 'Draw')).toBeInViewport({ ratio: 1 });
         await expect(button(page, 'Bring to life')).toBeInViewport({ ratio: 1, timeout: 1000 });
         await expect(page.getByTitle('Dismiss adventure')).toBeInViewport({ ratio: 1 });
         const canvas = page.getByLabel('Creation workshop', { exact: true });
@@ -116,37 +149,32 @@ test('keep the guided fish and navigation reachable on a short phone', async ({ 
             return height >= 64 && document.elementFromPoint(x + width / 2, y + height / 2) === node;
         });
         expect(visible).toBe(true);
-        const zoom = (await button(page, 'Zoom out').boundingBox())!;
-        const turn = (await button(page, 'Turn forward left').boundingBox())!;
-        expect.soft(zoom.x + zoom.width).toBeLessThanOrEqual(turn.x);
-        const model = (await canvas.boundingBox())!;
-        expect.soft(model.y + model.height).toBeLessThanOrEqual(turn.y);
+        await expect(button(page, 'Camera')).toBeInViewport({ ratio: 1 });
+        await expect(button(page, 'Focus')).toBeInViewport({ ratio: 1 });
     }
 });
 
 test('return from an expanded phone panel after rotation without losing the selected tool', async ({ page }) => {
     await page.setViewportSize({ width: 390, height: 844 });
     await page.goto('/#studio');
-    for (const name of ['Try the trout', 'Make 3D', 'Paint', 'Expand tools']) {
+    for (const name of ['Try the trout', 'Make 3D', 'Paint']) {
         await button(page, name).click();
     }
     const panel = page.getByRole('complementary');
     for (const size of [{ width: 844, height: 390 }, { width: 568, height: 320 }]) {
         await page.setViewportSize(size);
-        const shrink = button(page, 'Shrink tools');
-        await expect(shrink).toBeInViewport({ ratio: 1, timeout: 1200 });
-        await checkModes(page, 'Create');
+        const hide = button(page, 'Hide tools');
+        await expect(hide).toBeInViewport({ ratio: 1 });
         const wide = (await panel.boundingBox())!.width;
         await expect(button(page, 'Bring to life')).toBeInViewport({ ratio: 1 });
-        const tools = page.getByRole('button', { name: 'Shape', exact: true });
-        await tools.scrollIntoViewIfNeeded();
-        await expect(tools).toBeInViewport({ ratio: 1 });
+        await expect(button(page, 'Shape')).toBeInViewport({ ratio: 1 });
         await expect(page.getByLabel('Object name')).toBeInViewport({ ratio: 1, timeout: 1200 });
         await picture(page, 'expanded-' + size.width);
-        await shrink.click();
+        await hide.click();
         expect((await panel.boundingBox())!.width).toBeLessThan(wide);
         await expect(button(page, 'Paint')).toHaveAttribute('aria-pressed', 'true');
-        await button(page, 'Expand tools').click();
+        await button(page, 'Paint').click();
+        await expect(button(page, 'Colour #56e5b4')).toBeVisible();
     }
     await button(page, 'Place in world').click();
     await button(page, 'Expand tools').click();

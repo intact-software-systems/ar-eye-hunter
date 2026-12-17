@@ -6,6 +6,7 @@ test('place a workshop creation in another local world via My library', async ({
     await page.goto('/#studio');
     await button(page, 'Try the trout').click();
     await button(page, 'Make 3D').click();
+    await button(page, 'Life').click();
     await button(page, 'Abilities').click();
     await button(page, 'Springboard').click();
     await button(page, 'Keep ability').click();
@@ -39,6 +40,7 @@ test('edit an autosaved layered model in a new world without changing the origin
     const name = page.getByLabel('Object name');
     await name.fill('River marker');
     await name.press('Enter');
+    await button(page, 'Shape').click();
     const depth = page.getByRole('slider', { name: /Depth/ });
     await depth.press('ArrowRight');
     const originalDepth = await depth.inputValue();
@@ -61,6 +63,7 @@ test('edit an autosaved layered model in a new world without changing the origin
     await original.evaluate((card) => card.scrollIntoView({ block: 'center' }));
     await picture(page, 'autosaved-library');
     await edit.click();
+    await button(page, 'Shape').click();
     await expect(depth).toHaveValue(originalDepth);
     await name.fill('Branch marker');
     await name.press('Enter');
@@ -73,6 +76,7 @@ test('edit an autosaved layered model in a new world without changing the origin
     await button(page, 'Worlds').click();
     await button(page, 'Fjordfall · 0 objects · 2').click();
     await expect(name).toHaveValue('River marker');
+    await button(page, 'Shape').click();
     await expect(depth).toHaveValue(originalDepth);
     await button(page, 'Draw').click();
     await button(page, 'Layers').click();
@@ -113,6 +117,7 @@ for (const action of ['Keep as version', 'Save draft']) {
         await button(page, 'Review placements').click();
         await expect(page.getByRole('checkbox', { name: /v1 · current/ })).toBeVisible();
         await button(page, 'Edit a copy').click();
+        await button(page, 'Shape').click();
         await page.getByRole('slider', { name: /Depth/ }).press('ArrowRight');
         await expect(button(page, 'Saved')).toBeVisible();
         await button(page, 'Worlds').click();

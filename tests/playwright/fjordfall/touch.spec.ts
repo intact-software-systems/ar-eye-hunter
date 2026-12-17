@@ -151,3 +151,35 @@ test('solo Build drag brush supports touch taps and resets on leaving Build', as
     await button(page, 'Paint').tap();
     await expect(toggle).toHaveAttribute('aria-pressed', 'false');
 });
+
+test(
+    'a workshop stroke cancels when the other finger touches a control',
+    { tag: '@chromium-touch' },
+    async ({ page }) => {
+        await page.setViewportSize({ width: 390, height: 844 });
+        await page.emulateMedia({ reducedMotion: 'reduce' });
+        await page.goto('/#studio');
+        await button(page, 'Try the trout').tap();
+        await button(page, 'Make 3D').tap();
+        await button(page, 'Paint').tap();
+        const colour = button(page, 'Colour #ffad3c');
+        await colour.tap();
+        const canvas = page.getByLabel('Creation workshop', { exact: true });
+        const box = (await canvas.boundingBox())!;
+        const model = { id: 1, x: box.x + box.width / 2, y: box.y + box.height / 2 };
+        const swatch = (await colour.boundingBox())!;
+        const control = { id: 2, x: swatch.x + swatch.width / 2, y: swatch.y + swatch.height / 2 };
+        const redo = button(page, 'Redo');
+        await canvas.tap();
+        await button(page, 'Undo').tap();
+        await expect(redo).toBeEnabled();
+
+        const touch = await page.context().newCDPSession(page);
+        for (const [first, second] of [[control, model], [model, control]]) {
+            await touch.send('Input.dispatchTouchEvent', { type: 'touchStart', touchPoints: [first] });
+            await touch.send('Input.dispatchTouchEvent', { type: 'touchStart', touchPoints: [first, second] });
+            await touch.send('Input.dispatchTouchEvent', { type: 'touchEnd', touchPoints: [] });
+            await expect(redo).toBeEnabled({ timeout: 2000 });
+        }
+    }
+);

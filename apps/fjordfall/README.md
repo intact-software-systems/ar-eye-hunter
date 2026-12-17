@@ -451,7 +451,7 @@ The **Try** button tests those settings in a private session. For **Springboard*
 
 In a solo workshop, choose **Bring to life → Face**. Watch a flying visitor bring out a **Curious** or **Shy** expression. Choose **Eye**, **Pair** or **Lid**. A lid blinks over a painted eye. With reduced motion the preview holds a still pose.
 
-Use **Pick spot** to turn the drawing and tap a block, or move with the arrow keys and press Enter. Choose a colour, flip the face, then **Keep face**. Undo reverses the edit. Reopen **Face** on a draft. For a placed creation, choose **Edit creation → Expression** and finish with **Apply changes**. If a reshape removes the supporting block, choose another spot or remove the face. The expression stays with private copies, including local world files. Room and account transfer are unavailable for creations with these eyes.
+Use **Pick spot** to turn the drawing and tap a block, or move with the arrow keys and press Enter. Choose a colour, flip the face, then **Keep face**. Undo reverses the edit. Reopen **Face** on a draft. For a placed creation, choose **Edit creation → Parts → Expression** and finish with **Apply changes**. If a reshape removes the supporting block, choose another spot or remove the face. The expression stays with private copies, including local world files. Room and account transfer are unavailable for creations with these eyes.
 
 ### Fly or drive a drawing
 
@@ -460,7 +460,7 @@ Use **Pick spot** to turn the drawing and tap a block, or move with the arrow ke
 3. Hold **W** or **Forward**. Steer with **A/D** or the stick. Hold **R** or **Ascend** to lift off. Land with **Q** or **Descend**, then reverse with **S** or **Brake**. A driver without Fly uses **Gas**.
 4. Choose **Edit world** and select the boot. Open **Drive**, choose **Remove wheels** and **Keep ability**. The same boot still drives and flies.
 
-To make the toe lead, choose **Side → Set as front** before opening Bring to life. The wheels fit the new length. A very short drawing gets one axle. Wings and wheels follow the shape, so a gap in the drawing can leave a long visible support. Give them space around obstacles. The drawing itself determines where you can go.
+To make the toe lead, choose **Camera → Side → Set as front → Done** before opening Bring to life. The wheels fit the new length. A very short drawing gets one axle. Wings and wheels follow the shape, so a gap in the drawing can leave a long visible support. Give them space around obstacles. The drawing itself determines where you can go.
 
 Keep saves one undoable change to the draft. Choosing a world launches a copy and leaves the draft as it was. Use **Worlds → Export** and **Import** for another browser. These designs stay in solo worlds. Room and account sharing are unavailable. If a part is missing, a coloured marker takes its place and the controls still work.
 
@@ -583,7 +583,7 @@ Cargo settings survive saving. Re-entering play restores the starting positions.
 Make a windmill that starts when you touch a nearby drawing, or give a
 fish a hatch that opens while the whole fish spins.
 
-1. Choose **Make 3D → Animate**. Select the whole creation or a part from **Combine** or **Parts**.
+1. Choose **Make 3D → Life → Animate**. Select the whole creation or a part from **Combine** or **Parts**.
 2. Choose **Motor**, set the axis and speed (10–120 rpm), then **Fit motor**. For a lid, choose **Hinge**, set an angle (30°–180°) and **Fit hinge**. **Reverse direction** changes which way the joint turns. Fitting replaces the selected clip and sets it to start from a rule. **Undo** restores the prior setting.
 3. Use **Pick pivot** in Animate to put the joint at the edge of a lid or the centre of a wheel. Try **Preview clip**. Add other parts the same way.
 4. Select the drawing you want to act as the switch. It can be the invention itself or another drawing in the same world. Open **Abilities → Advanced rules → Add switch**. Select up to four visible parts and choose **Connect switch**. For an existing animation, set **Start animation → From a rule** to make it available.
@@ -599,7 +599,7 @@ All switches on one drawing share its Interact input. Use separate drawings for 
 
 Give a boot a fish for a hat, or build a flying boat with a spinning lookout.
 
-1. Place your first drawing in a world or save it as a creation in **My library**. Draw a second one and choose **Make 3D → Combine** in solo play.
+1. Place your first drawing in a world or save it as a creation in **My library**. Draw a second one and choose **Make 3D → Parts → Combine** in solo play.
 2. Pick **Copy from** to choose a drawing on this device. Try **Top**, **Bottom**, **Left**, **Right** or **Front**. Use **Turn view** to inspect the join. **Full** keeps the original blocks. **Half** and **Quarter** simplify the copy so it can fit in a smaller space.
 3. **Attach part** adds the visible blocks as one named part. **Undo** removes that attachment in one step. Repeat **Combine** to add more. **Cancel** discards the preview. When editing a placed base, choose **Save as new** to keep that original too.
 4. Open **Parts → Edit part**, select the new part and try **Spin**. Choose **Try it** or put the invention in a world. The base keeps its abilities. You can also add **Wings and wheels** to the whole invention.
@@ -621,7 +621,7 @@ Draw a boot, choose **Make 3D** and open **Bring to life**. Try either path in s
 
 ### Compare drawing finishes
 
-Open **Magic paint** on a 3D drawing. Choose the colour you want to
+Open **Paint → Magic paint** on a 3D drawing. Choose the colour you want to
 change. The three views show the same drawing in painted wood, plush
 and ice. Pick one to see it close up. **Compare** brings the three views
 back. Try **Clay**, **Glass**, **Metal**, **Crystal**, **Paper**, **Jelly**
@@ -639,9 +639,9 @@ dragon weighs the same and grips the ground the same way in each finish.
 
 Draw a boot or try the trout, then choose **Make 3D**. Both tools are in the solo Create workshop. You can also open an existing drawing for editing.
 
-1. Open **Magic paint**. Pick a colour and material, then try **Starlight** for a pulse, **Tide** for ripples or **Embers** for glowing cracks. Change another colour in the same preview. Custom faces keep their own finish. If a hidden or locked part shares a paint, show or unlock it first.
+1. Open **Paint → Magic paint**. Pick a colour and material, then try **Starlight** for a pulse, **Tide** for ripples or **Embers** for glowing cracks. Change another colour in the same preview. Custom faces keep their own finish. If a hidden or locked part shares a paint, show or unlock it first.
 2. Pause the preview, **Start over**, **Cancel** or **Keep paint**. Reduced motion starts paused. **Undo** reverses the whole mix in one step.
-3. Open **Make music**. Three notes come from the drawing’s most common paints. Select beat 1 and tap **G**, **E**, **C** in turn. **Listen** plays all three. **From colours** restores the suggestion. You can compose and save while muted.
+3. Open **Life → Make music**. Three notes come from the drawing’s most common paints. Select beat 1 and tap **G**, **E**, **C** in turn. **Listen** plays all three. **From colours** restores the suggestion. You can compose and save while muted.
 4. **Keep tune** sets the drawing’s **Play sound** ability, replacing its previous sound. **Cancel** keeps the old sound. Place the drawing or apply your edits. Enter the world, move close and tap **Interact** or press **E**. Try alternating between two drawings.
 
 | Mix two paints | Compose a tune |
@@ -729,7 +729,7 @@ Turquoise water marks shallows. Deep channels look darker blue. The colour follo
 1. In a solo world, choose **Draw mine**, **Trace one** or **Try the trout**. You can draw any shape. The tracing guide stays off the saved grid.
 2. Choose **Make 3D**. In **Shape**, adjust **Depth** and try **Shape preset**. Block keeps straight sides, Bevel trims the rim and Round tapers the edges. Puffy keeps a thin rim and fills out quickly toward the middle. Hollow leaves a one-block shell, including around holes. Remove a block to look inside. Undo or choose Block to go back. Only distinct shapes appear. Custom block edits, parts and cameras turn off presets. [Desktop shapes](first-play/desktop-shape-presets.png) · [Phone shapes](first-play/phone-shape-presets.png)
    - Choose **Bring to life → Swim**. Adjust speed or pause the preview. Try Friendly to approach the nearest player within 12 metres, Shy to turn away, or Social to swim alongside a group. Swimmers track drivers at their vehicle. Social swimmers steer toward neighbours within 12 metres, match their headings and spread out when crowded. Personality affects roaming. A swim path supplies its own directions. **Stay nearby** starts with a six-metre range. Adjust it in the Swim recipe.
-   - Turn on **Rest between swims** to repeat a swim and rest cycle. Each part lasts 1–120 seconds. This replaces the Lazy personality’s usual breaks. A jump finishes before rest. Feeding and manual steering still work. Change the timing later in **Edit fish**. [Desktop timing](first-play/desktop-swim-schedule.png) · [Phone timing](first-play/phone-swim-schedule.png)
+   - Turn on **Rest between swims** to repeat a swim and rest cycle. Each part lasts 1–120 seconds. This replaces the Lazy personality’s usual breaks. A jump finishes before rest. Feeding and manual steering still work. Change the timing later in **Edit fish → Life**. [Desktop timing](first-play/desktop-swim-schedule.png) · [Phone timing](first-play/phone-swim-schedule.png)
    - **Try suggested parts** previews a tail, a dorsal fin and an eye when the drawing has those features. Choose which to keep. The tail and fin have editable animation clips. The eye is a separate part. If no tail is clear, **Shape the copy** keeps whole-body motion.
    - For a shallow eye, draw the body first. Open **Layers → Add layer**, set **Layer depth** to 2 and paint a contrasting pupil on the front. In **Swim**, choose **Try suggested parts** and keep **Eye** checked. After release, open **My library → Edit a copy**. Choose **Back · Drawing side** under **Choose angle**, then **Parts → Eye → Hide**. You should see the body colour underneath. Choose **Show** to bring the eye back. Compare [desktop with eye](first-play/desktop-layered-eye-visible.png) and [hidden eye](first-play/desktop-layered-eye-hidden.png), or [phone with eye](first-play/phone-layered-eye-visible.png) and [hidden eye](first-play/phone-layered-eye-hidden.png).
    - Eye detection looks at the side shown in the drawing. To paint over the trout’s pupil, choose **Edit six views → Face** and paint on the view marked **Drawing side**. A matching border colour works across finishes. Undo the paint to bring the Eye option back. [Desktop example](first-play/desktop-painted-eye.png) · [Phone example](first-play/phone-painted-eye.png)
@@ -771,7 +771,7 @@ Turquoise water marks shallows. Deep channels look darker blue. The colour follo
 6. On a phone in portrait, fish controls sit just above the movement stick. Turn the phone sideways to move them to the top right. Choose **Add another** in solo Play to preview a copy of the last swimmer. Turn the copy or move it to another clear spot. Cancel returns to the paused scene. **Release fish** restarts Play on shore. To remove the copy, choose **Edit world → Undo**. [Phone preview](first-play/phone-repeat.png)
 7. In solo Play, **Follow fish** tracks the most recently placed swimmer. Choose **Feed fish** while following to drop food. Watch the swimmer rise, eat and rest before it continues its path. Taking control cancels feeding. Lazy swimmers also pause to float when roaming. Playful swimmers jump out of the water and splash down when there is room. Wait for landing to feed or steer. Swimmers on a path stay underwater. [Feeding on a phone](first-play/phone-feeding.png) **Become fish** steers it with the stick or WASD. Hold **Dive** (Q) or **Rise** (R) to change depth. Release to settle at a depth that depends on the material’s weight. Gentle currents carry roaming swimmers and grow stronger in rain. Swimmers following a path stay on course. **Return to shore** restores the avatar view. **Edit fish** opens the last swimmer in Create. Change its personality, choose **Apply changes**, then **Resume play** to return to your previous position and view. If something blocks the spot, you start on safe ground nearby. The simulation starts over. Leaving for Home, Draw or another world clears this shortcut. If you walked before following the fish, you return to that position.
 
-8. To change the route in solo Play, choose **Edit fish → Edit swimming**. Switch to **Free swim**, **Stay nearby** or **Follow path**. Choose a point in **Move point** and tap open water. For small adjustments near another point, drag the handle or focus it and press the arrow keys. At 32 points, use **Remove last point** to make room. **Undo point** takes back a move or removal. If you clear the loop, add a point or choose another mode before continuing.
+8. To change the route in solo Play, choose **Edit fish → Life → Edit swimming**. Switch to **Free swim**, **Stay nearby** or **Follow path**. Choose a point in **Move point** and tap open water. For small adjustments near another point, drag the handle or focus it and press the arrow keys. At 32 points, use **Remove last point** to make room. **Undo point** takes back a move or removal. If you clear the loop, add a point or choose another mode before continuing.
 
    Choose **Done** to keep the preview in your draft, then **Apply changes → Resume play** to see the same fish swim its new route. **Cancel** in the preview leaves the draft alone. **Cancel** in Create leaves the world alone.
 
@@ -863,7 +863,7 @@ Release starts a single splash above the new swimmer. Moving swimmers leave a wa
 
 Open **Options** beneath the canvas to change stroke width, mirror marks across one or both centre lines, or hide the grid. Pencil always draws one pixel wide. Fill starts in each mirrored region. Choose **Fit drawing** to centre the canvas and reset zoom without changing your work.
 
-Choose **Draw → Options → Pixel patterns** or **Create → Shape → Pixel patterns**. Start with checks, stripes, spots, zigzags or a solid fill. Apply colour, surface or both to the active layer, a connected patch, or a single pixel. In Create, choose a view to paint only the nearest visible blocks. Select a starting spot by tapping the preview or using the arrow keys. Empty space stays empty.
+Choose **Draw → Options → Pixel patterns** or **Create → Paint → Pixel patterns**. Start with checks, stripes, spots, zigzags or a solid fill. Apply colour, surface or both to the active layer, a connected patch, or a single pixel. In Create, choose a view to paint only the nearest visible blocks. Select a starting spot by tapping the preview or using the arrow keys. Empty space stays empty.
 
 Choose **Edit tile** to design a repeating 4 × 4 pattern. Pick a colour and surface and tap a square, or turn on **Keep original paint** for gaps. Rotate and scale the tile, check the preview and apply once. One Undo restores the previous drawing or model.
 
@@ -936,23 +936,41 @@ For a coloured eye, give the body six blocks of depth and draw the eye on a new 
 
 **Make 3D** turns the visible layers into blocks. Return to **Draw** before placement to revise the layers and preview the updated model. When you place, release or launch a new solo creation, Fjordfall saves its source drawing and 3D draft in **Worlds → My library → My creations**. Choose **Edit a copy** to work on the layers again. Finish your current drawing or open a new world first. **Place draft copy** uses the finished blocks directly. Room placements stay out of the private library.
 
-**Make 3D** opens a private, fitted view. Drag empty space to orbit, pinch to zoom and slide two fingers to pan. On desktop, use Shift and drag to pan. Press **F** or use **Focus** to find the creation. The cube selects faces and corners. **Set as front** changes travel direction. It leaves the blocks intact.
+**Make 3D** opens a private workshop with the model fitted to the screen.
+Drag empty space to turn it, pinch to zoom and slide two fingers to pan.
+On desktop, use Shift and drag to pan. Press **F** or use **Focus** to find
+the creation. Open **Camera** to drag the cube, choose a face or corner from the angle menu,
+change the view with buttons or use **Set as front** to change travel
+direction. Choose **Done** to return to your tools.
 
-In a new solo draft, **Bring to life** opens the motion picker. **Place in world** skips motion and goes straight to placement. Both stay visible while you scroll through tools. **Hide tools** gives the model more room. **Show tools** restores the same tool and edits.
+In a new solo draft, **Bring to life** opens the motion picker. **Place in world**
+puts a still creation straight into placement. Both stay visible while you
+scroll through tools. Tap the title to rename your creation. Open a category
+when you want to make a change.
+
+| Choose | Try |
+| --- | --- |
+| **Shape** | Adjust depth, choose a shape, sculpt or edit six views. |
+| **Paint** | Brush colour onto the model, mix magic paint or apply a pattern. |
+| **Parts** | Select moving parts or combine drawings. |
+| **Life** | Try abilities, animate the drawing or make music. |
 
 [Desktop workshop](first-play/desktop-create-actions.png) · [Phone workshop](first-play/phone-create-actions.png)
 
-On phones, switch between **Draw**, **Create** and **Build** at the bottom of the screen. Tap **?** for the field guide. **Expand tools** opens a larger panel. On short landscape screens the expanded panel can fill the workspace. Choose **Shrink tools** to see the model again. Rotating the phone keeps your tool selected.
+On a phone, tools sit below the model in portrait and beside it in landscape.
+**Hide tools** gives the model more room. Tap a category to open its tools
+again. Choose **Draw** to return to your sketch or **Build** to see your world.
+Tap **?** for the field guide.
 
 During placement, **Place** and **Cancel** stay in reach even when you hide the tools. If **Place** is disabled, check the message above the buttons and move your creation. Choose **Show tools** to try a different spot or edit the coordinates.
 
 | Phone workspace | Portrait | Landscape |
 | --- | --- | --- |
-| [Draw](first-play/phone-bottom-draw.png) and model | [Create](first-play/phone-bottom-create.png) | [Expanded tools](first-play/phone-expanded-844.png) |
-| Guided fish | [Compact phone](first-play/phone-guided-320.png) | [Rotated](first-play/phone-guided-568.png) · [Full panel](first-play/phone-expanded-568.png) |
+| [Draw](first-play/phone-bottom-draw.png) and model | [Create](first-play/phone-create-actions.png) | [Paint tools](first-play/phone-expanded-844.png) |
+| Guided fish | [Compact phone](first-play/phone-guided-320.png) | [Rotated](first-play/phone-guided-568.png) · [Paint tools](first-play/phone-expanded-568.png) |
 | Placement | [Adjust position](first-play/phone-bottom-place.png) · [Conflict](first-play/phone-bottom-invalid.png) | [Pick a spot](first-play/phone-bottom-landscape.png) |
 
-Choose **Shape** for depth, surface tools and mirror controls. Redraw in **Draw** and choose **Make 3D** again to compare changes. **Create a copy** stores the original under **Workshop originals**. **Try it** runs a disposable course. **Restart** resets the trial. Back returns to the workshop. Saving a tested ability changes the draft.
+Redraw in **Draw** and choose **Make 3D** again to compare changes. **Create a copy** stores the original under **Workshop originals**. **Try it** runs a disposable course. **Restart** resets the trial. Back returns to the workshop. Saving a tested ability changes the draft.
 
 Choose **Face** in **Edit six views** to paint just the side facing you. **Clear face paint** reveals the block underneath. Painted faces keep their own finish when you change the base block. The eyedropper reads the side you see. In **Pixel patterns**, turn on **Paint faces only** for a single face, a connected area or the entire visible side. Removing a block removes its painted faces too. Undo restores them together.
 
@@ -960,7 +978,7 @@ Choose **Face** in **Edit six views** to paint just the side facing you. **Clear
 
 In **Shape → Edit six views**, all six sides show the same model. Choose **Paint**, **Face**, **Raise** or **Remove**, then tap or drag over the blocks you see. These tools change only the nearest visible blocks. Choose **Finish** to adjust the appearance of one or more faces. Choose a view name to enlarge it. Focus a view and use the arrow keys and Enter to edit with a keyboard. Undo and redo work across the views and the main workshop. **Set as front** in the workshop also changes which side appears in each view.
 
-Look for **Drawing side** to see your creation the way you drew it. A new drawing starts with that label on **Back**. Choose **Side → Set as front** and the label moves to **Right**. You can also find it in the camera angle, eyedropper and pixel pattern menus. [Right view on a phone](first-play/phone-right-cube.png)
+Look for **Drawing side** to see your creation the way you drew it. A new drawing starts with that label on **Back**. Choose **Camera → Side → Set as front → Done** and the label moves to **Right**. You can also find it in the camera angle, eyedropper and pixel pattern menus. [Right view on a phone](first-play/phone-right-cube.png)
 
 [Desktop](first-play/desktop-drawing-side.png) · [Phone](first-play/phone-drawing-side.png) · [Desktop after changing front](first-play/desktop-drawing-side-new-front.png) · [Phone after changing front](first-play/phone-drawing-side-new-front.png)
 
@@ -1015,7 +1033,7 @@ The previews show what each ability does. They stay still when your device
 requests reduced motion.
 
 For example, search for **fox** and choose **Start companion**. Edit the
-drawing, choose **Make 3D → Abilities → Follow → Keep ability**, then
+drawing, choose **Make 3D → Life → Abilities → Follow → Keep ability**, then
 **Place in world → Place**. The challenge counts once the fox with Follow
 is saved on this device. Enter the world and walk away to see it follow you.
 

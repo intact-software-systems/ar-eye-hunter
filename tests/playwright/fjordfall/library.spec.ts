@@ -176,6 +176,7 @@ async function saveDeeperTroutRevision(page: Page) {
     await button(page, 'Worlds').click();
     await page.getByText('My library', { exact: true }).click();
     await button(page, 'Edit a copy').click();
+    await button(page, 'Shape').click();
     await page.getByRole('slider', { name: /Depth/ }).press('ArrowRight');
     await expect(button(page, 'Saved')).toBeVisible();
     await button(page, 'Worlds').click();

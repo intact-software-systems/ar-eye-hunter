@@ -32,6 +32,7 @@ async function editBoot(page: Page, face: number, faceDesign?: typeof eyes) {
     });
     await button(page, 'Creation 1').click();
     await button(page, 'Edit creation').click();
+    await button(page, 'Shape').click();
     return boot;
 }
 

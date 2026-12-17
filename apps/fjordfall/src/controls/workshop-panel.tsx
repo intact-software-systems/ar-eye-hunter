@@ -1,15 +1,40 @@
-import type { ReactNode } from 'react';
+import {
+    Boxes,
+    Brush,
+    ChevronDown,
+    Hammer,
+    Heart,
+    Shapes
+} from 'lucide-react';
+import {
+    useRef,
+    useState,
+    type ReactNode
+} from 'react';
 
+import { AbilityEditor } from '../abilities/ability-editor.tsx';
+import { Depth } from '../drawing/depth.tsx';
+import { Swatches } from '../drawing/drawing-tools.tsx';
 import { EditFace } from '../drawing/face-workshop.tsx';
 import { MagicPaint } from '../materials/magic-paint.tsx';
+import { PatternStudio } from '../materials/pattern-studio.tsx';
+import { SurfaceEditor } from '../materials/surface-editor.tsx';
+import { AnimateEditor } from '../parts/animate-editor.tsx';
 import { Combine } from '../parts/combine.tsx';
+import { PartEditor } from '../parts/part-editor.tsx';
+import { BehaviorEditor } from '../play/behavior-editor.tsx';
+import { Reconnect } from '../rules/reconnect.tsx';
 import { EditSwimming } from '../swimming/edit-swimming.tsx';
 import { PersonalityPicker } from '../swimming/personality-picker.tsx';
 import { RestControls } from '../swimming/rest-controls.tsx';
 import { SwimWorkshop } from '../swimming/swim-workshop.tsx';
+import { BrushTools } from '../world/build/brush-tools.tsx';
+import { PhysicalProperties } from '../world/build/physical-properties.tsx';
 import type { GroundPoint, WorldObject } from '../world/fjord-world.ts';
 import type { Studio } from '../world/studio.ts';
 import { MusicMaker } from './music-maker.tsx';
+import { PinnedTools } from './settings/pinned-tools.tsx';
+import type { WorkspacePins } from './settings/workspace-layout.ts';
 import type { SoundBank } from './sound-bank.ts';
 import './workshop-panel.css';
 
@@ -21,48 +46,211 @@ interface WorkshopProps {
     readonly children: ReactNode;
 }
 
-export function WorkshopPanel({ studio, audio, item, children, buildSpot }: WorkshopProps) {
-    const { editing } = studio.snapshot();
+const categories = { Shape: Shapes, Paint: Brush, Parts: Boxes, Life: Heart };
+type Category = keyof typeof categories;
+type Panel = Category | 'Sculpt' | 'Animate' | 'Abilities';
+
+const panelCategory: Record<Panel, Category> = {
+    Shape: 'Shape',
+    Sculpt: 'Shape',
+    Paint: 'Paint',
+    Parts: 'Parts',
+    Life: 'Life',
+    Abilities: 'Life',
+    Animate: 'Life'
+};
+
+export function WorkshopPanel(props: WorkshopProps) {
+    const { studio, item } = props;
+    const { tool, brush, partTool, target } = studio.snapshot();
+    const [panel, select] = useState<Panel>('Shape');
+    const disabled = !!partTool?.gesture || !!target;
+    const [open, show] = useState(false);
+    const sculpt = tool === 'Add' || tool === 'Remove' ? tool : undefined;
+    const active = tool === 'Paint' ? 'Paint' : sculpt ? 'Sculpt' : panel;
+    const category = panelCategory[active];
+
+    function choose(next: WorkshopChoice) {
+        show(true);
+        chooseTool(studio, next, select);
+    }
+
     return (
-        <>
-            <div className="workshop-info">
-                <small>{draftStatus(studio)}</small>
+        <aside className="inspector workshop-panel">
+            <PinnedTools
+                mode="Create"
+                disabled={() => disabled}
+                active={(pin) => pin === active || pin === tool || active === 'Sculpt' && pin === brush.shape}
+                choose={choose}
+            />
+            <WorkshopStrip
+                category={category}
+                open={open}
+                choose={choose}
+                show={show}
+                disabled={disabled}
+                sculpt={sculpt}
+            />
+            <div className="workshop-tools" key={active} hidden={!open}>
+                <Reconnect studio={studio} item={item} />
+                <WorkshopTools {...props} active={active} choose={choose} />
+            </div>
+            <WorkshopActions {...props} />
+        </aside>
+    );
+}
+
+interface WorkshopStripProps {
+    readonly category: Category;
+    readonly open: boolean;
+    readonly disabled: boolean;
+    readonly sculpt: 'Add' | 'Remove' | undefined;
+    readonly choose: (name: Category) => void;
+    readonly show: (open: boolean) => void;
+}
+
+function WorkshopStrip({ category, open, disabled, sculpt, choose, show }: WorkshopStripProps) {
+    const trigger = useRef<HTMLButtonElement>(null);
+    return (
+        <div className="workshop-strip">
+            {(Object.keys(categories) as Category[]).map((name) => {
+                const Icon = categories[name];
+                const operation = name === 'Shape' && !open ? sculpt : undefined;
+                return (
+                    <button
+                        key={name}
+                        aria-label={name}
+                        aria-description={operation}
+                        ref={category === name ? trigger : undefined}
+                        disabled={(open || name !== category) && disabled}
+                        aria-pressed={category === name}
+                        aria-expanded={open && category === name}
+                        onClick={() => !open && name === category ? show(true) : choose(name)}
+                    >
+                        {operation
+                            ? (
+                                <span className="sculpt-mode">
+                                    {name}
+                                    <strong>{operation}</strong>
+                                </span>
+                            )
+                            : (
+                                <>
+                                    <Icon />
+                                    {name}
+                                </>
+                            )}
+                    </button>
+                );
+            })}
+            {open && (
                 <button
+                    aria-label="Hide tools"
                     onClick={() => {
-                        audio.unlock();
-                        studio.tryObject(item, 'creation');
+                        show(false);
+                        trigger.current?.focus();
                     }}
                 >
-                    Try it
+                    <ChevronDown />Hide
                 </button>
-            </div>
-            <div className="workshop-tools">
-                {!studio.room && (
-                    <div className="creative-tools">
-                        <MagicPaint studio={studio} item={item} />
-                        <MusicMaker studio={studio} item={item} audio={audio} />
-                        <Combine studio={studio} item={item} />
-                    </div>
-                )}
-                {!studio.room && item.swim && <SwimmerTools studio={studio} item={item} />}
-                {editing && !studio.room && <EditFace studio={studio} source={item} />}
-                {editing && !studio.room && (item.swim || item.swimDesign) && (
-                    <SwimWorkshop audio={audio} studio={studio} item={item} />
-                )}
-                {children}
-            </div>
-            <div className="workshop-actions">
-                {editing
-                    ? (
-                        <>
-                            <button className="primary" onClick={() => studio.applyChanges()}>Apply changes</button>
-                            <button onClick={() => studio.saveAsNew()}>Save as new</button>
-                            <button onClick={() => studio.cancelEdit()}>Cancel</button>
-                        </>
-                    )
-                    : <NewCreationActions audio={audio} studio={studio} item={item} buildSpot={buildSpot} />}
-            </div>
-        </>
+            )}
+        </div>
+    );
+}
+
+type WorkshopChoice = Panel | WorkspacePins['Create'][number];
+
+function chooseTool(studio: Studio, next: WorkshopChoice, select: (panel: Panel) => void) {
+    const { tool, brush } = studio.snapshot();
+    switch (next) {
+        case 'Raise':
+        case 'Carve':
+        case 'Smooth':
+            select('Shape');
+            studio.tool(next === 'Carve' ? 'Remove' : 'Add');
+            studio.brush({ ...brush, shape: next });
+            return;
+        case 'Sculpt':
+            select('Shape');
+            studio.tool(tool === 'Remove' ? 'Remove' : 'Add');
+            return;
+        case 'Paint':
+        case 'Orbit':
+        case 'Pan':
+            select('Shape');
+            studio.tool(next);
+            return;
+        default:
+            select(next);
+            studio.tool('Orbit');
+    }
+}
+
+interface ToolsProps extends WorkshopProps {
+    readonly active: Panel;
+    readonly choose: (panel: Panel) => void;
+}
+
+function WorkshopTools({ studio, item, audio, active, children, choose }: ToolsProps) {
+    const { editing } = studio.snapshot();
+    const focus = { studio, item };
+    switch (active) {
+        case 'Shape':
+            return (
+                <>
+                    <button onClick={() => choose('Sculpt')}>
+                        <Hammer />Sculpt
+                    </button>
+                    <Depth {...focus} />
+                    {children}
+                    <PhysicalProperties {...focus} />
+                </>
+            );
+        case 'Paint':
+        case 'Sculpt':
+            return <StrokeTools {...focus} />;
+        case 'Parts':
+            return (
+                <>
+                    {!studio.room && <Combine {...focus} />}
+                    {editing && !studio.room && <EditFace studio={studio} source={item} />}
+                    <PartEditor {...focus} />
+                </>
+            );
+        case 'Abilities':
+            return <AbilityEditor {...focus} audio={audio} />;
+        case 'Animate':
+            return <AnimateEditor {...focus} />;
+        case 'Life':
+            return (
+                <>
+                    <button onClick={() => choose('Abilities')}>Abilities</button>
+                    <button onClick={() => choose('Animate')}>Animate</button>
+                    {!studio.room && <MusicMaker {...focus} audio={audio} />}
+                    {!studio.room && item.swim && <SwimmerTools {...focus} />}
+                    {editing && !studio.room && (item.swim || item.swimDesign) && (
+                        <SwimWorkshop audio={audio} {...focus} />
+                    )}
+                    <BehaviorEditor {...focus} />
+                </>
+            );
+    }
+}
+
+function WorkshopActions({ studio, item, audio, buildSpot }: WorkshopProps) {
+    const { editing } = studio.snapshot();
+    return (
+        <div className="workshop-actions">
+            {editing
+                ? (
+                    <>
+                        <button className="primary" onClick={() => studio.applyChanges()}>Apply changes</button>
+                        <button onClick={() => studio.saveAsNew()}>Save as new</button>
+                        <button onClick={() => studio.cancelEdit()}>Cancel</button>
+                    </>
+                )
+                : <NewCreationActions audio={audio} studio={studio} item={item} buildSpot={buildSpot} />}
+        </div>
     );
 }
 
@@ -103,19 +291,35 @@ function NewCreationActions(
     );
 }
 
-function draftStatus(studio: Studio) {
-    const view = studio.snapshot();
-    if (studio.room) {
-        return 'Private draft';
-    }
-    if (view.draftNotice) {
-        return 'Check draft';
-    }
-    if (view.status === 'Retry' || view.status === 'Conflict') {
-        return 'Draft not saved';
-    }
-    if (view.draftSaving || view.status === 'Saving') {
-        return 'Saving draft…';
-    }
-    return 'Draft saved';
+function StrokeTools({ studio, item }: Pick<WorkshopProps, 'studio' | 'item'>) {
+    const focus = { studio, item };
+    const { tool } = studio.snapshot();
+    return (
+        <>
+            {tool !== 'Paint' && (
+                <div className="row">
+                    {(['Add', 'Remove'] as const).map((name) => (
+                        <button
+                            key={name}
+                            aria-pressed={tool === name}
+                            onClick={() => studio.tool(name)}
+                        >
+                            {name}
+                        </button>
+                    ))}
+                </div>
+            )}
+            <Swatches studio={studio} />
+            <BrushTools studio={studio} />
+            {tool === 'Paint' && (
+                <>
+                    {!studio.room && <MagicPaint {...focus} />}
+                    <PatternStudio studio={studio} />
+                    <SurfaceEditor {...focus} />
+                </>
+            )}
+
+            <Depth {...focus} />
+        </>
+    );
 }

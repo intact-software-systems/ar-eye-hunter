@@ -14,6 +14,7 @@ test('sample a face, gloss its block and undo a whole layer in one step', async 
             'Duplicate layer',
             'Done',
             'Make 3D',
+            'Shape',
             'Edit six views',
             'Expand Front',
             'Finish'
@@ -56,7 +57,7 @@ test('sample a face, gloss its block and undo a whole layer in one step', async 
     await button(page, 'Done').click();
     await expect(button(page, 'Saved')).toBeVisible();
     await page.reload();
-    for (const name of ['Edit six views', 'Expand Front', 'Finish']) {
+    for (const name of ['Shape', 'Edit six views', 'Expand Front', 'Finish']) {
         await button(page, name).click();
     }
     if (info.project.name === 'desktop') {
@@ -109,7 +110,7 @@ test('recover from an oversized layer while scrolled to Reflection', async ({ pa
         buffer: Buffer.from(JSON.stringify(world))
     });
     await expect(button(page, 'Worlds')).toHaveText('Coral reef');
-    for (const name of ['Make 3D', 'Edit six views', 'Expand Front', 'Finish']) {
+    for (const name of ['Make 3D', 'Shape', 'Edit six views', 'Expand Front', 'Finish']) {
         await button(page, name).click();
     }
     if (info.project.name === 'phone') {

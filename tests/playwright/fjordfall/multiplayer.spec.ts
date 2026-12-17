@@ -301,6 +301,7 @@ test('exclusive workshop edits show previews without changing exports until appl
     await button(visitor, 'Edit creation').click();
     await expect(button(visitor, 'Apply changes')).toBeVisible();
     await expect(button(page, 'Edit creation')).toBeDisabled();
+    await button(visitor, 'Shape').click();
     await visitor.getByRole('slider', { name: /Depth/ }).press('End');
     await expect(page.getByText(/Live preview/)).toBeVisible();
     expect((await exported(page)).objects[0].sketch.depth).toBe(6);
@@ -309,6 +310,7 @@ test('exclusive workshop edits show previews without changing exports until appl
     await button(page, 'Edit creation').click();
     await expect(button(page, 'Apply changes')).toBeVisible();
     await expect(button(visitor, 'Edit creation')).toBeDisabled();
+    await button(page, 'Shape').click();
     await page.getByRole('slider', { name: /Depth/ }).press('Home');
     await button(page, 'Apply changes').click();
     await expect(button(visitor, 'Guest · 2')).toBeVisible();
@@ -316,6 +318,7 @@ test('exclusive workshop edits show previews without changing exports until appl
     expect((await exported(visitor)).objects[0].sketch.depth).toBe(1);
     await button(visitor, 'Edit creation').click();
     await expect(button(visitor, 'Apply changes')).toBeVisible();
+    await button(visitor, 'Shape').click();
     await visitor.getByRole('slider', { name: /Depth/ }).press('End');
     await button(visitor, 'Apply changes').click();
     await expect(button(page, 'Host · 3')).toBeVisible();
@@ -345,6 +348,8 @@ test('play together allows a designer promotion without giving placement authori
     await button(guest.page, 'Build').click();
     await button(guest.page, 'Creation 1').click();
     await button(guest.page, 'Edit creation').click();
+    await expect(button(guest.page, 'Apply changes')).toBeVisible();
+    await button(guest.page, 'Shape').click();
     await guest.page.getByRole('slider', { name: /Depth/ }).press('Home');
     await button(guest.page, 'Apply changes').click();
     await expect(button(page, 'Host · 2')).toBeVisible();
@@ -488,6 +493,8 @@ test('workshop approval keeps the submitted shape out of the shared export until
     await button(guest.page, 'Build').click();
     await button(guest.page, 'Creation 1').click();
     await button(guest.page, 'Edit creation').click();
+    await expect(button(guest.page, 'Apply changes')).toBeVisible();
+    await button(guest.page, 'Shape').click();
     await guest.page.getByRole('slider', { name: /Depth/ }).press('Home');
     await button(guest.page, 'Apply changes').click();
     await expect(button(guest.page, 'Awaiting owner')).toBeVisible();
@@ -499,6 +506,7 @@ test('workshop approval keeps the submitted shape out of the shared export until
     await page.keyboard.press('Escape');
     await expect(guest.page.getByRole('alert')).toContainText('returned your draft');
     await button(guest.page, 'Create').click();
+    await button(guest.page, 'Shape').click();
     await expect(guest.page.getByRole('slider', { name: /Depth/ })).toHaveValue('1');
     await button(guest.page, 'Apply changes').click();
     await button(page, 'Review 1').click();

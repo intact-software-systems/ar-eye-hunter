@@ -48,13 +48,15 @@ const help: Record<Ability, string> = {
 interface AbilityFocus extends RuleFocus {
     readonly audio: SoundBank;
 }
+
+type AbilityChoice =
+    | { readonly name: Ability; readonly item: RuleFocus['item']; }
+    | { readonly name: 'World effect'; readonly item: RuleFocus['item']; readonly world: FjordWorld; };
+
 export function AbilityEditor(focus: AbilityFocus) {
     const { item, studio } = focus;
     const { world } = studio.snapshot();
-    const [choice, select] = useState<
-        | { name: Ability; item: RuleFocus['item']; }
-        | { name: 'World effect'; item: RuleFocus['item']; world: FjordWorld; }
-    >();
+    const [choice, select] = useState<AbilityChoice>();
     // Undo can restore a game without replacing the selected drawing.
     const staleEffect = choice?.name === 'World effect' && choice.world !== world;
     if (choice && (choice.item !== item || staleEffect)) {
@@ -62,17 +64,14 @@ export function AbilityEditor(focus: AbilityFocus) {
     }
     const name = choice?.name;
     const [advanced, open] = useState(false);
+    function returnToAbilities() {
+        studio.pickTarget();
+        open(false);
+    }
     if (advanced) {
         return (
             <>
-                <button
-                    onClick={() => {
-                        studio.pickTarget();
-                        open(false);
-                    }}
-                >
-                    Back to abilities
-                </button>
+                <button onClick={returnToAbilities}>Back to abilities</button>
                 <RuleEditor {...focus} />
             </>
         );
@@ -153,7 +152,7 @@ function Settings(props: SettingsProps) {
     const trialIssue = conflict ||
         (name === 'Spin' && !settings.spin && 'Choose a speed above or below zero to try spinning.') ||
         (item.behavior && ['Move', 'Follow'].includes(name) &&
-            'Turn off autonomous behavior in Shape before testing this movement.');
+            'Open Autonomous behavior and choose None before testing this movement.');
 
     return (
         <>

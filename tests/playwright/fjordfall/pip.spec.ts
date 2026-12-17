@@ -274,7 +274,7 @@ test('Pip shows the full face replacement warning before keeping a copy', async 
 
 test('Pip keeps side paint and finish on a copy of a placed creation', async ({ page, hasTouch }) => {
     await drawPixel(page);
-    for (const name of ['Make 3D', 'Edit six views', 'Expand Front', 'Face']) {
+    for (const name of ['Make 3D', 'Shape', 'Edit six views', 'Expand Front', 'Face']) {
         await button(page, name).click();
     }
     const views = page.getByRole('dialog', { name: 'Edit six views' });

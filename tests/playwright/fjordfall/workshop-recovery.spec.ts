@@ -9,8 +9,12 @@ test('recover offline edits then transfer a tested creation without carrying the
     await page.context().setOffline(true);
     await button(page, 'Try the trout').click();
     await button(page, 'Make 3D').click();
+    await button(page, 'Camera').click();
     await button(page, 'Top').click();
+    await button(page, 'Done').click();
+    await button(page, 'Shape').click();
     await page.getByRole('slider', { name: /Depth/ }).press('End');
+    await button(page, 'Life').click();
     await button(page, 'Abilities').click();
     await button(page, 'Drive').click();
     await button(page, 'Try Drive').click();
@@ -20,6 +24,7 @@ test('recover offline edits then transfer a tested creation without carrying the
     await page.context().setOffline(false);
     await page.reload();
     await expect(page.getByLabel('Camera view', { exact: true })).toHaveText('Top');
+    await button(page, 'Shape').click();
     await expect(page.getByRole('slider', { name: /Depth/ })).toHaveValue('16');
     const privateCopy = await worldFile(page);
     expect(privateCopy.world.objects).toHaveLength(0);
@@ -37,6 +42,7 @@ test('recover offline edits then transfer a tested creation without carrying the
         await other.getByLabel('Import world').setInputFiles(file);
         await button(other, 'Creation 1').click();
         await button(other, 'Edit creation').click();
+        await button(other, 'Shape').click();
         await expect(other.getByRole('slider', { name: /Depth/ })).toHaveValue('16');
         await button(other, 'Cancel').click();
         expect((await worldFile(other)).world.objects).toEqual(world.objects);
@@ -56,6 +62,7 @@ test('keep the draft status, depth and next steps easy to reach after Make 3D', 
     await expect(life).toHaveCSS('background-color', 'rgb(96, 237, 195)', { timeout: 1800 });
     await expect(place).not.toHaveCSS('background-color', 'rgb(96, 237, 195)');
     await expect(page.getByText('Draft saved', { exact: true })).toBeInViewport();
+    await button(page, 'Shape').click();
     await expect(depth).toBeInViewport({ ratio: 1 });
     await expect(life).toBeInViewport({ ratio: 1 });
     await picture(page, 'create-actions');
@@ -69,8 +76,9 @@ test('keep the draft status, depth and next steps easy to reach after Make 3D', 
     await life.click();
     await button(page, 'Cancel').click();
     await button(page, 'Hide tools').click();
-    await expect(life).toBeHidden();
-    await button(page, 'Show tools').click();
+    await expect(life).toBeInViewport({ ratio: 1 });
+    await expect(page.getByLabel('Mirror across')).toBeHidden();
+    await button(page, 'Paint').click();
     await expect(button(page, 'Paint')).toHaveAttribute('aria-pressed', 'true');
     await expect(page.getByLabel('Object name')).toHaveValue('Harbour trout');
     await place.click();
@@ -78,25 +86,33 @@ test('keep the draft status, depth and next steps easy to reach after Make 3D', 
     expect((await worldFile(page)).world.objects[0].name).toBe('Harbour trout');
 });
 
-test('fit the five editing tools together and keep depth reachable on a small phone', async ({ page }) => {
+test('keep all four workshop categories together and depth reachable on a small phone', async ({ page }) => {
     await page.goto('/#studio');
     await button(page, 'Try the trout').click();
     await button(page, 'Make 3D').click();
     const depth = page.getByRole('slider', { name: /Depth/ });
     for (const viewport of [page.viewportSize()!, { width: 320, height: 568 }, { width: 844, height: 390 }]) {
         await page.setViewportSize(viewport);
-        const orbit = (await button(page, 'Orbit').boundingBox())!;
-        const remove = (await button(page, 'Remove').boundingBox())!;
-        expect(remove.y, 'single tool row at ' + viewport.width).toBeCloseTo(orbit.y);
-        expect(remove.x + remove.width).toBeLessThanOrEqual(viewport.width);
+        const shape = (await button(page, 'Shape').boundingBox())!;
+        for (const name of ['Shape', 'Paint', 'Parts', 'Life']) {
+            await expect(button(page, name)).toBeInViewport({ ratio: 1 });
+            const box = (await button(page, name).boundingBox())!;
+            if (viewport.width > viewport.height) {
+                expect(box.x).toBeCloseTo(shape.x);
+            }
+            else {
+                expect(box.y).toBeCloseTo(shape.y);
+            }
+        }
         if (viewport.width === 320) {
-            await expect(depth).toBeInViewport({ ratio: 1, timeout: 1200 });
-            await picture(page, 'create-compact');
             const stage = page.getByLabel('Creation workshop');
             const height = (await stage.boundingBox())!.height;
-            await button(page, 'Expand tools').click();
+            await button(page, 'Shape').click();
+            await expect(depth).toBeInViewport({ ratio: 1, timeout: 1200 });
+            await picture(page, 'create-compact');
             expect((await stage.boundingBox())!.height).toBeLessThan(height);
-            await button(page, 'Shrink tools').click();
+            await button(page, 'Hide tools').click();
+            await expect.poll(async () => (await stage.boundingBox())!.height).toBeCloseTo(height);
         }
         await expect(button(page, 'Bring to life')).toBeInViewport({ ratio: 1 });
     }
@@ -139,12 +155,14 @@ test('draw a new layer, protect it, change its extrusion and update the 3D draft
     await button(page, 'Done').click();
     await button(page, 'Make 3D').click();
     await button(page, 'Update creation').click();
+    await button(page, 'Shape').click();
     await expect(page.getByRole('slider', { name: /Depth/ })).toHaveValue('9');
     await button(page, 'Undo').click();
     await expect(page.getByRole('slider', { name: /Depth/ })).toHaveValue('6');
     await button(page, 'Redo').click();
     await expect(button(page, 'Saved')).toBeVisible();
     await page.reload();
+    await button(page, 'Shape').click();
     await expect(page.getByRole('slider', { name: /Depth/ })).toHaveValue('9');
     await button(page, 'Place in world').click();
     await button(page, 'Place').click();
@@ -382,10 +400,10 @@ test('explain preview rotation and avoid resizing the graphics buffer on every t
     await expect(page.getByText('44 × 16 × 6')).toBeVisible();
     await model.screenshot();
     const updates = await model.evaluate(async (node) => {
+        let changes = 0;
         const observer = new MutationObserver((entries) => {
             changes += entries.length;
         });
-        let changes = 0;
         observer.observe(node, { attributes: true, attributeFilter: ['width', 'height'] });
         node.dispatchEvent(new KeyboardEvent('keydown', { key: 'ArrowDown', bubbles: true }));
         await new Promise<void>((resolve) => requestAnimationFrame(() => requestAnimationFrame(() => resolve())));
@@ -404,6 +422,7 @@ test('six workshop views update together and share undo with the 3D editor', asy
     await page.goto('/#studio');
     await button(page, 'Try the trout').click();
     await button(page, 'Make 3D').click();
+    await button(page, 'Shape').click();
     await button(page, 'Edit six views').click();
     const dialog = page.getByRole('dialog', { name: 'Edit six views' });
     for (const side of ['Front', 'Back', 'Right', 'Left', 'Top', 'Bottom']) {
@@ -434,6 +453,7 @@ test('keep dark edges visible and all views reachable when turning a small phone
     await page.goto('/#studio');
     await button(page, 'Try the trout').click();
     await button(page, 'Make 3D').click();
+    await button(page, 'Shape').click();
     await button(page, 'Edit six views').click();
     const dialog = page.getByRole('dialog', { name: 'Edit six views' });
     const top = dialog.getByLabel('Top blocks', { exact: true });
@@ -463,6 +483,7 @@ test('retain the keyboard block cursor between consecutive edits in a projection
     await page.goto('/#studio');
     await button(page, 'Try the trout').click();
     await button(page, 'Make 3D').click();
+    await button(page, 'Shape').click();
     await button(page, 'Edit six views').click();
     const dialog = page.getByRole('dialog', { name: 'Edit six views' });
     await dialog.getByRole('button', { name: 'Colour #cc4144' }).click();
@@ -481,6 +502,7 @@ test('a second finger changing the tool cannot turn an unfinished paint stroke i
     await page.goto('/#studio');
     await button(page, 'Try the trout').click();
     await button(page, 'Make 3D').click();
+    await button(page, 'Shape').click();
     await button(page, 'Edit six views').click();
     const dialog = page.getByRole('dialog', { name: 'Edit six views' });
     const front = dialog.getByLabel('Front blocks', { exact: true });
@@ -582,6 +604,7 @@ test('show readable surface names in the picker and keep it available inside sma
     await page.goto('/#studio');
     await button(page, 'Try the trout').click();
     await button(page, 'Make 3D').click();
+    await button(page, 'Shape').click();
     await button(page, 'Edit six views').click();
     await page.setViewportSize({ width: 568, height: 320 });
     await expect(button(page, 'Colours and surfaces')).toBeInViewport({ ratio: 1, timeout: 1400 });
@@ -628,6 +651,7 @@ test('stamp a surface on one visible block from the workshop, undo and redo, the
     await page.goto('/#studio');
     await button(page, 'Try the trout').click();
     await button(page, 'Make 3D').click();
+    await button(page, 'Paint').click();
     await button(page, 'Pixel patterns').click();
     await page.getByLabel('Pattern scope').selectOption('One');
     await page.getByLabel('Pattern preset').selectOption('Solid');
@@ -702,6 +726,7 @@ test('explain physics, restore defaults and return to automatic material without
     await page.goto('/#studio');
     await button(page, 'Try the trout').click();
     await button(page, 'Make 3D').click();
+    await button(page, 'Shape').click();
     const preset = page.getByLabel('Physical material', { exact: true });
     await expect(preset).toHaveValue('Automatic');
     await preset.selectOption('Wood');
@@ -747,6 +772,7 @@ test('animate the orange paint, undo a removal and keep effects on the placed cr
     await page.goto('/#studio');
     await button(page, 'Try the trout').click();
     await button(page, 'Make 3D').click();
+    await button(page, 'Paint').click();
     await page.getByText('Surface effects', { exact: true }).click();
     const ink = page.getByLabel('Paint to animate', { exact: true });
     await ink.selectOption({ label: 'Orange · Paint' });
@@ -782,6 +808,7 @@ test('paint a face and a face pattern, reopen the placed model and recover the e
     await page.goto('/#studio');
     await button(page, 'Try the trout').click();
     await button(page, 'Make 3D').click();
+    await button(page, 'Shape').click();
     await button(page, 'Edit six views').click();
     const dialog = page.getByRole('dialog', { name: 'Edit six views' });
     await button(page, 'Face').click();
@@ -795,6 +822,7 @@ test('paint a face and a face pattern, reopen the placed model and recover the e
     await front.click();
     await button(page, 'Undo edit').click();
     await button(page, 'Done').click();
+    await button(page, 'Paint').click();
     await button(page, 'Pixel patterns').click();
     await page.getByLabel('Paint faces only').check();
     await page.getByRole('combobox', { name: 'View', exact: true }).selectOption('Back');
@@ -816,6 +844,7 @@ test('paint a face and a face pattern, reopen the placed model and recover the e
     await expect(button(page, 'Saved')).toBeVisible();
     await page.reload();
     await expect(page.getByLabel('Creation workshop')).toBeVisible();
+    await button(page, 'Shape').click();
     await button(page, 'Edit six views').click();
     await button(page, 'Face').click();
     await button(page, 'Colours and surfaces').click();
@@ -833,6 +862,7 @@ test('change the finish of orange paint in the live workshop and save independen
     await page.goto('/#studio');
     await button(page, 'Try the trout').click();
     await button(page, 'Make 3D').click();
+    await button(page, 'Paint').click();
     await page.getByText('Surface effects', { exact: true }).click();
     const ink = page.getByLabel('Paint to animate', { exact: true });
     await ink.selectOption({ label: 'Orange · Paint' });
@@ -875,6 +905,7 @@ test('show the same placement silhouette even when paint is invisible', async ({
             await page.goto('/#studio');
             await button(page, 'Try the trout').click();
             await button(page, 'Make 3D').click();
+            await button(page, 'Paint').click();
             await page.getByText('Surface effects', { exact: true }).click();
             await page.getByLabel('Paint to animate', { exact: true }).selectOption({ label: 'Orange · Paint' });
             const slider = page.getByRole('slider', { name: 'Transparency' });
@@ -899,7 +930,10 @@ test('save a finish, preview a transfer and reuse it on another paint in one und
     await page.goto('/#studio');
     await button(page, 'Try the trout').click();
     await button(page, 'Make 3D').click();
-    const open = async () => page.getByText('Surface effects', { exact: true }).click();
+    const open = async () => {
+        await button(page, 'Paint').click();
+        await page.getByText('Surface effects', { exact: true }).click();
+    };
     await open();
     const paint = page.getByLabel('Paint to animate', { exact: true });
     await paint.selectOption({ label: 'Orange · Paint' });

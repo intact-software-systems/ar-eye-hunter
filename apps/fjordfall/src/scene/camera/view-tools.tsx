@@ -17,6 +17,11 @@ interface Props {
     readonly studio: Studio;
 }
 
+interface CameraMenu {
+    readonly open: boolean;
+    readonly show: (open: boolean) => void;
+}
+
 const faces = [...horizontalSides, 'Top', 'Bottom'] as const;
 const rotations = [
     'rotateY(0deg)',
@@ -28,19 +33,15 @@ const rotations = [
 ];
 
 function orientCube(cube: HTMLDivElement, yaw: number, elevation: number) {
-    // WebKit culls an edge-on parent and can paint the rear buttons above the front ones.
-    // Rotate the children and expose only faces and corners on the camera-facing sides.
     cube.style.setProperty('--orbit', 'rotateX(' + -elevation + 'rad) rotateY(' + -yaw + 'rad)');
-    cube.style.setProperty('--face-camera', 'rotateY(' + yaw + 'rad) rotateX(' + elevation + 'rad) translateZ(4px)');
+    // WebKit can paint mirrored rear faces over the front despite backface-visibility.
     const right = Math.sin(yaw) * Math.cos(elevation);
     const front = Math.cos(yaw) * Math.cos(elevation);
     const top = Math.sin(elevation);
     const depth = [front, right, -front, -right, top, -top];
-    const facing = faces.filter((_, index) => depth[index] > 1e-8).map((face) => face.toLowerCase());
-    for (const button of Array.from(cube.querySelectorAll('button'))) {
-        const sides = button.dataset.sides!;
-        button.style.visibility = facing.some((face) => sides.includes(face)) ? 'visible' : 'hidden';
-    }
+    cube.querySelectorAll('span').forEach((face, index) => {
+        face.style.visibility = depth[index] > 1e-8 ? 'visible' : 'hidden';
+    });
 }
 
 function useCameraView(scene: FjordScene, cube: RefObject<HTMLDivElement | null>) {
@@ -62,9 +63,7 @@ function useCameraView(scene: FjordScene, cube: RefObject<HTMLDivElement | null>
     return view;
 }
 
-function ViewCube({ scene, studio }: Props) {
-    const cube = useRef<HTMLDivElement>(null);
-    const view = useCameraView(scene, cube);
+function ViewCube({ scene, studio, cube, view }: Props & CubeProps & { view: CameraView | 'Free'; }) {
     return (
         <>
             <ForwardControls scene={scene} studio={studio} view={view} />
@@ -82,7 +81,7 @@ function ViewCube({ scene, studio }: Props) {
             <div className="orientation" role="group" aria-label="View cube">
                 <CubeDrag scene={scene} cube={cube} />
                 <div className="camera-angle">
-                    <output aria-label="Camera view">{view}</output>
+                    {view}
                     <span>Drawing side</span>
                 </div>
                 <select
@@ -125,56 +124,22 @@ function CubeDrag({ scene, cube }: CubeProps) {
                     scene.orbit(-x / 65, y / 65, 1);
                 }
             }}
-            onClickCapture={(event) => {
-                if (event.detail && (drag.current?.distance ?? 0) > 4) {
-                    event.stopPropagation();
-                }
-            }}
         >
-            <CubeFaces cube={cube} scene={scene} />
+            <div className="angle-cube" ref={cube} aria-hidden="true">
+                {faces.map((name, index) => (
+                    <span
+                        key={name}
+                        style={{ transform: 'var(--orbit) ' + rotations[index] + ' translateZ(var(--half))' }}
+                    >
+                        {name}
+                    </span>
+                ))}
+            </div>
         </div>
     );
 }
 
-function CubeFaces({ scene, cube }: CubeProps) {
-    return (
-        <div className="angle-cube" ref={cube}>
-            {faces.map((name, index) => (
-                <button
-                    key={name}
-                    data-sides={name.toLowerCase()}
-                    tabIndex={-1}
-                    aria-label={'View ' + name}
-                    style={{ transform: 'var(--orbit) ' + rotations[index] + ' translateZ(var(--half))' }}
-                    onClick={() => scene.snap(name)}
-                >
-                    {name}
-                </button>
-            ))}
-            {cameraViews.slice(7).map((name) => (
-                <button
-                    className="corner"
-                    data-sides={name.toLowerCase()}
-                    key={name}
-                    aria-label={'View ' + name}
-                    tabIndex={-1}
-                    style={{
-                        transform: 'var(--orbit) translate3d(' +
-                            [
-                                name.includes('left') ? -1 : 1,
-                                name.includes('top') ? -1 : 1,
-                                name.startsWith('Back') ? -1 : 1
-                            ].map((sign) => 'calc(var(--half) * ' + sign + ')').join(',') +
-                            ') var(--face-camera)'
-                    }}
-                    onClick={() => scene.snap(name)}
-                />
-            ))}
-        </div>
-    );
-}
-
-export function ViewTools({ scene, studio }: Props) {
+export function ViewTools({ scene, studio, open, show }: Props & CameraMenu) {
     const { mode, pending, target } = studio.snapshot();
     const item = target ? undefined : pending ?? studio.selection;
     useEffect(() => {
@@ -197,9 +162,11 @@ export function ViewTools({ scene, studio }: Props) {
         window.addEventListener('keydown', focus);
         return () => window.removeEventListener('keydown', focus);
     }, [item, scene]);
+    if (mode === 'Create' && !target) {
+        return <WorkshopCamera scene={scene} studio={studio} open={open} show={show} />;
+    }
     return (
         <>
-            {mode === 'Create' && !target && <ViewCube scene={scene} studio={studio} />}
             <div className="view-tools">
                 {(mode === 'Build' || target) && <button onClick={() => scene.focus(undefined)}>Map</button>}
                 {item && <button title="Focus (F)" onClick={() => scene.focus(item)}>Focus</button>}
@@ -227,5 +194,86 @@ function ForwardControls({ studio, scene, view }: Props & { view: CameraView | '
             <button disabled={direction < 0 || direction > 3} onClick={() => rotate(direction)}>Set as front</button>
             <button aria-label="Turn forward right" onClick={() => rotate(-1)}>↷</button>
         </div>
+    );
+}
+
+function WorkshopCamera({ scene, studio, open, show }: Props & CameraMenu) {
+    const cube = useRef<HTMLDivElement>(null);
+    const view = useCameraView(scene, cube);
+    const trigger = useRef<HTMLButtonElement>(null);
+    const item = studio.selection;
+    function close() {
+        show(false);
+        trigger.current?.focus();
+    }
+    return (
+        <div
+            className="workshop-camera"
+            onKeyDown={(event) => {
+                if (event.key === 'Escape') {
+                    close();
+                }
+            }}
+        >
+            <div className="camera-trigger">
+                <button title="Focus (F)" onClick={() => scene.focus(item)}>Focus</button>
+                <button ref={trigger} aria-expanded={open} aria-label="Camera" onClick={() => show(!open)}>
+                    Camera
+                    <output aria-label="Camera view">{view}</output>
+                </button>
+            </div>
+            <section aria-label="Camera controls" hidden={!open}>
+                <ViewCube scene={scene} studio={studio} cube={cube} view={view} />
+                <CameraModes scene={scene} studio={studio} />
+                <CameraDirections scene={scene} />
+                <button onClick={close}>Done</button>
+            </section>
+        </div>
+    );
+}
+
+function CameraModes({ scene, studio }: Props) {
+    const { tool, partTool } = studio.snapshot();
+    function choose(mode: 'Orbit' | 'Pan') {
+        if (partTool && partTool.shape !== 'Orbit') {
+            studio.partTool({ ...partTool, shape: 'Orbit' });
+        }
+        studio.tool(mode);
+    }
+    return (
+        <div className="row">
+            {(['Orbit', 'Pan'] as const).map((mode) => (
+                <button
+                    key={mode}
+                    aria-pressed={tool === mode && (!partTool || partTool.shape === 'Orbit')}
+                    onClick={() => choose(mode)}
+                >
+                    {mode}
+                </button>
+            ))}
+            <button aria-label="Zoom in" onClick={() => scene.orbit(0, 0, .75)}>+</button>
+            <button aria-label="Zoom out" onClick={() => scene.orbit(0, 0, 1.4)}>−</button>
+        </div>
+    );
+}
+
+function CameraDirections({ scene }: Pick<Props, 'scene'>) {
+    return (
+        <>
+            <div className="row">
+                Turn
+                <button aria-label="Turn left" onClick={() => scene.orbit(.25, 0, 1)}>←</button>
+                <button aria-label="Turn right" onClick={() => scene.orbit(-.25, 0, 1)}>→</button>
+                <button aria-label="Turn up" onClick={() => scene.orbit(0, .25, 1)}>↑</button>
+                <button aria-label="Turn down" onClick={() => scene.orbit(0, -.25, 1)}>↓</button>
+            </div>
+            <div className="row">
+                Pan
+                <button aria-label="Pan left" onClick={() => scene.pinch(-24, 0, 1)}>←</button>
+                <button aria-label="Pan right" onClick={() => scene.pinch(24, 0, 1)}>→</button>
+                <button aria-label="Pan up" onClick={() => scene.pinch(0, -24, 1)}>↑</button>
+                <button aria-label="Pan down" onClick={() => scene.pinch(0, 24, 1)}>↓</button>
+            </div>
+        </>
     );
 }

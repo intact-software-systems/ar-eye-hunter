@@ -1,4 +1,5 @@
 import { expect, test } from '@playwright/test';
+
 import { button, worldFile } from './studio-controls.ts';
 
 test('reopen offline, draw an original swimmer and edit it after release', async ({ page, context }) => {
@@ -22,10 +23,18 @@ test('reopen offline, draw an original swimmer and edit it after release', async
     await button(game, 'Start drawing').click();
     await button(game, 'Trace one').click();
     const box = (await game.getByLabel('Drawing canvas').boundingBox())!;
-    const strokes = [[.27, .52], [.42, .41], [.56, .41], [.66, .5], [.78, .4], [.78, .61], [.66, .5], [.54, .59], [
-        .39,
-        .59
-    ], [.27, .52]];
+    const strokes = [
+        [.27, .52],
+        [.42, .41],
+        [.56, .41],
+        [.66, .5],
+        [.78, .4],
+        [.78, .61],
+        [.66, .5],
+        [.54, .59],
+        [.39, .59],
+        [.27, .52]
+    ];
     for (const [i, [x, y]] of strokes.entries()) {
         await game.mouse.move(box.x + x * box.width, box.y + y * box.height);
         if (i === 0) {
@@ -34,7 +43,16 @@ test('reopen offline, draw an original swimmer and edit it after release', async
     }
     await game.mouse.up();
     for (
-        const name of ['Make 3D', 'Bring to life', 'Swim', 'Choose world', 'Archipelago', 'Release fish', 'Edit fish']
+        const name of [
+            'Make 3D',
+            'Bring to life',
+            'Swim',
+            'Choose world',
+            'Archipelago',
+            'Release fish',
+            'Edit fish',
+            'Life'
+        ]
     ) {
         await button(game, name).click();
     }

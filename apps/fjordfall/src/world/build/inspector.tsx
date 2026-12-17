@@ -4,10 +4,8 @@ import { useState } from 'react';
 import { AbilityEditor } from '../../abilities/ability-editor.tsx';
 import { BuildTools } from '../../controls/build/build-tools.tsx';
 import { ObjectCommands } from '../../controls/build/object-commands.tsx';
-import { PinnedTools } from '../../controls/settings/pinned-tools.tsx';
 import type { SoundBank } from '../../controls/sound-bank.ts';
 import { WorkshopPanel } from '../../controls/workshop-panel.tsx';
-import type { WorkspacePins } from '../../controls/settings/workspace-layout.ts';
 import { Depth } from '../../drawing/depth.tsx';
 import { Swatches } from '../../drawing/drawing-tools.tsx';
 import { LandmarkGallery } from '../../library/landmark-gallery.tsx';
@@ -68,44 +66,14 @@ function Properties({ studio, item }: RuleFocus) {
 }
 function ObjectPanel(focus: RuleFocus & { audio: SoundBank; }) {
     const { studio } = focus;
-    const view = studio.snapshot();
-    const [tabName, openTab] = useState(view.mode === 'Create' ? 'Shape' : 'Abilities');
+    const [tabName, openTab] = useState('Abilities');
     function tab(name: string) {
         studio.tool('Orbit');
         openTab(name);
     }
-    function choose(pin: WorkspacePins['Create'][number]) {
-        switch (pin) {
-            case 'Shape':
-            case 'Abilities':
-            case 'Animate':
-            case 'Parts':
-                tab(pin);
-                return;
-            case 'Raise':
-            case 'Carve':
-            case 'Smooth':
-                openTab('Shape');
-                studio.tool(pin === 'Carve' ? 'Remove' : 'Add');
-                studio.brush({ ...view.brush, shape: pin });
-                return;
-            default:
-                openTab('Shape');
-                studio.tool(pin);
-        }
-    }
-    const shapeTool = view.tool === 'Add' || view.tool === 'Remove' ? view.brush.shape : view.tool;
     return (
         <>
             <Reconnect studio={studio} item={focus.item} />
-            {view.mode === 'Create' && (
-                <PinnedTools
-                    mode="Create"
-                    disabled={() => !!view.partTool?.gesture || !!view.target}
-                    active={(pin) => pin === tabName || tabName === 'Shape' && pin === shapeTool}
-                    choose={choose}
-                />
-            )}
             <div className="row object-tabs">
                 {['Shape', 'Abilities', 'Parts', 'Animate'].map((name) => (
                     <button
@@ -127,7 +95,7 @@ function ObjectPanel(focus: RuleFocus & { audio: SoundBank; }) {
 }
 function Shape(focus: RuleFocus) {
     const { studio, item } = focus;
-    const { tool, mode, dragBrush } = studio.snapshot();
+    const { tool, dragBrush } = studio.snapshot();
     return (
         <>
             <ObjectCommands {...focus} />
@@ -145,23 +113,21 @@ function Shape(focus: RuleFocus) {
             </div>
             {tool !== 'Orbit' && tool !== 'Pan' && tool !== 'Camera' && (
                 <>
-                    {mode === 'Build' && (
-                        <button
-                            aria-pressed={!!dragBrush}
-                            onClick={() =>
-                                studio.dragBrush(
-                                    dragBrush ? undefined : {
-                                        shape: 'Brush',
-                                        strength: 1,
-                                        size: 1,
-                                        mirror: 'Off'
-                                    }
-                                )}
-                        >
-                            Drag brush
-                        </button>
-                    )}
-                    {mode === 'Create' || dragBrush
+                    <button
+                        aria-pressed={!!dragBrush}
+                        onClick={() =>
+                            studio.dragBrush(
+                                dragBrush ? undefined : {
+                                    shape: 'Brush',
+                                    strength: 1,
+                                    size: 1,
+                                    mirror: 'Off'
+                                }
+                            )}
+                    >
+                        Drag brush
+                    </button>
+                    {dragBrush
                         ? <BrushTools studio={studio} />
                         : <small>Tap a face to {tool.toLowerCase()}. Drag to orbit.</small>}
                     <Swatches studio={studio} />
@@ -183,6 +149,14 @@ interface InspectorProps {
 export function Inspector(props: InspectorProps) {
     const [collapsed, collapse] = useState(false);
     const [expanded, expand] = useState(false);
+    const { mode, testing, draft } = props.studio.snapshot();
+    if (draft && (mode === 'Create' || testing?.candidate)) {
+        return (
+            <WorkshopPanel key={draft.id} {...props} item={draft}>
+                <Properties studio={props.studio} item={draft} />
+            </WorkshopPanel>
+        );
+    }
     return (
         <aside className={collapsed ? 'inspector collapsed' : expanded ? 'inspector expanded' : 'inspector'}>
             <button className="sheet" aria-expanded={!collapsed} onClick={() => collapse(!collapsed)}>
@@ -196,17 +170,9 @@ export function Inspector(props: InspectorProps) {
     );
 }
 
-function WorkspaceTools({ studio, audio, buildSpot }: InspectorProps) {
-    const { pending, selected, world, mode: active, multi, testing, draft } = studio.snapshot();
-    const mode = testing?.candidate ? 'Create' : testing ? 'Build' : active;
-    const item = mode === 'Create' ? draft : studio.selection;
-    if (mode === 'Create' && item) {
-        return (
-            <WorkshopPanel studio={studio} audio={audio} item={item} buildSpot={buildSpot}>
-                <ObjectPanel audio={audio} key={item.id} item={item} studio={studio} />
-            </WorkshopPanel>
-        );
-    }
+function WorkspaceTools({ studio, audio }: InspectorProps) {
+    const { pending, selected, world, mode, multi } = studio.snapshot();
+    const item = studio.selection;
     if (pending) {
         return <Placement studio={studio} item={pending} />;
     }
@@ -214,7 +180,7 @@ function WorkspaceTools({ studio, audio, buildSpot }: InspectorProps) {
         <>
             <div className="row object-heading">
                 <h2>Objects · {world.objects.length}</h2>
-                {active === 'Build' && <LandmarkGallery studio={studio} />}
+                {mode === 'Build' && <LandmarkGallery studio={studio} />}
                 <button
                     onClick={() => {
                         studio.select('');
@@ -240,7 +206,7 @@ function WorkspaceTools({ studio, audio, buildSpot }: InspectorProps) {
             </div>
             {item && !multi && <EditCreation studio={studio} id={item.id} />}
             {multi ? null : item
-                ? <ObjectPanel audio={audio} key={mode + item.id} item={item} studio={studio} />
+                ? <ObjectPanel audio={audio} key={item.id} item={item} studio={studio} />
                 : <p>Draw a shape or select an object. Drag to orbit, pinch to zoom.</p>}
         </>
     );

@@ -35,6 +35,11 @@ export function Stage({ studio, view, audio, backHome, returnToPlay, onLantern }
     );
     const { mode } = view;
     const tool = view.partTool;
+    const [cameraOpen, showCamera] = useState(false);
+    useEffect(() => {
+        showCamera(false);
+    }, [mode, draft?.id]);
+    const cameraOnly = mode === 'Create' && !view.target && cameraOpen;
     const editable = mode === 'Build' || mode === 'Create';
     return (
         <div className="stage">
@@ -50,9 +55,11 @@ export function Stage({ studio, view, audio, backHome, returnToPlay, onLantern }
                 ref={canvas}
                 aria-label={draft ? 'Creation workshop' : 'Fjordfall landscape'}
                 tabIndex={editable ? 0 : undefined}
-                aria-keyshortcuts={editable ? 'Shift+F10' : undefined}
+                aria-keyshortcuts={editable && !cameraOnly ? 'Shift+F10' : undefined}
             />
-            {editable && scene && <BuildActions canvas={canvas} scene={scene} studio={studio} mode={mode} />}
+            {editable && scene && (
+                <BuildActions cameraOnly={cameraOnly} canvas={canvas} scene={scene} studio={studio} mode={mode} />
+            )}
             {from && to && (
                 <svg className="target-link" ref={overlay} aria-label={from.name + ' to ' + to.name}>
                     <line stroke="#60edc3" strokeWidth="3" strokeDasharray="6 5" />
@@ -75,26 +82,27 @@ export function Stage({ studio, view, audio, backHome, returnToPlay, onLantern }
             )}
             {scene && editable && (tool?.gesture && tool.object === from?.id
                 ? <MotionSurface tool={tool} scene={scene} studio={studio} />
-                : <ViewTools scene={scene} studio={studio} />)}
+                : <ViewTools scene={scene} studio={studio} open={cameraOnly} show={showCamera} />)}
         </div>
     );
 }
 
 interface BuildActionsProps {
+    readonly cameraOnly: boolean;
     readonly studio: Studio;
     readonly scene: FjordScene;
     readonly canvas: RefObject<HTMLCanvasElement | null>;
     readonly mode: StudioView['mode'];
 }
 
-function BuildActions({ studio, scene, canvas, mode }: BuildActionsProps) {
+function BuildActions({ studio, scene, canvas, mode, cameraOnly }: BuildActionsProps) {
     const [actions, setActions] = useState('');
     useEffect(() => {
         setActions('');
         if (canvas.current) {
-            return bindBuildGestures({ canvas: canvas.current, scene, studio, actions: setActions });
+            return bindBuildGestures({ canvas: canvas.current, scene, studio, actions: setActions }, cameraOnly);
         }
-    }, [scene, mode, studio, canvas]);
+    }, [scene, mode, studio, canvas, cameraOnly]);
 
     const item = studio.selection;
     return actions && item?.id === actions

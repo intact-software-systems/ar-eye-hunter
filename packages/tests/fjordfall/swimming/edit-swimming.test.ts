@@ -69,6 +69,7 @@ async function openEditor(fish = item) {
         panel.remove();
         await studio.dispose();
     }
+    click('Life');
     return { studio, panel, click, close };
 }
 

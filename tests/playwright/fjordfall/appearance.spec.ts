@@ -1,5 +1,10 @@
 import { expect, test } from '@playwright/test';
-import { button, picture, worldFile } from './studio-controls.ts';
+
+import {
+    button,
+    picture,
+    worldFile
+} from './studio-controls.ts';
 
 test('light menus and high contrast tools follow the player without recolouring paint', async ({ page }) => {
     await page.goto('/');
@@ -40,6 +45,15 @@ test('light menus and high contrast tools follow the player without recolouring 
     await picture(page, 'contrast-draw');
     await page.reload();
     await expect(header).toHaveCSS('background-color', 'rgb(0, 0, 0)');
+    await button(page, 'Make 3D').press('Enter');
+    const paint = button(page, 'Paint');
+    await paint.press('Space');
+    await expect(paint).toHaveAttribute('aria-pressed', 'true');
+    await expect(paint).toHaveCSS('color', 'rgb(255, 239, 76)');
+    await expect(paint).toHaveCSS('outline-width', '4px');
+    await expect(swatch).toHaveCSS('background-color', ink);
+    await expect(button(page, 'Bring to life')).toBeInViewport({ ratio: 1 });
+    await picture(page, 'contrast-create');
     const file = await worldFile(page);
     expect(file.world.sketch.grid.filter(Boolean)).toHaveLength(1);
 });

@@ -4,6 +4,7 @@ import { SELF } from '../../rules/object-rule.ts';
 import type { FjordScene } from '../../scene/fjord-scene.ts';
 import { toggleMember } from '../../world/build/group-tools.tsx';
 import type { Studio } from '../../world/studio.ts';
+import type { SculptGesture } from '../sculpt-gesture.ts';
 
 export interface FaceStroke {
     readonly tool: PartTool;
@@ -54,9 +55,10 @@ export function tap(event: PointerEvent, { scene, studio }: GestureOptions, pres
         studio.sculpt(hit);
     }
 }
-export function extendStroke(stroke: FaceStroke, event: PointerEvent, scene: GestureOptions['scene']) {
+export function extendStroke(stroke: FaceStroke | SculptGesture, event: PointerEvent, scene: GestureOptions['scene']) {
+    const id = 'item' in stroke ? stroke.item.id : stroke.tool.object;
     const hit = scene.pick({ x: event.clientX, z: event.clientY });
-    if (hit?.id === stroke.tool.object && hit.block !== stroke.hits.at(-1)?.block) {
+    if (hit?.id === id && hit.block !== stroke.hits.at(-1)?.block) {
         stroke.hits.push(hit);
     }
 }
@@ -67,7 +69,7 @@ export function orbitGesture(previous: PointerEvent, event: PointerEvent, other:
     return { dx, dy, zoom: range(previous) / range(event) };
 }
 export interface GestureOptions {
-    canvas: Pick<HTMLCanvasElement, 'addEventListener' | 'setPointerCapture'>;
+    canvas: Pick<HTMLCanvasElement, 'addEventListener' | 'setPointerCapture'> & EventTarget;
     scene: Pick<
         FjordScene,
         'finishMotion' | 'pick' | 'placement' | 'inRectangle' | 'ground' | 'orbit' | 'pinch' | 'focus'

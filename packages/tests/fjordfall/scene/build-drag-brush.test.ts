@@ -40,7 +40,7 @@ async function openBuild() {
 }
 
 function surface(studio: Studio) {
-    vi.stubGlobal('document', { createElement: () => ({ style: {}, remove() {} }) });
+    vi.stubGlobal('document', Object.assign(new EventTarget(), { createElement: () => ({ style: {}, remove() {} }) }));
     const canvas = Object.assign(new EventTarget(), { setPointerCapture() {} });
     const scene = {
         finishMotion() {},
@@ -58,14 +58,50 @@ function surface(studio: Studio) {
         },
         focus: vi.fn()
     };
-    const stop = bindBuildGestures({ canvas, scene, studio, actions: vi.fn() });
+    const stop = bindBuildGestures({ canvas, scene, studio, actions: vi.fn() }, false);
     function pointer(type: string, x: number, pointerId = 1) {
-        canvas.dispatchEvent(Object.assign(new Event(type), { pointerId, clientX: x, clientY: 10, pointerType: 'touch', button: 0 }));
+        canvas.dispatchEvent(
+            Object.assign(new Event(type), { pointerId, isPrimary: pointerId === 1, clientX: x, clientY: 10, pointerType: 'touch', button: 0 })
+        );
     }
     return { scene, stop, pointer };
 }
 
 afterEach(() => vi.unstubAllGlobals());
+
+it.each(['Paint', 'Remove'] as const)('turns from empty space and edits only from the model in Create %s', async (tool) => {
+    const studio = await openBuild();
+    await studio.editCreation();
+    studio.tool(tool);
+    studio.ink(8);
+    const { pointer, scene, stop } = surface(studio);
+    pointer('pointerdown', -20);
+    pointer('pointermove', 10);
+    pointer('pointerup', 10);
+    expect(scene.yaw).toBeLessThan(0);
+    expect(studio.canUndo).toBe(false);
+
+    const yaw = scene.yaw;
+    pointer('pointerdown', 0);
+    pointer('pointermove', 20);
+    pointer('pointerdown', 30, 2);
+    pointer('pointermove', 50, 2);
+    pointer('pointerup', 20);
+    pointer('pointerup', 50, 2);
+    expect(scene.scale).toBeLessThan(1);
+    expect(studio.canUndo).toBe(false);
+
+    pointer('pointerdown', 0);
+    pointer('pointermove', 20);
+    pointer('pointerup', 20);
+    expect(scene.yaw).toEqual(yaw);
+    const ink = tool === 'Paint' ? 8 : 0;
+    expect(studio.sketch.overrides).toEqual({ 0: ink, 1: ink, 2: ink });
+    studio.history(false);
+    expect(studio.sketch).toEqual(sketch);
+    stop();
+    await studio.dispose();
+});
 
 it('orbits by default and off the model, then paints one undoable stroke only on release', async () => {
     const studio = await openBuild();

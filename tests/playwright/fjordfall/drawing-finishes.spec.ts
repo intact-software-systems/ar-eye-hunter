@@ -16,6 +16,7 @@ test('compare three finishes on a drawn boot and reopen its plush paint offline'
     const original = (await worldFile(page)).world.sketch;
     await button(page, 'Close').click();
 
+    await button(page, 'Paint').click();
     await button(page, 'Magic paint').press('Enter');
     for (const finish of ['Painted wood', 'Plush', 'Ice']) {
         await expect(button(page, finish)).toBeInViewport({ ratio: 1 });
@@ -44,6 +45,7 @@ test('compare three finishes on a drawn boot and reopen its plush paint offline'
     await button(page, 'Enter world').click();
     await button(page, 'Actions for Creation 1').click();
     await button(page, 'Edit creation').click();
+    await button(page, 'Paint').click();
     await button(page, 'Magic paint').press('Enter');
     await expect(plush).toHaveAttribute('aria-pressed', 'true');
 });

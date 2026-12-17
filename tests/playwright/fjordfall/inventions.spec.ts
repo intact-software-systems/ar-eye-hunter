@@ -20,6 +20,7 @@ test('attach a saved trout to a boot and play with the invention as one creation
     await button(page, 'Draw mine').click();
     await drawBoot(page);
     await button(page, 'Make 3D').click();
+    await button(page, 'Parts').click();
     await button(page, 'Combine').click();
     await button(page, 'Half').click();
     await expect(page.getByLabel('Invention preview')).toBeVisible();
@@ -59,7 +60,7 @@ test('attach a saved trout to a boot and play with the invention as one creation
 test('explain an empty workshop and cancel a preview without attaching a part', async ({ page }) => {
     await page.setViewportSize({ width: 320, height: 568 });
     await page.goto('/#studio');
-    for (const name of ['Try the trout', 'Make 3D', 'Combine']) {
+    for (const name of ['Try the trout', 'Make 3D', 'Parts', 'Combine']) {
         await button(page, name).click();
     }
     await expect(page.getByText(/Place a drawing in a world/)).toBeVisible();
@@ -70,7 +71,7 @@ test('explain an empty workshop and cancel a preview without attaching a part', 
     if (await button(page, 'Clear').isVisible()) {
         await button(page, 'Clear').click();
     }
-    for (const name of ['Try the trout', 'Make 3D', 'Combine', 'Full', 'Left']) {
+    for (const name of ['Try the trout', 'Make 3D', 'Parts', 'Combine', 'Full', 'Left']) {
         await button(page, name).click();
     }
     const dialog = page.getByRole('dialog');

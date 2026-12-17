@@ -1,22 +1,30 @@
 import { computeFaceSelection } from '../../parts/part-selection.ts';
-import { finishSculpting, startSculpting, type SculptGesture } from '../sculpt-gesture.ts';
-import { type GestureOptions, type FaceStroke, tap, extendStroke, orbitGesture, selectForActions } from './build-selection.ts';
+import {
+    finishSculpting,
+    startSculpting,
+    type SculptGesture
+} from '../sculpt-gesture.ts';
+import {
+    extendStroke,
+    orbitGesture,
+    selectForActions,
+    tap,
+    type FaceStroke,
+    type GestureOptions
+} from './build-selection.ts';
 
-export function bindBuildGestures(gestures: GestureOptions) {
-    const { canvas, studio, scene } = gestures;
-    const pointer = new BuildGestures(gestures);
+export function bindBuildGestures(gestures: GestureOptions, cameraOnly: boolean) {
+    const { canvas, scene } = gestures;
+    const pointer = new BuildGestures(gestures, cameraOnly);
     const controller = new AbortController();
     const options = { signal: controller.signal };
-    canvas.addEventListener('keydown', (event) => {
-        if (event.key === 'ContextMenu' || event.key === 'F10' && event.shiftKey) {
-            event.preventDefault();
-            const item = studio.selection;
-            if (item) {
-                pointer.showActions(item.id);
-            }
-        }
-    }, options);
+    canvas.addEventListener('keydown', (event) => pointer.keyDown(event), options);
     canvas.addEventListener('contextmenu', (event) => event.preventDefault(), options);
+    document.addEventListener('pointerdown', (event) => {
+        if (event.pointerType === 'touch' && event.target !== canvas) {
+            pointer.cancelGesture();
+        }
+    }, { ...options, capture: true });
     canvas.addEventListener('pointerdown', (event) => pointer.press(event), options);
     canvas.addEventListener('pointermove', (event) => pointer.move(event), options);
     canvas.addEventListener('pointerup', (event) => pointer.release(event), options);
@@ -34,6 +42,7 @@ export function bindBuildGestures(gestures: GestureOptions) {
 }
 
 class BuildGestures {
+    private readonly cameraOnly: boolean;
     private readonly gestures: GestureOptions;
     private readonly contacts = new Map<number, PointerEvent>();
     private readonly rectangle = document.createElement('div');
@@ -47,7 +56,8 @@ class BuildGestures {
     private stroke: FaceStroke | undefined;
     private hold: ReturnType<typeof setTimeout> | undefined;
 
-    constructor(gestures: GestureOptions) {
+    constructor(gestures: GestureOptions, cameraOnly: boolean) {
+        this.cameraOnly = cameraOnly;
         this.gestures = gestures;
         this.rectangle.style.cssText =
             'position:fixed;pointer-events:none;border:2px solid #54ffd2;background:#54ffd224;z-index:12';
@@ -69,7 +79,18 @@ class BuildGestures {
         this.contacts.clear();
         this.lastTap = undefined;
     }
-    showActions(id: string) {
+    keyDown(event: KeyboardEvent) {
+        const shortcut = event.key === 'ContextMenu' || event.key === 'F10' && event.shiftKey;
+        if (this.cameraOnly || !shortcut) {
+            return;
+        }
+        event.preventDefault();
+        const item = this.gestures.studio.selection;
+        if (item) {
+            this.showActions(item.id);
+        }
+    }
+    private showActions(id: string) {
         const { studio, actions } = this.gestures;
         if (!selectForActions(studio, id)) {
             return;
@@ -80,7 +101,7 @@ class BuildGestures {
 
     press(event: PointerEvent) {
         const { canvas, scene, studio } = this.gestures;
-        if (event.button !== 0) {
+        if (event.button !== 0 || (event.pointerType === 'touch' && !event.isPrimary && !this.contacts.size)) {
             return;
         }
         scene.finishMotion();
@@ -95,6 +116,9 @@ class BuildGestures {
         this.distance = 0;
         this.originX = event.clientX;
         this.originY = event.clientY;
+        if (this.cameraOnly) {
+            return;
+        }
         const { multi, target, pending, terrainTool, partTool } = studio.snapshot();
         if (multi) {
             this.start = event;
@@ -128,31 +152,29 @@ class BuildGestures {
         if (this.distance > 4) {
             this.clearHold();
         }
-        if (this.sculpting) {
-            const hit = scene.pick({ x: event.clientX, z: event.clientY });
-            if (hit?.id === this.sculpting.item.id && hit.block !== this.sculpting.hits.at(-1)?.block) {
-                this.sculpting.hits.push(hit);
-            }
-            return;
-        }
-        if (this.stroke) {
-            extendStroke(this.stroke, event, scene);
-            return;
-        }
-        if (this.start && this.distance > 4) {
-            this.drawRectangle(this.start, event);
+        const stroke = this.sculpting ?? this.stroke;
+        if (stroke) {
+            extendStroke(stroke, event, scene);
             return;
         }
         if (other) {
             scene.pinch(dx / 2, dy / 2, zoom);
+            return;
         }
-        else if (this.distance > 4 && (studio.snapshot().tool === 'Pan' || event.shiftKey)) {
+        if (this.distance <= 4) {
+            return;
+        }
+        const { tool, pending } = studio.snapshot();
+        if (this.start) {
+            this.drawRectangle(this.start, event);
+        }
+        else if (tool === 'Pan' || event.shiftKey) {
             scene.pinch(dx, dy, 1);
         }
-        else if (this.distance > 4 && this.distance !== Infinity && studio.snapshot().pending) {
+        else if (pending && this.distance !== Infinity && !this.cameraOnly) {
             tap(event, this.gestures);
         }
-        else if (this.distance > 4) {
+        else {
             scene.orbit(-dx / 150, dy / 150, 1);
         }
     }
@@ -174,6 +196,9 @@ class BuildGestures {
             return;
         }
         this.clearHold();
+        if (this.cameraOnly) {
+            return;
+        }
         this.start = undefined;
         if (this.rectangle.isConnected) {
             const ids = scene.inRectangle(this.rectangle.getBoundingClientRect());

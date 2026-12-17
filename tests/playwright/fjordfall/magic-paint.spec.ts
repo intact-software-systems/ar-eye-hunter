@@ -20,6 +20,7 @@ test('mix magic paints, undo together and see both finishes after a visit', asyn
     await page.goto('/#studio');
     await button(page, 'Try the trout').click();
     await button(page, 'Make 3D').click();
+    await button(page, 'Paint').click();
     await paint(page);
     await button(page, 'Starlight').click();
     await page.getByLabel('Paint colour').selectOption({ index: 1 });
@@ -49,6 +50,7 @@ test('preview a hand-drawn boot with motion off and cancel without changing it',
     await button(page, 'Draw mine').click();
     await drawBoot(page);
     await button(page, 'Make 3D').click();
+    await button(page, 'Paint').click();
     await paint(page);
     await expect(button(page, 'Resume preview')).toBeVisible();
     await page.setViewportSize({ width: 568, height: 320 });

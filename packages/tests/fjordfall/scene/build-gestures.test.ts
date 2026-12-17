@@ -4,6 +4,7 @@ import {
     it,
     vi
 } from 'vitest';
+
 import { bindBuildGestures } from '../../../../apps/fjordfall/src/controls/build/bind-build-gestures.ts';
 import { createTrout } from '../../../../apps/fjordfall/src/drawing/create-trout.ts';
 import type { SceneHit, Sketch } from '../../../../apps/fjordfall/src/drawing/extrusion.ts';
@@ -43,11 +44,31 @@ function workshop(change: Partial<StudioView> = {}) {
             this.isConnected = false;
         }
     };
-    vi.stubGlobal('document', { createElement: () => rectangle, body: { append: () => rectangle.isConnected = true } });
+    vi.stubGlobal('document', Object.assign(new EventTarget(), { createElement: () => rectangle, body: { append: () => rectangle.isConnected = true } }));
     const canvas = Object.assign(new EventTarget(), { setPointerCapture: vi.fn() });
     const scene = workshopScene();
+    const studio = workshopStudio(change);
+    const menu = { target: '' };
+    const actions = (id: string) => {
+        menu.target = id;
+    };
+    const stop = bindBuildGestures({ canvas, scene, studio, actions }, false);
+    function pointer(type: string, x = 5, id = 1) {
+        canvas.dispatchEvent(Object.assign(new Event(type), {
+            pointerId: id,
+            isPrimary: id === 1,
+            clientX: x,
+            clientY: 10,
+            pointerType: 'touch',
+            button: 0
+        }));
+    }
+    return { studio, scene, menu, stop, pointer, canvas };
+}
+
+function workshopStudio(change: Partial<StudioView>) {
     let view: StudioView = { ...openStudioView({ ...world, objects: [item] }), mode: 'Create', draft: item, selected: item.id, tool: 'Paint', ...change };
-    const studio = {
+    return {
         room: undefined,
         gridSnap: false,
         terrainTool: vi.fn(),
@@ -74,15 +95,6 @@ function workshop(change: Partial<StudioView> = {}) {
             view = { ...view, partTool };
         }
     };
-    const menu = { target: '' };
-    const actions = (id: string) => {
-        menu.target = id;
-    };
-    const stop = bindBuildGestures({ canvas, scene, studio, actions });
-    function pointer(type: string, x = 5, id = 1) {
-        canvas.dispatchEvent(Object.assign(new Event(type), { pointerId: id, clientX: x, clientY: 10, pointerType: 'touch', button: 0 }));
-    }
-    return { studio, scene, menu, stop, pointer, canvas };
 }
 afterEach(() => {
     vi.useRealTimers();
@@ -174,8 +186,8 @@ it('cancels a stroke on pointercancel even when no capture lost event arrives', 
     pointer('pointercancel');
     pointer('pointerup');
     expect(studio.sketch).toEqual(item.sketch);
-    pointer('pointerdown', 5, 2);
-    pointer('pointerup', 5, 2);
+    pointer('pointerdown');
+    pointer('pointerup');
     vi.advanceTimersByTime(600);
     expect(studio.sketch.overrides[1567]).toBe(3);
     expect(menu.target).toBe('');
@@ -221,7 +233,7 @@ it('clears delayed actions on capture loss or unmount', () => {
     pointer('pointerdown');
     pointer('lostpointercapture');
     vi.advanceTimersByTime(600);
-    pointer('pointerdown', 10, 2);
+    pointer('pointerdown', 10);
     stop();
     vi.advanceTimersByTime(600);
     expect(menu.target).toBe('');

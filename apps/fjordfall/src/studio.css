@@ -45,6 +45,7 @@ button, input, select, summary {
     max-width: 100%;
 }
 
+.workshop-tools > label select, .workshop-tools > .swatches select,
 .rules select, .game-objective select, .game-rounds select, .generation select, select.day-cycle {
     appearance: none;
     height: 44px;
@@ -939,14 +940,6 @@ dialog input {
     .studio.build:has(.inspector.expanded) {
         grid-template-columns: minmax(0, 1fr) min(50%, 480px);
     }
-    .studio.build .inspector:has(.workshop-actions) > :is(.sheet, .expand) {
-        max-width: 60px;
-        font-size: 12px;
-        line-height: 1.1;
-        padding: 4px;
-    }
-    .studio.build .workshop-info button { white-space: nowrap; padding-inline: 3px; }
-    .studio.build .workshop-info small { overflow-wrap: anywhere; }
 }
 @media (max-width: 639px) and (orientation: landscape) and (max-height: 560px) {
     .studio.build:has(.inspector.expanded) > .stage { visibility: hidden; }
