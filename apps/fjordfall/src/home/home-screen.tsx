@@ -2,6 +2,7 @@ import {
     BookOpen,
     Compass,
     Image,
+    Map,
     Pencil,
     Play,
     Settings,
@@ -64,7 +65,14 @@ export function HomeScreen({ studio, audio, enter }: HomeProps) {
         <main className="home-screen">
             <img className="home-landscape" src={lagoon} alt="Fjordfall lagoon" />
             <LagoonLife still={studio.graphics.level === 0} explore={explore} choose={() => setPanel('Choose world')} />
-            <HomeMenu setPanel={setPanel} returning={returning} enter={enter} explore={explore} />
+            <HomeMenu
+                setPanel={setPanel}
+                returning={returning}
+                locked={locked}
+                drawNew={() => create(starterTerrain('Blank world'))}
+                enter={enter}
+                explore={explore}
+            />
             {returning && <RecentProjects worlds={view.worlds} current={view.world.id} locked={locked} open={open} />}
             {view.notice && (
                 <button className="notice" role="alert" onClick={() => studio.message('')}>
@@ -180,10 +188,12 @@ function HomePanel({ panel, studio, enter, close, open, create, locked }: HomePa
 interface HomeMenuProps {
     readonly setPanel: (panel: Panel) => void;
     readonly returning: boolean;
+    readonly locked: boolean;
+    readonly drawNew: () => void;
     readonly enter: () => void;
     readonly explore: () => void;
 }
-function HomeMenu({ setPanel, returning, enter, explore }: HomeMenuProps) {
+function HomeMenu({ setPanel, returning, locked, drawNew, enter, explore }: HomeMenuProps) {
     function openPanel(event: MouseEvent<HTMLButtonElement>, panel: Panel) {
         // WebKit needs a focus target to return to after a tap.
         event.currentTarget.focus({ preventScroll: true });
@@ -191,48 +201,66 @@ function HomeMenu({ setPanel, returning, enter, explore }: HomeMenuProps) {
     }
     return (
         <>
-            <nav className="home-tools" aria-label="Fjordfall tools">
-                <button onClick={(event) => openPanel(event, 'Play together')}>
-                    <Users />Play together
-                </button>
-                <button onClick={(event) => openPanel(event, 'My library')}>
-                    <BookOpen />My library
-                </button>
-                <button
-                    aria-label="Settings"
-                    onClick={(event) => openPanel(event, 'Settings')}
-                >
-                    <Settings />
-                </button>
-            </nav>
+            <HomeTools openPanel={openPanel} />
             <section className="home-intro">
                 <svg className="summits" viewBox="0 0 124 62" aria-hidden>
                     <path d="M4 56L44 14L64 35L91 7L120 39" fill="none" stroke="currentColor" strokeWidth="10" />
                 </svg>
                 <h1>Fjordfall</h1>
-                <button className="primary" onClick={enter}>
-                    {returning
-                        ? (
-                            <>
-                                <Play />Continue
-                            </>
-                        )
-                        : (
-                            <>
-                                <Pencil />Start drawing
-                            </>
-                        )}
-                </button>
-                <button
-                    onClick={(event) => openPanel(event, 'Choose world')}
-                >
-                    <Image />Choose world
-                </button>
+                {returning && (
+                    <button className="primary resume" onClick={enter}>
+                        <Play />Continue
+                    </button>
+                )}
+                <div role="group" aria-labelledby="home-create">
+                    <button
+                        className={returning ? undefined : 'primary'}
+                        disabled={returning && locked}
+                        aria-labelledby="home-draw"
+                        onClick={returning ? drawNew : enter}
+                    >
+                        <strong id="home-create">
+                            <Pencil />Create
+                        </strong>
+                        <span id="home-draw">{returning ? 'Draw new' : 'Start drawing'}</span>
+                    </button>
+                </div>
+                <div role="group" aria-labelledby="home-play">
+                    <button aria-labelledby="home-worlds" onClick={(event) => openPanel(event, 'Choose world')}>
+                        <strong id="home-play">
+                            <Map />Play
+                        </strong>
+                        <span id="home-worlds">Choose world</span>
+                    </button>
+                </div>
                 <button className="explore" onClick={explore}>
                     <Compass />Explore lagoon
                 </button>
             </section>
         </>
+    );
+}
+
+interface HomeToolsProps {
+    readonly openPanel: (event: MouseEvent<HTMLButtonElement>, panel: Panel) => void;
+}
+
+function HomeTools({ openPanel }: HomeToolsProps) {
+    return (
+        <nav className="home-tools" aria-label="Fjordfall tools">
+            <button onClick={(event) => openPanel(event, 'Play together')}>
+                <Users />Play together
+            </button>
+            <button onClick={(event) => openPanel(event, 'My library')}>
+                <BookOpen />My library
+            </button>
+            <button
+                aria-label="Settings"
+                onClick={(event) => openPanel(event, 'Settings')}
+            >
+                <Settings />
+            </button>
+        </nav>
     );
 }
 
@@ -255,7 +283,7 @@ function RecentProjects({ worlds, current, locked, open }: RecentProjectsProps) 
                         aria-label={'Open ' + slot.name}
                         onClick={() => open(slot.id)}
                     >
-                        {item.sketch.grid.some(Boolean) ? <Thumbnail item={item} /> : <Image />}
+                        {item.sketch.grid.some(Boolean) ? <Thumbnail item={item} fit /> : <Image />}
                         <span>{slot.name}</span>
                     </button>
                 );

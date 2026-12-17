@@ -2,6 +2,7 @@ import { Check } from 'lucide-react';
 import { useState } from 'react';
 
 import { AREA, computeVolume } from '../drawing/extrusion.ts';
+import { inkBounds } from '../layers/selection/drawing-selection.ts';
 import type { WorldObject } from '../world/fjord-world.ts';
 import { SELF } from './object-rule.ts';
 import { isAnimationAction, type RuleAction } from './rule-actions.ts';
@@ -68,7 +69,13 @@ export function TargetPicker({ studio, item, action, change }: TargetPickerProps
         </div>
     );
 }
-export function Thumbnail({ item }: { item: WorldObject; }) {
+
+interface ThumbnailProps {
+    readonly item: WorldObject;
+    readonly fit?: boolean;
+}
+
+export function Thumbnail({ item, fit }: ThumbnailProps) {
     const { palette } = item.sketch;
     const grid = new Uint8Array(AREA);
     const { cells } = computeVolume(item.sketch);
@@ -90,8 +97,13 @@ export function Thumbnail({ item }: { item: WorldObject; }) {
             paths.set(ink, (paths.get(ink) ?? '') + 'M' + index % 64 + ' ' + Math.floor(index / 64) + 'h1v1h-1z');
         }
     });
+    let viewBox = '0 0 64 64';
+    if (fit) {
+        const { left, top, width, height } = inkBounds(Array.from(grid));
+        viewBox = [left - 1, top - 1, width + 2, height + 2].join(' ');
+    }
     return (
-        <svg width="32" height="32" viewBox="0 0 64 64" aria-hidden>
+        <svg width="32" height="32" viewBox={viewBox} aria-hidden>
             {Array.from(paths, ([ink, d]) => <path key={ink} d={d} fill={palette[ink - 1].colour} />)}
         </svg>
     );

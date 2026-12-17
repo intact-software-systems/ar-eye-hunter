@@ -319,3 +319,111 @@ test('preview daylight without changing the starting time, then edit the cycle i
     await expect(button(page, 'Saved')).toBeVisible();
     expect((await worldFile(page)).world.terrain).not.toHaveProperty('dayCycleMinutes');
 });
+
+test('create directly, keep the drawing through a demo and start a separate project', async ({ page }) => {
+    await page.setViewportSize({ width: 320, height: 568 });
+    await page.goto('/');
+    const tools = page.getByRole('navigation', { name: 'Fjordfall tools' });
+    await expect(tools).toBeVisible();
+    const row = await tools.getByRole('button').evaluateAll((buttons) =>
+        buttons.map((button) => button.getBoundingClientRect().top)
+    );
+    expect.soft(new Set(row).size).toBe(1);
+    await expect(button(page, 'Continue')).toHaveCount(0);
+    await expect(page.getByText('Create', { exact: true })).toBeVisible();
+    await button(page, 'Start drawing').click();
+    const canvas = page.getByLabel('Drawing canvas', { exact: true });
+    await expect(canvas).toBeVisible();
+    await button(page, 'Worlds').click();
+    await button(page, 'Home').click();
+    await expect(button(page, 'Continue')).toHaveCount(0);
+
+    await button(page, 'Start drawing').click();
+    await canvas.click();
+    await expect(button(page, 'Saved')).toBeVisible();
+    const original = (await worldFile(page)).world;
+    expect(original.sketch.grid.filter(Boolean)).toHaveLength(1);
+    await button(page, 'Home').click();
+    await page.reload();
+    await button(page, 'Explore lagoon').click();
+    await button(page, 'Back home').click();
+    await button(page, 'Continue').click();
+    expect((await worldFile(page)).world.sketch).toEqual(original.sketch);
+    await button(page, 'Home').click();
+
+    await button(page, 'Draw new').click();
+    await expect(canvas).toBeVisible();
+    const blank = (await worldFile(page)).world;
+    expect(blank.id).not.toBe(original.id);
+    expect(blank.sketch.grid.filter(Boolean)).toHaveLength(0);
+    await button(page, 'Home').click();
+    await page.reload();
+    await button(page, 'Continue').click();
+    expect((await worldFile(page)).world.id).toBe(blank.id);
+    await button(page, 'Home').click();
+
+    const portrait = button(page, 'Open ' + original.name);
+    await expect(portrait).toBeInViewport({ ratio: 1 });
+    await expect(button(page, 'Open ' + blank.name)).toBeInViewport({ ratio: 1 });
+    await picture(page, 'recent');
+    const fish = await button(page, 'Meet the trout').boundingBox();
+    const recent = await page.getByRole('region', { name: 'Recent projects' }).boundingBox();
+    expect(fish!.y + fish!.height).toBeLessThanOrEqual(recent!.y);
+    await portrait.click();
+    expect((await worldFile(page)).world.sketch).toEqual(original.sketch);
+});
+
+test('Play opens the world catalogue directly', async ({ page }) => {
+    await page.goto('/');
+    await page.getByText('Play', { exact: true }).click();
+    await expect(button(page, 'Archipelago')).toBeVisible();
+    await expect(button(page, 'Adventures')).toBeVisible();
+});
+
+test('three recent projects fit beside lagoon shortcuts in both orientations', async ({ page, hasTouch }) => {
+    await page.goto('/');
+    await button(page, 'Start drawing').click();
+    await button(page, 'Try the trout').click();
+    await expect(button(page, 'Saved')).toBeVisible();
+    await button(page, 'Worlds').click();
+    await button(page, 'Home').click();
+    for (let count = 0; count < 2; count++) {
+        await button(page, 'Draw new').click();
+        await button(page, 'Worlds').click();
+        await button(page, 'Home').click();
+    }
+    const projects = page.getByRole('region', { name: 'Recent projects' }).getByRole('button');
+    await expect(projects).toHaveCount(3);
+    for (const [width, height] of [[568, 320], [844, 390], [390, 844], [320, 568]]) {
+        await page.setViewportSize({ width, height });
+        for (const percent of [100, 125]) {
+            await page.evaluate((size) => document.documentElement.style.fontSize = size + '%', percent);
+            await picture(page, 'recent-' + width + '-' + percent);
+            const blocked = await page.getByRole('button').evaluateAll((buttons) => {
+                const boxes = buttons.map((button) => button.getBoundingClientRect());
+                return boxes.flatMap((box, index) => {
+                    const overlaps = boxes.some((other) =>
+                        other !== box && box.left < other.right && box.right > other.left &&
+                        box.top < other.bottom && box.bottom > other.top
+                    );
+                    const clipped = box.left < 0 || box.top < 0 || box.right > innerWidth || box.bottom > innerHeight;
+                    return overlaps || clipped || box.width < 44 || box.height < 44
+                        ? [buttons[index].getAttribute('aria-label') ?? buttons[index].textContent]
+                        : [];
+                });
+            });
+            expect.soft(blocked, width + 'px at ' + percent + '%').toEqual([]);
+        }
+    }
+
+    const first = projects.first();
+    const box = await first.boundingBox();
+    const position = { x: box!.width / 2, y: box!.height - 6 };
+    if (hasTouch) {
+        await first.tap({ position });
+    }
+    else {
+        await first.click({ position });
+    }
+    await expect(button(page, 'Worlds')).toContainText('Blank world 2');
+});
