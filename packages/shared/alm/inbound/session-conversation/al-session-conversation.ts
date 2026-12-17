@@ -12,6 +12,7 @@ import {
     decodeALAdmissionSeqRanges,
     decodeALAdmissionString
 } from '../../al-admission-value-validation.ts';
+import type { ALInboundDeliveryPosition } from '../admission/al-inbound-delivery-progress.ts';
 import type { ALOrderingObserver } from '../admission/resolve-al-ordering-observer-role.ts';
 import type { ALInboundMessageReference } from '../al-inbound-canonical-message.ts';
 import { computeALGapRenewalDelayMs } from '../gap-renewal/compute-al-inbound-gap-renewal.ts';
@@ -161,6 +162,19 @@ export function toALSessionConversationAt(
 /** The notices of a stored position: none for the WS server's snapshot. */
 export function toALSessionNotices(snapshot: ALOrderingTrackSnapshot | undefined): readonly ALSessionNotice[] {
     return isALSessionConversation(snapshot) ? snapshot.notices : [];
+}
+
+/**
+ * Whether a session's record holds, below the delivery at `position.seq`, a notice untold or a copy stored above the
+ * completed progress, so neither delivered nor told: the app hears either before the deliveries after it.
+ */
+export function isALSessionUntoldBelow(
+    snapshot: ALOrderingTrackSnapshot | undefined,
+    position: ALInboundDeliveryPosition
+): boolean {
+    return toALSessionNotices(snapshot).some((notice) => notice.fromSeq < position.seq) ||
+        isALSessionConversation(snapshot) &&
+            snapshot.arrived.some((each) => each.seq > position.completedThrough && each.seq < position.seq);
 }
 
 /** The session fields of a stored record: its name, its gaps, its arrived copies and its notices. */
