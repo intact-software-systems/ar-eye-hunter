@@ -428,6 +428,37 @@ describe('a receiver whose ordered track has a gap', () => {
             .toHaveLength(2);
     });
 
+    // Review of round F: the copy the wait is handed to can be the one that armed the timer.
+    it('a session\'s last timer that hands its wait to the copy that armed it writes another timer, once however often a lease recovery repeats it', async () => {
+        let refusing = false;
+        const refuses: CreateInboundTestRuntimeInput['plan'] = (plan, msg) =>
+            refusing && msg.ordering?.seq === 2 ? { ...plan, dropReason: 'unauthorized' } : plan;
+        const fixture = createRenewalFixture('memory', { plan: refuses });
+        await fixture.runtime.admitIncomingMessage(orderedMessage(2, { ttlMs: 60_500 }), INBOUND_TEST_SOURCE);
+        refusing = true;
+        await advanceThrough(fixture, [1_000, 3_000, 7_000]);
+        const lastTimer = (await readInboundTestWorkRows(fixture.stores)).find((effect) =>
+            effect.payload.kind === 'renew-gap' && effect.payload.requestNumber === 4
+        );
+        if (lastTimer?.payload.kind !== 'renew-gap') {
+            throw new Error('The last timer is not armed');
+        }
+        vi.setSystemTime(START_MS + 59_750);
+        const { renewal } = createDirectRenewal(fixture, {}, {
+            planIncomingMessage: (msg, source, observations) => refuses(planInboundTestMessage(msg, source, observations), msg)
+        });
+
+        await renewal.renew(lastTimer, lastTimer.payload);
+        const afterFirstRun = await readInboundTestWorkRows(fixture.stores);
+        await renewal.renew(lastTimer, lastTimer.payload);
+
+        expect(await readInboundTestWorkRows(fixture.stores)).toEqual(afterFirstRun);
+        const handed = afterFirstRun.filter((effect) =>
+            effect.payload.kind === 'renew-gap' && effect.payload.requestNumber === 4 && effect.effectId !== lastTimer.effectId
+        );
+        expect(handed.map((effect) => [effect.payload, effect.expireAtTimestamp])).toEqual([[lastTimer.payload, START_MS + 120_500]]);
+    });
+
     it('a timer and its renewals expire with the message they name, not with a shorter durable-effect retention', async () => {
         const fixture = createRenewalFixture('memory', { retention: { durableEffectTtlMs: 500 } });
         const second = orderedMessage(2);

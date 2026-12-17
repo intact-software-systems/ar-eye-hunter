@@ -47,20 +47,23 @@ function createFixture(storage: InboundTestStorage, options: FixtureOptions = {}
     });
 }
 
-/** The attempts each unfinished gap timer row has spent. */
-async function readGapTimerAttempts(fixture: InboundTestRuntime): Promise<readonly number[]> {
+/** Each unfinished gap timer row: the attempts it has spent and the copy it names. */
+async function readUnfinishedGapTimers(
+    fixture: InboundTestRuntime
+): Promise<readonly Readonly<{ attempts: number; msgId: string; }>[]> {
     const { workQueue, admissionStore } = fixture.stores;
-    const attempts: number[] = [];
+    const timers: Readonly<{ attempts: number; msgId: string; }>[] = [];
     for (const key of await workQueue.getAllKeys()) {
         const entry = await workQueue.getItem(key);
-        if (
-            entry !== undefined && entry !== null && entry.status !== EntityStatus.COMPLETED &&
-            decodeALInboundWorkEntry(entry, admissionStore.namespace).payload.kind === 'renew-gap'
-        ) {
-            attempts.push(entry.dequeueAudit.attempts);
+        if (entry === undefined || entry === null || entry.status === EntityStatus.COMPLETED) {
+            continue;
+        }
+        const { payload } = decodeALInboundWorkEntry(entry, admissionStore.namespace);
+        if (payload.kind === 'renew-gap') {
+            timers.push({ attempts: entry.dequeueAudit.attempts, msgId: payload.message.msgId });
         }
     }
-    return attempts;
+    return timers;
 }
 
 function wait(ms: number, stepMs: number): readonly Step[] {
@@ -221,7 +224,7 @@ describe('a session whose one gap breaks into many pieces', { timeout: 60_000 },
             session({ seq: 3, priorSeq: 2 }),
             ...wait(9_000, 250)
         ]);
-        const attempts = await readGapTimerAttempts(fixture);
+        const attempts = (await readUnfinishedGapTimers(fixture)).map((timer) => timer.attempts);
         listening = true;
         const outcome = await runSteps(fixture, wait(2_000, 250));
 
@@ -319,11 +322,6 @@ describe('a session whose held copy said a sequence was for others and then expi
     );
 });
 
-/** The renewal timers still to run. */
-async function readUnfinishedGapTimers(fixture: InboundTestRuntime): Promise<number> {
-    return (await readGapTimerAttempts(fixture)).length;
-}
-
 /** The plan of a copy its session may not deliver at the moment: its sender is out of the room. */
 function toFencedPlan(plan: ALMessageHandlingPlan): ALMessageHandlingPlan {
     return {
@@ -344,7 +342,7 @@ describe('a session whose held copy may not be delivered when the last timer run
         away = true;
         await runSteps(fixture, wait(4_000, 1_000));
         away = false;
-        const timers = await readUnfinishedGapTimers(fixture);
+        const timers = (await readUnfinishedGapTimers(fixture)).length;
         for (const seq of [4, 5, 6]) {
             await runSteps(fixture, [session({ seq, priorSeq: seq - 1 }), ...wait(20_000, 1_000)]);
         }
@@ -378,14 +376,7 @@ describe('a session whose held copy may not be delivered when the last timer run
     // keeps the track alive.
     it('passes such a copy that outlives the timer over its gap once that copy expired, and goes on', async () => {
         let refusing = false;
-        fixtureCount += 1;
-        const fixture = createHeldTrackFixture({
-            name: `session-gap-timers-outlived-${fixtureCount}`,
-            orderingObserver: 'addressed',
-            storage: 'memory',
-            plan: (plan, msg) => refusing && msg.ordering?.seq === 3 ? { ...plan, dropReason: 'unauthorized' } : plan,
-            orderingTrackTtlMs: 60_000
-        });
+        const fixture = createMinuteTrackFixture('memory', (seq) => refusing && seq === 3);
         await runSteps(fixture, [session({ seq: 1, priorSeq: 0 }), session({ seq: 5, priorSeq: 4, ttlMs: 2_000 }), { advanceMs: 1_000 }]);
         await runSteps(fixture, [session({ seq: 3, priorSeq: 2, ttlMs: 120_000 })]);
         refusing = true;
@@ -402,7 +393,68 @@ describe('a session whose held copy may not be delivered when the last timer run
             { fromSeq: 5, throughSeq: 5, reason: 'held-message-expired' }
         ]);
     });
+
+    // Review of round F: the copy the end waits for can be the one that armed the timer, and a copy that outlives the
+    // track's lifetime makes its timer hand the wait over.
+    it.each(STORAGES.flatMap((storage) => [30_000, 59_000, 61_000, 120_000].map((ttlMs) => [storage, ttlMs] as const)))(
+        'on %s, passes the copy that armed the timer, which it may never deliver, at a lifetime of %i ms, and goes on',
+        async (storage, ttlMs) => {
+            let refusing = false;
+            const fixture = createMinuteTrackFixture(storage, (seq) => refusing && seq === 3);
+            await runSteps(fixture, [session({ seq: 1, priorSeq: 0 }), session({ seq: 3, priorSeq: 2, ttlMs })]);
+            refusing = true;
+            const later = Array.from({ length: 20 }, (_, index) => index + 4);
+            for (const seq of later) {
+                await runSteps(fixture, [session({ seq, priorSeq: seq - 1, ttlMs: 600_000 }), ...wait(9_000, 1_000)]);
+            }
+
+            expect(fixture.deliveredMessages.map((msg) => msg.ordering?.seq)).toEqual([1, ...later]);
+            expect(readSkips(fixture)).toEqual([
+                { fromSeq: 2, throughSeq: 2, reason: 'gave-up' },
+                { fromSeq: 3, throughSeq: 3, reason: 'held-message-expired' }
+            ]);
+        }
+    );
+
+    it.each(STORAGES)('on %s, hands the wait over a second time, to the next copy it may not deliver, and goes on once it may', async (storage) => {
+        const refused = new Set<number>();
+        const fixture = createMinuteTrackFixture(storage, (seq) => refused.has(seq));
+        await runSteps(fixture, [
+            session({ seq: 1, priorSeq: 0 }),
+            session({ seq: 3, priorSeq: 2, ttlMs: 61_000 }),
+            session({ seq: 4, priorSeq: 3, ttlMs: 600_000 })
+        ]);
+        refused.add(3).add(4);
+        const later = Array.from({ length: 20 }, (_, index) => index + 5);
+        let waitedFor: readonly string[] = [];
+        for (const seq of later) {
+            if (seq === 20) {
+                waitedFor = (await readUnfinishedGapTimers(fixture)).map((timer) => timer.msgId);
+                refused.delete(4);
+            }
+            await runSteps(fixture, [session({ seq, priorSeq: seq - 1, ttlMs: 600_000 }), ...wait(9_000, 1_000)]);
+        }
+
+        expect(waitedFor).toEqual(['4']);
+        expect(fixture.deliveredMessages.map((msg) => msg.ordering?.seq)).toEqual([1, 4, ...later]);
+        expect(readSkips(fixture)).toEqual([
+            { fromSeq: 2, throughSeq: 2, reason: 'gave-up' },
+            { fromSeq: 3, throughSeq: 3, reason: 'held-message-expired' }
+        ]);
+    });
 });
+
+/** A session whose track lives a minute from its last progress, refusing each copy `refuses` names at the moment. */
+function createMinuteTrackFixture(storage: InboundTestStorage, refuses: (seq: number) => boolean): InboundTestRuntime {
+    fixtureCount += 1;
+    return createHeldTrackFixture({
+        name: `session-gap-timers-minute-${storage}-${fixtureCount}`,
+        orderingObserver: 'addressed',
+        storage,
+        plan: (plan, msg) => refuses(msg.ordering?.seq ?? 0) ? { ...plan, dropReason: 'unauthorized' } : plan,
+        orderingTrackTtlMs: 60_000
+    });
+}
 
 // Fourth review of #1185, finding 2: after an end that committed, the next piece of the gap is due at once, so copies
 // that arrived in time do not expire while the pieces end one interval apart.
