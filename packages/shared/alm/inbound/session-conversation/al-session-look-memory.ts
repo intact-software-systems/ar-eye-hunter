@@ -44,6 +44,11 @@ export class ALSessionLookMemory {
     /** When the lane lists next; `undefined` lists at the next probe. */
     private nextListAtMs: number | undefined;
     private listedAtMs = Number.NEGATIVE_INFINITY;
+    /** The list being read, which every probe and look waits for rather than start another. */
+    private listing: Promise<number> | undefined;
+    /** What the lane learned while `listing` was read: the records it committed, and whether another tab committed. */
+    private learned: Map<string, ALSessionConversation> | undefined;
+    private forgottenWhileListing = false;
 
     constructor(dependencies: ALSessionLookMemory.Dependencies) {
         this.dependencies = dependencies;
@@ -67,10 +72,12 @@ export class ALSessionLookMemory {
     /** Another tab committed: the next probe lists every record again. */
     forget(): void {
         this.nextListAtMs = undefined;
+        this.forgottenWhileListing = this.listing !== undefined;
     }
 
     /** The record's next look, named by its lowest gap's copy; a record with no gap is forgotten. */
     rememberRecord(trackKey: string, conversation: ALSessionConversation, nowMs: number): void {
+        this.learned?.set(trackKey, conversation);
         this.rememberAt(trackKey, conversation, {
             atMs: computeALSessionLookAtMs(conversation, this.dependencies.carrier, nowMs),
             waits: false
@@ -102,29 +109,72 @@ export class ALSessionLookMemory {
         this.looks.delete(trackKey);
     }
 
-    /** When the lane lists next, after listing now if that is due. */
+    /** When the lane lists next, after listing now if that is due, or once the list being read is. */
     private async listWhenDue(nowMs: number): Promise<number> {
+        if (this.listing !== undefined) {
+            return await this.listing;
+        }
         if (this.nextListAtMs !== undefined && nowMs < this.nextListAtMs && nowMs >= this.listedAtMs) {
             return this.nextListAtMs;
         }
+        this.listing = this.list(nowMs);
+        try {
+            return await this.listing;
+        }
+        finally {
+            this.listing = undefined;
+        }
+    }
+
+    /**
+     * Replaces the memory by one list of every record. A record the lane committed while the list was read keeps the
+     * earlier of its own look and the listed one, and another tab's commit meanwhile lists again at the next probe.
+     */
+    private async list(nowMs: number): Promise<number> {
         this.listedAtMs = nowMs;
+        this.learned = new Map();
+        this.forgottenWhileListing = false;
         try {
             const listed = await this.dependencies.admissionStore.listConversations(nowMs);
             const waiting = new Map([...this.looks.entriesView()].map(([trackKey, value]) => [trackKey, value.read()]));
+            const learned = this.learned;
+            this.learned = undefined;
             this.looks.clearAll();
             for (const { trackKey, conversation } of listed.conversations) {
                 this.rememberListed(trackKey, conversation, waiting.get(trackKey), nowMs);
             }
+            for (const [trackKey, conversation] of learned) {
+                this.rememberLearned(trackKey, conversation, waiting.get(trackKey), nowMs);
+            }
             for (const refused of listed.refused) {
                 this.report('listed-row', refused.trackKey, refused.error);
             }
-            this.nextListAtMs = nowMs + AL_SESSION_CONVERSATION_LIST_INTERVAL_MS;
+            this.nextListAtMs = this.forgottenWhileListing ? undefined : nowMs + AL_SESSION_CONVERSATION_LIST_INTERVAL_MS;
         }
         catch (error) {
+            this.learned = undefined;
             this.report('list', null, toError(error));
             this.nextListAtMs = nowMs + AL_SESSION_LOOK_RETRY_MS;
         }
-        return this.nextListAtMs;
+        return this.nextListAtMs ?? nowMs;
+    }
+
+    /** A record the lane committed during a list: the earlier of its look and the listed one, which may be older. */
+    private rememberLearned(
+        trackKey: string,
+        conversation: ALSessionConversation,
+        waiting: ALSessionLookMemory.Look | undefined,
+        nowMs: number
+    ): void {
+        const listed = this.looks.read(trackKey);
+        this.rememberListed(trackKey, conversation, waiting, nowMs);
+        const own = this.looks.read(trackKey);
+        if (listed !== undefined && own !== undefined && listed.atMs < own.atMs) {
+            this.looks.set(trackKey, listed);
+        }
+        else if (listed !== undefined && own === undefined) {
+            this.looks.set(trackKey, listed);
+        }
     }
 
     /**
