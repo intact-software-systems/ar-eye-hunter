@@ -3,6 +3,7 @@ import { describe, expect, it } from 'vitest';
 import { newALMulticastMessage, newALRoute, type ALMessage } from '@shared/al-contracts/al-contract.ts';
 import { toALOriginUnstatedMessage } from '@shared/al-contracts/al-runtime.ts';
 import { computeALOrderingObservation } from '@shared/alm/compute-al-ordering-observation.ts';
+import type { ALSessionConversation } from '@shared/alm/inbound/session-conversation/al-session-conversation.ts';
 import {
     resolveALOutboundSentPriorSeqs,
     toALOutboundOriginOrdering
@@ -225,8 +226,10 @@ function wsLegFrame(seq: number, originPriorSeqByRecipient: Readonly<Record<stri
 /** What `recipientPeerId`, holding `lastContiguousSeq` on the track, reads from the copy. */
 function observeAt(recipientPeerId: string, lastContiguousSeq: number, copy: ALMessage) {
     const nowMs = Date.now();
+    // A session's record with no gap open.
+    const snapshot: ALSessionConversation = { lastContiguousSeq, bufferedSeqs: [], updatedAtMs: nowMs, gaps: [] };
     return computeALOrderingObservation({
-        snapshot: { lastContiguousSeq, bufferedSeqs: [], updatedAtMs: nowMs },
+        snapshot,
         msg: copy,
         nowMs,
         trackTtlMs: 60_000,

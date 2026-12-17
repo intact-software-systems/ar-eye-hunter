@@ -918,7 +918,8 @@ describe('ALInboundMessageRuntime durable effects', () => {
             peerId: 'peer-1',
             authenticatedScope: { applicationId: 'app-1', workspaceId: 'workspace-1' }
         });
-        await vi.advanceTimersByTimeAsync(30_000);
+        // 1 comes within the wait for it, after 2 expired.
+        await vi.advanceTimersByTimeAsync(5_000);
         await runtime.admitIncomingMessage(seq1, {
             kind: 'ws-client',
             peerId: 'peer-1',
