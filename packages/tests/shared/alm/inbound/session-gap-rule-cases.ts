@@ -4,7 +4,7 @@ import { vi } from 'vitest';
 import { EntityStatus } from '@shared/queuebox/ResourceEntry.ts';
 
 import { session } from './session-copies.ts';
-import { createStoreLife, toOutcomeFaults, type Conversation } from './session-gap-rule-checks.ts';
+import { createStoreLife, GAP_END_LIMIT_MS, toOutcomeFaults, type Conversation } from './session-gap-rule-checks.ts';
 import {
     admitCopy,
     closePages,
@@ -262,7 +262,10 @@ async function runTail(run: CaseRun): Promise<void> {
     }
 }
 
-/** A conversation of two copies in order, the first refused for good at its delivery; then 5 s of lane runs. */
+/**
+ * A conversation of two copies in order, the first refused for good at its delivery; then lane runs for as long as a
+ * gap may wait, since a first copy whose admission commits are all refused is dropped and leaves 2 behind a gap.
+ */
 async function runRefusedAtDelivery(run: CaseRun): Promise<void> {
     const conversation = run.state.conversations.find((each) => each.orderingKey === REFUSED_KEY)!;
     for (const seq of [1, 2]) {
@@ -275,7 +278,7 @@ async function runRefusedAtDelivery(run: CaseRun): Promise<void> {
     }
     conversation.lastSeq = 2;
     conversation.ownLastSeq = 2;
-    for (let second = 0; second < 5; second += 1) {
+    for (let second = 0; second * 1_000 <= GAP_END_LIMIT_MS; second += 1) {
         vi.setSystemTime(Date.now() + 1_000);
         await settleAndLook(run);
     }

@@ -33,7 +33,7 @@ type Fault = keyof typeof FAULTS;
 /** No gap is skipped as unanswered before this long after it opened. */
 const GIVE_UP_FLOOR_MS = 7_000;
 /** The longest a gap may stay open while the page runs, the app listens and the sender may be heard (ruled). */
-const GAP_END_LIMIT_MS = 10_500;
+export const GAP_END_LIMIT_MS = 10_500;
 /** How soon after the app listens again a page that may not skip looks again (amendment 7 to the slice 2 design). */
 const RELOOK_MS = 1_000;
 
