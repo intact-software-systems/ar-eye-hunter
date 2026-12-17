@@ -54,6 +54,7 @@ import {
     computeALInboundReleasedOwnerExpiryMs,
     toALInboundAdmittedMessageMutations,
     toALInboundDeliveryMutations,
+    toALInboundReplacedHeldSlots,
     toALInboundSupersedenceMutations
 } from './al-inbound-delivery-mutations.ts';
 import {
@@ -204,6 +205,7 @@ function computeALInboundAdmissionChanges(
         ? toALInboundNegativeControlEffects(controls)
         : toALInboundLocalDeliveryEffects(controls);
     const gapNack = delivery.find(isALInboundGapNackIntent);
+    const replaced = toALInboundReplacedHeldSlots(read);
     const armed = toALInboundArmedSessionRead(read, {
         gapNack,
         selfPeerId: input.facts.selfPeerId,
@@ -212,8 +214,8 @@ function computeALInboundAdmissionChanges(
     return {
         read,
         mutations: [
-            ...toALInboundAdmittedMessageMutations(armed),
-            ...toALInboundDeliveryMutations(read),
+            ...toALInboundAdmittedMessageMutations(armed, replaced),
+            ...toALInboundDeliveryMutations(read, replaced),
             ...acknowledgements.mutations
         ],
         effects: [

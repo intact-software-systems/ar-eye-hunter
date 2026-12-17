@@ -1,4 +1,5 @@
 import type { ALDeliveryCarrier } from '../../../al-contracts/al-control-value-codec.ts';
+import type { ALMessageDropReasonCode } from '../../../al-contracts/al-policy.ts';
 import { toError } from '../../../resilience/to-error.ts';
 import type { ALInboundRuntimeDiagnosticsSink } from '../al-inbound-runtime-diagnostics.ts';
 
@@ -24,6 +25,20 @@ export interface ALInboundOrderingSkip {
     readonly reason: ALInboundOrderingSkipReason;
     /** The carrier of the copy or lane that caused it. */
     readonly carrier: ALDeliveryCarrier;
+}
+
+/** Why a copy its plan dropped at delivery is skipped: a newer copy of its key replaced it, its lifetime ended, or refused. */
+export function toALInboundDroppedSkipReason(
+    code: ALMessageDropReasonCode
+): Extract<ALInboundOrderingSkipReason, `held-message-${string}`> {
+    switch (code) {
+        case 'superseded':
+            return 'held-message-replaced';
+        case 'expired':
+            return 'held-message-expired';
+        default:
+            return 'held-message-refused';
+    }
 }
 
 export interface TellALInboundOrderingSkipInput {

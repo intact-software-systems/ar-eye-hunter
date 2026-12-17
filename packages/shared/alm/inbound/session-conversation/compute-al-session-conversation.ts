@@ -391,6 +391,33 @@ export function toALSessionSettled(
     };
 }
 
+/**
+ * The record after an arriving copy replaced the held copies `replaced`, whose slots it deletes: each is no longer owed,
+ * and is told replaced in its place.
+ */
+export function toALSessionReplaced(
+    conversation: ALSessionConversation,
+    input: Readonly<{
+        replaced: readonly Readonly<{ seq: number; message: ALInboundMessageReference; }>[];
+        carrier: ALDeliveryCarrier;
+    }>
+): ALSessionConversation {
+    const seqs = new Set(input.replaced.map((each) => each.seq));
+    return {
+        ...conversation,
+        arrived: conversation.arrived.filter((each) => !seqs.has(each.seq)),
+        notices: [
+            ...conversation.notices,
+            ...input.replaced.map((each) =>
+                toNotice({ from: each.seq, to: each.seq }, 'held-message-replaced', {
+                    carrier: input.carrier,
+                    message: each.message
+                })
+            )
+        ].sort((left, right) => left.fromSeq - right.fromSeq)
+    };
+}
+
 /** A notice of `range` for `reason`, untold, named by the carrier and copy of the step that stores it. */
 export function toNotice(
     range: ALSeqRange,

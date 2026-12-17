@@ -36,7 +36,10 @@ import {
 } from './prepare-al-inbound-commit-bundle.ts';
 import { resolveALInboundSignFailurePolicy } from './receipt-proof/is-al-inbound-recipient-receipt.ts';
 import { signALInboundReceiptControls } from './receipt-proof/sign-al-inbound-receipt-controls.ts';
-import { tellALInboundOrderingSkip } from './session-conversation/al-inbound-ordering-skip.ts';
+import {
+    tellALInboundOrderingSkip,
+    toALInboundDroppedSkipReason
+} from './session-conversation/al-inbound-ordering-skip.ts';
 
 /** One completion attempt: `conflict` when its write lost, so the next attempt reads and decides again. */
 type ALInboundCompletionAttempt = ALInboundOrderedDelivery.Completion | 'conflict';
@@ -200,7 +203,7 @@ export class ALInboundOrderedDelivery {
         }
         const disposition = resolveALInboundUndeliveredDisposition(plan);
         if (disposition) {
-            this.tellRefused(read.snapshot.msg, disposition, toALDeliveryCarrier(read.source));
+            this.tellRefused(read.snapshot.msg, plan, toALDeliveryCarrier(read.source));
             return {
                 kind: 'undelivered',
                 msg: read.snapshot.msg,
@@ -393,18 +396,14 @@ export class ALInboundOrderedDelivery {
      * marks the message's owner row in the same write, so a later copy is not answered delivered.
      */
     /**
-     * A session tells its app of a copy its plan refuses at delivery, in its place: the delivery chain stands at it now.
+     * A session tells its app of a copy its plan drops at delivery, in its place: the delivery chain stands at it now.
      * Told before the completion commits, a page that closes before it is told again after a reload, as a delivery is.
      */
-    tellRefused(
-        msg: ALMessage,
-        disposition: ALInboundOrderedDelivery.Undelivered['disposition'],
-        carrier: ALDeliveryCarrier
-    ): void {
+    tellRefused(msg: ALMessage, plan: ALMessageHandlingPlan, carrier: ALDeliveryCarrier): void {
         const seq = msg.ordering?.seq;
         const orderingKey = msg.ordering?.orderingKey;
         if (
-            disposition !== 'plan-dropped' || this.dependencies.orderingObserver !== 'addressed' ||
+            plan.dropReasonCode === undefined || this.dependencies.orderingObserver !== 'addressed' ||
             seq === undefined || orderingKey === undefined
         ) {
             return;
@@ -415,7 +414,7 @@ export class ALInboundOrderedDelivery {
             epoch: msg.ordering?.epoch ?? 0,
             fromSeq: seq,
             throughSeq: seq,
-            reason: 'held-message-refused',
+            reason: toALInboundDroppedSkipReason(plan.dropReasonCode),
             carrier
         }, {
             listener: this.dependencies.onOrderingSkip,

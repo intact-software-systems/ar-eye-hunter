@@ -355,7 +355,7 @@ export class ALInboundAdmittedDelivery {
         if (undelivered) {
             this.recordDispatchDecision(effect, observed.msg, undelivered);
             if (ordered.readyThrough !== undefined) {
-                this.orderedDelivery.tellRefused(msg, undelivered, toALDeliveryCarrier(source));
+                this.orderedDelivery.tellRefused(msg, plan, toALDeliveryCarrier(source));
             }
             return await this.completeDispatch(msg, 'undelivered', ordered.readyThrough);
         }

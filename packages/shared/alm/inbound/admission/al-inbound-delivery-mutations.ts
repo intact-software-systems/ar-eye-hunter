@@ -5,6 +5,7 @@ import type {
     ALEffectiveAlgorithm,
     ALQosEffectivePolicy
 } from '../../../al-contracts/al-policy.ts';
+import type { ALOrderingTrackSnapshot } from '../../../al-contracts/al-runtime.ts';
 import { resolveALMessageExpireAtMs } from '../../../al-contracts/expiry/resolve-al-message-expire-at-ms.ts';
 import { computeALReceiptRetentionExpiryMs } from '../../delivery/compute-al-receipt-retention-expiry-ms.ts';
 import type {
@@ -16,6 +17,8 @@ import type {
 import type { ALInboundResolvedDeliverySnapshot } from '../al-inbound-ordering-validation.ts';
 import { toALDeliveryCarrier } from '../al-inbound-source-validation.ts';
 import { computeALInboundLiveIdMarkerExpiryMs } from '../lane/al-inbound-live-id-marker.ts';
+import { isALSessionConversation } from '../session-conversation/al-session-conversation.ts';
+import { toALSessionReplaced } from '../session-conversation/compute-al-session-conversation.ts';
 import {
     computeALInboundSlotExpiryMs,
     toALInboundRecordedCopyMutation
@@ -31,9 +34,13 @@ export interface ComputeALInboundDedupExpiryInput {
     readonly msgOwnerTtlMs: number;
 }
 
-/** The provenance, ordering, dedup and claim rows an admitted message owns; its claim lasts as long as the message. */
+/**
+ * The provenance, ordering, dedup and claim rows an admitted message owns; its claim lasts as long as the message. A
+ * session's record stores a notice for each held copy the message replaces, in its place.
+ */
 export function toALInboundAdmittedMessageMutations(
-    read: ALInboundMessageReadDto
+    read: ALInboundMessageReadDto,
+    replaced: readonly ALInboundResolvedDeliverySnapshot[]
 ): readonly ALInboundAdmissionMutation[] {
     const messageDeadlineAtMs = resolveALMessageExpireAtMs(read.msg, read.plan.effective);
     const deadlineAtMs = messageDeadlineAtMs ?? read.nowMs + read.retention.durableEffectTtlMs;
@@ -54,7 +61,7 @@ export function toALInboundAdmittedMessageMutations(
         mutations.push({
             kind: 'set-ordering',
             trackKey: read.orderingAcceptance.observation.trackKey,
-            snapshot: read.orderingAcceptance.nextSnapshot
+            snapshot: toALInboundSnapshotPastReplaced(read, read.orderingAcceptance.nextSnapshot, replaced)
         });
     }
     mutations.push({
@@ -129,9 +136,27 @@ export function computeALInboundDedupExpiryMs(input: ComputeALInboundDedupExpiry
     return Math.max(windowExpiryMs, deadlineExpiryMs);
 }
 
-/** The buffered ordered-message slot, plus the older superseded slots this message replaces. */
+function toALInboundSnapshotPastReplaced(
+    read: ALInboundMessageReadDto,
+    snapshot: ALOrderingTrackSnapshot,
+    replaced: readonly ALInboundResolvedDeliverySnapshot[]
+): ALOrderingTrackSnapshot {
+    if (replaced.length === 0 || !isALSessionConversation(snapshot)) {
+        return snapshot;
+    }
+    return toALSessionReplaced(snapshot, {
+        replaced: replaced.map((buffered) => ({
+            seq: buffered.seq,
+            message: { senderId: buffered.msg.id.senderId, msgId: buffered.msg.id.msgId }
+        })),
+        carrier: toALDeliveryCarrier(read.source)
+    });
+}
+
+/** The buffered ordered-message slot, plus the older superseded slots `replaced`, which this message replaces. */
 export function toALInboundDeliveryMutations(
-    read: ALInboundMessageReadDto
+    read: ALInboundMessageReadDto,
+    replaced: readonly ALInboundResolvedDeliverySnapshot[]
 ): readonly ALInboundAdmissionMutation[] {
     const plan = read.plan;
     const mutations = plan.localDelivery.deferred
@@ -148,7 +173,6 @@ export function toALInboundDeliveryMutations(
     ) {
         return mutations;
     }
-    const replaced = toALInboundReplacedHeldSlots(read);
     for (const buffered of replaced) {
         mutations.push(
             { kind: 'delete-buffered', trackKey: buffered.trackKey, seq: buffered.seq },
@@ -182,7 +206,9 @@ export function toALInboundDeliveryMutations(
  * copy is rewritten to wait past it in this commit. A copy that arrived later would wait on a sequence no delivery
  * completes, so a held slot whose successor is not yet here is kept and delivered in its turn.
  */
-function toALInboundReplacedHeldSlots(read: ALInboundMessageReadDto): readonly ALInboundResolvedDeliverySnapshot[] {
+export function toALInboundReplacedHeldSlots(
+    read: ALInboundMessageReadDto
+): readonly ALInboundResolvedDeliverySnapshot[] {
     const { plan } = read;
     const seq = plan.orderingRuntime.seq;
     if (!plan.localDelivery.deferred || !plan.supersedence.enabled || !plan.supersedence.key || seq === undefined) {
