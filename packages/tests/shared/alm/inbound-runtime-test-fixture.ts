@@ -165,6 +165,8 @@ export interface InboundTestRuntime {
     readonly runtime: ALInboundMessageRuntime;
     /** The carrier whose rows the runtime claims. */
     readonly carrier: ALDeliveryCarrier;
+    /** Only a session (`addressed`) looks at its conversations; the WS server keeps its gaps' timers as rows. */
+    readonly orderingObserver: ALOrderingObserver;
     readonly stores: ALInboundRuntimeStores;
     readonly queueEngine: InboxOutboxEngine;
     readonly diagnostics: readonly ALInboundRuntimeDiagnosticsEvent[];
@@ -305,6 +307,7 @@ export function createInboundTestRuntime(input: CreateInboundTestRuntimeInput): 
     return {
         runtime,
         carrier: input.carrier,
+        orderingObserver: input.orderingObserver ?? 'addressed',
         stores: input.stores,
         queueEngine,
         diagnostics,
@@ -319,17 +322,21 @@ export function createInboundTestRuntime(input: CreateInboundTestRuntimeInput): 
  * Runs the runtime's engine rounds until, two rounds in a row, its work queue holds no row that is claimed or due now and
  * its store no session record due a look but as the round before left it: what the engine's own wakes would leave once
  * the lane advertises nothing due. A batch a commit woke, such as the one a look's release rows wake, is not awaited by
- * the run that woke it, so each round gives the store its turns before it reads. A look is no row: a record due a look
- * that a round left as it was is blocked, and waits for its own next time.
+ * the run that woke it, so each round gives the store its turns before it reads. A session's look is no row: a record
+ * due a look that a round left as it was is blocked, and waits for its own next time.
  */
-export async function runInboundWorkDueNow(fixture: Pick<InboundTestRuntime, 'queueEngine' | 'stores' | 'carrier'>): Promise<void> {
+export async function runInboundWorkDueNow(
+    fixture: Pick<InboundTestRuntime, 'queueEngine' | 'stores' | 'carrier' | 'orderingObserver'>
+): Promise<void> {
     let settledRounds = 0;
     let dueLooks: string | undefined;
     for (let round = 0; round < 100 && settledRounds < 2; round += 1) {
         await fixture.queueEngine.runOnce();
         await yieldToStorage();
         const dueAtMs = await readInboundTestWorkDueAtMs(fixture.stores.workQueue);
-        const looks = await readInboundTestDueLooks(fixture.stores.admissionStore, [fixture.carrier]);
+        const looks = fixture.orderingObserver === 'addressed'
+            ? await readInboundTestDueLooks(fixture.stores.admissionStore, [fixture.carrier])
+            : undefined;
         const quiet = (dueAtMs === undefined || dueAtMs > Date.now()) && (looks === undefined || looks === dueLooks);
         dueLooks = looks;
         settledRounds = quiet ? settledRounds + 1 : 0;
