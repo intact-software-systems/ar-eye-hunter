@@ -208,17 +208,40 @@ function readSettlements(gap: GapChain, msgId: string): readonly string[] {
     });
 }
 
-/** The room after another page joined, its roster moved on by `by`, with the origin's session or without it. */
-function toRoomAfterJoin(snapshot: GroupSnapshot, by: number, originConnected: boolean): GroupSnapshot {
+/**
+ * The room after another page joined, its snapshot moved on by `by` and its roster by `rosterBy`, with the origin's
+ * session or without it.
+ */
+function toRoomAfterJoin(snapshot: GroupSnapshot, by: number, rosterBy: number, originConnected: boolean): GroupSnapshot {
     return {
         ...snapshot,
         group: {
             ...snapshot.group,
             snapshotVersion: snapshot.group.snapshotVersion + by,
-            rosterVersion: snapshot.group.rosterVersion + by
+            rosterVersion: snapshot.group.rosterVersion + rosterBy
         },
         activeSessions: snapshot.activeSessions.filter((session) => originConnected || session.sessionId !== 'a')
     };
+}
+
+/** The origin sends `seq`, which the relay forwards and the leaf receives, then the chain runs `thenMs`. */
+async function sendThroughChain(gap: GapChain, seq: number, thenMs: number): Promise<void> {
+    const before = gap.chain.origin.channels.r!.sent.length;
+    await publishOrderedFromOrigin({
+        origin: gap.chain.origin,
+        seq,
+        ack: 'none',
+        reliability: 'at-least-once',
+        ttlMs: 60_000,
+        rosterVersion: 1
+    });
+    await advanceChainBy(gap, 500);
+    for (const copy of gap.chain.origin.channels.r!.sent.slice(before)) {
+        await gap.relay.receive(copy, 'a');
+    }
+    await advanceChainBy(gap, 500);
+    await receiveAtLeaf(gap, [seq]);
+    await advanceChainBy(gap, thenMs);
 }
 
 // Fourth review of #1185, finding 1: the leaf's last timer over 2 falls while its room has no session for the origin and
@@ -239,32 +262,42 @@ describe('a leaf whose last timer falls while the origin is out of its room', ()
         }
         else {
             await advanceChainBy(gap, away.fromMs);
-            gap.leaf.acceptSnapshot(toRoomAfterJoin(room, 100, false));
+            gap.leaf.acceptSnapshot(toRoomAfterJoin(room, 100, 100, false));
             await advanceChainBy(gap, away.forMs);
-            gap.leaf.acceptSnapshot(toRoomAfterJoin(room, 101, true));
+            gap.leaf.acceptSnapshot(toRoomAfterJoin(room, 101, 101, true));
             await advanceChainBy(gap, 15_000 - away.fromMs - away.forMs);
         }
         for (const seq of [4, 5, 6]) {
-            const before = gap.chain.origin.channels.r!.sent.length;
-            await publishOrderedFromOrigin({
-                origin: gap.chain.origin,
-                seq,
-                ack: 'none',
-                reliability: 'at-least-once',
-                ttlMs: 60_000,
-                rosterVersion: 1
-            });
-            await advanceChainBy(gap, 500);
-            for (const copy of gap.chain.origin.channels.r!.sent.slice(before)) {
-                await gap.relay.receive(copy, 'a');
-            }
-            await advanceChainBy(gap, 500);
-            await receiveAtLeaf(gap, [seq]);
-            await advanceChainBy(gap, 12_000);
+            await sendThroughChain(gap, seq, 12_000);
         }
         await advanceChainBy(gap, 10_000);
 
         expect(gap.leaf.delivered.map((msg) => msg.ordering?.seq)).toEqual([1, 3, 4, 5, 6]);
         expect(readSkips(gap)).toEqual([{ fromSeq: 2, throughSeq: 2, reason: 'gave-up' }]);
     }, 180_000);
+});
+
+// Fifth review of #1185, F1: the origin's session leaves presence while the roster does not move, so the leaf refuses the
+// copy its last timer would enter at as not yet in sync. The leaf waits, spending no attempt, for as long as the origin
+// is away, and goes on once it is back.
+describe('a leaf whose origin is out of presence for six minutes, the roster unmoved', () => {
+    it('gives 2 up and delivers the rest once the origin is back', async () => {
+        const gap = await createGapChain({ ack: 'none', ttlMsBySeq: { 3: 900_000 }, rosterVersion: 1 });
+        await forwardTrack(gap, [1, 3]);
+        await receiveAtLeaf(gap, [1, 3]);
+        const room = gap.chain.snapshot;
+        await advanceChainBy(gap, 5_000);
+        for (let awayMs = 0, by = 100; awayMs < 360_000; awayMs += 5_000, by += 1) {
+            gap.leaf.acceptSnapshot(toRoomAfterJoin(room, by, 0, false));
+            await advanceChainBy(gap, 5_000);
+        }
+        gap.leaf.acceptSnapshot(toRoomAfterJoin(room, 1_000, 0, true));
+        await advanceChainBy(gap, 10_000);
+        for (const seq of [4, 5]) {
+            await sendThroughChain(gap, seq, 12_000);
+        }
+
+        expect(gap.leaf.delivered.map((msg) => msg.ordering?.seq)).toEqual([1, 3, 4, 5]);
+        expect(readSkips(gap)).toEqual([{ fromSeq: 2, throughSeq: 2, reason: 'gave-up' }]);
+    }, 400_000);
 });
