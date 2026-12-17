@@ -1,9 +1,10 @@
 import type { RtcSignalingTrace } from './compute-rtc-signaling-trace.ts';
-import type { VolatileDrain } from './decode-rtc-timing.ts';
+import type { RtcDispatchPhases, VolatileDrain } from './decode-rtc-timing.ts';
 import type { Message } from './join-rtc-api-timing.ts';
 
 export interface ObservedQueue {
     readonly publisher: number;
+    readonly dispatches: readonly Dispatch[];
     readonly worker: ReturnType<typeof summarizeWorker>;
     readonly peakOutstanding: number;
     readonly unmatchedDequeues: number;
@@ -16,7 +17,18 @@ type Signal =
     | { readonly signalType: 'IceCandidate'; readonly candidateIndex: number; }
     | { readonly signalType: 'Offer' | 'Answer'; readonly negotiationIndex: number; readonly messageIndex: number; };
 
+interface Dispatch extends RtcDispatchPhases {
+    readonly signal: Signal;
+    readonly status: string;
+    readonly resumedAtEpochMs: number;
+    /** Other unexpired signals awaiting dispatch, including work already reserved by the worker. */
+    readonly pendingAtDequeue: number;
+    readonly drainEndedAtEpochMs: number | null;
+}
+
 interface QueueResidence {
+    readonly dispatchBusyMs: number;
+    readonly handlerBusyMs: number;
     readonly signal: Signal;
     readonly queuedAtMs: number;
     readonly expiresAtMs: number;
@@ -33,6 +45,8 @@ interface QueueSecond {
 }
 
 interface QueueTransition {
+    readonly queueSequence: number;
+    readonly delivery: Message['server'][number] | undefined;
     readonly atEpochMs: number;
     readonly stage: string;
     readonly signal: Signal;
@@ -45,34 +59,57 @@ export function computeObservedQueue(
     drains: ReadonlyMap<number, readonly VolatileDrain[]>
 ): ObservedQueue[] {
     const transitions = new Map<number, QueueTransition[]>();
-    function record(message: Message, signal: Signal): void {
-        for (const { source, publisher, stage, atEpochMs, expiresAtMs, status } of message.server) {
-            if (
-                source !== 'rtc-signaling-queue' || publisher === undefined || expiresAtMs === undefined ||
-                status !== 'ok' || (stage !== 'queued' && stage !== 'dequeued' && stage !== 'expired-unclaimed')
-            ) {
-                continue;
-            }
-            const samples = transitions.get(publisher) ?? [];
-            samples.push({ atEpochMs, stage, signal, expiresAtMs });
-            transitions.set(publisher, samples);
-        }
-    }
     for (const [candidateIndex, candidate] of iceCandidates.entries()) {
-        record(candidate, { signalType: 'IceCandidate', candidateIndex });
+        recordTransitions(transitions, candidate, { signalType: 'IceCandidate', candidateIndex });
     }
     for (const [negotiationIndex, { offer, answer }] of negotiations.entries()) {
-        for (const [messageIndex, message] of offer.messages.entries()) {
-            record(message, { signalType: 'Offer', negotiationIndex, messageIndex });
-        }
-        for (const [messageIndex, message] of answer.messages.entries()) {
-            record(message, { signalType: 'Answer', negotiationIndex, messageIndex });
-        }
+        offer.messages.forEach((message, messageIndex) =>
+            recordTransitions(transitions, message, { signalType: 'Offer', negotiationIndex, messageIndex })
+        );
+        answer.messages.forEach((message, messageIndex) =>
+            recordTransitions(transitions, message, { signalType: 'Answer', negotiationIndex, messageIndex })
+        );
     }
     return Array.from(
         transitions,
         ([publisher, samples]) => summarizePublisher(publisher, samples, drains.get(publisher))
     );
+}
+
+function recordTransitions(transitions: Map<number, QueueTransition[]>, message: Message, signal: Signal): void {
+    const deliveries = message.server.filter((row) => row.dispatch);
+    for (const row of message.server) {
+        const { source, publisher, stage, atEpochMs, expiresAtMs, queueSequence, status } = row;
+        if (
+            source !== 'rtc-signaling-queue' || queueSequence === undefined || publisher === undefined ||
+            expiresAtMs === undefined ||
+            status !== 'ok' || (stage !== 'queued' && stage !== 'dequeued' && stage !== 'expired-unclaimed')
+        ) {
+            continue;
+        }
+        const samples = transitions.get(publisher) ?? [];
+        const delivery = stage === 'dequeued' ? matchDispatch(message, row, deliveries) : undefined;
+        samples.push({ queueSequence, atEpochMs, stage, signal, expiresAtMs, delivery });
+        transitions.set(publisher, samples);
+    }
+}
+
+// A dispatch carries no publisher. Require a unique match in both directions, even on retries.
+function matchDispatch(message: Message, dequeue: Message['server'][number], deliveries: Message['server']) {
+    const candidates = deliveries.filter(({ dispatch }) =>
+        dispatch && dispatch.startedAtEpochMs <= dequeue.atEpochMs && dequeue.atEpochMs <= dispatch.returnedAtEpochMs
+    );
+    const [delivery] = candidates;
+    const start = delivery?.dispatch?.startedAtEpochMs;
+    const end = delivery?.dispatch?.returnedAtEpochMs;
+    if (candidates.length !== 1 || start === undefined || end === undefined) {
+        return;
+    }
+    const claims = message.server.filter((row) =>
+        row.source === 'rtc-signaling-queue' && row.stage === 'dequeued' && row.atEpochMs >= start &&
+        row.atEpochMs <= end
+    );
+    return claims.length === 1 ? delivery : undefined;
 }
 
 /** Drains are ordered by estimated start. Probes and failed batches are unobserved.
@@ -116,7 +153,11 @@ function summarizeWorker(drains: readonly VolatileDrain[]) {
     return result;
 }
 
-function measureBusy(drains: readonly VolatileDrain[], from: number, until: number): number {
+function measureBusy(
+    drains: readonly { readonly atEpochMs: number; readonly durationMs: number; }[],
+    from: number,
+    until: number
+): number {
     let busyMs = 0;
     let cursor = from;
     for (const { atEpochMs, durationMs } of drains) {
@@ -136,31 +177,11 @@ function summarizePublisher(
     samples: QueueTransition[],
     drains: readonly VolatileDrain[] = []
 ): ObservedQueue {
-    const outstanding = new Set<Signal>();
-    const seconds = new Map<number, QueueSecond>();
-    let unmatchedDequeues = 0;
-    let peakOutstanding = 0;
-    for (const sample of samples.sort((a, b) => a.atEpochMs - b.atEpochMs)) {
-        const epochSecond = Math.floor(sample.atEpochMs / 1000);
-        let dequeued = seconds.get(epochSecond)?.dequeued ?? 0;
-        if (sample.stage === 'queued') {
-            outstanding.add(sample.signal);
-            peakOutstanding = Math.max(peakOutstanding, outstanding.size);
-        }
-        else if (sample.stage === 'expired-unclaimed') {
-            outstanding.delete(sample.signal);
-        }
-        else {
-            dequeued++;
-            if (!outstanding.delete(sample.signal)) {
-                unmatchedDequeues++;
-            }
-        }
-        seconds.set(epochSecond, { epochSecond, dequeued, outstanding: outstanding.size });
-    }
     // The closed drain projection has no batch id. Indistinguishable rows count once.
     const batches = Array.from(new Map(drains.map((row) => [JSON.stringify(row), row])).values());
     batches.sort((a, b) => (a.atEpochMs - a.durationMs) - (b.atEpochMs - b.durationMs));
+    samples.sort((a, b) => a.atEpochMs - b.atEpochMs || a.queueSequence - b.queueSequence);
+    const backlog = computeBacklog(samples, batches);
     const expiredUnclaimed: QueueResidence[] = [];
     let unmeasuredExpirations = 0;
     for (const events of Map.groupBy(samples, (sample) => sample.signal).values()) {
@@ -182,16 +203,67 @@ function summarizePublisher(
             unmeasuredExpirations++;
             continue;
         }
-        expiredUnclaimed.push(measureResidence(enqueue, batches));
+        expiredUnclaimed.push(measureResidence(enqueue, batches, backlog.dispatches));
     }
+
+    return { publisher, ...backlog, worker: summarizeWorker(batches), expiredUnclaimed, unmeasuredExpirations };
+}
+
+function computeBacklog(
+    samples: readonly QueueTransition[],
+    batches: readonly VolatileDrain[]
+): Pick<ObservedQueue, 'dispatches' | 'peakOutstanding' | 'unmatchedDequeues' | 'seconds'> {
+    const dispatches: Dispatch[] = [];
+    const outstanding = new Map<Signal, number>();
+    const seconds = new Map<number, QueueSecond>();
+    let unmatchedDequeues = 0;
+    let peakOutstanding = 0;
+    for (const sample of samples) {
+        const epochSecond = Math.floor(sample.atEpochMs / 1000);
+        let dequeued = seconds.get(epochSecond)?.dequeued ?? 0;
+        if (sample.stage === 'queued') {
+            outstanding.set(sample.signal, sample.expiresAtMs);
+            peakOutstanding = Math.max(peakOutstanding, outstanding.size);
+        }
+        else if (sample.stage === 'expired-unclaimed') {
+            outstanding.delete(sample.signal);
+        }
+        else {
+            dequeued++;
+            if (!outstanding.delete(sample.signal)) {
+                unmatchedDequeues++;
+            }
+            const dispatch = toDispatch(sample, outstanding, batches);
+            if (dispatch) {
+                dispatches.push(dispatch);
+            }
+        }
+        seconds.set(epochSecond, { epochSecond, dequeued, outstanding: outstanding.size });
+    }
+    dispatches.sort((a, b) => a.startedAtEpochMs - b.startedAtEpochMs);
+    return { dispatches, peakOutstanding, unmatchedDequeues, seconds: [...seconds.values()] };
+}
+
+function toDispatch(
+    sample: QueueTransition,
+    outstanding: ReadonlyMap<Signal, number>,
+    batches: readonly VolatileDrain[]
+): Dispatch | undefined {
+    const { delivery } = sample;
+    if (!delivery?.dispatch) {
+        return;
+    }
+    const { startedAtEpochMs } = delivery.dispatch;
+    const containing = batches.filter((batch) =>
+        batch.atEpochMs - batch.durationMs <= startedAtEpochMs && batch.atEpochMs >= delivery.atEpochMs
+    );
     return {
-        publisher,
-        worker: summarizeWorker(batches),
-        peakOutstanding,
-        unmatchedDequeues,
-        seconds: [...seconds.values()],
-        expiredUnclaimed,
-        unmeasuredExpirations
+        ...delivery.dispatch,
+        signal: sample.signal,
+        status: delivery.status,
+        resumedAtEpochMs: delivery.atEpochMs,
+        pendingAtDequeue: [...outstanding.values()].filter((end) => end > sample.atEpochMs).length,
+        drainEndedAtEpochMs: containing.length === 1 ? containing[0].atEpochMs : null
     };
 }
 
@@ -199,18 +271,28 @@ function summarizePublisher(
 // failed batches. Counts and phase totals have no internal timestamps, so never prorate them.
 function measureResidence(
     { signal, atEpochMs: queuedAtMs, expiresAtMs }: QueueTransition,
-    batches: readonly VolatileDrain[]
+    batches: readonly VolatileDrain[],
+    dispatches: readonly Dispatch[]
 ): QueueResidence {
     const busyMs = measureBusy(batches, queuedAtMs, expiresAtMs);
     const complete = batches.filter(({ atEpochMs, durationMs }) =>
         atEpochMs - durationMs >= queuedAtMs && atEpochMs <= expiresAtMs
     );
+    function occupied(end: 'resumedAtEpochMs' | 'returnedAtEpochMs'): number {
+        const intervals = dispatches.map((row) => ({
+            atEpochMs: row[end],
+            durationMs: row[end] - row.startedAtEpochMs
+        }));
+        return measureBusy(intervals, queuedAtMs, expiresAtMs);
+    }
     const residenceMs = expiresAtMs - queuedAtMs;
     return {
         signal,
         queuedAtMs,
         expiresAtMs,
         residenceMs,
+        dispatchBusyMs: occupied('resumedAtEpochMs'),
+        handlerBusyMs: occupied('returnedAtEpochMs'),
         busyMs,
         uncoveredMs: residenceMs - busyMs,
         completeBatches: summarizeWorker(complete)

@@ -124,3 +124,70 @@ it.each([
     });
     expect(report.observedQueue[0]).toMatchObject({ expiredUnclaimed: [], unmeasuredExpirations: 1 });
 });
+
+function dispatch() {
+    return {
+        ...timing,
+        component: 'rtc-signaling-dispatch',
+        operation: 'deliver',
+        atEpochMs: 210,
+        durationMs: 120,
+        details: { ...id, ordinal: 1, startedAtEpochMs: 90, returnedAtEpochMs: 120, requestedMs: 120, heldMs: 90 }
+    };
+}
+
+it('attributes a dispatch to one dequeue and clips its occupancy to another signal’s unclaimed lifetime', () => {
+    const answer = submission('Answer');
+    answer.value.value.payload.data.msgId = 'second';
+    const waiting = [queue('queued', 80), queue('expired-unclaimed', 500)];
+    for (const row of waiting) {
+        row.details.msgId = 'second';
+    }
+    const report = computeRtcSignalingTrace({
+        runId: 'run',
+        events: [submission('IceCandidate'), answer],
+        timings: [...waiting, queue('queued', 85), queue('dequeued', 90), dispatch(), drain(215, 130)]
+    });
+    expect(report.observedQueue[0]).toMatchObject({
+        dispatches: [{
+            ordinal: 1,
+            signal: { signalType: 'IceCandidate', candidateIndex: 0 },
+            pendingAtDequeue: 1,
+            startedAtEpochMs: 90,
+            returnedAtEpochMs: 120,
+            resumedAtEpochMs: 210,
+            drainEndedAtEpochMs: 215,
+            heldMs: 90
+        }],
+        expiredUnclaimed: [{ dispatchBusyMs: 110, handlerBusyMs: 30 }]
+    });
+});
+
+it('leaves ambiguous dispatches unattributed across publishers', () => {
+    const report = computeRtcSignalingTrace({
+        runId: 'run',
+        events: [submission('Offer')],
+        timings: [queue('dequeued', 90), queue('dequeued', 90, 'other'), dispatch()]
+    });
+    expect(report.observedQueue.map((queue) => queue.dispatches)).toEqual([[], []]);
+});
+
+it.each(
+    [
+        ['Answer', 'IceCandidate', false, 0],
+        ['IceCandidate', 'Answer', true, 1]
+    ] as const
+)('counts pending signals in journal order when %s dequeues and %s queues in one millisecond', (active, other, queuedFirst, pending) => {
+    const waiting = submission(other);
+    waiting.value.value.payload.data.msgId = 'second';
+    const enqueue = queue('queued', 90);
+    enqueue.details.msgId = 'second';
+    const dequeue = queue('dequeued', 90);
+    const simultaneous = queuedFirst ? [enqueue, dequeue] : [dequeue, enqueue];
+    const report = computeRtcSignalingTrace({
+        runId: 'run',
+        events: [submission(active), waiting],
+        timings: [queue('queued', 80), ...simultaneous, dispatch()]
+    });
+    expect(report.observedQueue[0].dispatches).toMatchObject([{ pendingAtDequeue: pending }]);
+});

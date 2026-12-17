@@ -12,6 +12,7 @@ import {
 } from '../../../apps/rallar-black-box/playwright-full-stack-api-server.ts';
 import { readFullStackControlBaseUrl } from '../../../apps/rallar-black-box/playwright-full-stack-control-server.ts';
 import { readCloseEvidence } from '../../../apps/rallar-black-box/scripts/headless-worker-close.ts';
+import { RTC_DISPATCH_GAPS_MS } from '../../../apps/rallar-black-box/scripts/postgres-observation/observe-rtc-dispatch.ts';
 import { startPostgresWaitSampling } from '../../../apps/rallar-black-box/scripts/postgres-observation/start-postgres-wait-sampling.ts';
 import { successfulEnqueueTime } from '../../../apps/rallar-black-box/scripts/postgres-observation/successful-enqueue-time.ts';
 import { toSafeApiTimingRecord } from '../../../apps/rallar-black-box/scripts/to-safe-api-timing-record.ts';
@@ -184,13 +185,37 @@ test('measures 75-agent signaling across three API replicas sharing PostgreSQL',
         await writeFile(join(storage, 'analysis', 'rtc-transactions.json'), JSON.stringify(transactions, null, 2), {
             mode: 0o600
         });
-        const pressure = pools.map((pool, index) => {
-            const rows = timings[index].split('\n').map(toSafeApiTimingRecord).filter((row) => row !== undefined);
-            return computeRtcPoolPressure(rows, pool);
-        });
+        const records = timings.map((journal) =>
+            journal.split('\n').map(toSafeApiTimingRecord).filter((row) => row !== undefined)
+        );
+        const pressure = pools.map((pool, index) => computeRtcPoolPressure(records[index], pool));
         await writeFile(join(storage, 'analysis', 'rtc-pool.json'), JSON.stringify(pressure, null, 2), { mode: 0o600 });
         const delayMode = process.env.RALLAR_BLACK_BOX_SCHEDULING_DELAY;
-        if (delayMode !== undefined) {
+        if (delayMode === 'dispatch-control' || delayMode === 'sustained') {
+            const counts = records.map((rows) =>
+                rows.filter((row) => row.component === 'rtc-signaling-dispatch').length
+            );
+            const dequeues = records[0].filter((row) =>
+                row.component === 'rtc-signaling-queue' && row.operation === 'dequeued'
+            );
+            expect(counts[0], 'Missing delivery timings on replica A').toBe(dequeues.length);
+            expect(counts.slice(1)).toEqual([0, 0]);
+            const traced = trace.observedQueue.filter((queue) => queue.dispatches.length);
+            expect(traced).toHaveLength(1);
+            const rows = traced[0].dispatches.toSorted((a, b) => a.ordinal - b.ordinal);
+            expect(rows.length).toBeGreaterThanOrEqual(RTC_DISPATCH_GAPS_MS.length);
+            expect(rows.length).toBe(counts[0]);
+            for (const [index, row] of rows.entries()) {
+                const target = delayMode === 'sustained' ? RTC_DISPATCH_GAPS_MS[index] ?? 0 : 0;
+                expect(row.ordinal).toBe(index + 1);
+                expect(row.requestedMs).toBe(target);
+                if (target === 0) {
+                    expect(row.heldMs).toBe(0);
+                }
+                expect(row.resumedAtEpochMs - row.startedAtEpochMs).toBeGreaterThanOrEqual(target - 2);
+            }
+        }
+        else if (delayMode !== undefined) {
             const trigger = timings[0].split('\n').map(successfulEnqueueTime).find((time) => time !== undefined);
             expect(trigger).toBeDefined();
             const reports = await Promise.all(apiUrls.map(async (url) => {

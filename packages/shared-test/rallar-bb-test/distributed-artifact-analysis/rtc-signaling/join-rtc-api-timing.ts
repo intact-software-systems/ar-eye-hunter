@@ -4,6 +4,7 @@ import { isFiniteNumber, isNonEmptyText, isOneOf } from '../artifact-json-value-
 import {
     decodeRtcTiming,
     decodeVolatileDrain,
+    type RtcDispatchPhases,
     type RtcRelayPhases,
     type RtcTiming,
     type VolatileDrain
@@ -18,9 +19,11 @@ export interface Observation {
 }
 
 interface ServerObservation extends Observation, RtcRelayPhases {
+    readonly dispatch?: RtcDispatchPhases;
     readonly status: string;
     readonly sentCount?: number;
     readonly durationMs?: number;
+    readonly queueSequence?: number;
     readonly queueAgeMs?: number;
     readonly expiresAtMs?: number;
     readonly publisher?: number;
@@ -43,6 +46,11 @@ export function toMessageKey(record: ApiJsonObject): string | undefined {
 export interface ServerJoin {
     readonly target: string;
     readonly message: Message;
+}
+
+interface JournalPosition {
+    readonly replicas: Map<string, number>;
+    readonly queueSequence: number;
 }
 
 interface ServerCoverage {
@@ -68,7 +76,7 @@ export function joinRtcApiTiming(
             drains.set(publisher, batches);
             continue;
         }
-        const match = recordTiming(joins, row, replicas);
+        const match = recordTiming(joins, row, { replicas, queueSequence: availableServerRows });
         if (match === 'ignored') {
             continue;
         }
@@ -84,7 +92,7 @@ export function joinRtcApiTiming(
 function recordTiming(
     joins: ReadonlyMap<string, ServerJoin | null>,
     row: ApiJsonObject,
-    replicas: Map<string, number>
+    position: JournalPosition
 ): 'ignored' | 'unmatched' | 'matched' {
     const { component, operation, status, atEpochMs, wsReceipt } = row;
     if (
@@ -107,14 +115,14 @@ function recordTiming(
     }
     const key = toMessageKey({ ...timing.details, traceId: timing.traceId });
     const join = joins.get(key ?? '');
-    if (!join || (timing.component !== 'rtc-signaling-queue' && join.target !== timing.sessionId)) {
+    if (!join || ('sessionId' in timing && join.target !== timing.sessionId)) {
         return 'unmatched';
     }
-    join.message.server.push(toServerObservation(timing, replicas));
+    join.message.server.push(toServerObservation(timing, position));
     return 'matched';
 }
 
-function toServerObservation(timing: RtcTiming, replicas: Map<string, number>): ServerObservation {
+function toServerObservation(timing: RtcTiming, { replicas, queueSequence }: JournalPosition): ServerObservation {
     const common = {
         source: timing.component,
         stage: timing.operation,
@@ -122,9 +130,13 @@ function toServerObservation(timing: RtcTiming, replicas: Map<string, number>): 
         status: timing.status,
         durationMs: timing.durationMs
     };
+    if (timing.component === 'rtc-signaling-dispatch') {
+        const { ordinal, startedAtEpochMs, returnedAtEpochMs, requestedMs, heldMs } = timing.details;
+        return { ...common, dispatch: { ordinal, startedAtEpochMs, returnedAtEpochMs, requestedMs, heldMs } };
+    }
     if (timing.component === 'rtc-signaling-queue') {
         const { publisherId, queueAgeMs, expiresAtMs } = timing.details;
-        return { ...common, publisher: replicaIndex(replicas, publisherId), queueAgeMs, expiresAtMs };
+        return { ...common, publisher: replicaIndex(replicas, publisherId), queueSequence, queueAgeMs, expiresAtMs };
     }
     if (timing.component === 'rtc-signaling-receiver') {
         const { publisherId, receiverId, socketGenerationStartedAtEpochMs, sentCount } = timing.details;

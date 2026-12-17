@@ -13,7 +13,15 @@ import {
 } from '../../browser/diagnostic-recording/routine-diagnostic-values.ts';
 import { isOneOf } from '../artifact-json-value-guards.ts';
 
-export type RtcTiming = QueueTiming | RelayTiming | ReceiverTiming;
+export type RtcTiming = QueueTiming | DispatchTiming | RelayTiming | ReceiverTiming;
+
+export interface RtcDispatchPhases {
+    readonly ordinal: number;
+    readonly startedAtEpochMs: number;
+    readonly returnedAtEpochMs: number;
+    readonly requestedMs: number;
+    readonly heldMs: number;
+}
 
 export interface RtcRelayPhases extends Partial<RtcSignalingQueryDetails> {
     readonly socketSendMs?: number;
@@ -61,6 +69,11 @@ interface EventLoopLagSample extends ApiJsonObject {
     };
 }
 
+interface TimingOperation {
+    readonly operation: ApiJsonValue;
+    readonly details: ApiJsonObject;
+}
+
 interface Timing extends ApiJsonObject {
     readonly type: 'rallar.timing';
     readonly traceId: string;
@@ -71,6 +84,11 @@ interface Timing extends ApiJsonObject {
 interface MessageKey extends ApiJsonObject {
     readonly senderId: string;
     readonly msgId: string;
+}
+interface DispatchTiming extends Timing {
+    readonly component: 'rtc-signaling-dispatch';
+    readonly operation: 'deliver';
+    readonly details: MessageKey & RtcDispatchPhases;
 }
 interface QueueTiming extends Timing {
     readonly component: 'rtc-signaling-queue';
@@ -196,27 +214,80 @@ export function decodeRtcTiming(row: ApiJsonObject): RtcTiming | undefined {
     ) {
         return undefined;
     }
-    const { senderId, msgId, publisherId, sentCount } = details;
+    const { senderId, msgId, sentCount } = details;
     if (!isApiTimingIdentity(senderId) || !isApiTimingIdentity(msgId)) {
         return undefined;
     }
     const common: Timing = { type, traceId, atEpochMs, durationMs, status };
-    if (component === 'rtc-signaling-queue') {
-        const { queueAgeMs, expiresAtMs } = details;
-        if (
-            !isOneOf(operation, RTC_SIGNALING_STAGES.queue) || !isApiTimingIdentity(publisherId) ||
-            !isNonnegativeNumber(queueAgeMs) ||
-            !isNonnegativeNumber(expiresAtMs)
-        ) {
-            return undefined;
-        }
-        return { ...common, component, operation, details: { senderId, msgId, publisherId, queueAgeMs, expiresAtMs } };
+    switch (component) {
+        case 'rtc-signaling-queue':
+            return decodeQueueTiming(common, { senderId, msgId }, { operation, details });
+        case 'rtc-signaling-dispatch':
+            return decodeDispatchTiming(common, { senderId, msgId }, { operation, details });
     }
     if (!isApiTimingIdentity(sessionId) || (sentCount !== 0 && sentCount !== 1)) {
         return undefined;
     }
-    const recipient = { ...common, sessionId };
-    const delivery = { senderId, msgId, sentCount };
+    return decodeRecipientTiming({ ...common, sessionId }, { senderId, msgId, sentCount }, {
+        component,
+        operation,
+        details
+    });
+}
+
+function decodeQueueTiming(
+    common: Timing,
+    key: MessageKey,
+    { operation, details }: TimingOperation
+): QueueTiming | undefined {
+    const { publisherId, queueAgeMs, expiresAtMs } = details;
+    if (
+        !isOneOf(operation, RTC_SIGNALING_STAGES.queue) || !isApiTimingIdentity(publisherId) ||
+        !isNonnegativeNumber(queueAgeMs) ||
+        !isNonnegativeNumber(expiresAtMs)
+    ) {
+        return undefined;
+    }
+    return {
+        ...common,
+        component: 'rtc-signaling-queue',
+        operation,
+        details: { ...key, publisherId, queueAgeMs, expiresAtMs }
+    };
+}
+
+function decodeDispatchTiming(
+    common: Timing,
+    key: MessageKey,
+    { operation, details }: TimingOperation
+): DispatchTiming | undefined {
+    const { ordinal, startedAtEpochMs, returnedAtEpochMs, requestedMs, heldMs } = details;
+    if (
+        operation !== 'deliver' || !isNonnegativeInteger(ordinal) || ordinal === 0 ||
+        !isNonnegativeNumber(startedAtEpochMs) ||
+        !isNonnegativeNumber(returnedAtEpochMs) || startedAtEpochMs > returnedAtEpochMs ||
+        returnedAtEpochMs > common.atEpochMs || !isNonnegativeNumber(requestedMs) || !isNonnegativeNumber(heldMs) ||
+        heldMs > common.durationMs
+    ) {
+        return undefined;
+    }
+    return {
+        ...common,
+        component: 'rtc-signaling-dispatch',
+        operation,
+        details: { ...key, ordinal, startedAtEpochMs, returnedAtEpochMs, requestedMs, heldMs }
+    };
+}
+
+function decodeRecipientTiming(
+    recipient: Timing & Pick<RelayTiming, 'sessionId'>,
+    delivery: MessageKey & { readonly sentCount: number; },
+    row: TimingOperation & { readonly component: ApiJsonValue; }
+): RelayTiming | ReceiverTiming | undefined {
+    const { component, operation, details } = row;
+    const { sentCount } = delivery;
+    const { status } = recipient;
+    const { publisherId } = details;
     if (component === 'rtc-signaling-relay' && isOneOf(operation, RTC_SIGNALING_STAGES.relay)) {
         return decodeRelayTiming({ ...recipient, component, operation }, delivery, details);
     }

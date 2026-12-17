@@ -11,7 +11,7 @@ export async function replayRtcSchedulingDelay(directory: string, mode: string):
         process.env.RALLAR_API_BASE_URL !== 'http://127.0.0.1:' + PORT ||
         directory !== join(storage, 'api-' + PORT) || !process.env.RALLAR_BLACK_BOX_SIGNALING_SCHEDULE ||
         process.env.RALLAR_SQL_BACKEND !== 'postgres' || process.env.RALLAR_BLACK_BOX_WRITE_PRESSURE !== undefined ||
-        (mode !== 'control' && mode !== 'stall')
+        (mode !== 'control' && mode !== 'stall' && mode !== 'dispatch-control' && mode !== 'sustained')
     ) {
         throw new Error('Scheduling treatment requires one isolated local PostgreSQL fleet');
     }
@@ -20,6 +20,18 @@ export async function replayRtcSchedulingDelay(directory: string, mode: string):
     }
     const { sql } = await connectDisposablePostgres('rtc-scheduling-delay');
     await sql.end();
+    if (mode === 'dispatch-control' || mode === 'sustained') {
+        const { ALInboundAdmittedDelivery } = await import(
+            '../../../../packages/shared/alm/inbound/al-inbound-admitted-delivery.ts'
+        );
+        const { observeRtcDispatch } = await import('./observe-rtc-dispatch.ts');
+        observeRtcDispatch(ALInboundAdmittedDelivery.prototype, mode, console.info);
+        return;
+    }
+    replayFirstEnqueue(directory, mode);
+}
+
+function replayFirstEnqueue(directory: string, mode: 'control' | 'stall'): void {
     const signal = new Int32Array(new SharedArrayBuffer(4));
     const logger = console.info;
     let armed = true;
