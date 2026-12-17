@@ -34,15 +34,20 @@ it('rebuilds only the changed surface on preview, placement and undo, even when 
         const first = stage.objects.get(trout.id)!;
         const geometry = first.pieces[0].surface.mesh.geometry;
         const vertices = geometry.getAttribute('position').array;
-        const release = vi.fn();
-        geometry.addEventListener('dispose', release);
+        const released: string[] = [];
+        geometry.addEventListener('dispose', (event) => released.push(event.target.uuid));
+        neighbour.pieces[0].surface.mesh.geometry.addEventListener('dispose', (event) => released.push(event.target.uuid));
         displayCreations(stage, [smooth, second], { selected: '', preview: { ghosts: [smooth.id], invalid: false, isolated: false } });
         const preview = stage.objects.get(trout.id)!;
-        expect(release).toHaveBeenCalledOnce();
+        expect(released).toEqual([geometry.uuid]);
+        const smoothGeometry = preview.pieces[0].surface.mesh.geometry;
+        smoothGeometry.addEventListener('dispose', (event) => released.push(event.target.uuid));
         expect(preview.pieces[0].surface.mesh.geometry.getAttribute('position').array).not.toEqual(vertices);
         displayCreations(stage, [smooth, second], placed);
         expect(stage.objects.get(smooth.id)).toBe(preview);
+        expect(released).toEqual([geometry.uuid]);
         displayCreations(stage, [trout, second], placed);
+        expect(released).toEqual([geometry.uuid, smoothGeometry.uuid]);
         expect(stage.objects.get(trout.id)!.pieces[0].surface.mesh.geometry.getAttribute('position').array).toEqual(vertices);
         expect(stage.objects.get(second.id)).toBe(neighbour);
     }

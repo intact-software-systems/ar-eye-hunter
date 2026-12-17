@@ -1,4 +1,5 @@
 import { expect, test } from '@playwright/test';
+import { failDatabaseOpen } from './fail-database-open.ts';
 import { button, picture, place } from './studio-controls.ts';
 test.beforeEach(async ({ page }) => {
     await page.goto('/#studio');
@@ -144,15 +145,7 @@ test('keyboard users can cancel a label change and return to the menu', async ({
 test('keep the default action usable and explain when private labels cannot load', async ({ page }) => {
     await button(page, 'Drive').click();
     await button(page, 'Keep ability').click();
-    await page.evaluate(() => {
-        const open = indexedDB.open.bind(indexedDB);
-        indexedDB.open = (name, version) => {
-            if (name.includes('fjordfall-action-labels')) {
-                throw new Error('Storage unavailable');
-            }
-            return open(name, version);
-        };
-    });
+    await failDatabaseOpen(page, 'fjordfall-action-labels', 'always');
     await button(page, 'Enter world').click();
     await button(page, 'Actions for Creation 1').click();
     const menu = page.getByRole('dialog', { name: 'Creation 1 actions' });

@@ -1,4 +1,5 @@
 import { expect, test, type Page } from '@playwright/test';
+import { failDatabaseOpen } from './fail-database-open.ts';
 import { button, picture } from './studio-controls.ts';
 
 async function meet(page: Page) {
@@ -46,16 +47,7 @@ test('warn before replacing a companion and keep the first one after cancelling'
 
 test('retry forgetting after device storage fails and keep the choice after reload', async ({ page }) => {
     await meet(page);
-    await page.evaluate(() => {
-        const open = indexedDB.open.bind(indexedDB);
-        indexedDB.open = (name, version) => {
-            if (name === 'fjordfall-companions') {
-                indexedDB.open = open;
-                throw new Error('Storage unavailable');
-            }
-            return open(name, version);
-        };
-    });
+    await failDatabaseOpen(page, 'fjordfall-companions', 'once');
     await button(page, 'Forget companion').click();
     const warning = page.getByRole('alert').filter({ hasText: 'Could not forget permanently' });
     await expect(warning).toBeVisible();

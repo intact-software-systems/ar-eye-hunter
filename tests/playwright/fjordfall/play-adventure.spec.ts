@@ -1,5 +1,6 @@
-import { expect, test, type Page } from '@playwright/test';
+import { expect, test } from '@playwright/test';
 
+import { failDatabaseOpen } from './fail-database-open.ts';
 import {
     button,
     drawBoot,
@@ -151,7 +152,7 @@ test('cancel or fail to launch from Games without replacing the current course',
     await button(page, 'Adventures').click();
     await adventures.getByRole('button', { name: 'Rescue', exact: true }).click();
     await button(page, 'Use starter').click();
-    await failNextWorldSave(page);
+    await failDatabaseOpen(page, 'fjordfall', 'once');
     await button(page, 'Start adventure').click();
     await expect(adventures.getByRole('alert')).toContainText(/storage/i);
     await button(page, 'Cancel').click();
@@ -172,7 +173,7 @@ test('retry a failed adventure with the same quick drawing', async ({ page }) =>
     await expect(button(page, 'Use drawing')).toBeEnabled();
     const drawing = await paper.screenshot();
     await button(page, 'Use drawing').click();
-    await failNextWorldSave(page);
+    await failDatabaseOpen(page, 'fjordfall', 'once');
     await button(page, 'Start adventure').click();
     await expect(adventures.getByRole('alert')).toContainText(/storage/i);
     await expect(button(page, 'Start adventure')).toBeEnabled();
@@ -184,16 +185,3 @@ test('retry a failed adventure with the same quick drawing', async ({ page }) =>
     await button(page, 'Edit world').click();
     await expect(adventures).toBeHidden();
 });
-
-async function failNextWorldSave(page: Page) {
-    await page.evaluate(() => {
-        const open = indexedDB.open.bind(indexedDB);
-        indexedDB.open = (name, version) => {
-            if (name === 'fjordfall') {
-                indexedDB.open = open;
-                throw new Error('Storage unavailable');
-            }
-            return open(name, version);
-        };
-    });
-}

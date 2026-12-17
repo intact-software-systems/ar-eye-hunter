@@ -1,11 +1,11 @@
-import { expect, it, vi } from 'vitest';
+import { expect, it } from 'vitest';
 import { finishSculpting, startSculpting } from '../../../../apps/fjordfall/src/controls/sculpt-gesture.ts';
-import { computeVolume, createSketch } from '../../../../apps/fjordfall/src/drawing/extrusion.ts';
+import { computeVolume, createSketch, type Sketch } from '../../../../apps/fjordfall/src/drawing/extrusion.ts';
 import { sculptFootprint, type BlockStroke } from '../../../../apps/fjordfall/src/drawing/sculpt/block-stroke.ts';
 import { computeSilhouette } from '../../../../apps/fjordfall/src/drawing/sculpt/silhouette.ts';
 import { editProjection, projectBlocks } from '../../../../apps/fjordfall/src/layers/block-projections.ts';
 import { bakedSketch, composeDrawing, drawingLayer } from '../../../../apps/fjordfall/src/layers/drawing-layers.ts';
-import { createObject, createWorld } from '../../../../apps/fjordfall/src/world/fjord-world.ts';
+import { createObject, createWorld, type WorldObject } from '../../../../apps/fjordfall/src/world/fjord-world.ts';
 import { openStudioView, type StudioView } from '../../../../apps/fjordfall/src/world/studio-view.ts';
 
 const world = createWorld('bay');
@@ -20,7 +20,7 @@ const item = { ...createObject(world, 'layers', { x: 0, z: 0 }), sketch: bakedSk
 const hit = { id: item.id, block: 6176, face: 5 };
 
 function workshop(tool: BlockStroke['tool'], shape: BlockStroke['shape'], options: Partial<StudioView> = {}) {
-    const view: StudioView = {
+    let view: StudioView = {
         ...openStudioView(world),
         draft: item,
         draftSource: source,
@@ -30,13 +30,26 @@ function workshop(tool: BlockStroke['tool'], shape: BlockStroke['shape'], option
         brush: { shape, size: 1, strength: 1, mirror: 'Off' },
         ...options
     };
+    const history: WorldObject[] = [];
+    function reshape(next: WorldObject) {
+        history.push(view.draft!);
+        view = { ...view, draft: next };
+        return true;
+    }
     return {
         room: undefined,
-        selection: view.draft!,
+        history,
+        get selection() {
+            return view.draft!;
+        },
         snapshot: () => view,
-        message: vi.fn(),
-        paint: vi.fn(),
-        reshape: vi.fn()
+        message(notice: string) {
+            view = { ...view, notice };
+        },
+        paint(sketch: Sketch) {
+            return reshape({ ...view.draft!, sketch });
+        },
+        reshape
     };
 }
 
@@ -53,19 +66,21 @@ it.each(
     const studio = workshop(tool, shape);
     const edit = startSculpting(studio, hit)!;
     finishSculpting(studio, edit);
-    expect(studio.paint).not.toHaveBeenCalled();
-    expect(studio.reshape).not.toHaveBeenCalled();
+    expect(studio.selection).toBe(item);
+    expect(studio.history).toEqual([]);
     expect(sculptFootprint(edit.stroke, computeVolume(item.sketch))).toEqual([]);
 });
 it('rejects a stale Create source but leaves Build brush edits independent of drawing layers', () => {
     const studio = workshop('Paint', 'Brush');
     const edit = startSculpting(studio, { ...hit, block: 2081 })!;
     finishSculpting({ ...studio, snapshot: () => ({ ...studio.snapshot(), draftSource: undefined }) }, edit);
-    expect(studio.paint).not.toHaveBeenCalled();
-    expect(studio.message).toHaveBeenCalledWith(expect.stringMatching(/changed/i));
+    expect(studio.selection).toBe(item);
+    expect(studio.history).toEqual([]);
+    expect(studio.snapshot().notice).toMatch(/changed/i);
     const build = workshop('Paint', 'Brush', { mode: 'Build', dragBrush: studio.snapshot().brush });
     finishSculpting(build, startSculpting(build, hit)!);
-    expect(build.paint).toHaveBeenCalledOnce();
+    expect(build.history).toEqual([item]);
+    expect(computeVolume(build.selection.sketch).cells[hit.block]).toBe(8);
 });
 it('clips mirrored lower and deep cuts at the first locked layer', () => {
     const cap = composeDrawing([
@@ -77,15 +92,16 @@ it('clips mirrored lower and deep cuts at the first locked layer', () => {
     const studio = workshop('Remove', 'Lower', { draft, draftSource: cap, brush });
     const edit = startSculpting(studio, hit)!;
     finishSculpting(studio, edit);
-    expect(studio.paint).toHaveBeenCalledOnce();
-    const cells = computeVolume(studio.paint.mock.calls[0][0]).cells;
+    expect(studio.history).toEqual([draft]);
+    const cells = computeVolume(studio.selection.sketch).cells;
     expect([cells[2080], cells[2081], cells[6176], cells[6177]]).toEqual([3, 0, 0, 0]);
 });
 it.each(['Brush', 'Lower'] as const)('skips a locked mirror in %s', (shape) => {
     const studio = workshop(shape === 'Brush' ? 'Paint' : 'Remove', shape, { brush: { shape, size: 1, strength: 1, mirror: 'Width' } });
     const edit = startSculpting(studio, { ...hit, block: 2081, face: 4 })!;
     finishSculpting(studio, edit);
-    const cells = computeVolume(studio.paint.mock.calls[0][0]).cells;
+    expect(studio.history).toEqual([item]);
+    const cells = computeVolume(studio.selection.sketch).cells;
     expect([cells[2080], cells[2081]]).toEqual([3, shape === 'Brush' ? 8 : 0]);
     if (shape === 'Lower') {
         expect(sculptFootprint(edit.stroke, computeVolume(item.sketch))).toEqual([{ block: 2081, face: 4 }]);
@@ -96,8 +112,8 @@ it('keeps the unlocked reflected target when the original brush hit is locked', 
     const studio = workshop('Paint', 'Brush', { brush });
     const edit = startSculpting(studio, { ...hit, block: 2080, face: 4 })!;
     finishSculpting(studio, edit);
-    expect(studio.paint).toHaveBeenCalledOnce();
-    const cells = computeVolume(studio.paint.mock.calls[0][0]).cells;
+    expect(studio.history).toEqual([item]);
+    const cells = computeVolume(studio.selection.sketch).cells;
     expect([cells[2080], cells[2081]]).toEqual([3, 8]);
 });
 it.each(['Paint', 'Raise', 'Remove'] as const)('skips locked hits in six-view %s while retaining the free hit', (action) => {
