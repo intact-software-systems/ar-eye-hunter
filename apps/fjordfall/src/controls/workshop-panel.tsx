@@ -40,6 +40,7 @@ import type { GroundPoint, WorldObject } from '../world/fjord-world.ts';
 import type { Studio } from '../world/studio.ts';
 import { MusicMaker } from './music-maker.tsx';
 import { OutlineTools } from './outline-tools.tsx';
+import { ProfileEditor } from './profiles/profile-editor.tsx';
 import { Reshape } from './reshape.tsx';
 import { PinnedTools } from './settings/pinned-tools.tsx';
 import type { WorkspacePins } from './settings/workspace-layout.ts';
@@ -212,7 +213,12 @@ function WorkshopTools({ studio, item, audio, active, children, choose }: ToolsP
                         <button onClick={() => choose('Sculpt')}>
                             <Hammer />Sculpt
                         </button>
-                        {!studio.room && <button onClick={() => studio.outline('open')}>Preview shape</button>}
+                        {!studio.room && (
+                            <>
+                                <button onClick={() => studio.outline('open')}>Preview shape</button>
+                                <ProfileEditor {...focus} />
+                            </>
+                        )}
                     </div>
                     <Depth {...focus} />
                     {children}

@@ -1,0 +1,75 @@
+import { useLayoutEffect, useMemo, useRef } from 'react';
+
+import { AREA } from '../../drawing/extrusion.ts';
+import type { computeProfile, ProfileGuide } from '../../drawing/sculpt/profile.ts';
+import { projectBlocks, resolveDrawingSide } from '../../layers/block-projections.ts';
+import { paintProjection, ProjectionCanvas } from '../../layers/projection-canvas.tsx';
+import { ModelPreview } from '../trick-stage.tsx';
+
+interface ProfileProps {
+    readonly guide: ProfileGuide;
+    readonly mask: readonly number[];
+    readonly result: ReturnType<typeof computeProfile>;
+    readonly stroke: (points: number[]) => void;
+    readonly level: number;
+    readonly yaw: number;
+}
+
+function stencil({ guide, mask, result }: ProfileProps) {
+    const { width, height } = guide;
+    const conflicts = new Set(mask.some(Boolean) ? result.conflicts : []);
+    const blocks = guide.blocks.map((block, i) => mask[i] ? Math.max(0, block) : block);
+    const inks = guide.mask.map((_, i) => conflicts.has(i) ? 3 : mask[i] ? 2 : 1);
+    return { width, height, blocks, inks };
+}
+
+export function ProfileViews(props: ProfileProps) {
+    const { guide, mask, result, stroke, level, yaw } = props;
+    const view = stencil(props);
+    const palette = ['#516980', '#69ebcd', '#ff5068'].map((colour) => ({ ...guide.item.sketch.palette[0], colour }));
+    return (
+        <div className="profile-views">
+            <div className="profile-board">
+                <strong>Front</strong>
+                <ProjectionCanvas key={guide.side} trace side="Front" view={view} palette={palette} apply={stroke} />
+            </div>
+            <div className="profile-side">
+                <strong>{guide.side === 'Left' ? '← Side' : 'Side →'}</strong>
+                <OriginalView item={guide.item} lost={mask.some(Boolean) ? result.lost : []} />
+            </div>
+            <div className="profile-model">
+                <ModelPreview
+                    drawing={result.item}
+                    label="Combined preview"
+                    level={level}
+                    light="Day"
+                    paused
+                    yaw={yaw}
+                />
+            </div>
+        </div>
+    );
+}
+
+function OriginalView({ item, lost }: { item: ProfileGuide['item']; lost: readonly number[]; }) {
+    const ref = useRef<HTMLCanvasElement>(null);
+    const view = useMemo(() => projectBlocks(item)[resolveDrawingSide(item.forward)], [item]);
+    useLayoutEffect(() => {
+        const canvas = ref.current!;
+        const missing = new Set(lost);
+        function draw() {
+            const { pen, step } = paintProjection(canvas, { view, palette: item.sketch.palette, cursor: -1 }, []);
+            pen.fillStyle = '#ff5068';
+            view.blocks.forEach((block, i) => {
+                if (missing.has(block % AREA)) {
+                    pen.fillRect(i % view.width * step, Math.floor(i / view.width) * step, step, step);
+                }
+            });
+        }
+        const observer = new ResizeObserver(draw);
+        observer.observe(canvas);
+        draw();
+        return () => observer.disconnect();
+    }, [item, view, lost]);
+    return <canvas ref={ref} role="img" aria-label="Original side" />;
+}
