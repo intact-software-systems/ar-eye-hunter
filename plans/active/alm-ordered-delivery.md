@@ -20,8 +20,8 @@ explicit instead of hiding it.
    app, with the true reason.
 
 **What a reload keeps.** Every channel is `volatile` unless the app asks for `local-inbox`, and a volatile page forgets
-its position when it closes. It starts again at the first message it meets, and what it says about the earlier ones is
-question 1 in section 6. The conversation is tracked today by key, sender and epoch, without the room
+its position when it closes. It starts again at the first message it meets. A late joiner is in the same place, so both tell the app the
+same: the conversation starts here, with a reason of its own, and never that earlier messages were given up. The conversation is tracked today by key, sender and epoch, without the room
 (`toALOrderingTrackKey`); slice 3 must settle that before one report can speak for one room.
 
 **What an app sees:** messages in order; `rallar.messages.onOrderingTrackBreak` for each skipped range; and a send
@@ -33,15 +33,18 @@ sent without a receipt stays a stated limit. Edge-order streams (`docs/rallar-al
 
 ## 2. Ruled by the maintainer
 
-| Date       | Question in short                                                                | Answer                                                                                                                                                                                                                                              |
-| ---------- | -------------------------------------------------------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| 2026-12-17 | Must others still get a message if the sender's page closes right after sending? | "'only the sender repairs' is my pick. I like this." What the WS server already accepted stays with the server, as today.                                                                                                                           |
-| 2026-12-17 | Which traffic must ALM never slow down?                                          | "Live game updates is my pick." Offered as: input and positions first, then new ALM messages, then repairs; within one ordered conversation, repairs first.                                                                                         |
-| 2026-12-17 | #1185                                                                            | "1185 choices are not what we need long term. I think we should write up the product and implementation plan we have now worked on in a new PR and start working on that. We can take relevant tests from 1185 and other relevant parts if needed." |
-| 2026-12-17 | What to do with resends still arriving at the give-up (asked for #1185)          | "State it as a limit (Recommended)": the wait stays 7 to 10.5 s.                                                                                                                                                                                    |
-| 2026-12-17 | Should the app be told when a page refuses a held message at delivery?           | "Yes with a new reason."                                                                                                                                                                                                                            |
-| 2026-12-16 | Give up also where no repair can be asked                                        | "Give up here too (Recommended)".                                                                                                                                                                                                                   |
-| 2026-12-16 | The WS server's wait without a bound                                             | "Design it now, own PR (Recommended)": a design, with no code approved.                                                                                                                                                                             |
+| Date       | Question in short                                                                           | Answer                                                                                                                                                                                                                                              |
+| ---------- | ------------------------------------------------------------------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| 2026-12-17 | Must others still get a message if the sender's page closes right after sending?            | "'only the sender repairs' is my pick. I like this." What the WS server already accepted stays with the server, as today.                                                                                                                           |
+| 2026-12-17 | Which traffic must ALM never slow down?                                                     | "Live game updates is my pick." Offered as: input and positions first, then new ALM messages, then repairs; within one ordered conversation, repairs first.                                                                                         |
+| 2026-12-17 | #1185                                                                                       | "1185 choices are not what we need long term. I think we should write up the product and implementation plan we have now worked on in a new PR and start working on that. We can take relevant tests from 1185 and other relevant parts if needed." |
+| 2026-12-17 | What to do with resends still arriving at the give-up (asked for #1185)                     | "State it as a limit (Recommended)": the wait stays 7 to 10.5 s.                                                                                                                                                                                    |
+| 2026-12-17 | Should the app be told when a page refuses a held message at delivery?                      | "Yes with a new reason."                                                                                                                                                                                                                            |
+| 2026-12-17 | A page's first message is number 41, after a reload or a late join: what does the app hear? | "\"Starts here, at 41\" (Recommended)": one notice with a reason of its own.                                                                                                                                                                        |
+| 2026-12-17 | May a page that slept past the wait skip at once?                                           | "Skip at once". The plan had proposed one more ask first.                                                                                                                                                                                           |
+| 2026-12-17 | A `local-inbox` page closes while it tells the app of a skip: again, or at most once?       | "Tell it again (Recommended)".                                                                                                                                                                                                                      |
+| 2026-12-16 | Give up also where no repair can be asked                                                   | "Give up here too (Recommended)".                                                                                                                                                                                                                   |
+| 2026-12-16 | The WS server's wait without a bound                                                        | "Design it now, own PR (Recommended)": a design, with no code approved.                                                                                                                                                                             |
 
 Everything else here is a proposal of this plan.
 
@@ -129,7 +132,10 @@ Browser sessions only; nothing is written on the server.
 6. The app is told: `onOrderingTrackBreak` with `gave-up`, `held-message-expired` and `held-message-replaced`, carried
    over from #1185 with its tests, and a new reason for a held message the page refuses at delivery, as ruled. What is still to be told is stored in the skip's own commit. The resynchronization
    callback stays for copies refused past the window or the hold limits.
-7. The waits stay 1 s, 3 s and 7 to 10.5 s, as ruled.
+7. The waits stay 1 s, 3 s and 7 to 10.5 s, as ruled. Time asleep, or with the page closed, counts: a page that wakes
+   past a deadline takes in what has arrived and then skips at once, without asking again.
+8. A page whose first message is not the conversation's first tells the app one notice that the conversation starts
+   there. A notice interrupted by the page closing is told again after a `local-inbox` reload.
 
 Done when the rule test is green over 50 seeds in each mode, every deliberate break of #1185's reviews still fails a
 committed test, the WS server's rows and answers are unchanged against `main`, and the full-scope lane passes hosted.
@@ -155,18 +161,12 @@ Slices 1 and 2 are built in the pull request that adds this plan. Each later sli
 
 ## 6. Still to be asked, each when its slice needs it
 
-1. Slice 2: after a reload, what does the app hear about earlier messages the page cannot know it delivered? #1185 said
-   `gave-up`, which can be false. Proposal: one notice that the conversation starts here, never `gave-up`.
-2. Slice 2: may a page that slept past the wait skip at once? Proposal: no; it asks once more first, and gives the answer
-   the normal time.
-3. Slice 2: if a `local-inbox` page stops during a skip, may the app hear of it twice? Proposal: yes, as delivery is
-   at-least-once; never not at all.
-4. Slice 3: how late may a sender learn of a normal delivery (proposal: up to 200 ms), and what does it see for a
+1. Slice 3: how late may a sender learn of a normal delivery (proposal: up to 200 ms), and what does it see for a
    message the receiver skipped?
-5. Slice 4: while the sender answers, may a page wait longer than 10.5 s, up to the message's lifetime? This reopens
+2. Slice 4: while the sender answers, may a page wait longer than 10.5 s, up to the message's lifetime? This reopens
    the ruling of 2026-12-17 only for a sender that is known to be alive.
-6. Slice 5: the share of sending that repair may use, from the baseline.
-7. Slice 6, and any server part of slices 3 and 4 (storing a "holding" report, or what the server no longer has): the
+3. Slice 5: the share of sending that repair may use, from the baseline.
+4. Slice 6, and any server part of slices 3 and 4 (storing a "holding" report, or what the server no longer has): the
    server's writes outside AppInbox, with rows, path and AppInbox cost; and who is told when the server skips.
 
 ## 7. How it is proven
