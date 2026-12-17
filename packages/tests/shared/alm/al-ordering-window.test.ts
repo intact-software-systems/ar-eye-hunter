@@ -70,9 +70,10 @@ describe('AL ordering repair window', () => {
     });
 
     it('states a gap of 2..5 with 3 buffered as the ranges 2-2 and 4-5', () => {
+        const snapshot: ALSessionConversation = { lastContiguousSeq: 1, bufferedSeqs: [3], updatedAtMs: 1_000, gaps: [{ from: 2, to: 2 }] };
         const result = computeALOrderingObservation({
             msg: orderedMessage(6),
-            snapshot: { lastContiguousSeq: 1, bufferedSeqs: [3], updatedAtMs: 1_000, gaps: [{ from: 2, to: 2 }] },
+            snapshot,
             nowMs: 1_001,
             trackTtlMs: 60_000,
             apply: true,
@@ -202,9 +203,10 @@ describe('AL ordering repair window', () => {
     });
 
     it('applies the initial window again after retained state expires', () => {
+        const snapshot: ALSessionConversation = { lastContiguousSeq: 1_000, bufferedSeqs: [], updatedAtMs: 1_000, gaps: [] };
         const result = computeALOrderingObservation({
             msg: orderedMessage(1_001),
-            snapshot: { lastContiguousSeq: 1_000, bufferedSeqs: [], updatedAtMs: 1_000, gaps: [] },
+            snapshot,
             nowMs: 61_000,
             trackTtlMs: 60_000,
             apply: true,

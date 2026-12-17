@@ -1,0 +1,51 @@
+import type { ALOrderingTrackSnapshot } from '../../../al-contracts/al-runtime.ts';
+import type { ALOrderingAcceptance } from '../../compute-al-ordering-observation.ts';
+import type { ALSessionArrivalStep } from './compute-al-session-conversation.ts';
+
+/** The copy on a session's track, as the ordering observation states it. */
+export interface ALSessionOrderingTrack {
+    readonly trackKey: string;
+    readonly seq: number;
+    readonly expectedSeq: number;
+    /** The record's prior for this session; `undefined` when no authority recorded the copy. */
+    readonly priorSeq: number | undefined;
+    readonly snapshot: ALOrderingTrackSnapshot | undefined;
+    /** Whether the step is taken, not only peeked. */
+    readonly apply: boolean;
+}
+
+/** A session's arrival step as the ordering observation, and the record it leaves where the step is taken. */
+export function toALSessionOrderingAcceptance(
+    track: ALSessionOrderingTrack,
+    step: ALSessionArrivalStep
+): ALOrderingAcceptance {
+    const position = track.snapshot?.lastContiguousSeq ?? 0;
+    const priorSeq = track.priorSeq === undefined ? {} : { priorSeq: track.priorSeq };
+    const observation = { trackKey: track.trackKey, seq: track.seq, ...priorSeq };
+    if (step.status === 'resync-required') {
+        return {
+            observation: {
+                ...observation,
+                status: 'resync-required',
+                expectedSeq: track.expectedSeq,
+                lastContiguousSeq: position,
+                missingRanges: [],
+                releasableSeqs: []
+            }
+        };
+    }
+    const held = step.status === 'gap';
+    // Peeked, a copy taken now reports its own sequence: what it alone makes contiguous.
+    const lastContiguousSeq = held ? position : track.apply ? step.next.lastContiguousSeq : track.seq;
+    return {
+        observation: {
+            ...observation,
+            status: step.status,
+            expectedSeq: held ? track.expectedSeq : Math.min(Number.MAX_SAFE_INTEGER, lastContiguousSeq + 1),
+            lastContiguousSeq,
+            missingRanges: step.missingRanges,
+            releasableSeqs: step.releasableSeqs
+        },
+        nextSnapshot: track.apply ? step.next : track.snapshot
+    };
+}

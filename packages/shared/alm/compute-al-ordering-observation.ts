@@ -19,6 +19,7 @@ import {
     toALSessionConversationAt
 } from './inbound/session-conversation/al-session-conversation.ts';
 import { computeALSessionArrival } from './inbound/session-conversation/compute-al-session-conversation.ts';
+import { toALSessionOrderingAcceptance } from './inbound/session-conversation/to-al-session-ordering-acceptance.ts';
 
 export interface ComputeALOrderingObservationInput {
     /** The track as the observer reads it (`toALObservedOrderingSnapshot`): at a session, its conversation's record. */
@@ -149,36 +150,15 @@ function toOrderingTrack(input: ComputeALOrderingObservationInput): ALOrderingTr
 
 /** A session's copy above its position, taken by its conversation's arrival rule. */
 function computeSessionOrdering(track: ALOrderingTrackInput): ALOrderingAcceptance {
-    const { input, seq } = track;
+    const { input } = track;
     const step = computeALSessionArrival({
         conversation: track.snapshot && toALSessionConversation(track.snapshot),
-        copy: { seq, priorSeq: track.priorSeq },
+        copy: { seq: track.seq, priorSeq: track.priorSeq },
         startOwed: isALOrderingTrackStartOwed(input),
         liveHeldWaitedSeqs: input.liveHeldWaitedSeqs,
         nowMs: input.nowMs
     });
-    if (step.status === 'resync-required') {
-        return toOrderingNoop(track, 'resync-required');
-    }
-    const held = step.status === 'gap';
-    const lastContiguousSeq = held
-        ? track.snapshot?.lastContiguousSeq ?? 0
-        : input.apply
-        ? step.next.lastContiguousSeq
-        : seq;
-    return {
-        observation: {
-            status: step.status,
-            trackKey: track.trackKey,
-            seq,
-            expectedSeq: held ? track.expectedSeq : Math.min(Number.MAX_SAFE_INTEGER, lastContiguousSeq + 1),
-            lastContiguousSeq,
-            missingRanges: step.missingRanges,
-            releasableSeqs: step.releasableSeqs,
-            ...toPriorSeq(track)
-        },
-        nextSnapshot: input.apply ? step.next : track.snapshot
-    };
+    return toALSessionOrderingAcceptance({ ...track, apply: input.apply }, step);
 }
 
 /** The WS server's copy above its position: in order, an omission, or a gap ending at the carrier's prior. */
