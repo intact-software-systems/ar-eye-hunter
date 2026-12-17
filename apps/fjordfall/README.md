@@ -1060,6 +1060,18 @@ For precise block edits, choose **Add** or **Remove** and open **Stroke shape**.
 **Flatten** takes its level from the first block you touch.
 **Pull whole face** and **Push whole face** move a connected flat area.
 
+In solo play, open **Shape → Reshape** to change the outline from the
+drawing side. **Punch** a hole through a [mug handle](first-play/phone-mug.png)
+or use **Join** to draw a curved handle from one edge back to the same edge.
+**Stretch** a tail out, then **Bend** its [tip](first-play/phone-tail-bend.png).
+Try a larger size to bend more of the tail. **Pinch** narrows a waist
+and can squeeze colours together. **Cut** slices through every layer.
+
+Choose **Drawing** or **3D** to enlarge either view. Use **Turn view**
+to check the other side. With a keyboard, use the arrows to move,
+Space to start a path and Enter to preview. Each stroke replaces the
+proposal. **Apply** keeps one change and **Undo** takes it back.
+
 Choose **Place in world**, then drag or tap to position. Try **Grid snap**, **Height**, rotation or **Map**. Red marks a placement conflict. **Place** commits once. **Edit creation** revises a placed object in isolation. **Apply changes** preserves its identity. **Save as new** keeps the original. For a collection choose **Select multiple**, tap members or drag a rectangle and pick an anchor. **Group** lets you move, rotate or duplicate them together. Save the group through **Worlds → My library**. Reconnect disabled rules with **Choose object** after placement. Behavior and ability destinations must be chosen before placing a copy.
 
 **Find a spot** scans up to 24 metres around the preview for space for the whole creation or group. **Land** looks for flat ground, **Road** uses painted road blocks or the cove crossing, and **Water** finds a level water surface in generated landscapes such as Archipelago. Choose **Air** to lift the lowest member four metres and see a shadow underneath. These choices position your drawing. Choose movement abilities separately.

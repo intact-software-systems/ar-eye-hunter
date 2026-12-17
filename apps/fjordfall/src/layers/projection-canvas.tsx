@@ -1,8 +1,12 @@
-import { useLayoutEffect, useRef, type RefObject } from 'react';
-import { outlineBlocks } from './outline-blocks.ts';
+import {
+    useLayoutEffect,
+    useRef,
+    type RefObject
+} from 'react';
 
 import type { Sketch } from '../drawing/extrusion.ts';
 import type { BlockGrid, BlockProjection } from './block-projections.ts';
+import { outlineBlocks } from './outline-blocks.ts';
 
 interface ProjectionProps {
     readonly side: string;
@@ -10,6 +14,7 @@ interface ProjectionProps {
     readonly palette: Sketch['palette'];
 }
 interface CanvasProps extends ProjectionProps {
+    readonly trace?: boolean;
     readonly apply: (points: number[]) => void;
 }
 export interface FaceSelection {
@@ -30,6 +35,7 @@ interface ProjectionFrame {
     readonly cursor: number;
 }
 interface CanvasBinding {
+    readonly trace?: boolean;
     readonly view: BlockGrid;
     readonly palette: Sketch['palette'];
     readonly cursor: RefObject<number>;
@@ -98,16 +104,31 @@ interface ProjectionGesture extends CanvasBinding {
     readonly paint: () => void;
     readonly points: number[];
 }
-function bindPointer(canvas: HTMLCanvasElement, { view, apply, cursor, points, paint, signal }: ProjectionGesture) {
+function projectionCell(canvas: HTMLCanvasElement, view: BlockGrid, event: PointerEvent) {
+    const { step, x, y } = fit(canvas, view);
+    const col = Math.floor((event.offsetX - x) / step), row = Math.floor((event.offsetY - y) / step);
+    return col < 0 || row < 0 || col >= view.width || row >= view.height ? -1 : row * view.width + col;
+}
+
+function bindPointer(
+    canvas: HTMLCanvasElement,
+    { view, apply, cursor, points, paint, signal, trace }: ProjectionGesture
+) {
     let drag: { id: number; commit: CanvasProps['apply']; } | undefined;
+    function stop() {
+        points.length = 0;
+        drag = undefined;
+        paint();
+    }
     function extend(e: PointerEvent) {
-        const { step, x, y } = fit(canvas, view);
-        const col = Math.floor((e.offsetX - x) / step), row = Math.floor((e.offsetY - y) / step);
-        if (col < 0 || row < 0 || col >= view.width || row >= view.height) {
-            return;
+        const i = projectionCell(canvas, view, e);
+        if (i < 0) {
+            if (trace) {
+                stop();
+                apply.current([]);
+            }
         }
-        const i = row * view.width + col;
-        if (points.at(-1) !== i) {
+        else if (points.at(-1) !== i) {
             points.push(i);
             paint();
         }
@@ -122,6 +143,7 @@ function bindPointer(canvas: HTMLCanvasElement, { view, apply, cursor, points, p
         }
         canvas.setPointerCapture(e.pointerId);
         cursor.current = -1;
+        points.length = 0;
         drag = { id: e.pointerId, commit: apply.current };
         extend(e);
     }, { signal });
@@ -130,34 +152,66 @@ function bindPointer(canvas: HTMLCanvasElement, { view, apply, cursor, points, p
             extend(e);
         }
     }, { signal });
-    function stop() {
-        points.length = 0;
-        drag = undefined;
-        paint();
-    }
     canvas.addEventListener('pointerup', (e) => {
         if (e.pointerId !== drag?.id) {
             return;
         }
-        extend(e);
         const commit = drag.commit;
+        extend(e);
         const stroke = points.slice();
         stop();
         if (stroke.length) {
             commit(stroke);
         }
     }, { signal });
-    canvas.addEventListener('lostpointercapture', (e) => {
-        if (e.pointerId === drag?.id) {
-            stop();
-        }
-    }, { signal });
-
+    canvas.addEventListener('lostpointercapture', (e) => e.pointerId === drag?.id && stop(), { signal });
+    canvas.addEventListener('pointercancel', (e) => e.pointerId === drag?.id && stop(), { signal });
     return () => drag !== undefined;
 }
 
+function startCell(view: BlockGrid) {
+    const first = view.blocks.findIndex((b) => b >= 0);
+    return first >= 0 ? first : Math.floor(view.height / 2) * view.width + Math.floor(view.width / 2);
+}
+
+function bindProjectionKeys(canvas: HTMLCanvasElement, binding: ProjectionGesture, dragging: () => boolean) {
+    const { view, cursor, apply, signal, points, paint, trace } = binding;
+    canvas.addEventListener('keydown', (e) => {
+        if (dragging()) {
+            return;
+        }
+        if (!['ArrowLeft', 'ArrowRight', 'ArrowDown', 'ArrowUp', 'Enter', ' '].includes(e.key)) {
+            return;
+        }
+        e.preventDefault();
+        if (cursor.current < 0) {
+            cursor.current = startCell(view);
+        }
+        if (trace && e.key === ' ') {
+            points.splice(0, points.length, cursor.current);
+            paint();
+            return;
+        }
+        if (e.key === 'Enter' || e.key === ' ') {
+            apply.current(points.length ? points.slice() : [cursor.current]);
+            points.length = 0;
+            paint();
+            return;
+        }
+        const dx = Number(e.key === 'ArrowRight') - Number(e.key === 'ArrowLeft');
+        const dy = Number(e.key === 'ArrowDown') - Number(e.key === 'ArrowUp');
+        const col = Math.max(0, Math.min(view.width - 1, cursor.current % view.width + dx));
+        const row = Math.max(0, Math.min(view.height - 1, Math.floor(cursor.current / view.width) + dy));
+        cursor.current = row * view.width + col;
+        if (points.length && points.at(-1) !== cursor.current) {
+            points.push(cursor.current);
+        }
+        paint();
+    }, { signal });
+}
+
 function bind(canvas: HTMLCanvasElement, binding: CanvasBinding) {
-    const { view, cursor, apply } = binding;
+    const { view, cursor } = binding;
     const controller = new AbortController();
     const { signal } = controller;
     const points: number[] = [];
@@ -165,32 +219,9 @@ function bind(canvas: HTMLCanvasElement, binding: CanvasBinding) {
         cursor.current = -1;
     }
     const paint = () => paintProjection(canvas, { view, palette: binding.palette, cursor: cursor.current }, points);
-    const dragging = bindPointer(canvas, { ...binding, signal, points, paint });
-    canvas.addEventListener('keydown', (e) => {
-        if (dragging()) {
-            return;
-        }
-        const dx = Number(e.key === 'ArrowRight') - Number(e.key === 'ArrowLeft');
-        const dy = Number(e.key === 'ArrowDown') - Number(e.key === 'ArrowUp');
-        if (!dx && !dy && e.key !== 'Enter' && e.key !== ' ') {
-            return;
-        }
-        e.preventDefault();
-        if (cursor.current < 0) {
-            cursor.current = view.blocks.findIndex((b) => b >= 0);
-            if (cursor.current < 0) {
-                cursor.current = Math.floor(view.height / 2) * view.width + Math.floor(view.width / 2);
-            }
-        }
-        if (!dx && !dy) {
-            apply.current([cursor.current]);
-            return;
-        }
-        const col = Math.max(0, Math.min(view.width - 1, cursor.current % view.width + dx));
-        const row = Math.max(0, Math.min(view.height - 1, Math.floor(cursor.current / view.width) + dy));
-        cursor.current = row * view.width + col;
-        paint();
-    }, { signal });
+    const gesture = { ...binding, signal, points, paint };
+    const dragging = bindPointer(canvas, gesture);
+    bindProjectionKeys(canvas, gesture, dragging);
     const resize = new ResizeObserver(paint);
     resize.observe(canvas);
     paint();
@@ -206,9 +237,13 @@ export function ProjectionCanvas(props: CanvasProps) {
     useLayoutEffect(() => {
         apply.current = props.apply;
     }, [props.apply]);
-    useLayoutEffect(() => bind(ref.current!, { view: props.view, palette: props.palette, cursor, apply }), [
-        props.view,
-        props.palette
-    ]);
+    useLayoutEffect(
+        () => bind(ref.current!, { view: props.view, palette: props.palette, cursor, apply, trace: props.trace }),
+        [
+            props.view,
+            props.trace,
+            props.palette
+        ]
+    );
     return <canvas tabIndex={0} aria-label={props.side + ' blocks'} ref={ref} />;
 }

@@ -1,0 +1,245 @@
+import {
+    expect,
+    test,
+    type Page
+} from '@playwright/test';
+
+import {
+    button,
+    picture,
+    worldFile
+} from './studio-controls.ts';
+
+test.beforeEach(async ({ page, context }) => {
+    await page.setViewportSize({ width: 320, height: 568 });
+    await page.emulateMedia({ reducedMotion: 'reduce' });
+    await page.goto('/#studio');
+    await page.evaluate(async () => (await navigator.serviceWorker.ready).active?.state);
+    await context.setOffline(true);
+    await button(page, 'Draw mine').click();
+});
+
+interface DrawingBounds {
+    readonly left: number;
+    readonly top: number;
+    readonly right: number;
+    readonly bottom: number;
+}
+
+async function draw(page: Page, { left, top, right, bottom }: DrawingBounds) {
+    const rect = (await page.getByLabel('Drawing canvas').boundingBox())!;
+    const unit = Math.min(rect.width, rect.height) / 64;
+    const x = rect.x + rect.width / 2 - 31.5 * unit, y = rect.y + rect.height / 2 - 31.5 * unit;
+    await button(page, top === bottom ? 'Line' : 'Rectangle').click();
+    await page.mouse.move(x + left * unit, y + top * unit);
+    await page.mouse.down();
+    await page.mouse.move(x + right * unit, y + bottom * unit);
+    await page.mouse.up();
+    if (top !== bottom) {
+        await button(page, 'Fill').click();
+        await page.mouse.click(x + (left + 1) * unit, y + (top + 1) * unit);
+    }
+}
+
+async function mug(page: Page) {
+    await draw(page, { left: 14, top: 18, right: 36, bottom: 46 });
+    await button(page, 'Colour #5d83da').click();
+    await draw(page, { left: 37, top: 24, right: 49, bottom: 40 });
+    await button(page, 'Make 3D').click();
+    await button(page, 'Shape').click();
+}
+
+async function point(page: Page, column: number, row: number) {
+    const rect = (await page.getByLabel('Silhouette blocks').boundingBox())!;
+    const step = Math.min(rect.width, rect.height) / 66;
+    return { x: rect.width / 2 + (column - 31.5) * step, y: rect.height / 2 + (row - 31.5) * step };
+}
+
+async function turn(page: Page, name: string) {
+    const model = page.getByLabel('Reshape preview');
+    const face = await model.screenshot();
+    await button(page, 'Turn view').press('Enter');
+    await expect.poll(async () => face.equals(await model.screenshot())).toBe(false);
+    await picture(page, name);
+}
+
+test('punch a mug handle through six layers and drive it offline', async ({ page, hasTouch }) => {
+    await mug(page);
+    await picture(page, 'mug-before');
+    await button(page, 'Reshape').click();
+    const grid = page.getByLabel('Silhouette blocks');
+    const apply = button(page, 'Apply');
+    for (const tool of ['Pinch', 'Stretch', 'Bend', 'Cut', 'Punch', 'Join']) {
+        await expect(button(page, tool)).toBeInViewport({ ratio: 1 });
+    }
+    await button(page, 'Punch').click();
+    await page.getByLabel('Reshape size').selectOption('9');
+    const position = await point(page, 42, 32);
+    if (hasTouch) {
+        await grid.tap({ position });
+    }
+    else {
+        await grid.click({ position });
+    }
+    await expect(apply).toBeEnabled();
+    await picture(page, 'punch');
+    await turn(page, 'mug-turned');
+    await apply.click();
+    await picture(page, 'mug-after');
+    await button(page, 'Undo').click();
+    await expect(button(page, 'Undo')).toBeDisabled();
+    await button(page, 'Redo').click();
+    for (const name of ['Bring to life', 'Drive', 'Aqua', 'Choose world', 'Fjordfall · 0 objects', 'Start driving']) {
+        await button(page, name).click();
+    }
+    await expect(button(page, 'Exit Creation 1')).toBeVisible();
+    await button(page, 'Edit world').click();
+    await expect(button(page, 'Saved')).toBeVisible();
+    await page.reload();
+    const { world } = await worldFile(page);
+    const { grid: base, depth, overrides } = world.objects[0].sketch;
+    expect(depth).toBe(6);
+    for (let layer = 0; layer < depth; layer++) {
+        const row = Array.from({ length: 13 }, (_, i) => {
+            const pixel = 32 * 64 + 37 + i;
+            return overrides[4096 * layer + pixel] ?? base[pixel];
+        });
+        expect(row).toEqual([6, 0, 0, 0, 0, 0, 0, 0, 0, 0, 6, 6, 6]);
+    }
+    expect(world.sketch.grid[32 * 64 + 42]).toBe(6);
+});
+
+test('bend a single block tail without breaking its connection', async ({ page, browserName, hasTouch }) => {
+    await draw(page, { left: 12, top: 23, right: 28, bottom: 41 });
+    await draw(page, { left: 29, top: 32, right: 48, bottom: 32 });
+    await button(page, 'Make 3D').click();
+    await button(page, 'Shape').click();
+    await picture(page, 'tail-before');
+    await button(page, 'Reshape').click();
+    await button(page, 'Bend').click();
+    await page.getByLabel('Reshape size').selectOption('15');
+    await page.setViewportSize({ width: 568, height: 320 });
+    const canvas = page.getByLabel('Silhouette blocks');
+    const apply = button(page, 'Apply');
+    await expect(canvas).toBeInViewport({ ratio: 1 });
+    await expect(apply).toBeInViewport({ ratio: 1 });
+    if (!hasTouch) {
+        await canvas.focus();
+        for (let i = 0; i < 36; i++) {
+            await page.keyboard.press('ArrowRight');
+        }
+        for (let i = 0; i < 9; i++) {
+            await page.keyboard.press('ArrowDown');
+        }
+        await page.keyboard.press('Space');
+        for (let i = 0; i < 3; i++) {
+            await page.keyboard.press('ArrowLeft');
+        }
+        for (let i = 0; i < 8; i++) {
+            await page.keyboard.press('ArrowUp');
+        }
+        await page.keyboard.press('Enter');
+    }
+    else {
+        const box = (await canvas.boundingBox())!;
+        const tip = await point(page, 48, 32), end = await point(page, 45, 24);
+        const start = { x: box.x + tip.x, y: box.y + tip.y };
+        const finish = { x: box.x + end.x, y: box.y + end.y };
+        if (browserName === 'chromium') {
+            const session = await page.context().newCDPSession(page);
+            await session.send('Input.dispatchTouchEvent', { type: 'touchStart', touchPoints: [start] });
+            await session.send('Input.dispatchTouchEvent', { type: 'touchMove', touchPoints: [finish] });
+            await session.send('Input.dispatchTouchEvent', { type: 'touchEnd', touchPoints: [] });
+            await session.detach();
+        }
+        else {
+            await page.mouse.move(start.x, start.y);
+            await page.mouse.down();
+            await page.mouse.move(finish.x, finish.y, { steps: 8 });
+            await page.mouse.up();
+        }
+    }
+    await expect(apply).toBeEnabled();
+    await picture(page, 'bend');
+    await turn(page, 'tail-turned');
+    await apply.press('Enter');
+    await page.setViewportSize({ width: 320, height: 568 });
+    await picture(page, 'tail-after');
+    await button(page, 'Place in world').click();
+    await button(page, 'Place').click();
+    await expect(button(page, 'Saved')).toBeVisible();
+    await page.reload();
+    const { world } = await worldFile(page);
+    const { grid, depth, overrides } = world.objects[0].sketch;
+    expect(grid[32 * 64 + 48]).toBe(3);
+    expect(depth).toBe(6);
+    for (let layer = 0; layer < depth; layer++) {
+        const occupied = grid.map((ink, i) => overrides[layer * 4096 + i] ?? ink);
+        expect(occupied[32 * 64 + 48]).toBe(0);
+        expect(occupied[24 * 64 + 45]).toBe(3);
+        const connected = new Set([32 * 64 + 28]);
+        for (const pixel of connected) {
+            for (const next of [pixel - 1, pixel + 1, pixel - 64, pixel + 64]) {
+                if (occupied[next]) {
+                    connected.add(next);
+                }
+            }
+        }
+        expect(connected.size).toBe(occupied.filter(Boolean).length);
+    }
+});
+
+test('reject a punch through face paint and cancel a valid preview without changing the model', async ({ page }) => {
+    await mug(page);
+    await button(page, 'Edit six views').click();
+    const dialog = page.getByRole('dialog', { name: 'Edit six views' });
+    await button(page, 'Face').click();
+    await dialog.getByRole('button', { name: 'Colour #56e5b4', exact: true }).click();
+    await dialog.getByLabel('Front blocks', { exact: true }).click();
+    await button(page, 'Done').click();
+    await button(page, 'Reshape').click();
+    await button(page, 'Punch').click();
+    const grid = page.getByLabel('Silhouette blocks');
+    await grid.click({ position: await point(page, 32, 32) });
+    await expect(page.getByText(/keep your face paint/)).toBeVisible();
+    await expect(button(page, 'Apply')).toBeDisabled();
+    await grid.click({ position: await point(page, 42, 32) });
+    await expect(button(page, 'Apply')).toBeEnabled();
+    await button(page, 'Cancel').click();
+    await button(page, 'Place in world').click();
+    await button(page, 'Place').click();
+    const item = (await worldFile(page)).world.objects[0];
+    expect(Object.values(item.sketch.faceInks ?? {})).toEqual([8]);
+    expect(item.sketch.overrides).toEqual({});
+});
+
+test('preview a punch in Drawing and replace it before applying', async ({ page }) => {
+    await mug(page);
+    await button(page, 'Reshape').click();
+    await button(page, 'Drawing').click();
+    await button(page, 'Punch').click();
+    await page.getByLabel('Reshape size').selectOption('9');
+    const grid = page.getByLabel('Silhouette blocks');
+    const body = await point(page, 24, 32);
+    const handle = await point(page, 42, 32);
+    const painted = () =>
+        grid.evaluate((canvas, positions) => {
+            if (!(canvas instanceof HTMLCanvasElement)) {
+                throw new Error('Expected a drawing canvas.');
+            }
+            const pen = canvas.getContext('2d')!;
+            return positions.map(({ x, y }) => {
+                const column = Math.floor(x * canvas.width / canvas.clientWidth);
+                const row = Math.floor(y * canvas.height / canvas.clientHeight);
+                return pen.getImageData(column, row, 1, 1).data[3] > 0;
+            });
+        }, [body, handle]);
+    expect(await painted()).toEqual([true, true]);
+    await grid.click({ position: body });
+    await expect(button(page, 'Apply')).toBeEnabled();
+    expect(await painted()).toEqual([false, true]);
+    await picture(page, 'drawing-body-punch');
+    await grid.click({ position: handle });
+    expect(await painted()).toEqual([true, false]);
+    await picture(page, 'drawing-handle-punch');
+});

@@ -45,7 +45,7 @@ button, input, select, summary {
     max-width: 100%;
 }
 
-.workshop-tools > label select, .sculpt-settings select, .workshop-tools > .swatches select,
+.workshop-tools > label select, .sculpt-settings select, .reshape-title select, .workshop-tools > .swatches select,
 .rules select, .game-objective select, .game-rounds select, .generation select, select.day-cycle {
     appearance: none;
     height: 44px;

@@ -38,6 +38,7 @@ import type { GroundPoint, WorldObject } from '../world/fjord-world.ts';
 import type { Studio } from '../world/studio.ts';
 import { MusicMaker } from './music-maker.tsx';
 import { OutlineTools } from './outline-tools.tsx';
+import { Reshape } from './reshape.tsx';
 import { PinnedTools } from './settings/pinned-tools.tsx';
 import type { WorkspacePins } from './settings/workspace-layout.ts';
 import type { SoundBank } from './sound-bank.ts';
@@ -204,7 +205,8 @@ function WorkshopTools({ studio, item, audio, active, children, choose }: ToolsP
         case 'Shape':
             return (
                 <>
-                    <div className="row">
+                    <div className="row shape-actions">
+                        {!studio.room && <Reshape {...focus} />}
                         <button onClick={() => choose('Sculpt')}>
                             <Hammer />Sculpt
                         </button>
