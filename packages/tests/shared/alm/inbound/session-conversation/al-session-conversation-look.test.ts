@@ -383,8 +383,8 @@ function holdConversationReads(stores: ALInboundRuntimeStores): HeldConversation
                     return read;
                 };
             }
-            const value: unknown = Reflect.get(target, key, target);
-            return typeof value === 'function' ? value.bind(target) : value;
+            const member = Reflect.get(target, key, target);
+            return typeof member === 'function' ? member.bind(target) : member;
         }
     });
     return { stores: { ...stores, admissionStore }, taken: taken.promise, release: () => released.resolve() };
