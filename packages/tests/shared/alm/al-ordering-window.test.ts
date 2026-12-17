@@ -28,7 +28,7 @@ const AS_RECIPIENT = {
 
 /** A session's gap `[from, to]` under the terms an admission gave it; the observation keeps them as they are. */
 function gap(from: number, to: number): ALSessionGap {
-    return { from, to, carrier: 'ws', dueAtMs: [2_000, 4_000, 8_000], ask: null };
+    return { from, to, message: { senderId: 'origin', msgId: 'revealing' }, carrier: 'ws', dueAtMs: [2_000, 4_000, 8_000], ask: null };
 }
 
 describe('AL ordering repair window', () => {

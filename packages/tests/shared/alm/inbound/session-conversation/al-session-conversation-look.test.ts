@@ -2,6 +2,8 @@ import { afterEach, beforeEach, describe, expect, it, onTestFinished, vi } from 
 
 import type { ALMessage } from '@shared/al-contracts/al-contract.ts';
 import { decodeALPeerControlMessage } from '@shared/al-contracts/al-control.ts';
+import type { ReadALInboundOrderingTrackInput } from '@shared/alm/inbound/al-inbound-admission-store.ts';
+import type { ALInboundRuntimeStores } from '@shared/alm/inbound/al-inbound-message-runtime.ts';
 import type { ALInboundResyncRequired } from '@shared/alm/inbound/al-inbound-resync-required.ts';
 import { createPassThroughIndexedDbOperationObserver } from '@shared/persistence/indexed-db-operation-observer.ts';
 
@@ -212,6 +214,58 @@ describe('two lanes over one conversation', () => {
     });
 });
 
+describe('a look whose read an arrival overtook', () => {
+    it.each(STORAGES)('on %s, writes nothing and looks again: it asks for nothing more', async (storage) => {
+        const dbName = `look-overtaken-${crypto.randomUUID()}`;
+        const toStores = () =>
+            createInboundTestStores({
+                namespace: 'look-overtaken',
+                storage,
+                observer: createPassThroughIndexedDbOperationObserver(),
+                dbName
+            });
+        const shared = toStores();
+        const arriving = createPage({ name: `look-overtaken-arriving-${storage}`, storage, stores: shared });
+        await admitFirstAndThird(arriving);
+        const held = holdConversationReads(storage === 'indexeddb' ? toStores() : shared);
+        const looking = createPage({ name: `look-overtaken-looking-${storage}`, storage, stores: held.stores });
+
+        // The look reads the conversation with its renewal due; 2 arrives and is delivered before the look commits.
+        vi.setSystemTime(T0 + 1_000);
+        const looked = runDueNow(looking);
+        await held.taken;
+        await arriving.runtime.admitIncomingMessage(session({ orderingKey: 'chat', seq: 2, priorSeq: 1 }), INBOUND_TEST_SOURCE);
+        await runDueNow(arriving);
+        held.release();
+        await looked;
+        for (let atMs = 1_250; atMs <= 8_000; atMs += 250) {
+            vi.setSystemTime(T0 + atMs);
+            await Promise.all([runDueNow(arriving), runDueNow(looking)]);
+        }
+
+        // The looking lane may send the arrival's first NACK, a row both lanes can claim; its look asks for nothing.
+        expect(toNewGapNacks(looking, 0, 0).filter((ask) => ask.number !== 1)).toEqual([]);
+        expect([...deliveredSeqs(arriving), ...deliveredSeqs(looking)].sort()).toEqual([1, 2, 3]);
+    });
+});
+
+describe('a copy already stored when its gap gives up', () => {
+    it.each(STORAGES)('on %s, is admitted before a look may skip past it', async (storage) => {
+        const page = createPage({ name: `look-stored-${storage}`, storage });
+        await admitFirstAndThird(page);
+        for (let atMs = 250; atMs < 7_000; atMs += 250) {
+            vi.setSystemTime(T0 + atMs);
+            await runDueNow(page);
+        }
+
+        vi.setSystemTime(T0 + 7_000);
+        await page.runtime.retainIncomingMessage(session({ orderingKey: 'chat', seq: 2, priorSeq: 1 }), INBOUND_TEST_SOURCE);
+        await runDueNow(page);
+
+        expect(deliveredSeqs(page)).toEqual([1, 2, 3]);
+    });
+});
+
 describe('a skip whose position passes sequences no delivery after it completes', () => {
     it.each(STORAGES)('on %s, makes the delivery still owed below a skip that releases nothing reach past it', async (storage) => {
         const resyncs: ALInboundResyncRequired[] = [];
@@ -305,6 +359,35 @@ async function startPage(input: PageInput): Promise<InboundTestRuntime> {
 async function admitFirstAndThird(page: InboundTestRuntime, durability?: 'local-inbox'): Promise<void> {
     await page.runtime.admitIncomingMessage(session({ orderingKey: 'chat', seq: 1, priorSeq: 0, durability }), INBOUND_TEST_SOURCE);
     await page.runtime.admitIncomingMessage(session({ orderingKey: 'chat', seq: 3, priorSeq: 2, durability }), INBOUND_TEST_SOURCE);
+}
+
+interface HeldConversationReads {
+    readonly stores: ALInboundRuntimeStores;
+    /** Settles once a look has read a conversation and is held before it computes. */
+    readonly taken: Promise<void>;
+    release(): void;
+}
+
+/** Stores whose track reads wait for `release` once read, so another lane can commit in between. */
+function holdConversationReads(stores: ALInboundRuntimeStores): HeldConversationReads {
+    const taken = Promise.withResolvers<void>();
+    const released = Promise.withResolvers<void>();
+    const store = stores.admissionStore;
+    const admissionStore = new Proxy(store, {
+        get(target, key) {
+            if (key === 'readOrderingTrack') {
+                return async (input: ReadALInboundOrderingTrackInput) => {
+                    const read = await target.readOrderingTrack(input);
+                    taken.resolve();
+                    await released.promise;
+                    return read;
+                };
+            }
+            const value: unknown = Reflect.get(target, key, target);
+            return typeof value === 'function' ? value.bind(target) : value;
+        }
+    });
+    return { stores: { ...stores, admissionStore }, taken: taken.promise, release: () => released.resolve() };
 }
 
 interface EngineRun {

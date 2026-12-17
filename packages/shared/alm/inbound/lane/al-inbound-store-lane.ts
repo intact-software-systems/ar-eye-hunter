@@ -75,8 +75,11 @@ import {
     type ALInboundClaimedControlSend,
     type ALInboundWorkSelector
 } from '../read-al-inbound-work-selection.ts';
-import { ALSessionConversationLook } from '../session-conversation/al-session-conversation-look.ts';
-import type { ALInboundRotationPage } from './al-inbound-rotation-page.ts';
+import {
+    createALInboundConversationLook,
+    type ALInboundConversationLook
+} from '../session-conversation/al-session-conversation-look.ts';
+import { toEarliestALInboundReadyAtMs, type ALInboundRotationPage } from './al-inbound-rotation-page.ts';
 import { toALInboundSuccessionResult } from './claim-al-inbound-ordered-successor.ts';
 import {
     AL_INBOUND_ROTATION_WINDOW_UNOPENED,
@@ -135,7 +138,7 @@ export class ALInboundStoreLane {
     private readonly delivery: ALInboundAdmittedDelivery;
     private readonly gapRenewal: ALInboundGapRenewal;
     /** A session's look at its conversations; none at the WS server, whose gaps keep their timers. */
-    private readonly conversationLook: ALSessionConversationLook | undefined;
+    private readonly conversationLook: ALInboundConversationLook;
     private readonly workSelector: ALInboundWorkSelector;
     private readonly work: ALWorkLoop<ALInboundOrderedDelivery.Position>;
     private readonly storageRecovery: ALStorageRecoveryReporter | undefined;
@@ -152,9 +155,7 @@ export class ALInboundStoreLane {
         this.dependencies = toALInboundLaneDependencies(input);
         const workPort = createALInboundLaneWorkPort(this.dependencies);
         const gapRenewalStretch = computeALGapRenewalStretch(input.runtime.random);
-        this.conversationLook = this.dependencies.orderingObserver === 'addressed'
-            ? new ALSessionConversationLook(this.dependencies)
-            : undefined;
+        this.conversationLook = createALInboundConversationLook(this.dependencies);
         this.admission = new ALInboundMessageAdmission({
             ...this.dependencies,
             workPort,
@@ -223,7 +224,7 @@ export class ALInboundStoreLane {
 
     /** Another runtime of the session admitted to this lane's work type; inbound commits name no rows. */
     applyForeignCommit(): void {
-        this.conversationLook?.forget();
+        this.conversationLook.forget();
         this.commitWork();
     }
 
@@ -368,38 +369,14 @@ export class ALInboundStoreLane {
      */
     private async selectInboundWork(port: ALWorkQueuePort, pageSize: number): Promise<ALWorkReadySelection> {
         this.evictWhenDue();
-        const claimed = await this.workSelector.selectReady(port, pageSize);
-        const looked = await this.lookAtConversations(claimed);
-        // A batch that claimed nothing claims what the look wrote at once, rather than in the batch its commit wakes.
-        const selection = looked.wroteWork && claimed.claims.length === 0
-            ? await this.workSelector.selectReady(port, pageSize)
-            : claimed;
+        const selection = await this.conversationLook.selectAfter(
+            () => this.workSelector.selectReady(port, pageSize),
+            () => this.commitWork()
+        );
         if (this.workSelector.isHeadReadPending()) {
             this.work.committed(AL_WORK_UNDESCRIBED_COMMIT);
         }
-        const { nextLookAtMs } = looked;
-        return nextLookAtMs === undefined
-            ? selection
-            : { ...selection, nextReadyAtMs: Math.min(selection.nextReadyAtMs ?? nextLookAtMs, nextLookAtMs) };
-    }
-
-    /**
-     * The look runs after the arrivals a batch claimed: copies already stored go before a skip, so a batch that claimed
-     * an admission looks at the next. Its own commit is announced as a replay's is.
-     */
-    private async lookAtConversations(selection: ALWorkReadySelection): Promise<ALSessionConversationLook.Result> {
-        if (this.conversationLook === undefined) {
-            return { wroteWork: false, nextLookAtMs: undefined };
-        }
-        const { namespace } = this.input.stores.admissionStore;
-        if (selection.claims.some((claim) => mayAdmitCopy(claim, namespace))) {
-            return { wroteWork: false, nextLookAtMs: this.readNowMs() };
-        }
-        const looked = await this.conversationLook.run();
-        if (looked.wroteWork) {
-            this.commitWork();
-        }
-        return looked;
+        return selection;
     }
 
     /**
@@ -408,11 +385,11 @@ export class ALInboundStoreLane {
      */
     private async readNextReadyAtMs(port: ALWorkQueuePort, nowMs: number): Promise<number | undefined> {
         this.evictWhenDue();
-        return await this.readiness.readOpenedStore(async () => {
-            const workAtMs = await this.workSelector.readNextReadyAtMs(port, nowMs);
-            const lookAtMs = await this.conversationLook?.readNextLookAtMs(nowMs);
-            return lookAtMs === undefined ? workAtMs : Math.min(workAtMs ?? lookAtMs, lookAtMs);
-        }, undefined);
+        return await this.readiness.readOpenedStore(async () =>
+            toEarliestALInboundReadyAtMs(
+                await this.workSelector.readNextReadyAtMs(port, nowMs),
+                await this.conversationLook.readNextLookAtMs(nowMs)
+            ), undefined);
     }
 
     /** The memory pair has no eviction loop of its own: its round sweeps it, at most once per interval. */
@@ -838,14 +815,4 @@ function toALInboundReplayOutcome(
     return outcome.kind === 'not-ready'
         ? { status: 'not-ready', readyAtMs: nowMs + outcome.retryAfterMs }
         : { status: 'non-retryable' };
-}
-
-/** Whether a claimed row may admit a copy: an admission, or a row whose kind does not decode, which ranks with one. */
-function mayAdmitCopy(claim: ALWorkClaim, namespace: string): boolean {
-    try {
-        return decodeALInboundWorkEntry(claim.entry, namespace).payload.kind === 'admit-message';
-    }
-    catch {
-        return true;
-    }
 }

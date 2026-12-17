@@ -16,9 +16,8 @@ import type { ALOrderingObserver } from '../admission/resolve-al-ordering-observ
 import type { ALInboundMessageReference } from '../al-inbound-canonical-message.ts';
 import { computeALGapRenewalDelayMs } from '../gap-renewal/compute-al-inbound-gap-renewal.ts';
 
-/** What a gap's asks send: the copy that revealed it, the peer its gap NACK went to, and whether that NACK was signed. */
+/** What a gap's asks send: the peer the gap NACK of the copy that revealed it went to, and whether that NACK was signed. */
 export interface ALSessionGapAsk {
-    readonly message: ALInboundMessageReference;
     readonly toPeerId: string;
     readonly traceId: string;
     readonly signsForRecipient: boolean;
@@ -26,6 +25,8 @@ export interface ALSessionGapAsk {
 
 /** When a gap asks again and gives up, and what it asks with: fixed by the admission that wrote the gap's opening. */
 export interface ALSessionGapTerms {
+    /** The copy that revealed the gap, which its asks name. */
+    readonly message: ALInboundMessageReference;
     /** The carrier of the copy that revealed the gap: only that carrier's lane can resolve the peer it asks. */
     readonly carrier: ALDeliveryCarrier;
     /** The instants left, lowest first: each but the last asks again, the last gives up. Never empty. */
@@ -65,6 +66,7 @@ export function toALObservedOrderingSnapshot(
 }
 
 export interface ToALSessionGapTermsInput {
+    readonly message: ALInboundMessageReference;
     readonly carrier: ALDeliveryCarrier;
     readonly ask: ALSessionGapAsk | null;
     /** When the gap opened. */
@@ -88,7 +90,8 @@ export function toALSessionGapTerms(input: ToALSessionGapTermsInput): ALSessionG
         atMs += delayMs;
         dueAtMs.push(atMs);
     }
-    return { carrier: input.carrier, dueAtMs: input.ask === null ? [atMs] : dueAtMs, ask: input.ask };
+    const { message, carrier, ask } = input;
+    return { message, carrier, dueAtMs: ask === null ? [atMs] : dueAtMs, ask };
 }
 
 /** The record with the gaps an arrival opened, under the terms the admission that commits it gives them. */
@@ -133,10 +136,11 @@ export function decodeALSessionConversationGaps(
     return gaps;
 }
 
-const GAP_FIELDS = ['from', 'to', 'carrier', 'dueAtMs', 'ask'] as const;
-const ASK_FIELDS = ['message', 'toPeerId', 'traceId', 'signsForRecipient'] as const;
+const GAP_FIELDS = ['from', 'to', 'message', 'carrier', 'dueAtMs', 'ask'] as const;
+const ASK_FIELDS = ['toPeerId', 'traceId', 'signsForRecipient'] as const;
 
-function decodeGapTerms(entry: Readonly<Record<string, unknown>>): ALSessionGapTerms {
+function decodeGapTerms(value: unknown): ALSessionGapTerms {
+    const entry = decodeALAdmissionRecord(value, GAP_FIELDS);
     const dueAtMs = decodeALAdmissionArray(entry.dueAtMs, decodeALAdmissionNumber);
     const ask = entry.ask === null ? null : decodeGapAsk(entry.ask);
     const most = ask === null ? 1 : AL_MESSAGE_RESOURCE_LIMITS.gapRenewalIntervalsMs.length;
@@ -145,17 +149,21 @@ function decodeGapTerms(entry: Readonly<Record<string, unknown>>): ALSessionGapT
     ) {
         throw new TypeError('Persisted conversation gap must hold its give-up and at most its asks, in order');
     }
-    return { carrier: decodeALAdmissionCarrier(entry.carrier), dueAtMs, ask };
+    const message = decodeALAdmissionRecord(entry.message, ['senderId', 'msgId']);
+    return {
+        message: { senderId: decodeALAdmissionString(message.senderId), msgId: decodeALAdmissionString(message.msgId) },
+        carrier: decodeALAdmissionCarrier(entry.carrier),
+        dueAtMs,
+        ask
+    };
 }
 
 function decodeGapAsk(value: unknown): ALSessionGapAsk {
     const ask = decodeALAdmissionRecord(value, ASK_FIELDS);
-    const message = decodeALAdmissionRecord(ask.message, ['senderId', 'msgId']);
     if (typeof ask.signsForRecipient !== 'boolean') {
         throw new TypeError('Persisted conversation gap ask must say whether it signs');
     }
     return {
-        message: { senderId: decodeALAdmissionString(message.senderId), msgId: decodeALAdmissionString(message.msgId) },
         toPeerId: decodeALAdmissionString(ask.toPeerId),
         traceId: decodeALAdmissionString(ask.traceId),
         signsForRecipient: ask.signsForRecipient

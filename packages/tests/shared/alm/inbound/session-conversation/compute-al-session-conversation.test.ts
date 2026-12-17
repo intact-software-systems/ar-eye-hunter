@@ -18,9 +18,10 @@ const NOW_MS = 1_800_000_000_000;
 
 /** The terms every gap of `conversation` holds: an arrival keeps a gap's terms, whatever it cuts from it. */
 const TERMS: ALSessionGapTerms = {
+    message: { senderId: 'origin', msgId: 'revealing' },
     carrier: 'ws',
     dueAtMs: [NOW_MS + 1_000, NOW_MS + 3_000, NOW_MS + 7_000],
-    ask: { message: { senderId: 'origin', msgId: 'revealing' }, toPeerId: 'origin', traceId: 'trace', signsForRecipient: true }
+    ask: { toPeerId: 'origin', traceId: 'trace', signsForRecipient: true }
 };
 
 /** A conversation at `lastContiguousSeq`, holding `bufferedSeqs`, its open gaps written `[from, through]` under `TERMS`. */
@@ -319,15 +320,17 @@ describe('the terms a gap opens under', () => {
         { stretch: 1, dueAtMs: [1_000, 3_000, 7_000] },
         { stretch: 1.5, dueAtMs: [1_500, 4_500, 10_500] }
     ])('asks after 1 and 3 s and gives up after 7 s, every interval stretched by $stretch', ({ stretch, dueAtMs }) => {
-        expect(toALSessionGapTerms({ carrier: 'rtc', ask: TERMS.ask, nowMs: NOW_MS, stretch })).toEqual({
-            carrier: 'rtc',
-            dueAtMs: dueAtMs.map((delayMs) => NOW_MS + delayMs),
-            ask: TERMS.ask
-        });
+        expect(toALSessionGapTerms({ message: TERMS.message, carrier: 'rtc', ask: TERMS.ask, nowMs: NOW_MS, stretch }))
+            .toEqual({
+                message: TERMS.message,
+                carrier: 'rtc',
+                dueAtMs: dueAtMs.map((delayMs) => NOW_MS + delayMs),
+                ask: TERMS.ask
+            });
     });
 
     it('holds only the give-up for a gap whose copy allows no repair', () => {
-        expect(toALSessionGapTerms({ carrier: 'ws', ask: null, nowMs: NOW_MS, stretch: 1 }).dueAtMs)
+        expect(toALSessionGapTerms({ message: TERMS.message, carrier: 'ws', ask: null, nowMs: NOW_MS, stretch: 1 }).dueAtMs)
             .toEqual([NOW_MS + 7_000]);
     });
 });
@@ -609,7 +612,7 @@ describe('a look at a conversation: each gap asks at its times and the lowest is
         },
         {
             name: 'a gap whose copy allows no repair never asks, and is given up at its give-up',
-            gaps: [{ from: 3, to: 3, carrier: 'ws', dueAtMs: [NOW_MS + 7_000], ask: null }],
+            gaps: [{ from: 3, to: 3, message: TERMS.message, carrier: 'ws', dueAtMs: [NOW_MS + 7_000], ask: null }],
             atMs: 1_000,
             expected: {
                 changed: false,
@@ -619,7 +622,7 @@ describe('a look at a conversation: each gap asks at its times and the lowest is
                 skippedRanges: [],
                 nextLookAtMs: NOW_MS + 7_000,
                 position: 2,
-                gaps: [{ from: 3, to: 3, carrier: 'ws', dueAtMs: [NOW_MS + 7_000], ask: null }],
+                gaps: [{ from: 3, to: 3, message: TERMS.message, carrier: 'ws', dueAtMs: [NOW_MS + 7_000], ask: null }],
                 asks: []
             }
         }

@@ -1,26 +1,32 @@
 import type { ALDeliveryCarrier } from '../../../al-contracts/al-control-value-codec.ts';
 import { resolveALMessageExpireAtMs } from '../../../al-contracts/expiry/resolve-al-message-expire-at-ms.ts';
 import { LatestRepository } from '../../../cache/LatestRepository.ts';
+import type { ALWorkReadySelection } from '../../work/al-work-loop.ts';
+import type { ALWorkClaim } from '../../work/al-work-queue-port.ts';
 import { computeALInboundWaitedSeq } from '../admission/al-inbound-delivery-progress.ts';
+import type { ALOrderingObserver } from '../admission/resolve-al-ordering-observer-role.ts';
 import type {
     ALInboundAdmissionMutation,
     ALInboundAdmissionStore,
-    ALInboundPlanner,
-    ALSessionConversationRead,
-    ALSessionConversationStep
+    ALInboundPlanner
 } from '../al-inbound-admission-store.ts';
-import { toALInboundMessageReference } from '../al-inbound-canonical-message.ts';
+import { toALInboundMessageReference, type ALInboundMessageReference } from '../al-inbound-canonical-message.ts';
 import { shouldRetryALInboundDelivery, toALInboundReleaseEffectId } from '../al-inbound-effect-intent.ts';
 import type { ALInboundMessageRuntime } from '../al-inbound-message-runtime.ts';
 import type { ALInboundResolvedDeliverySnapshot } from '../al-inbound-ordering-validation.ts';
 import { computeALInboundStoredPlanningObservations } from '../al-inbound-planner-snapshot.ts';
 import type { ALInboundRuntimeDiagnosticsSink } from '../al-inbound-runtime-diagnostics.ts';
-import { computeALInboundWorkEntry, type ALInboundDurableEffectWrite } from '../al-inbound-work-entry.ts';
+import {
+    computeALInboundWorkEntry,
+    decodeALInboundWorkEntry,
+    type ALInboundDurableEffectWrite
+} from '../al-inbound-work-entry.ts';
 import {
     computeALInboundGapAskWrites,
     readALInboundGapAskRelayHops,
     resolveALInboundGapAskPeerId
 } from '../gap-renewal/al-inbound-gap-ask.ts';
+import { toEarliestALInboundReadyAtMs } from '../lane/al-inbound-rotation-page.ts';
 import {
     readALInboundEffectFacts,
     type ALInboundEffectPreparationDependencies
@@ -30,7 +36,12 @@ import {
     signALInboundReceiptEffects,
     type ALInboundReceiptProofs
 } from '../receipt-proof/sign-al-inbound-receipt-controls.ts';
-import { isALSessionConversation } from './al-session-conversation.ts';
+import {
+    toALSessionConversationRead,
+    type ALSessionConversationRead,
+    type ALSessionConversationStep
+} from './al-session-conversation-read.ts';
+import { isALSessionConversation, type ALSessionConversation } from './al-session-conversation.ts';
 import {
     computeALSessionDue,
     computeALSessionLookAtMs,
@@ -46,7 +57,7 @@ export namespace ALSessionConversationLook {
             | 'retention'
             | 'orderingTrackTtlMs'
             | 'listConversations'
-            | 'readConversation'
+            | 'readOrderingTrack'
             | 'commitConversationStep'
             | 'readDeliverySurface'
         >;
@@ -74,6 +85,38 @@ export namespace ALSessionConversationLook {
     }
 }
 
+/** What a lane asks of its session's look; the WS server's lane holds one that never looks, its gaps keeping timers. */
+export interface ALInboundConversationLook {
+    /** When the lane must next look; `undefined` for never. */
+    readNextLookAtMs(nowMs: number): Promise<number | undefined>;
+    forget(): void;
+    noteCommitted(mutations: readonly ALInboundAdmissionMutation[]): void;
+    /**
+     * Selects the ready rows and looks after what they claimed, waking the worker for what the look wrote; the selection
+     * answers the earlier of its next row and the next look.
+     */
+    selectAfter(
+        selectReady: () => Promise<ALWorkReadySelection>,
+        wakeWork: () => void
+    ): Promise<ALWorkReadySelection>;
+}
+
+const AL_INBOUND_UNLOOKED_CONVERSATIONS: ALInboundConversationLook = {
+    readNextLookAtMs: async () => undefined,
+    forget: () => undefined,
+    noteCommitted: () => undefined,
+    selectAfter: async (selectReady) => await selectReady()
+};
+
+/** A session's lane looks at its conversations; the WS server's lane (`every-track`) never does. */
+export function createALInboundConversationLook(
+    dependencies: ALSessionConversationLook.Dependencies & Readonly<{ orderingObserver: ALOrderingObserver; }>
+): ALInboundConversationLook {
+    return dependencies.orderingObserver === 'addressed'
+        ? new ALSessionConversationLook(dependencies)
+        : AL_INBOUND_UNLOOKED_CONVERSATIONS;
+}
+
 /** How often a lane lists its conversations again, so a memory it was not told of is right within this. */
 export const AL_SESSION_CONVERSATION_LIST_INTERVAL_MS = 3_000;
 
@@ -86,10 +129,10 @@ export const AL_SESSION_CONVERSATION_LIST_INTERVAL_MS = 3_000;
  * Each look commits under a guard on the record, the held copies and the progress, so two lanes or two tabs on one
  * record send one ask and one skip.
  */
-export class ALSessionConversationLook {
+export class ALSessionConversationLook implements ALInboundConversationLook {
     private readonly dependencies: ALSessionConversationLook.Dependencies;
     /** The next look, by conversation track. */
-    private readonly lookAtMs = new LatestRepository<string, number>();
+    private readonly looks = new LatestRepository<string, RememberedLook>();
     private listedAtMs: number | undefined;
 
     constructor(dependencies: ALSessionConversationLook.Dependencies) {
@@ -99,7 +142,8 @@ export class ALSessionConversationLook {
     /** The earliest look this lane remembers, or its next list. */
     async readNextLookAtMs(nowMs: number): Promise<number> {
         const listedAtMs = await this.listWhenDue(nowMs);
-        return Math.min(listedAtMs + AL_SESSION_CONVERSATION_LIST_INTERVAL_MS, ...this.lookAtMs.readAllValues());
+        const lookAtMs = this.looks.readAllValues().map((look) => look.atMs);
+        return Math.min(listedAtMs + AL_SESSION_CONVERSATION_LIST_INTERVAL_MS, ...lookAtMs);
     }
 
     /** Another tab committed: the next probe lists every record again. */
@@ -112,22 +156,49 @@ export class ALSessionConversationLook {
         const nowMs = this.dependencies.clock.nowMs();
         for (const mutation of mutations) {
             if (mutation.kind === 'set-ordering' && isALSessionConversation(mutation.snapshot)) {
-                this.remember(
-                    mutation.trackKey,
-                    computeALSessionLookAtMs(mutation.snapshot, this.dependencies.carrier, nowMs)
-                );
+                this.remember(mutation.trackKey, mutation.snapshot, nowMs);
             }
         }
     }
 
+    /** A selection that claimed nothing selects again at once when the look wrote, rather than in the batch it wakes. */
+    async selectAfter(
+        selectReady: () => Promise<ALWorkReadySelection>,
+        wakeWork: () => void
+    ): Promise<ALWorkReadySelection> {
+        const claimed = await selectReady();
+        const looked = await this.runAfter(claimed.claims);
+        if (looked.wroteWork) {
+            wakeWork();
+        }
+        const selection = looked.wroteWork && claimed.claims.length === 0 ? await selectReady() : claimed;
+        return {
+            ...selection,
+            nextReadyAtMs: toEarliestALInboundReadyAtMs(selection.nextReadyAtMs, looked.nextLookAtMs)
+        };
+    }
+
+    /**
+     * Looks at every conversation due now, after the rows a batch claimed: copies already stored go before a skip, so a
+     * batch that claimed an admission looks at the next instead.
+     */
+    private async runAfter(claims: readonly ALWorkClaim[]): Promise<ALSessionConversationLook.Result> {
+        const { namespace } = this.dependencies.admissionStore;
+        if (claims.some((claim) => mayAdmitCopy(claim, namespace))) {
+            return { wroteWork: false, nextLookAtMs: this.dependencies.clock.nowMs() };
+        }
+        return await this.run();
+    }
+
     /** Looks at every conversation due now. */
-    async run(): Promise<ALSessionConversationLook.Result> {
+    private async run(): Promise<ALSessionConversationLook.Result> {
         const nowMs = this.dependencies.clock.nowMs();
         await this.listWhenDue(nowMs);
         let wroteWork = false;
-        for (const [trackKey, value] of [...this.lookAtMs.entriesView()]) {
-            if ((value.read() ?? Number.POSITIVE_INFINITY) <= nowMs) {
-                wroteWork = await this.lookAt(trackKey, nowMs) || wroteWork;
+        for (const [trackKey, value] of [...this.looks.entriesView()]) {
+            const look = value.read();
+            if (look !== undefined && look.atMs <= nowMs) {
+                wroteWork = await this.lookAt(trackKey, look, nowMs) || wroteWork;
             }
         }
         return { wroteWork, nextLookAtMs: await this.readNextLookAtMs(nowMs) };
@@ -138,31 +209,36 @@ export class ALSessionConversationLook {
             return this.listedAtMs;
         }
         const listings = await this.dependencies.admissionStore.listConversations(nowMs);
-        this.lookAtMs.clearAll();
+        this.looks.clearAll();
         for (const { trackKey, conversation } of listings) {
-            this.remember(trackKey, computeALSessionLookAtMs(conversation, this.dependencies.carrier, nowMs));
+            this.remember(trackKey, conversation, nowMs);
         }
         this.listedAtMs = nowMs;
         return nowMs;
     }
 
-    private remember(trackKey: string, lookAtMs: number | undefined): void {
-        if (lookAtMs === undefined) {
-            this.lookAtMs.delete(trackKey);
+    /** The record's next look, named by its lowest gap's copy; a record with no gap is forgotten. */
+    private remember(trackKey: string, conversation: ALSessionConversation, nowMs: number): void {
+        const atMs = computeALSessionLookAtMs(conversation, this.dependencies.carrier, nowMs);
+        const [lowest] = conversation.gaps;
+        if (atMs === undefined || lowest === undefined) {
+            this.looks.delete(trackKey);
             return;
         }
-        this.lookAtMs.set(trackKey, lookAtMs);
+        this.looks.set(trackKey, { atMs, message: lowest.message });
     }
 
     /**
-     * Reads the conversation, takes the due rule's step and commits it under the read's guard. A step that may skip is
-     * taken again without skipping while the lowest held copy may not be delivered. A lost commit looks again at once.
+     * Reads the conversation, takes the due rule's step and commits it under the read's guard, as an admission commits:
+     * the guard reads the track's rows and its lowest gap's copy's again. A step that may skip is taken again without
+     * skipping while the lowest held copy may not be delivered. A lost commit looks again at once.
      */
-    private async lookAt(trackKey: string, nowMs: number): Promise<boolean> {
+    private async lookAt(trackKey: string, look: RememberedLook, nowMs: number): Promise<boolean> {
         const { admissionStore, carrier } = this.dependencies;
-        const read = await admissionStore.readConversation(trackKey, nowMs);
+        const track = await admissionStore.readOrderingTrack({ trackKey, message: look.message, nowMs });
+        const read = toALSessionConversationRead(trackKey, track);
         if (read.conversation === undefined) {
-            this.remember(trackKey, undefined);
+            this.looks.delete(trackKey);
             return false;
         }
         const due = {
@@ -177,18 +253,24 @@ export class ALSessionConversationLook {
             ? computeALSessionDue({ ...due, maySkip: false })
             : skipping;
         if (!step.changed) {
-            this.remember(trackKey, step.nextLookAtMs);
+            this.remember(trackKey, read.conversation, nowMs);
             return false;
         }
         const commit = await this.computeCommit(read, step, {
             positionBefore: read.conversation.lastContiguousSeq,
             lastOwedSeq: due.lastOwedSeq
         });
-        if (await admissionStore.commitConversationStep(read, commit) === 'conflict') {
-            this.remember(trackKey, nowMs);
+        const status = await admissionStore.commitConversationStep({
+            admissionExpiresAtMs: null,
+            senderId: look.message.senderId,
+            observations: track.observations,
+            ...commit
+        });
+        if (status !== 'committed') {
+            this.looks.set(trackKey, { ...look, atMs: nowMs });
             return false;
         }
-        this.remember(trackKey, step.nextLookAtMs);
+        this.remember(trackKey, step.next, nowMs);
         return commit.durableEffects.length > 0;
     }
 
@@ -242,7 +324,7 @@ export class ALSessionConversationLook {
     ): Promise<readonly ALInboundDurableEffectWrite[]> {
         const { admissionStore, effectPreparation } = this.dependencies;
         const ask = gap.ask!;
-        const revealing = (await admissionStore.readDeliverySurface(ask.message, read.nowMs))?.msg;
+        const revealing = (await admissionStore.readDeliverySurface(gap.message, read.nowMs))?.msg;
         const range = { from: gap.from, to: gap.to };
         const writes = computeALInboundGapAskWrites({
             namespace: admissionStore.namespace,
@@ -251,7 +333,7 @@ export class ALSessionConversationLook {
             missingRanges: [range],
             lastContiguousSeq: step.next.lastContiguousSeq,
             requestNumber,
-            message: ask.message,
+            message: gap.message,
             traceId: ask.traceId,
             toPeerId: resolveALInboundGapAskPeerId({
                 recordedPeerId: ask.toPeerId,
@@ -275,6 +357,22 @@ export class ALSessionConversationLook {
             diagnostics: this.dependencies.diagnostics
         });
     }
+}
+
+/** Whether a claimed row may admit a copy: an admission, or a row whose kind does not decode, which ranks with one. */
+function mayAdmitCopy(claim: ALWorkClaim, namespace: string): boolean {
+    try {
+        return decodeALInboundWorkEntry(claim.entry, namespace).payload.kind === 'admit-message';
+    }
+    catch {
+        return true;
+    }
+}
+
+/** When a lane next looks at a conversation, and the copy its lowest gap names, whose rows the look's guard reads. */
+interface RememberedLook {
+    readonly atMs: number;
+    readonly message: ALInboundMessageReference;
 }
 
 /** The highest released slot at or below `position` whose delivery has not completed. */

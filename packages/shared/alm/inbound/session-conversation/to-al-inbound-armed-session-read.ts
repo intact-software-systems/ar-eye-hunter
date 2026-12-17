@@ -36,7 +36,6 @@ export function toALInboundArmedSessionRead(
     }
     const { gapNack } = input;
     const ask: ALSessionGapAsk | null = gapNack === undefined ? null : {
-        message: toALInboundMessageReference(read.msg),
         toPeerId: gapNack.payload.toPeerId,
         traceId: read.msg.id.traceId,
         signsForRecipient: isALInboundRecipientReceiptIntent(
@@ -45,6 +44,7 @@ export function toALInboundArmedSessionRead(
         )
     };
     const terms = toALSessionGapTerms({
+        message: toALInboundMessageReference(read.msg),
         carrier: gapNack?.carrier ?? toALDeliveryCarrier(read.source),
         ask,
         nowMs: read.nowMs,
