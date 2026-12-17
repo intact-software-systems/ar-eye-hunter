@@ -379,8 +379,8 @@ describe('the recorded rtc job of run 49867042089 at f65d490874, sender\'s track
     });
 
     it('fails without the relay\'s loss', () => {
-        const losses = { sender: track.losses.sender!, receiver: { arm: 0, release: 0 }, 'recipient-b': { arm: 0, release: 0 } };
-        expect(assess(toRecordedRun(track, (run) => ({ ...run, losses })))).toEqual([NO_LOSS]);
+        const relays = { receiver: { arm: 0, release: 0 }, 'recipient-b': { arm: 0, release: 0 } };
+        expect(assess(toRecordedRun(track, (run) => ({ ...run, losses: { ...run.losses, ...relays } })))).toEqual([NO_LOSS]);
     });
 
     it('fails when no repair is stored', () => {
