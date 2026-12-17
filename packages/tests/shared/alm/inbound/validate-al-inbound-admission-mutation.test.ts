@@ -281,7 +281,10 @@ describe('validateALInboundAdmissionMutation delivery progress', () => {
         const bundle = toMovingBundle([moved, looked]);
         const observed = {
             ...bundle.observations,
-            ordering: { ...bundle.observations.ordering!, buffered: [owed.kind === 'set-buffered' ? owed.snapshot : undefined!] }
+            ordering: {
+                ...bundle.observations.ordering!,
+                buffered: owed.kind === 'set-buffered' ? [{ ...owed.snapshot, ownerRetainUntilMs: 1_000 }] : []
+            }
         };
 
         expect(validateALInboundAdmissionMutation(looked, { ...bundle, observations: observed }, 'passed'))
