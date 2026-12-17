@@ -304,7 +304,7 @@ describe('a session whose held copy said a sequence was for others and then expi
                 session({ seq: 4, priorSeq: 2, ttlMs: 2_000 }),
                 { advanceMs: 500 },
                 session({ seq: 5, priorSeq: 4, ttlMs }),
-                { advanceMs: 6_000 },
+                ...wait(6_000, 250),
                 session({ seq: 2, priorSeq: 1 }),
                 ...wait(500, 250)
             ]);

@@ -9,6 +9,7 @@ import { resolveALMessageExpireAtMs } from '../../../al-contracts/expiry/resolve
 import type { ALBufferedOrderedMessageSnapshot } from '../../al-runtime-state-snapshots.ts';
 import { computeALOrderingMissingRanges } from '../../compute-al-ordering-observation.ts';
 import { toALOrderingTrackStartInput } from '../admission/is-al-ordering-track-start-owed.ts';
+import type { ALOrderingObserver } from '../admission/resolve-al-ordering-observer-role.ts';
 import type {
     ALInboundCommitBundle,
     ALInboundDurableEffect,
@@ -34,19 +35,22 @@ export interface ToALInboundGapRenewalEffectsInput {
 }
 
 /**
- * The ranges this arrival reveals missing for the first time: those above everything the track already held, since
- * every lower missing sequence was revealed by the arrival that first passed it and has its own timer (at a session
- * whatever that arrival's repair; at the WS server where it asked for repair).
+ * The ranges a held arrival reveals for the first time: those above everything the track already held, since every
+ * lower one was revealed by the arrival that first passed it and has its own timer. At the WS server the sequences the
+ * arrival found missing. At a session every sequence below the arrival, also those its record says are for others: such
+ * a sequence is missing again once the copy whose record said so is gone, and its timer then already runs (D1109).
  */
 export function computeALInboundNewlyMissingRanges(
     previous: ALOrderingTrackSnapshot | undefined,
-    observation: ALOrderingObservation
+    observation: ALOrderingObservation,
+    observer: ALOrderingObserver
 ): readonly ALSeqRange[] {
-    if (observation.status !== 'gap') {
+    if (observation.status !== 'gap' || observation.seq === undefined) {
         return [];
     }
     const heldThrough = Math.max(previous?.lastContiguousSeq ?? 0, ...(previous?.bufferedSeqs ?? []));
-    return observation.missingRanges.flatMap((range) =>
+    const revealed = observer === 'every-track' ? observation.missingRanges : [{ from: 1, to: observation.seq - 1 }];
+    return revealed.flatMap((range) =>
         range.to <= heldThrough ? [] : [{ from: Math.max(range.from, heldThrough + 1), to: range.to }]
     );
 }
@@ -96,19 +100,23 @@ export function isALInboundGapNackIntent(intent: ALInboundEffectIntent): boolean
 }
 
 /**
- * Whether a session's gap timer asks for its range when it renews: while a live copy held behind the range asks for
- * repair and found some of the range missing when it arrived, whichever copy armed the timer. A copy without repair
- * never causes a request, a later copy that asks for repair is asked for by the timer already running, and a sequence
- * no arrival found missing (one a lost record had said was not this session's) is never asked for (D1109).
+ * The runs of a session's still missing `missing` its timer asks for: those a live held copy that asks for repair found
+ * missing when it arrived, whichever copy armed the timer. A copy without repair never causes a request, a later copy
+ * that asks for repair is asked for by the timer already running, and a sequence no arrival found missing (one a record
+ * said was not this session's) is never asked for (D1109).
  */
-export function isALInboundGapRepairAsked(
-    range: ALSeqRange,
-    live: readonly Pick<ALBufferedOrderedMessageSnapshot, 'seq' | 'plan'>[]
-): boolean {
-    return live.some((copy) =>
-        copy.seq > range.to && copy.plan.effective.repair.algo !== 'none' &&
-        copy.plan.orderingRuntime.missingRanges.some((missing) => missing.from <= range.to && missing.to >= range.from)
+export function computeALInboundRepairAskedRanges(
+    missing: readonly ALSeqRange[],
+    live: readonly Pick<ALBufferedOrderedMessageSnapshot, 'plan'>[]
+): readonly ALSeqRange[] {
+    const found = live.flatMap((copy) =>
+        copy.plan.effective.repair.algo === 'none' ? [] : copy.plan.orderingRuntime.missingRanges
     );
+    return missing.flatMap((run) => {
+        const unasked = Array.from({ length: run.to - run.from + 1 }, (_, offset) => run.from + offset)
+            .filter((seq) => !found.some((range) => range.from <= seq && seq <= range.to));
+        return computeALOrderingMissingRanges(run.from, run.to + 1, new Set(unasked));
+    });
 }
 
 /**
@@ -146,25 +154,26 @@ export function toALInboundGapRenewalEffects(
         arrivalExpireAtMs ?? read.nowMs + read.retention.durableEffectTtlMs,
         read.nowMs + read.orderingTrackTtlMs
     );
-    return computeALInboundNewlyMissingRanges(read.orderingSnapshot, read.plan.orderingRuntime).map((range) => {
-        const payload: ALInboundGapRenewalEffect = {
-            kind: 'renew-gap',
-            trackKey,
-            range,
-            requestNumber: AL_FIRST_GAP_RENEWAL_REQUEST_NUMBER,
-            toPeerId,
-            message: toALInboundMessageReference(read.msg),
-            traceId: read.msg.id.traceId,
-            signsForRecipient: isALInboundRecipientReceiptIntent({ carrier, payload: GAP_NACK }, standing),
-            heldStart: session || (holdsStart && isALOrderingHeldStartRange({ range, start }))
-        };
-        return {
-            effectId: toALInboundGapRenewalEffectId(payload),
-            expireAtTimestamp: payload.heldStart ? heldStartExpireAtMs : arrivalExpireAtMs,
-            carrier,
-            payload
-        };
-    });
+    return computeALInboundNewlyMissingRanges(read.orderingSnapshot, read.plan.orderingRuntime, read.orderingObserver)
+        .map((range) => {
+            const payload: ALInboundGapRenewalEffect = {
+                kind: 'renew-gap',
+                trackKey,
+                range,
+                requestNumber: AL_FIRST_GAP_RENEWAL_REQUEST_NUMBER,
+                toPeerId,
+                message: toALInboundMessageReference(read.msg),
+                traceId: read.msg.id.traceId,
+                signsForRecipient: isALInboundRecipientReceiptIntent({ carrier, payload: GAP_NACK }, standing),
+                heldStart: session || (holdsStart && isALOrderingHeldStartRange({ range, start }))
+            };
+            return {
+                effectId: toALInboundGapRenewalEffectId(payload),
+                expireAtTimestamp: payload.heldStart ? heldStartExpireAtMs : arrivalExpireAtMs,
+                carrier,
+                payload
+            };
+        });
 }
 
 /** The same row, first claimable at `dueAtMs`. */

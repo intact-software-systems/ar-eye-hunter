@@ -1,5 +1,6 @@
 import type { ALMessage } from '../../../al-contracts/al-contract.ts';
 import { AL_FIRST_GAP_RENEWAL_REQUEST_NUMBER } from '../../../al-contracts/al-message-resource-limits.ts';
+import { resolveALMessageExpireAtMs } from '../../../al-contracts/expiry/resolve-al-message-expire-at-ms.ts';
 import { recordALInboundOrderingPosition } from '../admission/record-al-inbound-ordering-position.ts';
 import type {
     ALInboundCommitBundle,
@@ -26,7 +27,7 @@ import { computeALOrderingHeldEntry, type ALOrderingHeldEntry } from './compute-
 
 export const NOTHING_RENEWED: ALInboundGapRenewal.Result = { outcome: { status: 'completed' }, wroteWork: false };
 const HELD_ENTRY_RETRIED: ALInboundGapRenewal.Result = { outcome: { status: 'retry' }, wroteWork: false };
-export const HELD_END_COMMITTED: ALInboundGapRenewal.Result = { outcome: { status: 'completed' }, wroteWork: true };
+const HELD_END_COMMITTED: ALInboundGapRenewal.Result = { outcome: { status: 'completed' }, wroteWork: true };
 
 /** One end at the position: committed, waiting for the delivery there, or refused and run again. */
 type ALInboundHeldEndStep =
@@ -48,6 +49,15 @@ export namespace ALInboundGapHoldEnd {
         | 'diagnostics'
         | 'effectWorkerId'
     >;
+
+    /**
+     * An end's answer. `waitsFor` names the copy a session's end waits for while it may not deliver it, with the time
+     * its timer must live to: past the copy's expiry by the track's lifetime, so a run after that expiry passes it.
+     */
+    export interface Ended {
+        readonly result: ALInboundGapRenewal.Result;
+        readonly waitsFor: Readonly<{ msg: ALMessage; untilMs: number; }> | undefined;
+    }
 }
 
 /** The bounded hold's end a gap timer's last run commits, at a session at any position (D1109). */
@@ -64,8 +74,9 @@ export class ALInboundGapHoldEnd {
      * read again with the track, so a sequence that arrived since the timer's first read is not given up, and a range
      * filled meanwhile ends nothing. At a session one run ends every gap from the position through its own range, one
      * after the other (D1109): a gap below its range opened before it, so it is given up no earlier than 7 s after it
-     * opened. It waits, without spending an attempt, while a passing end waits for the delivery at the position. A refused
-     * commit runs the timer again, spending an attempt only when nothing committed before it.
+     * opened. At a session it waits, without spending an attempt, while a passing end waits for the delivery at the
+     * position and while the copy it would enter at may not be delivered at that moment; such a copy is passed once it
+     * expired. A refused commit runs the timer again, spending an attempt only when nothing committed before it.
      * `undefined` at the WS server, whose track keeps the behaviour before D1109: there the last request goes out as
      * before.
      */
@@ -73,8 +84,9 @@ export class ALInboundGapHoldEnd {
         effect: ALPersistedInboundEffect,
         payload: ALInboundGapRenewalEffect,
         facts: ALInboundEffectFacts
-    ): Promise<ALInboundGapRenewal.Result | undefined> {
+    ): Promise<ALInboundGapHoldEnd.Ended | undefined> {
         const session = this.dependencies.orderingObserver !== 'every-track';
+        const ended = (result: ALInboundGapRenewal.Result) => ({ result, waitsFor: undefined });
         let committed = false;
         for (;;) {
             const track = await this.dependencies.admissionStore.readOrderingTrack({
@@ -84,24 +96,33 @@ export class ALInboundGapHoldEnd {
             });
             const position = track.observations.ordering?.snapshot;
             if (position === undefined || computeALInboundStillMissingRanges(payload.range, position).length === 0) {
-                return committed ? HELD_END_COMMITTED : NOTHING_RENEWED;
+                return ended(committed ? HELD_END_COMMITTED : NOTHING_RENEWED);
             }
             const entry = this.computeHeldEntry(payload, track);
             if (entry === undefined) {
-                return committed ? this.waitForHoldEnd(facts, committed) : undefined;
+                return committed ? ended(this.waitForHoldEnd(facts, committed)) : undefined;
             }
             const step = await this.endAtPosition(payload, track, entry, facts);
+            if (step === undefined && session && entry.kind === 'entered') {
+                const expireAtMs = resolveALMessageExpireAtMs(entry.msg) ?? facts.observedAtEpochMs;
+                return {
+                    result: this.waitForHoldEnd(facts, committed),
+                    waitsFor: { msg: entry.msg, untilMs: expireAtMs + track.orderingTrackTtlMs }
+                };
+            }
             if (step === undefined) {
-                return committed ? this.waitForHoldEnd(facts, committed) : undefined;
+                return committed ? ended(this.waitForHoldEnd(facts, committed)) : undefined;
             }
             if (step.kind !== 'committed') {
-                return (session && step.kind === 'waits') || committed
-                    ? this.waitForHoldEnd(facts, committed)
-                    : HELD_ENTRY_RETRIED;
+                return ended(
+                    (session && step.kind === 'waits') || committed
+                        ? this.waitForHoldEnd(facts, committed)
+                        : HELD_ENTRY_RETRIED
+                );
             }
             committed = true;
             if (!session) {
-                return HELD_END_COMMITTED;
+                return ended(HELD_END_COMMITTED);
             }
             this.recordHoldEnd(effect, step.entry);
         }
@@ -132,13 +153,15 @@ export class ALInboundGapHoldEnd {
     }
 
     /**
-     * A session's end that waits, for a gap below or for the delivery at the position (which waits for a listener), runs
-     * again a first renewal interval later without spending an attempt, so the wait lasts while the timer lives, the
-     * track's lifetime from the reveal.
+     * A session's end that waits runs again without spending an attempt: at once after an end it committed, whose
+     * delivery may already be done; else a first renewal interval later, so an absent listener or a copy that may not be
+     * delivered yet costs one run an interval. The wait lasts while the timer lives, the track's lifetime from the reveal.
      */
-    private waitForHoldEnd(facts: ALInboundEffectFacts, wroteWork: boolean): ALInboundGapRenewal.Result {
-        const delayMs = computeALGapRenewalDelayMs(AL_FIRST_GAP_RENEWAL_REQUEST_NUMBER, this.dependencies.stretch)!;
-        return { outcome: { status: 'not-ready', readyAtMs: facts.observedAtEpochMs + delayMs }, wroteWork };
+    private waitForHoldEnd(facts: ALInboundEffectFacts, committed: boolean): ALInboundGapRenewal.Result {
+        const delayMs = committed
+            ? 0
+            : computeALGapRenewalDelayMs(AL_FIRST_GAP_RENEWAL_REQUEST_NUMBER, this.dependencies.stretch)!;
+        return { outcome: { status: 'not-ready', readyAtMs: facts.observedAtEpochMs + delayMs }, wroteWork: committed };
     }
 
     /**

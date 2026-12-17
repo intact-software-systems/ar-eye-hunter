@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest';
 
 import type { ALOrderingObservation, ALOrderingTrackSnapshot, ALSeqRange } from '@shared/al-contracts/al-runtime.ts';
+import type { ALBufferedOrderedMessageSnapshot } from '@shared/alm/al-runtime-state-snapshots.ts';
 import { validateALInboundCommitBundle } from '@shared/alm/inbound/admission/validate-al-inbound-commit-bundle.ts';
 import type {
     ALInboundCommitBundle,
@@ -12,6 +13,7 @@ import {
     computeALGapRenewalDelayMs,
     computeALGapRenewalStretch,
     computeALInboundNewlyMissingRanges,
+    computeALInboundRepairAskedRanges,
     computeALInboundStillMissingRanges,
     isALInboundMessageRetainingWork
 } from '@shared/alm/inbound/gap-renewal/compute-al-inbound-gap-renewal.ts';
@@ -30,28 +32,63 @@ describe('computeALInboundNewlyMissingRanges', () => {
             name: 'no snapshot and an arrival at 3',
             previous: undefined,
             observation: toGap(3, 1, [{ from: 1, to: 2 }]),
-            expected: [{ from: 1, to: 2 }]
+            atServer: [{ from: 1, to: 2 }],
+            atSession: [{ from: 1, to: 2 }]
         },
         {
             name: 'a buffered 2 and an arrival at 5',
             previous: toSnapshot(0, [2]),
             observation: toGap(5, 1, [{ from: 1, to: 1 }, { from: 3, to: 4 }]),
-            expected: [{ from: 3, to: 4 }]
+            atServer: [{ from: 3, to: 4 }],
+            atSession: [{ from: 3, to: 4 }]
+        },
+        {
+            name: 'a buffered 2 and an arrival at 6 whose record says 4 is for others',
+            previous: toSnapshot(0, [2]),
+            observation: toGap(6, 1, [{ from: 1, to: 1 }, { from: 3, to: 3 }, { from: 5, to: 5 }]),
+            atServer: [{ from: 3, to: 3 }, { from: 5, to: 5 }],
+            atSession: [{ from: 3, to: 5 }]
         },
         {
             name: 'an arrival at 4 below a buffered 5',
             previous: toSnapshot(0, [2, 5]),
             observation: toGap(4, 1, [{ from: 1, to: 1 }, { from: 3, to: 3 }]),
-            expected: []
+            atServer: [],
+            atSession: []
         },
         {
             name: 'an arrival that reveals no gap',
             previous: toSnapshot(0, []),
             observation: { ...toGap(1, 1, []), status: 'in-order' } satisfies ALOrderingObservation,
-            expected: []
+            atServer: [],
+            atSession: []
         }
-    ])('for $name is $expected', ({ previous, observation, expected }) => {
-        expect(computeALInboundNewlyMissingRanges(previous, observation)).toEqual(expected);
+    ])('for $name', ({ previous, observation, atServer, atSession }) => {
+        expect(computeALInboundNewlyMissingRanges(previous, observation, 'every-track')).toEqual(atServer);
+        expect(computeALInboundNewlyMissingRanges(previous, observation, 'addressed')).toEqual(atSession);
+    });
+});
+
+describe('computeALInboundRepairAskedRanges', () => {
+    const held = (missingRanges: readonly ALSeqRange[], repairs = true) =>
+        ({
+            plan: {
+                effective: { repair: { algo: repairs ? 'nack-retransmit' : 'none' } },
+                orderingRuntime: { missingRanges }
+            }
+        }) as unknown as Pick<ALBufferedOrderedMessageSnapshot, 'plan'>;
+
+    it.each([
+        { name: 'no live copy', live: [], expected: [] },
+        {
+            name: 'a copy that found 3 and 5 missing',
+            live: [held([{ from: 3, to: 3 }, { from: 5, to: 5 }])],
+            expected: [{ from: 3, to: 3 }, { from: 5, to: 5 }]
+        },
+        { name: 'a copy without repair', live: [held([{ from: 3, to: 5 }], false)], expected: [] },
+        { name: 'two copies whose finds join', live: [held([{ from: 2, to: 3 }]), held([{ from: 4, to: 7 }])], expected: [{ from: 3, to: 5 }] }
+    ])('of 3 to 5 with $name is $expected', ({ live, expected }) => {
+        expect(computeALInboundRepairAskedRanges([{ from: 3, to: 5 }], live)).toEqual(expected);
     });
 });
 
