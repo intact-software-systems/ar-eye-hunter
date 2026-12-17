@@ -1,11 +1,13 @@
 import { RotateCw } from 'lucide-react';
 import {
+    useContext,
     useLayoutEffect,
     useRef,
     useState
 } from 'react';
 
 import { Depth } from '../../drawing/depth.tsx';
+import { ChallengeGoalContext } from '../../drawing/guide/challenge-hints.tsx';
 import type { WorldObject } from '../fjord-world.ts';
 import {
     findSpot,
@@ -18,6 +20,7 @@ import { SnapTools, type Attachment } from './snap-tools.tsx';
 import './placement.css';
 
 export function Placement({ studio, item }: { studio: Studio; item: WorldObject; }) {
+    const goal = useContext(ChallengeGoalContext);
     const { invalid, placement, world } = studio.snapshot();
     const [preview, attach] = useState<Attachment>();
     const aligned = preview?.world === world && preview.item === item ? preview : undefined;
@@ -46,6 +49,7 @@ export function Placement({ studio, item }: { studio: Studio; item: WorldObject;
                 <div className="row">
                     <button onClick={() => studio.cancelPlacement()}>Cancel</button>
                     <button
+                        aria-current={goal === 'Place' ? 'step' : undefined}
                         className="primary"
                         ref={confirm}
                         disabled={!!invalid || saving}

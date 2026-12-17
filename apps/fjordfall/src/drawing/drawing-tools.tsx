@@ -1,5 +1,5 @@
 import { Box, Brush, Circle, Eraser, Minus, PaintBucket, Pencil, Square } from 'lucide-react';
-import { useRef, useState } from 'react';
+import { useContext, useRef, useState } from 'react';
 
 import { PinnedTools } from '../controls/settings/pinned-tools.tsx';
 import type { DrawingLayer } from '../layers/drawing-layers.ts';
@@ -13,6 +13,7 @@ import { DrawingBoard } from './board/drawing-board.tsx';
 import { tools } from './board/stroke.ts';
 import { createTrout } from './create-trout.ts';
 import { createSketch, type Sketch } from './extrusion.ts';
+import { ChallengeGoalContext } from './guide/challenge-hints.tsx';
 import { colours, finishes } from './palette.ts';
 
 const icons = { Pencil, Brush, Line: Minus, Rectangle: Square, Ellipse: Circle, Fill: PaintBucket, Eraser };
@@ -44,6 +45,18 @@ export function Swatches({ studio }: { studio: Studio; }) {
         </div>
     );
 }
+const defaultDrawingOptions: DrawingOptions = {
+    width: 0,
+    symmetry: 'Off',
+    grid: true,
+    live: false,
+    pressure: false,
+    steady: false,
+    taper: false,
+    curve: false,
+    join: false,
+    tolerance: 0
+};
 const troutGuide = createTrout();
 const toggleMirror = {
     Off: 'Left and right',
@@ -53,19 +66,9 @@ const toggleMirror = {
 } as const;
 export function DrawingTools({ studio }: { studio: Studio; }) {
     const [start, setStart] = useState<DrawingStart>();
-    const [options, change] = useState<DrawingOptions>({
-        width: 0,
-        symmetry: 'Off',
-        grid: true,
-        live: false,
-        pressure: false,
-        steady: false,
-        taper: false,
-        curve: false,
-        join: false,
-        tolerance: 0
-    });
+    const [options, change] = useState<DrawingOptions>(defaultDrawingOptions);
     const [starters, showStarters] = useState(false);
+
     const [frame, fit] = useState(0);
     const [selected, select] = useState('');
     const { world } = studio.snapshot();
@@ -227,6 +230,7 @@ interface ActionsProps extends DrawingControls {
     readonly starters: () => void;
 }
 function DrawingActions({ studio, options, change, fit, active, starters, select, empty, hideGuide }: ActionsProps) {
+    const goal = useContext(ChallengeGoalContext);
     const sketch = studio.snapshot().world.sketch;
 
     return (
@@ -246,6 +250,7 @@ function DrawingActions({ studio, options, change, fit, active, starters, select
                 <button onClick={() => studio.paint(createSketch())}>Clear</button>
             )}
             <button
+                aria-current={goal === 'Make 3D' ? 'step' : undefined}
                 className="primary"
                 onClick={() => studio.create()}
             >

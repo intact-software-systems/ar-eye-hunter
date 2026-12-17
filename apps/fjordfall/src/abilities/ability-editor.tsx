@@ -4,22 +4,27 @@ import {
     X
 } from 'lucide-react';
 import {
+    useContext,
     useLayoutEffect,
     useRef,
     useState
 } from 'react';
 
-import { useSoundSettings } from '../controls/settings/device-settings.tsx';
 import type { SoundBank } from '../controls/sound-bank.ts';
+import { ChallengeGoalContext, useWorkshopStep } from '../drawing/guide/challenge-hints.tsx';
 import { RuleEditor, type RuleFocus } from '../rules/rule-editor.tsx';
-import { SoundPicker } from '../rules/sound-picker.tsx';
 import type { FjordWorld } from '../world/fjord-world.ts';
+import {
+    EffectSettings,
+    MovementSettings,
+    RouteSettings,
+    SoundSettings
+} from './ability-fields.tsx';
 import { AbilityIcon } from './ability-icon.tsx';
 import {
     abilities,
     abilityConflict,
     abilityLabel,
-    controlsMotion,
     isTravelControl,
     setAbility,
     type Ability,
@@ -28,7 +33,6 @@ import {
 import { DemoButton } from './demo-button.tsx';
 import { PortalPicker } from './portal-picker.tsx';
 import { TravelAppearance } from './travel-appearance.tsx';
-import { groundSpeed } from './travel-design.ts';
 import { WorldEffectChoice, WorldEffectSettings } from './world-effect-settings.tsx';
 
 const help: Record<Ability, string> = {
@@ -52,6 +56,10 @@ interface AbilityFocus extends RuleFocus {
 type AbilityChoice =
     | { readonly name: Ability; readonly item: RuleFocus['item']; }
     | { readonly name: 'World effect'; readonly item: RuleFocus['item']; readonly world: FjordWorld; };
+
+function revealStep(button: HTMLButtonElement | null) {
+    button?.scrollIntoView({ block: 'center' });
+}
 
 export function AbilityEditor(focus: AbilityFocus) {
     const { item, studio } = focus;
@@ -86,23 +94,7 @@ export function AbilityEditor(focus: AbilityFocus) {
         <>
             <h2>What can {item.name} do?</h2>
             <WorldEffectChoice {...focus} open={() => select({ name: 'World effect', item, world })} />
-            <div className="ability-grid">
-                {abilities.map((ability) => {
-                    const active = !!item.abilities?.enabled.includes(ability);
-                    return (
-                        <button
-                            key={ability}
-                            aria-label={abilityLabel(ability)}
-                            aria-pressed={active}
-                            onClick={() => select({ name: ability, item })}
-                        >
-                            <AbilityIcon name={ability} />
-                            {abilityLabel(ability)}
-                            {active && <Check className="check" />}
-                        </button>
-                    );
-                })}
-            </div>
+            <AbilityGrid item={item} choose={select} />
             <PortalPicker {...focus} />
             <button onClick={() => open(true)}>
                 Advanced rules · {item.rules.length}
@@ -111,6 +103,35 @@ export function AbilityEditor(focus: AbilityFocus) {
         </>
     );
 }
+interface GridProps {
+    readonly item: RuleFocus['item'];
+    readonly choose: (choice: AbilityChoice) => void;
+}
+function AbilityGrid({ item, choose }: GridProps) {
+    const goal = useContext(ChallengeGoalContext);
+    return (
+        <div className="ability-grid">
+            {abilities.map((ability) => {
+                const active = !!item.abilities?.enabled.includes(ability);
+                return (
+                    <button
+                        key={ability}
+                        aria-current={goal === ability ? 'step' : undefined}
+                        ref={goal === ability ? revealStep : undefined}
+                        aria-label={abilityLabel(ability)}
+                        aria-pressed={active}
+                        onClick={() => choose({ name: ability, item })}
+                    >
+                        <AbilityIcon name={ability} />
+                        {abilityLabel(ability)}
+                        {active && <Check className="check" />}
+                    </button>
+                );
+            })}
+        </div>
+    );
+}
+
 interface SettingsProps extends AbilityFocus {
     readonly name: Ability;
     readonly close: () => void;
@@ -186,170 +207,6 @@ function Settings(props: SettingsProps) {
     );
 }
 
-interface SettingFields {
-    readonly settings: AbilitySettings;
-    readonly patch: (values: Partial<AbilitySettings>) => void;
-}
-
-interface DraftFields extends SettingFields {
-    readonly name: Ability;
-    readonly draft: RuleFocus['item'];
-    readonly change: (draft: RuleFocus['item']) => void;
-}
-
-function MovementSettings({ name, draft, change, settings, patch }: DraftFields) {
-    return (
-        <>
-            {(controlsMotion(name) || name === 'Move' || name === 'Follow') && (
-                <label>
-                    Speed · {Math.round(draft.speed * 3.6)} km/h<input
-                        type="range"
-                        min="1"
-                        max="16"
-                        value={draft.speed}
-                        onChange={(e) => change({ ...draft, speed: Number(e.target.value) })}
-                    />
-                </label>
-            )}
-            {name === 'Drive' && draft.travelDesign?.gait && (
-                <small>{draft.travelDesign.gait.kind} · {Math.round(groundSpeed(draft) * 3.6)} km/h on land</small>
-            )}
-            {controlsMotion(name) && (['horn', 'lights'] as const).map((key) => (
-                <label key={key}>
-                    {key === 'horn' ? 'Horn' : 'Lights'}
-                    <input
-                        type="checkbox"
-                        checked={settings[key]}
-                        onChange={(e) => patch({ [key]: e.target.checked })}
-                    />
-                </label>
-            ))}
-            {name === 'Bounce' && (
-                <label>
-                    Launch speed · {settings.strength} m/s<input
-                        type="range"
-                        min="1"
-                        max="20"
-                        value={settings.strength}
-                        onChange={(e) => patch({ strength: Number(e.target.value) })}
-                    />
-                </label>
-            )}
-        </>
-    );
-}
-
-function EffectSettings({ name, draft, change, settings, patch }: DraftFields) {
-    return (
-        <>
-            {name === 'Light up' && (
-                <label>
-                    Light colour<input
-                        type="color"
-                        value={draft.light}
-                        onChange={(e) => change({ ...draft, light: e.target.value })}
-                    />
-                </label>
-            )}
-            {name === 'Spin' && (
-                <>
-                    <label>
-                        Axis<select
-                            value={settings.axis}
-                            onChange={(e) => {
-                                const axis = e.target.value;
-                                if (axis === 'x' || axis === 'y' || axis === 'z') {
-                                    patch({ axis });
-                                }
-                            }}
-                        >
-                            {['x', 'y', 'z'].map((axis) => <option key={axis}>{axis}</option>)}
-                        </select>
-                    </label>
-                    <label>
-                        {settings.spin}°/s<input
-                            type="range"
-                            min="-360"
-                            max="360"
-                            value={settings.spin}
-                            onChange={(e) => patch({ spin: Number(e.target.value) })}
-                        />
-                    </label>
-                </>
-            )}
-        </>
-    );
-}
-
-function SoundSettings({ settings, patch, audio }: SettingFields & { readonly audio: SoundBank; }) {
-    const { sound, busy, change: changeSound } = useSoundSettings();
-    return (
-        <>
-            <SoundPicker value={settings.sound} choose={(sound) => patch({ sound })} />
-            <button
-                disabled={busy}
-                onClick={() => {
-                    if (sound.muted) {
-                        changeSound({ ...sound, muted: false });
-                    }
-                    else {
-                        audio.unlock();
-                    }
-                    audio.play(settings.sound);
-                }}
-            >
-                {(sound.muted ? 'Unmute and listen to ' : 'Listen to ') + settings.sound}
-            </button>
-        </>
-    );
-}
-
-function RouteSettings({ settings, patch, item }: SettingFields & Pick<RuleFocus, 'item'>) {
-    return (
-        <>
-            <label>
-                Allow a rider<input
-                    type="checkbox"
-                    checked={!!settings.rideable}
-                    onChange={(e) => patch({ rideable: e.target.checked })}
-                />
-            </label>
-            {settings.route.map((point, index) => (
-                <div className="row" key={index}>
-                    {(['x', 'z'] as const).map((axis) => (
-                        <label key={axis}>
-                            {axis}
-                            <input
-                                type="number"
-                                value={point[axis]}
-                                onChange={(e) =>
-                                    patch({
-                                        route: settings.route.toSpliced(index, 1, {
-                                            ...point,
-                                            [axis]: Number(e.target.value)
-                                        })
-                                    })}
-                            />
-                        </label>
-                    ))}
-                    <button
-                        aria-label={'Remove point ' + (index + 1)}
-                        onClick={() => patch({ route: settings.route.filter((_, i) => i !== index) })}
-                    >
-                        <X />
-                    </button>
-                </div>
-            ))}
-            <button
-                disabled={settings.route.length >= 32}
-                onClick={() => patch({ route: [...settings.route, { x: item.x + 3, z: item.z }] })}
-            >
-                Add point
-            </button>
-        </>
-    );
-}
-
 interface AbilityActionsProps extends SettingsProps {
     readonly draft: RuleFocus['item'];
     readonly trialBlocked: boolean;
@@ -357,6 +214,8 @@ interface AbilityActionsProps extends SettingsProps {
 }
 
 function AbilityActions({ studio, item, name, audio, draft, trialBlocked, blocked, close }: AbilityActionsProps) {
+    const goal = useContext(ChallengeGoalContext);
+    const current = useWorkshopStep(goal === name ? 'Keep ability' : undefined);
     const active = item.abilities?.enabled.includes(name);
     function keep(model: RuleFocus['item']) {
         if (studio.selection === item && studio.update(model)) {
@@ -387,7 +246,13 @@ function AbilityActions({ studio, item, name, audio, draft, trialBlocked, blocke
                 >
                     Try {abilityLabel(name)}
                 </button>
-                <button className="primary" disabled={busy || blocked} onClick={() => keep(draft)}>
+                <button
+                    aria-current={current}
+                    ref={current ? revealStep : undefined}
+                    className="primary"
+                    disabled={busy || blocked}
+                    onClick={() => keep(draft)}
+                >
                     Keep ability
                 </button>
             </div>

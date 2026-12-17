@@ -44,3 +44,28 @@ header nav button.challenge{flex:1 0 100%;background:var(--ui-surface, #173448);
 @keyframes rise-demo {0%,100%{translate:0 18px}35%,80%{translate:0 0}}
 @keyframes run-demo {from{translate:-20px}to{translate:70px}}
 @keyframes key-demo {40%,70%{translate:21px}}
+
+.studio button[aria-current="step"] {
+    color: #082921;
+    background: var(--ui-primary, var(--mint));
+    border-color: var(--ui-primary, var(--mint));
+}
+.studio button[aria-current="step"] svg { color: inherit; }
+.studio.workshop:has(button[aria-current="step"]) .workshop-actions > button.primary:not([aria-current]) {
+    background: var(--ui-surface, #1c3143);
+    color: var(--ui-text, #ecf6fa);
+    border: 1px solid #385569;
+}
+header nav button.challenge:has(span) {
+    justify-content: space-between;
+    padding: 4px 12px;
+}
+header nav button.challenge span:last-child { color: var(--ui-text, #ecf6fa); }
+
+@media (orientation: landscape) and (max-height: 380px) {
+    .workshop-panel .ability-grid:has([aria-current="step"]) button {
+        min-height: 48px;
+        padding-block: 4px;
+        flex-direction: row;
+    }
+}

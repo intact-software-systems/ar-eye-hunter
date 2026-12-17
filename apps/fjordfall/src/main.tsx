@@ -12,6 +12,7 @@ import { ReturnToPlay } from './controls/return-to-play.ts';
 import { DevicePreferences } from './controls/settings/device-settings.tsx';
 import { SoundBank } from './controls/sound-bank.ts';
 import { DrawingTools } from './drawing/drawing-tools.tsx';
+import { ChallengeGuide, resolveChallengeGoal } from './drawing/guide/challenge-hints.tsx';
 import { useChallenge } from './drawing/guide/use-challenge.ts';
 import { RevisionPreview } from './drawing/revision/revision-preview.tsx';
 import { HomeScreen } from './home/home-screen.tsx';
@@ -93,47 +94,49 @@ interface WorkspaceProps {
 
 function Workspace({ studio, audio, view, returnToPlay, challengeState, home }: WorkspaceProps) {
     return (
-        <div
-            onClickCapture={() => {
-                if (view.mode !== 'Play') {
-                    audio.unlock();
-                }
-            }}
-            className={'studio ' + (view.mode === 'Create' ? 'build workshop' : view.mode.toLowerCase())}
-        >
-            {view.mode !== 'Play' && (
-                <StudioHeader
-                    resume={!studio.room &&
-                        (view.mode === 'Draw'
-                            ? !!returnToPlay.buildSpot(view.world)
-                            : returnToPlay.available(view.world))}
-                    home={home}
-                    studio={studio}
-                    audio={audio}
-                    challengeState={challengeState}
-                />
-            )}
-            {view.mode === 'Draw'
-                ? <DrawingTools studio={studio} />
-                : <Stage returnToPlay={returnToPlay} studio={studio} view={view} audio={audio} />}
-            {(view.mode === 'Build' || view.mode === 'Create' || view.testing) && (
-                <Inspector
-                    key={view.pending ? 'placing' : 'editing'}
-                    studio={studio}
-                    audio={audio}
-                    buildSpot={returnToPlay.buildSpot(view.world)}
-                />
-            )}
-            <RevisionPreview studio={studio} />
-            {studio.room && view.mode !== 'Play' && <RoomNote room={studio.room} drawing={view.mode === 'Draw'} />}
-            {view.draftNotice && <div role="status" className="draft-warning">{view.draftNotice}</div>}
-            {view.notice && (
-                <button role="alert" className="notice" onClick={() => studio.message('')}>
-                    {view.notice}
-                    <X />
-                </button>
-            )}
-        </div>
+        <ChallengeGuide goal={resolveChallengeGoal(view, challengeState)}>
+            <div
+                onClickCapture={() => {
+                    if (view.mode !== 'Play') {
+                        audio.unlock();
+                    }
+                }}
+                className={'studio ' + (view.mode === 'Create' ? 'build workshop' : view.mode.toLowerCase())}
+            >
+                {view.mode !== 'Play' && (
+                    <StudioHeader
+                        resume={!studio.room &&
+                            (view.mode === 'Draw'
+                                ? !!returnToPlay.buildSpot(view.world)
+                                : returnToPlay.available(view.world))}
+                        home={home}
+                        studio={studio}
+                        audio={audio}
+                        challengeState={challengeState}
+                    />
+                )}
+                {view.mode === 'Draw'
+                    ? <DrawingTools studio={studio} />
+                    : <Stage returnToPlay={returnToPlay} studio={studio} view={view} audio={audio} />}
+                {(view.mode === 'Build' || view.mode === 'Create' || view.testing) && (
+                    <Inspector
+                        key={view.pending ? 'placing' : 'editing'}
+                        studio={studio}
+                        audio={audio}
+                        buildSpot={returnToPlay.buildSpot(view.world)}
+                    />
+                )}
+                <RevisionPreview studio={studio} />
+                {studio.room && view.mode !== 'Play' && <RoomNote room={studio.room} drawing={view.mode === 'Draw'} />}
+                {view.draftNotice && <div role="status" className="draft-warning">{view.draftNotice}</div>}
+                {view.notice && (
+                    <button role="alert" className="notice" onClick={() => studio.message('')}>
+                        {view.notice}
+                        <X />
+                    </button>
+                )}
+            </div>
+        </ChallengeGuide>
     );
 }
 

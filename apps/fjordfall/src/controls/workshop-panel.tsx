@@ -6,15 +6,18 @@ import {
     Shapes
 } from 'lucide-react';
 import {
+    useContext,
     useState,
     type ReactNode
 } from 'react';
 
 import { AbilityEditor } from '../abilities/ability-editor.tsx';
+import { LifeTools } from '../abilities/life-tools.tsx';
 import { TravelParts } from '../abilities/travel-workshop.tsx';
 import { Depth } from '../drawing/depth.tsx';
 import { Swatches } from '../drawing/drawing-tools.tsx';
 import { EditFace } from '../drawing/face-workshop.tsx';
+import { ChallengeGoalContext, useWorkshopStep } from '../drawing/guide/challenge-hints.tsx';
 import { MagicPaint } from '../materials/magic-paint.tsx';
 import { PatternStudio } from '../materials/pattern-studio.tsx';
 import { SurfaceEditor } from '../materials/surface-editor.tsx';
@@ -22,11 +25,7 @@ import { AnimateEditor } from '../parts/animate-editor.tsx';
 import { Combine } from '../parts/assembly/combine.tsx';
 import { FindPairs } from '../parts/pairs/find-pairs.tsx';
 import { PartEditor } from '../parts/part-editor.tsx';
-import { BehaviorEditor } from '../play/behavior-editor.tsx';
 import { Reconnect } from '../rules/reconnect.tsx';
-import { EditSwimming } from '../swimming/edit-swimming.tsx';
-import { PersonalityPicker } from '../swimming/personality-picker.tsx';
-import { RestControls } from '../swimming/rest-controls.tsx';
 import { SwimWorkshop } from '../swimming/swim-workshop.tsx';
 import {
     BrushTools,
@@ -36,7 +35,6 @@ import {
 import { PhysicalProperties } from '../world/build/physical-properties.tsx';
 import type { GroundPoint, WorldObject } from '../world/fjord-world.ts';
 import type { Studio } from '../world/studio.ts';
-import { MusicMaker } from './music-maker.tsx';
 import { OutlineTools } from './outline-tools.tsx';
 import { DrawInSpace } from './profiles/draw-in-space.tsx';
 import { ProfileEditor } from './profiles/profile-editor.tsx';
@@ -74,6 +72,7 @@ const panelCategory: Record<Panel, Category> = {
 };
 
 export function WorkshopPanel(props: WorkshopProps) {
+    const goal = useContext(ChallengeGoalContext);
     const { studio, item } = props;
     const { tool, brush, partTool, target, outline } = studio.snapshot();
     const [panel, select] = useState<Panel>('Shape');
@@ -102,6 +101,8 @@ export function WorkshopPanel(props: WorkshopProps) {
             />
             <ToolTrayHeader tray={tray}>
                 <WorkshopStrip
+                    guideLife={!!goal && goal !== 'Place in world' &&
+                        (!open || (active !== 'Life' && active !== 'Abilities'))}
                     category={category}
                     open={open}
                     choose={choose}
@@ -112,7 +113,9 @@ export function WorkshopPanel(props: WorkshopProps) {
             </ToolTrayHeader>
             <div className="workshop-tools" key={active} hidden={!open}>
                 <Reconnect studio={studio} item={item} />
-                <WorkshopTools {...props} active={active} choose={choose} />
+                <ChallengeGoalContext value={open && goal !== 'Place in world' ? goal : undefined}>
+                    <WorkshopTools {...props} active={active} choose={choose} />
+                </ChallengeGoalContext>
             </div>
             <WorkshopActions {...props} />
         </aside>
@@ -120,6 +123,7 @@ export function WorkshopPanel(props: WorkshopProps) {
 }
 
 interface WorkshopStripProps {
+    readonly guideLife: boolean;
     readonly category: Category;
     readonly open: boolean;
     readonly disabled: boolean;
@@ -128,7 +132,8 @@ interface WorkshopStripProps {
     readonly show: (open: boolean) => void;
 }
 
-function WorkshopStrip({ category, open, disabled, sculpt, choose, show }: WorkshopStripProps) {
+function WorkshopStrip({ guideLife, category, open, disabled, sculpt, choose, show }: WorkshopStripProps) {
+    const current = useWorkshopStep(guideLife ? 'Life' : undefined);
     return (
         <>
             {(Object.keys(categories) as Category[]).map((name) => {
@@ -137,6 +142,7 @@ function WorkshopStrip({ category, open, disabled, sculpt, choose, show }: Works
                 return (
                     <button
                         key={name}
+                        aria-current={name === 'Life' ? current : undefined}
                         aria-label={name}
                         aria-description={operation}
                         disabled={(open || name !== category) && disabled}
@@ -242,18 +248,7 @@ function WorkshopTools({ studio, item, audio, active, children, choose }: ToolsP
         case 'Animate':
             return <AnimateEditor {...focus} />;
         case 'Life':
-            return (
-                <>
-                    <button onClick={() => choose('Abilities')}>Abilities</button>
-                    <button onClick={() => choose('Animate')}>Animate</button>
-                    {!studio.room && <MusicMaker {...focus} audio={audio} />}
-                    {!studio.room && item.swim && <SwimmerTools {...focus} />}
-                    {editing && !studio.room && (item.swim || item.swimDesign) && (
-                        <SwimWorkshop audio={audio} {...focus} />
-                    )}
-                    <BehaviorEditor {...focus} />
-                </>
-            );
+            return <LifeTools {...focus} audio={audio} choose={choose} />;
     }
 }
 
@@ -274,29 +269,10 @@ function WorkshopActions({ studio, item, audio, buildSpot }: WorkshopProps) {
     );
 }
 
-function SwimmerTools({ studio, item }: Pick<WorkshopProps, 'studio' | 'item'>) {
-    const swim = item.swim!;
-    return (
-        <>
-            {studio.snapshot().editing && <EditSwimming studio={studio} item={item} />}
-            <PersonalityPicker
-                value={swim.personality}
-                choose={(personality) => studio.update({ ...item, swim: { ...swim, personality } })}
-            />
-            <RestControls
-                schedule={swim.schedule}
-                change={(schedule) => {
-                    const { schedule: previous, ...movement } = swim;
-                    studio.update({ ...item, swim: schedule ? { ...movement, schedule } : movement });
-                }}
-            />
-        </>
-    );
-}
-
 function NewCreationActions(
     { studio, item, buildSpot, audio }: Pick<WorkshopProps, 'audio' | 'studio' | 'item' | 'buildSpot'>
 ) {
+    const goal = useContext(ChallengeGoalContext);
     function place() {
         studio.beginPlacement('new');
         if (buildSpot && studio.snapshot().pending?.id === item.id) {
@@ -305,7 +281,13 @@ function NewCreationActions(
     }
     return (
         <>
-            <button className={studio.room ? 'primary' : undefined} onClick={place}>Place in world</button>
+            <button
+                aria-current={goal === 'Place in world' ? 'step' : undefined}
+                className={studio.room ? 'primary' : undefined}
+                onClick={place}
+            >
+                Place in world
+            </button>
             {!studio.room && <SwimWorkshop audio={audio} studio={studio} item={item} />}
         </>
     );
