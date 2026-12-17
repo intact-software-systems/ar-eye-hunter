@@ -12,9 +12,8 @@ export interface ALSessionConversation extends ALOrderingTrackSnapshot {
     readonly gaps: readonly ALSeqRange[];
 }
 
-export function isALSessionConversation(
-    snapshot: ALOrderingTrackSnapshot | undefined
-): snapshot is ALSessionConversation {
+/** Whether a stored position, decoded or raw, is a session's conversation: it lists its gaps. */
+export function isALSessionConversation(snapshot: object | undefined): snapshot is ALSessionConversation {
     return snapshot !== undefined && 'gaps' in snapshot;
 }
 

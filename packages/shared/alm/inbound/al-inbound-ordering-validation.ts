@@ -30,6 +30,7 @@ import {
 import { decodeALInboundPlan } from './decode-al-inbound-plan.ts';
 import {
     decodeALSessionConversationGaps,
+    isALSessionConversation,
     type ALSessionConversation
 } from './session-conversation/al-session-conversation.ts';
 
@@ -122,7 +123,7 @@ export function decodeALInboundOrderingSnapshot(value: unknown): ALOrderingTrack
         throw new TypeError('Persisted buffered sequences must be unique and above the contiguous sequence');
     }
     const position = { lastContiguousSeq, updatedAtMs, bufferedSeqs };
-    return 'gaps' in snapshot
+    return isALSessionConversation(snapshot)
         ? { ...position, gaps: decodeALSessionConversationGaps(snapshot.gaps, position) }
         : position;
 }

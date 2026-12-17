@@ -21,7 +21,10 @@ import {
     isALInboundRecipientReceiptIntent,
     resolveALInboundReceiptStanding
 } from '../receipt-proof/is-al-inbound-recipient-receipt.ts';
-import type { ALSessionConversation } from '../session-conversation/al-session-conversation.ts';
+import {
+    isALSessionConversation,
+    type ALSessionConversation
+} from '../session-conversation/al-session-conversation.ts';
 import { isALOrderingHeldStartRange } from './compute-al-ordering-held-entry.ts';
 
 /** The gap NACK an admission planned for an arrival that revealed a gap. */
@@ -62,7 +65,7 @@ export function computeALInboundStillMissingRanges(
     range: ALSeqRange,
     position: Pick<ALOrderingTrackSnapshot, 'lastContiguousSeq' | 'bufferedSeqs'> | ALSessionConversation | undefined
 ): readonly ALSeqRange[] {
-    if (position !== undefined && 'gaps' in position) {
+    if (isALSessionConversation(position)) {
         return computeALSeqRangeIntersection(position.gaps, range);
     }
     return position === undefined ? [] : computeALOrderingMissingRanges(
