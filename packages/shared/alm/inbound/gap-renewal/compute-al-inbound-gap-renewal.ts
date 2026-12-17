@@ -82,9 +82,15 @@ export function computeALGapRenewalDelayMs(requestNumber: number, stretch: numbe
     return intervalMs === undefined ? undefined : Math.ceil(intervalMs * stretch);
 }
 
-export function toALInboundGapRenewalEffectId(payload: ALInboundGapRenewalEffect): string {
+/**
+ * A timer's row id. A timer a session's last timer hands its wait to also names the fixed time it lives to, which lies
+ * past the time the handing timer lives to, so it is never the handing row, though it may name the same copy; the same
+ * hand-over run again writes the same row.
+ */
+export function toALInboundGapRenewalEffectId(payload: ALInboundGapRenewalEffect, handedUntilMs?: number): string {
     const { trackKey, range, requestNumber, message } = payload;
-    return toALInboundEffectId(['renew-gap', trackKey, range.from, range.to, requestNumber, message.msgId]);
+    const id = ['renew-gap', trackKey, range.from, range.to, requestNumber, message.msgId];
+    return toALInboundEffectId(handedUntilMs === undefined ? id : [...id, handedUntilMs]);
 }
 
 /**

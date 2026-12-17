@@ -184,7 +184,7 @@ export class ALInboundGapRenewal {
         const handed: ALInboundGapRenewalEffect = { ...payload, message: toALInboundMessageReference(waitsFor.msg) };
         const write = computeALInboundWorkEntry({
             namespace: this.dependencies.admissionStore.namespace,
-            effectId: toALInboundGapRenewalEffectId(handed),
+            effectId: toALInboundGapRenewalEffectId(handed, waitsFor.untilMs),
             payload: handed,
             observedAtMs: facts.observedAtEpochMs,
             expireAtTimestamp: waitsFor.untilMs,
