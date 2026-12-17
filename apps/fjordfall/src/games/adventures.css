@@ -16,3 +16,19 @@ dialog.adventure-chooser { width: min(94vw, 440px); max-height: 94dvh; color: in
     .home-screen .world-modes > button:last-child { grid-column: 1 / -1; }
     .home-screen .world-modes > button { font-size: 14px; padding: 5px 7px; }
 }
+
+.featured-adventures { margin-bottom: 16px; }
+.featured-adventures h3 { display: flex; flex-wrap: wrap; gap: 4px 12px; align-items: baseline; }
+.featured-adventures h3 small { color: var(--soft); font-weight: 400; }
+.featured-list { display: grid; gap: 8px; }
+.featured-list > div { display: grid; gap: 4px; grid-template-rows: 1fr auto; }
+.featured-list > div button { min-height: 48px; padding: 8px; align-items: center; gap: 8px; }
+.featured-list > div button:first-child { text-align: left; font-weight: 400; flex-direction: row; font-size: 14px; }
+.featured-list strong { display: block; color: var(--mint); font-size: 16px; margin-bottom: 4px; }
+.featured-list svg { width: 32%; height: auto; flex: none; border-radius: 8px; }
+.featured-list > div button:last-child { font-size: 14px; }
+@media (min-width: 680px) {
+    .featured-list { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+    .featured-list > div button:first-child { flex-direction: column; justify-content: start; align-items: stretch; }
+    .featured-list svg { width: 100%; }
+}

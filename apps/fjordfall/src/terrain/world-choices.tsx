@@ -1,7 +1,8 @@
 import {
     useEffect,
     useRef,
-    useState
+    useState,
+    type ReactNode
 } from 'react';
 
 import type { FjordWorld } from '../world/fjord-world.ts';
@@ -31,6 +32,7 @@ interface ChoiceProps {
 }
 
 interface ChoiceList {
+    readonly children?: ReactNode;
     readonly residentChoice?: { readonly busy: boolean; readonly meet: boolean; };
     readonly worlds: readonly FjordWorld[];
     readonly locked: boolean;
@@ -70,6 +72,7 @@ export function WorldChoices(props: ChoiceList) {
                     <FavouriteNotice />
                 </>
             )}
+            {filter === 'All worlds' && props.children}
             {filter === 'All worlds' && <NewWorlds {...props} />}
             {!!saved.length && (
                 <>

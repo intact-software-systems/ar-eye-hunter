@@ -7,35 +7,33 @@ import type { Studio } from '../world/studio.ts';
 import { createAdventure, type Adventure, type AdventurePower } from './create-adventure.ts';
 import { journeyFor } from './fantasy/journey-for.ts';
 
-interface PrepareProps {
+interface LaunchProps {
     readonly studio: Studio;
     readonly pending: boolean;
     readonly setPending: (pending: boolean) => void;
     readonly startPlaying: () => void;
+}
+interface PrepareProps extends LaunchProps {
     readonly adventure: Adventure;
     readonly source: WorldObject;
 }
-function useAdventureLaunch(props: PrepareProps) {
-    const { studio, adventure, source, pending, setPending, startPlaying } = props;
-    const bridge = adventure === 'The Broken Bridge';
-    const journey = journeyFor(adventure);
-    const surface = adventure === 'Rescue' ? 'Drive' : 'Boat';
-    const [power, equip] = useState<AdventurePower>(
-        journey?.powers[0] ??
-            (bridge ? 'Fly' : surface === 'Drive' ? source.travelDesign?.gait?.kind ?? surface : surface)
-    );
-    const [rocky, setRocky] = useState(false);
+export function useAdventureLaunch(props: LaunchProps) {
+    const { studio, pending, setPending, startPlaying } = props;
     const [issue, report] = useState('');
     const view = studio.snapshot();
     const locked = pending || view.busy || view.status !== 'Saved' || view.draftSaving;
     const launch = useRef<AbortController | undefined>(undefined);
     useLayoutEffect(() => () => launch.current?.abort(), []);
-    async function start() {
-        if (locked || studio.snapshot() !== view || studio.room) {
+    async function start(
+        adventure: Adventure,
+        source: WorldObject,
+        ride: { readonly power: AdventurePower; readonly rocky: boolean; }
+    ) {
+        if (locked || launch.current || studio.snapshot() !== view || studio.room) {
             return;
         }
         const fresh = { ...createWorld(studio.nextId()), name: projectName(adventure, view.worlds) };
-        const result = createAdventure({ world: fresh, source, adventure, power, rocky });
+        const result = createAdventure({ world: fresh, source, adventure, ...ride });
         if (!result.right) {
             report(result.left!);
             return;
@@ -45,11 +43,15 @@ function useAdventureLaunch(props: PrepareProps) {
         report('');
         setPending(true);
         await studio.files.switchWorld(result.right, { adventure: controller.signal });
+        if (controller.signal.aborted) {
+            return;
+        }
         if (studio.snapshot().world.id === fresh.id) {
             studio.mode('Play', 'ride');
             startPlaying();
         }
-        else if (!controller.signal.aborted) {
+        else {
+            launch.current = undefined;
             setPending(false);
             report(
                 studio.snapshot() === view
@@ -58,12 +60,20 @@ function useAdventureLaunch(props: PrepareProps) {
             );
         }
     }
-    return { bridge, journey, surface, power, equip, rocky, setRocky, issue, locked, start } as const;
+    return { issue, locked, start } as const;
 }
 
 export function PrepareRide(props: PrepareProps) {
-    const { studio, source, pending } = props;
-    const { bridge, journey, surface, power, equip, rocky, setRocky, issue, locked, start } = useAdventureLaunch(props);
+    const { studio, adventure, source, pending } = props;
+    const bridge = adventure === 'The Broken Bridge';
+    const journey = journeyFor(adventure);
+    const surface = adventure === 'Rescue' ? 'Drive' : 'Boat';
+    const [power, equip] = useState<AdventurePower>(
+        journey?.powers[0] ??
+            (bridge ? 'Fly' : surface === 'Drive' ? source.travelDesign?.gait?.kind ?? surface : surface)
+    );
+    const [rocky, setRocky] = useState(false);
+    const { issue, locked, start } = useAdventureLaunch(props);
     return (
         <>
             <div className="mission-ride">
@@ -71,25 +81,7 @@ export function PrepareRide(props: PrepareProps) {
                 <strong>{source.name}</strong>
             </div>
             {journey
-                ? (
-                    <>
-                        <p>{journey.instructions}</p>
-                        {journey.powers.length > 1 && (
-                            <div className="row">
-                                {journey.powers.map((option) => (
-                                    <button
-                                        key={option}
-                                        aria-pressed={power === option}
-                                        disabled={pending}
-                                        onClick={() => equip(option)}
-                                    >
-                                        {option}
-                                    </button>
-                                ))}
-                            </div>
-                        )}
-                    </>
-                )
+                ? <JourneyPowers {...{ journey, power, equip, pending }} />
                 : bridge
                 ? (
                     <p>
@@ -109,9 +101,38 @@ export function PrepareRide(props: PrepareProps) {
                 its own.
             </small>
             {issue && <p role="alert">{issue}</p>}
-            <button className="primary" disabled={locked} onClick={() => void start()}>
+            <button
+                className="primary"
+                disabled={locked}
+                onClick={() => void start(adventure, source, { power, rocky })}
+            >
                 {pending ? 'Saving…' : 'Start adventure'}
             </button>
+        </>
+    );
+}
+
+interface JourneyPowersProps extends Pick<RidePowersProps, 'power' | 'equip' | 'pending'> {
+    readonly journey: NonNullable<ReturnType<typeof journeyFor>>;
+}
+function JourneyPowers({ journey, power, equip, pending }: JourneyPowersProps) {
+    return (
+        <>
+            <p>{journey.instructions}</p>
+            {journey.powers.length > 1 && (
+                <div className="row">
+                    {journey.powers.map((option) => (
+                        <button
+                            key={option}
+                            aria-pressed={power === option}
+                            disabled={pending}
+                            onClick={() => equip(option)}
+                        >
+                            {option}
+                        </button>
+                    ))}
+                </div>
+            )}
         </>
     );
 }

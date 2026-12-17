@@ -18,7 +18,7 @@ import {
 
 import { DeviceSettings } from '../controls/settings/device-settings.tsx';
 import type { SoundBank } from '../controls/sound-bank.ts';
-import { Adventures } from '../games/adventures.tsx';
+import { Adventures, FeaturedAdventures } from '../games/adventures.tsx';
 import { LibraryPanel } from '../library/library-panel.tsx';
 import { Together } from '../multiplayer/together.tsx';
 import { Thumbnail } from '../rules/target-picker.tsx';
@@ -129,24 +129,41 @@ interface HomePanelProps {
     readonly create: (terrain: Terrain, meet?: boolean) => void;
     readonly locked: boolean;
 }
+type PlayMode = 'Play' | 'Quick world' | 'Design';
+
 function HomePanel({ panel, studio, enter, close, open, create, locked }: HomePanelProps) {
     const dialog = useRef<HTMLDialogElement>(null);
-    const [design, setDesign] = useState(false);
-    const residents = useResidentChoice();
-    const view = studio.snapshot();
+    const [pending, setPending] = useState(false);
+    const [mode, setMode] = useState<PlayMode>('Play');
     useEffect(() => {
         dialog.current?.showModal();
     }, []);
     return (
-        <dialog data-steps ref={dialog} aria-label={panel} onClose={close}>
-            <div data-panel-root style={{ display: 'contents' }}>
+        <dialog
+            data-steps
+            ref={dialog}
+            aria-label={panel}
+            onClose={close}
+            onCancel={(event) => {
+                if (pending) {
+                    event.preventDefault();
+                }
+            }}
+        >
+            {pending && <strong role="status">Saving adventure…</strong>}
+            <div inert={pending} data-panel-root style={{ display: 'contents' }}>
                 <div className="row">
                     {panel === 'Choose world'
                         ? (
                             <div className="world-modes">
                                 <Adventures studio={studio} enter={enter} />
-                                <button aria-pressed={!design} onClick={() => setDesign(false)}>Quick world</button>
-                                <button aria-pressed={design} onClick={() => setDesign(true)}>
+                                <button
+                                    aria-pressed={mode === 'Quick world'}
+                                    onClick={() => setMode(mode === 'Quick world' ? 'Play' : 'Quick world')}
+                                >
+                                    Quick world
+                                </button>
+                                <button aria-pressed={mode === 'Design'} onClick={() => setMode('Design')}>
                                     Design your world
                                 </button>
                             </div>
@@ -157,31 +174,50 @@ function HomePanel({ panel, studio, enter, close, open, create, locked }: HomePa
                     </button>
                 </div>
                 {panel === 'Choose world' && (
-                    <WorldDesigner
-                        active={design}
-                        quality={studio.graphics.choice}
-                        locked={locked}
-                        create={(terrain) => create(terrain)}
-                    />
-                )}
-                {panel === 'Choose world' && !design && (
-                    <WorldChoices
-                        residentChoice={residents}
-                        worlds={view.worlds}
-                        current={view.world.id}
-                        locked={locked}
-                        open={(slot) => open(slot.id)}
-                        create={(name) => {
-                            const terrain = starterTerrain(name);
-                            create(terrain, residentFor(terrain) ? residents.meet : undefined);
-                        }}
-                    />
+                    <PlayChoices {...{ mode, studio, open, create, locked, enter, pending, setPending }} />
                 )}
                 {panel === 'My library' && <LibraryPanel studio={studio} close={enter} expanded>{null}</LibraryPanel>}
                 {panel === 'Play together' && <Together studio={studio} expanded />}
                 {panel === 'Settings' && <DeviceSettings studio={studio} />}
             </div>
         </dialog>
+    );
+}
+
+interface PlayChoicesProps extends Omit<HomePanelProps, 'panel' | 'close'> {
+    readonly mode: PlayMode;
+    readonly pending: boolean;
+    readonly setPending: (pending: boolean) => void;
+}
+
+function PlayChoices({ mode, studio, enter, pending, setPending, locked, open, create }: PlayChoicesProps) {
+    const residents = useResidentChoice();
+    const view = studio.snapshot();
+    const design = mode === 'Design';
+    return (
+        <>
+            <WorldDesigner
+                active={design}
+                quality={studio.graphics.choice}
+                locked={locked}
+                create={(terrain) => create(terrain)}
+            />
+            {!design && (
+                <WorldChoices
+                    residentChoice={residents}
+                    worlds={view.worlds}
+                    current={view.world.id}
+                    locked={locked}
+                    open={(slot) => open(slot.id)}
+                    create={(name) => {
+                        const terrain = starterTerrain(name);
+                        create(terrain, residentFor(terrain) ? residents.meet : undefined);
+                    }}
+                >
+                    {mode === 'Play' && <FeaturedAdventures {...{ studio, enter, pending, setPending }} />}
+                </WorldChoices>
+            )}
+        </>
     );
 }
 

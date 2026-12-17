@@ -17,12 +17,12 @@ import { starter, starterPatterns } from '../drawing/guide/starters.ts';
 import { QuickSketch } from '../drawing/quick-sketch.tsx';
 import { versionHeads, type LibraryVersion } from '../library/library-version.ts';
 import { Thumbnail } from '../rules/target-picker.tsx';
-import { createObject, type WorldObject } from '../world/fjord-world.ts';
+import { createObject, type FjordWorld, type WorldObject } from '../world/fjord-world.ts';
 import type { Studio } from '../world/studio.ts';
 import type { Adventure } from './create-adventure.ts';
 import { FantasyMissions } from './fantasy/fantasy-missions.tsx';
 import { journeyFor } from './fantasy/journey-for.ts';
-import { PrepareRide } from './prepare-ride.tsx';
+import { PrepareRide, useAdventureLaunch } from './prepare-ride.tsx';
 import './adventures.css';
 
 interface AdventuresProps {
@@ -44,6 +44,7 @@ export function Adventures({ studio, enter }: AdventuresProps) {
 }
 
 interface ChooserProps extends AdventuresProps {
+    readonly initial?: Adventure;
     readonly origin: PanelOrigin;
     readonly close: () => void;
 }
@@ -85,8 +86,8 @@ function AdventureStep({ active, back, children }: AdventureStepProps) {
     );
 }
 
-function useRideChoice(studio: Studio) {
-    const [adventure, choose] = useState<Adventure>();
+function useRideChoice(studio: Studio, initial: Adventure | undefined) {
+    const [adventure, choose] = useState<Adventure | undefined>(initial);
     const [drawing, draw] = useState<Sketch>();
     const [source, take] = useState<WorldObject>();
     const [list, browse] = useState<'My creations' | 'In this world'>();
@@ -106,17 +107,17 @@ function useRideChoice(studio: Studio) {
         }
     }
     function useSketch(sketch: Sketch, name: string) {
-        const item = createObject({ ...world, sketch }, 'drawing', { x: 0, z: 0 });
-        take({ ...item, name });
+        take(toRide(world, sketch, name));
     }
     return { adventure, choose, drawing, draw, source, take, list, browse, world, back, useSketch };
 }
 
-function AdventureChooser({ studio, enter, close, origin }: ChooserProps) {
+function AdventureChooser({ studio, enter, close, origin, initial }: ChooserProps) {
     const backButton = useRef<HTMLButtonElement>(null);
     const [pending, setPending] = useState(false);
     const { adventure, choose, drawing, draw, source, take, list, browse, world, back, useSketch } = useRideChoice(
-        studio
+        studio,
+        initial
     );
     function startPlaying() {
         close();
@@ -126,7 +127,15 @@ function AdventureChooser({ studio, enter, close, origin }: ChooserProps) {
     return (
         <PanelStep origin={origin} label="Adventures" className="adventure-chooser" pending={pending} close={close}>
             <div className="row">
-                {adventure && <button ref={backButton} disabled={pending} onClick={back}>Back</button>}
+                {adventure && (
+                    <button
+                        ref={backButton}
+                        disabled={pending}
+                        onClick={initial && !source && !drawing && !list ? close : back}
+                    >
+                        Back
+                    </button>
+                )}
                 <strong>{adventure ?? 'Adventures'}</strong>
                 <button disabled={pending} onClick={close}>Cancel</button>
             </div>
@@ -171,57 +180,142 @@ function WorldRides(
     ));
 }
 
+function toRide(world: FjordWorld, sketch: Sketch, name: string) {
+    return { ...createObject({ ...world, sketch }, 'drawing', { x: 0, z: 0 }), name };
+}
+
+const featured = [
+    {
+        name: 'Rescue',
+        title: 'Rescue in a car',
+        goal: 'Bring the stranded trout home.',
+        vehicle: 'Car',
+        power: 'Drive',
+        art: (
+            <svg viewBox="0 0 160 96" aria-hidden="true">
+                <path fill="#86cce3" d="M0 0h160v96H0z" />
+                <path fill="#3d787e" d="M0 42 32 8 75 52 116 19 160 50v46H0z" />
+                <path fill="#e4faff" d="M17 24 32 8 51 28 33 21 27 25z" />
+                <path fill="#177e99" d="M0 54h160v42H0z" />
+                <path fill="#fd965e" d="M0 37h160v8H0zm14 8h8v20h-8zm116 0h8v20h-8z" />
+                <path fill="#ffd362" d="m52 61-20-10v31l20-10q33 24 65-6-27-30-65-5" />
+                <circle fill="#132e40" cx="99" cy="62" r="4" />
+            </svg>
+        )
+    },
+    {
+        name: 'The Lost Lighthouse',
+        title: 'The Lost Lighthouse by boat',
+        goal: 'Carry a Sunstone to relight the beacon.',
+        vehicle: 'Boat',
+        power: 'Boat',
+        art: (
+            <svg viewBox="0 0 160 96" aria-hidden="true">
+                <path fill="#193655" d="M0 0h160v96H0z" />
+                <circle fill="#f5e5b4" cx="35" cy="24" r="12" />
+                <path fill="#225379" d="M0 60 44 35 96 65 142 37 160 61v35H0z" />
+                <path fill="#238b9a" d="M0 71h160v25H0z" />
+                <path fill="#123648" d="M51 84 78 66h45l24 18z" />
+                <path fill="#fff8dd" d="M94 26h17l7 48H87z" />
+                <path fill="#ef644e" d="M91 42h23l2 12H89zM87 15 102 5l15 10zm0 10h31v5H87z" />
+                <path fill="#ffcd63" d="M94 16h17v9H94zM98 62h8v12h-8z" />
+                <path fill="#ffdb81" opacity=".5" d="M94 16v9L0 59V40z" />
+            </svg>
+        )
+    },
+    {
+        name: 'The Broken Bridge',
+        title: 'The Broken Bridge by plane',
+        goal: 'Fly a parcel across the gap.',
+        vehicle: 'Plane',
+        power: 'Fly',
+        art: (
+            <svg viewBox="0 0 160 96" aria-hidden="true">
+                <path fill="#98d7ed" d="M0 0h160v96H0z" />
+                <path fill="#306975" d="M0 47 39 8 89 54 126 21 160 58v38H0z" />
+                <path fill="#178ba8" d="M0 56h160v40H0z" />
+                <path fill="#cd814a" d="M0 51h54v11H0zm106 0h54v11h-54zM31 62h10v20H31zm90 0h10v20h-10z" />
+                <path fill="#ffcf56" d="M64 20h32v28H64z" />
+                <path fill="#e6644a" d="M76 20h8v28h-8zM64 28h32v6H64z" />
+            </svg>
+        )
+    }
+] as const;
+
+interface FeaturedProps {
+    readonly studio: Studio;
+    readonly enter: () => void;
+    readonly pending: boolean;
+    readonly setPending: (pending: boolean) => void;
+}
+
+export function FeaturedAdventures({ studio, enter, pending, setPending }: FeaturedProps) {
+    const { origin, open, close } = usePanelStep();
+    const [initial, choose] = useState<Adventure>();
+    const { locked, start, issue } = useAdventureLaunch({ studio, pending, setPending, startPlaying: enter });
+    const { world } = studio.snapshot();
+    if (studio.room) {
+        return null;
+    }
+    return (
+        <div className="featured-adventures">
+            <h3>
+                Adventures <small>Each starts in a new world</small>
+            </h3>
+            {issue && <p role="alert">{issue}</p>}
+            <div className="featured-list">
+                {featured.map(({ name, title, goal, vehicle, power, art }) => (
+                    <div key={name}>
+                        <button
+                            aria-label={title}
+                            aria-description={goal}
+                            disabled={locked}
+                            onClick={() => {
+                                const ride = toRide(world, starter(starterPatterns[vehicle]), vehicle);
+                                void start(name, ride, { power, rocky: false });
+                            }}
+                        >
+                            {art}
+                            <span>
+                                <strong>{title}</strong>
+                                {goal}
+                            </span>
+                        </button>
+                        <button
+                            aria-label={'Choose my ride for ' + name}
+                            onClick={(event) => {
+                                choose(name);
+                                open(event);
+                            }}
+                        >
+                            Choose my ride
+                        </button>
+                    </div>
+                ))}
+            </div>
+            {origin && <AdventureChooser {...{ studio, enter, initial, origin, close }} />}
+        </div>
+    );
+}
+
 function Missions({ choose }: { readonly choose: (name: Adventure) => void; }) {
     return (
         <>
             <p>Make a ride for a mission. Each adventure gets its own world.</p>
-            <button className="mission-card" aria-label="Rescue" onClick={() => choose('Rescue')}>
-                <svg viewBox="0 0 160 96" aria-hidden="true">
-                    <path fill="#86cce3" d="M0 0h160v96H0z" />
-                    <path fill="#3d787e" d="M0 42 32 8 75 52 116 19 160 50v46H0z" />
-                    <path fill="#e4faff" d="M17 24 32 8 51 28 33 21 27 25z" />
-                    <path fill="#177e99" d="M0 54h160v42H0z" />
-                    <path fill="#fd965e" d="M0 37h160v8H0zm14 8h8v20h-8zm116 0h8v20h-8z" />
-                    <path fill="#ffd362" d="m52 61-20-10v31l20-10q33 24 65-6-27-30-65-5" />
-                    <circle fill="#132e40" cx="99" cy="62" r="4" />
-                </svg>
-                <span>
-                    <strong>Rescue</strong>Bring a stranded trout home across the bridge.
-                </span>
-            </button>
-            <button
-                className="mission-card"
-                aria-label="The Lost Lighthouse"
-                onClick={() => choose('The Lost Lighthouse')}
-            >
-                <svg viewBox="0 0 160 96" aria-hidden="true">
-                    <path fill="#193655" d="M0 0h160v96H0z" />
-                    <circle fill="#f5e5b4" cx="35" cy="24" r="12" />
-                    <path fill="#225379" d="M0 60 44 35 96 65 142 37 160 61v35H0z" />
-                    <path fill="#238b9a" d="M0 71h160v25H0z" />
-                    <path fill="#123648" d="M51 84 78 66h45l24 18z" />
-                    <path fill="#fff8dd" d="M94 26h17l7 48H87z" />
-                    <path fill="#ef644e" d="M91 42h23l2 12H89zM87 15 102 5l15 10zm0 10h31v5H87z" />
-                    <path fill="#ffcd63" d="M94 16h17v9H94zM98 62h8v12h-8z" />
-                    <path fill="#ffdb81" opacity=".5" d="M94 16v9L0 59V40z" />
-                </svg>
-                <span>
-                    <strong>The Lost Lighthouse</strong>Carry a Sunstone across the water and bring the light back.
-                </span>
-            </button>
-            <button className="mission-card" aria-label="The Broken Bridge" onClick={() => choose('The Broken Bridge')}>
-                <svg viewBox="0 0 160 96" aria-hidden="true">
-                    <path fill="#98d7ed" d="M0 0h160v96H0z" />
-                    <path fill="#306975" d="M0 47 39 8 89 54 126 21 160 58v38H0z" />
-                    <path fill="#178ba8" d="M0 56h160v40H0z" />
-                    <path fill="#cd814a" d="M0 51h54v11H0zm106 0h54v11h-54zM31 62h10v20H31zm90 0h10v20h-10z" />
-                    <path fill="#ffcf56" d="M64 20h32v28H64z" />
-                    <path fill="#e6644a" d="M76 20h8v28h-8zM64 28h32v6H64z" />
-                </svg>
-                <span>
-                    <strong>The Broken Bridge</strong>Fly a parcel across or build your own delivery line.
-                </span>
-            </button>
+            {featured.map(({ name, goal, art }) => (
+                <button
+                    key={name}
+                    className="mission-card"
+                    aria-label={name}
+                    onClick={() => choose(name)}
+                >
+                    {art}
+                    <span>
+                        <strong>{name}</strong>
+                        {goal}
+                    </span>
+                </button>
+            ))}
             <FantasyMissions choose={choose} />
         </>
     );
@@ -236,8 +330,8 @@ interface ChoicesProps {
 }
 function RideChoices({ studio, adventure, draw, take, browse, useSketch }: ChoicesProps) {
     const { world, draft } = studio.snapshot();
-    const vehicle = adventure === 'Rescue' ? 'Car' : adventure === 'The Broken Bridge' ? 'Plane' : 'Boat';
-    const example = journeyFor(adventure)?.example ?? { name: vehicle, rows: starterPatterns[vehicle] };
+    const vehicle = featured.find(({ name }) => name === adventure)?.vehicle;
+    const example = vehicle ? { name: vehicle, rows: starterPatterns[vehicle] } : journeyFor(adventure)?.example;
     return (
         <>
             <p>What will you take? Your original stays here.</p>
@@ -252,7 +346,7 @@ function RideChoices({ studio, adventure, draw, take, browse, useSketch }: Choic
             )}
             {!!world.objects.length && <button onClick={() => browse('In this world')}>In this world</button>}
             <button onClick={() => browse('My creations')}>My creations</button>
-            <button onClick={() => useSketch(starter(example.rows), example.name)}>Use starter</button>
+            {example && <button onClick={() => useSketch(starter(example.rows), example.name)}>Use starter</button>}
         </>
     );
 }

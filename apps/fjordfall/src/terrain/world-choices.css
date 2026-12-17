@@ -1,4 +1,4 @@
-dialog:has(.world-choices) {
+dialog:has(.world-choices):not(:where(.adventure-chooser)) {
     width: min(94vw, 760px);
     max-height: 94dvh;
     overflow: hidden;
