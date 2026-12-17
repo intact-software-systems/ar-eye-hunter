@@ -5,6 +5,8 @@ import {
     WandSparkles
 } from 'lucide-react';
 import {
+    useCallback,
+    useEffect,
     useLayoutEffect,
     useMemo,
     useRef,
@@ -13,6 +15,7 @@ import {
 
 import { adventureMovement } from '../../play/travelling-companion.ts';
 import { Thumbnail } from '../../rules/target-picker.tsx';
+import type { FjordScene } from '../../scene/fjord-scene.ts';
 import { growthStage, type CompanionBond } from '../../world/companion-choice.ts';
 import { MovementPicker } from '../../world/launch/movement-picker.tsx';
 import { portalLabel } from '../../world/studio-view.ts';
@@ -20,6 +23,7 @@ import { CompanionTricks } from '../companion-tricks.tsx';
 import { HomeBuilder } from '../home-builder.tsx';
 import type { usePlayCompanion } from '../session/use-play-companion.ts';
 import { CompanionFriend } from './companion-friend.tsx';
+import { registerActorTap } from './register-actor-tap.ts';
 
 import './companion-menu.css';
 
@@ -30,8 +34,25 @@ interface ProfileProps {
     readonly open: (tool: CareTool) => void;
 }
 
-function useCareNavigation() {
+function useCareNavigation({ state, canvas, scene }: CompanionMenuProps) {
     const dialog = useRef<HTMLDialogElement>(null);
+    const paw = useRef<HTMLButtonElement>(null);
+    const visitor = state.forgetFailed ? undefined : state.visitor;
+    const showCare = useCallback(() => {
+        paw.current?.focus();
+        dialog.current?.showModal();
+        dialog.current?.scrollTo(0, 0);
+    }, []);
+    useEffect(() => {
+        if (visitor) {
+            return registerActorTap(canvas, (point) => {
+                if (scene.hitsCompanion(point, visitor)) {
+                    showCare();
+                }
+            });
+        }
+    }, [canvas, scene, visitor, showCare]);
+
     const [panel, open] = useState<CareTool>();
     const previous = useRef<CareTool>(undefined);
     const scroll = useRef(0);
@@ -52,11 +73,18 @@ function useCareNavigation() {
         scroll.current = dialog.current?.scrollTop ?? 0;
         open(tool);
     }
-    return { dialog, panel, choose, back: () => open(undefined) };
+    return { paw, showCare, dialog, panel, choose, back: () => open(undefined) };
 }
 
-export function CompanionMenu({ state }: { readonly state: NonNullable<ReturnType<typeof usePlayCompanion>>; }) {
-    const { dialog, panel, choose, back } = useCareNavigation();
+interface CompanionMenuProps {
+    readonly canvas: HTMLCanvasElement;
+    readonly scene: FjordScene;
+    readonly state: NonNullable<ReturnType<typeof usePlayCompanion>>;
+}
+
+export function CompanionMenu(props: CompanionMenuProps) {
+    const { state } = props;
+    const { paw, showCare, dialog, panel, choose, back } = useCareNavigation(props);
     if (state.forgetFailed) {
         return (
             <div role="alert" className="forget-failed">
@@ -70,14 +98,11 @@ export function CompanionMenu({ state }: { readonly state: NonNullable<ReturnTyp
     return (
         <>
             <button
+                ref={paw}
                 aria-label="My companion"
                 title="My companion"
                 aria-haspopup="dialog"
-                onClick={(event) => {
-                    event.currentTarget.focus();
-                    dialog.current?.showModal();
-                    dialog.current?.scrollTo(0, 0);
-                }}
+                onClick={showCare}
             >
                 <PawPrint />
                 {state.waiting && 'Waiting for water'}
@@ -212,7 +237,7 @@ function CompanionProfile({ state, close, open }: ProfileProps) {
 }
 
 function TravelStatus({ state }: { readonly state: ProfileProps['state']; }) {
-    const { bond, busy, present, studio, here, world, worlds, waiting } = state;
+    const { bond, busy, visitor, studio, here, world, worlds, waiting } = state;
     const choice = studio.companion;
     const movement = bond.movement ?? 'Ground';
     return (
@@ -220,7 +245,7 @@ function TravelStatus({ state }: { readonly state: ProfileProps['state']; }) {
             {state.adventure
                 ? (
                     <p role="status">
-                        {busy || !bond.travelling || !present
+                        {busy || !bond.travelling || !visitor
                             ? state.status
                             : 'Guiding you · ' +
                                 adventureMovement(state.adventure, movement)}
@@ -240,7 +265,7 @@ function TravelStatus({ state }: { readonly state: ProfileProps['state']; }) {
                         <p role="status">{state.status}</p>
                     </>
                 )}
-            {!here && present && bond.travelling && !waiting && <p>Visiting {portalLabel(world, worlds)}</p>}
+            {!here && visitor && bond.travelling && !waiting && <p>Visiting {portalLabel(world, worlds)}</p>}
         </>
     );
 }

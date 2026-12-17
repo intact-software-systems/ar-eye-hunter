@@ -485,7 +485,7 @@ Use **More recipes → Walk** for an automatic back-and-forth path. The two new 
 
 1. Draw anything and choose **Make 3D → Bring to life → Companion**. Keep the name or give your companion a new one.
 2. Choose **Ground**, **Fly** or **Swim**. Any shape works. Pick a clear home spot in a new landscape or saved solo world, then select **Meet companion**. The original keeps its movement and rules.
-3. Enter another solo world. Open the paw button **My companion** to see where your drawing lives and where it’s visiting. **Send home** lets it rest there until you choose **Come along**, even across reloads. **Go home** takes you back to its spot.
+3. Enter another solo world. Tap your companion or open the paw button **My companion** to see where your drawing lives and where it’s visiting. **Send home** lets it rest there until you choose **Come along**, even across reloads. **Go home** takes you back to its spot.
 
 | Choose home | Meet a boot | Visit another world | Check where it lives |
 | --- | --- | --- | --- |

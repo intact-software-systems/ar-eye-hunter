@@ -6,6 +6,7 @@ import type { PlayFrame } from '../../play/solo-play.ts';
 import type { FjordWorld, GroundPoint } from '../../world/fjord-world.ts';
 import type { CreationMesh } from '../creations/creation-mesh.ts';
 import { Butterfly } from '../face/butterfly.ts';
+import { hitsVisibleActor } from '../hits-visible-actor.ts';
 import { GuestPlacement } from './guest-placement.ts';
 import { PipKettle } from './pip-kettle.ts';
 import { ResidentActor } from './resident-actor.ts';
@@ -125,14 +126,7 @@ export class ResidentEncounter {
         if (!this.near || !this.root.visible || !this.actor) {
             return false;
         }
-        const surfaces: THREE.Mesh[] = [];
-        scene.traverseVisible((node) => {
-            if (node instanceof THREE.Mesh) {
-                surfaces.push(node);
-            }
-        });
-        const hit = ray.intersectObjects(surfaces, false)[0];
-        return !!hit && !!this.actor.root.getObjectById(hit.object.id);
+        return hitsVisibleActor(ray, scene, this.actor.root);
     }
 
     private exchangeGlance(tick: number, copy: CreationMesh | undefined, face: ResidentActor['face']) {

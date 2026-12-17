@@ -57,7 +57,7 @@ export function PlaybackBar(controls: PlaybackControls) {
                     <ExplorationMap input={input} world={world} navigation={input.navigation} />
                 )}
                 {session.companion && (rate !== 0 || session.companion.forgetFailed) && (
-                    <CompanionMenu state={session.companion} />
+                    <CompanionMenu canvas={props.canvas} scene={props.scene} state={session.companion} />
                 )}
                 {canAdjust && session.resident && rate !== 0 && (
                     <InviteResident

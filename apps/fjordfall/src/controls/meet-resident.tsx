@@ -1,4 +1,8 @@
-import { useEffect, useRef, useState } from 'react';
+import {
+    useEffect,
+    useRef,
+    useState
+} from 'react';
 
 import { createSketch } from '../drawing/extrusion.ts';
 import { FaceWorkshop } from '../drawing/face-workshop.tsx';
@@ -14,6 +18,7 @@ import { demonstrations, type ResidentName } from '../terrain/residents.ts';
 import { createObject, type WorldObject } from '../world/fjord-world.ts';
 import { createPlacementDraft } from '../world/release-creation.ts';
 import type { Studio } from '../world/studio.ts';
+import { registerActorTap } from './encounters/register-actor-tap.ts';
 import { ResidentTrick } from './encounters/resident-trick.tsx';
 import type { PlayerInput } from './input/player-input.ts';
 import './meet-resident.css';
@@ -37,33 +42,12 @@ interface MeetResidentProps extends EncounterProps {
 
 export function MeetResident({ canvas, scene, ...props }: MeetResidentProps) {
     const [open, show] = useState(false);
-    useEffect(() => {
-        const controller = new AbortController();
-        const options = { signal: controller.signal };
-        let start: PointerEvent | undefined;
-        function stillTapping(event: PointerEvent) {
-            return start && event.pointerId === start.pointerId &&
-                Math.hypot(start.clientX - event.clientX, start.clientY - event.clientY) <= 8;
-        }
-        canvas.addEventListener('pointerdown', (event) => {
-            start = event.isPrimary && event.button === 0 && !document.pointerLockElement ? event : undefined;
-        }, options);
-        canvas.addEventListener('pointermove', (event) => {
-            if (!stillTapping(event)) {
-                start = undefined;
-            }
-        }, options);
-        canvas.addEventListener('pointercancel', () => {
-            start = undefined;
-        }, options);
-        canvas.addEventListener('pointerup', (event) => {
-            if (stillTapping(event) && scene.hitsResident({ x: event.clientX, z: event.clientY })) {
+    useEffect(() =>
+        registerActorTap(canvas, (point) => {
+            if (scene.hitsResident(point)) {
                 show(true);
             }
-            start = undefined;
-        }, options);
-        return () => controller.abort();
-    }, [canvas, scene]);
+        }), [canvas, scene]);
     return (
         <>
             <button className="resident-prompt" onClick={() => show(true)}>

@@ -1,4 +1,11 @@
-import { useEffect, useRef, useState, useSyncExternalStore, type RefObject } from 'react';
+import {
+    useEffect,
+    useRef,
+    useState,
+    useSyncExternalStore,
+    type RefObject
+} from 'react';
+
 import { adventureFor } from '../../games/create-adventure.ts';
 import type { SoloPlay } from '../../play/solo-play.ts';
 import { fitInsideHouse } from '../../scene/companion-house.ts';
@@ -63,7 +70,7 @@ export function usePlayCompanion(session: CompanionSession) {
         busy,
         temporary: memory.temporary,
         ...location,
-        present,
+        visitor,
         studio,
         forgetFailed,
         waiting,
