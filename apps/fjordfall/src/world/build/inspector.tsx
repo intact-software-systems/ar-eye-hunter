@@ -24,6 +24,7 @@ import { type RuleFocus } from '../../rules/rule-editor.tsx';
 import { Thumbnail } from '../../rules/target-picker.tsx';
 import type { GroundPoint } from '../fjord-world.ts';
 import { Placement } from '../placement/placement.tsx';
+import { RepeatButton } from '../repeat/repeat-button.tsx';
 import type { Studio } from '../studio.ts';
 import { BrushTools } from './brush-tools.tsx';
 import { GroupTools, toggleMember } from './group-tools.tsx';
@@ -153,7 +154,9 @@ interface InspectorProps {
 
 export function Inspector(props: InspectorProps) {
     const tray = useToolTray(true);
-    const { mode, testing, draft, pending } = props.studio.snapshot();
+    const { studio } = props;
+    const { mode, testing, draft, pending, editing, multi } = studio.snapshot();
+    const item = pending || multi ? undefined : studio.selection;
     if (draft && (mode === 'Create' || testing?.candidate)) {
         return (
             <WorkshopPanel key={draft.id} {...props} item={draft}>
@@ -166,7 +169,13 @@ export function Inspector(props: InspectorProps) {
             ref={observeToolTray}
             className={!tray.open ? 'inspector collapsed' : tray.expanded ? 'inspector expanded' : 'inspector'}
         >
-            <ToolTrayHeader tray={tray} />
+            {item ? (
+                <div className="selection-actions">
+                    {tray.open && !editing && <RepeatButton studio={studio} item={item} />}
+                    {tray.open && <EditCreation studio={studio} id={item.id} />}
+                    <ToolTrayHeader tray={tray} />
+                </div>
+            ) : <ToolTrayHeader tray={tray} />}
             {pending ? <Placement studio={props.studio} item={pending} /> : <WorkspaceTools {...props} />}
         </aside>
     );
@@ -203,7 +212,6 @@ function WorkspaceTools({ studio, audio }: InspectorProps) {
                     </button>
                 ))}
             </div>
-            {item && !multi && <EditCreation studio={studio} id={item.id} />}
             {multi ? null : item
                 ? <ObjectPanel audio={audio} key={item.id} item={item} studio={studio} />
                 : <p>Draw a shape or select an object. Drag to orbit, pinch to zoom.</p>}

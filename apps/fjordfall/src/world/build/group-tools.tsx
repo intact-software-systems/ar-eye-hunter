@@ -1,5 +1,4 @@
 import { externalReferences } from '../../library/placement/external-references.ts';
-import { RepeatButton } from '../repeat/repeat-button.tsx';
 import type { Studio } from '../studio.ts';
 
 export function toggleMember(ids: readonly string[], id: string) {
@@ -9,36 +8,46 @@ export function toggleMember(ids: readonly string[], id: string) {
 export function GroupTools({ studio }: { studio: Studio; }) {
     const { multi, world, selected } = studio.snapshot();
     const item = studio.selection;
-    if (!multi) {
-        return (
-            <>
-                {item && !studio.snapshot().editing && <RepeatButton studio={studio} item={item} />}
-                <div className="row">
-                    {world.objects.length > 1 && (
-                        <button onClick={() => studio.multi(selected ? [selected] : [])}>Select multiple</button>
-                    )}
-                    {item?.group && (
-                        <>
-                            <button onClick={() => studio.ungroup()}>Ungroup</button>
-                            {item.group !== item.id && (
-                                <button
-                                    onClick={() =>
-                                        studio.group(
-                                            world.objects.filter((o) => o.group === item.group).map((o) => o.id),
-                                            item.id
-                                        )}
-                                >
-                                    Set anchor
-                                </button>
-                            )}
-                            <button onClick={() => studio.beginPlacement('move')}>Move group</button>
-                            <button onClick={() => studio.beginPlacement('copy')}>Duplicate group</button>
-                        </>
-                    )}
-                </div>
-            </>
-        );
+    if (!multi && !item?.group && world.objects.length <= 1) {
+        return null;
     }
+    if (multi) {
+        return <GroupSelection studio={studio} multi={multi} />;
+    }
+    return (
+        <div className="row">
+            {world.objects.length > 1 && (
+                <button onClick={() => studio.multi(selected ? [selected] : [])}>Select multiple</button>
+            )}
+            {item?.group && (
+                <>
+                    <button onClick={() => studio.ungroup()}>Ungroup</button>
+                    {item.group !== item.id && (
+                        <button
+                            onClick={() =>
+                                studio.group(
+                                    world.objects.filter((o) => o.group === item.group).map((o) => o.id),
+                                    item.id
+                                )}
+                        >
+                            Set anchor
+                        </button>
+                    )}
+                    <button onClick={() => studio.beginPlacement('move')}>Move group</button>
+                    <button onClick={() => studio.beginPlacement('copy')}>Duplicate group</button>
+                </>
+            )}
+        </div>
+    );
+}
+
+interface GroupSelectionProps {
+    readonly studio: Studio;
+    readonly multi: readonly string[];
+}
+
+function GroupSelection({ studio, multi }: GroupSelectionProps) {
+    const { world } = studio.snapshot();
     const members = world.objects.filter((o) => multi.includes(o.id));
     const targets = externalReferences({ ...world, objects: members });
     const linked = world.objects.filter((o) =>

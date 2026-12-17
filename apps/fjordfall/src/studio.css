@@ -396,7 +396,7 @@ canvas {
     flex: 1;
 }
 
-.inspector.collapsed > :not(.sheet) { display: none; }
+.inspector.collapsed > :not(.sheet, .selection-actions) { display: none; }
 
 .sheet, .workshop-strip {
     touch-action: none;
@@ -878,11 +878,31 @@ dialog input {
     font-size: var(--editor-action);
     overflow-wrap: anywhere;
     gap: 12px;
-    padding-inline: 16px;
+    padding-inline: 12px;
 }
 .inspector:has(.object-tabs) h2 { font-size: var(--editor-title); }
 .inspector:has(.object-tabs) small { font-size: var(--editor-detail); }
-.inspector:has(.object-tabs) .sheet { font-size: var(--editor-detail); }
+
+.selection-actions {
+    display: grid;
+    grid-template-columns: repeat(4, minmax(min-content, 1fr));
+    overflow-wrap: normal;
+    gap: 4px;
+    font-size: var(--editor-detail);
+}
+.selection-actions > .sheet {
+    grid-column: -3 / -1;
+    display: grid;
+    grid-template-columns: subgrid;
+    gap: 4px;
+}
+.selection-actions > button:only-of-type { grid-column: span 2; }
+.collapsed .selection-actions { grid-template-columns: 1fr; }
+.collapsed .selection-actions > .sheet { grid-column: 1; grid-template-columns: 1fr; }
+.selection-actions > button, .selection-actions .sheet button { padding: 0 2px; line-height: 1.15; }
+.selection-actions > [role=status] { order: 1; grid-column: 1 / -1; }
+.selection-actions > [role=status] canvas { position: static; }
+
 .build-body:has(.object-tabs) > label {
     display: grid;
     grid-template-columns: repeat(2, minmax(0, 1fr));
@@ -896,8 +916,8 @@ dialog input {
     align-items: stretch;
     font-size: var(--editor-detail);
 }
-.inspector .object-tabs button { padding: 4px; }
-@container object-tabs (width < 20em) {
+.inspector .object-tabs button { padding: 4px 0; }
+@container object-tabs (width < 18em) {
     .object-tabs button { grid-column: span 2; }
 }
 .inspector .try-actions { align-items: stretch; gap: 8px; }
@@ -1054,4 +1074,63 @@ dialog input {
     .studio.build { grid-template-rows: auto minmax(0, 1fr) auto; }
     .studio.build > .inspector { grid-column: 2; grid-row: 2; }
     .studio.build > header nav { grid-row: 3; }
+}
+
+@media (max-width: 700px) and (orientation: portrait), (max-height: 560px) and (orientation: landscape) {
+    .build:has(.selection-actions) .view-tools {
+        top: -48px;
+        left: 0;
+        width: 100%;
+        padding: 0;
+        gap: 4px;
+        border-radius: 0;
+        box-shadow: none;
+    }
+    .build:has(.selection-actions) .view-tools button { padding: 0 2px; font-size: var(--editor-detail); }
+    .build:has(.selection-actions) .stage { margin-top: 48px; }
+    .build .inspector.collapsed:has(.selection-actions) { padding-block: 4px; }
+}
+
+@media (max-width: 700px) and (orientation: portrait) {
+    .build .inspector.expanded:has(.selection-actions) { max-height: 60dvh; }
+    .build:has(.inspector.collapsed .selection-actions) {
+        display: grid;
+        grid-template-columns: minmax(0, 1fr) 108px;
+        grid-template-rows: auto 48px minmax(0, 1fr) auto;
+    }
+    .build:has(.inspector.collapsed .selection-actions) .stage {
+        grid-area: 3 / 1 / 4 / -1;
+        margin-top: 0;
+    }
+    .build:has(.inspector.collapsed .selection-actions) .view-tools { width: calc(100% - 108px); }
+    .build .inspector.collapsed:has(.selection-actions) {
+        grid-area: 2 / 2;
+        padding: 0 4px;
+        border-radius: 0;
+    }
+}
+
+@media (max-height: 560px) and (orientation: landscape) and (min-width: 480px) {
+    .build:has(.inspector:not(.expanded, .collapsed) .selection-actions) {
+        grid-template-columns: minmax(0, 1fr) max(275px, 15.5rem);
+    }
+    .studio.build:has(.inspector.expanded .selection-actions) {
+        grid-template-columns: minmax(0, 1fr) clamp(17.5rem, 64%, 480px);
+    }
+    .build:has(.selection-actions) .studio-bar { padding-right: 216px; }
+    .build:has(.selection-actions) .stage { margin-top: 0; }
+    .build:has(.selection-actions) .view-tools {
+        top: -44px;
+        left: calc(100dvw - env(safe-area-inset-left) - env(safe-area-inset-right) - 212px);
+        width: 212px;
+        z-index: 2;
+    }
+    .studio.build:has(.selection-actions) > .inspector.collapsed {
+        grid-row: 3;
+        padding: 0 4px;
+        z-index: 2;
+    }
+    .build:has(.inspector.collapsed .selection-actions) .stage { grid-column: 1 / -1; }
+    .studio.build:has(.inspector.collapsed .selection-actions) > header nav { grid-column: 1; }
+    .studio.build:has(.selection-actions) > header nav > button[aria-pressed] { min-width: 60px; }
 }
