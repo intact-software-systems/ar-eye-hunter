@@ -97,3 +97,19 @@ describe('a lane memory while a list is being read', () => {
         expect(held.lists()).toBe(1);
     });
 });
+
+describe('a lane memory after a failed look', () => {
+    it('keeps the second\'s wait when the conversation\'s own admission commits a record due now', async () => {
+        const held = createHeldLists();
+        const listing = held.memory.readNextLookAtMs(0);
+        await held.answer({ conversations: [{ trackKey: 'chat', conversation: toConversation(500) }], refused: [] });
+        await listing;
+        const [[trackKey, look]] = await held.memory.readDueLooks(1_000) as [[string, ALSessionLookMemory.Look]];
+        held.memory.rememberFailure(trackKey, look, new Error('look failed'), 1_000);
+
+        held.memory.rememberRecord('chat', toConversation(500), 1_100);
+
+        expect(await held.memory.readDueLooks(1_100)).toEqual([]);
+        expect(await held.memory.readNextLookAtMs(1_100)).toBe(2_000);
+    });
+});
