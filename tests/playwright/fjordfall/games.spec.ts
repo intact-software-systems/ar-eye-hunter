@@ -188,9 +188,23 @@ test('edit a rescue quest, rearrange its steps and read the trout dialogue', asy
     await expect(page.getByText('Stranded trout says “I need a lift to the bridge!”')).toBeVisible();
     await expect(page.getByText(/Quest 0 \/ 3 · Collect Stranded trout/)).toBeVisible();
     await picture(page, 'quest');
+    // The gate replaces the bank dialogue after 350 ms. Capture the visible text
+    // on the frame it appears, before a retrying locator can skip the whole step.
     await page.keyboard.down('w');
-    await expect(page.getByText(/Safe bank says/)).toBeVisible({ timeout: 14000 });
-    await page.keyboard.up('w');
+    try {
+        await page.waitForFunction(
+            () => {
+                const text = document.body.innerText;
+                return text.includes('Quest 1 / 3 · Reach Safe bank') &&
+                    text.includes('Safe bank says “Walk through the blue gate. Watch out for red rocks!”');
+            },
+            undefined,
+            { polling: 'raf', timeout: 14000 }
+        );
+    }
+    finally {
+        await page.keyboard.up('w');
+    }
 });
 
 test('play two rounds, read cumulative standings and reset the series', async ({ page }) => {
