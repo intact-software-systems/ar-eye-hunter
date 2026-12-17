@@ -1,3 +1,12 @@
+import {
+    ArrowDown,
+    ArrowUp,
+    Camera,
+    Lightbulb,
+    Megaphone,
+    MoveRight
+} from 'lucide-react';
+
 import { activeGait } from '../../abilities/travel-design.ts';
 import { actionLabelKey } from '../../play/action-label.ts';
 import type { WorldObject } from '../../world/fjord-world.ts';
@@ -58,10 +67,10 @@ function AvatarActions({ input, hud, occupied, flight, context }: ActionButtonsP
     const lights = vehicle?.lights !== false || occupied?.rules.some((rule) => rule.trigger === 'Lights input');
 
     return (
-        <div className="hud bottom">
-            <div className={flying && driving ? 'vehicle-tools airborne-tools' : 'vehicle-tools'}>
+        <div className={driving ? 'hud bottom driving' : 'hud bottom'}>
+            <div className="vehicle-tools">
                 {actionButton(input, 'KeyC', 'Camera')}
-                {driving && <strong>{hud.speed} km/h</strong>}
+                {driving && <strong className="speed">{hud.speed} km/h</strong>}
                 {driving && horn && actionButton(input, 'KeyH', 'Honk')}
                 {driving && lights && actionButton(input, 'KeyF', 'Lights')}
             </div>
@@ -90,11 +99,43 @@ function AvatarActions({ input, hud, occupied, flight, context }: ActionButtonsP
     );
 }
 
+function compactAction(label: string) {
+    switch (label) {
+        case 'Camera':
+            return <Camera />;
+        case 'Honk':
+            return <Megaphone />;
+        case 'Lights':
+            return <Lightbulb />;
+        case 'Ascend':
+            return (
+                <>
+                    <ArrowUp />Up
+                </>
+            );
+        case 'Descend':
+            return (
+                <>
+                    <ArrowDown />Down
+                </>
+            );
+        case 'Forward':
+            return (
+                <>
+                    <MoveRight />Go
+                </>
+            );
+        default:
+            return label.startsWith('Exit ') ? 'Exit' : label;
+    }
+}
+
 function actionButton(input: PlayerInput, code: string, label: string) {
     return (
         <button
             key={code}
             aria-label={label}
+            title={label}
             onPointerDown={(event) => {
                 event.currentTarget.setPointerCapture(event.pointerId);
                 input.press(code, event.pointerId);
@@ -108,6 +149,7 @@ function actionButton(input: PlayerInput, code: string, label: string) {
         >
             <kbd>{code.slice(-1)}</kbd>
             <span className="control-label">{label}</span>
+            <span className="compact-action" aria-hidden="true">{compactAction(label)}</span>
         </button>
     );
 }

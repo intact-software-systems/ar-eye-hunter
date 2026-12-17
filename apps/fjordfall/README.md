@@ -457,7 +457,7 @@ Use **Pick spot** to turn the drawing and tap a block, or move with the arrow ke
 
 1. Draw a boot with a red eye. Choose **Make 3D → Bring to life → Fly**. Try **Berry** and watch the wings. **Remove wings** keeps flight. **Cancel** leaves the original alone.
 2. Choose **Keep for later** and then **Bring to life → Drive**. Pick **Aqua**. Choose **Choose world → Fjordfall → Start driving**. To start in the air instead, keep Drive first and launch from Fly with **Take flight**.
-3. Hold **W** or **Forward**. Steer with **A/D** or the stick. Hold **R** or **Ascend** to lift off. Land with **Q** or **Descend**, then reverse with **S** or **Brake**. A driver without Fly uses **Gas**.
+3. Hold **W** or **Forward**. Steer with **A/D** or the stick. Hold **R** or **Ascend** to lift off. Land with **Q** or **Descend**, then reverse with **S** or **Brake**. A driver without Fly uses **Gas**. On touchscreens, **Go**, **Up** and **Down** are the compact labels for Forward, Ascend and Descend. Speed appears on the steering stick. Tap the camera, horn or bulb for Camera, Honk or Lights.
 4. Choose **Edit world** and select the boot. Open **Drive**, choose **Remove wheels** and **Keep ability**. The same boot still drives and flies.
 
 To make the toe lead, choose **Camera → Side → Set as front → Done** before opening Bring to life. The wheels fit the new length. A very short drawing gets one axle. Wings and wheels follow the shape, so a gap in the drawing can leave a long visible support. Give them space around obstacles. The drawing itself determines where you can go.
@@ -797,7 +797,7 @@ Turquoise water marks shallows. Deep channels look darker blue. The colour follo
 
    To check movement after reopening a save, enter the world and open **Map**. Pick the fish under **Landmark**, note its coordinates, close the map and let it swim. The fish’s coordinates should change while **Spawn** stays fixed.
 
-6. On a phone in portrait, fish controls sit just above the movement stick. Turn the phone sideways to move them to the top right. Choose **Add another** in solo Play to preview a copy of the last swimmer. Turn the copy or move it to another clear spot. Cancel returns to the paused scene. **Release fish** restarts Play on shore. To remove the copy, choose **Edit world → Undo**. [Phone preview](first-play/phone-repeat.png)
+6. On a phone in portrait, fish controls sit below the top row. Turn the phone sideways to move them between the play menu and the map. Choose **Add another** in solo Play to preview a copy of the last swimmer. Turn the copy or move it to another clear spot. Cancel returns to the paused scene. **Release fish** restarts Play on shore. To remove the copy, choose **Edit world → Undo**. [Phone preview](first-play/phone-repeat.png)
 7. In solo Play, **Follow fish** tracks the most recently placed swimmer. Choose **Feed fish** while following to drop food. Watch the swimmer rise, eat and rest before it continues its path. Taking control cancels feeding. Lazy swimmers also pause to float when roaming. Playful swimmers jump out of the water and splash down when there is room. Wait for landing to feed or steer. Swimmers on a path stay underwater. [Feeding on a phone](first-play/phone-feeding.png) **Become fish** steers it with the stick or WASD. Hold **Dive** (Q) or **Rise** (R) to change depth. Release to settle at a depth that depends on the material’s weight. Gentle currents carry roaming swimmers and grow stronger in rain. Swimmers following a path stay on course. **Return to shore** restores the avatar view. **Edit fish** opens the last swimmer in Create. Change its personality, choose **Apply changes**, then **Resume play** to return to your previous position and view. If something blocks the spot, you start on safe ground nearby. The simulation starts over. Leaving for Home, Draw or another world clears this shortcut. If you walked before following the fish, you return to that position.
 
 8. To change the route in solo Play, choose **Edit fish → Actions → Edit swimming**. Switch to **Free swim**, **Stay nearby** or **Follow path**. Choose a point in **Move point** and tap open water. For small adjustments near another point, drag the handle or focus it and press the arrow keys. At 32 points, use **Remove last point** to make room. **Undo point** takes back a move or removal. If you clear the loop, add a point or choose another mode before continuing.
@@ -863,6 +863,8 @@ Tap **Steady** or switch cameras to return. If there is no space for
 the close-up, the camera returns to Steady.
 
 ### Freeze and take a photo
+
+During an adventure, tap the objective at the top for instructions and inventory. A companion’s hints appear beside the objective.
 
 In solo Play, open **Play menu → Play speed**. The menu also has **Mute** and **Reset**. Use **Close** or Escape to return to play. Choose **¼× Slow** to watch movement closely or **Freeze** to stop the simulation. **Resume** returns to normal speed. You can also select a speed while frozen. Reset restores normal speed. These controls do not change multiplayer rooms or ability trials. [Desktop](first-play/desktop-frozen.png) · [Phone](first-play/phone-frozen.png)
 

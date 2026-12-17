@@ -39,6 +39,7 @@ export function PlaySession(props: SessionProps) {
     const { world, testing } = props.demo ?? studio.snapshot();
     const [rate, setRate] = useState(1);
     const canAdjust = !studio.room && !testing && !props.demo;
+
     function speed(value: 0 | .25 | 1) {
         input.changeSpeed(value);
         setRate(value);
@@ -46,39 +47,39 @@ export function PlaySession(props: SessionProps) {
             audio.stop();
         }
     }
+
     const swimmer = !studio.room && !testing && !world.game && !hud.driving
         ? world.objects.findLast((item) => item.swim)
         : undefined;
     const { mode } = session;
+
     function watch(next?: PlayControls['mode']) {
         session.watch(next === 'Fly' ? next : swimmer && next ? { id: swimmer.id, mode: next } : undefined);
     }
+
     const occupied = (testing?.world ?? world).objects.find((item) => item.id === hud.occupied);
     const hints = useMovementHints(input.view, hud, occupied);
+
     function replay() {
         speed(1);
         watch();
         session.restart();
     }
+
     const controls = { props, session, canAdjust, swimmer, watch, mode, replay };
     const bar = <PlaybackBar {...controls} speed={speed} rate={rate} />;
     if (canAdjust && rate === 0) {
         return (
             <>
                 {bar}
-                <div className="play-status" role="status">
-                    <strong>Frozen</strong>
-                    {mode === 'Fly' && <div>{hud.flightHeight}</div>}
-                    <PhotoMode canvas={props.canvas} scene={props.scene} />
-                    <button onClick={() => speed(1)}>Resume</button>
-                </div>
+                <FrozenPlay {...controls} resume={() => speed(1)} />
             </>
         );
     }
     return (
         <>
             {bar}
-            {!studio.snapshot().testing && studio.room?.host && studio.room.access.paused && (
+            {!testing && studio.room?.host && studio.room.access.paused && (
                 <div className="paused-host">
                     <HostControls room={studio.room} />
                 </div>
@@ -90,6 +91,17 @@ export function PlaySession(props: SessionProps) {
     );
 }
 
+function FrozenPlay({ props, mode, session, resume }: PlayControls & { readonly resume: () => void; }) {
+    return (
+        <div className="play-status" role="status">
+            <strong>Frozen</strong>
+            {mode === 'Fly' && <div>{session.hud.flightHeight}</div>}
+            <PhotoMode canvas={props.canvas} scene={props.scene} />
+            <button onClick={resume}>Resume</button>
+        </div>
+    );
+}
+
 export function AdventureScore({ adventure, game, replay, guide, companionName }: AdventureScoreProps) {
     if (!game.result) {
         return (
@@ -98,15 +110,15 @@ export function AdventureScore({ adventure, game, replay, guide, companionName }
                     <summary>
                         <strong>{game.progress}</strong>
                         {game.seconds > 0 && <span>· {game.seconds}s</span>}
+                        {guide && companionName && (
+                            <span className="companion-guide" aria-label="Companion guide" role="group">
+                                <b>{companionName}</b> {guide}
+                            </span>
+                        )}
                     </summary>
                     <div>{game.instruction}</div>
                     {game.inventory.join(' · ')}
                 </details>
-                {guide && companionName && (
-                    <div className="companion-guide" aria-label="Companion guide" role="group">
-                        <b>{companionName}</b> {guide}
-                    </div>
-                )}
             </section>
         );
     }
@@ -181,6 +193,7 @@ function PlayReadouts(controls: PlayControls) {
         </>
     );
 }
+
 function PortalActions({ props, session, mode }: PlayControls) {
     const { studio } = props;
     const { hud } = session;

@@ -34,86 +34,145 @@
     display: contents;
 }
 
-.hud.bottom > strong, .vehicle-tools > strong {
-    min-width: 6rem;
+.hud.bottom > strong, .speed {
     font-variant-numeric: tabular-nums;
     text-align: center;
     white-space: nowrap;
+    background: var(--ui-panel, #101821de);
+    border-radius: 10px;
 }
 
-.hud.swim-actions {
-    top: 14px;
-    right: 14px;
-    gap: 6px;
-    max-width: calc(50% - 16px);
+.play .hud.bottom {
+    padding: 0;
+    gap: 4px;
+    background: transparent;
+    box-shadow: none;
+    justify-content: flex-end;
+    bottom: max(12px, env(safe-area-inset-bottom));
 }
 
-@media (orientation: landscape), (min-width: 701px) {
-    .play .hud.top:has(~ .swim-actions) {
-        max-width: calc(50% - 16px);
-        flex-wrap: wrap;
+.play .hud.bottom button:not(:hover),
+.play .hud.swim-actions > button:not(:hover) {
+    background: var(--ui-control, #101f2eea);
+}
+
+.hud.bottom .control-label {
+    overflow-wrap: anywhere;
+}
+
+.compact-action {
+    display: none;
+}
+
+@media (pointer: coarse), (max-width: 900px) {
+    .play .hud.driving {
+        display: grid;
+        grid-template-columns: repeat(2, var(--action-size));
+        right: max(8px, env(safe-area-inset-right));
+        row-gap: 4px;
+    }
+
+    .driving .pedals {
+        display: contents;
+    }
+
+    .play .driving :is(.pedals, .vehicle-tools) button, .play .driving > button {
+        padding: 0;
+        font-size: 12px;
+        line-height: 1.1;
+    }
+
+    .driving .control-label {
+        display: none;
+    }
+
+    .driving .compact-action {
+        display: grid;
+        justify-items: center;
+        overflow-wrap: anywhere;
+        min-width: 0;
+    }
+
+    .driving > button:last-child {
+        order: -1;
+    }
+
+    .driving .vehicle-tools button {
+        order: -2;
+    }
+
+    .play .driving :is(.pedals button, [aria-label="Ascend"], [aria-label="Descend"]) {
+        border-color: var(--mint);
+        color: var(--mint);
+    }
+
+    .play .driving .pedals button:first-child:not(:hover) {
+        background: var(--ui-primary, var(--mint));
+        color: #082921;
+    }
+
+    .play .hud .speed {
+        position: fixed;
+        pointer-events: none;
+        bottom: 32px;
+        left: calc(22px + var(--stick-size) / 2);
+        transform: translateX(-50%);
+        padding: 0 4px;
+        font-size: 12px;
+        line-height: 16px;
+    }
+
+    [data-hand="left"] .play .hud .speed {
+        left: auto;
+        right: calc(22px + var(--stick-size) / 2);
+        transform: translateX(50%);
+    }
+
+    [data-hand="left"] .play .hud.bottom {
+        justify-content: flex-start;
     }
 }
 
-@media (max-width: 900px) {
-    .hud.swim-actions {
-        top: 6px;
-        right: 6px;
-        gap: 4px;
+.play .hud.swim-actions {
+    top: max(60px, calc(env(safe-area-inset-top) + 52px));
+    right: max(8px, env(safe-area-inset-right));
+    gap: 4px;
+    padding: 0;
+    max-width: calc(100% - 16px);
+    background: transparent;
+    box-shadow: none;
+}
+
+.hud.swim-actions > button {
+    padding: 4px 8px;
+    line-height: 1.15;
+}
+
+@media (max-width: 700px) {
+    .play .hud.swim-actions {
         font-size: 13px;
     }
 
     .hud.swim-actions > button {
-        padding: 2px 6px;
-        line-height: 1.15;
+        padding: 2px;
     }
 }
 
-@media (max-width: 700px) and (orientation: portrait) {
-    .hud.swim-actions {
-        top: auto;
-        bottom: 144px;
-        left: 6px;
-        margin: auto;
-        width: max-content;
-        max-width: calc(100% - 12px);
-    }
-
-    .play:has(.swim-actions) {
-        --shore-help-top: max(202px, 34%);
-    }
-
-    .swim-actions ~ .quick-build ~ .show-controls {
-        top: var(--shore-help-top);
-    }
-
-    .swim-actions ~ .quick-build:has(~ .show-controls) {
-        top: calc(var(--shore-help-top) - 50px);
+@media (orientation: landscape) {
+    .play .hud.swim-actions {
+        right: 50%;
+        transform: translateX(50%);
+        top: max(8px, env(safe-area-inset-top));
+        max-width: calc(100% - 240px);
     }
 }
 
-@media (max-width: 700px) and (orientation: landscape) {
-    .hud.top:has(~ .swim-actions) {
-        font-size: 12px;
-        gap: 4px;
-    }
-
-    .hud.top:has(~ .swim-actions) button {
-        padding: 6px;
-    }
-}
-
-@media (max-width: 900px) and (orientation: landscape) {
-    .hud.swim-actions > button {
-        padding-inline: 2px;
-        overflow-wrap: anywhere;
-    }
-}
-
-@media (min-width: 620px) and (orientation: landscape) {
-    /* Leave the shore lantern clear when it shares the top row. */
-    .play:has(.lagoon-notice) .hud.swim-actions {
-        max-width: max(300px, calc(50% - 70px));
+@media (orientation: landscape) and (max-width: 700px) {
+    .play:has(.hud.top > button:nth-child(3)) .hud.swim-actions {
+        top: max(60px, calc(env(safe-area-inset-top) + 52px));
+        right: max(8px, env(safe-area-inset-right));
+        transform: none;
+        max-width: calc(100% - 16px);
     }
 }
 
@@ -130,7 +189,6 @@
 .play-status button {
     pointer-events: auto;
 }
-
 
 @media (max-width: 1040px) {
     .play-readouts:has(.game-score):has(.play-guidance > *) {
@@ -159,57 +217,6 @@
     .play-readouts .game-score { max-height: 25dvh; }
 }
 
-.hud.bottom .control-label {
-    overflow: hidden;
-    white-space: nowrap;
-    text-overflow: ellipsis;
-}
-
-@media (max-width: 380px) and (orientation: portrait) {
-    .play .airborne-tools strong {
-        min-width: 0;
-        padding-inline: 0;
-    }
-
-    .play .airborne-tools {
-        display: grid;
-        grid-template-columns: repeat(2, 1fr);
-        align-items: center;
-        gap: 4px;
-        position: fixed;
-        left: 8px;
-        bottom: calc(var(--stick-size) + 32px);
-        width: 130px;
-        background: var(--ui-panel, #101821de);
-        padding: 4px;
-        border-radius: 14px;
-    }
-
-    [data-hand="left"] .play .airborne-tools {
-        right: 8px;
-        left: auto;
-    }
-
-    .play .hud.bottom:has(.pedals) {
-        font-size: 13px;
-        padding: 3px;
-        gap: 3px;
-    }
-
-    .play .hud.bottom:has(.pedals) button {
-        padding-inline: 2px;
-    }
-
-    .play .hud.bottom .airborne-tools button {
-        font-size: 12px;
-        padding-inline: 0;
-    }
-
-    .play .hud.bottom:has(.pedals) ~ :is(.show-controls, .key-hint) {
-        top: 26%;
-    }
-}
-
 .play-readouts .adventure-score {
     display: flex;
     align-items: center;
@@ -221,7 +228,7 @@
     overflow-wrap: anywhere;
 }
 
-.adventure-score span {
+.adventure-score summary > span:not(.companion-guide) {
     margin-inline-start: 4px;
     font-variant-numeric: tabular-nums;
     white-space: nowrap;
@@ -237,9 +244,68 @@
     background: var(--ui-primary, var(--mint));
 }
 
-.adventure-score:has(.companion-guide) { display: block; }
-.companion-guide { padding: 5px 4px; border-top: 1px solid #ffffff38; font-variant-numeric: tabular-nums; }
+.companion-guide { display: block; padding: 4px; border-top: 1px solid #ffffff38; font-variant-numeric: tabular-nums; }
 .companion-guide b { display: inline-block; color: #ffda86; max-width: 10ch; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; vertical-align: bottom; }
+
+.play-readouts .adventure-score:has(details) {
+    top: max(8px, env(safe-area-inset-top));
+    right: 50%;
+    transform: translateX(50%);
+    padding: 0;
+    width: max-content;
+    max-width: min(380px, 50%);
+}
+
+.adventure-score details[open] {
+    padding: 4px;
+}
+
+@media (max-width: 700px), (max-height: 600px) {
+    .play-readouts .adventure-score:has(details) {
+        right: max(8px, env(safe-area-inset-right));
+        transform: none;
+        max-width: 156px;
+        font-size: 13px;
+    }
+
+    .play:has(.play-navigation:not(:empty)) .play-readouts .adventure-score:has(details) {
+        right: 64px;
+        max-width: 144px;
+        font-size: 12px;
+    }
+
+    .play:has(.exploration-map) .play-readouts .adventure-score:has(details:not([open])) {
+        max-width: 72px;
+    }
+
+    .play:has(.play-navigation:not(:empty)) .play-readouts .adventure-score:has(.companion-guide) {
+        max-width: 136px;
+    }
+
+    .adventure-score:has(.companion-guide) summary,
+    .play:has(.exploration-map) .adventure-score summary {
+        line-height: 1;
+        padding: 1px;
+        letter-spacing: -.2px;
+    }
+
+    .companion-guide {
+        padding: 0;
+    }
+
+    .adventure-score summary {
+        padding: 2px;
+        line-height: 1.15;
+    }
+}
+
+@media (max-width: 540px) and (orientation: landscape) {
+    .play:has(.play-navigation:not(:empty)) .play-readouts .adventure-score:has(.companion-guide) {
+        top: max(56px, calc(env(safe-area-inset-top) + 48px));
+        right: max(8px, env(safe-area-inset-right));
+    }
+}
+
 .play .transform-action { display:flex; flex-direction:column; align-items:center; background:#102d43e6; color:white; border-radius:16px; padding-bottom:4px; position:absolute; right:14px; top:30%; z-index:1; box-shadow:0 3px 14px #05142370; }
 [data-hand="left"] .play .transform-action { right:auto; left:14px; }
 
@@ -298,11 +364,19 @@
     padding: 4px;
 }
 
-@media (orientation: landscape), (min-width: 701px) {
-    .play .play-navigation:has(~ .swim-actions) {
-        right: calc(50% + 8px);
-        max-width: calc(50% - 124px);
-    }
+.play .hud.top:has([aria-label="Play menu"]),
+.play .hud.play-navigation {
+    padding: 0;
+    background: transparent;
+    box-shadow: none;
+}
+
+.play .hud.top > button:is([aria-label="Play menu"], [aria-label="Edit world"]) {
+    padding: 4px;
+}
+
+.play .hud:is(.top, .play-navigation) > button:not(:hover, .primary) {
+    background: var(--ui-control, #101f2eea);
 }
 
 dialog.play-options[open] {
@@ -344,4 +418,39 @@ dialog.play-options[open] {
     background-position: right 14px center, right 8px center;
     background-size: 6px 6px;
     background-repeat: no-repeat;
+}
+
+@media (max-width: 700px) and (orientation: portrait) {
+    .play:has(.swim-actions) {
+        --shore-help-top: max(164px, 34%);
+    }
+
+    .swim-actions ~ .quick-build ~ .show-controls {
+        top: var(--shore-help-top);
+    }
+
+    .swim-actions ~ .quick-build:has(~ .show-controls) {
+        top: calc(var(--shore-help-top) - 48px);
+    }
+
+    .play .driving ~ :is(.key-hint, .show-controls) {
+        top: 26%;
+    }
+}
+
+@media (max-width: 380px) and (orientation: portrait) {
+    .driving:has([aria-label="Ascend"]) .vehicle-tools :is([aria-label="Camera"], [aria-label="Lights"]) {
+        position: fixed;
+        left: 8px;
+        bottom: calc(var(--stick-size) + 28px);
+    }
+
+    [data-hand="left"] .driving:has([aria-label="Ascend"]) .vehicle-tools :is([aria-label="Camera"], [aria-label="Lights"]) {
+        left: auto;
+        right: 8px;
+    }
+
+    .driving:has([aria-label="Ascend"]) .vehicle-tools [aria-label="Camera"] {
+        bottom: calc(var(--stick-size) + var(--action-size) + 32px);
+    }
 }
