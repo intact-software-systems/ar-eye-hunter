@@ -110,7 +110,7 @@ function useSceneContents(scene: FjordScene | undefined, studio: Studio, view: S
     const world = view.testing?.world ?? view.world;
     const to = world.objects.find((item) => item.id === target?.candidate);
     const highlight = to?.id;
-    const from = studio.selection;
+    const from = view.outline?.model ?? studio.selection;
     const draft = mode === 'Create' && !target ? from : undefined;
     const picking = !!target;
     const room = studio.room?.code;
@@ -119,16 +119,14 @@ function useSceneContents(scene: FjordScene | undefined, studio: Studio, view: S
         if (!scene) {
             return;
         }
-        const moving = pending ? [pending, ...(view.companions ?? [])] : [];
-        const ids = moving.map((item) => item.id);
-        const items = pending ? [...world.objects.filter((item) => !ids.includes(item.id)), ...moving] : world.objects;
+        const { items, ghosts } = resolveSceneObjects(world, draft, view);
         scene.environment(draft ? undefined : world.terrain, view.terrainTool, world.game);
         scene.partTool = view.testing ? undefined : view.partTool;
         scene.show(
-            draft ? [draft] : items,
+            items,
             pending?.id || highlight || selected,
             pending || draft || view.multi
-                ? { invalid: !!invalid, ghosts: ids, isolated: !!draft, multi: view.multi }
+                ? { invalid: !!invalid, ghosts, isolated: !!draft, multi: view.multi }
                 : false
         );
         openCamera(scene, { mode, pending, companions: view.companions, picking, worldId: world.id, room, from });
@@ -152,6 +150,28 @@ function useSceneContents(scene: FjordScene | undefined, studio: Studio, view: S
     ]);
 
     return { from, to, draft, world };
+}
+
+interface SceneObjects {
+    readonly items: StudioView['world']['objects'];
+    readonly ghosts: string[];
+}
+
+function resolveSceneObjects(
+    world: StudioView['world'],
+    draft: StudioView['draft'],
+    { pending, companions }: StudioView
+): SceneObjects {
+    if (draft) {
+        return { items: [draft], ghosts: [] };
+    }
+    if (!pending) {
+        return { items: world.objects, ghosts: [] };
+    }
+    const moving = [pending, ...(companions ?? [])];
+    const ghosts = moving.map((item) => item.id);
+    const stationary = world.objects.filter((item) => !ghosts.includes(item.id));
+    return { items: [...stationary, ...moving], ghosts };
 }
 
 function useBuildPointers({ scene, canvas }: SceneSurface, studio: Studio, view: StudioView) {

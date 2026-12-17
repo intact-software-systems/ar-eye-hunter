@@ -1,8 +1,8 @@
 import { expect, test } from '@playwright/test';
 
-import { button, worldFile } from './studio-controls.ts';
+import { button, picture, worldFile } from './studio-controls.ts';
 
-test('reopen offline, draw an original swimmer and edit it after release', async ({ page, context }) => {
+test('reopen offline, round a striped fish with an open tail and edit it after release', async ({ page, context, hasTouch }) => {
     await page.goto('/');
     await expect(button(page, 'Start drawing')).toBeVisible();
     await expect.poll(() => page.evaluate(async () => !!(await navigator.serviceWorker.getRegistration())?.active))
@@ -19,32 +19,88 @@ test('reopen offline, draw an original swimmer and edit it after release', async
     await page.close();
     await context.setOffline(true);
     const game = await context.newPage();
+    await game.emulateMedia({ reducedMotion: 'reduce', contrast: 'more' });
     await game.goto('/');
     await button(game, 'Start drawing').click();
-    await button(game, 'Trace one').click();
+    await button(game, 'Draw mine').click();
     const box = (await game.getByLabel('Drawing canvas').boundingBox())!;
-    const strokes = [
-        [.27, .52],
-        [.42, .41],
-        [.56, .41],
-        [.66, .5],
-        [.78, .4],
-        [.78, .61],
-        [.66, .5],
-        [.54, .59],
-        [.39, .59],
-        [.27, .52]
-    ];
-    for (const [i, [x, y]] of strokes.entries()) {
-        await game.mouse.move(box.x + x * box.width, box.y + y * box.height);
-        if (i === 0) {
-            await game.mouse.down();
+    const cell = Math.min(box.width, box.height) / 64;
+    async function stroke(path: number[][]) {
+        for (const [index, [x, y]] of path.entries()) {
+            await game.mouse.move(
+                box.x + box.width / 2 + (x - 31.5) * cell,
+                box.y + box.height / 2 + (y - 31.5) * cell
+            );
+            if (index === 0) {
+                await game.mouse.down();
+            }
         }
+        await game.mouse.up();
     }
-    await game.mouse.up();
+
+    await button(game, 'Pencil').click();
+    await button(game, 'Colour #cc4144').click();
+    await stroke([
+        [9, 32],
+        [15, 25],
+        [24, 21],
+        [34, 22],
+        [44, 29],
+        [55, 21],
+        [55, 43],
+        [44, 35],
+        [34, 42],
+        [24, 43],
+        [15, 39],
+        [9, 32]
+    ]);
+    await stroke([[44, 29], [44, 35]]);
+    await button(game, 'Colour #202737').click();
+    await stroke([[17, 30], [18, 30]]);
+    await button(game, 'Colour #5d83da').click();
+    await stroke([[29, 25], [29, 39]]);
+    await stroke([[34, 26], [34, 38]]);
+    await picture(game, 'outline');
+    await button(game, 'Make 3D').click();
+    await expect(button(game, 'Soft')).toHaveAttribute('aria-pressed', 'true');
+    await picture(game, 'suggestion');
+    const canvas = game.getByLabel('Creation workshop', { exact: true });
+    const soft = await canvas.screenshot();
+    for (const profile of ['Blocky', 'Solid']) {
+        await button(game, profile).click();
+        if (profile === 'Blocky') {
+            await expect(button(game, 'Fill')).toBeDisabled();
+            await expect(game.getByText(/Tap a region to change it/)).toHaveCount(0);
+            await expect(game.getByText(/Soft or Solid to fill/)).toBeVisible();
+        }
+        await expect.poll(async () => soft.equals(await canvas.screenshot())).toBe(false);
+        await picture(game, profile);
+    }
+    await button(game, 'Soft').click();
+    await game.getByLabel('Fill colour').selectOption({ label: 'Gold · Paint' });
+    const map = game.getByLabel('Tap a region', { exact: true });
+    const bounds = (await map.boundingBox())!;
+    const position = { x: bounds.width * .8, y: bounds.height * .5 };
+    if (hasTouch) {
+        await map.tap({ position });
+    }
+    else {
+        await map.click({ position });
+    }
+    await button(game, 'Keep open').click();
+    await button(game, 'Undo choice').press('Enter');
+    await expect(button(game, 'Fill')).toHaveAttribute('aria-pressed', 'true');
+    await button(game, 'Keep open').click();
+    for (const angle of ['Side', 'Top', '3D', 'Front']) {
+        await button(game, 'Camera').click();
+        await button(game, angle).click();
+        await button(game, 'Done').click();
+        await expect(game.getByLabel('Camera view', { exact: true })).toHaveText(angle === 'Side' ? 'Right' : angle);
+        await picture(game, 'open-tail-' + angle);
+    }
     for (
         const name of [
-            'Make 3D',
+            'Use shape',
             'Bring to life',
             'Swim',
             'Choose world',
@@ -59,11 +115,24 @@ test('reopen offline, draw an original swimmer and edit it after release', async
     await game.getByLabel('Personality').selectOption('Playful');
     await button(game, 'Apply changes').click();
     await expect(button(game, 'Saved')).toBeVisible();
+    const placed = (await worldFile(game)).world.objects[0].sketch;
+    function column(x: number, y: number) {
+        const pixel = y * 64 + x;
+        return Array.from({ length: placed.depth }, (_, z) => placed.overrides[z * 4096 + pixel] ?? placed.grid[pixel]);
+    }
+    expect(column(24, 32)).toEqual([2, 2, 2, 2, 2, 2]);
+    expect(column(17, 30).filter(Boolean).at(-1)).toBe(14);
+    expect(column(29, 32).filter(Boolean).at(-1)).toBe(6);
+    expect(column(34, 32).filter(Boolean).at(-1)).toBe(6);
+    expect(column(51, 32).filter(Boolean)).toEqual([]);
+    expect(column(55, 32).filter(Boolean).length).toBeLessThan(6);
+    expect(column(55, 32)).toContain(4);
+    expect(column(56, 32).filter(Boolean)).toEqual([]);
     await game.reload();
     const { world } = await worldFile(game);
     expect(world.terrain?.landscape).toBe('Archipelago');
     expect(world.objects[0].swim?.personality).toBe('Playful');
-    expect(world.objects[0].sketch.grid.filter(Boolean).length).toBeGreaterThan(30);
+    expect(world.objects[0].sketch).toEqual(placed);
 });
 
 test('play without a missing offline landmark model and load it again after reconnecting', async ({ page, context }) => {

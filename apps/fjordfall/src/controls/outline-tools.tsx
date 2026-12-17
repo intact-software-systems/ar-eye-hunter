@@ -1,0 +1,164 @@
+import { useState } from 'react';
+
+import { GRID_SIZE } from '../drawing/extrusion.ts';
+import { colourNames } from '../drawing/palette.ts';
+import { DrawingPixels } from '../layers/drawing-pixels.tsx';
+import type { Studio } from '../world/studio.ts';
+import type { OutlinePreview } from '../world/studio/outline-preview.ts';
+import './outline-tools.css';
+
+interface OutlineProps {
+    readonly studio: Studio;
+    readonly preview: OutlinePreview;
+}
+
+export function OutlineTools({ studio, preview }: OutlineProps) {
+    const { choice, blocked, repair, joined, regions, previous } = preview;
+    return (
+        <aside className="inspector workshop-panel outline-tools" aria-label="Shape preview">
+            <div className="row">
+                <button onClick={() => studio.outline('cancel')}>Cancel preview</button>
+                <button className="primary" disabled={!!blocked} onClick={() => studio.outline('accept')}>
+                    {joined ? 'Use joined shape' : 'Use shape'}
+                </button>
+            </div>
+            <div className="workshop-tools">
+                <strong role="status">
+                    {blocked ? 'Preview copy · ' + blocked : 'Preview · Drag to turn your model'}
+                </strong>
+                <div className="row">
+                    {(['Blocky', 'Solid', 'Soft'] as const).map((profile) => (
+                        <button
+                            key={profile}
+                            aria-pressed={choice.profile === profile}
+                            onClick={() => studio.outline({ profile })}
+                        >
+                            {profile}
+                        </button>
+                    ))}
+                </div>
+                {repair && (
+                    <button aria-pressed={joined} onClick={() => studio.outline('join')}>
+                        {joined ? 'Leave gaps open' : 'Preview join'} · {repair.gaps.length}{' '}
+                        {repair.gaps.length === 1 ? 'gap' : 'gaps'}
+                    </button>
+                )}
+                {choice.profile === 'Blocky' && <small>Original depth with no added fill.</small>}
+                {!regions.length && <small>Open strokes stay as drawn. Close the outline to fill a body.</small>}
+                {(regions.length > 0 || repair) && <RegionMap studio={studio} preview={preview} />}
+                <button disabled={!previous.length} onClick={() => studio.outline('undo')}>Undo choice</button>
+            </div>
+        </aside>
+    );
+}
+
+function RegionMap({ studio, preview }: OutlineProps) {
+    const { model, choice, regions, repair } = preview;
+    const [selected, select] = useState<number>();
+    const region = regions.find((r) => r.id === selected) ?? regions[0];
+    const nested = regions.filter((r) => r.nested).length;
+    const blocky = choice.profile === 'Blocky';
+    return (
+        <>
+            {!!regions.length && (
+                <small>
+                    {blocky ? 'Choose Soft or Solid to fill a region.' : 'Tap a region to change it.'}
+                    {nested > 0 && ' ' + nested + ' nested inside.'}
+                </small>
+            )}
+            <div className="outline-map">
+                <svg
+                    aria-label="Tap a region"
+                    viewBox="0 0 64 64"
+                    onClick={(event) => {
+                        const box = event.currentTarget.getBoundingClientRect();
+                        const column = Math.floor((event.clientX - box.left) * GRID_SIZE / box.width);
+                        const row = Math.floor((event.clientY - box.top) * GRID_SIZE / box.height);
+                        const hit = regions.find((r) => r.pixels.includes(row * GRID_SIZE + column));
+                        if (hit) {
+                            select(hit.id);
+                        }
+                    }}
+                >
+                    <DrawingPixels drawing={model.sketch} />
+                    {region && !blocky && (
+                        <path
+                            fill="#28adff"
+                            fillOpacity=".35"
+                            d={region.pixels.map((pixel) =>
+                                'M' + pixel % GRID_SIZE + ' ' + Math.floor(pixel / GRID_SIZE) + 'h1v1h-1z'
+                            ).join('')}
+                        />
+                    )}
+                    {repair?.gaps.map((pixel) => (
+                        <circle
+                            key={pixel}
+                            cx={pixel % GRID_SIZE + .5}
+                            cy={Math.floor(pixel / GRID_SIZE) + .5}
+                            r="1.8"
+                            stroke="#fa4364"
+                            strokeWidth=".7"
+                            fill="none"
+                        />
+                    ))}
+                </svg>
+                {region && <RegionControls studio={studio} preview={preview} region={region.id} select={select} />}
+            </div>
+            {repair && <small>Circles mark the proposed joins. Your drawing stays unchanged.</small>}
+        </>
+    );
+}
+
+interface RegionProps extends OutlineProps {
+    readonly region: number;
+    readonly select: (id: number) => void;
+}
+
+function RegionControls({ studio, preview, region, select }: RegionProps) {
+    const { choice, regions, model } = preview;
+    const disabled = choice.profile === 'Blocky';
+    const open = choice.open.includes(region);
+    return (
+        <div>
+            <select aria-label="Region" value={region} onChange={(event) => select(Number(event.target.value))}>
+                {regions.map(({ id, nested }, index) => (
+                    <option key={id} value={id}>
+                        {nested ? 'Nested' : 'Region'} {index + 1} ·{' '}
+                        {disabled || choice.open.includes(id) ? 'Open' : 'Filled'}
+                    </option>
+                ))}
+            </select>
+            <div className="row">
+                <button
+                    disabled={disabled}
+                    aria-pressed={!disabled && !open}
+                    onClick={() => studio.outline({ region, fill: true })}
+                >
+                    Fill
+                </button>
+                <button
+                    disabled={disabled}
+                    aria-pressed={disabled || open}
+                    onClick={() => studio.outline({ region, fill: false })}
+                >
+                    Keep open
+                </button>
+            </div>
+            <label>
+                <span style={{ backgroundColor: model.sketch.palette[choice.ink - 1].colour }} />
+                <select
+                    disabled={disabled}
+                    aria-label="Fill colour"
+                    value={choice.ink}
+                    onChange={(event) => studio.outline({ ink: Number(event.target.value) })}
+                >
+                    {model.sketch.palette.map(({ material }, index) => (
+                        <option key={index} value={index + 1}>
+                            {colourNames[index % colourNames.length]} · {material}
+                        </option>
+                    ))}
+                </select>
+            </label>
+        </div>
+    );
+}

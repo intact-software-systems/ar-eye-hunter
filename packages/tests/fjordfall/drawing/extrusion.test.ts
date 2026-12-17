@@ -2,6 +2,9 @@ import { expect, it } from 'vitest';
 
 import { computeStroke } from '../../../../apps/fjordfall/src/drawing/board/stroke.ts';
 import { computeVolume, createSketch } from '../../../../apps/fjordfall/src/drawing/extrusion.ts';
+import { computeOutlineRegions } from '../../../../apps/fjordfall/src/drawing/outline-regions.ts';
+import { computeOutlineVolume, resolveFillInk } from '../../../../apps/fjordfall/src/drawing/outline-volume.ts';
+import { composeDrawing, drawingLayer } from '../../../../apps/fjordfall/src/layers/drawing-layers.ts';
 
 it('preserves holes, islands and hidden removals when depth changes', () => {
     const sketch = createSketch();
@@ -12,4 +15,119 @@ it('preserves holes, islands and hidden removals when depth changes', () => {
     expect(computeVolume({ ...carved, depth: 1 })).toMatchObject({ count: 8, hidden: 1 });
     expect(computeVolume(carved)).toMatchObject({ count: 15, hidden: 0 });
     expect(computeVolume({ ...carved, grid: computeStroke(grid, { tool: 'Pencil', ink: 2, points: [4095] }) }).count).toBe(17);
+});
+
+it('inflates a striped fish without losing its eye, one-pixel tail or detached dot', () => {
+    const sketch = createSketch();
+    const grid = computeStroke(sketch.grid, { tool: 'Ellipse', points: [520, 2096], ink: 4 });
+    const centre = 20 * 64 + 28;
+    const eye = centre - 10;
+    grid[eye] = 14;
+    grid[0] = 4;
+    grid.fill(4, centre + 21, centre + 28);
+    for (let row = 15; row <= 24; row++) {
+        grid[row * 64 + 36] = 6;
+    }
+    const source = { ...sketch, grid };
+    const original = structuredClone(source);
+    const regions = computeOutlineRegions(source);
+    expect(regions).toHaveLength(1);
+    const ink = resolveFillInk(source);
+    expect([0, 4, 6, 14]).not.toContain(ink);
+    const blocky = computeOutlineVolume(source, regions, { profile: 'Blocky', ink, open: [] });
+    expect(computeVolume(blocky).cells[centre]).toBe(0);
+    const solid = computeOutlineVolume(source, regions, { profile: 'Solid', ink, open: [] });
+    const soft = computeOutlineVolume(source, regions, { profile: 'Soft', ink, open: [] });
+    const solidCells = computeVolume(solid).cells;
+    const { cells } = computeVolume(soft);
+    for (let z = 0; z < 6; z++) {
+        expect(solidCells[z * 4096 + centre]).toBe(ink);
+        expect(solidCells[z * 4096 + centre + 27]).toBe(4);
+        expect(cells[z * 4096 + centre]).toBe(ink);
+        expect(cells[z * 4096 + eye]).toBe(14);
+        expect(cells[z * 4096 + centre + 8]).toBe(6);
+    }
+    expect(cells[centre + 27]).toBe(0);
+    expect(cells[2 * 4096]).toBe(4);
+    expect([...cells.slice(2 * 4096 + centre + 20, 2 * 4096 + centre + 28)]).toEqual(Array(8).fill(4));
+    expect(cells[1]).toBe(0);
+    expect(source).toEqual(original);
+});
+
+it('keeps an offset outline and its fill together, preserving front and back detail', () => {
+    const grid = computeStroke(createSketch().grid, { tool: 'Rectangle', ink: 4, points: [0, 520] });
+    grid[260] = 4;
+    const eye = Array<number>(4096).fill(0);
+    eye[260] = 9;
+    const layers = [
+        { ...drawingLayer('frame', 1), direction: 'Back' as const, offset: 3, depth: 5, grid },
+        { ...drawingLayer('eye', 2), depth: 1, grid: eye },
+        { ...drawingLayer('hidden', 3), visible: false, depth: 16, grid: Array(4096).fill(8) }
+    ];
+    const drawing = composeDrawing(layers);
+    const before = structuredClone(drawing);
+    const regions = computeOutlineRegions(drawing);
+    for (const profile of ['Solid', 'Soft'] as const) {
+        const sketch = computeOutlineVolume(drawing, regions, { profile, open: [], ink: 7 });
+        expect(sketch.depth).toBe(8);
+        const { cells } = computeVolume(sketch);
+        expect(Array.from({ length: 8 }, (_, z) => cells[z * 4096 + 259])).toEqual([0, 0, 0, 7, 7, 7, 7, 7]);
+        expect(cells[7 * 4096 + 260]).toBe(9);
+        expect(cells[3 * 4096 + 260]).toBe(4);
+        expect(cells[260]).toBe(0);
+        expect(cells[5 * 4096]).toBe(4);
+    }
+    expect(drawing).toEqual(before);
+});
+
+it('keeps the centre plane of open strokes at every depth, including a single detached pixel', () => {
+    const grid = createSketch().grid.slice();
+    grid.fill(3, 0, 8);
+    grid[4095] = 9;
+    for (let depth = 1; depth <= 16; depth++) {
+        const drawing = { ...createSketch(), depth, grid };
+        const regions = computeOutlineRegions(drawing);
+        expect(regions).toEqual([]);
+        const soft = computeOutlineVolume(drawing, regions, { profile: 'Soft', ink: 2, open: [] });
+        const { cells } = computeVolume(soft);
+        expect(cells.length).toBe(4096 * depth);
+        const middle = Math.floor(depth / 2) * 4096;
+        expect([...cells.slice(middle, middle + 4096)]).toEqual(grid);
+    }
+});
+
+it.each(['Front', 'Back'] as const)('keeps a thin %s fin attached without thickening it', (direction) => {
+    const grid = computeStroke(createSketch().grid, { tool: 'Rectangle', ink: 4, points: [0, 520] });
+    const fin = Array<number>(4096).fill(0);
+    fin.fill(8, 265, 267);
+    const drawing = composeDrawing([
+        { ...drawingLayer('body', 1), grid },
+        { ...drawingLayer('fin', 2), direction, depth: 1, grid: fin }
+    ]);
+    const regions = computeOutlineRegions(drawing);
+    const soft = computeOutlineVolume(drawing, regions, { profile: 'Soft', open: [], ink: 7 });
+    const { cells } = computeVolume(soft);
+    const contact = direction === 'Front' ? 5 : 0;
+    expect(cells[contact * 4096 + 264]).toBe(4);
+    for (let z = 0; z < 6; z++) {
+        expect(cells[z * 4096 + 265]).toBe(z === contact ? 8 : 0);
+    }
+    expect(cells[(5 - contact) * 4096 + 264]).toBe(0);
+});
+
+it('preserves both contacts of separate fins sharing a pixel and leaves the gap empty', () => {
+    const grid = computeStroke(createSketch().grid, { tool: 'Rectangle', ink: 4, points: [0, 520] });
+    const front = Array<number>(4096).fill(0);
+    const back = Array<number>(4096).fill(0);
+    front[265] = 8;
+    back[265] = 9;
+    const drawing = composeDrawing([
+        { ...drawingLayer('body', 1), grid },
+        { ...drawingLayer('front', 2), depth: 1, grid: front },
+        { ...drawingLayer('back', 3), direction: 'Back', depth: 1, grid: back }
+    ]);
+    const soft = computeOutlineVolume(drawing, computeOutlineRegions(drawing), { profile: 'Soft', open: [], ink: 7 });
+    const { cells } = computeVolume(soft);
+    expect(Array.from({ length: 6 }, (_, z) => cells[z * 4096 + 265])).toEqual([9, 0, 0, 0, 0, 8]);
+    expect(Array.from({ length: 6 }, (_, z) => cells[z * 4096 + 264])).toEqual([4, 4, 4, 4, 4, 4]);
 });

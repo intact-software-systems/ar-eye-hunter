@@ -54,6 +54,20 @@ for (const [name, path] of Object.entries({ trout: [], scribble, wings })) {
             await button(page, 'Try the trout').click();
         }
         await button(page, 'Make 3D').click();
+        if (name === 'wings') {
+            for (const [width, height] of [[320, 568], [390, 844]]) {
+                await page.setViewportSize({ width, height });
+                for (const label of ['Region', 'Fill colour']) {
+                    const selector = page.getByLabel(label, { exact: true });
+                    await selector.scrollIntoViewIfNeeded();
+                    const bounds = (await selector.boundingBox())!;
+                    expect.soft(Math.min(bounds.width, bounds.height), label + ' at ' + width).toBeGreaterThanOrEqual(
+                        44
+                    );
+                }
+            }
+            await button(page, 'Cancel preview').click();
+        }
         const canvas = page.getByLabel('Creation workshop', { exact: true });
         await expect(canvas).toBeVisible();
         for (const { width, height, minimum } of targets) {

@@ -1,0 +1,34 @@
+.studio.workshop > .workshop-panel.outline-tools {
+    padding-block: 4px;
+    gap: 4px;
+}
+.outline-tools .workshop-tools:not([hidden]) {
+    gap: 4px;
+    padding-block: 4px;
+}
+.outline-tools .row > button {
+    flex: 1;
+    padding-inline: 4px;
+    line-height: 1.15;
+}
+.outline-tools strong { color: var(--mint); font-size: 14px; }
+.outline-map {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) minmax(0, 1.25fr);
+    align-items: center;
+    gap: 8px;
+}
+.outline-map > svg {
+    width: 100%;
+    height: auto;
+    aspect-ratio: 1;
+    cursor: pointer;
+    background: #667684;
+    border-radius: 6px;
+    touch-action: manipulation;
+}
+.outline-map > div { display: grid; grid-template-columns: minmax(0,1fr); gap: 4px; }
+.outline-map select { height: 44px; font-size: 14px; padding-inline: 4px; }
+.outline-map label > span { width: 26px; height: 26px; flex: none; border: 1px solid currentColor; border-radius: 50%; }
+.outline-map label select { flex: 1; }
+.outline-tools .outline-map .row { flex-wrap: nowrap; font-size: 14px; }

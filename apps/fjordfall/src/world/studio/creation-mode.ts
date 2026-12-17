@@ -2,6 +2,7 @@ import { computeVolume } from '../../drawing/extrusion.ts';
 import { createObject } from '../fjord-world.ts';
 import { type StudioMode } from '../studio-view.ts';
 import { validateWorld } from '../world-file.ts';
+import { suggestOutline } from './outline-preview.ts';
 import { previewRevision } from './revision-preview.ts';
 import { select } from './selection-tools.ts';
 import type { StudioSession } from './studio-session.ts';
@@ -61,6 +62,7 @@ export function create(session: StudioSession) {
         ...session.tabs.open('Create', session.view),
         selected: item.id,
         draft: item,
+        outline: session.room ? undefined : suggestOutline(item, world.sketch),
         draftSource: world.sketch
     });
 }

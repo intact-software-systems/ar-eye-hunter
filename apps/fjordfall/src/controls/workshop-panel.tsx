@@ -33,6 +33,7 @@ import { PhysicalProperties } from '../world/build/physical-properties.tsx';
 import type { GroundPoint, WorldObject } from '../world/fjord-world.ts';
 import type { Studio } from '../world/studio.ts';
 import { MusicMaker } from './music-maker.tsx';
+import { OutlineTools } from './outline-tools.tsx';
 import { PinnedTools } from './settings/pinned-tools.tsx';
 import type { WorkspacePins } from './settings/workspace-layout.ts';
 import type { SoundBank } from './sound-bank.ts';
@@ -62,10 +63,13 @@ const panelCategory: Record<Panel, Category> = {
 
 export function WorkshopPanel(props: WorkshopProps) {
     const { studio, item } = props;
-    const { tool, brush, partTool, target } = studio.snapshot();
+    const { tool, brush, partTool, target, outline } = studio.snapshot();
     const [panel, select] = useState<Panel>('Shape');
     const disabled = !!partTool?.gesture || !!target;
     const [open, show] = useState(false);
+    if (outline) {
+        return <OutlineTools studio={studio} preview={outline} />;
+    }
     const sculpt = tool === 'Add' || tool === 'Remove' ? tool : undefined;
     const active = tool === 'Paint' ? 'Paint' : sculpt ? 'Sculpt' : panel;
     const category = panelCategory[active];
@@ -201,6 +205,7 @@ function WorkshopTools({ studio, item, audio, active, children, choose }: ToolsP
                     <button onClick={() => choose('Sculpt')}>
                         <Hammer />Sculpt
                     </button>
+                    {!studio.room && <button onClick={() => studio.outline('open')}>Preview shape</button>}
                     <Depth {...focus} />
                     {children}
                     <PhysicalProperties {...focus} />

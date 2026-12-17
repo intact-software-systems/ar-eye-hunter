@@ -1,6 +1,8 @@
 import { expect, it } from 'vitest';
+
 import { computeStroke } from '../../../../apps/fjordfall/src/drawing/board/stroke.ts';
 import { createSketch } from '../../../../apps/fjordfall/src/drawing/extrusion.ts';
+import { computeOutlineRegions } from '../../../../apps/fjordfall/src/drawing/outline-regions.ts';
 import { composeDrawing, drawingLayer } from '../../../../apps/fjordfall/src/layers/drawing-layers.ts';
 import { repairOutline } from '../../../../apps/fjordfall/src/layers/repair-outline.ts';
 
@@ -49,4 +51,13 @@ it('previews only the editable layer, even if another layer already covers the g
         expect(repairOutline(drawing, 'body').error).toBeTruthy();
         expect(repairOutline(drawing, 'body').drawing).toBe(drawing);
     }
+});
+
+it('only offers a body after a proposed join and never bridges a wider leak', () => {
+    const source = frame(4);
+    expect(computeOutlineRegions(source)).toEqual([]);
+    const preview = repairOutline(source, '');
+    expect(computeOutlineRegions(preview.drawing)[0].pixels).toHaveLength(49);
+    expect(computeOutlineRegions(repairOutline(frame(4, 5), '').drawing)).toEqual([]);
+    expect(source.grid[4]).toBe(0);
 });

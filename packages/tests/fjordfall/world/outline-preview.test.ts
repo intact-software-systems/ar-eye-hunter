@@ -1,0 +1,165 @@
+import { expect, it } from 'vitest';
+
+import { createSketch } from '../../../../apps/fjordfall/src/drawing/extrusion.ts';
+import { createClip } from '../../../../apps/fjordfall/src/parts/animation.ts';
+import { Studio } from '../../../../apps/fjordfall/src/world/studio.ts';
+import { WorldLibrary } from '../../../../apps/fjordfall/src/world/world-library.ts';
+
+async function openStudio() {
+    let id = 0;
+    const nextId = () => String(++id);
+    const library = new WorldLibrary({
+        nextId,
+        now: () => 1,
+        exclusive: (operation) => operation(),
+        open: async () => ({
+            get: async () => undefined,
+            set: async () => {},
+            getAll: async () => [],
+            close: async () => true
+        })
+    });
+    const studio = new Studio({ library, nextId });
+    await studio.files.start();
+    return studio;
+}
+
+const drawing = createSketch();
+const grid = drawing.grid.map((_, i) => {
+    const radius = Math.max(Math.abs(i % 64 - 10), Math.abs(Math.floor(i / 64) - 10));
+    return radius === 6 || radius === 2 ? 3 : 0;
+});
+
+it('previews a nested opening without changing either workspace and accepts a correction in one step', async () => {
+    const studio = await openStudio();
+    studio.paint({ ...drawing, grid });
+    studio.create();
+    const before = structuredClone(studio.selection);
+    const preview = studio.snapshot().outline;
+    expect(preview?.model.sketch.grid[650]).toBe(0);
+    expect(preview?.model.sketch.grid[654]).toBeGreaterThan(0);
+    studio.outline('cancel');
+    expect(studio.selection).toEqual(before);
+    expect(studio.canUndo).toBe(false);
+    studio.outline('open');
+    const opening = preview!.regions.find((region) => region.pixels.includes(650))!;
+    studio.outline({ region: opening.id, fill: true });
+    expect(studio.snapshot().outline?.model.sketch.grid[650]).toBeGreaterThan(0);
+    studio.outline('undo');
+    expect(studio.snapshot().outline?.model.sketch.grid[650]).toBe(0);
+    studio.outline({ ink: 5 });
+    const corrected = structuredClone(studio.snapshot().outline!.model.sketch);
+    studio.outline('accept');
+    expect(studio.sketch).toEqual(corrected);
+    expect(studio.sketch.grid[654]).toBe(5);
+    expect(studio.snapshot().world.sketch.grid).toEqual(grid);
+    expect(studio.snapshot().outline).toBeUndefined();
+    studio.history(false);
+    expect(studio.selection).toEqual(before);
+    expect(studio.canUndo).toBe(false);
+    studio.history(true);
+    studio.beginPlacement('new');
+    expect(studio.snapshot().pending?.sketch).toEqual(corrected);
+    studio.place();
+    expect(studio.snapshot().world.objects[0].sketch).toEqual(corrected);
+    await studio.dispose();
+});
+
+it('keeps the preview through camera, name and heading changes and undoes only the shape', async () => {
+    const studio = await openStudio();
+    studio.paint({ ...drawing, grid });
+    studio.create();
+    studio.outline({ ink: 5 });
+    studio.tool('Pan');
+    studio.tool('Orbit');
+    expect(studio.snapshot().outline?.model.sketch.grid[654]).toBe(5);
+    expect(studio.update({ ...studio.selection!, name: 'Fin' })).toBe(true);
+    expect(studio.update({ ...studio.selection!, forward: 1 })).toBe(true);
+    const renamed = structuredClone(studio.selection);
+    expect(studio.snapshot().outline?.model.sketch.grid[654]).toBe(5);
+    studio.outline('accept');
+    expect(studio.selection).toMatchObject({ name: 'Fin', forward: 1 });
+    expect(studio.sketch.grid[654]).toBe(5);
+    studio.history(false);
+    expect(studio.selection).toEqual(renamed);
+    await studio.dispose();
+});
+
+it('cannot apply a stale shape after another edit or switching to paint', async () => {
+    const studio = await openStudio();
+    studio.paint({ ...drawing, grid });
+    studio.create();
+    expect(studio.update({ ...studio.selection!, speed: 5 })).toBe(true);
+    expect(studio.snapshot().outline).toBeUndefined();
+    const edited = structuredClone(studio.selection);
+    studio.outline('open');
+    expect(studio.snapshot().outline).toBeDefined();
+    studio.tool('Paint');
+    studio.outline('accept');
+    expect(studio.selection).toEqual(edited);
+    await studio.dispose();
+});
+
+it('joins a one-pixel leak only on acceptance and leaves the original drawing open', async () => {
+    const studio = await openStudio();
+    const broken = grid.slice();
+    broken[266] = 0;
+    studio.paint({ ...drawing, grid: broken });
+    studio.create();
+    studio.outline('open');
+    expect(studio.snapshot().outline?.model.sketch.grid[654]).toBe(0);
+    studio.outline('join');
+    const joined = studio.snapshot().outline!.model.sketch;
+    expect(joined.grid[266]).toBe(3);
+    expect(joined.grid[654]).toBeGreaterThan(0);
+    expect(joined.grid[202]).toBe(0);
+    expect(studio.sketch.grid).toEqual(broken);
+    studio.outline('accept');
+    expect(studio.sketch).toEqual(joined);
+    expect(studio.snapshot().world.sketch.grid).toEqual(broken);
+    studio.history(false);
+    expect(studio.sketch.grid).toEqual(broken);
+    await studio.dispose();
+});
+
+it('compares on a copy and preserves hidden carving, face paint and an animated part', async () => {
+    const studio = await openStudio();
+    studio.paint({ ...drawing, grid });
+    studio.create();
+    studio.outline('cancel');
+    const animated = {
+        id: 'frame',
+        name: 'Frame',
+        blocks: [266],
+        locked: true,
+        hidden: false,
+        pivot: 266,
+        axis: 'y',
+        travel: 1,
+        light: '#ffffff',
+        ability: 'Automatic',
+        clip: createClip('Swing', 'y', 1)
+    } as const;
+    const original = studio.selection!;
+    const edits = [
+        { sketch: { ...original.sketch, overrides: { [6 * 4096 + 266]: 0 } } },
+        { sketch: { ...original.sketch, faceInks: { [266 * 6 + 4]: 9 } } },
+        { parts: [animated] }
+    ];
+    for (const edit of edits) {
+        const item = { ...original, ...edit };
+        expect(studio.update(item)).toBe(true);
+        const before = structuredClone(item);
+        studio.outline('open');
+        const preview = studio.snapshot().outline!;
+        expect(preview.model.sketch.grid[654]).toBeGreaterThan(0);
+        expect(preview.blocked).toMatch(/block|paint|part/i);
+        studio.outline('accept');
+        expect(studio.selection).toEqual(before);
+        studio.outline('cancel');
+        expect(studio.selection).toEqual(before);
+        studio.history(false);
+        expect(studio.selection).toEqual(original);
+    }
+    await studio.dispose();
+});

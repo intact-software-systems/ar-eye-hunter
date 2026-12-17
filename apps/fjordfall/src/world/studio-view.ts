@@ -1,3 +1,5 @@
+import { jsonEquals } from '@shared/repository/state-utils.ts';
+
 import type { Stroke } from '../drawing/board/stroke.ts';
 import { allowsShape, type Brush } from '../drawing/sculpt/block-stroke.ts';
 import type { Drawing } from '../layers/drawing-layers.ts';
@@ -6,8 +8,13 @@ import type { RuleAction } from '../rules/rule-actions.ts';
 import { savedWorldLabel } from '../terrain/favourites/world-favourites.ts';
 import type { TerrainTool } from '../terrain/terrain-editor.tsx';
 import { placementWorld, type Placement } from './collection.ts';
-import { type FjordWorld, type PlacementKind, type WorldObject } from './fjord-world.ts';
+import type {
+    FjordWorld,
+    PlacementKind,
+    WorldObject
+} from './fjord-world.ts';
 import type { WorldPortal } from './storage/workspace-slot.ts';
+import type { OutlinePreview } from './studio/outline-preview.ts';
 import type { RevisionPreview } from './studio/revision-preview.ts';
 import { inspectWorld } from './world-file.ts';
 import type { WorldLibrary } from './world-library.ts';
@@ -38,6 +45,7 @@ export interface StudioView {
     readonly draftCopyOf?: string;
     readonly editing?: WorldObject;
     readonly revision?: RevisionPreview;
+    readonly outline?: OutlinePreview;
     readonly draftSource?: Drawing;
     readonly draftNotice: string;
     readonly draftSaving: boolean;
@@ -131,6 +139,7 @@ export function updateStudioView(view: StudioView, change: Partial<StudioView>) 
     const next = {
         ...view,
         revision,
+        outline: resolveOutlinePreview(view, change),
         multi,
         companions,
         draftCopyOf,
@@ -156,4 +165,29 @@ export function updateStudioView(view: StudioView, change: Partial<StudioView>) 
         return { ...next, partTool: undefined };
     }
     return next;
+}
+
+function resolveOutlinePreview(view: StudioView, change: Partial<StudioView>) {
+    const { outline, draft } = view;
+    if (
+        !outline || change.world || change.mode || change.selected !== undefined || change.pending ||
+        change.revision || change.partTool || (change.tool && change.tool !== 'Orbit' && change.tool !== 'Pan')
+    ) {
+        return;
+    }
+    if (!('draft' in change)) {
+        return outline;
+    }
+    if (!draft || !change.draft) {
+        return;
+    }
+
+    // Acceptance commits the preview model. Only the title and heading can change independently.
+    const { sketch, ...before } = draft;
+    const { sketch: nextSketch, ...after } = change.draft;
+    const { name, forward } = after;
+    if (sketch !== nextSketch || !jsonEquals({ ...before, name, forward }, after)) {
+        return;
+    }
+    return { ...outline, model: { ...outline.model, name, forward } };
 }

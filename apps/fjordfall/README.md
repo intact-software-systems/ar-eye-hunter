@@ -943,6 +943,20 @@ the creation. Open **Camera** to drag the cube, choose a face or corner from the
 change the view with buttons or use **Set as front** to change travel
 direction. Choose **Done** to return to your tools.
 
+Try drawing a [fish outline with an eye and stripes](first-play/phone-outline.png). When **Make 3D** suggests
+a body, drag the preview to turn it. Compare **Blocky** for your original
+strokes, **Solid** for even thickness and **Soft** for a rounded belly.
+Tap the tail on the small drawing or choose its region. Try **Keep open**
+to make a loop, or **Fill** and choose a colour. **Undo choice** steps back
+through the preview.
+
+**Use shape** applies the result in one edit. **Cancel preview** keeps the
+original blocks. Either way, your drawing stays intact. For a small hole,
+an already painted body or a broken outline, open **Shape → Preview shape**.
+Where a single pixel can close a gap, try **Preview join** and decide
+whether to **Use joined shape**. If changing the body could lose existing
+edits, you can still turn a preview copy and return to your creation.
+
 In a new solo draft, **Bring to life** opens the motion picker. **Place in world**
 puts a still creation straight into placement. Both stay visible while you
 scroll through tools. Tap the title to rename your creation. Open a category

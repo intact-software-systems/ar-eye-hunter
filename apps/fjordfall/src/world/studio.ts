@@ -8,6 +8,7 @@ import { paint, remove, reshape, sculpt, update } from './studio/edit-blocks.ts'
 import { applyChanges, cancelEdit, editCreation, saveAsNew } from './studio/edit-creation.ts';
 import { commit, history } from './studio/editor-history.ts';
 import { openDraftCopy } from './studio/open-draft-copy.ts';
+import { outline } from './studio/outline-preview.ts';
 import { join, leave, saveRoomCopy } from './studio/room-participation.ts';
 import { finishTest, group, multi, pickTarget, select, tryObject, ungroup } from './studio/selection-tools.ts';
 import { StudioSession } from './studio/studio-session.ts';
@@ -55,6 +56,7 @@ export class Studio {
     readonly visitCompanionHome;
     readonly mode;
     readonly create;
+    readonly outline;
     readonly saveRelease;
     readonly commit;
     readonly history;
@@ -113,6 +115,7 @@ export class Studio {
         this.visitCompanionHome = visitCompanionHome.bind(undefined, session);
         this.mode = mode.bind(undefined, session);
         this.create = create.bind(undefined, session);
+        this.outline = outline.bind(undefined, session);
         this.saveRelease = saveRelease.bind(undefined, session);
         this.commit = commit.bind(undefined, session);
         this.history = history.bind(undefined, session);

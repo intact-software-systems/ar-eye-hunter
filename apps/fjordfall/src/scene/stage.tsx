@@ -39,7 +39,8 @@ export function Stage({ studio, view, audio, backHome, returnToPlay, onLantern }
     useEffect(() => {
         showCamera(false);
     }, [mode, draft?.id]);
-    const cameraOnly = mode === 'Create' && !view.target && cameraOpen;
+    const showTray = mode === 'Create' && !view.target && cameraOpen;
+    const cameraOnly = showTray || !!view.outline;
     const editable = mode === 'Build' || mode === 'Create';
     return (
         <div className="stage">
@@ -82,7 +83,7 @@ export function Stage({ studio, view, audio, backHome, returnToPlay, onLantern }
             )}
             {scene && editable && (tool?.gesture && tool.object === from?.id
                 ? <MotionSurface tool={tool} scene={scene} studio={studio} />
-                : <ViewTools scene={scene} studio={studio} open={cameraOnly} show={showCamera} />)}
+                : <ViewTools scene={scene} studio={studio} open={showTray} show={showCamera} />)}
         </div>
     );
 }
