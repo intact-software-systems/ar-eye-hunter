@@ -395,15 +395,18 @@ function toStartSeq(
 }
 
 /**
- * Whether a copy below the start reached the life's store within the ordinary wait after its first copy did. A first
- * copy that allows no repair, or is latest-wins, starts the life at once (amendment 6 to the slice 2 design), so then
- * only copies from it upward count: the start may pass below it, never above it.
+ * Whether a copy below the start reached the life's store within the ordinary wait after its first copy did, and was
+ * not replaced by a later latest-wins copy. A first copy that allows no repair, or is latest-wins, starts the life at
+ * once (amendment 6 to the slice 2 design), so then only copies from it upward count: the start may pass below it,
+ * never above it.
  */
 function isStartedAboveAWaitedCopy(conversation: Conversation, life: StoreLife, startSeq: number | undefined): boolean {
     const [firstSeq, firstAtMs] = [...life.arrivedAtMs][0] ?? [0, 0];
     const startsAtOnce = conversation.withoutRepair.has(firstSeq) || conversation.replaceable.has(firstSeq);
     const lowestSeq = startsAtOnce ? firstSeq : 0;
-    return [...life.arrivedAtMs].some(([seq, atMs]) => lowestSeq <= seq && seq < (startSeq ?? 0) && atMs - firstAtMs < GIVE_UP_FLOOR_MS);
+    const isReplaced = (seq: number) =>
+        conversation.replaceable.has(seq) && [...life.arrivedAtMs.keys()].some((later) => later > seq && conversation.replaceable.has(later));
+    return [...life.arrivedAtMs].some(([seq, atMs]) => lowestSeq <= seq && seq < (startSeq ?? 0) && !isReplaced(seq) && atMs - firstAtMs < GIVE_UP_FLOOR_MS);
 }
 
 /**

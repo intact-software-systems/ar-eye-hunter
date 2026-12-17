@@ -256,7 +256,7 @@ export interface HandedCopy {
 export async function admitCopy(run: CaseRun, copy: HandedCopy): Promise<void> {
     run.refusedNotInSync.clear();
     const admission = copy.lane.fixture!.runtime.admitIncomingMessage(copy.msg, copy.lane.carrier === 'ws' ? INBOUND_TEST_SOURCE : RTC_SOURCE);
-    const taken = await admission.then(() => true, (error: unknown) => isClosing(run, copy.lane.page) ? false : Promise.reject(error));
+    const taken = await admission.then(() => true, (error: Error) => isClosing(run, copy.lane.page) ? false : Promise.reject(error));
     if (taken && !run.refusedNotInSync.has(copy.msg.id.msgId)) {
         recordAdmitted(copy.conversation, { seq: copy.msg.ordering!.seq!, foundThrough: copy.foundThrough });
     }
@@ -287,7 +287,7 @@ export async function settleAndLook(run: CaseRun): Promise<void> {
 async function isWorkDue(stores: readonly ALInboundRuntimeStores[]): Promise<boolean> {
     for (const { workQueue } of new Set(stores)) {
         // Reading the keys removes expired rows, which may conflict with a write still running: work is then due.
-        const keys = await workQueue.getAllKeys().catch((error: unknown) =>
+        const keys = await workQueue.getAllKeys().catch((error: Error) =>
             error instanceof IndexedDbQueueWriteConflictError ? undefined : Promise.reject(error)
         );
         if (keys === undefined) {
