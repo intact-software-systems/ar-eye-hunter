@@ -70,6 +70,11 @@ const COPY_EXPIRING_AT_END_TTL_MS = 7_050;
 /** Turns of the event loop each step gives the store, more than one engine pass needs. */
 const STORAGE_TURNS_PER_STEP = 100;
 const RENEWAL_NAMESPACE = 'gap-renewal';
+/** A session's last timer at 7 s whose end cannot go on: it runs again a first interval later, spending no attempt. */
+const WAITS_AN_INTERVAL: ALInboundGapRenewal.Result = {
+    outcome: { status: 'not-ready', readyAtMs: START_MS + 8_000 },
+    wroteWork: false
+};
 const ROOM: GroupRef = { applicationId: 'app-1', workspaceId: 'workspace-1', groupId: 'room' };
 const RTC_SOURCE: ALInboundMessageRuntime.Source = { kind: 'rtc-peer', peerId: INBOUND_TEST_SENDER_PEER_ID };
 const CRYPTO = await createAvailablePublicationCryptoFixture();
@@ -950,7 +955,9 @@ describe('a receiver holding a recorded track at its start (the bounded hold)', 
         ).toEqual(lastRequests);
     });
 
-    it('commits no end, states nothing and runs the timer again when the copy it would enter at may not be delivered yet', async () => {
+    // A session waits without spending an attempt, so a copy refused as not in sync for longer than the queue retries a
+    // run cannot end the timer's row with its gap open (fifth review of #1185, F1); it used to answer `retry`.
+    it('commits no end, states nothing and waits an interval when the copy it would enter at may not be delivered yet', async () => {
         const fixture = createRenewalFixture('memory');
         for (const seq of [2, 3]) {
             await fixture.runtime.admitIncomingMessage(recordedMessage(seq), INBOUND_TEST_SOURCE);
@@ -975,7 +982,7 @@ describe('a receiver holding a recorded track at its start (the bounded hold)', 
             }
         });
 
-        expect(await renewal.renew(timer, timer.payload)).toEqual({ outcome: { status: 'retry' }, wroteWork: false });
+        expect(await renewal.renew(timer, timer.payload)).toEqual(WAITS_AN_INTERVAL);
 
         expect(commits).toEqual([]);
         expect(diagnostics.filter((event) => event.kind === 'ordering-position')).toEqual([]);
@@ -1104,8 +1111,8 @@ describe('a receiver holding a recorded track at its start (the bounded hold)', 
     });
 
     // A commit refused as `conflict` is also what a PostgreSQL commit answers when another writer deleted a buffered
-    // copy's rows between its reads of them.
-    it.each(['expired', 'conflict'] as const)('runs its last timer again when the end\'s commit is refused as %s, and then enters', async (refusal) => {
+    // copy's rows between its reads of them. A session spends no attempt on it, so refusals cannot end the timer's row.
+    it.each(['expired', 'conflict'] as const)('waits an interval when the end\'s commit is refused as %s, and then enters', async (refusal) => {
         const fixture = createRenewalFixture('memory');
         for (const seq of [2, 3]) {
             await fixture.runtime.admitIncomingMessage(recordedMessage(seq), INBOUND_TEST_SOURCE);
@@ -1122,7 +1129,7 @@ describe('a receiver holding a recorded track at its start (the bounded hold)', 
             }
         });
 
-        expect(await renewal.renew(timer, timer.payload)).toEqual({ outcome: { status: 'retry' }, wroteWork: false });
+        expect(await renewal.renew(timer, timer.payload)).toEqual(WAITS_AN_INTERVAL);
         expect(diagnostics.filter((event) => event.kind === 'ordering-position')).toEqual([]);
         expect(await renewal.renew(timer, timer.payload)).toEqual({ outcome: { status: 'completed' }, wroteWork: true });
         expect(diagnostics.filter((event) => event.kind === 'ordering-position')).toMatchObject([{ status: 'entered', seq: 2 }]);
@@ -1132,9 +1139,10 @@ describe('a receiver holding a recorded track at its start (the bounded hold)', 
         expect(gapControls(fixture).filter((control) => control.gapRequestNumber === 4)).toEqual([]);
     });
 
-    // The retry reads the track's live copies again: a buffered slot is written with its message's own expiry, and every
-    // later rewrite of it takes a release row's, which is that expiry too, so a copy whose message expired is not live.
-    it('reads a copy that expired between the end\'s read and its commit as no longer live on the retry, and enters past it', async () => {
+    // The next run reads the track's live copies again: a buffered slot is written with its message's own expiry, and
+    // every later rewrite of it takes a release row's, which is that expiry too, so a copy whose message expired is not
+    // live.
+    it('reads a copy that expired between the end\'s read and its commit as no longer live on the next run, and enters past it', async () => {
         const fixture = createRenewalFixture('memory');
         await fixture.runtime.admitIncomingMessage(recordedMessage(2, { ttlMs: COPY_EXPIRING_AT_END_TTL_MS }), INBOUND_TEST_SOURCE);
         await fixture.runtime.admitIncomingMessage(recordedMessage(3), INBOUND_TEST_SOURCE);
@@ -1149,7 +1157,7 @@ describe('a receiver holding a recorded track at its start (the bounded hold)', 
             }
         });
 
-        expect(await renewal.renew(timer, timer.payload)).toEqual({ outcome: { status: 'retry' }, wroteWork: false });
+        expect(await renewal.renew(timer, timer.payload)).toEqual(WAITS_AN_INTERVAL);
         expect(await renewal.renew(timer, timer.payload)).toEqual({ outcome: { status: 'completed' }, wroteWork: true });
         await advanceTo(fixture, COPY_EXPIRING_AT_END_TTL_MS + LATE_CLAIM_MS);
 
@@ -1157,7 +1165,7 @@ describe('a receiver holding a recorded track at its start (the bounded hold)', 
         expect(gapControls(fixture).filter((control) => control.gapRequestNumber === 4)).toEqual([]);
     });
 
-    it('runs again when a lower copy is buffered between the track\'s read and the read of its lowest copy, which the hold then enters at', async () => {
+    it('waits an interval when a lower copy is buffered between the track\'s read and the read of its lowest copy, which the hold then enters at', async () => {
         const fixture = createRenewalFixture('memory');
         for (const seq of [3, 4]) {
             await fixture.runtime.admitIncomingMessage(recordedMessage(seq), INBOUND_TEST_SOURCE);
@@ -1177,7 +1185,7 @@ describe('a receiver holding a recorded track at its start (the bounded hold)', 
             }
         });
 
-        expect(await renewal.renew(timer, timer.payload)).toEqual({ outcome: { status: 'retry' }, wroteWork: false });
+        expect(await renewal.renew(timer, timer.payload)).toEqual(WAITS_AN_INTERVAL);
         // The lane's own run of the same timer, due now, ends the hold at the lower copy.
         await advanceTo(fixture, 7_000);
 

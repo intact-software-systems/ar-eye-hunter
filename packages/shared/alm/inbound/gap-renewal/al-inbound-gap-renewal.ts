@@ -8,7 +8,6 @@ import type {
     ALInboundGapRenewalEffect,
     ALInboundPlanner
 } from '../al-inbound-admission-store.ts';
-import { toALInboundMessageReference } from '../al-inbound-canonical-message.ts';
 import type { ALInboundEffectIntent } from '../al-inbound-effect-intent.ts';
 import type { ALInboundMessageRuntime } from '../al-inbound-message-runtime.ts';
 import type { ALInboundRuntimeDiagnosticsSink } from '../al-inbound-runtime-diagnostics.ts';
@@ -164,9 +163,9 @@ export class ALInboundGapRenewal {
     }
 
     /**
-     * An end that waits for a copy it may not deliver yet, when this timer would expire before its next run, hands the
-     * wait to a timer of the same range and number that names that copy and lives past it, so the copy is passed once it
-     * expired; this timer then completes, leaving one timer over the range. Otherwise the end's own answer.
+     * The end's own answer; or, for a session's end whose wait falls due past this timer's row, a timer of the same range
+     * and number that lives on and runs when this one would have, this timer then completing, so one timer stays over
+     * the range.
      */
     private computeHeldEnd(
         effect: ALPersistedInboundEffect,
@@ -174,20 +173,16 @@ export class ALInboundGapRenewal {
         ended: ALInboundGapHoldEnd.Ended,
         facts: ALInboundEffectFacts
     ): ALInboundGapRenewalStep {
-        const { result, waitsFor } = ended;
-        if (
-            waitsFor === undefined || result.outcome.status !== 'not-ready' ||
-            result.outcome.readyAtMs < effect.expireAtTimestamp
-        ) {
+        const { result, handedUntilMs } = ended;
+        if (handedUntilMs === undefined || result.outcome.status !== 'not-ready') {
             return { result, rows: [] };
         }
-        const handed: ALInboundGapRenewalEffect = { ...payload, message: toALInboundMessageReference(waitsFor.msg) };
         const write = computeALInboundWorkEntry({
             namespace: this.dependencies.admissionStore.namespace,
-            effectId: toALInboundGapRenewalEffectId(handed, waitsFor.untilMs),
-            payload: handed,
+            effectId: toALInboundGapRenewalEffectId(payload, handedUntilMs),
+            payload,
             observedAtMs: facts.observedAtEpochMs,
-            expireAtTimestamp: waitsFor.untilMs,
+            expireAtTimestamp: handedUntilMs,
             carrier: effect.carrier,
             signsForRecipient: false
         });

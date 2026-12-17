@@ -83,8 +83,8 @@ export function computeALGapRenewalDelayMs(requestNumber: number, stretch: numbe
 
 /**
  * A timer's row id. A timer a session's last timer hands its wait to also names the fixed time it lives to, which lies
- * past the time the handing timer lives to, so it is never the handing row, though it may name the same copy; the same
- * hand-over run again writes the same row.
+ * past the time the handing timer lives to, so it is never the handing row; the same hand-over run again writes the same
+ * row.
  */
 export function toALInboundGapRenewalEffectId(payload: ALInboundGapRenewalEffect, handedUntilMs?: number): string {
     const { trackKey, range, requestNumber, message } = payload;

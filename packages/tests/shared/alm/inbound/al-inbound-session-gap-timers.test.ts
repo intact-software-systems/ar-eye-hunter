@@ -71,8 +71,8 @@ function wait(ms: number, stepMs: number): readonly Step[] {
     return Array.from({ length: Math.ceil(ms / stepMs) }, () => ({ advanceMs: stepMs }));
 }
 
-// D1109: at a session each gap held copies wait behind has one live timer, its own, and is given up no earlier than its
-// own last timer, 7 s after it opened at a stretch of 1.
+// D1109: at a session each sequence held copies wait behind lies in the range of the one timer armed when it opened, so
+// it is given up no earlier than 7 s after it opened at a stretch of 1, also when a gap below it filled first.
 describe('a session with several gaps open', { timeout: 60_000 }, () => {
     it.each(STORAGES)('on %s, still delivers a 4 that arrives 6.5 s after its gap opened, once a late 2 filled the gap below', async (storage) => {
         const fixture = createFixture(storage);
@@ -90,7 +90,7 @@ describe('a session with several gaps open', { timeout: 60_000 }, () => {
         expect(readSkips(fixture)).toEqual([]);
     });
 
-    it('gives the 4 up 7 s after its gap opened, not when the filled gap below hands on', async () => {
+    it('gives the 4 up 7 s after its gap opened, not when the timer of the filled gap below falls due', async () => {
         const fixture = createFixture('memory');
         await runSteps(fixture, [
             session({ seq: 1, priorSeq: 0 }),
@@ -145,7 +145,8 @@ describe('a session with several gaps open', { timeout: 60_000 }, () => {
     });
 });
 
-// Third review of #1185, finding 1: a filled timer hands on a run no live copy is held behind, so the run still ends.
+// Third review of #1185, finding 1: the gap below a held copy fills after that copy expired; the timer over the gap
+// above still ends it, so the conversation goes on.
 describe('a session whose held copy behind a gap expired before the gap below filled', { timeout: 60_000 }, () => {
     it.each(STORAGES)('on %s, still delivers 5, 6 and 7 after 4, whose record said 3 was for others, expired', async (storage) => {
         const fixture = createFixture(storage);
@@ -431,7 +432,8 @@ describe('a session whose held copy may not be delivered when the last timer run
         }
     );
 
-    it.each(STORAGES)('on %s, hands the wait over a second time, to the next copy it may not deliver, and goes on once it may', async (storage) => {
+    // The wait outlives two timer rows, each handing it to the next; one timer, the one the copy 3 armed, stays over 2.
+    it.each(STORAGES)('on %s, waits past two timer rows while the copies it would enter at may not be delivered, and goes on once one may', async (storage) => {
         const refused = new Set<number>();
         const fixture = createMinuteTrackFixture(storage, (seq) => refused.has(seq));
         await runSteps(fixture, [
@@ -450,7 +452,7 @@ describe('a session whose held copy may not be delivered when the last timer run
             await runSteps(fixture, [session({ seq, priorSeq: seq - 1, ttlMs: 600_000 }), ...wait(9_000, 1_000)]);
         }
 
-        expect(waitedFor).toEqual(['4']);
+        expect(waitedFor).toEqual(['3']);
         expect(fixture.deliveredMessages.map((msg) => msg.ordering?.seq)).toEqual([1, 4, ...later]);
         expect(readSkips(fixture)).toEqual([
             { fromSeq: 2, throughSeq: 2, reason: 'gave-up' },
