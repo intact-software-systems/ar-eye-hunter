@@ -40,3 +40,20 @@
 .outline-map label > span { width: 26px; height: 26px; flex: none; border: 1px solid currentColor; border-radius: 50%; }
 .outline-map label select { flex: 1; }
 .outline-tools .outline-map .row { flex-wrap: nowrap; font-size: 14px; }
+.thickness-selection {
+    display: grid;
+    grid-template-columns: minmax(0,1fr) minmax(110px, 34%);
+    align-items: center;
+    gap: 8px;
+}
+.thickness-selection > div:first-child {
+    position: relative;
+    height: clamp(140px, 22dvh, 260px);
+    border-radius: 10px;
+    background: #253747;
+}
+.thickness-selection canvas:focus-visible {
+    outline: 3px solid #ffb751;
+    outline-offset: -3px;
+}
+.thickness-selection > div:last-child { display: grid; text-align: center; gap: 8px; }

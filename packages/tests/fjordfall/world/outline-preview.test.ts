@@ -1,9 +1,11 @@
 import { expect, it } from 'vitest';
 
-import { createSketch } from '../../../../apps/fjordfall/src/drawing/extrusion.ts';
+import { computeStroke } from '../../../../apps/fjordfall/src/drawing/board/stroke.ts';
+import { computeVolume, createSketch } from '../../../../apps/fjordfall/src/drawing/extrusion.ts';
 import { createClip } from '../../../../apps/fjordfall/src/parts/animation.ts';
 import { Studio } from '../../../../apps/fjordfall/src/world/studio.ts';
 import { WorldLibrary } from '../../../../apps/fjordfall/src/world/world-library.ts';
+import { butterfly } from '../drawing/butterfly.ts';
 
 async function openStudio() {
     let id = 0;
@@ -167,5 +169,48 @@ it('compares on a copy and preserves hidden carving, face paint and an animated 
         studio.history(false);
         expect(studio.selection).toEqual(original);
     }
+    await studio.dispose();
+});
+
+it('thins one wing without touching other columns and commits a combined shape as one draft edit', async () => {
+    const studio = await openStudio();
+    let painted = drawing.grid;
+    for (const { ink, tool, points } of butterfly) {
+        painted = computeStroke(painted, { ink, tool, points: points.map(([x, y]) => y * 64 + x) });
+    }
+    studio.paint({ ...drawing, grid: painted });
+    studio.create();
+    const original = structuredClone(studio.selection);
+    studio.outline('open');
+    studio.outline('round');
+    const rounded = structuredClone(studio.snapshot().outline!.model.sketch);
+    const left = painted.flatMap((ink, pixel) => ink === 5 && pixel % 64 < 32 ? [pixel] : []);
+    studio.outline({ pixels: left, thickness: 'Thin' });
+    const thinned = structuredClone(studio.snapshot().outline!.model.sketch);
+    const before = computeVolume(rounded).cells;
+    const after = computeVolume(thinned).cells;
+    const selected = new Set(left);
+    expect(after.every((ink, index) => selected.has(index % 4096) || ink === before[index])).toBe(true);
+    expect(after.filter(Boolean).length).toBeLessThan(before.filter(Boolean).length);
+    expect([...after.slice(8 * 4096, 9 * 4096)]).toEqual(painted);
+
+    studio.outline({ pixels: left, thickness: 'Reset' });
+    expect(studio.snapshot().outline!.model.sketch).toEqual(rounded);
+    studio.outline('undo');
+    expect(studio.snapshot().outline!.model.sketch).toEqual(thinned);
+    const body = painted.flatMap((ink, pixel) => ink === 2 ? [pixel] : []);
+    studio.outline({ pixels: body, thickness: 'Puff' });
+    const puffed = structuredClone(studio.snapshot().outline!.model.sketch);
+    expect(computeVolume(puffed).count).toBeGreaterThan(computeVolume(thinned).count);
+    const antennae = painted.flatMap((ink, pixel) => ink === 14 ? [pixel] : []);
+    studio.outline({ pixels: antennae, thickness: 'Tube' });
+    const finished = structuredClone(studio.snapshot().outline!.model.sketch);
+    expect(computeVolume(finished).count).toBeGreaterThan(computeVolume(puffed).count);
+    expect(studio.selection).toEqual(original);
+    studio.outline('accept');
+    expect(studio.sketch).toEqual(finished);
+    studio.history(false);
+    expect(studio.selection).toEqual(original);
+    expect(studio.canUndo).toBe(false);
     await studio.dispose();
 });

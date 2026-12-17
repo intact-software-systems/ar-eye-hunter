@@ -955,6 +955,13 @@ depth limit down for a flatter disc. A wide body can grow thicker than a
 thin tail, up to 16 blocks. If you placed your layers at different depths,
 the preview uses those positions and leaves out the overall depth control.
 
+To [make butterfly wings thinner](first-play/phone-wing-thickness.png), choose **Soft → Shape a region**. Tap
+one wing with **Pick**. Only the connected patch of colour is selected.
+Use **Add** or **Remove** to adjust the selection with a box, even on a
+single-colour drawing. Try **Thin** on the wings, **Puff** on the body and
+**Tube** on the antennae. **Reset** restores the selected area to its Soft
+shape. Choose **Back** to compare the result before accepting it.
+
 **Use shape** applies the result in one edit. **Cancel preview** keeps the
 original blocks. Either way, your drawing stays intact. For a small hole,
 an already painted body or a broken outline, open **Shape → Preview shape**.

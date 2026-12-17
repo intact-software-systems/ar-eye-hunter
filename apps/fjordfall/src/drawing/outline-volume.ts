@@ -10,13 +10,18 @@ import {
     type Sketch
 } from './extrusion.ts';
 import { neighbours, type OutlineRegion } from './outline-regions.ts';
-import { computeRoundSections } from './round-sections.ts';
+import {
+    computeRoundSections,
+    computeSectionTrim,
+    type ColumnThickness
+} from './round-sections.ts';
 
 export interface OutlineChoice {
     readonly profile: 'Blocky' | 'Solid' | 'Soft';
     readonly open: readonly number[];
     readonly ink: number;
     readonly depth?: number;
+    readonly thickness?: Readonly<Record<number, ColumnThickness>>;
 }
 
 interface FilledOutline {
@@ -71,10 +76,15 @@ export function computeOutlineVolume(
     }
 
     const depth = choice.depth ?? solid.depth;
-    return computeSoftVolume(!owners && isOutlineDepth(depth) ? { ...solid, depth } : solid, owners);
+    const shape = !owners && isOutlineDepth(depth) ? { ...solid, depth } : solid;
+    return computeSoftVolume(shape, owners, choice.thickness);
 }
 
-function computeSoftVolume(solid: Drawing, owners: FilledOutline['owners']): Sketch {
+function computeSoftVolume(
+    solid: Drawing,
+    owners: FilledOutline['owners'],
+    thickness: OutlineChoice['thickness']
+): Sketch {
     const { widths, diameter } = computeRoundSections(solid.grid);
     const overrides = { ...solid.overrides };
     const full = { start: 0, end: solid.depth - 1 };
@@ -88,7 +98,8 @@ function computeSoftVolume(solid: Drawing, owners: FilledOutline['owners']): Ske
             continue;
         }
         const [span] = spans;
-        const trim = computeTrim(widths[pixel], diameter, span.end - span.start + 1);
+        const depth = span.end - span.start + 1;
+        const trim = computeSectionTrim({ width: widths[pixel], diameter }, depth, thickness?.[pixel]);
         if (trim <= 0) {
             continue;
         }
@@ -107,12 +118,6 @@ function computeSoftVolume(solid: Drawing, owners: FilledOutline['owners']): Ske
         }
     }
     return { ...bakedSketch(solid), overrides };
-}
-
-function computeTrim(width: number, diameter: number, depth: number) {
-    // Keep a central voxel (two at even depths). Round equal distances toward the fuller profile.
-    const scaled = width * Math.min(1, depth / diameter);
-    return Math.min(Math.floor((depth - 1) / 2), Math.ceil((depth - scaled - 1) / 2));
 }
 
 function computeSpans(owners: readonly (DrawingLayer | undefined)[], pixel: number, range: LayerSpan) {

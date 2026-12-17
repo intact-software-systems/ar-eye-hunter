@@ -8,6 +8,7 @@ import {
     resolveFillInk,
     type OutlineChoice
 } from '../../drawing/outline-volume.ts';
+import { computeThickness, type ThicknessAction } from '../../drawing/thickness-selection.ts';
 import { bakedSketch, type Drawing } from '../../layers/drawing-layers.ts';
 import { repairOutline } from '../../layers/repair-outline.ts';
 import { type WorldObject } from '../fjord-world.ts';
@@ -33,6 +34,7 @@ type OutlineAction =
     | 'undo'
     | 'join'
     | DepthChoice
+    | ThicknessAction
     | { readonly profile: OutlineChoice['profile']; }
     | { readonly ink: number; }
     | { readonly region: number; readonly fill: boolean; };
@@ -180,6 +182,12 @@ function resolveChoice(
     const { choice, regions } = preview;
     if (action === 'round' || 'depth' in action) {
         return resolveDepthChoice(preview, source, action);
+    }
+    if ('thickness' in action) {
+        return choice.profile === 'Soft' && {
+            ...choice,
+            thickness: computeThickness(preview.model.sketch.grid, choice.thickness, action)
+        };
     }
     if ('profile' in action) {
         return { ...choice, profile: action.profile };

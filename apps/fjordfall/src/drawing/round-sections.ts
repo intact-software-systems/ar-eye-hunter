@@ -1,8 +1,31 @@
 import { AREA, GRID_SIZE } from './extrusion.ts';
 
+interface RoundColumn {
+    readonly width: number;
+    readonly diameter: number;
+}
+
+export type ColumnThickness =
+    | { readonly kind: 'Thin' | 'Puff'; }
+    | (RoundColumn & { readonly kind: 'Tube'; });
+
 interface RoundSections {
     readonly widths: Float64Array;
     readonly diameter: number;
+}
+
+export function computeSectionTrim(column: RoundColumn, depth: number, thickness: ColumnThickness | undefined) {
+    const centre = Math.floor((depth - 1) / 2);
+    if (thickness?.kind === 'Thin') {
+        return centre;
+    }
+    const { width, diameter } = thickness?.kind === 'Tube' ? thickness : column;
+    const scaled = width * Math.min(1, depth / diameter);
+    // Give one-cell antennae a visible tube even when the selected shape has no interior.
+    const target = thickness?.kind === 'Tube' ? Math.min(depth, Math.max(3, scaled)) : scaled;
+    // Keep a central voxel (two at even depths). Round equal distances toward the fuller profile.
+    const trim = Math.min(centre, Math.ceil((depth - target - 1) / 2));
+    return thickness?.kind === 'Puff' ? Math.floor(trim / 2) : trim;
 }
 
 export function computeRoundSections(grid: readonly number[]): RoundSections {

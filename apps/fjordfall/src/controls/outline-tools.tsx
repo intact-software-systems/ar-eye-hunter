@@ -6,6 +6,7 @@ import { colourNames } from '../drawing/palette.ts';
 import { DrawingPixels } from '../layers/drawing-pixels.tsx';
 import type { Studio } from '../world/studio.ts';
 import type { OutlinePreview } from '../world/studio/outline-preview.ts';
+import { RegionThickness } from './region-thickness.tsx';
 import './outline-tools.css';
 
 interface OutlineProps {
@@ -15,6 +16,10 @@ interface OutlineProps {
 
 export function OutlineTools({ studio, preview }: OutlineProps) {
     const { choice, blocked, repair, joined, regions, previous } = preview;
+    const [panel, show] = useState<'preview' | 'region' | 'back'>('preview');
+    if (panel === 'region' && choice.profile === 'Soft') {
+        return <RegionThickness studio={studio} preview={preview} back={() => show('back')} />;
+    }
     return (
         <aside className="inspector workshop-panel outline-tools" aria-label="Shape preview">
             <div className="row">
@@ -27,17 +32,7 @@ export function OutlineTools({ studio, preview }: OutlineProps) {
                 <strong role="status">
                     {blocked ? 'Preview copy · ' + blocked : 'Preview · Drag to turn your model'}
                 </strong>
-                <div className="row">
-                    {(['Blocky', 'Solid', 'Soft'] as const).map((profile) => (
-                        <button
-                            key={profile}
-                            aria-pressed={choice.profile === profile}
-                            onClick={() => studio.outline({ profile })}
-                        >
-                            {profile}
-                        </button>
-                    ))}
-                </div>
+                <Profiles studio={studio} preview={preview} />
                 {choice.profile === 'Soft' && !studio.snapshot().draftSource?.layers && (
                     <div className="outline-depth">
                         <button onClick={() => studio.outline('round')}>Round depth</button>
@@ -55,11 +50,31 @@ export function OutlineTools({ studio, preview }: OutlineProps) {
                     </button>
                 )}
                 {choice.profile === 'Blocky' && <small>Original depth with no added fill.</small>}
-                {!regions.length && <small>Open strokes stay as drawn. Close the outline to fill a body.</small>}
                 {(regions.length > 0 || repair) && <RegionMap studio={studio} preview={preview} />}
-                <button disabled={!previous.length} onClick={() => studio.outline('undo')}>Undo choice</button>
+                <div className="row">
+                    {choice.profile === 'Soft' && (
+                        <button autoFocus={panel === 'back'} onClick={() => show('region')}>Shape a region</button>
+                    )}
+                    <button disabled={!previous.length} onClick={() => studio.outline('undo')}>Undo choice</button>
+                </div>
             </div>
         </aside>
+    );
+}
+
+function Profiles({ studio, preview }: OutlineProps) {
+    return (
+        <div className="row">
+            {(['Blocky', 'Solid', 'Soft'] as const).map((profile) => (
+                <button
+                    key={profile}
+                    aria-pressed={preview.choice.profile === profile}
+                    onClick={() => studio.outline({ profile })}
+                >
+                    {profile}
+                </button>
+            ))}
+        </div>
     );
 }
 

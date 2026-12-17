@@ -8,6 +8,7 @@ import {
     computeRoundDepth,
     resolveFillInk
 } from '../../../../apps/fjordfall/src/drawing/outline-volume.ts';
+import { computeThickness, computeThicknessSelection } from '../../../../apps/fjordfall/src/drawing/thickness-selection.ts';
 import { composeDrawing, drawingLayer } from '../../../../apps/fjordfall/src/layers/drawing-layers.ts';
 
 it('preserves holes, islands and hidden removals when depth changes', () => {
@@ -109,14 +110,17 @@ it.each(['Front', 'Back'] as const)('keeps a thin %s fin attached without thicke
         { ...drawingLayer('fin', 2), direction, depth: 1, grid: fin }
     ]);
     const regions = computeOutlineRegions(drawing);
-    const soft = computeOutlineVolume(drawing, regions, { profile: 'Soft', open: [], ink: 7 });
-    const { cells } = computeVolume(soft);
     const contact = direction === 'Front' ? 5 : 0;
-    expect(cells[contact * 4096 + 264]).toBe(4);
-    for (let z = 0; z < 6; z++) {
-        expect(cells[z * 4096 + 265]).toBe(z === contact ? 8 : 0);
+    const thin = computeThickness(drawing.grid, undefined, { pixels: [264, 265], thickness: 'Thin' });
+    for (const thickness of [undefined, thin]) {
+        const soft = computeOutlineVolume(drawing, regions, { profile: 'Soft', open: [], ink: 7, thickness });
+        const { cells } = computeVolume(soft);
+        expect(cells[contact * 4096 + 264]).toBe(4);
+        for (let z = 0; z < 6; z++) {
+            expect(cells[z * 4096 + 265]).toBe(z === contact ? 8 : 0);
+        }
+        expect(cells[(5 - contact) * 4096 + 264]).toBe(0);
     }
-    expect(cells[(5 - contact) * 4096 + 264]).toBe(0);
 });
 
 it('preserves both contacts of separate fins sharing a pixel and leaves the gap empty', () => {
@@ -224,4 +228,45 @@ it('uses round depth only for unlayered Soft and keeps thin strokes thin at maxi
         const middle = Math.floor(width / 2) * 64 + width * 10 + 3;
         expect(Math.abs(occupiedDepth(cells, middle) - width)).toBeLessThanOrEqual(1);
     }
+});
+
+it('picks a single ink island and lets a manual box cross colours without selecting openings', () => {
+    const grid = createSketch().grid.slice();
+    grid.fill(4, 62, 67);
+    grid[126] = 3;
+    grid[127] = 4;
+    const island = computeThicknessSelection(grid, [], { mode: 'Pick', start: 62, end: 62 });
+    expect([...island].sort((a, b) => a - b)).toEqual([62, 63, 127]);
+    const expanded = computeThicknessSelection(grid, island, { mode: 'Add', start: 126, end: 61 });
+    expect([...expanded].sort((a, b) => a - b)).toEqual([62, 63, 126, 127]);
+    const removed = computeThicknessSelection(grid, expanded, { mode: 'Remove', start: 63, end: 127 });
+    expect([...removed].sort((a, b) => a - b)).toEqual([62, 126]);
+});
+
+it('fits a tube to the selection and preserves neighbouring sections when a single cell is thinned', () => {
+    const drawing = { ...createSketch(), grid: Array(4096).fill(4), depth: 16 };
+    const choice = { profile: 'Soft' as const, open: [], ink: 4 };
+    const baseline = computeVolume(computeOutlineVolume(drawing, [], choice));
+    const middle = 32 * 64 + 32;
+    const pixels = computeThicknessSelection(drawing.grid, [], {
+        mode: 'Add',
+        start: middle - 8 * 64 - 4,
+        end: middle + 8 * 64 + 4
+    });
+    const tube = computeThickness(drawing.grid, undefined, { pixels, thickness: 'Tube' });
+    const tubular = computeVolume(computeOutlineVolume(drawing, [], { ...choice, thickness: tube }));
+    const centreDepth = occupiedDepth(tubular.cells, middle);
+    expect(centreDepth).toBeGreaterThan(occupiedDepth(tubular.cells, middle + 4));
+    expect(centreDepth).toBeLessThan(occupiedDepth(baseline.cells, middle));
+    const neighbouring = middle + 64;
+    const thin = computeThickness(drawing.grid, tube, { pixels: [neighbouring], thickness: 'Thin' });
+    const thinned = computeVolume(computeOutlineVolume(drawing, [], { ...choice, thickness: thin }));
+    expect(occupiedDepth(thinned.cells, neighbouring)).toBe(2);
+    expect(occupiedDepth(thinned.cells, middle)).toBe(centreDepth);
+    const puff = computeThickness(drawing.grid, thin, { pixels: [0], thickness: 'Puff' });
+    const puffed = computeVolume(computeOutlineVolume(drawing, [], { ...choice, thickness: puff }));
+    expect(occupiedDepth(puffed.cells, 0)).toBeGreaterThan(occupiedDepth(baseline.cells, 0));
+    const restored = computeThickness(drawing.grid, puff, { pixels: [0, ...pixels], thickness: 'Reset' });
+    const reset = computeVolume(computeOutlineVolume(drawing, [], { ...choice, thickness: restored }));
+    expect(reset.cells).toEqual(baseline.cells);
 });
