@@ -3,7 +3,11 @@ import { expect, it } from 'vitest';
 import { computeStroke } from '../../../../apps/fjordfall/src/drawing/board/stroke.ts';
 import { computeVolume, createSketch } from '../../../../apps/fjordfall/src/drawing/extrusion.ts';
 import { computeOutlineRegions } from '../../../../apps/fjordfall/src/drawing/outline-regions.ts';
-import { computeOutlineVolume, resolveFillInk } from '../../../../apps/fjordfall/src/drawing/outline-volume.ts';
+import {
+    computeOutlineVolume,
+    computeRoundDepth,
+    resolveFillInk
+} from '../../../../apps/fjordfall/src/drawing/outline-volume.ts';
 import { composeDrawing, drawingLayer } from '../../../../apps/fjordfall/src/layers/drawing-layers.ts';
 
 it('preserves holes, islands and hidden removals when depth changes', () => {
@@ -130,4 +134,94 @@ it('preserves both contacts of separate fins sharing a pixel and leaves the gap 
     const { cells } = computeVolume(soft);
     expect(Array.from({ length: 6 }, (_, z) => cells[z * 4096 + 265])).toEqual([9, 0, 0, 0, 0, 8]);
     expect(Array.from({ length: 6 }, (_, z) => cells[z * 4096 + 264])).toEqual([4, 4, 4, 4, 4, 4]);
+});
+
+function occupiedDepth(cells: Uint8Array, pixel: number) {
+    let depth = 0;
+    for (let i = pixel; i < cells.length; i += 4096) {
+        if (cells[i]) {
+            depth++;
+        }
+    }
+    return depth;
+}
+
+it('rounds an outline and a filled circle toward the same ellipse at the requested depth', () => {
+    const sketch = createSketch();
+    const grid = computeStroke(sketch.grid, { tool: 'Ellipse', points: [20 * 64 + 20, 44 * 64 + 44], ink: 4 });
+    const centre = 32 * 64 + 32;
+    const filled = computeStroke(grid, { tool: 'Fill', points: [centre], ink: 4 });
+    for (const depth of [6, 16]) {
+        for (const drawing of [{ ...sketch, grid }, { ...sketch, grid: filled }]) {
+            const regions = computeOutlineRegions(drawing);
+            const soft = computeOutlineVolume(drawing, regions, { profile: 'Soft', ink: 4, open: [], depth });
+            expect(soft.depth).toBe(depth);
+            const { cells } = computeVolume(soft);
+            expect(occupiedDepth(cells, centre + 8)).toBeLessThan(depth);
+            for (let x = 0; x <= 12; x++) {
+                const radius = depth / 2 * Math.sqrt(1 - (x / 12.5) ** 2);
+                const actual = occupiedDepth(cells, centre + x);
+                expect(Math.abs(actual / 2 - radius)).toBeLessThanOrEqual(1);
+                expect(occupiedDepth(cells, centre - 64 * x)).toBe(actual);
+            }
+        }
+    }
+});
+
+it('tapers a long dragon tail and keeps both feet joined to its broad torso', () => {
+    const sketch = createSketch();
+    const grid = computeStroke(sketch.grid, { tool: 'Ellipse', points: [20 * 64 + 4, 44 * 64 + 34], ink: 4 });
+    const middle = 32 * 64;
+    for (let x = 30; x <= 60; x++) {
+        const radius = Math.floor((60 - x) / 4);
+        for (let y = -radius; y <= radius; y++) {
+            grid[middle + x + y * 64] = 7;
+        }
+    }
+    for (const x of [11, 23]) {
+        for (let y = 41; y < 53; y++) {
+            grid.fill(5, y * 64 + x, y * 64 + x + 4);
+        }
+    }
+    const drawing = { ...sketch, grid, depth: 16 };
+    const soft = computeOutlineVolume(drawing, computeOutlineRegions(drawing), { profile: 'Soft', ink: 4, open: [] });
+    const { cells } = computeVolume(soft);
+    const torso = occupiedDepth(cells, middle + 19);
+    const shoulder = occupiedDepth(cells, middle + 29);
+    const tail = occupiedDepth(cells, middle + 41);
+    const tip = occupiedDepth(cells, middle + 60);
+    expect(torso).toBe(16);
+    expect(shoulder).toBeLessThan(torso);
+    expect(tail).toBeLessThan(shoulder);
+    expect(tip).toBeLessThan(tail);
+    const centre = cells.slice(8 * 4096, 9 * 4096);
+    expect(centre.slice(middle + 11, middle + 61).every(Boolean)).toBe(true);
+    for (const x of [11, 23]) {
+        for (let y = 32; y < 53; y++) {
+            expect(centre[y * 64 + x]).toBeGreaterThan(0);
+        }
+    }
+});
+
+it('uses round depth only for unlayered Soft and keeps thin strokes thin at maximum depth', () => {
+    const grid = createSketch().grid.slice();
+    for (let width = 1; width <= 5; width++) {
+        for (let y = 0; y < width; y++) {
+            grid.fill(4, y * 64 + width * 10, y * 64 + width * 10 + 7);
+        }
+    }
+    const drawing = { ...createSketch(), grid };
+    expect(computeRoundDepth(grid)).toBe(5);
+    const choice = { ink: 4, open: [], depth: 16 };
+    for (const profile of ['Solid', 'Blocky'] as const) {
+        expect(computeOutlineVolume(drawing, [], { ...choice, profile }).depth).toBe(6);
+    }
+    const layered = composeDrawing([{ ...drawingLayer('edge', 1), depth: 3, grid }]);
+    expect(computeOutlineVolume(layered, [], { ...choice, profile: 'Soft' }).depth).toBe(3);
+    const soft = computeOutlineVolume(drawing, [], { ...choice, profile: 'Soft' });
+    const { cells } = computeVolume(soft);
+    for (let width = 1; width <= 5; width++) {
+        const middle = Math.floor(width / 2) * 64 + width * 10 + 3;
+        expect(Math.abs(occupiedDepth(cells, middle) - width)).toBeLessThanOrEqual(1);
+    }
 });

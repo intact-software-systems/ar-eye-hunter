@@ -950,6 +950,11 @@ Tap the tail on the small drawing or choose its region. Try **Keep open**
 to make a loop, or **Fill** and choose a colour. **Undo choice** steps back
 through the preview.
 
+For a ball, choose **Soft → Round depth**. Turn it sideways. Drag the
+depth limit down for a flatter disc. A wide body can grow thicker than a
+thin tail, up to 16 blocks. If you placed your layers at different depths,
+the preview uses those positions and leaves out the overall depth control.
+
 **Use shape** applies the result in one edit. **Cancel preview** keeps the
 original blocks. Either way, your drawing stays intact. For a small hole,
 an already painted body or a broken outline, open **Shape → Preview shape**.

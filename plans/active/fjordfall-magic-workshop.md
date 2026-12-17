@@ -9,13 +9,15 @@ and fly it home. A child should be able to do this on a phone without knowing
 what extrusion means.
 
 This is the drawing and modelling expansion of [Fjordfall](fjordfall.md).
-The ten phases below describe the intended experience. Only slices 1A and 2A
-are ready to implement. Revisit the order of later slices in pairs after
-comparing real drawings, gestures and device costs.
+The ten phases below describe the intended experience. The first two slices
+are available in the [workshop](../../apps/fjordfall/README.md#from-drawing-to-workshop).
+The [phone view](../../apps/fjordfall/first-play/phone-create-actions.png)
+keeps the whole creation in sight. A [shape preview](../../apps/fjordfall/first-play/phone-outline.png)
+lets the player fill a body while keeping a tail open.
 
 ## What needs to change
 
-- The [current phone workshop](../../apps/fjordfall/first-play/phone-bottom-create.png)
+- The [original phone workshop](../../apps/fjordfall/first-play/phone-bottom-create.png)
   leaves a narrow band between camera and tool controls. **Hide tools** can
   recover space, but a new player needs a good view while choosing a tool.
 - [Basic extrusion](../../apps/fjordfall/src/drawing/extrusion.ts) repeats the
@@ -151,9 +153,17 @@ Use the first two deliveries to decide which improvements are needed most.
 - **3A · Round bodies and tapered tails.** A circle approaches a ball within
   the available depth. A dragon has a thick torso, a tapering tail and
   connected legs. Compare local width with the first distance-based result.
+  At depth six, that first version leaves 21 of a 25-pixel circle's columns
+  equally thick across the middle. Compare the side and top after fitting
+  curved sections inside the outline. Offer **Round depth** for an unlayered
+  drawing. Respect a player's chosen depth and keep narrow attachments
+  connected, including those mounted on just the front or back layer.
 - **3B · Choose thickness by region.** Tap a butterfly wing to make it thin,
   puff the body and turn the antennae into tubes. Show editable region
   suggestions and keep manual selection available for unusual silhouettes.
+  Start with a painted butterfly where both wings share a colour. Change
+  one wing, turn the model, undo and compare the opposite wing. Repeat on
+  a single-colour drawing. Accept the changes together and reopen offline.
 
 ### Phase 4 · The Make 3D moment
 

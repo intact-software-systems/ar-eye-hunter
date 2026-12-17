@@ -1,5 +1,6 @@
 import { useState } from 'react';
 
+import { DepthSlider } from '../drawing/depth.tsx';
 import { GRID_SIZE } from '../drawing/extrusion.ts';
 import { colourNames } from '../drawing/palette.ts';
 import { DrawingPixels } from '../layers/drawing-pixels.tsx';
@@ -37,6 +38,16 @@ export function OutlineTools({ studio, preview }: OutlineProps) {
                         </button>
                     ))}
                 </div>
+                {choice.profile === 'Soft' && !studio.snapshot().draftSource?.layers && (
+                    <div className="outline-depth">
+                        <button onClick={() => studio.outline('round')}>Round depth</button>
+                        <DepthSlider
+                            label="Depth limit"
+                            current={preview.model.sketch.depth}
+                            resize={(depth) => studio.outline({ depth })}
+                        />
+                    </div>
+                )}
                 {repair && (
                     <button aria-pressed={joined} onClick={() => studio.outline('join')}>
                         {joined ? 'Leave gaps open' : 'Preview join'} · {repair.gaps.length}{' '}

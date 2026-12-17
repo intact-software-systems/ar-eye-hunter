@@ -48,11 +48,17 @@ it('previews a nested opening without changing either workspace and accepts a co
     studio.outline('undo');
     expect(studio.snapshot().outline?.model.sketch.grid[650]).toBe(0);
     studio.outline({ ink: 5 });
+    studio.outline({ depth: 12 });
+    expect(studio.snapshot().outline?.model.sketch.depth).toBe(12);
+    studio.outline({ depth: 12 });
+    studio.outline('undo');
+    expect(studio.snapshot().outline?.model.sketch.depth).toBe(6);
+    studio.outline({ depth: 12 });
     const corrected = structuredClone(studio.snapshot().outline!.model.sketch);
     studio.outline('accept');
     expect(studio.sketch).toEqual(corrected);
     expect(studio.sketch.grid[654]).toBe(5);
-    expect(studio.snapshot().world.sketch.grid).toEqual(grid);
+    expect(studio.snapshot().world.sketch).toEqual({ ...drawing, grid });
     expect(studio.snapshot().outline).toBeUndefined();
     studio.history(false);
     expect(studio.selection).toEqual(before);

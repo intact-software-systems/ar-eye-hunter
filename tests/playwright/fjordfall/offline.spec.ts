@@ -91,6 +91,14 @@ test('reopen offline, round a striped fish with an open tail and edit it after r
     await button(game, 'Undo choice').press('Enter');
     await expect(button(game, 'Fill')).toHaveAttribute('aria-pressed', 'true');
     await button(game, 'Keep open').click();
+    const depth = game.getByRole('slider', { name: /^Depth/ });
+    await expect(depth).toHaveValue('6');
+    await button(game, 'Round depth').click();
+    await expect(depth).toHaveValue('16');
+    await depth.press('ArrowLeft');
+    await expect(depth).toHaveValue('15');
+    await button(game, 'Undo choice').click();
+    await expect(depth).toHaveValue('16');
     for (const angle of ['Side', 'Top', '3D', 'Front']) {
         await button(game, 'Camera').click();
         await button(game, angle).click();
@@ -120,7 +128,8 @@ test('reopen offline, round a striped fish with an open tail and edit it after r
         const pixel = y * 64 + x;
         return Array.from({ length: placed.depth }, (_, z) => placed.overrides[z * 4096 + pixel] ?? placed.grid[pixel]);
     }
-    expect(column(24, 32)).toEqual([2, 2, 2, 2, 2, 2]);
+    expect(placed.depth).toBe(16);
+    expect(column(24, 32)).toEqual(Array(16).fill(2));
     expect(column(17, 30).filter(Boolean).at(-1)).toBe(14);
     expect(column(29, 32).filter(Boolean).at(-1)).toBe(6);
     expect(column(34, 32).filter(Boolean).at(-1)).toBe(6);

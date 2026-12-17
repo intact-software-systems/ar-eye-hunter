@@ -43,26 +43,6 @@ export function computeExterior(grid: readonly number[]) {
     return new Set(floodPixels(grid, borderPixels(), false));
 }
 
-export function computeEdgeDistance(grid: readonly number[]) {
-    const distance = new Int16Array(AREA).fill(-1);
-    const queue: number[] = [];
-    for (let pixel = 0; pixel < AREA; pixel++) {
-        if (grid[pixel] && neighbours(pixel).some((next) => !grid[next])) {
-            distance[pixel] = 0;
-            queue.push(pixel);
-        }
-    }
-    for (const pixel of queue) {
-        for (const next of neighbours(pixel)) {
-            if (grid[next] && distance[next] === -1) {
-                distance[next] = distance[pixel] + 1;
-                queue.push(next);
-            }
-        }
-    }
-    return distance;
-}
-
 function borderPixels() {
     const border: number[] = [];
     for (let i = 0; i < GRID_SIZE; i++) {

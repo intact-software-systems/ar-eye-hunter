@@ -3,6 +3,8 @@ import { jsonEquals } from '@shared/repository/state-utils.ts';
 import { computeOutlineRegions, type OutlineRegion } from '../../drawing/outline-regions.ts';
 import {
     computeOutlineVolume,
+    computeRoundDepth,
+    isOutlineDepth,
     resolveFillInk,
     type OutlineChoice
 } from '../../drawing/outline-volume.ts';
@@ -22,12 +24,15 @@ export interface OutlinePreview {
     readonly blocked: string;
 }
 
+type DepthChoice = 'round' | { readonly depth: number; };
+
 type OutlineAction =
     | 'open'
     | 'cancel'
     | 'accept'
     | 'undo'
     | 'join'
+    | DepthChoice
     | { readonly profile: OutlineChoice['profile']; }
     | { readonly ink: number; }
     | { readonly region: number; readonly fill: boolean; };
@@ -60,20 +65,20 @@ export function outline(session: StudioSession, action: OutlineAction) {
     if (!preview) {
         return;
     }
-    if (action === 'accept') {
-        if (preview.blocked) {
-            session.message(preview.blocked);
-        }
-        else if (jsonEquals(preview.model.sketch, draft.sketch)) {
-            session.publish({ outline: undefined, notice: '' });
-        }
-        else {
-            update(session, preview.model);
-        }
+    if (action !== 'accept') {
+        const next = changePreview(preview, draftSource, action);
+        session.publish({ outline: next, notice: '' });
         return;
     }
-    const next = changePreview(preview, draftSource, action);
-    session.publish({ outline: next, notice: '' });
+    if (preview.blocked) {
+        session.message(preview.blocked);
+        return;
+    }
+    if (jsonEquals(preview.model.sketch, draft.sketch)) {
+        session.publish({ outline: undefined, notice: '' });
+        return;
+    }
+    update(session, preview.model);
 }
 
 function createOutlinePreview(item: WorldObject, drawing: Drawing, regions: readonly OutlineRegion[]): OutlinePreview {
@@ -132,20 +137,10 @@ function changePreview(
     action: Exclude<OutlineAction, 'open' | 'cancel' | 'accept'>
 ) {
     const { repair, previous, choice } = preview;
-    if (action === 'join' && repair) {
-        const joined = !preview.joined;
-        const drawing = joined ? repair.drawing : source;
-        const regions = computeOutlineRegions(drawing);
-        const open = regions.filter((region) =>
-            preview.regions.some((r) => r.id === region.id)
-                ? choice.open.includes(region.id)
-                : region.nested
-        ).map((region) => region.id);
-        const next: OutlineChoice = { ...choice, profile: 'Soft', open };
-        const sketch = computeOutlineVolume(drawing, regions, next);
-        return { ...preview, regions, joined, choice: next, previous: [], model: { ...preview.model, sketch } };
+    if (action === 'join') {
+        return toggleJoin(preview, source);
     }
-    const next = action === 'undo' ? previous.at(-1) : resolveChoice(preview, action);
+    const next = action === 'undo' ? previous.at(-1) : resolveChoice(preview, source, action);
     if (!next || jsonEquals(next, choice)) {
         return preview;
     }
@@ -159,10 +154,32 @@ function changePreview(
     };
 }
 
-function resolveChoice(preview: OutlinePreview, action: Exclude<OutlineAction, string> | 'join') {
+function toggleJoin(preview: OutlinePreview, source: Drawing) {
+    const { repair, choice } = preview;
+    if (!repair) {
+        return preview;
+    }
+    const joined = !preview.joined;
+    const drawing = joined ? repair.drawing : source;
+    const regions = computeOutlineRegions(drawing);
+    const open = regions.filter((region) =>
+        preview.regions.some((r) => r.id === region.id)
+            ? choice.open.includes(region.id)
+            : region.nested
+    ).map((region) => region.id);
+    const next: OutlineChoice = { ...choice, profile: 'Soft', open };
+    const sketch = computeOutlineVolume(drawing, regions, next);
+    return { ...preview, regions, joined, choice: next, previous: [], model: { ...preview.model, sketch } };
+}
+
+function resolveChoice(
+    preview: OutlinePreview,
+    source: Drawing,
+    action: Exclude<OutlineAction, string> | 'round'
+) {
     const { choice, regions } = preview;
-    if (action === 'join') {
-        return;
+    if (action === 'round' || 'depth' in action) {
+        return resolveDepthChoice(preview, source, action);
     }
     if ('profile' in action) {
         return { ...choice, profile: action.profile };
@@ -175,4 +192,16 @@ function resolveChoice(preview: OutlinePreview, action: Exclude<OutlineAction, s
     }
     const open = action.fill ? choice.open.filter((id) => id !== action.region) : [...choice.open, action.region];
     return { ...choice, open };
+}
+
+function resolveDepthChoice(preview: OutlinePreview, source: Drawing, action: DepthChoice) {
+    if (source.layers || preview.choice.profile !== 'Soft') {
+        return;
+    }
+    const sketch = preview.model.sketch;
+    const depth = action === 'round' ? computeRoundDepth(sketch.grid) : action.depth;
+    if (!isOutlineDepth(depth) || depth === sketch.depth) {
+        return;
+    }
+    return { ...preview.choice, depth };
 }

@@ -12,6 +12,14 @@
     line-height: 1.15;
 }
 .outline-tools strong { color: var(--mint); font-size: 14px; }
+.outline-depth {
+    display: grid;
+    grid-template-columns: auto minmax(0, 1fr);
+    align-items: center;
+    gap: 8px;
+    font-size: 14px;
+}
+.outline-depth input[type=range] { width: 0; }
 .outline-map {
     display: grid;
     grid-template-columns: minmax(0, 1fr) minmax(0, 1.25fr);

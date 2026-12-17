@@ -47,7 +47,7 @@ export function Depth({ studio, item }: DepthProps) {
     return (
         <>
             {shaping && choices.length > 1 && <ShapeMenu choices={choices} change={change} />}
-            <DepthSlider current={sketch.depth} resize={resize} />
+            <DepthSlider label="Depth" current={sketch.depth} resize={resize} />
             <small>{volume.count} blocks · {size.width.toFixed(1)} × {size.depth.toFixed(1)} m footprint</small>
             {shaping && <ProjectionEditor studio={studio} item={item} />}
             {!active && Object.keys(sketch.overrides).length > 0 && (
@@ -61,14 +61,15 @@ export function Depth({ studio, item }: DepthProps) {
 }
 
 interface DepthSliderProps {
+    readonly label: 'Depth' | 'Depth limit';
     readonly current: number;
     readonly resize: (depth: number) => void;
 }
-function DepthSlider({ current, resize }: DepthSliderProps) {
+export function DepthSlider({ label, current, resize }: DepthSliderProps) {
     const [drag, setDrag] = useState<number>();
     return (
         <label>
-            Depth · {drag ?? current} blocks<input
+            {label} · {drag ?? current} blocks<input
                 type="range"
                 min="1"
                 max={MAX_DEPTH}

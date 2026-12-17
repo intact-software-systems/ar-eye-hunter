@@ -1,8 +1,8 @@
 # Fjordfall • draw something, then step inside
 
-[The Magic Workshop](fjordfall-magic-workshop.md) is the next drawing and
-modelling expansion. Start with a larger phone workspace and a reversible
-way to turn an outline into a solid, rounded creation.
+[The Magic Workshop](fjordfall-magic-workshop.md) expands drawing and
+modelling. Players can now turn a model in a larger phone workspace,
+compare a filled body with the original outline and keep selected holes.
 
 ## A living imagination playground
 

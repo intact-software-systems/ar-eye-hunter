@@ -4,17 +4,19 @@ import {
     type Drawing,
     type DrawingLayer
 } from '../layers/drawing-layers.ts';
-import { AREA, type Sketch } from './extrusion.ts';
 import {
-    computeEdgeDistance,
-    neighbours,
-    type OutlineRegion
-} from './outline-regions.ts';
+    AREA,
+    MAX_DEPTH,
+    type Sketch
+} from './extrusion.ts';
+import { neighbours, type OutlineRegion } from './outline-regions.ts';
+import { computeRoundSections } from './round-sections.ts';
 
 export interface OutlineChoice {
     readonly profile: 'Blocky' | 'Solid' | 'Soft';
     readonly open: readonly number[];
     readonly ink: number;
+    readonly depth?: number;
 }
 
 interface FilledOutline {
@@ -44,6 +46,15 @@ export function resolveFillInk(drawing: Drawing): number {
     return bestInk;
 }
 
+export function computeRoundDepth(grid: readonly number[]) {
+    const { diameter } = computeRoundSections(grid);
+    return Math.max(1, Math.min(MAX_DEPTH, Math.round(diameter)));
+}
+
+export function isOutlineDepth(depth: number) {
+    return Number.isInteger(depth) && depth > 0 && depth <= MAX_DEPTH;
+}
+
 export function computeOutlineVolume(
     drawing: Drawing,
     regions: readonly OutlineRegion[],
@@ -59,7 +70,12 @@ export function computeOutlineVolume(
         return bakedSketch(solid);
     }
 
-    const distance = computeEdgeDistance(solid.grid);
+    const depth = choice.depth ?? solid.depth;
+    return computeSoftVolume(!owners && isOutlineDepth(depth) ? { ...solid, depth } : solid, owners);
+}
+
+function computeSoftVolume(solid: Drawing, owners: FilledOutline['owners']): Sketch {
+    const { widths, diameter } = computeRoundSections(solid.grid);
     const overrides = { ...solid.overrides };
     const full = { start: 0, end: solid.depth - 1 };
     for (let pixel = 0; pixel < AREA; pixel++) {
@@ -72,7 +88,7 @@ export function computeOutlineVolume(
             continue;
         }
         const [span] = spans;
-        const trim = Math.floor((span.end - span.start) / 2) - distance[pixel];
+        const trim = computeTrim(widths[pixel], diameter, span.end - span.start + 1);
         if (trim <= 0) {
             continue;
         }
@@ -91,6 +107,12 @@ export function computeOutlineVolume(
         }
     }
     return { ...bakedSketch(solid), overrides };
+}
+
+function computeTrim(width: number, diameter: number, depth: number) {
+    // Keep a central voxel (two at even depths). Round equal distances toward the fuller profile.
+    const scaled = width * Math.min(1, depth / diameter);
+    return Math.min(Math.floor((depth - 1) / 2), Math.ceil((depth - scaled - 1) / 2));
 }
 
 function computeSpans(owners: readonly (DrawingLayer | undefined)[], pixel: number, range: LayerSpan) {
