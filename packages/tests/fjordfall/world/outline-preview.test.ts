@@ -214,3 +214,40 @@ it('thins one wing without touching other columns and commits a combined shape a
     expect(studio.canUndo).toBe(false);
     await studio.dispose();
 });
+
+it('restores the hollow model when undoing an opening that removed its last cavity', async () => {
+    const studio = await openStudio();
+    const rim = computeStroke(drawing.grid, { tool: 'Ellipse', ink: 4, points: [15 * 64 + 15, 49 * 64 + 49] });
+    studio.paint({ ...drawing, grid: rim });
+    studio.create();
+    studio.outline({ ink: 2 });
+    studio.outline({ depth: 12 });
+    studio.outline({ pixels: [32 * 64 + 32], thickness: 'Thin' });
+    const soft = structuredClone(studio.snapshot().outline!.model.sketch);
+    const previews = studio.snapshot().outline!.options;
+    for (const { profile, volume } of previews) {
+        studio.outline({ profile });
+        const current = studio.snapshot().outline!;
+        expect(current.choice.profile).toBe(profile);
+        expect(computeVolume(current.model.sketch).cells).toEqual(volume.cells);
+    }
+    studio.outline({ profile: 'Soft' });
+    expect(studio.snapshot().outline!.model.sketch).toEqual(soft);
+    studio.outline({ profile: 'Hollow' });
+    const hollow = studio.snapshot().outline!;
+    expect(hollow.choice.profile).toBe('Hollow');
+    expect(hollow.model.sketch.depth).toBe(12);
+    const shell = structuredClone(hollow.model.sketch);
+    const centre = 32 * 64 + 32;
+    const region = hollow.regions.find((region) => region.pixels.includes(centre))!;
+    studio.outline({ region: region.id, fill: false });
+    const open = studio.snapshot().outline!;
+    expect(open.options.some((option) => option.profile === 'Hollow')).toBe(false);
+    expect(open.choice.profile).not.toBe('Hollow');
+    expect(open.model.sketch.grid[centre]).toBe(0);
+    studio.outline('undo');
+    expect(studio.snapshot().outline!.model.sketch).toEqual(shell);
+    studio.outline('undo');
+    expect(studio.snapshot().outline!.model.sketch).toEqual(soft);
+    await studio.dispose();
+});

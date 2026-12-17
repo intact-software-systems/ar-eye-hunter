@@ -1,4 +1,8 @@
-import { finishes, palette, type SurfaceFinish } from './palette.ts';
+import {
+    finishes,
+    palette,
+    type SurfaceFinish
+} from './palette.ts';
 export const GRID_SIZE = 64;
 export const AREA = GRID_SIZE ** 2;
 export const MAX_DEPTH = 16;
@@ -11,11 +15,14 @@ export interface Sketch {
     readonly overrides: Readonly<Record<number, number>>;
     readonly depth: number;
 }
-export interface Volume {
+interface VolumeCells {
     readonly faceInks?: Sketch['faceInks'];
     readonly cells: Uint8Array;
-    readonly count: number;
     readonly hidden: number;
+}
+
+export interface Volume extends VolumeCells {
+    readonly count: number;
     readonly minX: number;
     readonly maxX: number;
     readonly minRow: number;
@@ -26,20 +33,26 @@ export interface Volume {
 export function createSketch(): Sketch {
     return { grid: Array(AREA).fill(0), depth: 6, palette, overrides: {} };
 }
-export function computeVolume(sketch: Sketch): Volume {
+function computeSketchCells(sketch: Sketch): VolumeCells {
     const cells = new Uint8Array(AREA * sketch.depth);
     for (let z = 0; z < sketch.depth; z++) {
         cells.set(sketch.grid, z * AREA);
     }
     let hidden = 0;
-    for (const [offset, ink] of Object.entries(sketch.overrides)) {
-        if (Number(offset) >= cells.length) {
+    for (const key of Object.keys(sketch.overrides)) {
+        const offset = Number(key);
+        if (offset >= cells.length) {
             hidden++;
         }
         else {
-            cells[Number(offset)] = ink;
+            cells[offset] = sketch.overrides[offset];
         }
     }
+    return { cells, hidden, faceInks: sketch.faceInks };
+}
+
+export function computeVolume(source: Sketch | VolumeCells): Volume {
+    const { cells, hidden, faceInks } = 'grid' in source ? computeSketchCells(source) : source;
     let minX = GRID_SIZE, minRow = GRID_SIZE, minZ = MAX_DEPTH, maxX = -1, maxRow = -1, maxZ = -1, count = 0;
     for (let i = 0; i < cells.length; i++) {
         if (!cells[i]) {
@@ -55,7 +68,7 @@ export function computeVolume(sketch: Sketch): Volume {
         maxZ = Math.max(z, maxZ);
     }
     return {
-        ...(sketch.faceInks ? { faceInks: sketch.faceInks } : {}),
+        ...(faceInks ? { faceInks } : {}),
         cells,
         count,
         hidden,
@@ -67,6 +80,7 @@ export function computeVolume(sketch: Sketch): Volume {
         maxZ
     };
 }
+
 interface BlockDimensions {
     readonly width: number;
     readonly height: number;

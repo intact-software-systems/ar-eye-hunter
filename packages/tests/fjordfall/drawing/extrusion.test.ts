@@ -2,14 +2,24 @@ import { expect, it } from 'vitest';
 
 import { computeStroke } from '../../../../apps/fjordfall/src/drawing/board/stroke.ts';
 import { computeVolume, createSketch } from '../../../../apps/fjordfall/src/drawing/extrusion.ts';
-import { computeOutlineRegions } from '../../../../apps/fjordfall/src/drawing/outline-regions.ts';
+import { computeOutlineOptions, toOutlineSketch } from '../../../../apps/fjordfall/src/drawing/outline-options.ts';
+import { computeOutlineRegions, type OutlineRegion } from '../../../../apps/fjordfall/src/drawing/outline-regions.ts';
 import {
-    computeOutlineVolume,
     computeRoundDepth,
-    resolveFillInk
+    resolveFillInk,
+    type OutlineChoice
 } from '../../../../apps/fjordfall/src/drawing/outline-volume.ts';
 import { computeThickness, computeThicknessSelection } from '../../../../apps/fjordfall/src/drawing/thickness-selection.ts';
-import { composeDrawing, drawingLayer } from '../../../../apps/fjordfall/src/layers/drawing-layers.ts';
+import {
+    composeDrawing,
+    drawingLayer,
+    type Drawing
+} from '../../../../apps/fjordfall/src/layers/drawing-layers.ts';
+
+function previewSketch(drawing: Drawing, regions: readonly OutlineRegion[], choice: OutlineChoice) {
+    const options = computeOutlineOptions(drawing, regions, choice);
+    return toOutlineSketch(options.find(({ profile }) => profile === choice.profile)!);
+}
 
 it('preserves holes, islands and hidden removals when depth changes', () => {
     const sketch = createSketch();
@@ -39,10 +49,10 @@ it('inflates a striped fish without losing its eye, one-pixel tail or detached d
     expect(regions).toHaveLength(1);
     const ink = resolveFillInk(source);
     expect([0, 4, 6, 14]).not.toContain(ink);
-    const blocky = computeOutlineVolume(source, regions, { profile: 'Blocky', ink, open: [] });
+    const blocky = previewSketch(source, regions, { profile: 'Blocky', ink, open: [] });
     expect(computeVolume(blocky).cells[centre]).toBe(0);
-    const solid = computeOutlineVolume(source, regions, { profile: 'Solid', ink, open: [] });
-    const soft = computeOutlineVolume(source, regions, { profile: 'Soft', ink, open: [] });
+    const solid = previewSketch(source, regions, { profile: 'Solid', ink, open: [] });
+    const soft = previewSketch(source, regions, { profile: 'Soft', ink, open: [] });
     const solidCells = computeVolume(solid).cells;
     const { cells } = computeVolume(soft);
     for (let z = 0; z < 6; z++) {
@@ -73,7 +83,7 @@ it('keeps an offset outline and its fill together, preserving front and back det
     const before = structuredClone(drawing);
     const regions = computeOutlineRegions(drawing);
     for (const profile of ['Solid', 'Soft'] as const) {
-        const sketch = computeOutlineVolume(drawing, regions, { profile, open: [], ink: 7 });
+        const sketch = previewSketch(drawing, regions, { profile, open: [], ink: 7 });
         expect(sketch.depth).toBe(8);
         const { cells } = computeVolume(sketch);
         expect(Array.from({ length: 8 }, (_, z) => cells[z * 4096 + 259])).toEqual([0, 0, 0, 7, 7, 7, 7, 7]);
@@ -93,7 +103,7 @@ it('keeps the centre plane of open strokes at every depth, including a single de
         const drawing = { ...createSketch(), depth, grid };
         const regions = computeOutlineRegions(drawing);
         expect(regions).toEqual([]);
-        const soft = computeOutlineVolume(drawing, regions, { profile: 'Soft', ink: 2, open: [] });
+        const soft = previewSketch(drawing, regions, { profile: 'Soft', ink: 2, open: [] });
         const { cells } = computeVolume(soft);
         expect(cells.length).toBe(4096 * depth);
         const middle = Math.floor(depth / 2) * 4096;
@@ -113,7 +123,7 @@ it.each(['Front', 'Back'] as const)('keeps a thin %s fin attached without thicke
     const contact = direction === 'Front' ? 5 : 0;
     const thin = computeThickness(drawing.grid, undefined, { pixels: [264, 265], thickness: 'Thin' });
     for (const thickness of [undefined, thin]) {
-        const soft = computeOutlineVolume(drawing, regions, { profile: 'Soft', open: [], ink: 7, thickness });
+        const soft = previewSketch(drawing, regions, { profile: 'Soft', open: [], ink: 7, thickness });
         const { cells } = computeVolume(soft);
         expect(cells[contact * 4096 + 264]).toBe(4);
         for (let z = 0; z < 6; z++) {
@@ -134,7 +144,7 @@ it('preserves both contacts of separate fins sharing a pixel and leaves the gap 
         { ...drawingLayer('front', 2), depth: 1, grid: front },
         { ...drawingLayer('back', 3), direction: 'Back', depth: 1, grid: back }
     ]);
-    const soft = computeOutlineVolume(drawing, computeOutlineRegions(drawing), { profile: 'Soft', open: [], ink: 7 });
+    const soft = previewSketch(drawing, computeOutlineRegions(drawing), { profile: 'Soft', open: [], ink: 7 });
     const { cells } = computeVolume(soft);
     expect(Array.from({ length: 6 }, (_, z) => cells[z * 4096 + 265])).toEqual([9, 0, 0, 0, 0, 8]);
     expect(Array.from({ length: 6 }, (_, z) => cells[z * 4096 + 264])).toEqual([4, 4, 4, 4, 4, 4]);
@@ -158,7 +168,7 @@ it('rounds an outline and a filled circle toward the same ellipse at the request
     for (const depth of [6, 16]) {
         for (const drawing of [{ ...sketch, grid }, { ...sketch, grid: filled }]) {
             const regions = computeOutlineRegions(drawing);
-            const soft = computeOutlineVolume(drawing, regions, { profile: 'Soft', ink: 4, open: [], depth });
+            const soft = previewSketch(drawing, regions, { profile: 'Soft', ink: 4, open: [], depth });
             expect(soft.depth).toBe(depth);
             const { cells } = computeVolume(soft);
             expect(occupiedDepth(cells, centre + 8)).toBeLessThan(depth);
@@ -188,7 +198,7 @@ it('tapers a long dragon tail and keeps both feet joined to its broad torso', ()
         }
     }
     const drawing = { ...sketch, grid, depth: 16 };
-    const soft = computeOutlineVolume(drawing, computeOutlineRegions(drawing), { profile: 'Soft', ink: 4, open: [] });
+    const soft = previewSketch(drawing, computeOutlineRegions(drawing), { profile: 'Soft', ink: 4, open: [] });
     const { cells } = computeVolume(soft);
     const torso = occupiedDepth(cells, middle + 19);
     const shoulder = occupiedDepth(cells, middle + 29);
@@ -218,11 +228,11 @@ it('uses round depth only for unlayered Soft and keeps thin strokes thin at maxi
     expect(computeRoundDepth(grid)).toBe(5);
     const choice = { ink: 4, open: [], depth: 16 };
     for (const profile of ['Solid', 'Blocky'] as const) {
-        expect(computeOutlineVolume(drawing, [], { ...choice, profile }).depth).toBe(6);
+        expect(previewSketch(drawing, [], { ...choice, profile }).depth).toBe(6);
     }
     const layered = composeDrawing([{ ...drawingLayer('edge', 1), depth: 3, grid }]);
-    expect(computeOutlineVolume(layered, [], { ...choice, profile: 'Soft' }).depth).toBe(3);
-    const soft = computeOutlineVolume(drawing, [], { ...choice, profile: 'Soft' });
+    expect(previewSketch(layered, [], { ...choice, profile: 'Soft' }).depth).toBe(3);
+    const soft = previewSketch(drawing, [], { ...choice, profile: 'Soft' });
     const { cells } = computeVolume(soft);
     for (let width = 1; width <= 5; width++) {
         const middle = Math.floor(width / 2) * 64 + width * 10 + 3;
@@ -246,7 +256,7 @@ it('picks a single ink island and lets a manual box cross colours without select
 it('fits a tube to the selection and preserves neighbouring sections when a single cell is thinned', () => {
     const drawing = { ...createSketch(), grid: Array(4096).fill(4), depth: 16 };
     const choice = { profile: 'Soft' as const, open: [], ink: 4 };
-    const baseline = computeVolume(computeOutlineVolume(drawing, [], choice));
+    const baseline = computeVolume(previewSketch(drawing, [], choice));
     const middle = 32 * 64 + 32;
     const pixels = computeThicknessSelection(drawing.grid, [], {
         mode: 'Add',
@@ -254,19 +264,19 @@ it('fits a tube to the selection and preserves neighbouring sections when a sing
         end: middle + 8 * 64 + 4
     });
     const tube = computeThickness(drawing.grid, undefined, { pixels, thickness: 'Tube' });
-    const tubular = computeVolume(computeOutlineVolume(drawing, [], { ...choice, thickness: tube }));
+    const tubular = computeVolume(previewSketch(drawing, [], { ...choice, thickness: tube }));
     const centreDepth = occupiedDepth(tubular.cells, middle);
     expect(centreDepth).toBeGreaterThan(occupiedDepth(tubular.cells, middle + 4));
     expect(centreDepth).toBeLessThan(occupiedDepth(baseline.cells, middle));
     const neighbouring = middle + 64;
     const thin = computeThickness(drawing.grid, tube, { pixels: [neighbouring], thickness: 'Thin' });
-    const thinned = computeVolume(computeOutlineVolume(drawing, [], { ...choice, thickness: thin }));
+    const thinned = computeVolume(previewSketch(drawing, [], { ...choice, thickness: thin }));
     expect(occupiedDepth(thinned.cells, neighbouring)).toBe(2);
     expect(occupiedDepth(thinned.cells, middle)).toBe(centreDepth);
     const puff = computeThickness(drawing.grid, thin, { pixels: [0], thickness: 'Puff' });
-    const puffed = computeVolume(computeOutlineVolume(drawing, [], { ...choice, thickness: puff }));
+    const puffed = computeVolume(previewSketch(drawing, [], { ...choice, thickness: puff }));
     expect(occupiedDepth(puffed.cells, 0)).toBeGreaterThan(occupiedDepth(baseline.cells, 0));
     const restored = computeThickness(drawing.grid, puff, { pixels: [0, ...pixels], thickness: 'Reset' });
-    const reset = computeVolume(computeOutlineVolume(drawing, [], { ...choice, thickness: restored }));
+    const reset = computeVolume(previewSketch(drawing, [], { ...choice, thickness: restored }));
     expect(reset.cells).toEqual(baseline.cells);
 });

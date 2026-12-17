@@ -954,6 +954,13 @@ Tap the tail on the small drawing or choose its region. Try **Keep open**
 to make a loop, or **Fill** and choose a colour. **Undo choice** steps back
 through the preview.
 
+Try [two rings, one inside the other](first-play/phone-hollow.png).
+Each button shows your drawing and its thickness. Try **Puffy** for a
+plump centre, **Flat** for a thin shape or **Tube** for a rounded rim.
+With **Hollow**, the gold line shows where the small picture cuts through
+the shell. The enlarged slice shows the empty space inside. These extra
+choices appear when they give your drawing a different shape.
+
 For a ball, choose **Soft → Round depth**. Turn it sideways. Drag the
 depth limit down for a flatter disc. A wide body can grow thicker than a
 thin tail, up to 16 blocks. If you placed your layers at different depths,

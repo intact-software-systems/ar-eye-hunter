@@ -12,16 +12,33 @@ import {
 import { neighbours, type OutlineRegion } from './outline-regions.ts';
 import {
     computeRoundSections,
-    computeSectionTrim,
     type ColumnThickness
 } from './round-sections.ts';
 
 export interface OutlineChoice {
-    readonly profile: 'Blocky' | 'Solid' | 'Soft';
+    readonly profile: 'Blocky' | 'Solid' | 'Soft' | 'Puffy' | 'Flat' | 'Tube' | 'Hollow';
     readonly open: readonly number[];
     readonly ink: number;
     readonly depth?: number;
     readonly thickness?: Readonly<Record<number, ColumnThickness>>;
+}
+
+export interface OutlineVolume {
+    readonly blocky: Sketch;
+    readonly solid: Sketch;
+    readonly shape: Sketch;
+    readonly owners: FilledOutline['owners'];
+    readonly columns: readonly OutlineColumn[];
+}
+
+interface OutlineColumn {
+    readonly pixel: number;
+    readonly span: LayerSpan;
+    readonly contactStart: number;
+    readonly contactEnd: number;
+    readonly width: number;
+    readonly diameter: number;
+    readonly thickness: ColumnThickness | undefined;
 }
 
 interface FilledOutline {
@@ -64,29 +81,25 @@ export function computeOutlineVolume(
     drawing: Drawing,
     regions: readonly OutlineRegion[],
     choice: OutlineChoice
-): Sketch {
-    if (choice.profile === 'Blocky') {
-        return bakedSketch(drawing);
-    }
+): OutlineVolume {
     const open = new Set(choice.open);
     const filled = regions.filter((region) => !open.has(region.id));
-    const { drawing: solid, owners } = fillRegions(drawing, filled, choice.ink);
-    if (choice.profile === 'Solid') {
-        return bakedSketch(solid);
-    }
-
+    const { drawing: body, owners } = fillRegions(drawing, filled, choice.ink);
+    const blocky = bakedSketch(drawing);
+    const solid = filled.length ? bakedSketch(body) : blocky;
     const depth = choice.depth ?? solid.depth;
-    const shape = !owners && isOutlineDepth(depth) ? { ...solid, depth } : solid;
-    return computeSoftVolume(shape, owners, choice.thickness);
+    const shape = !owners && depth !== solid.depth && isOutlineDepth(depth) ? { ...solid, depth } : solid;
+    const columns = computeOutlineColumns(shape, owners, choice.thickness);
+    return { blocky, solid, shape, owners, columns };
 }
 
-function computeSoftVolume(
-    solid: Drawing,
+function computeOutlineColumns(
+    solid: Sketch,
     owners: FilledOutline['owners'],
     thickness: OutlineChoice['thickness']
-): Sketch {
+): OutlineColumn[] {
     const { widths, diameter } = computeRoundSections(solid.grid);
-    const overrides = { ...solid.overrides };
+    const columns: OutlineColumn[] = [];
     const full = { start: 0, end: solid.depth - 1 };
     for (let pixel = 0; pixel < AREA; pixel++) {
         if (!solid.grid[pixel]) {
@@ -98,9 +111,7 @@ function computeSoftVolume(
             continue;
         }
         const [span] = spans;
-        const depth = span.end - span.start + 1;
-        const trim = computeSectionTrim({ width: widths[pixel], diameter }, depth, thickness?.[pixel]);
-        if (trim <= 0) {
+        if (span.start === span.end) {
             continue;
         }
         // Both columns keep the same midpoint of each overlap, even if both are trimmed.
@@ -108,16 +119,17 @@ function computeSoftVolume(
             ? neighbours(pixel).flatMap((next) => computeSpans(owners, next, span))
                 .map(({ start, end }) => Math.floor((start + end) / 2))
             : [];
-        const first = Math.min(span.start + trim, ...contacts);
-        const last = Math.max(span.end - trim, ...contacts);
-        for (let z = span.start; z < first; z++) {
-            overrides[z * AREA + pixel] = 0;
-        }
-        for (let z = last + 1; z <= span.end; z++) {
-            overrides[z * AREA + pixel] = 0;
-        }
+        columns.push({
+            pixel,
+            span,
+            width: widths[pixel],
+            diameter,
+            thickness: thickness?.[pixel],
+            contactStart: Math.min(...contacts),
+            contactEnd: Math.max(...contacts)
+        });
     }
-    return { ...bakedSketch(solid), overrides };
+    return columns;
 }
 
 function computeSpans(owners: readonly (DrawingLayer | undefined)[], pixel: number, range: LayerSpan) {

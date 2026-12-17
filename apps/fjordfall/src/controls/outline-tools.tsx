@@ -6,6 +6,7 @@ import { colourNames } from '../drawing/palette.ts';
 import { DrawingPixels } from '../layers/drawing-pixels.tsx';
 import type { Studio } from '../world/studio.ts';
 import type { OutlinePreview } from '../world/studio/outline-preview.ts';
+import { ProfileThumbnail } from './profile-thumbnail.tsx';
 import { RegionThickness } from './region-thickness.tsx';
 import './outline-tools.css';
 
@@ -50,6 +51,9 @@ export function OutlineTools({ studio, preview }: OutlineProps) {
                     </button>
                 )}
                 {choice.profile === 'Blocky' && <small>Original depth with no added fill.</small>}
+                {choice.profile === 'Hollow' && (
+                    <small>The gold line marks the enlarged slice. The shell is empty inside.</small>
+                )}
                 {(regions.length > 0 || repair) && <RegionMap studio={studio} preview={preview} />}
                 <div className="row">
                     {choice.profile === 'Soft' && (
@@ -64,14 +68,16 @@ export function OutlineTools({ studio, preview }: OutlineProps) {
 
 function Profiles({ studio, preview }: OutlineProps) {
     return (
-        <div className="row">
-            {(['Blocky', 'Solid', 'Soft'] as const).map((profile) => (
+        <div className="outline-profiles">
+            {preview.options.map((option) => (
                 <button
-                    key={profile}
-                    aria-pressed={preview.choice.profile === profile}
-                    onClick={() => studio.outline({ profile })}
+                    key={option.profile}
+                    aria-label={option.profile}
+                    aria-pressed={preview.choice.profile === option.profile}
+                    onClick={() => studio.outline({ profile: option.profile })}
                 >
-                    {profile}
+                    <ProfileThumbnail option={option} />
+                    {option.profile}
                 </button>
             ))}
         </div>
