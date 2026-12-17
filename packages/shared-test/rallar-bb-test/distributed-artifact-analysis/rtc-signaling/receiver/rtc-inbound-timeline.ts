@@ -1,0 +1,106 @@
+import { toALInboundEffectId } from '../../../../../shared/alm/inbound/al-inbound-work-entry.ts';
+import type { ApiJsonObject } from '../../../../../shared/api/api-json-value.ts';
+import { isNonnegativeNumber } from '../../../browser/diagnostic-recording/routine-diagnostic-values.ts';
+import { isNonEmptyText } from '../../artifact-json-value-guards.ts';
+import { measureBusy } from '../compute-observed-queue.ts';
+import { decodeInboundObservation } from '../decode-browser-sample.ts';
+import { unique } from '../rtc-answer-timing.ts';
+
+import { measureWorker, type VolatileSample } from './measure-volatile-worker.ts';
+
+interface Admission {
+    readonly at: number;
+    readonly route: string;
+    readonly effectId: string;
+    readonly message: string;
+}
+
+// All intervals use browser observation timestamps. Worker clocks may differ.
+export class RtcInboundTimeline {
+    private readonly admissions: Admission[] = [];
+    private readonly committed = new Map<string, number>();
+    private readonly returns = new Map<string, number[]>();
+    private readonly pulls: { atEpochMs: number; durationMs: number; }[] = [];
+    private readonly volatile: VolatileSample[] = [];
+    private lastInboundAtEpochMs = 0;
+    private readonly agentId: string;
+    constructor(agentId: string) {
+        this.agentId = agentId;
+    }
+
+    record(topic: string, data: ApiJsonObject, at: number): void {
+        if (topic === 'rallar.browser.state-read') {
+            if (
+                data.feature === 'group' && data.operation === 'delta-apply' && data.result === 'gap-pull' &&
+                isNonnegativeNumber(data.durationMs)
+            ) {
+                this.pulls.push({ atEpochMs: at, durationMs: data.durationMs });
+            }
+            return;
+        }
+        this.lastInboundAtEpochMs = Math.max(this.lastInboundAtEpochMs, at);
+        if (data.lane === 'volatile') {
+            this.volatile.push({ at, data });
+        }
+        const observation = decodeInboundObservation(this.agentId, data);
+        if (!observation) {
+            return;
+        }
+        const { route } = observation;
+        if (observation.kind === 'returned') {
+            const times = this.returns.get(route) ?? [];
+            times.push(at);
+            this.returns.set(route, times);
+            return;
+        }
+        this.committed.set(route, (this.committed.get(route) ?? 0) + 1);
+        if (
+            observation.message && isNonEmptyText(data.fromPeerId) && isNonEmptyText(data.msgId) &&
+            !/\p{Cs}/u.test(data.fromPeerId) && !/\p{Cs}/u.test(data.msgId)
+        ) {
+            const effectId = toALInboundEffectId(['dispatch', data.fromPeerId, data.msgId]);
+            this.admissions.push({ at, route, effectId, message: observation.message });
+        }
+    }
+
+    // Consumer events omit sender. Only a unique admission can bridge the route.
+    private returnedAt({ route, at }: Admission): number | null {
+        const returned = this.committed.get(route) === 1 ? unique(this.returns.get(route) ?? []) : null;
+        return returned !== null && returned >= at ? returned : null;
+    }
+
+    measure(message: string, cleanup: number | null) {
+        const admission = unique(this.admissions.filter((row) => row.message === message));
+        if (!admission) {
+            return null;
+        }
+        const { at, effectId } = admission;
+        const returned = this.returnedAt(admission);
+        const until = Math.min(returned ?? Infinity, cleanup ?? Infinity, this.lastInboundAtEpochMs);
+        const later = this.admissions.filter((row) => row.at > at && row.at <= until);
+        let firstLaterRtcConsumerReturnedAtEpochMs: number | null = null;
+        for (const row of later) {
+            const time = this.returnedAt(row);
+            if (time !== null && time <= until) {
+                firstLaterRtcConsumerReturnedAtEpochMs = Math.min(
+                    firstLaterRtcConsumerReturnedAtEpochMs ?? Infinity,
+                    time
+                );
+            }
+        }
+        const pulls = this.pulls.toSorted((a, b) => (a.atEpochMs - a.durationMs) - (b.atEpochMs - b.durationMs));
+        const uniqueEffect = this.admissions.filter((row) => row.effectId === effectId).length === 1;
+        return {
+            admittedAtEpochMs: at,
+            consumerReturnedAtEpochMs: returned,
+            inbound: {
+                lastInboundAtEpochMs: this.lastInboundAtEpochMs,
+                windowEndAtEpochMs: until >= at ? until : null,
+                laterRtcAdmissions: later.length,
+                firstLaterRtcConsumerReturnedAtEpochMs,
+                gapPullBusyMs: measureBusy(pulls, at, until),
+                ...measureWorker(this.volatile, uniqueEffect ? effectId : null, { at, until })
+            }
+        };
+    }
+}

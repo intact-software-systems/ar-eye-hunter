@@ -28,7 +28,7 @@ function lifetime(action: string, at: number, value: string) {
     return event(at, { ...pair, kind: 'native-lifetime', action, native: { identity } });
 }
 
-function trace(extra: ReturnType<typeof event>[], connection: string | null = 'convergenceRtc') {
+function trace(extra: ReturnType<typeof event>[], connection: string | null = 'convergenceRtc', deadlines: number[] = []) {
     const transport = { kind: 'signal-transport', disposition: 'submission', offerId: 'private-offer' };
     const events = [
         lifetime('created', 1, 'private-old'),
@@ -57,23 +57,37 @@ function trace(extra: ReturnType<typeof event>[], connection: string | null = 'c
     return computeRtcSignalingTrace({
         runId: 'run',
         events: [...events.map((row) => ({ ...row, value: { ...row.value, value: { ...row.value.value, connection } } })), ...extra],
-        timings: [{
-            type: 'rallar.timing',
-            component: 'rtc-signaling-relay',
-            operation: 'local-send',
-            status: 'ok',
-            sessionId: pair.localSessionId,
-            traceId: answer.traceId,
-            durationMs: 2,
-            atEpochMs: 25,
-            details: { ...answer, sentCount: 1, recipientCount: 1 }
-        }]
+        timings: [
+            ...deadlines.map((expiresAtMs) => ({
+                type: 'rallar.timing',
+                component: 'rtc-signaling-queue',
+                operation: 'queued',
+                status: 'ok',
+                atEpochMs: 15,
+                durationMs: 0,
+                traceId: answer.traceId,
+                details: { ...answer, publisherId: 'private-publisher', queueAgeMs: 0, expiresAtMs }
+            })),
+            {
+                type: 'rallar.timing',
+                component: 'rtc-signaling-relay',
+                operation: 'local-send',
+                status: 'ok',
+                sessionId: pair.localSessionId,
+                traceId: answer.traceId,
+                durationMs: 2,
+                atEpochMs: 25,
+                details: { ...answer, sentCount: 1, recipientCount: 1 }
+            }
+        ]
     });
 }
 it('identifies the offer receiver lifetime and cleanup without requiring an answer receipt', () => {
     const report = trace([]);
     expect(report.answerReceivers).toEqual([{
         negotiationIndex: 0,
+        inbound: null,
+        expiresAtMs: null,
         offerGeneration: 7,
         answerGeneration: 2,
         submittedAtEpochMs: 15,
@@ -150,4 +164,116 @@ it('leaves cleanup and retirement unknown for conflicting session mappings', () 
     const conflicting = event(4, { status: { sessionId: pair.localSessionId } }, { agentId: 'a', topic: 'rallar.browser.rtc.lifecycle' });
     conflicting.value.value.connection = 'otherRtc';
     expect(trace([cleanup, lifecycle, conflicting], null).answerReceivers).toMatchObject([{ receiverCleanupAtEpochMs: null, receiverRetiringAtEpochMs: null }]);
+});
+
+const topic = 'rallar.browser.alm.inbound_diagnostics';
+const admitted = {
+    kind: 'admission-outcome',
+    outcome: 'committed',
+    reason: 'admitted',
+    typeId: 'rtc-signaling',
+    carrier: 'ws',
+    msgId: answer.msgId,
+    traceId: answer.traceId,
+    fromPeerId: answer.senderId
+};
+const claimed = {
+    lane: 'volatile',
+    payloadKind: 'dispatch-local',
+    effectId: 'dispatch:private-b:private-response',
+    workerId: 'private-worker',
+    attempts: 1,
+    msgId: answer.msgId
+};
+it('traces a volatile decision and settlement without assuming a consumer return', () => {
+    const evidence = trace([
+        event(16, admitted, { topic }),
+        event(18, { ...claimed, kind: 'dispatch-decision', disposition: 'expired' }, { topic }),
+        event(19, { ...claimed, kind: 'claim-settled', durationMs: 1, queueWaitMs: 2 }, { topic }),
+        event(20, { kind: 'effect-drain', lane: 'volatile', claimedEffectIds: [claimed.effectId], deferred: [], durationMs: 3 }, { topic })
+    ]);
+    expect(evidence.answerReceivers[0].inbound).toMatchObject({
+        decisionAtEpochMs: 18,
+        disposition: 'expired',
+        settledAtEpochMs: 19,
+        queueWaitMs: 2,
+        claimedDrains: 1,
+        deferredDrains: 0
+    });
+    expect(JSON.stringify(evidence)).not.toContain('private-');
+});
+
+it('clips overlapping same-agent gap pulls and counts competing claims until cleanup without inferring a lost answer', () => {
+    const other = { ...claimed, effectId: 'private-other', msgId: 'other' };
+    const pull = { feature: 'group', operation: 'delta-apply', result: 'gap-pull', durationMs: 5 };
+    const state = { topic: 'rallar.browser.state-read' };
+    const evidence = trace([
+        event(16, admitted, { topic }),
+        event(18, pull, state),
+        event(19, pull, { ...state, agentId: 'b' }),
+        event(25, pull, state),
+        event(18, { ...other, kind: 'dispatch-decision', typeId: 'group-state.event', disposition: 'port-returned' }, { topic }),
+        event(19, { ...other, kind: 'claim-settled', durationMs: 2, queueWaitMs: 2 }, { topic }),
+        event(20, { kind: 'effect-drain', lane: 'volatile', claimedEffectIds: [other.effectId], deferred: [{ effectId: claimed.effectId }], durationMs: 3 }, {
+            topic
+        }),
+        event(21, { ...admitted, msgId: 'second' }, { topic }),
+        event(32, { ...admitted, msgId: 'third' }, { topic })
+    ]);
+    expect(evidence.answerReceivers[0].inbound).toMatchObject({
+        decisionAtEpochMs: null,
+        settledAtEpochMs: null,
+        groupStateClaims: 1,
+        groupStateClaimMs: 2,
+        gapPullBusyMs: 5,
+        windowEndAtEpochMs: 23,
+        lastInboundAtEpochMs: 32,
+        laterRtcAdmissions: 1,
+        deferredDrains: 1,
+        claimedDrains: 0
+    });
+});
+
+it('keeps unrelated malformed admission identities from stopping analysis', () => {
+    const report = trace([event(17, { ...admitted, msgId: '\ud800' }, { topic }), event(18, admitted, { topic })]);
+    expect(report.answerReceivers[0].receiverAdmittedAtEpochMs).toBe(18);
+});
+
+it('does not join observations for an earlier dispatch with the same effect key', () => {
+    const report = trace([
+        event(14, { ...claimed, kind: 'dispatch-decision', disposition: 'port-returned' }, { topic }),
+        event(14, { ...claimed, kind: 'claim-settled', durationMs: 1, queueWaitMs: 2 }, { topic }),
+        event(18, admitted, { topic })
+    ]);
+    expect(report.answerReceivers[0].inbound).toMatchObject({ decisionAtEpochMs: null, settledAtEpochMs: null });
+});
+
+it('reports only a consistent server deadline without inferring expiry', () => {
+    expect(trace([], undefined, [28, 28]).answerReceivers[0]).toMatchObject({ expiresAtMs: 28, outcome: 'socket-sent' });
+    expect(trace([], undefined, [28, 29]).answerReceivers[0].expiresAtMs).toBeNull();
+});
+
+it('takes the earliest unambiguous later RTC return before cleanup on the receiver', () => {
+    const next = { ...admitted, msgId: 'next' };
+    const returned = { ...next, kind: 'consumer-invocation', outcome: 'returned' };
+    const rows = [
+        event(16, admitted, { topic }),
+        event(17, next, { topic }),
+        event(18, returned, { topic, agentId: 'b' }),
+        event(16, returned, { topic }),
+        event(22, { ...admitted, msgId: 'last' }, { topic }),
+        event(24, { ...returned, msgId: 'last' }, { topic })
+    ];
+    expect(trace(rows).answerReceivers[0].inbound?.firstLaterRtcConsumerReturnedAtEpochMs).toBeNull();
+    const observations = [
+        ...rows.slice(0, 3),
+        event(22, returned, { topic }),
+        event(18, { ...admitted, msgId: 'fast' }, { topic }),
+        event(20, { ...returned, msgId: 'fast' }, { topic })
+    ];
+    expect(trace(observations).answerReceivers[0].inbound?.firstLaterRtcConsumerReturnedAtEpochMs).toBe(20);
+    expect(
+        trace([...observations, event(18, { ...admitted, msgId: 'fast', fromPeerId: 'another' }, { topic })]).answerReceivers[0].inbound
+            ?.firstLaterRtcConsumerReturnedAtEpochMs
+    ).toBe(22);
 });

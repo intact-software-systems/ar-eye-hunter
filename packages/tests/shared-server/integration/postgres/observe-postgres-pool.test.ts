@@ -39,6 +39,9 @@ it.skipIf(process.env.RALLAR_POSTGRES_INTEGRATION !== '1')(
             expect(queued[0].deferredMs).toBeGreaterThan(90);
             expect(queued[0].queryPreSendMs).toBeGreaterThanOrEqual(queued[0].deferredMs);
             if (isolated) {
+                expect(queued[0].ahead).toEqual({ queries: 0, transactions: 0, reserves: 0, head: null });
+                const fifth = rows.find((row) => row.kind === 'query' && row.waiting === 5);
+                expect(fifth.ahead).toEqual({ queries: 1, transactions: 2, reserves: 1, head: 'transaction' });
                 expect(queued[0].assignmentMs).toBeGreaterThan(90);
                 expect(queued[0].assignmentMs).toBeLessThanOrEqual(queued[0].queryPreSendMs);
                 const direct = rows.slice(0, rows.indexOf(queued[0])).find((row) => row.kind === 'query' && row.waiting === null && row.queryResponseMs >= 90);

@@ -4,7 +4,7 @@ import { join } from 'node:path';
 import postgres from 'postgres';
 import { afterEach, expect, it, onTestFinished, vi } from 'vitest';
 
-import { startRtcWritePressure } from '../../../tests/playwright/rallar-black-box/start-rtc-write-pressure.ts';
+import { startRtcIntervention } from '../../../tests/playwright/rallar-black-box/start-rtc-intervention.ts';
 
 afterEach(() => {
     vi.unstubAllEnvs();
@@ -15,13 +15,13 @@ const input = { storage: '', timingPath: '', signal: new AbortController().signa
 it('does nothing with no opt-in and rejects a remote host or missing disposable identity before connecting', async () => {
     vi.stubEnv('DATABASE_URL', 'postgres://example.invalid:5432/postgres');
     vi.stubEnv('RALLAR_BLACK_BOX_WRITE_PRESSURE', undefined);
-    await (await startRtcWritePressure(input)).stop();
+    await (await startRtcIntervention(input)).stop();
     vi.stubEnv('RALLAR_BLACK_BOX_WRITE_PRESSURE', 'lock');
     vi.stubEnv('RALLAR_BLACK_BOX_DISPOSABLE_SYSTEM_ID', '123');
-    await expect(startRtcWritePressure(input)).rejects.toThrow('loopback');
+    await expect(startRtcIntervention(input)).rejects.toThrow('loopback');
     vi.stubEnv('DATABASE_URL', 'postgres://127.0.0.1:5432/postgres');
     vi.stubEnv('RALLAR_BLACK_BOX_DISPOSABLE_SYSTEM_ID', undefined);
-    await expect(startRtcWritePressure(input)).rejects.toThrow('identity');
+    await expect(startRtcIntervention(input)).rejects.toThrow('identity');
 });
 
 function enqueue(atEpochMs: number, failed: boolean) {
@@ -50,7 +50,7 @@ async function prepareExperiment(mode: string) {
     onTestFinished(() => sql.end());
     vi.stubEnv('RALLAR_BLACK_BOX_WRITE_PRESSURE', mode);
     const journal = join(directory, 'api-setup-timing.jsonl');
-    const pressure = await startRtcWritePressure({ ...input, storage, timingPath: journal });
+    const pressure = await startRtcIntervention({ ...input, storage, timingPath: journal });
 
     const reportPath = join(storage, 'rtc-write-pressure.json');
     return { storage, sql, pressure, journal, reportPath };
@@ -123,7 +123,30 @@ postgresTest.each(['control', 'lock'])(
         expect(report.heldMs).toBeGreaterThanOrEqual(1900);
         expect(report.releasedAtEpochMs).toBeGreaterThanOrEqual(report.beforeReleaseAtEpochMs);
         vi.stubEnv('RALLAR_BLACK_BOX_DISPOSABLE_SYSTEM_ID', '1');
-        await expect(startRtcWritePressure({ ...input, storage })).rejects.toThrow('identity');
+        await expect(startRtcIntervention({ ...input, storage })).rejects.toThrow('identity');
     },
     10_000
 );
+
+it('requires an isolated dispatch control for the browser group read replay', async () => {
+    vi.stubEnv('RALLAR_BLACK_BOX_GROUP_READ_REPLAY', '1');
+    vi.stubEnv('RALLAR_BLACK_BOX_SCHEDULING_DELAY', 'sustained');
+    await expect(startRtcIntervention(input)).rejects.toThrow('dispatch-control');
+});
+
+postgresTest('arms browser replay on the first successful enqueue only', async () => {
+    vi.stubEnv('RALLAR_BLACK_BOX_GROUP_READ_REPLAY', '1');
+    vi.stubEnv('RALLAR_BLACK_BOX_SCHEDULING_DELAY', 'dispatch-control');
+    vi.stubEnv('RALLAR_BLACK_BOX_WRITE_PRESSURE', undefined);
+    const storage = await mkdtemp(join(tmpdir(), 'rtc-reads-'));
+    onTestFinished(() => rm(storage, { recursive: true, force: true }));
+    const timingPath = join(storage, 'timing');
+    const intervention = await startRtcIntervention({ ...input, storage, timingPath });
+    try {
+        await writeFile(timingPath, [enqueue(1, true), enqueue(2, false), enqueue(3, false), ''].join('\n'));
+        await expect.poll(async () => readFile(join(storage, 'group-replay-start'), 'utf8').catch(() => null)).toBe('2');
+    }
+    finally {
+        await intervention.stop();
+    }
+});

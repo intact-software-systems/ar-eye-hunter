@@ -2,6 +2,7 @@ import type { QueryDispatch } from './decode-rtc-pool-observation.ts';
 import type { RtcDispatchPhases } from './decode-rtc-timing.ts';
 
 export interface Assignment {
+    readonly ahead: QueryDispatch['ahead'];
     readonly ordinal: number;
     readonly preSendMs: number;
     readonly beforeDeferralMs: number;
@@ -72,6 +73,7 @@ export function computeAssignments(
         const wait = row.deferredMs === null ? undefined : row.wait;
         assignments.push({
             ordinal: dispatch.ordinal,
+            ahead: row.ahead,
             preSendMs: relay.preSend,
             beforeDeferralMs,
             deferredToAssignmentMs: row.assignmentMs - beforeDeferralMs,

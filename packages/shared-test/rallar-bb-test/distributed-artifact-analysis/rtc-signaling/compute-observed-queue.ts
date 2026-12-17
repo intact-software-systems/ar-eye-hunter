@@ -153,7 +153,7 @@ function summarizeWorker(drains: readonly VolatileDrain[]) {
     return result;
 }
 
-function measureBusy(
+export function measureBusy(
     drains: readonly { readonly atEpochMs: number; readonly durationMs: number; }[],
     from: number,
     until: number

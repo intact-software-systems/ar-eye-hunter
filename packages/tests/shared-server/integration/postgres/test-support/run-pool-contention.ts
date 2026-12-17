@@ -56,9 +56,18 @@ try {
         throw new Error('private-query');
     });
     await delay(100);
+    assert.equal(sql.stats.waiting, 2);
+    const queuedReserve = sql.reserve();
+    await delay(0);
+    const first = sql`select 2`.execute();
+    const second = sql`select 3`.execute();
+    await delay(0);
+    assert.equal(sql.stats.waiting, 5);
     blocker.release();
     await snapshot;
     await assert.rejects(aborted, /private-query/);
+    (await queuedReserve).release();
+    await Promise.all([first, second]);
     await toPSqlSql(sql).begin(async (tx) => {
         await tx`create temporary table runtime_state_store (
             store_namespace text, store_key text, store_value text, expire_at_ts timestamptz,

@@ -6,6 +6,7 @@ import { isNonnegativeNumber } from '../../../../packages/shared-test/rallar-bb-
 import { isApiJsonObject, type ApiJsonObject } from '../../../../packages/shared/api/api-json-value.ts';
 
 import { PostgresTransactionLeases } from './postgres-transaction-leases.ts';
+import { ahead, assignments } from './postgres-wait-queue.ts';
 
 interface Wait {
     readonly waiting: number;
@@ -64,7 +65,6 @@ async function observePostgresPool(directory: string): Promise<void> {
         }
     });
     const query = tracingChannel('postgres:query');
-    const assignments = new WeakMap<object, number>();
     const dispatches = new WeakMap<object, Dispatch>();
     const active: object[] = [];
     observe(query.start, (trace) => {
@@ -134,6 +134,7 @@ async function observePostgresPool(directory: string): Promise<void> {
         buffer += JSON.stringify({
             kind: 'query',
             atEpochMs: Date.now(),
+            ahead: ahead.get(trace) ?? null,
             assignmentMs: assigned !== undefined && assigned >= queued && assigned <= sent ? assigned - queued : null,
             queryPreSendMs: sent - queued,
             queryResponseMs: firstByte - sent,
@@ -145,7 +146,7 @@ async function observePostgresPool(directory: string): Promise<void> {
     const treatment = process.env.RALLAR_BLACK_BOX_SCHEDULING_DELAY;
     if (treatment !== undefined) {
         const { replayRtcSchedulingDelay } = await import('./replay-rtc-scheduling-delay.ts');
-        await replayRtcSchedulingDelay(directory, treatment, assignments);
+        await replayRtcSchedulingDelay(directory, treatment);
     }
 }
 

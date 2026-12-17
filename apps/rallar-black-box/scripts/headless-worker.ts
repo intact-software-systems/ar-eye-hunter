@@ -128,6 +128,10 @@ async function openAgent(input: OpenAgentInput): Promise<RunningAgent> {
         logger
     });
 
+    if (process.env.RALLAR_BLACK_BOX_GROUP_READ_REPLAY === '1') {
+        const { delayGroupReads } = await import('./postgres-observation/delay-group-reads.ts');
+        await delayGroupReads(page, config, agent.agentId);
+    }
     await page.goto(agent.url, {
         waitUntil: 'domcontentloaded',
         timeout: config.readyTimeoutMs

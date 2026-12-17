@@ -1,9 +1,11 @@
-import { isApiJsonObject } from '../../../../shared/api/api-json-value.ts';
-import type { Negotiation, RtcSignalingTrace } from './compute-rtc-signaling-trace.ts';
-import { decodeInboundObservation, type BrowserSample } from './decode-browser-sample.ts';
-import { activeLifetime, connectionId, unique, type Lifetime } from './rtc-answer-timing.ts';
+import { isApiJsonObject } from '../../../../../shared/api/api-json-value.ts';
+import type { Negotiation, RtcSignalingTrace } from '../compute-rtc-signaling-trace.ts';
+import type { BrowserSample } from '../decode-browser-sample.ts';
+import { activeLifetime, connectionId, unique, type Lifetime } from '../rtc-answer-timing.ts';
+import { RtcInboundTimeline } from './rtc-inbound-timeline.ts';
 
 export interface AnswerReceiver {
+    readonly inbound: NonNullable<ReturnType<RtcInboundTimeline['measure']>>['inbound'] | null;
     readonly negotiationIndex: number;
     readonly offerGeneration: number | null;
     readonly answerGeneration: number;
@@ -15,6 +17,7 @@ export interface AnswerReceiver {
     readonly receiverCreatedAtEpochMs: number | null;
     readonly receiverRetiringAtEpochMs: number | null;
     readonly receiverCleanupAtEpochMs: number | null;
+    readonly expiresAtMs: number | null;
     readonly dequeuedAtEpochMs: number | null;
     readonly socketSendObservedAtEpochMs: number | null;
     readonly publishedAtEpochMs: number | null;
@@ -23,16 +26,16 @@ export interface AnswerReceiver {
 }
 
 export class RtcAnswerReceivers {
-    private readonly admissions = new Map<string, { at: number; route: string; }[]>();
-    private readonly committed = new Map<string, number>();
-    private readonly returns = new Map<string, number[]>();
+    private readonly timelines = new Map<string, RtcInboundTimeline>();
     private readonly connections = new Map<string, Set<string>>();
     private readonly cleanup = new Map<string, number[]>();
     private readonly lifetimes = new Map<string, Map<string, Lifetime>>();
 
     record({ lifecycleSession, agentId, topic, data, atEpochMs, connection: scope }: BrowserSample): void {
-        if (topic === 'rallar.browser.alm.inbound_diagnostics') {
-            this.recordInbound(agentId, data, atEpochMs);
+        if (topic === 'rallar.browser.alm.inbound_diagnostics' || topic === 'rallar.browser.state-read') {
+            const timeline = this.timelines.get(agentId) ?? new RtcInboundTimeline(agentId);
+            timeline.record(topic, data, atEpochMs);
+            this.timelines.set(agentId, timeline);
             return;
         }
         if (scope && lifecycleSession) {
@@ -68,30 +71,6 @@ export class RtcAnswerReceivers {
         this.lifetimes.set(key, pair);
     }
 
-    // Consumer events omit sender. A unique committed admission must bridge that identity.
-    private recordInbound(agentId: string, data: BrowserSample['data'], at: number): void {
-        const observation = decodeInboundObservation(agentId, data);
-        if (!observation) {
-            return;
-        }
-        const { route } = observation;
-        if (observation.kind === 'returned') {
-            const returns = this.returns.get(route) ?? [];
-            returns.push(at);
-            this.returns.set(route, returns);
-            return;
-        }
-        this.committed.set(route, (this.committed.get(route) ?? 0) + 1);
-        const { message } = observation;
-        if (!message) {
-            return;
-        }
-        const key = JSON.stringify([agentId, message]);
-        const times = this.admissions.get(key) ?? [];
-        times.push({ at, route });
-        this.admissions.set(key, times);
-    }
-
     // Only co-clocked artifacts support comparing these timestamps across processes.
     measure(
         negotiationIndex: number,
@@ -112,11 +91,12 @@ export class RtcAnswerReceivers {
             ? this.activeAt([offerer, sessions.offerer, sessions.answerer], scope, connections, submission.atEpochMs)
             : null;
         const [message] = sessions.answer.messages.keys();
-        const admission = unique(this.admissions.get(JSON.stringify([offerer, message])) ?? []);
-        const returned = admission && this.committed.get(admission.route) === 1
-            ? unique(this.returns.get(admission.route) ?? [])
-            : null;
+        const inbound = this.timelines.get(offerer)?.measure(message, cleanup) ?? null;
         const { server, outcome } = answer.messages[0];
+        // A queue deadline alone proves neither browser expiry nor eviction.
+        const deadlines = new Set(
+            server.filter((row) => row.source === 'rtc-signaling-queue').map((row) => row.expiresAtMs)
+        );
         const successful = server.filter((row) => row.status === 'ok');
         function observedAt(stage: string): number | null {
             return unique(successful.filter((row) => row.stage === stage))?.atEpochMs ?? null;
@@ -126,13 +106,15 @@ export class RtcAnswerReceivers {
             offerGeneration: submission?.generation ?? null,
             answerGeneration: answerTiming.generation,
             submittedAtEpochMs: answerTiming.submittedAtEpochMs,
-            receiverAdmittedAtEpochMs: admission?.at ?? null,
-            receiverConsumerReturnedAtEpochMs: returned,
+            inbound: inbound?.inbound ?? null,
+            receiverAdmittedAtEpochMs: inbound?.admittedAtEpochMs ?? null,
+            receiverConsumerReturnedAtEpochMs: inbound?.consumerReturnedAtEpochMs ?? null,
             receivedAtEpochMs: answerTiming.receivedAtEpochMs,
             answererRetiringAtEpochMs: answerTiming.answerer?.retiringAtEpochMs ?? null,
             receiverCreatedAtEpochMs: lifetime?.created[0] ?? null,
             receiverRetiringAtEpochMs: lifetime?.retiring[0] ?? null,
             receiverCleanupAtEpochMs: cleanup,
+            expiresAtMs: unique([...deadlines]) ?? null,
             dequeuedAtEpochMs: observedAt('dequeued'),
             socketSendObservedAtEpochMs: observedAt('local-send'),
             publishedAtEpochMs: observedAt('cluster-notice'),

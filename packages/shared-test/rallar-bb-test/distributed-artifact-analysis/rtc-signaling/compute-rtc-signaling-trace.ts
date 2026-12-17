@@ -19,7 +19,7 @@ import {
     type ServerJoin,
     type TracedMessage
 } from './join-rtc-api-timing.ts';
-import { RtcAnswerReceivers, type AnswerReceiver } from './rtc-answer-receivers.ts';
+import { RtcAnswerReceivers, type AnswerReceiver } from './receiver/rtc-answer-receivers.ts';
 import { RtcAnswerTiming, unique, type AnswerTiming } from './rtc-answer-timing.ts';
 
 export interface RtcSignalingTraceInput {

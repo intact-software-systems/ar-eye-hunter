@@ -1,13 +1,12 @@
 import { writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 
-import { connectDisposablePostgres } from './connect-disposable-postgres.ts';
+import { enableQueueObservation, installQueueObservation } from './postgres-wait-queue.ts';
 import { successfulEnqueueTime } from './successful-enqueue-time.ts';
 
 export async function replayRtcSchedulingDelay(
     directory: string,
-    mode: string,
-    assignments: WeakMap<object, number>
+    mode: string
 ): Promise<void> {
     const dispatchMode = mode === 'dispatch-control' || mode === 'sustained';
     const { PORT, RALLAR_BLACK_BOX_STORAGE_DIR: storage, VITE_RALLAR_API_BASE_URL: primary } = process.env;
@@ -23,17 +22,14 @@ export async function replayRtcSchedulingDelay(
     if (PORT !== new URL(primary).port) {
         return;
     }
-    const { sql } = await connectDisposablePostgres('rtc-scheduling-delay');
-    try {
-        if (dispatchMode) {
-            // This lazy query never executes. It exposes the verified client's Query prototype.
-            observeAssignment(sql`select 1`, assignments);
-        }
-    }
-    finally {
-        await sql.end();
-    }
     if (dispatchMode) {
+        installQueueObservation();
+    }
+    const { connectDisposablePostgres } = await import('./connect-disposable-postgres.ts');
+    const { sql } = await connectDisposablePostgres('rtc-scheduling-delay');
+    await sql.end();
+    if (dispatchMode) {
+        enableQueueObservation();
         const { ALInboundAdmittedDelivery } = await import(
             '../../../../packages/shared/alm/inbound/al-inbound-admitted-delivery.ts'
         );
@@ -42,29 +38,6 @@ export async function replayRtcSchedulingDelay(
         return;
     }
     replayFirstEnqueue(directory, mode);
-}
-
-// postgres 4.1.1 pool.run assigns q.connection immediately before c.send. Capture the
-// first assignment, restoring the driver's ordinary own data property before it continues.
-function observeAssignment(query: object, assignments: WeakMap<object, number>): void {
-    const prototype = Object.getPrototypeOf(query);
-    if (!prototype || prototype === Object.prototype || 'connection' in query) {
-        throw new Error('Unexpected PostgreSQL query layout');
-    }
-    Object.defineProperty(prototype, 'connection', {
-        configurable: true,
-        set(this: { readonly trace: object | null; }, value: object) {
-            if (this.trace) {
-                assignments.set(this.trace, performance.now());
-            }
-            Object.defineProperty(this, 'connection', {
-                value,
-                writable: true,
-                enumerable: true,
-                configurable: true
-            });
-        }
-    });
 }
 
 function replayFirstEnqueue(directory: string, mode: 'control' | 'stall'): void {

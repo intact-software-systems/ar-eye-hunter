@@ -1,0 +1,125 @@
+import { readFileSync } from 'node:fs';
+import { fileURLToPath } from 'node:url';
+
+interface Job {
+    readonly lease?: boolean;
+    readonly kind?: 'transaction' | 'reserve';
+    readonly q?: { readonly trace?: object; };
+}
+
+interface Waiting {
+    readonly length: number;
+    peek(): Job | undefined;
+    push(job: Job): number;
+    shift(): Job;
+    remove(matches: (job: Job) => boolean): boolean;
+    take(): Job[];
+}
+
+interface Ahead {
+    readonly head: 'query' | 'transaction' | 'reserve' | null;
+    readonly queries: number;
+    readonly transactions: number;
+    readonly reserves: number;
+}
+
+export const ahead = new WeakMap<object, Ahead>();
+export const assignments = new WeakMap<object, number>();
+let enabled = false;
+
+export function enableQueueObservation(): void {
+    enabled = true;
+}
+
+// The verified client must load the driver before we can verify its identity.
+// Only pools created afterwards on the disposable primary receive observers.
+export function observeWaiting(waiting: Waiting): Waiting {
+    if (!enabled) {
+        return waiting;
+    }
+    const counts = { queries: 0, transactions: 0, reserves: 0 };
+    function count(job: Job, delta: number): void {
+        if (!job.lease) {
+            counts.queries += delta;
+        }
+        else if (job.kind === 'transaction') {
+            counts.transactions += delta;
+        }
+        else if (job.kind === 'reserve') {
+            counts.reserves += delta;
+        }
+    }
+    const { push, shift, remove, take } = waiting;
+    waiting.push = (job) => {
+        const head = waiting.peek();
+        const trace = job.q?.trace;
+        if (trace && waiting.length === counts.queries + counts.transactions + counts.reserves) {
+            ahead.set(trace, { ...counts, head: head ? head.kind ?? 'query' : null });
+        }
+        count(job, 1);
+        return push(job);
+    };
+    waiting.shift = () => {
+        const job = shift();
+        count(job, -1);
+        return job;
+    };
+    waiting.remove = (matches) =>
+        remove((job) => {
+            if (!matches(job)) {
+                return false;
+            }
+            count(job, -1);
+            return true;
+        });
+    waiting.take = () => {
+        counts.queries = counts.transactions = counts.reserves = 0;
+        return take();
+    };
+    return waiting;
+}
+
+export function recordAssignment(trace?: object): void {
+    if (enabled && trace) {
+        assignments.set(trace, performance.now());
+    }
+}
+
+interface Builder {
+    onLoad(
+        options: { filter: RegExp; },
+        read: (args: { path: string; }) => { contents: string; loader: 'js'; } | undefined
+    ): void;
+}
+
+export function installQueueObservation(): void {
+    const runtime: object = globalThis;
+    if (
+        !('Bun' in runtime) || !runtime.Bun || typeof runtime.Bun !== 'object' ||
+        !('plugin' in runtime.Bun) || typeof runtime.Bun.plugin !== 'function'
+    ) {
+        throw new Error('Pool observation requires Bun');
+    }
+    const pool = fileURLToPath(new URL('./pool.js', import.meta.resolve('postgres')));
+    runtime.Bun.plugin({
+        name: 'postgres-wait-queue',
+        setup(builder: Builder) {
+            builder.onLoad({ filter: /postgres\/src\/pool\.js$/ }, ({ path }) => {
+                if (path !== pool) {
+                    return;
+                }
+                const source = readFileSync(path, 'utf8');
+                const queue = 'waiting = Queue()';
+                const assignment = 'job.q.connection = c';
+                if (source.split(queue).length !== 2 || source.split(assignment).length !== 2) {
+                    throw new Error('Unexpected PostgreSQL pool layout');
+                }
+                const hooks = 'import { observeWaiting, recordAssignment } from ' +
+                    JSON.stringify(fileURLToPath(import.meta.url)) + '\n';
+                const contents = hooks + source.replace(queue, 'waiting = observeWaiting(Queue())')
+                    .replace(assignment, 'recordAssignment(job.q.trace)\n    ' + assignment);
+                return { contents, loader: 'js' };
+            });
+        }
+    });
+}

@@ -12,6 +12,10 @@ import {
 } from '../../../apps/rallar-black-box/playwright-full-stack-api-server.ts';
 import { readFullStackControlBaseUrl } from '../../../apps/rallar-black-box/playwright-full-stack-control-server.ts';
 import { readCloseEvidence } from '../../../apps/rallar-black-box/scripts/headless-worker-close.ts';
+import {
+    agentsPerBrowser,
+    verifyGroupReadReplay
+} from '../../../apps/rallar-black-box/scripts/postgres-observation/delay-group-reads.ts';
 import { RTC_DISPATCH_GAPS_MS } from '../../../apps/rallar-black-box/scripts/postgres-observation/observe-rtc-dispatch.ts';
 import { startPostgresWaitSampling } from '../../../apps/rallar-black-box/scripts/postgres-observation/start-postgres-wait-sampling.ts';
 import { successfulEnqueueTime } from '../../../apps/rallar-black-box/scripts/postgres-observation/successful-enqueue-time.ts';
@@ -35,9 +39,8 @@ import {
     type OwnedHeadlessWorkerLaunch
 } from './owned-headless-worker.ts';
 import { readNativeDistributedRun, runOwnedWorkerManifest } from './run-owned-worker-manifest.ts';
-import { startRtcWritePressure } from './start-rtc-write-pressure.ts';
+import { startRtcIntervention } from './start-rtc-intervention.ts';
 
-const agentsPerBrowser = 3;
 const schedule = process.env.RALLAR_BLACK_BOX_SIGNALING_SCHEDULE;
 test.skip(!schedule, 'Opt in to the isolated PostgreSQL signaling experiment.');
 test.use({ trace: 'off', screenshot: 'off', video: 'off' });
@@ -118,7 +121,7 @@ test('measures 75-agent signaling across three API replicas sharing PostgreSQL',
         }
         await waitForOwnedWorkerAgents(workers[0], { ...launches[0], credentials }, signal);
         const timingPaths = apiUrls.map((url) => join(storage, 'api-' + new URL(url).port, 'api-setup-timing.jsonl'));
-        const intervention = await startRtcWritePressure({ storage, timingPath: timingPaths[0], signal });
+        const intervention = await startRtcIntervention({ storage, timingPath: timingPaths[0], signal });
         const sampler = await startPostgresWaitSampling(storage).catch(async (error) => {
             await intervention.stop();
             throw error;
@@ -200,8 +203,17 @@ test('measures 75-agent signaling across three API replicas sharing PostgreSQL',
             ).toBe(true);
             const { assignments } = pressure[0];
             expect(assignments.length, 'Missing driver assignment boundaries on A').toBeGreaterThan(0);
+            const waiting = assignments.filter((row) => row.waiting !== null);
+            expect(waiting.every((row) => row.ahead !== null), 'Missing queue snapshot for waiting query').toBe(true);
+            if (process.env.RALLAR_BLACK_BOX_GROUP_READ_REPLAY === '1') {
+                await verifyGroupReadReplay(storage, expectedAgents);
+            }
             for (const pool of pools.slice(1)) {
-                expect(pool.some((row) => isApiJsonObject(row) && row.kind === 'query' && row.assignmentMs != null))
+                expect(
+                    pool.some((row) =>
+                        isApiJsonObject(row) && row.kind === 'query' && (row.assignmentMs != null || row.ahead != null)
+                    )
+                )
                     .toBe(false);
             }
             const counts = records.map((rows) =>

@@ -12,7 +12,7 @@ import { successfulEnqueueTime } from '../../../apps/rallar-black-box/scripts/po
 
 import { readJournalLines } from './read-journal-lines.ts';
 
-export interface RtcWritePressure {
+export interface RtcIntervention {
     stop(): Promise<void>;
 }
 
@@ -27,18 +27,30 @@ interface Treatment extends Experiment {
     readonly mode: 'control' | 'lock';
 }
 
-export async function startRtcWritePressure(input: Experiment): Promise<RtcWritePressure> {
+export async function startRtcIntervention(input: Experiment): Promise<RtcIntervention> {
     const mode = process.env.RALLAR_BLACK_BOX_WRITE_PRESSURE;
-    if (mode === undefined) {
+    const replay = process.env.RALLAR_BLACK_BOX_GROUP_READ_REPLAY;
+    if (
+        replay !== undefined && (replay !== '1' || mode !== undefined ||
+            process.env.RALLAR_BLACK_BOX_SCHEDULING_DELAY !== 'dispatch-control')
+    ) {
+        throw new Error('Group read replay requires dispatch-control without write pressure');
+    }
+    if (mode === undefined && !replay) {
         return { async stop() {} };
     }
-    if (mode !== 'control' && mode !== 'lock') {
+    if (mode !== undefined && mode !== 'control' && mode !== 'lock') {
         throw new Error('Unknown RTC write pressure mode');
     }
     const { sql, identity } = await connectDisposablePostgres('rtc-write-pressure');
     const done = new AbortController();
     const signal = AbortSignal.any([input.signal, done.signal]);
-    const running = Promise.allSettled([runWindow(sql, { ...input, signal, mode, identity }).finally(() => sql.end())]);
+    const experiment = mode === undefined
+        ? firstEnqueue({ ...input, signal }).then((at) =>
+            writeFile(join(input.storage, 'group-replay-start'), String(at), { flag: 'wx', mode: 0o600 })
+        )
+        : runWindow(sql, { ...input, signal, mode, identity });
+    const running = Promise.allSettled([experiment.finally(() => sql.end())]);
     return {
         async stop() {
             done.abort();

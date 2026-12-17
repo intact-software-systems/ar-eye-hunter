@@ -1,5 +1,6 @@
 import { expect, it } from 'vitest';
 import { computeRtcPoolPressure } from '../../../shared-test/rallar-bb-test/distributed-artifact-analysis/rtc-signaling/compute-rtc-pool-pressure.ts';
+import type { ApiJsonObject } from '../../../shared/api/api-json-value.ts';
 
 const phases = { queryPreSendMs: 80, queryResponseMs: 5, queryCompletionMs: 1 };
 const query = {
@@ -121,6 +122,7 @@ it('partitions pre-send around driver return and connection assignment, independ
     const report = computeRtcPoolPressure([relay, dispatch], [{ ...query, leased: 3, assignmentMs: 75 }]);
     expect(report.assignments).toEqual([{
         ordinal: 7,
+        ahead: null,
         preSendMs: 80,
         beforeDeferralMs: 1,
         deferredToAssignmentMs: 74,
@@ -135,6 +137,7 @@ it('measures immediate assignment without inventing a pool wait', () => {
     const report = computeRtcPoolPressure([dispatch, relay], [{ ...query, deferredMs: null, assignmentMs: 3 }]);
     expect(report.assignments).toEqual([{
         ordinal: 7,
+        ahead: null,
         preSendMs: 80,
         beforeDeferralMs: 3,
         deferredToAssignmentMs: 0,
@@ -173,6 +176,7 @@ it('keeps a query assigned synchronously but sent after dispatch returned', () =
     const report = computeRtcPoolPressure([relay, dispatch], [{ ...query, assignmentMs: 0.25, waiting: null }]);
     expect(report.assignments).toEqual([{
         ordinal: 7,
+        ahead: null,
         preSendMs: 80,
         beforeDeferralMs: 0.25,
         deferredToAssignmentMs: 0,
@@ -180,4 +184,34 @@ it('keeps a query assigned synchronously but sent after dispatch returned', () =
         waiting: null,
         fullyLeased: null
     }]);
+});
+
+it('tracks work ahead at enqueue independently from the pool wait event after drain', () => {
+    const ahead = { queries: 3, transactions: 4, reserves: 1, head: 'transaction' };
+    const report = computeRtcPoolPressure([relay, dispatch], [{
+        ...query,
+        assignmentMs: 75,
+        ahead: { ...ahead, text: 'private-statement' }
+    }]);
+    expect(report.assignments[0]).toMatchObject({ waiting: 3, ahead: { ...ahead, position: 9 } });
+    expect(JSON.stringify(report)).not.toContain('private-');
+});
+
+it('distinguishes the first queued job from missing or contradictory queue evidence', () => {
+    const empty = { queries: 0, transactions: 0, reserves: 0, head: null };
+    function measure(ahead: ApiJsonObject) {
+        return computeRtcPoolPressure([relay, dispatch], [{ ...query, assignmentMs: 75, ahead }]).assignments[0].ahead;
+    }
+    expect(measure(empty)).toEqual({ ...empty, position: 1 });
+    for (
+        const invalid of [
+            { ...empty, head: 'transaction' },
+            { ...empty, head: 'unknown', queries: 1 },
+            { ...empty, queries: 1 },
+            { ...empty, transactions: -1 },
+            { ...empty, reserves: 0.5 }
+        ]
+    ) {
+        expect(measure(invalid)).toBeNull();
+    }
 });
