@@ -23,7 +23,7 @@ import { session, withoutRepair, type SessionCopy } from './session-copies.ts';
  *   - `failing`: every call to the page's store fails, until twenty have, before the store recovers.
  * - `refused-at-delivery`: a conversation of its own, whose first copy the page refuses for good at its delivery, as a
  *   plan fences a sender's membership (`membership-fenced`).
- * - `two-conversations`: the same copies also under a second key.
+ * - `two-conversations`: a second key, its copies lost, late and repeated by draws of their own.
  * - `late-join`: the page joins at 5; the sender sent 1 to 4 before it, so the record of 5 names 0 as its prior.
  * - `closed-while-telling`: every copy is `local-inbox`, and the page closes while it tells its app of its first skip,
  *   then opens again on its stores (IndexedDB only).
@@ -84,7 +84,8 @@ export interface Arrival {
     readonly foundThrough: number;
     readonly ttlMs: number;
     readonly replaceable: boolean;
-    readonly copy: (orderingKey: string) => ALMessage;
+    readonly repairs: boolean;
+    readonly copy: () => ALMessage;
 }
 
 export interface Away {
@@ -101,15 +102,20 @@ export interface WakeUpsLost {
     readonly forMs: number;
 }
 
+/** One conversation's copies to this page, and the sequences the sender sent only to others. */
+export interface StagedConversation {
+    readonly orderingKey: string;
+    readonly arrivals: readonly Arrival[];
+    readonly forOthers: ReadonlySet<number>;
+    readonly ownLastSeq: number;
+}
+
 export interface Staging {
     readonly stages: ReadonlySet<Stage>;
     /** What every copy of the case declares. */
     readonly durability: SessionCopy['durability'];
-    readonly arrivals: readonly Arrival[];
+    readonly conversations: readonly StagedConversation[];
     readonly lastSeq: number;
-    readonly ownLastSeq: number;
-    /** The sequences the sender sent only to others. */
-    readonly forOthers: ReadonlySet<number>;
     readonly quietFromMs: number | undefined;
     readonly quietMs: number;
     readonly reloadAtMs: number | undefined;
@@ -141,8 +147,11 @@ export function stageSessionGapRuleCase(input: SessionGapRuleCase): Staging {
     const joinSeq = stages.has('late-join') ? LATE_JOIN_SEQ : 1;
     const lastSeq = burst !== undefined ? burst.from + burst.length + 6 : short ? joinSeq + 2 + Math.floor(random() * 4) : 24;
     const durability = stages.has('closed-while-telling') ? 'local-inbox' : undefined;
-    const { arrivals, forOthers, ownLastSeq } = stageCopies(input, random, { burst, short, lastSeq, durability, joinSeq });
-    arrivals.sort((left, right) => left.atMs - right.atMs);
+    const keys = stages.has('two-conversations') ? ['chat', 'chat-2'] : ['chat'];
+    const conversations = keys.map((orderingKey, index) =>
+        stageCopies(input, index === 0 ? random : createRandom(input.seed + 1_013), { orderingKey, burst, short, lastSeq, durability, joinSeq })
+    );
+    const { arrivals, forOthers } = conversations[0]!;
     const endMs = lastSeq * 150 + 12_000;
     const times = createRandom(input.seed + 104_729);
     const at = (stage: boolean): number | undefined => stage ? Math.floor(times() * endMs) : undefined;
@@ -152,10 +161,8 @@ export function stageSessionGapRuleCase(input: SessionGapRuleCase): Staging {
     return {
         stages,
         durability,
-        arrivals,
+        conversations,
         lastSeq,
-        ownLastSeq,
-        forOthers,
         quietFromMs: at(stages.has('quiet')),
         quietMs: 5_000 + Math.floor(times() * 55_000),
         reloadAtMs: at(stages.has('reload-kept') || stages.has('reload-fresh')),
@@ -183,24 +190,19 @@ function assertStagesFit(input: SessionGapRuleCase, stages: ReadonlySet<Stage>):
     }
 }
 
-interface Copies {
-    readonly arrivals: Arrival[];
-    readonly forOthers: Set<number>;
-    readonly ownLastSeq: number;
-}
-
 function stageCopies(
     input: SessionGapRuleCase,
     random: () => number,
     shape: {
+        readonly orderingKey: string;
         readonly burst: Burst | undefined;
         readonly short: boolean;
         readonly lastSeq: number;
         readonly durability: SessionCopy['durability'];
         readonly joinSeq: number;
     }
-): Copies {
-    const { burst, short, lastSeq, durability, joinSeq } = shape;
+): StagedConversation {
+    const { orderingKey, burst, short, lastSeq, durability, joinSeq } = shape;
     const arrivals: Arrival[] = [];
     const forOthers = new Set<number>();
     let priorSeq = 0;
@@ -221,12 +223,12 @@ function stageCopies(
         const recorded = random() >= 0.2 || seq === joinSeq;
         const supersedenceKey = random() < 0.15 ? 'feed' : undefined;
         const foundThrough = recorded ? prior : seq - 1;
-        const copy = (orderingKey: string): ALMessage => {
+        const copy = (): ALMessage => {
             const message = session({ orderingKey, seq, priorSeq: prior, ttlMs, supersedenceKey, durability });
             const sent = recorded ? message : { ...message, ordering: { orderingKey, seq } } as ALMessage;
             return repairs ? sent : withoutRepair(sent);
         };
-        const arrival = { seq, foundThrough, ttlMs, replaceable: supersedenceKey !== undefined, copy };
+        const arrival = { seq, foundThrough, ttlMs, replaceable: supersedenceKey !== undefined, repairs, copy };
         const sentAtMs = seq * 150;
         if (inBurst) {
             if ((seq - burst.from) % 2 === 1) {
@@ -248,7 +250,8 @@ function stageCopies(
             arrivals.push({ ...arrival, atMs: atMs + Math.floor(random() * 3_000) });
         }
     }
-    return { arrivals, forOthers, ownLastSeq: priorSeq };
+    arrivals.sort((left, right) => left.atMs - right.atMs);
+    return { orderingKey, arrivals, forOthers, ownLastSeq: priorSeq };
 }
 
 /**

@@ -8,10 +8,10 @@ import type { CreateInboundTestRuntimeInput } from '../inbound-runtime-test-fixt
  */
 export type ToldSkipReason = 'gave-up' | 'held-message-expired' | 'held-message-replaced' | 'held-message-refused' | 'started-here';
 
-/** One range of an ordered conversation a session told its app it skipped. */
+/** One range of an ordered conversation a session told its app it skipped, the conversation named as the app knows it. */
 export interface ToldSkip {
-    /** The conversation, as `toALOrderingTrackKey` names it. */
-    readonly trackKey: string;
+    readonly orderingKey: string;
+    readonly senderId: string;
     readonly fromSeq: number;
     readonly throughSeq: number;
     readonly reason: ToldSkipReason;

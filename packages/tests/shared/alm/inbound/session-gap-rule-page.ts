@@ -1,5 +1,3 @@
-import { vi } from 'vitest';
-
 import type { ALMessage } from '@shared/al-contracts/al-contract.ts';
 import type { ALMessageHandlingPlan } from '@shared/al-contracts/al-policy.ts';
 import { toALOrderingTrackKey } from '@shared/al-contracts/al-runtime.ts';
@@ -20,11 +18,12 @@ import {
     createCaseState,
     createConversation,
     recordAdmitted,
+    recordDelivered,
     recordToldSkip,
     type CaseState,
     type Conversation
 } from './session-gap-rule-checks.ts';
-import { createRandom, type SessionGapRuleCase, type Staging } from './session-gap-rule-staging.ts';
+import { createRandom, type SessionGapRuleCase, type StagedConversation, type Staging } from './session-gap-rule-staging.ts';
 import { toToldSkipListener } from './told-skip-port.ts';
 
 /**
@@ -62,14 +61,13 @@ export interface CaseRun {
     readonly laneDraw: () => number;
     readonly commitDraw: () => number;
     pageLives: number;
-    /** Under `closed-while-telling`: armed, then the page closing from its first skip's notice, then done. */
+    /** Under `closed-while-telling`: armed, then the page closing from its first notice, then done. */
     closeWhileTelling: 'armed' | { readonly page: 0 | 1; } | 'done';
 }
 
 export function createCaseRun(input: SessionGapRuleCase, staging: Staging): CaseRun {
     const state = createCaseState(START_MS);
-    const keys = staging.stages.has('two-conversations') ? ['chat', 'chat-2'] : ['chat'];
-    const sent = keys.map((key) => createSentConversation(key, staging));
+    const sent = staging.conversations.map((staged) => createSentConversation(staged, staging));
     state.conversations.push(...sent);
     if (staging.stages.has('refused-at-delivery')) {
         state.conversations.push(createConversation(REFUSED_KEY, toTrackKey(REFUSED_KEY)));
@@ -97,15 +95,18 @@ export function createCaseRun(input: SessionGapRuleCase, staging: Staging): Case
     return run;
 }
 
-function createSentConversation(orderingKey: string, staging: Staging): Conversation {
-    const conversation = createConversation(orderingKey, toTrackKey(orderingKey));
+function createSentConversation(staged: StagedConversation, staging: Staging): Conversation {
+    const conversation = createConversation(staged.orderingKey, toTrackKey(staged.orderingKey));
     conversation.lastSeq = staging.lastSeq;
-    conversation.ownLastSeq = staging.ownLastSeq;
-    staging.forOthers.forEach((seq) => conversation.forOthers.add(seq));
-    for (const arrival of staging.arrivals) {
+    conversation.ownLastSeq = staged.ownLastSeq;
+    staged.forOthers.forEach((seq) => conversation.forOthers.add(seq));
+    for (const arrival of staged.arrivals) {
         conversation.ttlMsBySeq.set(arrival.seq, arrival.ttlMs);
         if (arrival.replaceable) {
             conversation.replaceable.add(arrival.seq);
+        }
+        if (!arrival.repairs) {
+            conversation.withoutRepair.add(arrival.seq);
         }
     }
     return conversation;
@@ -127,8 +128,10 @@ export function toStores(input: SessionGapRuleCase, staging: Staging, life: numb
     });
 }
 
-/** Opens each lane of the pages named, as a new life of its page. */
+/** Opens each lane of the pages named, as a new life of its page, its store working while it opens. */
 export function openPages(run: CaseRun, pages: readonly (0 | 1)[]): void {
+    const { storeFails } = run.state;
+    run.state.storeFails = false;
     for (const page of pages) {
         run.pageLives += 1;
         for (const lane of run.lanes.filter((each) => each.page === page)) {
@@ -136,6 +139,7 @@ export function openPages(run: CaseRun, pages: readonly (0 | 1)[]): void {
             lane.fixture = createLane(run, lane);
         }
     }
+    run.state.storeFails = storeFails;
 }
 
 export async function closePages(run: CaseRun, pages: readonly (0 | 1)[]): Promise<void> {
@@ -157,7 +161,7 @@ function createLane(run: CaseRun, lane: Lane): InboundTestRuntime {
         gateDispatch: async (msg) => {
             const orderingKey = msg.ordering!.orderingKey!;
             const life = state.conversations[0]!.lives.length - 1;
-            state.delivered.push({ orderingKey, seq: msg.ordering!.seq!, page: lane.pageLife, life });
+            recordDelivered(state, { orderingKey, seq: msg.ordering!.seq!, page: lane.pageLife, life });
             if (orderingKey === 'chat-2') {
                 state.fired.add('two-conversations');
             }
@@ -165,21 +169,16 @@ function createLane(run: CaseRun, lane: Lane): InboundTestRuntime {
         onResyncRequired: () => {
             state.resyncs += 1;
         },
+        // The page closes as its app hears the first notice: the store fails, and the page's notices are lost, until it opens.
         ...toToldSkipListener((skip) => {
             if (run.closeWhileTelling === 'armed') {
                 run.closeWhileTelling = { page: lane.page };
-                state.closedWhileTellingAtLook = state.looks;
+                state.storeFails = true;
                 state.fired.add('closed-while-telling');
             }
-            if (run.closeWhileTelling !== 'done') {
-                return;
+            if (typeof run.closeWhileTelling !== 'object' || run.closeWhileTelling.page !== lane.page) {
+                recordToldSkip(skip, state);
             }
-            const conversation = state.conversations.find((each) => each.trackKey === skip.trackKey);
-            if (conversation === undefined) {
-                state.faults.add('told-unknown-conversation');
-                return;
-            }
-            recordToldSkip(conversation, skip, state);
         })
     });
 }
@@ -200,14 +199,13 @@ function toStagedPlan(run: CaseRun, plan: ALMessageHandlingPlan, msg: ALMessage)
 }
 
 /**
- * Refuses three in ten commits as a conflict where the case stages it, and fails every call while the store fails, as
- * each call reaches the store.
+ * Fails every call while the store fails, as each call reaches the store; where the case stages it, refuses three in
+ * ten calls of every commit method, each one the store has whose name starts with `commit`, as a conflict.
  */
 function withStoreFaults(stores: ALInboundRuntimeStores, run: CaseRun): ALInboundRuntimeStores {
     const { state } = run;
-    const store = stores.admissionStore;
-    const refusing = run.staging.stages.has('refuses-commits') ? toRefusingCommits(store, run) : undefined;
-    const admissionStore = new Proxy(store, {
+    const refuses = run.staging.stages.has('refuses-commits');
+    const admissionStore = new Proxy(stores.admissionStore, {
         get(target, property) {
             const member = target[property as keyof ALInboundAdmissionStore];
             if (typeof member !== 'function') {
@@ -217,8 +215,9 @@ function withStoreFaults(stores: ALInboundRuntimeStores, run: CaseRun): ALInboun
                 state.failedRuns += 1;
                 throw new Error('The page store failed');
             }
-            if (refusing !== undefined && (property === 'commitBundle' || property === 'commitDeliveryCompletion')) {
-                return refusing[property];
+            if (refuses && String(property).startsWith('commit')) {
+                const commit = member as (...args: CommitArgs) => Promise<string>;
+                return async (...args: CommitArgs) => isRefused(run, args[0]) ? 'conflict' : await commit.apply(target, args);
             }
             return member.bind(target);
         }
@@ -226,27 +225,18 @@ function withStoreFaults(stores: ALInboundRuntimeStores, run: CaseRun): ALInboun
     return { ...stores, admissionStore };
 }
 
-function toRefusingCommits(
-    store: ALInboundAdmissionStore,
-    run: CaseRun
-): Pick<ALInboundAdmissionStore, 'commitBundle' | 'commitDeliveryCompletion'> {
-    const refuses = (): boolean => {
-        const refused = run.commitDraw() < 0.3;
-        if (refused) {
-            run.state.fired.add('refuses-commits');
-        }
-        return refused;
-    };
-    return {
-        commitBundle: async (...args) => refuses() ? 'conflict' : await store.commitBundle(...args),
-        commitDeliveryCompletion: async (completion) => {
-            if (refuses()) {
-                run.state.conversations.find((each) => each.trackKey === completion.trackKey)?.refusedCompletions.add(completion.seq);
-                return 'conflict';
-            }
-            return await store.commitDeliveryCompletion(completion);
-        }
-    };
+type CommitArgs = Parameters<ALInboundAdmissionStore[Extract<keyof ALInboundAdmissionStore, `commit${string}`>]>;
+
+/** Whether a commit is refused; a delivery completion's sequence is then one its store does not know was delivered. */
+function isRefused(run: CaseRun, committed: CommitArgs[0]): boolean {
+    if (run.commitDraw() >= 0.3) {
+        return false;
+    }
+    run.state.fired.add('refuses-commits');
+    if ('seq' in committed) {
+        run.state.conversations.find((each) => each.trackKey === committed.trackKey)?.refusedCompletions.push(committed.seq);
+    }
+    return true;
 }
 
 export interface HandedCopy {
@@ -268,7 +258,7 @@ export async function admitCopy(run: CaseRun, copy: HandedCopy): Promise<void> {
 /**
  * Runs every lane until no row is claimed or due now, twice in a row, then reads the open gaps. While the app does not
  * listen, every delivery is refused and comes due again at once, so two rounds show as much as eighty. A page that
- * closed while telling its app of a skip opens again first; until then no app hears a notice.
+ * closed while telling its app of a skip opens again first.
  */
 export async function settleAndLook(run: CaseRun): Promise<void> {
     const rounds = run.state.listening ? 80 : 2;
@@ -279,6 +269,7 @@ export async function settleAndLook(run: CaseRun): Promise<void> {
         quietRounds = await isWorkDue(run.stores) ? 0 : quietRounds + 1;
     }
     if (typeof run.closeWhileTelling === 'object') {
+        run.state.storeFails = false;
         await closePages(run, [run.closeWhileTelling.page]);
         openPages(run, [run.closeWhileTelling.page]);
         run.closeWhileTelling = 'done';

@@ -4,7 +4,7 @@ import { vi } from 'vitest';
 import { EntityStatus } from '@shared/queuebox/ResourceEntry.ts';
 
 import { session } from './session-copies.ts';
-import { createStoreLife, toOutcomeFaults } from './session-gap-rule-checks.ts';
+import { createStoreLife, toOutcomeFaults, type Conversation } from './session-gap-rule-checks.ts';
 import {
     admitCopy,
     closePages,
@@ -18,7 +18,7 @@ import {
     toStores,
     type CaseRun
 } from './session-gap-rule-page.ts';
-import { stageSessionGapRuleCase, type Away, type SessionGapRuleCase, type Staging } from './session-gap-rule-staging.ts';
+import { stageSessionGapRuleCase, type Arrival, type Away, type SessionGapRuleCase } from './session-gap-rule-staging.ts';
 
 const STEP_MS = 250;
 const SLEEP_MS = 600_000;
@@ -50,6 +50,8 @@ export async function runSessionGapRuleCase(input: SessionGapRuleCase): Promise<
 
 async function runSchedule(run: CaseRun): Promise<void> {
     const { staging, state } = run;
+    const arrivals = staging.conversations.flatMap((staged, index) => staged.arrivals.map((arrival) => ({ arrival, conversation: run.sent[index]! })))
+        .sort((left, right) => left.arrival.atMs - right.arrival.atMs);
     let next = 0;
     let pausedTotalMs = 0;
     let sleepDue = staging.sleepAtMs !== undefined;
@@ -74,22 +76,20 @@ async function runSchedule(run: CaseRun): Promise<void> {
         if (!state.listening) {
             state.fired.add('quiet');
         }
-        while (next < staging.arrivals.length && staging.arrivals[next]!.atMs <= atMs) {
-            await admitArrival(run, staging.arrivals[next]!);
+        while (next < arrivals.length && arrivals[next]!.arrival.atMs <= atMs) {
+            await admitArrival(run, arrivals[next]!);
             next += 1;
         }
         await settleAndLook(run);
     }
 }
 
-async function admitArrival(run: CaseRun, arrival: Staging['arrivals'][number]): Promise<void> {
-    if (run.sent[0]!.arrivedAtMs.size === 0 && arrival.seq > 1 && arrival.foundThrough === 0) {
+async function admitArrival(run: CaseRun, { arrival, conversation }: { readonly arrival: Arrival; readonly conversation: Conversation; }): Promise<void> {
+    if (conversation.arrivedAtMs.size === 0 && arrival.seq > 1 && arrival.foundThrough === 0) {
         run.state.fired.add('late-join');
     }
     const lane = run.lanes[Math.floor(run.laneDraw() * run.lanes.length)]!;
-    for (const conversation of run.sent) {
-        await admitCopy(run, { lane, conversation, msg: arrival.copy(conversation.orderingKey), foundThrough: arrival.foundThrough });
-    }
+    await admitCopy(run, { lane, conversation, msg: arrival.copy(), foundThrough: arrival.foundThrough });
 }
 
 function isStepOf(atMs: number | undefined, stepMs: number): boolean {

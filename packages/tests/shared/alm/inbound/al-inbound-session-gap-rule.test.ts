@@ -41,8 +41,7 @@ const CASES: readonly SessionGapRuleCase[] = [
     { ...PAGES, seed: 4, stages: ['quiet', 'away-listener', 'two-conversations'] }
 ];
 
-// GAP_RULE_SEEDS=<n> runs n seeds of every mode from GAP_RULE_FIRST_SEED instead, a quarter of them on IndexedDB, each
-// with stages drawn from its seed.
+// GAP_RULE_SEEDS=<n> runs n seeds of every mode from GAP_RULE_FIRST_SEED instead, each with stages drawn from its seed.
 const SEEDS = process.env['GAP_RULE_SEEDS'] === undefined ? undefined : Number(process.env['GAP_RULE_SEEDS']);
 const FIRST_SEED = Number(process.env['GAP_RULE_FIRST_SEED'] ?? 1);
 
@@ -50,13 +49,12 @@ function toCases(): readonly SessionGapRuleCase[] {
     if (SEEDS === undefined) {
         return CASES;
     }
-    return [ONE, LANES_FOR_OTHERS, LANES_WITHOUT_REPAIR, PAGES].flatMap((mode) => {
-        const count = mode.storage === 'indexeddb' ? Math.max(1, Math.ceil(SEEDS / 4)) : SEEDS;
-        return Array.from({ length: count }, (_, offset) => {
+    return [ONE, LANES_FOR_OTHERS, LANES_WITHOUT_REPAIR, PAGES].flatMap((mode) =>
+        Array.from({ length: SEEDS }, (_, offset) => {
             const seed = FIRST_SEED + offset;
             return { ...mode, seed, stages: drawStages(seed, mode.storage) };
-        });
-    });
+        })
+    );
 }
 
 it('fills or tells every gap within 10.5 s while the app listens, in order, once, in staged cases', async () => {
