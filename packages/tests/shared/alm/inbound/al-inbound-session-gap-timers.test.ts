@@ -239,8 +239,9 @@ describe('a session whose one gap breaks into many pieces', { timeout: 60_000 },
     });
 });
 
-// Third review of #1185, finding 3: a timer over the track's start asks, as on `main`, when no live copy is held at all;
-// with a live copy held it asks only where one of them asks for repair (D1109).
+// Third review of #1185, finding 3: a timer over the track's start asks, as on `main`, when no live copy is held at all,
+// for what the arrival that armed it found missing; with a live copy held it asks only where one of them asks for repair
+// (D1109).
 describe('a session whose gap at the track\'s start has no live copy held', { timeout: 60_000 }, () => {
     it('asks again for a lost 1 after the short-lived 2 that revealed it expired, and delivers the repair', async () => {
         const fixture = createFixture('memory');

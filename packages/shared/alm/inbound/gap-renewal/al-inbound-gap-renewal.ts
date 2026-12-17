@@ -32,7 +32,7 @@ import {
 import { ALInboundGapHoldEnd, NOTHING_RENEWED } from './al-inbound-gap-hold-end.ts';
 import {
     computeALGapRenewalDelayMs,
-    computeALInboundRepairAskedRanges,
+    computeALInboundFoundMissingRanges,
     computeALInboundStillMissingRanges,
     toALInboundGapRenewalEffectId,
     toALInboundWorkEntryDueAt
@@ -199,8 +199,11 @@ export class ALInboundGapRenewal {
 
     /**
      * What this run asks for of its still missing range: all of it at the WS server, which arms a timer only with a gap
-     * NACK. At a session what a live held copy asks repair of (`computeALInboundRepairAskedRanges`), and, as on `main`,
-     * all of it over the track's start, before anything was delivered, while no live copy is held at all.
+     * NACK. At a session what a live held copy that asks for repair found missing when it arrived, whichever copy armed
+     * the timer: a copy without repair never causes a request, a later copy that asks for repair is asked for by the
+     * timer already running, and a sequence no arrival found missing (one a record said was not this session's) is never
+     * asked for. Over the track's start, before anything was delivered, while no live copy is held at all, what the
+     * arrival that armed the timer found missing, as on `main` (D1109).
      */
     private async readAskedRanges(
         payload: ALInboundGapRenewalEffect,
@@ -218,9 +221,12 @@ export class ALInboundGapRenewal {
             nowMs
         });
         const live = track.observations.ordering?.buffered ?? [];
-        return live.length === 0 && position.lastContiguousSeq === 0 && payload.range.from === 1
-            ? missing
-            : computeALInboundRepairAskedRanges(missing, live);
+        const found = live.length === 0 && position.lastContiguousSeq === 0 && payload.range.from === 1
+            ? payload.foundMissing ?? []
+            : live.flatMap((copy) =>
+                copy.plan.effective.repair.algo === 'none' ? [] : copy.plan.orderingRuntime.missingRanges
+            );
+        return computeALInboundFoundMissingRanges(missing, found);
     }
 
     /**

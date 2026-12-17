@@ -1,7 +1,6 @@
 import { describe, expect, it } from 'vitest';
 
 import type { ALOrderingObservation, ALOrderingTrackSnapshot, ALSeqRange } from '@shared/al-contracts/al-runtime.ts';
-import type { ALBufferedOrderedMessageSnapshot } from '@shared/alm/al-runtime-state-snapshots.ts';
 import { validateALInboundCommitBundle } from '@shared/alm/inbound/admission/validate-al-inbound-commit-bundle.ts';
 import type {
     ALInboundCommitBundle,
@@ -12,8 +11,8 @@ import { computeALInboundWorkEntry, decodeALInboundWorkEntry } from '@shared/alm
 import {
     computeALGapRenewalDelayMs,
     computeALGapRenewalStretch,
+    computeALInboundFoundMissingRanges,
     computeALInboundNewlyMissingRanges,
-    computeALInboundRepairAskedRanges,
     computeALInboundStillMissingRanges,
     isALInboundMessageRetainingWork
 } from '@shared/alm/inbound/gap-renewal/compute-al-inbound-gap-renewal.ts';
@@ -69,26 +68,15 @@ describe('computeALInboundNewlyMissingRanges', () => {
     });
 });
 
-describe('computeALInboundRepairAskedRanges', () => {
-    const held = (missingRanges: readonly ALSeqRange[], repairs = true) =>
-        ({
-            plan: {
-                effective: { repair: { algo: repairs ? 'nack-retransmit' : 'none' } },
-                orderingRuntime: { missingRanges }
-            }
-        }) as Pick<ALBufferedOrderedMessageSnapshot, 'plan'>;
-
+describe('computeALInboundFoundMissingRanges', () => {
     it.each([
-        { name: 'no live copy', live: [], expected: [] },
-        {
-            name: 'a copy that found 3 and 5 missing',
-            live: [held([{ from: 3, to: 3 }, { from: 5, to: 5 }])],
-            expected: [{ from: 3, to: 3 }, { from: 5, to: 5 }]
-        },
-        { name: 'a copy without repair', live: [held([{ from: 3, to: 5 }], false)], expected: [] },
-        { name: 'two copies whose finds join', live: [held([{ from: 2, to: 3 }]), held([{ from: 4, to: 7 }])], expected: [{ from: 3, to: 5 }] }
-    ])('of 3 to 5 with $name is $expected', ({ live, expected }) => {
-        expect(computeALInboundRepairAskedRanges([{ from: 3, to: 5 }], live)).toEqual(expected);
+        { name: 'nothing found', found: [], expected: [] },
+        { name: '2 to 4 found', found: [{ from: 2, to: 4 }], expected: [{ from: 3, to: 4 }] },
+        { name: '1 and 5 found', found: [{ from: 1, to: 1 }, { from: 5, to: 9 }], expected: [{ from: 5, to: 5 }] },
+        { name: 'all found', found: [{ from: 1, to: 9 }], expected: [{ from: 3, to: 5 }] },
+        { name: 'two finds that join', found: [{ from: 2, to: 3 }, { from: 4, to: 7 }], expected: [{ from: 3, to: 5 }] }
+    ])('of 3 to 5 with $name is $expected', ({ found, expected }) => {
+        expect(computeALInboundFoundMissingRanges([{ from: 3, to: 5 }], found)).toEqual(expected);
     });
 });
 
@@ -164,6 +152,14 @@ describe('a stored gap renewal', () => {
 
         expect(decodeALInboundWorkEntry(toStoredRenewal(2), NAMESPACE).payload).toMatchObject({ heldStart: true });
         expect(() => decodeALInboundWorkEntry(toStoredRenewal(2, unsaid), NAMESPACE)).toThrow();
+    });
+
+    it('decodes what a session\'s arrival found missing, and refuses ranges that are not', () => {
+        const found = { ...RENEWAL, foundMissing: [{ from: 1, to: 1 }] };
+
+        expect(decodeALInboundWorkEntry(toStoredRenewal(2, found), NAMESPACE).payload).toMatchObject({ foundMissing: [{ from: 1, to: 1 }] });
+        expect(decodeALInboundWorkEntry(toStoredRenewal(2), NAMESPACE).payload).not.toHaveProperty('foundMissing');
+        expect(() => decodeALInboundWorkEntry(toStoredRenewal(2, { ...RENEWAL, foundMissing: [{ from: 2, to: 1 }] }), NAMESPACE)).toThrow();
     });
 });
 

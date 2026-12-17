@@ -459,6 +459,24 @@ describe('a receiver whose ordered track has a gap', () => {
         expect(handed.map((effect) => [effect.payload, effect.expireAtTimestamp])).toEqual([[lastTimer.payload, START_MS + 120_500]]);
     });
 
+    // Review of round F: a session's timer carries what its arrival found missing, here 1 and 2 below a record naming 2
+    // as this session's prior; the WS server's row is as before.
+    it.each(
+        [
+            { observer: 'addressed', range: { from: 1, to: 3 }, found: [{ from: 1, to: 2 }] },
+            { observer: 'every-track', range: { from: 2, to: 2 }, found: undefined }
+        ] as const
+    )('a timer armed at a $observer observer over $range names what its arrival found missing as $found', async ({ observer, range, found }) => {
+        const fixture = createRenewalFixture('memory', { orderingObserver: observer });
+        const arrival = observer === 'every-track'
+            ? wsLegMessage(4, 2)
+            : { ...orderedMessage(4), ordering: { orderingKey: 'chat', seq: 4, priorSeqByRecipient: { [INBOUND_TEST_SELF_PEER_ID]: 2 } } };
+        await fixture.runtime.admitIncomingMessage(arrival, INBOUND_TEST_SOURCE);
+
+        const timers = (await readInboundTestWorkRows(fixture.stores)).flatMap((effect) => effect.payload.kind === 'renew-gap' ? [effect.payload] : []);
+        expect(timers.map((payload) => [payload.range, payload.foundMissing])).toEqual([[range, found]]);
+    });
+
     it('a timer and its renewals expire with the message they name, not with a shorter durable-effect retention', async () => {
         const fixture = createRenewalFixture('memory', { retention: { durableEffectTtlMs: 500 } });
         const second = orderedMessage(2);
@@ -496,7 +514,8 @@ describe('a receiver whose ordered track has a gap', () => {
         expect(renewedRanges(fixture, 2)).toEqual([]);
     });
 
-    // A timer over the track's start asks, as on `main`, while no live copy is held at all (D1109).
+    // A timer over the track's start asks, as on `main`, for what its arrival found missing while no live copy is held at
+    // all (D1109).
     it('a session renews past the revealing message\'s deadline and gives the gap up at its last timer', async () => {
         const fixture = createRenewalFixture('memory', { retention: { durableEffectTtlMs: 500 } });
         await fixture.runtime.admitIncomingMessage(orderedMessage(2, { ttlMs: 500 }), INBOUND_TEST_SOURCE);

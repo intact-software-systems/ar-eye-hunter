@@ -631,9 +631,10 @@ describe('a retransmission re-admits the message it sent', () => {
     });
 });
 
-// D1109: a session's timer over a track's start asks when no live copy is held at all, so a first copy without repair
-// whose lifetime ended before request 2 or 3 is named in requests `main` never sent. Its sender serves each requested
-// sequence by that sequence's own repair: it retransmits those sent with repair and nothing else, and skips nothing.
+// D1109: a session's timer over a track's start asks, for what its arrival found missing, when no live copy is held at
+// all, so a first copy without repair whose lifetime ended before request 2 or 3 is named in requests `main` never sent.
+// Its sender serves each requested sequence by that sequence's own repair: it retransmits those sent with repair and
+// nothing else, and skips nothing.
 describe('gap requests naming a message sent without repair', () => {
     it.each([
         { name: 'retransmit the requested sequences sent with repair', repaired: true },

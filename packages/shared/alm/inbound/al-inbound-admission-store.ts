@@ -443,6 +443,12 @@ export type ALInboundGapRenewalEffect = Readonly<{
      * last run ends the hold from the track alone, and it never extends the retention of the message it names.
      */
     heldStart: boolean;
+    /**
+     * At a browser session, the runs of `range` the arrival that armed the timer found missing, which `range` there may
+     * exceed by sequences that arrival's record said were for others: what the timer asks for over the track's start
+     * while no live copy is held (D1109). Absent at the WS server, whose `range` is what its arrival found missing.
+     */
+    foundMissing?: readonly ALSeqRange[];
 }>;
 
 export interface ALInboundCommitBundle {

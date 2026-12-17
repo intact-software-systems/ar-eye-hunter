@@ -6,7 +6,6 @@ import {
 } from '../../../al-contracts/al-message-resource-limits.ts';
 import type { ALOrderingObservation, ALOrderingTrackSnapshot, ALSeqRange } from '../../../al-contracts/al-runtime.ts';
 import { resolveALMessageExpireAtMs } from '../../../al-contracts/expiry/resolve-al-message-expire-at-ms.ts';
-import type { ALBufferedOrderedMessageSnapshot } from '../../al-runtime-state-snapshots.ts';
 import { computeALOrderingMissingRanges } from '../../compute-al-ordering-observation.ts';
 import { toALOrderingTrackStartInput } from '../admission/is-al-ordering-track-start-owed.ts';
 import type { ALOrderingObserver } from '../admission/resolve-al-ordering-observer-role.ts';
@@ -105,19 +104,11 @@ export function isALInboundGapNackIntent(intent: ALInboundEffectIntent): boolean
     return intent.payload.kind === 'send-nack' && intent.payload.reason === 'gap';
 }
 
-/**
- * The runs of a session's still missing `missing` its timer asks for: those a live held copy that asks for repair found
- * missing when it arrived, whichever copy armed the timer. A copy without repair never causes a request, a later copy
- * that asks for repair is asked for by the timer already running, and a sequence no arrival found missing (one a record
- * said was not this session's) is never asked for (D1109).
- */
-export function computeALInboundRepairAskedRanges(
+/** The runs of `missing` that lie in a range of `found`. */
+export function computeALInboundFoundMissingRanges(
     missing: readonly ALSeqRange[],
-    live: readonly Pick<ALBufferedOrderedMessageSnapshot, 'plan'>[]
+    found: readonly ALSeqRange[]
 ): readonly ALSeqRange[] {
-    const found = live.flatMap((copy) =>
-        copy.plan.effective.repair.algo === 'none' ? [] : copy.plan.orderingRuntime.missingRanges
-    );
     return missing.flatMap((run) => {
         const unasked = Array.from({ length: run.to - run.from + 1 }, (_, offset) => run.from + offset)
             .filter((seq) => !found.some((range) => range.from <= seq && seq <= range.to));
@@ -171,7 +162,15 @@ export function toALInboundGapRenewalEffects(
                 message: toALInboundMessageReference(read.msg),
                 traceId: read.msg.id.traceId,
                 signsForRecipient: isALInboundRecipientReceiptIntent({ carrier, payload: GAP_NACK }, standing),
-                heldStart: session || (holdsStart && isALOrderingHeldStartRange({ range, start }))
+                heldStart: session || (holdsStart && isALOrderingHeldStartRange({ range, start })),
+                ...(session
+                    ? {
+                        foundMissing: computeALInboundFoundMissingRanges(
+                            [range],
+                            read.plan.orderingRuntime.missingRanges
+                        )
+                    }
+                    : {})
             };
             return {
                 effectId: toALInboundGapRenewalEffectId(payload),
