@@ -15,7 +15,7 @@ import {
     type InboundTestStorage
 } from '../../inbound-runtime-test-fixture.ts';
 import { session, type SessionCopy } from '../session-copies.ts';
-import { STORAGES, T0 } from './session-look-pages.ts';
+import { overrideAdmissionStore, STORAGES, T0 } from './session-look-pages.ts';
 
 beforeEach(() => {
     vi.useFakeTimers({ toFake: ['Date'] });
@@ -131,4 +131,50 @@ describe('a session that tells its app a skip', () => {
         expect(heard).toHaveLength(1);
         expect(delivered).toEqual([1, 4]);
     });
+});
+
+describe('a conversation whose notice cannot be told', () => {
+    // Item 6: its look throws and its commits are refused; the other conversation's notice is told and its copies
+    // delivered all the same, and its own are told once its store answers again.
+    it.each(STORAGES)('on %s, holds back no other conversation\'s notice or deliveries', async (storage) => {
+        const failing = { bad: true };
+        const heard: string[] = [];
+        const stores = overrideAdmissionStore(createStores(`teller-blocked-${storage}`, storage), {
+            readOrderingTrack: async (read, input) => {
+                if (failing.bad && input.message.msgId.startsWith('bad-')) {
+                    throw new Error('look read throws');
+                }
+                return await read(input);
+            },
+            commitConversationStep: async (commit, step) =>
+                failing.bad && JSON.stringify(step).includes('"orderingKey":"bad"') ? 'conflict' : await commit(step)
+        });
+        const lane = createInboundTestRuntime({
+            stores,
+            carrier: 'ws',
+            effectWorkerId: 'lane',
+            random: () => 0,
+            canDispatchMessage: () => true,
+            gateDispatch: async (msg: ALMessage) => {
+                heard.push(`${msg.ordering!.orderingKey} ${msg.ordering!.seq!}`);
+            },
+            onOrderingSkip: (skip) => heard.push(`${skip.orderingKey} ${skip.reason} ${skip.fromSeq}`)
+        });
+        for (const orderingKey of ['bad', 'good']) {
+            await lane.runtime.admitIncomingMessage(session({ orderingKey, seq: 3, priorSeq: 1, ttlMs: 1_000 }), INBOUND_TEST_SOURCE);
+            await lane.runtime.admitIncomingMessage(session({ orderingKey, seq: 4, priorSeq: 3 }), INBOUND_TEST_SOURCE);
+        }
+        await runUntil([lane], 2_000);
+        for (const orderingKey of ['bad', 'good']) {
+            await lane.runtime.admitIncomingMessage(session({ orderingKey, seq: 1, priorSeq: 0 }), INBOUND_TEST_SOURCE);
+        }
+        await runUntil([lane], 4_000);
+
+        expect(heard.filter((each) => each.startsWith('good'))).toEqual(['good 1', 'good held-message-expired 3', 'good 4']);
+        expect(heard.filter((each) => each.startsWith('bad'))).toEqual(['bad 1']);
+
+        failing.bad = false;
+        await runUntil([lane], 6_000);
+        expect(heard.filter((each) => each.startsWith('bad'))).toEqual(['bad 1', 'bad held-message-expired 3', 'bad 4']);
+    }, 30_000);
 });
