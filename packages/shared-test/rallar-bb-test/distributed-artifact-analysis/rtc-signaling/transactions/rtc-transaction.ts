@@ -1,10 +1,11 @@
-import { isApiJsonObject, type ApiJsonValue } from '../../../../shared/api/api-json-value.ts';
+import { isApiJsonObject, type ApiJsonValue } from '../../../../../shared/api/api-json-value.ts';
 
 import {
     isNonnegativeInteger,
     isNonnegativeNumber
-} from '../../browser/diagnostic-recording/routine-diagnostic-values.ts';
-import { isOneOf } from '../artifact-json-value-guards.ts';
+} from '../../../browser/diagnostic-recording/routine-diagnostic-values.ts';
+import { isOneOf } from '../../artifact-json-value-guards.ts';
+import { decodeRtcStatements, type RtcStatement } from './rtc-statement.ts';
 
 export const rtcTransactionOwners = [
     'admin-operations',
@@ -28,6 +29,7 @@ export interface RtcTransaction {
     readonly heldMs: number;
     readonly responseMs: number;
     readonly queryCount: number;
+    readonly statements: readonly RtcStatement[] | null;
     readonly outcome: 'commit' | 'rollback' | 'prepare' | 'unknown';
 }
 
@@ -43,7 +45,22 @@ export function decodeRtcTransaction(row: ApiJsonValue): RtcTransaction | undefi
         isNonnegativeNumber(responseMs) && isNonnegativeInteger(queryCount) &&
         isOneOf(outcome, ['commit', 'rollback', 'prepare', 'unknown'] as const)
     ) {
-        return { kind: 'transaction', owner, atEpochMs, backendPid, waitedMs, heldMs, responseMs, queryCount, outcome };
+        const statements = decodeRtcStatements(row.statements, queryCount, heldMs);
+        if (statements === undefined) {
+            return;
+        }
+        return {
+            kind: 'transaction',
+            statements,
+            owner,
+            atEpochMs,
+            backendPid,
+            waitedMs,
+            heldMs,
+            responseMs,
+            queryCount,
+            outcome
+        };
     }
 }
 

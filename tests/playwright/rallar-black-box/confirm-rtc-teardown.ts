@@ -59,7 +59,7 @@ export async function confirmRtcTeardown(input: TeardownConfirmation): Promise<n
     return input.expectedAgents.length - pending.size;
 }
 
-async function* readControllerLines(path: string, signal: AbortSignal) {
+export async function* readControllerLines(path: string, signal: AbortSignal): AsyncGenerator<string> {
     const file = await open(path, 'r');
     const decoder = new StringDecoder('utf8');
     const chunk = Buffer.alloc(256 * 1024);

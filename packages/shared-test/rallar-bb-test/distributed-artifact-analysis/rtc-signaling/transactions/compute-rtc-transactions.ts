@@ -1,7 +1,8 @@
-import { isApiJsonObject, type ApiJsonValue } from '../../../../shared/api/api-json-value.ts';
+import { isApiJsonObject, type ApiJsonValue } from '../../../../../shared/api/api-json-value.ts';
 
-import { computeDurationSummary, type DurationSummary } from '../mixed-rtc/timing/compute-duration-summary.ts';
-import type { RtcSignalingTrace } from './compute-rtc-signaling-trace.ts';
+import { computeDurationSummary, type DurationSummary } from '../../mixed-rtc/timing/compute-duration-summary.ts';
+import type { RtcSignalingTrace } from '../compute-rtc-signaling-trace.ts';
+import { measureRtcTransactionPhases, type TransactionTiming } from './measure-rtc-transaction-phases.ts';
 import {
     decodeRtcTransaction,
     indexBackendSamples,
@@ -25,13 +26,12 @@ export interface RtcTransactionReport {
     readonly unmeasuredNegotiations: number;
 }
 
-interface OwnerPressure {
+interface OwnerPressure extends TransactionTiming {
     readonly owner: string;
     readonly waitedMs: DurationSummary;
     readonly heldMs: DurationSummary;
     readonly responseMs: DurationSummary;
     readonly totalHeldMs: number;
-    readonly samples: Record<string, number>;
 }
 
 interface AnswerPressure {
@@ -124,23 +124,12 @@ export function computeRtcTransactions(input: RtcTransactionInput): RtcTransacti
 }
 
 function summarizeOwner(owner: string, group: RtcTransaction[], byPid: Map<number, BackendSample[]>): OwnerPressure {
-    const samples: Record<string, number> = {};
-    for (const row of group) {
-        if (row.backendPid === null) {
-            continue;
-        }
-        for (const { at, reason } of byPid.get(row.backendPid) ?? []) {
-            if (at > row.atEpochMs - row.heldMs && at < row.atEpochMs) {
-                samples[reason] = (samples[reason] ?? 0) + 1;
-            }
-        }
-    }
     return {
         owner,
-        samples,
+        ...measureRtcTransactionPhases(group, byPid),
         waitedMs: computeDurationSummary(group.map((row) => row.waitedMs)),
         heldMs: computeDurationSummary(group.map((row) => row.heldMs)),
-        responseMs: computeDurationSummary(group.map((row) => row.responseMs)),
+        responseMs: computeDurationSummary(group.filter((row) => row.statements !== null).map((row) => row.responseMs)),
         totalHeldMs: group.reduce((sum, row) => sum + row.heldMs, 0)
     };
 }

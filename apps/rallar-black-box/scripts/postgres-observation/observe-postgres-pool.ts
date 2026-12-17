@@ -108,6 +108,7 @@ function observePostgresPool(directory: string): void {
         if (
             !('queued' in trace && 'sent' in trace && 'firstByte' in trace && 'complete' in trace)
         ) {
+            transactions.query(trace, null);
             return;
         }
         const dispatch = dispatches.get(trace);
@@ -118,12 +119,13 @@ function observePostgresPool(directory: string): void {
             !isNonnegativeNumber(firstByte) || !isNonnegativeNumber(complete) ||
             sent < queued || firstByte < sent || complete < firstByte
         ) {
+            transactions.query(trace, null);
             return;
         }
         // A deferred write may also reflect a lease's promise chain. Only a synchronous wait event
         // supplies queue pressure evidence, and neither timestamp reports ordinary query assignment.
         const end = dispatch.deferredAt;
-        transactions.query(trace, firstByte - sent);
+        transactions.query(trace, { queued, sent, firstByte, complete });
         const deferredMs = end !== undefined && queued <= end && end <= sent ? sent - end : null;
         const wait = deferredMs === null ? undefined : dispatch.wait;
         buffer += JSON.stringify({

@@ -18,7 +18,7 @@ import { writeDistributedRunArtifactAnalysis } from '../../../apps/rallar-black-
 import { computeRtcPoolPressure } from '../../../packages/shared-test/rallar-bb-test/distributed-artifact-analysis/rtc-signaling/compute-rtc-pool-pressure.ts';
 import type { RtcSignalingTrace } from '../../../packages/shared-test/rallar-bb-test/distributed-artifact-analysis/rtc-signaling/compute-rtc-signaling-trace.ts';
 import { computeRtcTeardownReport } from '../../../packages/shared-test/rallar-bb-test/distributed-artifact-analysis/rtc-signaling/compute-rtc-teardown-report.ts';
-import { computeRtcTransactions } from '../../../packages/shared-test/rallar-bb-test/distributed-artifact-analysis/rtc-signaling/compute-rtc-transactions.ts';
+import { computeRtcTransactions } from '../../../packages/shared-test/rallar-bb-test/distributed-artifact-analysis/rtc-signaling/transactions/compute-rtc-transactions.ts';
 import { AL_VOLATILE_STORE_EVICTION_INTERVAL_MS } from '../../../packages/shared/alm/ALStoreRetention.ts';
 import type { ApiJsonValue } from '../../../packages/shared/api/api-json-value.ts';
 
@@ -33,6 +33,7 @@ import {
     type OwnedHeadlessWorkerLaunch
 } from './owned-headless-worker.ts';
 import { readNativeDistributedRun, runOwnedWorkerManifest } from './run-owned-worker-manifest.ts';
+import { startRtcWritePressure } from './start-rtc-write-pressure.ts';
 
 const agentsPerBrowser = 3;
 const schedule = process.env.RALLAR_BLACK_BOX_SIGNALING_SCHEDULE;
@@ -114,7 +115,12 @@ test('measures 75-agent signaling across three API replicas sharing PostgreSQL',
             workers.push(worker);
         }
         await waitForOwnedWorkerAgents(workers[0], { ...launches[0], credentials }, signal);
-        const sampler = await startPostgresWaitSampling(storage);
+        const intervention = await startRtcWritePressure({ storage, runId: manifest.controlRunId, signal });
+        const sampler = await startPostgresWaitSampling(storage).catch(async (error) => {
+            await intervention.stop();
+            throw error;
+        });
+        let observations: PromiseSettledResult<void>[] = [];
         const result = await runOwnedWorkerManifest({
             controlBaseUrl,
             manifestPath,
@@ -133,7 +139,10 @@ test('measures 75-agent signaling across three API replicas sharing PostgreSQL',
                     signal
                 }, stopWorkers);
             }
-        }).finally(() => sampler.stop());
+        }).finally(async () => {
+            // Keep the fleet evidence even when the intervention missed its trigger or lock deadline.
+            observations = await Promise.allSettled([intervention.stop(), sampler.stop()]);
+        });
         // Let the volatile store report pre-claim expirations after browser teardown.
         await wait(AL_VOLATILE_STORE_EVICTION_INTERVAL_MS, undefined, { signal });
         const apiJournal = join(storage, 'api-journal.log');
@@ -178,8 +187,17 @@ test('measures 75-agent signaling across three API replicas sharing PostgreSQL',
             return computeRtcPoolPressure(rows, pool);
         });
         await writeFile(join(storage, 'analysis', 'rtc-pool.json'), JSON.stringify(pressure, null, 2), { mode: 0o600 });
+        for (const observation of observations) {
+            if (observation.status === 'rejected') {
+                throw observation.reason;
+            }
+        }
         for (const replica of transactions.replicas) {
             expect(replica.invalidTransactions).toBe(0);
+            expect(
+                replica.owners.find((owner) => owner.owner === 'al-runtime')?.phases.measured,
+                'Missing complete admission statement intervals'
+            ).toBeGreaterThan(0);
             expect(
                 replica.owners.some((owner) => owner.owner !== 'unknown' && Object.keys(owner.samples).length > 0),
                 'Missing sampled PostgreSQL transaction with a known owner'

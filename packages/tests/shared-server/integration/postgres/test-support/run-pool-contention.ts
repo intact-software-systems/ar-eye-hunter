@@ -1,7 +1,11 @@
 import assert from 'node:assert/strict';
+import { tracingChannel, type ChannelListener } from 'node:diagnostics_channel';
 import { setTimeout as delay } from 'node:timers/promises';
 
+import { PSqlFragment } from '../../../../../shared-server/postgres/p-sql-fragment.ts';
 import { readPostgresSnapshot } from '../../../../../shared-server/postgres/read-postgres-snapshot.ts';
+import { computeRuntimeStateConditionalWrite } from '../../../../../shared-server/runtime-state/compute-runtime-state-conditional-write.ts';
+import { writeRuntimeStateConditional } from '../../../../../shared-server/runtime-state/postgres/write-runtime-state-conditional.ts';
 import { toPSqlSql } from './postgres-sql-adapter.ts';
 
 const url = process.env.DATABASE_URL;
@@ -55,6 +59,40 @@ try {
     blocker.release();
     await snapshot;
     await assert.rejects(aborted, /private-query/);
+    await toPSqlSql(sql).begin(async (tx) => {
+        await tx`create temporary table runtime_state_store (
+            store_namespace text, store_key text, store_value text, expire_at_ts timestamptz,
+            updated_ts timestamptz, revision bigint, primary key (store_namespace, store_key)
+        ) on commit drop`;
+        const row = { namespace: 'probe', key: 'key', value: 'private-query', expireAtTimestamp: Date.now() + 60000 };
+        await writeRuntimeStateConditional(tx, computeRuntimeStateConditionalWrite({ ...row, operation: 'insert' }));
+        await writeRuntimeStateConditional(
+            tx,
+            computeRuntimeStateConditionalWrite({
+                ...row,
+                operation: 'update',
+                expectedRevision: 0
+            })
+        );
+        const planned = PSqlFragment.of`select pg_sleep(0.05), 'private-query'`.toPlannedPerExecution();
+        await tx(...planned.toStatement());
+    });
+    // Inject a missing driver timestamp in a real transaction to check loss accounting.
+    const channel = tracingChannel('postgres:query').start;
+    const omitQueued: ChannelListener = (trace) => {
+        if (trace && typeof trace === 'object' && 'queued' in trace) {
+            trace.queued = null;
+        }
+    };
+    await sql.begin(async (tx) => {
+        channel.subscribe(omitQueued);
+        try {
+            await tx`select 1`;
+        }
+        finally {
+            channel.unsubscribe(omitQueued);
+        }
+    });
 }
 finally {
     await sql.end();

@@ -1,7 +1,15 @@
+import type { RtcStatement } from '../../../../packages/shared-test/rallar-bb-test/distributed-artifact-analysis/rtc-signaling/transactions/rtc-statement.ts';
 import {
     rtcTransactionOwners,
     type RtcTransaction
-} from '../../../../packages/shared-test/rallar-bb-test/distributed-artifact-analysis/rtc-signaling/rtc-transaction.ts';
+} from '../../../../packages/shared-test/rallar-bb-test/distributed-artifact-analysis/rtc-signaling/transactions/rtc-transaction.ts';
+
+interface QueryTiming {
+    readonly queued: number;
+    readonly sent: number;
+    readonly firstByte: number;
+    readonly complete: number;
+}
 
 interface Lease {
     readonly acquired: number;
@@ -9,6 +17,7 @@ interface Lease {
     backendPid: number | null;
     queryCount: number;
     responseMs: number;
+    statements: RtcStatement[] | null;
 }
 
 // The driver can grant the next lease on this connection before the previous
@@ -32,11 +41,12 @@ export class PostgresTransactionLeases {
             waitedMs,
             backendPid: null,
             queryCount: 0,
+            statements: [],
             responseMs: 0
         });
     }
 
-    query(trace: object, responseMs: number): void {
+    query(trace: object, timing: QueryTiming | null): void {
         if (!('connection' in trace) || typeof trace.connection !== 'number') {
             return;
         }
@@ -45,7 +55,18 @@ export class PostgresTransactionLeases {
             return;
         }
         lease.queryCount++;
-        lease.responseMs += responseMs;
+        if (!timing || timing.queued < lease.acquired) {
+            lease.statements = null;
+            return;
+        }
+        lease.responseMs += timing.firstByte - timing.sent;
+        lease.statements?.push({
+            operation: operationOf(trace),
+            queuedMs: timing.queued - lease.acquired,
+            sentMs: timing.sent - lease.acquired,
+            firstByteMs: timing.firstByte - lease.acquired,
+            completeMs: timing.complete - lease.acquired
+        });
         if ('result' in trace && trace.result && typeof trace.result === 'object' && 'state' in trace.result) {
             const state = trace.result.state;
             if (state && typeof state === 'object' && 'pid' in state && typeof state.pid === 'number') {
@@ -85,10 +106,44 @@ export class PostgresTransactionLeases {
             backendPid: lease.backendPid,
             queryCount: lease.queryCount,
             responseMs: lease.responseMs,
+            statements:
+                lease.statements?.length && lease.statements.every((statement) => statement.completeMs <= heldMs)
+                    ? lease.statements
+                    : null,
             owner: this.owners.get(trace) ?? 'unknown',
             outcome: outcome === 'commit' || outcome === 'rollback' || outcome === 'prepare' ? outcome : 'unknown'
         };
     }
+}
+
+const operations: readonly [RegExp, RtcStatement['operation']][] = [
+    [/^begin\b/i, 'begin'],
+    [/^commit\b/i, 'commit'],
+    [/^rollback\b/i, 'rollback'],
+    [/^set local plan_cache_mode = force_custom_plan$/i, 'plan-custom'],
+    [/^set local plan_cache_mode = default$/i, 'plan-default'],
+    [/^insert\s+into\s+runtime_state_store\b/i, 'state-insert'],
+    [/^update\s+runtime_state_store\b/i, 'state-update'],
+    [/^delete\s+from\s+runtime_state_store\b/i, 'state-delete'],
+    [/^with\s+guard_input\s+as\b/i, 'state-guard'],
+    [
+        /^select\s+resource_inbox\.ri_row_id\s+from\s+jsonb_to_recordset\b[\s\S]+for\s+update\s+of\s+resource_inbox\b/i,
+        'work-lock'
+    ],
+    [/^insert\s+into\s+resource_inbox\b/i, 'work-insert'],
+    [/^update\s+resource_inbox\b/i, 'work-update']
+];
+
+function operationOf(trace: object): RtcStatement['operation'] {
+    if ('query' in trace && typeof trace.query === 'string') {
+        const sql = trace.query.trimStart();
+        for (const [pattern, operation] of operations) {
+            if (pattern.test(sql)) {
+                return operation;
+            }
+        }
+    }
+    return 'unknown';
 }
 
 // Attribute only known synchronous callers. Never persist stack frames or SQL.
