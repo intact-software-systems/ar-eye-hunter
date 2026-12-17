@@ -1399,9 +1399,16 @@ Solo players must finish the final round before time runs out to win.
 
 ## Tell a story with an ordered quest
 
-Choose **Build → Games → Rescue**. Enter the world, walk to the trout,
+Choose **Build → Games → Rescue**. Select **Test game**, walk to the trout,
 pass through the blue gate and bring the trout to the bridge. Watch for
 red rocks. Each player sees the next step and its line of dialogue.
+
+In a local world, **Test game** runs the current course privately. **Reset**
+starts the test over. **Edit world** returns to the step you moved or the
+field you changed. Your edits and undo history stay in place. Testing
+doesn't publish the world or save the run. In rooms the host starts play
+with **Enter world**. To switch courses, choose **Templates** and confirm
+before replacing your landscape, creations and game.
 
 Turn on **Ordered quest** in any course without Build sites or Switch pads.
 Assign objectives, then use **Earlier** and **Later** to change the order.
@@ -1435,7 +1442,7 @@ you already carry the result, the station leaves your items alone.
 
 Choose **Build → Games → Sandbox** to start an editable island without a
 timer or score. If you already have a course, **Free play** keeps its scenery
-and removes the game. **Sandbox** replaces the scene after confirmation.
+and removes the game, returning to **Objects**. **Sandbox** replaces the scene after confirmation.
 **Undo** restores the previous scene. Both options keep your drawing.
 
 Choose **Enter world**. Walk onto the striped pad to jump. Approach the yellow

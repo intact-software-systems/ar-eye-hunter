@@ -29,3 +29,21 @@
     min-width: 0;
     flex: 1;
 }
+
+.course {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr);
+    gap: 8px;
+}
+.course h2 {
+    margin: 0;
+    overflow-wrap: anywhere;
+    font-size: var(--editor-title);
+}
+.inspector:has(.test-game) { position: relative; }
+.build-body:has(.test-game) { margin-bottom: 56px; }
+.inspector .test-game {
+    position: absolute;
+    inset: auto 16px 8px;
+    min-height: 48px;
+}

@@ -47,7 +47,11 @@ export function tryObject(session: StudioSession, item: WorldObject, label: stri
             return;
         }
         const world = createTestCourse(session.view.world, item);
-        session.publish({ mode: 'Play', testing: { world, label, source: item.id, candidate: item }, notice: '' });
+        session.publish({
+            mode: 'Play',
+            testing: { kind: 'object', world, label, source: item.id, candidate: item },
+            notice: ''
+        });
         return;
     }
     if (session.view.mode !== 'Build' || item.id !== session.selection?.id || session.view.pending) {
@@ -59,8 +63,22 @@ export function tryObject(session: StudioSession, item: WorldObject, label: stri
         session.message(issue);
         return;
     }
-    session.publish({ mode: 'Play', testing: { world, label, source: item.id }, notice: '' });
+    session.publish({ mode: 'Play', testing: { kind: 'object', world, label, source: item.id }, notice: '' });
 }
+
+export function testGame(session: StudioSession) {
+    const { mode, world, pending, busy } = session.view;
+    if (session.room || mode !== 'Build' || pending || busy || !world.game) {
+        return;
+    }
+    const [issue] = validateWorld(world);
+    if (issue) {
+        session.message(issue);
+        return;
+    }
+    session.publish({ mode: 'Play', testing: { kind: 'game', world }, notice: '' });
+}
+
 export function finishTest(session: StudioSession, keep: boolean) {
     const testing = session.view.testing;
     if (!testing) {
@@ -74,7 +92,7 @@ export function finishTest(session: StudioSession, keep: boolean) {
         return;
     }
     session.publish({ mode: 'Build', testing: undefined });
-    if (keep) {
+    if (keep && testing.kind === 'object') {
         commit(session, testing.world);
     }
 }

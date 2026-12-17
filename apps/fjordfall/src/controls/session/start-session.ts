@@ -13,10 +13,12 @@ export function startSession(session: SessionDependencies) {
     const play = studio.room && !testing ? undefined : new SoloPlay(
         world,
         testing?.source,
-        testing && {
-            mode: testing.label === 'Camera' ? 'camera' : testing.candidate ? 'workshop' : 'trial',
-            test: testing.label
-        }
+        testing?.kind === 'object'
+            ? {
+                mode: testing.label === 'Camera' ? 'camera' : testing.candidate ? 'workshop' : 'trial',
+                test: testing.label
+            }
+            : undefined
     );
     solo.current = play;
     const soloPlay = !testing && !demo ? play : undefined;

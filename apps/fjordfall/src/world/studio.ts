@@ -10,7 +10,16 @@ import { commit, history } from './studio/editor-history.ts';
 import { openDraftCopy } from './studio/open-draft-copy.ts';
 import { outline } from './studio/outline-preview.ts';
 import { join, leave, saveRoomCopy } from './studio/room-participation.ts';
-import { finishTest, group, multi, pickTarget, select, tryObject, ungroup } from './studio/selection-tools.ts';
+import {
+    finishTest,
+    group,
+    multi,
+    pickTarget,
+    select,
+    testGame,
+    tryObject,
+    ungroup
+} from './studio/selection-tools.ts';
 import { StudioSession } from './studio/studio-session.ts';
 import { linkPortal, travel, visitCompanionHome } from './studio/world-travel.ts';
 import type { WorldLibrary } from './world-library.ts';
@@ -139,6 +148,9 @@ export class Studio {
         this.openDraftCopy = openDraftCopy.bind(undefined, session);
         this.confirmPlacement = confirmPlacement.bind(undefined, session);
         this.place = place.bind(undefined, session);
+    }
+    testGame() {
+        testGame(this.session);
     }
     get room() {
         return this.session.room;

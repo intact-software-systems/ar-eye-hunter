@@ -20,6 +20,32 @@ export function QuestEditor({ objects, game, patch }: Props) {
     }
     return (
         <>
+            {game.quest && (
+                <>
+                    {!steps.length && <p>Choose objectives below to add steps.</p>}
+                    <ol aria-label="Quest steps" className="quest-steps">
+                        {steps.map((step, index) => {
+                            const name = objects.find((item) => item.id === step.object)?.name;
+                            return (
+                                <QuestStep
+                                    key={step.object}
+                                    step={step}
+                                    name={name}
+                                    warning={warnings.get(step.object)}
+                                    earlier={index > 0}
+                                    later={index < steps.length - 1}
+                                    move={(direction) => swap(step, steps[index + direction])}
+                                    speak={(dialogue) => speak(step, dialogue)}
+                                />
+                            );
+                        })}
+                    </ol>
+                    <p>
+                        Each player follows these steps in order. The last step wins, regardless of score. Hazards stay
+                        active.
+                    </p>
+                </>
+            )}
             <label>
                 Ordered quest
                 <input
@@ -30,52 +56,50 @@ export function QuestEditor({ objects, game, patch }: Props) {
                 />
             </label>
             {shared && <p>Remove Build and Switch objectives to make an ordered quest.</p>}
-            {game.quest && (
-                <>
-                    <p>
-                        Each player follows these steps in order. The last step wins, regardless of score. Hazards stay
-                        active.
-                    </p>
-                    {!steps.length && <p>Choose objectives below to add steps.</p>}
-                    <ol aria-label="Quest steps" className="quest-steps">
-                        {steps.map((step, index) => {
-                            const name = objects.find((item) => item.id === step.object)?.name;
-                            return (
-                                <li key={step.object}>
-                                    <strong>{name} · {step.kind}</strong>
-                                    {warnings.has(step.object) && <p role="alert">{warnings.get(step.object)}</p>}
-                                    <div className="row">
-                                        <button
-                                            aria-label={'Move ' + name + ' earlier'}
-                                            disabled={!index}
-                                            onClick={() => swap(step, steps[index - 1])}
-                                        >
-                                            ↑ Earlier
-                                        </button>
-                                        <button
-                                            aria-label={'Move ' + name + ' later'}
-                                            disabled={index === steps.length - 1}
-                                            onClick={() => swap(step, steps[index + 1])}
-                                        >
-                                            ↓ Later
-                                        </button>
-                                    </div>
-                                    <label>
-                                        Dialogue
-                                        <input
-                                            aria-label={name + ' dialogue'}
-                                            maxLength={112}
-                                            placeholder="Use instructions"
-                                            value={step.dialogue ?? ''}
-                                            onChange={(e) => speak(step, e.target.value)}
-                                        />
-                                    </label>
-                                </li>
-                            );
-                        })}
-                    </ol>
-                </>
-            )}
         </>
+    );
+}
+
+interface QuestStepProps {
+    readonly step: Objective;
+    readonly name: string | undefined;
+    readonly warning: string | undefined;
+    readonly earlier: boolean;
+    readonly later: boolean;
+    readonly move: (direction: -1 | 1) => void;
+    readonly speak: (dialogue: string) => void;
+}
+function QuestStep({ step, name, warning, earlier, later, move, speak }: QuestStepProps) {
+    return (
+        <li>
+            <strong>{name} · {step.kind}</strong>
+            {warning && <p role="alert">{warning}</p>}
+            <div className="row">
+                <button
+                    aria-label={'Move ' + name + ' earlier'}
+                    disabled={!earlier}
+                    onClick={() => move(-1)}
+                >
+                    ↑ Earlier
+                </button>
+                <button
+                    aria-label={'Move ' + name + ' later'}
+                    disabled={!later}
+                    onClick={() => move(1)}
+                >
+                    ↓ Later
+                </button>
+            </div>
+            <label>
+                Dialogue
+                <input
+                    aria-label={name + ' dialogue'}
+                    maxLength={112}
+                    placeholder="Use instructions"
+                    value={step.dialogue ?? ''}
+                    onChange={(e) => speak(e.target.value)}
+                />
+            </label>
+        </li>
     );
 }

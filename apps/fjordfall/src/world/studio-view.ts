@@ -27,6 +27,13 @@ export interface StudioView {
     readonly returnWorld: string | undefined;
     readonly world: FjordWorld;
     readonly testing?: {
+        readonly world: FjordWorld;
+        readonly kind: 'game';
+        readonly label?: never;
+        readonly source?: never;
+        readonly candidate?: never;
+    } | {
+        readonly kind: 'object';
         readonly candidate?: WorldObject;
         readonly world: FjordWorld;
         readonly label: string;

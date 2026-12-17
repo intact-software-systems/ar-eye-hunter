@@ -83,7 +83,7 @@ function TrialInstructions({ studio, hud, muted }: { studio: Studio; hud: Displa
 
 export function PlayControls({ studio, reset }: { studio: Studio; reset?: () => void; }) {
     const trial = studio.snapshot().testing;
-    if (trial) {
+    if (trial?.kind === 'object') {
         return (
             <>
                 <button onClick={() => studio.finishTest(false)}>Back</button>
@@ -115,7 +115,7 @@ export function PlayControls({ studio, reset }: { studio: Studio; reset?: () => 
                     {studio.room.access.paused ? 'Resume' : 'Pause'}
                 </button>
             )}
-            <button onClick={() => studio.mode('Build')}>Edit world</button>
+            <button onClick={() => trial ? studio.finishTest(false) : studio.mode('Build')}>Edit world</button>
             {reset && (
                 <button aria-label="Reset" onClick={reset}>
                     <RotateCcw />
