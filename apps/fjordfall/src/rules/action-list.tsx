@@ -1,9 +1,17 @@
-import { ArrowDown, ArrowUp, Trash2 } from 'lucide-react';
-import { useLayoutEffect, useRef, type ReactNode } from 'react';
+import {
+    ArrowDown,
+    ArrowUp,
+    Trash2
+} from 'lucide-react';
+import {
+    useLayoutEffect,
+    useRef,
+    type ReactNode
+} from 'react';
 
 import { SELF } from './object-rule.ts';
 import type { RuleAction } from './rule-actions.ts';
-import { type RuleDraft } from './rule-draft.ts';
+import type { RuleDraft } from './rule-draft.ts';
 import type { RuleFormProps } from './rule-editor.tsx';
 import { ActionFields } from './rule-fields.tsx';
 import { TargetPicker } from './target-picker.tsx';
@@ -13,6 +21,13 @@ export interface BlockView {
     readonly labels: readonly string[];
     readonly expanded: number | undefined;
     readonly select: (index?: number) => void;
+}
+
+interface ActionOrderProps {
+    readonly actions: RuleDraft['actions'];
+    readonly index: number;
+    readonly move: (from: number, to: number) => void;
+    readonly remove: () => void;
 }
 
 export function Block({ view, index, children }: { view?: BlockView; index: number; children: ReactNode; }) {
@@ -49,23 +64,28 @@ export function ActionList(
     const { objects } = studio.snapshot().world;
     const animated = !!item.parts?.some((part) => part.clip) ||
         objects.some((other) => other.parts?.some((p) => p.clip));
+
     function move(from: number, to: number) {
         const reordered = actions.slice();
         reordered.splice(to, 0, ...reordered.splice(from, 1));
         blocks?.select(to + 2);
         change({ ...draft, actions: reordered });
     }
+
     return (
         <>
             {actions.map((action, index) => {
                 const target = action?.target === SELF ? item : objects.find((other) => other.id === action?.target);
+
                 function replace(next: RuleAction | undefined) {
                     change({ ...draft, actions: actions.toSpliced(index, 1, next) });
                 }
+
                 return (
                     <Block key={index} view={blocks} index={index + 2}>
-                        <div className="action">
+                        <div className="action" role="group" aria-label={'Action ' + (index + 1)}>
                             <ActionFields
+                                step={index + 1}
                                 animated={animated}
                                 parts={target?.parts}
                                 names={target && (action?.kind === 'Set variable' || action?.kind === 'Add to variable')
@@ -74,6 +94,9 @@ export function ActionList(
                                 action={action}
                                 change={replace}
                             />
+                            {action && !action.target && (
+                                <p className="target-hint">Choose a target for {action.kind}.</p>
+                            )}
                             {action && !['Drive', 'Wait', 'Give item', 'Join team'].includes(action.kind) &&
                                 <TargetPicker studio={studio} item={item} action={action} change={replace} />}
                             <ActionOrder
@@ -93,12 +116,6 @@ export function ActionList(
     );
 }
 
-interface ActionOrderProps {
-    readonly actions: RuleDraft['actions'];
-    readonly index: number;
-    readonly move: (from: number, to: number) => void;
-    readonly remove: () => void;
-}
 function ActionOrder({ actions, index, move, remove }: ActionOrderProps) {
     if (actions.length < 2) {
         return null;

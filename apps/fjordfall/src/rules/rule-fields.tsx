@@ -1,5 +1,11 @@
 import type { ObjectPart } from '../parts/part-selection.ts';
-import { SELF, triggers, variableChecks, type RuleCondition, type RuleTrigger } from './object-rule.ts';
+import {
+    SELF,
+    triggers,
+    variableChecks,
+    type RuleCondition,
+    type RuleTrigger
+} from './object-rule.ts';
 import {
     actions,
     animationActions,
@@ -24,11 +30,18 @@ interface NumberFieldProps {
 }
 
 interface ActionFieldsProps {
+    readonly step: number;
     readonly names: readonly string[];
     readonly animated: boolean;
     readonly parts?: readonly ObjectPart[];
     readonly action: RuleAction | undefined;
     readonly change: (action: RuleAction | undefined) => void;
+}
+
+interface VariableNameProps {
+    readonly names: readonly string[];
+    readonly value: string;
+    readonly change: (name: string) => void;
 }
 
 const conditions: readonly RuleCondition['kind'][] = [
@@ -47,7 +60,8 @@ export function TriggerFields({ draft, change }: RuleFieldsProps) {
     return (
         <>
             <label>
-                When<select
+                <strong>When</strong>
+                <select
                     autoFocus
                     value={when?.trigger ?? ''}
                     onChange={(event) => change({ ...draft, when: toTrigger(event.target.value) })}
@@ -91,7 +105,12 @@ export function ConditionFields({ draft, change, names }: RuleFieldsProps & { na
     return (
         <>
             <label>
-                If<select
+                <strong>
+                    If <small id="rule-optional">optional</small>
+                </strong>
+                <select
+                    aria-label="If"
+                    aria-describedby="rule-optional"
                     value={condition?.kind ?? ''}
                     onChange={(event) => change({ ...draft, condition: toCondition(event.target.value, condition) })}
                 >
@@ -136,11 +155,13 @@ export function ConditionFields({ draft, change, names }: RuleFieldsProps & { na
     );
 }
 
-export function ActionFields({ action, change, parts, animated, names }: ActionFieldsProps) {
+export function ActionFields({ step, action, change, parts, animated, names }: ActionFieldsProps) {
     return (
         <>
             <label>
-                Then<select
+                <strong>Then {step}</strong>
+                <select
+                    aria-label="Then"
                     value={action?.kind ?? ''}
                     onChange={(event) => change(toAction(event.target.value, action))}
                 >
@@ -161,7 +182,7 @@ export function ActionFields({ action, change, parts, animated, names }: ActionF
     );
 }
 
-function ActionDetails({ action, change, parts, names }: Omit<ActionFieldsProps, 'animated'>) {
+function ActionDetails({ action, change, parts, names }: Omit<ActionFieldsProps, 'animated' | 'step'>) {
     return (
         <>
             {action && isAnimationAction(action)
@@ -214,12 +235,6 @@ function ActionDetails({ action, change, parts, names }: Omit<ActionFieldsProps,
             )}
         </>
     );
-}
-
-interface VariableNameProps {
-    readonly names: readonly string[];
-    readonly value: string;
-    readonly change: (name: string) => void;
 }
 
 function VariableName({ names, value, change }: VariableNameProps) {
