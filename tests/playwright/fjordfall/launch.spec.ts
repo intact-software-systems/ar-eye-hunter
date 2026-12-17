@@ -1,5 +1,12 @@
 import { expect, test } from '@playwright/test';
-import { button, picture, worldFile } from './studio-controls.ts';
+
+import {
+    button,
+    drawBoot,
+    picture,
+    worldFile
+} from './studio-controls.ts';
+
 for (
     const [kind, action, ability] of [
         ['Bird', 'Take flight', 'Fly'],
@@ -93,4 +100,61 @@ test('launch chooser rejects dry ground for boats, cancels cleanly and places on
     await expect(page.getByRole('heading', { name: 'Objects · 0', exact: true })).toBeVisible();
     await button(page, 'Create').click();
     await expect(button(page, 'Bring to life')).toBeVisible();
+});
+
+test('continue the same drawing after cancelling a flight', async ({ page }) => {
+    await page.goto('/');
+    await button(page, 'Start drawing').click();
+    await button(page, 'Draw mine').click();
+    await drawBoot(page);
+    await button(page, 'Make 3D').click();
+    await expect(button(page, 'Saved')).toBeVisible();
+    const original = (await worldFile(page)).world;
+    await button(page, 'Close').click();
+
+    for (const name of ['Bring to life', 'Fly', 'Choose world', 'Sky Islands', 'Cancel']) {
+        await button(page, name).click();
+    }
+    await button(page, 'Worlds').click();
+    await button(page, 'Home').click();
+    await page.reload();
+    await button(page, 'Continue').click();
+    await expect(button(page, 'Bring to life')).toBeVisible();
+    expect((await worldFile(page)).world).toEqual(original);
+});
+
+test('steer a trout over Sky Islands and reopen its original draft from Home', async ({ page }) => {
+    await page.goto('/');
+    await button(page, 'Start drawing').click();
+    await button(page, 'Try the trout').click();
+    await button(page, 'Make 3D').click();
+    const name = page.getByLabel('Object name');
+    await name.fill('Luna');
+    await name.press('Enter');
+    await expect(page.getByText('Draft saved', { exact: true })).toBeVisible();
+    const original = (await worldFile(page)).world;
+    await button(page, 'Close').click();
+
+    for (const action of ['Bring to life', 'Fly', 'Choose world', 'Sky Islands', 'Take flight']) {
+        await button(page, action).click();
+    }
+    await expect(button(page, 'Exit Luna')).toBeVisible();
+    await button(page, 'Map').click();
+    await page.getByLabel('World map').press('Shift+ArrowUp');
+    await button(page, 'Guide me').click();
+    const directions = page.getByLabel('Waypoint directions');
+    await expect(directions).toContainText('Ahead');
+    await page.keyboard.down('w');
+    await page.keyboard.down('d');
+    await expect(directions).toContainText('Left');
+    await page.keyboard.up('d');
+    await page.keyboard.up('w');
+
+    await button(page, 'Edit world').click();
+    await button(page, 'Worlds').click();
+    await button(page, 'Home').click();
+    await page.reload();
+    await button(page, 'Open Fjordfall').click();
+    await expect(name).toHaveValue('Luna');
+    expect((await worldFile(page)).world).toEqual(original);
 });
