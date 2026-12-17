@@ -3,7 +3,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import type { ALMessage } from '@shared/al-contracts/al-contract.ts';
 
 import '../../../setup-browser-indexeddb.ts';
-import type { InboundTestRuntime, InboundTestStorage } from '../inbound-runtime-test-fixture.ts';
+import { INBOUND_TEST_SOURCE, type InboundTestRuntime, type InboundTestStorage } from '../inbound-runtime-test-fixture.ts';
 import {
     bestEffort,
     createHeldTrackFixture,
@@ -211,6 +211,30 @@ describe('a session whose conversation mixes copies with and without repair', { 
     });
 });
 
+// D1109's entry rule, as on `main`: a first copy that owes no start enters the track at itself, and nothing below it is
+// told, also where an earlier copy arrived first but could not be saved: its retry finds it stale or superseded.
+describe('a session whose first copy arrived but could not be saved before the next copy entered', () => {
+    it.each([
+        ['sent without repair', unrepaired(1), unrepaired(2), 'Ordering runtime rejected message as stale'],
+        [
+            'of one latest-wins key',
+            session({ seq: 1, priorSeq: 0, supersedenceKey: 'feed' }),
+            session({ seq: 2, priorSeq: 1, supersedenceKey: 'feed' }),
+            'Message superseded by 2'
+        ]
+    ])('%s, enters at 2 and drops the retried 1 untold', async (_form, first, second, rejection) => {
+        const fixture = createFixture('memory');
+        const refusal = vi.spyOn(fixture.stores.admissionStore, 'commitBundle').mockResolvedValue('conflict');
+        await fixture.runtime.admitIncomingMessage(first, INBOUND_TEST_SOURCE);
+        refusal.mockRestore();
+        const outcome = await runSteps(fixture, [second, ...seconds(15)]);
+
+        expect(outcome).toEqual({ delivered: [2], resynchronized: [] });
+        expect(readSkips(fixture)).toEqual([]);
+        expect(readAdmissionOutcomes(fixture, '1')).toEqual(['pending pending-admission', `rejected ${rejection}`]);
+    });
+});
+
 function createFixture(storage: InboundTestStorage): InboundTestRuntime {
     fixtureCount += 1;
     return createHeldTrackFixture({ name: `session-unrepaired-gap-${fixtureCount}`, orderingObserver: 'addressed', storage });
@@ -224,6 +248,11 @@ function unrepaired(seq: number): ALMessage {
 /** The copy as a sender that recorded nothing for this page sends it: its record names no prior. */
 function withoutPrior(msg: ALMessage): ALMessage {
     return { ...msg, ordering: { orderingKey: 'chat', seq: msg.ordering!.seq } };
+}
+
+/** The outcome and reason of each admission of the copy with `msgId`, in order. */
+function readAdmissionOutcomes(fixture: InboundTestRuntime, msgId: string): readonly string[] {
+    return fixture.diagnostics.flatMap((event) => event.kind === 'admission-outcome' && event.msgId === msgId ? [`${event.outcome} ${event.reason}`] : []);
 }
 
 function seconds(count: number): readonly Step[] {

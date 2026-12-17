@@ -190,6 +190,13 @@ interface CaseState {
     readonly told: Set<number>;
     /** The highest sequence a copy admitted so far may have found missing, 0 before one. */
     foundThrough: number;
+    /** Whether any copy's admission committed yet. */
+    admitted: boolean;
+    /**
+     * The sequence the lane reported the track entered at by admitting it as the track's first copy, a copy that owed no
+     * start; sequences below it are not told (D1109), also where an earlier copy arrived but could not be saved first.
+     */
+    entrySeq: number | undefined;
     readonly faults: Set<string>;
     readonly refusedCompletions: Set<number>;
     listening: boolean;
@@ -208,6 +215,8 @@ export async function runSessionGapRuleCase(input: SessionGapRuleCase): Promise<
         arrived: new Set(),
         told: new Set(),
         foundThrough: 0,
+        admitted: false,
+        entrySeq: undefined,
         faults: new Set(),
         refusedCompletions: new Set(),
         listening: true
@@ -289,6 +298,12 @@ function createReceiver(receiver: Lane, name: string, state: CaseState): Inbound
             state.resyncs += 1;
         },
         onDiagnostic: (event) => {
+            if (event.kind === 'ordering-position' && event.status === 'entered' && !state.admitted) {
+                state.entrySeq ??= event.seq;
+            }
+            if (event.kind === 'admission-outcome' && event.outcome === 'committed') {
+                state.admitted = true;
+            }
             if (event.kind !== 'ordering-skip') {
                 return;
             }
@@ -466,7 +481,7 @@ async function runTail(
 /**
  * What the case promised: the last copy delivered, nothing out of order on a page, nothing twice but where a refused
  * completion commit repeats it, no resync, no sequence given up before 7 s after it opened, and each copy that arrived
- * above the position delivered or told skipped, not both but after a reload, which tells what the page delivered before.
+ * above the position, and not below the track's entry, delivered or told skipped, not both but after a reload, which tells what the page delivered before.
  */
 function toOutcomeFaults(staging: Staging, state: CaseState): readonly string[] {
     const faults = new Set(state.faults);
@@ -489,7 +504,7 @@ function toOutcomeFaults(staging: Staging, state: CaseState): readonly string[] 
     }
     const delivered = new Set(all);
     for (const seq of state.arrived) {
-        if (!delivered.has(seq) && !state.told.has(seq)) {
+        if (!delivered.has(seq) && !state.told.has(seq) && seq >= (state.entrySeq ?? 0)) {
             faults.add('arrived-untold');
         }
         if (delivered.has(seq) && state.told.has(seq) && staging.reloadAtMs === undefined) {
