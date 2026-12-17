@@ -512,6 +512,7 @@ function observeAtServer(copy: ALMessage, snapshot: ALOrderingTrackSnapshot | un
         selfPeerId: 'server',
         bufferedPriorSeqs: {},
         liveHeldWaitedSeqs: {},
+        sessionCopy: { completedThrough: 0, stored: false, expiresAtMs: Number.MAX_SAFE_INTEGER, carrier: 'ws' },
         evictedTrack: false,
         latestWins: false,
         repairsGaps: true

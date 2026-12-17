@@ -8,7 +8,17 @@ import {
     it
 } from 'vitest';
 
-const RECORD_HOLDING_2: ALSessionConversation = { lastContiguousSeq: 0, bufferedSeqs: [2], updatedAtMs: 1_000, gaps: [] };
+const RECORD_HOLDING_2: ALSessionConversation = {
+    lastContiguousSeq: 0,
+    bufferedSeqs: [2],
+    updatedAtMs: 1_000,
+    gaps: [],
+    orderingKey: 'conversation',
+    senderId: 'sender',
+    epoch: 0,
+    arrived: [],
+    notices: []
+};
 
 describe('AL admission policy transitions', () => {
     it('reports only the newly contiguous sequence while peeking buffered releases', () => {
@@ -18,6 +28,7 @@ describe('AL admission policy transitions', () => {
             selfPeerId: 'receiver',
             bufferedPriorSeqs: {},
             liveHeldWaitedSeqs: { 2: 1 },
+            sessionCopy: { completedThrough: 0, stored: false, expiresAtMs: Number.MAX_SAFE_INTEGER, carrier: 'ws' },
             evictedTrack: false,
             latestWins: false,
             repairsGaps: true,

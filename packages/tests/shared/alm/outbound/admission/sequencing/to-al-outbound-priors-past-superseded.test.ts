@@ -190,6 +190,7 @@ function observeAt(snapshot: ALOrderingTrackSnapshot | undefined, msg: ALMessage
         selfPeerId: 'b',
         bufferedPriorSeqs: {},
         liveHeldWaitedSeqs: {},
+        sessionCopy: { completedThrough: 0, stored: false, expiresAtMs: Number.MAX_SAFE_INTEGER, carrier: 'ws' },
         evictedTrack: false,
         latestWins: true,
         repairsGaps: true
@@ -197,7 +198,17 @@ function observeAt(snapshot: ALOrderingTrackSnapshot | undefined, msg: ALMessage
 }
 
 function positionAt(lastContiguousSeq: number): ALSessionConversation {
-    return { lastContiguousSeq, bufferedSeqs: [], updatedAtMs: NOW_MS, gaps: [] };
+    return {
+        lastContiguousSeq,
+        bufferedSeqs: [],
+        updatedAtMs: NOW_MS,
+        gaps: [],
+        orderingKey: 'conversation',
+        senderId: 'sender',
+        epoch: 0,
+        arrived: [],
+        notices: []
+    };
 }
 
 /** Origin `a`'s copy of `seq` on its latest-wins pose track, its record naming each member's prior. */

@@ -563,7 +563,17 @@ async function enqueueMintedSeq(
 /** What a recipient holding `lastContiguousSeq` on the track reads from a delivered copy. */
 function observeAtRecipient(message: ALMessage, selfPeerId: string, lastContiguousSeq: number) {
     const nowMs = Date.now();
-    const record: ALSessionConversation = { lastContiguousSeq, bufferedSeqs: [], updatedAtMs: nowMs, gaps: [] };
+    const record: ALSessionConversation = {
+        lastContiguousSeq,
+        bufferedSeqs: [],
+        updatedAtMs: nowMs,
+        gaps: [],
+        orderingKey: 'conversation',
+        senderId: 'sender',
+        epoch: 0,
+        arrived: [],
+        notices: []
+    };
     return computeALOrderingObservation({
         snapshot: record,
         msg: message,
@@ -575,6 +585,7 @@ function observeAtRecipient(message: ALMessage, selfPeerId: string, lastContiguo
         selfPeerId,
         bufferedPriorSeqs: {},
         liveHeldWaitedSeqs: {},
+        sessionCopy: { completedThrough: 0, stored: false, expiresAtMs: Number.MAX_SAFE_INTEGER, carrier: 'ws' },
         evictedTrack: false,
         latestWins: false,
         repairsGaps: true

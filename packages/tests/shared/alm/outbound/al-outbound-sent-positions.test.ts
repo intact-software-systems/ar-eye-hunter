@@ -500,7 +500,17 @@ async function waitForOneSendWaiting(stores: OutboundTestStores, msgId: string):
 /** How `recipientPeerId`, holding the track through `lastContiguousSeq`, orders the copy. */
 function observeAtPosition(message: ALMessage, recipientPeerId: string, lastContiguousSeq: number): ALOrderingAcceptance {
     const nowMs = Date.now();
-    const record: ALSessionConversation = { lastContiguousSeq, bufferedSeqs: [], updatedAtMs: nowMs, gaps: [] };
+    const record: ALSessionConversation = {
+        lastContiguousSeq,
+        bufferedSeqs: [],
+        updatedAtMs: nowMs,
+        gaps: [],
+        orderingKey: 'conversation',
+        senderId: 'sender',
+        epoch: 0,
+        arrived: [],
+        notices: []
+    };
     return computeALOrderingObservation({
         msg: message,
         snapshot: record,
@@ -512,6 +522,7 @@ function observeAtPosition(message: ALMessage, recipientPeerId: string, lastCont
         selfPeerId: recipientPeerId,
         bufferedPriorSeqs: {},
         liveHeldWaitedSeqs: {},
+        sessionCopy: { completedThrough: 0, stored: false, expiresAtMs: Number.MAX_SAFE_INTEGER, carrier: 'ws' },
         evictedTrack: false,
         latestWins: true,
         repairsGaps: true

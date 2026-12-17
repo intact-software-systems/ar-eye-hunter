@@ -122,7 +122,7 @@ export function describeALInboundBufferedSlotExpiryContract(backend: ALInboundBu
             expect(torn).toEqual(late);
         });
 
-        it('reads a delivery whose next copy expires as one past a missing copy', async () => {
+        it('reads a delivery whose next copy expires, with no notice below it, as one past a missing copy', async () => {
             const pair = await seedTrackPair(createStores, 2, []);
             expireBeforeMessageRead(pair);
 
@@ -130,7 +130,7 @@ export function describeALInboundBufferedSlotExpiryContract(backend: ALInboundBu
             pair.clock.nowMs = pair.expiresAtMs;
             const late = await pair.late.stores.admissionStore.readOrderedDelivery(pair.trackKey, 3, 'addressed');
 
-            expect(torn).toEqual({ completedThrough: 1, predecessor: { kind: 'resync-required' } });
+            expect(torn).toEqual({ completedThrough: 1, predecessor: undefined });
             expect(torn).toEqual(late);
         });
 

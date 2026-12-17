@@ -7,6 +7,7 @@ import {
     type ALInboundCommitBundle
 } from '@shared/alm/inbound/al-inbound-admission-store.ts';
 import type { AcksControlValue } from '@shared/alm/inbound/control/al-inbound-control-rows.ts';
+import type { ALSessionConversation } from '@shared/alm/inbound/session-conversation/al-session-conversation.ts';
 import { describe, expect, it } from 'vitest';
 
 const MSG_ID = 'msg-invalid-control-value';
@@ -255,21 +256,45 @@ describe('validateALInboundAdmissionMutation delivery progress', () => {
         expect(validateALInboundAdmissionMutation(looked, bundle, 'passed')).toEqual(issues);
     });
 
-    it('refuses a look\'s progress move where the position did not move', () => {
-        const looked: ALInboundAdmissionMutation = { ...progress, value: { ...progress.value, completedThrough: 3 } };
-        const held: ALInboundAdmissionMutation = {
-            kind: 'set-ordering',
-            trackKey,
-            snapshot: { lastContiguousSeq: 4, bufferedSeqs: [], updatedAtMs: 1 }
+    /** A session's record at 4, holding the notices `[from, through]` still to tell. */
+    function toToldRecord(notices: readonly (readonly [number, number])[]): ALInboundAdmissionMutation {
+        const snapshot: ALSessionConversation = {
+            orderingKey: 'chat',
+            senderId: 'sender',
+            epoch: 0,
+            lastContiguousSeq: 4,
+            bufferedSeqs: [],
+            updatedAtMs: 1,
+            gaps: [],
+            arrived: [],
+            notices: notices.map(([fromSeq, throughSeq]) => ({
+                fromSeq,
+                throughSeq,
+                reason: 'gave-up' as const,
+                carrier: 'ws' as const,
+                message: { senderId: 'sender', msgId: 'copy' },
+                telling: null
+            }))
         };
-        const bundle = toMovingBundle([held, looked]);
+        return { kind: 'set-ordering', trackKey, snapshot };
+    }
+
+    // A look that told its app of sequences moves the progress past them, its position unmoved.
+    it.each([
+        { name: 'past the notices it removes', notices: [], completedThrough: 3, issues: [] },
+        { name: 'to the position, past what it told', notices: [], completedThrough: 4, issues: [] },
+        { name: 'not past a notice the record keeps', notices: [[3, 3] as const], completedThrough: 3, issues: [OUTSIDE_OBSERVATIONS] },
+        { name: 'below a notice the record keeps', notices: [[4, 4] as const], completedThrough: 3, issues: [] }
+    ])('moves a look\'s progress where the position did not move, $name', ({ notices, completedThrough, issues }) => {
+        const looked: ALInboundAdmissionMutation = { ...progress, value: { ...progress.value, completedThrough } };
+        const bundle = toMovingBundle([toToldRecord(notices), looked]);
         const observed = {
             ...bundle.observations,
             ordering: { ...bundle.observations.ordering!, snapshot: { lastContiguousSeq: 4, bufferedSeqs: [], updatedAtMs: 0 } }
         };
 
         expect(validateALInboundAdmissionMutation(looked, { ...bundle, observations: observed }, 'passed'))
-            .toEqual([OUTSIDE_OBSERVATIONS]);
+            .toEqual(issues);
     });
 
     it.each([

@@ -227,7 +227,17 @@ function wsLegFrame(seq: number, originPriorSeqByRecipient: Readonly<Record<stri
 function observeAt(recipientPeerId: string, lastContiguousSeq: number, copy: ALMessage) {
     const nowMs = Date.now();
     // A session's record with no gap open.
-    const snapshot: ALSessionConversation = { lastContiguousSeq, bufferedSeqs: [], updatedAtMs: nowMs, gaps: [] };
+    const snapshot: ALSessionConversation = {
+        lastContiguousSeq,
+        bufferedSeqs: [],
+        updatedAtMs: nowMs,
+        gaps: [],
+        orderingKey: 'conversation',
+        senderId: 'sender',
+        epoch: 0,
+        arrived: [],
+        notices: []
+    };
     return computeALOrderingObservation({
         snapshot,
         msg: copy,
@@ -239,6 +249,7 @@ function observeAt(recipientPeerId: string, lastContiguousSeq: number, copy: ALM
         selfPeerId: recipientPeerId,
         bufferedPriorSeqs: {},
         liveHeldWaitedSeqs: {},
+        sessionCopy: { completedThrough: 0, stored: false, expiresAtMs: Number.MAX_SAFE_INTEGER, carrier: 'ws' },
         evictedTrack: false,
         latestWins: false,
         repairsGaps: true

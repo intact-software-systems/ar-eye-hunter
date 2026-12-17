@@ -169,7 +169,15 @@ describe('the WS server\'s gate on a browser origin\'s track, whose sequences th
     });
 
     it('never lets a session read a carrier prior: only the server orders a carrier\'s own sequences', () => {
-        const record: ALSessionConversation = { ...positionAt(1), gaps: [] };
+        const record: ALSessionConversation = {
+            ...positionAt(1),
+            orderingKey: 'conversation',
+            senderId: 'sender',
+            epoch: 0,
+            gaps: [],
+            arrived: [],
+            notices: []
+        };
         const acceptance = observeAt('addressed', record, wsLegCopy(4, 1));
 
         expect(acceptance.observation).toMatchObject({ status: 'gap', missingRanges: [{ from: 2, to: 3 }] });
@@ -194,6 +202,7 @@ function observeAt(
         selfPeerId: 'server',
         bufferedPriorSeqs,
         liveHeldWaitedSeqs: {},
+        sessionCopy: { completedThrough: 0, stored: false, expiresAtMs: Number.MAX_SAFE_INTEGER, carrier: 'ws' },
         evictedTrack: track.evictedTrack,
         latestWins: false,
         repairsGaps: true

@@ -5,7 +5,8 @@ import {
     toALSessionGapTerms,
     type ALSessionConversation,
     type ALSessionGap,
-    type ALSessionGapTerms
+    type ALSessionGapTerms,
+    type ALSessionNotice
 } from '@shared/alm/inbound/session-conversation/al-session-conversation.ts';
 import {
     computeALSessionArrival,
@@ -24,24 +25,48 @@ const TERMS: ALSessionGapTerms = {
     ask: { toPeerId: 'origin', traceId: 'trace', signsForRecipient: true }
 };
 
-/** A conversation at `lastContiguousSeq`, holding `bufferedSeqs`, its open gaps written `[from, through]` under `TERMS`. */
+/** The conversation every case is of. */
+const NAME = { orderingKey: 'chat', senderId: 'origin', epoch: 0 };
+
+/** A notice written `[from, through, reason]`, as a step stores it: untold, named by the copy it names. */
+type NoticeEntry = readonly [number, number, ALSessionNotice['reason']];
+
+/**
+ * A conversation at `lastContiguousSeq`, holding `bufferedSeqs`, each stored and live until far ahead, its open gaps
+ * written `[from, through]` under `TERMS`, and its untold `notices`.
+ */
 function conversation(
     lastContiguousSeq: number,
     bufferedSeqs: readonly number[],
-    gaps: readonly (readonly [number, number])[]
+    gaps: readonly (readonly [number, number])[],
+    notices: readonly NoticeEntry[] = []
 ): ALSessionConversation {
     return {
+        ...NAME,
         lastContiguousSeq,
         bufferedSeqs,
         updatedAtMs: NOW_MS - 1_000,
-        gaps: gaps.map(([from, to]) => ({ from, to, ...TERMS }))
+        gaps: gaps.map(([from, to]) => ({ from, to, ...TERMS })),
+        arrived: bufferedSeqs.map((seq) => ({ seq, expiresAtMs: NOW_MS + 60_000, message: STORED_MESSAGE })),
+        notices: notices.map(toNoticeEntry)
     };
+}
+
+const STORED_MESSAGE = { senderId: 'origin', msgId: 'stored' };
+
+function toNoticeEntry([fromSeq, throughSeq, reason]: NoticeEntry): ALSessionNotice {
+    return { fromSeq, throughSeq, reason, carrier: 'ws', message: STORED_MESSAGE, telling: null };
+}
+
+/** A record's notices as `[from, through, reason]`. */
+function toNoticeEntries(record: ALSessionConversation): readonly NoticeEntry[] {
+    return record.notices.map((notice) => [notice.fromSeq, notice.throughSeq, notice.reason] as const);
 }
 
 interface ArrivalCase {
     readonly name: string;
     readonly before: ALSessionConversation | undefined;
-    readonly copy: ALSessionArrival;
+    readonly copy: Pick<ALSessionArrival, 'seq' | 'priorSeq'>;
     readonly startOwed?: boolean;
     /** Absent, every held copy is live and waits on the sequence before it. */
     readonly liveHeldWaitedSeqs?: Readonly<Record<number, number>>;
@@ -53,19 +78,31 @@ interface ArrivalCase {
     readonly missingRanges: readonly (readonly [number, number])[];
 }
 
+/** A copy of the case's conversation that the admission does not store, so the record's stored copies stay its own. */
+function toArrival(copy: Pick<ALSessionArrival, 'seq' | 'priorSeq'>): ALSessionArrival {
+    return { ...copy, expiresAtMs: NOW_MS + 60_000, carrier: 'ws', message: STORED_MESSAGE, stored: false };
+}
+
+/** The record as a case states it: its stored copies are stated by the cases that are about them. */
+function withoutStored(step: ReturnType<typeof computeALSessionArrival>): unknown {
+    return step.status === 'resync-required' ? step : { ...step, next: { ...step.next, arrived: [] } };
+}
+
 function expectArrival(arrival: ArrivalCase): void {
     const step = computeALSessionArrival({
         conversation: arrival.before,
-        copy: arrival.copy,
+        name: NAME,
+        copy: toArrival(arrival.copy),
+        completedThrough: 0,
         startOwed: arrival.startOwed ?? false,
         liveHeldWaitedSeqs: arrival.liveHeldWaitedSeqs ??
             Object.fromEntries((arrival.before?.bufferedSeqs ?? []).map((seq) => [seq, seq - 1])),
         nowMs: NOW_MS
     });
 
-    expect(step).toEqual({
+    expect(withoutStored(step)).toEqual({
         status: arrival.status,
-        next: { ...arrival.after, updatedAtMs: NOW_MS },
+        next: { ...arrival.after, updatedAtMs: NOW_MS, arrived: [] },
         openedGaps: (arrival.openedGaps ?? []).map(([from, to]) => ({ from, to })),
         releasableSeqs: arrival.releasableSeqs,
         missingRanges: arrival.missingRanges.map(([from, to]) => ({ from, to }))
@@ -188,11 +225,11 @@ describe('an arrival: what lies between the highest known sequence below the cop
 describe('an arrival with no record of the conversation', () => {
     it.each<ArrivalCase>([
         {
-            name: 'enters at a recorded copy that owes no start',
+            name: 'enters at a recorded copy that owes no start, and tells the conversation starts there',
             before: undefined,
             copy: { seq: 41, priorSeq: 40 },
             status: 'entered',
-            after: conversation(41, [], []),
+            after: conversation(41, [], [], [[1, 40, 'started-here']]),
             releasableSeqs: [],
             missingRanges: []
         },
@@ -250,32 +287,32 @@ describe('the position: the highest known sequence below the lowest open gap', (
             missingRanges: []
         },
         {
-            name: 'stops below a held copy whose slot is gone past sequences sent to others while a live one waits on it',
+            name: 'passes a held copy whose slot is gone past sequences sent to others, telling it expired in its place',
             before: conversation(2, [5, 6], [[3, 3]]),
             copy: { seq: 3, priorSeq: 2 },
             liveHeldWaitedSeqs: { 6: 5 },
             status: 'in-order',
-            after: conversation(3, [5, 6], []),
-            releasableSeqs: [],
+            after: conversation(6, [], [], [[5, 5, 'held-message-expired']]),
+            releasableSeqs: [6],
             missingRanges: []
         },
         {
-            name: 'passes a held copy whose slot is gone from the sequence before it, releasing the live one that waits on it',
+            name: 'passes a held copy whose slot is gone, telling it expired, and releases the live one that waits on it',
             before: conversation(2, [4, 5], [[3, 3]]),
             copy: { seq: 3, priorSeq: 2 },
             liveHeldWaitedSeqs: { 5: 4 },
             status: 'in-order',
-            after: conversation(5, [], []),
+            after: conversation(5, [], [], [[4, 4, 'held-message-expired']]),
             releasableSeqs: [5],
             missingRanges: []
         },
         {
-            name: 'passes a held copy whose slot is gone where no delivery waits on it, as one a newer message replaced',
+            name: 'passes a held copy whose slot is gone where no delivery waits on it, telling it expired',
             before: conversation(2, [4, 5], [[3, 3]]),
             copy: { seq: 3, priorSeq: 2 },
             liveHeldWaitedSeqs: { 5: 3 },
             status: 'in-order',
-            after: conversation(5, [], []),
+            after: conversation(5, [], [], [[4, 4, 'held-message-expired']]),
             releasableSeqs: [5],
             missingRanges: []
         },
@@ -295,7 +332,9 @@ describe('an arrival keeps the terms of each gap it cuts', () => {
     it('keeps both parts of a split gap under the gap\'s own terms', () => {
         const step = computeALSessionArrival({
             conversation: conversation(2, [10], [[3, 9]]),
-            copy: { seq: 6, priorSeq: 4 },
+            name: NAME,
+            copy: toArrival({ seq: 6, priorSeq: 4 }),
+            completedThrough: 0,
             startOwed: false,
             liveHeldWaitedSeqs: { 10: 9 },
             nowMs: NOW_MS + 500
@@ -343,10 +382,9 @@ interface DueCase {
     readonly maySkip?: boolean;
     /** Absent, 4 and 6 are held and live, each waiting on the sequence before it. */
     readonly held?: Readonly<{ bufferedSeqs: readonly number[]; liveHeldWaitedSeqs: Readonly<Record<number, number>>; }>;
-    /** The released copy at or below the position whose delivery is still owed; absent, none. */
-    readonly owedSeq?: number;
-    readonly expected: Pick<ALSessionDueStep, 'changed' | 'releasableSeqs' | 'passedPriorSeqs' | 'completesThrough' | 'skippedRanges' | 'nextLookAtMs'> & {
+    readonly expected: Pick<ALSessionDueStep, 'changed' | 'releasableSeqs' | 'skippedRanges' | 'nextLookAtMs'> & {
         readonly position: number;
+        readonly notices: readonly NoticeEntry[];
         readonly gaps: readonly ALSessionGap[];
         readonly asks: readonly (readonly [number, number])[];
     };
@@ -362,15 +400,14 @@ function gap(from: number, to: number, dueFrom = 0, terms: ALSessionGapTerms = T
 
 function expectDue(due: DueCase): void {
     const before: ALSessionConversation = {
-        lastContiguousSeq: 2,
-        bufferedSeqs: due.held?.bufferedSeqs ?? [4, 6],
+        ...conversation(2, due.held?.bufferedSeqs ?? [4, 6], []),
         updatedAtMs: NOW_MS,
         gaps: due.gaps
     };
     const step = computeALSessionDue({
         conversation: before,
         liveHeldWaitedSeqs: due.held?.liveHeldWaitedSeqs ?? { 4: 3, 6: 5 },
-        lastOwedSeq: due.owedSeq,
+        completedThrough: 2,
         carrier: due.carrier ?? 'ws',
         maySkip: due.maySkip ?? true,
         nowMs: NOW_MS + due.atMs
@@ -379,11 +416,10 @@ function expectDue(due: DueCase): void {
     expect({
         changed: step.changed,
         releasableSeqs: step.releasableSeqs,
-        passedPriorSeqs: step.passedPriorSeqs,
-        completesThrough: step.completesThrough,
         skippedRanges: step.skippedRanges,
         nextLookAtMs: step.nextLookAtMs,
         position: step.next.lastContiguousSeq,
+        notices: toNoticeEntries(step.next),
         gaps: step.next.gaps,
         asks: step.asks.map((ask) => [ask.gap.from, ask.requestNumber] as const)
     }).toEqual(due.expected);
@@ -399,8 +435,7 @@ describe('a look at a conversation: each gap asks at its times and the lowest is
             expected: {
                 changed: false,
                 releasableSeqs: [],
-                passedPriorSeqs: {},
-                completesThrough: {},
+                notices: [],
                 skippedRanges: [],
                 nextLookAtMs: NOW_MS + 1_000,
                 position: 2,
@@ -415,8 +450,7 @@ describe('a look at a conversation: each gap asks at its times and the lowest is
             expected: {
                 changed: false,
                 releasableSeqs: [],
-                passedPriorSeqs: {},
-                completesThrough: {},
+                notices: [],
                 skippedRanges: [],
                 nextLookAtMs: NOW_MS + 11_000,
                 position: 2,
@@ -431,8 +465,7 @@ describe('a look at a conversation: each gap asks at its times and the lowest is
             expected: {
                 changed: true,
                 releasableSeqs: [],
-                passedPriorSeqs: {},
-                completesThrough: {},
+                notices: [],
                 skippedRanges: [],
                 nextLookAtMs: NOW_MS + 3_000,
                 position: 2,
@@ -447,8 +480,7 @@ describe('a look at a conversation: each gap asks at its times and the lowest is
             expected: {
                 changed: true,
                 releasableSeqs: [],
-                passedPriorSeqs: {},
-                completesThrough: {},
+                notices: [],
                 skippedRanges: [],
                 nextLookAtMs: NOW_MS + 7_000,
                 position: 2,
@@ -463,8 +495,7 @@ describe('a look at a conversation: each gap asks at its times and the lowest is
             expected: {
                 changed: true,
                 releasableSeqs: [4],
-                passedPriorSeqs: { 4: 2 },
-                completesThrough: {},
+                notices: [[3, 3, 'gave-up']],
                 skippedRanges: [{ from: 3, to: 3 }],
                 nextLookAtMs: NOW_MS + 7_500,
                 position: 4,
@@ -479,80 +510,41 @@ describe('a look at a conversation: each gap asks at its times and the lowest is
             expected: {
                 changed: true,
                 releasableSeqs: [4, 6],
-                passedPriorSeqs: { 4: 2, 6: 4 },
-                completesThrough: {},
+                notices: [[3, 3, 'gave-up'], [5, 5, 'gave-up']],
                 skippedRanges: [{ from: 3, to: 3 }, { from: 5, to: 5 }],
-                nextLookAtMs: undefined,
+                nextLookAtMs: NOW_MS + 60_000,
                 position: 6,
                 gaps: [],
                 asks: []
             }
         },
         {
-            name: 'a skip passes a held copy that expired and releases the live copy past it, which now follows the one before',
+            name: 'a skip passes a held copy that expired, telling it after the gap, and releases the live copy past it',
             gaps: [gap(3, 3, 2)],
             atMs: 7_000,
             held: { bufferedSeqs: [4, 5, 6], liveHeldWaitedSeqs: { 4: 3, 6: 5 } },
             expected: {
                 changed: true,
                 releasableSeqs: [4, 6],
-                passedPriorSeqs: { 4: 2, 6: 4 },
-                completesThrough: {},
+                notices: [[3, 3, 'gave-up'], [5, 5, 'held-message-expired']],
                 skippedRanges: [{ from: 3, to: 3 }],
-                nextLookAtMs: undefined,
+                nextLookAtMs: NOW_MS + 60_000,
                 position: 6,
                 gaps: [],
                 asks: []
             }
         },
         {
-            name: 'a skip passes held copies that expired after the last live one, whose completion reaches them',
+            name: 'a skip passes held copies that expired after the last live one, telling each',
             gaps: [gap(3, 3, 2)],
             atMs: 7_000,
             held: { bufferedSeqs: [4, 5, 6], liveHeldWaitedSeqs: { 4: 3 } },
             expected: {
                 changed: true,
                 releasableSeqs: [4],
-                passedPriorSeqs: { 4: 2 },
-                completesThrough: { 4: 6 },
+                notices: [[3, 3, 'gave-up'], [5, 5, 'held-message-expired'], [6, 6, 'held-message-expired']],
                 skippedRanges: [{ from: 3, to: 3 }],
-                nextLookAtMs: undefined,
-                position: 6,
-                gaps: [],
-                asks: []
-            }
-        },
-        {
-            name: 'a skip that releases nothing makes the delivery still owed below it reach the new position',
-            gaps: [gap(3, 3, 2)],
-            atMs: 7_000,
-            held: { bufferedSeqs: [], liveHeldWaitedSeqs: {} },
-            owedSeq: 2,
-            expected: {
-                changed: true,
-                releasableSeqs: [],
-                passedPriorSeqs: {},
-                completesThrough: { 2: 3 },
-                skippedRanges: [{ from: 3, to: 3 }],
-                nextLookAtMs: undefined,
-                position: 3,
-                gaps: [],
-                asks: []
-            }
-        },
-        {
-            name: 'a skip that releases a copy makes that copy, not the delivery owed below it, reach past the expired ones',
-            gaps: [gap(3, 3, 2)],
-            atMs: 7_000,
-            held: { bufferedSeqs: [4, 5, 6], liveHeldWaitedSeqs: { 4: 3 } },
-            owedSeq: 2,
-            expected: {
-                changed: true,
-                releasableSeqs: [4],
-                passedPriorSeqs: { 4: 2 },
-                completesThrough: { 4: 6 },
-                skippedRanges: [{ from: 3, to: 3 }],
-                nextLookAtMs: undefined,
+                nextLookAtMs: NOW_MS + 60_000,
                 position: 6,
                 gaps: [],
                 asks: []
@@ -566,8 +558,7 @@ describe('a look at a conversation: each gap asks at its times and the lowest is
             expected: {
                 changed: true,
                 releasableSeqs: [6],
-                passedPriorSeqs: {},
-                completesThrough: { 6: 8 },
+                notices: [[3, 3, 'gave-up']],
                 skippedRanges: [{ from: 3, to: 3 }],
                 nextLookAtMs: NOW_MS + 11_000,
                 position: 8,
@@ -583,8 +574,7 @@ describe('a look at a conversation: each gap asks at its times and the lowest is
             expected: {
                 changed: false,
                 releasableSeqs: [],
-                passedPriorSeqs: {},
-                completesThrough: {},
+                notices: [],
                 skippedRanges: [],
                 nextLookAtMs: NOW_MS + 9_000,
                 position: 2,
@@ -600,8 +590,7 @@ describe('a look at a conversation: each gap asks at its times and the lowest is
             expected: {
                 changed: false,
                 releasableSeqs: [],
-                passedPriorSeqs: {},
-                completesThrough: {},
+                notices: [],
                 skippedRanges: [],
                 nextLookAtMs: NOW_MS + 7_000,
                 position: 2,
@@ -617,10 +606,9 @@ describe('a look at a conversation: each gap asks at its times and the lowest is
             expected: {
                 changed: true,
                 releasableSeqs: [4, 6],
-                passedPriorSeqs: { 4: 2, 6: 4 },
-                completesThrough: {},
+                notices: [[3, 3, 'gave-up']],
                 skippedRanges: [{ from: 3, to: 3 }],
-                nextLookAtMs: undefined,
+                nextLookAtMs: NOW_MS + 60_000,
                 position: 6,
                 gaps: [],
                 asks: []
@@ -633,8 +621,7 @@ describe('a look at a conversation: each gap asks at its times and the lowest is
             expected: {
                 changed: false,
                 releasableSeqs: [],
-                passedPriorSeqs: {},
-                completesThrough: {},
+                notices: [],
                 skippedRanges: [],
                 nextLookAtMs: NOW_MS + 7_000,
                 position: 2,
@@ -676,7 +663,9 @@ describe('the limits an arrival is refused at', () => {
     it('refuses a copy that would ask for more than the repair window', () => {
         expect(computeALSessionArrival({
             conversation: undefined,
-            copy: { seq: 300, priorSeq: undefined },
+            name: NAME,
+            copy: toArrival({ seq: 300, priorSeq: undefined }),
+            completedThrough: 0,
             startOwed: false,
             liveHeldWaitedSeqs: {},
             nowMs: NOW_MS
@@ -689,7 +678,9 @@ describe('the limits an arrival is refused at', () => {
 
         expect(computeALSessionArrival({
             conversation: conversation(1, held, gaps),
-            copy: { seq: 4, priorSeq: 3 },
+            name: NAME,
+            copy: toArrival({ seq: 4, priorSeq: 3 }),
+            completedThrough: 0,
             startOwed: false,
             liveHeldWaitedSeqs: Object.fromEntries(held.map((seq) => [seq, seq - 1])),
             nowMs: NOW_MS

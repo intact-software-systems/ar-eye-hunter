@@ -848,7 +848,17 @@ function readCopy(socket: SimulatedWebSocket, msgId: string): ALMessage {
 function observeAtMember(message: ALMessage, selfPeerId: string, lastContiguousSeq: number) {
     const nowMs = Date.now();
     // A session's record with no gap open.
-    const snapshot: ALSessionConversation = { lastContiguousSeq, bufferedSeqs: [], updatedAtMs: nowMs, gaps: [] };
+    const snapshot: ALSessionConversation = {
+        lastContiguousSeq,
+        bufferedSeqs: [],
+        updatedAtMs: nowMs,
+        gaps: [],
+        orderingKey: 'conversation',
+        senderId: 'sender',
+        epoch: 0,
+        arrived: [],
+        notices: []
+    };
     return computeALOrderingObservation({
         snapshot,
         msg: message,
@@ -860,6 +870,7 @@ function observeAtMember(message: ALMessage, selfPeerId: string, lastContiguousS
         selfPeerId,
         bufferedPriorSeqs: {},
         liveHeldWaitedSeqs: {},
+        sessionCopy: { completedThrough: 0, stored: false, expiresAtMs: Number.MAX_SAFE_INTEGER, carrier: 'ws' },
         evictedTrack: false,
         latestWins: false,
         repairsGaps: true

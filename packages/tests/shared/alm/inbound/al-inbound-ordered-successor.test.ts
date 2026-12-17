@@ -153,8 +153,8 @@ describe('the batch that completed an ordered delivery', () => {
     // Pins that an expired successor is not handed on, and that the copy after it is still answered by the rotation as
     // it is without a hand-on. Here the queue no longer returns the expired row, so the hand-on finds none to reserve; the
     // claim's own expiry check is pinned at the selector. A hand-on cannot skip to message 3 either: its readiness waits
-    // on message 2.
-    it('hands on no expired successor, and the copy after it is answered resync-required', async () => {
+    // on message 2, until the session's look tells the app 2 expired.
+    it('hands on no expired successor, and the copy after it is delivered once the expired one is told', async () => {
         vi.useFakeTimers({ toFake: ['Date'] });
         onTestFinished(() => {
             vi.useRealTimers();
@@ -176,11 +176,12 @@ describe('the batch that completed an ordered delivery', () => {
         hold.release();
         await runInboundWorkDueNow(fixture);
 
-        expect(readReceivedSeqs(fixture)).toEqual([1]);
         const drain = readClaimingDrains(fixture).find((event) => event.claimedEffectIds.includes(toDispatchId(first)))!;
         expect(drain.claimedEffectIds).not.toContain(toDispatchId(second));
         expect(drain.promoted).toBe(0);
-        expect(readNackReasons(fixture, third.id.msgId)).toEqual(['resync-required']);
+        await runInboundWorkDueNow(fixture);
+        expect(readReceivedSeqs(fixture)).toEqual([1, 3]);
+        expect(readNackReasons(fixture, third.id.msgId)).toEqual([]);
     });
 });
 

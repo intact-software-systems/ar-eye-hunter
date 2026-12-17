@@ -17,11 +17,16 @@ export interface ToldSkip {
     readonly reason: ToldSkipReason;
 }
 
-/**
- * The one place the tests hear the skips a session tells its app: the runtime input that passes each to `onSkip`.
- * `main` tells an app of no skip, so nothing is connected and every skip reads as untold; the session's skip callback
- * that slice 2 of #1195 adds is connected here, and nowhere else.
- */
+/** The one place the tests hear the skips a session tells its app: the runtime input that passes each to `onSkip`. */
 export function toToldSkipListener(onSkip: (skip: ToldSkip) => void): Partial<CreateInboundTestRuntimeInput> {
-    return {};
+    return {
+        onOrderingSkip: (skip) =>
+            onSkip({
+                orderingKey: skip.orderingKey,
+                senderId: skip.senderId,
+                fromSeq: skip.fromSeq,
+                throughSeq: skip.throughSeq,
+                reason: skip.reason
+            })
+    };
 }

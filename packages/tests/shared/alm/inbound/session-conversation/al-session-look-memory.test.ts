@@ -9,9 +9,14 @@ const LISTED_AT_MS = 3_000;
 /** A record holding one gap of the lane's carrier, which asks first at `asksAtMs`. */
 function toConversation(asksAtMs: number): ALSessionConversation {
     return {
+        orderingKey: 'chat',
+        senderId: 'sender',
+        epoch: 0,
         lastContiguousSeq: 1,
         bufferedSeqs: [3],
         updatedAtMs: 0,
+        arrived: [],
+        notices: [],
         gaps: [{
             from: 2,
             to: 2,
