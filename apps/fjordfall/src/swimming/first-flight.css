@@ -1,0 +1,18 @@
+.first-flight {
+    display: grid;
+    grid-template-columns: auto minmax(0, 1fr);
+    align-items: center;
+    gap: 8px;
+    text-align: left;
+    overflow-wrap: anywhere;
+}
+.first-flight button.primary {
+    min-height: 48px;
+    padding: 8px 12px;
+}
+.first-flight .ability-icon { width: 24px; height: 24px; }
+.first-flight [role=status] { grid-column: 1/-1; }
+
+@media (max-height: 480px) and (orientation: landscape) {
+    .swim-workshop:has(.first-flight) .swim-window { max-height: 68dvh; }
+}

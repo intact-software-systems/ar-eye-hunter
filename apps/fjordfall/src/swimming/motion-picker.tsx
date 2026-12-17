@@ -16,6 +16,7 @@ import { saveAnimation, wholeCreation } from '../parts/animation-track.ts';
 import { createClip } from '../parts/animation.ts';
 import { createWorld, type WorldObject } from '../world/fjord-world.ts';
 import type { Studio } from '../world/studio.ts';
+import { FirstFlight } from './first-flight.tsx';
 
 const motions = [
     { name: 'Bob', Icon: ArrowUpDown },
@@ -56,22 +57,12 @@ interface PickerProps {
 
 export function MotionPicker(props: PickerProps) {
     const { item, choice, previewing, paused, toggle, launch, recipes } = props;
-    const { swim, travel, choose, speed, changeSpeed, studio, quick, close } = props;
+    const { swim, travel, choose, studio } = props;
     const swimming = previewing && !choice;
-    function keep() {
-        if (quick && saveAnimation({ studio, item }, { ...quick.motion, clip: { ...quick.motion.clip, speed } })) {
-            close();
-        }
-    }
     const suggestion = useMemo(() => swimming && suggestSwimmer(item), [item, swimming]);
-    const previous = item.parts?.find((part) => part.whole);
-    const blocked = previous?.hidden || previous?.locked
-        ? 'This whole creation motion is hidden or locked.'
-        : !previous && item.parts?.length === 32
-        ? 'Free a part slot before adding whole creation motion.'
-        : undefined;
     return (
         <div className="motion-controls">
+            {!choice && <FirstFlight studio={studio} source={item} />}
             <MotionGrid swimming={swimming} swim={swim} travel={travel} choice={choice} choose={choose} />
             <div className="row life-options">
                 <button onClick={props.face}>
@@ -84,31 +75,48 @@ export function MotionPicker(props: PickerProps) {
             {previewing && <button onClick={toggle}>{paused ? 'Resume preview' : 'Pause preview'}</button>}
             {!choice && <span>{suggestion ? 'That tail looks ready to swim.' : 'Choose how your creation moves.'}
             </span>}
-            {choice && (
-                <>
-                    {choice === 'Bob' && (
-                        <small>
-                            Your creation rises and falls on its own. To launch players, choose Abilities → Springboard.
-                        </small>
-                    )}
-                    <label>
-                        Speed<input
-                            aria-label="Motion speed"
-                            type="range"
-                            min=".25"
-                            max="3"
-                            step=".25"
-                            value={speed}
-                            onChange={(e) => changeSpeed(e.target.valueAsNumber)}
-                        />
-                        {speed}×
-                    </label>
-                    {blocked && <span role="alert">{blocked}</span>}
-                    {previous && !blocked && <small>This replaces {previous.clip?.name} on the whole creation.</small>}
-                    <button className="primary" disabled={!!blocked} onClick={keep}>Keep {choice}</button>
-                </>
-            )}
+            {choice && <MotionSettings {...props} choice={choice} />}
         </div>
+    );
+}
+
+function MotionSettings(
+    { item, studio, quick, close, choice, speed, changeSpeed }: PickerProps & { readonly choice: QuickMotion; }
+) {
+    function keep() {
+        if (quick && saveAnimation({ studio, item }, { ...quick.motion, clip: { ...quick.motion.clip, speed } })) {
+            close();
+        }
+    }
+    const previous = item.parts?.find((part) => part.whole);
+    const blocked = previous?.hidden || previous?.locked
+        ? 'This whole creation motion is hidden or locked.'
+        : !previous && item.parts?.length === 32
+        ? 'Free a part slot before adding whole creation motion.'
+        : undefined;
+    return (
+        <>
+            {choice === 'Bob' && (
+                <small>
+                    Your creation rises and falls on its own. To launch players, choose Abilities → Springboard.
+                </small>
+            )}
+            <label>
+                Speed<input
+                    aria-label="Motion speed"
+                    type="range"
+                    min=".25"
+                    max="3"
+                    step=".25"
+                    value={speed}
+                    onChange={(e) => changeSpeed(e.target.valueAsNumber)}
+                />
+                {speed}×
+            </label>
+            {blocked && <span role="alert">{blocked}</span>}
+            {previous && !blocked && <small>This replaces {previous.clip?.name} on the whole creation.</small>}
+            <button className="primary" disabled={!!blocked} onClick={keep}>Keep {choice}</button>
+        </>
     );
 }
 

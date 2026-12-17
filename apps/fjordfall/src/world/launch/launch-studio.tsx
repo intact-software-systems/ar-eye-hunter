@@ -2,6 +2,7 @@ import { useLayoutEffect, useRef, useState } from 'react';
 
 import type { CompanionMovement } from '../../play/travelling-companion.ts';
 import { Thumbnail } from '../../rules/target-picker.tsx';
+import type { Terrain } from '../../terrain/landscapes.ts';
 import { starterTerrain } from '../../terrain/starter-terrain.ts';
 import { WorldChoices } from '../../terrain/world-choices.tsx';
 import { createWorld, projectName, type WorldObject } from '../fjord-world.ts';
@@ -37,6 +38,14 @@ export interface LaunchChoice {
     readonly initial: LaunchSearch | Launch;
 }
 
+export function createLaunchWorld(studio: Studio, landscape: Terrain['landscape']) {
+    return {
+        ...createWorld(studio.nextId()),
+        name: projectName(landscape, studio.snapshot().worlds),
+        terrain: starterTerrain(landscape)
+    };
+}
+
 function suggestedMovement(source: WorldObject): CompanionMovement {
     if (source.swim) {
         return 'Swim';
@@ -68,19 +77,12 @@ interface PlacementInput {
 function useLaunchPlacement({ studio, kind, source, model, companion }: PlacementInput) {
     const [choice, setChoice] = useState<LaunchChoice>();
     const [error, report] = useState('');
-    const view = studio.snapshot();
     function select(destination: Destination) {
         if (!kind) {
             return;
         }
-        const world = typeof destination === 'string'
-            ? {
-                ...createWorld(studio.nextId()),
-                name: projectName(destination, view.worlds),
-                terrain: starterTerrain(destination)
-            }
-            : destination;
-        const initial = prepareLaunch({ source: model, kind, destination: world, nextId: () => studio.nextId() });
+        const world = typeof destination === 'string' ? createLaunchWorld(studio, destination) : destination;
+        const initial = prepareLaunch({ source: model, kind, destination: world, nextId: studio.nextId });
         if (typeof initial === 'string') {
             report(initial);
             return;
