@@ -184,7 +184,7 @@ export interface ALSessionDueStep {
     /** The gaps given up, lowest first. */
     readonly skippedRanges: readonly ALSeqRange[];
     readonly asks: readonly ALSessionDueAsk[];
-    /** When this lane looks again; `undefined` with no gap left it looks at. */
+    /** When this lane looks again (`computeALSessionLookAtMs`); `undefined` with no gap and no passed stored copy left. */
     readonly nextLookAtMs: number | undefined;
     /** The lowest gap's give-up passed and it may not be skipped: the next look waits `AL_SESSION_BLOCKED_LOOK_DELAY_MS`. */
     readonly blocked: boolean;

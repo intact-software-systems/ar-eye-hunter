@@ -77,8 +77,8 @@ export interface ALSessionNotice {
  * gaps still open above the position, lowest first, the copies stored and not yet known delivered, and the notices
  * still to tell, lowest first. A gap lists only sequences a record said were sent to this session, so what was sent to
  * others is never asked for, however later arrivals split or fill it. A gap keeps its terms when an arrival splits it,
- * and gaps that touch keep theirs apart. It is stored where the WS server stores its snapshot; a session reads a row
- * without gaps, which the version before wrote, as no record.
+ * and gaps that touch keep theirs apart. It is stored where the WS server stores its snapshot, which lists no gaps
+ * (`isALSessionConversation`).
  */
 export interface ALSessionConversation extends ALOrderingTrackSnapshot, ALSessionConversationName {
     readonly gaps: readonly ALSessionGap[];
