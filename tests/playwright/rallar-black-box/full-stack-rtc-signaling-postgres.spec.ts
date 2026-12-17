@@ -30,6 +30,10 @@ import { computeRtcPoolPressure } from '../../../packages/shared-test/rallar-bb-
 import type { RtcSignalingTrace } from '../../../packages/shared-test/rallar-bb-test/distributed-artifact-analysis/rtc-signaling/compute-rtc-signaling-trace.ts';
 import { computeRtcTeardownReport } from '../../../packages/shared-test/rallar-bb-test/distributed-artifact-analysis/rtc-signaling/compute-rtc-teardown-report.ts';
 import { computeRetryFleet } from '../../../packages/shared-test/rallar-bb-test/distributed-artifact-analysis/rtc-signaling/receiver/compute-retry-fleet.ts';
+import {
+    computeSocketClosures,
+    type BrowserSocketSnapshot
+} from '../../../packages/shared-test/rallar-bb-test/distributed-artifact-analysis/rtc-signaling/receiver/compute-socket-closures.ts';
 import { computeRtcTransactions } from '../../../packages/shared-test/rallar-bb-test/distributed-artifact-analysis/rtc-signaling/transactions/compute-rtc-transactions.ts';
 import { AL_VOLATILE_STORE_EVICTION_INTERVAL_MS } from '../../../packages/shared/alm/ALStoreRetention.ts';
 import { isApiJsonObject, type ApiJsonValue } from '../../../packages/shared/api/api-json-value.ts';
@@ -203,6 +207,32 @@ test('measures 75-agent signaling across three API replicas sharing PostgreSQL',
         const pressure = pools.map((pool, index) => computeRtcPoolPressure(records[index], pool));
         await writeFile(join(storage, 'analysis', 'rtc-pool.json'), JSON.stringify(pressure, null, 2), { mode: 0o600 });
         const journals = new Set(await readdir(storage));
+        if (process.env.RALLAR_BLACK_BOX_SCHEDULING_DELAY === 'dispatch-control') {
+            const replicas = await Promise.all(apiUrls.map(async (url, index) => {
+                const agents = expectedAgents.filter((agent) => replicaByAgent[agent] === index);
+                const browsers = await Promise.all(agents.map(async (agent): Promise<BrowserSocketSnapshot[]> => {
+                    const file = 'browser-ws-' + agent + '.json';
+                    return journals.has(file) ? JSON.parse(await readFile(join(storage, file), 'utf8')) : [];
+                }));
+                const server = await readJournal(join(storage, 'api-' + new URL(url).port, 'socket.jsonl'));
+                return {
+                    expected: agents.length,
+                    evidence: computeSocketClosures({
+                        browsers,
+                        server,
+                        timings: records[index],
+                        firstCleanupAtEpochMs: teardown.firstCleanupAtEpochMs
+                    })
+                };
+            }));
+            await writeFile(join(storage, 'analysis', 'rtc-sockets.json'), JSON.stringify(replicas, null, 2), {
+                mode: 0o600
+            });
+            for (const { expected, evidence } of replicas) {
+                expect.soft(evidence?.observedAgents, 'Missing browser socket observations').toBe(expected);
+                expect.soft(evidence?.serverOpens, 'Missing API socket observations').toBeGreaterThanOrEqual(expected);
+            }
+        }
         if (replay) {
             const observations = new Map<string, string>();
             for (const agent of expectedAgents) {

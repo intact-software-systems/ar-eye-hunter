@@ -18,6 +18,7 @@ export interface RtcTeardownReport extends LaneOverlap {
     readonly cleanupBeforeOutcomeReleaseAgents: number;
     readonly closingLayoutAgents: number;
     readonly missingClosingLayoutAgents: number;
+    readonly firstCleanupAtEpochMs: number | null;
     readonly firstCleanupAfterLastClosingLayoutMs: number | null;
     readonly openingSendAgents: number;
     readonly closingSendAgents: number;
@@ -60,6 +61,7 @@ export async function computeRtcTeardownReport(input: RtcTeardownReportInput): P
             ).length,
         closingLayoutAgents: layouts.length,
         missingClosingLayoutAgents: missing(layouts.length),
+        firstCleanupAtEpochMs: cleanups.length === expectedAgents && cleanups.length ? Math.min(...cleanups) : null,
         firstCleanupAfterLastClosingLayoutMs: complete ? Math.min(...cleanups) - Math.max(...layouts) : null,
         openingSendAgents:
             agents.filter((agent) =>

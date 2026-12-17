@@ -2,8 +2,8 @@ import { expect, it } from 'vitest';
 
 import { computeRtcTeardownReport } from '../../../shared-test/rallar-bb-test/distributed-artifact-analysis/rtc-signaling/compute-rtc-teardown-report.ts';
 
-function agent(agentId: string) {
-    function event(atEpochMs: number, topic: string, payload: object, replayed = false) {
+function agent(agentId: string, replayed = false) {
+    function event(atEpochMs: number, topic: string, payload: object) {
         return JSON.stringify({
             agentId,
             replayed,
@@ -48,6 +48,7 @@ it('joins desired lane closures to earlier counterpart cleanup across interleave
         observedAgents: 2,
         cleanupAgents: 2,
         closingLayoutAgents: 2,
+        firstCleanupAtEpochMs: 12,
         firstCleanupAfterLastClosingLayoutMs: -4,
         closingSendAgents: 1,
         closingReceiptAgents: 1,
@@ -370,7 +371,7 @@ it('invalidates observed readiness when a desired lane closes and excludes repla
         ...firstSide.slice(0, -1),
         ...secondSide,
         fast.observed(42, 'rtc.lifecycle', { kind: 'lane-close', peerId: 'private-b' }),
-        fast.event(53, 'rallar.browser.realtime.message', { roomRef, remotePeerId: 'private-b', data: closing }, true)
+        agent('private-fast', true).event(53, 'rallar.browser.realtime.message', { roomRef, remotePeerId: 'private-b', data: closing })
     ];
     expect(await measure(rows)).toMatchObject({ allReadyMs: null, readyAgents: 1, receivedEdges: 1, allReceivedMs: null });
 });

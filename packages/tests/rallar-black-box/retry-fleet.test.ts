@@ -43,7 +43,7 @@ it('preserves an untargeted page separately from a missing replay observation', 
     vi.stubGlobal('window', { __readBrowserClaims: () => [], __readRetryReplay: () => null });
     await writeBrowserClaims(page, 'controller-01', directory);
     expect(await readFile(join(storage, 'retry-controller-01.json'), 'utf8')).toBe('null');
-    vi.stubGlobal('window', { __readBrowserClaims: () => [] });
+    vi.stubGlobal('window', { __readBrowserSockets: () => [], __readBrowserClaims: () => [] });
     await expect(writeBrowserClaims(page, 'controller-02', directory)).rejects.toThrow();
     expect(await readFile(join(storage, 'browser-claims-controller-02.jsonl'), 'utf8')).toBe('');
 });

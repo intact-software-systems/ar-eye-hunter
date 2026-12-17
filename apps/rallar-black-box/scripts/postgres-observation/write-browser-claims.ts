@@ -45,6 +45,12 @@ export async function writeBrowserClaims(
         return JSON.stringify({ effectId, stage, atEpochMs, expiresAtMs }) + '\n';
     }).join('');
     await writeFile(file, journal, { flag: 'wx', mode: 0o600 });
+    const sockets = await page.evaluate(() => window.__readBrowserSockets?.());
+    // Preserve independent retry evidence. The fleet report gates missing socket observations.
+    await writeFile(join(dirname(file), 'browser-ws-' + agentId + '.json'), JSON.stringify(sockets ?? []), {
+        flag: 'wx',
+        mode: 0o600
+    });
     const mode = readRetryReplayMode(process.env);
     if (mode) {
         const replay = await page.evaluate(() => window.__readRetryReplay?.());

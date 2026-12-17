@@ -95,11 +95,11 @@ function matchesAnswerer({ report, initial, timing, retry }: AnswererMatch): boo
         return retirement != null && retirement >= timing.submittedAtEpochMs &&
             retirement - timing.submittedAtEpochMs <= 5000;
     }
-    // A successful connection can cancel the watchdog. A before trial need not retire.
+    // A renewed watchdog can outlive either release. Do not select late trials on failure.
     return mode === 'before'
         ? activeAtRelease
-        : retirement != null && retirement > timing.submittedAtEpochMs &&
-            retirement < retryAnswerHold.releasedAtEpochMs;
+        : activeAtRelease || (retirement != null && retirement > timing.submittedAtEpochMs &&
+            retirement < retryAnswerHold.releasedAtEpochMs);
 }
 
 function measure(trace: RtcSignalingTrace, agent: string, report: CompleteReplay) {

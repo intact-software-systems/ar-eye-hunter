@@ -1,6 +1,7 @@
 import { writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 
+import { observeApiSockets } from './observe-api-sockets.ts';
 import { enableQueueObservation, installQueueObservation } from './postgres-wait-queue.ts';
 import { successfulEnqueueTime } from './successful-enqueue-time.ts';
 
@@ -18,6 +19,12 @@ export async function replayRtcSchedulingDelay(
         (mode !== 'control' && mode !== 'stall' && !dispatchMode)
     ) {
         throw new Error('Scheduling treatment requires one isolated local PostgreSQL fleet');
+    }
+    if (mode === 'dispatch-control') {
+        // Resolve the same adapter instance that the API copies into its Bun.serve options.
+        const api = new URL('../../../api-v1/package.json', import.meta.url);
+        const { websocket } = await import(import.meta.resolve('hono/bun', api.href));
+        observeApiSockets(directory, websocket);
     }
     if (PORT !== new URL(primary).port) {
         return;

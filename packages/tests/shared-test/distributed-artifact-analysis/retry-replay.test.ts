@@ -331,3 +331,15 @@ it('credits the first later bilateral establishment through unique links even af
     expect(measure([later, later]).laterEstablishmentNegotiationIndex).toBeNull();
     expect(measure([{ ...later, previousNegotiationIndex: 0 }]).laterEstablishmentNegotiationIndex).toBeNull();
 });
+
+it('counts a late delivery when the same answering peer survives past its original deadline', () => {
+    const t = trace();
+    for (const row of t.negotiations) {
+        row.answerTiming.answerer.retiringAtEpochMs = 60000;
+    }
+    expect(computeRetryReplay(t, journals(after), 'after').samples[0]).toMatchObject({
+        verified: true,
+        releaseMinusDeadlineMs: 400,
+        releaseMinusOriginalRetirementMs: -26600
+    });
+});
