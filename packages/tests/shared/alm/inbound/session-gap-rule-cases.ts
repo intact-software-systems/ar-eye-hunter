@@ -44,7 +44,7 @@ export async function runSessionGapRuleCase(input: SessionGapRuleCase): Promise<
     if (staging.stages.has('refused-at-delivery')) {
         await runRefusedAtDelivery(run);
     }
-    await readFinalPositions(run);
+    await readFinalPositions(run, 'case');
     return { faults: toOutcomeFaults(run.state, staging.stages) };
 }
 
@@ -108,7 +108,7 @@ async function reloadPage(run: CaseRun, stage: 'reload-kept' | 'reload-fresh' | 
         return;
     }
     await closePages(run, [0, 1]);
-    await readFinalPositions(run);
+    await readFinalPositions(run, 'life');
     const fresh = toStores(run.input, run.staging, run.state.conversations[0]!.lives.length);
     run.stores = [fresh, fresh];
     for (const conversation of run.state.conversations) {

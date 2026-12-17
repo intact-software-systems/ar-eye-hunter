@@ -338,9 +338,18 @@ export async function look(run: CaseRun): Promise<void> {
     checkGaps(run.state, new Map(positions));
 }
 
-export async function readFinalPositions(run: CaseRun): Promise<void> {
+/**
+ * The position each conversation's store life reached. A life that ends because its page reloads with fresh stores
+ * passed only what its deliveries and notices completed: the copies its position passed above that were still owed,
+ * and go with the store, which no app that follows knows of.
+ */
+export async function readFinalPositions(run: CaseRun, ending: 'case' | 'life'): Promise<void> {
+    const store = run.stores[0].admissionStore;
     for (const conversation of run.state.conversations) {
-        const position = await run.stores[0].admissionStore.readOrderingSnapshot(conversation.trackKey, Date.now());
-        conversation.lives.at(-1)!.position = position?.lastContiguousSeq;
+        const position = (await store.readOrderingSnapshot(conversation.trackKey, Date.now()))?.lastContiguousSeq;
+        const completed = position === undefined || ending === 'case'
+            ? undefined
+            : (await store.readOrderedDelivery(conversation.trackKey, position + 1, 'addressed')).completedThrough;
+        conversation.lives.at(-1)!.position = completed === undefined ? position : Math.min(position!, completed);
     }
 }
