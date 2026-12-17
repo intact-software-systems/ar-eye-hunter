@@ -104,12 +104,17 @@ it('does not extend a setup for another offer on the same generation', async () 
 it('removes the renewed watch on explicit cleanup', async () => {
     const { sender, receiver, answering } = await pair();
     await receiver.receive(await offer(sender));
-    const timeouts = vi.fn();
-    receiver.service.onRtcPeerLifecycleDo('timeouts', { onCreated: vi.fn(), onDeleted: vi.fn(), onConnectTimeout: timeouts });
+    const lifecycle: string[] = [];
+    receiver.service.onRtcPeerLifecycleDo('cleanup', {
+        onCreated: (peer) => lifecycle.push('created ' + peer.peerId),
+        onDeleted: (peer) => lifecycle.push('deleted ' + peer.peerId),
+        onConnectTimeout: (peer) => lifecycle.push('timed out ' + peer.peerId)
+    });
     receiver.service.disconnectPeer('a');
     expect(answering.connectionState).toBe('closed');
     await vi.advanceTimersByTimeAsync(31000);
-    expect(timeouts).not.toHaveBeenCalled();
+    expect(receiver.service.readPeer('a')).toBeUndefined();
+    expect(lifecycle).toEqual(['deleted a']);
 });
 
 it('ignores a superseded offer and keeps the original deadline', async () => {
