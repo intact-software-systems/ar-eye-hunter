@@ -111,6 +111,8 @@ export interface CreateInboundTestStoresInput {
     readonly reportDeliveredMarkers?: (markers: number) => void;
     /** Absent keeps the default retention. */
     readonly retention?: ALRuntimeStoreRetentionConfig;
+    /** How long a track lives from its last progress; absent, a minute. */
+    readonly orderingTrackTtlMs?: number;
 }
 
 export interface InboundTestBackendStores {
@@ -138,7 +140,7 @@ export function createInboundTestBackendStores(input: CreateInboundTestStoresInp
                 nowMs: Date.now,
                 namespace: input.namespace,
                 backend,
-                orderingTrackTtlMs: 60_000,
+                orderingTrackTtlMs: input.orderingTrackTtlMs ?? 60_000,
                 supersedenceTrackTtlMs: 60_000,
                 retention: normalizeALRuntimeStoreRetention(input.retention),
                 maxOrderingTracks: input.maxOrderingTracks,
