@@ -2,12 +2,18 @@ import * as THREE from 'three';
 
 import { groundLevel } from '../../terrain/voxel-world.ts';
 import type { GroundPoint, WorldObject } from '../../world/fjord-world.ts';
-import { BuildCamera } from '../camera/build-camera.ts';
-import { type CameraView } from '../camera/camera-framing.ts';
-import { Workshop } from './workshop.ts';
-
+import type { BuildCamera } from '../camera/build-camera.ts';
+import type { CameraView } from '../camera/camera-framing.ts';
 import type { SceneStage } from '../rendering/scene-stage.ts';
 import { stream } from '../rendering/stage-terrain.ts';
+import { Workshop } from './workshop.ts';
+
+interface MotionStage extends Pick<SceneStage, 'animation' | 'settle' | 'draw'> {
+    readonly reducedMotion: Pick<MediaQueryList, 'matches'>;
+}
+
+type RevealStage = MotionStage & Pick<SceneStage, 'workshop' | 'objects' | 'scene' | 'disposed' | 'build'>;
+
 export function edit(
     stage: SceneStage,
     options: Omit<BuildCamera.Workspace, 'companions'> & { companions?: readonly WorldObject[]; }
@@ -39,12 +45,8 @@ export function edit(
         stage.scene.background = stage.workshop.sky;
         stage.scene.fog = null;
         stage.workshop.frame(item);
-        const mesh = stage.objects.get(item.id)?.root;
-        if (opened === 'fresh' && mesh) {
-            animate(stage, 800, (progress) => {
-                mesh.scale.z = (item.scale ?? 1) * Math.max(0.015, progress);
-                stage.build.reveal(progress);
-            });
+        if (opened === 'fresh') {
+            revealDrawing(stage, item.id, 'fresh');
         }
     }
     stream(stage, stage.build.center);
@@ -54,30 +56,49 @@ export function edit(
     return opened;
 }
 
-export function finishMotion(stage: SceneStage) {
-    cancelAnimationFrame(stage.animation);
-    stage.settle?.();
-    stage.settle = undefined;
+export function revealDrawing(stage: RevealStage, id: string, source: 'fresh' | 'replay') {
+    const { workshop } = stage;
+    const mesh = stage.objects.get(id)?.root;
+    if (!workshop || !mesh || stage.scene.background !== workshop.sky || stage.disposed) {
+        return;
+    }
+    finishMotion(stage);
+    if (source === 'replay') {
+        stage.build.snap('3D');
+    }
+    animate(stage, 800, (progress) => {
+        workshop.reveal(mesh, progress);
+        stage.build.reveal(progress);
+    });
 }
 
-function animate(stage: SceneStage, duration: number, apply: (progress: number) => void) {
-    finishMotion(stage);
+export function finishMotion(stage: MotionStage) {
+    cancelAnimationFrame(stage.animation);
+    stage.settle?.();
+}
+
+function animate(stage: MotionStage, duration: number, apply: (progress: number) => void) {
     const start = performance.now();
+    const settle = () => {
+        stage.settle = undefined;
+        apply(1);
+        stage.draw();
+    };
     const frame = (time: number) => {
-        const t = stage.reducedMotion.matches ? 1 : Math.min(1, Math.max(0, time - start) / duration);
+        const t = Math.max(0, time - start) / duration;
+        if (stage.reducedMotion.matches || t >= 1) {
+            settle();
+            return;
+        }
         apply(t * t * (3 - 2 * t));
         stage.draw();
-        if (t < 1) {
-            stage.animation = requestAnimationFrame(frame);
-        }
-        else {
-            stage.settle = undefined;
-        }
+        stage.animation = requestAnimationFrame(frame);
     };
-    stage.settle = () => frame(start + duration);
+    stage.settle = settle;
     frame(start);
 }
 export function snap(stage: SceneStage, view: CameraView) {
+    finishMotion(stage);
     animate(stage, 300, (progress) => stage.build.snap(view, progress));
 }
 export function focus(stage: SceneStage, item: WorldObject | undefined) {

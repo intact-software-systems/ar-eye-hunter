@@ -18,23 +18,24 @@ import { type CameraView } from './camera/camera-framing.ts';
 import { type PhotoFocus } from './camera/render-focused-photo.ts';
 import { type CompanionGesture } from './companion-reaction.ts';
 import { type BuildMarker } from './editing/build-markers.ts';
-import { FacePreview } from './face/face-preview.ts';
-import { type GraphicsQuality } from './graphics-quality.ts';
-
 import { displayCreations } from './editing/display-creations.ts';
 import { castRay, groundPoint, inRectangle, pick, placement } from './editing/scene-picking.ts';
-import { edit, finishMotion, focus, orbit, pinch, snap, survey } from './editing/stage-editor.ts';
+import { edit, finishMotion, focus, orbit, pinch, revealDrawing, snap, survey } from './editing/stage-editor.ts';
+import { FacePreview } from './face/face-preview.ts';
+import { type GraphicsQuality } from './graphics-quality.ts';
 import { drawPhoto } from './rendering/draw-frame.ts';
 import { play } from './rendering/play-frame.ts';
 import { SceneStage, type ScenePreview } from './rendering/scene-stage.ts';
 import { environment, freezePreview } from './rendering/stage-terrain.ts';
 import { greetCompanion, meetResident, placeCompanionHome, showWildlife } from './rendering/stage-visitors.ts';
+
 export namespace FjordScene {
     export interface PlayOptions {
         readonly focus?: string;
         readonly walker?: GroundPoint;
     }
 }
+
 export class FjordScene {
     private readonly stage: SceneStage;
 
@@ -98,6 +99,9 @@ export class FjordScene {
 
     edit(options: Omit<BuildCamera.Workspace, 'companions'> & { companions?: readonly WorldObject[]; }) {
         return edit(this.stage, options);
+    }
+    replayDrawing(id: string) {
+        revealDrawing(this.stage, id, 'replay');
     }
     finishMotion() {
         return finishMotion(this.stage);

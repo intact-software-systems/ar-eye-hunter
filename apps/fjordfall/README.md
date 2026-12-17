@@ -937,6 +937,10 @@ For a coloured eye, give the body six blocks of depth and draw the eye on a new 
 **Make 3D** turns the visible layers into blocks. Return to **Draw** before placement to revise the layers and preview the updated model. When you place, release or launch a new solo creation, Fjordfall saves its source drawing and 3D draft in **Worlds → My library → My creations**. Choose **Edit a copy** to work on the layers again. Finish your current drawing or open a new world first. **Place draft copy** uses the finished blocks directly. Room placements stay out of the private library.
 
 **Make 3D** opens a private workshop with the model fitted to the screen.
+Watch the drawing [start on paper](first-play/phone-paper.png) and
+[lift off the page](first-play/phone-rise.png). Drag straight away to take
+over, or choose **Camera → Replay** to see it again with the current shape.
+Reduced motion shows the finished pose immediately.
 Drag empty space to turn it, pinch to zoom and slide two fingers to pan.
 On desktop, use Shift and drag to pan. Press **F** or use **Focus** to find
 the creation. Open **Camera** to drag the cube, choose a face or corner from the angle menu,

@@ -2,6 +2,7 @@ import {
     useEffect,
     useRef,
     useState,
+    type ReactNode,
     type RefObject
 } from 'react';
 
@@ -63,37 +64,42 @@ function useCameraView(scene: FjordScene, cube: RefObject<HTMLDivElement | null>
     return view;
 }
 
-function ViewCube({ scene, studio, cube, view }: Props & CubeProps & { view: CameraView | 'Free'; }) {
+function CameraPresets({ scene, view }: Pick<Props, 'scene'> & { view: CameraView | 'Free'; }) {
     return (
-        <>
-            <ForwardControls scene={scene} studio={studio} view={view} />
-            <div className="presets">
-                {(['3D', 'Front', 'Right', 'Top'] as const).map((name) => (
-                    <button
-                        key={name}
-                        aria-pressed={view === name}
-                        onClick={() => scene.snap(name)}
-                    >
-                        {name === 'Right' ? 'Side' : name}
-                    </button>
-                ))}
-            </div>
-            <div className="orientation" role="group" aria-label="View cube">
-                <CubeDrag scene={scene} cube={cube} />
-                <div className="camera-angle">
-                    {view}
-                    <span>Drawing side</span>
-                </div>
-                <select
-                    aria-label="Choose angle"
-                    value={view}
-                    onChange={(event) => scene.snap(event.target.value as CameraView)}
+        <div className="presets">
+            {(['3D', 'Front', 'Right', 'Top'] as const).map((name) => (
+                <button
+                    key={name}
+                    aria-pressed={view === name}
+                    onClick={() => scene.snap(name)}
                 >
-                    {view === 'Free' && <option disabled>Free</option>}
-                    <ViewOptions views={cameraViews} forward={studio.selection?.forward} />
-                </select>
+                    {name === 'Right' ? 'Side' : name}
+                </button>
+            ))}
+        </div>
+    );
+}
+
+function ViewCube(
+    { scene, studio, cube, view, children }: Props & CubeProps & { view: CameraView | 'Free'; children: ReactNode; }
+) {
+    return (
+        <div className="orientation" role="group" aria-label="View cube">
+            <CubeDrag scene={scene} cube={cube} />
+            <div className="camera-angle">
+                <b>{view}</b>
+                <span>Drawing side</span>
             </div>
-        </>
+            <select
+                aria-label="Choose angle"
+                value={view}
+                onChange={(event) => scene.snap(event.target.value as CameraView)}
+            >
+                {view === 'Free' && <option disabled>Free</option>}
+                <ViewOptions views={cameraViews} forward={studio.selection?.forward} />
+            </select>
+            <div className="row">{children}</div>
+        </div>
     );
 }
 
@@ -140,8 +146,8 @@ function CubeDrag({ scene, cube }: CubeProps) {
 }
 
 export function ViewTools({ scene, studio, open, show }: Props & CameraMenu) {
-    const { mode, pending, target } = studio.snapshot();
-    const item = target ? undefined : pending ?? studio.selection;
+    const { mode, pending, target, outline } = studio.snapshot();
+    const item = target ? undefined : pending ?? outline?.model ?? studio.selection;
     useEffect(() => {
         function focus(event: KeyboardEvent) {
             if (
@@ -163,7 +169,7 @@ export function ViewTools({ scene, studio, open, show }: Props & CameraMenu) {
         return () => window.removeEventListener('keydown', focus);
     }, [item, scene]);
     if (mode === 'Create' && !target) {
-        return <WorkshopCamera scene={scene} studio={studio} open={open} show={show} />;
+        return <WorkshopCamera item={item} scene={scene} studio={studio} open={open} show={show} />;
     }
     return (
         <>
@@ -197,11 +203,20 @@ function ForwardControls({ studio, scene, view }: Props & { view: CameraView | '
     );
 }
 
-function WorkshopCamera({ scene, studio, open, show }: Props & CameraMenu) {
+interface WorkshopCameraProps extends Props, CameraMenu {
+    readonly item: Studio['selection'];
+}
+
+function WorkshopCamera({ scene, studio, open, show, item }: WorkshopCameraProps) {
     const cube = useRef<HTMLDivElement>(null);
     const view = useCameraView(scene, cube);
     const trigger = useRef<HTMLButtonElement>(null);
-    const item = studio.selection;
+    function replay() {
+        if (item) {
+            close();
+            scene.replayDrawing(item.id);
+        }
+    }
     function close() {
         show(false);
         trigger.current?.focus();
@@ -223,10 +238,16 @@ function WorkshopCamera({ scene, studio, open, show }: Props & CameraMenu) {
                 </button>
             </div>
             <section aria-label="Camera controls" hidden={!open}>
-                <ViewCube scene={scene} studio={studio} cube={cube} view={view} />
-                <CameraModes scene={scene} studio={studio} />
-                <CameraDirections scene={scene} />
-                <button onClick={close}>Done</button>
+                <ViewCube scene={scene} studio={studio} cube={cube} view={view}>
+                    {item && <button onClick={replay}>Replay</button>}
+                    <button onClick={close}>Done</button>
+                </ViewCube>
+                <div className="camera-adjustments">
+                    <CameraPresets scene={scene} view={view} />
+                    <ForwardControls scene={scene} studio={studio} view={view} />
+                    <CameraModes scene={scene} studio={studio} />
+                    <CameraDirections scene={scene} />
+                </div>
             </section>
         </div>
     );

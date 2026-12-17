@@ -59,8 +59,8 @@ export function drawPhoto(stage: SceneStage, { destination, weatherOffset = 0, f
 export function drawFrame(stage: SceneStage, weatherOffset = 0) {
     if (!stage.disposed) {
         if (stage.workshop) {
-            stage.workshop.visible = stage.scene.background === stage.workshop.sky &&
-                stage.build.angles.elevation > 0.01;
+            stage.workshop.visible = stage.scene.background === stage.workshop.sky;
+            stage.workshop.floor.visible = stage.build.angles.elevation > .01;
         }
         if (stage.animatedPaint) {
             stage.atlas.animate(stage.playing ? stage.playTime : performance.now() / 1000, stage.reducedMotion.matches);
