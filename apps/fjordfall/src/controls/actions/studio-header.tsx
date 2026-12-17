@@ -1,5 +1,4 @@
 import {
-    ArrowLeft,
     Box,
     Boxes,
     Pencil,
@@ -16,6 +15,52 @@ import { QuickMessages } from '../../multiplayer/quick-messages.tsx';
 import type { Studio } from '../../world/studio.ts';
 import { ObjectCommands } from '../build/object-commands.tsx';
 import type { SoundBank } from '../sound-bank.ts';
+
+interface StudioHeaderProps {
+    readonly resume: boolean;
+    readonly home: () => void;
+    readonly studio: Studio;
+    readonly audio: SoundBank;
+    readonly challengeState: ReturnType<typeof useChallenge>;
+}
+
+export function StudioHeader({ studio, audio, challengeState, home, resume }: StudioHeaderProps) {
+    const menu = useRef<HTMLDialogElement>(null);
+    const { mode, draft } = studio.snapshot();
+    const workshop = mode === 'Create' && draft;
+    function tryDraft() {
+        if (workshop) {
+            audio.unlock();
+            studio.tryObject(workshop, 'creation');
+        }
+    }
+
+    return (
+        <header onSubmitCapture={() => audio.unlock()}>
+            <div className="studio-bar">
+                <LibraryMenu home={home} studio={studio} menu={menu} />
+                <History studio={studio} />
+                {workshop && <ObjectCommands studio={studio} item={workshop} />}
+                <SaveState studio={studio} showWorlds={() => menu.current?.showModal()} />
+                <EnterWorld studio={studio} audio={audio} resume={resume} />
+            </div>
+            <nav>
+                <button aria-pressed={mode === 'Draw'} onClick={() => studio.mode('Draw')}>
+                    <Pencil />Draw
+                </button>
+                <button aria-pressed={mode === 'Create'} onClick={() => studio.mode('Create')}>
+                    <Boxes />Create
+                </button>
+                <button aria-pressed={mode === 'Build'} onClick={() => studio.mode('Build')}>
+                    <Box />Build
+                </button>
+                <FieldGuide studio={studio} challengeState={challengeState} />
+                {workshop && <button className="try-draft" onClick={tryDraft}>Try it</button>}
+                {studio.room && !studio.room.offline && <QuickMessages room={studio.room} drawing={mode === 'Draw'} />}
+            </nav>
+        </header>
+    );
+}
 
 function History({ studio }: { studio: Studio; }) {
     const { pending } = studio.snapshot();
@@ -39,79 +84,13 @@ function History({ studio }: { studio: Studio; }) {
     );
 }
 
-interface StudioHeaderProps {
-    readonly resume: boolean;
-    readonly home: () => void;
-    readonly studio: Studio;
-    readonly audio: SoundBank;
-    readonly challengeState: ReturnType<typeof useChallenge>;
-}
-export function StudioHeader({ studio, audio, challengeState, home, resume }: StudioHeaderProps) {
-    const menu = useRef<HTMLDialogElement>(null);
-    const { mode, draft } = studio.snapshot();
-    const workshop = mode === 'Create' && draft;
-    const library = <LibraryMenu home={home} studio={studio} menu={menu} />;
-    const play = <EnterWorld studio={studio} audio={audio} resume={resume} />;
-    function tryDraft() {
-        if (workshop) {
-            audio.unlock();
-            studio.tryObject(workshop, 'creation');
-        }
-    }
-
-    return (
-        <header onSubmitCapture={() => audio.unlock()}>
-            <div className="studio-bar">
-                {workshop
-                    ? (
-                        <>
-                            <button aria-label="Draw" title="Back to drawing" onClick={() => studio.mode('Draw')}>
-                                <ArrowLeft />Draw
-                            </button>
-                            <ObjectCommands studio={studio} item={workshop} />
-                        </>
-                    )
-                    : library}
-                <SaveState studio={studio} showWorlds={() => menu.current?.showModal()} />
-                <History studio={studio} />
-                {!workshop && play}
-            </div>
-            <nav>
-                {workshop
-                    ? (
-                        <>
-                            {library}
-                            <button className="try-draft" onClick={tryDraft}>Try it</button>
-                            {play}
-                        </>
-                    )
-                    : (
-                        <>
-                            <button aria-pressed={mode === 'Draw'} onClick={() => studio.mode('Draw')}>
-                                <Pencil />Draw
-                            </button>
-                            <button aria-pressed={mode === 'Create'} onClick={() => studio.mode('Create')}>
-                                <Boxes />Create
-                            </button>
-                        </>
-                    )}
-                <button aria-pressed={mode === 'Build'} onClick={() => studio.mode('Build')}>
-                    <Box />Build
-                </button>
-                <FieldGuide studio={studio} challengeState={challengeState} />
-                {studio.room && !studio.room.offline && <QuickMessages room={studio.room} drawing={mode === 'Draw'} />}
-            </nav>
-        </header>
-    );
-}
-
 function EnterWorld({ studio, audio, resume }: Pick<StudioHeaderProps, 'studio' | 'audio' | 'resume'>) {
     const room = studio.room;
     const { pending, mode } = studio.snapshot();
     const label = room && !room.host ? 'Host starts' : resume ? 'Resume play' : 'Enter world';
     return (
         <button
-            className={mode === 'Create' ? 'enter-world' : 'primary'}
+            className={mode === 'Create' ? 'enter-world' : 'enter-world primary'}
             aria-label={label}
             title={label}
             disabled={!!pending || room && (!room.host || room.offline || room.edits.saving)}

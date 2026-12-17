@@ -173,13 +173,6 @@ header .brand {
     height: 34px;
 }
 
-header nav {
-    position: absolute;
-    left: 50%;
-    transform: translateX(-50%);
-    gap: 2px;
-}
-
 header .save {
     margin-left: auto;
     color: var(--mint);
@@ -615,20 +608,6 @@ kbd {
 }
 
 @media(max-width:900px) {
-    header {
-        padding: 6px 10px;
-        gap: 5px;
-    }
-
-    header .brand span {
-        display: none;
-    }
-
-    header nav {
-        position: static;
-        transform: none;
-    }
-
     .build {
         grid-template-columns: minmax(0,1fr) 310px;
     }
@@ -728,37 +707,6 @@ kbd {
 }
 
 @media(max-width:700px) {
-    header {
-        flex-wrap: wrap;
-        font-size: 13px;
-    }
-
-    header button {
-        padding: 4px 6px;
-    }
-
-    header .primary {
-        padding-inline: 10px;
-    }
-
-    header nav {
-        order: 5;
-        width: 100%;
-    }
-
-    header nav button {
-        flex: 1;
-    }
-
-    header .save {
-        font-size: 11px;
-        padding: 0;
-    }
-
-    .history {
-        gap: 0;
-    }
-
     .notice {
         top: 110px;
     }
@@ -817,10 +765,6 @@ kbd {
         font-size: 13px;
     }
 
-    header nav {
-        width: auto;
-        order: 0;
-    }
 
     .hud.top {
         top: 4px;
@@ -952,14 +896,69 @@ dialog input {
     z-index: 5;
 }
 
-@media (min-width: 701px) and (max-width: 960px) {
-    header nav button svg { display: none; }
-    header nav button { padding-inline: 8px; }
+@media (max-height: 560px) and (orientation: landscape) {
+    .studio.build:has(.inspector.expanded) {
+        grid-template-columns: minmax(0, 1fr) min(50%, 480px);
+    }
+}
+@media (max-width: 639px) and (orientation: landscape) and (max-height: 560px) {
+    .studio.build:has(.inspector.expanded) > .stage { visibility: hidden; }
+    .studio.build > .inspector.expanded { grid-column: 1/-1; grid-row: 2; }
 }
 
-/* Keep the same controls mounted across rotation and input changes. */
+.studio {
+    --camera-space: 128px;
+}
+.studio > header {
+    padding: 4px var(--camera-space) 4px 8px;
+    gap: 4px;
+}
 .studio-bar { display: contents; }
-.studio-bar > :is(.save, .primary) { order: 1; }
+.studio-bar > input {
+    order: 1;
+    flex: 1;
+    width: 0;
+    min-width: 0;
+    padding-inline: 4px;
+    text-overflow: ellipsis;
+    font-weight: 600;
+}
+.studio-bar > :is(.save,.enter-world) {
+    order: 2;
+    padding: 0 4px;
+    line-height: 1.15;
+}
+.studio-bar .save { flex: 0 0 104px; }
+.studio-bar .enter-world { flex: 0 0 148px; }
+.studio-bar .history { gap: 0; }
+.studio-bar .history button { padding: 0; }
+.studio > header nav {
+    justify-content: flex-start;
+    gap: 4px;
+}
+.studio > header nav > button { padding-inline: 8px; }
+.studio > header nav > .try-draft { white-space: nowrap; }
+.studio > header nav > .challenge { min-height: 44px; }
+.studio > header nav > button[aria-pressed=true]::after { content: "✓" / ""; }
+.studio > header nav > button[aria-pressed] { flex: 0 0 108px; gap: 4px; }
+.studio > header nav:has(.challenge) { width: 500px; flex-wrap: wrap; }
+.studio > header :is(button,input):focus-visible { outline-offset: -4px; }
+
+@media (max-width: 1300px), (max-height: 560px) {
+    .studio-bar .brand :is(span, svg:last-child), .studio-bar .enter-world span { display: none; }
+    .studio-bar > .enter-world { flex-basis: 44px; padding: 0; }
+    .studio-bar .save { flex-basis: 64px; font-size: 13px; overflow-wrap: anywhere; }
+    .studio-bar .save::before { display: none; }
+    .studio > header nav > button { padding: 0 4px; font-size: 13px; gap: 0; }
+    .studio > header nav > button[aria-pressed] { flex-basis: 68px; gap: 0; }
+    .studio > header nav > button[aria-pressed] svg { display: none; }
+    .studio > header nav:has(.challenge) { width: 356px; }
+    .studio > header nav { gap: 0; }
+}
+
+@media (max-width: 900px) and (min-height: 561px) {
+    .studio > header { padding-right: 4px; }
+}
 
 @media (max-width: 700px), (max-height: 560px) and (orientation: landscape) {
     .studio > header { display: contents; }
@@ -968,44 +967,33 @@ dialog input {
         align-items: center;
         gap: 4px;
         flex: none;
-        padding: 4px 8px;
+        padding: 0 4px;
         background: var(--panel);
-        border-bottom: 1px solid var(--line);
         grid-column: 1/-1;
         z-index: 1;
     }
-    .studio > header nav {
-        position: static;
-        transform: none;
+    .studio > header nav, .studio > header nav:has(.challenge) {
         flex: none;
         width: 100%;
         order: 5;
-        padding: 4px 6px;
-        border-top: 1px solid var(--line);
+        grid-column: 1/-1;
         background: var(--panel);
         z-index: 1;
     }
-    .studio > header nav > button { flex: 1; padding: 4px; gap: 5px; }
-    .studio > header nav > :is(.help-button,.quick-open) { flex: 0 0 44px; }
-    .studio > header nav > .challenge { order: -1; flex: 1 0 100%; }
-    .studio > header nav > button:focus-visible { outline-offset: -4px; }
+    .studio > header nav > button[aria-pressed] { flex-basis: min(21%, 100px); }
+    .studio > header nav > .challenge { order: -1; }
     .studio:not(.play) .draft-warning { bottom: 60px; }
-    .studio-bar .brand span { display: none; }
 }
 @media (max-width: 370px) {
-    .studio-bar > button.primary { font-size: 0; gap: 0; padding-inline: 8px; }
-    .studio > header nav > button[aria-pressed] svg { display: none; }
+    .studio-bar { padding: 0; gap: 0; }
+    .studio-bar .save { flex-basis: 52px; font-size: 12px; padding: 0; }
+    .studio-bar > input { font-size: 13px; padding: 0; }
+    .studio > header nav > button[aria-pressed] { flex-basis: 19%; }
 }
 @media (max-height: 560px) and (orientation: landscape) {
+    .studio-bar { padding-right: var(--camera-space); }
+    .studio > header nav > button[aria-pressed] { flex-basis: min(12%, 100px); }
     .studio.build { grid-template-rows: auto minmax(0, 1fr) auto; }
-    .studio.build > .inspector { grid-column: 2; grid-row: 2/4; }
-    .studio.build > header nav { grid-column: 1; grid-row: 3; }
-    .studio.build:has(.inspector.expanded) {
-        grid-template-columns: minmax(0, 1fr) min(50%, 480px);
-    }
-}
-@media (max-width: 639px) and (orientation: landscape) and (max-height: 560px) {
-    .studio.build:has(.inspector.expanded) > .stage { visibility: hidden; }
-    .studio.build > .inspector.expanded { grid-column: 1/-1; grid-row: 2; }
-    .studio.build:has(.inspector.expanded) > header nav { grid-column: 1/-1; }
+    .studio.build > .inspector { grid-column: 2; grid-row: 2; }
+    .studio.build > header nav { grid-row: 3; }
 }

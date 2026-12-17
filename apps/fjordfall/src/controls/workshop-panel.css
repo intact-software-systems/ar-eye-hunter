@@ -1,56 +1,11 @@
 .studio.workshop {
-    --camera-space: 152px;
     display: grid;
     grid-template-columns: minmax(0,1fr) 166px;
     grid-template-rows: auto minmax(0,1fr);
 }
-.studio.workshop > header {
-    display: flex;
-    padding: 2px var(--camera-space) 2px 6px;
-    gap: 4px;
-    flex-wrap: nowrap;
-}
-.workshop .studio-bar {
-    display: flex;
-    align-items: center;
-    flex: 1;
-    min-width: 0;
-    gap: 4px;
-    border: none;
-    padding: 0;
-}
-.workshop .studio-bar > input {
-    flex: 1;
-    min-width: 0;
-    width: 100%;
-    padding: 4px;
-    font-weight: 700;
-    text-overflow: ellipsis;
-    background: transparent;
-    border-color: transparent;
-}
-.workshop .studio-bar > input:hover { border-color: var(--line); }
-.studio.workshop > header nav {
-    width: auto;
-    flex-wrap: wrap;
-    position: static;
-    transform: none;
-    border: none;
-    padding: 0;
-    gap: 0;
-}
-.workshop .brand :is(span,svg:last-child) { display: none; }
-.workshop .brand svg:first-child { width: 26px; }
-.workshop header :is(.studio-bar,.history,nav) > button { padding-inline: 6px; gap: 4px; }
-.studio.workshop > header nav > :is(.enter-world, .brand) svg:first-child { display: block; }
-
 .workshop-panel .workshop-strip > button:focus-visible { outline-offset: -4px; }
 .workshop-panel .workshop-tools > .swatches { width: 100%; }
 .workshop-panel .workshop-tools .colours button { flex: 0 0 44px; }
-.workshop .studio-bar .save { order: 0; }
-.workshop .studio-bar .history { order: 1; gap: 0; }
-.studio.workshop > header nav > button { flex: none; white-space: nowrap; }
-.studio.workshop > header nav > .challenge { flex: 1 0 100%; min-height: 44px; white-space: normal; }
 .workshop:has(.try-actions) .try-draft { display: none; }
 
 .studio.workshop > .workshop-panel {
@@ -118,10 +73,6 @@
         flex-direction: row;
     }
 }
-@media (orientation:portrait), (max-height: 560px), (max-width: 1120px) {
-    .workshop header .enter-world span, .workshop header nav > button[aria-pressed] svg { display: none; }
-    .workshop header :is(.studio-bar,.history,nav) > button { padding-inline: 3px; font-size: 13px; }
-}
 @media (orientation:landscape) and (max-height: 560px) {
     .studio.workshop { grid-template-columns: minmax(0,1fr) 112px; }
     .studio.workshop > .workshop-panel { padding: 4px; gap: 4px; }
@@ -129,35 +80,6 @@
     .workshop-panel .workshop-strip > button { padding: 2px 4px; font-size: 14px; gap: 6px; }
     .workshop-panel .workshop-actions > button { padding: 2px; line-height: 1.2; }
     .workshop-panel .workshop-actions > button svg { display: none; }
-}
-@media (orientation:portrait), (max-width: 960px) {
-    .studio.workshop { --camera-space: 132px; }
-    .camera-trigger > button { font-size: 13px; }
-    .workshop header .studio-bar .save { font-size: 12px; max-width: 72px; line-height: 1.1; }
-}
-@media (orientation:portrait), (max-width: 730px) {
-    .studio.workshop > header {
-        display: grid;
-        grid-template-columns: minmax(0,1fr);
-        grid-template-rows: auto auto;
-        gap: 0;
-        padding: 2px 0;
-    }
-    .workshop .studio-bar { padding-inline: 4px; }
-    .studio.workshop > header nav {
-        grid-column: 1;
-        grid-row: 2;
-        margin: 0 var(--camera-space) 0 0;
-        width: auto;
-        justify-content: space-around;
-    }
-}
-@media (max-width: 370px) {
-    .studio.workshop { --camera-space: 100px; }
-    .camera-trigger { gap: 2px; padding: 0; }
-    .camera-trigger > button { flex: none; width: 44px; padding-inline: 0; }
-    .camera-trigger > button[aria-expanded] { width: 54px; }
-    .studio.workshop > header nav > button { padding-inline: 0; }
 }
 @media (orientation:portrait) {
     .studio.workshop {
@@ -210,35 +132,7 @@
 }
 .inspector .shape-tools button { font-size: 13px; padding-inline: 2px; }
 
-@media (orientation: landscape) and (max-height: 360px) {
-    .studio.workshop { grid-template-columns: minmax(0,1fr) 146px; }
-    .workshop-panel:has(.workshop-tools[hidden]) .workshop-strip {
-        display: grid;
-        grid-template-columns: 1fr 1fr;
-    }
-    .workshop-panel:has(.workshop-tools[hidden]) .workshop-strip > button {
-        flex-direction: column;
-        gap: 0;
-        padding: 2px;
-        font-size: 13px;
-    }
 
-    .studio.workshop:has(.challenge) > header { padding-right: var(--camera-space); }
-    .studio.workshop:has(.challenge) > header nav {
-        margin: 0;
-        display: grid;
-        grid-template-columns: repeat(5, 44px) minmax(0,1fr);
-    }
-    .studio.workshop:has(.challenge) > header nav .challenge {
-        grid-column: 6;
-        grid-row: 1;
-        padding: 0 4px;
-    }
-}
-
-@media (orientation: landscape) and (min-width: 731px) {
-    .studio.workshop > header nav:has(.challenge) { max-width: min(45vw, 490px); }
-}
 @media (orientation: landscape) and (max-height: 560px) {
     .workshop-panel .pinned-tools button { flex-direction: row; }
 }
@@ -277,3 +171,38 @@
 .add-parts > button { min-width:0; padding-inline:3px; gap:4px; font-size:14px; }
 .add-parts > button svg { width:16px; }
 .travel-parts .recipe-fields { gap:6px; }
+@media (orientation: portrait) and (max-width: 700px) {
+    .studio.workshop > header nav { grid-row: 4; }
+}
+@media (orientation: portrait) and (max-height: 640px) {
+    .studio.workshop > .workshop-panel { padding-block: 0; }
+    .workshop-panel .workshop-strip > button { padding-block: 0; line-height: 1.1; }
+    .workshop-panel .workshop-actions > button { padding-block: 0; }
+}
+
+/* On short screens the action row fits beside the mode buttons in the dock. */
+@media (orientation: landscape) and (max-height: 380px) {
+    .studio.workshop { grid-template-columns: minmax(0,1fr) clamp(48px, 10vw, 64px); }
+    .workshop-panel:has(.workshop-tools[hidden]):not(:has(.pinned-tools)) .workshop-strip > button {
+        flex-direction: column;
+        justify-content: center;
+        gap: 0;
+        padding: 0;
+        font-size: 12px;
+    }
+    .studio.workshop > .workshop-panel:has(.workshop-tools[hidden]) { padding: 0; border: none; }
+    .workshop-panel:has(.workshop-tools[hidden]) .workshop-actions {
+        position: absolute;
+        bottom: env(safe-area-inset-bottom);
+        right: env(safe-area-inset-right);
+        z-index: 2;
+        flex-direction: row;
+        width: min(35%, 280px);
+    }
+    .workshop-panel:has(.workshop-tools[hidden]) .workshop-actions button {
+        flex: 1;
+        font-size: 13px;
+        padding: 0;
+        line-height: 1.05;
+    }
+}

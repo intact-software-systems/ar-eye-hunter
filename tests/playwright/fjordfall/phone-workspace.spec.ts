@@ -227,3 +227,43 @@ test.describe('short phone Build tray', () => {
         await expect(button(page, 'Save rule')).toBeInViewport({ ratio: 1 });
     });
 });
+
+test('keep project, save, history and mode controls in place while switching editors', async ({ page }) => {
+    await page.goto('/');
+    await button(page, 'Start drawing').click();
+    await button(page, 'Try the trout').click();
+    await button(page, 'Make 3D').click();
+    const name = page.getByLabel('Object name');
+    await name.fill('Harbour trout');
+    await name.press('Enter');
+    for (const action of ['Paint', 'Hide tools', 'Camera', 'Top', 'Done']) {
+        await button(page, action).click();
+    }
+
+    for (const [width, height] of [[320, 568], [844, 390], [820, 1180], [1366, 768]]) {
+        await page.setViewportSize({ width, height });
+        const frame = await readFrame(page, 'Create');
+        for (const mode of ['Draw', 'Build', 'Create']) {
+            await button(page, mode).click();
+            expect(await readFrame(page, mode)).toEqual(frame);
+        }
+        await expect(name).toHaveValue('Harbour trout');
+        await expect(button(page, 'Paint')).toHaveAttribute('aria-pressed', 'true');
+        await expect(page.getByLabel('Camera view', { exact: true })).toHaveText('Top');
+    }
+});
+
+async function readFrame(page: Page, active: string) {
+    const banner = page.getByRole('banner');
+    const positions = [];
+    await expect(button(page, 'Saved')).toBeVisible();
+    for (const name of ['Worlds', 'Undo', 'Redo', 'Saved', 'Draw', 'Create', 'Build']) {
+        const control = banner.getByRole('button', { name, exact: true });
+        await expect(control).toBeInViewport({ ratio: 1, timeout: 2000 });
+        if (name === active) {
+            await expect(control).toHaveAttribute('aria-pressed', 'true');
+        }
+        positions.push(await control.boundingBox());
+    }
+    return positions;
+}
