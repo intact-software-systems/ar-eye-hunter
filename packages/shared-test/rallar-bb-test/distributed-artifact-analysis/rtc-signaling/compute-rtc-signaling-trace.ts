@@ -131,7 +131,7 @@ export function computeRtcSignalingTrace(input: RtcSignalingTraceInput): RtcSign
     return {
         malformedRows,
         ...coverage,
-        observedQueue: computeObservedQueue(joins, drains),
+        observedQueue: computeObservedQueue({ negotiations, iceCandidates }, drains),
         iceCandidates,
         summary: {
             Offer: computeSignalSummary(negotiations.flatMap((exchange) => exchange.offer.messages)),

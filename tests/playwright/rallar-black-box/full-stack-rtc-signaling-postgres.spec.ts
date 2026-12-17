@@ -13,6 +13,7 @@ import {
 import { readFullStackControlBaseUrl } from '../../../apps/rallar-black-box/playwright-full-stack-control-server.ts';
 import { readCloseEvidence } from '../../../apps/rallar-black-box/scripts/headless-worker-close.ts';
 import { startPostgresWaitSampling } from '../../../apps/rallar-black-box/scripts/postgres-observation/start-postgres-wait-sampling.ts';
+import { successfulEnqueueTime } from '../../../apps/rallar-black-box/scripts/postgres-observation/successful-enqueue-time.ts';
 import { toSafeApiTimingRecord } from '../../../apps/rallar-black-box/scripts/to-safe-api-timing-record.ts';
 import { writeDistributedRunArtifactAnalysis } from '../../../apps/rallar-black-box/scripts/write-distributed-run-artifact-analysis.ts';
 import { computeRtcPoolPressure } from '../../../packages/shared-test/rallar-bb-test/distributed-artifact-analysis/rtc-signaling/compute-rtc-pool-pressure.ts';
@@ -188,6 +189,31 @@ test('measures 75-agent signaling across three API replicas sharing PostgreSQL',
             return computeRtcPoolPressure(rows, pool);
         });
         await writeFile(join(storage, 'analysis', 'rtc-pool.json'), JSON.stringify(pressure, null, 2), { mode: 0o600 });
+        const delayMode = process.env.RALLAR_BLACK_BOX_SCHEDULING_DELAY;
+        if (delayMode !== undefined) {
+            const trigger = timings[0].split('\n').map(successfulEnqueueTime).find((time) => time !== undefined);
+            expect(trigger).toBeDefined();
+            const reports = await Promise.all(apiUrls.map(async (url) => {
+                const file = join(storage, 'api-' + new URL(url).port, 'rtc-scheduling-delay.json');
+                return readFile(file, 'utf8').then((text) => JSON.parse(text), (error) => {
+                    if (error.code === 'ENOENT') {
+                        return null;
+                    }
+                    throw error;
+                });
+            }));
+            expect(reports).toMatchObject([
+                { mode: delayMode, status: 'completed', triggerAtEpochMs: trigger },
+                null,
+                null
+            ]);
+            if (delayMode === 'stall') {
+                expect(reports[0].heldMs).toBeGreaterThanOrEqual(999);
+            }
+            else {
+                expect(reports[0].heldMs).toBeLessThan(100);
+            }
+        }
         for (const observation of observations) {
             if (observation.status === 'rejected') {
                 throw observation.reason;

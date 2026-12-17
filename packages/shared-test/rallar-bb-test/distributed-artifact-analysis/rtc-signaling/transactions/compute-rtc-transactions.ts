@@ -2,6 +2,7 @@ import { isApiJsonObject, type ApiJsonValue } from '../../../../../shared/api/ap
 
 import { computeDurationSummary, type DurationSummary } from '../../mixed-rtc/timing/compute-duration-summary.ts';
 import type { RtcSignalingTrace } from '../compute-rtc-signaling-trace.ts';
+import { measureResponseScheduling, type ResponseScheduling } from './measure-response-scheduling.ts';
 import { measureRtcTransactionPhases, type TransactionTiming } from './measure-rtc-transaction-phases.ts';
 import {
     decodeRtcTransaction,
@@ -28,6 +29,7 @@ export interface RtcTransactionReport {
 
 interface OwnerPressure extends TransactionTiming {
     readonly owner: string;
+    readonly scheduling: ResponseScheduling;
     readonly waitedMs: DurationSummary;
     readonly heldMs: DurationSummary;
     readonly responseMs: DurationSummary;
@@ -127,6 +129,7 @@ function summarizeOwner(owner: string, group: RtcTransaction[], byPid: Map<numbe
     return {
         owner,
         ...measureRtcTransactionPhases(group, byPid),
+        scheduling: measureResponseScheduling(group, byPid),
         waitedMs: computeDurationSummary(group.map((row) => row.waitedMs)),
         heldMs: computeDurationSummary(group.map((row) => row.heldMs)),
         responseMs: computeDurationSummary(group.filter((row) => row.statements !== null).map((row) => row.responseMs)),

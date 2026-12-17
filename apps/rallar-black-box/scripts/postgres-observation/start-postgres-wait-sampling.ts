@@ -20,11 +20,16 @@ export async function startPostgresWaitSampling(storage: string): Promise<Postgr
     async function sample(): Promise<void> {
         try {
             while (!stopped) {
+                // The database statement starts between these client readings. Date.now()
+                // truncates to milliseconds, so the upper offset bound includes one extra ms.
+                const requestedAtEpochMs = Date.now();
                 const [snapshot] = await sql`
-                    select floor(extract(epoch from statement_timestamp()) * 1000)::float8 as "atEpochMs",
+                    select (extract(epoch from statement_timestamp()) * 1000)::float8 as "atEpochMs",
                            coalesce(json_agg(json_build_object(
                                'pid', pid,
                                'state', state,
+                               'queryStartEpochMs', extract(epoch from query_start) * 1000,
+                               'stateChangeEpochMs', extract(epoch from state_change) * 1000,
                                'waitType', wait_event_type,
                                'waitEvent', wait_event,
                                'transactionAgeMs', extract(epoch from (statement_timestamp() - xact_start)) * 1000
@@ -35,7 +40,8 @@ export async function startPostgresWaitSampling(storage: string): Promise<Postgr
                       and pid <> pg_backend_pid()
                       and state in ('active', 'idle in transaction', 'idle in transaction (aborted)')
                 `;
-                await appendFile(path, JSON.stringify(snapshot) + '\n');
+                const receivedAtEpochMs = Date.now();
+                await appendFile(path, JSON.stringify({ requestedAtEpochMs, receivedAtEpochMs, ...snapshot }) + '\n');
                 await delay(100);
             }
         }

@@ -3,6 +3,7 @@ import { appendFileSync, mkdirSync, writeFileSync } from 'node:fs';
 import { isAbsolute, join } from 'node:path';
 
 import { isNonnegativeNumber } from '../../../../packages/shared-test/rallar-bb-test/browser/diagnostic-recording/routine-diagnostic-values.ts';
+import { isApiJsonObject, type ApiJsonObject } from '../../../../packages/shared/api/api-json-value.ts';
 
 import { PostgresTransactionLeases } from './postgres-transaction-leases.ts';
 
@@ -90,7 +91,7 @@ function observePostgresPool(directory: string): void {
         }
         const current = active.at(-1);
         const dispatch = current && dispatches.get(current);
-        if (dispatch && event.event === 'wait' && 'stats' in event && event.stats && typeof event.stats === 'object') {
+        if (dispatch && event.event === 'wait' && 'stats' in event && isApiJsonObject(event.stats)) {
             dispatch.wait = readWait(event.stats);
         }
     });
@@ -144,13 +145,7 @@ function observePostgresPool(directory: string): void {
     });
 }
 
-function readWait(stats: object): Wait | undefined {
-    if (
-        !('waiting' in stats && 'leased' in stats && 'idle' in stats &&
-            'opening' in stats && 'connections' in stats)
-    ) {
-        return;
-    }
+function readWait(stats: ApiJsonObject): Wait | undefined {
     const { waiting, leased, idle, opening, connections } = stats;
     if (
         isNonnegativeNumber(waiting) && isNonnegativeNumber(leased) && isNonnegativeNumber(idle) &&
@@ -163,4 +158,10 @@ function readWait(stats: object): Wait | undefined {
 const directory = process.env.RALLAR_BLACK_BOX_POOL_DIR;
 if (directory) {
     observePostgresPool(directory);
+}
+
+const treatment = process.env.RALLAR_BLACK_BOX_SCHEDULING_DELAY;
+if (directory && treatment !== undefined) {
+    const { replayRtcSchedulingDelay } = await import('./replay-rtc-scheduling-delay.ts');
+    await replayRtcSchedulingDelay(directory, treatment);
 }

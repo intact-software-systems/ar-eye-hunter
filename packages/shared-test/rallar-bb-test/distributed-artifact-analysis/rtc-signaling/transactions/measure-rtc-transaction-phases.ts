@@ -42,18 +42,8 @@ export function measureRtcTransactionPhases(
         idleSamples: {}
     };
     for (const row of group) {
-        const start = row.atEpochMs - row.heldMs;
-        const idle: number[] = [];
-        if (row.backendPid !== null) {
-            for (const { at, reason } of byPid.get(row.backendPid) ?? []) {
-                if (at > start && at < row.atEpochMs) {
-                    samples[reason] = (samples[reason] ?? 0) + 1;
-                    if (reason === 'idle in transaction') {
-                        idle.push(at - start);
-                    }
-                }
-            }
-        }
+        const observations = row.backendPid === null ? [] : byPid.get(row.backendPid) ?? [];
+        const idle = collectLeaseSamples(row, observations, samples);
         if (row.statements === null) {
             phases.incomplete++;
             continue;
@@ -64,10 +54,36 @@ export function measureRtcTransactionPhases(
     return { samples, phases };
 }
 
+interface IdleWindow {
+    readonly from: number;
+    readonly to: number;
+    phase: string | undefined;
+}
+
+function collectLeaseSamples(
+    row: RtcTransaction,
+    observations: readonly BackendSample[],
+    samples: Record<string, number>
+): IdleWindow[] {
+    const start = row.atEpochMs - row.heldMs;
+    const idle: IdleWindow[] = [];
+    for (const { earliest, latest, reason } of observations) {
+        // Allow for truncation of the API release timestamp before assigning to one lease.
+        if (earliest < start + 1 || latest > row.atEpochMs) {
+            continue;
+        }
+        samples[reason] = (samples[reason] ?? 0) + 1;
+        if (reason === 'idle in transaction') {
+            idle.push({ from: earliest - start - 1, to: latest - start, phase: undefined });
+        }
+    }
+    return idle;
+}
+
 interface MeasuredHold {
     readonly statements: readonly RtcStatement[];
     readonly heldMs: number;
-    readonly idle: readonly number[];
+    readonly idle: readonly IdleWindow[];
 }
 
 // Individual operation timings may overlap. Split the lease at every boundary so each
@@ -102,10 +118,14 @@ function recordHold(phases: TransactionPhases, { statements, heldMs, idle }: Mea
             ? 'dispatch'
             : 'between';
         phases[`${phase}Ms`] += to - from;
-        for (const at of idle) {
-            if (at >= from && at < to) {
-                phases.idleSamples[phase] = (phases.idleSamples[phase] ?? 0) + 1;
+        for (const window of idle) {
+            if (window.from < to && from < window.to) {
+                window.phase = window.phase && window.phase !== phase ? 'ambiguous' : phase;
             }
         }
+    }
+    for (const window of idle) {
+        const phase = window.phase ?? 'ambiguous';
+        phases.idleSamples[phase] = (phases.idleSamples[phase] ?? 0) + 1;
     }
 }

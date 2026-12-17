@@ -2,9 +2,13 @@ import { existsSync } from 'node:fs';
 import { writeFile } from 'node:fs/promises';
 import { join } from 'node:path';
 import { setTimeout as delay } from 'node:timers/promises';
-import postgres, { type ISql, type Sql } from 'postgres';
+import postgres, { type Sql } from 'postgres';
 
-import { toSafeApiTimingRecord } from '../../../apps/rallar-black-box/scripts/to-safe-api-timing-record.ts';
+import {
+    connectDisposablePostgres,
+    verifyDisposable
+} from '../../../apps/rallar-black-box/scripts/postgres-observation/connect-disposable-postgres.ts';
+import { successfulEnqueueTime } from '../../../apps/rallar-black-box/scripts/postgres-observation/successful-enqueue-time.ts';
 
 import { readJournalLines } from './read-journal-lines.ts';
 
@@ -31,18 +35,7 @@ export async function startRtcWritePressure(input: Experiment): Promise<RtcWrite
     if (mode !== 'control' && mode !== 'lock') {
         throw new Error('Unknown RTC write pressure mode');
     }
-    const identity = process.env.RALLAR_BLACK_BOX_DISPOSABLE_SYSTEM_ID;
-    if (!identity || !/^[1-9]\d*$/.test(identity)) {
-        throw new Error('Disposable PostgreSQL identity required');
-    }
-    const sql = connectLocalPostgres();
-    try {
-        await verifyDisposable(sql, identity);
-    }
-    catch (error) {
-        await sql.end();
-        throw error;
-    }
+    const { sql, identity } = await connectDisposablePostgres('rtc-write-pressure');
     const done = new AbortController();
     const signal = AbortSignal.any([input.signal, done.signal]);
     const running = Promise.allSettled([runWindow(sql, { ...input, signal, mode, identity }).finally(() => sql.end())]);
@@ -55,42 +48,6 @@ export async function startRtcWritePressure(input: Experiment): Promise<RtcWrite
             }
         }
     };
-}
-
-function connectLocalPostgres(): Sql {
-    const url = URL.parse(process.env.DATABASE_URL ?? '');
-    if (
-        !url || url.protocol !== 'postgresql:' && url.protocol !== 'postgres:' ||
-        url.hostname !== '127.0.0.1' || !Number(url.port) || url.pathname !== '/postgres' || url.search || url.hash
-    ) {
-        throw new Error('RTC pressure requires an explicit loopback PostgreSQL port');
-    }
-    return postgres({
-        host: '127.0.0.1',
-        port: Number(url.port),
-        database: 'postgres',
-        user: decodeURIComponent(url.username),
-        password: decodeURIComponent(url.password),
-        max: 1,
-        connect_timeout: 3,
-        connection: {
-            application_name: 'rtc-write-pressure',
-            lock_timeout: 500,
-            statement_timeout: 3000,
-            idle_in_transaction_session_timeout: 1000,
-            transaction_timeout: 4500
-        }
-    });
-}
-
-async function verifyDisposable(sql: ISql, identity: string): Promise<void> {
-    const [server] = await sql`
-        select system_identifier::text as id, current_setting('server_version_num')::int / 10000 as major
-        from pg_catalog.pg_control_system()
-    `;
-    if (server.id !== identity || server.major !== 17) {
-        throw new Error('Disposable PostgreSQL 17 identity mismatch');
-    }
 }
 
 async function runWindow(sql: Sql, input: Treatment): Promise<void> {
@@ -153,12 +110,9 @@ async function firstEnqueue({ timingPath, signal }: Experiment): Promise<number>
         await delay(40);
     }
     for await (const line of readJournalLines(timingPath, signal)) {
-        if (!line.includes('rtc-signaling-queue')) {
-            continue;
-        }
-        const row = toSafeApiTimingRecord(line);
-        if (row?.component === 'rtc-signaling-queue' && row.operation === 'queued' && row.status === 'ok') {
-            return row.atEpochMs;
+        const at = successfulEnqueueTime(line);
+        if (at !== undefined) {
+            return at;
         }
     }
     throw new Error('Pressure experiment ended before a successful signaling enqueue');
