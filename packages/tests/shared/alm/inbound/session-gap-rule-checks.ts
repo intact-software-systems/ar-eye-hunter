@@ -346,14 +346,19 @@ function isOutOfOrder(deliveries: readonly Delivery[]): boolean {
     return deliveries.some((delivery, index) => index > 0 && delivery.seq < deliveries[index - 1]!.seq);
 }
 
+/**
+ * A sequence is delivered or told once in a store life: a page that reloads with fresh stores is a new app, which knows
+ * nothing the page before it was told, as `twice` counts deliveries.
+ */
 function toToldFaults(conversation: Conversation, deliveries: readonly Delivery[]): readonly Fault[] {
     const faults: Fault[] = [];
     const delivered = new Set(deliveries.map((delivery) => delivery.seq));
     const skips = conversation.told.filter((event) => event.reason !== 'started-here');
-    if (skips.some((event) => delivered.has(event.seq) && !conversation.refusedCompletions.includes(event.seq))) {
+    const isDeliveredInLife = (event: ToldEvent) => deliveries.some((delivery) => delivery.life === event.life && delivery.seq === event.seq);
+    if (skips.some((event) => isDeliveredInLife(event) && !conversation.refusedCompletions.includes(event.seq))) {
         faults.push('delivered-and-told');
     }
-    if (skips.some((event, index) => skips.slice(0, index).some((other) => other.seq === event.seq))) {
+    if (skips.some((event, index) => skips.slice(0, index).some((other) => other.seq === event.seq && other.life === event.life))) {
         faults.push('told-twice');
     }
     const told = new Set(skips.map((event) => event.seq));
