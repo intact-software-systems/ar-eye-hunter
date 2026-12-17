@@ -28,7 +28,7 @@ import {
     toALInboundClaimIdentity,
     type ALInboundDispatchDisposition
 } from './al-inbound-runtime-diagnostics.ts';
-import { isAuthorizedStoredWsClientDelivery } from './al-inbound-source-validation.ts';
+import { isAuthorizedStoredWsClientDelivery, toALDeliveryCarrier } from './al-inbound-source-validation.ts';
 import type { ALPersistedInboundEffect } from './al-inbound-work-entry.ts';
 
 /** The stored surface one eligibility read decided on, so the delivery that follows reads none of it again. */
@@ -90,6 +90,7 @@ export namespace ALInboundAdmittedDelivery {
             | 'diagnostics'
             | 'effectWorkerId'
             | 'orderingObserver'
+            | 'onOrderingSkip'
         > {
         readonly lane: ALStoreDurability;
     }
@@ -115,6 +116,8 @@ export class ALInboundAdmittedDelivery {
             receiptProofs: dependencies.receiptProofs,
             diagnostics: dependencies.diagnostics,
             orderingObserver: dependencies.orderingObserver,
+            onOrderingSkip: dependencies.onOrderingSkip,
+            effectWorkerId: dependencies.effectWorkerId,
             signal: this.shutdown.signal
         });
     }
@@ -351,6 +354,9 @@ export class ALInboundAdmittedDelivery {
         const undelivered = resolveALInboundUndeliveredDisposition(plan);
         if (undelivered) {
             this.recordDispatchDecision(effect, observed.msg, undelivered);
+            if (ordered.readyThrough !== undefined) {
+                this.orderedDelivery.tellRefused(msg, undelivered, toALDeliveryCarrier(source));
+            }
             return await this.completeDispatch(msg, 'undelivered', ordered.readyThrough);
         }
         if (this.shutdown.signal.aborted || this.dependencies.canDispatchMessage?.(msg) === false) {

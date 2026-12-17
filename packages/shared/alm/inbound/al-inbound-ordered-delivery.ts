@@ -1,4 +1,5 @@
 import type { ALMessage } from '../../al-contracts/al-contract.ts';
+import type { ALDeliveryCarrier } from '../../al-contracts/al-control-value-codec.ts';
 import type { ALMessageHandlingPlan } from '../../al-contracts/al-policy.ts';
 import { toALOrderingTrackKey, type ALOrderingObservation } from '../../al-contracts/al-runtime.ts';
 import { resolveALMessageExpireAtMs } from '../../al-contracts/expiry/resolve-al-message-expire-at-ms.ts';
@@ -35,6 +36,7 @@ import {
 } from './prepare-al-inbound-commit-bundle.ts';
 import { resolveALInboundSignFailurePolicy } from './receipt-proof/is-al-inbound-recipient-receipt.ts';
 import { signALInboundReceiptControls } from './receipt-proof/sign-al-inbound-receipt-controls.ts';
+import { tellALInboundOrderingSkip } from './session-conversation/al-inbound-ordering-skip.ts';
 
 /** One completion attempt: `conflict` when its write lost, so the next attempt reads and decides again. */
 type ALInboundCompletionAttempt = ALInboundOrderedDelivery.Completion | 'conflict';
@@ -90,6 +92,8 @@ export namespace ALInboundOrderedDelivery {
             | 'receiptProofs'
             | 'diagnostics'
             | 'orderingObserver'
+            | 'onOrderingSkip'
+            | 'effectWorkerId'
         > {
         readonly signal: AbortSignal;
     }
@@ -196,6 +200,7 @@ export class ALInboundOrderedDelivery {
         }
         const disposition = resolveALInboundUndeliveredDisposition(plan);
         if (disposition) {
+            this.tellRefused(read.snapshot.msg, disposition, toALDeliveryCarrier(read.source));
             return {
                 kind: 'undelivered',
                 msg: read.snapshot.msg,
@@ -387,6 +392,38 @@ export class ALInboundOrderedDelivery {
      * message already completed. A message on no ordering track completes with no position. An `undelivered` completion
      * marks the message's owner row in the same write, so a later copy is not answered delivered.
      */
+    /**
+     * A session tells its app of a copy its plan refuses at delivery, in its place: the delivery chain stands at it now.
+     * Told before the completion commits, a page that closes before it is told again after a reload, as a delivery is.
+     */
+    tellRefused(
+        msg: ALMessage,
+        disposition: ALInboundOrderedDelivery.Undelivered['disposition'],
+        carrier: ALDeliveryCarrier
+    ): void {
+        const seq = msg.ordering?.seq;
+        const orderingKey = msg.ordering?.orderingKey;
+        if (
+            disposition !== 'plan-dropped' || this.dependencies.orderingObserver !== 'addressed' ||
+            seq === undefined || orderingKey === undefined
+        ) {
+            return;
+        }
+        tellALInboundOrderingSkip({
+            orderingKey,
+            senderId: msg.id.senderId,
+            epoch: msg.ordering?.epoch ?? 0,
+            fromSeq: seq,
+            throughSeq: seq,
+            reason: 'held-message-refused',
+            carrier
+        }, {
+            listener: this.dependencies.onOrderingSkip,
+            diagnostics: this.dependencies.diagnostics,
+            workerId: this.dependencies.effectWorkerId
+        });
+    }
+
     async complete(
         msg: ALMessage,
         outcome: ALInboundOrderedDelivery.Outcome,
