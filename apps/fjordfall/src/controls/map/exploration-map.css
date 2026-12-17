@@ -65,8 +65,11 @@
     text-align: center;
 }
 
-.map-options {
+.map-layout > .map-options {
     grid-area: options;
+}
+
+.map-options {
     display: grid;
     grid-template-columns: minmax(0, 1fr);
     align-content: safe center;

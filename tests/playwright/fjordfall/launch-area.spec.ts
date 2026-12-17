@@ -341,3 +341,33 @@ test('release a swimmer at a distant lake and return to its shore', async ({ pag
     await button(page, 'Undo').click();
     expect((await worldFile(page)).world.objects).toEqual([]);
 });
+
+test('choose a distant painted swimming home and keep that lake after turning', async ({ page }) => {
+    const terrain = await openLake(page, 8);
+    for (const name of ['Try the trout', 'Make 3D', 'Bring to life', 'Companion', 'Swim', 'Moon lake · 0 objects']) {
+        await button(page, name).click();
+    }
+    await expect(button(page, 'Find water')).toBeVisible();
+    await button(page, 'Choose on map').click();
+    const map = page.getByLabel('World map', { exact: true });
+    await expect(map).toBeVisible();
+    const box = await map.boundingBox();
+    if (!box) {
+        throw Error('Missing map');
+    }
+    await map.click({ position: { x: box.width * 188 / 256, y: box.height / 2 } });
+    await button(page, 'Preview here').click();
+    await button(page, 'Turn creation').click();
+    await expect(page.getByText(/Moon lake · Water .*90°/)).toBeVisible();
+    await expect(button(page, 'Find water')).toHaveCount(0);
+    await button(page, 'Meet companion').click();
+    await button(page, 'My companion').click();
+    await expect(page.getByRole('dialog')).toContainText('Swimming with you');
+    await button(page, 'Close').click();
+    await button(page, 'Edit world').click();
+    const { world } = await worldFile(page);
+    expect(world.terrain).toEqual(terrain);
+    expect(world.objects).toHaveLength(1);
+    expect(Math.abs(world.objects[0].x - 60)).toBeLessThan(2);
+    expect(world.objects[0].swim).toBeUndefined();
+});

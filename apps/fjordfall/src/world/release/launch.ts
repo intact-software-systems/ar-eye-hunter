@@ -1,6 +1,11 @@
-import { controlsMotion, isTravelControl, setAbility } from '../../abilities/ability.ts';
+import {
+    controlsMotion,
+    isTravelControl,
+    setAbility
+} from '../../abilities/ability.ts';
 import { copyWorld } from '../../library/placement/copy-world.ts';
 import { PlayObject } from '../../play/play-object.ts';
+import { followingCompanion, type CompanionMovement } from '../../play/travelling-companion.ts';
 import { inside } from '../../terrain/voxel-world.ts';
 import {
     createWorld,
@@ -43,6 +48,7 @@ export const launches = {
 } as const;
 
 interface LaunchCopy {
+    readonly companion?: CompanionMovement;
     readonly destination: FjordWorld;
     readonly item: WorldObject;
     readonly kind: LaunchKind;
@@ -58,13 +64,16 @@ export interface Launch extends LaunchCopy {
 }
 
 interface LaunchInput {
+    readonly companion?: CompanionMovement;
     readonly source: WorldObject;
     readonly destination: FjordWorld;
     readonly kind: LaunchKind;
     readonly nextId: () => string;
 }
 
-export function prepareLaunch({ source, destination, kind, nextId }: LaunchInput): Launch | LaunchSearch | string {
+export function prepareLaunch(
+    { source, destination, kind, nextId, companion }: LaunchInput
+): Launch | LaunchSearch | string {
     if (destination.game) {
         return 'Choose a world without an active game.';
     }
@@ -96,7 +105,7 @@ export function prepareLaunch({ source, destination, kind, nextId }: LaunchInput
         ? { ...active, abilities: { ...active.abilities, horn: false, lights: false } }
         : active;
 
-    const copyToPlace = { destination, kind, item: pending };
+    const copyToPlace = { destination, kind, item: pending, companion };
     const result = findLaunchSpot(copyToPlace, 'initial');
     if (typeof result === 'string') {
         return destination.terrain ? { ...copyToPlace, issue: result } : result;
@@ -105,19 +114,25 @@ export function prepareLaunch({ source, destination, kind, nextId }: LaunchInput
 }
 
 export function launchNear(copy: LaunchCopy, point: GroundPoint): Launch | string {
-    const { destination, kind, item } = copy;
+    const { destination, item } = copy;
     if (!destination.terrain || !inside(destination.terrain, point.x, point.z)) {
         return 'Choose a point on the map.';
     }
-    const result = findLaunchSpot({ destination, kind, item: { ...item, x: point.x, z: point.z } }, 'map');
+    const result = findLaunchSpot({ ...copy, item: { ...item, x: point.x, z: point.z } }, 'map');
     return typeof result === 'string' ? result : trial(result);
 }
 
 function findLaunchSpot(
-    { destination, kind, item: pending }: LaunchCopy,
+    { destination, kind, item: pending, companion }: LaunchCopy,
     mode: 'initial' | 'map'
 ): Omit<Launch, 'world'> | string {
     const radius = mode === 'map' ? launchMapRadius : undefined;
+    if (companion === 'Swim') {
+        const water = findSwimmingHome(destination, pending, { radius });
+        if (typeof water !== 'string') {
+            return { destination, kind, companion, item: water, surface: 'Water' };
+        }
+    }
     const surface = launches[kind].surface;
     const item = findSpot(destination, { pending, radius, clearAhead: kind === 'Boat' ? 4 : 0 }, surface);
     if (kind === 'Vehicle' && (typeof item === 'string' || mode === 'map')) {
@@ -133,7 +148,18 @@ function findLaunchSpot(
             return 'No clear road or land nearby. Try another area.';
         }
     }
-    return typeof item === 'string' ? item : { destination, kind, item, surface };
+    return typeof item === 'string' ? item : { destination, kind, item, surface, companion };
+}
+
+function findSwimmingHome(
+    destination: FjordWorld,
+    pending: WorldObject,
+    search: { readonly radius: number | undefined; readonly exact?: boolean; }
+) {
+    // Check the swimmer's turning clearance. Only its resting drawing belongs in the saved world.
+    const swimmer = followingCompanion(pending, 'Swim');
+    const spot = findSpot(destination, { pending: swimmer, ...search }, 'Water');
+    return typeof spot === 'string' ? spot : { ...pending, x: spot.x, z: spot.z, height: spot.height };
 }
 
 function trial(launch: Omit<Launch, 'world'>): Launch | string {
@@ -143,18 +169,20 @@ function trial(launch: Omit<Launch, 'world'>): Launch | string {
 }
 
 export function adjustLaunch(previous: Launch, position: GroundPoint & { turns: number; }): Launch | string {
-    const { destination, kind, surface } = previous;
+    const { destination, kind, surface, companion } = previous;
     const pending = { ...previous.item, x: position.x, z: position.z, turns: position.turns };
     const turning = previous.item.turns !== pending.turns && pending.x === previous.item.x &&
         pending.z === previous.item.z;
     const radius = destination.terrain ? launchMapRadius : undefined;
-    const item = findSpot(
-        destination,
-        { pending, exact: !turning, radius, clearAhead: kind === 'Boat' ? 4 : 0 },
-        surface
-    );
+    const item = companion === 'Swim' && surface === 'Water'
+        ? findSwimmingHome(destination, pending, { radius, exact: !turning })
+        : findSpot(
+            destination,
+            { pending, exact: !turning, radius, clearAhead: kind === 'Boat' ? 4 : 0 },
+            surface
+        );
     if (typeof item === 'string') {
         return item;
     }
-    return trial({ destination, item, kind, surface });
+    return trial({ destination, item, kind, surface, companion });
 }

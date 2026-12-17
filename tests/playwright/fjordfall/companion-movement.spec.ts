@@ -92,6 +92,14 @@ test('invite a trout into the water beside the island', async ({ page }) => {
     await expect(page.getByText(/near open water/)).toBeVisible();
     await picture(page, 'swim-choice');
     await button(page, 'Archipelago').click();
+    await expect(page.getByText(/Preview .*Archipelago .*Water/)).toBeVisible();
+    await expect(page.getByText(/swim.*when.*room nearby/i)).toBeVisible();
+    await picture(page, 'swimming-home');
+    const preview = page.getByLabel('Companion placement preview');
+    await expect.poll(async () => {
+        const png = await preview.screenshot();
+        return page.evaluate(visibleSwimmer, png.toString('base64'));
+    }).toBe(true);
     await button(page, 'Meet companion').click();
     await expect(button(page, 'My companion')).toBeVisible();
     // The camera aims at the body centre. Sample around that point so the sky and bank
@@ -130,4 +138,36 @@ test('a swimmer waits for water in a dry world', async ({ page }) => {
     await button(page, 'My companion').click();
     await expect(page.getByRole('dialog')).toContainText('Waiting for water');
     await picture(page, 'dry-world');
+});
+
+test('find water previews a new home before meeting and keeps it across visits', async ({ page }) => {
+    await page.goto('/');
+    for (const name of ['Start drawing', 'Try the trout', 'Make 3D', 'Bring to life', 'Companion', 'Swim']) {
+        await button(page, name).click();
+    }
+    await page.getByLabel('Companion name').fill('Ripple');
+    await button(page, 'Blank world').click();
+    const dialog = page.getByRole('dialog');
+    await expect(dialog).toContainText(/wait/i, { useInnerText: true });
+    const find = button(page, 'Find water');
+    await expect(find).toBeInViewport({ ratio: 1 });
+    await find.click();
+    await expect(page.getByText(/Preview .*Archipelago .*Water/)).toBeVisible();
+    await button(page, 'Back').click();
+    await expect(page.getByLabel('Companion name')).toHaveValue('Ripple');
+    await expect(button(page, 'Archipelago · 1 object')).toHaveCount(0);
+    for (const name of ['Blank world', 'Find water', 'Meet companion', 'My companion']) {
+        await button(page, name).click();
+    }
+    await expect(dialog).toContainText('Swimming with you');
+    for (const name of ['Close', 'Edit world', 'Worlds', 'New world', 'Try the trout', 'Enter world', 'My companion']) {
+        await button(page, name).click();
+    }
+    await expect(dialog).toContainText('Waiting for water');
+    await page.reload();
+    for (const name of ['Enter world', 'My companion', 'Go home', 'My companion']) {
+        await button(page, name).click();
+    }
+    await expect(dialog).toContainText('Ripple');
+    await expect(dialog).toContainText('Swimming with you');
 });

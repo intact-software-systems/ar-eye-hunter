@@ -1,11 +1,19 @@
-import { useLayoutEffect, useRef, useState } from 'react';
+import {
+    useLayoutEffect,
+    useRef,
+    useState
+} from 'react';
 
 import type { CompanionMovement } from '../../play/travelling-companion.ts';
 import { Thumbnail } from '../../rules/target-picker.tsx';
 import type { Terrain } from '../../terrain/landscapes.ts';
 import { starterTerrain } from '../../terrain/starter-terrain.ts';
 import { WorldChoices } from '../../terrain/world-choices.tsx';
-import { createWorld, projectName, type WorldObject } from '../fjord-world.ts';
+import {
+    createWorld,
+    projectName,
+    type WorldObject
+} from '../fjord-world.ts';
 import { type Destination } from '../release-creation.ts';
 import {
     launches,
@@ -31,7 +39,6 @@ export interface LaunchStudioProps {
 }
 
 export interface LaunchChoice {
-    readonly companion: CompanionMovement | undefined;
     readonly model: WorldObject;
     readonly source: WorldObject;
     readonly destination: Destination;
@@ -77,18 +84,22 @@ interface PlacementInput {
 function useLaunchPlacement({ studio, kind, source, model, companion }: PlacementInput) {
     const [choice, setChoice] = useState<LaunchChoice>();
     const [error, report] = useState('');
-    function select(destination: Destination) {
+    function select(destination: Destination, waterOnly = false) {
         if (!kind) {
             return;
         }
         const world = typeof destination === 'string' ? createLaunchWorld(studio, destination) : destination;
-        const initial = prepareLaunch({ source: model, kind, destination: world, nextId: studio.nextId });
+        const initial = prepareLaunch({ source: model, kind, destination: world, nextId: studio.nextId, companion });
+        if (waterOnly && (typeof initial === 'string' || 'issue' in initial || initial.surface !== 'Water')) {
+            studio.message('No clear water for this companion. Try another area on the map.');
+            return;
+        }
         if (typeof initial === 'string') {
             report(initial);
             return;
         }
         report('');
-        setChoice({ source, model, destination, initial, companion });
+        setChoice({ source, model, destination, initial });
     }
     return { choice, cancelPlacement: () => setChoice(undefined), error, select, clearError: () => report('') };
 }
@@ -103,13 +114,8 @@ export function LaunchStudio({ studio, source, back, cancel, travel }: LaunchStu
     const [kind, choose] = useState<LaunchKind | undefined>(travel?.kind);
     const view = studio.snapshot();
     const worlds = [view.world, ...view.worlds.filter((o) => o.id !== view.world.id)].filter((o) => !o.game);
-    const { choice, cancelPlacement, error, select, clearError } = useLaunchPlacement({
-        studio,
-        kind,
-        source,
-        model,
-        companion
-    });
+    const selection = { kind, source, model, companion };
+    const { choice, cancelPlacement, error, select, clearError } = useLaunchPlacement({ studio, ...selection });
     function previous() {
         clearError();
         if (!kind || travel) {
@@ -120,7 +126,16 @@ export function LaunchStudio({ studio, source, back, cancel, travel }: LaunchStu
 
     return (
         <>
-            {choice && <LaunchPlacement {...choice} studio={studio} back={cancelPlacement} cancel={cancel} />}
+            {choice && (
+                <LaunchPlacement
+                    key={choice.initial.destination.id}
+                    {...choice}
+                    studio={studio}
+                    back={cancelPlacement}
+                    cancel={cancel}
+                    findWater={() => select('Archipelago', true)}
+                />
+            )}
             <LaunchOptions hidden={!!choice}>
                 <LaunchHeader
                     key={kind}
@@ -130,14 +145,7 @@ export function LaunchStudio({ studio, source, back, cancel, travel }: LaunchStu
                     cancel={cancel}
                 />
                 <div className="launch-details">
-                    <LaunchSource
-                        model={model}
-                        source={source}
-                        companion={companion}
-                        name={name}
-                        rename={rename}
-                        kind={kind}
-                    />
+                    <LaunchSource {...selection} name={name} rename={rename} />
                     {companion && <MovementPicker movement={movement} choose={setMovement} disabled={view.busy} />}
                     {error && <small role="alert" className="warning">{error}</small>}
                     {kind && <WorldChoices worlds={worlds} locked={view.busy} open={select} create={select} />}
