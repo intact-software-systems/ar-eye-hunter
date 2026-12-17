@@ -42,7 +42,7 @@ interface CanvasBinding {
     readonly apply: RefObject<CanvasProps['apply']>;
 }
 
-function paintProjection(
+export function paintProjection(
     canvas: HTMLCanvasElement,
     { view, palette, cursor }: ProjectionFrame,
     points: readonly number[]
@@ -66,7 +66,7 @@ function paintProjection(
         pen.fillStyle = palette[view.inks[i] - 1].colour;
         pen.fillRect(i % view.width * step, Math.floor(i / view.width) * step, step - gap, step - gap);
     });
-    outlineBlocks(pen, view, step);
+    outlineBlocks(pen, view, { step });
     pen.fillStyle = '#60edc390';
     for (const i of points) {
         pen.fillRect(i % view.width * step, Math.floor(i / view.width) * step, step, step);
@@ -82,6 +82,7 @@ function paintProjection(
         pen.lineWidth = 2;
         pen.strokeRect(left, top, size, size);
     }
+    return { pen, step };
 }
 
 export function FacePreview({ side, view, palette, point }: FacePreviewProps) {

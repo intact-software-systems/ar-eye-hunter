@@ -1,8 +1,12 @@
 import type { BlockGrid } from './block-projections.ts';
 
-export function outlineBlocks(pen: CanvasRenderingContext2D, view: BlockGrid, step: number) {
-    pen.strokeStyle = '#91b9cf';
-    pen.lineWidth = 1.25;
+export function outlineBlocks(
+    pen: CanvasRenderingContext2D,
+    view: BlockGrid,
+    { step, colour = '#91b9cf', width = 1.25 }: { step: number; colour?: string; width?: number; }
+) {
+    pen.strokeStyle = colour;
+    pen.lineWidth = width;
     pen.beginPath();
     view.blocks.forEach((block, i) => {
         if (block < 0) {

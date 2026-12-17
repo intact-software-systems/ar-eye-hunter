@@ -1,0 +1,45 @@
+dialog.pair-dialog[open] {
+    display:grid;
+    width:min(96vw, 480px);
+    max-width:96vw;
+    max-height:96dvh;
+    grid-template-columns:minmax(0,1fr);
+    padding:8px;
+    gap:6px;
+    color:inherit;
+}
+.pair-dialog canvas {
+    position:static;
+    height:clamp(112px, 100dvh - 375px, 360px);
+    background:#12263c;
+    border-radius:10px;
+}
+.pair-dialog button, .pair-dialog input {
+    min-height:44px;
+    min-width:0;
+    padding:4px;
+    font-size:14px;
+}
+.pair-header, .pair-controls > div, .pair-footer, .pair-controls label {
+    display:flex;
+    align-items:center;
+    gap:5px;
+}
+.pair-header strong { margin-right:auto; }
+.pair-header button, .pair-footer button { padding-inline:10px; }
+.pair-controls {display:grid;gap:5px;}
+.pair-controls input, .pair-controls button, .pair-footer small {flex:1;}
+.pair-controls span {overflow:hidden; text-overflow:ellipsis; white-space:nowrap;}
+.pair-controls b {color:#65ffcb;background:#12263c;padding:3px;border-radius:4px;}
+.pair-controls button:last-child b {color:#ffcd63;}
+@media(orientation:landscape) and (max-height:580px) {
+    dialog.pair-dialog[open] {
+        width:min(96vw,790px);
+        grid-template-columns:minmax(0,1fr) minmax(255px,1fr);
+        grid-template-rows:auto 1fr auto;
+        gap:4px 8px;
+        padding:5px;
+    }
+    .pair-dialog canvas {grid-column:1;grid-row:1/4; height:min(90dvh,350px); align-self:center;}
+    .pair-controls {align-self:center;width:100%;}
+}

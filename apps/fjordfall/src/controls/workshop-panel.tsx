@@ -21,6 +21,7 @@ import { PatternStudio } from '../materials/pattern-studio.tsx';
 import { SurfaceEditor } from '../materials/surface-editor.tsx';
 import { AnimateEditor } from '../parts/animate-editor.tsx';
 import { Combine } from '../parts/combine.tsx';
+import { FindPairs } from '../parts/pairs/find-pairs.tsx';
 import { PartEditor } from '../parts/part-editor.tsx';
 import { BehaviorEditor } from '../play/behavior-editor.tsx';
 import { Reconnect } from '../rules/reconnect.tsx';
@@ -223,6 +224,7 @@ function WorkshopTools({ studio, item, audio, active, children, choose }: ToolsP
         case 'Parts':
             return (
                 <>
+                    {!studio.room && <FindPairs {...focus} />}
                     {!studio.room && <Combine {...focus} />}
                     {editing && !studio.room && <EditFace studio={studio} source={item} />}
                     <PartEditor {...focus} />

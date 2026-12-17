@@ -6,7 +6,7 @@ import {
 
 import type { RuleFocus } from '../rules/rule-editor.tsx';
 import { MotionSettings } from './motion-settings.tsx';
-import { type ObjectPart, type PartTool } from './part-selection.ts';
+import { createPart, type ObjectPart, type PartTool } from './part-selection.ts';
 import { focusTool, reconcileTool } from './selection-draft.ts';
 import { SelectionTools } from './selection-tools.tsx';
 import { Timeline } from './timeline.tsx';
@@ -132,18 +132,9 @@ function SelectionEditor({ studio, item, tool, part }: SelectionFocus) {
         if (!blocks.length || !name.trim() || studio.selection !== item) {
             return;
         }
-        const next: ObjectPart = part ? { ...part, name: name.trim(), blocks } : {
-            id: studio.nextId(),
-            name: name.trim(),
-            blocks,
-            pivot: blocks[Math.floor(blocks.length / 2)],
-            locked: false,
-            hidden: false,
-            ability: 'Manual',
-            axis: 'y',
-            travel: 3,
-            light: item.light
-        };
+        const next = part
+            ? { ...part, name: name.trim(), blocks }
+            : createPart({ id: studio.nextId(), name: name.trim(), blocks, light: item.light });
         const updated = part
             ? savePart({ studio, item, part, tool }, next)
             : studio.update({ ...item, parts: [...item.parts ?? [], next] });

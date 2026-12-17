@@ -2,7 +2,7 @@ import { computeLooseMounts } from '../drawing/block-mount.ts';
 import { AREA, computeVolume, GRID_SIZE, MAX_DEPTH, type Volume } from '../drawing/extrusion.ts';
 import type { WorldObject } from '../world/fjord-world.ts';
 import { joinPaint } from './join-paint.ts';
-import type { ObjectPart } from './part-selection.ts';
+import { createPart, type ObjectPart } from './part-selection.ts';
 
 export const sides = ['Top', 'Bottom', 'Left', 'Right', 'Front'] as const;
 export interface Assembly {
@@ -131,17 +131,6 @@ export function assemble(request: Assembly): WorldObject | string {
         return 'This would cover a face or fin. Try another side.';
     }
     const blocks = Array.from(copy.samples.keys(), (block) => start + block);
-    const part: ObjectPart = {
-        id,
-        name: partName(donor.name, base.parts),
-        blocks,
-        pivot: blocks[Math.floor(blocks.length / 2)],
-        locked: false,
-        hidden: false,
-        ability: 'Manual',
-        axis: 'y',
-        travel: 3,
-        light: donor.light
-    };
+    const part = createPart({ id, name: partName(donor.name, base.parts), blocks, light: donor.light });
     return { ...base, sketch, parts: [...base.parts ?? [], part] };
 }

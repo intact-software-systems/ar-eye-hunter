@@ -1,4 +1,4 @@
-import { AREA, computeVolume, type Sketch } from '../drawing/extrusion.ts';
+import { AREA, computeVolume, GRID_SIZE, type Sketch } from '../drawing/extrusion.ts';
 import { sameFaces } from '../materials/face-paint.ts';
 import type { GroundPoint, WorldObject } from '../world/fjord-world.ts';
 import { validateAnimation, type AnimationClip, type Axis, type PartPose } from './animation.ts';
@@ -19,6 +19,40 @@ export interface ObjectPart {
     readonly ability: typeof partAbilities[number];
     readonly clip?: AnimationClip;
 }
+export function createPart(input: Pick<ObjectPart, 'id' | 'name' | 'blocks' | 'light'>): ObjectPart {
+    return {
+        ...input,
+        pivot: input.blocks[Math.floor(input.blocks.length / 2)],
+        locked: false,
+        hidden: false,
+        ability: 'Manual',
+        axis: 'y',
+        travel: 3
+    };
+}
+
+// A pivot is a grid address. A wheel can spin around an empty hub.
+export function computeCentralPivot(blocks: readonly number[]): number {
+    let left = Infinity, right = -Infinity;
+    let top = Infinity, bottom = -Infinity;
+    let back = Infinity, front = -Infinity;
+    for (const block of blocks) {
+        const x = block % GRID_SIZE;
+        const y = Math.floor(block % AREA / GRID_SIZE);
+        const z = Math.floor(block / AREA);
+        left = Math.min(left, x);
+        right = Math.max(right, x);
+        top = Math.min(top, y);
+        bottom = Math.max(bottom, y);
+        back = Math.min(back, z);
+        front = Math.max(front, z);
+    }
+    const column = Math.floor((left + right) / 2);
+    const row = Math.floor((top + bottom) / 2);
+    const layer = Math.floor((back + front) / 2);
+    return column + row * GRID_SIZE + layer * AREA;
+}
+
 export interface PartTool {
     readonly object: string;
     readonly part: string;

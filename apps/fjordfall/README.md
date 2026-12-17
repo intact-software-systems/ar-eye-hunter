@@ -595,6 +595,20 @@ fish a hatch that opens while the whole fish spins.
 
 All switches on one drawing share its Interact input. Use separate drawings for independent controls. **Edit rule** gives you the individual **Toggle animation** actions. Avoid mixing a toggle with another interaction on the same part. These animations move the artwork while collision shapes stay at rest. Use the existing gate and platform abilities for physical passage or transport. Older versions of Fjordfall cannot load files containing the new toggle action.
 
+### Find a matching pair
+
+Draw two wheels under a car, two ears on a pig or a wing on each side
+of a body. In solo Create, choose **Parts → Find pairs**. Fjordfall
+looks for similar patches of colour and matching tips on the outline.
+The names are guesses. Choose **Next pair** when there is another
+suggestion, or **Cancel** to make your own selection.
+
+Pick **A** or **B** to rename it or [nudge it](first-play/phone-shift-wheel.png)
+with the arrows. **Join** makes one part that moves together. **Split**
+lets you move the two separately. [Leave out an ear](first-play/phone-one-ear.png)
+to keep its blocks on the body. **Apply** keeps the grouping and positions
+in one edit. Try **Spin** on a wheel or change the selection in **Edit part**.
+
 ### Combine drawings into an invention
 
 Give a boot a fish for a hat, or build a flying boat with a spinning lookout.
