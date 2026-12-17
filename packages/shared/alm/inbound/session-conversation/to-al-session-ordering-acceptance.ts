@@ -1,6 +1,6 @@
 import type { ALOrderingTrackSnapshot } from '../../../al-contracts/al-runtime.ts';
 import type { ALOrderingAcceptance } from '../../compute-al-ordering-observation.ts';
-import { toALSessionConversation, toALSessionConversationAt } from './al-session-conversation.ts';
+import { isALSessionConversation, toALSessionConversationAt } from './al-session-conversation.ts';
 import type { ALSessionArrivalStep } from './compute-al-session-conversation.ts';
 
 /** The copy on a session's track, as the ordering observation states it. */
@@ -47,7 +47,8 @@ export function toALSessionOrderingAcceptance(
             missingRanges: step.missingRanges,
             releasableSeqs: step.releasableSeqs
         },
-        nextSnapshot: track.apply ? step.next : track.snapshot
+        nextSnapshot: track.apply ? step.next : track.snapshot,
+        openedGaps: track.apply ? step.openedGaps : []
     };
 }
 
@@ -55,7 +56,7 @@ export function toALSessionOrderingAcceptance(
 export function toALSessionWitnessAcceptance(track: ALSessionOrderingTrack, nowMs: number): ALOrderingAcceptance {
     const lastContiguousSeq = Math.max(track.snapshot?.lastContiguousSeq ?? 0, track.seq);
     const bufferedSeqs = (track.snapshot?.bufferedSeqs ?? []).filter((seq) => seq > lastContiguousSeq);
-    const gaps = track.snapshot ? toALSessionConversation(track.snapshot).gaps : [];
+    const gaps = isALSessionConversation(track.snapshot) ? track.snapshot.gaps : [];
     return {
         observation: {
             status: 'witnessed',

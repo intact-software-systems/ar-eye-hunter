@@ -8,8 +8,6 @@ import {
     toALOrderingTrackStartSeq,
     type ALOrderingTrackStartInput
 } from '../admission/is-al-ordering-track-start-owed.ts';
-import type { ALOrderingObserver } from '../admission/resolve-al-ordering-observer-role.ts';
-import { toALSessionConversation, toALSessionConversationAt } from '../session-conversation/al-session-conversation.ts';
 
 /** A gap timer's range, and the copy that revealed it with what that copy's plan says. */
 export interface ALOrderingHeldStartRangeInput {
@@ -22,8 +20,6 @@ export interface ComputeALOrderingHeldEntryInput {
     /** Whether the timer holds the track's start, as the admission that armed it decided. */
     readonly heldStart: boolean;
     readonly selfPeerId: string;
-    /** Which tracks the runtime observes: the WS server reads each buffered WS-leg copy's carrier prior. */
-    readonly observer: ALOrderingObserver;
     /** The track as the store holds it. */
     readonly snapshot: ALOrderingTrackSnapshot | undefined;
     /** The track's buffered copies whose slots are still live, in sequence order. */
@@ -80,15 +76,12 @@ export function computeALOrderingHeldEntry(input: ComputeALOrderingHeldEntryInpu
     if (!input.heldStart || snapshot?.lastContiguousSeq !== 0 || passedSeq === undefined) {
         return undefined;
     }
-    // A session's conversation keeps the gaps the new position has not passed.
-    const toNextSnapshot = (next: ALOrderingTrackSnapshot) =>
-        input.observer === 'addressed' ? toALSessionConversationAt(toALSessionConversation(snapshot).gaps, next) : next;
     const [lowest, ...successors] = input.live;
     if (lowest === undefined) {
         return {
             kind: 'passed',
             trackKey,
-            nextSnapshot: toNextSnapshot({ lastContiguousSeq: passedSeq, bufferedSeqs: [], updatedAtMs: input.nowMs })
+            nextSnapshot: { lastContiguousSeq: passedSeq, bufferedSeqs: [], updatedAtMs: input.nowMs }
         };
     }
     const liveSeqs = input.live.map((copy) => copy.seq);
@@ -97,14 +90,13 @@ export function computeALOrderingHeldEntry(input: ComputeALOrderingHeldEntryInpu
         buffered: input.live,
         bufferedSeqs: snapshot.bufferedSeqs,
         selfPeerId: input.selfPeerId,
-        observer: input.observer,
         lastContiguousSeq: snapshot.lastContiguousSeq
     });
     // An owed start held only where the copy's plan repairs gaps, is not latest-wins and its track was not evicted.
     const { observation, nextSnapshot } = computeALOrderingEntry({
         msg: lowest.msg,
         selfPeerId: input.selfPeerId,
-        observer: input.observer,
+        observer: 'every-track',
         evictedTrack: false,
         latestWins: false,
         repairsGaps: true,
@@ -135,7 +127,7 @@ export function computeALOrderingHeldEntry(input: ComputeALOrderingHeldEntryInpu
             lastContiguousSeq,
             releasableSeqs: [observation.seq, ...observation.releasableSeqs]
         },
-        nextSnapshot: toNextSnapshot({ ...nextSnapshot, lastContiguousSeq }),
+        nextSnapshot: { ...nextSnapshot, lastContiguousSeq },
         passedPriorSeqs: Object.fromEntries(
             Object.entries(passed).filter(([seq]) => observation.releasableSeqs.includes(Number(seq)))
         ),

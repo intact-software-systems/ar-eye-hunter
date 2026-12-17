@@ -14,7 +14,7 @@ import {
     type ALOrderingMissingSpan,
     type ALOrderingObserver
 } from './inbound/admission/resolve-al-ordering-observer-role.ts';
-import { toALSessionConversation } from './inbound/session-conversation/al-session-conversation.ts';
+import { isALSessionConversation } from './inbound/session-conversation/al-session-conversation.ts';
 import { computeALSessionArrival } from './inbound/session-conversation/compute-al-session-conversation.ts';
 import {
     toALSessionOrderingAcceptance,
@@ -55,6 +55,11 @@ export interface ComputeALOrderingObservationInput {
 export interface ALOrderingAcceptance {
     readonly observation: ALOrderingObservation;
     readonly nextSnapshot?: ALOrderingTrackSnapshot;
+    /**
+     * At a session, the gaps the taken arrival opened, which `nextSnapshot` does not list yet: the admission that commits
+     * it gives them their terms (`toALSessionArmedConversation`). Absent at the WS server, which keeps no gaps.
+     */
+    readonly openedGaps?: readonly ALSeqRange[];
 }
 
 interface ALOrderingTrackInput {
@@ -152,7 +157,7 @@ function toOrderingTrack(input: ComputeALOrderingObservationInput): ALOrderingTr
 function computeSessionOrdering(track: ALOrderingTrackInput): ALOrderingAcceptance {
     const { input } = track;
     const step = computeALSessionArrival({
-        conversation: track.snapshot && toALSessionConversation(track.snapshot),
+        conversation: isALSessionConversation(track.snapshot) ? track.snapshot : undefined,
         copy: { seq: track.seq, priorSeq: track.priorSeq },
         startOwed: isALOrderingTrackStartOwed(input),
         liveHeldWaitedSeqs: input.liveHeldWaitedSeqs,

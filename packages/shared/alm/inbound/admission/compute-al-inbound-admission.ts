@@ -42,6 +42,7 @@ import {
     prepareALInboundCommitBundle,
     type ALInboundEffectFacts
 } from '../prepare-al-inbound-commit-bundle.ts';
+import { toALInboundArmedSessionRead } from '../session-conversation/to-al-inbound-armed-session-read.ts';
 import {
     markALPendingAckLocalReadySnapshot,
     resolveALUpwardAudiencePeerIds,
@@ -80,6 +81,8 @@ export interface ComputeALInboundAdmissionInput {
     /** The DTO's `retriedCopyNextHopPeerIds`, which only a lane that forwards a retried copy names. */
     readonly retriedCopyNextHopPeerIds: readonly string[];
     readonly facts: ALInboundEffectFacts;
+    /** The factor the admitting lane stretches every gap interval by, drawn once when the lane was built. */
+    readonly gapRenewalStretch: number;
 }
 
 export interface ComputeALInboundBufferedReleaseInput {
@@ -200,10 +203,16 @@ function computeALInboundAdmissionChanges(
     const delivery = read.plan.localDelivery.deferred || isALInboundNotSubscribedPlan(read.plan)
         ? toALInboundNegativeControlEffects(controls)
         : toALInboundLocalDeliveryEffects(controls);
+    const gapNack = delivery.find(isALInboundGapNackIntent);
+    const armed = toALInboundArmedSessionRead(read, {
+        gapNack,
+        selfPeerId: input.facts.selfPeerId,
+        stretch: input.gapRenewalStretch
+    });
     return {
         read,
         mutations: [
-            ...toALInboundAdmittedMessageMutations(read),
+            ...toALInboundAdmittedMessageMutations(armed),
             ...toALInboundDeliveryMutations(read),
             ...acknowledgements.mutations
         ],
@@ -213,11 +222,7 @@ function computeALInboundAdmissionChanges(
             ...toALInboundForwardingEffects(controls, shouldForward),
             ...acknowledgements.completedEffects,
             ...toALInboundBufferedReleaseEffects(read),
-            ...toALInboundGapRenewalEffects({
-                read,
-                gapNack: delivery.find(isALInboundGapNackIntent),
-                selfPeerId: input.facts.selfPeerId
-            })
+            ...toALInboundGapRenewalEffects({ read, gapNack, selfPeerId: input.facts.selfPeerId })
         ]
     };
 }

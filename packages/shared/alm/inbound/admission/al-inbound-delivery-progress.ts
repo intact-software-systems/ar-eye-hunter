@@ -13,7 +13,7 @@ import type {
     ALInboundResolvedDeliverySnapshot
 } from '../al-inbound-ordering-validation.ts';
 import type { ALInboundIndexedMarker } from './al-inbound-delivered-marker-index.ts';
-import { resolveALOrderingObserverPriorSeq, type ALOrderingObserver } from './resolve-al-ordering-observer-role.ts';
+import { resolveALOrderingObserverPriorSeq } from './resolve-al-ordering-observer-role.ts';
 
 /** One ordered delivery's completion: what it read, and whether the application was handed the message. */
 export interface ALInboundDeliveryCompletion {
@@ -223,7 +223,6 @@ export interface ToALInboundBufferedPriorSeqsInput {
     /** The track's buffered sequences as its snapshot holds them: one with no copy in `buffered` has lost its slot. */
     readonly bufferedSeqs: readonly number[];
     readonly selfPeerId: string;
-    readonly observer: ALOrderingObserver;
     /** The track's position, no lower than which the WS server reads a carrier prior. */
     readonly lastContiguousSeq: number;
 }
@@ -235,8 +234,8 @@ export interface ToALInboundBufferedPriorSeqsInput {
  * deleted sequence and its rewrite what the lowest deleted slot waited on, which the copy that closes the gap, or the
  * bounded hold, reaches. The next-sequence rule can carry the position onto any deleted sequence of the chain instead,
  * from a stored copy just below it or from the gap-closing copy itself, and the rewrite kept none of them: the track's
- * snapshot still lists each. A session's copy with no prior is absent. At the WS server every stored copy has an entry,
- * empty for a copy with none, so its release tells a stored copy from a sequence whose slot is gone.
+ * snapshot still lists each. They are the WS server's: every stored copy has an entry, empty for a copy with none, so its
+ * release tells a stored copy from a sequence whose slot is gone.
  */
 export function toALInboundBufferedPriorSeqs(
     input: ToALInboundBufferedPriorSeqsInput
@@ -247,7 +246,7 @@ export function toALInboundBufferedPriorSeqs(
         const recordPriorSeq = resolveALOrderingObserverPriorSeq({
             msg: copy.msg,
             selfPeerId: input.selfPeerId,
-            observer: input.observer,
+            observer: 'every-track',
             lastContiguousSeq: input.lastContiguousSeq
         });
         const waitedPriorSeq = computeALOrderingWaitedPriorSeq(copy.plan.orderingRuntime);
@@ -256,7 +255,7 @@ export function toALInboundBufferedPriorSeqs(
             : vanishedSeqs.filter((seq) => waitedPriorSeq < seq && seq < copy.seq);
         const priorSeqs = [...new Set([recordPriorSeq, waitedPriorSeq, ...passedSeqs])]
             .filter((priorSeq) => priorSeq !== undefined);
-        return priorSeqs.length === 0 && input.observer !== 'every-track' ? [] : [[copy.seq, priorSeqs]];
+        return [[copy.seq, priorSeqs]];
     }));
 }
 

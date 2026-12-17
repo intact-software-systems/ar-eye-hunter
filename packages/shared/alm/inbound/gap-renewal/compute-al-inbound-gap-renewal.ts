@@ -5,7 +5,6 @@ import {
     AL_MESSAGE_RESOURCE_LIMITS
 } from '../../../al-contracts/al-message-resource-limits.ts';
 import type { ALOrderingObservation, ALOrderingTrackSnapshot, ALSeqRange } from '../../../al-contracts/al-runtime.ts';
-import { computeALSeqRangeIntersection } from '../../../al-contracts/al-seq-range.ts';
 import { computeALOrderingMissingRanges } from '../../compute-al-ordering-observation.ts';
 import { toALOrderingTrackStartInput } from '../admission/is-al-ordering-track-start-owed.ts';
 import type {
@@ -21,10 +20,6 @@ import {
     isALInboundRecipientReceiptIntent,
     resolveALInboundReceiptStanding
 } from '../receipt-proof/is-al-inbound-recipient-receipt.ts';
-import {
-    isALSessionConversation,
-    type ALSessionConversation
-} from '../session-conversation/al-session-conversation.ts';
 import { isALOrderingHeldStartRange } from './compute-al-ordering-held-entry.ts';
 
 /** The gap NACK an admission planned for an arrival that revealed a gap. */
@@ -57,17 +52,11 @@ export function computeALInboundNewlyMissingRanges(
     );
 }
 
-/**
- * The runs of `range` the track has neither passed nor buffered; none without a live track. At a session, the runs still
- * in its conversation's gaps: what a record said was sent to others is never asked for.
- */
+/** The runs of `range` the track has neither passed nor buffered; none without a live track. */
 export function computeALInboundStillMissingRanges(
     range: ALSeqRange,
-    position: Pick<ALOrderingTrackSnapshot, 'lastContiguousSeq' | 'bufferedSeqs'> | ALSessionConversation | undefined
+    position: Pick<ALOrderingTrackSnapshot, 'lastContiguousSeq' | 'bufferedSeqs'> | undefined
 ): readonly ALSeqRange[] {
-    if (isALSessionConversation(position)) {
-        return computeALSeqRangeIntersection(position.gaps, range);
-    }
     return position === undefined ? [] : computeALOrderingMissingRanges(
         Math.max(range.from, position.lastContiguousSeq + 1),
         range.to + 1,
@@ -115,7 +104,8 @@ export function toALInboundGapRenewalEffects(
 ): readonly ALInboundEffectIntent[] {
     const { read, gapNack } = input;
     const trackKey = read.plan.orderingRuntime.trackKey;
-    if (gapNack === undefined || trackKey === undefined) {
+    // A session's gaps carry their own times in its conversation's record (`toALInboundArmedSessionRead`).
+    if (gapNack === undefined || trackKey === undefined || read.orderingObserver !== 'every-track') {
         return [];
     }
     const { toPeerId } = gapNack.payload;

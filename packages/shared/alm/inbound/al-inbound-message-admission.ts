@@ -26,6 +26,7 @@ import { readALInboundEffectFacts, type ALInboundEffectFacts } from './prepare-a
 import { readALInboundMessageAuthorization, toALInboundReceiver } from './read-al-inbound-message-authorization.ts';
 import { resolveALInboundSignFailurePolicy } from './receipt-proof/is-al-inbound-recipient-receipt.ts';
 import { signALInboundReceiptControls } from './receipt-proof/sign-al-inbound-receipt-controls.ts';
+import type { ALSessionConversationLook } from './session-conversation/al-session-conversation-look.ts';
 
 /** A replay past its deadline wrote nothing, so it has no work to announce. */
 const REPLAY_EXPIRED: ALInboundMessageAdmission.ReplayResult = {
@@ -92,6 +93,8 @@ export namespace ALInboundMessageAdmission {
         readonly workPort: ALWorkQueuePort;
         /** The factor the lane stretches every gap renewal interval by. */
         readonly gapRenewalStretch: number;
+        /** The lane's look at a session's conversations, told of each record an admission writes; none at the WS server. */
+        readonly conversationLook: Pick<ALSessionConversationLook, 'noteCommitted'> | undefined;
     }
 
     export type ReplayOutcome =
@@ -242,7 +245,11 @@ export class ALInboundMessageAdmission {
         decision: ALInboundAttemptDecision
     ): Promise<Either<ALMessageRejection, ALInboundMessageAdmission.Attempt>> {
         const { msg, source, preparation, read, plan } = decision;
-        const bundle = computeAttemptBundle(decision, this.getAttemptRouting(decision));
+        const bundle = computeAttemptBundle(
+            decision,
+            this.getAttemptRouting(decision),
+            this.dependencies.gapRenewalStretch
+        );
         const validated = validateALInboundCommitBundle(bundle, read.namespace);
         if (validated.left) {
             return Either.ofLeft(validated.left);
@@ -268,6 +275,7 @@ export class ALInboundMessageAdmission {
                 pending: toPendingAdmission(preparation.admitted, decision.deadline, source)
             });
         }
+        this.dependencies.conversationLook?.noteCommitted(signed.mutations);
         this.recordResyncRequired(msg, source, plan);
         this.recordOrderingPosition(msg, source, plan);
         return Either.ofRight({
@@ -481,7 +489,8 @@ function toAttemptReplay(
 /** The bundle the decision computes under its routing. */
 function computeAttemptBundle(
     decision: ALInboundAttemptDecision,
-    routing: ALInboundAttemptRouting
+    routing: ALInboundAttemptRouting,
+    gapRenewalStretch: number
 ): ALInboundCommitBundle {
     const { preparation, read, plan } = decision;
     return computeALInboundAdmission({
@@ -490,7 +499,8 @@ function computeAttemptBundle(
         canForward: routing.canForward,
         recordedParentPresent: routing.recordedParentPresent,
         retriedCopyNextHopPeerIds: routing.forwardsRetriedCopy ? preparation.prePlan.forwarding.nextHopPeerIds : [],
-        facts: preparation.facts
+        facts: preparation.facts,
+        gapRenewalStretch
     });
 }
 

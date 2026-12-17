@@ -84,7 +84,7 @@ import {
     type ALInboundPlannerSnapshot
 } from './al-inbound-planner-snapshot.ts';
 import { readALInboundMessageOwner, toALInboundMessageOwnerKey } from './al-inbound-source-validation.ts';
-import type { ALInboundDurableEffectWrite } from './al-inbound-work-entry.ts';
+import { validateALInboundWorkWrites, type ALInboundDurableEffectWrite } from './al-inbound-work-entry.ts';
 import type { ALInboundPendingControl } from './control/al-inbound-control-admission.ts';
 import {
     applyALInboundControlMutation,
@@ -102,6 +102,7 @@ import {
     type ALInboundLiveIdMarker,
     type ALInboundLiveIdMarkerRead
 } from './lane/al-inbound-live-id-marker.ts';
+import { isALSessionConversation, type ALSessionConversation } from './session-conversation/al-session-conversation.ts';
 
 export interface ALInboundMessageOwner {
     readonly msgId: string;
@@ -454,6 +455,29 @@ export interface ALInboundCommitBundle {
     readonly durableEffects: readonly ALInboundDurableEffectWrite[];
 }
 
+/** A session's conversation as a look reads it: its record, its held copies and its delivery progress, read together. */
+export interface ALSessionConversationRead {
+    readonly trackKey: string;
+    readonly nowMs: number;
+    /** The live record; `undefined` for none, or for a position row the version before wrote. */
+    readonly conversation: ALSessionConversation | undefined;
+    /** The held copies whose slots are live, lowest first. */
+    readonly buffered: readonly ALInboundResolvedDeliverySnapshot[];
+    readonly deliveryProgress: ALInboundDeliveryProgress | undefined;
+}
+
+/** What one look at a conversation writes: its record, the slots and progress it changes, and its release and ask rows. */
+export interface ALSessionConversationStep {
+    readonly mutations: readonly ALInboundAdmissionMutation[];
+    readonly durableEffects: readonly ALInboundDurableEffectWrite[];
+}
+
+/** A conversation the store holds, by its track. */
+export interface ALSessionConversationListing {
+    readonly trackKey: string;
+    readonly conversation: ALSessionConversation;
+}
+
 export interface CreateALInboundAdmissionStoreInput {
     readonly nowMs: () => number;
     readonly namespace: string;
@@ -541,6 +565,21 @@ export interface ALInboundAdmissionStore extends ALReadyable {
     commitBundle(
         bundle: ALInboundCommitBundle
     ): Promise<'committed' | 'conflict' | 'expired'>;
+
+    /** Every live conversation record a session holds, in one list of the ordering rows. */
+    listConversations(nowMs: number): Promise<readonly ALSessionConversationListing[]>;
+
+    /** One conversation's record, held copies and delivery progress, from one read session. */
+    readConversation(trackKey: string, nowMs: number): Promise<ALSessionConversationRead>;
+
+    /**
+     * Writes a look's step when the record, the held copies and the progress are still the ones `read` found: they are
+     * read again inside the write. `conflict` when any of them moved; nothing is written then.
+     */
+    commitConversationStep(
+        read: ALSessionConversationRead,
+        step: ALSessionConversationStep
+    ): Promise<'committed' | 'conflict'>;
 
     /** The unexpired delivered markers the store holds, read from the store itself; bounded by their expiry. */
     readDeliveredMarkerCount(nowMs: number): Promise<number>;
@@ -938,6 +977,63 @@ class ProviderBackedALInboundAdmissionStore implements ALInboundAdmissionStore {
             await this.evictPastCaps(bundle);
         }
         return status;
+    }
+
+    async listConversations(nowMs: number): Promise<readonly ALSessionConversationListing[]> {
+        const prefix = this.toOrderingPrefix();
+        const rows = await this.backend.readWithin((session) => session.list(prefix, decodeALInboundOrderingSnapshot));
+        return rows.flatMap((row) =>
+            isALSessionConversation(row.value) && isALOrderingSnapshotLive(row.value, this.orderingTrackTtlMs, nowMs)
+                ? [{ trackKey: row.key.slice(prefix.length), conversation: row.value }]
+                : []
+        );
+    }
+
+    async readConversation(trackKey: string, nowMs: number): Promise<ALSessionConversationRead> {
+        return await this.backend.readWithin((session) => this.readConversationRows(session, trackKey, nowMs));
+    }
+
+    async commitConversationStep(
+        read: ALSessionConversationRead,
+        step: ALSessionConversationStep
+    ): Promise<'committed' | 'conflict'> {
+        const effects = validateALInboundWorkWrites(step.durableEffects, this.namespace);
+        if (effects.left) {
+            throw new TypeError(effects.left.message);
+        }
+        const status = await this.writeUnlessConflicted(async (transaction) => {
+            const current = await this.readConversationRows(transaction, read.trackKey, read.nowMs);
+            if (!jsonEquals(read, current)) {
+                throw new ALAdmissionBackendConflictError('Session conversation changed');
+            }
+            for (const mutation of step.mutations) {
+                await this.applyMutation(transaction, mutation);
+            }
+            for (const effect of step.durableEffects) {
+                await this.effects.persistEffect(transaction, effect);
+            }
+            return 'committed' as const;
+        }, null);
+        if (status === 'committed') {
+            this.recordDeliveredMarkers(step.mutations);
+        }
+        return status;
+    }
+
+    private async readConversationRows(
+        database: Pick<ALAdmissionBackend, 'read' | 'list'>,
+        trackKey: string,
+        nowMs: number
+    ): Promise<ALSessionConversationRead> {
+        const ordering = await this.readOrderingState(database, trackKey, nowMs);
+        const live = isALOrderingSnapshotLive(ordering.snapshot, this.orderingTrackTtlMs, nowMs);
+        return {
+            trackKey,
+            nowMs,
+            conversation: live && isALSessionConversation(ordering.snapshot) ? ordering.snapshot : undefined,
+            buffered: ordering.buffered,
+            deliveryProgress: (await this.readDeliveryProgress(database, trackKey))?.value
+        };
     }
 
     /** Only a bundle that opens a track or writes its track's first marker can take the store past a cap. */

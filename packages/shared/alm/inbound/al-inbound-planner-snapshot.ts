@@ -251,7 +251,7 @@ const RETAINED_ORDERING_STATUSES: ReadonlySet<ALOrderingObservationStatus> = new
 
 /**
  * The held copies as an arrival's observer reads them: the WS server by the priors each names, a session by what each
- * waits on. An arrival at a session never reads the priors; its held entry computes them itself.
+ * waits on. An arrival at a session never reads the priors.
  */
 function toALInboundArrivalHeldCopies(
     read: ALInboundPlannerSnapshot
@@ -270,7 +270,6 @@ function toALInboundArrivalHeldCopies(
             buffered: read.bufferedSnapshots,
             bufferedSeqs: read.orderingSnapshot?.bufferedSeqs ?? [],
             selfPeerId: read.selfPeerId,
-            observer: read.orderingObserver,
             lastContiguousSeq: read.orderingSnapshot?.lastContiguousSeq ?? 0
         }),
         liveHeldWaitedSeqs: {}
