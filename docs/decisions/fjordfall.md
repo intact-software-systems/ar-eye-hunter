@@ -84,3 +84,4 @@ The [decision record](README.md) describes the format. The area uses the prefix 
 - [FJ80](fjordfall/fj80.md#fj80) Fly a star or carry an ember with a drawing — In force
 - [FJ81](fjordfall/fj81.md#fj81) Light a forest path and power a workshop with a motor — In force
 - [FJ82](fjordfall/fj82.md#fj82) Offer Alpine Flowers as an optional offline download — In force
+- [FJ83](fjordfall/fj83.md#fj83) Let the player decide which outlines become solid — In force
