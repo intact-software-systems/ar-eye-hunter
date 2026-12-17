@@ -18,7 +18,12 @@ export function isALSessionConversation(
     return snapshot !== undefined && 'gaps' in snapshot;
 }
 
-/** A session's track as its record: a position no gap was stored beside has none open. */
+/**
+ * A session's track as its record: a position no gap was stored beside has none open. Only the held entry and the
+ * witness read a stored row through this; the planner reads a row without gaps as no record
+ * (`toALObservedOrderingSnapshot`). The held entry must not: a held start the version before armed would end nothing,
+ * and its held copy would be lost. Task 2 removes the held entry.
+ */
 export function toALSessionConversation(snapshot: ALOrderingTrackSnapshot): ALSessionConversation {
     return isALSessionConversation(snapshot) ? snapshot : { ...snapshot, gaps: [] };
 }
