@@ -1,7 +1,13 @@
 import { expect, test } from '@playwright/test';
+
 import { createTrout } from '../../../apps/fjordfall/src/drawing/create-trout.ts';
 import { starterVariation } from '../../../apps/fjordfall/src/layers/editable-starters.ts';
-import { button, loseGraphicsContext, picture, worldFile } from './studio-controls.ts';
+import {
+    button,
+    loseGraphicsContext,
+    picture,
+    worldFile
+} from './studio-controls.ts';
 
 test('recover offline edits then transfer a tested creation without carrying the private workspace', async ({ page, browser, baseURL }) => {
     await page.goto('/#studio');
@@ -14,7 +20,7 @@ test('recover offline edits then transfer a tested creation without carrying the
     await button(page, 'Done').click();
     await button(page, 'Shape').click();
     await page.getByRole('slider', { name: /Depth/ }).press('End');
-    await button(page, 'Life').click();
+    await button(page, 'Actions').click();
     await button(page, 'Abilities').click();
     await button(page, 'Drive').click();
     await button(page, 'Try Drive').click();
@@ -94,7 +100,7 @@ test('keep all four workshop categories together and depth reachable on a small 
     for (const viewport of [page.viewportSize()!, { width: 320, height: 568 }, { width: 844, height: 390 }]) {
         await page.setViewportSize(viewport);
         const shape = (await button(page, 'Shape').boundingBox())!;
-        for (const name of ['Shape', 'Paint', 'Parts', 'Life']) {
+        for (const name of ['Shape', 'Paint', 'Parts', 'Actions']) {
             await expect(button(page, name)).toBeInViewport({ ratio: 1 });
             const box = (await button(page, name).boundingBox())!;
             if (viewport.width > viewport.height) {

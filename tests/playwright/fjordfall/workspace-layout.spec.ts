@@ -1,5 +1,14 @@
-import { expect, test, type Page } from '@playwright/test';
-import { button, picture, worldFile } from './studio-controls.ts';
+import {
+    expect,
+    test,
+    type Page
+} from '@playwright/test';
+
+import {
+    button,
+    picture,
+    worldFile
+} from './studio-controls.ts';
 
 async function advanced(page: Page, preset: string) {
     await button(page, 'Workspace layout').click();
@@ -227,3 +236,51 @@ test('pinned mirror adds and removes horizontal symmetry without losing the chos
         await button(page, 'Done').click();
     }
 });
+
+for (const [width, height] of [[844, 390], [568, 320]]) {
+    test('keep Create pins and actions usable beside the model at ' + width, async ({ page }) => {
+        await page.setViewportSize({ width, height });
+        await page.goto('/');
+        await button(page, 'Settings').click();
+        await advanced(page, 'Sculptor');
+        await apply(page);
+        await button(page, 'Start drawing').click();
+        await button(page, 'Try the trout').click();
+        await button(page, 'Make 3D').click();
+
+        const categories = ['Shape', 'Paint', 'Parts', 'Actions'];
+        const bounds = () => Promise.all(categories.map((name) => button(page, name).boundingBox()));
+        const smooth = button(page, 'Shortcut 3 Smooth');
+        await expect(smooth).toBeVisible();
+        const initial = await bounds();
+        for (const state of ['entry', 'Shape', 'Expand tools']) {
+            if (state !== 'entry') {
+                await button(page, state).click();
+            }
+            expect(await bounds()).toEqual(initial);
+            const model = (await page.getByLabel('Creation workshop', { exact: true }).boundingBox())!;
+            expect.soft(model.width, state).toBeGreaterThanOrEqual(80);
+            const names = [
+                'Shortcut 1 Raise',
+                'Shortcut 2 Carve',
+                'Shortcut 3 Smooth',
+                'Place in world',
+                'Bring to life'
+            ];
+            for (const name of names) {
+                const reachable = await button(page, name).evaluate((node) => {
+                    const { x, y, width, height } = node.getBoundingClientRect();
+                    return width >= 44 && height >= 44 &&
+                        [4, height / 2, height - 4].every((offset) =>
+                            node.contains(document.elementFromPoint(x + width / 2, y + offset))
+                        );
+                });
+                expect.soft(reachable, state + ' ' + name).toBe(true);
+            }
+        }
+        await smooth.click();
+        await expect(button(page, 'Smooth')).toHaveAttribute('aria-pressed', 'true');
+        await button(page, 'Place in world').click();
+        await expect(button(page, 'Place')).toBeVisible();
+    });
+}

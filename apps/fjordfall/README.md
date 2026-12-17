@@ -583,7 +583,7 @@ Cargo settings survive saving. Re-entering play restores the starting positions.
 Make a windmill that starts when you touch a nearby drawing, or give a
 fish a hatch that opens while the whole fish spins.
 
-1. Choose **Make 3D → Life → Animate**. Select the whole creation or a part from **Combine** or **Parts**.
+1. Choose **Make 3D → Actions → Animate**. Select the whole creation or a part from **Combine** or **Parts**.
 2. Choose **Motor**, set the axis and speed (10–120 rpm), then **Fit motor**. For a lid, choose **Hinge**, set an angle (30°–180°) and **Fit hinge**. **Reverse direction** changes which way the joint turns. Fitting replaces the selected clip and sets it to start from a rule. **Undo** restores the prior setting.
 3. Use **Pick pivot** in Animate to put the joint at the edge of a lid or the centre of a wheel. Try **Preview clip**. Add other parts the same way.
 4. Select the drawing you want to act as the switch. It can be the invention itself or another drawing in the same world. Open **Abilities → Advanced rules → Add switch**. Select up to four visible parts and choose **Connect switch**. For an existing animation, set **Start animation → From a rule** to make it available.
@@ -670,7 +670,7 @@ Draw a boot or try the trout, then choose **Make 3D**. Both tools are in the sol
 
 1. Open **Paint → Magic paint**. Pick a colour and material, then try **Starlight** for a pulse, **Tide** for ripples or **Embers** for glowing cracks. Change another colour in the same preview. Custom faces keep their own finish. If a hidden or locked part shares a paint, show or unlock it first.
 2. Pause the preview, **Start over**, **Cancel** or **Keep paint**. Reduced motion starts paused. **Undo** reverses the whole mix in one step.
-3. Open **Life → Make music**. Three notes come from the drawing’s most common paints. Select beat 1 and tap **G**, **E**, **C** in turn. **Listen** plays all three. **From colours** restores the suggestion. You can compose and save while muted.
+3. Open **Actions → Make music**. Three notes come from the drawing’s most common paints. Select beat 1 and tap **G**, **E**, **C** in turn. **Listen** plays all three. **From colours** restores the suggestion. You can compose and save while muted.
 4. **Keep tune** sets the drawing’s **Play sound** ability, replacing its previous sound. **Cancel** keeps the old sound. Place the drawing or apply your edits. Enter the world, move close and tap **Interact** or press **E**. Try alternating between two drawings.
 
 | Mix two paints | Compose a tune |
@@ -758,7 +758,7 @@ Turquoise water marks shallows. Deep channels look darker blue. The colour follo
 1. In a solo world, choose **Draw mine**, **Trace one** or **Try the trout**. You can draw any shape. The tracing guide stays off the saved grid.
 2. Choose **Make 3D**. In **Shape**, adjust **Depth** and try **Shape preset**. Block keeps straight sides, Bevel trims the rim and Round tapers the edges. Puffy keeps a thin rim and fills out quickly toward the middle. Hollow leaves a one-block shell, including around holes. Remove a block to look inside. Undo or choose Block to go back. Only distinct shapes appear. Custom block edits, parts and cameras turn off presets. [Desktop shapes](first-play/desktop-shape-presets.png) · [Phone shapes](first-play/phone-shape-presets.png)
    - Choose **Bring to life → Swim**. Adjust speed or pause the preview. Try Friendly to approach the nearest player within 12 metres, Shy to turn away, or Social to swim alongside a group. Swimmers track drivers at their vehicle. Social swimmers steer toward neighbours within 12 metres, match their headings and spread out when crowded. Personality affects roaming. A swim path supplies its own directions. **Stay nearby** starts with a six-metre range. Adjust it in the Swim recipe.
-   - Turn on **Rest between swims** to repeat a swim and rest cycle. Each part lasts 1–120 seconds. This replaces the Lazy personality’s usual breaks. A jump finishes before rest. Feeding and manual steering still work. Change the timing later in **Edit fish → Life**. [Desktop timing](first-play/desktop-swim-schedule.png) · [Phone timing](first-play/phone-swim-schedule.png)
+   - Turn on **Rest between swims** to repeat a swim and rest cycle. Each part lasts 1–120 seconds. This replaces the Lazy personality’s usual breaks. A jump finishes before rest. Feeding and manual steering still work. Change the timing later in **Edit fish → Actions**. [Desktop timing](first-play/desktop-swim-schedule.png) · [Phone timing](first-play/phone-swim-schedule.png)
    - **Try suggested parts** previews a tail, a dorsal fin and an eye when the drawing has those features. Choose which to keep. The tail and fin have editable animation clips. The eye is a separate part. If no tail is clear, **Shape the copy** keeps whole-body motion.
    - For a shallow eye, draw the body first. Open **Layers → Add layer**, set **Layer depth** to 2 and paint a contrasting pupil on the front. In **Swim**, choose **Try suggested parts** and keep **Eye** checked. After release, open **My library → Edit a copy**. Choose **Back · Drawing side** under **Choose angle**, then **Parts → Eye → Hide**. You should see the body colour underneath. Choose **Show** to bring the eye back. Compare [desktop with eye](first-play/desktop-layered-eye-visible.png) and [hidden eye](first-play/desktop-layered-eye-hidden.png), or [phone with eye](first-play/phone-layered-eye-visible.png) and [hidden eye](first-play/phone-layered-eye-hidden.png).
    - Eye detection looks at the side shown in the drawing. To paint over the trout’s pupil, choose **Edit six views → Face** and paint on the view marked **Drawing side**. A matching border colour works across finishes. Undo the paint to bring the Eye option back. [Desktop example](first-play/desktop-painted-eye.png) · [Phone example](first-play/phone-painted-eye.png)
@@ -800,7 +800,7 @@ Turquoise water marks shallows. Deep channels look darker blue. The colour follo
 6. On a phone in portrait, fish controls sit just above the movement stick. Turn the phone sideways to move them to the top right. Choose **Add another** in solo Play to preview a copy of the last swimmer. Turn the copy or move it to another clear spot. Cancel returns to the paused scene. **Release fish** restarts Play on shore. To remove the copy, choose **Edit world → Undo**. [Phone preview](first-play/phone-repeat.png)
 7. In solo Play, **Follow fish** tracks the most recently placed swimmer. Choose **Feed fish** while following to drop food. Watch the swimmer rise, eat and rest before it continues its path. Taking control cancels feeding. Lazy swimmers also pause to float when roaming. Playful swimmers jump out of the water and splash down when there is room. Wait for landing to feed or steer. Swimmers on a path stay underwater. [Feeding on a phone](first-play/phone-feeding.png) **Become fish** steers it with the stick or WASD. Hold **Dive** (Q) or **Rise** (R) to change depth. Release to settle at a depth that depends on the material’s weight. Gentle currents carry roaming swimmers and grow stronger in rain. Swimmers following a path stay on course. **Return to shore** restores the avatar view. **Edit fish** opens the last swimmer in Create. Change its personality, choose **Apply changes**, then **Resume play** to return to your previous position and view. If something blocks the spot, you start on safe ground nearby. The simulation starts over. Leaving for Home, Draw or another world clears this shortcut. If you walked before following the fish, you return to that position.
 
-8. To change the route in solo Play, choose **Edit fish → Life → Edit swimming**. Switch to **Free swim**, **Stay nearby** or **Follow path**. Choose a point in **Move point** and tap open water. For small adjustments near another point, drag the handle or focus it and press the arrow keys. At 32 points, use **Remove last point** to make room. **Undo point** takes back a move or removal. If you clear the loop, add a point or choose another mode before continuing.
+8. To change the route in solo Play, choose **Edit fish → Actions → Edit swimming**. Switch to **Free swim**, **Stay nearby** or **Follow path**. Choose a point in **Move point** and tap open water. For small adjustments near another point, drag the handle or focus it and press the arrow keys. At 32 points, use **Remove last point** to make room. **Undo point** takes back a move or removal. If you clear the loop, add a point or choose another mode before continuing.
 
    Choose **Done** to keep the preview in your draft, then **Apply changes → Resume play** to see the same fish swim its new route. **Cancel** in the preview leaves the draft alone. **Cancel** in Create leaves the world alone.
 
@@ -1049,14 +1049,18 @@ when you want to make a change.
 | **Shape** | Adjust depth, choose a shape, sculpt or edit six views. |
 | **Paint** | Brush colour onto the model, mix magic paint or apply a pattern. |
 | **Parts** | Select moving parts or combine drawings. |
-| **Life** | Try abilities, animate the drawing or make music. |
+| **Actions** | Try abilities, animate the drawing or make music. |
 
 [Desktop workshop](first-play/desktop-create-actions.png) · [Phone workshop](first-play/phone-create-actions.png)
 
 On a phone, tools sit below the model in portrait and beside it in landscape.
 **Hide tools** gives the model more room. Tap a category to open its tools
 again. Choose **Draw** to return to your sketch or **Build** to see your world.
-Tap **?** for the field guide.
+Tap **?** for a tip about the current tool. Dismiss the tip to browse the
+illustrated Field Guide or try a challenge. Follow the highlighted button
+named in the strip. You can dismiss the strip and keep working.
+
+Earlier workshop pictures show **Life** where the editor now says **Actions**.
 
 During placement, **Place** and **Cancel** stay in reach even when you hide the tools. If **Place** is disabled, check the message above the buttons and move your creation. Choose **Show tools** to try a different spot or edit the coordinates.
 
@@ -1189,7 +1193,7 @@ The previews show what each ability does. They stay still when your device
 requests reduced motion.
 
 For example, search for **fox** and choose **Start companion**. Edit the
-drawing, choose **Make 3D → Life → Abilities → Follow → Keep ability**, then
+drawing, choose **Make 3D → Actions → Abilities → Follow → Keep ability**, then
 **Place in world → Place**. The challenge counts once the fox with Follow
 is saved on this device. Enter the world and walk away to see it follow you.
 

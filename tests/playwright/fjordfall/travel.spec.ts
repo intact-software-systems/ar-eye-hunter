@@ -95,7 +95,7 @@ for (
             await place(page);
         }
         else {
-            await choose(page, 'Make 3D', 'Life', 'Abilities');
+            await choose(page, 'Make 3D', 'Actions', 'Abilities');
         }
         await choose(page, 'Fly', 'Keep ability', ability, 'Try ' + ability);
         const note = page.getByRole('note', { name: 'How to try ' + ability });

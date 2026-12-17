@@ -2,7 +2,11 @@
 import { createElement } from 'react';
 import { flushSync } from 'react-dom';
 import { createRoot } from 'react-dom/client';
-import { expect, it, vi } from 'vitest';
+import {
+    expect,
+    it,
+    vi
+} from 'vitest';
 
 import { SoundBank } from '../../../../apps/fjordfall/src/controls/sound-bank.ts';
 import { WorkshopPanel } from '../../../../apps/fjordfall/src/controls/workshop-panel.tsx';
@@ -69,7 +73,7 @@ async function openEditor(fish = item) {
         panel.remove();
         await studio.dispose();
     }
-    click('Life');
+    click('Actions');
     return { studio, panel, click, close };
 }
 

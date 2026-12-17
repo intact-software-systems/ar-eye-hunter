@@ -31,7 +31,7 @@ can happen when a creation leaves the workshop.
 Turn the [whole model on a phone](first-play/phone-create-actions.png).
 Drag the background to orbit even when a brush is active. Pinch to zoom,
 pan with two fingers or choose a camera angle. **Shape**, **Paint**,
-**Parts** and **Life** each open their own tray. **Place in world** works
+**Parts** and **Actions** each open their own tray. **Place in world** works
 for a still object. **Bring to life** opens movement choices.
 
 ### 2 · Decide what an outline means
@@ -112,7 +112,7 @@ an edge with empty space or reduce depth before starting.
 ## What to look for during play
 
 Start with a blank canvas and ask a player to make a flying pig. Can they
-turn it, change its snout, correct a hole and find Life without help? Watch
+turn it, change its snout, correct a hole and find Actions without help? Watch
 for the moment they recognise their drawing, where their hand covers the
 preview, and whether they want to make another creature. For Draw in space,
 ask where they expect the tip to appear before they lift their finger.

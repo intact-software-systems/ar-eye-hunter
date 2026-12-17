@@ -1,12 +1,16 @@
 import { expect, test } from '@playwright/test';
 
-import { button, picture, worldFile } from './studio-controls.ts';
+import {
+    button,
+    picture,
+    worldFile
+} from './studio-controls.ts';
 
 test('place a workshop creation in another local world via My library', async ({ page }) => {
     await page.goto('/#studio');
     await button(page, 'Try the trout').click();
     await button(page, 'Make 3D').click();
-    await button(page, 'Life').click();
+    await button(page, 'Actions').click();
     await button(page, 'Abilities').click();
     await button(page, 'Springboard').click();
     await button(page, 'Keep ability').click();

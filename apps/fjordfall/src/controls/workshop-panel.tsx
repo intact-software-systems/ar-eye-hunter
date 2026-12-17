@@ -57,7 +57,7 @@ interface WorkshopProps {
     readonly children: ReactNode;
 }
 
-const categories = { Shape: Shapes, Paint: Brush, Parts: Boxes, Life: Heart };
+const categories = { Shape: Shapes, Paint: Brush, Parts: Boxes, Actions: Heart };
 type Category = keyof typeof categories;
 type Panel = Category | 'Sculpt' | 'Animate' | 'Abilities';
 
@@ -66,9 +66,9 @@ const panelCategory: Record<Panel, Category> = {
     Sculpt: 'Shape',
     Paint: 'Paint',
     Parts: 'Parts',
-    Life: 'Life',
-    Abilities: 'Life',
-    Animate: 'Life'
+    Actions: 'Actions',
+    Abilities: 'Actions',
+    Animate: 'Actions'
 };
 
 export function WorkshopPanel(props: WorkshopProps) {
@@ -101,8 +101,8 @@ export function WorkshopPanel(props: WorkshopProps) {
             />
             <ToolTrayHeader tray={tray}>
                 <WorkshopStrip
-                    guideLife={!!goal && goal !== 'Place in world' &&
-                        (!open || (active !== 'Life' && active !== 'Abilities'))}
+                    guideActions={!!goal && goal !== 'Place in world' &&
+                        (!open || (active !== 'Actions' && active !== 'Abilities'))}
                     category={category}
                     open={open}
                     choose={choose}
@@ -123,7 +123,7 @@ export function WorkshopPanel(props: WorkshopProps) {
 }
 
 interface WorkshopStripProps {
-    readonly guideLife: boolean;
+    readonly guideActions: boolean;
     readonly category: Category;
     readonly open: boolean;
     readonly disabled: boolean;
@@ -132,17 +132,17 @@ interface WorkshopStripProps {
     readonly show: (open: boolean) => void;
 }
 
-function WorkshopStrip({ guideLife, category, open, disabled, sculpt, choose, show }: WorkshopStripProps) {
-    const current = useWorkshopStep(guideLife ? 'Life' : undefined);
+function WorkshopStrip({ guideActions, category, open, disabled, sculpt, choose, show }: WorkshopStripProps) {
+    const current = useWorkshopStep(guideActions ? 'Actions' : undefined);
     return (
-        <>
+        <div className="workshop-categories">
             {(Object.keys(categories) as Category[]).map((name) => {
                 const Icon = categories[name];
                 const operation = name === 'Shape' && !open ? sculpt : undefined;
                 return (
                     <button
                         key={name}
-                        aria-current={name === 'Life' ? current : undefined}
+                        aria-current={name === 'Actions' ? current : undefined}
                         aria-label={name}
                         aria-description={operation}
                         disabled={(open || name !== category) && disabled}
@@ -166,7 +166,7 @@ function WorkshopStrip({ guideLife, category, open, disabled, sculpt, choose, sh
                     </button>
                 );
             })}
-        </>
+        </div>
     );
 }
 
@@ -247,7 +247,7 @@ function WorkshopTools({ studio, item, audio, active, children, choose }: ToolsP
             return <AbilityEditor {...focus} audio={audio} />;
         case 'Animate':
             return <AnimateEditor {...focus} />;
-        case 'Life':
+        case 'Actions':
             return <LifeTools {...focus} audio={audio} choose={choose} />;
     }
 }

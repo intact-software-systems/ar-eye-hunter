@@ -286,7 +286,7 @@ test('a private workshop link is protected when deleting its destination', async
     await button(page, 'Draw').first().click();
     await button(page, 'Try the trout').click();
     await button(page, 'Make 3D').click();
-    await button(page, 'Life').click();
+    await button(page, 'Actions').click();
     await button(page, 'Abilities').click();
     await button(page, 'Teleport').click();
     await page.getByLabel('Destination').selectOption({ label: 'Creation 1' });
@@ -302,7 +302,7 @@ test('a private workshop link is protected when deleting its destination', async
     await expect(button(page, 'Saved')).toBeVisible();
     await page.reload();
     await button(page, 'Create').click();
-    await button(page, 'Life').click();
+    await button(page, 'Actions').click();
     await button(page, 'Abilities').click();
     await expect(button(page, 'Teleport')).toHaveAttribute('aria-pressed', 'true');
 });

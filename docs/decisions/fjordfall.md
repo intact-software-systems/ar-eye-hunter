@@ -85,7 +85,8 @@ The [decision record](README.md) describes the format. The area uses the prefix 
 - [FJ81](fjordfall/fj81.md#fj81) Light a forest path and power a workshop with a motor — In force
 - [FJ82](fjordfall/fj82.md#fj82) Offer Alpine Flowers as an optional offline download — In force
 - [FJ83](fjordfall/fj83.md#fj83) Let the player decide which outlines become solid — In force
-- [FJ84](fjordfall/fj84.md#fj84) Keep the whole model and both finish paths within reach on a phone — In force
+- [FJ84](fjordfall/fj84.md#fj84) Keep the whole model and both finish paths within reach on a phone — In force, amended by FJ88
 - [FJ85](fjordfall/fj85.md#fj85) Keep extra views and anchored strokes optional — In force
 - [FJ86](fjordfall/fj86.md#fj86) Make Fjordfall a creative toy with powerful tools — In force
 - [FJ87](fjordfall/fj87.md#fj87) Keep editor controls stable and consequences beside the action — In force
+- [FJ88](fjordfall/fj88.md#fj88) Keep Make 3D and the four Create categories in place — In force

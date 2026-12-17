@@ -14,7 +14,7 @@ import type { useChallenge } from './use-challenge.ts';
 type ChallengeState = ReturnType<typeof useChallenge>;
 type ChallengeGoal = 'Make 3D' | 'Place' | 'Place in world' | NonNullable<ChallengeState['challenge']>['ability'];
 export const ChallengeGoalContext = createContext<ChallengeGoal | undefined>(undefined);
-type WorkshopStep = 'Life' | 'Abilities' | 'Keep ability';
+type WorkshopStep = 'Actions' | 'Abilities' | 'Keep ability';
 const CurrentStep = createContext<WorkshopStep | undefined>(undefined);
 const ReportStep = createContext<((step: WorkshopStep | undefined) => void) | undefined>(undefined);
 

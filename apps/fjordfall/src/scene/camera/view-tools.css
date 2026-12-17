@@ -145,3 +145,11 @@
     .camera-trigger { bottom: auto; top: 4px; left: auto; right: 4px; padding: 0; width: auto; }
     .camera-trigger > button { flex: none; font-size: 13px; }
 }
+@media (orientation: portrait) and (max-height: 700px) {
+    .workshop:has(.workshop-panel[data-expanded=true]) .camera-trigger {
+        left: 4px;
+        justify-content: space-between;
+        pointer-events: none;
+    }
+    .camera-trigger > button { pointer-events: auto; }
+}

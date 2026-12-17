@@ -200,7 +200,7 @@ test('first swim keeps a painted boot, its heel fin and direction offline and on
         sketch: swimmer.sketch,
         swim: swimmer.swim
     });
-    for (const name of ['Close', 'Creation 1', 'Edit creation', 'Life', 'Edit fin']) {
+    for (const name of ['Close', 'Creation 1', 'Edit creation', 'Actions', 'Edit fin']) {
         await button(other, name).click();
     }
     await expectBerryFin(other);
@@ -295,7 +295,7 @@ test('editing a marker on a camera drawing keeps the unfamiliar revision', async
         mimeType: 'application/json',
         buffer: Buffer.from(JSON.stringify({ ...base, objects: [drawing] }))
     });
-    for (const name of ['Creation 1', 'Edit creation', 'Life', 'Edit fin']) {
+    for (const name of ['Creation 1', 'Edit creation', 'Actions', 'Edit fin']) {
         await button(page, name).click();
     }
     await expect(page.getByText(/Fin unavailable/)).toBeVisible();

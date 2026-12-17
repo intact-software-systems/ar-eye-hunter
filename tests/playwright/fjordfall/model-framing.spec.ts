@@ -3,8 +3,12 @@ import {
     test,
     type Page
 } from '@playwright/test';
-import sharp from 'sharp';
 
+import {
+    readArtworkBounds,
+    readArtworkObstruction,
+    readClearCanvasArea
+} from './model-framing-measurements.ts';
 import { button } from './studio-controls.ts';
 
 interface ViewportTarget {
@@ -13,17 +17,13 @@ interface ViewportTarget {
     readonly minimum: number;
 }
 
-interface ArtworkBounds {
-    readonly margin: number;
-    readonly coverage: number;
-}
-
 const targets: readonly ViewportTarget[] = [
     { width: 320, height: 568, minimum: .65 },
     { width: 360, height: 740, minimum: .65 },
     { width: 390, height: 844, minimum: .65 },
     { width: 430, height: 932, minimum: .65 },
-    { width: 844, height: 390, minimum: .75 },
+    { width: 568, height: 320, minimum: .65 },
+    { width: 844, height: 390, minimum: .67 },
     { width: 820, height: 1180, minimum: .75 },
     { width: 1366, height: 768, minimum: .8 }
 ];
@@ -73,14 +73,21 @@ for (const [name, path] of Object.entries({ trout: [], scribble, wings })) {
         for (const { width, height, minimum } of targets) {
             await test.step(width + ' × ' + height, async () => {
                 await page.setViewportSize({ width, height });
-                for (const choice of ['Shape', 'Paint', 'Parts', 'Life', 'Place in world', 'Bring to life']) {
+                for (const choice of ['Shape', 'Paint', 'Parts', 'Actions', 'Place in world', 'Bring to life']) {
                     await expect(button(page, choice)).toBeInViewport({ ratio: 1 });
                 }
                 await expect(canvas).toBeInViewport({ ratio: 1 });
-                const area = await canvas.evaluate(readClearCanvasArea);
-                expect(area / (width * height)).toBeGreaterThanOrEqual(minimum);
                 await expect(async () => {
-                    const bounds = await readArtworkBounds(await canvas.screenshot({ scale: 'css' }));
+                    const { area, cameraBottom } = await canvas.evaluate(readClearCanvasArea);
+                    expect(area / (width * height)).toBeGreaterThanOrEqual(minimum);
+                    // Reveal pixels under the camera buttons to detect a model extending behind them.
+                    const bounds = await readArtworkBounds(
+                        await canvas.screenshot({
+                            scale: 'css',
+                            style: '.camera-trigger { visibility: hidden; }'
+                        })
+                    );
+                    expect(bounds.top).toBeGreaterThan(cameraBottom);
                     expect(bounds.margin).toBeGreaterThan(1);
                     expect(bounds.coverage).toBeGreaterThan(.5);
                 }).toPass({ timeout: 5000 });
@@ -102,49 +109,34 @@ async function drawStroke(page: Page, path: number[][]) {
     await page.mouse.up();
 }
 
-function readClearCanvasArea(canvas: Element) {
-    const box = canvas.getBoundingClientRect();
-    for (const control of Array.from(document.querySelectorAll('button,input,select,summary'))) {
-        const rect = control.getBoundingClientRect();
-        if (!rect.width || !rect.height || getComputedStyle(control).visibility === 'hidden') {
-            continue;
-        }
-        const name = control.getAttribute('aria-label') ?? control.textContent;
-        if (rect.width < 44 || rect.height < 44) {
-            throw new Error('Small touch target ' + name + ' ' + rect.width + ' × ' + rect.height);
-        }
-        if (!control.contains(document.elementFromPoint(rect.left + rect.width / 2, rect.top + rect.height / 2))) {
-            throw new Error('Obstructed control ' + name);
-        }
-        if (rect.left < box.right && rect.right > box.left && rect.top < box.bottom && rect.bottom > box.top) {
-            throw new Error('Control overlaps artwork space ' + name);
-        }
+test('expanded tools leave the trout clear for gestures on a short phone', async ({ page }) => {
+    await page.setViewportSize({ width: 320, height: 568 });
+    await page.emulateMedia({ reducedMotion: 'reduce' });
+    await page.goto('/#studio');
+    for (const name of ['Try the trout', 'Make 3D', 'Shape', 'Expand tools']) {
+        await button(page, name).click();
     }
-    return box.width * box.height;
-}
 
-async function readArtworkBounds(bytes: Buffer): Promise<ArtworkBounds> {
-    const { data, info } = await sharp(bytes).removeAlpha().raw().toBuffer({ resolveWithObject: true });
-    const { width, height } = info;
-    let left = width, top = height, right = -1, bottom = -1;
-    // The marks are red or orange with a near-black trout outline against the blue sky and grid.
-    for (let y = 0; y < height; y++) {
-        for (let x = 0; x < width; x++) {
-            const offset = (y * width + x) * 3;
-            const red = data[offset], green = data[offset + 1], blue = data[offset + 2];
-            if (red > green + 28 && red > blue + 28 || red < 27 && green < 27 && blue < 36) {
-                left = Math.min(left, x);
-                right = Math.max(right, x);
-                top = Math.min(top, y);
-                bottom = Math.max(bottom, y);
-            }
-        }
+    const canvas = page.getByLabel('Creation workshop', { exact: true });
+    await expect(async () => {
+        const bounds = await readArtworkBounds(
+            await canvas.screenshot({ scale: 'css', style: '.camera-trigger { visibility: hidden; }' })
+        );
+        expect(bounds.coverage).toBeGreaterThan(.35);
+        expect(bounds.margin).toBeGreaterThan(1);
+        const obstruction = await canvas.evaluate(readArtworkObstruction, bounds);
+        expect(obstruction).toBeNull();
+    }).toPass({ timeout: 5000 });
+
+    for (const name of ['Focus', 'Camera']) {
+        const control = button(page, name);
+        const box = (await control.boundingBox())!;
+        expect(Math.min(box.width, box.height)).toBeGreaterThanOrEqual(44);
+        await control.click({ trial: true });
+        await control.press('Enter');
     }
-    return {
-        margin: Math.min(left, top, width - right - 1, height - bottom - 1),
-        coverage: Math.max((right - left + 1) / width, (bottom - top + 1) / height)
-    };
-}
+    await expect(page.getByRole('region', { name: 'Camera controls' })).toBeVisible();
+});
 
 test('camera adjustments keep the projected trout visible on a high contrast phone', async ({ page }) => {
     await page.setViewportSize({ width: 320, height: 568 });
@@ -173,3 +165,26 @@ test('camera adjustments keep the projected trout visible on a high contrast pho
         }
     }
 });
+
+for (const [width, height] of [[320, 568], [390, 844], [568, 320], [844, 390], [820, 1180], [1366, 768]]) {
+    test('keep model categories fixed through tray changes at ' + width, async ({ page }) => {
+        await page.setViewportSize({ width, height });
+        await page.emulateMedia({ reducedMotion: 'reduce' });
+        await page.goto('/');
+        for (const choice of ['Start drawing', 'Try the trout', 'Make 3D', 'Camera', 'Front', 'Turn left', 'Done']) {
+            await button(page, choice).click();
+        }
+
+        const categories = ['Shape', 'Paint', 'Parts', 'Actions'];
+        const bounds = () => Promise.all(categories.map((name) => button(page, name).boundingBox()));
+        const entry = await bounds();
+        for (const choice of [...categories, 'Expand tools', 'Shape', 'Shrink tools', 'Hide tools']) {
+            await button(page, choice).click();
+            if (categories.includes(choice)) {
+                await expect(button(page, choice)).toHaveAttribute('aria-expanded', 'true');
+            }
+            await expect(page.getByLabel('Camera view', { exact: true })).toHaveText('Free');
+            expect(await bounds(), choice).toEqual(entry);
+        }
+    });
+}

@@ -1,6 +1,10 @@
 import { expect, test } from '@playwright/test';
 
-import { button, picture, worldFile } from './studio-controls.ts';
+import {
+    button,
+    picture,
+    worldFile
+} from './studio-controls.ts';
 
 test('reopen offline, round a striped fish with an open tail and edit it after release', async ({ page, context, hasTouch }) => {
     await page.goto('/');
@@ -115,7 +119,7 @@ test('reopen offline, round a striped fish with an open tail and edit it after r
             'Archipelago',
             'Release fish',
             'Edit fish',
-            'Life'
+            'Actions'
         ]
     ) {
         await button(game, name).click();

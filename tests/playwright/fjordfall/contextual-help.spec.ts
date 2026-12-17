@@ -58,7 +58,7 @@ for (const size of ['default', 'short landscape']) {
         await button(page, 'Start boat').click();
         const next = page.locator('button[aria-current="step"]');
         const strip = page.getByTitle('Dismiss challenge');
-        for (const action of ['Make 3D', 'Life', 'Abilities', 'Float', 'Keep ability', 'Place in world', 'Place']) {
+        for (const action of ['Make 3D', 'Actions', 'Abilities', 'Float', 'Keep ability', 'Place in world', 'Place']) {
             await expect(next).toHaveAccessibleName(action);
             await expect(strip).toContainText(action, { useInnerText: true, timeout: 3000 });
             await expect(strip).toBeInViewport({ ratio: 1 });

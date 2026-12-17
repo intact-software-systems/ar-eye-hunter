@@ -27,7 +27,7 @@ async function checkModes(page: Page, active: string) {
     }
 }
 
-test('turn, shape and paint a draft, undo the paint and return from Life after rotation', async ({ page }) => {
+test('turn, shape and paint a draft, undo the paint and return from Bring to life after rotation', async ({ page }) => {
     await page.emulateMedia({ reducedMotion: 'reduce' });
     await page.setViewportSize({ width: 390, height: 844 });
     await page.goto('/#studio');

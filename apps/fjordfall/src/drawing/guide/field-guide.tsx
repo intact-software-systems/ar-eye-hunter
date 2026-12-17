@@ -1,11 +1,19 @@
 import { CircleHelp } from 'lucide-react';
-import { useEffect, useRef, useState } from 'react';
+import {
+    useEffect,
+    useRef,
+    useState
+} from 'react';
 
 import type { StudioView } from '../../world/studio-view.ts';
 import type { Studio } from '../../world/studio.ts';
 import { palette } from '../palette.ts';
 import { AdventureDemo } from './adventure-demo.tsx';
-import { adventures, adventureWorld, type Adventure } from './adventures.ts';
+import {
+    adventures,
+    adventureWorld,
+    type Adventure
+} from './adventures.ts';
 import { ChallengeHints } from './challenge-hints.tsx';
 import {
     challenges,
@@ -19,12 +27,12 @@ const tips = [
     ['Create', 'Drag empty space to orbit. Pinch to zoom. Slide two fingers to pan. Press F or double-tap to focus.'],
     ['Build', 'Choose Place in world, then drag to position. Green means it fits. Place adds it to the world.'],
     [
-        'Actions',
+        'Context menu',
         'Hold a creation or focus its canvas and press Shift + F10. Choose Paint to colour blocks or Orbit to look around.'
     ],
     [
         'Abilities',
-        'In Create, open Life → Abilities. Try one, then choose Keep ability. Advanced rules can link objects.'
+        'In Create, open Actions → Abilities. Try one, then choose Keep ability. Advanced rules can link objects.'
     ],
     ['Play', 'Enter world to explore. Use WASD to walk or drag the stick. Drag to look around.']
 ];
@@ -227,7 +235,7 @@ function GuideChallenges({ studio, challengeState, close, matches }: ChallengeLi
                         </strong>
                         <p>{entry.objective}</p>
                         <p>
-                            Make 3D · Life · Abilities · {entry.ability} · Keep ability · Place in world
+                            Make 3D · Actions · Abilities · {entry.ability} · Keep ability · Place in world
                         </p>
                         <button
                             disabled={locked}
