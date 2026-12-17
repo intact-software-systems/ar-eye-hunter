@@ -178,3 +178,37 @@ describe('a conversation whose notice cannot be told', () => {
         expect(heard.filter((each) => each.startsWith('bad'))).toEqual(['bad 1', 'bad held-message-expired 3', 'bad 4']);
     }, 30_000);
 });
+
+describe('a tab that closes after it told a skip, before it stored that it did', () => {
+    // Item 5, tab takeover: two tabs share one store. The first tab's claim holds the notice for its lease; once that
+    // ends, the tab left tells it again, so its app hears it once though the store never learned the first telling.
+    it.each(STORAGES)('on %s, has the skip told by the other tab once its claim ends', async (storage) => {
+        const closed = { first: false };
+        const stores = createStores(`teller-takeover-${storage}`, storage);
+        const heard: string[] = [];
+        const delivered: number[] = [];
+        const first = createLane({
+            stores: overrideAdmissionStore(stores, {
+                commitConversationStep: async (commit, step) => closed.first ? 'conflict' : await commit(step)
+            }),
+            effectWorkerId: 'first-tab',
+            onOrderingSkip: (skip) => {
+                heard.push(`first-tab ${skip.reason} ${skip.fromSeq}`);
+                closed.first = true;
+            }
+        }, delivered);
+        const second = createLane({
+            stores,
+            effectWorkerId: 'second-tab',
+            onOrderingSkip: (skip) => heard.push(`second-tab ${skip.reason} ${skip.fromSeq}`)
+        }, delivered);
+
+        await sendExpiringBehindLateCopy([first]);
+        expect(heard).toEqual(['first-tab held-message-expired 3']);
+        expect(delivered).toEqual([1]);
+
+        await runUntil([second], 7_000);
+        expect(heard).toEqual(['first-tab held-message-expired 3', 'second-tab held-message-expired 3']);
+        expect(delivered).toEqual([1, 4]);
+    }, 30_000);
+});
