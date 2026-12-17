@@ -75,13 +75,10 @@ export class ALSessionLookMemory {
         this.forgottenWhileListing = this.listing !== undefined;
     }
 
-    /** The record's next look, named by its lowest gap's copy; a record with no gap is forgotten. */
+    /** The record's next look, named by its lowest gap's copy, after any wait; a record with no gap is forgotten. */
     rememberRecord(trackKey: string, conversation: ALSessionConversation, nowMs: number): void {
         this.learned?.set(trackKey, conversation);
-        this.rememberAt(trackKey, conversation, {
-            atMs: computeALSessionLookAtMs(conversation, this.dependencies.carrier, nowMs),
-            waits: false
-        });
+        this.rememberListed(trackKey, conversation, this.looks.read(trackKey), nowMs);
     }
 
     /** The next look a look's step set, which waits when the step was blocked; with no gap left, forgotten. */
@@ -178,8 +175,9 @@ export class ALSessionLookMemory {
     }
 
     /**
-     * A listed record keeps whether its look lost a commit, and a wait its look set after a failure, a block or a lost
-     * commit: a list cuts neither short. Any other look the lane remembered follows the record, which may now be earlier.
+     * A listed or committed record keeps whether its look lost a commit, and a wait its look set after a failure, a
+     * block or a lost commit: neither a list nor an admission cuts it short. Any other look the lane remembered follows
+     * the record, which may now be earlier.
      */
     private rememberListed(
         trackKey: string,
@@ -187,7 +185,10 @@ export class ALSessionLookMemory {
         waiting: ALSessionLookMemory.Look | undefined,
         nowMs: number
     ): void {
-        this.rememberRecord(trackKey, conversation, nowMs);
+        this.rememberAt(trackKey, conversation, {
+            atMs: computeALSessionLookAtMs(conversation, this.dependencies.carrier, nowMs),
+            waits: false
+        });
         const listed = this.looks.read(trackKey);
         if (listed === undefined || waiting === undefined) {
             return;
