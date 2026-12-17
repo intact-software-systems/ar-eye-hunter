@@ -48,6 +48,7 @@ import {
     readInboundTestWorkRows,
     runInboundWorkDueNow,
     setNextInboundCommitConflicted,
+    yieldToStorage,
     type CreateInboundTestRuntimeInput,
     type InboundTestRuntime,
     type InboundTestStorage
@@ -64,7 +65,6 @@ const MAXIMUM_STRETCH_DRAW = 0.999_999_9;
 /** How long after its due time the engine claims the last timer under load. */
 const LATE_CLAIM_MS = 100;
 /** Turns of the event loop each step gives the store, more than one engine pass needs. */
-const STORAGE_TURNS_PER_STEP = 100;
 const RENEWAL_NAMESPACE = 'gap-renewal';
 const ROOM: GroupRef = { applicationId: 'app-1', workspaceId: 'workspace-1', groupId: 'room' };
 const RTC_SOURCE: ALInboundMessageRuntime.Source = { kind: 'rtc-peer', peerId: INBOUND_TEST_SENDER_PEER_ID };
@@ -1023,24 +1023,10 @@ function readNackReasons(fixture: InboundTestRuntime, msgId: string): readonly s
     });
 }
 
-/**
- * Lets the engine's pass finish its IndexedDB requests before the fake clock moves on: the store schedules each step on
- * a real immediate, which the fake clock does not run. Counted in turns of the event loop, not in time.
- */
-async function yieldToStorage(): Promise<void> {
-    for (let turn = 0; turn < STORAGE_TURNS_PER_STEP; turn += 1) {
-        await new Promise((resolve) => setImmediate(resolve));
-    }
-}
-
-/**
- * Runs the work due at `ms`. A session's look is due by its record, not by a row the run reads, so its pass may land in a
- * batch the run does not wait for: the store is given its turns after.
- */
+/** Runs the work due at `ms`, until it settles. */
 async function advanceTo(fixture: InboundTestRuntime, ms: number): Promise<void> {
     vi.setSystemTime(START_MS + ms);
     await runInboundWorkDueNow(fixture);
-    await yieldToStorage();
 }
 
 /** Runs the work due at each instant in turn, as the renewal schedule's own timers fall due. */

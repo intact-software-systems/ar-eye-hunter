@@ -26,7 +26,6 @@ import {
     ENGINE_TEST_TIMEOUT_MS,
     expectAtOrSoonAfter,
     LIST_ROUND_MS,
-    runDueNow,
     runEngineUntilDelivered,
     startPage,
     STORAGES,
@@ -60,7 +59,7 @@ describe('a session that holds a copy behind a gap nobody answers, with no timer
         let deliveredAtMs: number | undefined;
         for (let atMs = 0; atMs <= 8_000; atMs += 250) {
             vi.setSystemTime(T0 + atMs);
-            await runDueNow(page);
+            await runInboundWorkDueNow(page);
             asks.push(...toNewGapNacks(page, asks.length, atMs));
             deliveredAtMs ??= deliveredSeqs(page).includes(3) ? atMs : undefined;
             expect(await countTimerRows(page)).toBe(0);
@@ -84,7 +83,7 @@ describe('a session that holds a copy behind a gap nobody answers, with no timer
         let deliveredAtMs: number | undefined;
         for (let atMs = 500; atMs <= 8_000; atMs += 250) {
             vi.setSystemTime(T0 + atMs);
-            await runDueNow(reloaded);
+            await runInboundWorkDueNow(reloaded);
             deliveredAtMs ??= deliveredSeqs(reloaded).includes(3) ? atMs : undefined;
             expect(await countTimerRows(reloaded)).toBe(0);
         }
@@ -160,7 +159,7 @@ describe('a session page that may not deliver yet', () => {
 
         for (let atMs = 250; atMs <= 12_000; atMs += 250) {
             vi.setSystemTime(T0 + atMs);
-            await runDueNow(page);
+            await runInboundWorkDueNow(page);
         }
         expect(deliveredSeqs(page)).toEqual([1]);
         const asksBeforeListening = toNewGapNacks(page, 0, 0).length;
@@ -169,7 +168,7 @@ describe('a session page that may not deliver yet', () => {
         let deliveredAtMs: number | undefined;
         for (let atMs = 12_250; atMs <= 14_000; atMs += 250) {
             vi.setSystemTime(T0 + atMs);
-            await runDueNow(page);
+            await runInboundWorkDueNow(page);
             deliveredAtMs ??= deliveredSeqs(page).includes(3) ? atMs : undefined;
         }
 
@@ -203,7 +202,7 @@ describe('two lanes over one conversation', () => {
 
         for (let atMs = 250; atMs <= 8_000; atMs += 250) {
             vi.setSystemTime(T0 + atMs);
-            await Promise.all([runDueNow(first), runDueNow(second)]);
+            await Promise.all([runInboundWorkDueNow(first), runInboundWorkDueNow(second)]);
         }
 
         const renewals = [...toNewGapNacks(first, 0, 0), ...toNewGapNacks(second, 0, 0)]
@@ -233,15 +232,15 @@ describe('a look whose read an arrival overtook', () => {
 
         // The look reads the conversation with its renewal due; 2 arrives and is delivered before the look commits.
         vi.setSystemTime(T0 + 1_000);
-        const looked = runDueNow(looking);
+        const looked = runInboundWorkDueNow(looking);
         await held.taken;
         await arriving.runtime.admitIncomingMessage(session({ orderingKey: 'chat', seq: 2, priorSeq: 1 }), INBOUND_TEST_SOURCE);
-        await runDueNow(arriving);
+        await runInboundWorkDueNow(arriving);
         held.release();
         await looked;
         for (let atMs = 1_250; atMs <= 8_000; atMs += 250) {
             vi.setSystemTime(T0 + atMs);
-            await Promise.all([runDueNow(arriving), runDueNow(looking)]);
+            await Promise.all([runInboundWorkDueNow(arriving), runInboundWorkDueNow(looking)]);
         }
 
         // The looking lane may send the arrival's first NACK, a row both lanes can claim; its look asks for nothing.
@@ -256,12 +255,12 @@ describe('a copy already stored when its gap gives up', () => {
         await admitFirstAndThird(page);
         for (let atMs = 250; atMs < 7_000; atMs += 250) {
             vi.setSystemTime(T0 + atMs);
-            await runDueNow(page);
+            await runInboundWorkDueNow(page);
         }
 
         vi.setSystemTime(T0 + 7_000);
         await page.runtime.retainIncomingMessage(session({ orderingKey: 'chat', seq: 2, priorSeq: 1 }), INBOUND_TEST_SOURCE);
-        await runDueNow(page);
+        await runInboundWorkDueNow(page);
 
         expect(deliveredSeqs(page)).toEqual([1, 2, 3]);
     });
@@ -288,11 +287,11 @@ describe('a skip whose position passes sequences no delivery after it completes'
 
         // 1's delivery has not run when the look at 7 s gives up 2 and passes the expired 3.
         vi.setSystemTime(T0 + 7_000);
-        await runDueNow(page);
+        await runInboundWorkDueNow(page);
         await page.runtime.admitIncomingMessage(session({ orderingKey: 'chat', seq: 4, priorSeq: 3 }), INBOUND_TEST_SOURCE);
         for (let atMs = 7_000; atMs <= 20_000; atMs += 250) {
             vi.setSystemTime(T0 + atMs);
-            await runDueNow(page);
+            await runInboundWorkDueNow(page);
         }
 
         expect(firstRefused).toBe(true);
@@ -310,7 +309,7 @@ describe('a skip whose position passes sequences no delivery after it completes'
 
         for (let atMs = 1_000; atMs <= 8_000; atMs += 250) {
             vi.setSystemTime(T0 + atMs);
-            await runDueNow(page);
+            await runInboundWorkDueNow(page);
         }
 
         expect(deliveredSeqs(page)).toEqual([1, 4]);
@@ -342,11 +341,11 @@ describe('a skip that releases a held copy', () => {
         const slotRetainedUntilMs = Math.min(T0 + LONG_TTL_MS, held.ownerRetainUntilMs);
         for (let atMs = 250; atMs < 7_000; atMs += 250) {
             vi.setSystemTime(T0 + atMs);
-            await runDueNow(page);
+            await runInboundWorkDueNow(page);
         }
 
         vi.setSystemTime(T0 + 7_000);
-        const skipped = runDueNow(page);
+        const skipped = runInboundWorkDueNow(page);
         await dispatching.promise;
         const progress = (await readChatTrack(page)).observations.deliveryProgress?.value;
         delivered.resolve();
@@ -378,7 +377,7 @@ describe('a look that may skip past a held copy', () => {
 
         for (let atMs = 250; atMs <= 7_000; atMs += 250) {
             vi.setSystemTime(T0 + atMs);
-            await runDueNow(page);
+            await runInboundWorkDueNow(page);
         }
 
         expect(deliveredSeqs(page)).toEqual([1, 3]);

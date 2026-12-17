@@ -52,11 +52,13 @@ import { NonRetryableException } from '@shared/queuebox/resource-inbox/create-de
 import { InboxOutboxEngine } from '@shared/services/inbox-outbox-engine.ts';
 import { QueueBoxUtilities } from '@shared/services/queue-box-utilities.ts';
 
-import { readInboundTestWorkDueAtMs } from '../wait-for-al-inbound-work.ts';
+import { readInboundTestDueLooks, readInboundTestWorkDueAtMs } from '../wait-for-al-inbound-work.ts';
 
 export const INBOUND_TEST_SELF_PEER_ID = 'receiver';
 export const INBOUND_TEST_SENDER_PEER_ID = 'sender';
 const INBOUND_TEST_ORDERING_KEY = 'chat';
+/** Event-loop turns a fake IndexedDB pass is given before a fake clock moves on. */
+const STORAGE_TURNS_PER_STEP = 100;
 export const INBOUND_TEST_SOURCE: ALInboundMessageRuntime.Source = {
     kind: 'ws-client',
     peerId: INBOUND_TEST_SENDER_PEER_ID,
@@ -161,6 +163,8 @@ export type InboundTestEffectCall = 'dispatched' | 'control-sent';
 
 export interface InboundTestRuntime {
     readonly runtime: ALInboundMessageRuntime;
+    /** The carrier whose rows the runtime claims. */
+    readonly carrier: ALDeliveryCarrier;
     readonly stores: ALInboundRuntimeStores;
     readonly queueEngine: InboxOutboxEngine;
     readonly diagnostics: readonly ALInboundRuntimeDiagnosticsEvent[];
@@ -298,21 +302,47 @@ export function createInboundTestRuntime(input: CreateInboundTestRuntimeInput): 
         effectWorkerId: input.effectWorkerId
     });
     onTestFinished(() => runtime.dispose());
-    return { runtime, stores: input.stores, queueEngine, diagnostics, delivered, deliveredMessages, sequence, controlSends };
+    return {
+        runtime,
+        carrier: input.carrier,
+        stores: input.stores,
+        queueEngine,
+        diagnostics,
+        delivered,
+        deliveredMessages,
+        sequence,
+        controlSends
+    };
 }
 
 /**
- * Runs the runtime's engine rounds until its work queue holds, two rounds in a row, no row that is claimed or due now:
- * what the engine's own wakes would leave once the lane advertises nothing due.
+ * Runs the runtime's engine rounds until, two rounds in a row, its work queue holds no row that is claimed or due now and
+ * its store no session record due a look but as the round before left it: what the engine's own wakes would leave once
+ * the lane advertises nothing due. A batch a commit woke, such as the one a look's release rows wake, is not awaited by
+ * the run that woke it, so each round gives the store its turns before it reads. A look is no row: a record due a look
+ * that a round left as it was is blocked, and waits for its own next time.
  */
-export async function runInboundWorkDueNow(fixture: Pick<InboundTestRuntime, 'queueEngine' | 'stores'>): Promise<void> {
+export async function runInboundWorkDueNow(fixture: Pick<InboundTestRuntime, 'queueEngine' | 'stores' | 'carrier'>): Promise<void> {
     let settledRounds = 0;
+    let dueLooks: string | undefined;
     for (let round = 0; round < 100 && settledRounds < 2; round += 1) {
         await fixture.queueEngine.runOnce();
-        // A batch a commit scheduled for itself is not awaited by its caller: let it reach storage.
-        await new Promise((resolve) => setTimeout(resolve, 0));
+        await yieldToStorage();
         const dueAtMs = await readInboundTestWorkDueAtMs(fixture.stores.workQueue);
-        settledRounds = dueAtMs !== undefined && dueAtMs <= Date.now() ? 0 : settledRounds + 1;
+        const looks = await readInboundTestDueLooks(fixture.stores.admissionStore, [fixture.carrier]);
+        const quiet = (dueAtMs === undefined || dueAtMs > Date.now()) && (looks === undefined || looks === dueLooks);
+        dueLooks = looks;
+        settledRounds = quiet ? settledRounds + 1 : 0;
+    }
+}
+
+/**
+ * Lets an engine's pass finish its IndexedDB requests before a fake clock moves on: the store schedules each step on a
+ * real immediate, which the fake clock does not run. Counted in turns of the event loop, not in time.
+ */
+export async function yieldToStorage(): Promise<void> {
+    for (let turn = 0; turn < STORAGE_TURNS_PER_STEP; turn += 1) {
+        await new Promise((resolve) => setImmediate(resolve));
     }
 }
 

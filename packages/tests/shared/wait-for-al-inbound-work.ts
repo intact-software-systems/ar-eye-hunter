@@ -1,5 +1,8 @@
 import { expect, vi } from 'vitest';
 
+import type { ALDeliveryCarrier } from '@shared/al-contracts/al-control-value-codec.ts';
+import type { ALInboundAdmissionStore } from '@shared/alm/inbound/al-inbound-admission-store.ts';
+import { computeALSessionLookAtMs } from '@shared/alm/inbound/session-conversation/compute-al-session-conversation.ts';
 import { resolveALWorkEntryDueAtMs } from '@shared/alm/work/read-al-work-ready-at.ts';
 import { IndexedDbQueueWriteConflictError } from '@shared/queuebox/indexed-db-queue-write-conflict-error.ts';
 import type { QueueBoxResourceEntryRepository } from '@shared/queuebox/queue-box-types.ts';
@@ -54,6 +57,23 @@ export async function readInboundTestWorkDueAtMs(workQueue: QueueBoxResourceEntr
         dueAtMs = Math.min(dueAtMs ?? rowDueAtMs, rowDueAtMs);
     }
     return dueAtMs;
+}
+
+/**
+ * The session records a lane of one of `carriers` is due to look at now, as their text, or `undefined` for none. A look
+ * is no row, so a run that reads rows alone misses it; a look that ran and changed nothing leaves the same text, which
+ * tells a blocked look from one still to run.
+ */
+export async function readInboundTestDueLooks(
+    admissionStore: Pick<ALInboundAdmissionStore, 'listConversations'>,
+    carriers: readonly ALDeliveryCarrier[]
+): Promise<string | undefined> {
+    const nowMs = Date.now();
+    const { conversations } = await admissionStore.listConversations(nowMs);
+    const due = conversations.filter(({ conversation }) =>
+        carriers.some((carrier) => (computeALSessionLookAtMs(conversation, carrier, nowMs) ?? Infinity) <= nowMs)
+    );
+    return due.length === 0 ? undefined : JSON.stringify(due);
 }
 
 /** The list deletes expired rows as it reads; a tab that wrote the same rows first makes it list again. */

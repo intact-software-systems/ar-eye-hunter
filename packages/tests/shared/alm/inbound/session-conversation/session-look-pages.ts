@@ -17,6 +17,7 @@ import {
     INBOUND_TEST_SOURCE,
     readInboundTestWorkRows,
     runInboundWorkDueNow,
+    yieldToStorage,
     type CreateInboundTestRuntimeInput,
     type InboundTestRuntime,
     type InboundTestStorage
@@ -28,7 +29,6 @@ export const STORAGES: readonly InboundTestStorage[] = ['memory', 'indexeddb'];
 /** How far one step moves the fake clock while a started engine runs by itself. */
 export const ENGINE_STEP_MS = 20;
 /** Turns of the event loop each step gives the store, more than one engine pass needs. */
-const STORAGE_TURNS_PER_STEP = 100;
 /** Wall-clock time for one engine test: each 20 ms step gives the store its turns, slow on a loaded machine. */
 export const ENGINE_TEST_TIMEOUT_MS = 30_000;
 /** How late a started engine may run a look its lane reported: a few steps, far below the engine's 3 s idle ceiling. */
@@ -160,18 +160,6 @@ export function deliveredSeqs(page: InboundTestRuntime, orderingKey = 'chat'): r
 
 export async function countTimerRows(page: InboundTestRuntime): Promise<number> {
     return (await readInboundTestWorkRows(page.stores)).filter((row) => row.payload.kind === 'renew-gap').length;
-}
-
-/** Runs what is due now, then lets the control sends a batch publishes after its release reach the page. */
-export async function runDueNow(page: InboundTestRuntime): Promise<void> {
-    await runInboundWorkDueNow(page);
-    await yieldToStorage();
-}
-
-export async function yieldToStorage(): Promise<void> {
-    for (let turn = 0; turn < STORAGE_TURNS_PER_STEP; turn += 1) {
-        await new Promise((resolve) => setImmediate(resolve));
-    }
 }
 
 /** The members of the inbound store a test replaces; each override is handed the store's own member, bound. */

@@ -12,6 +12,7 @@ import {
     createInboundTestBackendStores,
     createInboundTestStores,
     INBOUND_TEST_SOURCE,
+    runInboundWorkDueNow,
     type InboundTestRuntime,
     type InboundTestStorage
 } from '../../inbound-runtime-test-fixture.ts';
@@ -26,7 +27,6 @@ import {
     ENGINE_TEST_TIMEOUT_MS,
     expectAtOrSoonAfter,
     overrideAdmissionStore,
-    runDueNow,
     startPage,
     STORAGES,
     T0,
@@ -262,14 +262,14 @@ describe('a lane memory', () => {
         const ownership = createTestDurableWorkOwnership(true);
         const looking = createPage({ name: 'faults-forget-looking', storage: 'memory', stores, durableWorkOwnership: ownership });
         const writing = createPage({ name: 'faults-forget-writing', storage: 'memory', stores });
-        await runDueNow(looking);
+        await runInboundWorkDueNow(looking);
         await admitFirstAndThird(writing);
         ownership.deliver({ workType: toALInboundWorkType('faults-forget', 'ws'), rows: AL_WORK_UNDESCRIBED_COMMIT });
 
         const asks = [];
         for (let atMs = 250; atMs <= 1_500; atMs += 250) {
             vi.setSystemTime(T0 + atMs);
-            await runDueNow(looking);
+            await runInboundWorkDueNow(looking);
             asks.push(...toNewGapNacks(looking, asks.length, atMs));
         }
 
@@ -281,14 +281,14 @@ describe('a lane memory', () => {
         const looking = createPage({ name: 'faults-clock-back-looking', storage: 'memory', stores });
         const writing = createPage({ name: 'faults-clock-back-writing', storage: 'memory', stores });
         vi.setSystemTime(T0 + 60_000);
-        await runDueNow(looking);
+        await runInboundWorkDueNow(looking);
         vi.setSystemTime(T0);
         await admitFirstAndThird(writing);
 
         const asks = [];
         for (let atMs = 250; atMs <= 1_500; atMs += 250) {
             vi.setSystemTime(T0 + atMs);
-            await runDueNow(looking);
+            await runInboundWorkDueNow(looking);
             asks.push(...toNewGapNacks(looking, asks.length, atMs));
         }
 
