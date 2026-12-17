@@ -1,5 +1,14 @@
-import { expect, test, type Page } from '@playwright/test';
-import { button, drawBoot, picture } from './studio-controls.ts';
+import {
+    expect,
+    test,
+    type Page
+} from '@playwright/test';
+
+import {
+    button,
+    drawBoot,
+    picture
+} from './studio-controls.ts';
 
 async function openTricks(page: Page) {
     await page.goto('/#studio');
@@ -43,6 +52,10 @@ test('teach a sequence, recall it after a rest and erase it on this device', asy
     await picture(page, 'recall');
     await expect(button(page, 'Forget Ripple')).toBeEnabled();
     await button(page, 'Forget Ripple').click();
+    await button(page, 'Keep').click();
+    await expect(button(page, 'Show Ripple')).toBeEnabled();
+    await button(page, 'Forget Ripple').click();
+    await button(page, 'Confirm forget Ripple').click();
     await expect(button(page, 'Show Ripple')).toHaveCount(0);
     await expect(button(page, 'Hop')).toBeEnabled();
     await page.reload();
@@ -132,4 +145,72 @@ test('retry a temporary lesson and keep repeated moves without overwriting a nam
     await button(page, 'Spin').click();
     await expect(page.getByText('Choose a different name.')).toBeVisible();
     await expect(button(page, 'Teach trick')).toBeDisabled();
+});
+
+async function expectMoveLabelsToFit(page: Page) {
+    for (const name of ['Hop', 'Spin', 'Wiggle', 'Undo']) {
+        const control = button(page, name);
+        const box = await control.boundingBox();
+        expect.soft(box?.width).toBeGreaterThanOrEqual(44);
+        expect.soft(box?.height).toBeGreaterThanOrEqual(44);
+        const lines = await control.evaluate((element) => {
+            const range = document.createRange();
+            range.selectNodeContents(element);
+            return range.getClientRects().length;
+        });
+        expect.soft(lines, name).toBe(1);
+    }
+}
+
+test('Teach stays in place as names, errors and learned tricks fill a narrow book', async ({ page }) => {
+    await page.setViewportSize({ width: 320, height: 568 });
+    await openTricks(page);
+    const title = page.getByLabel('Trick name');
+    const teach = button(page, 'Teach trick');
+    await expect(teach).toBeDisabled();
+    const anchor = await teach.boundingBox();
+    await expectMoveLabelsToFit(page);
+    await title.fill('Ripple');
+    await button(page, 'Hop').click();
+    await teach.click();
+    await expect(button(page, 'Show Ripple')).toBeEnabled();
+    await button(page, 'Spin').click();
+    const wide = 'W'.repeat(20);
+    await title.fill(wide);
+    await expect(teach).toBeEnabled();
+    const valid = await teach.boundingBox();
+    expect.soft(valid).toEqual(anchor);
+    await title.fill(' ripple ');
+    await expect(page.getByText('Choose a different name.')).toBeVisible();
+    await expect(teach).toBeDisabled();
+    expect.soft(await teach.boundingBox()).toEqual(valid);
+    await expectMoveLabelsToFit(page);
+    await title.fill(wide);
+    await teach.click();
+    await expect(button(page, 'Show ' + wide)).toBeEnabled();
+    expect.soft(await teach.boundingBox()).toEqual(anchor);
+    await expect.soft(teach).toBeInViewport({ ratio: 1, timeout: 1000 });
+    for (const action of ['Show ', 'Copy ', 'Forget ']) {
+        const control = button(page, action + wide);
+        await control.focus();
+        await expect(control).toBeInViewport({ ratio: 0.99 });
+        const box = await control.boundingBox();
+        expect.soft(box?.width).toBeGreaterThanOrEqual(44);
+        expect.soft(box?.height).toBeGreaterThanOrEqual(44);
+    }
+
+    await button(page, 'Forget Ripple').press('Enter');
+    const forget = button(page, 'Forget ' + wide);
+    await forget.press('Enter');
+    await expect.soft(button(page, 'Confirm forget Ripple')).toBeHidden({ timeout: 1000 });
+    await expect(button(page, 'Keep')).toBeFocused();
+    await page.keyboard.press('Enter');
+    await expect.soft(forget).toBeFocused({ timeout: 1000 });
+
+    await page.setViewportSize({ width: 568, height: 320 });
+    for (const control of [title, button(page, 'Wiggle'), forget]) {
+        await control.focus();
+        await expect.soft(control).toBeInViewport({ ratio: 0.99, timeout: 1000 });
+        await expect.soft(teach).toBeInViewport({ ratio: 1, timeout: 1000 });
+    }
 });

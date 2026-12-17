@@ -1,5 +1,16 @@
-import { useEffect, useRef, useState } from 'react';
-import type { CompanionBond, CompanionChoice, CompanionTrick, TrickMove } from '../world/companion-choice.ts';
+import {
+    useEffect,
+    useRef,
+    useState,
+    type ReactNode
+} from 'react';
+
+import type {
+    CompanionBond,
+    CompanionChoice,
+    CompanionTrick,
+    TrickMove
+} from '../world/companion-choice.ts';
 import type { WorldObject } from '../world/fjord-world.ts';
 import { TrickStage } from './trick-stage.tsx';
 
@@ -132,6 +143,11 @@ function CopyGame({ trick, cue, perform, reduced }: Round) {
     );
 }
 
+interface TrickRemoval {
+    readonly name: string;
+    readonly step: 'confirm' | 'keep';
+}
+
 interface TrickBookProps extends Playback {
     readonly choice: CompanionChoice;
     readonly bond: CompanionBond;
@@ -140,9 +156,11 @@ interface TrickBookProps extends Playback {
 }
 
 function TrickBook({ choice, bond, busy, cue, perform, copy }: TrickBookProps) {
+    const [removal, setRemoval] = useState<TrickRemoval>();
     const tricks = bond.tricks ?? [];
     const locked = busy || !!cue;
     function remember(next: readonly CompanionTrick[]) {
+        setRemoval(undefined);
         void choice.choose({ ...bond, tricks: next });
     }
     return (
@@ -150,40 +168,85 @@ function TrickBook({ choice, bond, busy, cue, perform, copy }: TrickBookProps) {
             <p role="status">
                 {cue ?? (tricks.length ? 'Learned tricks · ' + tricks.length + '/3' : 'Teach me a trick!')}
             </p>
-            {choice.snapshot().temporary && (
-                <div role="alert">
-                    Changes last for this session only.
-                    <button disabled={busy} onClick={() => void choice.choose(bond)}>Retry saving</button>
-                </div>
-            )}
-            {tricks.map((trick) => (
-                <div className="trick-row" key={trick.name}>
-                    <button disabled={locked} onClick={() => perform(trick.moves)}>Show {trick.name}</button>
-                    <button disabled={locked} aria-label={'Copy ' + trick.name} onClick={() => copy(trick)}>
-                        Copy
-                    </button>
-                    <button
-                        disabled={locked}
-                        aria-label={'Forget ' + trick.name}
-                        onClick={() => remember(tricks.filter((item) => item !== trick))}
-                    >
-                        Forget
-                    </button>
-                </div>
-            ))}
-            {tricks.length < 3 && (
-                <TeachTrick
-                    tricks={tricks}
-                    locked={locked}
-                    preview={perform}
-                    save={(trick) => remember([...tricks, trick])}
-                />
-            )}
+            <TeachTrick
+                tricks={tricks}
+                locked={locked}
+                preview={perform}
+                save={(trick) => remember([...tricks, trick])}
+            >
+                {choice.snapshot().temporary && (
+                    <div role="alert">
+                        Changes last for this session only.
+                        <button disabled={busy} onClick={() => void choice.choose(bond)}>Retry saving</button>
+                    </div>
+                )}
+                {tricks.map((trick) => (
+                    <SavedTrick
+                        key={trick.name}
+                        trick={trick}
+                        step={removal?.name === trick.name ? removal.step : undefined}
+                        setRemoval={setRemoval}
+                        locked={locked}
+                        show={() => perform(trick.moves)}
+                        copy={() => copy(trick)}
+                        forget={() => remember(tricks.filter((item) => item !== trick))}
+                    />
+                ))}
+            </TeachTrick>
         </>
     );
 }
 
+interface SavedTrickProps {
+    readonly step: TrickRemoval['step'] | undefined;
+    readonly setRemoval: (removal: TrickRemoval) => void;
+    readonly trick: CompanionTrick;
+    readonly locked: boolean;
+    readonly show: () => void;
+    readonly copy: () => void;
+    readonly forget: () => void;
+}
+
+function SavedTrick({ trick, locked, step, setRemoval, show, copy, forget }: SavedTrickProps) {
+    if (step === 'confirm') {
+        return (
+            <div className="trick-confirm">
+                Forget {trick.name}?
+                <div className="trick-row">
+                    <button autoFocus onClick={() => setRemoval({ name: trick.name, step: 'keep' })}>Keep</button>
+                    <button
+                        className="forget-trick"
+                        disabled={locked}
+                        aria-label={'Confirm forget ' + trick.name}
+                        onClick={forget}
+                    >
+                        Forget
+                    </button>
+                </div>
+            </div>
+        );
+    }
+    return (
+        <div className="saved-trick">
+            <button disabled={locked} onClick={show}>Show {trick.name}</button>
+            <button disabled={locked} aria-label={'Copy ' + trick.name} onClick={copy}>Copy</button>
+            <div className="trick-removal">
+                <button
+                    className="forget-trick"
+                    disabled={locked}
+                    aria-label={'Forget ' + trick.name}
+                    autoFocus={step === 'keep'}
+                    onClick={() => setRemoval({ name: trick.name, step: 'confirm' })}
+                >
+                    Forget
+                </button>
+            </div>
+        </div>
+    );
+}
+
 interface TeachingControls {
+    readonly children: ReactNode;
     readonly tricks: readonly CompanionTrick[];
     readonly locked: boolean;
     readonly preview: (moves: readonly TrickMove[]) => void;
@@ -192,11 +255,12 @@ interface TeachingControls {
 
 const moves: readonly TrickMove[] = ['Hop', 'Spin', 'Wiggle'];
 
-function TeachTrick({ tricks, locked, preview, save }: TeachingControls) {
+function TeachTrick({ children, tricks, locked, preview, save }: TeachingControls) {
     const [draft, setDraft] = useState<readonly TrickMove[]>([]);
     const [name, rename] = useState('');
     const title = name.trim();
     const taken = tricks.some((trick) => trick.name.toLowerCase() === title.toLowerCase());
+    const full = tricks.length === 3;
     function teach() {
         save({ name: title, moves: draft });
         setDraft([]);
@@ -205,34 +269,46 @@ function TeachTrick({ tricks, locked, preview, save }: TeachingControls) {
     }
     return (
         <>
-            <label>
-                Trick name<input
-                    maxLength={20}
-                    value={name}
-                    placeholder="Ripple"
-                    onChange={(event) => rename(event.target.value)}
-                />
-            </label>
-            {taken && <small role="alert">Choose a different name.</small>}
-            <p>{draft.join(' · ') || 'Tap up to five moves in order.'}</p>
-            <div className="trick-row">
-                {moves.map((move) => (
-                    <button
-                        key={move}
-                        disabled={locked || draft.length === 5}
-                        onClick={() => setDraft([...draft, move])}
-                    >
-                        {move}
+            <div className="trick-pages">
+                {children}
+                {!full && (
+                    <>
+                        <label>
+                            Trick name<input
+                                maxLength={20}
+                                value={name}
+                                placeholder="Ripple"
+                                aria-invalid={taken}
+                                onChange={(event) => rename(event.target.value)}
+                            />
+                        </label>
+                        {taken && <small role="alert">Choose a different name.</small>}
+                        <p>{draft.join(' · ') || 'Tap up to five moves in order.'}</p>
+                        <div className="trick-row trick-moves">
+                            {moves.map((move) => (
+                                <button
+                                    key={move}
+                                    disabled={locked || draft.length === 5}
+                                    onClick={() => setDraft([...draft, move])}
+                                >
+                                    {move}
+                                </button>
+                            ))}
+                            <button disabled={locked || !draft.length} onClick={() => setDraft(draft.slice(0, -1))}>
+                                Undo
+                            </button>
+                        </div>
+                    </>
+                )}
+            </div>
+            {!full && (
+                <div className="trick-row">
+                    <button disabled={locked || !draft.length} onClick={() => preview(draft)}>Preview</button>
+                    <button className="primary" disabled={locked || !draft.length || !title || taken} onClick={teach}>
+                        Teach trick
                     </button>
-                ))}
-                <button disabled={locked || !draft.length} onClick={() => setDraft(draft.slice(0, -1))}>Undo</button>
-            </div>
-            <div className="trick-row">
-                <button disabled={locked || !draft.length} onClick={() => preview(draft)}>Preview</button>
-                <button className="primary" disabled={locked || !draft.length || !title || taken} onClick={teach}>
-                    Teach trick
-                </button>
-            </div>
+                </div>
+            )}
         </>
     );
 }
