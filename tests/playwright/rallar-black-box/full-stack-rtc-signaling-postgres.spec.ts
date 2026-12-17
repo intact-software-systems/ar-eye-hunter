@@ -115,7 +115,8 @@ test('measures 75-agent signaling across three API replicas sharing PostgreSQL',
             workers.push(worker);
         }
         await waitForOwnedWorkerAgents(workers[0], { ...launches[0], credentials }, signal);
-        const intervention = await startRtcWritePressure({ storage, runId: manifest.controlRunId, signal });
+        const timingPaths = apiUrls.map((url) => join(storage, 'api-' + new URL(url).port, 'api-setup-timing.jsonl'));
+        const intervention = await startRtcWritePressure({ storage, timingPath: timingPaths[0], signal });
         const sampler = await startPostgresWaitSampling(storage).catch(async (error) => {
             await intervention.stop();
             throw error;
@@ -147,7 +148,7 @@ test('measures 75-agent signaling across three API replicas sharing PostgreSQL',
         await wait(AL_VOLATILE_STORE_EVICTION_INTERVAL_MS, undefined, { signal });
         const apiJournal = join(storage, 'api-journal.log');
         const timings = await Promise.all(
-            apiUrls.map((url) => readFile(join(storage, 'api-' + new URL(url).port, 'api-setup-timing.jsonl'), 'utf8'))
+            timingPaths.map((path) => readFile(path, 'utf8'))
         );
         await writeFile(apiJournal, timings.join('\n'), { mode: 0o600 });
         const analysis = await writeDistributedRunArtifactAnalysis({

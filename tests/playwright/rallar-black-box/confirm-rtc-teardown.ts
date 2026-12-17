@@ -1,8 +1,9 @@
-import { open, writeFile } from 'node:fs/promises';
-import { StringDecoder } from 'node:string_decoder';
-import { setTimeout as wait } from 'node:timers/promises';
+import { writeFile } from 'node:fs/promises';
+
 import { closeMarkerPath } from '../../../apps/rallar-black-box/scripts/headless-worker-close.ts';
 import { RtcTeardownJournal } from '../../../packages/shared-test/rallar-bb-test/distributed-artifact-analysis/rtc-signaling/read-rtc-teardown-observations.ts';
+
+import { readJournalLines } from './read-journal-lines.ts';
 
 interface TeardownConfirmation {
     readonly journal: string;
@@ -35,7 +36,7 @@ export async function stopWorkersWithRtcConfirmation(
 export async function confirmRtcTeardown(input: TeardownConfirmation): Promise<number> {
     const pending = new Set(input.expectedAgents);
     const observations = new RtcTeardownJournal(input.runId);
-    for await (const line of readControllerLines(input.journal, input.signal)) {
+    for await (const line of readJournalLines(input.journal, input.signal)) {
         if (
             !line.includes('rallar.browser.cleanup.started') && !line.includes('rallar.browser.closed') &&
             !line.includes('rallar.bb.barrier.resolved')
@@ -57,28 +58,4 @@ export async function confirmRtcTeardown(input: TeardownConfirmation): Promise<n
         }
     }
     return input.expectedAgents.length - pending.size;
-}
-
-export async function* readControllerLines(path: string, signal: AbortSignal): AsyncGenerator<string> {
-    const file = await open(path, 'r');
-    const decoder = new StringDecoder('utf8');
-    const chunk = Buffer.alloc(256 * 1024);
-    let partial = '';
-    try {
-        while (!signal.aborted) {
-            const { bytesRead } = await file.read(chunk);
-            if (bytesRead === 0) {
-                await wait(40);
-                continue;
-            }
-            const rows = (partial + decoder.write(chunk.subarray(0, bytesRead))).split('\n');
-            partial = rows.pop() ?? '';
-            for (const row of rows) {
-                yield row;
-            }
-        }
-    }
-    finally {
-        await file.close();
-    }
 }

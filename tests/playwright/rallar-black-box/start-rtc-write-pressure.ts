@@ -4,10 +4,9 @@ import { join } from 'node:path';
 import { setTimeout as delay } from 'node:timers/promises';
 import postgres, { type ISql, type Sql } from 'postgres';
 
-import { decodeBrowserSample } from '../../../packages/shared-test/rallar-bb-test/distributed-artifact-analysis/rtc-signaling/decode-browser-sample.ts';
-import { isApiJsonObject } from '../../../packages/shared/api/api-json-value.ts';
+import { toSafeApiTimingRecord } from '../../../apps/rallar-black-box/scripts/to-safe-api-timing-record.ts';
 
-import { readControllerLines } from './confirm-rtc-teardown.ts';
+import { readJournalLines } from './read-journal-lines.ts';
 
 export interface RtcWritePressure {
     stop(): Promise<void>;
@@ -15,7 +14,7 @@ export interface RtcWritePressure {
 
 interface Experiment {
     readonly storage: string;
-    readonly runId: string;
+    readonly timingPath: string;
     readonly signal: AbortSignal;
 }
 
@@ -95,7 +94,7 @@ async function verifyDisposable(sql: ISql, identity: string): Promise<void> {
 }
 
 async function runWindow(sql: Sql, input: Treatment): Promise<void> {
-    const triggerAtEpochMs = await firstOffer(input);
+    const triggerAtEpochMs = await firstEnqueue(input);
     const observedAtEpochMs = Date.now();
     const { mode } = input;
     const window = await sql.begin(async (tx) => {
@@ -106,12 +105,30 @@ async function runWindow(sql: Sql, input: Treatment): Promise<void> {
         const requested = performance.now();
         // Shared with queuebox writers. Plain readers remain admitted.
         if (mode === 'lock') {
-            await tx`lock table public.resource_inbox in share mode`;
+            try {
+                await tx`lock table public.resource_inbox in share mode`;
+            }
+            catch (error) {
+                if (!(error instanceof postgres.PostgresError) || error.code !== '55P03') {
+                    throw error;
+                }
+                const failedAtEpochMs = Date.now();
+                const waitMs = performance.now() - requested;
+                await tx.rollback();
+                return {
+                    status: 'lock-timeout' as const,
+                    sqlState: error.code,
+                    requestedAtEpochMs,
+                    failedAtEpochMs,
+                    waitMs
+                };
+            }
         }
         const acquired = performance.now();
         const acquiredAtEpochMs = Date.now();
         await tx`select pg_sleep(2)`;
         return {
+            status: 'completed' as const,
             requestedAtEpochMs,
             acquiredAtEpochMs,
             beforeReleaseAtEpochMs: Date.now(),
@@ -119,41 +136,30 @@ async function runWindow(sql: Sql, input: Treatment): Promise<void> {
             heldMs: performance.now() - acquired
         };
     });
-    const report = { mode, triggerAtEpochMs, observedAtEpochMs, ...window, releasedAtEpochMs: Date.now() };
+    const timing = window.status === 'completed' ? { ...window, releasedAtEpochMs: Date.now() } : window;
+    const report = { mode, triggerAtEpochMs, observedAtEpochMs, ...timing };
     await writeFile(join(input.storage, 'rtc-write-pressure.json'), JSON.stringify(report), {
         flag: 'wx',
         mode: 0o600
     });
+    if (window.status === 'lock-timeout') {
+        throw Object.assign(new Error('RTC write pressure lock deadline missed'), { code: window.sqlState });
+    }
 }
 
-async function firstOffer({ storage, runId, signal }: Experiment): Promise<number> {
-    const path = join(storage, 'runs', runId, 'events.jsonl');
-    while (!existsSync(path)) {
+async function firstEnqueue({ timingPath, signal }: Experiment): Promise<number> {
+    while (!existsSync(timingPath)) {
         signal.throwIfAborted();
         await delay(40);
     }
-    let lineNumber = 0;
-    for await (const line of readControllerLines(path, signal)) {
-        lineNumber++;
-        if (!line.includes('rallar.browser.rtc.signaling_diagnostics')) {
+    for await (const line of readJournalLines(timingPath, signal)) {
+        if (!line.includes('rtc-signaling-queue')) {
             continue;
         }
-        const value = JSON.parse(line);
-        if (
-            !isApiJsonObject(value) || value.replayed === true || !isApiJsonObject(value.value) ||
-            value.value.replayed === true || !isApiJsonObject(value.value.payload) ||
-            value.value.payload.replayed === true
-        ) {
-            continue;
-        }
-        const sample = decodeBrowserSample({ lineNumber, status: 'parsed', value }, runId);
-        if (
-            sample?.topic === 'rallar.browser.rtc.signaling_diagnostics' &&
-            sample.data.kind === 'signal-transport' && sample.data.signalType === 'Offer' &&
-            sample.data.disposition === 'submission'
-        ) {
-            return sample.atEpochMs;
+        const row = toSafeApiTimingRecord(line);
+        if (row?.component === 'rtc-signaling-queue' && row.operation === 'queued' && row.status === 'ok') {
+            return row.atEpochMs;
         }
     }
-    throw new Error('Pressure experiment ended before any live offer');
+    throw new Error('Pressure experiment ended before a successful signaling enqueue');
 }
