@@ -76,7 +76,7 @@ describe('computeALInboundRepairAskedRanges', () => {
                 effective: { repair: { algo: repairs ? 'nack-retransmit' : 'none' } },
                 orderingRuntime: { missingRanges }
             }
-        }) as unknown as Pick<ALBufferedOrderedMessageSnapshot, 'plan'>;
+        }) as Pick<ALBufferedOrderedMessageSnapshot, 'plan'>;
 
     it.each([
         { name: 'no live copy', live: [], expected: [] },

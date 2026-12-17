@@ -238,8 +238,8 @@ function isAlmRelayedLossTrack(value: unknown): value is AlmRelayedLossTrack {
         );
 }
 
-function isArmedLoss(value: Record<string, unknown>): boolean {
-    return typeof value.arm === 'string' && typeof value.release === 'string';
+function isArmedLoss(value: unknown): value is AlmArmedLoss {
+    return isJsonRecordValue(value) && typeof value.arm === 'string' && typeof value.release === 'string';
 }
 
 function isRole(value: unknown): value is AlmConformanceRole {

@@ -858,7 +858,7 @@ describe('a receiver holding a recorded track at its start (the bounded hold)', 
             observer: ALOrderingObserver;
             copies: readonly ALMessage[];
             ends: ALInboundGapRenewal.Result;
-            lastRequests: readonly unknown[];
+            lastRequests: readonly string[];
         }[]
     )('commits no end and states nothing when the copy it would enter at cannot be verified: $observer', async ({ observer, copies, ends, lastRequests }) => {
         const fixture = createRenewalFixture('memory', { orderingObserver: observer });
