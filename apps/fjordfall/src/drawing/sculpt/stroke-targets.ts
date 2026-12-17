@@ -3,11 +3,8 @@ import { computeStroke } from '../board/stroke.ts';
 import { adjacentCell, AREA, GRID_SIZE, type Volume } from '../extrusion.ts';
 import type { BlockStroke, Brush } from './block-stroke.ts';
 
-export function surface({ block, face }: FacePoint, cells: Uint8Array) {
-    const column = block % GRID_SIZE;
-    const row = Math.floor(block % AREA / GRID_SIZE);
-    const layer = Math.floor(block / AREA);
-    function project(index: number) {
+export function faceProjection(face: number) {
+    return (index: number) => {
         if (face < 2) {
             return Math.floor(index / GRID_SIZE);
         }
@@ -15,7 +12,13 @@ export function surface({ block, face }: FacePoint, cells: Uint8Array) {
             return index % GRID_SIZE + Math.floor(index / AREA) * GRID_SIZE;
         }
         return index % AREA;
-    }
+    };
+}
+function surface({ block, face }: FacePoint, cells: Uint8Array) {
+    const project = faceProjection(face);
+    const column = block % GRID_SIZE;
+    const row = Math.floor(block % AREA / GRID_SIZE);
+    const layer = Math.floor(block / AREA);
     function unproject(point: number) {
         if (face < 2) {
             return point * GRID_SIZE + column;

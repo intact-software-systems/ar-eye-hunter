@@ -3,10 +3,16 @@ import type { ObjectPart } from '../../parts/part-selection.ts';
 import type { FacePoint } from '../../parts/selection-mask.ts';
 import type { WorldObject } from '../../world/fjord-world.ts';
 import { remapMounts } from '../block-mount.ts';
-import { adjacentCell, AREA, computeVolume, type Sketch, type Volume } from '../extrusion.ts';
-import { brushColumns } from './brush-columns.ts';
-import { sculptSurface } from './sculpt-surface.ts';
-import { reflect, surface, targets } from './stroke-targets.ts';
+import {
+    adjacentCell,
+    AREA,
+    computeVolume,
+    type Sketch,
+    type Volume
+} from '../extrusion.ts';
+import { surfaceColumns } from './brush-columns.ts';
+import { columnEdits, sculptSurface } from './sculpt-surface.ts';
+import { reflect, targets } from './stroke-targets.ts';
 
 export const shapes = [
     'Brush',
@@ -16,6 +22,7 @@ export const shapes = [
     'Push',
     'Pull',
     'Raise',
+    'Puff',
     'Lower',
     'Carve',
     'Flatten',
@@ -37,6 +44,7 @@ export interface BlockStroke extends Brush {
 export function allowsShape(tool: string, shape: Brush['shape']) {
     switch (shape) {
         case 'Raise':
+        case 'Puff':
         case 'Pull':
             return tool === 'Add';
         case 'Lower':
@@ -83,6 +91,31 @@ export function visibleSurface(volume: Volume, parts: readonly Pick<ObjectPart, 
     return { ...volume, cells };
 }
 
+function exposed(first: FacePoint, visible: Volume) {
+    return visible.cells[first.block] && !visible.cells[adjacentCell(first.block, first.face)];
+}
+
+export function sculptFootprint(
+    stroke: BlockStroke,
+    volume: Volume,
+    parts: readonly Pick<ObjectPart, 'hidden' | 'blocks'>[] = []
+): FacePoint[] {
+    const visible = visibleSurface(volume, parts);
+    const first = stroke.hits[0];
+    if (!first || !exposed(first, visible)) {
+        return [];
+    }
+    const columns = surfaceColumns(stroke, visible);
+    if (!columns) {
+        return [];
+    }
+    const faces = new Map<number, FacePoint>();
+    for (const { start, outward } of columnEdits({ stroke, volume, visible, columns })) {
+        faces.set(start * 6 + outward, { block: start, face: outward });
+    }
+    return [...faces.values()];
+}
+
 export function sculptStroke(
     sketch: Sketch,
     stroke: BlockStroke,
@@ -93,26 +126,29 @@ export function sculptStroke(
         return sketch;
     }
     const volume = computeVolume(sketch);
-    const { cells } = volume;
     const visible = visibleSurface(volume, parts);
-    const outside = adjacentCell(first.block, first.face);
-    if (!visible.cells[first.block] || visible.cells[outside]) {
+    if (!exposed(first, visible)) {
         return sketch;
     }
-    const overrides = { ...sketch.overrides };
-    const { shape, mirror } = stroke;
-    if (shape !== 'Brush' && shape !== 'Line' && shape !== 'Rectangle' && shape !== 'Fill') {
-        const columns = shape === 'Pull' || shape === 'Push'
-            ? new Map(
-                Array.from(
-                    targets(stroke, visible),
-                    (i) => [i, shape === 'Pull' ? stroke.strength : -stroke.strength] as const
-                )
-            )
-            : brushColumns(stroke, visible, surface(first, visible.cells).project);
+    const columns = surfaceColumns(stroke, visible);
+    if (columns) {
         return sculptSurface({ sketch, stroke, volume, visible, columns });
     }
-    const tool = stroke.tool;
+    return editBlocks({ sketch, stroke, volume, visible });
+}
+
+interface BlockEdit {
+    readonly sketch: Sketch;
+    readonly stroke: BlockStroke;
+    readonly volume: Volume;
+    readonly visible: Volume;
+}
+
+function editBlocks({ sketch, stroke, volume, visible }: BlockEdit) {
+    const { cells } = volume;
+    const first = stroke.hits[0];
+    const overrides = { ...sketch.overrides };
+    const { tool, mirror } = stroke;
     let changed = false;
     for (const index of targets(stroke, visible)) {
         const destination = tool === 'Add' ? adjacentCell(index, first.face) : index;
@@ -125,7 +161,7 @@ export function sculptStroke(
                 return 'The mirrored edit falls outside the grid.';
             }
             const value = tool === 'Remove' ? 0 : stroke.ink;
-            if (cells[cell] === value || (tool === 'Add' ? cells[cell] !== 0 : cells[cell] === 0)) {
+            if (cells[cell] === value || (tool === 'Add' ? cells[cell] !== 0 : !visible.cells[cell])) {
                 continue;
             }
             overrides[cell] = value;

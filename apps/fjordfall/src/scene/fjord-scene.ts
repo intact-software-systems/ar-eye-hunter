@@ -3,6 +3,7 @@ import * as THREE from 'three';
 import { ThreeRigidModels } from '../../../../packages/game-assets/three/three-rigid-models.ts';
 
 import type { SceneHit } from '../drawing/extrusion.ts';
+import type { BlockStroke } from '../drawing/sculpt/block-stroke.ts';
 import type { PlayFrame } from '../play/solo-play.ts';
 import type { Terrain } from '../terrain/landscapes.ts';
 import { cameraDepth } from '../terrain/swimming-water.ts';
@@ -30,6 +31,11 @@ import { environment, freezePreview } from './rendering/stage-terrain.ts';
 import { greetCompanion, meetResident, placeCompanionHome, showWildlife } from './rendering/stage-visitors.ts';
 
 export namespace FjordScene {
+    export interface SculptPreview {
+        readonly item: WorldObject;
+        readonly stroke: BlockStroke;
+    }
+
     export interface PlayOptions {
         readonly focus?: string;
         readonly walker?: GroundPoint;
@@ -87,6 +93,20 @@ export class FjordScene {
     }
     show(objects: readonly WorldObject[], selected: string, preview: ScenePreview | false) {
         return displayCreations(this.stage, objects, { selected, preview });
+    }
+    showSculptFootprint(preview: FjordScene.SculptPreview | undefined) {
+        const { markers, objects, disposed, playing, settle } = this.stage;
+        if (disposed || playing) {
+            return;
+        }
+        const entry = preview && objects.get(preview.item.id);
+        if (preview && entry?.item === preview.item && !settle) {
+            markers.showFootprint(entry, preview.stroke);
+            this.stage.draw();
+        }
+        else if (markers.clearFootprint()) {
+            this.stage.draw();
+        }
     }
     showPointers(markers: readonly BuildMarker[]) {
         if (this.stage.disposed || this.stage.playing || this.stage.preview) {

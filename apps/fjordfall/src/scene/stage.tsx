@@ -6,6 +6,7 @@ import {
 
 import { PlayControls } from '../controls/actions/session-bar.tsx';
 import { bindBuildGestures } from '../controls/build/bind-build-gestures.ts';
+import { localSculpt } from '../controls/build/build-selection.ts';
 import { CreationActions } from '../controls/build/creation-actions.tsx';
 import { PlaySession } from '../controls/play-session.tsx';
 import type { ReturnToPlay } from '../controls/return-to-play.ts';
@@ -59,7 +60,7 @@ export function Stage({ studio, view, audio, backHome, returnToPlay, onLantern }
                 aria-keyshortcuts={editable && !cameraOnly ? 'Shift+F10' : undefined}
             />
             {editable && scene && (
-                <BuildActions cameraOnly={cameraOnly} canvas={canvas} scene={scene} studio={studio} mode={mode} />
+                <BuildActions cameraOnly={cameraOnly} canvas={canvas} scene={scene} studio={studio} view={view} />
             )}
             {from && to && (
                 <svg className="target-link" ref={overlay} aria-label={from.name + ' to ' + to.name}>
@@ -93,17 +94,19 @@ interface BuildActionsProps {
     readonly studio: Studio;
     readonly scene: FjordScene;
     readonly canvas: RefObject<HTMLCanvasElement | null>;
-    readonly mode: StudioView['mode'];
+    readonly view: StudioView;
 }
 
-function BuildActions({ studio, scene, canvas, mode, cameraOnly }: BuildActionsProps) {
+function BuildActions({ studio, scene, canvas, view, cameraOnly }: BuildActionsProps) {
+    const { mode } = view;
+    const brush = localSculpt(view) ? view.brush : undefined;
     const [actions, setActions] = useState('');
     useEffect(() => {
         setActions('');
         if (canvas.current) {
             return bindBuildGestures({ canvas: canvas.current, scene, studio, actions: setActions }, cameraOnly);
         }
-    }, [scene, mode, studio, canvas, cameraOnly]);
+    }, [scene, mode, studio, canvas, cameraOnly, brush]);
 
     const item = studio.selection;
     return actions && item?.id === actions

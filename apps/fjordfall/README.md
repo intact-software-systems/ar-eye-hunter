@@ -1048,7 +1048,17 @@ Look for **Drawing side** to see your creation the way you drew it. A new drawin
 
 [Desktop views](first-play/desktop-six-views.png) · [Phone views](first-play/phone-six-views.png)
 
-In **Shape**, select **Add** or **Remove**, then choose **Stroke shape**. Use **Raise** to build up a patch in its own colours or **Lower** to shave it down. **Carve** cuts a groove with rounded sides when you choose a larger brush. **Flatten** takes its level from the first block you touch. **Smooth** follows neighbouring heights. **Pull** and **Push** affect a whole connected face. Set **Sculpt strength** to move up to four blocks per stroke. **Mirror across** repeats the stroke on the opposite side. One **Undo** reverses the whole gesture.
+Open [Shape → Sculpt](first-play/phone-clay.png) and try **Pull** to
+draw out a snout. **Push** makes a dent, **Puff** makes a rounded bump and
+**Smooth** softens a ridge. Choose a brush size and set the strength from
+one to four blocks. Try **Both ears** to [see two patches light up](first-play/phone-mirror.png).
+Hold to see the footprint, drag to extend it and release to keep the edit.
+One **Undo** reverses the whole gesture.
+
+For precise block edits, choose **Add** or **Remove** and open **Stroke shape**.
+**Carve** cuts a groove with rounded sides when you choose a larger brush.
+**Flatten** takes its level from the first block you touch.
+**Pull whole face** and **Push whole face** move a connected flat area.
 
 Choose **Place in world**, then drag or tap to position. Try **Grid snap**, **Height**, rotation or **Map**. Red marks a placement conflict. **Place** commits once. **Edit creation** revises a placed object in isolation. **Apply changes** preserves its identity. **Save as new** keeps the original. For a collection choose **Select multiple**, tap members or drag a rectangle and pick an anchor. **Group** lets you move, rotate or duplicate them together. Save the group through **Worlds → My library**. Reconnect disabled rules with **Choose object** after placement. Behavior and ability destinations must be chosen before placing a copy.
 

@@ -81,7 +81,6 @@ test('release a fish into an existing favourite island while a favourite without
     expect(world.objects).toHaveLength(1);
     await expect(button(page, 'Favourite Archipelago · 1')).toHaveAttribute('aria-pressed', 'true');
     await button(page, 'Blank world · 0 objects · 2').click();
-    await button(page, 'Create').click();
     await expect(button(page, 'Bring to life')).toBeVisible();
 });
 

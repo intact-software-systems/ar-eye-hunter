@@ -39,10 +39,18 @@ export function brushFootprint({ stroke, volume, project, top }: BrushProjection
                     continue;
                 }
                 const distance = Math.hypot(x, y);
-                if (shape === 'Carve' && distance > radius) {
+                if ((shape === 'Carve' || shape === 'Puff') && distance > radius) {
                     continue;
                 }
-                const amount = shape === 'Carve' ? Math.ceil(strength * (1 - distance / (radius + 1))) : strength;
+                let amount = strength;
+                if (shape === 'Carve') {
+                    amount = Math.ceil(strength * (1 - distance / (radius + 1)));
+                }
+                if (shape === 'Puff') {
+                    // Sample the upper half of an ellipsoid at each column centre.
+                    const height = Math.sqrt(1 - (distance / (size / 2)) ** 2);
+                    amount = Math.max(1, Math.round(strength * height));
+                }
                 columns.set(block, Math.max(columns.get(block) ?? 0, amount));
             }
         }

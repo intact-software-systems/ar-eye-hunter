@@ -28,7 +28,11 @@ import { EditSwimming } from '../swimming/edit-swimming.tsx';
 import { PersonalityPicker } from '../swimming/personality-picker.tsx';
 import { RestControls } from '../swimming/rest-controls.tsx';
 import { SwimWorkshop } from '../swimming/swim-workshop.tsx';
-import { BrushTools } from '../world/build/brush-tools.tsx';
+import {
+    BrushTools,
+    chooseSculpt,
+    localSculptName
+} from '../world/build/brush-tools.tsx';
 import { PhysicalProperties } from '../world/build/physical-properties.tsx';
 import type { GroundPoint, WorldObject } from '../world/fjord-world.ts';
 import type { Studio } from '../world/studio.ts';
@@ -70,7 +74,7 @@ export function WorkshopPanel(props: WorkshopProps) {
     if (outline) {
         return <OutlineTools studio={studio} preview={outline} />;
     }
-    const sculpt = tool === 'Add' || tool === 'Remove' ? tool : undefined;
+    const sculpt = tool === 'Add' || tool === 'Remove' ? localSculptName(brush.shape) ?? tool : undefined;
     const active = tool === 'Paint' ? 'Paint' : sculpt ? 'Sculpt' : panel;
     const category = panelCategory[active];
 
@@ -108,7 +112,7 @@ interface WorkshopStripProps {
     readonly category: Category;
     readonly open: boolean;
     readonly disabled: boolean;
-    readonly sculpt: 'Add' | 'Remove' | undefined;
+    readonly sculpt: string | undefined;
     readonly choose: (name: Category) => void;
     readonly show: (open: boolean) => void;
 }
@@ -165,18 +169,16 @@ function WorkshopStrip({ category, open, disabled, sculpt, choose, show }: Works
 type WorkshopChoice = Panel | WorkspacePins['Create'][number];
 
 function chooseTool(studio: Studio, next: WorkshopChoice, select: (panel: Panel) => void) {
-    const { tool, brush } = studio.snapshot();
     switch (next) {
         case 'Raise':
         case 'Carve':
         case 'Smooth':
             select('Shape');
-            studio.tool(next === 'Carve' ? 'Remove' : 'Add');
-            studio.brush({ ...brush, shape: next });
+            chooseSculpt(studio, next);
             return;
         case 'Sculpt':
             select('Shape');
-            studio.tool(tool === 'Remove' ? 'Remove' : 'Add');
+            chooseSculpt(studio, 'Raise');
             return;
         case 'Paint':
         case 'Orbit':
@@ -303,21 +305,9 @@ function StrokeTools({ studio, item }: Pick<WorkshopProps, 'studio' | 'item'>) {
     const { tool } = studio.snapshot();
     return (
         <>
-            {tool !== 'Paint' && (
-                <div className="row">
-                    {(['Add', 'Remove'] as const).map((name) => (
-                        <button
-                            key={name}
-                            aria-pressed={tool === name}
-                            onClick={() => studio.tool(name)}
-                        >
-                            {name}
-                        </button>
-                    ))}
-                </div>
-            )}
-            <Swatches studio={studio} />
+            {tool === 'Paint' && <Swatches studio={studio} />}
             <BrushTools studio={studio} />
+            {tool === 'Add' && !localSculptName(studio.snapshot().brush.shape) && <Swatches studio={studio} />}
             {tool === 'Paint' && (
                 <>
                     {!studio.room && <MagicPaint {...focus} />}

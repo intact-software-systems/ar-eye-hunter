@@ -258,3 +258,17 @@
 }
 .workshop-strip .sculpt-mode { display: grid; justify-items: center; }
 .workshop-strip .sculpt-mode strong { color: var(--mint); }
+
+.sculpt-tools {
+    display: grid;
+    grid-template-columns: repeat(3,minmax(44px,1fr)) minmax(54px,1.1fr) minmax(44px,1fr) minmax(60px,1.2fr);
+    gap: 3px;
+}
+@media (orientation: landscape) and (max-width: 610px) {
+    .sculpt-tools { grid-template-columns: repeat(3,1fr); }
+}
+.workshop-panel .sculpt-tools button { gap: 0; line-height: 1.1; flex-direction: column; padding: 2px 1px; font-size: 13px; }
+.sculpt-tools button small { font-size: 11px; }
+.sculpt-settings { display: grid; grid-template-columns: 1.1fr 1fr; gap: 12px; }
+.workshop-panel .sculpt-settings label { gap: 4px; font-size: 13px; }
+.workshop-panel .sculpt-settings select { padding-left: 6px; }

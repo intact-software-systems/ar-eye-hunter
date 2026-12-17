@@ -44,6 +44,7 @@ function surface(studio: Studio) {
     const canvas = Object.assign(new EventTarget(), { setPointerCapture() {} });
     const scene = {
         finishMotion() {},
+        showSculptFootprint() {},
         ground: vi.fn(),
         placement: vi.fn(),
         pick: ({ x }: { x: number; }) => x < 0 ? undefined : { id: 'fish', block: (studio.snapshot().tool === 'Add' ? 4096 : 0) + x / 10, face: 4 },

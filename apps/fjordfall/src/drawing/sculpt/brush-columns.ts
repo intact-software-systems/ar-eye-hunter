@@ -1,10 +1,23 @@
 import { adjacentCell, AREA, GRID_SIZE, type Volume } from '../extrusion.ts';
 import type { BlockStroke } from './block-stroke.ts';
 import { brushFootprint } from './brush-footprint.ts';
+import { faceProjection, targets } from './stroke-targets.ts';
 
-export function brushColumns(stroke: BlockStroke, volume: Volume, project: (block: number) => number) {
+export function surfaceColumns(stroke: BlockStroke, visible: Volume) {
+    const { shape, strength } = stroke;
+    if (shape === 'Pull' || shape === 'Push') {
+        const amount = shape === 'Pull' ? strength : -strength;
+        return new Map(Array.from(targets(stroke, visible), (block) => [block, amount] as const));
+    }
+    if (shape !== 'Brush' && shape !== 'Line' && shape !== 'Rectangle' && shape !== 'Fill') {
+        return brushColumns(stroke, visible);
+    }
+}
+
+function brushColumns(stroke: BlockStroke, volume: Volume) {
     const { shape, hits, strength } = stroke;
     const face = hits[0].face;
+    const project = faceProjection(face);
     const axis = Math.floor(face / 2);
     const stride = [1, GRID_SIZE, AREA][axis];
     const direction = face % 2 ? 1 : -1;
@@ -43,7 +56,7 @@ export function brushColumns(stroke: BlockStroke, volume: Volume, project: (bloc
     }
     const changes = new Map<number, number>();
     for (const [block, amount] of columns) {
-        let delta = shape === 'Raise' ? amount : -amount;
+        let delta = shape === 'Raise' || shape === 'Puff' ? amount : -amount;
         if (shape === 'Flatten') {
             delta = height(hits[0].block) - height(block);
         }

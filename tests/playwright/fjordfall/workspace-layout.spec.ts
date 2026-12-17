@@ -56,11 +56,11 @@ test('sculpt and animate with pins, ignoring keys inside fields and dialogs', as
     await button(page, 'Try the trout').click();
     await button(page, 'Make 3D').click();
     await button(page, 'Shortcut 1 Raise').click();
-    await expect(page.getByLabel('Stroke shape')).toHaveValue('Raise');
+    await expect(button(page, 'Pull')).toHaveAttribute('aria-pressed', 'true');
     await page.getByLabel('Object name').fill('Fish');
     await page.keyboard.press('2');
     await expect(page.getByLabel('Object name')).toHaveValue('Fish2');
-    await expect(page.getByLabel('Stroke shape')).toHaveValue('Raise');
+    await expect(button(page, 'Pull')).toHaveAttribute('aria-pressed', 'true');
     await page.keyboard.press('Enter');
     await page.keyboard.press('2');
     await expect(page.getByLabel('Stroke shape')).toHaveValue('Carve');

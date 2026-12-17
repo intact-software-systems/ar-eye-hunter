@@ -1,7 +1,18 @@
 import { expect, it } from 'vitest';
+
 import { createTrout } from '../../../../apps/fjordfall/src/drawing/create-trout.ts';
-import { AREA, computeVolume, createSketch, GRID_SIZE } from '../../../../apps/fjordfall/src/drawing/extrusion.ts';
-import { remapPull, sculptStroke, type BlockStroke } from '../../../../apps/fjordfall/src/drawing/sculpt/block-stroke.ts';
+import {
+    AREA,
+    computeVolume,
+    createSketch,
+    GRID_SIZE
+} from '../../../../apps/fjordfall/src/drawing/extrusion.ts';
+import {
+    remapPull,
+    sculptFootprint,
+    sculptStroke,
+    type BlockStroke
+} from '../../../../apps/fjordfall/src/drawing/sculpt/block-stroke.ts';
 import { createObject, createWorld } from '../../../../apps/fjordfall/src/world/fjord-world.ts';
 
 const at = 12 * GRID_SIZE + 7;
@@ -181,4 +192,66 @@ it('does not raise through hidden parts', () => {
     const source = { ...sketch, overrides: { [at]: 3 } };
     const next = sculptStroke(source, { ...paint, tool: 'Add', shape: 'Raise', hits: [{ block: at + AREA, face: 4 }] }, [{ hidden: true, blocks: [at] }]);
     expect(next).toBe(source);
+});
+
+it.each(['Raise', 'Puff'] as const)('keeps %s and its footprint off the empty side of an asymmetric drawing', (shape) => {
+    const mirror = at + 6;
+    const grid = sketch.grid.map((_, i) => i === at || i === mirror + 3 * GRID_SIZE ? 3 : 0);
+    const source = { ...sketch, grid };
+    const hits = [{ block: at + 2 * AREA, face: 5 }];
+    const stroke: BlockStroke = { ...paint, tool: 'Add', shape, mirror: 'Width', hits };
+    const result = sculptStroke(source, stroke);
+    if (typeof result === 'string') {
+        throw new Error(result);
+    }
+    const { cells } = computeVolume(result);
+    expect(cells[at + 3 * AREA]).toBe(3);
+    expect(cells[mirror + 3 * AREA]).toBe(0);
+    expect(sculptFootprint(stroke, computeVolume(source))).toEqual(hits);
+});
+
+it('lowers only exposed mirrored faces, leaving buried and hidden blocks untouched', () => {
+    const source = { ...sketch, overrides: { [at]: 0, [at + 1]: 0, [at + 5]: 0 } };
+    const hidden = at + 5 + AREA;
+    const buried = at + 6 + AREA;
+    const parts = [{ hidden: true, blocks: [hidden] }];
+    const hits = [{ block: at + AREA, face: 4 }, { block: at + 1 + AREA, face: 4 }];
+    const stroke: BlockStroke = { ...paint, tool: 'Remove', shape: 'Lower', mirror: 'Width', hits };
+    const result = sculptStroke(source, stroke, parts);
+    if (typeof result === 'string') {
+        throw new Error(result);
+    }
+    const { cells } = computeVolume(result);
+    expect([cells[at + AREA], cells[at + 1 + AREA]]).toEqual([0, 0]);
+    expect([cells[buried], cells[hidden]]).toEqual([1, 1]);
+    expect(sculptFootprint(stroke, computeVolume(source), parts)).toEqual(hits);
+});
+
+const pair = {
+    ...createSketch(),
+    depth: 2,
+    grid: sketch.grid.map((_, i) => i === 1050 || i === 1054 ? 3 : 0)
+};
+const hiddenRight = [{ hidden: true, blocks: [1054] }];
+
+it.each(['Remove', 'Paint'] as const)('protects a hidden mirror from precise %s strokes', (tool) => {
+    const stroke: BlockStroke = { ...paint, tool, mirror: 'Width', hits: [{ block: 1050, face: 4 }] };
+    const result = sculptStroke(pair, stroke, hiddenRight);
+    if (typeof result === 'string') {
+        throw new Error(result);
+    }
+    const { cells } = computeVolume(result);
+    expect(cells[1050]).toBe(tool === 'Remove' ? 0 : 4);
+    expect(cells[1054]).toBe(3);
+});
+
+it.each([5146, 5150])('shows only physically possible growth when pulling from %i', (block) => {
+    const source = { ...pair, overrides: { 1050: 0 } };
+    const stroke: BlockStroke = { ...paint, tool: 'Add', shape: 'Raise', mirror: 'Width', hits: [{ block, face: 4 }] };
+    const result = sculptStroke(source, stroke, hiddenRight);
+    if (typeof result === 'string') {
+        throw new Error(result);
+    }
+    expect(computeVolume(result).cells).toEqual(computeVolume(pair).cells);
+    expect(sculptFootprint(stroke, computeVolume(source), hiddenRight)).toEqual([{ block: 5146, face: 4 }]);
 });

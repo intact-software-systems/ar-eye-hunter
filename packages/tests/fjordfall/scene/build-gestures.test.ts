@@ -8,6 +8,7 @@ import {
 import { bindBuildGestures } from '../../../../apps/fjordfall/src/controls/build/bind-build-gestures.ts';
 import { createTrout } from '../../../../apps/fjordfall/src/drawing/create-trout.ts';
 import type { SceneHit, Sketch } from '../../../../apps/fjordfall/src/drawing/extrusion.ts';
+import type { FjordScene } from '../../../../apps/fjordfall/src/scene/fjord-scene.ts';
 import { createObject, createWorld } from '../../../../apps/fjordfall/src/world/fjord-world.ts';
 import { openStudioView, type StudioView } from '../../../../apps/fjordfall/src/world/studio-view.ts';
 
@@ -16,10 +17,14 @@ const item = createObject(world, 'fish', { x: 3, z: 4 });
 const parts = { object: item.id, part: '', shape: 'Brush', subtract: false, isolate: false, blocks: [] } as const;
 function workshopScene() {
     return {
+        footprint: Array<number>(),
+        showSculptFootprint(preview: FjordScene.SculptPreview | undefined) {
+            this.footprint = preview?.stroke.hits.map((hit) => hit.block) ?? [];
+        },
         finishMotion: vi.fn(),
         ground: vi.fn(),
         placement: vi.fn(),
-        pick: ({ x }: { x: number; }) => x < 0 ? undefined : { id: item.id, block: 1567, face: 4 },
+        pick: ({ x }: { x: number; }) => x < 0 ? undefined : { id: item.id, block: x > 10 ? 1568 : 1567, face: 4 },
         inRectangle: () => [item.id],
         yaw: 0,
         zoom: 1,
@@ -59,7 +64,7 @@ function workshop(change: Partial<StudioView> = {}) {
             isPrimary: id === 1,
             clientX: x,
             clientY: 10,
-            pointerType: 'touch',
+            pointerType: id === 0 ? 'mouse' : 'touch',
             button: 0
         }));
     }
@@ -74,7 +79,9 @@ function workshopStudio(change: Partial<StudioView>) {
         terrainTool: vi.fn(),
         preview: vi.fn(),
         pickTarget: vi.fn(),
-        reshape: vi.fn(),
+        reshape(next: typeof item) {
+            this.sketch = next.sketch;
+        },
         selection: item,
         snapshot: () => view,
         hit: undefined as SceneHit | undefined,
@@ -255,4 +262,51 @@ it('paints a selected Build face when the drag brush is active', () => {
     pointer('pointerup', 20);
     expect(studio.sketch.overrides[1567]).toBe(3);
     expect(scene.yaw).toBe(0);
+});
+
+const localPull = { shape: 'Raise', size: 3, strength: 1, mirror: 'Width' } as const;
+
+it('keeps a local sculpt touch active past the actions hold and commits only at release', () => {
+    const { pointer, menu, studio, scene } = workshop({ tool: 'Add', brush: localPull });
+    pointer('pointerdown');
+    vi.advanceTimersByTime(900);
+    expect(menu.target).toBe('');
+    expect(studio.sketch).toBe(item.sketch);
+    expect(scene.footprint).toEqual([1567]);
+    pointer('pointerup');
+    expect(scene.footprint).toEqual([]);
+    expect(studio.sketch.depth).toBeGreaterThan(item.sketch.depth);
+});
+
+it('tracks the hovered face without editing, then clears on leave or a miss', () => {
+    const { scene, pointer, studio } = workshop({ tool: 'Add', brush: localPull });
+    pointer('pointermove', 4, 0);
+    expect(scene.footprint).toEqual([1567]);
+    pointer('pointermove', 20, 0);
+    expect(scene.footprint).toEqual([1568]);
+    pointer('pointerleave', 20, 0);
+    expect(scene.footprint).toEqual([]);
+    pointer('pointermove', 20, 0);
+    pointer('pointermove', -1, 0);
+    expect(scene.footprint).toEqual([]);
+    expect(studio.sketch).toBe(item.sketch);
+});
+
+it.each(['pointercancel', 'lostpointercapture', 'pinch', 'unmount'])('clears local sculpt preview on %s', (reason) => {
+    const { scene, pointer, studio, stop } = workshop({ tool: 'Add', brush: localPull });
+    pointer('pointerdown');
+    pointer('pointermove', 20);
+    expect(scene.footprint).toEqual([1567, 1568]);
+    if (reason === 'unmount') {
+        stop();
+    }
+    else if (reason === 'pinch') {
+        pointer('pointerdown', 30, 2);
+    }
+    else {
+        pointer(reason);
+    }
+    pointer('pointerup');
+    expect(scene.footprint).toEqual([]);
+    expect(studio.sketch).toBe(item.sketch);
 });
