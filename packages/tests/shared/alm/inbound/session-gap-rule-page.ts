@@ -57,8 +57,8 @@ export interface CaseRun {
     readonly sent: readonly Conversation[];
     /** Messages the page refuses at their delivery, from once they were admitted. */
     readonly fenced: Set<string>;
-    /** Messages a plan refused as not yet in sync, since the last copy was handed to the page. */
-    readonly refusedNotInSync: Set<string>;
+    /** The copies handed to the page that no commit has stored yet, by message: each arrives when one does. */
+    readonly handed: Map<string, HandedCopy>;
     readonly laneDraw: () => number;
     readonly commitDraw: () => number;
     pageLives: number;
@@ -86,7 +86,7 @@ export function createCaseRun(input: SessionGapRuleCase, staging: Staging): Case
         stores: [stores, input.receivers === 'pages' ? toStores(input, staging, 0) : stores],
         sent,
         fenced: new Set(),
-        refusedNotInSync: new Set(),
+        handed: new Map(),
         laneDraw: createRandom(input.seed + 31),
         commitDraw: createRandom(input.seed + 61),
         pageLives: 0,
@@ -186,7 +186,6 @@ function createLane(run: CaseRun, lane: Lane): InboundTestRuntime {
 /** The page refuses the sender's copies while not in sync with the room, and a fenced message at its delivery. */
 function toStagedPlan(run: CaseRun, plan: ALMessageHandlingPlan, msg: ALMessage): ALMessageHandlingPlan {
     if (run.state.notInSync) {
-        run.refusedNotInSync.add(msg.id.msgId);
         run.state.fired.add('away-sender');
         return { ...plan, dropReason: 'not yet in sync', dropReasonCode: 'not-yet-in-sync' };
     }
@@ -217,12 +216,15 @@ function withStoreFaults(run: CaseRun, page: 0 | 1): ALInboundRuntimeStores {
                 state.failedRuns += 1;
                 throw new Error('The page store failed');
             }
-            if (refuses && String(property).startsWith('commit')) {
+            if (String(property).startsWith('commit')) {
                 const commit = member as (...args: CommitArgs) => Promise<string>;
                 return async (...args: CommitArgs) => {
-                    const status = isRefused(run, args[0]) ? 'conflict' : await commit.apply(target, args);
+                    const status = refuses && isRefused(run, args[0]) ? 'conflict' : await commit.apply(target, args);
                     if (property === 'commitConversationStep') {
                         state.lostLookCommits = status === 'committed' ? 0 : state.lostLookCommits + 1;
+                    }
+                    if (status === 'committed') {
+                        recordStored(run, args[0]);
                     }
                     return status;
                 };
@@ -231,6 +233,20 @@ function withStoreFaults(run: CaseRun, page: 0 | 1): ALInboundRuntimeStores {
         }
     });
     return { ...stores, admissionStore };
+}
+
+/** A copy arrives when a commit first stores its slot: a refused or failed admission stored nothing. */
+function recordStored(run: CaseRun, committed: CommitArgs[0]): void {
+    if (!('mutations' in committed)) {
+        return;
+    }
+    for (const mutation of committed.mutations) {
+        const handed = mutation.kind === 'set-buffered' ? run.handed.get(mutation.snapshot.msg.id.msgId) : undefined;
+        if (handed !== undefined) {
+            run.handed.delete(handed.msg.id.msgId);
+            recordAdmitted(handed.conversation, { seq: handed.msg.ordering!.seq!, foundThrough: handed.foundThrough });
+        }
+    }
 }
 
 function isClosing(run: CaseRun, page: 0 | 1): boolean {
@@ -258,14 +274,11 @@ export interface HandedCopy {
     readonly foundThrough: number;
 }
 
-/** Hands a copy to a lane of the page; it reached the store unless refused as not yet in sync, or the page closed. */
+/** Hands a copy to a lane of the page; it arrives once a commit stores it (`recordStored`). */
 export async function admitCopy(run: CaseRun, copy: HandedCopy): Promise<void> {
-    run.refusedNotInSync.clear();
+    run.handed.set(copy.msg.id.msgId, copy);
     const admission = copy.lane.fixture!.runtime.admitIncomingMessage(copy.msg, copy.lane.carrier === 'ws' ? INBOUND_TEST_SOURCE : RTC_SOURCE);
-    const taken = await admission.then(() => true, (error: Error) => isClosing(run, copy.lane.page) ? false : Promise.reject(error));
-    if (taken && !run.refusedNotInSync.has(copy.msg.id.msgId)) {
-        recordAdmitted(copy.conversation, { seq: copy.msg.ordering!.seq!, foundThrough: copy.foundThrough });
-    }
+    await admission.catch((error: Error) => isClosing(run, copy.lane.page) ? undefined : Promise.reject(error));
 }
 
 /**
