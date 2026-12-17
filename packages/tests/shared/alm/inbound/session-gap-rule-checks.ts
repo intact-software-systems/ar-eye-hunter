@@ -104,8 +104,11 @@ export interface CaseState {
     /** Whether every call to the page's store fails, and how many have. */
     storeFails: boolean;
     failedRuns: number;
-    /** The look commits refused in a row since the last that committed: from the second, a look waits a second. */
-    lostLookCommits: number;
+    /**
+     * By conversation's track, its look commits refused in a row since the last that committed: from the second, its
+     * look waits a second. A lane remembers its losses per track, so another conversation's commit does not end them.
+     */
+    readonly lostLookCommits: Map<string, number>;
     lastLookAtMs: number;
     /** The first look of the app's current listening; absent while it does not listen. */
     listeningSinceMs: number | undefined;
@@ -147,7 +150,7 @@ export function createCaseState(startMs: number): CaseState {
         notInSync: false,
         storeFails: false,
         failedRuns: 0,
-        lostLookCommits: 0,
+        lostLookCommits: new Map(),
         lastLookAtMs: startMs,
         listeningSinceMs: -Infinity,
         faults: new Set(),
@@ -181,11 +184,12 @@ export function recordAdmitted(conversation: Conversation, copy: { readonly seq:
  */
 export function checkGaps(state: CaseState, positions: ReadonlyMap<Conversation, ALOrderingTrackSnapshot | undefined>): void {
     const nowMs = Date.now();
-    const counts = state.listening && !state.notInSync && !state.storeFails && state.lostLookCommits < 2;
-    const waitedMs = counts ? nowMs - state.lastLookAtMs : 0;
+    const counts = state.listening && !state.notInSync && !state.storeFails;
+    const sinceLookMs = nowMs - state.lastLookAtMs;
     state.lastLookAtMs = nowMs;
     state.listeningSinceMs = state.listening ? state.listeningSinceMs ?? nowMs : undefined;
     for (const [conversation, position] of positions) {
+        const waitedMs = counts && (state.lostLookCommits.get(conversation.trackKey) ?? 0) < 2 ? sinceLookMs : 0;
         if (position === undefined) {
             continue;
         }

@@ -221,7 +221,7 @@ function withStoreFaults(run: CaseRun, page: 0 | 1): ALInboundRuntimeStores {
                 return async (...args: CommitArgs) => {
                     const status = refuses && isRefused(run, args[0]) ? 'conflict' : await commit.apply(target, args);
                     if (property === 'commitConversationStep') {
-                        state.lostLookCommits = status === 'committed' ? 0 : state.lostLookCommits + 1;
+                        recordLookCommit(state, args[0], status);
                     }
                     if (status === 'committed') {
                         recordStored(run, args[0]);
@@ -233,6 +233,14 @@ function withStoreFaults(run: CaseRun, page: 0 | 1): ALInboundRuntimeStores {
         }
     });
     return { ...stores, admissionStore };
+}
+
+/** A conversation step's commit, counted against each conversation whose track it writes. */
+function recordLookCommit(state: CaseState, committed: CommitArgs[0], status: string): void {
+    const text = JSON.stringify(committed);
+    for (const { trackKey } of state.conversations.filter((conversation) => text.includes(conversation.trackKey))) {
+        state.lostLookCommits.set(trackKey, status === 'committed' ? 0 : (state.lostLookCommits.get(trackKey) ?? 0) + 1);
+    }
 }
 
 /** A copy arrives when a commit first stores its slot: a refused or failed admission stored nothing. */
