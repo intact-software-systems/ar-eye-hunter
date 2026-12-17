@@ -1,0 +1,134 @@
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+
+import type { ALMessage } from '@shared/al-contracts/al-contract.ts';
+import type { ALInboundOrderingSkip } from '@shared/alm/inbound/session-conversation/al-inbound-ordering-skip.ts';
+import { createPassThroughIndexedDbOperationObserver } from '@shared/persistence/indexed-db-operation-observer.ts';
+
+import '../../../../setup-browser-indexeddb.ts';
+import {
+    createInboundTestRuntime,
+    createInboundTestStores,
+    INBOUND_TEST_SOURCE,
+    runInboundWorkDueNow,
+    type CreateInboundTestRuntimeInput,
+    type InboundTestRuntime,
+    type InboundTestStorage
+} from '../../inbound-runtime-test-fixture.ts';
+import { session, type SessionCopy } from '../session-copies.ts';
+import { STORAGES, T0 } from './session-look-pages.ts';
+
+beforeEach(() => {
+    vi.useFakeTimers({ toFake: ['Date'] });
+    vi.setSystemTime(T0);
+});
+
+afterEach(() => {
+    vi.useRealTimers();
+});
+
+type LaneInput = Pick<CreateInboundTestRuntimeInput, 'onOrderingSkip' | 'stores' | 'effectWorkerId'>;
+
+function createLane(input: LaneInput, delivered: number[]): InboundTestRuntime {
+    return createInboundTestRuntime({
+        ...input,
+        carrier: 'ws',
+        random: () => 0,
+        canDispatchMessage: () => true,
+        gateDispatch: async (msg: ALMessage) => {
+            delivered.push(msg.ordering!.seq!);
+        }
+    });
+}
+
+function createStores(name: string, storage: InboundTestStorage) {
+    return createInboundTestStores({
+        namespace: name,
+        storage,
+        observer: createPassThroughIndexedDbOperationObserver(),
+        dbName: `${name}-${crypto.randomUUID()}`
+    });
+}
+
+async function admit(lane: InboundTestRuntime, copy: Omit<SessionCopy, 'orderingKey'>): Promise<void> {
+    await lane.runtime.admitIncomingMessage(session({ orderingKey: 'chat', ...copy }), INBOUND_TEST_SOURCE);
+}
+
+/** Moves the clock to `atMs` after `T0` in quarter seconds, running every lane's due work at each. */
+async function runUntil(lanes: readonly InboundTestRuntime[], atMs: number): Promise<void> {
+    for (let nowMs = Date.now() - T0; nowMs <= atMs; nowMs += 250) {
+        vi.setSystemTime(T0 + nowMs);
+        for (const lane of lanes) {
+            await runInboundWorkDueNow(lane);
+        }
+    }
+}
+
+/** Amendment 10's conversation: 1 is late, 3 expires behind it, so 3 is told and 4 delivered after it. */
+async function sendExpiringBehindLateCopy(lanes: readonly InboundTestRuntime[]): Promise<void> {
+    const [first] = lanes;
+    await admit(first!, { seq: 3, priorSeq: 1, ttlMs: 1_000 });
+    await admit(first!, { seq: 4, priorSeq: 3 });
+    await runUntil(lanes, 2_000);
+    await admit(first!, { seq: 1, priorSeq: 0 });
+    await runUntil(lanes, 3_000);
+}
+
+const EXPIRED_3: Pick<ALInboundOrderingSkip, 'fromSeq' | 'throughSeq' | 'reason'> = {
+    fromSeq: 3,
+    throughSeq: 3,
+    reason: 'held-message-expired'
+};
+
+describe('a session that tells its app a skip', () => {
+    it.each(STORAGES)('on %s, counts a skip whose listener threw as told, reports it, and goes on delivering', async (storage) => {
+        const delivered: number[] = [];
+        const heard: ALInboundOrderingSkip[] = [];
+        const lane = createLane({
+            stores: createStores(`teller-throws-${storage}`, storage),
+            effectWorkerId: 'lane',
+            onOrderingSkip: (skip) => {
+                heard.push(skip);
+                throw new Error('the app failed');
+            }
+        }, delivered);
+
+        await sendExpiringBehindLateCopy([lane]);
+
+        expect(heard).toEqual([expect.objectContaining(EXPIRED_3)]);
+        expect(delivered).toEqual([1, 4]);
+        expect(lane.diagnostics.filter((event) => event.kind === 'ordering-skip-listener-failed')).toEqual([{
+            kind: 'ordering-skip-listener-failed',
+            workerId: 'lane',
+            skip: expect.objectContaining(EXPIRED_3),
+            error: 'the app failed'
+        }]);
+    });
+
+    it.each(STORAGES)('on %s, drops and reports a skip no listener hears, and goes on delivering', async (storage) => {
+        const delivered: number[] = [];
+        const lane = createLane({ stores: createStores(`teller-unheard-${storage}`, storage), effectWorkerId: 'lane' }, delivered);
+
+        await sendExpiringBehindLateCopy([lane]);
+
+        expect(delivered).toEqual([1, 4]);
+        expect(lane.diagnostics.filter((event) => event.kind === 'ordering-skip-dropped')).toEqual([{
+            kind: 'ordering-skip-dropped',
+            workerId: 'lane',
+            skip: expect.objectContaining(EXPIRED_3)
+        }]);
+    });
+
+    it.each(STORAGES)('on %s, tells a skip once across two lanes of one store, which both look', async (storage) => {
+        const stores = createStores(`teller-two-lanes-${storage}`, storage);
+        const delivered: number[] = [];
+        const heard: string[] = [];
+        const lanes = ['ws-lane', 'rtc-lane'].map((effectWorkerId) =>
+            createLane({ stores, effectWorkerId, onOrderingSkip: (skip) => heard.push(`${effectWorkerId} ${skip.fromSeq}`) }, delivered)
+        );
+
+        await sendExpiringBehindLateCopy(lanes);
+
+        expect(heard).toHaveLength(1);
+        expect(delivered).toEqual([1, 4]);
+    });
+});

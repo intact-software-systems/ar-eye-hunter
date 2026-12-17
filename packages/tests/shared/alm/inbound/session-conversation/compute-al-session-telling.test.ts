@@ -69,4 +69,15 @@ describe('the telling of a session conversation\'s notices', () => {
 
         expect(telling).toEqual({ kind: 'waiting' });
     });
+
+    // Item 5: a lane that claimed the notice and is gone (its page closed) holds it only until its claim ends.
+    it.each([
+        { nowMs: NOW_MS + 4_999, telling: { kind: 'claimed', untilMs: NOW_MS + 5_000 } },
+        { nowMs: NOW_MS + 5_000, telling: { kind: 'tell', notices: [{ ...toNotice(9), telling: { workerId: 'gone', untilMs: NOW_MS + 5_000 } }] } }
+    ])('leaves a notice another lane claimed until $telling.kind at $nowMs', ({ nowMs, telling }) => {
+        const conversation = toConversation([]);
+        const claimed = { ...conversation, notices: [{ ...toNotice(9), telling: { workerId: 'gone', untilMs: NOW_MS + 5_000 } }] };
+
+        expect(computeALSessionTelling({ conversation: claimed, completedThrough: 8, buffered: [], workerId: 'lane', nowMs })).toEqual(telling);
+    });
 });
