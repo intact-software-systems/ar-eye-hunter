@@ -1,10 +1,23 @@
-import { useLayoutEffect, useRef, useState, useSyncExternalStore } from 'react';
+import {
+    useLayoutEffect,
+    useRef,
+    useState,
+    useSyncExternalStore
+} from 'react';
 
 import { gaits } from '../abilities/travel-design.ts';
 import { Thumbnail } from '../rules/target-picker.tsx';
-import { createWorld, projectName, type WorldObject } from '../world/fjord-world.ts';
+import {
+    createWorld,
+    projectName,
+    type WorldObject
+} from '../world/fjord-world.ts';
 import type { Studio } from '../world/studio.ts';
-import { createAdventure, type Adventure, type AdventurePower } from './create-adventure.ts';
+import {
+    createAdventure,
+    type Adventure,
+    type AdventurePower
+} from './create-adventure.ts';
 import { journeyFor } from './fantasy/journey-for.ts';
 
 interface LaunchProps {
@@ -13,22 +26,32 @@ interface LaunchProps {
     readonly setPending: (pending: boolean) => void;
     readonly startPlaying: () => void;
 }
+
 interface PrepareProps extends LaunchProps {
     readonly adventure: Adventure;
     readonly source: WorldObject;
 }
-export function useAdventureLaunch(props: LaunchProps) {
+
+interface RideOptions {
+    readonly power: AdventurePower;
+    readonly rocky: boolean;
+}
+
+interface AdventureLaunch {
+    readonly issue: string;
+    readonly locked: boolean;
+    start(adventure: Adventure, source: WorldObject, ride: RideOptions): Promise<void>;
+}
+
+export function useAdventureLaunch(props: LaunchProps): AdventureLaunch {
     const { studio, pending, setPending, startPlaying } = props;
     const [issue, report] = useState('');
     const view = studio.snapshot();
     const locked = pending || view.busy || view.status !== 'Saved' || view.draftSaving;
     const launch = useRef<AbortController | undefined>(undefined);
     useLayoutEffect(() => () => launch.current?.abort(), []);
-    async function start(
-        adventure: Adventure,
-        source: WorldObject,
-        ride: { readonly power: AdventurePower; readonly rocky: boolean; }
-    ) {
+
+    async function start(adventure: Adventure, source: WorldObject, ride: RideOptions) {
         if (locked || launch.current || studio.snapshot() !== view || studio.room) {
             return;
         }
@@ -38,19 +61,19 @@ export function useAdventureLaunch(props: LaunchProps) {
             report(result.left!);
             return;
         }
+
         const controller = new AbortController();
         launch.current = controller;
         report('');
         setPending(true);
         await studio.files.switchWorld(result.right, { adventure: controller.signal });
-        if (controller.signal.aborted) {
-            return;
-        }
+
+        // Publishing the new world unmounts Build’s chooser and aborts its signal.
         if (studio.snapshot().world.id === fresh.id) {
             studio.mode('Play', 'ride');
             startPlaying();
         }
-        else {
+        else if (!controller.signal.aborted) {
             launch.current = undefined;
             setPending(false);
             report(
@@ -60,7 +83,7 @@ export function useAdventureLaunch(props: LaunchProps) {
             );
         }
     }
-    return { issue, locked, start } as const;
+    return { issue, locked, start };
 }
 
 export function PrepareRide(props: PrepareProps) {

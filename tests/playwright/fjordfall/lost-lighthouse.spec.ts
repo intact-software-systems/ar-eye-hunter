@@ -1,6 +1,10 @@
 import { expect, test } from '@playwright/test';
 
-import { button, picture, worldFile } from './studio-controls.ts';
+import {
+    button,
+    picture,
+    worldFile
+} from './studio-controls.ts';
 
 test('sail to the dark lighthouse and relight it, then replay aboard the same boat', async ({ page }) => {
     await page.goto('/');
@@ -65,6 +69,12 @@ test.describe('reduced motion and missing lighthouse model', () => {
         await expect(page.getByText('Lighthouse lit!')).toBeVisible({ timeout: 18000 });
         await page.keyboard.up('w');
         await picture(page, 'fallback');
+
+        await button(page, 'Edit world').click();
+        await expect(button(page, 'Objects')).toHaveAttribute('aria-pressed', 'true');
+        await expect(button(page, 'Saved')).toBeVisible();
+        const { world } = await worldFile(page);
+        expect(world.objects.filter((item) => item.name === 'My drawing')).toHaveLength(1);
     });
 });
 
