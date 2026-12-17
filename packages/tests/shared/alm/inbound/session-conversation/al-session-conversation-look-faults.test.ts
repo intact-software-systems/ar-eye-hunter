@@ -1,6 +1,5 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
-import type { ALMessage } from '@shared/al-contracts/al-contract.ts';
 import { toALOrderingTrackKey } from '@shared/al-contracts/al-runtime.ts';
 import { ALAdmissionCorruptionError } from '@shared/alm/al-admission-decoder.ts';
 import type { ALInboundRuntimeDiagnosticsEvent } from '@shared/alm/inbound/al-inbound-runtime-diagnostics.ts';
@@ -14,6 +13,7 @@ import {
     createInboundTestStores,
     INBOUND_TEST_SOURCE,
     runInboundWorkDueNow,
+    yieldToStorage,
     type InboundTestRuntime,
     type InboundTestStorage
 } from '../../inbound-runtime-test-fixture.ts';
@@ -273,50 +273,81 @@ describe('with the engine started, a lane told nothing of another tab\'s commit'
     });
 });
 
-describe('with the engine started, steady admissions', { timeout: ENGINE_TEST_TIMEOUT_MS }, () => {
+describe('steady admissions, one claimed in every pass of the lane, at 1, 3 and 7 s too', { timeout: ENGINE_TEST_TIMEOUT_MS }, () => {
     beforeEach(() => {
-        vi.useFakeTimers({ toFake: ['Date', 'setTimeout', 'clearTimeout'] });
+        vi.useFakeTimers({ toFake: ['Date'] });
         vi.setSystemTime(T0);
     });
 
-    // Each dispatch of the other conversation retains its next copy, so every batch from then on claims an admission.
-    it('of another conversation, one claimed each batch, defer none of its asks and not its skip', async () => {
-        const retainNext = createRetainNext();
-        const page = await startPage({ name: 'faults-busy-other', storage: 'memory', gateDispatch: retainNext.gate });
-        retainNext.page = page;
-        await admitFirstAndThird(page);
-        await page.runtime.retainIncomingMessage(session({ orderingKey: 'busy', seq: 1, priorSeq: 0 }), INBOUND_TEST_SOURCE);
+    it('of another conversation defer none of its asks and not its skip', async () => {
+        const run = await runPassesWithAdmissions({ name: 'faults-busy-other', heldKey: undefined, untilMs: 7_000 + PASS_MS });
 
-        await advanceEngineTo(7_000 + ENGINE_SLACK_MS);
-
-        expect(retainNext.retained()).toBeGreaterThan(100);
-        expect(toGapNackNumbers(page, 'chat')).toEqual([1, 2, 3]);
-        expect(deliveredSeqs(page)).toEqual([1, 3]);
+        expect(run.busyAdmittedAtMs).toEqual(expect.arrayContaining([1_000, 3_000, 7_000]));
+        expect(run.renewals).toEqual([{ atMs: 1_000, number: 2 }, { atMs: 3_000, number: 3 }]);
+        expect(run.deliveredAtMs).toBe(7_000);
     });
 
-    // Each dispatch of another conversation retains its next copy and holds one more copy of this one behind the gap.
     it('of its own conversation defer its asks by nothing and its skip by at most a second', async () => {
-        const retainNext = createRetainNext('chat');
-        const page = await startPage({ name: 'faults-busy-own', storage: 'memory', gateDispatch: retainNext.gate });
-        retainNext.page = page;
-        await admitFirstAndThird(page);
-        await page.runtime.retainIncomingMessage(session({ orderingKey: 'busy', seq: 1, priorSeq: 0 }), INBOUND_TEST_SOURCE);
-        const asks = [...toNewGapNacks(page, 0, 0)];
+        const run = await runPassesWithAdmissions({ name: 'faults-busy-own', heldKey: 'chat', untilMs: 8_000 + PASS_MS });
 
-        let deliveredAtMs: number | undefined;
-        await advanceEngineTo(8_000 + ENGINE_SLACK_MS, (atMs) => {
-            asks.push(...toNewGapNacks(page, asks.length, atMs));
-            deliveredAtMs ??= deliveredSeqs(page).includes(3) ? atMs : undefined;
-        });
-
-        const renewals = asks.filter((ask) => ask.number !== 1);
-        expect(renewals.map((ask) => ask.number)).toEqual([2, 3]);
-        expectAtOrSoonAfter(renewals[0]!.atMs, 1_000);
-        expectAtOrSoonAfter(renewals[1]!.atMs, 3_000);
-        expect(deliveredAtMs).toBeGreaterThanOrEqual(7_000);
-        expect(deliveredAtMs).toBeLessThanOrEqual(7_000 + RETRY_MS + ENGINE_SLACK_MS);
+        expect(run.busyAdmittedAtMs).toEqual(expect.arrayContaining([1_000, 3_000, 7_000]));
+        expect(run.renewals).toEqual([{ atMs: 1_000, number: 2 }, { atMs: 3_000, number: 3 }]);
+        expect(run.deliveredAtMs).toBeGreaterThanOrEqual(7_000);
+        expect(run.deliveredAtMs).toBeLessThanOrEqual(7_000 + RETRY_MS + PASS_MS);
     });
 });
+
+/** Copies of its own conversation the second test holds above 3, below the hold limit. */
+const HELD_COPIES = 200;
+/** How far the clock moves between two passes of the lane, each of which claims one admission. */
+const PASS_MS = 20;
+
+interface PassesInput {
+    readonly name: string;
+    /** With a key, each pass also admits one more copy of that conversation, held above its 3. */
+    readonly heldKey: string | undefined;
+    readonly untilMs: number;
+}
+
+interface PassesRun {
+    readonly busyAdmittedAtMs: readonly number[];
+    readonly renewals: readonly SentAsk[];
+    readonly deliveredAtMs: number | undefined;
+}
+
+/**
+ * Chat 1 is delivered and its 3 held behind 2. Then, every `PASS_MS` until `untilMs`, one copy of the busy conversation
+ * is retained and the lane runs one pass, which claims its admission: so every pass, those at the times the gap asks
+ * and gives up included, claims an admission.
+ */
+async function runPassesWithAdmissions(input: PassesInput): Promise<PassesRun> {
+    const busyAdmittedAtMs: number[] = [];
+    const page = createPage({
+        name: input.name,
+        storage: 'memory',
+        gateDispatch: async (msg) => {
+            if (msg.ordering?.orderingKey === 'busy') {
+                busyAdmittedAtMs.push(Date.now() - T0);
+            }
+        }
+    });
+    await admitFirstAndThird(page);
+    await runInboundWorkDueNow(page);
+    const asks = [...toNewGapNacks(page, 0, 0)];
+    let deliveredAtMs: number | undefined;
+    for (let atMs = PASS_MS, seq = 1; atMs <= input.untilMs; atMs += PASS_MS, seq += 1) {
+        vi.setSystemTime(T0 + atMs);
+        await page.runtime.retainIncomingMessage(session({ orderingKey: 'busy', seq, priorSeq: seq - 1 }), INBOUND_TEST_SOURCE);
+        if (input.heldKey !== undefined && seq < HELD_COPIES) {
+            await page.runtime.retainIncomingMessage(session({ orderingKey: input.heldKey, seq: seq + 3, priorSeq: seq + 2 }), INBOUND_TEST_SOURCE);
+        }
+        await page.queueEngine.runOnce();
+        await yieldToStorage();
+        asks.push(...toNewGapNacks(page, asks.length, atMs));
+        deliveredAtMs ??= deliveredSeqs(page).includes(3) ? atMs : undefined;
+    }
+    return { busyAdmittedAtMs, renewals: asks.filter((ask) => ask.number !== 1), deliveredAtMs };
+}
 
 describe('a lane memory', () => {
     beforeEach(() => {
@@ -377,49 +408,6 @@ async function admitInOrder(page: InboundTestRuntime, orderingKey: string, count
 
 function trackKeyOf(orderingKey: string): string {
     return toALOrderingTrackKey(session({ orderingKey, seq: 1, priorSeq: 0 }))!;
-}
-
-interface RetainNext {
-    page: InboundTestRuntime | undefined;
-    readonly gate: (msg: ALMessage) => Promise<void>;
-    retained(): number;
-}
-
-/** The two conversations whose dispatches each retain their next copy, one batch apart. */
-const BUSY_KEYS = ['busy', 'busy-2'];
-/** Copies the busy conversations retain, enough for the test's 8 s at one per batch. */
-const BUSY_COPIES = 800;
-
-/**
- * A dispatch gate that keeps an admission in every batch: each dispatch of a busy conversation retains its next copy,
- * and the first one starts the second conversation, so one's admission always runs beside the other's dispatch. With
- * `heldKey` each dispatch also holds one more copy of that conversation above its held 3, waiting on the one before.
- */
-function createRetainNext(heldKey?: string): RetainNext {
-    let retained = 0;
-    const state: RetainNext = {
-        page: undefined,
-        gate: async (msg) => {
-            const { orderingKey, seq } = msg.ordering ?? {};
-            const page = state.page;
-            if (page === undefined || orderingKey === undefined || !BUSY_KEYS.includes(orderingKey) || seq === undefined || retained > BUSY_COPIES) {
-                return;
-            }
-            const retain = async (key: string, next: number) => {
-                retained += 1;
-                await page.runtime.retainIncomingMessage(session({ orderingKey: key, seq: next, priorSeq: next - 1 }), INBOUND_TEST_SOURCE);
-            };
-            await retain(orderingKey, seq + 1);
-            if (orderingKey === BUSY_KEYS[0] && seq === 1) {
-                await retain(BUSY_KEYS[1]!, 1);
-            }
-            if (heldKey !== undefined && orderingKey === BUSY_KEYS[0] && seq < 200) {
-                await retain(heldKey, seq + 3);
-            }
-        },
-        retained: () => retained
-    };
-    return state;
 }
 
 function readLookFailures(page: InboundTestRuntime): readonly LookFailure[] {
