@@ -1,6 +1,6 @@
 import { Plus } from 'lucide-react';
 import {
-    type ReactNode,
+    useContext,
     useLayoutEffect,
     useRef,
     useState
@@ -10,29 +10,24 @@ import { AbilityEditor } from '../../abilities/ability-editor.tsx';
 import { BuildTools, type BuildIntent } from '../../controls/build/build-tools.tsx';
 import { ObjectCommands } from '../../controls/build/object-commands.tsx';
 import type { SoundBank } from '../../controls/sound-bank.ts';
-import {
-    observeToolTray,
-    ToolTrayHeader,
-    useToolTray
-} from '../../controls/tool-tray.tsx';
 import { WorkshopPanel } from '../../controls/workshop-panel.tsx';
 import { Depth } from '../../drawing/depth.tsx';
 import { Swatches } from '../../drawing/drawing-tools.tsx';
 import { LandmarkGallery } from '../../library/landmark-gallery.tsx';
 import { SurfaceEditor } from '../../materials/surface-editor.tsx';
-import { EditCreation } from '../../multiplayer/edit-creation.tsx';
 import { AnimateEditor } from '../../parts/animate-editor.tsx';
 import { PartEditor } from '../../parts/part-editor.tsx';
 import { BehaviorEditor } from '../../play/behavior-editor.tsx';
 import { Reconnect } from '../../rules/reconnect.tsx';
 import { type RuleFocus } from '../../rules/rule-editor.tsx';
 import { Thumbnail } from '../../rules/target-picker.tsx';
-import type { GroundPoint } from '../fjord-world.ts';
+import type { GroundPoint, WorldObject } from '../fjord-world.ts';
 import { Placement } from '../placement/placement.tsx';
-import { RepeatButton } from '../repeat/repeat-button.tsx';
 import type { Studio } from '../studio.ts';
 import { BrushTools } from './brush-tools.tsx';
+import { BuildTray } from './build-tray.tsx';
 import { GroupTools, toggleMember } from './group-tools.tsx';
+import { MachineConnections, MachineTrace } from './machine-connections.tsx';
 import { PhysicalProperties } from './physical-properties.tsx';
 
 function Properties({ studio, item }: RuleFocus) {
@@ -191,27 +186,6 @@ export function Inspector(props: InspectorProps) {
     );
 }
 
-function BuildTray({ studio, children }: { readonly studio: Studio; readonly children: ReactNode; }) {
-    const tray = useToolTray(true);
-    const { pending, editing, multi } = studio.snapshot();
-    const item = pending || multi ? undefined : studio.selection;
-    return (
-        <aside
-            ref={observeToolTray}
-            className={!tray.open ? 'inspector collapsed' : tray.expanded ? 'inspector expanded' : 'inspector'}
-        >
-            {item ? (
-                <div className="selection-actions">
-                    {tray.open && !editing && <RepeatButton studio={studio} item={item} />}
-                    {tray.open && <EditCreation studio={studio} id={item.id} />}
-                    <ToolTrayHeader tray={tray} />
-                </div>
-            ) : <ToolTrayHeader tray={tray} />}
-            {children}
-        </aside>
-    );
-}
-
 function WorkspaceTools({ studio, audio, list, chooseList }: WorkspaceToolsProps) {
     const { multi, terrainTool } = studio.snapshot();
     const item = studio.selection;
@@ -233,7 +207,9 @@ function WorkspaceTools({ studio, audio, list, chooseList }: WorkspaceToolsProps
         }
         panel.scrollTop = 0;
         if (item && panel.querySelector('.objects button:focus')) {
-            panel.querySelector<HTMLButtonElement>('.selection-title button')?.focus({ preventScroll: true });
+            panel.querySelector<HTMLButtonElement>(
+                '.machine-connections button[aria-pressed=true], .selection-title button'
+            )?.focus({ preventScroll: true });
         }
         if (!item && previous.current) {
             const row = Array.from(panel.querySelectorAll<HTMLButtonElement>('.objects button')).find(
@@ -247,6 +223,7 @@ function WorkspaceTools({ studio, audio, list, chooseList }: WorkspaceToolsProps
 
     return (
         <div className="build-body" ref={body}>
+            <MachineConnections studio={studio} />
             <BuildTools studio={studio} intent={intent} chooseIntent={chooseIntent} />
             {(showObjects || item) && <GroupTools studio={studio} />}
             {!multi && item && <ObjectPanel audio={audio} key={item.id} item={item} studio={studio} intent={intent} />}
@@ -276,6 +253,18 @@ function ObjectActions({ studio, showObjects }: { readonly studio: Studio; reado
 
 function ObjectList({ studio }: { readonly studio: Studio; }) {
     const { selected, world, multi } = studio.snapshot();
+    const trace = useContext(MachineTrace);
+    function select(object: WorldObject) {
+        if (multi) {
+            studio.multi(toggleMember(multi, object.id));
+        }
+        else if (trace && object.id === selected) {
+            trace.marker(object);
+        }
+        else {
+            studio.select(object.id);
+        }
+    }
     return (
         <>
             <div className="objects">
@@ -284,7 +273,7 @@ function ObjectList({ studio }: { readonly studio: Studio; }) {
                         key={object.id}
                         value={object.id}
                         aria-pressed={multi ? multi.includes(object.id) : selected === object.id}
-                        onClick={() => multi ? studio.multi(toggleMember(multi, object.id)) : studio.select(object.id)}
+                        onClick={() => select(object)}
                     >
                         <Thumbnail item={object} />
                         {object.name}

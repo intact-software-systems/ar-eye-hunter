@@ -15,6 +15,7 @@ import { WeatherPreview } from '../terrain/authoring/weather-preview.tsx';
 import type { StudioView } from '../world/studio-view.ts';
 import type { Studio } from '../world/studio.ts';
 import { ViewTools } from './camera/view-tools.tsx';
+import { MachineMarkers } from './editing/machine-markers.tsx';
 import type { FjordScene } from './fjord-scene.ts';
 import { hasMidnightSun } from './landscape/daylight.ts';
 import { MotionSurface } from './motion-surface.tsx';
@@ -29,11 +30,8 @@ interface StageProps {
     readonly audio: SoundBank;
 }
 export function Stage({ studio, view, audio, backHome, returnToPlay, onLantern }: StageProps) {
-    const { canvas, scene, issue, generation, retry, overlay, from, to, draft, world } = useStageScene(
-        studio,
-        view,
-        onLantern
-    );
+    const surface = useStageScene(studio, view, onLantern);
+    const { canvas, scene, issue, generation, retry, overlay, from, to, draft, world } = surface;
     const { mode } = view;
     const tool = view.partTool;
     const [cameraOpen, showCamera] = useState(false);
@@ -62,6 +60,7 @@ export function Stage({ studio, view, audio, backHome, returnToPlay, onLantern }
             {editable && scene && (
                 <BuildActions cameraOnly={cameraOnly} canvas={canvas} scene={scene} studio={studio} view={view} />
             )}
+            {scene && mode === 'Build' && <MachineMarkers scene={scene} />}
             {from && to && (
                 <svg className="target-link" ref={overlay} aria-label={from.name + ' to ' + to.name}>
                     <line stroke="#60edc3" strokeWidth="3" strokeDasharray="6 5" />

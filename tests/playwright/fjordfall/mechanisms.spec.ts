@@ -64,6 +64,37 @@ test('wire a hinge and motor together and use the switch after reopening the wor
     await button(page, 'Place').click();
     await expect(button(page, 'Saved')).toBeVisible();
     await page.reload();
+    await page.setViewportSize({ width: 320, height: 480 });
+    await button(page, 'Creation 1').click();
+    const hinge = 'Switch Creation 1 to Creation 1 · Hatch · Hinge';
+    const motor = 'Switch Creation 1 to Creation 1 · Whole creation · Motor';
+    await expect(button(page, motor)).toBeInViewport({ ratio: .98 });
+    await button(page, hinge).click();
+    await expect(button(page, hinge)).toHaveAttribute('aria-pressed', 'true');
+    await expect(page.getByRole('img', { name: hinge })).toBeVisible();
+    await picture(page, 'hinge');
+    await button(page, motor).click();
+    await expect(page.getByRole('img', { name: motor })).toBeVisible();
+    await expect(button(page, hinge)).toHaveAttribute('aria-pressed', 'false');
+    await picture(page, 'motor-link');
+    for (
+        const marker of [
+            'Trace Switch Creation 1',
+            'Trace Creation 1 · Whole creation · Motor'
+        ]
+    ) {
+        await button(page, 'Hide tools').click();
+        await button(page, marker).click();
+        await expect(button(page, motor)).toBeFocused();
+        await expect(button(page, motor)).toBeInViewport({ ratio: .98 });
+    }
+    await button(page, 'Deselect').click();
+    await button(page, 'Machines').click();
+    await button(page, 'Creation 1').click();
+    await expect(page.getByLabel('Animate target')).toBeVisible();
+    await expect(button(page, motor)).toBeInViewport();
+    await button(page, hinge).click();
+    await expect(page.getByRole('img', { name: hinge })).toBeVisible();
     await button(page, 'Enter world').click();
     const trigger = button(page, 'Interact with Creation 1');
     await trigger.click();

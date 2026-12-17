@@ -1,7 +1,7 @@
 import * as THREE from 'three';
 
 import { renderFocusedPhoto, type PhotoFocus } from '../camera/render-focused-photo.ts';
-
+import { drawMachineLink } from '../editing/draw-machine-link.ts';
 import { applyQuality } from './apply-quality.ts';
 import type { SceneStage } from './scene-stage.ts';
 function drawLink(stage: SceneStage) {
@@ -9,12 +9,17 @@ function drawLink(stage: SceneStage) {
         return;
     }
     const { from, to, overlay } = stage.link;
+    if (overlay.dataset.part !== undefined) {
+        drawMachineLink(stage, stage.link, overlay.dataset.part);
+        return;
+    }
     const { clientWidth, clientHeight } = stage.renderer.domElement;
     const points = [from, to].map((item) => new THREE.Vector3(item.x, 1, item.z).project(stage.lens));
     const line = overlay.querySelector('line')!;
     const labels = overlay.querySelectorAll('text');
     points.forEach((point, index) => {
-        const x = (point.x + 1) * clientWidth / 2, y = (1 - point.y) * clientHeight / 2;
+        const x = (point.x + 1) * clientWidth / 2;
+        const y = (1 - point.y) * clientHeight / 2;
         line.setAttribute('x' + (index + 1), String(x));
         line.setAttribute('y' + (index + 1), String(y));
         labels[index].setAttribute('x', String(Math.min(clientWidth - 50, Math.max(50, x))));

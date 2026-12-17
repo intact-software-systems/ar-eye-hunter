@@ -22,6 +22,7 @@ import { FavouriteWorlds } from './terrain/favourites/world-star.tsx';
 import { ResidentPreferences } from './terrain/resident-choice.tsx';
 import { residentFor } from './terrain/residents.ts';
 import { Inspector } from './world/build/inspector.tsx';
+import { MachineSelection } from './world/build/machine-connections.tsx';
 import { createLocalLibrary } from './world/create-local-library.ts';
 import { Studio } from './world/studio.ts';
 import './studio.css';
@@ -70,14 +71,16 @@ function App({ studio, audio }: { studio: Studio; audio: SoundBank; }) {
                 : home && !studio.room
                 ? <HomeScreen studio={studio} audio={audio} enter={() => navigate(false)} />
                 : (
-                    <Workspace
-                        studio={studio}
-                        audio={audio}
-                        view={view}
-                        returnToPlay={returnToPlay}
-                        challengeState={challengeState}
-                        home={() => navigate(true)}
-                    />
+                    <MachineSelection studio={studio} view={view}>
+                        <Workspace
+                            studio={studio}
+                            audio={audio}
+                            view={view}
+                            returnToPlay={returnToPlay}
+                            challengeState={challengeState}
+                            home={() => navigate(true)}
+                        />
+                    </MachineSelection>
                 )}
         </ResidentPreferences>
     );
