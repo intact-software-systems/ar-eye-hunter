@@ -1,5 +1,15 @@
-import { expect, test, type Page } from '@playwright/test';
-import { button, drawBoot, picture, worldFile } from './studio-controls.ts';
+import {
+    expect,
+    test,
+    type Page
+} from '@playwright/test';
+
+import {
+    button,
+    drawBoot,
+    picture,
+    worldFile
+} from './studio-controls.ts';
 
 async function build(page: Page) {
     await page.goto('/');
@@ -135,3 +145,57 @@ test('retry a failed home save and keep the house while teaching a trick', async
     }
     await expect(button(page, 'Show Skip')).toBeEnabled();
 });
+
+test('enlarged cabin choices and Build controls fit a narrow phone', async ({ page }) => {
+    await page.setViewportSize({ width: 320, height: 568 });
+    await build(page);
+    await expectPorchClearOfSave(page);
+    await page.addStyleTag({ content: 'html { font-size: 125% !important }' });
+    await button(page, 'Lagoon').click();
+    await page.getByLabel('Right side').selectOption('Cushion');
+    await page.getByRole('dialog').evaluate((dialog) => {
+        dialog.scrollTop = dialog.scrollHeight;
+    });
+    await expectPorchClearOfSave(page);
+    const left = await page.getByLabel('Left side').boundingBox();
+    const right = await page.getByLabel('Right side').boundingBox();
+    expect(left && right).toBeTruthy();
+    expect(left!.y).toBe(right!.y);
+    expect(left!.width).toBeCloseTo(right!.width, 0);
+    await expectEnlargedControls(page, ['Round', 'Lagoon', 'Save home']);
+
+    for (const step of ['Save home', 'Close', 'Edit world', 'Abilities']) {
+        await button(page, step).click();
+    }
+    await expectEnlargedControls(page, ['Abilities', 'Animate', 'Springboard']);
+});
+
+async function expectPorchClearOfSave(page: Page) {
+    const save = button(page, 'Save home');
+    await expect(save).toBeInViewport({ ratio: 1 });
+    const footerTop = await save.evaluate((button) => button.parentElement!.getBoundingClientRect().top);
+    for (
+        const item of [
+            page.getByLabel('Left side'),
+            page.getByLabel('Right side'),
+            page.getByText(/Send your companion home/)
+        ]
+    ) {
+        await expect(item).toBeInViewport({ ratio: 1 });
+        expect(await item.evaluate((element) => element.getBoundingClientRect().bottom)).toBeLessThanOrEqual(footerTop);
+    }
+}
+
+async function expectEnlargedControls(page: Page, names: readonly string[]) {
+    for (const name of names) {
+        const control = button(page, name);
+        await control.scrollIntoViewIfNeeded();
+        await expect(control).toBeInViewport();
+        const size = await control.evaluate((element) => ({
+            font: parseFloat(getComputedStyle(element).fontSize),
+            overflow: element.scrollWidth - element.clientWidth
+        }));
+        expect.soft(size.font, name).toBeGreaterThanOrEqual(17);
+        expect.soft(size.overflow, name).toBeLessThanOrEqual(1);
+    }
+}

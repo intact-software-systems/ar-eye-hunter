@@ -25,8 +25,8 @@ dialog.companion-menu {
 .trick-row button { flex: 1 1 auto; min-width: 0; padding: 6px; }
 .companion-menu button { touch-action: manipulation; }
 .trick-book:not([hidden]) { display: flex; flex-direction: column; gap: 12px; }
-.companion-tools { display: flex; gap: 6px; }
-.companion-tools button { flex: 1 1 0; min-width: 0; gap: 5px; }
+.companion-tools { display: flex; gap: 8px; }
+.companion-tools button { flex: 1 1 0; min-width: 44px; gap: 4px; }
 .paint-chip { width: 12px; height: 12px; flex: none; border-radius: 50%; }
 .home-preview {
     height: clamp(152px, 28dvh, 240px);
@@ -36,8 +36,8 @@ dialog.companion-menu {
     background: linear-gradient(#275576, #a3d9dc 73%, #739b92 73%, #51776c);
 }
 .home-preview canvas { position: static; display: block; width: 100%; height: 100%; pointer-events: none; }
-.home-porch { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; }
-.home-porch label { display: grid; justify-content: stretch; gap: 5px; }
+.home-porch { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px; }
+.home-porch label { display: grid; justify-content: stretch; gap: 4px; }
 .friend-stage {
     position: relative;
     height: clamp(130px, 24dvh, 210px);
@@ -52,3 +52,38 @@ dialog.companion-menu {
 .companion-tools svg { width: 18px; height: 18px; }
 .growth-control { display:flex; align-items:center; gap:8px; justify-content:space-between; border-top:1px solid var(--line); padding-top:8px; }
 .growth-control button { flex:none; font-size:14px; padding-inline:8px; }
+
+.companion-menu:has(.home-preview) {
+    --home-inset: 16px;
+    padding-block: var(--home-inset);
+    font-size: var(--editor-action);
+    gap: 8px;
+    scroll-padding-bottom: 64px;
+}
+@media (max-height: 600px) {
+    .companion-menu:has(.home-preview) { --home-inset: 8px; }
+}
+.companion-menu:has(.home-preview) > * { flex-shrink: 0; }
+.companion-menu:has(.home-preview) strong { font-size: var(--editor-title); padding: 0; }
+.companion-menu:has(.home-preview) > .row button { flex: none; }
+.companion-menu:has(.home-preview) small { font-size: var(--editor-detail); }
+.companion-menu:has(.home-preview) button {
+    padding: 4px;
+    background: var(--ui-control, #1c2834);
+    overflow-wrap: anywhere;
+}
+.companion-menu:has(.home-preview) button[aria-pressed=true] { background: var(--ui-selected, #163838); }
+.companion-menu:has(.home-preview) button.primary { background: var(--ui-primary, var(--mint)); }
+.companion-menu:has(.home-preview) .companion-tools[role=group] button {
+    flex-direction: column;
+    font-size: var(--editor-detail);
+}
+.home-porch select { width: 100%; padding-inline: 4px; }
+.companion-menu:has(.home-preview) .companion-tools:last-child {
+    position: sticky;
+    bottom: calc(-1 * var(--home-inset));
+    padding-block: 4px var(--home-inset);
+    margin-block: -4px calc(-1 * var(--home-inset));
+    background: var(--ui-panel, #121c26);
+}
+.companion-menu:has(.home-preview) .companion-tools:last-child button { min-height: 48px; }
