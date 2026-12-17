@@ -42,6 +42,7 @@ const CASES: readonly SessionGapRuleCase[] = [
 ];
 
 // GAP_RULE_SEEDS=<n> runs n seeds of every mode from GAP_RULE_FIRST_SEED instead, each with stages drawn from its seed.
+// A drawn stage may find no moment to take place, so only the committed cases must see every stage of theirs fire.
 const SEEDS = process.env['GAP_RULE_SEEDS'] === undefined ? undefined : Number(process.env['GAP_RULE_SEEDS']);
 const FIRST_SEED = Number(process.env['GAP_RULE_FIRST_SEED'] ?? 1);
 
@@ -61,7 +62,8 @@ it('fills or tells every gap within 10.5 s while the app listens, in order, once
     const faults: Record<string, number[]> = {};
     for (const input of toCases()) {
         const outcome = await runSessionGapRuleCase(input);
-        for (const fault of outcome.faults) {
+        const counted = outcome.faults.filter((fault) => SEEDS === undefined || !fault.startsWith('unfired '));
+        for (const fault of counted) {
             const mode = `${input.storage} ${input.receivers} ${input.forOthers} ${input.withoutRepair}`;
             (faults[`${mode} ${fault}`] ??= []).push(input.seed);
         }
