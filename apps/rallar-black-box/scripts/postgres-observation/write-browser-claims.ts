@@ -1,16 +1,28 @@
 import { writeFile } from 'node:fs/promises';
 import { dirname, join } from 'node:path';
-import type { Page } from 'playwright';
+import { readRetryReplayMode } from './create-browser-claim-probe.ts';
+import type { RetryReplay } from './retry-replay.ts';
 
 import type { BrowserClaimEvent } from '@shared-test/rallar-bb-test/distributed-artifact-analysis/rtc-signaling/receiver/browser-claim-event.ts';
 
 declare global {
     interface Window {
+        readonly __retryMode?: 'near' | 'fresh';
+        readonly __readRetryReplay?: () => ReturnType<RetryReplay['snapshot']>;
         readonly __readBrowserClaims?: () => readonly BrowserClaimEvent[];
     }
 }
 
-export async function writeBrowserClaims(page: Page, agentId: string, closeEvidenceDirectory: string): Promise<void> {
+interface AgentPage {
+    url(): string;
+    evaluate<T>(read: () => T): Promise<T>;
+}
+
+export async function writeBrowserClaims(
+    page: AgentPage,
+    agentId: string,
+    closeEvidenceDirectory: string
+): Promise<void> {
     if (!/^controller-\d+$/.test(agentId) || new URL(page.url()).hostname !== '127.0.0.1') {
         throw new Error('Expected a local fleet controller');
     }
@@ -29,4 +41,15 @@ export async function writeBrowserClaims(page: Page, agentId: string, closeEvide
         return JSON.stringify({ effectId, stage, atEpochMs, expiresAtMs }) + '\n';
     }).join('');
     await writeFile(file, journal, { flag: 'wx', mode: 0o600 });
+    const mode = readRetryReplayMode(process.env);
+    if (mode) {
+        const replay = await page.evaluate(() => window.__readRetryReplay?.());
+        if (replay === undefined || (replay !== null && replay.mode !== mode)) {
+            throw new Error('Missing or mismatched retry observation');
+        }
+        await writeFile(join(dirname(file), 'retry-' + agentId + '.json'), JSON.stringify(replay), {
+            flag: 'wx',
+            mode: 0o600
+        });
+    }
 }

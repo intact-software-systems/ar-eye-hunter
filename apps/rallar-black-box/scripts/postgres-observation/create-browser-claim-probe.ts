@@ -53,6 +53,23 @@ const observationPoints = new Map([
     ]]
 ]);
 
+export function readRetryReplayMode(environment: NodeJS.ProcessEnv) {
+    const mode = environment.RALLAR_BLACK_BOX_RETRY_REPLAY;
+    if (mode === undefined) {
+        return;
+    }
+    if (
+        (mode !== 'near' && mode !== 'fresh') ||
+        environment.RALLAR_BLACK_BOX_SCHEDULING_DELAY !== 'dispatch-control' ||
+        environment.RALLAR_BLACK_BOX_ANSWER_DELAY !== undefined ||
+        environment.RALLAR_BLACK_BOX_GROUP_READ_REPLAY !== undefined ||
+        environment.RALLAR_BLACK_BOX_WRITE_PRESSURE !== undefined
+    ) {
+        throw new Error('Retry replay requires dispatch-control without another intervention');
+    }
+    return mode;
+}
+
 export function createBrowserClaimProbe(environment: NodeJS.ProcessEnv): Plugin {
     const storage = environment.RALLAR_BLACK_BOX_STORAGE_DIR;
     if (
@@ -64,6 +81,16 @@ export function createBrowserClaimProbe(environment: NodeJS.ProcessEnv): Plugin 
     }
 
     const points = new Map(observationPoints);
+    if (readRetryReplayMode(environment)) {
+        points.set('/packages/shared/webrtc/ws-rtc-signaling-transport-using-ws-q-box.ts', [[
+            'async send(payload: QRtcSignalingMessage): Promise<void> {',
+            '$&\nconst waitForRetry = browserClaims.retry?.beforeSend(payload); if (waitForRetry) await waitForRetry;'
+        ]]);
+        points.set('/packages/shared/services/web-rtc-connection-service.ts', [[
+            'if (signal.right) {',
+            '$&\nif (browserClaims.retry && signal.right.signalType === "Answer" && await browserClaims.retry.beforeReceipt(signal.right)) return;'
+        ]]);
+    }
     if (environment.RALLAR_BLACK_BOX_ANSWER_DELAY) {
         points.set('/packages/shared/alm/inbound/al-inbound-message-admission.ts', [[
             'const status = await this.dependencies.admissionStore.commitBundle(signed);',

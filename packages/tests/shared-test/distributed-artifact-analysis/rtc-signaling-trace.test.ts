@@ -36,7 +36,11 @@ const socket = {
     }
 };
 
-function diagnostic(agentId: string, data: object, topic = 'rallar.browser.rtc.signaling_diagnostics', atEpochMs = 101) {
+function diagnostic(
+    agentId: string,
+    data: object,
+    { topic = 'rallar.browser.rtc.signaling_diagnostics', atEpochMs = 101 }: { topic?: string; atEpochMs?: number; } = {}
+) {
     return { agentId, kind: 'rtc-diagnostic', status: 'diagnostic', atEpochMs: 110, value: { kind: 'diagnostic', topic, atEpochMs, payload: { data } } };
 }
 
@@ -102,8 +106,8 @@ it('retains repeated attempts and leaves the gap visible for a missing destinati
 it('reports peer creation without an observed offer and pairs sessions using the recorded lifecycle', async () => {
     const topic = 'rallar.browser.rtc.lifecycle';
     const report = await readTrace([
-        diagnostic('a', { kind: 'peer-created', peerId: peer, status: { sessionId: senderId } }, topic),
-        diagnostic('b', { kind: 'peer-created', peerId: senderId, status: { sessionId: peer } }, topic)
+        diagnostic('a', { kind: 'peer-created', peerId: peer, status: { sessionId: senderId } }, { topic }),
+        diagnostic('b', { kind: 'peer-created', peerId: senderId, status: { sessionId: peer } }, { topic })
     ], []);
     expect(report).toMatchObject({ negotiations: [], pairsWithoutSignals: [['a', 'b']], availableServerRows: 0, matchedServerRows: 0, malformedRows: 0 });
 });
@@ -120,7 +124,7 @@ it('does not attribute a server decision to a reused message key or a mismatched
 
 it('keeps local layout version and distinguishes native application from a policy retry', async () => {
     const report = await readTrace([
-        diagnostic('b', { kind: 'layoutAccepted', identity: { version: 7 } }, 'rallar.browser.formation.layout'),
+        diagnostic('b', { kind: 'layoutAccepted', identity: { version: 7 } }, { topic: 'rallar.browser.formation.layout' }),
         diagnostic('b', { ...inbound, kind: 'service-signal-route', disposition: 'policy-retry' }),
         diagnostic('b', { ...inbound, kind: 'native-signal-decision', disposition: 'application-threw' })
     ], []);
@@ -150,7 +154,7 @@ it('distinguishes caller release from native application and rejects unrelated d
 it('accounts for individual ICE messages by sender, generation and envelope without inventing an offer', async () => {
     const candidate = { ...outbound, offerId: undefined, signalType: 'IceCandidate', disposition: 'submission' };
     const report = await readTrace([
-        diagnostic('a', { kind: 'peer-created', peerId: peer, status: { sessionId: senderId } }, 'rallar.browser.rtc.lifecycle'),
+        diagnostic('a', { kind: 'peer-created', peerId: peer, status: { sessionId: senderId } }, { topic: 'rallar.browser.rtc.lifecycle' }),
         diagnostic('a', candidate),
         diagnostic('a', { ...candidate, msgId: 'other' }),
         diagnostic('b', { ...candidate, localSessionId: peer, peerSessionId: senderId, disposition: 'receipt' })
@@ -420,10 +424,10 @@ const timeout = {
 };
 const timeoutEvent = { kind: 'service-peer-observation', localSessionId: peer, peerSessionId: senderId, service: timeout };
 const answerRows = [
-    diagnostic('b', description, undefined, 19),
-    diagnostic('b', answerSubmission, undefined, 20),
-    diagnostic('a', receipt, undefined, 36011),
-    diagnostic('b', timeoutEvent, undefined, 30014)
+    diagnostic('b', description, { atEpochMs: 19 }),
+    diagnostic('b', answerSubmission, { atEpochMs: 20 }),
+    diagnostic('a', receipt, { atEpochMs: 36011 }),
+    diagnostic('b', timeoutEvent, { atEpochMs: 30014 })
 ];
 
 it('links an answer to the exact native attempt that timed out and retired before receipt', async () => {
@@ -432,7 +436,7 @@ it('links an answer to the exact native attempt that timed out and retired befor
     const report = await readTrace([
         ...answerRows,
         diagnostic('b', { ...timeoutEvent, service: replacement }),
-        diagnostic('b', retirement, undefined, 30013),
+        diagnostic('b', retirement, { atEpochMs: 30013 }),
         diagnostic(
             'a',
             {
@@ -443,8 +447,7 @@ it('links an answer to the exact native attempt that timed out and retired befor
                 disposition: 'remote-description-returned',
                 nativeIdentity: nativeIdentity('private-receiver')
             },
-            undefined,
-            36015
+            { atEpochMs: 36015 }
         )
     ], []);
     expect(report.negotiations[0].answerTiming).toMatchObject({
@@ -481,8 +484,8 @@ it('ignores channel retirement and mismatched setup evidence, including service 
     const retire = { ...timeoutEvent, kind: 'native-lifetime', action: 'retiring' };
     const report = await readTrace([
         ...answerRows.slice(0, 3),
-        diagnostic('b', { ...retire, native: { identity: channel } }, undefined, 40),
-        diagnostic('b', { ...retire, native: timeout.native }, undefined, 30014)
+        diagnostic('b', { ...retire, native: { identity: channel } }, { atEpochMs: 40 }),
+        diagnostic('b', { ...retire, native: timeout.native }, { atEpochMs: 30014 })
     ], []);
     expect(report.negotiations[0].answerTiming.answerer).toMatchObject({ retiringAtEpochMs: 30014, timedOutAtEpochMs: null });
     const conflict = { ...timeout, setupId: { status: 'observed', value: 'another' } };
@@ -492,9 +495,9 @@ it('ignores channel retirement and mismatched setup evidence, including service 
 
 it('uses the observation clock when diagnostic publication lags the native operation', async () => {
     const report = await readTrace([
-        diagnostic('b', { ...description, atEpochMs: 19 }, undefined, 20),
-        diagnostic('b', { ...answerSubmission, atEpochMs: 20 }, undefined, 21),
-        diagnostic('a', { ...receipt, atEpochMs: 25 }, undefined, 27)
+        diagnostic('b', { ...description, atEpochMs: 19 }, { atEpochMs: 20 }),
+        diagnostic('b', { ...answerSubmission, atEpochMs: 20 }, { atEpochMs: 21 }),
+        diagnostic('a', { ...receipt, atEpochMs: 25 }, { atEpochMs: 27 })
     ], []);
     expect(report.negotiations[0].answerTiming).toMatchObject({
         answerer: { descriptionAtEpochMs: 19 },
@@ -507,21 +510,20 @@ it('uses the observation clock when diagnostic publication lags the native opera
 it('rejects descriptions on the wrong side of their own endpoint transport and setup times', async () => {
     const application = { ...description, localSessionId: senderId, peerSessionId: peer, signalType: 'Answer', disposition: 'remote-description-returned' };
     const evidence = [
-        diagnostic('b', answerSubmission, undefined, 20),
-        diagnostic('a', receipt, undefined, 100),
-        diagnostic('a', application, undefined, 35),
+        diagnostic('b', answerSubmission, { atEpochMs: 20 }),
+        diagnostic('a', receipt, { atEpochMs: 100 }),
+        diagnostic('a', application, { atEpochMs: 35 }),
         diagnostic(
             'b',
             {
                 ...timeoutEvent,
                 service: { ...timeout, setup: { ...timeout.setup, startedAtEpochMs: 55 }, watchStartedAtEpochMs: 55, watchTimedOutAtEpochMs: 88 }
             },
-            undefined,
-            88
+            { atEpochMs: 88 }
         )
     ];
     for (const atEpochMs of [19, 56]) {
-        const report = await readTrace([...evidence, diagnostic('b', description, undefined, atEpochMs)], []);
+        const report = await readTrace([...evidence, diagnostic('b', description, { atEpochMs })], []);
         expect(report.negotiations[0].answerTiming).toMatchObject({
             answerer: null,
             offerer: null,
@@ -529,4 +531,103 @@ it('rejects descriptions on the wrong side of their own endpoint transport and s
             receiptMinusAnswererTimeoutMs: null
         });
     }
+});
+
+function generationRows(offerId: string, at: number, generation: number) {
+    const offer = { ...outbound, offerId, msgId: 'offer-' + offerId, disposition: 'submission', connectionGeneration: at < 20 ? 1 : 2 };
+    const response = { offerId, msgId: 'answer-' + offerId, connectionGeneration: generation };
+    return [
+        diagnostic('a', offer, { atEpochMs: at - 3 }),
+        diagnostic('b', { ...inbound, offerId, kind: 'service-signal-route', disposition: 'reuse-selected' }, { atEpochMs: at - 2 }),
+        diagnostic('b', { ...description, offerId, nativeIdentity: nativeIdentity('pc-' + generation) }, { atEpochMs: at - 1 }),
+        diagnostic('b', { ...answerSubmission, ...response }, { atEpochMs: at }),
+        diagnostic('a', { ...receipt, ...response }, { atEpochMs: at + 5 }),
+        diagnostic(
+            'a',
+            {
+                ...description,
+                ...response,
+                signalType: 'Answer',
+                localSessionId: senderId,
+                peerSessionId: peer,
+                disposition: 'remote-description-returned',
+                nativeIdentity: nativeIdentity('receiver-' + offer.connectionGeneration)
+            },
+            { atEpochMs: at + 6 }
+        )
+    ];
+}
+
+function established(local: string, remote: string, connection: string) {
+    const service = {
+        ...timeout,
+        stage: 'setup-established',
+        peerId: remote,
+        native: { identity: nativeIdentity(connection) },
+        setup: { startedAtEpochMs: 5, establishedAtEpochMs: 40, peerId: remote }
+    };
+    return diagnostic(local === senderId ? 'a' : 'b', { ...timeoutEvent, localSessionId: local, peerSessionId: remote, service }, { atEpochMs: 40 });
+}
+
+const retryEvidence = [
+    ...generationRows('retry', 20, 9),
+    ...generationRows('first', 10, 9),
+    diagnostic(
+        'b',
+        { ...timeoutEvent, service: undefined, kind: 'native-lifetime', action: 'retiring', native: { identity: nativeIdentity('pc-9') } },
+        { atEpochMs: 22 }
+    ),
+    established(senderId, peer, 'receiver-2')
+];
+
+it('credits establishment to the replacement generation instead of the late answer applied to the same receiver', async () => {
+    const report = await readTrace([...retryEvidence, ...generationRows('new', 30, 12), established(peer, senderId, 'pc-12')], []);
+    expect(report.endpointGenerations).toMatchObject([
+        {
+            negotiationIndex: 0,
+            offerGeneration: 2,
+            answerGeneration: 9,
+            previousNegotiationIndex: 1,
+            answerGenerationChange: 'same',
+            reuseSelected: true,
+            remainingAtSubmissionMs: 2,
+            appliedAtEpochMs: 26,
+            replacementNegotiationIndex: 2,
+            establishment: 'replaced'
+        },
+        { previousNegotiationIndex: null, answerGenerationChange: null },
+        { previousNegotiationIndex: 0, answerGenerationChange: 'different', establishment: 'both' }
+    ]);
+});
+
+it('withholds attribution for tied competing applications and for an answer applied after retirement', async () => {
+    const late = await readTrace(retryEvidence, []);
+    expect(late.endpointGenerations[0].establishment).toBe('retired-before-application');
+    const report = await readTrace(
+        [...retryEvidence, ...generationRows('new', 30, 12), ...generationRows('tie', 30, 13), established(peer, senderId, 'pc-12')],
+        []
+    );
+    expect(report.endpointGenerations[0]).toMatchObject({ establishment: 'ambiguous', replacementNegotiationIndex: null });
+    expect(report.endpointGenerations[2]).toMatchObject({ establishment: 'ambiguous', previousNegotiationIndex: null });
+});
+
+it('withholds establishment on conflicting offer generations even when both native lifetimes established', async () => {
+    const report = await readTrace([
+        ...generationRows('new', 30, 12),
+        diagnostic('b', { ...outbound, ...inbound, disposition: 'receipt', connectionGeneration: 44, offerId: 'new', msgId: 'offer-new' }, { atEpochMs: 28 }),
+        established(peer, senderId, 'pc-12'),
+        established(senderId, peer, 'receiver-2')
+    ], []);
+    expect(report.endpointGenerations[0]).toMatchObject({ offerGeneration: null, establishment: 'ambiguous' });
+});
+
+it('does not credit the same answering setup to an earlier receiver when a retry reused it before establishment', async () => {
+    const report = await readTrace([
+        ...generationRows('first', 10, 9),
+        ...generationRows('retry', 20, 9),
+        established(peer, senderId, 'pc-9'),
+        established(senderId, peer, 'receiver-1'),
+        established(senderId, peer, 'receiver-2')
+    ], []);
+    expect(report.endpointGenerations.map((row: { establishment: string; }) => row.establishment)).toEqual(['ambiguous', 'both']);
 });

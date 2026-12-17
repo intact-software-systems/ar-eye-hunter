@@ -16,6 +16,7 @@ import {
 import { decodeRtcSignalingEnvelope } from '../../../../packages/shared/webrtc/decode-rtc-signaling-message.ts';
 
 import type { HeadlessWorkerConfig } from '../../src/headless-worker/headless-worker-config.ts';
+import { readRetryReplayMode } from './create-browser-claim-probe.ts';
 import { delayGroupReads, readLocalFleetStorage } from './delay-group-reads.ts';
 import { isRtcDispatch } from './observe-rtc-dispatch.ts';
 
@@ -82,6 +83,14 @@ interface AnswerBindings {
 }
 
 export async function installBrowserDelays(page: Page, config: HeadlessWorkerConfig, agentId: string): Promise<void> {
+    const retry = readRetryReplayMode(process.env);
+    if (retry) {
+        readLocalFleetStorage(config);
+        await page.addInitScript((mode) => {
+            Object.defineProperty(window, '__retryMode', { value: mode });
+        }, retry);
+        return;
+    }
     const mode = readAnswerDelayMode();
     if (mode) {
         const bindings = createAnswerBindings(readLocalFleetStorage(config), agentId, mode);

@@ -6,6 +6,7 @@ import { AppTopics } from '@shared/api/api-config.ts';
 import type { InMemoryQueueBox } from '@shared/queuebox/in-memory-queue-box.ts';
 import { toKeyAsString, type ResourceEntry } from '@shared/queuebox/ResourceEntry.ts';
 import { decodeRtcSignalingEnvelope } from '@shared/webrtc/decode-rtc-signaling-message.ts';
+import { RetryReplay } from './retry-replay.ts';
 
 declare global {
     interface Window {
@@ -25,6 +26,9 @@ interface PendingDispatch {
 }
 
 export class BrowserClaimObservation {
+    readonly retry = typeof window !== 'undefined' && window.__retryMode
+        ? new RetryReplay(window.__retryMode)
+        : undefined;
     private readonly events: BrowserClaimEvent[] = [];
     private readonly pending = new Map<string, PendingDispatch>();
     private active = false;
@@ -185,6 +189,10 @@ export class BrowserClaimObservation {
 }
 
 export const browserClaims = new BrowserClaimObservation();
+
+if (browserClaims.retry) {
+    Object.defineProperty(globalThis, '__readRetryReplay', { value: () => browserClaims.retry?.snapshot() });
+}
 
 async function holdSelector(effectId: string, requestedMs: number): Promise<void> {
     const start = performance.now();

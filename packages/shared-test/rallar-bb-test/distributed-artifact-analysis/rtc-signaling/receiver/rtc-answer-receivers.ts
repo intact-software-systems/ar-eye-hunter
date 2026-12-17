@@ -108,7 +108,10 @@ export class RtcAnswerReceivers {
         }
         return {
             negotiationIndex,
-            offerGeneration: submission?.generation ?? null,
+            offerGeneration: submission && offer.messages.length === 1 &&
+                    offer.messages[0].transport.every((row) => row.generation === submission.generation)
+                ? submission.generation ?? null
+                : null,
             answerGeneration: answerTiming.generation,
             submittedAtEpochMs: answerTiming.submittedAtEpochMs,
             inbound: inbound?.inbound ?? null,

@@ -19,6 +19,7 @@ import {
     type ServerJoin,
     type TracedMessage
 } from './join-rtc-api-timing.ts';
+import { traceEndpointGenerations, type EndpointGenerations } from './receiver/endpoint-generations.ts';
 import { RtcAnswerReceivers, type AnswerReceiver } from './receiver/rtc-answer-receivers.ts';
 import { RtcAnswerTiming, unique, type AnswerTiming } from './rtc-answer-timing.ts';
 
@@ -80,6 +81,7 @@ interface TracedIceCandidate extends TracedMessage {
 }
 
 export interface RtcSignalingTrace {
+    readonly endpointGenerations: readonly EndpointGenerations[];
     readonly answerReceivers: readonly AnswerReceiver[];
     readonly observedQueue: readonly ObservedQueue[];
     readonly summary: Readonly<Record<QRtcSignalingType, SignalSummary>>;
@@ -134,11 +136,13 @@ export function computeRtcSignalingTrace(input: RtcSignalingTraceInput): RtcSign
         evidence.pairs.values(),
         (pair) => pair.map((session) => resolveAgent(evidence, session))
     );
+    const answerReceivers = negotiations.map((exchange, index) => receivers.measure(index, exchange, exchanges[index]))
+        .filter((row) => row !== null);
     return {
         malformedRows,
         ...coverage,
-        answerReceivers: negotiations.map((exchange, index) => receivers.measure(index, exchange, exchanges[index]))
-            .filter((row) => row !== null),
+        answerReceivers,
+        endpointGenerations: traceEndpointGenerations(exchanges, negotiations, answerReceivers),
         observedQueue: computeObservedQueue({ negotiations, iceCandidates }, drains),
         iceCandidates,
         summary: {

@@ -16,6 +16,7 @@ import {
     readAnswerDelayMode,
     verifyAnswerDelay
 } from '../../../apps/rallar-black-box/scripts/postgres-observation/answer-delay.ts';
+import { readRetryReplayMode } from '../../../apps/rallar-black-box/scripts/postgres-observation/create-browser-claim-probe.ts';
 import {
     agentsPerBrowser,
     verifyGroupReadReplay
@@ -28,6 +29,7 @@ import { writeDistributedRunArtifactAnalysis } from '../../../apps/rallar-black-
 import { computeRtcPoolPressure } from '../../../packages/shared-test/rallar-bb-test/distributed-artifact-analysis/rtc-signaling/compute-rtc-pool-pressure.ts';
 import type { RtcSignalingTrace } from '../../../packages/shared-test/rallar-bb-test/distributed-artifact-analysis/rtc-signaling/compute-rtc-signaling-trace.ts';
 import { computeRtcTeardownReport } from '../../../packages/shared-test/rallar-bb-test/distributed-artifact-analysis/rtc-signaling/compute-rtc-teardown-report.ts';
+import { computeRetryReplay } from '../../../packages/shared-test/rallar-bb-test/distributed-artifact-analysis/rtc-signaling/receiver/compute-retry-replay.ts';
 import { computeRtcTransactions } from '../../../packages/shared-test/rallar-bb-test/distributed-artifact-analysis/rtc-signaling/transactions/compute-rtc-transactions.ts';
 import { AL_VOLATILE_STORE_EVICTION_INTERVAL_MS } from '../../../packages/shared/alm/ALStoreRetention.ts';
 import { isApiJsonObject, type ApiJsonValue } from '../../../packages/shared/api/api-json-value.ts';
@@ -77,6 +79,7 @@ test('measures 75-agent signaling across three API replicas sharing PostgreSQL',
     ];
     const variant = process.env.RALLAR_BLACK_BOX_SIGNALING_VARIANT ?? 'coordinated';
     const answerDelay = readAnswerDelayMode();
+    const replay = readRetryReplayMode(process.env);
     expect(new Set(apiUrls).size, 'Replica rotation requires three distinct API endpoints').toBe(3);
     const injectClosingFailure = process.env.RALLAR_BLACK_BOX_INJECT_CLOSING_FAILURE === '1';
     const { manifestPath, manifest, replicaByWorker } = createSignalingExperiment(
@@ -200,6 +203,22 @@ test('measures 75-agent signaling across three API replicas sharing PostgreSQL',
         const pressure = pools.map((pool, index) => computeRtcPoolPressure(records[index], pool));
         await writeFile(join(storage, 'analysis', 'rtc-pool.json'), JSON.stringify(pressure, null, 2), { mode: 0o600 });
         const journals = new Set(await readdir(storage));
+        if (replay) {
+            const observations = new Map<string, string>();
+            for (const agent of expectedAgents) {
+                const file = 'retry-' + agent + '.json';
+                if (journals.has(file)) {
+                    observations.set(agent, await readFile(join(storage, file), 'utf8'));
+                }
+            }
+            const report = computeRetryReplay(trace, observations, replay);
+            await writeFile(join(storage, 'analysis', 'rtc-retry.json'), JSON.stringify(report, null, 2), {
+                mode: 0o600
+            });
+            expect(observations.size, 'Missing retry observations').toBe(expectedAgents.length);
+            expect(report.invalidJournals, 'Invalid retry observations').toBe(0);
+            expect(report.verified, 'Missing verified retry exposure').toBeGreaterThan(0);
+        }
         expect(expectedAgents.filter((id) => !journals.has('browser-claims-' + id + '.jsonl'))).toEqual([]);
         const selected = trace.answerReceivers.filter((row) => row.inbound?.claim?.firstSelectorDelayAtEpochMs != null);
         expect(selected.length, 'Unexpected number of selected answers').toBe(answerDelay ? 1 : 0);
