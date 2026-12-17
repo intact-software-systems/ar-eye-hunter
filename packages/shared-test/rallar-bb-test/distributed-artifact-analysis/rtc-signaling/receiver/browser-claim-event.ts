@@ -1,4 +1,4 @@
-import { isApiJsonObject } from '../../../../../shared/api/api-json-value.ts';
+import { isApiJsonObject, type ApiJsonValue } from '../../../../../shared/api/api-json-value.ts';
 import { isNonnegativeInteger } from '../../../browser/diagnostic-recording/routine-diagnostic-values.ts';
 import { isNonEmptyText, isOneOf } from '../../artifact-json-value-guards.ts';
 
@@ -18,9 +18,15 @@ export interface BrowserClaimEvent {
     readonly stage: typeof stages[number];
 }
 
-function isClaim(value: unknown): value is BrowserClaimEvent {
-    return isApiJsonObject(value) && isNonEmptyText(value.effectId) && isNonnegativeInteger(value.atEpochMs) &&
-        isNonnegativeInteger(value.expiresAtMs) && isOneOf(value.stage, stages);
+function decodeClaim(value: ApiJsonValue): BrowserClaimEvent | null {
+    if (!isApiJsonObject(value) || Object.keys(value).length !== 4) {
+        return null;
+    }
+    const { effectId, atEpochMs, expiresAtMs, stage } = value;
+    return isNonEmptyText(effectId) && isNonnegativeInteger(atEpochMs) &&
+            isNonnegativeInteger(expiresAtMs) && isOneOf(stage, stages)
+        ? { effectId, atEpochMs, expiresAtMs, stage }
+        : null;
 }
 
 // A damaged journal may hide a duplicate key. Keep the control events but withhold claim attribution.
@@ -30,14 +36,15 @@ export function parseBrowserClaims(journal: string) {
         if (!line) {
             continue;
         }
-        let row: unknown;
+        let value: ApiJsonValue;
         try {
-            row = JSON.parse(line);
+            value = JSON.parse(line);
         }
         catch {
             return null;
         }
-        if (!isClaim(row)) {
+        const row = decodeClaim(value);
+        if (!row) {
             return null;
         }
         const rows = effects.get(row.effectId) ?? [];

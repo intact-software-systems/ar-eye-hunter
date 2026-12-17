@@ -369,10 +369,19 @@ it('preserves an observed non-expiry removal even when the work clock passed the
 
 it('leaves the claim unknown for other agents, malformed, contradictory or reused effect evidence', () => {
     for (
-        const rows of [[], [expired], [queued, queued], [queued, expired, expired], [queued, { ...expired, atEpochMs: 18 }], [queued, {
-            ...expired,
-            expiresAtMs: 21
-        }], [queued, { ...expired, stage: 'private-unknown' }]]
+        const rows of [
+            [],
+            [expired],
+            [queued, queued],
+            [queued, expired, expired],
+            [queued, { ...expired, atEpochMs: 18 }],
+            [queued, {
+                ...expired,
+                expiresAtMs: 21
+            }],
+            [queued, { ...expired, stage: 'private-unknown' }],
+            [queued, { ...expired, extra: true }]
+        ]
     ) {
         expect(claimTrace(rows).answerReceivers[0].inbound?.claim).toBeNull();
     }
