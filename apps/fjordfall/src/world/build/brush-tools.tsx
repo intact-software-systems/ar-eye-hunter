@@ -45,15 +45,14 @@ interface BrushSettings {
     readonly choose: (brush: Brush) => void;
 }
 
-export function BrushTools({ studio }: { studio: Studio; }) {
+export function BrushTools({ studio }: { readonly studio: Studio; }) {
     const { dragBrush, tool, brush: workshop, mode } = studio.snapshot();
     const brush = dragBrush ?? workshop;
     const sculpt = !dragBrush && (tool === 'Add' || tool === 'Remove');
     const local = sculpt && localSculptName(brush.shape);
     const wrap = brush.shape === 'Wrap';
-    const choices: readonly Brush['shape'][] = dragBrush
-        ? ['Brush', 'Line', 'Rectangle']
-        : shapes.filter((shape) => shape !== 'Wrap' && !localSculptName(shape) && allowsShape(tool, shape));
+    const paint = mode === 'Create' && tool === 'Paint';
+    const showSize = !wrap && !['Fill', 'Push', 'Pull'].includes(brush.shape);
     function choose(value: Brush) {
         if (dragBrush) {
             studio.dragBrush(value);
@@ -66,29 +65,23 @@ export function BrushTools({ studio }: { studio: Studio; }) {
         <>
             {dragBrush && <small>Tap or drag on a face to edit. Drag the background to orbit.</small>}
             {sculpt && <SculptTools studio={studio} />}
-            {mode === 'Create' && tool === 'Paint' && !studio.room && (
-                <button
-                    aria-pressed={wrap}
-                    onClick={() => choose({ ...brush, shape: wrap ? 'Brush' : 'Wrap' })}
-                >
-                    Wrap
-                </button>
+            {paint && (
+                <div className="paint-settings">
+                    {showSize && <BrushSize brush={brush} choose={choose} />}
+                    {!studio.room && (
+                        <button
+                            aria-pressed={wrap}
+                            onClick={() => choose({ ...brush, shape: wrap ? 'Brush' : 'Wrap' })}
+                        >
+                            Wrap
+                        </button>
+                    )}
+                </div>
             )}
             {!local && !wrap && (
-                <label>
-                    Stroke shape<select
-                        value={brush.shape}
-                        onChange={(event) => choose({ ...brush, shape: choices[event.target.selectedIndex] })}
-                    >
-                        {choices.map((shape) => (
-                            <option key={shape} value={shape}>
-                                {shape === 'Pull' || shape === 'Push' ? shape + ' whole face' : shape}
-                            </option>
-                        ))}
-                    </select>
-                </label>
+                <StrokeShape brush={brush} choose={choose} studio={studio} />
             )}
-            {!wrap && <BrushSettingsFields brush={brush} choose={choose} />}
+            {!wrap && <BrushSettingsFields showSize={!paint && showSize} brush={brush} choose={choose} />}
             {!dragBrush && (
                 <small>{sculptHints[brush.shape] ?? 'Drag on a face to edit. Drag the background to orbit.'}</small>
             )}
@@ -96,7 +89,32 @@ export function BrushTools({ studio }: { studio: Studio; }) {
     );
 }
 
-function SculptTools({ studio }: { studio: Studio; }) {
+interface StrokeShapeProps extends BrushSettings {
+    readonly studio: Studio;
+}
+
+function StrokeShape({ studio, brush, choose }: StrokeShapeProps) {
+    const { dragBrush, tool } = studio.snapshot();
+    const choices: readonly Brush['shape'][] = dragBrush
+        ? ['Brush', 'Line', 'Rectangle']
+        : shapes.filter((shape) => shape !== 'Wrap' && !localSculptName(shape) && allowsShape(tool, shape));
+    return (
+        <label>
+            Stroke shape<select
+                value={brush.shape}
+                onChange={(event) => choose({ ...brush, shape: choices[event.target.selectedIndex] })}
+            >
+                {choices.map((shape) => (
+                    <option key={shape} value={shape}>
+                        {shape === 'Pull' || shape === 'Push' ? shape + ' whole face' : shape}
+                    </option>
+                ))}
+            </select>
+        </label>
+    );
+}
+
+function SculptTools({ studio }: { readonly studio: Studio; }) {
     const { brush, tool } = studio.snapshot();
     const local = localSculptName(brush.shape);
     const offerPuff = offerPuffPreset(brush);
@@ -135,9 +153,8 @@ function SculptTools({ studio }: { studio: Studio; }) {
     );
 }
 
-function BrushSettingsFields({ brush, choose }: BrushSettings) {
-    const local = localSculptName(brush.shape);
-    const size = (
+function BrushSize({ brush, choose }: BrushSettings) {
+    return (
         <label>
             Brush size<select
                 value={brush.size}
@@ -147,6 +164,15 @@ function BrushSettingsFields({ brush, choose }: BrushSettings) {
             </select>
         </label>
     );
+}
+
+interface BrushFields extends BrushSettings {
+    readonly showSize: boolean;
+}
+
+function BrushSettingsFields({ brush, choose, showSize }: BrushFields) {
+    const local = localSculptName(brush.shape);
+    const size = showSize && <BrushSize brush={brush} choose={choose} />;
     const strength = (
         <label>
             {local ? 'Strength' : 'Sculpt strength'}
@@ -165,7 +191,7 @@ function BrushSettingsFields({ brush, choose }: BrushSettings) {
         <>
             {local
                 ? <div className="sculpt-settings">{size}{strength}</div>
-                : !['Fill', 'Push', 'Pull'].includes(brush.shape) && size}
+                : size}
             <label>
                 {local && (brush.mirror === 'Off' || brush.mirror === 'Width') ? 'Mirror both ears' : 'Mirror across'}
                 <select

@@ -35,7 +35,8 @@ interface AssistProps extends DrawingSettings {
     readonly tool: Stroke['tool'];
 }
 
-export function DrawingOptionsMenu({ starters, studio, layer, options, change, fit }: OptionsProps) {
+export function DrawingOptionsMenu(props: OptionsProps) {
+    const { studio, options, layer } = props;
     const [editing, edit] = useState<'options' | 'selection' | 'repair'>('options');
     const panel = useRef<HTMLDialogElement>(null);
     const tool = studio.snapshot().drawTool;
@@ -68,43 +69,7 @@ export function DrawingOptionsMenu({ starters, studio, layer, options, change, f
                     ? <SelectionEditor studio={studio} layer={layer} close={close} />
                     : (
                         <>
-                            <div className="drawing-scroll">
-                                <div className="row">
-                                    <strong>Drawing options</strong>
-                                    {!studio.selection && (
-                                        <button
-                                            onClick={() => {
-                                                close();
-                                                starters();
-                                            }}
-                                        >
-                                            Starters
-                                        </button>
-                                    )}
-                                </div>
-                                <DrawingAssists tool={tool} options={options} change={change} />
-                                <StrokeOptions options={options} change={change} />
-                                <BoardOptions options={options} change={change} />
-                                <div className="layer-pair">
-                                    <button onClick={() => edit('selection')}>Select area</button>
-                                    <button onClick={() => edit('repair')}>Repair outline</button>
-                                    {!studio.selection && (
-                                        <PatternStudio
-                                            studio={studio}
-                                            layer={layer}
-                                            finish={close}
-                                        />
-                                    )}
-                                    <button
-                                        onClick={() => {
-                                            fit();
-                                            close();
-                                        }}
-                                    >
-                                        Fit drawing
-                                    </button>
-                                </div>
-                            </div>
+                            <DrawingSettingsPanel {...props} edit={edit} close={close} />
                             <button className="primary" onClick={close}>Done</button>
                         </>
                     )}
@@ -113,32 +78,83 @@ export function DrawingOptionsMenu({ starters, studio, layer, options, change, f
     );
 }
 
-function DrawingAssists({ tool, options, change }: AssistProps) {
-    if (tool === 'Fill') {
-        return (
-            <>
-                <label>
-                    Fill gap tolerance
-                    <select
-                        value={options.tolerance}
-                        onChange={(event) => {
-                            const tolerance = Number(event.target.value);
-                            if (tolerance === 0 || tolerance === 1 || tolerance === 2) {
-                                change({ ...options, tolerance });
-                            }
+interface SettingsPanelProps extends OptionsProps {
+    readonly edit: (panel: 'selection' | 'repair') => void;
+    readonly close: () => void;
+}
+
+function DrawingSettingsPanel({ studio, layer, options, change, fit, starters, edit, close }: SettingsPanelProps) {
+    const tool = studio.snapshot().drawTool;
+    return (
+        <div className="drawing-scroll">
+            <div className="row">
+                <strong>Drawing options</strong>
+                {!studio.selection && (
+                    <button
+                        onClick={() => {
+                            close();
+                            starters();
                         }}
                     >
-                        <option value={0}>Exact</option>
-                        <option value={1}>1 pixel</option>
-                        <option value={2}>2 pixels</option>
-                    </select>
-                </label>
-                <small>
-                    Choose 1 or 2 pixels to close small gaps when you tap inside a shape. Exact fills all connected
-                    space.
-                </small>
-            </>
-        );
+                        Starters
+                    </button>
+                )}
+            </div>
+            <DrawingAssists tool={tool} options={options} change={change} />
+            <StrokeOptions options={options} change={change} />
+            <BoardOptions options={options} change={change} />
+            <div className="layer-pair">
+                <button onClick={() => edit('selection')}>Select area</button>
+                <button onClick={() => edit('repair')}>Repair outline</button>
+                {!studio.selection && (
+                    <PatternStudio
+                        studio={studio}
+                        layer={layer}
+                        finish={close}
+                    />
+                )}
+                <button
+                    onClick={() => {
+                        fit();
+                        close();
+                    }}
+                >
+                    Fit drawing
+                </button>
+            </div>
+        </div>
+    );
+}
+
+function FillOptions({ options, change }: DrawingSettings) {
+    return (
+        <>
+            <label>
+                Fill gap tolerance
+                <select
+                    value={options.tolerance}
+                    onChange={(event) => {
+                        const tolerance = Number(event.target.value);
+                        if (tolerance === 0 || tolerance === 1 || tolerance === 2) {
+                            change({ ...options, tolerance });
+                        }
+                    }}
+                >
+                    <option value={0}>Exact</option>
+                    <option value={1}>1 pixel</option>
+                    <option value={2}>2 pixels</option>
+                </select>
+            </label>
+            <small>
+                Choose 1 or 2 pixels to close small gaps when you tap inside a shape. Exact fills all connected space.
+            </small>
+        </>
+    );
+}
+
+function DrawingAssists({ tool, options, change }: AssistProps) {
+    if (tool === 'Fill') {
+        return <FillOptions options={options} change={change} />;
     }
     if (tool !== 'Brush' && tool !== 'Line') {
         return <small>Choose Brush, Line or Fill for help with shaky strokes, curves or gaps.</small>;
@@ -193,17 +209,25 @@ function DrawingAssists({ tool, options, change }: AssistProps) {
     );
 }
 
+export function StrokeWidth({ options, change, compact }: DrawingSettings & { readonly compact: boolean; }) {
+    return (
+        <select
+            aria-label={compact ? 'Brush width' : 'Stroke width'}
+            className={compact ? 'brush-width' : undefined}
+            value={options.width}
+            onChange={(event) => change({ ...options, width: Number(event.target.value) })}
+        >
+            <option value={0}>{compact ? 'Auto' : 'Tool default'}</option>
+            {[1, 3, 5, 7, 9].map((size) => <option key={size} value={size}>{size}{compact ? 'px' : ' px'}</option>)}
+        </select>
+    );
+}
+
 function StrokeOptions({ options, change }: DrawingSettings) {
     return (
         <>
             <label>
-                Stroke width<select
-                    value={options.width}
-                    onChange={(e) => change({ ...options, width: Number(e.target.value) })}
-                >
-                    <option value={0}>Tool default</option>
-                    {[1, 3, 5, 7, 9].map((size) => <option key={size} value={size}>{size} px</option>)}
-                </select>
+                Stroke width<StrokeWidth compact={false} options={options} change={change} />
             </label>
             <small>Sets the brush, eraser and shape outlines. Pencil always draws one pixel.</small>
             <label>

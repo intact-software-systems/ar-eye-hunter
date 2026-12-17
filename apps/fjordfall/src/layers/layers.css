@@ -191,3 +191,30 @@
     .live-drawing .preview-model { grid-row: 1/3; }
     .live-drawing .row { grid-column: 2; grid-row: 1/3; width: 135px; }
 }
+
+.drawing > .swatches select {
+    height: 44px;
+}
+.drawing > .swatches select.brush-width {
+    min-width: 0;
+    width: 72px;
+    appearance: none;
+    background-image: linear-gradient(45deg, transparent 50%, currentColor 50%),
+        linear-gradient(135deg, currentColor 50%, transparent 50%);
+    background-position: right 10px center, right 5px center;
+    background-size: 5px 5px;
+    background-repeat: no-repeat;
+    padding-inline: 4px 16px;
+    font-size: 14px;
+}
+@media (orientation: portrait) and (max-width: 440px) {
+    .drawing > .swatches:has(.brush-width) { padding-inline: 0; }
+    .drawing > .swatches:has(.brush-width) select { min-width: 0; width: 68px; padding-inline: 2px; font-size: 13px; }
+    .drawing > .swatches:has(.brush-width) .brush-width { width: 54px; padding-inline: 4px 16px; }
+    .drawing > .swatches:has(.brush-width) .colour-strip { min-width: 132px; flex-basis: 132px; }
+}
+@media (orientation: landscape) and (max-height: 560px) {
+    .drawing > .swatches:has(.open-materials):has(.brush-width) { grid-template-columns: minmax(0,1fr) 58px 44px; }
+    .drawing > .swatches:has(.brush-width) .open-materials { grid-column: 3; }
+    .drawing > .swatches:has(.brush-width) select { min-width: 0; padding-inline: 2px; font-size: 13px; }
+}

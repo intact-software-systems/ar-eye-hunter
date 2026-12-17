@@ -232,11 +232,11 @@ function WorkshopTools({ studio, item, audio, active, children, choose }: ToolsP
         case 'Parts':
             return (
                 <>
-                    {!studio.room && <FindPairs {...focus} />}
                     {!studio.room && (
                         <div className="add-parts" role="group" aria-label="Add parts">
                             <Combine {...focus} />
                             <TravelParts {...focus} />
+                            <FindPairs {...focus} />
                         </div>
                     )}
                     {editing && !studio.room && <EditFace studio={studio} source={item} />}

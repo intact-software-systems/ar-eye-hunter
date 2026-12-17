@@ -229,7 +229,35 @@
 .workshop-panel .sculpt-settings label { gap: 4px; font-size: 13px; }
 .workshop-panel .sculpt-settings select { padding-left: 6px; }
 
-.add-parts { display:grid; gap:5px; grid-template-columns:1.25fr 1fr 1fr; }
+.paint-settings { display: flex; gap: 8px; }
+.paint-settings label { flex: 1; gap: 8px; }
+.paint-settings button { flex: 1; }
+.workshop-panel .paint-settings select { height: 44px; }
+.add-parts { display:grid; gap:4px; grid-template-columns:1.25fr 1fr 1fr 1fr; order: -2; }
+.workshop-tools > .part-selection[data-new=true] { order: -1; }
+.part-selection {
+    display: grid;
+    grid-template-columns: repeat(4,minmax(0,1fr));
+    gap: 4px;
+    align-items: center;
+}
+.inspector .part-selection button { padding: 0; font-size: 13px; }
+.part-selection strong { color: var(--mint); text-align: center; font-size: 12px; line-height: 1.15; }
+.part-selection canvas { grid-column: 1/-1; justify-self: center; }
+@media (orientation: portrait) {
+    .studio.workshop > .workshop-panel[data-expanded=false]:has(.workshop-tools:not([hidden]) .part-selection) {
+        max-height: max(396px, 55dvh);
+    }
+    .workshop-tools .part-selection {
+        grid-template-columns: minmax(0,1fr) 68px 76px;
+        grid-template-rows: repeat(4,44px);
+    }
+    .workshop-tools .part-selection canvas { grid-column: 1; grid-row: 1 / 5; max-height: 188px; width: min(100%,188px); }
+}
+@media (max-width: 360px) {
+    .workshop-tools .add-parts button { padding: 0; font-size: 13px; }
+    .workshop-tools .add-parts button svg { display:none; }
+}
 .add-parts > button { min-width:0; padding-inline:3px; gap:4px; font-size:14px; }
 .add-parts > button svg { width:16px; }
 .travel-parts .recipe-fields { gap:6px; }

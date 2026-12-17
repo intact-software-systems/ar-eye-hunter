@@ -146,7 +146,8 @@
     .camera-trigger > button { flex: none; font-size: 13px; }
 }
 @media (orientation: portrait) and (max-height: 700px) {
-    .workshop:has(.workshop-panel[data-expanded=true]) .camera-trigger {
+    .workshop:has(.workshop-panel[data-expanded=true]) .camera-trigger,
+    .workshop:has(.workshop-tools:not([hidden]) .part-selection) .camera-trigger {
         left: 4px;
         justify-content: space-between;
         pointer-events: none;

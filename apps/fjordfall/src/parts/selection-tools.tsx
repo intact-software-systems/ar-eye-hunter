@@ -1,6 +1,14 @@
-import { useEffect, useRef, type PointerEvent } from 'react';
+import {
+    useEffect,
+    useRef,
+    type PointerEvent
+} from 'react';
 
-import { AREA, computeVolume, GRID_SIZE } from '../drawing/extrusion.ts';
+import {
+    AREA,
+    computeVolume,
+    GRID_SIZE
+} from '../drawing/extrusion.ts';
 import type { RuleFocus } from '../rules/rule-editor.tsx';
 import { computeColumnSelection, type PartTool } from './part-selection.ts';
 
@@ -125,7 +133,7 @@ export function SelectionTools({ studio, item, tool }: ColumnFocus) {
     const { blocks, subtract, shape } = tool;
     return (
         <>
-            <div className="row">
+            <div className="part-selection" data-new={!tool.part}>
                 {(['Brush', 'Rectangle', 'Lasso', 'Orbit'] as const).map((value) => (
                     <button
                         key={value}
@@ -135,8 +143,7 @@ export function SelectionTools({ studio, item, tool }: ColumnFocus) {
                         {value}
                     </button>
                 ))}
-            </div>
-            <div className="row">
+
                 <button aria-pressed={!subtract} onClick={() => studio.partTool({ ...tool, subtract: false })}>
                     Add
                 </button>
@@ -144,14 +151,14 @@ export function SelectionTools({ studio, item, tool }: ColumnFocus) {
                     Subtract
                 </button>
                 <button onClick={() => studio.partTool({ ...tool, blocks: [] })}>Clear</button>
+                <strong>✓ {blocks.length} blocks selected</strong>
+                <ColumnPicker studio={studio} item={item} tool={tool} />
             </div>
             <small>
                 {shape === 'Orbit'
                     ? 'Drag in 3D to look around.'
                     : 'Draw here for whole columns. Tap one block or drag on a face in 3D.'}
             </small>
-            <ColumnPicker studio={studio} item={item} tool={tool} />
-            <strong style={{ color: 'var(--mint)' }}>✓ {blocks.length} blocks selected</strong>
         </>
     );
 }

@@ -15,12 +15,17 @@ import {
     useContext,
     useLayoutEffect,
     useRef,
-    useState
+    useState,
+    type ReactNode
 } from 'react';
 
 import { PinnedTools } from '../controls/settings/pinned-tools.tsx';
 import type { DrawingLayer } from '../layers/drawing-layers.ts';
-import { DrawingOptionsMenu, type DrawingOptions } from '../layers/drawing-options.tsx';
+import {
+    DrawingOptionsMenu,
+    StrokeWidth,
+    type DrawingOptions
+} from '../layers/drawing-options.tsx';
 import { LayerPanel } from '../layers/layer-panel.tsx';
 import { LiveDrawing, type DrawingFeed } from '../layers/live-drawing.tsx';
 import { StarterPicker } from '../layers/starter-picker.tsx';
@@ -90,7 +95,12 @@ const toggleMirror = {
     Both: 'Top and bottom'
 } as const;
 
-export function Swatches({ studio }: { readonly studio: Studio; }) {
+interface SwatchesProps {
+    readonly studio: Studio;
+    readonly children?: ReactNode;
+}
+
+export function Swatches({ studio, children }: SwatchesProps) {
     const { ink } = studio.snapshot();
     const material = Math.floor((ink - 1) / colours.length);
     const colour = (ink - 1) % colours.length;
@@ -103,6 +113,7 @@ export function Swatches({ studio }: { readonly studio: Studio; }) {
             >
                 {finishes.map((value, index) => <option key={value} value={index}>{value}</option>)}
             </select>
+            {children}
             <ColourStrip studio={studio} material={material} colour={colour} />
             <MaterialPicker studio={studio} />
         </div>
@@ -187,7 +198,7 @@ export function DrawingTools({ studio }: { readonly studio: Studio; }) {
 
     const [frame, fit] = useState(0);
     const [selected, select] = useState('');
-    const { world } = studio.snapshot();
+    const { world, drawTool } = studio.snapshot();
     const layers = studio.selection ? undefined : world.sketch.layers;
     const guide = start?.world === world.id && !studio.selection ? start.guide : undefined;
     const active = layers?.find((layer) => layer.id === selected) ?? layers?.at(-1);
@@ -227,7 +238,11 @@ export function DrawingTools({ studio }: { readonly studio: Studio; }) {
                     select={select}
                     hideGuide={guide ? () => setStart(undefined) : undefined}
                 />
-                <Swatches studio={studio} />
+                <Swatches studio={studio}>
+                    {drawTool !== 'Pencil' && drawTool !== 'Fill' && (
+                        <StrokeWidth compact options={options} change={change} />
+                    )}
+                </Swatches>
                 {starters && <StarterPicker studio={studio} trace={traceStarter} finish={finishStarter} />}
             </main>
         </>
