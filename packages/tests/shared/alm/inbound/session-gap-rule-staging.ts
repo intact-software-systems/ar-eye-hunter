@@ -1,9 +1,53 @@
 import type { ALMessage } from '@shared/al-contracts/al-contract.ts';
 
 import type { InboundTestStorage } from '../inbound-runtime-test-fixture.ts';
-import { session, withoutRepair } from './session-copies.ts';
+import { session, withoutRepair, type SessionCopy } from './session-copies.ts';
 
-/** How one random case of a session's ordered conversation is staged. */
+/**
+ * What a case stages besides the sender's copies, each at a drawn time.
+ * - `quiet`: the app does not listen for 5 to 60 s.
+ * - `refuses-commits`: three in ten commits are refused as a conflict, as a write another page's commit raced would be.
+ * - `sleep`: the page sleeps for ten minutes while a gap is open.
+ * - `reload-kept`, `reload-fresh`: the first page reloads with its stores kept (`local-inbox`), or with fresh ones (a
+ *   volatile page, memory only).
+ * - `wake-ups-*`: while a gap is open, every work row waiting for a later time is removed or expired while every page
+ *   is closed (5 to 120 s) or the page sleeps (30 to 600 s). Losing one may cost time, never the conversation.
+ * - `replaced`: a gap opens below two latest-wins copies of one key, the lower of them replaced while held.
+ * - `away-*`: the disturbance after the schedule, with a gap open from its start; `reload-during-away` reloads the
+ *   first page, stores kept, at a drawn point of it.
+ *   - `listener`: no one listens, past the short track lifetime this stage draws, while the sender sends one copy in
+ *     order every 10 s, which keeps the track alive.
+ *   - `sender`: the page refuses the sender's copies as not yet in sync with the room, as when its session left
+ *     presence while the roster did not move, for longer than the queue's retries last.
+ *   - `throttled`: the page runs once a minute, as a hidden tab's timers do.
+ *   - `failing`: every call to the page's store fails, until twenty have, before the store recovers.
+ * - `refused-at-delivery`: a conversation of its own, whose first copy the page refuses for good at its delivery, as a
+ *   plan fences a sender's membership (`membership-fenced`).
+ * - `two-conversations`: the same copies also under a second key.
+ * - `closed-while-telling`: every copy is `local-inbox`, and the page closes while it tells its app of its first skip,
+ *   then opens again on its stores (IndexedDB only).
+ */
+export type Stage =
+    | 'quiet'
+    | 'refuses-commits'
+    | 'sleep'
+    | 'reload-kept'
+    | 'reload-fresh'
+    | 'wake-ups-removed-while-closed'
+    | 'wake-ups-expired-while-closed'
+    | 'wake-ups-removed-while-asleep'
+    | 'wake-ups-expired-while-asleep'
+    | 'replaced'
+    | 'away-listener'
+    | 'away-sender'
+    | 'away-throttled'
+    | 'away-failing'
+    | 'reload-during-away'
+    | 'refused-at-delivery'
+    | 'two-conversations'
+    | 'closed-while-telling';
+
+/** How one case of a session's ordered conversation is staged. */
 export interface SessionGapRuleCase {
     readonly seed: number;
     readonly storage: InboundTestStorage;
@@ -11,9 +55,10 @@ export interface SessionGapRuleCase {
     readonly receivers: 'one' | 'lanes' | 'pages';
     readonly forOthers: number;
     readonly withoutRepair: number;
+    readonly stages: readonly Stage[];
 }
 
-/** The product's track lifetime; a share of the cases draw a short one instead. */
+/** The product's track lifetime; `away-listener` draws a short one instead. */
 export const TRACK_TTL_MS = 3_600_000;
 
 export function createRandom(seed: number): () => number {
@@ -35,18 +80,9 @@ export interface Arrival {
     readonly foundThrough: number;
     readonly ttlMs: number;
     readonly replaceable: boolean;
-    readonly copy: () => ALMessage;
+    readonly copy: (orderingKey: string) => ALMessage;
 }
 
-/**
- * A long disturbance after the schedule, with a gap open from its start.
- * - `listener`: no one listens, past a short track's lifetime, while the sender sends one copy in order every 10 s,
- *   which keeps the track alive.
- * - `sender`: the page refuses the sender's copies as not yet in sync with the room, as when its session left presence
- *   while the roster did not move, for longer than the queue's retries last.
- * - `throttled`: the page runs once a minute, as a hidden tab's timers do.
- * - `failing`: every run fails on the page's store, twenty in a row, before the store recovers.
- */
 export interface Away {
     readonly kind: 'listener' | 'sender' | 'throttled' | 'failing';
     readonly ms: number;
@@ -54,10 +90,6 @@ export interface Away {
     readonly reloadAtMs: number | undefined;
 }
 
-/**
- * Every wake-up a page has scheduled for later is lost: its row removed, or expired, while every page is closed or
- * the page is asleep. Losing one may cost time, never the conversation.
- */
 export interface WakeUpsLost {
     readonly atMs: number;
     readonly page: 'closed' | 'asleep';
@@ -66,6 +98,9 @@ export interface WakeUpsLost {
 }
 
 export interface Staging {
+    readonly stages: ReadonlySet<Stage>;
+    /** What every copy of the case declares. */
+    readonly durability: SessionCopy['durability'];
     readonly arrivals: readonly Arrival[];
     readonly lastSeq: number;
     readonly ownLastSeq: number;
@@ -74,9 +109,9 @@ export interface Staging {
     readonly quietFromMs: number | undefined;
     readonly quietMs: number;
     readonly reloadAtMs: number | undefined;
+    /** When the page sleeps, at its first look from then with a gap open. */
     readonly sleepAtMs: number | undefined;
     readonly wakeUpsLost: WakeUpsLost | undefined;
-    readonly refusesCommits: boolean;
     readonly endMs: number;
     readonly trackTtlMs: number;
     readonly away: Away | undefined;
@@ -89,41 +124,58 @@ interface Burst {
 
 /**
  * The sender's copies to this page: some lost, late, repeated, short-lived, latest-wins, without repair or record; and
- * the track's lifetime and the disturbances after them, drawn from sequences of their own so the copies stay as they
- * were.
+ * the times of the case's stages, drawn from a sequence of their own so the copies stay as they were.
  */
-export function stageSessionGapRuleCase(input: SessionGapRuleCase, random: () => number): Staging {
+export function stageSessionGapRuleCase(input: SessionGapRuleCase): Staging {
+    const stages = new Set(input.stages);
+    assertStagesFit(input, stages);
+    const random = createRandom(input.seed);
     const burst = random() < 0.3 ? { from: 2 + Math.floor(random() * 10), length: 10 + Math.floor(random() * 51) } : undefined;
     // A short conversation of short-lived copies whose first copy comes late leaves a page at its track's start whose
     // held copies all expired, as a page sent only a few sequences is.
     const short = burst === undefined && random() < 0.25;
     const lastSeq = burst !== undefined ? burst.from + burst.length + 6 : short ? 3 + Math.floor(random() * 4) : 24;
-    const { arrivals, forOthers, ownLastSeq } = stageCopies(input, random, { burst, short, lastSeq });
-    const scheduleMs = lastSeq * 150 + 12_000;
-    const quietFromMs = random() < 0.3 ? Math.floor(random() * scheduleMs) : undefined;
-    const quietMs = 5_000 + Math.floor(random() * 55_000);
-    const reloadAtMs = random() < 0.2 ? Math.floor(random() * scheduleMs) : undefined;
-    const sleepAtMs = random() < 0.15 ? Math.floor(random() * scheduleMs) : undefined;
-    const later = createRandom(input.seed + 7_919);
-    const trackTtlMs = later() < 0.4 ? 20_000 + Math.floor(later() * 40_000) : TRACK_TTL_MS;
-    const fullTrack = trackTtlMs === TRACK_TTL_MS;
-    const disturbances = createRandom(input.seed + 104_729);
+    const durability = stages.has('closed-while-telling') ? 'local-inbox' : undefined;
+    const { arrivals, forOthers, ownLastSeq } = stageCopies(input, random, { burst, short, lastSeq, durability });
+    arrivals.sort((left, right) => left.atMs - right.atMs);
+    const endMs = lastSeq * 150 + 12_000;
+    const times = createRandom(input.seed + 104_729);
+    const at = (stage: boolean): number | undefined => stage ? Math.floor(times() * endMs) : undefined;
+    const lossShown = toLossShownAtMs(arrivals, forOthers);
+    const atLossShown = (stage: boolean): number | undefined => stage ? lossShown[Math.floor(times() * lossShown.length)] : undefined;
+    const trackTtlMs = stages.has('away-listener') ? 20_000 + Math.floor(times() * 40_000) : TRACK_TTL_MS;
     return {
-        arrivals: arrivals.sort((left, right) => left.atMs - right.atMs),
+        stages,
+        durability,
+        arrivals,
         lastSeq,
         ownLastSeq,
         forOthers,
-        quietFromMs,
-        quietMs,
-        reloadAtMs,
-        // A page away past a short track's lifetime ends the track, which copies made when they arrive would outlive.
-        sleepAtMs: fullTrack ? sleepAtMs : undefined,
-        wakeUpsLost: fullTrack ? stageWakeUpsLost(disturbances, scheduleMs) : undefined,
-        refusesCommits: random() < 0.3,
-        endMs: scheduleMs,
+        quietFromMs: at(stages.has('quiet')),
+        quietMs: 5_000 + Math.floor(times() * 55_000),
+        reloadAtMs: at(stages.has('reload-kept') || stages.has('reload-fresh')),
+        sleepAtMs: atLossShown(stages.has('sleep')),
+        wakeUpsLost: stageWakeUpsLost(stages, times, atLossShown([...stages].some((stage) => stage.startsWith('wake-ups-')))),
+        endMs,
         trackTtlMs,
-        away: stageAway(later, disturbances, trackTtlMs)
+        away: stageAway(stages, times, trackTtlMs)
     };
+}
+
+/** A short track ends while a page is away for minutes, which copies made when they arrive would outlive. */
+function assertStagesFit(input: SessionGapRuleCase, stages: ReadonlySet<Stage>): void {
+    const away = [...stages].filter((stage) => stage.startsWith('away-'));
+    const minutesAway = [...stages].some((stage) => stage === 'sleep' || stage.startsWith('wake-ups-')) ||
+        stages.has('away-throttled') || stages.has('away-failing');
+    if (
+        away.length > 1 || (stages.has('away-listener') && minutesAway) ||
+        (stages.has('reload-during-away') && away.length === 0) ||
+        (stages.has('reload-fresh') && (input.storage !== 'memory' || stages.has('reload-kept'))) ||
+        (stages.has('closed-while-telling') && input.storage !== 'indexeddb') ||
+        [...stages].filter((stage) => stage.startsWith('wake-ups-')).length > 1
+    ) {
+        throw new Error(`Stages that do not fit together: ${[...stages].join(', ')}`);
+    }
 }
 
 interface Copies {
@@ -135,9 +187,9 @@ interface Copies {
 function stageCopies(
     input: SessionGapRuleCase,
     random: () => number,
-    shape: { readonly burst: Burst | undefined; readonly short: boolean; readonly lastSeq: number; }
+    shape: { readonly burst: Burst | undefined; readonly short: boolean; readonly lastSeq: number; readonly durability: SessionCopy['durability']; }
 ): Copies {
-    const { burst, short, lastSeq } = shape;
+    const { burst, short, lastSeq, durability } = shape;
     const arrivals: Arrival[] = [];
     const forOthers = new Set<number>();
     let priorSeq = 0;
@@ -154,9 +206,9 @@ function stageCopies(
         const recorded = random() >= 0.2;
         const supersedenceKey = random() < 0.15 ? 'feed' : undefined;
         const foundThrough = recorded ? prior : seq - 1;
-        const copy = (): ALMessage => {
-            const message = session({ seq, priorSeq: prior, ttlMs, supersedenceKey });
-            const sent = recorded ? message : { ...message, ordering: { orderingKey: 'chat', seq } } as ALMessage;
+        const copy = (orderingKey: string): ALMessage => {
+            const message = session({ orderingKey, seq, priorSeq: prior, ttlMs, supersedenceKey, durability });
+            const sent = recorded ? message : { ...message, ordering: { orderingKey, seq } } as ALMessage;
             return repairs ? sent : withoutRepair(sent);
         };
         const arrival = { seq, foundThrough, ttlMs, replaceable: supersedenceKey !== undefined, copy };
@@ -184,42 +236,81 @@ function stageCopies(
     return { arrivals, forOthers, ownLastSeq: priorSeq };
 }
 
-function stageWakeUpsLost(random: () => number, scheduleMs: number): WakeUpsLost | undefined {
-    if (random() >= 0.3) {
+/**
+ * When a copy arrives above one of the page's own sequences that has not arrived by the next look: whatever the page
+ * does, a gap is open there until that copy comes or the give-up floor passes, so a disturbance staged then meets it.
+ */
+function toLossShownAtMs(arrivals: readonly Arrival[], forOthers: ReadonlySet<number>): readonly number[] {
+    const firstAtMs = new Map<number, number>();
+    for (const arrival of arrivals) {
+        firstAtMs.set(arrival.seq, Math.min(firstAtMs.get(arrival.seq) ?? Infinity, arrival.atMs));
+    }
+    return arrivals.filter((arrival) =>
+        Array.from({ length: arrival.seq - 1 }, (_, offset) => offset + 1).some((seq) =>
+            !forOthers.has(seq) && (firstAtMs.get(seq) ?? Infinity) > arrival.atMs + 500
+        )
+    ).map((arrival) => arrival.atMs);
+}
+
+function stageWakeUpsLost(stages: ReadonlySet<Stage>, random: () => number, atMs: number | undefined): WakeUpsLost | undefined {
+    const stage = [...stages].find((each) => each.startsWith('wake-ups-'));
+    if (stage === undefined || atMs === undefined) {
         return undefined;
     }
-    const page = random() < 0.5 ? 'closed' : 'asleep';
+    const page = stage.endsWith('closed') ? 'closed' : 'asleep';
     return {
-        atMs: Math.floor(random() * scheduleMs),
+        atMs,
         page,
-        rows: random() < 0.5 ? 'removed' : 'expired',
+        rows: stage.includes('removed') ? 'removed' : 'expired',
         forMs: page === 'closed' ? 5_000 + Math.floor(random() * 115_000) : 30_000 + Math.floor(random() * 570_000)
     };
 }
 
-/**
- * The disturbance after the schedule. A throttled or failing page stops making progress for minutes, which a short
- * track would not outlive, so those two stage only over the product's track lifetime.
- */
-function stageAway(later: () => number, disturbances: () => number, trackTtlMs: number): Away | undefined {
-    const awayDraw = later();
-    const reloadDraw = disturbances();
-    const reloadAt = (ms: number): number | undefined => reloadDraw < 0.3 ? Math.floor(disturbances() * ms) : undefined;
-    if (awayDraw < 0.35 || (awayDraw < 0.7 && trackTtlMs < TRACK_TTL_MS)) {
-        const ms = Math.min(1.5 * trackTtlMs, 30_000) + Math.floor(later() * 120_000);
-        return { kind: 'listener', ms, reloadAtMs: reloadAt(ms) };
-    }
-    if (awayDraw < 0.7) {
-        const ms = 320_000 + Math.floor(later() * 130_000);
-        return { kind: 'sender', ms, reloadAtMs: reloadAt(ms) };
-    }
-    if (trackTtlMs < TRACK_TTL_MS) {
-        return undefined;
-    }
-    const kindDraw = disturbances();
-    if (kindDraw < 0.4) {
-        const ms = 60_000 * (3 + Math.floor(disturbances() * 4));
-        return { kind: 'throttled', ms, reloadAtMs: reloadAt(ms) };
-    }
-    return kindDraw < 0.8 ? { kind: 'failing', ms: 600_000, reloadAtMs: undefined } : undefined;
+function stageAway(stages: ReadonlySet<Stage>, random: () => number, trackTtlMs: number): Away | undefined {
+    const kind = (['listener', 'sender', 'throttled', 'failing'] as const).find((each) => stages.has(`away-${each}`));
+    const ms = kind === 'listener'
+        ? Math.min(1.5 * trackTtlMs, 30_000) + Math.floor(random() * 120_000)
+        : kind === 'sender'
+        ? 320_000 + Math.floor(random() * 130_000)
+        : kind === 'throttled'
+        ? 60_000 * (3 + Math.floor(random() * 4))
+        : 600_000;
+    const reloadAtMs = stages.has('reload-during-away') ? Math.floor(random() * ms) : undefined;
+    return kind === undefined ? undefined : { kind, ms, reloadAtMs };
+}
+
+/** The stages of a swept seed: each drawn with the share it had before the cases chose their own. */
+export function drawStages(seed: number, storage: InboundTestStorage): readonly Stage[] {
+    const random = createRandom(seed + 7_919);
+    const draw = (share: number, stage: Stage): readonly Stage[] => random() < share ? [stage] : [];
+    const awayDraw = random();
+    const away: Stage | undefined = awayDraw < 0.35
+        ? 'away-listener'
+        : awayDraw < 0.6
+        ? 'away-sender'
+        : awayDraw < 0.75
+        ? 'away-throttled'
+        : awayDraw < 0.9
+        ? 'away-failing'
+        : undefined;
+    const wakeUps: readonly Stage[] = [
+        'wake-ups-removed-while-closed',
+        'wake-ups-expired-while-closed',
+        'wake-ups-removed-while-asleep',
+        'wake-ups-expired-while-asleep'
+    ];
+    const minutes = away === 'away-listener' ? [] : [...draw(0.15, 'sleep'), ...draw(0.3, wakeUps[Math.floor(random() * 4)]!)];
+    // A volatile reload forgets the gaps a sleep or a loss of wake-ups would meet.
+    const reload = storage === 'memory' && minutes.length === 0 && random() < 0.5 ? 'reload-fresh' : 'reload-kept';
+    return [
+        ...draw(0.3, 'quiet'),
+        ...draw(0.3, 'refuses-commits'),
+        ...draw(0.2, reload),
+        ...minutes,
+        ...draw(0.2, 'replaced'),
+        ...(away === undefined ? [] : [away, ...draw(0.3, 'reload-during-away')]),
+        ...draw(0.2, 'refused-at-delivery'),
+        ...draw(0.15, 'two-conversations'),
+        ...(storage === 'indexeddb' ? draw(0.3, 'closed-while-telling') : [])
+    ];
 }
