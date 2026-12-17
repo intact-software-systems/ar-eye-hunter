@@ -3,7 +3,6 @@ import { vi } from 'vitest';
 import type { ALMessage } from '@shared/al-contracts/al-contract.ts';
 import { decodeALPeerControlMessage } from '@shared/al-contracts/al-control.ts';
 import { toALOrderingTrackKey } from '@shared/al-contracts/al-runtime.ts';
-import { computeALInboundWaitedSeq } from '@shared/alm/inbound/admission/al-inbound-delivery-progress.ts';
 import type { ALInboundAdmissionStore } from '@shared/alm/inbound/al-inbound-admission-store.ts';
 import type { ALInboundMessageRuntime, ALInboundRuntimeStores } from '@shared/alm/inbound/al-inbound-message-runtime.ts';
 import { decodeALInboundWorkEntry } from '@shared/alm/inbound/al-inbound-work-entry.ts';
@@ -14,7 +13,6 @@ import { DEFAULT_RESOURCE_INBOX_RETRY_POLICY } from '@shared/queuebox/ResourceIn
 import {
     createInboundTestRuntime,
     createInboundTestStores,
-    INBOUND_TEST_SENDER_PEER_ID,
     INBOUND_TEST_SOURCE,
     type InboundTestRuntime,
     type InboundTestStorage
@@ -62,7 +60,6 @@ interface Staging {
     readonly arrivals: readonly Arrival[];
     readonly lastSeq: number;
     readonly ownLastSeq: number;
-    readonly forOthers: ReadonlySet<number>;
     readonly withoutRepairOnly: boolean;
     readonly quietFromMs: number | undefined;
     readonly quietMs: number;
@@ -76,13 +73,11 @@ interface Staging {
 function stageArrivals(input: SessionGapRuleCase, random: () => number): Staging {
     const burst = random() < 0.3 ? { from: 2 + Math.floor(random() * 10), length: 10 + Math.floor(random() * 51) } : undefined;
     const lastSeq = burst === undefined ? 24 : burst.from + burst.length + 6;
-    const forOthers = new Set<number>();
     const arrivals: Arrival[] = [];
     let priorSeq = 0;
     for (let seq = 1; seq <= lastSeq; seq += 1) {
         const inBurst = burst !== undefined && seq >= burst.from && seq < burst.from + burst.length;
         if (seq > 1 && !inBurst && random() < input.forOthers) {
-            forOthers.add(seq);
             continue;
         }
         const prior = priorSeq;
@@ -118,7 +113,6 @@ function stageArrivals(input: SessionGapRuleCase, random: () => number): Staging
         arrivals: arrivals.sort((left, right) => left.atMs - right.atMs),
         lastSeq,
         ownLastSeq: priorSeq,
-        forOthers,
         withoutRepairOnly: input.withoutRepair === 1,
         quietFromMs: random() < 0.3 ? Math.floor(random() * scheduleMs) : undefined,
         quietMs: 5_000 + Math.floor(random() * 55_000),
@@ -170,9 +164,13 @@ interface Receiver extends Lane {
 
 interface CaseState {
     readonly delivered: number[][];
-    readonly forOthers: ReadonlySet<number>;
     resyncs: number;
+    /** Each sequence the track neither passed nor holds below its top held copy, by when it first was. */
     readonly openedAtMs: Map<number, number>;
+    /** Each sequence that arrived above the position. */
+    readonly arrived: Set<number>;
+    /** Each sequence a page told skipped. */
+    readonly told: Set<number>;
     readonly faults: Set<string>;
     readonly refusedCompletions: Set<number>;
     listening: boolean;
@@ -186,9 +184,10 @@ export async function runSessionGapRuleCase(input: SessionGapRuleCase): Promise<
     const name = `gap-rule-${input.storage}-${input.receivers}-${input.seed}`;
     const state: CaseState = {
         delivered: [[]],
-        forOthers: staging.forOthers,
         resyncs: 0,
         openedAtMs: new Map(),
+        arrived: new Set(),
+        told: new Set(),
         faults: new Set(),
         refusedCompletions: new Set(),
         listening: true
@@ -236,6 +235,9 @@ export async function runSessionGapRuleCase(input: SessionGapRuleCase): Promise<
             const arrival = staging.arrivals[next]!;
             next += 1;
             const receiver = receivers[Math.floor(random() * receivers.length)]!;
+            if (arrival.seq > await readPosition(baseStores, trackKey)) {
+                state.arrived.add(arrival.seq);
+            }
             await receiver.fixture.runtime.admitIncomingMessage(
                 arrival.copy(),
                 receiver.carrier === 'ws' ? INBOUND_TEST_SOURCE : RTC_SOURCE
@@ -266,16 +268,13 @@ function createReceiver(receiver: Lane, name: string, state: CaseState): Inbound
             state.resyncs += 1;
         },
         onDiagnostic: (event) => {
-            if (event.kind !== 'ordering-skip' || event.reason !== 'gave-up') {
+            if (event.kind !== 'ordering-skip') {
                 return;
             }
             for (let seq = event.fromSeq; seq <= event.throughSeq; seq += 1) {
-                // Another page's sequence is not held to the floor: one that is missing again once the copy whose record
-                // stepped over it expired may lie in an older timer's range, which cannot tell when that copy expired.
+                state.told.add(seq);
                 const openedAtMs = state.openedAtMs.get(seq);
-                const early = !state.forOthers.has(seq) &&
-                    (openedAtMs === undefined || Date.now() - openedAtMs < GIVE_UP_FLOOR_MS);
-                if (early) {
+                if (event.reason === 'gave-up' && (openedAtMs === undefined || Date.now() - openedAtMs < GIVE_UP_FLOOR_MS)) {
                     state.faults.add('given-up-early');
                 }
             }
@@ -322,10 +321,9 @@ interface TimerRow {
 }
 
 /**
- * The rule, from the stored rows: every run of missing sequences below the track's top buffered sequence has exactly one
- * unfinished timer row of its own (no missing sequence lies in two rows' ranges) or, between a filled timer's fill and
- * its next run, that timer's hand-on; and that row can still run: attempts left, and alive at least a track's lifetime
- * from when the run opened.
+ * The rule, from the stored rows (D1109): after every step, each sequence of a live track that the track has neither
+ * passed nor holds, below its top held copy, lies in the range of exactly one unfinished timer, and that timer can still
+ * run: attempts left, and alive at least a track's lifetime from when the sequence opened.
  */
 async function checkRule(
     stores: ALInboundRuntimeStores,
@@ -333,45 +331,31 @@ async function checkRule(
     state: CaseState
 ): Promise<void> {
     const nowMs = Date.now();
-    const track = await stores.admissionStore.readOrderingTrack({ trackKey, message: { senderId: INBOUND_TEST_SENDER_PEER_ID, msgId: '1' }, nowMs });
-    const position = track.observations.ordering?.snapshot;
-    const live = track.observations.ordering?.buffered ?? [];
-    // A sequence a live copy's record steps over is not this page's.
-    const unheld = position === undefined || position.bufferedSeqs.length === 0 ? [] : Array.from(
+    const position = await stores.admissionStore.readOrderingSnapshot(trackKey, nowMs);
+    const open = position === undefined || position.bufferedSeqs.length === 0 ? [] : Array.from(
         { length: Math.max(...position.bufferedSeqs) - position.lastContiguousSeq - 1 },
         (_, offset) => position.lastContiguousSeq + 1 + offset
     ).filter((seq) => !position.bufferedSeqs.includes(seq));
-    const missing = unheld.filter((seq) => !live.some((copy) => computeALInboundWaitedSeq(copy.plan.orderingRuntime, copy.seq) < seq && seq < copy.seq));
-    // A run opens when it is missing: revealed, or missing again once the copy whose record stepped over it expired.
-    for (const seq of [...state.openedAtMs.keys()].filter((seq) => !missing.includes(seq))) {
+    for (const seq of [...state.openedAtMs.keys()].filter((seq) => !open.includes(seq))) {
         state.openedAtMs.delete(seq);
     }
-    for (const seq of missing.filter((seq) => !state.openedAtMs.has(seq))) {
+    for (const seq of open.filter((seq) => !state.openedAtMs.has(seq))) {
         state.openedAtMs.set(seq, nowMs);
     }
-    if (missing.length === 0) {
+    if (open.length === 0) {
         return;
     }
     const timers = await readTimerRows(stores, trackKey, nowMs);
-    for (const run of toRuns(missing)) {
-        const own = timers.filter((timer) => timer.from <= run.to && timer.to >= run.from);
-        if (run.seqs.some((seq) => own.filter((timer) => seq >= timer.from && seq <= timer.to).length > 1)) {
+    for (const seq of open) {
+        const own = timers.filter((timer) => timer.from <= seq && timer.to >= seq);
+        if (own.length === 0) {
+            state.faults.add('no-timer');
+        }
+        if (own.length > 1) {
             state.faults.add('two-timers');
         }
-        if (own.length > 0) {
-            const ownSeq = run.seqs.find((seq) => !state.forOthers.has(seq));
-            const openedAtMs = ownSeq === undefined ? 0 : state.openedAtMs.get(ownSeq)!;
-            if (!own.some((timer) => timer.runnable && timer.livesForTrack(openedAtMs))) {
-                state.faults.add('timer-cannot-run');
-            }
-            continue;
-        }
-        // A run no record stepped over any more, which no arrival revealed: the next hand-on of the track's timers.
-        if (run.seqs.some((seq) => !state.forOthers.has(seq))) {
-            state.faults.add('no-timer-own');
-        }
-        if (!timers.some((timer) => timer.runnable)) {
-            state.faults.add('no-timer');
+        if (own.length === 1 && !(own[0]!.runnable && own[0]!.livesForTrack(state.openedAtMs.get(seq)!))) {
+            state.faults.add('timer-cannot-run');
         }
     }
 }
@@ -402,21 +386,6 @@ async function readTimerRows(stores: ALInboundRuntimeStores, trackKey: string, n
         });
     }
     return rows;
-}
-
-function toRuns(missing: readonly number[]): readonly { readonly from: number; readonly to: number; readonly seqs: number[]; }[] {
-    const runs: { from: number; to: number; seqs: number[]; }[] = [];
-    for (const seq of missing) {
-        const last = runs.at(-1);
-        if (last !== undefined && last.to === seq - 1) {
-            last.to = seq;
-            last.seqs.push(seq);
-        }
-        else {
-            runs.push({ from: seq, to: seq, seqs: [seq] });
-        }
-    }
-    return runs;
 }
 
 /** In a conversation without repair, a gap request is sent only at the track's start with no live copy held (D1109). */
@@ -466,7 +435,8 @@ async function runTail(
 
 /**
  * What the case promised: the last copy delivered, nothing out of order on a page, nothing twice but where a refused
- * completion commit repeats it, no resync, and no sequence of this page given up before 7 s after it opened.
+ * completion commit repeats it, no resync, no sequence given up before 7 s after it opened, and each copy that arrived
+ * above the position delivered or told skipped, not both but after a reload, which tells what the page delivered before.
  */
 function toOutcomeFaults(staging: Staging, state: CaseState): readonly string[] {
     const faults = new Set(state.faults);
@@ -486,6 +456,15 @@ function toOutcomeFaults(staging: Staging, state: CaseState): readonly string[] 
     }
     if (state.resyncs > 0) {
         faults.add('resync');
+    }
+    const delivered = new Set(all);
+    for (const seq of state.arrived) {
+        if (!delivered.has(seq) && !state.told.has(seq)) {
+            faults.add('arrived-untold');
+        }
+        if (delivered.has(seq) && state.told.has(seq) && staging.reloadAtMs === undefined) {
+            faults.add('delivered-and-told');
+        }
     }
     return [...faults].sort();
 }

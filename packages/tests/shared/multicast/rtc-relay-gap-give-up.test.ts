@@ -2,6 +2,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 import type { ALMessage } from '@shared/al-contracts/al-contract.ts';
 import { decodeALControlMessage, parseALControlMessage } from '@shared/al-contracts/al-control.ts';
+import type { GroupSnapshot } from '@shared/api/group-types.ts';
 
 import type { StatedSkip } from '../alm/inbound/held-track-steps.ts';
 import { publishOrderedFromOrigin } from './rtc-relay-chain-test-support.ts';
@@ -206,3 +207,64 @@ function readSettlements(gap: GapChain, msgId: string): readonly string[] {
         ];
     });
 }
+
+/** The room after another page joined, its roster moved on by `by`, with the origin's session or without it. */
+function toRoomAfterJoin(snapshot: GroupSnapshot, by: number, originConnected: boolean): GroupSnapshot {
+    return {
+        ...snapshot,
+        group: {
+            ...snapshot.group,
+            snapshotVersion: snapshot.group.snapshotVersion + by,
+            rosterVersion: snapshot.group.rosterVersion + by
+        },
+        activeSessions: snapshot.activeSessions.filter((session) => originConnected || session.sessionId !== 'a')
+    };
+}
+
+// Fourth review of #1185, finding 1: the leaf's last timer over 2 falls while its room has no session for the origin and
+// its roster moved on, so the copy it would enter at may not be delivered then. It waits and goes on once the origin is
+// back. Every send carries the roster the origin held, as a browser stamps it.
+describe('a leaf whose last timer falls while the origin is out of its room', () => {
+    it.each([
+        { name: 'never away', away: undefined },
+        { name: 'away from 1 s to 5 s', away: { fromMs: 1_000, forMs: 4_000 } },
+        { name: 'away from 5 s to 12 s, over the last timer', away: { fromMs: 5_000, forMs: 7_000 } }
+    ])('gives 2 up and delivers the rest, the origin $name', async ({ away }) => {
+        const gap = await createGapChain({ ack: 'none', ttlMsBySeq: { 3: 60_000 }, rosterVersion: 1 });
+        await forwardTrack(gap, [1, 3]);
+        await receiveAtLeaf(gap, [1, 3]);
+        const room = gap.chain.snapshot;
+        if (away === undefined) {
+            await advanceChainBy(gap, 15_000);
+        }
+        else {
+            await advanceChainBy(gap, away.fromMs);
+            gap.leaf.acceptSnapshot(toRoomAfterJoin(room, 100, false));
+            await advanceChainBy(gap, away.forMs);
+            gap.leaf.acceptSnapshot(toRoomAfterJoin(room, 101, true));
+            await advanceChainBy(gap, 15_000 - away.fromMs - away.forMs);
+        }
+        for (const seq of [4, 5, 6]) {
+            const before = gap.chain.origin.channels.r!.sent.length;
+            await publishOrderedFromOrigin({
+                origin: gap.chain.origin,
+                seq,
+                ack: 'none',
+                reliability: 'at-least-once',
+                ttlMs: 60_000,
+                rosterVersion: 1
+            });
+            await advanceChainBy(gap, 500);
+            for (const copy of gap.chain.origin.channels.r!.sent.slice(before)) {
+                await gap.relay.receive(copy, 'a');
+            }
+            await advanceChainBy(gap, 500);
+            await receiveAtLeaf(gap, [seq]);
+            await advanceChainBy(gap, 12_000);
+        }
+        await advanceChainBy(gap, 10_000);
+
+        expect(gap.leaf.delivered.map((msg) => msg.ordering?.seq)).toEqual([1, 3, 4, 5, 6]);
+        expect(readSkips(gap)).toEqual([{ fromSeq: 2, throughSeq: 2, reason: 'gave-up' }]);
+    }, 180_000);
+});

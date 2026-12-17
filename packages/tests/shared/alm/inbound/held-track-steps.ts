@@ -14,6 +14,7 @@ import {
     INBOUND_TEST_SENDER_PEER_ID,
     INBOUND_TEST_SOURCE,
     runInboundWorkDueNow,
+    type CreateInboundTestRuntimeInput,
     type InboundTestRuntime,
     type InboundTestStorage
 } from '../inbound-runtime-test-fixture.ts';
@@ -44,6 +45,10 @@ export interface HeldTrackFixtureInput {
     readonly canDispatchMessage?: (msg: ALMessage) => boolean;
     /** Absent, the stores' own minute. */
     readonly orderingTrackTtlMs?: number;
+    /** Absent leaves the policy's plan as it stands. */
+    readonly plan?: CreateInboundTestRuntimeInput['plan'];
+    /** The draw that sets the lane's stretch; absent, `0`, a stretch of 1. */
+    readonly stretchDraw?: number;
 }
 
 /** The renewal schedule at the fixture's stretch of 1: requests at 1 s, 3 s and 7 s, the last timer ending the gap. */
@@ -66,6 +71,7 @@ export function createHeldTrackFixture(input: HeldTrackFixtureInput): InboundTes
         carrier: 'ws',
         orderingObserver: input.orderingObserver,
         canDispatchMessage: input.canDispatchMessage,
+        plan: input.plan,
         stores: createInboundTestStores({
             namespace: name,
             storage: input.storage,
@@ -73,7 +79,7 @@ export function createHeldTrackFixture(input: HeldTrackFixtureInput): InboundTes
             dbName: name,
             orderingTrackTtlMs: input.orderingTrackTtlMs
         }),
-        random: () => 0,
+        random: () => input.stretchDraw ?? 0,
         effectWorkerId: name,
         onResyncRequired: (resync) => resynchronized.push(resync.msg.ordering?.seq)
     });

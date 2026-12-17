@@ -838,10 +838,32 @@ describe('a receiver holding a recorded track at its start (the bounded hold)', 
         expect(fixture.deliveredMessages.map((message) => message.ordering?.seq)).toEqual([2, 3]);
     });
 
-    it('commits no end, states nothing and sends the last request when the copy it would enter at cannot be verified', async () => {
-        const fixture = createRenewalFixture('memory');
-        for (const seq of [2, 3]) {
-            await fixture.runtime.admitIncomingMessage(recordedMessage(seq), INBOUND_TEST_SOURCE);
+    // A session waits for such a copy until it may be delivered or has expired (fourth review of #1185, finding 1); the WS
+    // server sends its last request, as on `main`.
+    it.each(
+        [
+            {
+                observer: 'addressed',
+                copies: [recordedMessage(2), recordedMessage(3)],
+                ends: { outcome: { status: 'not-ready', readyAtMs: START_MS + 8_000 }, wroteWork: false },
+                lastRequests: []
+            },
+            {
+                observer: 'every-track',
+                copies: [wsLegMessage(3, 2)],
+                ends: { outcome: { status: 'completed' }, wroteWork: true },
+                lastRequests: [expect.stringMatching(/^nack:.*:renewal:\d+:\d+:4$/)]
+            }
+        ] satisfies readonly {
+            observer: ALOrderingObserver;
+            copies: readonly ALMessage[];
+            ends: ALInboundGapRenewal.Result;
+            lastRequests: readonly unknown[];
+        }[]
+    )('commits no end and states nothing when the copy it would enter at cannot be verified: $observer', async ({ observer, copies, ends, lastRequests }) => {
+        const fixture = createRenewalFixture('memory', { orderingObserver: observer });
+        for (const copy of copies) {
+            await fixture.runtime.admitIncomingMessage(copy, INBOUND_TEST_SOURCE);
         }
         await advanceThrough(fixture, [1_000, 3_000]);
         const timer = await readLastRenewalTimer(fixture);
@@ -855,6 +877,7 @@ describe('a receiver holding a recorded track at its start (the bounded hold)', 
                 return await admissionStore.commitBundle(bundle);
             }
         }, {
+            orderingObserver: observer,
             verifyPublicationProof: async (msg) => {
                 refused.add(msg);
                 return false;
@@ -866,14 +889,15 @@ describe('a receiver holding a recorded track at its start (the bounded hold)', 
             }
         });
 
-        expect(await renewal.renew(timer, timer.payload)).toEqual({ outcome: { status: 'completed' }, wroteWork: true });
+        expect(await renewal.renew(timer, timer.payload)).toEqual(ends);
 
         expect(refused.size).toBe(1);
         expect(commits).toEqual([]);
         expect(diagnostics.filter((event) => event.kind === 'ordering-position')).toEqual([]);
         expect((await admissionStore.readOrderingSnapshot(timer.payload.trackKey, Date.now()))?.lastContiguousSeq).toBe(0);
-        expect((await readInboundTestWorkRows(fixture.stores)).map((effect) => effect.effectId))
-            .toEqual(expect.arrayContaining([expect.stringMatching(/^nack:.*:renewal:1:1:4/)]));
+        expect(
+            (await readInboundTestWorkRows(fixture.stores)).flatMap((effect) => /^nack:.*:renewal:\d+:\d+:4$/.test(effect.effectId) ? [effect.effectId] : [])
+        ).toEqual(lastRequests);
     });
 
     it('commits no end, states nothing and runs the timer again when the copy it would enter at may not be delivered yet', async () => {

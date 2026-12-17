@@ -77,6 +77,8 @@ export interface OrderedOriginPublicationInput {
     readonly reliability?: 'best-effort' | 'at-least-once';
     /** How long the send lives; absent, 30 s. */
     readonly ttlMs?: number;
+    /** The room roster the sending page holds, which a browser stamps on every room send; absent, none. */
+    readonly rosterVersion?: number;
 }
 
 export const GRANTED_TYPE_ID = 'room.granted-feed.v1';
@@ -195,6 +197,7 @@ export async function publishOrderedFromOrigin(input: OrderedOriginPublicationIn
                     ttlMs: input.ttlMs ?? 30_000,
                     traceId: `trace-feed-${seq}`,
                     orderingKey: ORDERED_TRACK_KEY,
+                    rosterVersion: input.rosterVersion,
                     seq
                 }
             }

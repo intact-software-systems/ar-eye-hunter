@@ -1,6 +1,6 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
-import type { ALMessage } from '@shared/al-contracts/al-contract.ts';
+import type { ALMessageHandlingPlan } from '@shared/al-contracts/al-policy.ts';
 import { decodeALInboundWorkEntry } from '@shared/alm/inbound/al-inbound-work-entry.ts';
 import { EntityStatus } from '@shared/queuebox/ResourceEntry.ts';
 
@@ -13,6 +13,7 @@ import {
     runSteps,
     session,
     withoutRepair,
+    type HeldTrackFixtureInput,
     type Step
 } from './held-track-steps.ts';
 
@@ -29,15 +30,18 @@ beforeEach(() => {
 
 afterEach(() => {
     vi.useRealTimers();
+    vi.restoreAllMocks();
 });
 
-function createFixture(storage: InboundTestStorage, canDispatchMessage?: (msg: ALMessage) => boolean): InboundTestRuntime {
+type FixtureOptions = Pick<HeldTrackFixtureInput, 'canDispatchMessage' | 'plan' | 'stretchDraw'>;
+
+function createFixture(storage: InboundTestStorage, options: FixtureOptions = {}): InboundTestRuntime {
     fixtureCount += 1;
     return createHeldTrackFixture({
         name: `session-gap-timers-${storage}-${fixtureCount}`,
         orderingObserver: 'addressed',
         storage,
-        canDispatchMessage,
+        ...options,
         // The product's track lifetime from the last progress (al-runtime-stores.ts), which a waiting timer lives for.
         orderingTrackTtlMs: 3_600_000
     });
@@ -209,7 +213,7 @@ describe('a session whose one gap breaks into many pieces', { timeout: 60_000 },
 
     it('spends no attempt when an end that committed must wait for the delivery at the position', async () => {
         let listening = false;
-        const fixture = createFixture('memory', () => listening);
+        const fixture = createFixture('memory', { canDispatchMessage: () => listening });
         await runSteps(fixture, [
             session({ seq: 1, priorSeq: 0 }),
             session({ seq: 5, priorSeq: 4, ttlMs: 300 }),
@@ -267,7 +271,7 @@ describe('a session whose gap at the track\'s start has no live copy held', { ti
 describe('a session whose application is away', { timeout: 60_000 }, () => {
     it.each(STORAGES)('on %s, still ends the hold and goes on once the application returns after seven minutes', async (storage) => {
         let listening = false;
-        const fixture = createFixture(storage, () => listening);
+        const fixture = createFixture(storage, { canDispatchMessage: () => listening });
         await runSteps(fixture, [
             session({ seq: 1, priorSeq: 0, ttlMs: LONG_TTL_MS }),
             session({ seq: 3, priorSeq: 2, ttlMs: 2_000 }),
@@ -285,5 +289,189 @@ describe('a session whose application is away', { timeout: 60_000 }, () => {
             { fromSeq: 2, throughSeq: 2, reason: 'gave-up' },
             { fromSeq: 3, throughSeq: 3, reason: 'held-message-expired' }
         ]);
+    });
+});
+
+// Fourth overview of #1185, the wrong wait: a session times every sequence between its top held copy and a new one from
+// the start, also one a record says is for others, so the messages behind it wait for one timer, not two.
+describe('a session whose held copy said a sequence was for others and then expired', { timeout: 60_000 }, () => {
+    it.each(STORAGES.flatMap((storage) => [30_000, 12_000].map((ttlMs) => [storage, ttlMs] as const)))(
+        'on %s, delivers a 5 that lives %i ms at the 7 s of the timer 4 armed, though 2 fills at 6.5 s',
+        async (storage, ttlMs) => {
+            const fixture = createFixture(storage);
+            const outcome = await runSteps(fixture, [
+                session({ seq: 1, priorSeq: 0 }),
+                session({ seq: 4, priorSeq: 2, ttlMs: 2_000 }),
+                { advanceMs: 500 },
+                session({ seq: 5, priorSeq: 4, ttlMs }),
+                { advanceMs: 6_000 },
+                session({ seq: 2, priorSeq: 1 }),
+                ...wait(500, 250)
+            ]);
+
+            // runSteps lets the lane run on for a second after its steps: 8 s after 4 arrived.
+            expect(outcome).toEqual({ delivered: [1, 2, 5], resynchronized: [] });
+            expect(readSkips(fixture)).toEqual([
+                { fromSeq: 3, throughSeq: 3, reason: 'gave-up' },
+                { fromSeq: 4, throughSeq: 4, reason: 'held-message-expired' }
+            ]);
+        }
+    );
+});
+
+/** The renewal timers still to run. */
+async function readUnfinishedGapTimers(fixture: InboundTestRuntime): Promise<number> {
+    return (await readGapTimerAttempts(fixture)).length;
+}
+
+/** The plan of a copy its session may not deliver at the moment: its sender is out of the room. */
+function toFencedPlan(plan: ALMessageHandlingPlan): ALMessageHandlingPlan {
+    return {
+        ...plan,
+        dropReason: 'membership-fenced: sender',
+        dropReasonCode: 'membership-fenced',
+        localDelivery: { enabled: false, persist: false, deferred: false }
+    };
+}
+
+// Fourth review of #1185, finding 1: at a session, a last timer whose copy may not be delivered at that moment waits and
+// runs again until that copy may be delivered or has expired; it never sends the WS server's last request instead.
+describe('a session whose held copy may not be delivered when the last timer runs', { timeout: 60_000 }, () => {
+    it.each(STORAGES)('on %s, goes on after the sender was out of the room for the moment the last timer ran', async (storage) => {
+        let away = false;
+        const fixture = createFixture(storage, { plan: (plan) => away ? toFencedPlan(plan) : plan });
+        await runSteps(fixture, [session({ seq: 1, priorSeq: 0 }), session({ seq: 3, priorSeq: 2 }), ...wait(4_000, 1_000)]);
+        away = true;
+        await runSteps(fixture, wait(4_000, 1_000));
+        away = false;
+        const timers = await readUnfinishedGapTimers(fixture);
+        for (const seq of [4, 5, 6]) {
+            await runSteps(fixture, [session({ seq, priorSeq: seq - 1 }), ...wait(20_000, 1_000)]);
+        }
+
+        expect(timers).toBe(1);
+        expect(fixture.deliveredMessages.map((msg) => msg.ordering?.seq)).toEqual([1, 3, 4, 5, 6]);
+        expect(readSkips(fixture)).toEqual([{ fromSeq: 2, throughSeq: 2, reason: 'gave-up' }]);
+    });
+
+    it('passes a copy it may never deliver once that copy expired, and goes on', async () => {
+        let refusing = false;
+        const fixture = createFixture('memory', {
+            plan: (plan, msg) => refusing && msg.ordering?.seq === 3 ? { ...plan, dropReason: 'unauthorized' } : plan
+        });
+        await runSteps(fixture, [session({ seq: 1, priorSeq: 0 }), session({ seq: 3, priorSeq: 2, ttlMs: 20_000 })]);
+        refusing = true;
+        await runSteps(fixture, wait(19_000, 1_000));
+        expect(readGapRequests(fixture).filter((request) => request.endsWith('#4'))).toEqual([]);
+        expect(fixture.deliveredMessages.map((msg) => msg.ordering?.seq)).toEqual([1]);
+
+        const outcome = await runSteps(fixture, [...wait(2_000, 1_000), session({ seq: 4, priorSeq: 3 })]);
+
+        expect(outcome.delivered).toEqual([1, 4]);
+        expect(readSkips(fixture)).toEqual([
+            { fromSeq: 2, throughSeq: 2, reason: 'gave-up' },
+            { fromSeq: 3, throughSeq: 3, reason: 'held-message-expired' }
+        ]);
+    });
+
+    // The timer lives the track's lifetime from the reveal; a copy that arrived later can outlive it while the sender
+    // keeps the track alive.
+    it('passes such a copy that outlives the timer over its gap once that copy expired, and goes on', async () => {
+        let refusing = false;
+        fixtureCount += 1;
+        const fixture = createHeldTrackFixture({
+            name: `session-gap-timers-outlived-${fixtureCount}`,
+            orderingObserver: 'addressed',
+            storage: 'memory',
+            plan: (plan, msg) => refusing && msg.ordering?.seq === 3 ? { ...plan, dropReason: 'unauthorized' } : plan,
+            orderingTrackTtlMs: 60_000
+        });
+        await runSteps(fixture, [session({ seq: 1, priorSeq: 0 }), session({ seq: 5, priorSeq: 4, ttlMs: 2_000 }), { advanceMs: 1_000 }]);
+        await runSteps(fixture, [session({ seq: 3, priorSeq: 2, ttlMs: 120_000 })]);
+        refusing = true;
+        const later = Array.from({ length: 20 }, (_, index) => index + 6);
+        for (const seq of later) {
+            await runSteps(fixture, [session({ seq, priorSeq: seq - 1, ttlMs: 600_000 }), ...wait(9_000, 1_000)]);
+        }
+
+        expect(fixture.deliveredMessages.map((msg) => msg.ordering?.seq)).toEqual([1, ...later]);
+        expect(readSkips(fixture)).toEqual([
+            { fromSeq: 2, throughSeq: 2, reason: 'gave-up' },
+            { fromSeq: 3, throughSeq: 3, reason: 'held-message-expired' },
+            { fromSeq: 4, throughSeq: 4, reason: 'gave-up' },
+            { fromSeq: 5, throughSeq: 5, reason: 'held-message-expired' }
+        ]);
+    });
+});
+
+// Fourth review of #1185, finding 2: after an end that committed, the next piece of the gap is due at once, so copies
+// that arrived in time do not expire while the pieces end one interval apart.
+describe('a session whose one gap breaks into pieces of long- and short-lived copies', { timeout: 120_000 }, () => {
+    it.each([0, 0.999])('delivers every long-lived copy that arrived in time, at a stretch draw of %s', async (stretchDraw) => {
+        const fixture = createFixture('memory', { stretchDraw });
+        const ttlMs = 30_000;
+        const long = Array.from({ length: 15 }, (_, index) => 4 * index + 3);
+        const short = Array.from({ length: 14 }, (_, index) => 4 * index + 5);
+        await runSteps(fixture, [session({ seq: 1, priorSeq: 0, ttlMs }), session({ seq: 62, priorSeq: 61, ttlMs }), { advanceMs: 500 }]);
+        await runSteps(
+            fixture,
+            [...long, ...short].sort((a, b) => a - b).map((seq) => session({ seq, priorSeq: seq - 1, ttlMs: long.includes(seq) ? ttlMs : 300 }))
+        );
+
+        const outcome = await runSteps(fixture, wait(30_000, 250));
+
+        expect(outcome.delivered).toEqual([1, ...long, 62]);
+    });
+});
+
+/** How many times the lane ran a gap timer. */
+function countTimerRuns(fixture: InboundTestRuntime): number {
+    return fixture.diagnostics.filter((event) => event.kind === 'claim-settled' && event.payloadKind === 'renew-gap').length;
+}
+
+// An end that committed is due again at once; an end that committed nothing waits a first interval, so the lane never
+// runs a timer in a loop.
+describe('a session whose end cannot go on at once', { timeout: 60_000 }, () => {
+    it('runs a timer about once a second while no one listens for the delivery at the position', async () => {
+        let listening = false;
+        const fixture = createFixture('memory', { canDispatchMessage: () => listening });
+        await runSteps(fixture, [
+            session({ seq: 1, priorSeq: 0 }),
+            session({ seq: 5, priorSeq: 4, ttlMs: 300 }),
+            { advanceMs: 500 },
+            session({ seq: 3, priorSeq: 2 }),
+            ...wait(8_000, 250)
+        ]);
+        const before = countTimerRuns(fixture);
+        await runSteps(fixture, wait(10_000, 250));
+        listening = true;
+        const outcome = await runSteps(fixture, wait(2_000, 250));
+
+        expect(countTimerRuns(fixture) - before).toBeLessThanOrEqual(14);
+        expect(outcome.delivered).toEqual([1, 3]);
+    });
+
+    it('backs off while every end\'s commit after the first is refused', async () => {
+        const fixture = createFixture('memory');
+        const held = Array.from({ length: 10 }, (_, index) => 2 * index + 3);
+        await runSteps(fixture, [
+            session({ seq: 1, priorSeq: 0, ttlMs: LONG_TTL_MS }),
+            session({ seq: 24, priorSeq: 23, ttlMs: LONG_TTL_MS }),
+            ...held.map((seq) => session({ seq, priorSeq: seq - 1, ttlMs: LONG_TTL_MS })),
+            ...wait(5_000, 1_000)
+        ]);
+        const store = fixture.stores.admissionStore;
+        const commit = store.commitBundle.bind(store);
+        let ends = 0;
+        vi.spyOn(store, 'commitBundle').mockImplementation(async (bundle) => {
+            const end = bundle.mutations.some((mutation) => mutation.kind === 'set-ordering');
+            ends += end ? 1 : 0;
+            return end && ends > 1 ? 'conflict' : await commit(bundle);
+        });
+        const before = countTimerRuns(fixture);
+        await runSteps(fixture, wait(10_000, 250));
+
+        expect(fixture.deliveredMessages.map((msg) => msg.ordering?.seq)).toEqual([1, 3]);
+        expect(countTimerRuns(fixture) - before).toBeLessThanOrEqual(14);
     });
 });

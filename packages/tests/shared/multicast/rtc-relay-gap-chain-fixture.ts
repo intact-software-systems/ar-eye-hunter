@@ -57,6 +57,8 @@ interface GapChainInput {
     readonly grantsBySeq?: Readonly<Record<number, ChainGrants>>;
     /** How long a sequence lives; absent, the origin's own 30 s for every sequence. */
     readonly ttlMsBySeq?: Readonly<Record<number, number>>;
+    /** The room roster the origin stamps on every send, as a browser does; absent, none. */
+    readonly rosterVersion?: number;
     /** The leaf's open edges, its starting layout and its overlap; absent, its edge to the relay alone. */
     readonly leaf?: Pick<ChainHopInput, 'neighbourPeerIds' | 'initialOverlay' | 'replacedLayoutOverlapMs'>;
     /** `refused`: the leaf's page refuses every signature it is asked for; absent, it signs with its key. */
@@ -172,7 +174,8 @@ export async function createGapChain(input: GapChainInput): Promise<GapChain> {
                 seq,
                 ack: input.ack,
                 reliability: 'at-least-once',
-                ttlMs: input.ttlMsBySeq?.[seq]
+                ttlMs: input.ttlMsBySeq?.[seq],
+                rosterVersion: input.rosterVersion
             })
         );
     }
