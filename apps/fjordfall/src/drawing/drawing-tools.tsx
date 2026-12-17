@@ -1,5 +1,22 @@
-import { Box, Brush, Circle, Eraser, Minus, PaintBucket, Pencil, Square } from 'lucide-react';
-import { useContext, useRef, useState } from 'react';
+import {
+    Box,
+    Brush,
+    Check,
+    ChevronLeft,
+    ChevronRight,
+    Circle,
+    Eraser,
+    Minus,
+    PaintBucket,
+    Pencil,
+    Square
+} from 'lucide-react';
+import {
+    useContext,
+    useLayoutEffect,
+    useRef,
+    useState
+} from 'react';
 
 import { PinnedTools } from '../controls/settings/pinned-tools.tsx';
 import type { DrawingLayer } from '../layers/drawing-layers.ts';
@@ -16,35 +33,43 @@ import { createSketch, type Sketch } from './extrusion.ts';
 import { ChallengeGoalContext } from './guide/challenge-hints.tsx';
 import { colours, finishes } from './palette.ts';
 
-const icons = { Pencil, Brush, Line: Minus, Rectangle: Square, Ellipse: Circle, Fill: PaintBucket, Eraser };
-export function Swatches({ studio }: { studio: Studio; }) {
-    const { ink } = studio.snapshot();
-    const material = Math.floor((ink - 1) / colours.length);
-    const colour = (ink - 1) % colours.length;
-    return (
-        <div className="swatches">
-            <select
-                aria-label="Material"
-                value={material}
-                onChange={(event) => studio.ink(1 + colour + Number(event.target.value) * colours.length)}
-            >
-                {finishes.map((value, index) => <option key={value} value={index}>{value}</option>)}
-            </select>
-            <div className="colours">
-                {colours.map((value, index) => (
-                    <button
-                        key={value}
-                        aria-label={'Colour ' + value}
-                        aria-pressed={colour === index}
-                        style={{ backgroundColor: value }}
-                        onClick={() => studio.ink(material * colours.length + index + 1)}
-                    />
-                ))}
-            </div>
-            <MaterialPicker studio={studio} />
-        </div>
-    );
+interface ColourStripProps {
+    readonly studio: Studio;
+    readonly material: number;
+    readonly colour: number;
 }
+
+interface DrawingControls {
+    readonly studio: Studio;
+    readonly options: DrawingOptions;
+    readonly change: (options: DrawingOptions) => void;
+    readonly fit: () => void;
+}
+
+interface DrawingStart {
+    readonly world: string;
+    readonly guide?: Sketch;
+}
+
+interface SurfaceProps extends DrawingControls {
+    readonly started: boolean;
+    readonly guide: Sketch | undefined;
+    readonly setStart: (start: DrawingStart | undefined) => void;
+    readonly empty: boolean;
+    readonly frame: number;
+    readonly layer: string;
+    readonly starters: () => void;
+}
+
+interface ActionsProps extends DrawingControls {
+    readonly hideGuide: (() => void) | undefined;
+    readonly select: (id: string) => void;
+    readonly empty: boolean;
+    readonly active: DrawingLayer | undefined;
+    readonly starters: () => void;
+}
+
+const icons = { Pencil, Brush, Line: Minus, Rectangle: Square, Ellipse: Circle, Fill: PaintBucket, Eraser };
 const defaultDrawingOptions: DrawingOptions = {
     width: 0,
     symmetry: 'Off',
@@ -64,7 +89,98 @@ const toggleMirror = {
     'Top and bottom': 'Both',
     Both: 'Top and bottom'
 } as const;
-export function DrawingTools({ studio }: { studio: Studio; }) {
+
+export function Swatches({ studio }: { readonly studio: Studio; }) {
+    const { ink } = studio.snapshot();
+    const material = Math.floor((ink - 1) / colours.length);
+    const colour = (ink - 1) % colours.length;
+    return (
+        <div className="swatches">
+            <select
+                aria-label="Material"
+                value={material}
+                onChange={(event) => studio.ink(1 + colour + Number(event.target.value) * colours.length)}
+            >
+                {finishes.map((value, index) => <option key={value} value={index}>{value}</option>)}
+            </select>
+            <ColourStrip studio={studio} material={material} colour={colour} />
+            <MaterialPicker studio={studio} />
+        </div>
+    );
+}
+
+function useColourScroll(colour: number) {
+    const strip = useRef<HTMLDivElement>(null);
+    const [previous, setHasPrevious] = useState(false);
+    const [next, setHasNext] = useState(false);
+
+    function updateArrows() {
+        const row = strip.current;
+        if (row) {
+            setHasPrevious(row.scrollLeft > 0);
+            setHasNext(row.scrollLeft + row.clientWidth < row.scrollWidth - 1);
+        }
+    }
+
+    useLayoutEffect(() => {
+        const row = strip.current;
+        if (!row) {
+            return;
+        }
+        function revealSelection() {
+            if (!row || !row.clientWidth) {
+                return;
+            }
+            const selected = row.children[colour].getBoundingClientRect();
+            const bounds = row.getBoundingClientRect();
+            row.scrollLeft += Math.min(0, selected.left - bounds.left) + Math.max(0, selected.right - bounds.right);
+            updateArrows();
+        }
+        revealSelection();
+        const observer = new ResizeObserver(revealSelection);
+        observer.observe(row);
+        return () => observer.disconnect();
+    }, [colour]);
+
+    function pageColours(direction: -1 | 1) {
+        const row = strip.current;
+        if (row) {
+            const width = row.children[0].getBoundingClientRect().width;
+            row.scrollLeft += direction * Math.floor(row.clientWidth / width) * width;
+            updateArrows();
+        }
+    }
+    return { strip, previous, next, updateArrows, pageColours };
+}
+
+function ColourStrip({ studio, material, colour }: ColourStripProps) {
+    const { strip, previous, next, updateArrows, pageColours } = useColourScroll(colour);
+    return (
+        <div className="colour-strip">
+            <button aria-label="Previous colours" disabled={!previous} onClick={() => pageColours(-1)}>
+                <ChevronLeft />
+            </button>
+            <div className="colours" ref={strip} onScroll={updateArrows}>
+                {colours.map((value, index) => (
+                    <button
+                        key={value}
+                        aria-label={'Colour ' + value}
+                        aria-pressed={colour === index}
+                        style={{ backgroundColor: value }}
+                        onClick={() => studio.ink(material * colours.length + index + 1)}
+                    >
+                        {colour === index && <Check />}
+                    </button>
+                ))}
+            </div>
+            <button aria-label="Next colours" disabled={!next} onClick={() => pageColours(1)}>
+                <ChevronRight />
+            </button>
+        </div>
+    );
+}
+
+export function DrawingTools({ studio }: { readonly studio: Studio; }) {
     const [start, setStart] = useState<DrawingStart>();
     const [options, change] = useState<DrawingOptions>(defaultDrawingOptions);
     const [starters, showStarters] = useState(false);
@@ -74,8 +190,23 @@ export function DrawingTools({ studio }: { studio: Studio; }) {
     const { world } = studio.snapshot();
     const layers = studio.selection ? undefined : world.sketch.layers;
     const guide = start?.world === world.id && !studio.selection ? start.guide : undefined;
-    const active = layers?.find((l) => l.id === selected) ?? layers?.at(-1);
+    const active = layers?.find((layer) => layer.id === selected) ?? layers?.at(-1);
     const empty = !layers && !studio.sketch.grid.some(Boolean);
+
+    function traceStarter(guide: Sketch) {
+        setStart({ world: studio.snapshot().world.id, guide });
+        showStarters(false);
+    }
+
+    function finishStarter(id?: string) {
+        showStarters(false);
+        if (id) {
+            select(id);
+            setStart(undefined);
+            fit(frame + 1);
+        }
+    }
+
     const settings = { studio, options, change, fit: () => fit(frame + 1), starters: () => showStarters(true), empty };
     return (
         <>
@@ -97,34 +228,12 @@ export function DrawingTools({ studio }: { studio: Studio; }) {
                     hideGuide={guide ? () => setStart(undefined) : undefined}
                 />
                 <Swatches studio={studio} />
-                {starters && (
-                    <StarterPicker
-                        studio={studio}
-                        trace={(guide) => {
-                            setStart({ world: studio.snapshot().world.id, guide });
-                            showStarters(false);
-                        }}
-                        finish={(id) => {
-                            showStarters(false);
-                            if (id) {
-                                select(id);
-                                setStart(undefined);
-                                fit(frame + 1);
-                            }
-                        }}
-                    />
-                )}
+                {starters && <StarterPicker studio={studio} trace={traceStarter} finish={finishStarter} />}
             </main>
         </>
     );
 }
 
-interface DrawingControls {
-    readonly studio: Studio;
-    readonly options: DrawingOptions;
-    readonly change: (options: DrawingOptions) => void;
-    readonly fit: () => void;
-}
 function DrawingPins({ studio, options, change, fit }: DrawingControls) {
     const tool = studio.snapshot().drawTool;
     return (
@@ -164,19 +273,7 @@ function DrawingPins({ studio, options, change, fit }: DrawingControls) {
         />
     );
 }
-interface DrawingStart {
-    readonly world: string;
-    readonly guide?: Sketch;
-}
-interface SurfaceProps extends DrawingControls {
-    readonly started: boolean;
-    readonly guide: Sketch | undefined;
-    readonly setStart: (start: DrawingStart | undefined) => void;
-    readonly empty: boolean;
-    readonly frame: number;
-    readonly layer: string;
-    readonly starters: () => void;
-}
+
 function DrawingSurface(
     { studio, options, change, frame, layer, starters, empty, started, guide, setStart }: SurfaceProps
 ) {
@@ -222,13 +319,7 @@ function DrawingSurface(
         </div>
     );
 }
-interface ActionsProps extends DrawingControls {
-    readonly hideGuide: (() => void) | undefined;
-    readonly select: (id: string) => void;
-    readonly empty: boolean;
-    readonly active: DrawingLayer | undefined;
-    readonly starters: () => void;
-}
+
 function DrawingActions({ studio, options, change, fit, active, starters, select, empty, hideGuide }: ActionsProps) {
     const goal = useContext(ChallengeGoalContext);
     const sketch = studio.snapshot().world.sketch;
@@ -259,7 +350,8 @@ function DrawingActions({ studio, options, change, fit, active, starters, select
         </div>
     );
 }
-function DrawingToolbar({ studio }: { studio: Studio; }) {
+
+function DrawingToolbar({ studio }: { readonly studio: Studio; }) {
     const tool = studio.snapshot().drawTool;
     return (
         <nav className="tools">

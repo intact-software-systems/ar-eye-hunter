@@ -24,10 +24,12 @@ dialog.ink-picker[open] {
     .drawing > .swatches:has(.open-materials) {
         display: grid;
         grid-template-columns: minmax(0,1fr) 44px;
-        grid-template-rows: auto minmax(0,1fr);
-        gap: 3px;
+        grid-template-rows: auto auto;
+        align-content: center;
+        width: 100%;
+        gap: 4px;
     }
-    .drawing > .swatches .colours { grid-column: 1/-1; grid-row: 2; justify-content: center; max-height: 100%; }
+    .drawing > .swatches .colour-strip { grid-column: 1/-1; grid-row: 2; justify-content: center; max-height: 100%; }
     .drawing > .swatches .open-materials { grid-column: 2; grid-row: 1; }
     .projections .swatches:has(.open-materials) {
         display: grid;
@@ -35,7 +37,7 @@ dialog.ink-picker[open] {
         gap: 2px;
     }
     .projections .swatches .open-materials { grid-column: 2; grid-row: 1; }
-    .projections .swatches .colours { grid-column: 1/-1; grid-row: 2; }
+    .projections .swatches .colour-strip { grid-column: 1/-1; grid-row: 2; }
     dialog.ink-picker[open]:has(.ink-preview) {
         display: grid;
         grid-template-columns: minmax(0,1fr) minmax(270px,52%);

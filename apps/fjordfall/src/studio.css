@@ -292,12 +292,19 @@ canvas {
 }
 
 .drawing-actions {
-    gap: 14px;
+    gap: 12px;
+    width: min(100%, 860px);
+    justify-self: center;
     color: var(--soft);
 }
 
+.drawing-actions > .primary { margin-left: auto; }
+.drawing-actions > span { overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
+
 .swatches {
     justify-self: center;
+    gap: 4px;
+    flex-wrap: wrap;
     max-width: 100%;
     background: var(--panel);
     padding: 6px;
@@ -306,21 +313,35 @@ canvas {
     overflow: hidden;
 }
 
+.colour-strip {
+    display: flex;
+    min-width: min(100%,176px);
+    max-width: 100%;
+    flex: 1 1 176px;
+}
+.swatches .colour-strip > button { padding: 0; flex: 0 0 44px; }
+.swatches .colour-strip:has(> button:first-child:disabled):has(> button:last-child:disabled) > button {
+    display: none;
+}
+.swatches :focus-visible, .tools button:focus-visible { outline-offset: -4px; }
+.colours svg { color: white; filter: drop-shadow(0 1px 2px black); stroke-width: 3; }
 .colours {
     min-width: 0;
+    scrollbar-width: none;
     overflow: auto;
     justify-content: flex-start;
     gap: 0;
 }
 
-.colours button {
+.swatches .colours button {
+    flex: 0 0 44px;
     border: 5px solid var(--panel);
     border-radius: 10px;
     padding: 0;
     width: 44px;
 }
 
-.colours button[aria-pressed=true] {
+.colours button[aria-pressed=true]:not(:focus-visible) {
     box-shadow: inset 0 0 0 2px black;
     outline: 2px solid white;
     outline-offset: -5px;
@@ -730,18 +751,40 @@ kbd {
 
 }
 
+@media (max-height: 650px) and (orientation: landscape) {
+    .drawing { grid-template-columns: 116px minmax(0,1fr) 116px; }
+    .tools {
+        display: grid;
+        grid-template-columns: repeat(2,minmax(0,1fr));
+        gap: 4px;
+    }
+    .tools button {
+        width: 100%;
+        padding: 4px 0;
+        font-size: 11px;
+        gap: 0;
+    }
+}
+
 @media(max-height:560px) and (orientation:landscape) {
     .drawing {
-        grid-template-columns: 80px 1fr 180px;
+        grid-template-columns: 116px minmax(0,1fr) 196px;
         grid-template-rows: 1fr auto;
-        gap: 5px;
+        gap: 4px;
     }
 
     .drawing-actions {
         grid-column: 3;
         grid-row: 2;
-        flex-wrap: wrap;
+        display: grid;
+        grid-template-columns: repeat(3, minmax(0,1fr));
+        grid-template-rows: repeat(2,auto);
         gap: 4px;
+    }
+    .drawing-actions > .primary {
+        grid-column: 2 / 4;
+        grid-row: 2;
+        margin: 0;
     }
 
     .drawing-actions button { padding-inline: 3px; }
@@ -759,12 +802,6 @@ kbd {
         padding-block: 2px;
     }
 
-    .drawing .colours {
-        display: grid;
-        grid-template-columns: repeat(3,44px);
-        overflow: auto;
-    }
-
     .board {
         grid-row: 1/3;
     }
@@ -772,6 +809,9 @@ kbd {
     .tools {
         grid-row: 1/3;
     }
+    .guide { width: 100%; font-size: 13px; gap: 4px; }
+    .fish-start { gap: 4px; justify-content: center; }
+    .fish-start button { padding: 0 4px; line-height: 1.1; margin-top: 8px; }
 
     .build {
         display: grid;
@@ -809,6 +849,11 @@ kbd {
 .swatches select {
     flex: none;
     min-width: 108px;
+}
+.inspector .swatches .colour-strip { order: 1; }
+@media (max-width: 380px) and (orientation: portrait) {
+    .drawing > .swatches { padding-inline: 4px; }
+    .drawing > .swatches select { min-width: 0; width: 74px; padding-inline: 4px; font-size: 13px; }
 }
 
 .together {

@@ -7,6 +7,7 @@ dialog.projections[open] {
 .projections > * { flex-shrink: 0; }
 .projections .view-history { justify-content: flex-end; }
 .view-history strong { margin-right: auto; }
+.projections .swatches select { height: 44px; }
 .inspector .projections button { padding: 4px 8px; font-size: 14px; }
 .inspector .projections .colours button { flex-shrink: 0; padding: 0; }
 .projection-tools { display: flex; gap: 6px; }
@@ -39,6 +40,12 @@ dialog.projections[open] {
 @media(orientation:portrait) {
     .projection-grid { grid-template-columns: repeat(2,minmax(0,1fr)); grid-template-rows: repeat(3,minmax(0,1fr)); min-height: 300px; }
 }
+@media(max-width: 400px) and (orientation: portrait) {
+    .projections .swatches { padding-inline: 4px; }
+    .projections .swatches select { min-width: 0; width: 74px; padding-inline: 4px; font-size: 13px; }
+    /* Leave room for both arrows and at least one full swatch. */
+    .projections .colour-strip { min-width: 132px; flex-basis: 132px; }
+}
 @media(max-width:700px), (max-height:560px) {
     dialog.projections[open] { padding: 6px; gap: 4px; }
     .projections .view-history { gap: 4px; font-size: 13px; }
@@ -49,14 +56,13 @@ dialog.projections[open] {
 @media(max-height: 490px) and (orientation: landscape) {
     dialog.projections[open] {
         display: grid;
+        max-height: 96dvh;
         grid-template-columns: 202px minmax(0,1fr);
         grid-template-rows: auto auto auto auto 1fr;
         align-content: start;
     }
-    .projections .view-history { flex-wrap: wrap; justify-content: center; }
-    .projections .view-history strong { width: 100%; text-align: center; }
-    .projections .swatches { flex-direction: column; width: 100%; gap: 4px; padding: 2px; }
-    .projections .swatches > * { max-width: 100%; }
+    .projections .view-history strong { text-align: center; }
+    .projections .swatches { width: 100%; min-height: max-content; padding: 2px; }
     .projections .projection-grid { grid-column: 2; grid-row: 1/-1; min-height: 0; }
     .inspector .projections .projection-tools button { padding-inline: 1px; font-size: 12px; }
     .projection-tools { gap: 3px; flex-wrap: wrap; }
