@@ -15,13 +15,8 @@ interface OpenGap {
 
 /** One store a conversation's position lived in: the first, then one after each reload with fresh stores. */
 interface StoreLife {
-    readonly fresh: boolean;
-    /** The first sequence the page could know of: above the position first read, or the first copy met if lower. */
-    knownFromSeq: number | undefined;
-    /** The first copy this life met: where a page with no stored position starts the conversation. */
-    firstMetSeq: number | undefined;
-    /** Every sequence a copy of reached this life's store. */
-    readonly arrivedSeqs: Set<number>;
+    /** Every sequence a copy of reached this life's store, and when its first copy did. */
+    readonly arrivedAtMs: Map<number, number>;
     /** The stored position when the life ended, or at the end of the case; absent, it could not be read. */
     position: number | undefined;
 }
@@ -100,12 +95,12 @@ export function createConversation(orderingKey: string, trackKey: string): Conve
         refusedAtDelivery: new Set(),
         refusedCompletions: new Set(),
         told: [],
-        lives: [createStoreLife(false)]
+        lives: [createStoreLife()]
     };
 }
 
-export function createStoreLife(fresh: boolean): StoreLife {
-    return { fresh, knownFromSeq: undefined, firstMetSeq: undefined, arrivedSeqs: new Set(), position: undefined };
+export function createStoreLife(): StoreLife {
+    return { arrivedAtMs: new Map(), position: undefined };
 }
 
 export function createCaseState(startMs: number): CaseState {
@@ -131,13 +126,13 @@ export function recordAdmitted(conversation: Conversation, copy: { readonly seq:
     if (!conversation.arrivedAtMs.has(copy.seq)) {
         conversation.arrivedAtMs.set(copy.seq, nowMs);
     }
-    conversation.lives.at(-1)!.arrivedSeqs.add(copy.seq);
+    const life = conversation.lives.at(-1)!;
+    life.arrivedAtMs.set(copy.seq, life.arrivedAtMs.get(copy.seq) ?? nowMs);
     for (let seq = copy.foundThrough + 1; seq < copy.seq; seq += 1) {
         if (conversation.forOthers.has(seq) && !conversation.saidForOthersAtMs.has(seq)) {
             conversation.saidForOthersAtMs.set(seq, nowMs);
         }
     }
-    conversation.lives.at(-1)!.firstMetSeq ??= copy.seq;
 }
 
 /**
@@ -157,8 +152,6 @@ export function checkGaps(state: CaseState, positions: ReadonlyMap<Conversation,
         if (position === undefined) {
             continue;
         }
-        const life = conversation.lives.at(-1)!;
-        life.knownFromSeq ??= Math.min(position.lastContiguousSeq + 1, life.firstMetSeq ?? Infinity);
         const open = toOpenSeqs(position);
         for (const seq of [...conversation.open.keys()].filter((seq) => !open.includes(seq))) {
             conversation.open.delete(seq);
@@ -189,26 +182,20 @@ function toOpenSeqs(position: ALOrderingTrackSnapshot): readonly number[] {
 }
 
 /**
- * Records each sequence told, and checks that its reason can be true: given up no earlier than 7 s after the gap opened,
- * only for one that never reached the page's store and never below where a page with no stored position started;
- * expired only for one that did, once its lifetime passed; replaced only where a newer message could replace it;
- * refused only where the page refused it at delivery; and nothing for one a record the page admitted said was sent only
- * to others. A start is told once a life met its first copy, and only below it.
+ * Records each sequence told, and checks that its reason can be true: given up no earlier than 7 s after the gap opened
+ * and only for one that never reached the page's store; expired only for one that did, once its lifetime passed;
+ * replaced only where a newer message could replace it; refused only where the page refused it at delivery; and nothing
+ * for one a record the page admitted said was sent only to others. A start is recorded here and judged at the end.
  */
 export function recordToldSkip(conversation: Conversation, skip: ToldSkip, state: CaseState): void {
     const nowMs = Date.now();
     const life = conversation.lives.length - 1;
     if (skip.reason === 'started-here') {
-        recordToldStart(conversation, skip, state);
+        conversation.told.push({ seq: skip.throughSeq, reason: 'started-here', life, look: state.looks });
         return;
     }
     for (let seq = skip.fromSeq; seq <= skip.throughSeq; seq += 1) {
         conversation.told.push({ seq, reason: skip.reason, life, look: state.looks });
-        const { fresh, firstMetSeq } = conversation.lives[life]!;
-        if (skip.reason === 'gave-up' && fresh && seq < (firstMetSeq ?? Infinity)) {
-            state.faults.add('gave-up-before-start');
-            continue;
-        }
         const openedAtMs = conversation.openedAtMs.get(seq);
         if (skip.reason === 'gave-up' && (openedAtMs === undefined || nowMs - openedAtMs < GIVE_UP_FLOOR_MS)) {
             state.faults.add('given-up-early');
@@ -222,23 +209,13 @@ export function recordToldSkip(conversation: Conversation, skip: ToldSkip, state
     }
 }
 
-/** The one notice that the conversation starts at the first copy this life met, as ruled on 2026-12-17. */
-function recordToldStart(conversation: Conversation, skip: ToldSkip, state: CaseState): void {
-    const life = conversation.lives.length - 1;
-    const { firstMetSeq } = conversation.lives[life]!;
-    if (firstMetSeq === undefined || skip.throughSeq >= firstMetSeq) {
-        state.faults.add('wrong-start');
-    }
-    conversation.told.push({ seq: skip.throughSeq, reason: 'started-here', life, look: state.looks });
-}
-
 function isReasonTrue(
     conversation: Conversation,
     told: { readonly seq: number; readonly reason: Exclude<ToldSkipReason, 'started-here'>; },
     nowMs: number
 ): boolean {
     const { seq, reason } = told;
-    const arrived = conversation.lives.at(-1)!.arrivedSeqs.has(seq);
+    const arrived = conversation.lives.at(-1)!.arrivedAtMs.has(seq);
     switch (reason) {
         case 'gave-up':
             return !arrived;
@@ -254,10 +231,10 @@ function isReasonTrue(
 /**
  * What the case promised, for each conversation: the last copy delivered, nothing out of order on a page, no resync;
  * each store's final position readable and at least its highest delivery; every sequence of its own that a page passed,
- * from the first it could know of, delivered or told; one refused at delivery told; none told twice, but one a
+ * from where its life started, delivered or told; one refused at delivery told; none told twice, but one a
  * `local-inbox` page closed while telling; none delivered twice in one store's life, or delivered and told, but where a
- * refused completion commit left the store not knowing. A life with no stored position that met its first copy above
- * one of the page's own tells one start. Then every stage that did not take place.
+ * refused completion commit left the store not knowing. Each life tells where it started, as `toStartFaults` says. Then
+ * every stage that did not take place.
  */
 export function toOutcomeFaults(state: CaseState, stages: ReadonlySet<Stage>): readonly string[] {
     const faults = new Set(state.faults);
@@ -269,7 +246,7 @@ export function toOutcomeFaults(state: CaseState, stages: ReadonlySet<Stage>): r
         for (const fault of toDeliveryFaults(conversation, deliveries)) {
             faults.add(fault);
         }
-        for (const fault of toToldFaults(conversation, new Set(deliveries.map((delivery) => delivery.seq)), state)) {
+        for (const fault of toToldFaults(conversation, deliveries, state)) {
             faults.add(fault);
         }
     }
@@ -294,7 +271,7 @@ function toDeliveryFaults(conversation: Conversation, deliveries: readonly Deliv
         if (seqs.some((seq, index) => seqs.indexOf(seq) !== index && !conversation.refusedCompletions.has(seq))) {
             faults.push('twice');
         }
-        if (life.firstMetSeq !== undefined && (position === undefined || position < Math.max(0, ...seqs))) {
+        if (life.arrivedAtMs.size > 0 && (position === undefined || position < Math.max(0, ...seqs))) {
             faults.push('position-unread');
         }
     }
@@ -305,8 +282,9 @@ function isOutOfOrder(deliveries: readonly Delivery[]): boolean {
     return deliveries.some((delivery, index) => index > 0 && delivery.seq < deliveries[index - 1]!.seq);
 }
 
-function toToldFaults(conversation: Conversation, delivered: ReadonlySet<number>, state: CaseState): readonly string[] {
+function toToldFaults(conversation: Conversation, deliveries: readonly Delivery[], state: CaseState): readonly string[] {
     const faults: string[] = [];
+    const delivered = new Set(deliveries.map((delivery) => delivery.seq));
     const skips = conversation.told.filter((event) => event.reason !== 'started-here');
     if (skips.some((event) => delivered.has(event.seq) && !conversation.refusedCompletions.has(event.seq))) {
         faults.push('delivered-and-told');
@@ -316,21 +294,67 @@ function toToldFaults(conversation: Conversation, delivered: ReadonlySet<number>
     }
     const told = new Set(skips.map((event) => event.seq));
     for (const [index, life] of conversation.lives.entries()) {
-        const starts = conversation.told.filter((event) => event.reason === 'started-here' && event.life === index);
-        if (starts.length > 1) {
-            faults.push('told-twice');
+        const lifeTold = conversation.told.filter((event) => event.life === index);
+        const startSeq = toStartSeq(conversation, life, { deliveries: deliveries.filter((delivery) => delivery.life === index), told: lifeTold });
+        faults.push(...toStartFaults(lifeTold, startSeq));
+        if (isStartedAboveAWaitedCopy(life, startSeq)) {
+            faults.push('started-too-early');
         }
-        const ownBefore = Array.from({ length: (life.firstMetSeq ?? 1) - 1 }, (_, offset) => offset + 1).some((seq) => !conversation.forOthers.has(seq));
-        if (life.fresh && ownBefore && starts.length === 0) {
-            faults.push('start-untold');
-        }
-        const fromSeq = Math.max(1, life.knownFromSeq ?? 1, starts[0] === undefined ? (life.fresh ? life.firstMetSeq ?? 1 : 1) : starts[0].seq + 1);
-        for (let seq = fromSeq; seq <= (life.position ?? 0); seq += 1) {
+        for (let seq = startSeq ?? Infinity; seq <= (life.position ?? 0); seq += 1) {
             if (delivered.has(seq) || told.has(seq) || conversation.forOthers.has(seq)) {
                 continue;
             }
             faults.push(conversation.refusedAtDelivery.has(seq) ? 'refused-untold' : 'passed-untold');
         }
+    }
+    return faults;
+}
+
+/**
+ * Where a life started the conversation: the first copy that reached its store and that it delivered, refused at
+ * delivery, or told skipped for a reason of its own; failing those, the first its position passed silently. A life
+ * begins with no stored position, the first life of a page too, so below that copy it cannot know what was delivered,
+ * lost or sent before the page joined. A copy below it that arrives within the ordinary wait is delivered instead.
+ */
+function toStartSeq(
+    conversation: Conversation,
+    life: StoreLife,
+    passedBy: { readonly deliveries: readonly Delivery[]; readonly told: readonly ToldEvent[]; }
+): number | undefined {
+    const passed = [
+        ...passedBy.deliveries.map((delivery) => delivery.seq),
+        ...passedBy.told.filter((event) => event.reason !== 'gave-up' && event.reason !== 'started-here').map((event) => event.seq),
+        ...conversation.refusedAtDelivery
+    ].filter((seq) => life.arrivedAtMs.has(seq));
+    const passedSilently = [...life.arrivedAtMs.keys()].filter((seq) => seq <= (life.position ?? 0));
+    return passed.length > 0 ? Math.min(...passed) : passedSilently.length > 0 ? Math.min(...passedSilently) : undefined;
+}
+
+/** Whether a copy below the start reached the life's store within the ordinary wait after its first copy did. */
+function isStartedAboveAWaitedCopy(life: StoreLife, startSeq: number | undefined): boolean {
+    const firstAtMs = Math.min(...life.arrivedAtMs.values());
+    return [...life.arrivedAtMs].some(([seq, atMs]) => seq < (startSeq ?? 0) && atMs - firstAtMs < GIVE_UP_FLOOR_MS);
+}
+
+/**
+ * As ruled on 2026-12-17 (plan section 2, "Starts here"): a start above 1 is told once, through the sequence before
+ * it, whether a record said the ones below went to others or not; no start is told at 1 or before any; and nothing
+ * below the start is given up.
+ */
+function toStartFaults(told: readonly ToldEvent[], startSeq: number | undefined): readonly string[] {
+    const faults: string[] = [];
+    const starts = told.filter((event) => event.reason === 'started-here');
+    if ((startSeq ?? 1) > 1 && starts.length === 0) {
+        faults.push('start-untold');
+    }
+    if (starts.length > 1) {
+        faults.push('told-twice');
+    }
+    if (starts.some((event) => event.seq !== (startSeq ?? 1) - 1 || startSeq === 1 || startSeq === undefined)) {
+        faults.push('wrong-start');
+    }
+    if (told.some((event) => event.reason === 'gave-up' && event.seq < (startSeq ?? Infinity))) {
+        faults.push('gave-up-before-start');
     }
     return faults;
 }

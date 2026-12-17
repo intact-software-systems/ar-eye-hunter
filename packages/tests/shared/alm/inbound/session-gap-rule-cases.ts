@@ -83,6 +83,9 @@ async function runSchedule(run: CaseRun): Promise<void> {
 }
 
 async function admitArrival(run: CaseRun, arrival: Staging['arrivals'][number]): Promise<void> {
+    if (run.sent[0]!.arrivedAtMs.size === 0 && arrival.seq > 1 && arrival.foundThrough === 0) {
+        run.state.fired.add('late-join');
+    }
     const lane = run.lanes[Math.floor(run.laneDraw() * run.lanes.length)]!;
     for (const conversation of run.sent) {
         await admitCopy(run, { lane, conversation, msg: arrival.copy(conversation.orderingKey), foundThrough: arrival.foundThrough });
@@ -109,7 +112,7 @@ async function reloadPage(run: CaseRun, stage: 'reload-kept' | 'reload-fresh' | 
     const fresh = toStores(run.input, run.staging, run.state.conversations[0]!.lives.length);
     run.stores = [fresh, fresh];
     for (const conversation of run.state.conversations) {
-        conversation.lives.push(createStoreLife(true));
+        conversation.lives.push(createStoreLife());
         conversation.open.clear();
     }
     openPages(run, [0, 1]);

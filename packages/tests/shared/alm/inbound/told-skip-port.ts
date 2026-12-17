@@ -4,7 +4,7 @@ import type { CreateInboundTestRuntimeInput } from '../inbound-runtime-test-fixt
  * Why a session tells its app it moved past sequences it will never deliver. Two reasons were ruled on 2026-12-17 and
  * carry working names until slice 2 decides them: `held-message-refused`, for a held message the page refuses at
  * delivery, and `started-here`, the one notice of a page with no stored position that the conversation starts at the
- * first copy it met; that notice's `throughSeq` is the sequence before it.
+ * first copy it delivered or skipped; that notice's `throughSeq` is the sequence before it.
  */
 export type ToldSkipReason = 'gave-up' | 'held-message-expired' | 'held-message-replaced' | 'held-message-refused' | 'started-here';
 

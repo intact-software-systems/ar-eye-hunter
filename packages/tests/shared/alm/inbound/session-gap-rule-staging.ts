@@ -24,6 +24,7 @@ import { session, withoutRepair, type SessionCopy } from './session-copies.ts';
  * - `refused-at-delivery`: a conversation of its own, whose first copy the page refuses for good at its delivery, as a
  *   plan fences a sender's membership (`membership-fenced`).
  * - `two-conversations`: the same copies also under a second key.
+ * - `late-join`: the page joins at 5; the sender sent 1 to 4 before it, so the record of 5 names 0 as its prior.
  * - `closed-while-telling`: every copy is `local-inbox`, and the page closes while it tells its app of its first skip,
  *   then opens again on its stores (IndexedDB only).
  */
@@ -45,6 +46,7 @@ export type Stage =
     | 'reload-during-away'
     | 'refused-at-delivery'
     | 'two-conversations'
+    | 'late-join'
     | 'closed-while-telling';
 
 /** How one case of a session's ordered conversation is staged. */
@@ -57,6 +59,8 @@ export interface SessionGapRuleCase {
     readonly withoutRepair: number;
     readonly stages: readonly Stage[];
 }
+
+const LATE_JOIN_SEQ = 5;
 
 /** The product's track lifetime; `away-listener` draws a short one instead. */
 export const TRACK_TTL_MS = 3_600_000;
@@ -134,9 +138,10 @@ export function stageSessionGapRuleCase(input: SessionGapRuleCase): Staging {
     // A short conversation of short-lived copies whose first copy comes late leaves a page at its track's start whose
     // held copies all expired, as a page sent only a few sequences is.
     const short = burst === undefined && random() < 0.25;
-    const lastSeq = burst !== undefined ? burst.from + burst.length + 6 : short ? 3 + Math.floor(random() * 4) : 24;
+    const joinSeq = stages.has('late-join') ? LATE_JOIN_SEQ : 1;
+    const lastSeq = burst !== undefined ? burst.from + burst.length + 6 : short ? joinSeq + 2 + Math.floor(random() * 4) : 24;
     const durability = stages.has('closed-while-telling') ? 'local-inbox' : undefined;
-    const { arrivals, forOthers, ownLastSeq } = stageCopies(input, random, { burst, short, lastSeq, durability });
+    const { arrivals, forOthers, ownLastSeq } = stageCopies(input, random, { burst, short, lastSeq, durability, joinSeq });
     arrivals.sort((left, right) => left.atMs - right.atMs);
     const endMs = lastSeq * 150 + 12_000;
     const times = createRandom(input.seed + 104_729);
@@ -187,15 +192,25 @@ interface Copies {
 function stageCopies(
     input: SessionGapRuleCase,
     random: () => number,
-    shape: { readonly burst: Burst | undefined; readonly short: boolean; readonly lastSeq: number; readonly durability: SessionCopy['durability']; }
+    shape: {
+        readonly burst: Burst | undefined;
+        readonly short: boolean;
+        readonly lastSeq: number;
+        readonly durability: SessionCopy['durability'];
+        readonly joinSeq: number;
+    }
 ): Copies {
-    const { burst, short, lastSeq, durability } = shape;
+    const { burst, short, lastSeq, durability, joinSeq } = shape;
     const arrivals: Arrival[] = [];
     const forOthers = new Set<number>();
     let priorSeq = 0;
     for (let seq = 1; seq <= lastSeq; seq += 1) {
+        if (seq < joinSeq) {
+            forOthers.add(seq);
+            continue;
+        }
         const inBurst = burst !== undefined && seq >= burst.from && seq < burst.from + burst.length;
-        if (seq > 1 && !inBurst && random() < input.forOthers) {
+        if (seq > joinSeq && !inBurst && random() < input.forOthers) {
             forOthers.add(seq);
             continue;
         }
@@ -203,7 +218,7 @@ function stageCopies(
         priorSeq = seq;
         const ttlMs = short || random() < 0.35 ? 300 + Math.floor(random() * 2_700) : random() < 0.5 ? 30_000 : 60_000;
         const repairs = random() >= input.withoutRepair;
-        const recorded = random() >= 0.2;
+        const recorded = random() >= 0.2 || seq === joinSeq;
         const supersedenceKey = random() < 0.15 ? 'feed' : undefined;
         const foundThrough = recorded ? prior : seq - 1;
         const copy = (orderingKey: string): ALMessage => {
@@ -220,10 +235,10 @@ function stageCopies(
             continue;
         }
         const fate = random();
-        if (fate < 0.15 && seq > 1) {
+        if (fate < 0.15 && seq > joinSeq) {
             continue;
         }
-        const atMs = short && seq === 1
+        const atMs = short && seq === joinSeq
             ? sentAtMs + 4_000 + Math.floor(random() * 5_000)
             : fate < 0.35
             ? sentAtMs + Math.floor(random() * 9_000)
@@ -311,6 +326,7 @@ export function drawStages(seed: number, storage: InboundTestStorage): readonly 
         ...(away === undefined ? [] : [away, ...draw(0.3, 'reload-during-away')]),
         ...draw(0.2, 'refused-at-delivery'),
         ...draw(0.15, 'two-conversations'),
+        ...draw(0.15, 'late-join'),
         ...(storage === 'indexeddb' ? draw(0.3, 'closed-while-telling') : [])
     ];
 }

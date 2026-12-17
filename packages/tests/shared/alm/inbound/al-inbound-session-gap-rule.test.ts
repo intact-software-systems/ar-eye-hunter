@@ -28,6 +28,7 @@ const CASES: readonly SessionGapRuleCase[] = [
     { ...ONE, seed: 1, stages: ['quiet', 'refuses-commits', 'wake-ups-removed-while-closed', 'away-throttled', 'replaced'] },
     { ...ONE, seed: 2, stages: ['reload-fresh', 'wake-ups-expired-while-asleep', 'away-sender', 'reload-during-away', 'refused-at-delivery'] },
     { ...ONE, seed: 3, stages: ['reload-kept', 'away-listener', 'two-conversations'] },
+    { ...ONE, seed: 4, stages: ['late-join'] },
     { ...ONE, seed: 6, stages: ['away-sender', 'reload-during-away'] },
     { ...LANES_FOR_OTHERS, seed: 1, stages: ['sleep', 'wake-ups-removed-while-asleep', 'refuses-commits', 'away-failing'] },
     { ...LANES_FOR_OTHERS, seed: 2, stages: ['away-listener'] },
