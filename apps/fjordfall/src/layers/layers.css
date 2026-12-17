@@ -125,3 +125,27 @@
     .starter-picker > svg { grid-column:1; grid-row:1/6; width:100%; max-height:80dvh; }
     .starter-picker > :not(svg) { grid-column:2; }
 }
+
+.drawing-settings > .drawing-scroll {
+    display: flex;
+    flex-direction: column;
+    gap: 8px;
+    overflow-y: auto;
+    overscroll-behavior: contain;
+    flex-shrink: 1;
+    padding: 4px;
+    margin: -4px;
+}
+.drawing-scroll > * { flex-shrink: 0; }
+.drawing-scroll fieldset {
+    min-width: 0;
+    gap: 4px;
+    border: 1px solid var(--line);
+    border-radius: 10px;
+    margin: 0;
+    padding: 0 10px 10px;
+}
+.drawing-scroll legend { color: var(--mint); }
+.drawing-scroll input[type=checkbox] { width: 44px; margin: 0; }
+.drawing-scroll select { height: 44px; }
+.drawing-scroll :focus-visible { outline-offset: -3px; }

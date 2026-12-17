@@ -2,7 +2,8 @@
 
 [The Magic Workshop](fjordfall-magic-workshop.md) expands drawing and
 modelling. Players can now turn a model in a larger phone workspace,
-compare a filled body with the original outline and keep selected holes.
+see a drawing rise from paper, compare shapes, keep selected holes and
+change the thickness of a single wing.
 
 ## A living imagination playground
 

@@ -18,13 +18,13 @@ export function computeOutlineRegions(drawing: Drawing): readonly OutlineRegion[
     for (const pixel of visited) {
         boundary.push(...neighbours(pixel));
     }
-    const outerInk = new Set(floodPixels(grid, boundary, true));
+    const outerInk = floodPixels(boundary, (pixel) => Boolean(grid[pixel]));
     const regions: OutlineRegion[] = [];
     for (let id = 0; id < AREA; id++) {
         if (grid[id] || visited.has(id)) {
             continue;
         }
-        const pixels = floodPixels(grid, [id], false);
+        const pixels = [...floodPixels([id], (pixel) => !grid[pixel])];
         for (const pixel of pixels) {
             visited.add(pixel);
         }
@@ -40,7 +40,7 @@ export function neighbours(i: number) {
 
 // Seeding every edge from one virtual empty border also reaches disconnected bays.
 export function computeExterior(grid: readonly number[]) {
-    return new Set(floodPixels(grid, borderPixels(), false));
+    return floodPixels(borderPixels(), (pixel) => !grid[pixel]);
 }
 
 function borderPixels() {
@@ -51,18 +51,16 @@ function borderPixels() {
     return border;
 }
 
-function floodPixels(grid: readonly number[], seeds: readonly number[], painted: boolean) {
+export function floodPixels(seeds: readonly number[], includes: (pixel: number) => boolean) {
     const visited = new Set<number>();
-    const queue: number[] = [];
     function visit(pixel: number) {
-        if (pixel >= 0 && pixel < AREA && Boolean(grid[pixel]) === painted && !visited.has(pixel)) {
+        if (pixel >= 0 && pixel < AREA && !visited.has(pixel) && includes(pixel)) {
             visited.add(pixel);
-            queue.push(pixel);
         }
     }
     seeds.forEach(visit);
-    for (const pixel of queue) {
+    for (const pixel of visited) {
         neighbours(pixel).forEach(visit);
     }
-    return queue;
+    return visited;
 }

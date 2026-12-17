@@ -1,4 +1,7 @@
 import { type RefObject } from 'react';
+
+import { jsonEquals } from '@shared/repository/state-utils.ts';
+
 import type { DrawingFeed } from '../../layers/live-drawing.tsx';
 import {
     bindWheel,
@@ -173,9 +176,14 @@ export class BoardGesture {
         if (!this.path) {
             return sketch;
         }
-        const stroke = {
+        const stroke: Stroke = {
             symmetry: this.options.symmetry,
             size: this.options.width || undefined,
+            steady: this.options.steady,
+            taper: this.options.taper,
+            curve: this.options.curve,
+            join: this.options.join,
+            tolerance: this.options.tolerance,
             tool: this.tool,
             ink: this.studio.snapshot().ink,
             pressures: this.path.pressures,
@@ -186,12 +194,17 @@ export class BoardGesture {
 
     private commit(base: FjordWorld) {
         const { world } = this.studio.snapshot();
-        if (base === world) {
-            this.studio.paint(this.preview(this.studio.sketch));
+        const item = base.objects.find((entry) => entry.id === this.object);
+        const source = item?.sketch ?? base.sketch;
+        const sketch = this.preview(source);
+        if (this.tool === 'Fill' && this.options.tolerance && jsonEquals(source, sketch)) {
+            this.studio.message('Nothing filled. Tap another colour or check for a wider gap.');
             return;
         }
-        const item = base.objects.find((entry) => entry.id === this.object);
-        const sketch = this.preview(item?.sketch ?? base.sketch);
+        if (base === world) {
+            this.studio.paint(sketch);
+            return;
+        }
         const proposal = item ? replaceObject(base, { ...item, sketch }) : { ...base, sketch };
         mergeWorld(base, world, proposal).fold<void>(
             (notice) => this.studio.message(notice),

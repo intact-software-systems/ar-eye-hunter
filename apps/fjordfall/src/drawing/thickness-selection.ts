@@ -1,6 +1,6 @@
 import { selectArea } from '../layers/drawing-selection.ts';
-import { connected } from '../materials/pixel-pattern.ts';
 import { AREA, GRID_SIZE } from './extrusion.ts';
+import { floodPixels } from './outline-regions.ts';
 import { computeRoundSections, type ColumnThickness } from './round-sections.ts';
 
 export interface ThicknessSelectionEdit {
@@ -24,7 +24,7 @@ export function computeThicknessSelection(
         return current;
     }
     if (mode === 'Pick') {
-        return grid[start] ? [...connected({ inks: grid, width: GRID_SIZE }, start)] : current;
+        return grid[start] ? [...floodPixels([start], (pixel) => grid[pixel] === grid[start])] : current;
     }
     const selected = new Set(current.filter((pixel) => grid[pixel]));
     const { left, top, width, height } = selectArea(start, end);

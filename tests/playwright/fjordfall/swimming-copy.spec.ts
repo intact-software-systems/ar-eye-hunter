@@ -25,10 +25,12 @@ test('preview a painted boot and confirm a smaller swimmer without shrinking the
     const preview = page.getByLabel('Swimming preview');
     await expect(preview).toBeVisible();
     await button(page, 'Pause preview').click();
-    await expect.poll(async () => page.evaluate(hasDrawingAndWater, {
-        bytes: (await preview.screenshot()).toString('base64'),
-        drawing: 'boot' as const
-    })).toBe(true);
+    await expect.poll(async () =>
+        page.evaluate(hasDrawingAndWater, {
+            bytes: (await preview.screenshot()).toString('base64'),
+            drawing: 'boot' as const
+        })
+    ).toBe(true);
     await expect(page.getByText('Swimming copy · 75%')).toBeVisible();
     await picture(page, 'swimming-boot');
     await button(page, 'Choose world').click();
@@ -51,7 +53,6 @@ test('preview a painted boot and confirm a smaller swimmer without shrinking the
     expect(world.terrain?.landscape).toBe('Archipelago');
     expect(world.objects).toMatchObject([{ scale: .75, turns: 0, swim: { mode: 'Free swim' } }]);
     await button(page, 'Fjordfall · 0 objects · 2').click();
-    await button(page, 'Create').click();
     await button(page, 'Place in world').click();
     await expect(page.getByLabel('Creation size')).toHaveValue('1');
     await button(page, 'Cancel').click();

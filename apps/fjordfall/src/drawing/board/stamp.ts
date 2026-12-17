@@ -12,10 +12,18 @@ export function reflections(point: number, symmetry: Stroke['symmetry']) {
     }
     return points;
 }
-function stamp(grid: number[], point: { x: number; y: number; pressure?: number; }, stroke: Stroke) {
-    const { x, y, pressure } = point;
+interface StampPoint {
+    readonly x: number;
+    readonly y: number;
+    readonly pressure?: number;
+    readonly progress?: number;
+}
+
+function stamp(grid: number[], point: StampPoint, stroke: Stroke) {
+    const { x, y, pressure, progress } = point;
     const size = stroke.size ?? (pressure !== undefined ? 9 : stroke.tool === 'Brush' ? 3 : 1);
-    const radius = stroke.tool === 'Pencil' ? 0 : Math.round(Math.floor(size / 2) * (pressure ?? 1));
+    const taper = progress === undefined ? 1 : Math.min(1, progress * 3, (1 - progress) * 3);
+    const radius = stroke.tool === 'Pencil' ? 0 : Math.round(Math.floor(size / 2) * (pressure ?? 1) * taper);
     const ink = stroke.tool === 'Eraser' ? 0 : stroke.ink;
     for (let row = Math.max(0, y - radius); row <= Math.min(GRID_SIZE - 1, y + radius); row++) {
         for (let column = Math.max(0, x - radius); column <= Math.min(GRID_SIZE - 1, x + radius); column++) {
@@ -37,6 +45,8 @@ interface Segment {
     readonly to: number;
     readonly start?: number;
     readonly end?: number;
+    readonly fromProgress?: number;
+    readonly toProgress?: number;
 }
 export function segment(grid: number[], ends: Segment, stroke: Stroke) {
     const { from: a, to: b, start, end } = ends;
@@ -47,7 +57,14 @@ export function segment(grid: number[], ends: Segment, stroke: Stroke) {
         const pressure = start !== undefined && end !== undefined && Number.isFinite(start) && Number.isFinite(end)
             ? Math.max(0, Math.min(1, ((length - i) * start + i * end) / length))
             : undefined;
-        stamp(grid, { x: Math.round(x + i * dx / length), y: Math.round(y + i * dy / length), pressure }, stroke);
+        const progress = ends.fromProgress !== undefined && ends.toProgress !== undefined
+            ? ((length - i) * ends.fromProgress + i * ends.toProgress) / length
+            : undefined;
+        stamp(
+            grid,
+            { x: Math.round(x + i * dx / length), y: Math.round(y + i * dy / length), pressure, progress },
+            stroke
+        );
     }
 }
 export function outline(grid: number[], stroke: Stroke) {

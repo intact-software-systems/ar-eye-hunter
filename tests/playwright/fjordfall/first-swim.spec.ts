@@ -56,7 +56,6 @@ test('release a swimming copy and keep the original drawing private', async ({ p
     expect(world.objects).toHaveLength(1);
     expect(world.objects[0].swim?.mode).toBe('Free swim');
     await button(page, 'Fjordfall · 0 objects · 2').click();
-    await button(page, 'Create').click();
     await expect(button(page, 'Bring to life')).toBeVisible();
     const original = await worldFile(page);
     expect(original.world.objects).toEqual([]);
@@ -140,7 +139,6 @@ test('return to the saved lagoon and release another independent swimmer', async
         if (choice === 'Archipelago') {
             await button(page, 'Worlds').click();
             await button(page, 'Fjordfall · 0 objects · 2').click();
-            await button(page, 'Create').click();
         }
     }
     await page.reload();

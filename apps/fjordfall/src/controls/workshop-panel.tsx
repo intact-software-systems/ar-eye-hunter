@@ -202,10 +202,12 @@ function WorkshopTools({ studio, item, audio, active, children, choose }: ToolsP
         case 'Shape':
             return (
                 <>
-                    <button onClick={() => choose('Sculpt')}>
-                        <Hammer />Sculpt
-                    </button>
-                    {!studio.room && <button onClick={() => studio.outline('open')}>Preview shape</button>}
+                    <div className="row">
+                        <button onClick={() => choose('Sculpt')}>
+                            <Hammer />Sculpt
+                        </button>
+                        {!studio.room && <button onClick={() => studio.outline('open')}>Preview shape</button>}
+                    </div>
                     <Depth {...focus} />
                     {children}
                     <PhysicalProperties {...focus} />

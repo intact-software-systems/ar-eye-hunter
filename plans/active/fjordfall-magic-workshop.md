@@ -9,11 +9,15 @@ and fly it home. A child should be able to do this on a phone without knowing
 what extrusion means.
 
 This is the drawing and modelling expansion of [Fjordfall](fjordfall.md).
-The ten phases below describe the intended experience. The first two slices
-are available in the [workshop](../../apps/fjordfall/README.md#from-drawing-to-workshop).
+The ten phases below describe the intended experience. Try the first four
+phases in the [workshop](../../apps/fjordfall/README.md#from-drawing-to-workshop).
 The [phone view](../../apps/fjordfall/first-play/phone-create-actions.png)
 keeps the whole creation in sight. A [shape preview](../../apps/fjordfall/first-play/phone-outline.png)
 lets the player fill a body while keeping a tail open.
+Give [one wing](../../apps/fjordfall/first-play/phone-wing-thickness.png)
+a thinner profile, [watch the drawing rise](../../apps/fjordfall/first-play/phone-rise.png)
+and compare the [hollow shell](../../apps/fjordfall/first-play/phone-hollow.png)
+with a solid shape.
 
 ## What needs to change
 

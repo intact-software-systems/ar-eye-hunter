@@ -1,5 +1,6 @@
 import { useRef, useState } from 'react';
-import { symmetries } from '../drawing/board/stroke.ts';
+
+import { symmetries, type Stroke } from '../drawing/board/stroke.ts';
 import { PatternStudio } from '../materials/pattern-studio.tsx';
 import type { Studio } from '../world/studio.ts';
 import { RepairPreview } from './repair-preview.tsx';
@@ -11,29 +12,47 @@ export interface DrawingOptions {
     readonly symmetry: typeof symmetries[number];
     readonly grid: boolean;
     readonly live: boolean;
+    readonly steady: boolean;
+    readonly taper: boolean;
+    readonly curve: boolean;
+    readonly join: boolean;
+    readonly tolerance: 0 | 1 | 2;
 }
-interface OptionsProps {
-    readonly studio: Studio;
-    readonly layer: string;
+
+interface DrawingSettings {
     readonly options: DrawingOptions;
     readonly change: (value: DrawingOptions) => void;
+}
+
+interface OptionsProps extends DrawingSettings {
+    readonly studio: Studio;
+    readonly layer: string;
     readonly starters: () => void;
     readonly fit: () => void;
 }
+
+interface AssistProps extends DrawingSettings {
+    readonly tool: Stroke['tool'];
+}
+
 export function DrawingOptionsMenu({ starters, studio, layer, options, change, fit }: OptionsProps) {
     const [editing, edit] = useState<'options' | 'selection' | 'repair'>('options');
     const panel = useRef<HTMLDialogElement>(null);
+    const tool = studio.snapshot().drawTool;
+    const custom = options.pressure || options.width !== 0 || options.symmetry !== 'Off' ||
+        (tool === 'Brush' && (options.steady || options.taper || options.join)) ||
+        (tool === 'Line' && (options.curve || options.join)) || (tool === 'Fill' && options.tolerance > 0);
+    function close() {
+        panel.current?.close();
+    }
     return (
         <>
             <button
                 aria-label="Drawing options"
                 aria-haspopup="dialog"
                 className="drawing-options"
-                data-custom={options.pressure || options.width !== 0 || options.symmetry !== 'Off'}
-                onClick={() => {
-                    edit('options');
-                    panel.current?.showModal();
-                }}
+                data-custom={custom}
+                onClick={() => panel.current?.showModal()}
             >
                 Options
             </button>
@@ -44,96 +63,198 @@ export function DrawingOptionsMenu({ starters, studio, layer, options, change, f
                 className="drawing-settings"
             >
                 {editing === 'repair'
-                    ? <RepairPreview studio={studio} layer={layer} close={() => panel.current?.close()} />
+                    ? <RepairPreview studio={studio} layer={layer} close={close} />
                     : editing === 'selection'
-                    ? <SelectionEditor studio={studio} layer={layer} close={() => panel.current?.close()} />
+                    ? <SelectionEditor studio={studio} layer={layer} close={close} />
                     : (
                         <>
-                            <div className="row">
-                                <strong>Drawing options</strong>
-                                {!studio.selection && (
+                            <div className="drawing-scroll">
+                                <div className="row">
+                                    <strong>Drawing options</strong>
+                                    {!studio.selection && (
+                                        <button
+                                            onClick={() => {
+                                                close();
+                                                starters();
+                                            }}
+                                        >
+                                            Starters
+                                        </button>
+                                    )}
+                                </div>
+                                <DrawingAssists tool={tool} options={options} change={change} />
+                                <StrokeOptions options={options} change={change} />
+                                <BoardOptions options={options} change={change} />
+                                <div className="layer-pair">
+                                    <button onClick={() => edit('selection')}>Select area</button>
+                                    <button onClick={() => edit('repair')}>Repair outline</button>
+                                    {!studio.selection && (
+                                        <PatternStudio
+                                            studio={studio}
+                                            layer={layer}
+                                            finish={close}
+                                        />
+                                    )}
                                     <button
                                         onClick={() => {
-                                            panel.current?.close();
-                                            starters();
+                                            fit();
+                                            close();
                                         }}
                                     >
-                                        Starters
+                                        Fit drawing
                                     </button>
-                                )}
+                                </div>
                             </div>
-                            <label>
-                                Live 3D preview<input
-                                    type="checkbox"
-                                    checked={options.live}
-                                    onChange={(e) => change({ ...options, live: e.target.checked })}
-                                />
-                            </label>
-                            <div className="layer-pair">
-                                <button onClick={() => edit('selection')}>Select area</button>
-                                <button onClick={() => edit('repair')}>Repair outline</button>
-                                {!studio.selection && (
-                                    <PatternStudio
-                                        studio={studio}
-                                        layer={layer}
-                                        finish={() => panel.current?.close()}
-                                    />
-                                )}
-                            </div>
-                            <label>
-                                Stroke width<select
-                                    value={options.width}
-                                    onChange={(e) => change({ ...options, width: Number(e.target.value) })}
-                                >
-                                    <option value={0}>Tool default</option>
-                                    {[1, 3, 5, 7, 9].map((size) => <option key={size} value={size}>{size} px</option>)}
-                                </select>
-                            </label>
-                            <small>Sets the brush, eraser and shape outlines. Pencil always draws one pixel.</small>
-                            <label>
-                                Pen pressure<input
-                                    type="checkbox"
-                                    checked={options.pressure}
-                                    onChange={(event) => change({ ...options, pressure: event.target.checked })}
-                                />
-                            </label>
-                            {options.pressure && (
-                                <small>
-                                    {options.width === 1
-                                        ? 'Choose a wider stroke to vary pen pressure.'
-                                        : `Press harder to widen Brush or Eraser strokes from 1 to ${
-                                            options.width || 9
-                                        } pixels.`}
-                                </small>
-                            )}
-                            <label>
-                                Drawing symmetry<select
-                                    value={options.symmetry}
-                                    onChange={(e) =>
-                                        change({ ...options, symmetry: e.target.value as DrawingOptions['symmetry'] })}
-                                >
-                                    {symmetries.map((value) => <option key={value}>{value}</option>)}
-                                </select>
-                            </label>
-                            <label>
-                                Show drawing grid<input
-                                    type="checkbox"
-                                    checked={options.grid}
-                                    onChange={(e) => change({ ...options, grid: e.target.checked })}
-                                />
-                            </label>
-                            <button
-                                onClick={() => {
-                                    fit();
-                                    panel.current?.close();
-                                }}
-                            >
-                                Fit drawing
-                            </button>
-                            <button className="primary" onClick={() => panel.current?.close()}>Done</button>
+                            <button className="primary" onClick={close}>Done</button>
                         </>
                     )}
             </dialog>
+        </>
+    );
+}
+
+function DrawingAssists({ tool, options, change }: AssistProps) {
+    if (tool === 'Fill') {
+        return (
+            <>
+                <label>
+                    Fill gap tolerance
+                    <select
+                        value={options.tolerance}
+                        onChange={(event) => {
+                            const tolerance = Number(event.target.value);
+                            if (tolerance === 0 || tolerance === 1 || tolerance === 2) {
+                                change({ ...options, tolerance });
+                            }
+                        }}
+                    >
+                        <option value={0}>Exact</option>
+                        <option value={1}>1 pixel</option>
+                        <option value={2}>2 pixels</option>
+                    </select>
+                </label>
+                <small>
+                    Choose 1 or 2 pixels to close small gaps when you tap inside a shape. Exact fills all connected
+                    space.
+                </small>
+            </>
+        );
+    }
+    if (tool !== 'Brush' && tool !== 'Line') {
+        return <small>Choose Brush, Line or Fill for help with shaky strokes, curves or gaps.</small>;
+    }
+    return (
+        <fieldset>
+            <legend>{tool}</legend>
+            {tool === 'Brush'
+                ? (
+                    <>
+                        <label>
+                            Steady<input
+                                type="checkbox"
+                                checked={options.steady}
+                                onChange={(event) => change({ ...options, steady: event.target.checked })}
+                            />
+                        </label>
+                        <label>
+                            Taper<input
+                                type="checkbox"
+                                checked={options.taper}
+                                onChange={(event) => change({ ...options, taper: event.target.checked })}
+                            />
+                        </label>
+                        <small>
+                            Steady smooths wobbles.{' '}
+                            {options.width === 1 ? 'Choose a wider brush for Taper.' : 'Taper makes the ends thinner.'}
+                        </small>
+                    </>
+                )
+                : (
+                    <>
+                        <label>
+                            Curve<input
+                                type="checkbox"
+                                checked={options.curve}
+                                onChange={(event) => change({ ...options, curve: event.target.checked })}
+                            />
+                        </label>
+                        <small>Drag in an arc to bend the line.</small>
+                    </>
+                )}
+            <label>
+                Join ends<input
+                    type="checkbox"
+                    checked={options.join}
+                    onChange={(event) => change({ ...options, join: event.target.checked })}
+                />
+            </label>
+            <small>Connect Brush and Line ends to nearby matching ink.</small>
+        </fieldset>
+    );
+}
+
+function StrokeOptions({ options, change }: DrawingSettings) {
+    return (
+        <>
+            <label>
+                Stroke width<select
+                    value={options.width}
+                    onChange={(e) => change({ ...options, width: Number(e.target.value) })}
+                >
+                    <option value={0}>Tool default</option>
+                    {[1, 3, 5, 7, 9].map((size) => <option key={size} value={size}>{size} px</option>)}
+                </select>
+            </label>
+            <small>Sets the brush, eraser and shape outlines. Pencil always draws one pixel.</small>
+            <label>
+                Pen pressure<input
+                    type="checkbox"
+                    checked={options.pressure}
+                    onChange={(event) => change({ ...options, pressure: event.target.checked })}
+                />
+            </label>
+            {options.pressure && (
+                <small>
+                    {options.width === 1
+                        ? 'Choose a wider stroke to vary pen pressure.'
+                        : 'Press harder to widen Brush or Eraser strokes from 1 to ' + (options.width || 9) +
+                            ' pixels.'}
+                </small>
+            )}
+            <label>
+                Drawing symmetry<select
+                    value={options.symmetry}
+                    onChange={(event) => {
+                        const symmetry = symmetries.find((value) => value === event.target.value);
+                        if (symmetry) {
+                            change({ ...options, symmetry });
+                        }
+                    }}
+                >
+                    {symmetries.map((value) => <option key={value}>{value}</option>)}
+                </select>
+            </label>
+        </>
+    );
+}
+
+function BoardOptions({ options, change }: DrawingSettings) {
+    return (
+        <>
+            <label>
+                Live 3D preview<input
+                    type="checkbox"
+                    checked={options.live}
+                    onChange={(e) => change({ ...options, live: e.target.checked })}
+                />
+            </label>
+            <label>
+                Show drawing grid<input
+                    type="checkbox"
+                    checked={options.grid}
+                    onChange={(e) => change({ ...options, grid: e.target.checked })}
+                />
+            </label>
         </>
     );
 }

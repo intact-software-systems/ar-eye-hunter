@@ -61,3 +61,71 @@ it('only offers a body after a proposed join and never bridges a wider leak', ()
     expect(computeOutlineRegions(repairOutline(frame(4, 5), '').drawing)).toEqual([]);
     expect(source.grid[4]).toBe(0);
 });
+
+it('fills just the tapped pocket, repairing up to two matching pixels and leaving other leaks alone', () => {
+    const grid = computeStroke(frame(3, 4).grid, { tool: 'Rectangle', points: [16, 536], ink: 4 });
+    grid[19] = 0;
+    const stroke = { tool: 'Fill', points: [65], ink: 3 } as const;
+    expect(computeStroke(grid, { ...stroke, tolerance: 1 })).toEqual(grid);
+    const filled = computeStroke(grid, { ...stroke, tolerance: 2 });
+    expect(filled.filter((ink) => ink === 3)).toHaveLength(49);
+    expect([filled[3], filled[4], filled[19], filled[81], filled[4095]]).toEqual([13, 13, 0, 0, 0]);
+    expect(computeStroke(grid, { ...stroke, tolerance: 2, points: [4095] })).toEqual(grid);
+    expect(computeStroke(grid, { ...stroke, tolerance: 0 })[3]).toBe(3);
+});
+
+it('contains an interior leak while Exact reaches the whole background', () => {
+    const grid = computeStroke(createSketch().grid, { tool: 'Rectangle', ink: 1, points: [650, 1950] });
+    grid[660] = 0;
+    const stroke = { tool: 'Fill', ink: 2, points: [1300] } as const;
+    expect(computeStroke(grid, stroke).filter((ink) => ink === 2)).toHaveLength(4017);
+    const guarded = computeStroke(grid, { ...stroke, tolerance: 1 });
+    expect(guarded.filter((ink) => ink === 2)).toHaveLength(361);
+    expect(guarded[660]).toBe(1);
+    expect(guarded[0]).toBe(0);
+});
+
+it('handles reflected fills independently and refuses mismatched ink and oversized leaks', () => {
+    const grid = computeStroke(frame(4).grid, { tool: 'Rectangle', points: [55, 575], ink: 4 });
+    grid[59] = 0;
+    const stroke = { tool: 'Fill', points: [65], ink: 3, tolerance: 1, symmetry: 'Left and right' } as const;
+    const both = computeStroke(grid, stroke);
+    expect(both.filter((ink) => ink === 3)).toHaveLength(98);
+    expect([both[4], both[59]]).toEqual([13, 4]);
+    grid[60] = 2;
+    grid[3] = grid[5] = 0;
+    expect(computeStroke(grid, { ...stroke, tolerance: 2 })).toEqual(grid);
+});
+
+it.each([1, 2] as const)('closes only the tapped compartment across a %i-pixel divider gap', (tolerance) => {
+    const sketch = createSketch();
+    const frame = computeStroke(sketch.grid, { tool: 'Rectangle', points: [650, 1950], ink: 4 });
+    const grid = computeStroke(frame, { tool: 'Line', points: [660, 1940], ink: 4 });
+    grid[1300] = 0;
+    if (tolerance === 2) {
+        grid[1364] = 0;
+    }
+    const stroke = { tool: 'Fill', points: [1295], ink: 6 } as const;
+    const filled = computeStroke(grid, { ...stroke, tolerance });
+    expect(filled.filter((ink) => ink === 6)).toHaveLength(171);
+    expect([filled[1300], filled[1364], filled[1305]]).toEqual([4, 4, 0]);
+    expect(computeStroke(grid, stroke)[1305]).toBe(6);
+    expect(repairOutline({ ...sketch, grid }, '').gaps).toEqual([]);
+});
+
+it('leaves gaps between floating details open and unrelated seams untouched', () => {
+    const frame = computeStroke(createSketch().grid, { tool: 'Rectangle', points: [650, 1950], ink: 4 });
+    const middle = computeStroke(frame, { tool: 'Line', points: [660, 1940], ink: 4 });
+    const grid = computeStroke(middle, { tool: 'Line', points: [665, 1945], ink: 4 });
+    grid[1300] = grid[1305] = 0;
+    grid[1294] = grid[1296] = 4;
+    const filled = computeStroke(grid, { tool: 'Fill', points: [1295], ink: 6, tolerance: 2 });
+    expect([filled[1294], filled[1295], filled[1296], filled[1300], filled[1305]]).toEqual([4, 6, 4, 4, 0]);
+});
+
+it.each([1, 2] as const)('does not add a crossbar across a closed %i-pixel-wide pocket', (tolerance) => {
+    const grid = computeStroke(createSketch().grid, { tool: 'Rectangle', points: [650, 907 + tolerance], ink: 4 });
+    const stroke = { tool: 'Fill', points: [715], ink: 6 } as const;
+    const filled = computeStroke(grid, { ...stroke, tolerance });
+    expect(filled.filter((ink) => ink === 6)).toHaveLength(3 * tolerance);
+});
