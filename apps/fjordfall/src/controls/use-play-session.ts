@@ -1,4 +1,4 @@
-import { useEffect, useLayoutEffect, useRef, useState } from 'react';
+import { useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react';
 import type { TravelForm } from '../abilities/travel-design.ts';
 import type { WorldEffectControl } from '../abilities/world-effect.ts';
 import { SoloPlay, type PlayFrame } from '../play/solo-play.ts';
@@ -54,6 +54,7 @@ export interface Display {
 }
 
 export interface SessionDependencies extends SessionProps {
+    readonly watch: (view: PlayerInput['view']) => void;
     readonly input: PlayerInput;
     readonly publish: (display: Display) => void;
     readonly solo: React.RefObject<SoloPlay | undefined>;
@@ -70,6 +71,8 @@ export interface Playback {
 }
 
 interface PlaySessionState {
+    readonly mode: 'Fly' | 'Become' | 'Follow' | undefined;
+    readonly watch: SessionDependencies['watch'];
     readonly selectShot: (shot: TripShot, subject?: string) => void;
     readonly changeEffect: (control: WorldEffectControl) => void;
     readonly transform: (id: string, form: TravelForm) => void;
@@ -88,30 +91,30 @@ export function usePlaySession(props: SessionProps): PlaySessionState {
     const solo = useRef<SoloPlay | undefined>(undefined);
     const [input] = useState(() => new PlayerInput());
     const [reset, setReset] = useState(0);
+    const [mode, setMode] = useState<PlaySessionState['mode']>();
+    const watch = useCallback((view: PlayerInput['view']) => {
+        input.clear();
+        solo.current?.tripCamera.select('Steady');
+        input.view = view;
+        setMode(view === 'Fly' ? view : view?.mode);
+    }, [input]);
 
-    const { visible } = useResidentChoice();
-    const world = studio.snapshot().world;
-    const resident = visible && !demo && !world.game ? residentFor(world.terrain) : undefined;
-    useLayoutEffect(() => {
-        if (resident) {
-            scene.meetResident(world, returnToPlay?.borrowedVersion);
-            return () => {
-                solo.current?.invitation.invite(undefined);
-                scene.meetResident(undefined);
-            };
-        }
-    }, [scene, resident, world, returnToPlay]);
+    const resident = useSessionResident(props, solo);
     const [hud, setHud] = useState<Display>(idleDisplay);
-    useEffect(() => startSession({ audio, studio, canvas, scene, demo, returnToPlay, input, publish: setHud, solo }), [
-        audio,
-        studio,
-        canvas,
-        scene,
-        input,
-        demo,
-        reset,
-        returnToPlay
-    ]);
+    useEffect(
+        () => startSession({ audio, studio, canvas, scene, demo, returnToPlay, input, watch, publish: setHud, solo }),
+        [
+            audio,
+            studio,
+            canvas,
+            scene,
+            input,
+            demo,
+            watch,
+            reset,
+            returnToPlay
+        ]
+    );
     const companion = usePlayCompanion({
         studio,
         scene,
@@ -122,6 +125,8 @@ export function usePlaySession(props: SessionProps): PlaySessionState {
     });
     return {
         companion,
+        mode,
+        watch,
         input,
         hud,
         resident,
@@ -159,4 +164,20 @@ function createPlayActions(
         feed,
         transform
     };
+}
+
+function useSessionResident({ studio, demo, scene, returnToPlay }: SessionProps, solo: SessionDependencies['solo']) {
+    const { visible } = useResidentChoice();
+    const world = studio.snapshot().world;
+    const resident = visible && !demo && !world.game ? residentFor(world.terrain) : undefined;
+    useLayoutEffect(() => {
+        if (resident) {
+            scene.meetResident(world, returnToPlay?.borrowedVersion);
+            return () => {
+                solo.current?.invitation.invite(undefined);
+                scene.meetResident(undefined);
+            };
+        }
+    }, [scene, resident, world, returnToPlay, solo]);
+    return resident;
 }

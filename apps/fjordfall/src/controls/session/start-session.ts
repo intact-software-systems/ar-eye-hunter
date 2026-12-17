@@ -1,6 +1,7 @@
 import { isBrokenBridge } from '../../games/broken-bridge.ts';
 import { adventureFor } from '../../games/create-adventure.ts';
 import { SoloPlay } from '../../play/solo-play.ts';
+import type { Studio } from '../../world/studio.ts';
 import type { Playback, SessionDependencies } from '../use-play-session.ts';
 import { startRendering } from './start-rendering.ts';
 
@@ -26,14 +27,13 @@ export function startSession(session: SessionDependencies) {
 
     const adventure = soloPlay && (adventureFor(world) || (sandbox && isBrokenBridge(world)));
     const ride = adventure ? 'ride' : undefined;
-    const entry = studio.takeRelease();
+    const entry = studio.takeRelease() ?? ride;
     const launch = sandbox && typeof entry === 'string' && entry !== ride ? entry : undefined;
-    const released = typeof entry === 'object' ? entry.visit : entry ?? ride;
     const filming = adventure ? undefined : sandbox;
     const motion = sandbox ? window.matchMedia('(prefers-reduced-motion: reduce)') : undefined;
     const stopWatching = () => sandbox?.stopWatchingRelease();
     const playback = { session, view, world, play, sandbox, motion, filming };
-    startAtEntry(playback, released, stopWatching);
+    startAtEntry(playback, entry, stopWatching);
     const detach = input.bind(canvas);
     const stop = startRendering(playback, launch);
     return () => {
@@ -45,7 +45,8 @@ export function startSession(session: SessionDependencies) {
     };
 }
 
-function startAtEntry(playback: Playback, released: string | undefined, stopWatching: () => void) {
+function startAtEntry(playback: Playback, entry: ReturnType<Studio['takeRelease']>, stopWatching: () => void) {
+    const released = typeof entry === 'object' ? entry.visit : entry;
     const { session, view, world, play, sandbox, motion } = playback;
     const { returnToPlay, studio, canvas, scene, audio, demo } = session;
     const { testing } = view;
@@ -66,7 +67,10 @@ function startAtEntry(playback: Playback, released: string | undefined, stopWatc
         sandbox.startAtCreation(released, aspect < 1 ? aspect * .68 : aspect, bond);
     }
     else if (world.objects.some((item) => item.id === released && item.swim)) {
-        if (sandbox && motion && !motion.matches) {
+        if (sandbox && typeof entry === 'object' && entry.become) {
+            session.watch({ id: released, mode: 'Become' });
+        }
+        else if (sandbox && motion && !motion.matches) {
             sandbox.startAtCreation(released);
             motion.addEventListener('change', stopWatching, { once: true });
         }

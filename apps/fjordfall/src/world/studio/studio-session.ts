@@ -129,7 +129,7 @@ export class StudioSession {
     message(notice: string) {
         this.publish({ notice });
     }
-    released?: string | { readonly visit: string; };
+    released?: string | { readonly visit: string; readonly become?: true; };
     takeRelease() {
         const released = this.released;
         this.released = undefined;

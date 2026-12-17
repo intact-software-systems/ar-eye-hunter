@@ -16,7 +16,7 @@ import { saveAnimation, wholeCreation } from '../parts/animation-track.ts';
 import { createClip } from '../parts/animation.ts';
 import { createWorld, type WorldObject } from '../world/fjord-world.ts';
 import type { Studio } from '../world/studio.ts';
-import { FirstFlight } from './first-flight.tsx';
+import { QuickMoves } from './quick-moves/quick-moves.tsx';
 
 const motions = [
     { name: 'Bob', Icon: ArrowUpDown },
@@ -62,7 +62,7 @@ export function MotionPicker(props: PickerProps) {
     const suggestion = useMemo(() => swimming && suggestSwimmer(item), [item, swimming]);
     return (
         <div className="motion-controls">
-            {!choice && <FirstFlight studio={studio} source={item} />}
+            {!choice && <QuickMoves studio={studio} source={item} />}
             <MotionGrid swimming={swimming} swim={swim} travel={travel} choice={choice} choose={choose} />
             <div className="row life-options">
                 <button onClick={props.face}>

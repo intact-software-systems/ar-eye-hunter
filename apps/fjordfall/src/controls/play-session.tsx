@@ -49,12 +49,9 @@ export function PlaySession(props: SessionProps) {
     const swimmer = !studio.room && !testing && !world.game && !hud.driving
         ? world.objects.findLast((item) => item.swim)
         : undefined;
-    const [mode, setMode] = useState<PlayControls['mode']>();
+    const { mode } = session;
     function watch(next?: PlayControls['mode']) {
-        input.clear();
-        session.selectShot('Steady');
-        input.view = next === 'Fly' ? next : swimmer && next ? { id: swimmer.id, mode: next } : undefined;
-        setMode(next);
+        session.watch(next === 'Fly' ? next : swimmer && next ? { id: swimmer.id, mode: next } : undefined);
     }
     const occupied = (testing?.world ?? world).objects.find((item) => item.id === hud.occupied);
     const hints = useMovementHints(input.view, hud, occupied);

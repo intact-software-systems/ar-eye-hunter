@@ -1,0 +1,89 @@
+import { expect, test } from '@playwright/test';
+
+import { button, worldFile } from './studio-controls.ts';
+
+for (const move of ['Drive', 'Walk', 'Crawl', 'Swim']) {
+    test(move + ' now gives control of one editable copy', async ({ page, hasTouch }) => {
+        if (move === 'Walk' || move === 'Crawl') {
+            await page.setViewportSize(move === 'Walk' ? { width: 320, height: 568 } : { width: 568, height: 320 });
+        }
+        await page.goto('/');
+        for (const name of ['Start drawing', 'Try the trout', 'Make 3D', 'Bring to life', move + ' now']) {
+            const control = button(page, name);
+            if (name === move + ' now') {
+                for (const action of ['Fly now', 'Drive now', 'Walk now', 'Crawl now', 'Swim now']) {
+                    await expect(button(page, action)).toBeInViewport({ ratio: 1 });
+                }
+                await expect(control).toHaveAccessibleDescription(
+                    move === 'Swim' ? /water.*editable copy.*new.*Archipelago/i : /editable copy.*Fjordfall/i
+                );
+            }
+            if (hasTouch) {
+                await control.tap();
+            }
+            else {
+                await control.click();
+            }
+        }
+        await expect(button(page, move === 'Swim' ? 'Dive' : 'Exit Creation 1')).toBeVisible();
+        await button(page, 'Map').click();
+        await page.getByLabel('World map').press('Shift+ArrowUp');
+        await button(page, 'Guide me').click();
+        const directions = page.getByLabel('Waypoint directions');
+        const start = await directions.innerText();
+        await page.keyboard.down('w');
+        await expect(directions).not.toHaveText(start);
+        await page.keyboard.up('w');
+        await button(page, 'Edit world').click();
+        const { world } = await worldFile(page);
+        expect(world.objects).toHaveLength(1);
+        const [copy] = world.objects;
+        if (move === 'Swim') {
+            expect(copy.swim).toBeDefined();
+        }
+        else {
+            expect(copy.abilities?.enabled).toContain('Drive');
+            expect(copy.travelDesign?.gait?.kind).toBe(move === 'Drive' ? undefined : move);
+            expect(copy.sketch.grid).toEqual(world.sketch.grid);
+        }
+    });
+}
+
+test('dry land explains why Swim now needs a new Archipelago', async ({ page }) => {
+    await page.emulateMedia({ reducedMotion: 'reduce' });
+    await page.goto('/');
+    for (const name of ['Choose world', 'Blank world', 'Draw', 'Try the trout', 'Make 3D', 'Bring to life']) {
+        await button(page, name).click();
+    }
+    const swim = button(page, 'Swim now');
+    await expect(swim).toHaveAccessibleDescription(/water.*editable copy.*new.*Archipelago/i);
+    await swim.click();
+    await expect(button(page, 'Dive')).toBeVisible();
+    await button(page, 'Return to shore').click();
+    await expect(button(page, 'Become fish')).toBeVisible();
+    await button(page, 'Edit world').click();
+    expect((await worldFile(page)).world.terrain?.landscape).toBe('Archipelago');
+});
+
+test('Drive blocks quick swimming and points to Abilities', async ({ page }) => {
+    await page.goto('/');
+    for (
+        const name of [
+            'Start drawing',
+            'Try the trout',
+            'Make 3D',
+            'Bring to life',
+            'Drive',
+            'Keep Drive',
+            'Bring to life'
+        ]
+    ) {
+        await button(page, name).click();
+    }
+
+    const moves = page.getByRole('group', { name: 'Play now' });
+    await expect(moves).toContainText(/Swim.*Drive.*Abilities/i);
+    await expect(moves).not.toContainText(/check water/i);
+    await expect(button(page, 'Swim now')).toHaveCount(0);
+    await expect(button(page, 'Drive now')).toBeEnabled();
+});

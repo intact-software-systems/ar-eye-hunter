@@ -7,7 +7,7 @@ import { previewRevision } from './revision-preview.ts';
 import { select } from './selection-tools.ts';
 import type { StudioSession } from './studio-session.ts';
 
-export function mode(session: StudioSession, mode: StudioMode, released?: string) {
+export function mode(session: StudioSession, mode: StudioMode, released?: StudioSession['released']) {
     if (mode === 'Create' && session.tabs.submittedDraft) {
         session.message('Waiting for the room to confirm placement.');
         return;
