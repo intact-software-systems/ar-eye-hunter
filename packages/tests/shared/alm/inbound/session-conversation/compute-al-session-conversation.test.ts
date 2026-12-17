@@ -687,3 +687,28 @@ describe('the limits an arrival is refused at', () => {
         })).toEqual({ status: 'resync-required' });
     });
 });
+
+describe('a look that gives up the gap a record opened from 1', () => {
+    // The gap rule sweep's one seed 23: after a reload into a fresh store, chat-2's first copy 29 named no prior, so its
+    // gap opened from 1; 46 was replaced by 47 before the gap gave up, and that notice made the start read as told.
+    it.each<{ name: string; notices: readonly NoticeEntry[]; told: readonly NoticeEntry[]; }>([
+        { name: 'with no notice', notices: [], told: [[1, 28, 'started-here']] },
+        {
+            name: 'with a held copy above it replaced',
+            notices: [[46, 46, 'held-message-replaced']],
+            told: [[1, 28, 'started-here'], [46, 46, 'held-message-replaced']]
+        }
+    ])('tells the start once, $name', ({ notices, told }) => {
+        const before = conversation(0, [29, 47], [[1, 28]], notices);
+        const step = computeALSessionDue({
+            conversation: before,
+            liveHeldWaitedSeqs: { 29: 28, 47: 46 },
+            completedThrough: 0,
+            carrier: 'ws',
+            maySkip: true,
+            nowMs: NOW_MS + 7_000
+        });
+
+        expect(toNoticeEntries(step.next)).toEqual(told);
+    });
+});
