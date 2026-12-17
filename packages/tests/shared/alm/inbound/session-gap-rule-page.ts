@@ -4,13 +4,13 @@ import { toALOrderingTrackKey } from '@shared/al-contracts/al-runtime.ts';
 import type { ALInboundAdmissionStore } from '@shared/alm/inbound/al-inbound-admission-store.ts';
 import type { ALInboundMessageRuntime, ALInboundRuntimeStores } from '@shared/alm/inbound/al-inbound-message-runtime.ts';
 import { createPassThroughIndexedDbOperationObserver } from '@shared/persistence/indexed-db-operation-observer.ts';
-import { IndexedDbQueueWriteConflictError } from '@shared/queuebox/indexed-db-queue-write-conflict-error.ts';
-import { EntityStatus } from '@shared/queuebox/ResourceEntry.ts';
 
+import { readInboundTestDueLooks, readInboundTestWorkDueAtMs } from '../../wait-for-al-inbound-work.ts';
 import {
     createInboundTestRuntime,
     createInboundTestStores,
     INBOUND_TEST_SOURCE,
+    yieldToStorage,
     type InboundTestRuntime
 } from '../inbound-runtime-test-fixture.ts';
 import { session } from './session-copies.ts';
@@ -263,17 +263,22 @@ export async function admitCopy(run: CaseRun, copy: HandedCopy): Promise<void> {
 }
 
 /**
- * Runs every lane until no row is claimed or due now, twice in a row, then reads the open gaps. While the app does not
- * listen, every delivery is refused and comes due again at once, so two rounds show as much as eighty. A page that
- * closed while telling its app of a skip opens again first.
+ * Runs every lane until, twice in a row, no row is claimed or due now and no conversation is due a look but as the round
+ * before left it, then reads the open gaps. A batch a commit woke is not awaited by the run that woke it, so each round
+ * gives the stores their turns before it reads; a look is no row, and one that left its record as it was is blocked.
+ * While the app does not listen, every delivery is refused and comes due again at once, so two rounds show as much as
+ * eighty. A page that closed while telling its app of a skip opens again first.
  */
 export async function settleAndLook(run: CaseRun): Promise<void> {
     const rounds = run.state.listening ? 80 : 2;
     let quietRounds = 0;
+    let dueLooks: string | undefined;
     for (let round = 0; round < rounds && quietRounds < 2; round += 1) {
         await Promise.all(run.lanes.map(async (lane) => await lane.fixture!.queueEngine.runOnce()));
-        await new Promise((resolve) => setTimeout(resolve, 0));
-        quietRounds = await isWorkDue(run.stores) ? 0 : quietRounds + 1;
+        await yieldToStorage();
+        const looks = await readDueLooks(run);
+        quietRounds = !await isWorkDue(run.stores) && (looks === undefined || looks === dueLooks) ? quietRounds + 1 : 0;
+        dueLooks = looks;
     }
     if (typeof run.closeWhileTelling === 'object') {
         const { page } = run.closeWhileTelling;
@@ -286,25 +291,23 @@ export async function settleAndLook(run: CaseRun): Promise<void> {
 
 async function isWorkDue(stores: readonly ALInboundRuntimeStores[]): Promise<boolean> {
     for (const { workQueue } of new Set(stores)) {
-        // Reading the keys removes expired rows, which may conflict with a write still running: work is then due.
-        const keys = await workQueue.getAllKeys().catch((error: Error) =>
-            error instanceof IndexedDbQueueWriteConflictError ? undefined : Promise.reject(error)
-        );
-        if (keys === undefined) {
+        const dueAtMs = await readInboundTestWorkDueAtMs(workQueue);
+        if (dueAtMs !== undefined && dueAtMs <= Date.now()) {
             return true;
-        }
-        for (const key of keys) {
-            const entry = await workQueue.getItem(key);
-            if (entry === undefined || entry === null || entry.audit.expiryTs.epochMilliseconds <= Date.now()) {
-                continue;
-            }
-            const pending = entry.status === EntityStatus.NEW || entry.status === EntityStatus.RETRY;
-            if (entry.status === EntityStatus.RESERVED || (pending && (entry.dequeueAudit.nextTs?.epochMilliseconds ?? 0) <= Date.now())) {
-                return true;
-            }
         }
     }
     return false;
+}
+
+/** The conversations a lane of each page is due to look at now, by store, as their text. */
+async function readDueLooks(run: CaseRun): Promise<string | undefined> {
+    const looks = await Promise.all([0, 1].map((page) =>
+        readInboundTestDueLooks(
+            run.stores[page]!.admissionStore,
+            run.lanes.filter((lane) => lane.page === page).map((lane) => lane.carrier)
+        )
+    ));
+    return looks.every((due) => due === undefined) ? undefined : JSON.stringify(looks);
 }
 
 export async function look(run: CaseRun): Promise<void> {
