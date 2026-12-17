@@ -52,11 +52,11 @@ test('switch a walking trout to a slower crawl without losing the drawing', asyn
     await button(page, 'Bring to life').click();
     await button(page, 'Walk').click();
     await button(page, 'Berry').click();
-    await button(page, 'Keep Walk').click();
+    await button(page, 'Keep for later').click();
     await button(page, 'Bring to life').click();
     await button(page, 'Crawl').click();
     await button(page, 'Aqua').click();
-    await button(page, 'Keep Crawl').click();
+    await button(page, 'Keep for later').click();
     await button(page, 'Undo').click();
     await button(page, 'Bring to life').click();
     await button(page, 'Walk').click();
@@ -144,7 +144,7 @@ test('removing proposed wheels in Parts restores painted legs and keeps wings', 
             'Bring to life',
             'Crawl',
             'Aqua',
-            'Keep Crawl',
+            'Keep for later',
             'Place in world',
             'Place'
         ]

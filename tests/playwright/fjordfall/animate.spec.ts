@@ -265,7 +265,7 @@ test('choose a compatible recipe and keep the swim range through release', async
     await expect(page.getByLabel('Personality')).toHaveValue('Social');
     await button(page, 'Choose world').click();
     await button(page, 'Archipelago').click();
-    await button(page, 'Place and build').click();
+    await page.getByRole('dialog').getByRole('button', { name: 'Place in world', exact: true }).click();
     await expect(button(page, 'Saved')).toBeVisible();
     expect((await worldFile(page)).world.objects[0].swim).toMatchObject({
         mode: 'Stay nearby',

@@ -76,7 +76,7 @@ for (const remove of [true, false]) {
         await page.emulateMedia({ reducedMotion: 'reduce' });
         await page.goto('/#studio');
         await choose(page, 'Try the trout', 'Make 3D', 'Bring to life', 'Fly', remove ? 'Remove wings' : 'Berry');
-        await choose(page, 'Keep Fly', 'Bring to life');
+        await choose(page, 'Keep for later', 'Bring to life');
         const fly = button(page, 'Fly now');
         await expect(fly).toBeInViewport({ ratio: 1 });
         await expect(fly).toBeEnabled();

@@ -46,11 +46,11 @@ export function SwimRelease(
                 change={(points) => routes.change(points, history)}
                 undo={routes.undo}
             />
-            <span>{world.name} · {fish.swim.mode}</span>
+            <span>Preview · {world.name} · {fish.swim.mode}</span>
             <small>
                 {destination === view.world
-                    ? 'Start on shore. Your original stays in Create.'
-                    : 'Start on shore. Your original stays in ' + view.world.name + '.'}
+                    ? 'Release starts on shore. Place opens Build. Your original stays in Create.'
+                    : 'Release starts on shore. Place opens Build. Your original stays in ' + view.world.name + '.'}
             </small>
             {!!fish.disabledRules?.length && <small role="status">Reconnect missing rule targets in Build.</small>}
             {view.notice && <span role="status">{view.notice}</span>}
@@ -59,7 +59,7 @@ export function SwimRelease(
                     {size ? 'Release at ' + size : 'Release fish'}
                 </button>
                 <button disabled={disabled} onClick={() => release(false)}>
-                    {size ? 'Place at ' + size : 'Place and build'}
+                    {size ? 'Place at ' + size : 'Place in world'}
                 </button>
             </div>
         </>

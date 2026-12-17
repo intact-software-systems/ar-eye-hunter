@@ -81,8 +81,8 @@ test('keep the layered eye and animated tail when adding a fin after reload', as
     else {
         await picker.click({ position });
     }
-    for (const name of ['Keep', 'Choose world', 'Archipelago', 'Place and build']) {
-        await button(page, name).click();
+    for (const name of ['Keep', 'Choose world', 'Archipelago', 'Place in world']) {
+        await page.getByRole('dialog').getByRole('button', { name, exact: true }).click();
     }
     const copy = (await worldFile(page)).world.objects[0];
     const mount = copy.swimDesign?.fin;

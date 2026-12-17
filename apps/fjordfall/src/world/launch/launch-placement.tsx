@@ -134,7 +134,7 @@ function LaunchAdjust({ trial, place, undo, map, mapButton, feedback, report }: 
     return (
         <>
             <div className="row">
-                <strong>{trial.world.name} · {trial.surface} · {x}, {z} · {turns * 90}°</strong>
+                <strong>Preview · {trial.world.name} · {trial.surface} · {x}, {z} · {turns * 90}°</strong>
                 {trial.world.terrain && <button ref={mapButton} onClick={map}>Choose on map</button>}
             </div>
             {feedback && <small role="status">{feedback}</small>}
@@ -187,7 +187,8 @@ function LaunchActions({ children, companion, model, source, trial, studio, dest
                 {children}
                 <small>
                     {companion ? 'This spot is home. Meet your companion to travel together.' : launch.hint}{' '}
-                    Your original stays in {view.world.name}.
+                    Your original stays in {view.world.name}.{' '}
+                    {!companion && 'Place in world opens the copy in Build without playing.'}
                 </small>
                 {trial.item.disabledRules?.length
                     ? <small role="status">Reconnect missing rule targets in Build.</small>
@@ -209,7 +210,7 @@ function LaunchActions({ children, companion, model, source, trial, studio, dest
                 >
                     {launch.action}
                 </button>
-                {!companion && <button disabled={locked} onClick={() => release(false)}>Place and build</button>}
+                {!companion && <button disabled={locked} onClick={() => release(false)}>Place in world</button>}
             </div>
         </>
     );

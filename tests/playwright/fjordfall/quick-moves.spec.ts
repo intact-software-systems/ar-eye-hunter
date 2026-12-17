@@ -74,7 +74,7 @@ test('Drive blocks quick swimming and points to Abilities', async ({ page }) => 
             'Make 3D',
             'Bring to life',
             'Drive',
-            'Keep Drive',
+            'Keep for later',
             'Bring to life'
         ]
     ) {

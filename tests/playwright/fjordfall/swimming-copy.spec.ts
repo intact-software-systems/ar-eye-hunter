@@ -234,8 +234,8 @@ test('a paused swimmer keeps suggested parts, with the fin hinged on the origina
     await expect(button(page, 'Resume preview')).toBeVisible();
     await expect(page.getByLabel('Round edges')).toBeDisabled();
     await expect(page.getByLabel('Flip copy')).toBeDisabled();
-    for (const name of ['Choose world', 'Archipelago', 'Place and build']) {
-        await button(page, name).click();
+    for (const name of ['Choose world', 'Archipelago', 'Place in world']) {
+        await page.getByRole('dialog').getByRole('button', { name, exact: true }).click();
     }
     const fish = (await worldFile(page)).world.objects[0];
     expect(fish.parts?.map((part) => part.name)).toEqual(['Tail', 'Dorsal fin', 'Eye']);

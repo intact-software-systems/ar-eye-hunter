@@ -7,10 +7,18 @@ import {
     MoveHorizontal,
     RotateCw
 } from 'lucide-react';
-import { useLayoutEffect, useMemo, useRef } from 'react';
+import {
+    useLayoutEffect,
+    useMemo,
+    useRef
+} from 'react';
 
 import { AbilityIcon } from '../abilities/ability-icon.tsx';
-import { gaits, type Gait, type TravelControl } from '../abilities/travel-design.ts';
+import {
+    gaits,
+    type Gait,
+    type TravelControl
+} from '../abilities/travel-design.ts';
 import { suggestSwimmer } from '../drawing/swimmer-design.ts';
 import { saveAnimation, wholeCreation } from '../parts/animation-track.ts';
 import { createClip } from '../parts/animation.ts';
@@ -63,14 +71,17 @@ export function MotionPicker(props: PickerProps) {
     return (
         <div className="motion-controls">
             {!choice && <QuickMoves studio={studio} source={item} />}
-            <MotionGrid swimming={swimming} swim={swim} travel={travel} choice={choice} choose={choose} />
-            <div className="row life-options">
-                <button onClick={props.face}>
-                    <Eye />Face
-                </button>
-                <button data-motion="Companion" onClick={props.companion}>Companion</button>
-                <button data-motion="Choose" onClick={launch}>Launch as…</button>
-                <button onClick={recipes}>More recipes</button>
+            <div className="customise" role="group" aria-label="Customise">
+                <strong>Customise</strong>
+                <MotionGrid swimming={swimming} swim={swim} travel={travel} choice={choice} choose={choose} />
+                <div className="row life-options">
+                    <button onClick={props.face}>
+                        <Eye />Face
+                    </button>
+                    <button data-motion="Companion" onClick={props.companion}>Companion</button>
+                    <button data-motion="Choose" onClick={launch}>Launch as…</button>
+                    <button onClick={recipes}>More recipes</button>
+                </div>
             </div>
             {previewing && <button onClick={toggle}>{paused ? 'Resume preview' : 'Pause preview'}</button>}
             {!choice && <span>{suggestion ? 'That tail looks ready to swim.' : 'Choose how your creation moves.'}

@@ -105,7 +105,7 @@ test('launch chooser rejects dry ground for boats, cancels cleanly and places on
     }
     await button(page, 'Move left').click();
     await expect(button(page, 'Undo placement')).toBeEnabled();
-    await button(page, 'Place and build').click();
+    await page.getByRole('dialog').getByRole('button', { name: 'Place in world', exact: true }).click();
     await expect(page.getByRole('heading', { name: 'Objects · 1', exact: true })).toBeVisible();
     await button(page, 'Undo').click();
     await expect(page.getByRole('heading', { name: 'Objects · 0', exact: true })).toBeVisible();

@@ -1,6 +1,12 @@
 import { MaterialSlider } from '../../materials/material-slider.tsx';
-import { materialFor, materials, physicsFor } from '../../play/physics/material-physics.ts';
+import {
+    materialFor,
+    materials,
+    physicsFor
+} from '../../play/physics/material-physics.ts';
 import type { RuleFocus } from '../../rules/rule-editor.tsx';
+import type { WorldObject } from '../fjord-world.ts';
+
 const effects = {
     Paint: 'Paint gives vehicles a steady grip and no rebound.',
     Wood: 'Wood lets a vehicle float on water.',
@@ -37,6 +43,7 @@ const controls = [
         hint: 'Higher gravity pulls you down faster after using Springboard.'
     }
 ] as const;
+
 function CargoSettings({ item, studio }: RuleFocus) {
     const { cargo, ...fixed } = item;
     return (
@@ -66,8 +73,8 @@ function CargoSettings({ item, studio }: RuleFocus) {
         </>
     );
 }
+
 export function PhysicalProperties({ item, studio }: RuleFocus) {
-    const physics = physicsFor(item);
     const { physics: override, ...preset } = item;
     const { material, ...automatic } = preset;
     const { camera, ...withoutCamera } = item;
@@ -95,18 +102,7 @@ export function PhysicalProperties({ item, studio }: RuleFocus) {
                 <summary>Physics</summary>
                 <CargoSettings item={item} studio={studio} />
                 <br />
-                <small>These settings change movement. Your colours and textures stay the same.</small>
-                {controls.map((control) => (
-                    <MaterialSlider
-                        key={control.field}
-                        {...control}
-                        step={0.01}
-                        current={physics[control.field]}
-                        onCommit={(value) =>
-                            studio.update({ ...item, physics: { ...physics, [control.field]: value } })}
-                    />
-                ))}
-                <button disabled={!override} onClick={() => studio.update(preset)}>Reset physics</button>
+                <PhysicsSliders item={item} change={(next) => studio.update(next)} />
             </details>
             <button aria-pressed={studio.snapshot().tool === 'Camera'} onClick={() => studio.tool('Camera')}>
                 Place camera block
@@ -130,6 +126,31 @@ export function PhysicalProperties({ item, studio }: RuleFocus) {
                     <button onClick={() => studio.update(withoutCamera)}>Remove camera</button>
                 </>
             )}
+        </>
+    );
+}
+
+interface PhysicsSlidersProps {
+    readonly item: WorldObject;
+    readonly change: (item: WorldObject) => void;
+}
+
+export function PhysicsSliders({ item, change }: PhysicsSlidersProps) {
+    const physics = physicsFor(item);
+    const { physics: override, ...preset } = item;
+    return (
+        <>
+            <small>These settings change movement. Your colours and textures stay the same.</small>
+            {controls.map((control) => (
+                <MaterialSlider
+                    key={control.field}
+                    {...control}
+                    step={0.01}
+                    current={physics[control.field]}
+                    onCommit={(value) => change({ ...item, physics: { ...physics, [control.field]: value } })}
+                />
+            ))}
+            <button disabled={!override} onClick={() => change(preset)}>Reset physics</button>
         </>
     );
 }

@@ -298,3 +298,34 @@ dialog.swim-workshop[open]:has(.fin-editor) { padding:12px; gap:8px; scroll-padd
 }
 .swim-window .replay-awakening { left: 10px; right: auto; }
 .awakening button, .swim-window .replay-awakening { font-size: 13px; }
+
+.motion-controls .customise {
+    display: grid;
+    gap: 8px;
+    min-width: 0;
+}
+.recipe-fields .travel-physics summary {
+    display: list-item;
+    cursor: pointer;
+    padding: 12px 8px;
+    min-height: 48px;
+}
+.recipe-fields .travel-physics[open] {
+    padding-bottom: 8px;
+}
+.recipe-fields .travel-physics input {
+    min-height: 44px;
+}
+
+@media (max-height: 480px) and (orientation: landscape) {
+    .motion-controls .quick-moves { padding-bottom: 4px; }
+    .quick-moves + .customise { grid-template-columns: repeat(3, minmax(0, 1fr)); align-items: center; gap: 4px; }
+    .quick-moves + .customise .life-options { display: contents; }
+    .quick-moves + .customise .life-options button:first-child { grid-column: 2; grid-row: 1; }
+    .quick-moves + .customise [data-motion="Companion"] { grid-column: 3; grid-row: 1; }
+    .quick-moves + .customise .motion-picker { grid-column: 1/-1; }
+    .quick-moves + .customise [data-motion="Choose"] { grid-column: span 2; }
+    .motion-controls:has(> button.primary) .customise { display: contents; }
+    .motion-controls:has(> button.primary) .customise strong { display: none; }
+    .motion-controls:has(> button.primary) .customise > div { grid-column: 1/-1; }
+}

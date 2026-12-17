@@ -123,7 +123,7 @@ test('keep a face as one edit and carry a flying, bobbing boot offline and to a 
     for (const motion of ['Bob', 'Fly']) {
         await button(page, 'Bring to life').click();
         await page.getByRole('dialog').getByRole('button', { name: motion, exact: true }).click();
-        await button(page, 'Keep ' + motion).click();
+        await button(page, motion === 'Fly' ? 'Keep for later' : 'Keep Bob').click();
     }
 
     const preview = await openFace(page);

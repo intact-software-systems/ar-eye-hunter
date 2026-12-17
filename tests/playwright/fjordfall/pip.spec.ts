@@ -237,12 +237,12 @@ async function tryOnPlacedCreation(page: Page, hasTouch: boolean) {
             'Fjordfall · 0 objects',
             'Move left',
             'Move left',
-            'Move left',
-            'Place and build'
+            'Move left'
         ]
     ) {
         await button(page, name).click();
     }
+    await page.getByRole('dialog').getByRole('button', { name: 'Place in world', exact: true }).click();
     const [original] = (await worldFile(page)).world.objects;
     await button(page, 'Close').click();
     await button(page, 'Enter world').click();

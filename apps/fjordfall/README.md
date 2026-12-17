@@ -431,7 +431,7 @@ Links stay in your private workspace on this device. They are absent from export
 
 ## Preview motion before placing a creation
 
-In the solo workshop, choose **Bring to life** after **Make 3D**. Choose **Swim**, **Fly**, **Drive**, **Walk** or **Crawl**, or try one of three animations on the whole model.
+In the solo workshop, choose **Bring to life** after **Make 3D**. Choose **Fly now** or another available move to play with a copy in the named world. Under **Customise**, choose **Swim**, **Fly**, **Drive**, **Walk** or **Crawl**, or try one of three animations on the whole model.
 
 - **Bob** rises and settles gently. It works even when nobody touches the object. The **Springboard** ability launches a player who touches it.
 - **Swing** rocks the model about its pivot. **Spin** turns it around its vertical axis.
@@ -456,13 +456,13 @@ Use **Pick spot** to turn the drawing and tap a block, or move with the arrow ke
 ### Fly or drive a drawing
 
 1. Draw a boot with a red eye. Choose **Make 3D → Bring to life → Fly**. Try **Berry** and watch the wings. **Remove wings** keeps flight. **Cancel** leaves the original alone.
-2. Choose **Keep Fly** and then **Bring to life → Drive**. Pick **Aqua**. Choose **Choose world → Fjordfall → Start driving**. To start in the air instead, keep Drive first and launch from Fly with **Take flight**.
+2. Choose **Keep for later** and then **Bring to life → Drive**. Pick **Aqua**. Choose **Choose world → Fjordfall → Start driving**. To start in the air instead, keep Drive first and launch from Fly with **Take flight**.
 3. Hold **W** or **Forward**. Steer with **A/D** or the stick. Hold **R** or **Ascend** to lift off. Land with **Q** or **Descend**, then reverse with **S** or **Brake**. A driver without Fly uses **Gas**.
 4. Choose **Edit world** and select the boot. Open **Drive**, choose **Remove wheels** and **Keep ability**. The same boot still drives and flies.
 
 To make the toe lead, choose **Camera → Side → Set as front → Done** before opening Bring to life. The wheels fit the new length. A very short drawing gets one axle. Wings and wheels follow the shape, so a gap in the drawing can leave a long visible support. Give them space around obstacles. The drawing itself determines where you can go.
 
-Keep saves one undoable change to the draft. Choosing a world launches a copy and leaves the draft as it was. Use **Worlds → Export** and **Import** for another browser. These designs stay in solo worlds. Room and account sharing are unavailable. If a part is missing, a coloured marker takes its place and the controls still work.
+Under **Customise**, choose **Fly**, **Drive**, **Walk** or **Crawl** to preview colours, gear and **Physics**. **Keep for later** saves one undoable change to the draft. **Choose world** previews a copy. Adjust its position and direction, then use **Place in world** to open Build or the main action to play. The original stays in Create. Use **Worlds → Export** and **Import** for another browser. These designs stay in solo worlds. Room and account sharing are unavailable. If a part is missing, a coloured marker takes its place and the controls still work.
 
 [Boot with wheels](first-play/phone-travel-drive.png) · [In flight](first-play/phone-travel-flight.png) · [Toe first](first-play/phone-travel-side.png)
 
@@ -470,7 +470,7 @@ Keep saves one undoable change to the draft. Choosing a world launches a copy an
 
 1. Draw a boot or try the trout. Choose **Make 3D → Bring to life**.
 2. Pick **Walk** for two alternating boots or **Crawl** for six short legs. Try **Coral**, **Berry** or **Aqua**. Pause the preview to inspect the feet.
-3. Choose **Keep Walk** or **Keep Crawl** to save an undoable change. To play immediately with a copy, choose **Choose world**, pick a destination and press **Start walking** or **Start crawling**.
+3. Choose **Keep for later** to save an undoable change. To play immediately with a copy, choose **Choose world**, pick a destination and press **Start walking** or **Start crawling**.
 4. Hold **Forward** or **W**, steer with the stick or **A/D** and use **Brake** or **S** to slow down and reverse. Release to stop. Walking tops out at about 14 km/h and crawling at 7 km/h.
 
 | Choose a movement | Paint the boots | Walk in the world | Crawl with a trout |
@@ -633,7 +633,7 @@ The other drawing stays independent. Its rules, motion, accessories and abilitie
 Draw a boot, choose **Make 3D** and open **Bring to life**. Try either path in solo play.
 
 - **Grow a flower together.** Choose **Companion**, pick a world and **Meet companion**. Open **My companion → Personality → Grow together**. A new friend starts with a sprout. Try **Pet** for a bud, then **Greet** and **Play → High five** for a bloom. Any order works. Past interactions count on this device. **Show original** hides the plant and keeps your progress.
-- **Drive into the sky.** Choose **Drive** or **Fly**, pick a colour and tap **Wings and wheels**. Wheels replace walking or crawling legs. Use **Keep Drive** or **Keep Fly** to save both parts in one undoable edit, or **Choose world** to play with a copy. In the driving seat, **Take flight** spreads the wings and raises the drawing to four metres. Steer while climbing, or use **Ascend** and **Descend** to take over. **Land** brings the wheels back. If the path is blocked, move to a clear spot and try again.
+- **Drive into the sky.** Choose **Drive** or **Fly**, pick a colour and tap **Wings and wheels**. Wheels replace walking or crawling legs. Use **Keep for later** to save both parts in one undoable edit, or **Choose world** to play with a copy. In the driving seat, **Take flight** spreads the wings and raises the drawing to four metres. Steer while climbing, or use **Ascend** and **Descend** to take over. **Land** brings the wheels back. If the path is blocked, move to a clear spot and try again.
 
 | Bloom after reopening | Wheels on the road | Wings at four metres |
 | --- | --- | --- |
@@ -777,7 +777,7 @@ Turquoise water marks shallows. Deep channels look darker blue. The colour follo
    | Watch from shore | [Play](first-play/desktop-swim-lake-shore.png) | [Play](first-play/phone-swim-lake-shore.png) |
 
 4. The translucent swimmer is a placement preview. **Next spot** previews another clear stretch of water. For finer placement, open **Choose spot**. Tap a mint square, drag the marker, or move one block with the arrow keys or compass buttons. If a spot is blocked, the map explains why and keeps the last valid position. [Phone release map](first-play/phone-release-map.png) **Turn fish** rotates the swimmer and its loop together. **Undo placement** steps back through moves and turns. Compare destinations with **Back**. Each keeps its own route until you cancel or release. For a loop, choose **Set swim path**. Tap the 3D preview to add a point at the current depth. The dashed line and arrows show where the swimmer will go. Drag a mint point, tap it and then its new spot, or focus it and use the arrow keys to shift it half a metre. **Move point** lets you pick between overlapping points by number and depth. Moving a point keeps its depth. Invalid moves and cancelled drags leave the loop intact. [Desktop loop](first-play/desktop-move-loop.png) · [Phone loop](first-play/phone-move-loop.png) Each horizontal direction button adds one metre. [Phone loop editor](first-play/phone-loop-3d.png) Dive or rise in 20 cm steps. The route closes automatically. **Undo point** reverses the last addition or move, even after turning the fish. **Clear path** restores the previous swimming mode.
-5. **Release fish** starts you on shore. In a new Archipelago, the first trout spot faces a timber cabin and pine-covered islet from a wooden landing. These are ordinary terrain blocks you can change in Build. Existing islands keep their own terrain. **Place and build** opens the destination for editing. Your drawing stays in the source world. Reopen it from **Worlds** to make another copy.
+5. **Release fish** starts you on shore. In a new Archipelago, the first trout spot faces a timber cabin and pine-covered islet from a wooden landing. These are ordinary terrain blocks you can change in Build. Existing islands keep their own terrain. **Place in world** opens the destination for editing. Your drawing stays in the source world. Reopen it from **Worlds** to make another copy.
 
    In solo Play, your view follows the swimmer from shore for the first three seconds. Move, look around or switch cameras to take over immediately. Choose **Follow fish** to go with it. Reduced motion keeps the shore view still.
 
@@ -1166,7 +1166,7 @@ To sail on a particular lake, choose **Boat** and a landscape. If there’s no c
 
 Tap the lake or focus the map and use the arrow keys. Hold Shift to move ten metres at a time. **Zoom in** helps with small lakes. In a narrow channel, use **Turn creation** to point along the water. Choose **Preview here** to look for a clear spot within four metres. The preview tells you if the copy moved. **Back** leaves the map without applying your choice.
 
-Move the preview with the arrows or choose **Turn creation**. A turn can move the copy to the nearest clear spot. Boats need four metres of open water ahead. **Undo placement** restores the last position and direction. Choose **Set sail** to start aboard or **Place and build** to keep editing the world. The original drawing stays in its project.
+Move the preview with the arrows or choose **Turn creation**. A turn can move the copy to the nearest clear spot. Boats need four metres of open water ahead. **Undo placement** restores the last position and direction. Choose **Set sail** to start aboard or **Place in world** to keep editing the world. The original drawing stays in its project.
 
 | Launch step | Desktop | Phone |
 | --- | --- | --- |

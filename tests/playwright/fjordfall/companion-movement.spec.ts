@@ -1,5 +1,10 @@
 import { expect, test } from '@playwright/test';
-import { button, drawBoot, picture } from './studio-controls.ts';
+
+import {
+    button,
+    drawBoot,
+    picture
+} from './studio-controls.ts';
 
 test('give a hand-drawn boot flight and remember its movement after reload', async ({ page }) => {
     await page.goto('/');
@@ -41,7 +46,7 @@ test('suggest flight for a winged drawing and allow another choice', async ({ pa
             'Make 3D',
             'Bring to life',
             'Fly',
-            'Keep Fly',
+            'Keep for later',
             'Bring to life',
             'Companion'
         ]

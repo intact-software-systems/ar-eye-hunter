@@ -103,7 +103,7 @@ test('choose a fjord, set a swim loop and keep building', async ({ page }) => {
     const path = page.getByLabel('Path from above');
     expect(await path.locator('polyline').evaluate((line) => line.getBoundingClientRect().width)).toBeGreaterThan(18);
     await picture(page, 'route');
-    await button(page, 'Place and build').click();
+    await page.getByRole('dialog').getByRole('button', { name: 'Place in world', exact: true }).click();
     await expect(button(page, 'Enter world')).toBeVisible();
     const { world } = await worldFile(page);
     expect(world.terrain?.landscape).toBe('Fjordfall');
@@ -229,7 +229,7 @@ test('looking at destinations preserves the loop on return to the same world', a
     await expect(button(page, 'Set swim path')).toBeVisible();
     await button(page, 'Back').click();
     await button(page, 'New Fjordfall').click();
-    await button(page, 'Place and build').click();
+    await page.getByRole('dialog').getByRole('button', { name: 'Place in world', exact: true }).click();
     await expect(button(page, 'Enter world')).toBeVisible();
     const { world } = await worldFile(page);
     expect(world.objects[0].swim?.route).toHaveLength(1);
@@ -263,9 +263,12 @@ test('move a swim loop to a clear spot and undo a turn before release', async ({
     await button(page, 'Turn fish').click();
     await button(page, 'Undo placement').click();
     await expect(button(page, 'Release fish')).toBeInViewport({ ratio: 1, timeout: 900 });
-    await expect(button(page, 'Place and build')).toBeInViewport({ ratio: 1, timeout: 900 });
+    await expect(page.getByRole('dialog').getByRole('button', { name: 'Place in world', exact: true })).toBeInViewport({
+        ratio: 1,
+        timeout: 900
+    });
     await picture(page, 'placement');
-    await button(page, 'Place and build').click();
+    await page.getByRole('dialog').getByRole('button', { name: 'Place in world', exact: true }).click();
     await expect(button(page, 'Enter world')).toBeVisible();
     const { world } = await worldFile(page);
     const fish = world.objects[0];
@@ -461,7 +464,7 @@ test('tap the 3D preview at two depths and save the loop', async ({ page }) => {
     await overlay.click({ position: { x: box.width / 2, y: box.height * .43 } });
     await expect(overlay.locator('circle')).toHaveCount(4);
     await picture(page, 'loop-3d');
-    await button(page, 'Place and build').click();
+    await page.getByRole('dialog').getByRole('button', { name: 'Place in world', exact: true }).click();
     const fish = (await worldFile(page)).world.objects[0];
     const route = fish.swim!.route;
     expect(route.map((p) => p.depth)).toEqual([.12, .32, .32]);
@@ -570,7 +573,7 @@ test('try suggested swimmer parts, revert and release only the chosen changes', 
     await picture(page, 'suggested-parts');
     await button(page, 'Choose world').click();
     await button(page, 'Archipelago').click();
-    await button(page, 'Place and build').click();
+    await page.getByRole('dialog').getByRole('button', { name: 'Place in world', exact: true }).click();
     const { world } = await worldFile(page);
     expect(world.objects[0].material).toBe('Wood');
     expect(world.objects[0].parts?.map((p) => p.name)).toEqual(['Tail', 'Dorsal fin']);
@@ -648,7 +651,7 @@ test('restore a lost preview without losing the selected personality or placemen
     await expect(button(page, 'Retry preview')).toBeHidden();
     await expect(preview).toBeVisible();
     await button(page, 'Undo placement').click();
-    await button(page, 'Place and build').click();
+    await page.getByRole('dialog').getByRole('button', { name: 'Place in world', exact: true }).click();
     const { world } = await worldFile(page);
     expect(world.objects[0].swim?.personality).toBe('Social');
     expect(world.objects[0].turns).toBe(0);
@@ -727,7 +730,7 @@ test('move a loop handle, undo once, then adjust it with keys and keep the other
     expect((await picker.boundingBox())!.height).toBeGreaterThanOrEqual(44);
     expect(await dialog.evaluate((node) => node.scrollHeight - node.clientHeight)).toBeLessThanOrEqual(1);
     await picture(page, 'move-loop');
-    await button(page, 'Place and build').click();
+    await page.getByRole('dialog').getByRole('button', { name: 'Place in world', exact: true }).click();
     const fish = (await worldFile(page)).world.objects[0];
     expect(fish.swim?.route).toEqual([{ x: fish.x - 1.5, z: fish.z, depth: .12 }, {
         x: fish.x - 1,
@@ -744,7 +747,7 @@ test('tap to move a loop point, reject land and retry without adding points', as
     await expect(page.getByText('Keep the swim path in open water.')).toBeVisible();
     const box = (await overlay.boundingBox())!;
     await overlay.click({ position: { x: box.width / 2 + box.height / 8, y: box.height / 2 } });
-    await button(page, 'Place and build').click();
+    await page.getByRole('dialog').getByRole('button', { name: 'Place in world', exact: true }).click();
     const fish = (await worldFile(page)).world.objects[0];
     expect(fish.swim?.route).toHaveLength(1);
     expect(fish.swim!.route[0].x).toBeGreaterThan(fish.x);
@@ -770,7 +773,7 @@ test('pick a covered dive point, rotate and undo the move in the new orientation
     await expect(choice).toHaveValue('');
     await button(page, 'Turn fish').click();
     await button(page, 'Undo point').click();
-    await button(page, 'Place and build').click();
+    await page.getByRole('dialog').getByRole('button', { name: 'Place in world', exact: true }).click();
     const fish = (await worldFile(page)).world.objects[0];
     expect(fish.swim?.route).toEqual([.12, .32].map((depth) => ({ x: fish.x, z: fish.z + 1, depth })));
 });
