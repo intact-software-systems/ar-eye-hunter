@@ -81,10 +81,14 @@ export class ALSessionLookMemory {
         this.forgottenWhileListing = this.listing !== undefined;
     }
 
-    /** The record's next look, named by its lowest gap's copy, after any wait; a record with no gap is forgotten. */
+    /**
+     * The next look at a record this lane's admission or look committed, after any wait. The commit ends a run of lost
+     * commits: the next loss looks again at once.
+     */
     rememberRecord(trackKey: string, conversation: ALSessionConversation, nowMs: number): void {
         this.learned?.set(trackKey, conversation);
-        this.rememberListed(trackKey, conversation, this.looks.read(trackKey), nowMs);
+        const waiting = this.looks.read(trackKey);
+        this.rememberListed(trackKey, conversation, waiting && { ...waiting, lostCommit: false }, nowMs);
     }
 
     /**
