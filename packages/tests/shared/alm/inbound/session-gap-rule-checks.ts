@@ -1,8 +1,9 @@
 import type { ALOrderingTrackSnapshot } from '@shared/al-contracts/al-runtime.ts';
+import type { ALInboundOrderingSkipReason } from '@shared/alm/inbound/session-conversation/al-inbound-ordering-skip.ts';
 
 import { INBOUND_TEST_SENDER_PEER_ID } from '../inbound-runtime-test-fixture.ts';
 import type { Stage } from './session-gap-rule-staging.ts';
-import type { ToldSkip, ToldSkipReason } from './told-skip-port.ts';
+import type { ToldSkip } from './told-skip-port.ts';
 
 /** Every fault a case can show, and what it means; a stage that did not take place is `unfired <stage>`. */
 const FAULTS = {
@@ -52,7 +53,7 @@ interface StoreLife {
 interface ToldEvent {
     /** The sequence told; for a start, the last one before it. */
     readonly seq: number;
-    readonly reason: ToldSkipReason;
+    readonly reason: ALInboundOrderingSkipReason;
     readonly life: number;
 }
 
@@ -282,7 +283,7 @@ function isBelowUntold(conversation: Conversation, state: CaseState, at: { reado
 
 function isReasonTrue(
     conversation: Conversation,
-    told: { readonly seq: number; readonly reason: Exclude<ToldSkipReason, 'started-here'>; },
+    told: { readonly seq: number; readonly reason: Exclude<ALInboundOrderingSkipReason, 'started-here'>; },
     nowMs: number
 ): boolean {
     const { seq, reason } = told;
