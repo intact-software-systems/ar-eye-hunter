@@ -10,6 +10,7 @@ import {
     drawPointer,
     midpoint,
     renderBoard,
+    toBoardContact,
     zoomAt,
     type Contact,
     type View
@@ -63,6 +64,7 @@ export class BoardGesture {
     }
 
     bind() {
+        this.feed.current.busy = () => this.contacts.size > 0 || this.markerPointer !== undefined;
         const controller = new AbortController();
         const { signal } = controller;
         this.canvas.addEventListener('pointerdown', this.start, { signal });
@@ -78,6 +80,7 @@ export class BoardGesture {
         const stopStudio = this.studio.subscribe(this.redraw);
         this.redraw();
         return () => {
+            this.feed.current.busy = undefined;
             controller.abort();
             observer.disconnect();
             stopStudio();
@@ -106,7 +109,7 @@ export class BoardGesture {
             this.contacts.clear();
             this.penPointer = event.pointerId;
         }
-        this.contacts.set(event.pointerId, { x: event.offsetX, y: event.offsetY });
+        this.contacts.set(event.pointerId, toBoardContact(this.canvas, event));
         this.path = undefined;
         const active = this.studio.snapshot().world.sketch.layers?.find((l) => l.id === this.layer);
         if (!this.object && active && (active.locked || !active.visible)) {
@@ -132,14 +135,11 @@ export class BoardGesture {
         if (!this.contacts.has(event.pointerId)) {
             return;
         }
-        const before = this.contacts.size === 2 ? midpoint(this.contacts) : undefined;
-        this.contacts.set(event.pointerId, { x: event.offsetX, y: event.offsetY });
+        const before = this.contacts.size === 2 ? midpoint(this.canvas, this.contacts) : undefined;
+        this.contacts.set(event.pointerId, toBoardContact(this.canvas, event));
         if (before) {
-            const after = midpoint(this.contacts);
-            zoomAt(this.view, after.d / before.d, {
-                x: before.x - this.canvas.clientWidth / 2,
-                y: before.y - this.canvas.clientHeight / 2
-            });
+            const after = midpoint(this.canvas, this.contacts);
+            zoomAt(this.view, after.d / before.d, before);
             this.view.x += after.x - before.x;
             this.view.y += after.y - before.y;
             this.redraw();

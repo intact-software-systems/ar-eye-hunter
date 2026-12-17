@@ -12,7 +12,7 @@ import type { Studio } from '../world/studio.ts';
 import { DrawingBoard } from './board/drawing-board.tsx';
 import { tools } from './board/stroke.ts';
 import { createTrout } from './create-trout.ts';
-import { createSketch } from './extrusion.ts';
+import { createSketch, type Sketch } from './extrusion.ts';
 import { colours, finishes } from './palette.ts';
 
 const icons = { Pencil, Brush, Line: Minus, Rectangle: Square, Ellipse: Circle, Fill: PaintBucket, Eraser };
@@ -68,7 +68,9 @@ export function DrawingTools({ studio }: { studio: Studio; }) {
     const [starters, showStarters] = useState(false);
     const [frame, fit] = useState(0);
     const [selected, select] = useState('');
-    const layers = studio.selection ? undefined : studio.snapshot().world.sketch.layers;
+    const { world } = studio.snapshot();
+    const layers = studio.selection ? undefined : world.sketch.layers;
+    const guide = start?.world === world.id && !studio.selection ? start.guide : undefined;
     const active = layers?.find((l) => l.id === selected) ?? layers?.at(-1);
     const empty = !layers && !studio.sketch.grid.some(Boolean);
     const settings = { studio, options, change, fit: () => fit(frame + 1), starters: () => showStarters(true), empty };
@@ -81,14 +83,24 @@ export function DrawingTools({ studio }: { studio: Studio; }) {
                     {...settings}
                     frame={frame}
                     layer={active?.id ?? ''}
-                    start={start}
+                    started={start?.world === world.id}
+                    guide={guide}
                     setStart={setStart}
                 />
-                <DrawingActions {...settings} active={active} select={select} />
+                <DrawingActions
+                    {...settings}
+                    active={active}
+                    select={select}
+                    hideGuide={guide ? () => setStart(undefined) : undefined}
+                />
                 <Swatches studio={studio} />
                 {starters && (
                     <StarterPicker
                         studio={studio}
+                        trace={(guide) => {
+                            setStart({ world: studio.snapshot().world.id, guide });
+                            showStarters(false);
+                        }}
                         finish={(id) => {
                             showStarters(false);
                             if (id) {
@@ -151,23 +163,25 @@ function DrawingPins({ studio, options, change, fit }: DrawingControls) {
 }
 interface DrawingStart {
     readonly world: string;
-    readonly trace: boolean;
+    readonly guide?: Sketch;
 }
 interface SurfaceProps extends DrawingControls {
-    readonly start: DrawingStart | undefined;
+    readonly started: boolean;
+    readonly guide: Sketch | undefined;
     readonly setStart: (start: DrawingStart | undefined) => void;
     readonly empty: boolean;
     readonly frame: number;
     readonly layer: string;
     readonly starters: () => void;
 }
-function DrawingSurface({ studio, options, change, frame, layer, starters, empty, start, setStart }: SurfaceProps) {
+function DrawingSurface(
+    { studio, options, change, frame, layer, starters, empty, started, guide, setStart }: SurfaceProps
+) {
     const tool = studio.snapshot().drawTool;
     const sketch = studio.sketch;
     const feed = useRef<DrawingFeed>({ latest: sketch });
 
     const world = studio.snapshot().world.id;
-    const tracing = start?.world === world && start.trace && !studio.selection;
 
     return (
         <div className="board">
@@ -179,16 +193,15 @@ function DrawingSurface({ studio, options, change, frame, layer, starters, empty
                     layer={layer}
                     studio={studio}
                     tool={tool}
-                    guide={tracing ? troutGuide : undefined}
+                    guide={guide}
                 />
-                {tracing && <button className="hide-guide" onClick={() => setStart(undefined)}>Hide guide</button>}
-                {empty && start?.world !== world && (
+                {empty && !options.live && !started && (
                     <div className="guide">
                         <strong>Draw your first shape</strong>
                         <span>Start with a fish or draw anything you like.</span>
                         <div className="fish-start">
-                            <button onClick={() => setStart({ world, trace: false })}>Draw mine</button>
-                            <button onClick={() => setStart({ world, trace: true })}>Trace one</button>
+                            <button onClick={() => setStart({ world })}>Draw mine</button>
+                            <button onClick={() => setStart({ world, guide: troutGuide })}>Trace one</button>
                             <button onClick={() => studio.paint(createTrout())}>Try the trout</button>
                         </div>
                         {!studio.selection && (
@@ -207,17 +220,19 @@ function DrawingSurface({ studio, options, change, frame, layer, starters, empty
     );
 }
 interface ActionsProps extends DrawingControls {
+    readonly hideGuide: (() => void) | undefined;
     readonly select: (id: string) => void;
     readonly empty: boolean;
     readonly active: DrawingLayer | undefined;
     readonly starters: () => void;
 }
-function DrawingActions({ studio, options, change, fit, active, starters, select, empty }: ActionsProps) {
+function DrawingActions({ studio, options, change, fit, active, starters, select, empty, hideGuide }: ActionsProps) {
     const sketch = studio.snapshot().world.sketch;
 
     return (
         <div className="drawing-actions">
             <span>{studio.selection?.name ?? active?.name ?? 'New sketch'} · 64 × 64</span>
+            {hideGuide && <button className="hide-guide" onClick={hideGuide}>Hide guide</button>}
             <DrawingOptionsMenu
                 starters={starters}
                 studio={studio}

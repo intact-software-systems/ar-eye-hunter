@@ -1,12 +1,19 @@
 import { useLayoutEffect, useRef, useState } from 'react';
+
+import type { Sketch } from '../drawing/extrusion.ts';
 import type { Studio } from '../world/studio.ts';
 import { DrawingPixels } from './drawing-pixels.tsx';
-import { addStarter, starterNames, starterVariation } from './editable-starters.ts';
+import {
+    addStarter,
+    starterNames,
+    starterVariation
+} from './editable-starters.ts';
 interface PickerProps {
     readonly studio: Studio;
+    readonly trace: (guide: Sketch) => void;
     readonly finish: (id?: string) => void;
 }
-export function StarterPicker({ studio, finish }: PickerProps) {
+export function StarterPicker({ studio, finish, trace }: PickerProps) {
     const panel = useRef<HTMLDialogElement>(null);
     const [base] = useState(studio.snapshot().world);
     const [name, select] = useState<typeof starterNames[number]>('Trout');
@@ -16,9 +23,11 @@ export function StarterPicker({ studio, finish }: PickerProps) {
     const layered = !!base.sketch.layers || base.sketch.grid.some(Boolean);
     const stale = () =>
         studio.snapshot().world.id !== base.id || studio.snapshot().world.sketch !== base.sketch || !!studio.selection;
-    useLayoutEffect(() => {
-        panel.current?.showModal();
-    }, []);
+    useLayoutEffect(() => panel.current?.showModal(), []);
+    function choose(value: typeof starterNames[number]) {
+        select(value);
+        change(0);
+    }
     function apply() {
         if (stale()) {
             return;
@@ -39,20 +48,7 @@ export function StarterPicker({ studio, finish }: PickerProps) {
     return (
         <dialog className="starter-picker" aria-label="Editable starters" ref={panel} onClose={() => finish()}>
             <strong>Choose a starter</strong>
-            <div className="starter-list">
-                {starterNames.map((n) => (
-                    <button
-                        key={n}
-                        aria-pressed={name === n}
-                        onClick={() => {
-                            select(n);
-                            change(0);
-                        }}
-                    >
-                        {n}
-                    </button>
-                ))}
-            </div>
+            <StarterList name={name} choose={choose} />
             <svg aria-label={name + ' preview'} viewBox="0 0 64 64">
                 <DrawingPixels drawing={pattern} />
             </svg>
@@ -68,10 +64,31 @@ export function StarterPicker({ studio, finish }: PickerProps) {
             </small>
             <div className="selection-controls">
                 <button onClick={() => finish()}>Cancel</button>
+                <button disabled={stale()} onClick={() => trace(pattern)}>Trace this</button>
                 <button disabled={stale() || !!error} className="primary" onClick={apply}>
                     {layered ? 'Add as layer' : 'Use starter'}
                 </button>
             </div>
         </dialog>
+    );
+}
+
+interface StarterListProps {
+    readonly name: typeof starterNames[number];
+    readonly choose: (value: typeof starterNames[number]) => void;
+}
+function StarterList({ name, choose }: StarterListProps) {
+    return (
+        <div className="starter-list">
+            {starterNames.map((n) => (
+                <button
+                    key={n}
+                    aria-pressed={name === n}
+                    onClick={() => choose(n)}
+                >
+                    {n}
+                </button>
+            ))}
+        </div>
     );
 }

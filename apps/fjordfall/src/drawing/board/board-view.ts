@@ -3,6 +3,7 @@ import type { Studio } from '../../world/studio.ts';
 import { GRID_SIZE, type Sketch } from '../extrusion.ts';
 
 export interface View {
+    // Pan in unzoomed board widths so docking and rotation keep the same drawing point centred.
     x: number;
     y: number;
     zoom: number;
@@ -11,12 +12,20 @@ export interface Contact {
     x: number;
     y: number;
 }
+export function toBoardContact(canvas: HTMLCanvasElement, event: MouseEvent): Contact {
+    const size = Math.max(1, Math.min(canvas.clientWidth, canvas.clientHeight));
+    return {
+        x: (event.offsetX - canvas.clientWidth / 2) / size,
+        y: (event.offsetY - canvas.clientHeight / 2) / size
+    };
+}
 function transform(canvas: HTMLCanvasElement, view: View) {
-    const step = Math.min(canvas.clientWidth, canvas.clientHeight) * view.zoom / GRID_SIZE;
+    const size = Math.min(canvas.clientWidth, canvas.clientHeight);
+    const step = size * view.zoom / GRID_SIZE;
     return {
         step,
-        x: (canvas.clientWidth - step * GRID_SIZE) / 2 + view.x,
-        y: (canvas.clientHeight - step * GRID_SIZE) / 2 + view.y
+        x: (canvas.clientWidth - step * GRID_SIZE) / 2 + view.x * size,
+        y: (canvas.clientHeight - step * GRID_SIZE) / 2 + view.y * size
     };
 }
 export function renderBoard(canvas: HTMLCanvasElement, view: View & { options: DrawingOptions; }, sketch: Sketch) {
@@ -65,9 +74,10 @@ export function cell(canvas: HTMLCanvasElement, view: View, event: PointerEvent)
     const row = Math.floor((event.offsetY - y) / step);
     return column < 0 || row < 0 || column >= GRID_SIZE || row >= GRID_SIZE ? -1 : row * GRID_SIZE + column;
 }
-export function midpoint(contacts: Map<number, Contact>) {
+export function midpoint(canvas: HTMLCanvasElement, contacts: Map<number, Contact>) {
     const [a, b] = Array.from(contacts.values());
-    return { x: (a.x + b.x) / 2, y: (a.y + b.y) / 2, d: Math.max(1, Math.hypot(a.x - b.x, a.y - b.y)) };
+    const pixel = 1 / Math.max(1, Math.min(canvas.clientWidth, canvas.clientHeight));
+    return { x: (a.x + b.x) / 2, y: (a.y + b.y) / 2, d: Math.max(pixel, Math.hypot(a.x - b.x, a.y - b.y)) };
 }
 export function zoomAt(view: View, scale: number, point: Contact) {
     const zoom = Math.min(8, Math.max(1, view.zoom * scale));
@@ -83,10 +93,7 @@ export function bindWheel(
 ) {
     canvas.addEventListener('wheel', (event) => {
         event.preventDefault();
-        zoomAt(view, Math.exp(-event.deltaY / 500), {
-            x: event.offsetX - canvas.clientWidth / 2,
-            y: event.offsetY - canvas.clientHeight / 2
-        });
+        zoomAt(view, Math.exp(-event.deltaY / 500), toBoardContact(canvas, event));
         options.redraw();
     }, { signal: options.signal, passive: false });
 }

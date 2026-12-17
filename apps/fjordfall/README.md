@@ -929,9 +929,17 @@ Choose **More starters** on a blank canvas or **Options → Starters** while dra
 
 [Desktop starters](first-play/desktop-starters.png) · [Phone starters](first-play/phone-starters.png)
 
+Choose **Trace this** to draw over a faint starter. Try tracing a car
+but give it wings of your own. Only your marks go into the model.
+**Hide guide** removes the guide without undoing any paint.
+
 Switch on **Options → Live 3D preview**, then choose **Done**. Drag the model or focus it and use the arrow keys to look around. The preview shows the drawing as you paint, including layer depth. Reset recentres the view. Hide it to give the drawing more room. **Make 3D** still opens the workshop, where you can reconcile earlier sculpting with your changes.
 
 [Desktop preview](first-play/desktop-live-drawing.png) · [Phone preview](first-play/phone-live-drawing.png)
+
+Drag [Move preview](first-play/phone-move-preview.png) to any edge, tap
+it to swap sides or focus it and press an arrow key. Drag inside the
+picture to turn the model.
 
 If Fill escapes, undo the fill and open **Options → Repair outline**. Check the circled gaps on the active layer. Choose **Close gaps** to join matching colours across isolated one-pixel breaks, or cancel to keep intentional openings. Fix wider gaps with Pencil. Repair only suggests changes where open space would become enclosed.
 
@@ -940,6 +948,12 @@ If Fill escapes, undo the fill and open **Options → Repair outline**. Check th
 Choose **Options → Select area** to edit the active layer. Drag around a detail or keep all the ink selected. Move with the arrows, copy, flip, rotate or erase. The preview leaves transparent pixels alone and asks you to **Replace paint** if different colours would be covered. Apply once to keep the edit or cancel to discard it. Undo reverses the whole edit.
 
 [Desktop selection](first-play/desktop-flip-trout.png) · [Phone selection](first-play/phone-flip-trout.png)
+
+Try [Lasso](first-play/phone-lasso.png) to trace around a fin. On a
+keyboard, focus the preview and hold **Shift** while using the arrow keys.
+Choose **Copy**, adjust **Width** and **Height**, then rotate and move
+the new fin into place. Check the preview before applying. Shrinking a
+small shape can remove fine marks.
 
 Choose **Layers** under the drawing to add a detail on a separate sheet. Select the layer you want to paint, then choose **Done**. You can duplicate, reorder, lock, hide or clear each layer. Undo reverses one change at a time. A drawing holds up to eight layers.
 

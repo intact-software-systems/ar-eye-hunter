@@ -53,8 +53,10 @@ test('keep the layered eye and animated tail when adding a fin after reload', as
 
     await page.getByText('My library', { exact: true }).click();
     await button(page, 'Edit a copy').click();
+    await button(page, 'Camera').click();
     await page.getByLabel('Choose angle').selectOption('Back');
     await expect(page.getByLabel('Camera view', { exact: true })).toHaveText('Back');
+    await button(page, 'Done').click();
     await button(page, 'Parts').click();
     const part = page.getByRole('combobox', { name: 'Edit part', exact: true });
     await part.selectOption({ label: 'Eye' });

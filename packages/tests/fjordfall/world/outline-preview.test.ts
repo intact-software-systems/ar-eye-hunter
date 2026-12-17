@@ -32,6 +32,29 @@ const grid = drawing.grid.map((_, i) => {
     return radius === 6 || radius === 2 ? 3 : 0;
 });
 
+it('leaves checkerboard windows for manual preview instead of treating them as one body', async () => {
+    const studio = await openStudio();
+    const checkerboard = drawing.grid.map((_, i) => i < 1400 ? (i + Math.floor(i / 64)) % 2 : 0);
+    studio.paint({ ...drawing, grid: checkerboard });
+    studio.create();
+    expect(studio.snapshot().outline).toBeUndefined();
+    studio.outline('open');
+    const regions = studio.snapshot().outline!.regions;
+    expect(regions).toHaveLength(616);
+    expect(regions.every((region) => region.pixels.length === 1)).toBe(true);
+    expect(studio.sketch.grid).toEqual(checkerboard);
+    await studio.dispose();
+});
+
+it('still suggests a body for the one empty pixel in a three by three outline', async () => {
+    const studio = await openStudio();
+    const rim = drawing.grid.map((_, i) => i < 3 * 64 && i % 64 < 3 && i !== 65 ? 4 : 0);
+    studio.paint({ ...drawing, grid: rim });
+    studio.create();
+    expect(studio.snapshot().outline?.model.sketch.grid[65]).toBeGreaterThan(0);
+    await studio.dispose();
+});
+
 it('previews a nested opening without changing either workspace and accepts a correction in one step', async () => {
     const studio = await openStudio();
     studio.paint({ ...drawing, grid });

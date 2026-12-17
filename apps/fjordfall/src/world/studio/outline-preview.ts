@@ -30,9 +30,10 @@ export interface OutlinePreview {
 
 export function suggestOutline(item: WorldObject, drawing: Drawing) {
     const regions = computeOutlineRegions(drawing);
-    // Small windows on mostly painted drawings stay optional under Shape.
-    const inside = regions.reduce((sum, region) => sum + region.pixels.length, 0);
-    if (inside * 10 < drawing.grid.filter(Boolean).length || protectionReason(item, drawing)) {
+    // Separate windows don't form a single body. Nested openings stay empty by default.
+    const painted = drawing.grid.filter(Boolean).length;
+    const hasBody = regions.some((region) => !region.nested && region.pixels.length * 10 >= painted);
+    if (!hasBody || protectionReason(item, drawing)) {
         return;
     }
     return createOutlinePreview(item, drawing, regions);
