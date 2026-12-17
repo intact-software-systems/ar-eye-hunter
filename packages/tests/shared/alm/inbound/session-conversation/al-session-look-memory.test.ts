@@ -1,0 +1,99 @@
+import { describe, expect, it } from 'vitest';
+
+import type { ALSessionConversationList } from '@shared/alm/inbound/session-conversation/al-session-conversation-read.ts';
+import type { ALSessionConversation } from '@shared/alm/inbound/session-conversation/al-session-conversation.ts';
+import { ALSessionLookMemory } from '@shared/alm/inbound/session-conversation/al-session-look-memory.ts';
+
+const LISTED_AT_MS = 3_000;
+
+/** A record holding one gap of the lane's carrier, which asks first at `asksAtMs`. */
+function toConversation(asksAtMs: number): ALSessionConversation {
+    return {
+        lastContiguousSeq: 1,
+        bufferedSeqs: [3],
+        updatedAtMs: 0,
+        gaps: [{
+            from: 2,
+            to: 2,
+            message: { senderId: 'sender', msgId: 'copy-3' },
+            carrier: 'ws',
+            dueAtMs: [asksAtMs, asksAtMs + 2_000, asksAtMs + 6_000],
+            ask: { toPeerId: 'sender', traceId: 'trace', signsForRecipient: false }
+        }]
+    };
+}
+
+/** A memory over a store whose lists each wait until the test lets them answer. */
+function createHeldLists() {
+    const pending: ((list: ALSessionConversationList) => void)[] = [];
+    let lists = 0;
+    const memory = new ALSessionLookMemory({
+        admissionStore: {
+            listConversations: async () => {
+                lists += 1;
+                return await new Promise<ALSessionConversationList>((resolve) => pending.push(resolve));
+            }
+        },
+        carrier: 'ws',
+        diagnostics: undefined,
+        workerId: 'worker'
+    });
+    return {
+        memory,
+        lists: () => lists,
+        answer: async (list: ALSessionConversationList) => {
+            for (const resolve of pending.splice(0)) {
+                resolve(list);
+            }
+            await Promise.resolve();
+        }
+    };
+}
+
+const EMPTY: ALSessionConversationList = { conversations: [], refused: [] };
+
+describe('a lane memory while a list is being read', () => {
+    it('keeps a record its own lane committed during the read, which the list did not hold', async () => {
+        const held = createHeldLists();
+        const listing = held.memory.readNextLookAtMs(LISTED_AT_MS);
+        held.memory.rememberRecord('chat', toConversation(4_060), LISTED_AT_MS + 10);
+        await held.answer(EMPTY);
+
+        expect(await listing).toBe(4_060);
+        expect(await held.memory.readNextLookAtMs(4_060)).toBe(4_060);
+        expect((await held.memory.readDueLooks(4_060)).map(([trackKey]) => trackKey)).toEqual(['chat']);
+    });
+
+    it('keeps the earlier look where the list held an older record of a conversation the lane committed meanwhile', async () => {
+        const held = createHeldLists();
+        const listing = held.memory.readNextLookAtMs(LISTED_AT_MS);
+        held.memory.rememberRecord('chat', toConversation(4_060), LISTED_AT_MS + 10);
+        await held.answer({ conversations: [{ trackKey: 'chat', conversation: toConversation(5_000) }], refused: [] });
+
+        expect(await listing).toBe(4_060);
+    });
+
+    it('lists again at the next probe after another tab announced a commit during the read', async () => {
+        const held = createHeldLists();
+        const listing = held.memory.readNextLookAtMs(LISTED_AT_MS);
+        held.memory.forget();
+        await held.answer(EMPTY);
+        await listing;
+
+        const next = held.memory.readNextLookAtMs(LISTED_AT_MS + 60);
+        await held.answer(EMPTY);
+        await next;
+
+        expect(held.lists()).toBe(2);
+    });
+
+    it('starts no second list while one is pending', async () => {
+        const held = createHeldLists();
+        const first = held.memory.readNextLookAtMs(LISTED_AT_MS);
+        const second = held.memory.readDueLooks(LISTED_AT_MS + 60);
+        await held.answer(EMPTY);
+        await Promise.all([first, second]);
+
+        expect(held.lists()).toBe(1);
+    });
+});
