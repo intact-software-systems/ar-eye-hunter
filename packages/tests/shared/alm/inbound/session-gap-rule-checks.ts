@@ -49,6 +49,12 @@ interface StoreLife {
     /** The stored position when the life ended, or at the end of the case; absent, it could not be read. */
     position: number | undefined;
     /**
+     * How far the life passed its sequences: its position, but for a life a fresh reload ended, no further than its
+     * deliveries and notices completed; the copies above that still owed went with the store, which no app that
+     * follows knows of.
+     */
+    passedThrough: number | undefined;
+    /**
      * When a record that reached this life's store first said each sequence went only to others. A life after a fresh
      * reload holds no record its stores before held, so a gap it opens across such sequences is its own to tell.
      */
@@ -138,7 +144,7 @@ export function createConversation(orderingKey: string, trackKey: string): Conve
 }
 
 export function createStoreLife(): StoreLife {
-    return { arrivedAtMs: new Map(), position: undefined, saidForOthersAtMs: new Map() };
+    return { arrivedAtMs: new Map(), position: undefined, passedThrough: undefined, saidForOthersAtMs: new Map() };
 }
 
 export function createCaseState(startMs: number): CaseState {
@@ -381,7 +387,7 @@ function toToldFaults(conversation: Conversation, deliveries: readonly Delivery[
         if (isStartedAboveAWaitedCopy(conversation, life, startSeq)) {
             faults.push('started-too-early');
         }
-        for (let seq = startSeq ?? Infinity; seq <= (life.position ?? 0); seq += 1) {
+        for (let seq = startSeq ?? Infinity; seq <= (life.passedThrough ?? 0); seq += 1) {
             if (delivered.has(seq) || told.has(seq) || conversation.forOthers.has(seq)) {
                 continue;
             }
