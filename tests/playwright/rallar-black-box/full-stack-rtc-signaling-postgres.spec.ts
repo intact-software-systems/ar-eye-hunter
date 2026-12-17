@@ -13,6 +13,10 @@ import {
 import { readFullStackControlBaseUrl } from '../../../apps/rallar-black-box/playwright-full-stack-control-server.ts';
 import { readCloseEvidence } from '../../../apps/rallar-black-box/scripts/headless-worker-close.ts';
 import {
+    readAnswerDelayMode,
+    verifyAnswerDelay
+} from '../../../apps/rallar-black-box/scripts/postgres-observation/answer-delay.ts';
+import {
     agentsPerBrowser,
     verifyGroupReadReplay
 } from '../../../apps/rallar-black-box/scripts/postgres-observation/delay-group-reads.ts';
@@ -72,6 +76,7 @@ test('measures 75-agent signaling across three API replicas sharing PostgreSQL',
         readFullStackApiBaseUrl({ VITE_RALLAR_API_BASE_URL: process.env.VITE_RALLAR_API_BASE_URL_C })
     ];
     const variant = process.env.RALLAR_BLACK_BOX_SIGNALING_VARIANT ?? 'coordinated';
+    const answerDelay = readAnswerDelayMode();
     expect(new Set(apiUrls).size, 'Replica rotation requires three distinct API endpoints').toBe(3);
     const injectClosingFailure = process.env.RALLAR_BLACK_BOX_INJECT_CLOSING_FAILURE === '1';
     const { manifestPath, manifest, replicaByWorker } = createSignalingExperiment(
@@ -196,6 +201,15 @@ test('measures 75-agent signaling across three API replicas sharing PostgreSQL',
         await writeFile(join(storage, 'analysis', 'rtc-pool.json'), JSON.stringify(pressure, null, 2), { mode: 0o600 });
         const journals = new Set(await readdir(storage));
         expect(expectedAgents.filter((id) => !journals.has('browser-claims-' + id + '.jsonl'))).toEqual([]);
+        const selected = trace.answerReceivers.filter((row) => row.inbound?.claim?.firstSelectorDelayAtEpochMs != null);
+        expect(selected.length, 'Unexpected number of selected answers').toBe(answerDelay ? 1 : 0);
+        if (answerDelay) {
+            const negotiation = trace.negotiations[selected[0].negotiationIndex];
+            if (!negotiation.offerer) {
+                throw new Error('Missing selected answer receiver');
+            }
+            await verifyAnswerDelay(storage, answerDelay, negotiation.offerer);
+        }
         const delayMode = process.env.RALLAR_BLACK_BOX_SCHEDULING_DELAY;
         if (delayMode === 'dispatch-control' || delayMode === 'sustained') {
             expect(
@@ -206,8 +220,10 @@ test('measures 75-agent signaling across three API replicas sharing PostgreSQL',
             ).toBe(true);
             const { assignments } = pressure[0];
             expect(
-                trace.answerReceivers.some((row) => row.inbound?.claim?.stage === 'claimed'),
-                'Missing browser claim evidence'
+                trace.answerReceivers.some((row) =>
+                    row.inbound?.claim?.stage === 'claimed' && row.inbound.claim.firstVisitAtEpochMs !== null
+                ),
+                'Missing browser selector and claim evidence'
             ).toBe(true);
             expect(assignments.length, 'Missing driver assignment boundaries on A').toBeGreaterThan(0);
             const waiting = assignments.filter((row) => row.waiting !== null);

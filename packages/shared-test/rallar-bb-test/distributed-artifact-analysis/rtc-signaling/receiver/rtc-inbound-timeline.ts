@@ -9,6 +9,11 @@ import { unique } from '../rtc-answer-timing.ts';
 import { measureBrowserClaim, parseBrowserClaims } from './browser-claim-event.ts';
 import { measureWorker, type VolatileSample } from './measure-volatile-worker.ts';
 
+interface Interval {
+    readonly atEpochMs: number;
+    readonly durationMs: number;
+}
+
 interface Admission {
     readonly at: number;
     readonly route: string;
@@ -21,7 +26,8 @@ export class RtcInboundTimeline {
     private readonly admissions: Admission[] = [];
     private readonly committed = new Map<string, number>();
     private readonly returns = new Map<string, number[]>();
-    private readonly pulls: { atEpochMs: number; durationMs: number; }[] = [];
+    private readonly pulls: Interval[] = [];
+    private readonly drains: Interval[] = [];
     private readonly volatile: VolatileSample[] = [];
     private lastInboundAtEpochMs = 0;
     private readonly agentId: string;
@@ -45,6 +51,9 @@ export class RtcInboundTimeline {
         this.lastInboundAtEpochMs = Math.max(this.lastInboundAtEpochMs, at);
         if (data.lane === 'volatile') {
             this.volatile.push({ at, data });
+            if (data.kind === 'effect-drain' && isNonnegativeNumber(data.durationMs)) {
+                this.drains.push({ atEpochMs: at, durationMs: data.durationMs });
+            }
         }
         const observation = decodeInboundObservation(this.agentId, data);
         if (!observation) {
@@ -92,7 +101,10 @@ export class RtcInboundTimeline {
                 );
             }
         }
-        const pulls = this.pulls.toSorted((a, b) => (a.atEpochMs - a.durationMs) - (b.atEpochMs - b.durationMs));
+        function busy(intervals: readonly Interval[]): number {
+            const ordered = intervals.toSorted((a, b) => (a.atEpochMs - a.durationMs) - (b.atEpochMs - b.durationMs));
+            return measureBusy(ordered, at, until);
+        }
         const uniqueEffect = this.admissions.filter((row) => row.effectId === effectId).length === 1;
         const { claimObserved, ...worker } = measureWorker(this.volatile, uniqueEffect ? effectId : null, {
             at,
@@ -109,7 +121,8 @@ export class RtcInboundTimeline {
                 windowEndAtEpochMs: until >= at ? until : null,
                 laterRtcAdmissions: later.length,
                 firstLaterRtcConsumerReturnedAtEpochMs,
-                gapPullBusyMs: measureBusy(pulls, at, until),
+                gapPullBusyMs: busy(this.pulls),
+                workerBusyMs: busy(this.drains),
                 ...worker
             }
         };

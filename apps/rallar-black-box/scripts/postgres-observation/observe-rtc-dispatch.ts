@@ -1,4 +1,8 @@
-import type { ALInboundAdmittedDelivery } from '../../../../packages/shared/alm/inbound/al-inbound-admitted-delivery.ts';
+import type {
+    ALInboundAdmittedDelivery,
+    ALInboundDeliveryObservation
+} from '../../../../packages/shared/alm/inbound/al-inbound-admitted-delivery.ts';
+import type { ALPersistedInboundEffect } from '../../../../packages/shared/alm/inbound/al-inbound-work-entry.ts';
 import { resolveALInboundStoreDurability } from '../../../../packages/shared/alm/inbound/lane/resolve-al-inbound-store-durability.ts';
 import { AppTopics } from '../../../../packages/shared/api/api-config.ts';
 
@@ -136,6 +140,15 @@ export const RTC_DISPATCH_GAPS_MS: readonly number[] = [
     62
 ];
 
+export function isRtcDispatch(
+    effect: ALPersistedInboundEffect,
+    observed: ALInboundDeliveryObservation | undefined
+): observed is ALInboundDeliveryObservation {
+    return effect.carrier === 'ws' && effect.payload.kind === 'dispatch-local' &&
+        observed?.msg.payload.typeId === AppTopics.rtcSignaling &&
+        resolveALInboundStoreDurability(observed.msg) === 'volatile';
+}
+
 export function observeRtcDispatch(
     worker: Pick<ALInboundAdmittedDelivery, 'deliver'>,
     mode: 'dispatch-control' | 'sustained',
@@ -144,11 +157,7 @@ export function observeRtcDispatch(
     const deliver = worker.deliver;
     let count = 0;
     worker.deliver = async function (effect, observed) {
-        if (
-            effect.carrier !== 'ws' || effect.payload.kind !== 'dispatch-local' ||
-            observed?.msg.payload.typeId !== AppTopics.rtcSignaling ||
-            resolveALInboundStoreDurability(observed.msg) !== 'volatile'
-        ) {
+        if (!isRtcDispatch(effect, observed)) {
             return deliver.call(this, effect, observed);
         }
 

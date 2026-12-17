@@ -18,17 +18,25 @@ interface Scope {
 }
 
 // The harness verifies the disposable PostgreSQL identity before creating the marker.
-export async function delayGroupReads(page: Page, config: HeadlessWorkerConfig, agentId: string): Promise<void> {
+export function readLocalFleetStorage(
+    config: Pick<HeadlessWorkerConfig, 'spaUrl' | 'controlUrl' | 'apiBaseUrl'>
+): string {
     const { RALLAR_BLACK_BOX_STORAGE_DIR: storage, RALLAR_BLACK_BOX_DISPOSABLE_SYSTEM_ID: identity } = process.env;
     if (
         !storage || !isAbsolute(storage) || !identity || !/^[1-9]\d*$/.test(identity) ||
         process.env.RALLAR_BLACK_BOX_API_MODE !== 'postgres' || !process.env.RALLAR_BLACK_BOX_SIGNALING_SCHEDULE ||
         process.env.RALLAR_BLACK_BOX_CLOSE_EVIDENCE_DIR !== join(storage, 'close-evidence') ||
+        !/^http:\/\/127\.0\.0\.1:\d+$/.test(config.apiBaseUrl) ||
         !/^http:\/\/127\.0\.0\.1:\d+\/?$/.test(config.spaUrl) ||
         !/^ws:\/\/127\.0\.0\.1:\d+\//.test(config.controlUrl + '/')
     ) {
-        throw new Error('Group read replay requires an isolated local PostgreSQL fleet');
+        throw new Error('Delay replay requires an isolated local PostgreSQL fleet');
     }
+    return storage;
+}
+
+export async function delayGroupReads(page: Page, config: HeadlessWorkerConfig, agentId: string): Promise<void> {
+    const storage = readLocalFleetStorage(config);
     const replay = new GroupReadReplay(config, storage, agentId);
     await page.route('**/api/state/apps/**/workspaces/**/groups/**', async (route) => {
         const request = route.request();
@@ -47,7 +55,7 @@ export class GroupReadReplay {
     constructor(scope: Scope, storage: string, agentId: string) {
         const { apiBaseUrl, applicationId, workspaceId, roomId } = scope;
         const match = /^controller-(0[1-9]|[1-6]\d|7[0-5])$/.exec(agentId);
-        if (!match || !applicationId || !workspaceId || !roomId || !/^http:\/\/127\.0\.0\.1:\d+$/.test(apiBaseUrl)) {
+        if (!match || !applicationId || !workspaceId || !roomId) {
             throw new Error('Group read replay requires a local API, controller and scoped room');
         }
         this.endpoint = apiBaseUrl + '/api/state/apps/' + encodeURIComponent(applicationId) + '/workspaces/' +

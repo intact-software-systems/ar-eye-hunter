@@ -35,6 +35,11 @@ export async function replayRtcSchedulingDelay(
         );
         const { observeRtcDispatch } = await import('./observe-rtc-dispatch.ts');
         observeRtcDispatch(ALInboundAdmittedDelivery.prototype, mode, console.info);
+        const { delayFirstAnswer, readAnswerDelayMode } = await import('./answer-delay.ts');
+        const treatment = readAnswerDelayMode();
+        if (treatment) {
+            delayFirstAnswer(ALInboundAdmittedDelivery.prototype, storage, treatment);
+        }
         return;
     }
     replayFirstEnqueue(directory, mode);

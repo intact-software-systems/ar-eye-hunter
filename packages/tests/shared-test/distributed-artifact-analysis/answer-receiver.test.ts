@@ -298,7 +298,8 @@ it('takes the earliest unambiguous later RTC return before cleanup on the receiv
 });
 
 const queued = { effectId: claimed.effectId, stage: 'queued', atEpochMs: 15, expiresAtMs: 20 };
-const expired = { ...queued, stage: 'expired-unclaimed', atEpochMs: 21 };
+const selector = { pages: 0, newPages: 0, visits: 0 };
+const expired = { ...queued, selector, stage: 'expired-unclaimed', atEpochMs: 21 };
 
 it('reads per-agent journals only from the selected fleet and exports no effect identities', async () => {
     const artifactDir = await mkdtemp(join(tmpdir(), 'rtc-receiver-'));
@@ -343,14 +344,19 @@ it('keeps the observed browser expiry independent of the server deadline and the
 
 it('distinguishes pending, claimed and incomplete evidence without inferring expiry from silence', () => {
     for (const [stage, atEpochMs] of [['queued', 15], ['claimed', 17], ['pending-at-teardown', 23]] as const) {
-        const rows = stage === 'queued' ? [queued] : [queued, { ...queued, stage, atEpochMs }];
+        const rows = stage === 'queued' ? [queued] : [queued, { ...queued, selector, stage, atEpochMs }];
         expect(claimTrace(rows).answerReceivers[0].inbound?.claim).toMatchObject({ stage, queuedAtEpochMs: 15, atEpochMs, expiresAtMs: 20 });
     }
 });
 
 it('records eligibility and deferral separately from an observed removal before the deadline', () => {
-    const report = claimTrace([queued, { ...queued, stage: 'claimable', atEpochMs: 16 }, { ...queued, stage: 'deferred', atEpochMs: 17 }, {
+    const report = claimTrace([queued, { ...queued, stage: 'row-visit' }, { ...queued, stage: 'claimable', atEpochMs: 16 }, {
         ...queued,
+        stage: 'deferred',
+        atEpochMs: 17
+    }, {
+        ...queued,
+        selector: { ...selector, visits: 2 },
         stage: 'removed-unclaimed',
         atEpochMs: 18
     }]);
@@ -402,7 +408,65 @@ it('withholds conflicting unclaimed outcomes while retaining the independent cla
         for (const stage of ['expired-unclaimed', 'removed-unclaimed', 'pending-at-teardown']) {
             expect(claimTrace([queued, { ...expired, stage }], evidence).answerReceivers[0].inbound?.claim).toBeNull();
         }
-        const compatible = claimTrace([queued, { ...queued, stage: 'claimed' }], evidence);
+        const compatible = claimTrace([queued, { ...queued, selector, stage: 'claimed' }], evidence);
         expect(compatible.answerReceivers[0].inbound?.claim?.stage).toBe('claimed');
     }
+});
+
+it('separates page opportunities from visits, not-due and skipped expired work on the queue clock', () => {
+    const rows = [
+        queued,
+        { ...queued, stage: 'page-start' },
+        { ...queued, stage: 'new-page-start', atEpochMs: 16 },
+        { ...queued, stage: 'row-visit', atEpochMs: 17 },
+        { ...queued, stage: 'not-due', atEpochMs: 18 },
+        { ...queued, stage: 'expired-skip', atEpochMs: 20 }
+    ];
+    const counts = { pages: 5, newPages: 2, visits: 2 };
+    expect(claimTrace([...rows, { ...expired, selector: counts }]).answerReceivers[0].inbound?.claim).toMatchObject({
+        stage: 'expired-unclaimed',
+        firstPageAtEpochMs: 15,
+        firstNewPageAtEpochMs: 16,
+        firstVisitAtEpochMs: 17,
+        firstNotDueAtEpochMs: 18,
+        firstExpiredSkipAtEpochMs: 20,
+        selector: counts
+    });
+    for (
+        const invalid of [{ ...counts, visits: 0 }, { ...counts, visits: 1 }, { ...counts, newPages: 6 }, { ...counts, visits: 1.5 }, {
+            ...counts,
+            extra: true
+        }]
+    ) {
+        expect(claimTrace([...rows, { ...expired, selector: invalid }]).answerReceivers[0].inbound?.claim).toBeNull();
+    }
+    expect(claimTrace([queued, rows[4], expired]).answerReceivers[0].inbound?.claim).toBeNull();
+    expect(claimTrace([queued, expired]).answerReceivers[0].inbound?.claim).toMatchObject({ selector, firstVisitAtEpochMs: null });
+});
+
+it('unions volatile worker drains in the admission window including batches ending after cleanup', () => {
+    const drain = { kind: 'effect-drain', lane: 'volatile', durationMs: 4 };
+    const evidence = trace([
+        event(16, admitted, { topic }),
+        event(25, drain, { topic }),
+        event(19, drain, { topic }),
+        event(18, drain, { topic }),
+        event(21, drain, { topic, agentId: 'b' }),
+        event(21, { ...drain, lane: 'checkpoint' }, { topic })
+    ]);
+    expect(evidence.answerReceivers[0].inbound).toMatchObject({ workerBusyMs: 5, windowEndAtEpochMs: 23 });
+});
+
+it('exposes the targeted selector delay independently of selector visits', () => {
+    const delay = { ...queued, stage: 'selector-delay', atEpochMs: 16 };
+    expect(claimTrace([queued, delay, expired]).answerReceivers[0].inbound?.claim).toMatchObject({
+        firstSelectorDelayAtEpochMs: 16,
+        firstVisitAtEpochMs: null,
+        stage: 'expired-unclaimed'
+    });
+    expect(claimTrace([queued, expired]).answerReceivers[0].inbound?.claim?.firstSelectorDelayAtEpochMs).toBeNull();
+    const page = { ...queued, stage: 'page-start' };
+    const terminal = { ...expired, selector: { ...selector, pages: 1 } };
+    expect(claimTrace([queued, page, delay, terminal]).answerReceivers[0].inbound?.claim).toBeNull();
+    expect(claimTrace([queued, delay, delay, expired]).answerReceivers[0].inbound?.claim).toBeNull();
 });

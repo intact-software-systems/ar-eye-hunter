@@ -3,6 +3,7 @@ import { computeALInboundWorkEntry } from '@shared/alm/inbound/al-inbound-work-e
 import { createALInboundWorkSelector } from '@shared/alm/inbound/read-al-inbound-work-selection.ts';
 import { createALWorkQueuePort } from '@shared/alm/work/al-work-queue-port.ts';
 import { InMemoryQueueBox } from '@shared/queuebox/in-memory-queue-box.ts';
+import { browserClaims } from '../../../apps/rallar-black-box/scripts/postgres-observation/browser-claim-observation.ts';
 
 export async function runBrowserClaimFixture() {
     let now = 100;
@@ -14,6 +15,7 @@ export async function runBrowserClaimFixture() {
     const namespace = admissionStore.namespace;
 
     const delivered = dispatch(namespace, 'delivered');
+    await browserClaims.prepare('dispatch:peer:delivered');
     await queue.enqueue(delivered);
     const port = createALWorkQueuePort({
         queue,
@@ -32,6 +34,14 @@ export async function runBrowserClaimFixture() {
         lane: 'volatile',
         onRotationCompleted: () => {}
     });
+    const walk = selector.readNextReadyAtMs(port, now);
+    selector.requestHeadRead();
+    await selector.selectReady(port, 1);
+    await walk;
+    if (browserClaims.beforePage(namespace, 'volatile')) {
+        throw new Error('Settled selector delay was retained');
+    }
+    await selector.readNextReadyAtMs(port, now);
     now = 101;
     await selector.readNextReadyAtMs(port, now);
     now = 102;
@@ -41,6 +51,7 @@ export async function runBrowserClaimFixture() {
     await removeUnclaimedRows(queue, namespace, (atMs) => {
         now = atMs;
     });
+    await selector.readNextReadyAtMs(port, now);
     return queue.peekKeys().length;
 }
 
@@ -73,7 +84,7 @@ function dispatch(namespace: string, msgId: string) {
         effectId: 'dispatch:peer:' + msgId,
         payload: { kind: 'dispatch-local', message: { senderId: 'peer', msgId } },
         signsForRecipient: false,
-        observedAtMs: 100,
+        observedAtMs: 101,
         expireAtTimestamp: 200
     }).entry;
 }

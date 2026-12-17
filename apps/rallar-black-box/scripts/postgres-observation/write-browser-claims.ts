@@ -19,8 +19,14 @@ export async function writeBrowserClaims(page: Page, agentId: string, closeEvide
         throw new Error('Browser claim probe unavailable');
     }
     const file = join(dirname(closeEvidenceDirectory), 'browser-claims-' + agentId + '.jsonl');
-    const journal = claims.map(({ effectId, stage, atEpochMs, expiresAtMs }) =>
-        JSON.stringify({ effectId, stage, atEpochMs, expiresAtMs }) + '\n'
-    ).join('');
+    const journal = claims.map((claim) => {
+        const { effectId, stage, atEpochMs, expiresAtMs } = claim;
+        if ('selector' in claim) {
+            const { pages, newPages, visits } = claim.selector;
+            return JSON.stringify({ effectId, stage, atEpochMs, expiresAtMs, selector: { pages, newPages, visits } }) +
+                '\n';
+        }
+        return JSON.stringify({ effectId, stage, atEpochMs, expiresAtMs }) + '\n';
+    }).join('');
     await writeFile(file, journal, { flag: 'wx', mode: 0o600 });
 }

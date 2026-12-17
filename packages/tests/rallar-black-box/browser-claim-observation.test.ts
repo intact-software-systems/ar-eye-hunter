@@ -2,7 +2,7 @@ import { mkdtemp, rm } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join, resolve } from 'node:path';
 import { build } from 'vite';
-import { expect, it } from 'vitest';
+import { expect, it, vi } from 'vitest';
 
 import { createBrowserClaimProbe } from '../../../apps/rallar-black-box/scripts/postgres-observation/create-browser-claim-probe.ts';
 
@@ -24,25 +24,45 @@ it('distinguishes expiration of a never-claimed dispatch from claim, early remov
         }
     });
     const fixture = await import(join(storage, 'headless-claims', 'fixture.mjs'));
+    const held = vi.fn().mockImplementation(() => Reflect.get(globalThis, '__readBrowserClaims')());
+    vi.stubGlobal('window', { __answerDelay: async () => 12, __answerHeld: held });
+    onTestFinished(() => {
+        vi.unstubAllGlobals();
+    });
     expect(await fixture.runBrowserClaimFixture()).toBe(1);
+    expect(held).toHaveBeenCalledTimes(1);
+    expect(held.mock.calls[0][0]).toBe('dispatch:peer:delivered');
+    expect(held.mock.calls[0][1]).toBeGreaterThanOrEqual(10);
+    // A concurrent commit requests a head read while the rotation read is held.
+    expect(held.mock.results[0].value).not.toContainEqual(expect.objectContaining({ stage: 'page-start' }));
+    const noReads = { pages: 0, newPages: 0, visits: 0 };
     expect(Reflect.get(globalThis, '__readBrowserClaims')()).toEqual([
         { effectId: 'dispatch:peer:delivered', stage: 'queued', atEpochMs: 100, expiresAtMs: 200 },
+        { effectId: 'dispatch:peer:delivered', stage: 'selector-delay', atEpochMs: 100, expiresAtMs: 200 },
+        { effectId: 'dispatch:peer:delivered', stage: 'page-start', atEpochMs: 100, expiresAtMs: 200 },
+        { effectId: 'dispatch:peer:delivered', stage: 'new-page-start', atEpochMs: 100, expiresAtMs: 200 },
+        { effectId: 'dispatch:peer:delivered', stage: 'row-visit', atEpochMs: 100, expiresAtMs: 200 },
+        { effectId: 'dispatch:peer:delivered', stage: 'not-due', atEpochMs: 100, expiresAtMs: 200 },
         { effectId: 'dispatch:peer:delivered', stage: 'deferred', atEpochMs: 101, expiresAtMs: 200 },
         { effectId: 'dispatch:peer:delivered', stage: 'claimable', atEpochMs: 102, expiresAtMs: 200 },
-        { effectId: 'dispatch:peer:delivered', stage: 'claimed', atEpochMs: 103, expiresAtMs: 200 },
+        { effectId: 'dispatch:peer:delivered', stage: 'claimed', atEpochMs: 103, expiresAtMs: 200, selector: { pages: 12, newPages: 6, visits: 5 } },
         { effectId: 'dispatch:peer:removed', stage: 'queued', atEpochMs: 103, expiresAtMs: 200 },
-        { effectId: 'dispatch:peer:removed', stage: 'removed-unclaimed', atEpochMs: 103, expiresAtMs: 200 },
+        { effectId: 'dispatch:peer:removed', stage: 'removed-unclaimed', atEpochMs: 103, expiresAtMs: 200, selector: noReads },
         { effectId: 'dispatch:peer:expired', stage: 'queued', atEpochMs: 103, expiresAtMs: 200 },
         { effectId: 'dispatch:peer:explicit', stage: 'queued', atEpochMs: 103, expiresAtMs: 200 },
-        { effectId: 'dispatch:peer:explicit', stage: 'removed-unclaimed', atEpochMs: 200, expiresAtMs: 200 },
-        { effectId: 'dispatch:peer:expired', stage: 'expired-unclaimed', atEpochMs: 200, expiresAtMs: 200 },
+        { effectId: 'dispatch:peer:explicit', stage: 'removed-unclaimed', atEpochMs: 200, expiresAtMs: 200, selector: noReads },
+        { effectId: 'dispatch:peer:expired', stage: 'expired-unclaimed', atEpochMs: 200, expiresAtMs: 200, selector: noReads },
         { effectId: 'dispatch:peer:due', stage: 'queued', atEpochMs: 200, expiresAtMs: 200 },
-        { effectId: 'dispatch:peer:due', stage: 'expired-unclaimed', atEpochMs: 200, expiresAtMs: 200 },
+        { effectId: 'dispatch:peer:due', stage: 'expired-unclaimed', atEpochMs: 200, expiresAtMs: 200, selector: noReads },
         { effectId: 'dispatch:peer:sweep', stage: 'queued', atEpochMs: 200, expiresAtMs: 200 },
-        { effectId: 'dispatch:peer:sweep', stage: 'expired-unclaimed', atEpochMs: 200, expiresAtMs: 200 },
+        { effectId: 'dispatch:peer:sweep', stage: 'expired-unclaimed', atEpochMs: 200, expiresAtMs: 200, selector: noReads },
         { effectId: 'dispatch:peer:lookup', stage: 'queued', atEpochMs: 200, expiresAtMs: 200 },
-        { effectId: 'dispatch:peer:lookup', stage: 'expired-unclaimed', atEpochMs: 200, expiresAtMs: 200 },
+        { effectId: 'dispatch:peer:lookup', stage: 'expired-unclaimed', atEpochMs: 200, expiresAtMs: 200, selector: noReads },
         { effectId: 'dispatch:peer:pending', stage: 'queued', atEpochMs: 201, expiresAtMs: 200 },
-        { effectId: 'dispatch:peer:pending', stage: 'pending-at-teardown', atEpochMs: 201, expiresAtMs: 200 }
+        { effectId: 'dispatch:peer:pending', stage: 'page-start', atEpochMs: 201, expiresAtMs: 200 },
+        { effectId: 'dispatch:peer:pending', stage: 'new-page-start', atEpochMs: 201, expiresAtMs: 200 },
+        { effectId: 'dispatch:peer:pending', stage: 'row-visit', atEpochMs: 201, expiresAtMs: 200 },
+        { effectId: 'dispatch:peer:pending', stage: 'expired-skip', atEpochMs: 201, expiresAtMs: 200 },
+        { effectId: 'dispatch:peer:pending', stage: 'pending-at-teardown', atEpochMs: 201, expiresAtMs: 200, selector: { pages: 5, newPages: 1, visits: 1 } }
     ]);
 }, 30000);

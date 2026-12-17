@@ -10,10 +10,33 @@ const observationPoints = new Map([
             'browserClaims.observe(backend.workQueue, admissionStore.namespace, input.workNowMs);\n$&'
         ]
     ]],
+    ['/packages/shared/alm/work/al-work-queue-port.ts', [
+        [
+            'readPage: (pageInput) => readMergedALWorkPage(queue, workTypes, pageInput)',
+            'readPage: (pageInput) => { browserClaims.recordPage(queue, workTypes, pageInput.status); return readMergedALWorkPage(queue, workTypes, pageInput); }'
+        ]
+    ]],
     ['/packages/shared/alm/inbound/read-al-inbound-work-selection.ts', [
         [
+            'readPage: (port, scan, pageSize) =>\n            readALInboundWorkSelection({',
+            `readPage: (port, scan, pageSize) => {
+                const read = () => readALInboundWorkSelection({`
+        ],
+        [
+            '}, dependencies.delivery),\n        nowMs: dependencies.nowMs,',
+            `}, dependencies.delivery);
+                const hold = browserClaims.beforePage(dependencies.namespace, dependencies.lane);
+                return hold ? hold.then(read) : read();
+            },
+            nowMs: dependencies.nowMs,`
+        ],
+        [
+            'if (entry.audit.expiryTs.epochMilliseconds <= input.nowMs) {',
+            'browserClaims.recordRow(entry, \'row-visit\');\n$&\n browserClaims.recordRow(entry, \'expired-skip\');'
+        ],
+        [
             'page = computeALInboundPageEligibilityWithRow(page, entry, row);',
-            'browserClaims.recordEligibility(entry, row.kind);\n$&'
+            'browserClaims.recordRow(entry, row.kind);\n$&'
         ]
     ]],
     ['/packages/shared/queuebox/in-memory-queue-box.ts', [
@@ -40,14 +63,21 @@ export function createBrowserClaimProbe(environment: NodeJS.ProcessEnv): Plugin 
         throw new Error('Browser claim capture requires the local PostgreSQL fleet');
     }
 
-    const required = new Set(observationPoints.keys());
+    const points = new Map(observationPoints);
+    if (environment.RALLAR_BLACK_BOX_ANSWER_DELAY) {
+        points.set('/packages/shared/alm/inbound/al-inbound-message-admission.ts', [[
+            'const status = await this.dependencies.admissionStore.commitBundle(signed);',
+            'const prepare = browserClaims.beforeAdmission(msg); if (prepare) await prepare;\n$&'
+        ]]);
+    }
+    const required = new Set(points.keys());
     return {
         name: 'postgres-browser-claims',
         enforce: 'pre',
         apply: (_, { command, isPreview }) => command === 'build' || isPreview === true,
         config: () => ({ build: { outDir: join(storage, 'headless-claims'), emptyOutDir: false } }),
         transform(source, id) {
-            for (const [target, probes] of observationPoints) {
+            for (const [target, probes] of points) {
                 if (id.endsWith(target)) {
                     required.delete(target);
                     return toObservedModule(source, id.slice(0, -target.length), probes);
