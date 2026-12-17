@@ -102,6 +102,7 @@ test('decorate both sides, visit another world and come back to the same house',
 });
 
 test('retry a failed home save and keep the house while teaching a trick', async ({ page }) => {
+    await page.setViewportSize({ width: 480, height: 320 });
     await build(page);
     await button(page, 'Flat').click();
     await page.getByLabel('Right side').selectOption('Tree');
@@ -119,6 +120,7 @@ test('retry a failed home save and keep the house while teaching a trick', async
     });
     await button(page, 'Save home').click();
     await expect(page.getByRole('dialog')).toContainText('session only');
+    await expect(button(page, 'Retry saving')).toBeInViewport({ ratio: 1 });
     await page.evaluate(() => window.dispatchEvent(new Event('restore-storage')));
     await button(page, 'Retry saving').click();
     await expect(button(page, 'Retry saving')).toBeHidden();
@@ -199,3 +201,23 @@ async function expectEnlargedControls(page: Page, names: readonly string[]) {
         expect.soft(size.overflow, name).toBeLessThanOrEqual(1);
     }
 }
+
+test('keep the whole cabin and save action visible while decorating in landscape', async ({ page }) => {
+    await page.setViewportSize({ width: 480, height: 320 });
+    await build(page);
+    const preview = page.getByLabel('Home preview');
+    await expect(preview).toBeInViewport({ ratio: 0.99 });
+    const original = await preview.screenshot();
+    await button(page, 'Lagoon').click();
+    await expect(preview).toBeInViewport({ ratio: 0.99 });
+    const painted = await preview.screenshot();
+    expect(painted.equals(original)).toBe(false);
+    for (const side of ['Left side', 'Right side']) {
+        const select = page.getByLabel(side);
+        expect((await select.boundingBox())?.height).toBeGreaterThanOrEqual(44);
+        await select.selectOption('Flowers');
+        await expect(preview).toBeInViewport({ ratio: 0.99 });
+        await expect(button(page, 'Save home')).toBeInViewport({ ratio: 1 });
+    }
+    expect((await preview.screenshot()).equals(painted)).toBe(false);
+});

@@ -20,12 +20,12 @@ const cabin: CompanionHouse = { roof: 'Gable', paint: 'Berry', left: 'Empty', ri
 const colours = { Berry: '#fa8075', Lagoon: '#55d6ce', Honey: '#ffcb60' };
 const decorations = ['Empty', 'Flowers', 'Lantern', 'Tree', 'Cushion'] as const;
 
-interface PorchProps {
+interface HomeDesignProps {
     readonly design: CompanionHouse;
     readonly change: (design: CompanionHouse) => void;
 }
 
-function Porch({ design, change }: PorchProps) {
+function Porch({ design, change }: HomeDesignProps) {
     return (
         <div className="home-porch">
             {(['left', 'right'] as const).map((side) => (
@@ -68,6 +68,22 @@ export function HomeBuilder({ drawing, choice, bond, busy, back }: HomeBuilderPr
             <div className="home-preview">
                 <HomePreview drawing={drawing} design={design} />
             </div>
+            <HomeOptions design={design} change={change} travelling={bond.travelling} />
+            <div className="companion-tools">
+                {bond.house && <button disabled={busy} onClick={remove}>Remove house</button>}
+                <button className="primary" disabled={busy} onClick={save}>Save home</button>
+            </div>
+        </>
+    );
+}
+
+interface HomeOptionsProps extends HomeDesignProps {
+    readonly travelling: boolean;
+}
+
+function HomeOptions({ design, change, travelling }: HomeOptionsProps) {
+    return (
+        <div className="home-options">
             <div role="group" aria-label="Roof" className="companion-tools">
                 {(['Gable', 'Round', 'Flat'] as const).map((roof) => (
                     <button
@@ -93,14 +109,10 @@ export function HomeBuilder({ drawing, choice, bond, busy, back }: HomeBuilderPr
             </div>
             <Porch design={design} change={change} />
             <small>
-                {bond.travelling
-                    ? 'Send your companion home to see it rest inside.'
+                {travelling
+                    ? 'Send your companion home to rest.'
                     : 'Your companion is resting at home.'}
             </small>
-            <div className="companion-tools">
-                {bond.house && <button disabled={busy} onClick={remove}>Remove house</button>}
-                <button className="primary" disabled={busy} onClick={save}>Save home</button>
-            </div>
-        </>
+        </div>
     );
 }

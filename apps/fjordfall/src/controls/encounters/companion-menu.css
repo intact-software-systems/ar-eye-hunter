@@ -13,7 +13,15 @@ dialog.companion-menu {
 .companion-menu:has(.companion-profile, #forget-loss) { gap: 8px; padding: 12px; font-size: var(--editor-action); }
 .companion-menu:has(.companion-profile, #forget-loss) > * { flex-shrink: 0; }
 .companion-menu:has(.companion-profile, #forget-loss) strong { font-size: var(--editor-title); padding: 0; }
-.companion-menu button.primary { background: var(--ui-primary, var(--mint)); }
+.hud .companion-menu button.primary { background: var(--ui-primary, var(--mint)); }
+.companion-menu:has(.companion-profile) > [role=alert] {
+    order: -1;
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    color: var(--ui-warning, #ffbd86);
+}
+.companion-menu:has(.companion-profile) > [role=alert] button { flex: none; }
 .companion-menu .care-actions button { min-height: 48px; flex-direction: column; }
 .companion-menu .forget-companion { color: var(--ui-warning, #ffbd86); border-color: currentColor; }
 .companion-menu .companion-movement { gap: 8px; }
@@ -34,7 +42,7 @@ dialog.companion-menu {
 .companion-tools button { flex: 1 1 0; min-width: 44px; gap: 4px; }
 .paint-chip { width: 12px; height: 12px; flex: none; border-radius: 50%; }
 .home-preview {
-    height: clamp(152px, 28dvh, 240px);
+    height: clamp(100px, 21dvh, 240px);
     flex: none;
     border-radius: 14px;
     overflow: hidden;
@@ -59,16 +67,23 @@ dialog.companion-menu {
 .growth-control button { flex:none; font-size:14px; padding-inline:8px; }
 
 .companion-menu:has(.home-preview) {
-    --home-inset: 16px;
-    padding-block: var(--home-inset);
+    padding: 12px;
     font-size: var(--editor-action);
     gap: 8px;
-    scroll-padding-bottom: 64px;
 }
 @media (max-height: 600px) {
-    .companion-menu:has(.home-preview) { --home-inset: 8px; }
+    .companion-menu:has(.home-preview, .trick-book) { padding: 8px; }
 }
-.companion-menu:has(.home-preview) > * { flex-shrink: 0; }
+.home-options {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr);
+    align-content: start;
+    gap: 8px;
+    padding-block: 4px;
+    overflow: auto;
+}
+.home-options :is(button, select):focus-visible { outline-offset: -4px; }
+.companion-menu:has(.home-preview) > :not(.home-options) { flex-shrink: 0; }
 .companion-menu:has(.home-preview) strong { font-size: var(--editor-title); padding: 0; }
 .companion-menu:has(.home-preview) > .row button { flex: none; }
 .companion-menu:has(.home-preview) small { font-size: var(--editor-detail); }
@@ -83,13 +98,16 @@ dialog.companion-menu {
     flex-direction: column;
     font-size: var(--editor-detail);
 }
-.home-porch select { width: 100%; padding-inline: 4px; }
-.companion-menu:has(.home-preview) .companion-tools:last-child {
-    position: sticky;
-    bottom: calc(-1 * var(--home-inset));
-    padding-block: 4px var(--home-inset);
-    margin-block: -4px calc(-1 * var(--home-inset));
-    background: var(--ui-panel, #121c26);
+.home-porch select {
+    width: 100%;
+    height: 48px;
+    padding-inline: 4px 28px;
+    appearance: none;
+    background-image: linear-gradient(45deg, transparent 50%, currentColor 50%),
+        linear-gradient(135deg, currentColor 50%, transparent 50%);
+    background-position: right 14px center, right 8px center;
+    background-size: 6px 6px;
+    background-repeat: no-repeat;
 }
 .companion-menu:has(.home-preview) .companion-tools:last-child button { min-height: 48px; }
 
@@ -125,7 +143,7 @@ dialog.companion-menu {
 .trick-pages :is(button, input):focus-visible { outline-offset: -4px; }
 .trick-row, .saved-trick, .trick-confirm { display: grid; gap: 8px; }
 .trick-row { grid-auto-flow: column; grid-auto-columns: minmax(44px, 1fr); }
-.trick-moves { grid-template-columns: repeat(2, minmax(44px, 1fr)) minmax(68px, 1.25fr) minmax(52px, 1fr); }
+.trick-moves { grid-template-columns: repeat(2, minmax(44px, 1fr)) minmax(68px, 1.25fr) minmax(56px, 1fr); }
 .saved-trick { grid-template-columns: minmax(44px, 1fr) 56px 80px; }
 .trick-removal { display: grid; border-left: 1px solid var(--line); padding-left: 8px; }
 .companion-menu :is(.trick-row, .saved-trick) button {
@@ -136,12 +154,18 @@ dialog.companion-menu {
 .trick-book .forget-trick { color: var(--ui-warning, #ffbd86); border-color: currentColor; }
 
 @media (min-width: 480px) and (max-height: 440px) {
-    dialog.companion-menu[open]:has(.trick-book:not([hidden])) {
+    dialog.companion-menu[open]:has(.trick-book:not([hidden]), .home-preview) {
         display: grid;
         width: min(92vw, 640px);
         grid-template-columns: minmax(0, 2fr) minmax(260px, 3fr);
         grid-template-rows: auto minmax(0, 1fr);
     }
+    dialog.companion-menu[open]:has(.home-preview) {
+        height: min(92dvh, 360px);
+        grid-template-rows: auto minmax(0, 1fr) auto;
+    }
+    .home-options { grid-column: 2; grid-row: 1 / 3; }
+    .home-preview { grid-row: 2 / 4; height: 100%; }
     .companion-menu:has(.trick-book:not([hidden])) .trick-stage { height: 100%; }
     .trick-book:not([hidden]) { grid-column: 2; grid-row: 1 / 3; }
     .trick-pages { padding-bottom: 4px; }

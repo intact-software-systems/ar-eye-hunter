@@ -3,7 +3,8 @@ import {
     useLayoutEffect,
     useRef,
     useState,
-    type ReactNode
+    type ReactNode,
+    type RefObject
 } from 'react';
 
 import type {
@@ -23,46 +24,64 @@ interface Lesson {
     readonly back: () => void;
 }
 
-function usePerformance() {
-    const [sequence, setSequence] = useState<readonly TrickMove[]>([]);
+interface TrickPlaybackRequest {
+    readonly moves: readonly TrickMove[];
+    readonly mode: 'edit' | 'replay';
+    readonly first: number;
+}
+
+function useTrickPlayback() {
+    const [request, start] = useState<TrickPlaybackRequest>();
     const [step, advance] = useState(0);
     const progress = useRef(0);
     useEffect(() => {
-        if (!sequence.length) {
+        if (!request) {
             return;
         }
-        let last = performance.now();
-        let elapsed = 0;
-        let previous = 0;
-        let request = requestAnimationFrame(frame);
-        function frame(now: number) {
-            elapsed += Math.max(0, Math.min(250, now - last));
-            last = now;
-            const index = Math.floor(elapsed / 1000);
-            progress.current = (elapsed % 1000) / 1000;
-            if (index === sequence.length) {
-                setSequence([]);
-                advance(0);
-                return;
-            }
-            if (index !== previous) {
-                previous = index;
-                advance(index);
-            }
-            request = requestAnimationFrame(frame);
-        }
-        return () => cancelAnimationFrame(request);
-    }, [sequence]);
-    const move = sequence[step];
-    function perform(moves: readonly TrickMove[]) {
-        setSequence(moves);
-        advance(0);
+        return startTrickPlayback(request, progress, { advance, stop: () => start(undefined) });
+    }, [request]);
+
+    function playMoves(moves: readonly TrickMove[], mode: TrickPlaybackRequest['mode'] = 'replay') {
+        const first = mode === 'edit' ? moves.length - 1 : 0;
+        start(moves.length ? { moves, mode, first } : undefined);
+        advance(first);
         progress.current = 0;
     }
-    return { move, progress, perform, cue: move && (step + 1) + '/' + sequence.length + ' · ' + move };
+    const move = request?.moves[step];
+    const cue = request && (step + 1) + '/' + request.moves.length + ' · ' + move;
+    return { move, progress, playMoves, cue, replaying: request?.mode === 'replay' };
 }
 
-function useTrickNavigation(back: Lesson['back'], perform: Playback['perform']) {
+interface TrickPlaybackEvents {
+    readonly advance: (index: number) => void;
+    readonly stop: () => void;
+}
+
+function startTrickPlayback(request: TrickPlaybackRequest, progress: RefObject<number>, events: TrickPlaybackEvents) {
+    const { moves, first } = request;
+    let last = performance.now();
+    let elapsed = 0;
+    let index = first;
+    let frame = requestAnimationFrame(tick);
+    function tick(now: number) {
+        elapsed += Math.max(0, Math.min(250, now - last));
+        last = now;
+        if (elapsed >= 1000) {
+            elapsed -= 1000;
+            index++;
+            if (index === moves.length) {
+                events.stop();
+                return;
+            }
+            events.advance(index);
+        }
+        progress.current = elapsed / 1000;
+        frame = requestAnimationFrame(tick);
+    }
+    return () => cancelAnimationFrame(frame);
+}
+
+function useTrickNavigation(back: Lesson['back'], playMoves: Playback['playMoves']) {
     const backButton = useRef<HTMLButtonElement>(null);
     const copyButton = useRef<HTMLButtonElement>(null);
     const [game, play] = useState<CompanionTrick>();
@@ -70,7 +89,7 @@ function useTrickNavigation(back: Lesson['back'], perform: Playback['perform']) 
     const confirming = removal?.step === 'confirm';
     function goBack() {
         if (game) {
-            perform([]);
+            playMoves([]);
             play(undefined);
         }
         else if (confirming) {
@@ -83,16 +102,15 @@ function useTrickNavigation(back: Lesson['back'], perform: Playback['perform']) 
     function copy(trick: CompanionTrick, trigger: HTMLButtonElement) {
         copyButton.current = trigger;
         play(trick);
-        perform(trick.moves);
+        playMoves(trick.moves);
     }
     useLayoutEffect(() => {
         if (game) {
             backButton.current?.focus();
+            return;
         }
-        else {
-            copyButton.current?.focus();
-            copyButton.current = null;
-        }
+        copyButton.current?.focus();
+        copyButton.current = null;
     }, [game]);
     useLayoutEffect(() => {
         if (!game && !confirming) {
@@ -111,8 +129,8 @@ function useTrickNavigation(back: Lesson['back'], perform: Playback['perform']) 
 
 export function CompanionTricks({ drawing, choice, bond, busy, back }: Lesson) {
     const [reduced] = useState(() => window.matchMedia('(prefers-reduced-motion: reduce)').matches);
-    const { move, progress, perform, cue } = usePerformance();
-    const { backButton, goBack, game, ...book } = useTrickNavigation(back, perform);
+    const { move, progress, playMoves, cue, replaying } = useTrickPlayback();
+    const { backButton, goBack, game, ...book } = useTrickNavigation(back, playMoves);
     return (
         <>
             <div className="row">
@@ -122,9 +140,17 @@ export function CompanionTricks({ drawing, choice, bond, busy, back }: Lesson) {
             <div className="trick-stage">
                 <TrickStage drawing={drawing} move={move} progress={progress} reduced={reduced} />
             </div>
-            {game && <CopyGame trick={game} cue={cue} perform={perform} reduced={reduced} />}
+            {game && <CopyGame trick={game} cue={cue} playMoves={playMoves} reduced={reduced} />}
             <div className="trick-book" hidden={!!game}>
-                <TrickBook choice={choice} bond={bond} busy={busy} cue={cue} perform={perform} {...book} />
+                <TrickBook
+                    choice={choice}
+                    bond={bond}
+                    busy={busy}
+                    replaying={replaying}
+                    cue={cue}
+                    playMoves={playMoves}
+                    {...book}
+                />
             </div>
         </>
     );
@@ -132,7 +158,7 @@ export function CompanionTricks({ drawing, choice, bond, busy, back }: Lesson) {
 
 interface Playback {
     readonly cue: string | undefined;
-    readonly perform: (moves: readonly TrickMove[]) => void;
+    readonly playMoves: (moves: readonly TrickMove[], mode?: TrickPlaybackRequest['mode']) => void;
 }
 
 interface Round extends Playback {
@@ -140,14 +166,15 @@ interface Round extends Playback {
     readonly reduced: boolean;
 }
 
-function CopyGame({ trick, cue, perform, reduced }: Round) {
+function CopyGame({ trick, cue, playMoves, reduced }: Round) {
     const [matched, match] = useState(0);
     const [missed, miss] = useState(false);
     const complete = matched === trick.moves.length;
+    const turn = missed ? 'Try that move again' : 'Your turn · Copy me';
     function repeat() {
         match(0);
         miss(false);
-        perform(trick.moves);
+        playMoves(trick.moves);
     }
     function tryMove(move: TrickMove) {
         if (move !== trick.moves[matched]) {
@@ -157,7 +184,7 @@ function CopyGame({ trick, cue, perform, reduced }: Round) {
         miss(false);
         match(matched + 1);
         if (!reduced && matched + 1 === trick.moves.length) {
-            perform(['Hop', 'Wiggle']);
+            playMoves(['Hop', 'Wiggle']);
         }
     }
     if (complete) {
@@ -172,7 +199,7 @@ function CopyGame({ trick, cue, perform, reduced }: Round) {
     return (
         <>
             <strong role="status">
-                {cue ? 'Watch me · ' + cue : missed ? 'Try that move again' : 'Your turn · Copy me'}
+                {cue ? 'Watch me · ' + cue : turn}
             </strong>
             <p>{trick.moves.map((move, index) => index < matched ? move : '○').join(' · ')}</p>
             <div className="trick-row">
@@ -189,6 +216,7 @@ interface TrickRemoval {
 }
 
 interface TrickBookProps extends Playback {
+    readonly replaying: boolean;
     readonly choice: CompanionChoice;
     readonly bond: CompanionBond;
     readonly busy: boolean;
@@ -197,9 +225,16 @@ interface TrickBookProps extends Playback {
     readonly setRemoval: (removal: TrickRemoval | undefined) => void;
 }
 
-function TrickBook({ choice, bond, busy, cue, perform, copy, removal, setRemoval }: TrickBookProps) {
+function TrickBook({ choice, bond, replaying, busy, cue, playMoves, copy, removal, setRemoval }: TrickBookProps) {
     const tricks = bond.tricks ?? [];
-    const locked = busy || !!cue;
+    const summary = tricks.length ? 'Learned tricks · ' + tricks.length + '/3' : 'Teach me a trick!';
+    const locked = busy || replaying;
+    const retry = useRef<HTMLButtonElement>(null);
+    const temporary = choice.snapshot().temporary;
+    useLayoutEffect(() => {
+        retry.current?.focus();
+    }, [temporary, busy]);
+
     function remember(next: readonly CompanionTrick[]) {
         setRemoval(undefined);
         void choice.choose({ ...bond, tricks: next });
@@ -207,18 +242,20 @@ function TrickBook({ choice, bond, busy, cue, perform, copy, removal, setRemoval
     return (
         <>
             <p role="status">
-                {cue ?? (tricks.length ? 'Learned tricks · ' + tricks.length + '/3' : 'Teach me a trick!')}
+                {cue ?? summary}
             </p>
             <TeachTrick
                 tricks={tricks}
                 locked={locked}
-                preview={perform}
+                playMoves={playMoves}
                 save={(trick) => remember([...tricks, trick])}
             >
-                {choice.snapshot().temporary && (
+                {temporary && (
                     <div role="alert">
                         Changes last for this session only.
-                        <button disabled={busy} onClick={() => void choice.choose(bond)}>Retry saving</button>
+                        <button ref={retry} disabled={busy} onClick={() => void choice.choose(bond)}>
+                            Retry saving
+                        </button>
                     </div>
                 )}
                 {tricks.map((trick) => (
@@ -228,7 +265,7 @@ function TrickBook({ choice, bond, busy, cue, perform, copy, removal, setRemoval
                         step={removal?.name === trick.name ? removal.step : undefined}
                         setRemoval={setRemoval}
                         locked={locked}
-                        show={() => perform(trick.moves)}
+                        show={() => playMoves(trick.moves)}
                         copy={copy}
                         forget={() => remember(tricks.filter((item) => item !== trick))}
                     />
@@ -296,23 +333,27 @@ interface TeachingControls {
     readonly children: ReactNode;
     readonly tricks: readonly CompanionTrick[];
     readonly locked: boolean;
-    readonly preview: (moves: readonly TrickMove[]) => void;
+    readonly playMoves: Playback['playMoves'];
     readonly save: (trick: CompanionTrick) => void;
 }
 
 const moves: readonly TrickMove[] = ['Hop', 'Spin', 'Wiggle'];
 
-function TeachTrick({ children, tricks, locked, preview, save }: TeachingControls) {
+function TeachTrick({ children, tricks, locked, playMoves, save }: TeachingControls) {
     const [draft, setDraft] = useState<readonly TrickMove[]>([]);
     const [name, rename] = useState('');
     const title = name.trim();
     const taken = tricks.some((trick) => trick.name.toLowerCase() === title.toLowerCase());
     const full = tricks.length === 3;
+    function edit(next: readonly TrickMove[]) {
+        setDraft(next);
+        playMoves(next, 'edit');
+    }
     function teach() {
         save({ name: title, moves: draft });
         setDraft([]);
         rename('');
-        preview(draft);
+        playMoves(draft);
     }
     return (
         <>
@@ -331,31 +372,43 @@ function TeachTrick({ children, tricks, locked, preview, save }: TeachingControl
                         </label>
                         {taken && <small role="alert">Choose a different name.</small>}
                         <p>{draft.join(' · ') || 'Tap up to five moves in order.'}</p>
-                        <div className="trick-row trick-moves">
-                            {moves.map((move) => (
-                                <button
-                                    key={move}
-                                    disabled={locked || draft.length === 5}
-                                    onClick={() => setDraft([...draft, move])}
-                                >
-                                    {move}
-                                </button>
-                            ))}
-                            <button disabled={locked || !draft.length} onClick={() => setDraft(draft.slice(0, -1))}>
-                                Undo
-                            </button>
-                        </div>
+                        <MoveButtons draft={draft} locked={locked} edit={edit} />
                     </>
                 )}
             </div>
             {!full && (
                 <div className="trick-row">
-                    <button disabled={locked || !draft.length} onClick={() => preview(draft)}>Preview</button>
+                    <button disabled={locked || !draft.length} onClick={() => playMoves(draft)}>Preview</button>
                     <button className="primary" disabled={locked || !draft.length || !title || taken} onClick={teach}>
                         Teach trick
                     </button>
                 </div>
             )}
         </>
+    );
+}
+
+interface MoveButtonProps {
+    readonly draft: readonly TrickMove[];
+    readonly locked: boolean;
+    readonly edit: (next: readonly TrickMove[]) => void;
+}
+
+function MoveButtons({ draft, locked, edit }: MoveButtonProps) {
+    return (
+        <div className="trick-row trick-moves">
+            {moves.map((move) => (
+                <button
+                    key={move}
+                    disabled={locked || draft.length === 5}
+                    onClick={() => edit([...draft, move])}
+                >
+                    {move}
+                </button>
+            ))}
+            <button disabled={locked || !draft.length} onClick={() => edit(draft.slice(0, -1))}>
+                Undo
+            </button>
+        </div>
     );
 }

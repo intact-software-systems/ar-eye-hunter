@@ -133,9 +133,16 @@ test('copy my own boot with reduced motion, replay a missed turn and celebrate t
     await expect(button(page, 'Edit world')).toBeVisible();
 });
 
-test('retry a temporary lesson and keep repeated moves without overwriting a name', async ({ page }) => {
+test('retry a temporary lesson in a scrolled book and keep repeated moves without overwriting a name', async ({ page }) => {
+    await page.setViewportSize({ width: 480, height: 320 });
     await openTricks(page);
-    await expect(button(page, 'Hop')).toBeEnabled();
+    const title = page.getByLabel('Trick name');
+    const first = 'W'.repeat(20);
+    await title.fill(first);
+    await button(page, 'Spin').click();
+    await button(page, 'Teach trick').click();
+    await expect(button(page, 'Show ' + first)).toBeEnabled();
+
     await page.evaluate(() => {
         const open = indexedDB.open.bind(indexedDB);
         window.addEventListener('restore-companion-storage', () => {
@@ -148,7 +155,6 @@ test('retry a temporary lesson and keep repeated moves without overwriting a nam
             return open(name, version);
         };
     });
-    const title = page.getByLabel('Trick name');
     await title.fill('Bounce');
     for (let i = 0; i < 5; i++) {
         await button(page, 'Hop').click();
@@ -156,6 +162,8 @@ test('retry a temporary lesson and keep repeated moves without overwriting a nam
     await expect(button(page, 'Spin')).toBeDisabled();
     await button(page, 'Teach trick').click();
     await expect(page.getByRole('alert').filter({ hasText: 'session only' })).toBeVisible();
+    await expect(button(page, 'Retry saving')).toBeInViewport({ ratio: 1 });
+    await expect(button(page, 'Retry saving')).toBeFocused();
     await page.evaluate(() => window.dispatchEvent(new Event('restore-companion-storage')));
     await button(page, 'Retry saving').click();
     await expect(button(page, 'Retry saving')).toBeHidden();
@@ -164,6 +172,7 @@ test('retry a temporary lesson and keep repeated moves without overwriting a nam
         await button(page, name).click();
     }
     await expect(button(page, 'Show Bounce')).toBeEnabled();
+    await expect(button(page, 'Show ' + first)).toBeEnabled();
     await title.fill(' bounce ');
     await button(page, 'Spin').click();
     await expect(page.getByText('Choose a different name.')).toBeVisible();
@@ -236,4 +245,34 @@ test('Teach stays in place as names, errors and learned tricks fill a narrow boo
         await expect.soft(control).toBeInViewport({ ratio: 0.99, timeout: 1000 });
         await expect.soft(teach).toBeInViewport({ ratio: 1, timeout: 1000 });
     }
+});
+
+test('preview edits immediately in landscape with reduced motion and replay the sequence on request', async ({ page }) => {
+    await page.setViewportSize({ width: 480, height: 320 });
+    await page.emulateMedia({ reducedMotion: 'reduce' });
+    await openTricks(page);
+    await page.getByLabel('Trick name').fill('Ripple');
+    const cue = page.getByRole('dialog').getByRole('status');
+    for (
+        const [move, expected] of [
+            ['Hop', '1/1 · Hop'],
+            ['Spin', '2/2 · Spin'],
+            ['Wiggle', '3/3 · Wiggle'],
+            ['Undo', '2/2 · Spin']
+        ]
+    ) {
+        await expect(button(page, move)).toBeInViewport({ ratio: 1 });
+        await button(page, move).click();
+        await expect(cue).toHaveText(expected, { timeout: 700 });
+        await expect(cue).toBeInViewport({ ratio: 1 });
+        expect(await button(page, 'Teach trick').isEnabled()).toBe(true);
+    }
+    await expect(page.getByText('Hop · Spin', { exact: true })).toBeInViewport({ ratio: 1 });
+    await button(page, 'Preview').click();
+    await expect(cue).toHaveText('1/2 · Hop');
+    await expect(cue).toHaveText('2/2 · Spin');
+    await button(page, 'Undo').click();
+    await button(page, 'Undo').click();
+    await expect(cue).toHaveText('Teach me a trick!');
+    await expect(button(page, 'Preview')).toBeDisabled();
 });
