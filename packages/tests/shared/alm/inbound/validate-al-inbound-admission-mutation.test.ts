@@ -255,6 +255,39 @@ describe('validateALInboundAdmissionMutation delivery progress', () => {
         expect(validateALInboundAdmissionMutation(looked, bundle, 'passed')).toEqual(issues);
     });
 
+    it('refuses a look\'s progress move where the position did not move', () => {
+        const looked: ALInboundAdmissionMutation = { ...progress, value: { ...progress.value, completedThrough: 3 } };
+        const held: ALInboundAdmissionMutation = {
+            kind: 'set-ordering',
+            trackKey,
+            snapshot: { lastContiguousSeq: 4, bufferedSeqs: [], updatedAtMs: 1 }
+        };
+        const bundle = toMovingBundle([held, looked]);
+        const observed = {
+            ...bundle.observations,
+            ordering: { ...bundle.observations.ordering!, snapshot: { lastContiguousSeq: 4, bufferedSeqs: [], updatedAtMs: 0 } }
+        };
+
+        expect(validateALInboundAdmissionMutation(looked, { ...bundle, observations: observed }, 'passed'))
+            .toEqual([OUTSIDE_OBSERVATIONS]);
+    });
+
+    it.each([
+        { name: 'refuses a move past it', completedThrough: 4, issues: [OUTSIDE_OBSERVATIONS] },
+        { name: 'keeps a move below it', completedThrough: 2, issues: [] }
+    ])('with a released copy at 3 whose delivery is owed, $name', ({ completedThrough, issues }) => {
+        const looked: ALInboundAdmissionMutation = { ...progress, value: { ...progress.value, completedThrough } };
+        const owed = toReleasedSlot(3);
+        const bundle = toMovingBundle([moved, looked]);
+        const observed = {
+            ...bundle.observations,
+            ordering: { ...bundle.observations.ordering!, buffered: [owed.kind === 'set-buffered' ? owed.snapshot : undefined!] }
+        };
+
+        expect(validateALInboundAdmissionMutation(looked, { ...bundle, observations: observed }, 'passed'))
+            .toEqual(issues);
+    });
+
     it('refuses an admission the same unwitnessed step', () => {
         const looked: ALInboundAdmissionMutation = { ...progress, value: { ...progress.value, completedThrough: 3 } };
 
