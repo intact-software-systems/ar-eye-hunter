@@ -27,12 +27,14 @@ import {
     ENGINE_SLACK_MS,
     ENGINE_TEST_TIMEOUT_MS,
     expectAtOrSoonAfter,
+    LIST_ROUND_MS,
     overrideAdmissionStore,
     startPage,
     STORAGES,
     T0,
     toGapNackNumbers,
-    toNewGapNacks
+    toNewGapNacks,
+    type SentAsk
 } from './session-look-pages.ts';
 
 /** How often a look that failed, may not skip, or lost its commit twice looks again. */
@@ -203,6 +205,37 @@ describe('with the engine started, a look that cannot end its gap now', { timeou
             LOOKS_IN_TEN_SECONDS_AT_MOST
         );
         expect(deliveredSeqs(page)).toEqual([1, 3]);
+    });
+});
+
+describe('with the engine started, a lane told nothing of another tab\'s commit', { timeout: ENGINE_TEST_TIMEOUT_MS }, () => {
+    beforeEach(() => {
+        vi.useFakeTimers({ toFake: ['Date', 'setTimeout', 'clearTimeout'] });
+        vi.setSystemTime(T0);
+    });
+
+    // The looking lane remembers its gap at 2 to give up at 7 s. The writing runtime, over the same stores, fills it and
+    // opens a gap at 4 whose renewals are due at 4.1 s and 6.1 s, and tells the looking lane nothing: only its list at 6 s finds
+    // it. The writing runtime's own first ask may be sent by the looking lane's engine, which runs the shared rows.
+    it.each(STORAGES)('on %s, asks at its next list for a gap whose ask is earlier than the look it remembered', async (storage) => {
+        const stores = createStores(storage, 'faults-earlier');
+        const looking = await startPage({ name: `faults-earlier-looking-${storage}`, storage, stores });
+        const writing = createPage({ name: `faults-earlier-writing-${storage}`, storage, stores });
+        await admitFirstAndThird(looking);
+        await advanceEngineTo(3_100);
+        const known = toNewGapNacks(looking, 0, 0).length;
+        await writing.runtime.admitIncomingMessage(session({ orderingKey: 'chat', seq: 2, priorSeq: 1 }), INBOUND_TEST_SOURCE);
+        await writing.runtime.admitIncomingMessage(session({ orderingKey: 'chat', seq: 5, priorSeq: 4 }), INBOUND_TEST_SOURCE);
+
+        const asks: SentAsk[] = [];
+        await advanceEngineTo(7_000 + ENGINE_SLACK_MS, (atMs) => {
+            asks.push(...toNewGapNacks(looking, known + asks.length, atMs));
+        });
+
+        const renewals = asks.filter((ask) => ask.number !== 1);
+        expect(renewals.map((ask) => ask.number)).toEqual([2, 3]);
+        expectAtOrSoonAfter(renewals[0]?.atMs, 2 * LIST_ROUND_MS);
+        expectAtOrSoonAfter(renewals[1]?.atMs, 6_100);
     });
 });
 
