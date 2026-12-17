@@ -925,12 +925,13 @@ class ProviderBackedALInboundAdmissionStore implements ALInboundAdmissionStore {
         return mutations;
     }
 
-    async commitBundle(bundle: ALInboundCommitBundle): Promise<'committed' | 'conflict' | 'expired'> {
-        return await this.commitValidated(bundle, 'witnessed');
+    // Handed straight on, so an admission's commit takes no turn more than the validating write itself.
+    commitBundle(bundle: ALInboundCommitBundle): Promise<'committed' | 'conflict' | 'expired'> {
+        return this.commitValidated(bundle, 'witnessed');
     }
 
-    async commitConversationStep(step: ALInboundCommitBundle): Promise<'committed' | 'conflict' | 'expired'> {
-        return await this.commitValidated(step, 'passed');
+    commitConversationStep(step: ALInboundCommitBundle): Promise<'committed' | 'conflict' | 'expired'> {
+        return this.commitValidated(step, 'passed');
     }
 
     private async commitValidated(
