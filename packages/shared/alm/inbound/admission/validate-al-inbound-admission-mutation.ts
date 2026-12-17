@@ -134,6 +134,24 @@ function isObservedSlotDeleted(msgId: string, bundle: ALInboundCommitBundle): bo
     );
 }
 
+/**
+ * A look's progress move: forward, with the position it moves, and never past a released copy whose delivery is still
+ * owed, which completes the progress itself.
+ */
+function isPassedProgressStep(
+    completedThrough: number,
+    observed: ALInboundCommitBundle['observations'],
+    movedPosition: number
+): boolean {
+    const observedCompletedThrough = observed.deliveryProgress?.value?.completedThrough ?? 0;
+    const owedSeqs = (observed.ordering?.buffered ?? []).flatMap((slot) =>
+        slot.delivery !== undefined && slot.seq > observedCompletedThrough ? [slot.seq] : []
+    );
+    return movedPosition > (observed.ordering?.snapshot?.lastContiguousSeq ?? 0) &&
+        observedCompletedThrough < completedThrough && completedThrough <= movedPosition &&
+        completedThrough < Math.min(Number.POSITIVE_INFINITY, ...owedSeqs);
+}
+
 /** The progress a bundle retains as it stands, or moves as `progressMoves` lets it past the position it observed. */
 function isObservedProgressStep(
     completedThrough: number,
@@ -153,7 +171,7 @@ function isObservedProgressStep(
         return false;
     }
     if (progressMoves === 'passed') {
-        return observedCompletedThrough < completedThrough && completedThrough <= movedPosition.lastContiguousSeq;
+        return isPassedProgressStep(completedThrough, observed, movedPosition.lastContiguousSeq);
     }
     // Of the admissions that move a track, only a witness retains no slot for its copy.
     const witnessed = !bundle.mutations.some((candidate) => candidate.kind === 'set-buffered');
