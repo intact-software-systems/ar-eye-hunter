@@ -48,6 +48,11 @@ interface StoreLife {
     readonly arrivedAtMs: Map<number, number>;
     /** The stored position when the life ended, or at the end of the case; absent, it could not be read. */
     position: number | undefined;
+    /**
+     * When a record that reached this life's store first said each sequence went only to others. A life after a fresh
+     * reload holds no record its stores before held, so a gap it opens across such sequences is its own to tell.
+     */
+    readonly saidForOthersAtMs: Map<number, number>;
 }
 
 interface ToldEvent {
@@ -64,9 +69,8 @@ export interface Conversation {
     /** The sequence the sender sent last, and the last of them sent to this page. */
     lastSeq: number;
     ownLastSeq: number;
-    /** The sequences the sender sent only to others, and when an admitted record first said so of each. */
+    /** The sequences the sender sent only to others. */
     readonly forOthers: Set<number>;
-    readonly saidForOthersAtMs: Map<number, number>;
     /** When each sequence's first copy reached the page, which its lifetime counts from. */
     readonly arrivedAtMs: Map<number, number>;
     readonly ttlMsBySeq: Map<number, number>;
@@ -117,7 +121,6 @@ export function createConversation(orderingKey: string, trackKey: string): Conve
         lastSeq: 0,
         ownLastSeq: 0,
         forOthers: new Set(),
-        saidForOthersAtMs: new Map(),
         arrivedAtMs: new Map(),
         ttlMsBySeq: new Map(),
         replaceable: new Set(),
@@ -132,7 +135,7 @@ export function createConversation(orderingKey: string, trackKey: string): Conve
 }
 
 export function createStoreLife(): StoreLife {
-    return { arrivedAtMs: new Map(), position: undefined };
+    return { arrivedAtMs: new Map(), position: undefined, saidForOthersAtMs: new Map() };
 }
 
 export function createCaseState(startMs: number): CaseState {
@@ -161,8 +164,8 @@ export function recordAdmitted(conversation: Conversation, copy: { readonly seq:
     const life = conversation.lives.at(-1)!;
     life.arrivedAtMs.set(copy.seq, life.arrivedAtMs.get(copy.seq) ?? nowMs);
     for (let seq = copy.foundThrough + 1; seq < copy.seq; seq += 1) {
-        if (conversation.forOthers.has(seq) && !conversation.saidForOthersAtMs.has(seq)) {
-            conversation.saidForOthersAtMs.set(seq, nowMs);
+        if (conversation.forOthers.has(seq) && !life.saidForOthersAtMs.has(seq)) {
+            life.saidForOthersAtMs.set(seq, nowMs);
         }
     }
 }
@@ -254,7 +257,7 @@ export function recordToldSkip(skip: ToldSkip, state: CaseState): void {
         if (skip.reason === 'gave-up' && (openedAtMs === undefined || nowMs - openedAtMs < GIVE_UP_FLOOR_MS)) {
             state.faults.add('given-up-early');
         }
-        if ((conversation.saidForOthersAtMs.get(seq) ?? Infinity) <= nowMs) {
+        if ((conversation.lives[life]!.saidForOthersAtMs.get(seq) ?? Infinity) <= nowMs) {
             state.faults.add('told-for-others');
         }
         if (!isReasonTrue(conversation, { seq, reason: skip.reason }, nowMs)) {
