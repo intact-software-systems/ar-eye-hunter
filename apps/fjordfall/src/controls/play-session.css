@@ -230,7 +230,7 @@
         flex-direction: column-reverse;
         align-items: center;
     }
-    .play-readouts .game-score { max-height: 25dvh; }
+    .play-readouts .game-score { max-height: calc(100dvh - 152px); }
 }
 
 .play-readouts .adventure-score {
@@ -290,7 +290,7 @@
         font-size: 12px;
     }
 
-    .play:has(.exploration-map) .play-readouts .adventure-score:has(details:not([open])) {
+    .play:has(.open-map) .play-readouts .adventure-score:has(details:not([open])) {
         max-width: 72px;
     }
 
@@ -299,7 +299,7 @@
     }
 
     .adventure-score:has(.companion-guide) summary,
-    .play:has(.exploration-map) .adventure-score summary {
+    .play:has(.open-map) .adventure-score summary {
         line-height: 1;
         padding: 1px;
         letter-spacing: -.2px;

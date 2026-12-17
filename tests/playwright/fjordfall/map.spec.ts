@@ -23,7 +23,9 @@ test('pick a moving creation, mark the lagoon and clear the directions', async (
         await expect(open).toBeVisible();
         const mapBox = (await open.boundingBox())!;
         const followBox = (await button(page, 'Follow fish').boundingBox())!;
-        expect(mapBox.x + mapBox.width).toBeLessThan(followBox.x);
+        expect(mapBox.x).toBeGreaterThan(667 / 2);
+        expect(mapBox.y).toBeLessThan(24);
+        expect(mapBox.x).toBeGreaterThanOrEqual(followBox.x + followBox.width);
         await page.setViewportSize({ width: 390, height: 844 });
     }
     await expect(open).toBeVisible({ timeout: 1500 });
@@ -215,3 +217,51 @@ test('nudge a distant landmark by one metre from Nearby without jumping to the v
     await button(page, 'Guide me').click();
     await expect(page.getByLabel('Waypoint directions')).toHaveText('Map pin · Ahead · 50 m');
 });
+
+for (const [width, height] of [[480, 320], [320, 480]]) {
+    test('touch pin and movement help keep the waypoint readable at ' + width, async ({ page, hasTouch }) => {
+        test.skip(!hasTouch);
+        await page.setViewportSize({ width, height });
+        await page.goto('/');
+        for (const step of ['Choose world', 'Archipelago', 'Map']) {
+            await button(page, step).tap();
+        }
+        const map = page.getByRole('dialog', { name: 'Exploration map' });
+        const canvas = map.getByLabel('World map');
+        const guide = button(page, 'Guide me');
+        await expect(canvas).toBeVisible({ timeout: 2000 });
+        await expect(canvas).toBeInViewport({ ratio: 1 });
+        await expect(map.getByRole('status')).toContainText(/tap.*pin/i);
+        await expect(map.getByRole('status')).toBeInViewport({ ratio: 1 });
+        const box = (await canvas.boundingBox())!;
+        expect(box.width).toBeCloseTo(box.height, 0);
+        await canvas.tap({ position: { x: box.width * .27, y: box.height * .3 } });
+        await expect(guide).toBeEnabled();
+        await expect(guide).toBeInViewport({ ratio: 1, timeout: 1200 });
+        await guide.tap();
+        await expect(button(page, 'Map')).toBeFocused();
+
+        const directions = page.getByLabel('Waypoint directions');
+        await expect(directions).toContainText('Map pin');
+        const waypoint = await directions.innerText();
+        await button(page, 'Map').tap();
+        await expect(guide).toBeInViewport({ ratio: 1 });
+        await map.getByRole('button', { name: 'Back' }).tap();
+        await expect(button(page, 'Map')).toBeFocused();
+        await button(page, 'Show controls').tap();
+        await expect(directions).toHaveText(waypoint);
+        const note = page.getByRole('note', { name: 'Movement controls' });
+        await expect(note).toBeInViewport({ ratio: 1 });
+        const help = (await note.boundingBox())!;
+        for (const control of [directions, button(page, 'Clear waypoint'), button(page, 'Movement stick')]) {
+            const target = (await control.boundingBox())!;
+            expect(
+                help.y + help.height <= target.y || target.y + target.height <= help.y ||
+                    help.x + help.width <= target.x || target.x + target.width <= help.x
+            ).toBe(true);
+        }
+        await button(page, 'Hide controls').tap();
+        await button(page, 'Clear waypoint').tap();
+        await expect(directions).toBeHidden();
+    });
+}
