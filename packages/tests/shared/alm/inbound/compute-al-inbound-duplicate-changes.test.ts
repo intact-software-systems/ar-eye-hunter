@@ -234,6 +234,7 @@ async function computeArrival(
         facts,
         canForward: peer.canForward,
         recordedParentPresent: true,
+        gapRenewalStretch: 1,
         retriedCopyNextHopPeerIds: peer.forwardsRetriedCopies ? read.prePlan.forwarding.nextHopPeerIds : []
     });
 }

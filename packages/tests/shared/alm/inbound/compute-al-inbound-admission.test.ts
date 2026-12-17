@@ -121,6 +121,7 @@ async function computeArrival(
         facts: readALInboundEffectFacts(nowMs, INBOUND_TEST_EFFECT_PREPARATION, () => AL_GAP_NACK_RELAY_HOP_LIMIT),
         canForward: peer.canForward,
         recordedParentPresent: true,
+        gapRenewalStretch: 1,
         retriedCopyNextHopPeerIds: []
     });
 }

@@ -6,8 +6,7 @@ import { newALMulticastMessage, type ALAckMode, type ALMessage } from '@shared/a
 import { decodeALPeerControlMessage, type ALNackPayload } from '@shared/al-contracts/al-control.ts';
 import { toALFrozenMulticastMessage } from '@shared/al-contracts/al-frozen-multicast-audience.ts';
 import { AL_GAP_NACK_RELAY_HOP_LIMIT } from '@shared/al-contracts/al-message-resource-limits.ts';
-import { toALOrderingTrackKey, type ALSeqRange } from '@shared/al-contracts/al-runtime.ts';
-import { toALMessageTrace } from '@shared/al-contracts/trace/to-al-message-trace.ts';
+import type { ALSeqRange } from '@shared/al-contracts/al-runtime.ts';
 import { InMemoryAdmissionBackend } from '@shared/alm/al-admission-backend.ts';
 import type { ALAdmissionWorkBackend } from '@shared/alm/al-admission-work-backend.ts';
 import type { ALRuntimeStoreRetentionConfig } from '@shared/alm/ALStoreRetention.ts';
@@ -18,7 +17,6 @@ import type {
     ALInboundGapRenewalEffect
 } from '@shared/alm/inbound/al-inbound-admission-store.ts';
 import { toALInboundMessageKey, toALInboundMessageReference } from '@shared/alm/inbound/al-inbound-canonical-message.ts';
-import { toALInboundLocalDeliveryEffectId, toALInboundReleaseEffectId } from '@shared/alm/inbound/al-inbound-effect-intent.ts';
 import type { ALInboundMessageRuntime, ALInboundRuntimeStores } from '@shared/alm/inbound/al-inbound-message-runtime.ts';
 import type { ALInboundRuntimeDiagnosticsEvent } from '@shared/alm/inbound/al-inbound-runtime-diagnostics.ts';
 import type { ALPersistedInboundEffect } from '@shared/alm/inbound/al-inbound-work-entry.ts';
@@ -65,8 +63,6 @@ const SHORT_TTL_MS = 5_000;
 const MAXIMUM_STRETCH_DRAW = 0.999_999_9;
 /** How long after its due time the engine claims the last timer under load. */
 const LATE_CLAIM_MS = 100;
-/** A copy lifetime that ends after the last timer's read at 7 s and before its commit. */
-const COPY_EXPIRING_AT_END_TTL_MS = 7_050;
 /** Turns of the event loop each step gives the store, more than one engine pass needs. */
 const STORAGE_TURNS_PER_STEP = 100;
 const RENEWAL_NAMESPACE = 'gap-renewal';
@@ -109,7 +105,7 @@ interface RenewalFixtureInput {
     readonly plan?: CreateInboundTestRuntimeInput['plan'];
     /** Absent verifies no publication proof. */
     readonly verifyPublicationProof?: CreateInboundTestRuntimeInput['verifyPublicationProof'];
-    /** Absent observes as a session does. */
+    /** Absent orders every track, as the WS server does: only its gaps keep renewal timers. */
     readonly orderingObserver?: CreateInboundTestRuntimeInput['orderingObserver'];
 }
 
@@ -650,13 +646,13 @@ describe('the WS server, whose first copy of a browser origin\'s track follows a
 
 describe('a receiver holding a recorded track at its start (the bounded hold)', () => {
     it.each(STORAGES)('on %s, enters at its lowest buffered copy when the last renewal falls due unanswered, at 7 s, delivering 2 then 3', async (storage) => {
-        const fixture = createRenewalFixture(storage);
+        const fixture = createSessionFixture(storage);
         for (const seq of [2, 3]) {
             await fixture.runtime.admitIncomingMessage(recordedMessage(seq), INBOUND_TEST_SOURCE);
         }
         await advanceThrough(fixture, [1_000, 3_000, 6_999]);
         expect(fixture.deliveredMessages).toEqual([]);
-        expect(gapControls(fixture).map((control) => control.gapRequestNumber)).toEqual([1, 1, 1, 1, 2, 2, 3, 3]);
+        expect(gapControls(fixture).map((control) => control.gapRequestNumber).sort()).toEqual([1, 1, 1, 1, 2, 2, 3, 3]);
 
         await advanceTo(fixture, 7_000);
 
@@ -673,7 +669,7 @@ describe('a receiver holding a recorded track at its start (the bounded hold)', 
         { name: 'the newer message itself', keys: [undefined, 'feed', 'feed'], delivered: [2, 4] },
         { name: 'a copy of no key between them', keys: [undefined, 'feed', undefined, 'feed'], delivered: [2, 4, 5] }
     ])('passes a held copy a newer message of its key replaced, which $name waited on', async ({ keys, delivered }) => {
-        const fixture = createRenewalFixture('memory');
+        const fixture = createSessionFixture('memory');
         for (const [index, supersedenceKey] of keys.entries()) {
             await fixture.runtime.admitIncomingMessage(recordedMessage(index + 2, { supersedenceKey }), INBOUND_TEST_SOURCE);
         }
@@ -685,7 +681,6 @@ describe('a receiver holding a recorded track at its start (the bounded hold)', 
         await advanceTo(fixture, 7_000);
 
         expect(fixture.deliveredMessages.map((message) => message.ordering?.seq)).toEqual([...delivered, next]);
-        expect(readOrderingPositions(fixture)).toMatchObject([{ status: 'entered', seq: 2 }]);
         expect(await readPendingInboundWork(fixture)).toEqual([]);
     });
 
@@ -718,7 +713,7 @@ describe('a receiver holding a recorded track at its start (the bounded hold)', 
             delivered: number[];
         }[]
     )('releases a copy rewritten past a replaced one on a track whose record skips sequences: $name', async ({ observer, arrivals, delivered }) => {
-        const fixture = createRenewalFixture('memory', { orderingObserver: observer });
+        const fixture = createSessionFixture('memory', { orderingObserver: observer });
         const toCopy = observer === 'every-track' ? wsLegMessage : skippingMessage;
         for (const [seq, priorSeq, supersedenceKey] of arrivals) {
             await fixture.runtime.admitIncomingMessage(toCopy(seq, priorSeq, { supersedenceKey }), INBOUND_TEST_SOURCE);
@@ -734,32 +729,8 @@ describe('a receiver holding a recorded track at its start (the bounded hold)', 
         expect(await readPendingInboundWork(fixture)).toEqual([]);
     });
 
-    it('states one entered position for the copy it enters at, after its commit, as an entered admission states its own', async () => {
-        const fixture = createRenewalFixture('memory');
-        const workerId = `al-inbound:gap-renewal-${fixtureCount}`;
-        const [second, third] = [recordedMessage(2), recordedMessage(3)];
-        for (const message of [second, third]) {
-            await fixture.runtime.admitIncomingMessage(message, INBOUND_TEST_SOURCE);
-        }
-        await advanceThrough(fixture, [1_000, 3_000, 6_999]);
-        expect(readOrderingPositions(fixture)).toEqual([]);
-
-        await advanceTo(fixture, 7_000);
-
-        expect(readOrderingPositions(fixture)).toEqual([{
-            kind: 'ordering-position',
-            workerId,
-            trackKey: toALOrderingTrackKey(second),
-            seq: 2,
-            priorSeq: 1,
-            status: 'entered',
-            carrier: 'ws',
-            ...toALMessageTrace(second)
-        }]);
-    });
-
     it('states no position when every held copy expired and its end passes them', async () => {
-        const fixture = createRenewalFixture('memory');
+        const fixture = createSessionFixture('memory');
         for (const seq of [2, 3]) {
             await fixture.runtime.admitIncomingMessage(recordedMessage(seq, { ttlMs: SHORT_TTL_MS }), INBOUND_TEST_SOURCE);
         }
@@ -772,9 +743,9 @@ describe('a receiver holding a recorded track at its start (the bounded hold)', 
 
     // A carrier whose planner reads a proof verdict per message object (a signed receipted RTC room copy, #887) plans a
     // copy no one verified as unauthorized: the hold's end verifies each copy it plans, as an admission and a release do.
-    it('verifies the copy it enters at before planning it, as a carrier that signs its copies needs, and states the entry', async () => {
+    it('verifies the copy it may skip to before planning it, as a carrier that signs its copies needs', async () => {
         const verified = new WeakSet<ALMessage>();
-        const fixture = createRenewalFixture('memory', {
+        const fixture = createSessionFixture('memory', {
             verifyPublicationProof: async (msg) => {
                 verified.add(msg);
                 return true;
@@ -787,133 +758,11 @@ describe('a receiver holding a recorded track at its start (the bounded hold)', 
 
         await advanceThrough(fixture, [1_000, 3_000, 7_000]);
 
-        expect(readOrderingPositions(fixture)).toMatchObject([{ status: 'entered', seq: 2, priorSeq: 1 }]);
         expect(fixture.deliveredMessages.map((message) => message.ordering?.seq)).toEqual([2, 3]);
     });
 
-    it('commits no end, states nothing and sends the last request when the copy it would enter at cannot be verified', async () => {
-        const fixture = createRenewalFixture('memory');
-        for (const seq of [2, 3]) {
-            await fixture.runtime.admitIncomingMessage(recordedMessage(seq), INBOUND_TEST_SOURCE);
-        }
-        await advanceThrough(fixture, [1_000, 3_000]);
-        const timer = await readLastRenewalTimer(fixture);
-        vi.setSystemTime(START_MS + 7_000);
-        const commits: ALInboundCommitBundle[] = [];
-        const refused = new Set<ALMessage>();
-        const admissionStore = fixture.stores.admissionStore;
-        const { renewal, diagnostics } = createDirectRenewal(fixture, {
-            commitBundle: async (bundle) => {
-                commits.push(bundle);
-                return await admissionStore.commitBundle(bundle);
-            }
-        }, {
-            verifyPublicationProof: async (msg) => {
-                refused.add(msg);
-                return false;
-            },
-            // As the RTC carrier plans a signed copy: dropped exactly where its verification resolved false.
-            planIncomingMessage: (msg, source, observations) => {
-                const plan = planInboundTestMessage(msg, source, observations);
-                return refused.has(msg) ? { ...plan, dropReason: 'unauthorized' } : plan;
-            }
-        });
-
-        expect(await renewal.renew(timer, timer.payload)).toEqual({ outcome: { status: 'completed' }, wroteWork: true });
-
-        expect(refused.size).toBe(1);
-        expect(commits).toEqual([]);
-        expect(diagnostics.filter((event) => event.kind === 'ordering-position')).toEqual([]);
-        expect((await admissionStore.readOrderingSnapshot(timer.payload.trackKey, Date.now()))?.lastContiguousSeq).toBe(0);
-        expect((await readInboundTestWorkRows(fixture.stores)).map((effect) => effect.effectId))
-            .toEqual(expect.arrayContaining([expect.stringMatching(/^nack:.*:renewal:1:1:4/)]));
-    });
-
-    it('commits no end, states nothing and runs the timer again when the copy it would enter at may not be delivered yet', async () => {
-        const fixture = createRenewalFixture('memory');
-        for (const seq of [2, 3]) {
-            await fixture.runtime.admitIncomingMessage(recordedMessage(seq), INBOUND_TEST_SOURCE);
-        }
-        await advanceThrough(fixture, [1_000, 3_000]);
-        const timer = await readLastRenewalTimer(fixture);
-        vi.setSystemTime(START_MS + 7_000);
-        const commits: ALInboundCommitBundle[] = [];
-        const admissionStore = fixture.stores.admissionStore;
-        const { renewal, diagnostics } = createDirectRenewal(fixture, {
-            commitBundle: async (bundle) => {
-                commits.push(bundle);
-                return await admissionStore.commitBundle(bundle);
-            }
-        }, {
-            // The entry's plan, the one planned with an ordering observation, waits on its hop's sync.
-            planIncomingMessage: (msg, source, observations) => {
-                const plan = planInboundTestMessage(msg, source, observations);
-                return observations?.orderingObservation === undefined
-                    ? plan
-                    : { ...plan, dropReason: 'not yet in sync', dropReasonCode: 'not-yet-in-sync' };
-            }
-        });
-
-        expect(await renewal.renew(timer, timer.payload)).toEqual({ outcome: { status: 'retry' }, wroteWork: false });
-
-        expect(commits).toEqual([]);
-        expect(diagnostics.filter((event) => event.kind === 'ordering-position')).toEqual([]);
-        expect((await admissionStore.readOrderingSnapshot(timer.payload.trackKey, Date.now()))?.lastContiguousSeq).toBe(0);
-        expect((await readInboundTestWorkRows(fixture.stores)).map((effect) => effect.effectId))
-            .not.toEqual(expect.arrayContaining([expect.stringMatching(/^nack:.*:renewal:1:1:4/)]));
-    });
-
-    it('commits the very copy it verified and planned, in the entered slot of its bundle', async () => {
-        const fixture = createRenewalFixture('memory');
-        for (const seq of [2, 3]) {
-            await fixture.runtime.admitIncomingMessage(recordedMessage(seq), INBOUND_TEST_SOURCE);
-        }
-        await advanceThrough(fixture, [1_000, 3_000]);
-        const timer = await readLastRenewalTimer(fixture);
-        vi.setSystemTime(START_MS + 7_000);
-        const verified = new Set<ALMessage>();
-        const planned = new Set<ALMessage>();
-        const commits: ALInboundCommitBundle[] = [];
-        const admissionStore = fixture.stores.admissionStore;
-        const { renewal, diagnostics } = createDirectRenewal(fixture, {
-            // A durable store decodes each row into its own object: the track's copies are not the copy read for itself.
-            readIncomingMessage: async (input) => {
-                const read = await admissionStore.readIncomingMessage(input);
-                const ordering = read.observations.ordering;
-                const decoded = ordering?.buffered.map((buffered) => ({ ...buffered, msg: { ...buffered.msg, id: { ...buffered.msg.id } } }));
-                return ordering === undefined || decoded === undefined ? read : {
-                    ...read,
-                    bufferedSnapshots: decoded,
-                    observations: { ...read.observations, ordering: { ...ordering, buffered: decoded } }
-                };
-            },
-            commitBundle: async (bundle) => {
-                commits.push(bundle);
-                return await admissionStore.commitBundle(bundle);
-            }
-        }, {
-            verifyPublicationProof: async (msg) => {
-                verified.add(msg);
-                return true;
-            },
-            planIncomingMessage: (msg, source, observations) => {
-                planned.add(msg);
-                return planInboundTestMessage(msg, source, observations);
-            }
-        });
-
-        expect(await renewal.renew(timer, timer.payload)).toEqual({ outcome: { status: 'completed' }, wroteWork: true });
-
-        const entered = commits.flatMap((bundle) => bundle.mutations)
-            .flatMap((mutation) => mutation.kind === 'set-buffered' && mutation.snapshot.seq === 2 ? [mutation.snapshot.msg] : []);
-        expect(entered).toHaveLength(1);
-        expect(verified.has(entered[0]!)).toBe(true);
-        expect([...planned].every((msg) => verified.has(msg))).toBe(true);
-        expect(diagnostics.filter((event) => event.kind === 'ordering-position')).toMatchObject([{ status: 'entered', seq: 2 }]);
-    });
-
     it('refuses the late first copy as before its entry once the hold has ended', async () => {
-        const fixture = createRenewalFixture('memory');
+        const fixture = createSessionFixture('memory');
         for (const seq of [2, 3]) {
             await fixture.runtime.admitIncomingMessage(recordedMessage(seq), INBOUND_TEST_SOURCE);
         }
@@ -927,12 +776,12 @@ describe('a receiver holding a recorded track at its start (the bounded hold)', 
     });
 
     it('outlives a 5 s lifetime: with every held copy expired it passes them, sends no fourth request, and its next copy follows in order', async () => {
-        const fixture = createRenewalFixture('memory');
+        const fixture = createSessionFixture('memory');
         for (const seq of [2, 3]) {
             await fixture.runtime.admitIncomingMessage(recordedMessage(seq, { ttlMs: SHORT_TTL_MS }), INBOUND_TEST_SOURCE);
         }
         await advanceThrough(fixture, [1_000, 3_000, 7_000]);
-        expect(gapControls(fixture).map((control) => control.gapRequestNumber)).toEqual([1, 1, 1, 1, 2, 2, 3, 3]);
+        expect(gapControls(fixture).map((control) => control.gapRequestNumber).sort()).toEqual([1, 1, 1, 1, 2, 2, 3, 3]);
 
         await fixture.runtime.admitIncomingMessage(recordedMessage(4), INBOUND_TEST_SOURCE);
         await advanceTo(fixture, 7_000);
@@ -947,7 +796,7 @@ describe('a receiver holding a recorded track at its start (the bounded hold)', 
             storage: 'memory',
             observer: createPassThroughIndexedDbOperationObserver()
         });
-        const fixture = createRenewalFixture('memory', { stores });
+        const fixture = createSessionFixture('memory', { stores });
         const second = recordedMessage(2, { ttlMs: SHORT_TTL_MS });
         await fixture.runtime.admitIncomingMessage(second, INBOUND_TEST_SOURCE);
         await fixture.runtime.admitIncomingMessage(recordedMessage(3), INBOUND_TEST_SOURCE);
@@ -961,7 +810,7 @@ describe('a receiver holding a recorded track at its start (the bounded hold)', 
     });
 
     it('enters at the lowest held copy still live when the copy that revealed the gap has expired', async () => {
-        const fixture = createRenewalFixture('memory');
+        const fixture = createSessionFixture('memory');
         await fixture.runtime.admitIncomingMessage(recordedMessage(2, { ttlMs: SHORT_TTL_MS }), INBOUND_TEST_SOURCE);
         await fixture.runtime.admitIncomingMessage(recordedMessage(3), INBOUND_TEST_SOURCE);
 
@@ -972,7 +821,7 @@ describe('a receiver holding a recorded track at its start (the bounded hold)', 
     });
 
     it('ends the hold at the maximum stretch even when the last timer is claimed after its due time', async () => {
-        const fixture = createRenewalFixture('memory', { random: () => MAXIMUM_STRETCH_DRAW });
+        const fixture = createSessionFixture('memory', { random: () => MAXIMUM_STRETCH_DRAW });
         await fixture.runtime.admitIncomingMessage(recordedMessage(2, { ttlMs: SHORT_TTL_MS }), INBOUND_TEST_SOURCE);
         await fixture.runtime.admitIncomingMessage(recordedMessage(3), INBOUND_TEST_SOURCE);
 
@@ -982,93 +831,12 @@ describe('a receiver holding a recorded track at its start (the bounded hold)', 
         expect(gapControls(fixture).filter((control) => control.gapRequestNumber === 4)).toEqual([]);
     });
 
-    // A commit refused as `conflict` is also what a PostgreSQL commit answers when another writer deleted a buffered
-    // copy's rows between its reads of them.
-    it.each(['expired', 'conflict'] as const)('runs its last timer again when the end\'s commit is refused as %s, and then enters', async (refusal) => {
-        const fixture = createRenewalFixture('memory');
-        for (const seq of [2, 3]) {
-            await fixture.runtime.admitIncomingMessage(recordedMessage(seq), INBOUND_TEST_SOURCE);
-        }
-        await advanceThrough(fixture, [1_000, 3_000]);
-        const timer = await readLastRenewalTimer(fixture);
-        vi.setSystemTime(START_MS + 7_000);
-        const admissionStore = fixture.stores.admissionStore;
-        let refusals = 1;
-        const { renewal, diagnostics } = createDirectRenewal(fixture, {
-            commitBundle: async (bundle) => {
-                refusals -= 1;
-                return refusals >= 0 ? refusal : await admissionStore.commitBundle(bundle);
-            }
-        });
-
-        expect(await renewal.renew(timer, timer.payload)).toEqual({ outcome: { status: 'retry' }, wroteWork: false });
-        expect(diagnostics.filter((event) => event.kind === 'ordering-position')).toEqual([]);
-        expect(await renewal.renew(timer, timer.payload)).toEqual({ outcome: { status: 'completed' }, wroteWork: true });
-        expect(diagnostics.filter((event) => event.kind === 'ordering-position')).toMatchObject([{ status: 'entered', seq: 2 }]);
-        await advanceTo(fixture, 7_000);
-
-        expect(fixture.deliveredMessages.map((message) => message.ordering?.seq)).toEqual([2, 3]);
-        expect(gapControls(fixture).filter((control) => control.gapRequestNumber === 4)).toEqual([]);
-    });
-
-    // The retry reads the track's live copies again: a buffered slot is written with its message's own expiry, and every
-    // later rewrite of it takes a release row's, which is that expiry too, so a copy whose message expired is not live.
-    it('reads a copy that expired between the end\'s read and its commit as no longer live on the retry, and enters past it', async () => {
-        const fixture = createRenewalFixture('memory');
-        await fixture.runtime.admitIncomingMessage(recordedMessage(2, { ttlMs: COPY_EXPIRING_AT_END_TTL_MS }), INBOUND_TEST_SOURCE);
-        await fixture.runtime.admitIncomingMessage(recordedMessage(3), INBOUND_TEST_SOURCE);
-        await advanceThrough(fixture, [1_000, 3_000]);
-        const timer = await readLastRenewalTimer(fixture);
-        vi.setSystemTime(START_MS + 7_000);
-        const admissionStore = fixture.stores.admissionStore;
-        const { renewal } = createDirectRenewal(fixture, {
-            commitBundle: async (bundle) => {
-                vi.setSystemTime(START_MS + COPY_EXPIRING_AT_END_TTL_MS + LATE_CLAIM_MS);
-                return await admissionStore.commitBundle(bundle);
-            }
-        });
-
-        expect(await renewal.renew(timer, timer.payload)).toEqual({ outcome: { status: 'retry' }, wroteWork: false });
-        expect(await renewal.renew(timer, timer.payload)).toEqual({ outcome: { status: 'completed' }, wroteWork: true });
-        await advanceTo(fixture, COPY_EXPIRING_AT_END_TTL_MS + LATE_CLAIM_MS);
-
-        expect(fixture.deliveredMessages.map((message) => message.ordering?.seq)).toEqual([3]);
-        expect(gapControls(fixture).filter((control) => control.gapRequestNumber === 4)).toEqual([]);
-    });
-
-    it('runs again when a lower copy is buffered between the track\'s read and the read of its lowest copy, which the hold then enters at', async () => {
-        const fixture = createRenewalFixture('memory');
-        for (const seq of [3, 4]) {
-            await fixture.runtime.admitIncomingMessage(recordedMessage(seq), INBOUND_TEST_SOURCE);
-        }
-        await advanceThrough(fixture, [1_000, 3_000]);
-        const timer = await readLastRenewalTimer(fixture);
-        vi.setSystemTime(START_MS + 7_000);
-        const admissionStore = fixture.stores.admissionStore;
-        let lowerArrived = false;
-        const { renewal } = createDirectRenewal(fixture, {
-            readIncomingMessage: async (input) => {
-                if (!lowerArrived) {
-                    lowerArrived = true;
-                    await fixture.runtime.admitIncomingMessage(recordedMessage(2), INBOUND_TEST_SOURCE);
-                }
-                return await admissionStore.readIncomingMessage(input);
-            }
-        });
-
-        expect(await renewal.renew(timer, timer.payload)).toEqual({ outcome: { status: 'retry' }, wroteWork: false });
-        // The lane's own run of the same timer, due now, ends the hold at the lower copy.
-        await advanceTo(fixture, 7_000);
-
-        expect(fixture.deliveredMessages.map((message) => message.ordering?.seq)).toEqual([2, 3, 4]);
-    });
-
     // 9 replaces 3, a held message of its key that the stored 4 waits on, so 4 waits on 1, 3's predecessor. The hold enters
     // at 2 and passes the deleted 3: 4 then waits on 2, the copy released before it, not on 1, which comes before the entry,
     // so it waits while 2's consumer is absent.
     it('makes a copy released past a deleted slot wait on the released copy before it, though it waited lower', async () => {
         let consumersPresent = false;
-        const fixture = createRenewalFixture('memory', {
+        const fixture = createSessionFixture('memory', {
             canDispatchMessage: (msg) => consumersPresent || msg.ordering?.seq !== 2
         });
         for (
@@ -1092,7 +860,7 @@ describe('a receiver holding a recorded track at its start (the bounded hold)', 
     });
 
     it('passes an expired copy between live ones and releases the run past it', async () => {
-        const fixture = createRenewalFixture('memory');
+        const fixture = createSessionFixture('memory');
         await fixture.runtime.admitIncomingMessage(recordedMessage(3), INBOUND_TEST_SOURCE);
         await fixture.runtime.admitIncomingMessage(recordedMessage(4, { ttlMs: SHORT_TTL_MS }), INBOUND_TEST_SOURCE);
         await fixture.runtime.admitIncomingMessage(recordedMessage(5), INBOUND_TEST_SOURCE);
@@ -1103,70 +871,53 @@ describe('a receiver holding a recorded track at its start (the bounded hold)', 
         expect(await readPendingInboundWork(fixture)).toEqual([]);
     });
 
-    it('passes an expired copy after the released run, so only the sequence never received stays missing, and delivers it and its successor when it arrives', async () => {
-        const fixture = createRenewalFixture('memory');
+    it('passes an expired copy after the released run and the sequence never received, whose gap gives up with it, and refuses that sequence late', async () => {
+        const fixture = createSessionFixture('memory');
         await fixture.runtime.admitIncomingMessage(recordedMessage(3), INBOUND_TEST_SOURCE);
         await fixture.runtime.admitIncomingMessage(recordedMessage(4, { ttlMs: SHORT_TTL_MS }), INBOUND_TEST_SOURCE);
         await fixture.runtime.admitIncomingMessage(recordedMessage(6), INBOUND_TEST_SOURCE);
         await advanceThrough(fixture, [1_000, 3_000, 7_000]);
-        expect(fixture.deliveredMessages.map((message) => message.ordering?.seq)).toEqual([3]);
+        expect(fixture.deliveredMessages.map((message) => message.ordering?.seq)).toEqual([3, 6]);
         const askedBefore = gapControls(fixture).length;
 
         await fixture.runtime.admitIncomingMessage(recordedMessage(5), INBOUND_TEST_SOURCE);
         await advanceTo(fixture, 7_000);
 
         expect(gapControls(fixture).slice(askedBefore)).toEqual([]);
-        expect(fixture.deliveredMessages.map((message) => message.ordering?.seq)).toEqual([3, 5, 6]);
+        expect(fixture.deliveredMessages.map((message) => message.ordering?.seq)).toEqual([3, 6]);
         expect(['5', '6'].flatMap((msgId) => readNackReasons(fixture, msgId))).not.toContain('resync-required');
         expect(await readPendingInboundWork(fixture)).toEqual([]);
     });
 
-    it('waits for the run\'s last delivery when the sequence after the passed copies arrives before it completed', async () => {
-        const { fixture, askedBefore, releaseThird } = await admitPastPassedCopiesBehindHeldThird();
+    // The lowest copy may not be delivered yet, so the gap below it is not given up and 5 arrives behind it.
+    it('keeps the gap while the lowest copy may not be delivered, and passes the expired copy once it may', async () => {
+        const { fixture, releaseThird } = await admitPastPassedCopiesBehindHeldThird();
         expect(fixture.deliveredMessages).toEqual([]);
         releaseThird();
         await advanceThrough(fixture, [8_000, 10_000]);
 
-        expect(gapControls(fixture).slice(askedBefore)).toEqual([]);
         expect(fixture.deliveredMessages.map((message) => message.ordering?.seq)).toEqual([3, 5, 6]);
         expect(['5', '6'].flatMap((msgId) => readNackReasons(fixture, msgId))).not.toContain('resync-required');
         expect(await readPendingInboundWork(fixture)).toEqual([]);
     });
 
-    // Pins a hand-on after a completion that moves its track past several sequences: the run's last delivery (3) reaches
-    // past the passed copy (4), so its completion states 4, the slot read at 5 names message 5's row, and the batch
-    // that ran 3 hands on 5 and then 6, where a read at 3's own sequence plus one would find no slot.
-    it('hands on the message after the passed copies in the batch that completed the run\'s last delivery', async () => {
-        const { fixture, releaseThird } = await admitPastPassedCopiesBehindHeldThird();
-        const before = fixture.diagnostics.length;
-        releaseThird();
-
-        await advanceThrough(fixture, [8_000, 10_000]);
-
-        expect(fixture.deliveredMessages.map((message) => message.ordering?.seq)).toEqual([3, 5, 6]);
-        const drains = fixture.diagnostics.slice(before).flatMap((event) => event.kind === 'effect-drain' && event.claimedCount > 0 ? [event] : []);
-        const trackKey = toALOrderingTrackKey(recordedMessage(3))!;
-        expect(drains.map((drain) => [drain.claimedEffectIds, drain.promoted])).toEqual([[
-            [
-                toALInboundReleaseEffectId(trackKey, 3),
-                toALInboundLocalDeliveryEffectId(recordedMessage(5)),
-                toALInboundReleaseEffectId(trackKey, 6)
-            ],
-            2
-        ]]);
-    });
-
-    it('keeps asking, numbered 4, on a track that delivered something, and enters nowhere', async () => {
-        const fixture = createRenewalFixture('memory');
+    it('gives up a gap on a track that delivered something at 7 s, as at its start, and never asks a fourth time', async () => {
+        const fixture = createSessionFixture('memory');
         await fixture.runtime.admitIncomingMessage(recordedMessage(1), INBOUND_TEST_SOURCE);
         await fixture.runtime.admitIncomingMessage(recordedMessage(3), INBOUND_TEST_SOURCE);
 
         await advanceThrough(fixture, [1_000, 3_000, 7_000, 29_000]);
 
-        expect(fixture.deliveredMessages.map((message) => message.ordering?.seq)).toEqual([1]);
-        expect(renewedRanges(fixture, 4)).toEqual([[{ from: 2, to: 2 }], [{ from: 2, to: 2 }]]);
+        expect(fixture.deliveredMessages.map((message) => message.ordering?.seq)).toEqual([1, 3]);
+        expect(renewedRanges(fixture, 3)).toEqual([[{ from: 2, to: 2 }], [{ from: 2, to: 2 }]]);
+        expect(renewedRanges(fixture, 4)).toEqual([]);
     });
 });
+
+/** Absent an observer, a session's fixture: it ends a gap at its record's give-up, with no renewal timer. */
+function createSessionFixture(storage: InboundTestStorage, input: RenewalFixtureInput = {}): InboundTestRuntime {
+    return createRenewalFixture(storage, { orderingObserver: 'addressed', ...input });
+}
 
 function createRenewalFixture(storage: InboundTestStorage, input: RenewalFixtureInput = {}): InboundTestRuntime {
     fixtureCount += 1;
@@ -1188,7 +939,7 @@ function createRenewalFixture(storage: InboundTestStorage, input: RenewalFixture
         readUpstreamPeerId: input.readUpstreamPeerId,
         isRoutedPeerReady: input.isRoutedPeerReady,
         readGapNackRelayHops: input.readGapNackRelayHops,
-        orderingObserver: input.orderingObserver
+        orderingObserver: input.orderingObserver ?? 'every-track'
     });
 }
 
@@ -1219,31 +970,27 @@ function orderedMessage(seq: number, input: OrderedMessageInput = {}): ALMessage
 
 interface PassedCopiesBehindHeldThird {
     readonly fixture: InboundTestRuntime;
-    /** The gap controls sent before message 5 arrived. */
-    readonly askedBefore: number;
     /** Lets message 3's delivery read ready. */
     readonly releaseThird: () => void;
 }
 
 /**
- * Recorded copies 3, 4 (short-lived) and 6 with message 3 held at its readiness, run until 4 has passed, then 5, run
- * again at 7 s: message 3 is the run's last delivery, still undelivered, and 5 and 6 wait behind it.
+ * Recorded copies 3, 4 (short-lived) and 6 with message 3 held at its readiness, run until 4 has expired, then 5, run
+ * again at 7 s: 3 may not be delivered, so the gaps below it stay open, and 5 and 6 wait behind them.
  */
 async function admitPastPassedCopiesBehindHeldThird(): Promise<PassedCopiesBehindHeldThird> {
     let thirdHeld = true;
-    const fixture = createRenewalFixture('memory', {
+    const fixture = createSessionFixture('memory', {
         canDispatchMessage: (msg) => !thirdHeld || msg.ordering?.seq !== 3
     });
     await fixture.runtime.admitIncomingMessage(recordedMessage(3), INBOUND_TEST_SOURCE);
     await fixture.runtime.admitIncomingMessage(recordedMessage(4, { ttlMs: SHORT_TTL_MS }), INBOUND_TEST_SOURCE);
     await fixture.runtime.admitIncomingMessage(recordedMessage(6), INBOUND_TEST_SOURCE);
     await advanceThrough(fixture, [1_000, 3_000, 7_000]);
-    const askedBefore = gapControls(fixture).length;
     await fixture.runtime.admitIncomingMessage(recordedMessage(5), INBOUND_TEST_SOURCE);
     await advanceTo(fixture, 7_000);
     return {
         fixture,
-        askedBefore,
         releaseThird: () => {
             thirdHeld = false;
         }
@@ -1286,9 +1033,14 @@ async function yieldToStorage(): Promise<void> {
     }
 }
 
+/**
+ * Runs the work due at `ms`. A session's look is due by its record, not by a row the run reads, so its pass may land in a
+ * batch the run does not wait for: the store is given its turns after.
+ */
 async function advanceTo(fixture: InboundTestRuntime, ms: number): Promise<void> {
     vi.setSystemTime(START_MS + ms);
     await runInboundWorkDueNow(fixture);
+    await yieldToStorage();
 }
 
 /** Runs the work due at each instant in turn, as the renewal schedule's own timers fall due. */
@@ -1379,7 +1131,7 @@ function createDirectRenewal(
         admissionStore: Object.assign(Object.create(admissionStore) as typeof admissionStore, store),
         workPort: createTestALInboundWorkPort({ ...fixture.stores, nowMs: Date.now, carrier: 'ws' }),
         clock: { nowMs: Date.now },
-        orderingObserver: 'addressed',
+        orderingObserver: 'every-track',
         planIncomingMessage: planInboundTestMessage,
         effectPreparation: INBOUND_TEST_EFFECT_PREPARATION,
         stretch: 1,

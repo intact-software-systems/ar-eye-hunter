@@ -1,7 +1,9 @@
 import { expect, vi } from 'vitest';
 
 import { resolveALWorkEntryDueAtMs } from '@shared/alm/work/read-al-work-ready-at.ts';
+import { IndexedDbQueueWriteConflictError } from '@shared/queuebox/indexed-db-queue-write-conflict-error.ts';
 import type { QueueBoxResourceEntryRepository } from '@shared/queuebox/queue-box-types.ts';
+import type { Key } from '@shared/queuebox/ResourceEntry.ts';
 import { EntityStatus, NOT_COMPLETED_RETRYABLE_STATUSES } from '@shared/queuebox/ResourceEntry.ts';
 
 /**
@@ -40,7 +42,7 @@ export async function waitForALInboundWorkDueNowSettled(workQueue: QueueBoxResou
 export async function readInboundTestWorkDueAtMs(workQueue: QueueBoxResourceEntryRepository): Promise<number | undefined> {
     const nowMs = Date.now();
     let dueAtMs: number | undefined;
-    for (const key of await workQueue.getAllKeys()) {
+    for (const key of await readWorkKeys(workQueue)) {
         const row = await workQueue.getItem(key);
         if (
             row === undefined || row === null || !NOT_COMPLETED_RETRYABLE_STATUSES.has(row.status) ||
@@ -52,4 +54,17 @@ export async function readInboundTestWorkDueAtMs(workQueue: QueueBoxResourceEntr
         dueAtMs = Math.min(dueAtMs ?? rowDueAtMs, rowDueAtMs);
     }
     return dueAtMs;
+}
+
+/** The list deletes expired rows as it reads; a tab that wrote the same rows first makes it list again. */
+async function readWorkKeys(workQueue: QueueBoxResourceEntryRepository): Promise<readonly Key[]> {
+    try {
+        return await workQueue.getAllKeys();
+    }
+    catch (error) {
+        if (!(error instanceof IndexedDbQueueWriteConflictError)) {
+            throw error;
+        }
+        return await readWorkKeys(workQueue);
+    }
 }

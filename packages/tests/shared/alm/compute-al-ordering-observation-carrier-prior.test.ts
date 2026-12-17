@@ -8,6 +8,7 @@ import {
 } from '@shared/alm/compute-al-ordering-observation.ts';
 import { computeALOrderingDeliveryPredecessorSeq } from '@shared/alm/inbound/admission/al-inbound-delivery-progress.ts';
 import type { ALOrderingObserver } from '@shared/alm/inbound/admission/resolve-al-ordering-observer-role.ts';
+import type { ALSessionConversation } from '@shared/alm/inbound/session-conversation/al-session-conversation.ts';
 
 const ROOM = { applicationId: 'app', workspaceId: 'workspace', groupId: 'room' };
 const NOW_MS = 1_000;
@@ -168,7 +169,8 @@ describe('the WS server\'s gate on a browser origin\'s track, whose sequences th
     });
 
     it('never lets a session read a carrier prior: only the server orders a carrier\'s own sequences', () => {
-        const acceptance = observeAt('addressed', positionAt(1), wsLegCopy(4, 1));
+        const record: ALSessionConversation = { ...positionAt(1), gaps: [] };
+        const acceptance = observeAt('addressed', record, wsLegCopy(4, 1));
 
         expect(acceptance.observation).toMatchObject({ status: 'gap', missingRanges: [{ from: 2, to: 3 }] });
     });

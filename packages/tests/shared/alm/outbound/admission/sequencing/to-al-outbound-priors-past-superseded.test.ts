@@ -3,6 +3,7 @@ import { describe, expect, it } from 'vitest';
 import { newALMulticastMessage, newALRoute, type ALMessage } from '@shared/al-contracts/al-contract.ts';
 import type { ALOrderingTrackSnapshot } from '@shared/al-contracts/al-runtime.ts';
 import { computeALOrderingObservation, type ALOrderingAcceptance } from '@shared/alm/compute-al-ordering-observation.ts';
+import type { ALSessionConversation } from '@shared/alm/inbound/session-conversation/al-session-conversation.ts';
 import type { ALStoredOutboundMessage } from '@shared/alm/outbound/admission/al-outbound-admission-validation.ts';
 import {
     toALOutboundPriorsPastSuperseded,
@@ -195,8 +196,8 @@ function observeAt(snapshot: ALOrderingTrackSnapshot | undefined, msg: ALMessage
     });
 }
 
-function positionAt(lastContiguousSeq: number): ALOrderingTrackSnapshot {
-    return { lastContiguousSeq, bufferedSeqs: [], updatedAtMs: NOW_MS };
+function positionAt(lastContiguousSeq: number): ALSessionConversation {
+    return { lastContiguousSeq, bufferedSeqs: [], updatedAtMs: NOW_MS, gaps: [] };
 }
 
 /** Origin `a`'s copy of `seq` on its latest-wins pose track, its record naming each member's prior. */

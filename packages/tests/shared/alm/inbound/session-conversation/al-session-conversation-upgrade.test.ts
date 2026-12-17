@@ -1,7 +1,10 @@
 import { afterEach, beforeEach, expect, it, vi } from 'vitest';
 
 import { toALOrderingTrackKey } from '@shared/al-contracts/al-runtime.ts';
+import { toALInboundMessageReference } from '@shared/alm/inbound/al-inbound-canonical-message.ts';
+import { computeALInboundWorkEntry } from '@shared/alm/inbound/al-inbound-work-entry.ts';
 import { createPassThroughIndexedDbOperationObserver } from '@shared/persistence/indexed-db-operation-observer.ts';
+import { EntityStatus } from '@shared/queuebox/ResourceEntry.ts';
 
 import {
     createInboundTestBackendStores,
@@ -57,10 +60,9 @@ it('starts a conversation anew where only a position row of the version before i
     expect(fixture.deliveredMessages.map((msg) => msg.ordering?.seq)).toEqual([6]);
 });
 
-// The version before held 6 at position 0 and armed its held start's timers; its row lists no gaps. The planner reads
-// such a row as no record, but the held entry reads it as a record at 0 with no gap open: read as no record, the hold
-// would end nothing and 6 would be lost. Task 2 removes the held entry, and this second reading with it.
-it('ends a held start the version before armed and delivers its held copy, reading the row as a record at 0', async () => {
+// The version before held 6 at position 0 and armed its held start's timer; its row lists no gaps. A session's gaps keep
+// their times in its record now, so the timer ends and does nothing: the row stays no record and nothing is asked.
+it('completes a renewal timer the version before armed for a session, asking and delivering nothing', async () => {
     const namespace = 'session-conversation-upgrade-held-start';
     const { backend, stores } = createInboundTestBackendStores({
         namespace,
@@ -72,20 +74,39 @@ it('ends a held start the version before armed and delivers its held copy, readi
     const trackKey = toALOrderingTrackKey(sixth)!;
     await fixture.runtime.admitIncomingMessage(sixth, INBOUND_TEST_SOURCE);
     await runInboundWorkDueNow(fixture);
+    const oldRow = { lastContiguousSeq: 0, bufferedSeqs: [6], updatedAtMs: T0 };
+    const oldTimer = computeALInboundWorkEntry({
+        namespace,
+        effectId: 'renew-gap:version-before',
+        payload: {
+            kind: 'renew-gap',
+            trackKey,
+            range: { from: 1, to: 5 },
+            requestNumber: 4,
+            toPeerId: sixth.id.senderId,
+            message: toALInboundMessageReference(sixth),
+            traceId: sixth.id.traceId,
+            signsForRecipient: false,
+            heldStart: true
+        },
+        observedAtMs: T0,
+        expireAtTimestamp: T0 + 60_000,
+        carrier: 'ws',
+        signsForRecipient: false
+    }).entry;
     await backend.write(async (transaction) => {
-        await transaction.set(`${namespace}:ordering:${trackKey}`, { lastContiguousSeq: 0, bufferedSeqs: [6], updatedAtMs: T0 }, T0 + 60_000);
+        await transaction.set(`${namespace}:ordering:${trackKey}`, oldRow, T0 + 60_000);
     }, null);
+    await stores.workQueue.setItem(oldTimer.key, oldTimer, { expireAtTimestamp: T0 + 60_000 });
+    const sendsBefore = fixture.controlSends.length;
 
     for (let atMs = 250; atMs <= 15_000; atMs += 250) {
         vi.setSystemTime(T0 + atMs);
         await runInboundWorkDueNow(fixture);
     }
 
-    expect(fixture.deliveredMessages.map((msg) => msg.ordering?.seq)).toEqual([6]);
-    expect(await stores.admissionStore.readOrderingSnapshot(trackKey, Date.now())).toEqual({
-        lastContiguousSeq: 6,
-        bufferedSeqs: [],
-        updatedAtMs: expect.any(Number),
-        gaps: []
-    });
+    expect((await stores.workQueue.getItem(oldTimer.key))?.status).toBe(EntityStatus.COMPLETED);
+    expect(fixture.controlSends.length).toBe(sendsBefore);
+    expect(fixture.deliveredMessages).toEqual([]);
+    expect(await stores.admissionStore.readOrderingSnapshot(trackKey, Date.now())).toEqual(oldRow);
 });

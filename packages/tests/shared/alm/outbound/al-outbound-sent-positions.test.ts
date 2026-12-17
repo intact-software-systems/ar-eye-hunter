@@ -6,6 +6,7 @@ import { decodePersistedALMessage } from '@shared/al-contracts/al-message-persis
 import { toALOrderingTrackKey } from '@shared/al-contracts/al-runtime.ts';
 import type { ALAdmissionReadSession, ALAdmissionWorkWriteContext } from '@shared/alm/al-admission-work-backend.ts';
 import { computeALOrderingObservation, type ALOrderingAcceptance } from '@shared/alm/compute-al-ordering-observation.ts';
+import type { ALSessionConversation } from '@shared/alm/inbound/session-conversation/al-session-conversation.ts';
 import type { ALOutboundCommitBundle, ALOutboundPlanner } from '@shared/alm/outbound/admission/al-outbound-admission-store.ts';
 import { toALOutboundSentPositionKey } from '@shared/alm/outbound/admission/al-outbound-ordering-track-keys.ts';
 import { decodeALOutboundTrackPositionRow } from '@shared/alm/outbound/admission/decode-al-outbound-track-position-row.ts';
@@ -499,9 +500,10 @@ async function waitForOneSendWaiting(stores: OutboundTestStores, msgId: string):
 /** How `recipientPeerId`, holding the track through `lastContiguousSeq`, orders the copy. */
 function observeAtPosition(message: ALMessage, recipientPeerId: string, lastContiguousSeq: number): ALOrderingAcceptance {
     const nowMs = Date.now();
+    const record: ALSessionConversation = { lastContiguousSeq, bufferedSeqs: [], updatedAtMs: nowMs, gaps: [] };
     return computeALOrderingObservation({
         msg: message,
-        snapshot: { lastContiguousSeq, bufferedSeqs: [], updatedAtMs: nowMs },
+        snapshot: record,
         nowMs,
         trackTtlMs: 60_000,
         apply: false,

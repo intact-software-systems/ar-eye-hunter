@@ -344,6 +344,7 @@ async function admitMessage(
         plan: planIncomingMessage(msg, source, computeALInboundPlanningObservations(read)),
         canForward: false,
         recordedParentPresent: true,
+        gapRenewalStretch: 1,
         retriedCopyNextHopPeerIds: [],
         facts: readALInboundEffectFacts(nowMs, {
             selfPeerId: 'receiver',

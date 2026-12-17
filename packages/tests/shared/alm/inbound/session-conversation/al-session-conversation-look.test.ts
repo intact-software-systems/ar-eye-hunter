@@ -2,6 +2,7 @@ import { afterEach, beforeEach, describe, expect, it, onTestFinished, vi } from 
 
 import type { ALMessage } from '@shared/al-contracts/al-contract.ts';
 import { decodeALPeerControlMessage } from '@shared/al-contracts/al-control.ts';
+import type { ALInboundResyncRequired } from '@shared/alm/inbound/al-inbound-resync-required.ts';
 import { createPassThroughIndexedDbOperationObserver } from '@shared/persistence/indexed-db-operation-observer.ts';
 
 import '../../../../setup-browser-indexeddb.ts';
@@ -23,6 +24,8 @@ const STORAGES: readonly InboundTestStorage[] = ['memory', 'indexeddb'];
 const ENGINE_STEP_MS = 20;
 /** Turns of the event loop each step gives the store, more than one engine pass needs. */
 const STORAGE_TURNS_PER_STEP = 100;
+/** Wall-clock time for one engine test: each 20 ms step gives the store its turns, slow on a loaded machine. */
+const ENGINE_TEST_TIMEOUT_MS = 30_000;
 /** How late a started engine may run a look its lane reported: a few steps, far below the engine's 3 s idle ceiling. */
 const ENGINE_SLACK_MS = 200;
 /** One round of the lane's list of its conversations: a memory that is wrong costs at most this. */
@@ -54,7 +57,7 @@ describe('a session that holds a copy behind a gap nobody answers, with no timer
         let deliveredAtMs: number | undefined;
         for (let atMs = 0; atMs <= 8_000; atMs += 250) {
             vi.setSystemTime(T0 + atMs);
-            await runInboundWorkDueNow(page);
+            await runDueNow(page);
             asks.push(...toNewGapNacks(page, asks.length, atMs));
             deliveredAtMs ??= deliveredSeqs(page).includes(3) ? atMs : undefined;
             expect(await countTimerRows(page)).toBe(0);
@@ -78,7 +81,7 @@ describe('a session that holds a copy behind a gap nobody answers, with no timer
         let deliveredAtMs: number | undefined;
         for (let atMs = 500; atMs <= 8_000; atMs += 250) {
             vi.setSystemTime(T0 + atMs);
-            await runInboundWorkDueNow(reloaded);
+            await runDueNow(reloaded);
             deliveredAtMs ??= deliveredSeqs(reloaded).includes(3) ? atMs : undefined;
             expect(await countTimerRows(reloaded)).toBe(0);
         }
@@ -90,7 +93,7 @@ describe('a session that holds a copy behind a gap nobody answers, with no timer
     });
 });
 
-describe('with the engine started and nothing woken by hand', () => {
+describe('with the engine started and nothing woken by hand', { timeout: ENGINE_TEST_TIMEOUT_MS }, () => {
     beforeEach(() => {
         vi.useFakeTimers({ toFake: ['Date', 'setTimeout', 'clearTimeout'] });
         vi.setSystemTime(T0);
@@ -154,7 +157,7 @@ describe('a session page that may not deliver yet', () => {
 
         for (let atMs = 250; atMs <= 12_000; atMs += 250) {
             vi.setSystemTime(T0 + atMs);
-            await runInboundWorkDueNow(page);
+            await runDueNow(page);
         }
         expect(deliveredSeqs(page)).toEqual([1]);
         const asksBeforeListening = toNewGapNacks(page, 0, 0).length;
@@ -163,7 +166,7 @@ describe('a session page that may not deliver yet', () => {
         let deliveredAtMs: number | undefined;
         for (let atMs = 12_250; atMs <= 14_000; atMs += 250) {
             vi.setSystemTime(T0 + atMs);
-            await runInboundWorkDueNow(page);
+            await runDueNow(page);
             deliveredAtMs ??= deliveredSeqs(page).includes(3) ? atMs : undefined;
         }
 
@@ -197,7 +200,7 @@ describe('two lanes over one conversation', () => {
 
         for (let atMs = 250; atMs <= 8_000; atMs += 250) {
             vi.setSystemTime(T0 + atMs);
-            await Promise.all([runInboundWorkDueNow(first), runInboundWorkDueNow(second)]);
+            await Promise.all([runDueNow(first), runDueNow(second)]);
         }
 
         const renewals = [...toNewGapNacks(first, 0, 0), ...toNewGapNacks(second, 0, 0)]
@@ -209,6 +212,57 @@ describe('two lanes over one conversation', () => {
     });
 });
 
+describe('a skip whose position passes sequences no delivery after it completes', () => {
+    it.each(STORAGES)('on %s, makes the delivery still owed below a skip that releases nothing reach past it', async (storage) => {
+        const resyncs: ALInboundResyncRequired[] = [];
+        let firstRefused = false;
+        const page = createPage({
+            name: `look-owed-${storage}`,
+            storage,
+            onResyncRequired: (resync) => resyncs.push(resync),
+            // 1's first dispatch fails, as a transport refusal does: its delivery is still owed when 4 arrives.
+            gateDispatch: async (msg) => {
+                if (msg.ordering?.seq === 1 && !firstRefused) {
+                    firstRefused = true;
+                    throw new Error('refused once');
+                }
+            }
+        });
+        await page.runtime.admitIncomingMessage(session({ orderingKey: 'chat', seq: 1, priorSeq: 0 }), INBOUND_TEST_SOURCE);
+        await page.runtime.admitIncomingMessage(session({ orderingKey: 'chat', seq: 3, priorSeq: 2, ttlMs: 5_000 }), INBOUND_TEST_SOURCE);
+
+        // 1's delivery has not run when the look at 7 s gives up 2 and passes the expired 3.
+        vi.setSystemTime(T0 + 7_000);
+        await runDueNow(page);
+        await page.runtime.admitIncomingMessage(session({ orderingKey: 'chat', seq: 4, priorSeq: 3 }), INBOUND_TEST_SOURCE);
+        for (let atMs = 7_000; atMs <= 20_000; atMs += 250) {
+            vi.setSystemTime(T0 + atMs);
+            await runDueNow(page);
+        }
+
+        expect(firstRefused).toBe(true);
+        expect(deliveredSeqs(page)).toEqual([1, 4]);
+        expect(resyncs).toEqual([]);
+    });
+
+    it.each(STORAGES)('on %s, moves the progress past an expired copy an arrival passed, which the released copy waits on', async (storage) => {
+        const resyncs: ALInboundResyncRequired[] = [];
+        const page = createPage({ name: `look-unowed-${storage}`, storage, onResyncRequired: (resync) => resyncs.push(resync) });
+        await page.runtime.admitIncomingMessage(session({ orderingKey: 'chat', seq: 2, priorSeq: 1, ttlMs: 500 }), INBOUND_TEST_SOURCE);
+        await page.runtime.admitIncomingMessage(session({ orderingKey: 'chat', seq: 4, priorSeq: 3 }), INBOUND_TEST_SOURCE);
+        vi.setSystemTime(T0 + 1_000);
+        await page.runtime.admitIncomingMessage(session({ orderingKey: 'chat', seq: 1, priorSeq: 0 }), INBOUND_TEST_SOURCE);
+
+        for (let atMs = 1_000; atMs <= 8_000; atMs += 250) {
+            vi.setSystemTime(T0 + atMs);
+            await runDueNow(page);
+        }
+
+        expect(deliveredSeqs(page)).toEqual([1, 4]);
+        expect(resyncs).toEqual([]);
+    });
+});
+
 interface PageInput {
     readonly name: string;
     readonly storage: InboundTestStorage;
@@ -216,6 +270,8 @@ interface PageInput {
     readonly stores?: CreateInboundTestRuntimeInput['stores'];
     readonly random?: () => number;
     readonly canDispatchMessage?: (msg: ALMessage) => boolean;
+    readonly onResyncRequired?: (resync: ALInboundResyncRequired) => void;
+    readonly gateDispatch?: (msg: ALMessage) => Promise<void>;
 }
 
 function createPage(input: PageInput): InboundTestRuntime {
@@ -229,7 +285,9 @@ function createPage(input: PageInput): InboundTestRuntime {
         carrier: 'ws',
         effectWorkerId: input.name,
         random: input.random ?? (() => 0),
-        canDispatchMessage: input.canDispatchMessage
+        canDispatchMessage: input.canDispatchMessage,
+        onResyncRequired: input.onResyncRequired,
+        gateDispatch: input.gateDispatch
     });
 }
 
@@ -284,11 +342,17 @@ function toNewGapNacks(page: InboundTestRuntime, known: number, atMs: number): r
 }
 
 function deliveredSeqs(page: InboundTestRuntime): readonly number[] {
-    return page.deliveredMessages.map((msg) => msg.ordering!.seq);
+    return page.deliveredMessages.flatMap((msg) => msg.ordering?.seq === undefined ? [] : [msg.ordering.seq]);
 }
 
 async function countTimerRows(page: InboundTestRuntime): Promise<number> {
     return (await readInboundTestWorkRows(page.stores)).filter((row) => row.payload.kind === 'renew-gap').length;
+}
+
+/** Runs what is due now, then lets the control sends a batch publishes after its release reach the page. */
+async function runDueNow(page: InboundTestRuntime): Promise<void> {
+    await runInboundWorkDueNow(page);
+    await yieldToStorage();
 }
 
 async function yieldToStorage(): Promise<void> {

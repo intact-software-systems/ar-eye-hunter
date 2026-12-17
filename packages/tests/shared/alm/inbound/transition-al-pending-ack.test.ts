@@ -240,6 +240,7 @@ async function computeDirectorArrival(admissionStore: ALInboundAdmissionStore, m
         facts: readALInboundEffectFacts(nowMs, { ...INBOUND_TEST_EFFECT_PREPARATION, selfPeerId: 'director' }, () => AL_GAP_NACK_RELAY_HOP_LIMIT),
         canForward: true,
         recordedParentPresent: true,
+        gapRenewalStretch: 1,
         retriedCopyNextHopPeerIds: []
     });
 }

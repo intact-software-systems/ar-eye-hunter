@@ -9,7 +9,6 @@ import {
     isALOrderingHeldStartRange,
     type ALOrderingHeldEntry
 } from '@shared/alm/inbound/gap-renewal/compute-al-ordering-held-entry.ts';
-import type { ALSessionConversation } from '@shared/alm/inbound/session-conversation/al-session-conversation.ts';
 
 const ROOM = { applicationId: 'app', workspaceId: 'workspace', groupId: 'room' };
 
@@ -31,7 +30,7 @@ describe('the bounded hold: a track opened at its start whose last gap renewal w
                 releasableSeqs: [2, 3],
                 priorSeq: 1
             },
-            nextSnapshot: { lastContiguousSeq: 3, bufferedSeqs: [], updatedAtMs: 1_001, gaps: [] },
+            nextSnapshot: { lastContiguousSeq: 3, bufferedSeqs: [], updatedAtMs: 1_001 },
             passedPriorSeqs: {},
             completesThrough: {}
         });
@@ -39,17 +38,17 @@ describe('the bounded hold: a track opened at its start whose last gap renewal w
 
     it('keeps a live successor past a further gap buffered behind the new position', () => {
         const result = endHold({
-            snapshot: { lastContiguousSeq: 0, bufferedSeqs: [2, 5], updatedAtMs: 1_000, gaps: [{ from: 1, to: 1 }, { from: 3, to: 4 }] },
+            snapshot: { lastContiguousSeq: 0, bufferedSeqs: [2, 5], updatedAtMs: 1_000 },
             live: [recordedMessage(2, {}), recordedMessage(5, {})]
         });
 
         expect(result).toMatchObject({ kind: 'entered', observation: { seq: 2, lastContiguousSeq: 2, releasableSeqs: [2] } });
-        expect(result?.nextSnapshot).toEqual({ lastContiguousSeq: 2, bufferedSeqs: [5], updatedAtMs: 1_001, gaps: [{ from: 3, to: 4 }] });
+        expect(result?.nextSnapshot).toEqual({ lastContiguousSeq: 2, bufferedSeqs: [5], updatedAtMs: 1_001 });
     });
 
     it('releases a live successor whose own record names the lowest copy as its prior', () => {
         const result = endHold({
-            snapshot: { lastContiguousSeq: 0, bufferedSeqs: [2, 5], updatedAtMs: 1_000, gaps: [{ from: 1, to: 1 }] },
+            snapshot: { lastContiguousSeq: 0, bufferedSeqs: [2, 5], updatedAtMs: 1_000 },
             live: [recordedMessage(2, {}), recordedMessage(5, { receiver: 2 })]
         });
 
@@ -60,12 +59,12 @@ describe('the bounded hold: a track opened at its start whose last gap renewal w
         const result = endHold({ live: [recordedMessage(3, {})] });
 
         expect(result).toMatchObject({ kind: 'entered', msg: recordedMessage(3, {}), observation: { seq: 3, releasableSeqs: [3] } });
-        expect(result?.nextSnapshot).toEqual({ lastContiguousSeq: 3, bufferedSeqs: [], updatedAtMs: 1_001, gaps: [] });
+        expect(result?.nextSnapshot).toEqual({ lastContiguousSeq: 3, bufferedSeqs: [], updatedAtMs: 1_001 });
     });
 
     it('passes an expired copy between live ones, so the released run continues past it', () => {
         const result = endHold({
-            snapshot: { lastContiguousSeq: 0, bufferedSeqs: [3, 4, 5], updatedAtMs: 1_000, gaps: [{ from: 1, to: 2 }] },
+            snapshot: { lastContiguousSeq: 0, bufferedSeqs: [3, 4, 5], updatedAtMs: 1_000 },
             live: [recordedMessage(3, {}), recordedMessage(5, {})]
         });
 
@@ -74,12 +73,12 @@ describe('the bounded hold: a track opened at its start whose last gap renewal w
             observation: { seq: 3, lastContiguousSeq: 5, releasableSeqs: [3, 5] },
             passedPriorSeqs: { 5: 3 }
         });
-        expect(result?.nextSnapshot).toEqual({ lastContiguousSeq: 5, bufferedSeqs: [], updatedAtMs: 1_001, gaps: [] });
+        expect(result?.nextSnapshot).toEqual({ lastContiguousSeq: 5, bufferedSeqs: [], updatedAtMs: 1_001 });
     });
 
     it('passes an expired copy after the released run, and the run\'s last copy completes the track through it', () => {
         const result = endHold({
-            snapshot: { lastContiguousSeq: 0, bufferedSeqs: [3, 4, 6], updatedAtMs: 1_000, gaps: [{ from: 1, to: 2 }, { from: 5, to: 5 }] },
+            snapshot: { lastContiguousSeq: 0, bufferedSeqs: [3, 4, 6], updatedAtMs: 1_000 },
             live: [recordedMessage(3, {}), recordedMessage(6, {})]
         });
 
@@ -88,40 +87,39 @@ describe('the bounded hold: a track opened at its start whose last gap renewal w
             observation: { seq: 3, lastContiguousSeq: 4, expectedSeq: 5, releasableSeqs: [3] },
             completesThrough: { 3: 4 }
         });
-        expect(result?.nextSnapshot).toEqual({ lastContiguousSeq: 4, bufferedSeqs: [6], updatedAtMs: 1_001, gaps: [{ from: 5, to: 5 }] });
+        expect(result?.nextSnapshot).toEqual({ lastContiguousSeq: 4, bufferedSeqs: [6], updatedAtMs: 1_001 });
     });
 
     it('passes every buffered sequence and releases nothing when every held copy expired', () => {
         expect(endHold({ live: [] })).toEqual({
             kind: 'passed',
             trackKey: expect.any(String),
-            nextSnapshot: { lastContiguousSeq: 3, bufferedSeqs: [], updatedAtMs: 1_001, gaps: [] }
+            nextSnapshot: { lastContiguousSeq: 3, bufferedSeqs: [], updatedAtMs: 1_001 }
         });
     });
 
     it.each<[string, Partial<EndHoldInput>]>([
-        ['a track that delivered something', { snapshot: { lastContiguousSeq: 1, bufferedSeqs: [3], updatedAtMs: 1_000, gaps: [{ from: 2, to: 2 }] } }],
+        ['a track that delivered something', { snapshot: { lastContiguousSeq: 1, bufferedSeqs: [3], updatedAtMs: 1_000 } }],
         ['a timer that holds no start', { heldStart: false }],
-        ['a track past its TTL', { snapshot: { lastContiguousSeq: 0, bufferedSeqs: [2, 3], updatedAtMs: -60_000, gaps: [{ from: 1, to: 1 }] } }],
-        ['a track with nothing buffered', { snapshot: { lastContiguousSeq: 0, bufferedSeqs: [], updatedAtMs: 1_000, gaps: [] } }]
+        ['a track past its TTL', { snapshot: { lastContiguousSeq: 0, bufferedSeqs: [2, 3], updatedAtMs: -60_000 } }],
+        ['a track with nothing buffered', { snapshot: { lastContiguousSeq: 0, bufferedSeqs: [], updatedAtMs: 1_000 } }]
     ])('holds no start for %s, which keeps today\'s behaviour', (_name, overrides) => {
         expect(endHold(overrides)).toBeUndefined();
     });
 
     it('releases a successor rewritten past a deleted copy at the prior the rewrite set, though its record names that copy', () => {
         const result = endHold({
-            snapshot: { lastContiguousSeq: 0, bufferedSeqs: [3, 5, 7], updatedAtMs: 1_000, gaps: [{ from: 1, to: 1 }] },
+            snapshot: { lastContiguousSeq: 0, bufferedSeqs: [3, 5, 7], updatedAtMs: 1_000 },
             live: [recordedMessage(3, { receiver: 1 }), recordedMessage(7, { receiver: 5 })],
             rewrittenPriorSeqs: { 7: 3 }
         });
 
         expect(result).toMatchObject({ kind: 'entered', observation: { seq: 3, lastContiguousSeq: 7, releasableSeqs: [3, 7] } });
-        expect(result?.nextSnapshot).toEqual({ lastContiguousSeq: 7, bufferedSeqs: [], updatedAtMs: 1_001, gaps: [] });
+        expect(result?.nextSnapshot).toEqual({ lastContiguousSeq: 7, bufferedSeqs: [], updatedAtMs: 1_001 });
     });
 
     it('enters the WS server at its lowest live copy and releases a successor whose carrier prior names it', () => {
         const result = endHold({
-            observer: 'every-track',
             snapshot: { lastContiguousSeq: 0, bufferedSeqs: [3, 5], updatedAtMs: 1_000 },
             live: [wsLegMessage(3, 2), wsLegMessage(5, 3)]
         });
@@ -134,7 +132,6 @@ describe('the bounded hold: a track opened at its start whose last gap renewal w
         // Both copies name the WS send 2, which never came: the server confirmed 3 before the origin sent 5, so 5's walk
         // passed 3, and 4 went over RTC or ended. Entering at 3 passes 2, so 5 waits on nothing the track lacks.
         const result = endHold({
-            observer: 'every-track',
             snapshot: { lastContiguousSeq: 0, bufferedSeqs: [3, 5], updatedAtMs: 1_000 },
             live: [wsLegMessage(3, 2), wsLegMessage(5, 2)]
         });
@@ -148,7 +145,6 @@ describe('the bounded hold at the WS server, past a stored copy', () => {
     it('releases a stored copy below one released at the position it enters at, in order, and lets none go', () => {
         // 5 waits on 4, which ended at the origin; 6 names 3, so the origin awaited neither 4 nor 5 when it sent 6.
         const result = endHold({
-            observer: 'every-track',
             snapshot: { lastContiguousSeq: 0, bufferedSeqs: [3, 5, 6], updatedAtMs: 1_000 },
             live: [wsLegMessage(3, 2), wsLegMessage(5, 4), wsLegMessage(6, 3)]
         });
@@ -222,10 +218,9 @@ function isHeldStartRange(input: Partial<HeldStartRangeInput>): boolean {
 }
 
 interface EndHoldInput {
-    readonly observer: ALOrderingObserver;
     readonly heldStart: boolean;
-    /** A session's conversation record, or the WS server's snapshot. */
-    readonly snapshot: ALSessionConversation | ALOrderingTrackSnapshot | undefined;
+    /** The WS server's snapshot. */
+    readonly snapshot: ALOrderingTrackSnapshot | undefined;
     readonly live: readonly ALMessage[];
     /** Each live copy rewritten past a slot a newer message of its supersedence key deleted, by the prior it set. */
     readonly rewrittenPriorSeqs: Readonly<Record<number, number>>;
@@ -237,10 +232,9 @@ function endHold(input: Partial<EndHoldInput>): ALOrderingHeldEntry | undefined 
         trackKey: 'conversation:sender:0',
         heldStart: input.heldStart ?? true,
         selfPeerId: 'receiver',
-        observer: input.observer ?? 'addressed',
         snapshot: 'snapshot' in input
             ? input.snapshot
-            : { lastContiguousSeq: 0, bufferedSeqs: [2, 3], updatedAtMs: 1_000, gaps: [{ from: 1, to: 1 }] },
+            : { lastContiguousSeq: 0, bufferedSeqs: [2, 3], updatedAtMs: 1_000 },
         live: (input.live ?? [recordedMessage(2, {}), recordedMessage(3, {})])
             .map((msg) => toHeldCopy(msg, input.rewrittenPriorSeqs ?? {})),
         nowMs: 1_001,

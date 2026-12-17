@@ -420,6 +420,7 @@ export async function readInboundTestAdmission(
         facts,
         canForward: false,
         recordedParentPresent: true,
+        gapRenewalStretch: 1,
         retriedCopyNextHopPeerIds: []
     });
 }
@@ -427,6 +428,7 @@ export async function readInboundTestAdmission(
 /** The admission the runtime composes, over the caller's own stores, so a pin can drive it directly. */
 export function createInboundTestAdmission(stores: ALInboundRuntimeStores): ALInboundMessageAdmission {
     const admission = new ALInboundMessageAdmission({
+        conversationLook: undefined,
         gapRenewalStretch: 1,
         readGapNackRelayHops: () => AL_GAP_NACK_RELAY_HOP_LIMIT,
         orderingObserver: 'addressed',

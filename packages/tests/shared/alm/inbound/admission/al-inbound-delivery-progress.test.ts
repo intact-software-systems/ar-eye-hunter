@@ -9,7 +9,6 @@ import {
     toALInboundBufferedPriorSeqs,
     type ALInboundBufferedCopy
 } from '@shared/alm/inbound/admission/al-inbound-delivery-progress.ts';
-import type { ALOrderingObserver } from '@shared/alm/inbound/admission/resolve-al-ordering-observer-role.ts';
 import type { ALInboundDeliveryProgress } from '@shared/alm/inbound/al-inbound-admission-store.ts';
 import type { ALInboundResolvedDeliverySnapshot } from '@shared/alm/inbound/al-inbound-ordering-validation.ts';
 
@@ -138,8 +137,8 @@ describe('toALInboundBufferedPriorSeqs', () => {
         expect(readPriorSeqs([held])).toEqual({ 5: [3] });
     });
 
-    it('leaves out a copy with no record and an observation that names no prior', () => {
-        expect(readPriorSeqs([toBufferedCopy(5, {}, { status: 'gap' })])).toEqual({});
+    it('keeps an empty entry for a stored copy with no record and an observation that names no prior', () => {
+        expect(readPriorSeqs([toBufferedCopy(5, {}, { status: 'gap' })])).toEqual({ 5: [] });
     });
 
     it('offers a copy with no record at the prior its rewrite set', () => {
@@ -149,7 +148,7 @@ describe('toALInboundBufferedPriorSeqs', () => {
     it('reads a WS-leg copy\'s carrier prior at the WS server, no lower than the track\'s position', () => {
         const rewritten = toBufferedCopy(7, { carrierPriorSeq: 5 }, { status: 'omitted', priorSeq: 3 });
 
-        expect(readPriorSeqs([rewritten], { observer: 'every-track', lastContiguousSeq: 6 })).toEqual({ 7: [6, 3] });
+        expect(readPriorSeqs([rewritten], { lastContiguousSeq: 6 })).toEqual({ 7: [6, 3] });
     });
 
     it('offers a copy rewritten past a chain of deleted slots at each deleted sequence the rewrite walked past', () => {
@@ -212,13 +211,12 @@ function toBufferedCopy(
 /** The owner's answer for `buffered` on a track that also lists `vanishedSeqs`, buffered sequences whose slot is gone. */
 function readPriorSeqs(
     buffered: readonly ALInboundBufferedCopy[],
-    track: Readonly<{ observer?: ALOrderingObserver; lastContiguousSeq?: number; vanishedSeqs?: readonly number[]; }> = {}
+    track: Readonly<{ lastContiguousSeq?: number; vanishedSeqs?: readonly number[]; }> = {}
 ) {
     return toALInboundBufferedPriorSeqs({
         buffered,
         bufferedSeqs: [...buffered.map((copy) => copy.seq), ...(track.vanishedSeqs ?? [])].sort((a, b) => a - b),
         selfPeerId: 'self',
-        observer: track.observer ?? 'addressed',
         lastContiguousSeq: track.lastContiguousSeq ?? 1
     });
 }

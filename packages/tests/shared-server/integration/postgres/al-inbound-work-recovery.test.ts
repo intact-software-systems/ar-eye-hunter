@@ -318,6 +318,7 @@ async function admit(store: ALInboundAdmissionStore, message: ALMessage): Promis
                 facts,
                 canForward: false,
                 recordedParentPresent: true,
+                gapRenewalStretch: 1,
                 retriedCopyNextHopPeerIds: []
             })
         )

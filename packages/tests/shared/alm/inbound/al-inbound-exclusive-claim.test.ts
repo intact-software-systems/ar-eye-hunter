@@ -324,6 +324,7 @@ async function readClaimDecision(
             facts,
             canForward: false,
             recordedParentPresent: true,
+            gapRenewalStretch: 1,
             retriedCopyNextHopPeerIds: []
         })
     };

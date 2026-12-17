@@ -53,6 +53,7 @@ describe('inbound admission preparation boundary', () => {
             ...prepared,
             canForward: false,
             recordedParentPresent: true,
+            gapRenewalStretch: 1,
             retriedCopyNextHopPeerIds: []
         });
         const observations = {
@@ -113,6 +114,7 @@ describe('inbound admission preparation boundary', () => {
             ...prepared,
             canForward: false,
             recordedParentPresent: true,
+            gapRenewalStretch: 1,
             retriedCopyNextHopPeerIds: []
         });
         expect(await stores.admissionStore.commitBundle(bundle)).toBe('committed');
@@ -138,6 +140,7 @@ describe('inbound admission preparation boundary', () => {
             ...prepared,
             canForward: false,
             recordedParentPresent: true,
+            gapRenewalStretch: 1,
             retriedCopyNextHopPeerIds: []
         });
         vi.spyOn(Date, 'now').mockReturnValue(200);
@@ -145,6 +148,7 @@ describe('inbound admission preparation boundary', () => {
             ...prepared,
             canForward: false,
             recordedParentPresent: true,
+            gapRenewalStretch: 1,
             retriedCopyNextHopPeerIds: []
         });
 
@@ -282,6 +286,7 @@ describe('inbound admission preparation boundary', () => {
             plan,
             canForward: true,
             recordedParentPresent: true,
+            gapRenewalStretch: 1,
             retriedCopyNextHopPeerIds: []
         });
         const dispatch = bundle.durableEffects.find((effect) => effect.payload.kind === 'dispatch-local');
@@ -341,6 +346,7 @@ describe('inbound admission preparation boundary', () => {
                     ...waiting,
                     canForward: false,
                     recordedParentPresent: true,
+                    gapRenewalStretch: 1,
                     retriedCopyNextHopPeerIds: []
                 })
             )
@@ -353,6 +359,7 @@ describe('inbound admission preparation boundary', () => {
             ...predecessor,
             canForward: false,
             recordedParentPresent: true,
+            gapRenewalStretch: 1,
             retriedCopyNextHopPeerIds: []
         });
         const release = bundle.durableEffects.find((effect) => effect.payload.kind === 'release-buffered');
@@ -374,6 +381,7 @@ describe('inbound admission preparation boundary', () => {
             plan,
             canForward: false,
             recordedParentPresent: true,
+            gapRenewalStretch: 1,
             retriedCopyNextHopPeerIds: []
         });
         expect(validateALInboundCommitBundle(candidate, prepared.read.namespace).left?.code).toBe('oversized');
@@ -432,6 +440,7 @@ describe('inbound admission preparation boundary', () => {
                 plan: withFreshnessPolicy(prepared.plan),
                 canForward: false,
                 recordedParentPresent: true,
+                gapRenewalStretch: 1,
                 retriedCopyNextHopPeerIds: []
             });
             expect(validateALInboundCommitBundle(candidate, prepared.read.namespace).left?.code).toBe('oversized');
@@ -477,6 +486,7 @@ describe('inbound admission preparation boundary', () => {
             ...prepared,
             canForward: false,
             recordedParentPresent: true,
+            gapRenewalStretch: 1,
             retriedCopyNextHopPeerIds: []
         });
         const ownerMutation = bundle.mutations.find((mutation) => mutation.kind === 'set-msg-owner');
@@ -605,6 +615,7 @@ describe('inbound admission preparation boundary', () => {
             ...prepared,
             canForward: false,
             recordedParentPresent: true,
+            gapRenewalStretch: 1,
             retriedCopyNextHopPeerIds: []
         });
         const controls = bundle.durableEffects.flatMap((effect) => effect.payload.kind === 'send-control' ? [decodeALControlMessage(effect.payload.msg)] : []);
