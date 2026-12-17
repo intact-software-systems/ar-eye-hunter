@@ -1,3 +1,5 @@
+import type { Drawing } from '../../layers/drawing-layers.ts';
+import { lockedDrawingBlocks } from '../../layers/locked-drawing-blocks.ts';
 import type { WorldObject } from '../../world/fjord-world.ts';
 import { computeStroke } from '../board/stroke.ts';
 import { AREA, computeVolume, GRID_SIZE } from '../extrusion.ts';
@@ -20,7 +22,7 @@ export interface Silhouette {
     readonly edit: SilhouetteEdit;
 }
 
-export function computeSilhouette(item: WorldObject, edit: SilhouetteEdit): WorldObject | string {
+export function computeSilhouette(item: WorldObject, edit: SilhouetteEdit, source?: Drawing): WorldObject | string {
     const { points, size } = edit;
     if (!points.length) {
         return item;
@@ -39,7 +41,7 @@ export function computeSilhouette(item: WorldObject, edit: SilhouetteEdit): Worl
     if (issue) {
         return issue;
     }
-    const result = applyShape(item, volume, next);
+    const result = applyShape({ item, volume, locked: lockedDrawingBlocks(source, item, cells) }, next);
     return result.error || result.item;
 }
 

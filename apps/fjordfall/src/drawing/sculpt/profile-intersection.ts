@@ -3,7 +3,7 @@ import { applyShape } from './apply-shape.ts';
 import type { ProfileGuide } from './profile.ts';
 
 export function intersectProfile(guide: ProfileGuide, mask: readonly number[]) {
-    const { visible, volume, at, item, locked } = guide;
+    const { visible, volume, at, item } = guide;
     const next = volume.cells.slice();
     const before = new Int32Array(AREA).fill(-1);
     const after = new Int32Array(AREA).fill(-1);
@@ -20,14 +20,8 @@ export function intersectProfile(guide: ProfileGuide, mask: readonly number[]) {
         }
         else {
             next[block] = 0;
-            if (locked(block)) {
-                blocked.add(pixel);
-            }
         }
     });
-    if (blocked.size) {
-        return { item, error: 'Restore the red marks to keep a locked layer.', conflicts: [...blocked], lost: [] };
-    }
     const lost: number[] = [];
     const changed = new Set<number>();
     before.forEach((block, pixel) => {
@@ -46,7 +40,7 @@ export function intersectProfile(guide: ProfileGuide, mask: readonly number[]) {
     if (lost.length) {
         return { item, error: 'Restore the red marks to keep the original side.', conflicts: [...blocked], lost };
     }
-    const result = applyShape(item, volume, next);
+    const result = applyShape(guide, next, 'Restore the red marks to keep a locked layer.');
     if (result.error) {
         return { item, error: result.error, conflicts: [...new Set([...result.blocked].map(at))], lost };
     }

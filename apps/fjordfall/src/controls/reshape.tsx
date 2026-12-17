@@ -59,9 +59,9 @@ function drawingGrid(item: WorldObject): BlockGrid {
 
 function useReshape(props: ShapeDialogProps) {
     const { item } = props;
-    const { notice: error, report, apply } = useShapePreview(props, 'Reshape');
+    const { source, notice: error, report, apply } = useShapePreview(props, 'Reshape');
     const [edit, change] = useState<SilhouetteEdit>({ tool: 'Pinch', size: 5, points: [] });
-    const result = useMemo(() => edit.points.length ? computeSilhouette(item, edit) : item, [item, edit]);
+    const result = useMemo(() => computeSilhouette(item, edit, source), [item, edit, source]);
     const drawing = typeof result === 'string' ? item : result;
     const issue = error ||
         (typeof result === 'string'

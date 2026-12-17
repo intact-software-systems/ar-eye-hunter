@@ -1,5 +1,6 @@
 import { AREA, computeVolume, GRID_SIZE } from '../../drawing/extrusion.ts';
 import { visibleSurface } from '../../drawing/sculpt/block-stroke.ts';
+import type { Drawing } from '../../layers/drawing-layers.ts';
 import type { WorldObject } from '../../world/fjord-world.ts';
 import { computeCentralPivot, createPart } from '../part-selection.ts';
 import { matchRegions } from './matching-regions.ts';
@@ -50,7 +51,13 @@ export function findPairs(item: WorldObject): PartPair[] {
     }));
 }
 
-export function computePair(item: WorldObject, pair: PartPair, ids: readonly [string, string]): WorldObject | string {
+export interface PairDraft {
+    readonly item: WorldObject;
+    readonly ids: readonly [string, string];
+    readonly source?: Drawing;
+}
+
+export function computePair({ item, ids, source }: PairDraft, pair: PartPair): WorldObject | string {
     const sides = [pair.left, pair.right].filter((side) => side.include);
     if (!sides.length || sides.some((side) => !side.blocks.length)) {
         return 'Keep at least one part with blocks.';
@@ -67,7 +74,7 @@ export function computePair(item: WorldObject, pair: PartPair, ids: readonly [st
     if (ids[0] === ids[1] || parts.some((part) => ids.includes(part.id))) {
         return 'Reopen Find pairs to create new parts.';
     }
-    const next = movePair(item, sides);
+    const next = movePair(item, sides, source);
     if (typeof next === 'string') {
         return next;
     }

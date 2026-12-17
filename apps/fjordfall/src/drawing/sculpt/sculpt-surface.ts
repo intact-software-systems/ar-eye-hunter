@@ -6,7 +6,7 @@ import {
 } from '../extrusion.ts';
 import { applySculpt } from './apply-sculpt.ts';
 import type { BlockStroke } from './block-stroke.ts';
-import { reflect } from './stroke-targets.ts';
+import { reflect } from './reflected-blocks.ts';
 
 interface ColumnEdit {
     readonly start: number;
@@ -23,21 +23,36 @@ interface SurfaceColumns {
 export function* columnEdits({ stroke, volume, visible, columns }: SurfaceColumns): Generator<ColumnEdit> {
     const face = stroke.hits[0].face;
     const mirrorAxis = ['Width', 'Height', 'Depth'].indexOf(stroke.mirror);
-    for (const [block, delta] of columns) {
-        // Hidden parts expose faces for editing but still occupy space needed for growth.
+    function column(start: number, outward: number, delta: number) {
+        // Hidden blocks expose neighbours but still occupy space needed for growth.
         const obstacles = delta > 0 ? volume.cells : visible.cells;
-        if (!obstacles[adjacentCell(block, face)]) {
-            yield { start: block, outward: face, delta, ink: visible.cells[block] };
+        if (!visible.cells[start] || obstacles[adjacentCell(start, outward)] || stroke.lockedLayer?.(start)) {
+            return;
+        }
+        let cell = start;
+        for (let depth = 1; depth < -delta; depth++) {
+            cell = adjacentCell(cell, outward ^ 1);
+            if (!visible.cells[cell] || stroke.lockedLayer?.(cell)) {
+                delta = -depth;
+                break;
+            }
+        }
+        return { start, outward, delta, ink: visible.cells[start] };
+    }
+    for (const [block, delta] of columns) {
+        const direct = column(block, face, delta);
+        if (direct) {
+            yield direct;
         }
         if (stroke.mirror === 'Off') {
             continue;
         }
         const start = reflect(block, stroke.mirror, volume);
         const outward = mirrorAxis === Math.floor(face / 2) ? face ^ 1 : face;
-        if (!visible.cells[start] || obstacles[adjacentCell(start, outward)]) {
-            continue;
+        const reflected = column(start, outward, delta);
+        if (reflected) {
+            yield reflected;
         }
-        yield { start, outward, delta, ink: visible.cells[start] };
     }
 }
 
@@ -45,7 +60,7 @@ interface SculptSurfaceInput extends SurfaceColumns {
     readonly sketch: Sketch;
 }
 export function sculptSurface(input: SculptSurfaceInput): Sketch | string {
-    const { sketch, stroke, volume, visible } = input;
+    const { sketch, stroke, volume } = input;
     const face = stroke.hits[0].face;
     const axis = Math.floor(face / 2);
     const edits = new Map<number, number>();
@@ -67,9 +82,6 @@ export function sculptSurface(input: SculptSurfaceInput): Sketch | string {
                 edits.set(cell, ink);
             }
             else {
-                if (!visible.cells[cell]) {
-                    break;
-                }
                 edits.set(cell, 0);
                 cell = adjacentCell(cell, outward ^ 1);
             }

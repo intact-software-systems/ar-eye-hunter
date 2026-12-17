@@ -4,15 +4,15 @@ import type { FacePoint } from '../../parts/selection-mask.ts';
 import type { WorldObject } from '../../world/fjord-world.ts';
 import { remapMounts } from '../block-mount.ts';
 import {
-    adjacentCell,
     AREA,
     computeVolume,
     type Sketch,
     type Volume
 } from '../extrusion.ts';
 import { surfaceColumns } from './brush-columns.ts';
+import { blockDestinations } from './reflected-blocks.ts';
 import { columnEdits, sculptSurface } from './sculpt-surface.ts';
-import { reflect, targets } from './stroke-targets.ts';
+import { targets } from './stroke-targets.ts';
 import { exposed, wrapFaces, type SculptPart } from './surface-faces.ts';
 
 export const shapes = [
@@ -154,20 +154,15 @@ interface BlockEdit {
 
 function editBlocks({ sketch, stroke, volume, visible }: BlockEdit) {
     const { cells } = volume;
-    const first = stroke.hits[0];
     const overrides = { ...sketch.overrides };
-    const { tool, mirror } = stroke;
+    const { tool } = stroke;
     let changed = false;
     for (const index of targets(stroke, visible)) {
-        const destination = tool === 'Add' ? adjacentCell(index, first.face) : index;
-        if (destination < 0 || destination >= cells.length) {
-            return 'Outside the grid. Increase depth or choose another face.';
+        const destinations = blockDestinations(index, stroke, volume);
+        if (typeof destinations === 'string') {
+            return destinations;
         }
-        const destinations = mirror === 'Off' ? [destination] : [destination, reflect(destination, mirror, volume)];
         for (const cell of destinations) {
-            if (cell < 0 || cell >= cells.length) {
-                return 'The mirrored edit falls outside the grid.';
-            }
             const value = tool === 'Remove' ? 0 : stroke.ink;
             if (cells[cell] === value || (tool === 'Add' ? cells[cell] !== 0 : !visible.cells[cell])) {
                 continue;

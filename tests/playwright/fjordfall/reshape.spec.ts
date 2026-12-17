@@ -109,6 +109,50 @@ test('punch a mug handle through six layers and drive it offline', async ({ page
     expect(world.sketch.grid[32 * 64 + 42]).toBe(6);
 });
 
+test('protect a locked drawing layer from Punch and Remove until unlocked in Draw', async ({ page }) => {
+    await draw(page, { left: 24, top: 24, right: 40, bottom: 40 });
+    await button(page, 'Layers').click();
+    await button(page, 'Lock layer').click();
+    await button(page, 'Done').click();
+    await button(page, 'Make 3D').click();
+    const apply = button(page, 'Apply');
+    const message = 'Unlock the drawing layer in Draw first.';
+    async function punch() {
+        await button(page, 'Shape').click();
+        await button(page, 'Reshape').click();
+        await button(page, 'Punch').click();
+        await page.getByLabel('Silhouette blocks').click({ position: await point(page, 32, 32) });
+    }
+    await punch();
+    await expect(apply).toBeDisabled();
+    await expect(page.getByRole('dialog', { name: 'Reshape' }).getByRole('status')).toHaveText(message);
+    await picture(page, 'locked-punch');
+    await button(page, 'Cancel').click();
+    await button(page, 'Edit six views').click();
+    const views = page.getByRole('dialog', { name: 'Edit six views' });
+    await button(page, 'Remove').click();
+    await views.getByLabel('Front blocks', { exact: true }).click();
+    await expect(views.getByRole('status')).toHaveText(message);
+    await expect(button(page, 'Undo edit')).toBeDisabled();
+    await button(page, 'Done').click();
+
+    await button(page, 'Draw').click();
+    await button(page, 'Layers').click();
+    await button(page, 'Unlock layer').click();
+    await button(page, 'Done').click();
+    await button(page, 'Make 3D').click();
+    await button(page, 'Update creation').click();
+    await punch();
+    await expect(apply).toBeEnabled();
+    await apply.click();
+    await button(page, 'Place in world').click();
+    await button(page, 'Place').click();
+    const { sketch } = (await worldFile(page)).world.objects[0];
+    for (let layer = 0; layer < sketch.depth; layer++) {
+        expect(sketch.overrides[layer * 4096 + 32 * 64 + 32]).toBe(0);
+    }
+});
+
 test('bend a single block tail without breaking its connection', async ({ page, browserName, hasTouch }) => {
     await draw(page, { left: 12, top: 23, right: 28, bottom: 41 });
     await draw(page, { left: 29, top: 32, right: 48, bottom: 32 });

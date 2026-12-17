@@ -131,6 +131,6 @@ export function computeSpaceStroke(guide: SpaceGuide, points: readonly number[])
     if (!added) {
         return 'Draw into empty space. Try an edge or reduce Depth first.';
     }
-    const result = applyShape(item, volume, next.subarray(0, depth * AREA));
+    const result = applyShape(guide, next.subarray(0, depth * AREA));
     return result.error || result.item;
 }

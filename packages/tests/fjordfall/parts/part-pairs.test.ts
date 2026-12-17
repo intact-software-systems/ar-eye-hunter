@@ -7,6 +7,7 @@ import {
     computeVolume,
     createSketch
 } from '../../../../apps/fjordfall/src/drawing/extrusion.ts';
+import { bakedSketch, composeDrawing, drawingLayer } from '../../../../apps/fjordfall/src/layers/drawing-layers.ts';
 import { createClip, sampleAnimation } from '../../../../apps/fjordfall/src/parts/animation.ts';
 import {
     computePair,
@@ -34,12 +35,22 @@ const car = drawing((x, y) => {
     return y >= 36 && y <= 41 && ((x >= 16 && x <= 21) || (x >= 42 && x <= 47)) ? 6 : 0;
 });
 function group(item: WorldObject, pair: PartPair) {
-    const result = computePair(item, pair, ['a', 'b']);
+    const result = computePair({ item, ids: ['a', 'b'] }, pair);
     if (typeof result === 'string') {
         throw Error(result);
     }
     return result;
 }
+it('allows grouping locked wheels but refuses moving them off the drawing layer', () => {
+    const source = composeDrawing([{ ...drawingLayer('a', 1), locked: true, grid: car.sketch.grid }]);
+    const item = { ...car, sketch: bakedSketch(source) };
+    const [pair] = findPairs(item);
+    const moved = { ...pair, left: { ...pair.left, dx: 1 } };
+    const draft = { item, ids: ['a', 'b'] as const, source };
+    expect(computePair(draft, moved)).toMatch(/lock/i);
+    expect(computePair(draft, pair)).toMatchObject({ sketch: item.sketch });
+});
+
 it('pairs wheels by their actual ink and size, and leaves stray marks and checkerboards alone', () => {
     const [pair] = findPairs(car);
     expect(pair.left.name).toBe('Left wheel');
@@ -77,7 +88,7 @@ it('preserves split, joined, and left-out choices with editable names and no ske
     const right = group(car, { ...pair, left: { ...pair.left, include: false } });
     expect(right.parts?.[0].name).toBe('Right wheel');
     expect(findPairs(right)).toEqual([]);
-    expect(computePair(right, pair, ['c', 'd'])).toMatch(/part|owned/i);
+    expect(computePair({ item: right, ids: ['c', 'd'] }, pair)).toMatch(/part|owned/i);
 });
 it('translates the chosen wheel, its camera, marks, optics and pivot, retaining other edits', () => {
     const [pair] = findPairs(car);
@@ -107,7 +118,7 @@ it('translates the chosen wheel, its camera, marks, optics and pivot, retaining 
 it('rejects blocked, overlapping and out-of-grid moves atomically', () => {
     const [pair] = findPairs(car);
     for (const shift of [{ dy: -1 }, { dx: 26 }, { dx: -17 }]) {
-        expect(typeof computePair(car, { ...pair, left: { ...pair.left, ...shift } }, ['a', 'b'])).toBe('string');
+        expect(typeof computePair({ item: car, ids: ['a', 'b'] }, { ...pair, left: { ...pair.left, ...shift } })).toBe('string');
     }
     expect(car.sketch.overrides).toEqual({});
 });

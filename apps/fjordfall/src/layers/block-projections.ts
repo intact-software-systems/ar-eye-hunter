@@ -15,7 +15,7 @@ import { sculptSurface } from '../drawing/sculpt/sculpt-surface.ts';
 import { paintFaces } from '../materials/face-paint.ts';
 import type { WorldObject } from '../world/fjord-world.ts';
 import type { Drawing } from './drawing-layers.ts';
-import { lockedDrawingBlocks } from './locked-drawing-blocks.ts';
+import { lockedDrawingBlocks, lockedDrawingNotice } from './locked-drawing-blocks.ts';
 
 export const horizontalSides = ['Front', 'Right', 'Back', 'Left'] as const;
 export const sides = ['Front', 'Right', 'Top', 'Back', 'Left', 'Bottom'] as const;
@@ -106,18 +106,18 @@ function computeProjectionHits({ width, face, blocks }: BlockProjection, edit: P
 
 export function editProjection(item: WorldObject, view: BlockProjection, edit: ProjectionEdit): WorldObject | string {
     const { volume, visible } = view;
-    const hits = computeProjectionHits(view, edit);
-    if (!hits.length) {
+    const targets = computeProjectionHits(view, edit);
+    if (!targets.length) {
         return item;
     }
+    const locked = lockedDrawingBlocks(edit.source, item, volume.cells);
+    const hits = targets.filter(({ block }) => !locked(block));
+    if (!hits.length) {
+        return lockedDrawingNotice;
+    }
     if (edit.action === 'Face' || edit.action === 'Clear face') {
-        const locked = lockedDrawingBlocks(edit.source, item, volume.cells);
-        const writable = hits.filter(({ block }) => !locked(block));
-        if (!writable.length) {
-            return 'Unlock the drawing layer in Draw first.';
-        }
         const ink = edit.action === 'Clear face' ? undefined : edit.ink;
-        const sketch = paintFaces(item.sketch, volume.cells, { hits: writable, ink });
+        const sketch = paintFaces(item.sketch, volume.cells, { hits, ink });
         return sketch === item.sketch ? item : { ...item, sketch };
     }
     if (edit.action === 'Paint') {

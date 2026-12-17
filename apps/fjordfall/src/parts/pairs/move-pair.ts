@@ -1,5 +1,7 @@
 import { computeLooseMounts, isExposedFace, remapMounts } from '../../drawing/block-mount.ts';
 import { AREA, computeVolume, GRID_SIZE } from '../../drawing/extrusion.ts';
+import type { Drawing } from '../../layers/drawing-layers.ts';
+import { lockedDrawingBlocks, lockedDrawingNotice } from '../../layers/locked-drawing-blocks.ts';
 import { moveFacePaint } from '../../materials/face-paint.ts';
 import type { WorldObject } from '../../world/fjord-world.ts';
 import type { PairSide } from './part-pairs.ts';
@@ -37,7 +39,7 @@ function destinations(item: WorldObject, sides: readonly PairSide[], cells: Uint
     return moved;
 }
 
-export function movePair(item: WorldObject, sides: readonly PairSide[]): WorldObject | string {
+export function movePair(item: WorldObject, sides: readonly PairSide[], drawing?: Drawing): WorldObject | string {
     const { sketch, camera } = item;
     const { cells } = computeVolume(sketch);
     const targets = destinations(item, sides, cells);
@@ -46,6 +48,10 @@ export function movePair(item: WorldObject, sides: readonly PairSide[]): WorldOb
     }
     if (sides.every((side) => !side.dx && !side.dy)) {
         return item;
+    }
+    const locked = lockedDrawingBlocks(drawing, item, cells);
+    if (sides.some((side) => (side.dx || side.dy) && side.blocks.some(locked))) {
+        return lockedDrawingNotice;
     }
     const move = (i: number) => targets.get(i) ?? i;
     const overrides = { ...sketch.overrides };

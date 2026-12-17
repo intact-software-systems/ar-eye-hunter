@@ -6,6 +6,17 @@ Draw a wonky circle, two ears, four short legs and a curly tail. Tap **Make 3D**
 Turn the pig around. Pull out its snout, paint it blue, give it wings and fly it
 home. The test for every tool is whether you can still recognise your own pig.
 
+| Draw | Shape | Fly |
+| --- | --- | --- |
+| ![The pig outline](first-play/phone-pig-drawing.png) | ![Blue snout and open tail](first-play/phone-pig-angled.png) | ![Aqua wings over the fjord](first-play/phone-pig-flying.png) |
+
+To try this pig, choose **Soft** and [keep the curl open](first-play/phone-pig-preview-tail.png).
+Leave depth at six so there is space to grow. In **Shape → Sculpt**, choose
+**Pull**, size seven and strength four. Tap between and below the eyes.
+Paint the tip, then choose **Bring to life → Fly → Aqua**. For this photo
+we set **Back** as the travel direction before choosing Fly so the snout
+faces the chase camera. Choose **Front** instead to fly nose first.
+
 Start with [Draw → Make 3D](README.md#from-drawing-to-workshop) in solo play.
 One drawing is enough. The workshop works offline after installation.
 The [Fjordfall product plan](../../plans/active/fjordfall.md) describes what

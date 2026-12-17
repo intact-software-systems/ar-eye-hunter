@@ -1,7 +1,7 @@
 import type { FacePoint } from '../../parts/selection-mask.ts';
 import { computeStroke } from '../board/stroke.ts';
 import { adjacentCell, AREA, GRID_SIZE, type Volume } from '../extrusion.ts';
-import type { BlockStroke, Brush } from './block-stroke.ts';
+import type { BlockStroke } from './block-stroke.ts';
 
 export function faceProjection(face: number) {
     return (index: number) => {
@@ -73,15 +73,4 @@ export function targets(stroke: BlockStroke, volume: Volume) {
         }
     }
     return result;
-}
-export function reflect(index: number, mirror: Brush['mirror'], volume: Volume) {
-    const stride = mirror === 'Width' ? 1 : mirror === 'Height' ? GRID_SIZE : AREA;
-    const axis = mirror === 'Width'
-        ? volume.minX + volume.maxX
-        : mirror === 'Height'
-        ? volume.minRow + volume.maxRow
-        : volume.minZ + volume.maxZ;
-    const value = Math.floor(index / stride) % GRID_SIZE;
-    const opposite = axis - value;
-    return opposite < 0 || opposite >= GRID_SIZE ? -1 : index + (opposite - value) * stride;
 }

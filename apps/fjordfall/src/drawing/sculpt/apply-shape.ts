@@ -1,17 +1,30 @@
+import { lockedDrawingNotice } from '../../layers/locked-drawing-blocks.ts';
 import type { WorldObject } from '../../world/fjord-world.ts';
 import { computeLooseMounts, isExposedFace } from '../block-mount.ts';
 import { AREA, type Volume } from '../extrusion.ts';
 import { applySculpt } from './apply-sculpt.ts';
 import { checkPartContacts } from './part-contacts.ts';
 
-export function applyShape(item: WorldObject, volume: Volume, next: Uint8Array) {
+interface ShapeBase {
+    readonly item: WorldObject;
+    readonly volume: Volume;
+    readonly locked?: (block: number) => boolean;
+}
+
+export function applyShape({ item, volume, locked }: ShapeBase, next: Uint8Array, lockNotice = lockedDrawingNotice) {
     const edits = new Map<number, number>();
+    const blocked = new Set<number>();
     for (let i = 0; i < next.length; i++) {
         if (next[i] !== (volume.cells[i] ?? 0)) {
             edits.set(i, next[i]);
+            if (volume.cells[i] && locked?.(i)) {
+                blocked.add(i);
+            }
         }
     }
-    const blocked = new Set<number>();
+    if (blocked.size) {
+        return { item, blocked, error: lockNotice };
+    }
     if (!edits.size) {
         return { item, blocked, error: '' };
     }

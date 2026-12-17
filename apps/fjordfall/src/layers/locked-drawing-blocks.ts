@@ -3,6 +3,8 @@ import { computeFinishOwners, resolveLockedLayer } from '../materials/finish-are
 import type { WorldObject } from '../world/fjord-world.ts';
 import type { Drawing } from './drawing-layers.ts';
 
+export const lockedDrawingNotice = 'Unlock the drawing layer in Draw first.';
+
 export function lockedDrawingBlocks(source: Drawing | undefined, item: WorldObject, cells?: Uint8Array) {
     if (!resolveLockedLayer(source)) {
         return () => false;

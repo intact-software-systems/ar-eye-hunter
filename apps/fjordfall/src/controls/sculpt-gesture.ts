@@ -48,7 +48,7 @@ export function startSculpting(studio: SculptStudio, hit: SceneHit): SculptGestu
         return;
     }
     const hits = [hit];
-    const lockedLayer = brush.shape === 'Wrap' ? lockedDrawingBlocks(base.draftSource, item) : undefined;
+    const lockedLayer = mode === 'Create' ? lockedDrawingBlocks(base.draftSource, item) : undefined;
     return {
         base,
         item,
@@ -67,12 +67,8 @@ export function finishSculpting(studio: SculptStudio, edit: SculptGesture, hit?:
         !selected || selected.id !== item.id || view.mode !== base.mode || view.tool !== base.tool ||
         view.brush !== base.brush || view.dragBrush !== base.dragBrush || view.ink !== base.ink || view.busy ||
         view.pending || view.partTool || view.target || view.testing || view.revision || view.multi ||
-        (base.mode !== 'Build' && selected !== item)
+        (base.mode !== 'Build' && (selected !== item || view.draftSource !== base.draftSource))
     ) {
-        studio.message(conflict);
-        return;
-    }
-    if (stroke.shape === 'Wrap' && view.draftSource !== base.draftSource) {
         studio.message(conflict);
         return;
     }

@@ -5,7 +5,7 @@ import type { RuleFocus } from '../../rules/rule-editor.tsx';
 import type { WorldObject } from '../../world/fjord-world.ts';
 import { focusTool } from '../selection-draft.ts';
 import { PairPreview } from './pair-preview.tsx';
-import { computePair, findPairs, type PartPair } from './part-pairs.ts';
+import { computePair, findPairs, type PairDraft, type PartPair } from './part-pairs.ts';
 import './find-pairs.css';
 
 export function FindPairs({ studio, item }: RuleFocus) {
@@ -27,12 +27,16 @@ function PairDialog({ studio, item, close }: DialogProps) {
     useLayoutEffect(() => ref.current?.showModal(), []);
     const pairs = useMemo(() => findPairs(item), [item]);
     const [index, choose] = useState(0);
-    const [ids] = useState(() => [studio.nextId(), studio.nextId()] as const);
+    const [draft] = useState<PairDraft>(() => ({
+        item,
+        ids: [studio.nextId(), studio.nextId()],
+        source: studio.snapshot().draftSource
+    }));
     function apply(result: WorldObject) {
         const view = studio.snapshot();
         if (
             studio.room || view.mode !== 'Create' || view.draft !== item || view.pending || view.busy ||
-            view.revision || view.outline || view.testing || view.partTool?.gesture
+            view.revision || view.outline || view.testing || view.partTool?.gesture || view.draftSource !== draft.source
         ) {
             return 'Drawing changed. Reopen Find pairs.';
         }
@@ -53,16 +57,15 @@ function PairDialog({ studio, item, close }: DialogProps) {
                 <button onClick={close}>Cancel</button>
             </div>
             {pairs.length
-                ? <PairEditor key={index} item={item} initial={pairs[index]} ids={ids} apply={apply} />
+                ? <PairEditor key={index} draft={draft} initial={pairs[index]} apply={apply} />
                 : <p>No matching parts found. Try selecting painted columns by hand.</p>}
         </dialog>
     );
 }
 
 interface EditorProps {
-    readonly item: WorldObject;
+    readonly draft: PairDraft;
     readonly initial: PartPair;
-    readonly ids: readonly [string, string];
     readonly apply: (result: WorldObject) => string;
 }
 
@@ -87,14 +90,14 @@ function describeMove(pair: PartPair, active: 'left' | 'right') {
     return pair.joined ? 'Joined. ' + hint : hint;
 }
 
-function PairEditor({ item, initial, ids, apply }: EditorProps) {
-    const [{ pair, result }, set] = useState(() => ({ pair: initial, result: computePair(item, initial, ids) }));
+function PairEditor({ draft, initial, apply }: EditorProps) {
+    const [{ pair, result }, set] = useState(() => ({ pair: initial, result: computePair(draft, initial) }));
     const [active, select] = useState<'left' | 'right'>('left');
     const [message, report] = useState('');
 
     const issue = typeof result === 'string' ? result : message;
     function edit(next: PartPair, moving = false) {
-        const candidate = computePair(item, next, ids);
+        const candidate = computePair(draft, next);
         if (moving && typeof candidate === 'string') {
             report(candidate);
             return;
@@ -105,7 +108,7 @@ function PairEditor({ item, initial, ids, apply }: EditorProps) {
     return (
         <>
             <PairPreview
-                item={typeof result === 'string' ? item : result}
+                item={typeof result === 'string' ? draft.item : result}
                 pair={typeof result === 'string' ? initial : pair}
             />
             <PairControls
