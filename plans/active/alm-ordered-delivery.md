@@ -13,17 +13,23 @@ explicit instead of hiding it.
 
 **Two promises, for every ordered conversation (one sender session, one room, one `orderingKey`):**
 
-1. **Never wrong.** No reordering, no second delivery, and no false report. A message is never both delivered and
-   reported skipped.
-2. **Never stuck.** Every gap is filled or skipped within a stated time while the page runs, or after it runs again.
-   Every skipped message the receiver can know of is reported to the app once, with the true reason.
+1. **Never wrong.** No reordering and no false report, and no second delivery beyond what the at-least-once contract
+   states. A message is never both delivered and reported skipped.
+2. **Never stuck.** Every gap is filled or skipped within a stated time while the page runs. A `local-inbox`
+   conversation keeps that promise after a reload. Every skipped message the receiver can know of is reported to the
+   app, with the true reason.
+
+**What a reload keeps.** Every channel is `volatile` unless the app asks for `local-inbox`, and a volatile page forgets
+its position when it closes. It starts again at the first message it meets, and what it says about the earlier ones is
+question 1 in section 6. The conversation is tracked today by key, sender and epoch, without the room
+(`toALOrderingTrackKey`); slice 3 must settle that before one report can speak for one room.
 
 **What an app sees:** messages in order; `rallar.messages.onOrderingTrackBreak` for each skipped range; and a send
 handle that does not say `failed` while the receiver holds the message.
 
 **Not goals:** history for a page that joins later, keeping a message alive after its sender's page has closed, order
-across senders, and delivery of messages past their lifetime. Edge-order streams (`docs/rallar-alm-limits.md`) keep
-their own rules.
+across senders, and delivery of messages past their lifetime. A lost last message
+sent without a receipt stays a stated limit. Edge-order streams (`docs/rallar-alm-limits.md`) keep their own rules.
 
 ## 2. Ruled by the maintainer
 
@@ -33,6 +39,7 @@ their own rules.
 | 2026-12-17 | Which traffic must ALM never slow down?                                          | "Live game updates is my pick." Offered as: input and positions first, then new ALM messages, then repairs; within one ordered conversation, repairs first.                                                                                         |
 | 2026-12-17 | #1185                                                                            | "1185 choices are not what we need long term. I think we should write up the product and implementation plan we have now worked on in a new PR and start working on that. We can take relevant tests from 1185 and other relevant parts if needed." |
 | 2026-12-17 | What to do with resends still arriving at the give-up (asked for #1185)          | "State it as a limit (Recommended)": the wait stays 7 to 10.5 s.                                                                                                                                                                                    |
+| 2026-12-17 | Should the app be told when a page refuses a held message at delivery?           | "Yes with a new reason."                                                                                                                                                                                                                            |
 | 2026-12-16 | Give up also where no repair can be asked                                        | "Give up here too (Recommended)".                                                                                                                                                                                                                   |
 | 2026-12-16 | The WS server's wait without a bound                                             | "Design it now, own PR (Recommended)": a design, with no code approved.                                                                                                                                                                             |
 
@@ -51,7 +58,8 @@ Everything else here is a proposal of this plan.
   `receipt-exhausted`.
 - **Repair is the expensive part.** In the same runs, over direct RTC with receipts, repair jobs took 56.6 s of queue
   time against 6.4 s for wire sends, and 3,471 of 5,342 repair evaluations sent nothing, at about nine reads each.
-  Heavy loss, elapsed time; CPU, bytes and traffic without loss are not measured.
+  That is #1185's code at up to 10 sends a second, with heavy loss, in elapsed time. CPU, bytes, the shipped limit of
+  2 a second and traffic without loss are not measured.
 
 SCTP, under every WebRTC data channel, solves the same problems with a cumulative report that also lists what arrived
 beyond a gap, a sender that keeps data until it is reported, and a sender that says "move past this" when it gives up
@@ -60,16 +68,16 @@ reload. It differs in two ways: a conversation has many receivers, and it goes o
 
 ## 4. The mechanisms
 
-|    | Mechanism                                       | Rule                                                                                                                                                                                                                                                |
-| -- | ----------------------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| M1 | **Gaps are part of the conversation's state**   | The arrival that opens a gap stores it in the track's own record, with when it opened and what was asked. One pure function says what is due now: ask, skip, or nothing.                                                                            |
-| M2 | **Every wake-up runs M1**                       | An arrival, a finished delivery, the app listening again, a page start and the reminder all ask the same question. The reminder only says when to look; losing it costs time, never the conversation.                                               |
-| M3 | **One report**                                  | "Delivered through 4, holding 6 to 9". It is cumulative, signed by the receiver, and replaces the gap NACK, the repair request and the per-message confirmation of ordered messages. "Holding" stops resends; only "delivered" completes a receipt. |
-| M4 | **The sender keeps and repairs**                | A message is kept until every current recipient reported it or its lifetime ends. Only the origin repairs. A relay passes reports and resends on, and answers for nobody.                                                                           |
-| M5 | **The sender says what it no longer has**       | In answer to a report and with its next message, in a signed field of its own. The prior-sequence fields cannot carry it: they mean "not sent to you", which the app is not told about.                                                             |
-| M6 | **The receiver's own limit is the last resort** | It ends a wait only when the sender is silent.                                                                                                                                                                                                      |
-| M7 | **Repair is bounded work**                      | One outstanding resend per message and recipient; reads and writes in pages, not per message; a fixed share of sending, below new messages of other conversations, and far below live game updates.                                                 |
-| M8 | **Reports are rare**                            | At once for a new gap; otherwise after a short delay or with a message already going out; nothing when nothing changed. A relay sends several members' reports in one frame.                                                                        |
+|    | Mechanism                                          | Rule                                                                                                                                                                                                                                                                                                           |
+| -- | -------------------------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| M1 | **Gaps are part of the conversation's state**      | The arrival that opens a gap stores it in the track's own record, with its deadlines and everything an ask needs: the message that revealed it, the peer, the carrier and whether to sign. One pure function says what is due now: ask, skip, or nothing.                                                      |
+| M2 | **Every wake-up runs M1**                          | An arrival, a finished delivery, the reminder, a regular sweep and a `local-inbox` page start ask the same question. The order is always: take in what arrived, then do what is due, in one guarded commit. The reminder only says when to look; if it is lost, the sweep finds the gap.                       |
+| M3 | **One report**                                     | "Passed through 4, holding 6 to 9, did not deliver 3". It is cumulative, signed by the receiver, names the page life it speaks for, and replaces the gap NACK, the repair request and the per-message confirmation of ordered messages. "Holding" stops resends; only a delivered message completes a receipt. |
+| M4 | **The sender keeps and repairs**                   | A message is kept until every current recipient reported it or its lifetime ends. Only the origin repairs, or the WS server for what it accepted or sent itself. A relay passes reports and resends on for as long as the origin may resend, and answers for nobody.                                           |
+| M5 | **The sender says what it no longer has, and why** | In answer to a report and with its next message, in a signed field of its own. The prior-sequence fields cannot carry it: they mean "not sent to you", which the app is not told about. A replaced message is not a lost one.                                                                                  |
+| M6 | **The receiver's own limit is the last resort**    | It ends a wait only when the sender is silent.                                                                                                                                                                                                                                                                 |
+| M7 | **Repair is bounded work**                         | One outstanding resend per message and recipient; reads and writes in pages, not per message; a fixed share of sending, below new messages of other conversations, and far below live game updates.                                                                                                            |
+| M8 | **Reports are rare**                               | At once for a new gap; otherwise after a short delay or with a message already going out. Nothing when nothing changed, except that a second copy always draws a report, because the last one may be lost.                                                                                                     |
 
 ```text
 sender                           receiver
@@ -80,7 +88,8 @@ sender                           receiver
   silent:                           asks again; at its own limit skips 3, tells the app, delivers 4 5
 ```
 
-**What goes away** when its slice lands, with no migration and no second path kept: the page's `renew-gap` rows as the
+**What goes away** when its slice lands, with no migration (the WS server keeps its timer rows
+until slice 6): the page's `renew-gap` rows as the
 owner of a wait, with `heldStart`; the gap NACK and repair request pair; per-message ordered confirmations; the receipt
 retry count as a message's end.
 
@@ -99,22 +108,27 @@ server run the same rule; each supplies its own store, clock and wake-ups.
 3. **A traffic baseline.** On a quiet machine, in real browsers, over `ws`, direct `rtc` and relayed `rtc`: frames and
    bytes per message, main-thread blocking, and the delay of live game updates, each without loss, with light loss, and
    after an outage of 20 messages, at the shipped limit of 2 ordered sends a second. Slices 3 to 5 set their limits
-   from it.
+   from it; slice 2 does not wait for it.
 
-Done when the rule test is red on `main` for the listed reasons and the baseline is in the pull request.
+Done when the rule test is red on `main` for the listed reasons.
 
 ### Slice 2: a page's gaps live in the conversation (concrete)
 
 Browser sessions only; nothing is written on the server.
 
-1. Red first: "a session whose reminder is gone ends the gap after the next page start", and the rule test of slice 1.
-2. The track record (`ALOrderingTrackSnapshot`) holds its open gaps: range, when opened, what the first copy found
-   missing, requests sent. The opening arrival writes them in the commit it already makes.
-3. One pure "what is due" function, beside `compute-al-ordering-held-entry.ts`, used by every wake-up in M2.
-4. One reminder per conversation, due at its earliest deadline. A refused or failed run spends nothing that can end it.
-5. A page start looks at each conversation with open gaps once, and its cost is measured with 256 of them on IndexedDB.
+1. Red first: "a session whose reminder is gone still ends the gap", on a running page and after a `local-inbox`
+   reload, and the rule test of slice 1.
+2. A session's track gets a record type and decoder of its own, holding its open gaps as M1 says. The shared
+   `ALOrderingTrackSnapshot` and its decoder stay as they are, because the WS server's PostgreSQL rows use them.
+3. One pure "what is due" function, beside `compute-al-ordering-held-entry.ts`, used by every wake-up in M2. Every ask
+   and every skip writes the record under the same guard, so two lanes or two tabs cannot both act.
+4. The reminder has an id per deadline. `persistEffect` never moves the due time of a row that exists, so a later gap
+   with an earlier deadline writes its own row, and a stale one finds nothing due. The lane's regular round is the sweep.
+   The slice states whose queue holds the reminder when a conversation uses two carriers.
+5. A sender out of presence, or an app that is not listening, postpones a skip; neither can end the wait for good.
 6. The app is told: `onOrderingTrackBreak` with `gave-up`, `held-message-expired` and `held-message-replaced`, carried
-   over from #1185 with its tests, in place of the resynchronization callback a page no longer needs.
+   over from #1185 with its tests, and a new reason for a held message the page refuses at delivery, as ruled. What is still to be told is stored in the skip's own commit. The resynchronization
+   callback stays for copies refused past the window or the hold limits.
 7. The waits stay 1 s, 3 s and 7 to 10.5 s, as ruled.
 
 Done when the rule test is green over 50 seeds in each mode, every deliberate break of #1185's reviews still fails a
@@ -122,13 +136,16 @@ committed test, the WS server's rows and answers are unchanged against `main`, a
 
 ### Later, outcome-shaped
 
+- **Its own pull request, now: the audience check.** On `main` the RTC sender re-sends a message meant for others to a
+  neighbour that asks. #1185's records hold the proof and a tried patch. No later slice waits for it.
 - **Slice 3: one report (M3, M8).** A new control replaces the pair and the ordered confirmations between pages over
-  RTC. Frames per message fall against the baseline; a held message is never read as failed.
-- **Slice 4: the sender keeps, repairs and says (M4, M5, M6).** A message lives to its lifetime, not to its retry
-  count. A member that leaves stops counting. The gap ends as soon as the sender says the message is gone. The audience
-  check holds for every resend: today the RTC sender re-sends a message meant for others to a neighbour that asks.
-- **Slice 5: repair as bounded work (M7).** Pages of work, one outstanding resend, the order of traffic as ruled. Live
-  game updates are no slower during an outage's repair than without it, within the limit set from the baseline.
+  RTC. Designed first: which room a conversation belongs to, who confirms a WS copy in a mixed `rtc-with-ws-fallback`
+  range, `hop` and `subtree` receipts, what a reload does to a report, and what a relay's receipt row then lives on.
+- **Slice 4: the sender keeps, repairs and says (M4 to M6), with one outstanding resend per message and recipient.** A
+  message lives to its lifetime, not to its retry count. A member that leaves stops counting. The gap ends as soon as
+  the sender says the message is gone. A resend names its target, and a relay forwards it for the message's lifetime.
+- **Slice 5: repair as bounded work (the rest of M7).** Pages of work, and the order of traffic as ruled. Live game
+  updates are no slower during an outage's repair than without it, within the limit set from the baseline.
 - **Slice 6: the WS server.** The same rule there. **This writes outside AppInbox** on the approved
   `alm-inbound-admission` store (the ordering row, and the rows of a skip), departing from "AppInbox is mandatory for
   every incoming database mutation"; the AppInbox cost is not measured. No code before the maintainer has approved the
@@ -138,11 +155,19 @@ Slices 1 and 2 are built in the pull request that adds this plan. Each later sli
 
 ## 6. Still to be asked, each when its slice needs it
 
-1. Slice 3: how late may a sender learn of a normal delivery (proposal: up to 200 ms)?
-2. Slice 4: while the sender answers, may a page wait longer than 10.5 s, up to the message's lifetime? This reopens
+1. Slice 2: after a reload, what does the app hear about earlier messages the page cannot know it delivered? #1185 said
+   `gave-up`, which can be false. Proposal: one notice that the conversation starts here, never `gave-up`.
+2. Slice 2: may a page that slept past the wait skip at once? Proposal: no; it asks once more first, and gives the answer
+   the normal time.
+3. Slice 2: if a `local-inbox` page stops during a skip, may the app hear of it twice? Proposal: yes, as delivery is
+   at-least-once; never not at all.
+4. Slice 3: how late may a sender learn of a normal delivery (proposal: up to 200 ms), and what does it see for a
+   message the receiver skipped?
+5. Slice 4: while the sender answers, may a page wait longer than 10.5 s, up to the message's lifetime? This reopens
    the ruling of 2026-12-17 only for a sender that is known to be alive.
-3. Slice 5: the share of sending that repair may use, from the baseline.
-4. Slice 6: the server's writes, with rows, path and AppInbox cost; and who is told when the server skips.
+6. Slice 5: the share of sending that repair may use, from the baseline.
+7. Slice 6, and any server part of slices 3 and 4 (storing a "holding" report, or what the server no longer has): the
+   server's writes outside AppInbox, with rows, path and AppInbox cost; and who is told when the server skips.
 
 ## 7. How it is proven
 
@@ -157,7 +182,8 @@ Slices 1 and 2 are built in the pull request that adds this plan. Each later sli
 ## 8. Done
 
 Both promises hold in the rule test and the hosted full-scope lane on every carrier; the limits page has no entry left
-that says an ordered conversation can stop untold; the traffic limits of slices 3 to 5 are met and checked; and
+that says an ordered conversation can stop untold, other than a lost last message sent without a receipt; the traffic
+limits of slices 3 to 5 are met and checked; and
 `plans/active/alm-v1-production-readiness.md` records the result. Then this file is deleted.
 
 ## 9. Risks
@@ -165,5 +191,5 @@ that says an ordered conversation can stop untold; the traffic limits of slices 
 - Slice 2 replaces the code where most of the 45 faults were found. The carried tests and breaks are the gate.
 - Slice 3 changes the wire. Old and new pages do not mix: the old control is refused, as earlier versions were.
 - Keeping messages to their lifetime costs at most 60 a conversation at 2 a second and 30 s, which are stored today; the
-  cost is in serving them, so slice 4 does not land without slice 5's single outstanding resend.
+  cost is in serving them, which is why slice 4 brings the single outstanding resend.
 - A silent stop in a sleeping page is shown in the model only, not yet in a browser.
