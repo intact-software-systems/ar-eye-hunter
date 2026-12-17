@@ -7,13 +7,29 @@ import { expect, it } from 'vitest';
 it.skipIf(process.env.RALLAR_POSTGRES_INTEGRATION !== '1')(
     'separates a queued query from a delayed response and explicit leases on one PostgreSQL connection',
     () => {
-        const directory = mkdtempSync(join(tmpdir(), 'pool-probe-'));
+        const storage = mkdtempSync(join(tmpdir(), 'pool-probe-'));
+        const directory = join(storage, 'api-18160');
+        const isolated = process.env.RALLAR_BLACK_BOX_DISPOSABLE_SYSTEM_ID;
+        const api = 'http://127.0.0.1:18160';
+        const env = {
+            ...process.env,
+            RALLAR_BLACK_BOX_POOL_DIR: directory,
+            ...(isolated && {
+                PORT: '18160',
+                VITE_RALLAR_API_BASE_URL: api,
+                RALLAR_API_BASE_URL: api,
+                RALLAR_BLACK_BOX_STORAGE_DIR: storage,
+                RALLAR_BLACK_BOX_SIGNALING_SCHEDULE: 'waves',
+                RALLAR_SQL_BACKEND: 'postgres',
+                RALLAR_BLACK_BOX_SCHEDULING_DELAY: 'dispatch-control'
+            })
+        };
         try {
             execFileSync('bun', [
                 '--preload',
                 resolve('apps/rallar-black-box/scripts/postgres-observation/observe-postgres-pool.ts'),
                 resolve('packages/tests/shared-server/integration/postgres/test-support/run-pool-contention.ts')
-            ], { env: { ...process.env, RALLAR_BLACK_BOX_POOL_DIR: directory }, timeout: 10_000, stdio: 'ignore' });
+            ], { env, timeout: 10_000, stdio: 'ignore' });
             const lines = readFileSync(join(directory, 'pool.jsonl'), 'utf8');
             expect(lines.length).toBeGreaterThan(0);
             expect(lines).not.toContain('private-query');
@@ -22,6 +38,14 @@ it.skipIf(process.env.RALLAR_POSTGRES_INTEGRATION !== '1')(
             expect(queued).toHaveLength(1);
             expect(queued[0].deferredMs).toBeGreaterThan(90);
             expect(queued[0].queryPreSendMs).toBeGreaterThanOrEqual(queued[0].deferredMs);
+            if (isolated) {
+                expect(queued[0].assignmentMs).toBeGreaterThan(90);
+                expect(queued[0].assignmentMs).toBeLessThanOrEqual(queued[0].queryPreSendMs);
+                const direct = rows.slice(0, rows.indexOf(queued[0])).find((row) => row.kind === 'query' && row.waiting === null && row.queryResponseMs >= 90);
+                expect(direct.assignmentMs).toBeGreaterThanOrEqual(0);
+                expect(direct.assignmentMs).toBeLessThanOrEqual(direct.queryPreSendMs);
+                expect(direct.assignmentMs).toBeLessThan(90);
+            }
             const contention = rows.slice(0, rows.findIndex((row) => row.kind === 'transaction' && row.outcome === 'rollback'));
             expect(contention.filter((row) => row.kind === 'query' && row.waiting === null && row.queryResponseMs >= 90)).toHaveLength(3);
             expect(rows.some((row) => row.kind === 'lease' && row.leaseKind === 'reserve' && row.waitedMs >= 90)).toBe(true);
@@ -64,7 +88,7 @@ it.skipIf(process.env.RALLAR_POSTGRES_INTEGRATION !== '1')(
             expect(lines).not.toContain('plan_cache_mode');
         }
         finally {
-            rmSync(directory, { recursive: true, force: true });
+            rmSync(storage, { recursive: true, force: true });
         }
     },
     15_000

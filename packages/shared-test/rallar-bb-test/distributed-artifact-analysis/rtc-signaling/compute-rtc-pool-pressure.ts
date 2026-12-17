@@ -11,20 +11,16 @@ import {
     decodeEventLoopLagSample,
     decodeRtcTiming,
     decodeVolatileDrain,
+    type RtcDispatchPhases,
     type VolatileDrain
 } from './decode-rtc-timing.ts';
+import { toMessageKey } from './join-rtc-api-timing.ts';
+import { computeAssignments, correlateQuery, type Assignment, type Relay } from './measure-query-assignment.ts';
 
 export interface RtcPoolPressure {
+    readonly assignments: readonly Assignment[];
     readonly overall: PressureWindow;
     readonly longestBatch: (PressureWindow & { readonly durationMs: number; }) | null;
-}
-
-interface Relay {
-    readonly key: string;
-    readonly at: number;
-    readonly earliestCompletion: number;
-    readonly preSend: number;
-    readonly response: number;
 }
 
 interface Sample {
@@ -62,6 +58,7 @@ export function computeRtcPoolPressure(
     pool: Iterable<ApiJsonValue>
 ): RtcPoolPressure {
     const observations: Observations = { leases: [], lag: [], relays: new Map(), queries: new Map() };
+    const dispatches = new Map<string, RtcDispatchPhases | null>();
     let longest: VolatileDrain | undefined;
     for (const row of timings) {
         const drain = decodeVolatileDrain(row);
@@ -72,26 +69,7 @@ export function computeRtcPoolPressure(
         if (lag) {
             observations.lag.push({ at: lag.atEpochMs, ms: lag.details.maxLagMs });
         }
-        const relay = decodeRtcTiming(row);
-        if (relay?.component !== 'rtc-signaling-relay' || relay.details.queryCount !== 1) {
-            continue;
-        }
-        const { queryPreSendMs, queryResponseMs, queryCompletionMs } = relay.details;
-        if (queryPreSendMs === undefined || queryResponseMs === undefined || queryCompletionMs === undefined) {
-            continue;
-        }
-        const key = queryPhaseKey(queryPreSendMs, queryResponseMs, queryCompletionMs);
-        const group = observations.relays.get(key) ?? [];
-        // The driver uses a fractional clock, while both wall-clock observations truncate to milliseconds.
-        const elapsed = Math.floor(queryPreSendMs + queryResponseMs + queryCompletionMs);
-        group.push({
-            key,
-            at: relay.atEpochMs,
-            earliestCompletion: relay.atEpochMs - relay.durationMs + elapsed,
-            preSend: queryPreSendMs,
-            response: queryResponseMs
-        });
-        observations.relays.set(key, group);
+        recordTiming(row, observations.relays, dispatches);
     }
     for (const row of pool) {
         const sample = decodeRtcPoolObservation(row);
@@ -109,9 +87,50 @@ export function computeRtcPoolPressure(
         }
     }
     return {
+        assignments: computeAssignments(observations, dispatches),
         overall: summarize(observations),
         longestBatch: longest ? { durationMs: longest.durationMs, ...summarize(observations, longest) } : null
     };
+}
+
+function recordTiming(
+    row: ApiJsonObject,
+    relays: Map<string, Relay[]>,
+    dispatches: Map<string, RtcDispatchPhases | null>
+): void {
+    const timing = decodeRtcTiming(row);
+    if (timing?.component !== 'rtc-signaling-relay' && timing?.component !== 'rtc-signaling-dispatch') {
+        return;
+    }
+    const message = toMessageKey({ ...timing.details, traceId: timing.traceId });
+    if (!message) {
+        return;
+    }
+    if (timing.component === 'rtc-signaling-dispatch') {
+        dispatches.set(message, dispatches.has(message) ? null : timing.details);
+        return;
+    }
+    if (timing.details.queryCount !== 1) {
+        return;
+    }
+    const { queryPreSendMs, queryResponseMs, queryCompletionMs } = timing.details;
+    if (queryPreSendMs === undefined || queryResponseMs === undefined || queryCompletionMs === undefined) {
+        return;
+    }
+    const key = queryPhaseKey(queryPreSendMs, queryResponseMs, queryCompletionMs);
+    const group = relays.get(key) ?? [];
+    // The driver uses a fractional clock, while both wall-clock observations truncate to milliseconds.
+    const elapsed = Math.floor(queryPreSendMs + queryResponseMs + queryCompletionMs);
+    group.push({
+        key,
+        message,
+        start: timing.atEpochMs - timing.durationMs,
+        at: timing.atEpochMs,
+        earliestCompletion: timing.atEpochMs - timing.durationMs + elapsed,
+        preSend: queryPreSendMs,
+        response: queryResponseMs
+    });
+    relays.set(key, group);
 }
 
 // Completion timestamps select a window, not causal membership in the batch.
@@ -138,8 +157,8 @@ function summarize(observations: Observations, batch?: VolatileDrain): PressureW
             totals.measured++;
             totals.preSendMs += relay.preSend;
             totals.responseMs += relay.response;
-            const row = observations.queries.get(relay.key);
-            if (!row || group.length !== 1 || row.at < relay.earliestCompletion || row.at > relay.at) {
+            const row = correlateQuery(observations, relay);
+            if (!row) {
                 continue;
             }
             const { deferredMs, wait } = row;

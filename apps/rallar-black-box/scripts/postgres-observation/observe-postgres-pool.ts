@@ -20,7 +20,7 @@ interface Dispatch {
     deferredAt?: number;
 }
 
-function observePostgresPool(directory: string): void {
+async function observePostgresPool(directory: string): Promise<void> {
     if (!isAbsolute(directory)) {
         throw new Error('RALLAR_BLACK_BOX_POOL_DIR must be absolute');
     }
@@ -64,6 +64,7 @@ function observePostgresPool(directory: string): void {
         }
     });
     const query = tracingChannel('postgres:query');
+    const assignments = new WeakMap<object, number>();
     const dispatches = new WeakMap<object, Dispatch>();
     const active: object[] = [];
     observe(query.start, (trace) => {
@@ -129,20 +130,23 @@ function observePostgresPool(directory: string): void {
         transactions.query(trace, { queued, sent, firstByte, complete });
         const deferredMs = end !== undefined && queued <= end && end <= sent ? sent - end : null;
         const wait = deferredMs === null ? undefined : dispatch.wait;
+        const assigned = assignments.get(trace);
         buffer += JSON.stringify({
             kind: 'query',
             atEpochMs: Date.now(),
+            assignmentMs: assigned !== undefined && assigned >= queued && assigned <= sent ? assigned - queued : null,
             queryPreSendMs: sent - queued,
             queryResponseMs: firstByte - sent,
             queryCompletionMs: complete - firstByte,
             deferredMs,
-            waiting: wait?.waiting ?? null,
-            leased: wait?.leased ?? null,
-            idle: wait?.idle ?? null,
-            opening: wait?.opening ?? null,
-            connections: wait?.connections ?? null
+            ...(wait ?? { waiting: null, leased: null, idle: null, opening: null, connections: null })
         }) + '\n';
     });
+    const treatment = process.env.RALLAR_BLACK_BOX_SCHEDULING_DELAY;
+    if (treatment !== undefined) {
+        const { replayRtcSchedulingDelay } = await import('./replay-rtc-scheduling-delay.ts');
+        await replayRtcSchedulingDelay(directory, treatment, assignments);
+    }
 }
 
 function readWait(stats: ApiJsonObject): Wait | undefined {
@@ -157,11 +161,5 @@ function readWait(stats: ApiJsonObject): Wait | undefined {
 
 const directory = process.env.RALLAR_BLACK_BOX_POOL_DIR;
 if (directory) {
-    observePostgresPool(directory);
-}
-
-const treatment = process.env.RALLAR_BLACK_BOX_SCHEDULING_DELAY;
-if (directory && treatment !== undefined) {
-    const { replayRtcSchedulingDelay } = await import('./replay-rtc-scheduling-delay.ts');
-    await replayRtcSchedulingDelay(directory, treatment);
+    await observePostgresPool(directory);
 }

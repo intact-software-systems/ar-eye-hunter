@@ -97,3 +97,87 @@ it('leaves ambiguous or impossible timings unattributed and never imputes pool w
         overall: { correlated: 1, deferredWithWaitMs: 0, deferredMs: 79, fullyLeased: 0 }
     });
 });
+
+const dispatch = {
+    type: 'rallar.timing',
+    component: 'rtc-signaling-dispatch',
+    operation: 'deliver',
+    status: 'ok',
+    atEpochMs: 102,
+    durationMs: 95,
+    traceId: relay.traceId,
+    details: {
+        senderId: relay.details.senderId,
+        msgId: relay.details.msgId,
+        ordinal: 7,
+        startedAtEpochMs: 7,
+        returnedAtEpochMs: 101,
+        requestedMs: 0,
+        heldMs: 0
+    }
+};
+
+it('partitions pre-send around driver return and connection assignment, independently of pool capacity', () => {
+    const report = computeRtcPoolPressure([relay, dispatch], [{ ...query, leased: 3, assignmentMs: 75 }]);
+    expect(report.assignments).toEqual([{
+        ordinal: 7,
+        preSendMs: 80,
+        beforeDeferralMs: 1,
+        deferredToAssignmentMs: 74,
+        assignedToSendMs: 5,
+        waiting: 3,
+        fullyLeased: false
+    }]);
+    expect(JSON.stringify(report)).not.toContain('private-');
+});
+
+it('measures immediate assignment without inventing a pool wait', () => {
+    const report = computeRtcPoolPressure([dispatch, relay], [{ ...query, deferredMs: null, assignmentMs: 3 }]);
+    expect(report.assignments).toEqual([{
+        ordinal: 7,
+        preSendMs: 80,
+        beforeDeferralMs: 3,
+        deferredToAssignmentMs: 0,
+        assignedToSendMs: 77,
+        waiting: null,
+        fullyLeased: null
+    }]);
+});
+
+it('excludes ambiguous, unrelated and out-of-window observations from the assignment split', () => {
+    const sample = { ...query, assignmentMs: 75 };
+    for (
+        const rows of [
+            [relay],
+            [relay, dispatch, dispatch],
+            [relay, { ...dispatch, traceId: 'another' }],
+            [relay, { ...dispatch, details: { ...dispatch.details, returnedAtEpochMs: 99 } }],
+            [relay, relay, dispatch]
+        ]
+    ) {
+        expect(computeRtcPoolPressure(rows, [sample]).assignments).toEqual([]);
+    }
+    for (const rows of [[query], [sample, sample], [{ ...query, assignmentMs: 81 }], [{ ...query, assignmentMs: 0 }]]) {
+        expect(computeRtcPoolPressure([relay, dispatch], rows).assignments).toEqual([]);
+    }
+});
+
+it('withholds a dispatch breakdown if two distinct relay queries compete for the same ordinal', () => {
+    const other = { ...relay, details: { ...relay.details, queryResponseMs: 6 } };
+    const sample = { ...query, assignmentMs: 75 };
+    const report = computeRtcPoolPressure([relay, dispatch, other], [sample, { ...sample, queryResponseMs: 6 }]);
+    expect(report.assignments).toEqual([]);
+});
+
+it('keeps a query assigned synchronously but sent after dispatch returned', () => {
+    const report = computeRtcPoolPressure([relay, dispatch], [{ ...query, assignmentMs: 0.25, waiting: null }]);
+    expect(report.assignments).toEqual([{
+        ordinal: 7,
+        preSendMs: 80,
+        beforeDeferralMs: 0.25,
+        deferredToAssignmentMs: 0,
+        assignedToSendMs: 79.75,
+        waiting: null,
+        fullyLeased: null
+    }]);
+});

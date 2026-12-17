@@ -138,7 +138,7 @@ export class RtcAnswerTiming {
     }
 }
 
-function connectionId(identity: ApiJsonValue | undefined): string | null {
+export function connectionId(identity: ApiJsonValue | undefined): string | null {
     if (
         !isApiJsonObject(identity) || !isApiJsonObject(identity.channelId) ||
         identity.channelId.status !== 'unavailable' || identity.channelId.reason !== 'not-applicable'
@@ -152,10 +152,29 @@ function observedId(field: ApiJsonValue | undefined): string | null {
     return isApiJsonObject(field) && field.status === 'observed' && isNonEmptyText(field.value) ? field.value : null;
 }
 
-function unique<T>(rows: readonly T[]): T | null {
+export function unique<T>(rows: readonly T[]): T | null {
     return rows.length === 1 ? rows[0] : null;
 }
 
 function difference(received: number | null, at: number | null | undefined): number | null {
     return received === null || at == null ? null : received - at;
+}
+
+export interface Lifetime {
+    readonly created: number[];
+    readonly retiring: number[];
+}
+
+export function activeLifetime(pairs: readonly Lifetime[], at: number): Lifetime | null {
+    const active: Lifetime[] = [];
+    for (const lifetime of pairs) {
+        const { created, retiring } = lifetime;
+        if (created.length !== 1 || retiring.length > 1 || retiring[0] < created[0]) {
+            return null;
+        }
+        if (created[0] <= at && (!retiring.length || retiring[0] > at)) {
+            active.push(lifetime);
+        }
+    }
+    return unique(active);
 }

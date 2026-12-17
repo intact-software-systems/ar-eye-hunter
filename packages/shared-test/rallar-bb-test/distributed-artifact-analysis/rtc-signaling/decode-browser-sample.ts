@@ -1,3 +1,4 @@
+import { AppTopics } from '../../../../shared/api/api-config.ts';
 import { isApiJsonObject, type ApiJsonObject } from '../../../../shared/api/api-json-value.ts';
 import {
     RTC_NATIVE_SIGNAL_DISPOSITIONS,
@@ -12,6 +13,9 @@ import { decodeJsonlControlEventEnvelope } from '../decode-jsonl-control-envelop
 import { toMessageKey, type Observation } from './join-rtc-api-timing.ts';
 
 export interface BrowserSample {
+    readonly layoutVersion: number | null;
+    readonly lifecycleSession: string | null;
+    readonly connection: string | null;
     readonly agentId: string;
     readonly topic: string;
     readonly atEpochMs: number;
@@ -43,7 +47,17 @@ export function decodeBrowserSample(
     ) {
         return null;
     }
+    const { status, kind, identity } = value.payload.data;
     return {
+        layoutVersion: value.topic === 'rallar.browser.formation.layout' && kind === 'layoutAccepted' &&
+                isApiJsonObject(identity) && isNonnegativeInteger(identity.version)
+            ? identity.version
+            : null,
+        lifecycleSession: value.topic === 'rallar.browser.rtc.lifecycle' && isApiJsonObject(status) &&
+                isNonEmptyText(status.sessionId)
+            ? status.sessionId
+            : null,
+        connection: isNonEmptyText(value.connection) ? value.connection : null,
         agentId: event.agentId,
         topic: value.topic,
         atEpochMs: value.topic === 'rallar.browser.rtc.signaling_diagnostics' &&
@@ -109,4 +123,27 @@ export function isAnswerDescription(data: ApiJsonObject): boolean {
         (data.signalType === 'Offer' && data.disposition === 'local-answer-description-returned') ||
         (data.signalType === 'Answer' && data.disposition === 'remote-description-returned')
     );
+}
+
+type InboundObservation = { readonly route: string; readonly kind: 'returned'; } | {
+    readonly route: string;
+    readonly kind: 'admitted';
+    readonly message: string | undefined;
+};
+
+export function decodeInboundObservation(agentId: string, data: ApiJsonObject): InboundObservation | undefined {
+    const { msgId, traceId, fromPeerId } = data;
+    if (
+        data.carrier !== 'ws' || data.typeId !== AppTopics.rtcSignaling || !isNonEmptyText(msgId) ||
+        !isNonEmptyText(traceId)
+    ) {
+        return;
+    }
+    const route = JSON.stringify([agentId, msgId, traceId]);
+    if (data.kind === 'consumer-invocation' && data.outcome === 'returned') {
+        return { route, kind: 'returned' };
+    }
+    if (data.kind === 'admission-outcome' && data.outcome === 'committed' && data.reason === 'admitted') {
+        return { route, kind: 'admitted', message: toMessageKey({ senderId: fromPeerId, msgId, traceId }) };
+    }
 }

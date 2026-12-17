@@ -14,6 +14,7 @@ export interface QueryDispatch {
     readonly kind: 'query';
     readonly at: number;
     readonly key: string;
+    readonly assignmentMs: number | null;
     readonly deferredMs: number | null;
     readonly wait: { readonly waiting: number; readonly fullyLeased: boolean; } | undefined;
 }
@@ -57,6 +58,9 @@ export function decodeRtcPoolObservation(row: ApiJsonValue): Lease | QueryDispat
         kind: 'query',
         at,
         key,
+        assignmentMs: isNonnegativeNumber(row.assignmentMs) && row.assignmentMs <= queryPreSendMs
+            ? row.assignmentMs
+            : null,
         deferredMs,
         wait: decodeWait(row)
     };

@@ -1,6 +1,5 @@
-import { isApiJsonObject, type ApiJsonObject } from '../../../../shared/api/api-json-value.ts';
+import type { ApiJsonObject } from '../../../../shared/api/api-json-value.ts';
 import type { QRtcSignalingType } from '../../../../shared/webrtc/qrtc-signaling-contracts.ts';
-import { isNonnegativeInteger } from '../../browser/diagnostic-recording/routine-diagnostic-values.ts';
 import type { ParsedDistributedArtifactJsonlRow } from '../../distributed-artifact-pipeline.ts';
 import { isNonEmptyText } from '../artifact-json-value-guards.ts';
 import { computeObservedQueue, type ObservedQueue } from './compute-observed-queue.ts';
@@ -20,7 +19,8 @@ import {
     type ServerJoin,
     type TracedMessage
 } from './join-rtc-api-timing.ts';
-import { RtcAnswerTiming, type AnswerTiming } from './rtc-answer-timing.ts';
+import { RtcAnswerReceivers, type AnswerReceiver } from './rtc-answer-receivers.ts';
+import { RtcAnswerTiming, unique, type AnswerTiming } from './rtc-answer-timing.ts';
 
 export interface RtcSignalingTraceInput {
     readonly runId: string;
@@ -33,7 +33,8 @@ interface Direction {
     readonly decisions: Observation[];
 }
 
-interface Negotiation {
+export interface Negotiation {
+    offerConnection: string | null;
     readonly descriptions: BrowserSample[];
     readonly offerer: string;
     readonly answerer: string;
@@ -78,6 +79,7 @@ interface TracedIceCandidate extends TracedMessage {
 }
 
 export interface RtcSignalingTrace {
+    readonly answerReceivers: readonly AnswerReceiver[];
     readonly observedQueue: readonly ObservedQueue[];
     readonly summary: Readonly<Record<QRtcSignalingType, SignalSummary>>;
     readonly iceCandidates: readonly TracedIceCandidate[];
@@ -98,6 +100,7 @@ export function computeRtcSignalingTrace(input: RtcSignalingTraceInput): RtcSign
         negotiations: new Map(),
         pairs: new Map()
     };
+    const receivers = new RtcAnswerReceivers();
     let malformedRows = 0;
     for (const line of input.events) {
         const sample = decodeBrowserSample(line, input.runId);
@@ -106,12 +109,14 @@ export function computeRtcSignalingTrace(input: RtcSignalingTraceInput): RtcSign
             continue;
         }
         if (sample) {
+            receivers.record(sample);
             recordBrowserSample(evidence, sample);
         }
     }
     const joins = indexMessages(evidence);
     const { drains, ...coverage } = joinRtcApiTiming(joins, input.timings);
-    const negotiations = Array.from(evidence.negotiations.values(), (exchange) => ({
+    const exchanges = [...evidence.negotiations.values()];
+    const negotiations = exchanges.map((exchange) => ({
         answerTiming: measureAnswer(evidence, exchange, joins),
         offerer: resolveAgent(evidence, exchange.offerer),
         answerer: resolveAgent(evidence, exchange.answerer),
@@ -131,6 +136,8 @@ export function computeRtcSignalingTrace(input: RtcSignalingTraceInput): RtcSign
     return {
         malformedRows,
         ...coverage,
+        answerReceivers: negotiations.map((exchange, index) => receivers.measure(index, exchange, exchanges[index]))
+            .filter((row) => row !== null),
         observedQueue: computeObservedQueue({ negotiations, iceCandidates }, drains),
         iceCandidates,
         summary: {
@@ -159,17 +166,11 @@ function measureAnswer(
 
 function recordBrowserSample(evidence: BrowserEvidence, sample: BrowserSample): void {
     const { agentId, topic, data } = sample;
-    if (
-        topic === 'rallar.browser.formation.layout' && data.kind === 'layoutAccepted' &&
-        isApiJsonObject(data.identity) && isNonnegativeInteger(data.identity.version)
-    ) {
-        evidence.layouts.set(agentId, data.identity.version);
+    if (sample.layoutVersion !== null) {
+        evidence.layouts.set(agentId, sample.layoutVersion);
     }
-    if (
-        topic === 'rallar.browser.rtc.lifecycle' && isApiJsonObject(data.status) &&
-        isNonEmptyText(data.status.sessionId)
-    ) {
-        const local = data.status.sessionId;
+    const local = sample.lifecycleSession;
+    if (local) {
         recordAgent(evidence, local, agentId);
         if (data.kind === 'peer-created' && isNonEmptyText(data.peerId)) {
             const pair = [local, data.peerId].sort();
@@ -188,8 +189,7 @@ function recordAgent(evidence: BrowserEvidence, session: string, agentId: string
 }
 
 function resolveAgent(evidence: BrowserEvidence, session: string): string | null {
-    const agents = evidence.agents.get(session);
-    return agents?.size === 1 ? [...agents][0] : null;
+    return unique([...(evidence.agents.get(session) ?? [])]);
 }
 
 function recordSignal(evidence: BrowserEvidence, sample: BrowserSample): void {
@@ -226,6 +226,7 @@ function recordSignal(evidence: BrowserEvidence, sample: BrowserSample): void {
     const [offerer, answerer] = signalType === 'Offer' ? [source, target] : [target, source];
     const key = JSON.stringify([offerer, answerer, offerId]);
     const exchange: Negotiation = evidence.negotiations.get(key) ?? {
+        offerConnection: null,
         descriptions: [],
         offerer,
         answerer,
@@ -234,6 +235,9 @@ function recordSignal(evidence: BrowserEvidence, sample: BrowserSample): void {
     };
     const direction = signalType === 'Offer' ? exchange.offer : exchange.answer;
     if (transport) {
+        if (signalType === 'Offer' && transport.observation.stage === 'submission') {
+            exchange.offerConnection = sample.connection;
+        }
         const message: Message = direction.messages.get(transport.key) ?? { transport: [], server: [] };
         message.transport.push(transport.observation);
         direction.messages.set(transport.key, message);

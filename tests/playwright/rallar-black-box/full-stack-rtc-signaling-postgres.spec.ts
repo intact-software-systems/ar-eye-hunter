@@ -22,7 +22,7 @@ import type { RtcSignalingTrace } from '../../../packages/shared-test/rallar-bb-
 import { computeRtcTeardownReport } from '../../../packages/shared-test/rallar-bb-test/distributed-artifact-analysis/rtc-signaling/compute-rtc-teardown-report.ts';
 import { computeRtcTransactions } from '../../../packages/shared-test/rallar-bb-test/distributed-artifact-analysis/rtc-signaling/transactions/compute-rtc-transactions.ts';
 import { AL_VOLATILE_STORE_EVICTION_INTERVAL_MS } from '../../../packages/shared/alm/ALStoreRetention.ts';
-import type { ApiJsonValue } from '../../../packages/shared/api/api-json-value.ts';
+import { isApiJsonObject, type ApiJsonValue } from '../../../packages/shared/api/api-json-value.ts';
 
 import { computeAllLocalAlmObservationDeadlines } from './compute-all-local-alm-observation-deadlines.ts';
 import { stopWorkersWithRtcConfirmation } from './confirm-rtc-teardown.ts';
@@ -192,6 +192,18 @@ test('measures 75-agent signaling across three API replicas sharing PostgreSQL',
         await writeFile(join(storage, 'analysis', 'rtc-pool.json'), JSON.stringify(pressure, null, 2), { mode: 0o600 });
         const delayMode = process.env.RALLAR_BLACK_BOX_SCHEDULING_DELAY;
         if (delayMode === 'dispatch-control' || delayMode === 'sustained') {
+            expect(
+                trace.answerReceivers.some((row) =>
+                    row.receiverCreatedAtEpochMs !== null && row.receiverAdmittedAtEpochMs !== null
+                ),
+                'Missing receiver lifetime and ALM admission'
+            ).toBe(true);
+            const { assignments } = pressure[0];
+            expect(assignments.length, 'Missing driver assignment boundaries on A').toBeGreaterThan(0);
+            for (const pool of pools.slice(1)) {
+                expect(pool.some((row) => isApiJsonObject(row) && row.kind === 'query' && row.assignmentMs != null))
+                    .toBe(false);
+            }
             const counts = records.map((rows) =>
                 rows.filter((row) => row.component === 'rtc-signaling-dispatch').length
             );
