@@ -4,6 +4,7 @@ import { toALOrderingTrackKey } from '@shared/al-contracts/al-runtime.ts';
 import type { ALInboundAdmissionStore } from '@shared/alm/inbound/al-inbound-admission-store.ts';
 import type { ALInboundMessageRuntime, ALInboundRuntimeStores } from '@shared/alm/inbound/al-inbound-message-runtime.ts';
 import { createPassThroughIndexedDbOperationObserver } from '@shared/persistence/indexed-db-operation-observer.ts';
+import { IndexedDbQueueWriteConflictError } from '@shared/queuebox/indexed-db-queue-write-conflict-error.ts';
 import { EntityStatus } from '@shared/queuebox/ResourceEntry.ts';
 
 import {
@@ -285,7 +286,14 @@ export async function settleAndLook(run: CaseRun): Promise<void> {
 
 async function isWorkDue(stores: readonly ALInboundRuntimeStores[]): Promise<boolean> {
     for (const { workQueue } of new Set(stores)) {
-        for (const key of await workQueue.getAllKeys()) {
+        // Reading the keys removes expired rows, which may conflict with a write still running: work is then due.
+        const keys = await workQueue.getAllKeys().catch((error: unknown) =>
+            error instanceof IndexedDbQueueWriteConflictError ? undefined : Promise.reject(error)
+        );
+        if (keys === undefined) {
+            return true;
+        }
+        for (const key of keys) {
             const entry = await workQueue.getItem(key);
             if (entry === undefined || entry === null || entry.audit.expiryTs.epochMilliseconds <= Date.now()) {
                 continue;
