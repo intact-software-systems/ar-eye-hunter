@@ -5073,8 +5073,8 @@ The third question and its options, word for word as put to the maintainer on 20
       expire between pieces; an end that committed nothing keeps the interval, so an absent
       listener or refused commits cause no busy loop (at most 14 runs in 10 s).
     - The rule test also checks that every copy that arrived above the position is delivered or
-      told skipped, and not both but after a reload. At this head 163 cases (50 seeds in each of
-      three in-memory modes, 13 on IndexedDB) pass.
+      told skipped, and not both but after a reload. At round 5's head 163 cases (50 seeds in each
+      of three in-memory modes, 13 on IndexedDB) passed; round 7 below gives the count since.
     - `relayed-loss-repair` counts a loss only when its release read more rewrites than its arm,
       and demands six things and no more (above); it no longer reads the origin's gap request or
       the order of request and repair, and reads no handle of the last send.
@@ -5095,6 +5095,17 @@ The third question and its options, word for word as put to the maintainer on 20
       missing, and stages short conversations of short-lived copies whose first copy comes late,
       which reach that state. The sender's check of the requester against the repaired sequence's
       own audience is a fault on `main` too and is left to its own pull request.
+  - Round 7, test and text only: round 6's staging reached a case the rule test failed (seed 31,
+    one page): 1 arrived first but its saves were refused, so its admission stayed pending; 2,
+    whose record names 1 and which owes no start (no repair, or a latest-wins key), entered the
+    track; the retried 1 was refused as stale or superseded, untold. That is the entry rule, and
+    `main` (`536662bd83`) does the same in all eight combinations of key, repair and refusal
+    (ruled 2026-12-17). `al-inbound-session-unrepaired-gap.test.ts` pins both forms. The rule test
+    now exempts from "arrived, so delivered or told" only a sequence below the copy the lane
+    reported entering the track before any admission had committed; a deliberate break that leaves
+    an expired held copy untold above a position, and one that leaves it untold at a held start's
+    give-up, still fail it. 326 cases pass: seeds 1 to 50 and 2000 to 2049 in each of three
+    in-memory modes, 13 of each on IndexedDB.
 - Code and tests: `packages/shared/alm/inbound/gap-renewal/compute-al-ordering-held-entry.ts`,
   `packages/shared/alm/inbound/gap-renewal/compute-al-inbound-gap-renewal.ts`,
   `packages/shared/alm/inbound/gap-renewal/al-inbound-gap-renewal.ts`,
