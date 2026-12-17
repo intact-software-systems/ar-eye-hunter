@@ -1,4 +1,9 @@
-import { expect, test, type Page } from '@playwright/test';
+import {
+    expect,
+    test,
+    type Page
+} from '@playwright/test';
+
 import { failDatabaseOpen } from './fail-database-open.ts';
 import { button, picture } from './studio-controls.ts';
 
@@ -37,8 +42,15 @@ test('warn before replacing a companion and keep the first one after cancelling'
     ) {
         await button(page, name).click();
     }
-    await expect(button(page, 'Meet companion')).toHaveAccessibleDescription(/replaces your current companion/i);
-    await picture(page, 'replacement');
+    const action = button(page, 'Meet companion');
+    const consequence = /replaces your current companion.*personality.*favourites.*tricks.*house/i;
+    await expect(action).toHaveAccessibleDescription(consequence);
+    for (const [width, height] of [[568, 320], [320, 568], [390, 844]]) {
+        await page.setViewportSize({ width, height });
+        await expect(action).toBeInViewport({ ratio: 1 });
+        await picture(page, 'replacement-' + width);
+        await expect(page.getByText(consequence)).toBeInViewport({ ratio: 1 });
+    }
     await button(page, 'Cancel').click();
     await button(page, 'Enter world').click();
     await button(page, 'My companion').click();

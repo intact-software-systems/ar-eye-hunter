@@ -1,4 +1,9 @@
-import { useId, useState, useSyncExternalStore } from 'react';
+import {
+    useId,
+    useState,
+    useSyncExternalStore
+} from 'react';
+
 import { AreaPicker } from '../../controls/area-picker.tsx';
 import type { CompanionMovement } from '../../play/travelling-companion.ts';
 import { type GroundPoint, type WorldObject } from '../fjord-world.ts';
@@ -13,7 +18,7 @@ import {
     type LaunchSearch
 } from '../release/launch.ts';
 import type { Studio } from '../studio.ts';
-import { LaunchHeader } from './launch-header.tsx';
+import { LaunchHeader, useLaunchReturn } from './launch-header.tsx';
 import type { LaunchChoice, LaunchStudioProps } from './launch-studio.tsx';
 
 interface PlacementProps extends LaunchChoice, Pick<LaunchStudioProps, 'back' | 'cancel' | 'studio'> {}
@@ -26,6 +31,7 @@ export function LaunchPlacement(
     const [map, showMap] = useState(false);
     const [feedback, report] = useState('');
     const trial = history.at(-1);
+    const { button: mapButton, remember } = useLaunchReturn(map, '.launch-content');
     const view = studio.snapshot();
     const header = { busy: view.busy, cancel, back: map ? () => showMap(false) : back };
     function place(next: Launch, point: GroundPoint) {
@@ -37,8 +43,10 @@ export function LaunchPlacement(
     if (!trial || map) {
         return (
             <>
-                <LaunchHeader {...header} title={initial.kind + ' · Location'} />
-                <LaunchMap copy={trial ?? initial} place={place} />
+                <LaunchHeader key="location" {...header} title={initial.kind + ' · Location'} />
+                <div className="launch-content">
+                    <LaunchMap copy={trial ?? initial} place={place} />
+                </div>
             </>
         );
     }
@@ -52,23 +60,21 @@ export function LaunchPlacement(
                 {...header}
                 title={trial.kind === 'Vehicle' ? trial.item.travelDesign?.gait?.kind ?? trial.kind : trial.kind}
             />
-            <LaunchPreview trial={trial} studio={studio} />
-            <LaunchAdjust
-                trial={trial}
-                place={place}
-                undo={history.length > 1 ? undo : undefined}
-                map={() => showMap(true)}
-                feedback={feedback}
-                report={report}
-            />
-            <LaunchActions
-                companion={companion}
-                model={model}
-                source={source}
-                trial={trial}
-                studio={studio}
-                destination={destination}
-            />
+            <LaunchActions {...{ companion, model, source, trial, studio, destination }}>
+                <LaunchPreview trial={trial} studio={studio} />
+                <LaunchAdjust
+                    trial={trial}
+                    place={place}
+                    undo={history.length > 1 ? undo : undefined}
+                    map={() => {
+                        remember();
+                        showMap(true);
+                    }}
+                    mapButton={mapButton}
+                    feedback={feedback}
+                    report={report}
+                />
+            </LaunchActions>
         </>
     );
 }
@@ -109,11 +115,12 @@ interface AdjustProps {
     readonly place: (next: Launch, point: GroundPoint) => void;
     readonly undo: (() => void) | undefined;
     readonly map: () => void;
+    readonly mapButton: React.RefObject<HTMLButtonElement | null>;
     readonly feedback: string;
     readonly report: (feedback: string) => void;
 }
 
-function LaunchAdjust({ trial, place, undo, map, feedback, report }: AdjustProps) {
+function LaunchAdjust({ trial, place, undo, map, mapButton, feedback, report }: AdjustProps) {
     const { x, z, turns } = trial.item;
     function move(dx: number, dz: number, turn = false) {
         const point = { x: x + dx, z: z + dz, turns: turn ? (turns + 1) % 4 : turns };
@@ -128,7 +135,7 @@ function LaunchAdjust({ trial, place, undo, map, feedback, report }: AdjustProps
         <>
             <div className="row">
                 <strong>{trial.world.name} · {trial.surface} · {x}, {z} · {turns * 90}°</strong>
-                {trial.world.terrain && <button onClick={map}>Choose on map</button>}
+                {trial.world.terrain && <button ref={mapButton} onClick={map}>Choose on map</button>}
             </div>
             {feedback && <small role="status">{feedback}</small>}
             <div className="launch-adjust">
@@ -144,6 +151,7 @@ function LaunchAdjust({ trial, place, undo, map, feedback, report }: AdjustProps
 }
 
 interface ActionProps {
+    readonly children: React.ReactNode;
     readonly companion: CompanionMovement | undefined;
     readonly model: WorldObject;
     readonly source: WorldObject;
@@ -152,19 +160,13 @@ interface ActionProps {
     readonly destination: Destination;
 }
 
-function LaunchActions({ companion, model, source, trial, studio, destination }: ActionProps) {
+function LaunchActions({ children, companion, model, source, trial, studio, destination }: ActionProps) {
     const view = studio.snapshot();
     const choice = useSyncExternalStore(studio.companion.subscribe, studio.companion.snapshot);
     const warning = useId();
     const replacing = companion && !!choice.bond;
     const locked = view.busy || view.status !== 'Saved' || view.draftSaving;
-    const gait = trial.kind === 'Vehicle' ? trial.item.travelDesign?.gait : undefined;
-    const launch = gait
-        ? {
-            action: gait.kind === 'Crawl' ? 'Start crawling' : 'Start walking',
-            hint: 'Hold Forward or W and steer with the stick or A/D.'
-        }
-        : launches[trial.kind];
+    const launch = launchInstructions(trial);
     function release(play: boolean) {
         if (locked || studio.snapshot().busy) {
             return;
@@ -181,21 +183,24 @@ function LaunchActions({ companion, model, source, trial, studio, destination }:
     }
     return (
         <>
-            {companion
-                ? (
-                    <small id={warning}>
-                        {replacing
-                            ? 'Meet companion replaces your current companion and clears its personality, favourites, tricks and house. The old drawing stays at home.'
-                            : 'This spot is home. Meet your companion to travel together.'} Your original stays in{' '}
-                        {view.world.name}.
-                    </small>
-                )
-                : <small>{launch.hint} Your original stays in {view.world.name}.</small>}
-            {trial.item.disabledRules?.length
-                ? <small role="status">Reconnect missing rule targets in Build.</small>
-                : null}
-            {view.notice && <small role="status">{view.notice}</small>}
+            <div className="launch-content">
+                {children}
+                <small>
+                    {companion ? 'This spot is home. Meet your companion to travel together.' : launch.hint}{' '}
+                    Your original stays in {view.world.name}.
+                </small>
+                {trial.item.disabledRules?.length
+                    ? <small role="status">Reconnect missing rule targets in Build.</small>
+                    : null}
+                {view.notice && <small role="status">{view.notice}</small>}
+            </div>
             <div className="release-actions">
+                {replacing && (
+                    <small id={warning}>
+                        This replaces your current companion and clears its personality, favourites, tricks and house.
+                        The old drawing stays at home.
+                    </small>
+                )}
                 <button
                     aria-describedby={replacing ? warning : undefined}
                     disabled={locked || (!!companion && choice.busy)}
@@ -208,4 +213,14 @@ function LaunchActions({ companion, model, source, trial, studio, destination }:
             </div>
         </>
     );
+}
+
+function launchInstructions(trial: Launch) {
+    const gait = trial.kind === 'Vehicle' ? trial.item.travelDesign?.gait : undefined;
+    return gait
+        ? {
+            action: gait.kind === 'Crawl' ? 'Start crawling' : 'Start walking',
+            hint: 'Hold Forward or W and steer with the stick or A/D.'
+        }
+        : launches[trial.kind];
 }

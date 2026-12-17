@@ -3,7 +3,7 @@ import { useLayoutEffect, useRef, useState } from 'react';
 
 import type { RuleFocus } from '../rules/rule-editor.tsx';
 import type { WorldObject } from '../world/fjord-world.ts';
-import { LaunchHeader } from '../world/launch/launch-header.tsx';
+import { LaunchHeader, useLaunchReturn } from '../world/launch/launch-header.tsx';
 import { LaunchStudio } from '../world/launch/launch-studio.tsx';
 import type { Studio } from '../world/studio.ts';
 import { MotionPreview } from './motion-preview.tsx';
@@ -102,6 +102,7 @@ export function TravelWorkshop(props: TravelWorkshopProps) {
     const { studio, name, back, cancel } = props;
     const { view, original, model, change, keep, error, stale, busy, locked } = useTravelDraft(props);
     const [launching, launch] = useState(false);
+    const { button, remember } = useLaunchReturn(launching, 'dialog');
     if (launching && typeof model !== 'string') {
         return (
             <LaunchStudio
@@ -134,14 +135,7 @@ export function TravelWorkshop(props: TravelWorkshopProps) {
                             label={name + ' preview'}
                         />
                         <div className="recipe-fields">
-                            <TravelTools name={name} model={model} change={change} />
-                            {original.travelDesign?.wheels && model.travelDesign?.gait && (
-                                <small>Legs replace wheels on this design.</small>
-                            )}
-                            {original.travelDesign?.gait && model.travelDesign?.wheels && (
-                                <small>Wheels replace legs on this design.</small>
-                            )}
-
+                            <TravelTools original={original} name={name} model={model} change={change} />
                             {(stale || error) && (
                                 <small role="alert">{stale ? 'Drawing changed. Reopen the preview.' : error}</small>
                             )}
@@ -150,7 +144,13 @@ export function TravelWorkshop(props: TravelWorkshopProps) {
                                 busy={busy}
                                 locked={locked}
                                 keep={keep}
-                                chooseWorld={back ? () => launch(true) : undefined}
+                                worldButton={button}
+                                chooseWorld={back
+                                    ? () => {
+                                        remember();
+                                        launch(true);
+                                    }
+                                    : undefined}
                             />
                         </div>
                     </div>
@@ -164,10 +164,11 @@ interface TravelActionsProps {
     readonly busy: boolean;
     readonly locked: boolean;
     readonly keep: () => void;
+    readonly worldButton: React.RefObject<HTMLButtonElement | null>;
     readonly chooseWorld: (() => void) | undefined;
 }
 
-function TravelActions({ name, busy, locked, keep, chooseWorld }: TravelActionsProps) {
+function TravelActions({ name, busy, locked, keep, chooseWorld, worldButton }: TravelActionsProps) {
     const save = (
         <button className={chooseWorld ? undefined : 'primary'} disabled={locked} aria-busy={busy} onClick={keep}>
             <Save aria-hidden="true" />Keep {name}
@@ -181,7 +182,7 @@ function TravelActions({ name, busy, locked, keep, chooseWorld }: TravelActionsP
             <small>Keep {name} for later, or choose a world to play with a copy.</small>
             <div className="release-actions">
                 {save}
-                <button className="primary" disabled={locked} aria-busy={busy} onClick={chooseWorld}>
+                <button className="primary" disabled={locked} aria-busy={busy} ref={worldButton} onClick={chooseWorld}>
                     Choose world<ArrowRight aria-hidden="true" />
                 </button>
             </div>
@@ -190,7 +191,8 @@ function TravelActions({ name, busy, locked, keep, chooseWorld }: TravelActionsP
 }
 
 function TravelTools(
-    { name, model, change }: {
+    { original, name, model, change }: {
+        readonly original: WorldObject;
         readonly name: TravelControl | Gait;
         readonly model: WorldObject;
         readonly change: (item: WorldObject) => void;
@@ -202,6 +204,12 @@ function TravelTools(
             {(name === 'Drive' || name === 'Fly') && (canTransform(model)
                 ? <small role="status">Wings and wheels · Take flight or land while driving in solo play.</small>
                 : <button onClick={() => change(wingsAndWheels(model))}>Wings and wheels</button>)}
+            {original.travelDesign?.wheels && model.travelDesign?.gait && (
+                <small>Legs replace wheels on this design.</small>
+            )}
+            {original.travelDesign?.gait && model.travelDesign?.wheels && (
+                <small>Wheels replace legs on this design.</small>
+            )}
         </>
     );
 }

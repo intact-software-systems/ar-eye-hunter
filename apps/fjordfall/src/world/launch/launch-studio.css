@@ -19,3 +19,25 @@
 }
 .launch-source label { display: grid; gap: 4px; min-width: 0; }
 .launch-source label input { min-width: 0; width: 100%; }
+
+.launch-options:not([hidden]), .launch-details, .launch-content {
+    display: flex;
+    flex-direction: column;
+    min-height: 0;
+    gap: 12px;
+}
+.launch-details, .launch-content, .launch-options .launch-options {
+    overflow-y: auto;
+    overscroll-behavior: contain;
+    padding: 4px;
+}
+.launch-details > :not(.world-choices, .launch-options), .launch-content > * { flex-shrink: 0; }
+.launch-details .world-choices .world-filters { position: static; }
+.launch-details .world-choices { scroll-padding: 0; }
+dialog.swim-workshop:has(.launch-options) { overflow: hidden; gap: 8px; padding: 12px; }
+.launch-content + .release-actions { position: static; }
+.launch-content + .release-actions > :is(small, button:only-of-type) { grid-column: 1/-1; }
+@media (max-height: 500px) {
+    .launch-details .world-choices { overflow: visible; flex-shrink: 0; }
+    .launch-content, .launch-details, .launch-options:not([hidden]) { gap: 8px; }
+}

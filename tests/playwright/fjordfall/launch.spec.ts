@@ -88,7 +88,18 @@ test('launch chooser rejects dry ground for boats, cancels cleanly and places on
     await button(page, 'Boat').click();
     await button(page, 'Fjordfall · 0 objects').click();
     await expect(page.getByRole('alert')).toContainText(/water/i);
+    await button(page, 'Back').click();
+    await expect(button(page, 'Boat')).toBeFocused();
+    await button(page, 'Back').click();
+    await expect(button(page, 'Launch as…')).toBeFocused();
+    await button(page, 'Fly').click();
+    await button(page, 'Choose world').click();
+    await button(page, 'Back').click();
+    await expect(button(page, 'Choose world')).toBeFocused();
+    await button(page, 'Back').click();
+    await expect(button(page, 'Fly')).toBeFocused();
     await button(page, 'Cancel').click();
+    await expect(button(page, 'Bring to life')).toBeFocused();
     for (const name of ['Bring to life', 'Launch as…', 'Building', 'Fjordfall · 0 objects']) {
         await button(page, name).click();
     }
@@ -157,4 +168,60 @@ test('steer a trout over Sky Islands and reopen its original draft from Home', a
     await button(page, 'Open Fjordfall').click();
     await expect(name).toHaveValue('Luna');
     expect((await worldFile(page)).world).toEqual(original);
+});
+
+test('Companion keeps the chosen home in reach and restores each step in short landscape', async ({ page, hasTouch }) => {
+    await page.setViewportSize({ width: 568, height: 320 });
+    await page.goto('/#studio');
+    for (const name of ['Try the trout', 'Make 3D', 'Bring to life', 'Companion']) {
+        await button(page, name).click();
+    }
+
+    const workshop = page.getByLabel('Creation workshop', { exact: true });
+    const backgroundTaps = await workshop.evaluateHandle((canvas) => {
+        const taps: string[] = [];
+        canvas.addEventListener('pointerdown', (event) => taps.push(event.type));
+        canvas.addEventListener('click', (event) => taps.push(event.type));
+        return taps;
+    });
+    const home = button(page, 'Fjordfall · 0 objects');
+    const back = button(page, 'Back');
+    await expect(back).toBeFocused();
+    await home.click({ trial: true, timeout: 3000 });
+    await page.getByLabel('Companion name').fill('Finn');
+    await button(page, 'My worlds').click();
+    if (hasTouch) {
+        await home.scrollIntoViewIfNeeded();
+    }
+    else {
+        await page.keyboard.press('Tab');
+        await page.keyboard.press('Tab');
+        await expect(home).toBeFocused();
+    }
+    const homeTop = await home.evaluate((node) => node.getBoundingClientRect().top);
+    if (hasTouch) {
+        await home.tap();
+    }
+    else {
+        await page.keyboard.press('Enter');
+    }
+    await expect(back).toBeFocused();
+    await button(page, 'Turn creation').click();
+    await button(page, 'Undo placement').click();
+    const hint = page.getByText(/This spot is home/);
+    await hint.scrollIntoViewIfNeeded();
+    await expect(hint).toBeInViewport({ ratio: 1 });
+    await expect(button(page, 'Meet companion')).toBeInViewport({ ratio: 1 });
+    await back.click();
+    await expect(home).toBeFocused();
+    await expect(button(page, 'My worlds')).toHaveAttribute('aria-pressed', 'true');
+    expect(await home.evaluate((node) => node.getBoundingClientRect().top)).toBeCloseTo(homeTop, 0);
+    await expect(page.getByLabel('Companion name')).toHaveValue('Finn');
+    await back.click();
+    await expect(button(page, 'Companion')).toBeFocused();
+    await page.keyboard.press('Enter');
+    await page.keyboard.press('Escape');
+    await expect(button(page, 'Bring to life')).toBeFocused();
+    expect(await backgroundTaps.jsonValue()).toEqual([]);
+    expect((await worldFile(page)).world.objects).toEqual([]);
 });

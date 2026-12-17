@@ -1,5 +1,6 @@
 import { Waves } from 'lucide-react';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+
 import type { Gait, TravelControl } from '../abilities/travel-design.ts';
 import { TravelWorkshop } from '../abilities/travel-workshop.tsx';
 import type { SoundBank } from '../controls/sound-bank.ts';
@@ -11,7 +12,7 @@ import { LaunchStudio } from '../world/launch/launch-studio.tsx';
 import type { Studio } from '../world/studio.ts';
 import { toSwimEditWorld } from './edit-swimming.tsx';
 import { FinButton } from './fin-editor.tsx';
-import { motionPreview, type QuickMotion } from './motion-picker.tsx';
+import { motionPreview, useMotionFocus, type QuickMotion } from './motion-picker.tsx';
 import { prepareIsland, swimTrial, type SwimRecipe } from './prepare-island.ts';
 import { useWorkshopNavigation } from './use-workshop-navigation.ts';
 import { Awakening, WorkshopChoices, WorkshopControls, WorkshopPreview } from './workshop-choices.tsx';
@@ -25,6 +26,7 @@ export interface WorkshopProps {
 }
 
 interface SessionProps extends WorkshopProps {
+    readonly dialog: React.RefObject<HTMLDialogElement | null>;
     readonly close: () => void;
     readonly recipe: SwimRecipe;
     readonly change: (recipe: SwimRecipe) => void;
@@ -48,14 +50,20 @@ export function SwimWorkshop(props: WorkshopProps) {
             props.audio.cue('Release');
         }
         setOpen(true);
-        dialog.current!.showModal();
+        dialog.current?.showModal();
     }
     return (
         <>
             {editing
                 ? <FinButton item={props.item} open={show} disabled={false} />
                 : (
-                    <button className="primary" onClick={show}>
+                    <button
+                        className="primary"
+                        onClick={(event) => {
+                            event.currentTarget.focus();
+                            show();
+                        }}
+                    >
                         <Waves />Bring to life
                     </button>
                 )}
@@ -74,6 +82,7 @@ export function SwimWorkshop(props: WorkshopProps) {
                 {open && (
                     <WorkshopSession
                         {...props}
+                        dialog={dialog}
                         recipe={recipe}
                         change={change}
                         close={() => dialog.current?.close()}
@@ -164,6 +173,7 @@ function WorkshopSession(props: SessionProps) {
     const workshop = useWorkshop(props);
     const { greeting, welcome, finish, replay } = useGreeting(workshop);
     const { studio, source, close, launching, launch, back, recipes, step, area } = workshop;
+    useMotionFocus(props.dialog, launching ?? workshop.travel);
     if (workshop.face) {
         return <FaceWorkshop studio={studio} source={source} close={close} back={() => workshop.showFace(false)} />;
     }

@@ -1,4 +1,5 @@
-import { useState } from 'react';
+import { useLayoutEffect, useRef, useState } from 'react';
+
 import type { CompanionMovement } from '../../play/travelling-companion.ts';
 import { Thumbnail } from '../../rules/target-picker.tsx';
 import { starterTerrain } from '../../terrain/starter-terrain.ts';
@@ -114,39 +115,85 @@ export function LaunchStudio({ studio, source, back, cancel, travel }: LaunchStu
         }
         choose(undefined);
     }
-    if (choice) {
-        return <LaunchPlacement {...choice} studio={studio} back={cancelPlacement} cancel={cancel} />;
-    }
+
     return (
         <>
-            <LaunchHeader
-                busy={view.busy}
-                back={previous}
-                title={companion ? 'Choose home' : kind ? 'Choose world' : 'Launch as…'}
-                cancel={cancel}
-            />
-            <div className="launch-source">
-                <Thumbnail item={model} />
-                {companion
-                    ? (
-                        <label>
-                            Companion name<input
-                                maxLength={48}
-                                placeholder={source.name}
-                                value={name}
-                                onChange={(event) => rename(event.target.value)}
-                            />
-                        </label>
-                    )
-                    : <strong>{source.name}</strong>}
-                <small>{launchHint(kind, model, companion)}</small>
-            </div>
-            {companion && <MovementPicker movement={movement} choose={setMovement} disabled={view.busy} />}
-            {error && <small role="alert" className="warning">{error}</small>}
-            {kind
-                ? <WorldChoices worlds={worlds} locked={view.busy} open={select} create={select} />
-                : <LaunchTypes choose={choose} />}
+            {choice && <LaunchPlacement {...choice} studio={studio} back={cancelPlacement} cancel={cancel} />}
+            <LaunchOptions hidden={!!choice}>
+                <LaunchHeader
+                    key={kind}
+                    busy={view.busy}
+                    back={previous}
+                    title={companion ? 'Choose home' : kind ? 'Choose world' : 'Launch as…'}
+                    cancel={cancel}
+                />
+                <div className="launch-details">
+                    <LaunchSource
+                        model={model}
+                        source={source}
+                        companion={companion}
+                        name={name}
+                        rename={rename}
+                        kind={kind}
+                    />
+                    {companion && <MovementPicker movement={movement} choose={setMovement} disabled={view.busy} />}
+                    {error && <small role="alert" className="warning">{error}</small>}
+                    {kind && <WorldChoices worlds={worlds} locked={view.busy} open={select} create={select} />}
+                    {!travel && (
+                        <LaunchOptions hidden={!!kind}>
+                            <LaunchTypes choose={choose} />
+                        </LaunchOptions>
+                    )}
+                </div>
+            </LaunchOptions>
         </>
+    );
+}
+
+function LaunchOptions({ hidden, children }: { readonly hidden: boolean; readonly children: React.ReactNode; }) {
+    const opener = useRef<HTMLButtonElement | null>(null);
+    useLayoutEffect(() => {
+        if (!hidden) {
+            opener.current?.focus({ preventScroll: true });
+        }
+    }, [hidden]);
+    return (
+        <div
+            className="launch-options"
+            hidden={hidden}
+            onClickCapture={(event) => {
+                if (event.target instanceof Element) {
+                    opener.current = event.target.closest('button');
+                }
+            }}
+        >
+            {children}
+        </div>
+    );
+}
+
+interface LaunchSourceProps extends Pick<PlacementInput, 'model' | 'source' | 'kind' | 'companion'> {
+    readonly name: string;
+    readonly rename: (name: string) => void;
+}
+function LaunchSource({ model, source, kind, companion, name, rename }: LaunchSourceProps) {
+    return (
+        <div className="launch-source">
+            <Thumbnail item={model} />
+            {companion
+                ? (
+                    <label>
+                        Companion name<input
+                            maxLength={48}
+                            placeholder={source.name}
+                            value={name}
+                            onChange={(event) => rename(event.target.value)}
+                        />
+                    </label>
+                )
+                : <strong>{source.name}</strong>}
+            <small>{launchHint(kind, model, companion)}</small>
+        </div>
     );
 }
 

@@ -199,6 +199,7 @@ test('try a distant building site, back out of a map change and cancel without c
     await map.press('Shift+ArrowLeft');
     await button(page, 'Back').click();
     await expect(site).toHaveText(moved);
+    await expect(button(page, 'Choose on map')).toBeFocused();
     await button(page, 'Undo placement').click();
     await expect(site).toHaveText(initial);
     await button(page, 'Cancel').click();

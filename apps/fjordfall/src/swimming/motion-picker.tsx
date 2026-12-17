@@ -7,7 +7,7 @@ import {
     MoveHorizontal,
     RotateCw
 } from 'lucide-react';
-import { useMemo } from 'react';
+import { useLayoutEffect, useMemo, useRef } from 'react';
 
 import { AbilityIcon } from '../abilities/ability-icon.tsx';
 import { gaits, type Gait, type TravelControl } from '../abilities/travel-design.ts';
@@ -77,8 +77,8 @@ export function MotionPicker(props: PickerProps) {
                 <button onClick={props.face}>
                     <Eye />Face
                 </button>
-                <button onClick={props.companion}>Companion</button>
-                <button onClick={launch}>Launch as…</button>
+                <button data-motion="Companion" onClick={props.companion}>Companion</button>
+                <button data-motion="Choose" onClick={launch}>Launch as…</button>
                 <button onClick={recipes}>More recipes</button>
             </div>
             {previewing && <button onClick={toggle}>{paused ? 'Resume preview' : 'Pause preview'}</button>}
@@ -122,14 +122,14 @@ function MotionGrid({ swim, travel, choice, choose, swimming }: MotionGridProps)
             <button onClick={swim} aria-pressed={swimming}>
                 <Fish />Swim
             </button>
-            <button onClick={() => travel('Fly')}>
+            <button data-motion="Fly" onClick={() => travel('Fly')}>
                 <AbilityIcon name="Fly" />Fly
             </button>
-            <button onClick={() => travel('Drive')}>
+            <button data-motion="Drive" onClick={() => travel('Drive')}>
                 <AbilityIcon name="Drive" />Drive
             </button>
             {gaits.map((name) => (
-                <button key={name} onClick={() => travel(name)}>
+                <button key={name} data-motion={name} onClick={() => travel(name)}>
                     {name === 'Crawl' ? <Bug /> : <Footprints />}
                     {name}
                 </button>
@@ -146,4 +146,31 @@ function MotionGrid({ swim, travel, choice, choose, swimming }: MotionGridProps)
             ))}
         </div>
     );
+}
+
+export function useMotionFocus(dialog: React.RefObject<HTMLDialogElement | null>, motion: string | undefined) {
+    const previous = useRef<string | undefined>(undefined);
+    const scroll = useRef(0);
+    useLayoutEffect(() => {
+        const panel = dialog.current;
+        if (!panel) {
+            return;
+        }
+        if (motion) {
+            previous.current = motion;
+            panel.scrollTop = 0;
+        }
+        else if (previous.current) {
+            panel.scrollTop = scroll.current;
+            panel.querySelector<HTMLButtonElement>('[data-motion="' + previous.current + '"]')?.focus();
+            previous.current = undefined;
+        }
+        function remember() {
+            scroll.current = dialog.current?.scrollTop ?? 0;
+        }
+        if (!motion) {
+            panel.addEventListener('click', remember, true);
+            return () => panel.removeEventListener('click', remember, true);
+        }
+    }, [dialog, motion]);
 }
