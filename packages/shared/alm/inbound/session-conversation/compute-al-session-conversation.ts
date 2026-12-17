@@ -249,7 +249,8 @@ export function computeALSessionDue(input: ComputeALSessionDueInput): ALSessionD
 
 /**
  * What a skip tells: a record that passed nothing yet starts the conversation at the first copy above its lowest gap,
- * which it tells once, from 1, whatever it held of the sequences below; every other gap given up is told as such.
+ * which it tells once, from 1, whatever it held of the sequences below; every other gap given up is told as such. A
+ * notice it already holds is of a held copy above that gap, so it tells no start.
  */
 function toSkipNotices(
     conversation: ALSessionConversation,
@@ -259,7 +260,7 @@ function toSkipNotices(
     if (lowest === undefined) {
         return [];
     }
-    if (conversation.lastContiguousSeq > 0 || conversation.notices.length > 0) {
+    if (conversation.lastContiguousSeq > 0) {
         return skipped.map((gap) => toNotice(gap, 'gave-up', gap));
     }
     const startSeq = Math.min(...conversation.bufferedSeqs.filter((heldSeq) => heldSeq > lowest.to));
