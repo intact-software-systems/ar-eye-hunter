@@ -18,7 +18,7 @@ function conversation(
         lastContiguousSeq,
         bufferedSeqs,
         updatedAtMs: NOW_MS - 1_000,
-        gaps: gaps.map(([fromSeq, throughSeq]) => ({ fromSeq, throughSeq }))
+        gaps: gaps.map(([from, to]) => ({ from, to }))
     };
 }
 
@@ -27,6 +27,8 @@ interface ArrivalCase {
     readonly before: ALSessionConversation | undefined;
     readonly copy: ALSessionArrival;
     readonly startOwed?: boolean;
+    /** Absent, every held copy is live and waits on the sequence before it. */
+    readonly liveHeldWaitedSeqs?: Readonly<Record<number, number>>;
     readonly status: string;
     readonly after: ALSessionConversation;
     readonly releasableSeqs: readonly number[];
@@ -38,6 +40,8 @@ function expectArrival(arrival: ArrivalCase): void {
         conversation: arrival.before,
         copy: arrival.copy,
         startOwed: arrival.startOwed ?? false,
+        liveHeldWaitedSeqs: arrival.liveHeldWaitedSeqs ??
+            Object.fromEntries((arrival.before?.bufferedSeqs ?? []).map((seq) => [seq, seq - 1])),
         nowMs: NOW_MS
     });
 
@@ -76,6 +80,15 @@ describe('an arrival: every open gap loses what lies after the copy\'s prior up 
             status: 'in-order',
             after: conversation(4, [], []),
             releasableSeqs: [4],
+            missingRanges: []
+        },
+        {
+            name: 'a held copy the record says was sent to others is let go: the records contradict each other',
+            before: conversation(1, [3, 4], [[2, 2]]),
+            copy: { seq: 6, priorSeq: 1 },
+            status: 'omitted',
+            after: conversation(6, [], []),
+            releasableSeqs: [],
             missingRanges: []
         },
         {
@@ -212,6 +225,36 @@ describe('the position: the highest known sequence below the lowest open gap', (
             missingRanges: []
         },
         {
+            name: 'stops below a held copy whose slot is gone past sequences sent to others while a live one waits on it',
+            before: conversation(2, [5, 6], [[3, 3]]),
+            copy: { seq: 3, priorSeq: 2 },
+            liveHeldWaitedSeqs: { 6: 5 },
+            status: 'in-order',
+            after: conversation(3, [5, 6], []),
+            releasableSeqs: [],
+            missingRanges: []
+        },
+        {
+            name: 'passes a held copy whose slot is gone from the sequence before it, releasing the live one that waits on it',
+            before: conversation(2, [4, 5], [[3, 3]]),
+            copy: { seq: 3, priorSeq: 2 },
+            liveHeldWaitedSeqs: { 5: 4 },
+            status: 'in-order',
+            after: conversation(5, [], []),
+            releasableSeqs: [5],
+            missingRanges: []
+        },
+        {
+            name: 'passes a held copy whose slot is gone where no delivery waits on it, as one a newer message replaced',
+            before: conversation(2, [4, 5], [[3, 3]]),
+            copy: { seq: 3, priorSeq: 2 },
+            liveHeldWaitedSeqs: { 5: 3 },
+            status: 'in-order',
+            after: conversation(5, [], []),
+            releasableSeqs: [5],
+            missingRanges: []
+        },
+        {
             name: 'releases a held copy whose record named the sequence it followed',
             before: conversation(2, [5], [[3, 3]]),
             copy: { seq: 3, priorSeq: 2 },
@@ -229,6 +272,7 @@ describe('the limits an arrival is refused at', () => {
             conversation: undefined,
             copy: { seq: 300, priorSeq: undefined },
             startOwed: false,
+            liveHeldWaitedSeqs: {},
             nowMs: NOW_MS
         })).toEqual({ status: 'resync-required' });
     });
@@ -241,6 +285,7 @@ describe('the limits an arrival is refused at', () => {
             conversation: conversation(1, held, gaps),
             copy: { seq: 4, priorSeq: 3 },
             startOwed: false,
+            liveHeldWaitedSeqs: Object.fromEntries(held.map((seq) => [seq, seq - 1])),
             nowMs: NOW_MS
         })).toEqual({ status: 'resync-required' });
     });

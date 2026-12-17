@@ -9,6 +9,7 @@ import {
     type ALOrderingTrackStartInput
 } from '../admission/is-al-ordering-track-start-owed.ts';
 import type { ALOrderingObserver } from '../admission/resolve-al-ordering-observer-role.ts';
+import { toALSessionConversation, toALSessionConversationAt } from '../session-conversation/al-session-conversation.ts';
 
 /** A gap timer's range, and the copy that revealed it with what that copy's plan says. */
 export interface ALOrderingHeldStartRangeInput {
@@ -79,12 +80,15 @@ export function computeALOrderingHeldEntry(input: ComputeALOrderingHeldEntryInpu
     if (!input.heldStart || snapshot?.lastContiguousSeq !== 0 || passedSeq === undefined) {
         return undefined;
     }
+    // A session's conversation keeps the gaps the new position has not passed.
+    const toNextSnapshot = (next: ALOrderingTrackSnapshot) =>
+        input.observer === 'addressed' ? toALSessionConversationAt(toALSessionConversation(snapshot).gaps, next) : next;
     const [lowest, ...successors] = input.live;
     if (lowest === undefined) {
         return {
             kind: 'passed',
             trackKey,
-            nextSnapshot: { lastContiguousSeq: passedSeq, bufferedSeqs: [], updatedAtMs: input.nowMs }
+            nextSnapshot: toNextSnapshot({ lastContiguousSeq: passedSeq, bufferedSeqs: [], updatedAtMs: input.nowMs })
         };
     }
     const liveSeqs = input.live.map((copy) => copy.seq);
@@ -107,6 +111,8 @@ export function computeALOrderingHeldEntry(input: ComputeALOrderingHeldEntryInpu
         snapshot: { ...snapshot, bufferedSeqs: successors.map((copy) => copy.seq) },
         nowMs: input.nowMs,
         trackTtlMs: input.trackTtlMs,
+        // An entry takes no arrival, so the session's arrival rule and its live copies are not read.
+        liveHeldWaitedSeqs: {},
         bufferedPriorSeqs: {
             ...priorSeqs,
             ...Object.fromEntries(Object.entries(passed).map(([seq, priorSeq]) => [seq, [priorSeq]]))
@@ -129,7 +135,7 @@ export function computeALOrderingHeldEntry(input: ComputeALOrderingHeldEntryInpu
             lastContiguousSeq,
             releasableSeqs: [observation.seq, ...observation.releasableSeqs]
         },
-        nextSnapshot: { ...nextSnapshot, lastContiguousSeq },
+        nextSnapshot: toNextSnapshot({ ...nextSnapshot, lastContiguousSeq }),
         passedPriorSeqs: Object.fromEntries(
             Object.entries(passed).filter(([seq]) => observation.releasableSeqs.includes(Number(seq)))
         ),

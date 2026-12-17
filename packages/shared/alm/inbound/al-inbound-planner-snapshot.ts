@@ -12,7 +12,7 @@ import {
     computeALSupersedenceObservation,
     type ALSupersedenceAcceptance
 } from '../compute-al-supersedence-observation.ts';
-import { toALInboundBufferedPriorSeqs } from './admission/al-inbound-delivery-progress.ts';
+import { computeALInboundWaitedSeq, toALInboundBufferedPriorSeqs } from './admission/al-inbound-delivery-progress.ts';
 import { isALInboundDeliveringPlan } from './admission/al-inbound-not-subscribed-plan.ts';
 import { toALOrderingTrackStartInput } from './admission/is-al-ordering-track-start-owed.ts';
 import {
@@ -37,6 +37,7 @@ import type { ALInboundOrderedDelivery } from './al-inbound-ordered-delivery.ts'
 import type { ALInboundResolvedDeliverySnapshot } from './al-inbound-ordering-validation.ts';
 import { toALInboundSourcePeerId } from './al-inbound-source-validation.ts';
 import { toALInboundFirstAdmission, type ALInboundLiveIdMarkerRead } from './lane/al-inbound-live-id-marker.ts';
+import { toALObservedOrderingSnapshot } from './session-conversation/al-session-conversation.ts';
 
 export interface ALInboundPlannerSnapshot {
     readonly msg: ALMessage;
@@ -222,6 +223,10 @@ export function computeALInboundOrderingAcceptance(
             observer: read.orderingObserver,
             lastContiguousSeq: read.orderingSnapshot?.lastContiguousSeq ?? 0
         }),
+        liveHeldWaitedSeqs: Object.fromEntries(read.bufferedSnapshots.map((copy) => [
+            copy.seq,
+            computeALInboundWaitedSeq(copy.plan.orderingRuntime, copy.seq)
+        ])),
         apply,
         role: resolveALOrderingObserverRole({
             msg: read.msg,
@@ -329,7 +334,7 @@ export function toALInboundAdmissionRead(observed: ToALInboundAdmissionReadInput
         dedupExpiresAt,
         claimHolderPeerId: claim?.holderPeerId,
         orderingTrackKey: ordering.trackKey,
-        orderingSnapshot: ordering.snapshot,
+        orderingSnapshot: toALObservedOrderingSnapshot(ordering.snapshot, orderingObserver),
         orderingTrackEvicted: ordering.evicted,
         orderingTrackTtlMs: observed.orderingTrackTtlMs,
         supersedenceTrackTtlMs: observed.supersedenceTrackTtlMs,

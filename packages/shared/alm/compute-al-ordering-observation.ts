@@ -14,8 +14,14 @@ import {
     type ALOrderingMissingSpan,
     type ALOrderingObserver
 } from './inbound/admission/resolve-al-ordering-observer-role.ts';
+import {
+    toALSessionConversation,
+    toALSessionConversationAt
+} from './inbound/session-conversation/al-session-conversation.ts';
+import { computeALSessionArrival } from './inbound/session-conversation/compute-al-session-conversation.ts';
 
 export interface ComputeALOrderingObservationInput {
+    /** The track as the observer reads it (`toALObservedOrderingSnapshot`): at a session, its conversation's record. */
     readonly snapshot: ALOrderingTrackSnapshot | undefined;
     readonly msg: ALMessage;
     readonly nowMs: number;
@@ -32,6 +38,11 @@ export interface ComputeALOrderingObservationInput {
      * at the WS server every stored copy has an entry, so the entries name the copies still stored.
      */
     readonly bufferedPriorSeqs: Readonly<Record<number, readonly number[]>>;
+    /**
+     * At a session, each buffered copy whose slot is live, by its sequence, and the sequence its delivery waits on
+     * (`computeALSessionArrival`); the WS server reads none.
+     */
+    readonly liveHeldWaitedSeqs: Readonly<Record<number, number>>;
     /** Whether the store evicted this track's snapshot at its cap: a position it forgot, not one it never held. */
     readonly evictedTrack: boolean;
     /** Whether the copy's plan supersedes by latest-wins: a predecessor it replaced was never owed to anyone. */
@@ -66,9 +77,10 @@ const UNTRACKED: ALOrderingAcceptance = Object.freeze({
 /**
  * A recipient opens a recorded track at its first copy (`entered`) unless that copy's record names sends before it that
  * the recipient is owed and can still ask for: then it opens the track at position 0 and asks the gap up to the
- * record's prior. It delivers a copy whose record names its own position as the prior (`omitted`), and asks for a gap
- * that ends at a prior ahead of it. A prior behind its position, or `0` on a track it holds, says nothing it does not
- * know, so today's rule from its own position applies, as it does to a copy no authority recorded.
+ * record's prior. A session takes each later copy by its conversation's arrival rule (`computeALSessionArrival`). The
+ * WS server delivers a copy whose prior is its own position (`omitted`), and asks for a gap that ends at a prior ahead
+ * of it. A prior behind its position, or `0` on a track it holds, says nothing it does not know, so today's rule from
+ * its own position applies, as it does to a copy no authority recorded.
  */
 export function computeALOrderingObservation(input: ComputeALOrderingObservationInput): ALOrderingAcceptance {
     const track = toOrderingTrack(input);
@@ -83,7 +95,10 @@ export function computeALOrderingObservation(input: ComputeALOrderingObservation
     if ((snapshot?.bufferedSeqs.length ?? 0) > AL_MESSAGE_RESOURCE_LIMITS.bufferedMessages) {
         return toOrderingNoop(track, 'resync-required');
     }
-    if (track.priorSeq !== undefined && snapshot === undefined && !isALOrderingTrackStartOwed(input)) {
+    if (
+        input.observer === 'every-track' && track.priorSeq !== undefined && snapshot === undefined &&
+        !isALOrderingTrackStartOwed(input)
+    ) {
         return computeContiguousOrdering(track, 'entered');
     }
     if (snapshot && seq <= snapshot.lastContiguousSeq) {
@@ -92,7 +107,7 @@ export function computeALOrderingObservation(input: ComputeALOrderingObservation
     if (snapshot?.bufferedSeqs.includes(seq)) {
         return toOrderingNoop(track, 'duplicate');
     }
-    return computeTrackedOrdering(track);
+    return input.observer === 'addressed' ? computeSessionOrdering(track) : computeTrackedOrdering(track);
 }
 
 /**
@@ -132,12 +147,45 @@ function toOrderingTrack(input: ComputeALOrderingObservationInput): ALOrderingTr
     };
 }
 
-/** A tracked copy above the receiver's position: in order, an omission, or a gap ending at the record's prior. */
+/** A session's copy above its position, taken by its conversation's arrival rule. */
+function computeSessionOrdering(track: ALOrderingTrackInput): ALOrderingAcceptance {
+    const { input, seq } = track;
+    const step = computeALSessionArrival({
+        conversation: track.snapshot && toALSessionConversation(track.snapshot),
+        copy: { seq, priorSeq: track.priorSeq },
+        startOwed: isALOrderingTrackStartOwed(input),
+        liveHeldWaitedSeqs: input.liveHeldWaitedSeqs,
+        nowMs: input.nowMs
+    });
+    if (step.status === 'resync-required') {
+        return toOrderingNoop(track, 'resync-required');
+    }
+    const held = step.status === 'gap';
+    const lastContiguousSeq = held
+        ? track.snapshot?.lastContiguousSeq ?? 0
+        : input.apply
+        ? step.next.lastContiguousSeq
+        : seq;
+    return {
+        observation: {
+            status: step.status,
+            trackKey: track.trackKey,
+            seq,
+            expectedSeq: held ? track.expectedSeq : Math.min(Number.MAX_SAFE_INTEGER, lastContiguousSeq + 1),
+            lastContiguousSeq,
+            missingRanges: step.missingRanges,
+            releasableSeqs: step.releasableSeqs,
+            ...toPriorSeq(track)
+        },
+        nextSnapshot: input.apply ? step.next : track.snapshot
+    };
+}
+
+/** The WS server's copy above its position: in order, an omission, or a gap ending at the carrier's prior. */
 function computeTrackedOrdering(track: ALOrderingTrackInput): ALOrderingAcceptance {
     const lastContiguousSeq = track.snapshot?.lastContiguousSeq ?? 0;
     const missing = computeALOrderingMissingSpan({
         msg: track.input.msg,
-        observer: track.input.observer,
         seq: track.seq,
         priorSeq: track.priorSeq,
         lastContiguousSeq,
@@ -263,10 +311,14 @@ function computeGapOrdering(track: ALOrderingTrackInput, missing: ALOrderingMiss
     };
 }
 
-/** A witness delivers nothing: its position moves to the copy, and a buffered copy at or below it is let go. */
+/**
+ * A witness delivers nothing: its position moves to the copy, and a buffered copy or a gap at or below it is let go.
+ * Only a session witnesses.
+ */
 function computeWitnessedOrdering(track: ALOrderingTrackInput): ALOrderingAcceptance {
     const lastContiguousSeq = Math.max(track.snapshot?.lastContiguousSeq ?? 0, track.seq);
     const bufferedSeqs = (track.snapshot?.bufferedSeqs ?? []).filter((seq) => seq > lastContiguousSeq);
+    const gaps = track.snapshot ? toALSessionConversation(track.snapshot).gaps : [];
     return {
         observation: {
             status: 'witnessed',
@@ -279,7 +331,7 @@ function computeWitnessedOrdering(track: ALOrderingTrackInput): ALOrderingAccept
             ...toPriorSeq(track)
         },
         nextSnapshot: track.input.apply
-            ? { lastContiguousSeq, bufferedSeqs, updatedAtMs: track.input.nowMs }
+            ? toALSessionConversationAt(gaps, { lastContiguousSeq, bufferedSeqs, updatedAtMs: track.input.nowMs })
             : track.snapshot
     };
 }

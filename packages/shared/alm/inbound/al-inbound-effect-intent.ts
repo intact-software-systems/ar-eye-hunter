@@ -191,11 +191,13 @@ function isAuthorityRefusalNackReason(reason: ALNackReason): boolean {
 function toRepairEffects(
     input: ALInboundControlEffectInput
 ): readonly ALInboundEffectIntent[] {
-    if (!input.plan.repair.enabled && input.plan.orderingRuntime.status !== 'gap') {
+    const asksForGap = input.plan.orderingRuntime.status === 'gap' &&
+        input.plan.orderingRuntime.missingRanges.length > 0;
+    if (!input.plan.repair.enabled && !asksForGap) {
         return [];
     }
     const toPeerId = input.plan.nack.toPeerId ?? input.fromPeerId;
-    const reason: ALRepairReason = input.plan.orderingRuntime.status === 'gap' ? 'missing-seq' : 'retransmit';
+    const reason: ALRepairReason = asksForGap ? 'missing-seq' : 'retransmit';
     return [{
         effectId: toALInboundEffectId([
             'repair',

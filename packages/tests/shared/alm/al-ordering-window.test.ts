@@ -1,9 +1,10 @@
 import type { ALMessage } from '@shared/al-contracts/al-contract.ts';
-import type { ALOrderingObserverRole, ALOrderingTrackSnapshot } from '@shared/al-contracts/al-runtime.ts';
+import type { ALOrderingObserverRole } from '@shared/al-contracts/al-runtime.ts';
 import {
     computeALOrderingObservation,
     type ALOrderingAcceptance
 } from '@shared/alm/compute-al-ordering-observation.ts';
+import type { ALSessionConversation } from '@shared/alm/inbound/session-conversation/al-session-conversation.ts';
 import {
     describe,
     expect,
@@ -16,6 +17,7 @@ const AS_RECIPIENT = {
     observer: 'addressed',
     selfPeerId: 'receiver',
     bufferedPriorSeqs: {},
+    liveHeldWaitedSeqs: {},
     evictedTrack: false,
     latestWins: false,
     repairsGaps: true
@@ -70,11 +72,12 @@ describe('AL ordering repair window', () => {
     it('states a gap of 2..5 with 3 buffered as the ranges 2-2 and 4-5', () => {
         const result = computeALOrderingObservation({
             msg: orderedMessage(6),
-            snapshot: { lastContiguousSeq: 1, bufferedSeqs: [3], updatedAtMs: 1_000 },
+            snapshot: { lastContiguousSeq: 1, bufferedSeqs: [3], updatedAtMs: 1_000, gaps: [{ from: 2, to: 2 }] },
             nowMs: 1_001,
             trackTtlMs: 60_000,
             apply: true,
-            ...AS_RECIPIENT
+            ...AS_RECIPIENT,
+            liveHeldWaitedSeqs: { 3: 2 }
         });
 
         expect(result.observation).toMatchObject({
@@ -84,14 +87,20 @@ describe('AL ordering repair window', () => {
             missingRanges: [{ from: 2, to: 2 }, { from: 4, to: 5 }],
             releasableSeqs: []
         });
-        expect(result.nextSnapshot).toEqual({ lastContiguousSeq: 1, bufferedSeqs: [3, 6], updatedAtMs: 1_001 });
+        expect(result.nextSnapshot).toEqual({
+            lastContiguousSeq: 1,
+            bufferedSeqs: [3, 6],
+            updatedAtMs: 1_001,
+            gaps: [{ from: 2, to: 2 }, { from: 4, to: 5 }]
+        });
     });
 
     it('bounds a later gap without changing the observed track', () => {
         const snapshot = Object.freeze({
             lastContiguousSeq: 8,
             bufferedSeqs: Object.freeze([10, 12]),
-            updatedAtMs: 1_000
+            updatedAtMs: 1_000,
+            gaps: Object.freeze([{ from: 9, to: 9 }, { from: 11, to: 11 }])
         });
         const result = computeALOrderingObservation({
             msg: orderedMessage(1_000),
@@ -104,7 +113,12 @@ describe('AL ordering repair window', () => {
 
         expect(result.observation).toMatchObject({ status: 'resync-required', expectedSeq: 9, missingRanges: [] });
         expect(result.nextSnapshot).toBeUndefined();
-        expect(snapshot).toEqual({ lastContiguousSeq: 8, bufferedSeqs: [10, 12], updatedAtMs: 1_000 });
+        expect(snapshot).toEqual({
+            lastContiguousSeq: 8,
+            bufferedSeqs: [10, 12],
+            updatedAtMs: 1_000,
+            gaps: [{ from: 9, to: 9 }, { from: 11, to: 11 }]
+        });
     });
 
     it('does not enumerate an oversized retained sequence collection', () => {
@@ -128,10 +142,11 @@ describe('AL ordering repair window', () => {
     });
 
     it('releases sparse retained messages only as their predecessors arrive', () => {
-        const snapshot: ALOrderingTrackSnapshot = Object.freeze({
+        const snapshot: ALSessionConversation = Object.freeze({
             lastContiguousSeq: 1,
             bufferedSeqs: Object.freeze([3, 4, 6]),
-            updatedAtMs: 1_000
+            updatedAtMs: 1_000,
+            gaps: Object.freeze([{ from: 2, to: 2 }, { from: 5, to: 5 }])
         });
         const first = computeALOrderingObservation({
             msg: orderedMessage(2),
@@ -139,7 +154,8 @@ describe('AL ordering repair window', () => {
             nowMs: 1_001,
             trackTtlMs: 60_000,
             apply: true,
-            ...AS_RECIPIENT
+            ...AS_RECIPIENT,
+            liveHeldWaitedSeqs: toLiveHeldWaitedSeqs(snapshot)
         });
         const second = computeALOrderingObservation({
             msg: orderedMessage(5),
@@ -147,13 +163,19 @@ describe('AL ordering repair window', () => {
             nowMs: 1_002,
             trackTtlMs: 60_000,
             apply: true,
-            ...AS_RECIPIENT
+            ...AS_RECIPIENT,
+            liveHeldWaitedSeqs: { 6: 5 }
         });
 
         expect(first.observation.releasableSeqs).toEqual([3, 4]);
-        expect(first.nextSnapshot).toEqual({ lastContiguousSeq: 4, bufferedSeqs: [6], updatedAtMs: 1_001 });
+        expect(first.nextSnapshot).toEqual({
+            lastContiguousSeq: 4,
+            bufferedSeqs: [6],
+            updatedAtMs: 1_001,
+            gaps: [{ from: 5, to: 5 }]
+        });
         expect(second.observation.releasableSeqs).toEqual([6]);
-        expect(second.nextSnapshot).toEqual({ lastContiguousSeq: 6, bufferedSeqs: [], updatedAtMs: 1_002 });
+        expect(second.nextSnapshot).toEqual({ lastContiguousSeq: 6, bufferedSeqs: [], updatedAtMs: 1_002, gaps: [] });
         expect(snapshot.bufferedSeqs).toEqual([3, 4, 6]);
     });
 
@@ -161,7 +183,8 @@ describe('AL ordering repair window', () => {
         const snapshot = Object.freeze({
             lastContiguousSeq: 4,
             bufferedSeqs: Object.freeze([6]),
-            updatedAtMs: 1_000
+            updatedAtMs: 1_000,
+            gaps: Object.freeze([{ from: 5, to: 5 }])
         });
         for (const seq of [3, 4, 6]) {
             const result = computeALOrderingObservation({
@@ -175,13 +198,13 @@ describe('AL ordering repair window', () => {
             expect(result.observation.status).toBe(seq === 3 ? 'stale' : 'duplicate');
             expect(result.nextSnapshot).toBeUndefined();
         }
-        expect(snapshot).toEqual({ lastContiguousSeq: 4, bufferedSeqs: [6], updatedAtMs: 1_000 });
+        expect(snapshot).toEqual({ lastContiguousSeq: 4, bufferedSeqs: [6], updatedAtMs: 1_000, gaps: [{ from: 5, to: 5 }] });
     });
 
     it('applies the initial window again after retained state expires', () => {
         const result = computeALOrderingObservation({
             msg: orderedMessage(1_001),
-            snapshot: { lastContiguousSeq: 1_000, bufferedSeqs: [], updatedAtMs: 1_000 },
+            snapshot: { lastContiguousSeq: 1_000, bufferedSeqs: [], updatedAtMs: 1_000, gaps: [] },
             nowMs: 61_000,
             trackTtlMs: 60_000,
             apply: true,
@@ -207,7 +230,7 @@ describe('a recorded track at its recipient: entry, omission and the record\'s p
             releasableSeqs: [],
             priorSeq: 299
         });
-        expect(result.nextSnapshot).toEqual({ lastContiguousSeq: 300, bufferedSeqs: [], updatedAtMs: 1_001 });
+        expect(result.nextSnapshot).toEqual({ lastContiguousSeq: 300, bufferedSeqs: [], updatedAtMs: 1_001, gaps: [] });
     });
 
     it('opens a fresh track at position 0 when the record names a prior below the copy, asking 1..prior and buffering it', () => {
@@ -223,23 +246,33 @@ describe('a recorded track at its recipient: entry, omission and the record\'s p
             releasableSeqs: [],
             priorSeq: 1
         });
-        expect(result.nextSnapshot).toEqual({ lastContiguousSeq: 0, bufferedSeqs: [2], updatedAtMs: 1_001 });
+        expect(result.nextSnapshot).toEqual({
+            lastContiguousSeq: 0,
+            bufferedSeqs: [2],
+            updatedAtMs: 1_001,
+            gaps: [{ from: 1, to: 1 }]
+        });
     });
 
     it('buffers the next copy of a track opened at position 0 behind the same missing start', () => {
         const result = observe({
             msg: recordedMessage(3, {}),
-            snapshot: { lastContiguousSeq: 0, bufferedSeqs: [2], updatedAtMs: 1_000 }
+            snapshot: { lastContiguousSeq: 0, bufferedSeqs: [2], updatedAtMs: 1_000, gaps: [{ from: 1, to: 1 }] }
         });
 
         expect(result.observation).toMatchObject({ status: 'gap', missingRanges: [{ from: 1, to: 1 }] });
-        expect(result.nextSnapshot).toEqual({ lastContiguousSeq: 0, bufferedSeqs: [2, 3], updatedAtMs: 1_001 });
+        expect(result.nextSnapshot).toEqual({
+            lastContiguousSeq: 0,
+            bufferedSeqs: [2, 3],
+            updatedAtMs: 1_001,
+            gaps: [{ from: 1, to: 1 }]
+        });
     });
 
     it('delivers the late first copy of a track opened at position 0 and releases the copies buffered behind it', () => {
         const result = observe({
             msg: recordedMessage(1, {}),
-            snapshot: { lastContiguousSeq: 0, bufferedSeqs: [2, 3], updatedAtMs: 1_000 }
+            snapshot: { lastContiguousSeq: 0, bufferedSeqs: [2, 3], updatedAtMs: 1_000, gaps: [{ from: 1, to: 1 }] }
         });
 
         expect(result.observation).toMatchObject({
@@ -260,28 +293,28 @@ describe('a recorded track at its recipient: entry, omission and the record\'s p
         const result = observe({ msg: recordedMessage(2, {}), snapshot: undefined, evictedTrack: true });
 
         expect(result.observation).toMatchObject({ status: 'entered', lastContiguousSeq: 2, missingRanges: [] });
-        expect(result.nextSnapshot).toEqual({ lastContiguousSeq: 2, bufferedSeqs: [], updatedAtMs: 1_001 });
+        expect(result.nextSnapshot).toEqual({ lastContiguousSeq: 2, bufferedSeqs: [], updatedAtMs: 1_001, gaps: [] });
     });
 
     it('enters a fresh latest-wins track at the copy whatever its prior: a superseded predecessor is never owed', () => {
         const result = observe({ msg: recordedMessage(2, {}), snapshot: undefined, latestWins: true });
 
         expect(result.observation).toMatchObject({ status: 'entered', lastContiguousSeq: 2, missingRanges: [], priorSeq: 1 });
-        expect(result.nextSnapshot).toEqual({ lastContiguousSeq: 2, bufferedSeqs: [], updatedAtMs: 1_001 });
+        expect(result.nextSnapshot).toEqual({ lastContiguousSeq: 2, bufferedSeqs: [], updatedAtMs: 1_001, gaps: [] });
     });
 
     it('enters a fresh track at a copy frozen to an audience that does not name it: the record speaks for that audience', () => {
         const result = observe({ msg: recordedMessage(6, { a: 3 }, ['a']), snapshot: undefined });
 
         expect(result.observation).toMatchObject({ status: 'entered', lastContiguousSeq: 6, missingRanges: [], priorSeq: 5 });
-        expect(result.nextSnapshot).toEqual({ lastContiguousSeq: 6, bufferedSeqs: [], updatedAtMs: 1_001 });
+        expect(result.nextSnapshot).toEqual({ lastContiguousSeq: 6, bufferedSeqs: [], updatedAtMs: 1_001, gaps: [] });
     });
 
     it('enters a fresh track at a copy whose plan repairs no gap: a start it could never ask for is not held', () => {
         const result = observe({ msg: recordedMessage(2, {}), snapshot: undefined, repairsGaps: false });
 
         expect(result.observation).toMatchObject({ status: 'entered', lastContiguousSeq: 2, missingRanges: [], priorSeq: 1 });
-        expect(result.nextSnapshot).toEqual({ lastContiguousSeq: 2, bufferedSeqs: [], updatedAtMs: 1_001 });
+        expect(result.nextSnapshot).toEqual({ lastContiguousSeq: 2, bufferedSeqs: [], updatedAtMs: 1_001, gaps: [] });
     });
 
     it('enters a fresh track at a recorded unicast copy: no frozen audience names it', () => {
@@ -295,15 +328,19 @@ describe('a recorded track at its recipient: entry, omission and the record\'s p
         const pastWindow = observe({ msg: recordedMessage(258, {}), snapshot: undefined });
 
         expect(atWindow.observation).toMatchObject({ status: 'gap', missingRanges: [{ from: 1, to: 256 }] });
-        expect(atWindow.nextSnapshot).toEqual({ lastContiguousSeq: 0, bufferedSeqs: [257], updatedAtMs: 1_001 });
+        expect(atWindow.nextSnapshot).toEqual({
+            lastContiguousSeq: 0,
+            bufferedSeqs: [257],
+            updatedAtMs: 1_001,
+            gaps: [{ from: 1, to: 256 }]
+        });
         expect(pastWindow.observation).toMatchObject({ status: 'entered', lastContiguousSeq: 258 });
     });
 
     it('delivers an omission at its own position and releases a buffered successor that follows it in sequence', () => {
         const result = observe({
             msg: recordedMessage(5, { receiver: 2 }),
-            snapshot: { lastContiguousSeq: 2, bufferedSeqs: [6], updatedAtMs: 1_000 },
-            bufferedPriorSeqs: { 6: [5] }
+            snapshot: { lastContiguousSeq: 2, bufferedSeqs: [6], updatedAtMs: 1_000, gaps: [{ from: 3, to: 5 }] }
         });
 
         expect(result.observation).toMatchObject({
@@ -314,55 +351,41 @@ describe('a recorded track at its recipient: entry, omission and the record\'s p
             releasableSeqs: [6],
             priorSeq: 2
         });
-        expect(result.nextSnapshot).toEqual({ lastContiguousSeq: 6, bufferedSeqs: [], updatedAtMs: 1_001 });
+        expect(result.nextSnapshot).toEqual({ lastContiguousSeq: 6, bufferedSeqs: [], updatedAtMs: 1_001, gaps: [] });
     });
 
     it('releases past an omission a buffered copy whose own record names the new position as its prior', () => {
         const result = observe({
             msg: recordedMessage(5, { receiver: 2 }),
-            snapshot: { lastContiguousSeq: 2, bufferedSeqs: [9], updatedAtMs: 1_000 },
-            bufferedPriorSeqs: { 9: [5] }
+            snapshot: { lastContiguousSeq: 2, bufferedSeqs: [9], updatedAtMs: 1_000, gaps: [{ from: 3, to: 5 }] }
         });
 
         expect(result.observation).toMatchObject({ status: 'omitted', releasableSeqs: [9], lastContiguousSeq: 9 });
-        expect(result.nextSnapshot).toEqual({ lastContiguousSeq: 9, bufferedSeqs: [], updatedAtMs: 1_001 });
+        expect(result.nextSnapshot).toEqual({ lastContiguousSeq: 9, bufferedSeqs: [], updatedAtMs: 1_001, gaps: [] });
     });
 
     it('releases a buffered copy past its own omission once a repaired copy reaches its prior', () => {
         const result = observe({
             msg: recordedMessage(3, {}),
-            snapshot: { lastContiguousSeq: 2, bufferedSeqs: [6], updatedAtMs: 1_000 },
-            bufferedPriorSeqs: { 6: [3] }
+            snapshot: { lastContiguousSeq: 2, bufferedSeqs: [6], updatedAtMs: 1_000, gaps: [{ from: 3, to: 3 }] }
         });
 
         expect(result.observation).toMatchObject({ status: 'in-order', releasableSeqs: [6], lastContiguousSeq: 6 });
     });
 
-    it('releases a buffered copy at either position it is released at, the later one reached past the copies below', () => {
+    it('releases every buffered copy the position reaches once the last gap below them fills', () => {
         const result = observe({
             msg: recordedMessage(3, {}),
-            snapshot: { lastContiguousSeq: 2, bufferedSeqs: [4, 5, 7], updatedAtMs: 1_000 },
-            bufferedPriorSeqs: { 7: [5, 3] }
+            snapshot: { lastContiguousSeq: 2, bufferedSeqs: [4, 5, 7], updatedAtMs: 1_000, gaps: [{ from: 3, to: 3 }] }
         });
 
         expect(result.observation).toMatchObject({ status: 'in-order', releasableSeqs: [4, 5, 7], lastContiguousSeq: 7 });
     });
 
-    it('lets go of the buffered sequence a copy released at an earlier position steps over', () => {
-        const result = observe({
-            msg: recordedMessage(3, {}),
-            snapshot: { lastContiguousSeq: 2, bufferedSeqs: [5, 7, 9], updatedAtMs: 1_000 },
-            bufferedPriorSeqs: { 7: [5, 3] }
-        });
-
-        expect(result.observation).toMatchObject({ status: 'in-order', releasableSeqs: [7], lastContiguousSeq: 7 });
-        expect(result.nextSnapshot).toEqual({ lastContiguousSeq: 7, bufferedSeqs: [9], updatedAtMs: 1_001 });
-    });
-
     it('asks for a gap that ends at the record\'s prior when that prior is ahead of the receiver, buffering the copy', () => {
         const result = observe({
             msg: recordedMessage(9, { receiver: 5 }),
-            snapshot: { lastContiguousSeq: 2, bufferedSeqs: [], updatedAtMs: 1_000 }
+            snapshot: { lastContiguousSeq: 2, bufferedSeqs: [], updatedAtMs: 1_000, gaps: [] }
         });
 
         expect(result.observation).toMatchObject({
@@ -373,7 +396,12 @@ describe('a recorded track at its recipient: entry, omission and the record\'s p
             missingRanges: [{ from: 3, to: 5 }],
             priorSeq: 5
         });
-        expect(result.nextSnapshot).toEqual({ lastContiguousSeq: 2, bufferedSeqs: [9], updatedAtMs: 1_001 });
+        expect(result.nextSnapshot).toEqual({
+            lastContiguousSeq: 2,
+            bufferedSeqs: [9],
+            updatedAtMs: 1_001,
+            gaps: [{ from: 3, to: 5 }]
+        });
     });
 
     it.each<[string, number, Readonly<Record<string, number>>, number, readonly { from: number; to: number; }[]]>([
@@ -383,7 +411,7 @@ describe('a recorded track at its recipient: entry, omission and the record\'s p
     ])('reads no information from %s: the receiver\'s own position rules', (_name, seq, record, lastContiguousSeq, missingRanges) => {
         const result = observe({
             msg: recordedMessage(seq, record),
-            snapshot: { lastContiguousSeq, bufferedSeqs: [], updatedAtMs: 1_000 }
+            snapshot: { lastContiguousSeq, bufferedSeqs: [], updatedAtMs: 1_000, gaps: [] }
         });
 
         expect(result.observation).toMatchObject({
@@ -396,7 +424,7 @@ describe('a recorded track at its recipient: entry, omission and the record\'s p
     it('asks from 1 for a prior of 0 on a track with only a buffered copy: the position 0 is no omission', () => {
         const result = observe({
             msg: recordedMessage(6, { receiver: 0 }),
-            snapshot: { lastContiguousSeq: 0, bufferedSeqs: [4], updatedAtMs: 1_000 }
+            snapshot: { lastContiguousSeq: 0, bufferedSeqs: [4], updatedAtMs: 1_000, gaps: [{ from: 1, to: 3 }] }
         });
 
         expect(result.observation).toMatchObject({ status: 'gap', missingRanges: [{ from: 1, to: 3 }, { from: 5, to: 5 }] });
@@ -408,7 +436,7 @@ describe('a recorded track at its recipient: entry, omission and the record\'s p
     ])('reads a record that lists %s but not the receiver as a prior of seq - 1', (_name, record, status) => {
         const result = observe({
             msg: recordedMessage(5, record),
-            snapshot: { lastContiguousSeq: status === 'gap' ? 2 : 4, bufferedSeqs: [], updatedAtMs: 1_000 }
+            snapshot: { lastContiguousSeq: status === 'gap' ? 2 : 4, bufferedSeqs: [], updatedAtMs: 1_000, gaps: [] }
         });
 
         expect(result.observation).toMatchObject({ status, priorSeq: 4 });
@@ -417,10 +445,15 @@ describe('a recorded track at its recipient: entry, omission and the record\'s p
 });
 
 describe('a track observed by a witness or by nobody', () => {
-    it('moves a witness\'s position to the copy, buffering nothing and dropping buffered copies at or below it', () => {
+    it('moves a witness\'s position to the copy, buffering nothing and dropping buffered copies and gaps at or below it', () => {
         const result = observe({
             msg: recordedMessage(7, {}),
-            snapshot: { lastContiguousSeq: 2, bufferedSeqs: [6, 9], updatedAtMs: 1_000 },
+            snapshot: {
+                lastContiguousSeq: 2,
+                bufferedSeqs: [6, 9],
+                updatedAtMs: 1_000,
+                gaps: [{ from: 3, to: 5 }, { from: 7, to: 8 }]
+            },
             role: 'witness'
         });
 
@@ -431,25 +464,30 @@ describe('a track observed by a witness or by nobody', () => {
             missingRanges: [],
             releasableSeqs: []
         });
-        expect(result.nextSnapshot).toEqual({ lastContiguousSeq: 7, bufferedSeqs: [9], updatedAtMs: 1_001 });
+        expect(result.nextSnapshot).toEqual({
+            lastContiguousSeq: 7,
+            bufferedSeqs: [9],
+            updatedAtMs: 1_001,
+            gaps: [{ from: 8, to: 8 }]
+        });
     });
 
     it('never moves a witness backwards and checks no window, with or without a record', () => {
         const behind = observe({
             msg: orderedMessage(3),
-            snapshot: { lastContiguousSeq: 5, bufferedSeqs: [], updatedAtMs: 1_000 },
+            snapshot: { lastContiguousSeq: 5, bufferedSeqs: [], updatedAtMs: 1_000, gaps: [] },
             role: 'witness'
         });
         const far = observe({ msg: orderedMessage(900), snapshot: undefined, role: 'witness' });
 
         expect(behind.observation).toMatchObject({ status: 'witnessed', lastContiguousSeq: 5 });
-        expect(far.nextSnapshot).toEqual({ lastContiguousSeq: 900, bufferedSeqs: [], updatedAtMs: 1_001 });
+        expect(far.nextSnapshot).toEqual({ lastContiguousSeq: 900, bufferedSeqs: [], updatedAtMs: 1_001, gaps: [] });
     });
 
     it('observes nothing for a peer that is neither recipient nor witness: no position, nothing to refuse', () => {
         const result = observe({
             msg: recordedMessage(300, {}),
-            snapshot: { lastContiguousSeq: 2, bufferedSeqs: [], updatedAtMs: 1_000 },
+            snapshot: { lastContiguousSeq: 2, bufferedSeqs: [], updatedAtMs: 1_000, gaps: [] },
             role: 'none'
         });
 
@@ -459,11 +497,9 @@ describe('a track observed by a witness or by nobody', () => {
 
 interface ObserveInput {
     readonly msg: ALMessage;
-    readonly snapshot: ALOrderingTrackSnapshot | undefined;
+    readonly snapshot: ALSessionConversation | undefined;
     /** Absent, a recipient. */
     readonly role?: ALOrderingObserverRole;
-    /** Absent, no buffered copy carries a record. */
-    readonly bufferedPriorSeqs?: Readonly<Record<number, readonly number[]>>;
     /** Absent, the store never evicted the track at its cap. */
     readonly evictedTrack?: boolean;
     /** Absent, the copy's plan supersedes nothing. */
@@ -482,11 +518,17 @@ function observe(input: ObserveInput): ALOrderingAcceptance {
         role: input.role ?? 'recipient',
         observer: 'addressed',
         selfPeerId: 'receiver',
-        bufferedPriorSeqs: input.bufferedPriorSeqs ?? {},
+        bufferedPriorSeqs: {},
+        liveHeldWaitedSeqs: toLiveHeldWaitedSeqs(input.snapshot),
         evictedTrack: input.evictedTrack ?? false,
         latestWins: input.latestWins ?? false,
         repairsGaps: input.repairsGaps ?? true
     });
+}
+
+/** Every held copy of `snapshot` still live, its delivery waiting on the sequence before it. */
+function toLiveHeldWaitedSeqs(snapshot: ALSessionConversation | undefined): Readonly<Record<number, number>> {
+    return Object.fromEntries((snapshot?.bufferedSeqs ?? []).map((seq) => [seq, seq - 1]));
 }
 
 /**

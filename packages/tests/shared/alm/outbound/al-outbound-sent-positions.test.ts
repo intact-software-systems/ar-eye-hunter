@@ -509,6 +509,7 @@ function observeAtPosition(message: ALMessage, recipientPeerId: string, lastCont
         observer: 'addressed',
         selfPeerId: recipientPeerId,
         bufferedPriorSeqs: {},
+        liveHeldWaitedSeqs: {},
         evictedTrack: false,
         latestWins: true,
         repairsGaps: true

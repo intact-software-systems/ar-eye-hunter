@@ -20,6 +20,7 @@ import {
     isALInboundRecipientReceiptIntent,
     resolveALInboundReceiptStanding
 } from '../receipt-proof/is-al-inbound-recipient-receipt.ts';
+import type { ALSessionConversation } from '../session-conversation/al-session-conversation.ts';
 import { isALOrderingHeldStartRange } from './compute-al-ordering-held-entry.ts';
 
 /** The gap NACK an admission planned for an arrival that revealed a gap. */
@@ -52,11 +53,21 @@ export function computeALInboundNewlyMissingRanges(
     );
 }
 
-/** The runs of `range` the track has neither passed nor buffered; none without a live track. */
+/**
+ * The runs of `range` the track has neither passed nor buffered; none without a live track. At a session, the runs still
+ * in its conversation's gaps: what a record said was sent to others is never asked for.
+ */
 export function computeALInboundStillMissingRanges(
     range: ALSeqRange,
-    position: Pick<ALOrderingTrackSnapshot, 'lastContiguousSeq' | 'bufferedSeqs'> | undefined
+    position: Pick<ALOrderingTrackSnapshot, 'lastContiguousSeq' | 'bufferedSeqs'> | ALSessionConversation | undefined
 ): readonly ALSeqRange[] {
+    if (position !== undefined && 'gaps' in position) {
+        return position.gaps.flatMap((gap) =>
+            gap.to < range.from || range.to < gap.from
+                ? []
+                : [{ from: Math.max(gap.from, range.from), to: Math.min(gap.to, range.to) }]
+        );
+    }
     return position === undefined ? [] : computeALOrderingMissingRanges(
         Math.max(range.from, position.lastContiguousSeq + 1),
         range.to + 1,

@@ -28,6 +28,10 @@ import {
     type ALInboundMessageReference
 } from './al-inbound-canonical-message.ts';
 import { decodeALInboundPlan } from './decode-al-inbound-plan.ts';
+import {
+    decodeALSessionConversationGaps,
+    type ALSessionConversation
+} from './session-conversation/al-session-conversation.ts';
 
 export interface ALInboundDeliveryOwner {
     readonly effectId: string;
@@ -105,8 +109,9 @@ export function toALInboundBufferedSlot(namespace: string, trackKey: string, seq
     return { trackKey, prefix, key: `${prefix}${seq}` };
 }
 
-export function decodeALInboundOrderingSnapshot(value: unknown): ALOrderingTrackSnapshot {
-    const snapshot = decodeALAdmissionRecord(value, ['lastContiguousSeq', 'bufferedSeqs', 'updatedAtMs']);
+/** A track's stored position: the WS server's snapshot, or a session's conversation, which also lists its gaps. */
+export function decodeALInboundOrderingSnapshot(value: unknown): ALOrderingTrackSnapshot | ALSessionConversation {
+    const snapshot = decodeALAdmissionRecord(value, ['lastContiguousSeq', 'bufferedSeqs', 'updatedAtMs'], ['gaps']);
     const lastContiguousSeq = decodeALAdmissionNumber(snapshot.lastContiguousSeq);
     const updatedAtMs = decodeALAdmissionNumber(snapshot.updatedAtMs);
     const bufferedSeqs = decodeALAdmissionArray(snapshot.bufferedSeqs, decodeALAdmissionNumber);
@@ -116,7 +121,10 @@ export function decodeALInboundOrderingSnapshot(value: unknown): ALOrderingTrack
     ) {
         throw new TypeError('Persisted buffered sequences must be unique and above the contiguous sequence');
     }
-    return { lastContiguousSeq, updatedAtMs, bufferedSeqs };
+    const position = { lastContiguousSeq, updatedAtMs, bufferedSeqs };
+    return 'gaps' in snapshot
+        ? { ...position, gaps: decodeALSessionConversationGaps(snapshot.gaps, position) }
+        : position;
 }
 
 export function decodeALInboundDeliveryProgress(value: unknown): ALInboundDeliveryProgress {

@@ -22,6 +22,7 @@ import {
     runInboundWorkDueNow,
     type InboundTestRuntime
 } from '../inbound-runtime-test-fixture.ts';
+import { toAskedRanges } from './session-ask-port.ts';
 
 const ROOM = { applicationId: 'app-1', workspaceId: 'workspace-1', groupId: 'room' };
 // A release row's work key holds the track key, hashed past 35 characters, and the worker claims the rows one commit
@@ -401,6 +402,40 @@ describe('a browser session past a held copy that expired', () => {
 
         expect(fixture.deliveredMessages.map((msg) => msg.ordering?.seq)).toEqual([1, 2]);
         expect(resyncs.map((resync) => resync.msg.ordering?.seq)).toEqual(expect.arrayContaining([4, 5]));
+    });
+
+    // 4, held for 2, expires; its record says 3 went to others, and 5 waits on it. 2 arrives, and the position stops at
+    // it: 4 is reached only past 3. 6 then follows 5 with nothing missing below it to ask for.
+    it('holds a copy behind an expired one past sequences sent to others, asking for nothing', async () => {
+        vi.useFakeTimers({ toFake: ['Date'] });
+        vi.setSystemTime(1_800_000_000_000);
+        const resyncs: ALInboundResyncRequired[] = [];
+        const fixture = createInboundTestRuntime({
+            carrier: 'ws',
+            orderingObserver: 'addressed',
+            canDispatchMessage: () => true,
+            stores: createInboundTestStores({
+                namespace: 'carrier-prior-below-position-session-expired-past-others',
+                storage: 'memory',
+                observer: createPassThroughIndexedDbOperationObserver()
+            }),
+            random: () => 0,
+            effectWorkerId: 'carrier-prior-below-position-session-expired-past-others',
+            onResyncRequired: (resync) => resyncs.push(resync)
+        });
+        for (const msg of [sessionCopy(1, 0), sessionCopy(4, 2, 2_000), sessionCopy(5, 4)]) {
+            await admitAndRun(fixture, msg);
+        }
+        vi.setSystemTime(1_800_000_003_000);
+        const sentBefore = fixture.controlSends.length;
+        for (const msg of [sessionCopy(2, 1), sessionCopy(6, 5)]) {
+            await admitAndRun(fixture, msg);
+        }
+        fixture.runtime.dispose();
+
+        expect(fixture.deliveredMessages.map((msg) => msg.ordering?.seq)).toEqual([1, 2]);
+        expect(toAskedRanges(fixture.controlSends.slice(sentBefore).flat())).toEqual([]);
+        expect(resyncs).toEqual([]);
     });
 });
 

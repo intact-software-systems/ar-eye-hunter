@@ -188,6 +188,7 @@ function observeAt(snapshot: ALOrderingTrackSnapshot | undefined, msg: ALMessage
         observer: 'addressed',
         selfPeerId: 'b',
         bufferedPriorSeqs: {},
+        liveHeldWaitedSeqs: {},
         evictedTrack: false,
         latestWins: true,
         repairsGaps: true
