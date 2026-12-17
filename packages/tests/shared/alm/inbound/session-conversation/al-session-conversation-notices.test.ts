@@ -124,6 +124,41 @@ describe('a session that passes a held copy whose lifetime ended', () => {
     });
 });
 
+describe('a session whose held copy a newer copy of its key replaces', () => {
+    // The gap rule test's one seed 1: 7 was held behind the gap at 6 and replaced by 8; it was told expired.
+    it.each(STORAGES)('on %s, delivers 2, tells 3 replaced, then delivers 4', async (storage) => {
+        const { page, heard } = createNoticePage(`notices-replaced-${storage}`, storage);
+        await admit(page, { seq: 1, priorSeq: 0 });
+        await admit(page, { seq: 3, priorSeq: 2, supersedenceKey: 'cursor' });
+        await admit(page, { seq: 4, priorSeq: 3, supersedenceKey: 'cursor' });
+        await runUntil(page, 1_000);
+        await admit(page, { seq: 2, priorSeq: 1 });
+        await runUntil(page, 2_000);
+
+        expect(heard).toEqual([1, 2, 'held-message-replaced 3-3', 4]);
+    });
+
+    it.each(STORAGES)('on %s, tells 2 given up and 3 replaced, then delivers 4', async (storage) => {
+        const { page, heard } = createNoticePage(`notices-replaced-given-up-${storage}`, storage);
+        await admit(page, { seq: 1, priorSeq: 0 });
+        await admit(page, { seq: 3, priorSeq: 2, supersedenceKey: 'cursor' });
+        await admit(page, { seq: 4, priorSeq: 3, supersedenceKey: 'cursor' });
+        await runUntil(page, 12_000);
+
+        expect(heard).toEqual([1, 'gave-up 2-2', 'held-message-replaced 3-3', 4]);
+    });
+
+    // A replaceable first copy starts its conversation at once; a newer copy of its key replaces it before its delivery.
+    it.each(STORAGES)('on %s, tells a copy replaced before its delivery as replaced, not refused', async (storage) => {
+        const { page, heard } = createNoticePage(`notices-replaced-at-delivery-${storage}`, storage);
+        await admit(page, { seq: 2, priorSeq: 1, supersedenceKey: 'cursor' });
+        await admit(page, { seq: 3, priorSeq: 2, supersedenceKey: 'cursor' });
+        await runUntil(page, 1_000);
+
+        expect(heard).toEqual(['started-here 1-1', 'held-message-replaced 2-2', 3]);
+    });
+});
+
 describe('a session whose app does not listen while an in-order copy expires', () => {
     // The diagnosis's one seed 3: 9 expires undelivered, and the copies after it are owed all the same.
     it.each(STORAGES)('on %s, tells it expired and delivers the copies after it once the app listens', async (storage) => {
