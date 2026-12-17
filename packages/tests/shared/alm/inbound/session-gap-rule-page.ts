@@ -61,7 +61,7 @@ export interface CaseRun {
     readonly laneDraw: () => number;
     readonly commitDraw: () => number;
     pageLives: number;
-    /** Under `closed-while-telling`: armed, then the page closing from its first notice, then done. */
+    /** Under `closed-while-telling`: armed, then the page closing, its store failing, from its first notice; done. */
     closeWhileTelling: 'armed' | { readonly page: 0 | 1; } | 'done';
 }
 
@@ -153,7 +153,7 @@ function createLane(run: CaseRun, lane: Lane): InboundTestRuntime {
     return createInboundTestRuntime({
         carrier: lane.carrier,
         orderingObserver: 'addressed',
-        stores: withStoreFaults(run.stores[lane.page], run),
+        stores: withStoreFaults(run, lane.page),
         random: () => lane.stretchDraw,
         effectWorkerId: `gap-rule-${run.input.storage}-${run.input.receivers}-${run.input.seed}-${lane.carrier}-${lane.pageLife}`,
         canDispatchMessage: () => state.listening,
@@ -169,11 +169,10 @@ function createLane(run: CaseRun, lane: Lane): InboundTestRuntime {
         onResyncRequired: () => {
             state.resyncs += 1;
         },
-        // The page closes as its app hears the first notice: the store fails, and the page's notices are lost, until it opens.
+        // The page closes as its app hears the first notice: its store fails, and its notices are lost, until it opens.
         ...toToldSkipListener((skip) => {
             if (run.closeWhileTelling === 'armed') {
                 run.closeWhileTelling = { page: lane.page };
-                state.storeFails = true;
                 state.fired.add('closed-while-telling');
             }
             if (typeof run.closeWhileTelling !== 'object' || run.closeWhileTelling.page !== lane.page) {
@@ -199,11 +198,13 @@ function toStagedPlan(run: CaseRun, plan: ALMessageHandlingPlan, msg: ALMessage)
 }
 
 /**
- * Fails every call while the store fails, as each call reaches the store; where the case stages it, refuses three in
- * ten calls of every commit method, each one the store has whose name starts with `commit`, as a conflict.
+ * Fails every call while the store fails or its page closes, as each call reaches the store; where the case stages
+ * it, refuses three in ten calls of every commit method, each one the store has whose name starts with `commit`, as a
+ * conflict.
  */
-function withStoreFaults(stores: ALInboundRuntimeStores, run: CaseRun): ALInboundRuntimeStores {
+function withStoreFaults(run: CaseRun, page: 0 | 1): ALInboundRuntimeStores {
     const { state } = run;
+    const stores = run.stores[page];
     const refuses = run.staging.stages.has('refuses-commits');
     const admissionStore = new Proxy(stores.admissionStore, {
         get(target, property) {
@@ -211,7 +212,7 @@ function withStoreFaults(stores: ALInboundRuntimeStores, run: CaseRun): ALInboun
             if (typeof member !== 'function') {
                 return member;
             }
-            if (state.storeFails) {
+            if (state.storeFails || isClosing(run, page)) {
                 state.failedRuns += 1;
                 throw new Error('The page store failed');
             }
@@ -223,6 +224,10 @@ function withStoreFaults(stores: ALInboundRuntimeStores, run: CaseRun): ALInboun
         }
     });
     return { ...stores, admissionStore };
+}
+
+function isClosing(run: CaseRun, page: 0 | 1): boolean {
+    return typeof run.closeWhileTelling === 'object' && run.closeWhileTelling.page === page;
 }
 
 type CommitArgs = Parameters<ALInboundAdmissionStore[Extract<keyof ALInboundAdmissionStore, `commit${string}`>]>;
@@ -246,11 +251,12 @@ export interface HandedCopy {
     readonly foundThrough: number;
 }
 
-/** Hands a copy to a lane of the page; it reached the page's store unless a plan refused it as not yet in sync. */
+/** Hands a copy to a lane of the page; it reached the store unless refused as not yet in sync, or the page closed. */
 export async function admitCopy(run: CaseRun, copy: HandedCopy): Promise<void> {
     run.refusedNotInSync.clear();
-    await copy.lane.fixture!.runtime.admitIncomingMessage(copy.msg, copy.lane.carrier === 'ws' ? INBOUND_TEST_SOURCE : RTC_SOURCE);
-    if (!run.refusedNotInSync.has(copy.msg.id.msgId)) {
+    const admission = copy.lane.fixture!.runtime.admitIncomingMessage(copy.msg, copy.lane.carrier === 'ws' ? INBOUND_TEST_SOURCE : RTC_SOURCE);
+    const taken = await admission.then(() => true, (error: unknown) => isClosing(run, copy.lane.page) ? false : Promise.reject(error));
+    if (taken && !run.refusedNotInSync.has(copy.msg.id.msgId)) {
         recordAdmitted(copy.conversation, { seq: copy.msg.ordering!.seq!, foundThrough: copy.foundThrough });
     }
 }
@@ -269,10 +275,10 @@ export async function settleAndLook(run: CaseRun): Promise<void> {
         quietRounds = await isWorkDue(run.stores) ? 0 : quietRounds + 1;
     }
     if (typeof run.closeWhileTelling === 'object') {
-        run.state.storeFails = false;
-        await closePages(run, [run.closeWhileTelling.page]);
-        openPages(run, [run.closeWhileTelling.page]);
+        const { page } = run.closeWhileTelling;
         run.closeWhileTelling = 'done';
+        await closePages(run, [page]);
+        openPages(run, [page]);
     }
     await look(run);
 }
