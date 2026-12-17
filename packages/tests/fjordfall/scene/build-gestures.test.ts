@@ -81,6 +81,7 @@ function workshopStudio(change: Partial<StudioView>) {
         pickTarget: vi.fn(),
         reshape(next: typeof item) {
             this.sketch = next.sketch;
+            return true;
         },
         selection: item,
         snapshot: () => view,

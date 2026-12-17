@@ -7,6 +7,7 @@ import {
     useState
 } from 'react';
 
+import type { PreviewDrawing } from '../controls/stage-renderer.ts';
 import { ModelPreview } from '../controls/trick-stage.tsx';
 import {
     colourNames,
@@ -47,7 +48,13 @@ function PaintMixer({ studio, item, close }: MixerProps) {
     const dialog = useRef<HTMLDialogElement>(null);
     useLayoutEffect(() => dialog.current?.showModal(), []);
     const [source] = useState(item);
+    const [draftSource] = useState(studio.snapshot().draftSource);
+    const targets = useMemo(() => effectTargets(source, draftSource).filter((target) => target.count), [
+        source,
+        draftSource
+    ]);
     const [draft, preview] = useState(source);
+    const [paused, pause] = useState(() => window.matchMedia('(prefers-reduced-motion: reduce)').matches);
     const [issue, report] = useState('');
     const unchanged = jsonEquals(source.surfaceEffects, draft.surfaceEffects) &&
         jsonEquals(source.paintProperties, draft.paintProperties);
@@ -56,7 +63,8 @@ function PaintMixer({ studio, item, close }: MixerProps) {
         close();
     }
     function keep() {
-        if (studio.snapshot().draft === source && studio.update(draft)) {
+        const view = studio.snapshot();
+        if (view.draft === source && view.draftSource === draftSource && studio.update(draft)) {
             dismiss();
         }
         else {
@@ -67,9 +75,16 @@ function PaintMixer({ studio, item, close }: MixerProps) {
         <dialog className="paint-mixer" ref={dialog} aria-label="Magic paint" onCancel={dismiss}>
             <div className="row">
                 <strong>Magic paint</strong>
+                <button onClick={() => pause(!paused)}>{paused ? 'Resume preview' : 'Pause preview'}</button>
                 <button onClick={dismiss}>Cancel</button>
             </div>
-            <PaintChoices source={source} draft={draft} preview={preview} level={studio.graphics.level} />
+            <PaintChoices
+                targets={targets}
+                draft={draft}
+                preview={preview}
+                level={studio.graphics.level}
+                paused={paused}
+            />
             {issue && <small role="alert">{issue}</small>}
             <div className="row">
                 <button disabled={unchanged} onClick={() => preview(source)}>Start over</button>
@@ -87,16 +102,25 @@ function matches(current: SurfaceFinish, paint: SurfaceFinish) {
 
 interface PaintChoicesProps {
     readonly level: number;
-    readonly source: WorldObject;
+    readonly paused: boolean;
+    readonly targets: ReturnType<typeof effectTargets>;
     readonly draft: WorldObject;
     readonly preview: (item: WorldObject) => void;
 }
 
-function PaintChoices({ source, draft, preview, level }: PaintChoicesProps) {
-    const targets = useMemo(() => effectTargets(source).filter((target) => target.count), [source]);
+const quickStyles: readonly (typeof drawingStyles[number])[] = [
+    'Painted wood',
+    'Plush',
+    'Ice',
+    'Clay',
+    'Carved wood',
+    'Polished'
+];
+const moreStyles = [...drawingStyles.filter((style) => !quickStyles.includes(style)), undefined];
+
+function PaintChoices({ targets, draft, preview, level, paused }: PaintChoicesProps) {
     const [index, select] = useState(0);
-    const [compare, showComparison] = useState(true);
-    const [paused, pause] = useState(() => window.matchMedia('(prefers-reduced-motion: reduce)').matches);
+    const [compare, showComparison] = useState(false);
     const target = targets[index];
     const drawing = useMemo(() =>
         compare && target && !target.protectedBy
@@ -110,7 +134,7 @@ function PaintChoices({ source, draft, preview, level }: PaintChoicesProps) {
     if (!target) {
         return <small>Draw a shape first.</small>;
     }
-    const current = resolvePaintFinish(draft, target.ink);
+
     function apply(item: WorldObject) {
         showComparison(false);
         preview(item);
@@ -118,35 +142,66 @@ function PaintChoices({ source, draft, preview, level }: PaintChoicesProps) {
     return (
         <>
             <div className="paint-stage">
-                <div className="paint-model">
-                    <ModelPreview label="Magic paint preview" drawing={drawing} level={level} paused={paused} />
-                </div>
-                <div className="paint-styles">
-                    {drawingStyles.slice(0, 3).map((style) => (
-                        <button
-                            key={style}
-                            disabled={!!target.protectedBy}
-                            aria-pressed={current.properties.style === style}
-                            onClick={() => apply(withDrawingStyle(draft, target.ink, style))}
-                        >
-                            {style}
-                        </button>
-                    ))}
-                </div>
-                <div className="row">
-                    <button
-                        disabled={!!target.protectedBy}
-                        aria-pressed={compare && !target.protectedBy}
-                        onClick={() => showComparison(!compare)}
-                    >
-                        Compare
-                    </button>
-                    <button onClick={() => pause(!paused)}>{paused ? 'Resume preview' : 'Pause preview'}</button>
-                </div>
+                <PaintPreview
+                    level={level}
+                    paused={paused}
+                    drawing={drawing}
+                    compare={compare && !target.protectedBy}
+                    disabled={!!target.protectedBy}
+                    toggle={() => showComparison(!compare)}
+                />
+                <StyleButtons
+                    draft={draft}
+                    ink={target.ink}
+                    disabled={!!target.protectedBy}
+                    apply={apply}
+                    choices={quickStyles}
+                />
             </div>
             <div className="paint-options">
                 <PaintColour targets={targets} index={index} select={select} />
                 <FinishChoices draft={draft} ink={target.ink} disabled={!!target.protectedBy} apply={apply} />
+            </div>
+        </>
+    );
+}
+
+interface PaintPreviewProps {
+    readonly level: number;
+    readonly paused: boolean;
+    readonly drawing: PreviewDrawing;
+    readonly compare: boolean;
+    readonly disabled: boolean;
+    readonly toggle: () => void;
+}
+
+function PaintPreview({ level, paused, drawing, compare, disabled, toggle }: PaintPreviewProps) {
+    const [light, setLight] = useState<'Day' | 'Night'>('Day');
+    const [angle, turn] = useState(0);
+    return (
+        <>
+            <div className="paint-model" data-light={light}>
+                <ModelPreview
+                    label="Magic paint preview"
+                    drawing={drawing}
+                    level={level}
+                    paused={paused}
+                    yaw={angle * Math.PI / 4}
+                    light={light}
+                />
+            </div>
+            <div className="paint-view">
+                {(['Day', 'Night'] as const).map((value) => (
+                    <button
+                        key={value}
+                        aria-pressed={light === value}
+                        onClick={() => setLight(value)}
+                    >
+                        {value}
+                    </button>
+                ))}
+                <button onClick={() => turn((angle + 1) % 8)}>Turn view</button>
+                <button disabled={disabled} aria-pressed={compare} onClick={toggle}>Compare</button>
             </div>
         </>
     );
@@ -188,23 +243,34 @@ interface FinishChoicesProps {
     readonly apply: (item: WorldObject) => void;
 }
 
+interface StyleButtonsProps extends FinishChoicesProps {
+    readonly choices: readonly SurfaceFinish['properties']['style'][];
+}
+
+function StyleButtons({ draft, ink, disabled, apply, choices }: StyleButtonsProps) {
+    const { style } = resolvePaintFinish(draft, ink).properties;
+    return (
+        <div className="paint-styles">
+            {choices.map((choice) => (
+                <button
+                    key={choice ?? 'Original'}
+                    disabled={disabled}
+                    aria-pressed={style === choice}
+                    onClick={() => apply(withDrawingStyle(draft, ink, choice))}
+                >
+                    {choice ?? 'Original'}
+                </button>
+            ))}
+        </div>
+    );
+}
+
 function FinishChoices({ draft, ink, disabled, apply }: FinishChoicesProps) {
     const current = resolvePaintFinish(draft, ink);
     const { style } = current.properties;
     return (
         <>
-            <div className="paint-styles">
-                {[...drawingStyles.slice(3), undefined].map((choice) => (
-                    <button
-                        key={choice ?? 'Original'}
-                        disabled={disabled}
-                        aria-pressed={style === choice}
-                        onClick={() => apply(withDrawingStyle(draft, ink, choice))}
-                    >
-                        {choice ?? 'Original'}
-                    </button>
-                ))}
-            </div>
+            <StyleButtons draft={draft} ink={ink} disabled={disabled} apply={apply} choices={moreStyles} />
             <div className="paint-spells">
                 {Object.entries(paints).map(([name, finish]) => (
                     <button

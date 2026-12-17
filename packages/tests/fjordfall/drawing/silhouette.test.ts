@@ -16,7 +16,7 @@ import {
 
 const base = createObject(createWorld('boat'), 'mug', { x: 0, z: 0 });
 const centre = 32 * 64 + 32;
-function drawing(width: number, height: number) {
+function drawing(width: number, height: number): WorldObject {
     const sketch = createSketch();
     const grid = sketch.grid.map((_, i) => Math.abs(i % 64 - 32) <= width && Math.abs(Math.floor(i / 64) - 32) <= height ? 3 : 0);
     return { ...base, sketch: { ...sketch, grid } };

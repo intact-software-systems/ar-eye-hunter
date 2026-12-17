@@ -621,11 +621,20 @@ Draw a boot, choose **Make 3D** and open **Bring to life**. Try either path in s
 
 ### Compare drawing finishes
 
-Open **Paint → Magic paint** on a 3D drawing. Choose the colour you want to
-change. The three views show the same drawing in painted wood, plush
-and ice. Pick one to see it close up. **Compare** brings the three views
-back. Try **Clay**, **Glass**, **Metal**, **Crystal**, **Paper**, **Jelly**
-or **Magical** on the same colour. **Original** removes its style.
+Open **Paint → Magic paint** on a 3D drawing. Pick a colour, then
+try **Clay**, **Carved wood**, **Polished** or **Plush**. Switch between
+**Day** and **Night**, then **Turn view** to see where the light falls.
+These preview controls leave the weather and time in your world alone.
+
+| Orange on a trout | Clay | Carved wood | Polished | Plush |
+| --- | --- | --- | --- | --- |
+| Day | ![Clay by day](first-play/day-clay.png) | ![Wood by day](first-play/day-carved.png) | ![Polished by day](first-play/day-polished.png) | ![Plush by day](first-play/day-plush.png) |
+| Night | ![Clay at night](first-play/night-clay.png) | ![Wood at night](first-play/night-carved.png) | ![Polished at night](first-play/night-polished.png) | ![Plush at night](first-play/night-plush.png) |
+
+**Compare** shows painted wood, plush and ice side by side. Pick one
+to see it close up. Scroll below the colour picker for **Glass**, **Metal**,
+**Crystal**, **Paper**, **Jelly** or **Magical**. **Original** removes the
+style. **Keep paint** saves the changes together.
 
 In this [phone preview](first-play/phone-dragon-finishes.png) we picked
 sky blue. The horns, eyes, wings and belly keep their own paint. The

@@ -27,10 +27,19 @@ vec3 finishDrawing(vec3 ink, float style, float edge, float sky) {
     float diagonal = p.x * .57 - p.y;
     float tooth = fleck(floor(p * 12.0));
     float glow = smoothstep(.12,.95,tooth);
-    if (style == ${styleId('Painted wood')}) {
+    if (style == ${styleId('Painted wood')} || style == ${styleId('Carved wood')}) {
         vec2 knot = mod(p + 2.0, vec2(8.0,4.0)) - vec2(4.0,2.0);
         float rings = length(knot * vec2(.56,1.5));
         float grain = p.y + .16*sin(p.x*1.4+p.y) + .07*cos(p.x*2.3);
+        if (style == ${styleId('Carved wood')}) {
+            // A broad flute follows the grain. Opposite bevels catch light and cast shade.
+            float burl = .28*cos(rings*3.5)*(1.-smoothstep(.3,1.6,rings));
+            float phase = (grain + burl) * 5.8;
+            float cut = smoothstep(-.5,.75,cos(phase));
+            float bevel = sin(phase)*cut;
+            float relief = 1.11 - .43*cut + .68*bevel;
+            return ink*(relief + .075*tooth);
+        }
         float lines = sin(mix(rings, grain, smoothstep(.5,1.55,rings))*14.0);
         return ink * (.9 + .21*lines - .31*smoothstep(.8,.99,lines) + .13*tooth)
             * vec3(1.22,.9,.68) + vec3(.047,.016,.004);
@@ -107,7 +116,16 @@ if (vPaintFinish.x >= 0.0) {
     float gloss = vPaintFinish.y;
     float edge = pow(1.0 - saturate(dot(geometryViewDir, normal)), 3.0);
     float sky = inverseTransformDirection(ray, viewMatrix).y;
-    if (vPaintFinish.w > .5) {
+    if (vPaintFinish.w == ${styleId('Polished')}) {
+        // A clear coat reflects a narrow strip of sky over the existing pigment.
+        float strip = abs(fract((vGrain.x + .54*vGrain.y)*.066 + sky*.38 + ray.x*.22)-.5);
+        float glint = 1.-smoothstep(.012,.069,strip);
+        float sheen = 1.-smoothstep(.02,.23,strip);
+        float exposure = sqrt(max(max(outgoingLight.r,outgoingLight.g),outgoingLight.b));
+        outgoingLight = outgoingLight*(.91+.21*sheen) + exposure*(.23*glint+.14*edge);
+        gloss = mix(.12,1.,gloss);
+    }
+    else if (vPaintFinish.w > .5) {
         outgoingLight = finishDrawing(outgoingLight, vPaintFinish.w, edge, sky);
     }
     vec3 horizon = vec3(0.74, 0.87, 0.98);

@@ -9,7 +9,7 @@ and fly it home. A child should be able to do this on a phone without knowing
 what extrusion means.
 
 This is the drawing and modelling expansion of [Fjordfall](fjordfall.md).
-The ten phases below describe the intended experience. Try the first four
+The ten phases below describe the intended experience. Try the first seven
 phases in the [workshop](../../apps/fjordfall/README.md#from-drawing-to-workshop).
 The [phone view](../../apps/fjordfall/first-play/phone-create-actions.png)
 keeps the whole creation in sight. A [shape preview](../../apps/fjordfall/first-play/phone-outline.png)
@@ -18,6 +18,14 @@ Give [one wing](../../apps/fjordfall/first-play/phone-wing-thickness.png)
 a thinner profile, [watch the drawing rise](../../apps/fjordfall/first-play/phone-rise.png)
 and compare the [hollow shell](../../apps/fjordfall/first-play/phone-hollow.png)
 with a solid shape.
+
+Try moving a [live preview](../../apps/fjordfall/README.md#from-drawing-to-workshop)
+away from your drawing hand. In Shape, [sculpt both sides](../../apps/fjordfall/first-play/phone-mirror.png)
+or [bend a tail](../../apps/fjordfall/first-play/phone-tail-bend.png).
+Turn the same key in [Blocky](../../apps/fjordfall/first-play/phone-key-blocky.png)
+and [Smooth](../../apps/fjordfall/first-play/phone-key-smooth.png) to check its
+opening and stripe. Compare a [carved trout in daylight](../../apps/fjordfall/first-play/day-carved.png)
+with [the same finish at night](../../apps/fjordfall/first-play/night-carved.png).
 
 ## What needs to change
 

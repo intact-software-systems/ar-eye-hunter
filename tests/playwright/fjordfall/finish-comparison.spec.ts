@@ -1,0 +1,124 @@
+import { expect, test, type Page } from '@playwright/test';
+import sharp from 'sharp';
+import { button, picture, worldFile } from './studio-controls.ts';
+
+const styles = ['Clay', 'Carved wood', 'Polished', 'Plush'];
+
+async function inspectControls(page: Page) {
+    await expect(page.getByRole('dialog', { name: 'Magic paint' })).toBeInViewport({ ratio: 1 });
+    for (const name of [...styles, 'Day', 'Night', 'Turn view', 'Keep paint']) {
+        const control = button(page, name);
+        await expect(control).toBeInViewport({ ratio: 1 });
+        const bounds = (await control.boundingBox())!;
+        expect(Math.min(bounds.width, bounds.height), name).toBeGreaterThanOrEqual(44);
+    }
+}
+
+async function trout(page: Page, name: string) {
+    const preview = page.getByLabel('Magic paint preview');
+    const frame = await preview.screenshot({ path: test.info().outputPath(name + '.png'), scale: 'css' });
+    const { data, info } = await sharp(frame).removeAlpha().raw().toBuffer({ resolveWithObject: true });
+    let left = info.width, right = 0;
+    for (let i = 0; i < data.length; i += 3) {
+        if (data[i] > data[i + 2] + 30 && data[i] > data[i + 1] + 15) {
+            const x = i / 3 % info.width;
+            left = Math.min(x, left);
+            right = Math.max(x, right);
+        }
+    }
+    expect(right - left, name).toBeGreaterThan(info.width * .4);
+    return data;
+}
+
+function difference(first: Buffer, second: Buffer) {
+    expect(first.length).toBe(second.length);
+    let changed = 0;
+    for (let i = 0; i < first.length; i += 3) {
+        if (Math.abs(first[i] - second[i]) > 5 && first[i] > first[i + 2] + 30) {
+            changed++;
+        }
+    }
+    return changed;
+}
+
+for (const quality of ['Low', 'High']) {
+    test('compare a trout by day and night offline on ' + quality, async ({ page, context, hasTouch }) => {
+        await page.emulateMedia({ reducedMotion: 'reduce' });
+        await page.setViewportSize({ width: 320, height: 568 });
+        await page.goto('/');
+        await page.evaluate(async () => {
+            await navigator.serviceWorker.ready;
+            for (const name of await caches.keys()) {
+                const cache = await caches.open(name);
+                for (const request of await cache.keys()) {
+                    if (request.url.endsWith('.glb')) {
+                        await cache.delete(request);
+                    }
+                }
+            }
+        });
+        await context.setOffline(true);
+        await page.reload();
+        await button(page, 'Settings').click();
+        await page.getByLabel('Graphics quality').selectOption(quality);
+        if (quality === 'Low') {
+            await page.getByLabel('Interface theme').selectOption('High contrast');
+        }
+        for (
+            const name of [
+                'Close',
+                'Start drawing',
+                'Try the trout',
+                'Make 3D',
+                'Shape',
+                'Smooth',
+                'Paint',
+                'Magic paint'
+            ]
+        ) {
+            await button(page, name).click();
+        }
+        await picture(page, 'open');
+        await inspectControls(page);
+        await expect(button(page, 'Resume preview')).toBeVisible();
+        await expect(button(page, 'Compare')).toHaveAttribute('aria-pressed', 'false');
+        await page.getByLabel('Paint colour').selectOption({ label: 'Orange · Paint' });
+        const frames = new Map<string, Buffer>();
+        for (const light of ['Day', 'Night']) {
+            await button(page, light).click();
+            for (const style of styles) {
+                const choice = button(page, style);
+                if (hasTouch) {
+                    await choice.tap();
+                }
+                else {
+                    await choice.press('Enter');
+                }
+                await expect(choice).toHaveAttribute('aria-pressed', 'true');
+                await expect(button(page, light)).toHaveAttribute('aria-pressed', 'true');
+                const name = light + '-' + style;
+                const frame = await trout(page, name);
+                for (const [previous, other] of frames) {
+                    expect(difference(other, frame), previous + ' vs ' + name).toBeGreaterThan(20);
+                }
+                frames.set(name, frame);
+            }
+        }
+        await button(page, 'Turn view').press('Enter');
+        const turned = await trout(page, 'turned');
+        expect(difference(frames.get('Night-Plush')!, turned)).toBeGreaterThan(100);
+        await page.setViewportSize({ width: 568, height: 320 });
+        await picture(page, 'landscape');
+        await inspectControls(page);
+        await button(page, 'Carved wood').click();
+        await button(page, 'Keep paint').click();
+        await button(page, 'Place in world').click();
+        await button(page, 'Place').click();
+        await expect(button(page, 'Saved')).toBeVisible();
+        await page.reload();
+        const item = (await worldFile(page)).world.objects[0];
+        expect(item.surface).toBe('Smooth');
+        expect(item.paintProperties?.[3]?.style).toBe('Carved wood');
+        expect(item.sketch.overrides).toEqual({});
+    });
+}

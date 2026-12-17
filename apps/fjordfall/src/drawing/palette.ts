@@ -54,7 +54,9 @@ export const drawingStyles = [
     'Crystal',
     'Paper',
     'Jelly',
-    'Magical'
+    'Magical',
+    'Carved wood',
+    'Polished'
 ] as const;
 export interface PaintProperties {
     readonly style?: typeof drawingStyles[number];

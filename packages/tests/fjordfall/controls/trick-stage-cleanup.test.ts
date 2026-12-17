@@ -5,7 +5,7 @@ import {
     vi
 } from 'vitest';
 
-import { createTrickStage } from '../../../../apps/fjordfall/src/controls/trick-stage.tsx';
+import { createTrickStage } from '../../../../apps/fjordfall/src/controls/stage-renderer.ts';
 import { createObject, createWorld } from '../../../../apps/fjordfall/src/world/fjord-world.ts';
 
 const released = vi.hoisted(() => new Set<string>());

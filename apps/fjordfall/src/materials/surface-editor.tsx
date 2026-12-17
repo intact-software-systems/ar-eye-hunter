@@ -12,6 +12,7 @@ import {
     type PaintProperties,
     type SurfaceFinish
 } from '../drawing/palette.ts';
+import type { Drawing } from '../layers/drawing-layers.ts';
 import { FacePreview, type FaceSelection } from '../layers/projection-canvas.tsx';
 import type { RuleFocus } from '../rules/rule-editor.tsx';
 import type { WorldObject } from '../world/fjord-world.ts';
@@ -31,8 +32,8 @@ import {
     type FinishRefusal
 } from './finish-controls.tsx';
 
-export function effectTargets(item: WorldObject) {
-    const { counts, protectedInks } = computeInkCoverage(item);
+export function effectTargets(item: WorldObject, source?: Drawing) {
+    const { counts, protectedInks } = computeInkCoverage(item, source);
     for (const key of Object.keys({ ...item.surfaceEffects, ...item.paintProperties })) {
         if (!counts.has(Number(key))) {
             counts.set(Number(key), 0);
@@ -151,7 +152,9 @@ export function withPaintFinish(
 }
 
 function Choices({ item, studio }: RuleFocus) {
-    const targets = useMemo(() => effectTargets(item), [item]);
+    const { draft, draftSource } = studio.snapshot();
+    const source = draft === item ? draftSource : undefined;
+    const targets = useMemo(() => effectTargets(item, source), [item, source]);
     const [chosen, choose] = useState(0);
     const target = targets.find((t) => t.ink === chosen) ?? targets[0];
     if (!target) {

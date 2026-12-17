@@ -18,6 +18,9 @@ test('compare three finishes on a drawn boot and reopen its plush paint offline'
 
     await button(page, 'Paint').click();
     await button(page, 'Magic paint').press('Enter');
+    const compare = button(page, 'Compare');
+    await compare.click();
+    await expect(compare).toHaveAttribute('aria-pressed', 'true');
     for (const finish of ['Painted wood', 'Plush', 'Ice']) {
         await expect(button(page, finish)).toBeInViewport({ ratio: 1 });
     }

@@ -42,6 +42,21 @@ interface FinishArea {
     readonly custom: number;
 }
 
+export function resolveLockedLayer(source: Drawing | undefined) {
+    return source?.layers?.find((layer) => layer.visible && layer.locked);
+}
+
+export function computeFinishOwners(source: Drawing | undefined, item: WorldObject, cells: Uint8Array) {
+    if (!source?.layers || source.grid.some((ink, i) => ink !== item.sketch.grid[i])) {
+        return;
+    }
+    const { owners } = composeDrawing(source.layers, 'owners');
+    if (owners.length !== cells.length || cells.some((ink, i) => Boolean(ink) !== Boolean(owners[i]))) {
+        return;
+    }
+    return owners;
+}
+
 export function computeFinishArea(pick: FinishPick): FinishArea {
     const { item, view, point, scope, source } = pick;
     const block = view.blocks[point];
@@ -62,18 +77,13 @@ export function computeFinishArea(pick: FinishPick): FinishArea {
         custom: 0,
         issue
     });
-    const needLayers = scope === 'Drawing layer' || source?.layers?.some((layer) => layer.visible && layer.locked);
-    const owners = needLayers && source?.layers ? composeDrawing(source.layers, 'owners').owners : undefined;
-    if (scope === 'Drawing layer' && !owners) {
+    const needLayers = scope === 'Drawing layer' || !!resolveLockedLayer(source);
+    if (scope === 'Drawing layer' && !source?.layers) {
         return blocked('No drawing layers in this draft. Add layers in Draw first.');
     }
-    if (owners) {
-        if (
-            source?.grid.some((ink, i) => ink !== item.sketch.grid[i]) || owners.length !== view.volume.cells.length ||
-            view.volume.cells.some((ink, i) => Boolean(ink) !== Boolean(owners[i]))
-        ) {
-            return blocked('The shape has changed. Restore the original shape to match the drawing layers.');
-        }
+    const owners = needLayers ? computeFinishOwners(source, item, view.volume.cells) : undefined;
+    if (needLayers && !owners) {
+        return blocked('The shape has changed. Restore the original shape to match the drawing layers.');
     }
 
     const addresses = selectFaces(pick, owners);

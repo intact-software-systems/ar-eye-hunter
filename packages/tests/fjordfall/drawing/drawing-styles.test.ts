@@ -1,7 +1,8 @@
 import { MeshLambertMaterial } from 'three';
 import { expect, it } from 'vitest';
 
-import type { PaintProperties } from '../../../../apps/fjordfall/src/drawing/palette.ts';
+import { BLOCK_SIZE } from '../../../../apps/fjordfall/src/drawing/extrusion.ts';
+import { drawingStyles } from '../../../../apps/fjordfall/src/drawing/palette.ts';
 import { instantiate } from '../../../../apps/fjordfall/src/games/templates.ts';
 import { resolvePaintFinish, withDrawingStyle } from '../../../../apps/fjordfall/src/materials/finish-area.ts';
 import { isFinishFile } from '../../../../apps/fjordfall/src/materials/finish-file.ts';
@@ -54,8 +55,7 @@ function runRace(course: FjordWorld) {
 
 it('preserves the drawing, handling and race from start through finish with every cosmetic style', () => {
     const baseline = runRace(race);
-    const styles: PaintProperties['style'][] = ['Painted wood', 'Plush', 'Ice', 'Clay', 'Glass', 'Metal', 'Crystal', 'Paper', 'Jelly', 'Magical'];
-    for (const style of styles) {
+    for (const style of drawingStyles) {
         const objects = race.objects.map((item) => {
             const ink = item.sketch.grid.find(Boolean)!;
             const painted = withDrawingStyle(item, ink, style);
@@ -68,6 +68,35 @@ it('preserves the drawing, handling and race from start through finish with ever
         expect(validateWorld(course)).toEqual([]);
         expect(runRace(course)).toEqual(baseline);
     }
+});
+
+it.each(['Carved wood', 'Polished'] as const)('restores %s over the original optics and keeps its grain anchored on a rounded block', (style) => {
+    const properties = { transparency: 17, gloss: 23, reflection: 31 };
+    const draft = { ...block, paintProperties: { 7: properties } };
+    const styled = withDrawingStyle(draft, 7, style);
+    const saved = inspectWorld(JSON.parse(JSON.stringify({ ...bay, objects: [styled] })));
+    expect.assert(saved.world);
+    const restored = saved.world.objects[0];
+    expect(resolvePaintFinish(restored, 7).properties).toEqual({ ...properties, style });
+    expect(withDrawingStyle(restored, 7, undefined)).toEqual(draft);
+    const material = new MeshLambertMaterial();
+    const flat = new CreationMesh(restored, material);
+    const rounded = new CreationMesh({ ...restored, surface: 'Smooth' }, material);
+    const grain = (model: CreationMesh) => {
+        const { position, paintAxis } = model.pieces[0].surface.mesh.geometry.attributes;
+        return Array.from(paintAxis.array, (axis, i) => {
+            const pair = axis === 0
+                ? [position.getZ(i), position.getY(i)]
+                : axis === 1
+                ? [position.getX(i), position.getZ(i)]
+                : [position.getX(i), position.getY(i)];
+            return pair.map((value) => Math.round(value * 2 / BLOCK_SIZE));
+        });
+    };
+    expect(grain(rounded)).toEqual(grain(flat));
+    flat.dispose();
+    rounded.dispose();
+    material.dispose();
 });
 
 it('keeps other edits when removing style and rejects unknown finishes', () => {

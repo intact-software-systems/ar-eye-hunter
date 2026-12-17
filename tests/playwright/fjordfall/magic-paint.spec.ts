@@ -62,3 +62,20 @@ test('preview a hand-drawn boot with motion off and cancel without changing it',
     await expect(button(page, 'Embers')).toHaveAttribute('aria-pressed', 'false');
     await expect(button(page, 'Keep paint')).toBeDisabled();
 });
+
+test('protect locked drawing colours in Magic paint and Surface effects', async ({ page }) => {
+    await page.goto('/#studio');
+    await button(page, 'Try the trout').click();
+    await button(page, 'Layers').click();
+    await button(page, 'Lock layer').click();
+    await button(page, 'Done').click();
+    await button(page, 'Make 3D').click();
+    await button(page, 'Paint').click();
+    await paint(page);
+    await expect(button(page, 'Clay')).toBeDisabled({ timeout: 3000 });
+    await expect(button(page, 'Tide')).toBeDisabled();
+    await expect(button(page, 'Keep paint')).toBeDisabled();
+    await button(page, 'Cancel').click();
+    await page.getByText('Surface effects', { exact: true }).click();
+    await expect(button(page, 'Lights')).toBeDisabled();
+});

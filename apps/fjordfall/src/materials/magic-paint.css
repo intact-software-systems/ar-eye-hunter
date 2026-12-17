@@ -1,29 +1,50 @@
-dialog.paint-mixer { max-height:94dvh; color:inherit; }
-.paint-mixer .row { justify-content:space-between; }
-.paint-model { height:clamp(110px,calc(94dvh - 475px),232px); flex:none; border-radius:16px; overflow:hidden; background:radial-gradient(ellipse at 50% 60%, #315f79, #0b192f); }
-.paint-model canvas { position:static; display:block; width:100%; height:100%; }
-.paint-mixer label { display:flex; align-items:center; gap:8px; }
-.paint-mixer label i { width:20px; height:20px; border-radius:50%; }
-.paint-mixer select { min-width:0; flex:1; }
-.paint-spells, .paint-styles { display:grid; grid-template-columns:repeat(3,1fr); gap:6px; }
-.paint-spells button { padding:6px 2px; border-bottom:4px solid #daabff; }
-.paint-spells button:nth-child(2) { border-bottom-color:#62dfff; }
-.paint-spells button:last-child { border-bottom-color:#ff9c60; }
-.paint-spells button[aria-pressed=true] { background:#24564f; outline:2px solid var(--mint); }
-dialog.paint-mixer[open] { width:min(96vw,480px); padding:12px; gap:8px; }
-.paint-stage, .paint-options { display:flex; flex-direction:column; gap:8px; min-width:0; }
-.paint-stage { flex:none; }
-.paint-stage .row button { flex:1; }
-.paint-options .paint-styles { grid-template-columns:repeat(4,1fr); }
-.paint-mixer button { padding:4px 2px; font-size:clamp(13px,3.6vw,15px); }
-.paint-mixer > .row button { padding-inline:12px; }
-@media (max-height:650px) {
-    .paint-options { overflow:auto; padding:3px; }
+dialog.paint-mixer[open] {
+    width: min(96vw, 480px);
+    max-width: 96vw;
+    max-height: 96dvh;
+    padding: 10px;
+    gap: 7px;
+    color: inherit;
 }
-@media (orientation:landscape) and (max-height:500px) {
-    dialog.paint-mixer[open] { display:grid; grid-template-columns: minmax(0,1fr) minmax(260px,1fr); width:96vw; gap:6px; padding:8px; grid-template-rows:auto minmax(0,1fr) auto; height:94dvh; }
-    .paint-stage { grid-column:1; grid-row:1/4; }
-    .paint-mixer .paint-model { height:auto; flex:1; }
-    .paint-mixer button { font-size:13px; }
-    .paint-mixer > :is(.row, .paint-options) { grid-column:2; }
+.paint-mixer .row { flex: none; justify-content: space-between; }
+.paint-mixer button { padding: 4px 2px; font-size: clamp(13px,3.6vw,15px); }
+.paint-mixer > .row button { padding-inline: 7px; }
+.paint-mixer > .row strong { font-size: 15px; }
+.paint-model {
+    height: clamp(140px,calc(96dvh - 493px),275px);
+    flex: none;
+    border-radius: 14px;
+    overflow: hidden;
+    background: radial-gradient(ellipse at 50% 60%, #6a94ad, #25475f);
+}
+.paint-model[data-light=Night] { background: radial-gradient(ellipse at 50% 60%, #284967, #080e1e); }
+.paint-model canvas { position: static; display: block; width: 100%; height: 100%; }
+.paint-mixer label { display: flex; align-items: center; gap: 8px; }
+.paint-mixer label i { width: 20px; height: 20px; border-radius: 50%; }
+.paint-mixer select { min-width: 0; flex: 1; height: 44px; }
+.paint-view, .paint-spells, .paint-styles { display: grid; grid-template-columns: repeat(3,minmax(0,1fr)); gap: 5px; }
+.paint-view { grid-template-columns: 1fr 1fr 1.5fr 1.5fr; }
+.paint-spells button { border-bottom: 4px solid #daabff; }
+.paint-spells button:nth-child(2) { border-bottom-color: #62dfff; }
+.paint-spells button:last-child { border-bottom-color: #ff9c60; }
+.paint-spells button[aria-pressed=true] { background: #24564f; outline: 2px solid var(--mint); }
+.paint-stage, .paint-options { display: flex; flex-direction: column; gap: 7px; min-width: 0; }
+.paint-stage { flex: none; }
+.paint-options { overflow: auto; padding: 3px; }
+.paint-options > * { flex: none; }
+.paint-options .paint-styles { grid-template-columns: repeat(4,minmax(0,1fr)); }
+@media (orientation:landscape) and (max-height: 520px) {
+    dialog.paint-mixer[open] {
+        display: grid;
+        grid-template-columns: minmax(0,1fr) minmax(266px,1fr);
+        width: 96vw;
+        gap: 5px;
+        padding: 6px;
+        grid-template-rows: auto minmax(0,1fr) auto;
+        height: 96dvh;
+    }
+    .paint-stage { grid-column: 1; grid-row: 1/4; }
+    .paint-mixer .paint-model { height: auto; flex: 1; }
+    .paint-mixer button { font-size: 13px; }
+    .paint-mixer > :is(.row, .paint-options) { grid-column: 2; }
 }

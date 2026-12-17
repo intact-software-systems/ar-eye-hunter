@@ -2,6 +2,7 @@ import * as THREE from 'three';
 
 import type { Terrain } from '../../terrain/landscapes.ts';
 import { createNorthernSky } from './create-northern-sky.ts';
+import { setFixedSun, setSunlight } from './sunlight.ts';
 
 interface SkyView {
     readonly seconds: number;
@@ -10,21 +11,16 @@ interface SkyView {
     readonly skyVisible: boolean;
 }
 
-const ground = new THREE.Color(0xbca2a0);
 const noon = new THREE.Color(0x98c6e5);
 const overcast = new THREE.Color(0x8697ac);
 const midnight = new THREE.Color(0x172437);
 const evening = new THREE.Color(0xf6a16d);
 const morning = new THREE.Color(0xe7b4c6);
 const haze = new THREE.Color(0xb2cee5);
-const moonlight = new THREE.Color(0xb9d6ff);
-const sunlight = new THREE.Color(0xffe1b2);
-const golden = new THREE.Color(0xff9955);
 const rose = new THREE.Color(0xffd9e8);
 const peach = new THREE.Color(0xffb370);
 const pearl = new THREE.Color(0xffeada);
 const silver = new THREE.Color(0xc4dcff);
-const brightness = [2.46, 2.76, 2.86, 3.05];
 
 export const showerPeriod = 24;
 
@@ -61,6 +57,7 @@ export class Daylight {
         this.precipitation = computePrecipitation(terrain?.weather ?? 'Clear', time.seconds);
         const day = this.lightTerrain(terrain, center, time);
         const drift = time.reduced || !time.level ? 0 : time.seconds;
+        setSunlight(this, day, time.level);
         this.lightSeason(terrain, day, drift);
         this.atmosphere.visible = !!terrain && time.skyVisible;
         const sky = this.atmosphere.material.uniforms;
@@ -78,9 +75,6 @@ export class Daylight {
         sky.detail.value = time.level > 0;
         sky.sunward.value.copy(this.sun.position).sub(center).normalize();
 
-        this.ambient.groundColor.setHex(0x9d9aba).lerp(ground, day);
-        this.ambient.intensity = .82 + 1.11 * day;
-        this.sun.intensity = .68 * (1 - day) + brightness[time.level] * day + .7 * twilight;
         this.sun.intensity *= 1 - .32 * storm;
     }
     private lightSeason(terrain: Terrain | undefined, day: number, drift: number) {
@@ -114,8 +108,7 @@ export class Daylight {
         if (!terrain?.dayCycleMinutes) {
             const night = terrain?.night;
             this.night = !!night;
-            sun.position.set(40, 35, 25).add(center);
-            sun.color.copy(night ? moonlight : sunlight);
+            setFixedSun(sun);
             if (!terrain) {
                 sky.setHex(0xffdec1);
             }
@@ -141,7 +134,6 @@ export class Daylight {
             twilight * (clear ? 1 : .4)
         );
         fog.color.copy(midnight).lerp(haze, day).lerp(sky, twilight);
-        sun.color.copy(moonlight).lerp(sunlight, day).lerp(golden, twilight);
         if (time.level >= 2) {
             fog.density *= 1 + .85 * twilight * dawn;
         }
