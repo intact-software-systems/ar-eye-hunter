@@ -123,11 +123,25 @@ export function readSkips(fixture: InboundTestRuntime): readonly StatedSkip[] {
 
 /** Each gap NACK and repair request the runtime sent, as `<type> <msgId> #<request number>`, in send order. */
 export function readGapRequests(fixture: InboundTestRuntime): readonly string[] {
+    return readGapRequestControls(fixture).map((control) => `${control.type} ${control.payload.msgId} #${control.payload.gapRequestNumber}`);
+}
+
+/** Each gap NACK and repair request the runtime sent, as `<type> #<request number> <from>-<to>...`, in send order. */
+export function readGapRequestRanges(fixture: InboundTestRuntime): readonly string[] {
+    return readGapRequestControls(fixture).map((control) =>
+        [
+            `${control.type} #${control.payload.gapRequestNumber}`,
+            ...(control.payload.missingRanges ?? []).map((range) => `${range.from}-${range.to}`)
+        ].join(' ')
+    );
+}
+
+function readGapRequestControls(fixture: InboundTestRuntime) {
     return fixture.controlSends.flat().flatMap((msg) => {
         const control = decodeALPeerControlMessage(msg).right;
         const asks = (control?.type === 'nack' && control.payload.reason === 'gap') ||
             (control?.type === 'repair' && control.payload.reason === 'missing-seq');
-        return asks ? [`${control.type} ${control.payload.msgId} #${control.payload.gapRequestNumber}`] : [];
+        return asks ? [control] : [];
     });
 }
 

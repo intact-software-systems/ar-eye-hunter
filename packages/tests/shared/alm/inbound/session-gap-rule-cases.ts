@@ -2,7 +2,7 @@ import { vi } from 'vitest';
 
 import type { ALMessage } from '@shared/al-contracts/al-contract.ts';
 import { decodeALPeerControlMessage } from '@shared/al-contracts/al-control.ts';
-import { toALOrderingTrackKey } from '@shared/al-contracts/al-runtime.ts';
+import { toALOrderingTrackKey, type ALSeqRange } from '@shared/al-contracts/al-runtime.ts';
 import type { ALInboundAdmissionStore } from '@shared/alm/inbound/al-inbound-admission-store.ts';
 import type { ALInboundMessageRuntime, ALInboundRuntimeStores } from '@shared/alm/inbound/al-inbound-message-runtime.ts';
 import { decodeALInboundWorkEntry } from '@shared/alm/inbound/al-inbound-work-entry.ts';
@@ -53,6 +53,10 @@ function createRandom(seed: number): () => number {
 interface Arrival {
     readonly atMs: number;
     readonly seq: number;
+    /**
+     * The highest sequence the copy may find missing: the prior its record names, every one below it without a record.
+     */
+    readonly foundThrough: number;
     readonly copy: () => ALMessage;
 }
 
@@ -60,6 +64,8 @@ interface Staging {
     readonly arrivals: readonly Arrival[];
     readonly lastSeq: number;
     readonly ownLastSeq: number;
+    /** The sequences the sender sent only to others. */
+    readonly forOthers: ReadonlySet<number>;
     readonly withoutRepairOnly: boolean;
     readonly quietFromMs: number | undefined;
     readonly quietMs: number;
@@ -72,20 +78,26 @@ interface Staging {
 /** The sender's copies to this page: some lost, late, repeated, short-lived, latest-wins, without repair or record. */
 function stageArrivals(input: SessionGapRuleCase, random: () => number): Staging {
     const burst = random() < 0.3 ? { from: 2 + Math.floor(random() * 10), length: 10 + Math.floor(random() * 51) } : undefined;
-    const lastSeq = burst === undefined ? 24 : burst.from + burst.length + 6;
+    // A short conversation of short-lived copies whose first copy comes late leaves a page at its track's start whose
+    // held copies all expired, as a page sent only a few sequences is.
+    const short = burst === undefined && random() < 0.25;
+    const lastSeq = burst !== undefined ? burst.from + burst.length + 6 : short ? 3 + Math.floor(random() * 4) : 24;
     const arrivals: Arrival[] = [];
+    const forOthers = new Set<number>();
     let priorSeq = 0;
     for (let seq = 1; seq <= lastSeq; seq += 1) {
         const inBurst = burst !== undefined && seq >= burst.from && seq < burst.from + burst.length;
         if (seq > 1 && !inBurst && random() < input.forOthers) {
+            forOthers.add(seq);
             continue;
         }
         const prior = priorSeq;
         priorSeq = seq;
-        const ttlMs = random() < 0.35 ? 300 + Math.floor(random() * 2_700) : random() < 0.5 ? 30_000 : 60_000;
+        const ttlMs = short || random() < 0.35 ? 300 + Math.floor(random() * 2_700) : random() < 0.5 ? 30_000 : 60_000;
         const repairs = random() >= input.withoutRepair;
         const recorded = random() >= 0.2;
         const supersedenceKey = random() < 0.15 ? 'feed' : undefined;
+        const foundThrough = recorded ? prior : seq - 1;
         const copy = (): ALMessage => {
             const message = session({ seq, priorSeq: prior, ttlMs, supersedenceKey });
             const sent = recorded ? message : { ...message, ordering: { orderingKey: 'chat', seq } } as ALMessage;
@@ -94,7 +106,7 @@ function stageArrivals(input: SessionGapRuleCase, random: () => number): Staging
         const sentAtMs = seq * 150;
         if (inBurst) {
             if ((seq - burst.from) % 2 === 1) {
-                arrivals.push({ atMs: sentAtMs + 500, seq, copy });
+                arrivals.push({ atMs: sentAtMs + 500, seq, foundThrough, copy });
             }
             continue;
         }
@@ -102,10 +114,14 @@ function stageArrivals(input: SessionGapRuleCase, random: () => number): Staging
         if (fate < 0.15 && seq > 1) {
             continue;
         }
-        const atMs = fate < 0.35 ? sentAtMs + Math.floor(random() * 9_000) : sentAtMs + Math.floor(random() * 200);
-        arrivals.push({ atMs, seq, copy });
+        const atMs = short && seq === 1
+            ? sentAtMs + 4_000 + Math.floor(random() * 5_000)
+            : fate < 0.35
+            ? sentAtMs + Math.floor(random() * 9_000)
+            : sentAtMs + Math.floor(random() * 200);
+        arrivals.push({ atMs, seq, foundThrough, copy });
         if (random() < 0.1) {
-            arrivals.push({ atMs: atMs + Math.floor(random() * 3_000), seq, copy });
+            arrivals.push({ atMs: atMs + Math.floor(random() * 3_000), seq, foundThrough, copy });
         }
     }
     const scheduleMs = lastSeq * 150 + 12_000;
@@ -113,6 +129,7 @@ function stageArrivals(input: SessionGapRuleCase, random: () => number): Staging
         arrivals: arrivals.sort((left, right) => left.atMs - right.atMs),
         lastSeq,
         ownLastSeq: priorSeq,
+        forOthers,
         withoutRepairOnly: input.withoutRepair === 1,
         quietFromMs: random() < 0.3 ? Math.floor(random() * scheduleMs) : undefined,
         quietMs: 5_000 + Math.floor(random() * 55_000),
@@ -171,6 +188,8 @@ interface CaseState {
     readonly arrived: Set<number>;
     /** Each sequence a page told skipped. */
     readonly told: Set<number>;
+    /** The highest sequence a copy admitted so far may have found missing, 0 before one. */
+    foundThrough: number;
     readonly faults: Set<string>;
     readonly refusedCompletions: Set<number>;
     listening: boolean;
@@ -188,6 +207,7 @@ export async function runSessionGapRuleCase(input: SessionGapRuleCase): Promise<
         openedAtMs: new Map(),
         arrived: new Set(),
         told: new Set(),
+        foundThrough: 0,
         faults: new Set(),
         refusedCompletions: new Set(),
         listening: true
@@ -238,6 +258,7 @@ export async function runSessionGapRuleCase(input: SessionGapRuleCase): Promise<
             if (arrival.seq > await readPosition(baseStores, trackKey)) {
                 state.arrived.add(arrival.seq);
             }
+            state.foundThrough = Math.max(state.foundThrough, arrival.foundThrough);
             await receiver.fixture.runtime.admitIncomingMessage(
                 arrival.copy(),
                 receiver.carrier === 'ws' ? INBOUND_TEST_SOURCE : RTC_SOURCE
@@ -388,7 +409,11 @@ async function readTimerRows(stores: ALInboundRuntimeStores, trackKey: string, n
     return rows;
 }
 
-/** In a conversation without repair, a gap request is sent only at the track's start with no live copy held (D1109). */
+/**
+ * In a conversation without repair, a gap request is sent only at the track's start with no live copy held (D1109); and
+ * a request names no sequence no arrival found missing: one the sender sent only to others, above the prior of every
+ * recorded copy and at or above every copy without a record.
+ */
 function checkRequests(
     receivers: readonly Receiver[],
     staging: Staging,
@@ -397,18 +422,23 @@ function checkRequests(
     position: number
 ): number {
     const requests = receivers.flatMap((receiver) => readRequestRanges(receiver.fixture));
-    if (staging.withoutRepairOnly && requests.slice(seen).some((from) => from !== 1 || position !== 0)) {
+    const unseen = requests.slice(seen);
+    if (staging.withoutRepairOnly && unseen.some((ranges) => ranges[0]?.from !== 1 || position !== 0)) {
         state.faults.add('asked-without-repair');
+    }
+    const named = unseen.flat().flatMap((range) => Array.from({ length: range.to - range.from + 1 }, (_, offset) => range.from + offset));
+    if (named.some((seq) => staging.forOthers.has(seq) && seq > state.foundThrough)) {
+        state.faults.add('asked-for-others');
     }
     return requests.length;
 }
 
-function readRequestRanges(fixture: InboundTestRuntime): number[] {
+function readRequestRanges(fixture: InboundTestRuntime): (readonly ALSeqRange[])[] {
     return fixture.controlSends.flat().flatMap((msg) => {
         const control = decodeALPeerControlMessage(msg).right;
         const asks = (control?.type === 'nack' && control.payload.reason === 'gap') ||
             (control?.type === 'repair' && control.payload.reason === 'missing-seq');
-        return asks ? [control.payload.missingRanges?.[0]?.from ?? 0] : [];
+        return asks ? [control.payload.missingRanges ?? []] : [];
     });
 }
 

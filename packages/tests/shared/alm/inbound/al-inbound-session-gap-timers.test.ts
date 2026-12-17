@@ -8,6 +8,7 @@ import '../../../setup-browser-indexeddb.ts';
 import type { InboundTestRuntime, InboundTestStorage } from '../inbound-runtime-test-fixture.ts';
 import {
     createHeldTrackFixture,
+    readGapRequestRanges,
     readGapRequests,
     readSkips,
     runSteps,
@@ -256,6 +257,19 @@ describe('a session whose gap at the track\'s start has no live copy held', { ti
         await runSteps(fixture, [withoutRepair(unrecorded), ...wait(8_000, 1_000)]);
 
         expect(readGapRequests(fixture)).toEqual(['nack 3 #2', 'repair 3 #2', 'nack 3 #3', 'repair 3 #3']);
+        expect(readSkips(fixture)).toEqual([
+            { fromSeq: 1, throughSeq: 2, reason: 'gave-up' },
+            { fromSeq: 3, throughSeq: 3, reason: 'held-message-expired' }
+        ]);
+    });
+
+    // Review of round F: a page names only what its own arrivals found missing, as on `main`, not a sequence the record
+    // of the copy that revealed the gap said was for others.
+    it('asks for the start only what the copy that revealed it found missing, also once that copy expired', async () => {
+        const fixture = createFixture('memory');
+        await runSteps(fixture, [session({ seq: 3, priorSeq: 1, ttlMs: 1_500 }), ...wait(8_000, 1_000)]);
+
+        expect(readGapRequestRanges(fixture)).toEqual([1, 2, 3].flatMap((request) => [`nack #${request} 1-1`, `repair #${request} 1-1`]));
         expect(readSkips(fixture)).toEqual([
             { fromSeq: 1, throughSeq: 2, reason: 'gave-up' },
             { fromSeq: 3, throughSeq: 3, reason: 'held-message-expired' }
