@@ -26,13 +26,15 @@ export type ALSessionTelling =
 
 /**
  * A notice is told in its place in the delivery chain: once the position passed it, every copy below it was delivered
- * or told, and no other lane holds an unexpired claim on it.
+ * or told, and no other lane holds an unexpired claim on it. A stored copy the record still lists is owed a delivery
+ * or a notice of its own, even once its slot is gone.
  */
 export function computeALSessionTelling(input: ComputeALSessionTellingInput): ALSessionTelling {
     const { conversation, nowMs } = input;
-    const owedSeqs = input.buffered.flatMap((slot) =>
-        slot.delivery !== undefined && slot.seq > input.completedThrough ? [slot.seq] : []
-    );
+    const owedSeqs = [
+        ...input.buffered.flatMap((slot) => slot.delivery !== undefined ? [slot.seq] : []),
+        ...conversation.arrived.map((each) => each.seq)
+    ].filter((seq) => seq > input.completedThrough);
     const lowestOwedSeq = Math.min(Number.POSITIVE_INFINITY, ...owedSeqs);
     const tellable = (notice: ALSessionNotice) =>
         notice.throughSeq <= conversation.lastContiguousSeq && notice.fromSeq < lowestOwedSeq;
