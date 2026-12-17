@@ -6,19 +6,16 @@ import { QuestEditor } from './quest-editor.tsx';
 import { instantiate, templates } from './templates.ts';
 
 export function GameEditor(
-    { studio, open, toggle }: { studio: Studio; open: boolean; toggle: (open: boolean) => void; }
+    { studio, close }: { readonly studio: Studio; readonly close: () => void; }
 ) {
     const { world } = studio.snapshot();
     const game = world.game;
-    if (!open) {
-        return <button onClick={() => toggle(true)}>Games</button>;
-    }
     return (
         <>
             <div className="row">
                 <h2>Games</h2>
                 <Adventures studio={studio} />
-                <button onClick={() => toggle(false)}>Done</button>
+                <button onClick={close}>Done</button>
             </div>
             <p>Pick an editable course, or give your own creations objectives.</p>
             <div className="game-grid">

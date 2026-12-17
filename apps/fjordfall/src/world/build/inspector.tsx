@@ -1,8 +1,13 @@
 import { Plus } from 'lucide-react';
-import { useState } from 'react';
+import {
+    type ReactNode,
+    useLayoutEffect,
+    useRef,
+    useState
+} from 'react';
 
 import { AbilityEditor } from '../../abilities/ability-editor.tsx';
-import { BuildTools } from '../../controls/build/build-tools.tsx';
+import { BuildTools, type BuildIntent } from '../../controls/build/build-tools.tsx';
 import { ObjectCommands } from '../../controls/build/object-commands.tsx';
 import type { SoundBank } from '../../controls/sound-bank.ts';
 import {
@@ -70,15 +75,22 @@ function Properties({ studio, item }: RuleFocus) {
         </details>
     );
 }
-function ObjectPanel(focus: RuleFocus & { audio: SoundBank; }) {
+function ObjectPanel(focus: RuleFocus & { readonly audio: SoundBank; readonly intent: BuildIntent; }) {
     const { studio } = focus;
-    const [tabName, openTab] = useState('Abilities');
+    const { target, partTool } = studio.snapshot();
+    const [tabName, openTab] = useState(focus.intent === 'Machines' ? 'Animate' : 'Abilities');
     function tab(name: string) {
         studio.tool('Orbit');
         openTab(name);
     }
     return (
         <>
+            <div className="row selection-title">
+                <strong>{focus.item.name}</strong>
+                <button onClick={() => studio.select('')} disabled={!!target || !!partTool?.gesture}>
+                    Deselect
+                </button>
+            </div>
             <Reconnect studio={studio} item={focus.item} />
             <div className="row object-tabs">
                 {['Shape', 'Abilities', 'Parts', 'Animate'].map((name) => (
@@ -95,7 +107,7 @@ function ObjectPanel(focus: RuleFocus & { audio: SoundBank; }) {
                 ? <PartEditor {...focus} />
                 : tabName === 'Shape'
                 ? <Shape {...focus} />
-                : <AbilityEditor {...focus} />}
+                : <AbilityEditor {...focus} startInRules={focus.intent === 'Rules'} />}
         </>
     );
 }
@@ -152,11 +164,17 @@ interface InspectorProps {
     readonly audio: SoundBank;
 }
 
+type ObjectIntent = Exclude<BuildIntent, 'Landscape' | 'Games'>;
+
+interface WorkspaceToolsProps extends InspectorProps {
+    readonly list: ObjectIntent;
+    readonly chooseList: (list: ObjectIntent) => void;
+}
+
 export function Inspector(props: InspectorProps) {
-    const tray = useToolTray(true);
+    const [list, chooseList] = useState<ObjectIntent>('Objects');
     const { studio } = props;
-    const { mode, testing, draft, pending, editing, multi } = studio.snapshot();
-    const item = pending || multi ? undefined : studio.selection;
+    const { mode, testing, draft, pending } = studio.snapshot();
     if (draft && (mode === 'Create' || testing?.candidate)) {
         return (
             <WorkshopPanel key={draft.id} {...props} item={draft}>
@@ -164,6 +182,19 @@ export function Inspector(props: InspectorProps) {
             </WorkshopPanel>
         );
     }
+    return (
+        <BuildTray key={pending ? 'placing' : 'editing'} studio={studio}>
+            {pending
+                ? <Placement studio={studio} item={pending} />
+                : <WorkspaceTools {...props} list={list} chooseList={chooseList} />}
+        </BuildTray>
+    );
+}
+
+function BuildTray({ studio, children }: { readonly studio: Studio; readonly children: ReactNode; }) {
+    const tray = useToolTray(true);
+    const { pending, editing, multi } = studio.snapshot();
+    const item = pending || multi ? undefined : studio.selection;
     return (
         <aside
             ref={observeToolTray}
@@ -176,34 +207,82 @@ export function Inspector(props: InspectorProps) {
                     <ToolTrayHeader tray={tray} />
                 </div>
             ) : <ToolTrayHeader tray={tray} />}
-            {pending ? <Placement studio={props.studio} item={pending} /> : <WorkspaceTools {...props} />}
+            {children}
         </aside>
     );
 }
 
-function WorkspaceTools({ studio, audio }: InspectorProps) {
-    const { selected, world, mode, multi } = studio.snapshot();
+function WorkspaceTools({ studio, audio, list, chooseList }: WorkspaceToolsProps) {
+    const { multi, terrainTool } = studio.snapshot();
     const item = studio.selection;
+    const [games, showGames] = useState(false);
+    const intent = terrainTool ? 'Landscape' : games ? 'Games' : list;
+    const showObjects = !!multi || intent === list;
+
+    function chooseIntent(intent: BuildIntent) {
+        showGames(intent === 'Games');
+        chooseList(intent === 'Games' || intent === 'Landscape' ? 'Objects' : intent);
+    }
+
+    const body = useRef<HTMLDivElement>(null);
+    const previous = useRef<string | undefined>(undefined);
+    useLayoutEffect(() => {
+        const panel = body.current;
+        if (!panel || multi) {
+            return;
+        }
+        panel.scrollTop = 0;
+        if (item && panel.querySelector('.objects button:focus')) {
+            panel.querySelector<HTMLButtonElement>('.selection-title button')?.focus({ preventScroll: true });
+        }
+        if (!item && previous.current) {
+            const row = Array.from(panel.querySelectorAll<HTMLButtonElement>('.objects button')).find(
+                (button) => button.value === previous.current
+            );
+            row?.focus({ preventScroll: true });
+            row?.scrollIntoView({ block: 'nearest' });
+        }
+        previous.current = item?.id;
+    }, [item?.id, !!multi, intent]);
+
     return (
-        <div className="build-body">
-            <div className="row object-heading">
-                <h2>Objects · {world.objects.length}</h2>
-                {mode === 'Build' && <LandmarkGallery studio={studio} />}
-                <button
-                    onClick={() => {
-                        studio.select('');
-                        studio.mode('Draw');
-                    }}
-                >
-                    <Plus />Draw
-                </button>
-            </div>
-            <BuildTools key={world.id} studio={studio} />
-            <GroupTools studio={studio} />
+        <div className="build-body" ref={body}>
+            <BuildTools studio={studio} intent={intent} chooseIntent={chooseIntent} />
+            {(showObjects || item) && <GroupTools studio={studio} />}
+            {!multi && item && <ObjectPanel audio={audio} key={item.id} item={item} studio={studio} intent={intent} />}
+            <ObjectActions studio={studio} showObjects={showObjects} />
+            {showObjects && <ObjectList studio={studio} />}
+        </div>
+    );
+}
+
+function ObjectActions({ studio, showObjects }: { readonly studio: Studio; readonly showObjects: boolean; }) {
+    const { world, mode } = studio.snapshot();
+    return (
+        <div className="row object-heading">
+            {showObjects && <h2>Objects · {world.objects.length}</h2>}
+            {mode === 'Build' && <LandmarkGallery studio={studio} />}
+            <button
+                onClick={() => {
+                    studio.select('');
+                    studio.mode('Draw');
+                }}
+            >
+                <Plus />Draw
+            </button>
+        </div>
+    );
+}
+
+function ObjectList({ studio }: { readonly studio: Studio; }) {
+    const { selected, world, multi } = studio.snapshot();
+    return (
+        <>
             <div className="objects">
                 {world.objects.map((object) => (
                     <button
                         key={object.id}
+                        value={object.id}
                         aria-pressed={multi ? multi.includes(object.id) : selected === object.id}
                         onClick={() => multi ? studio.multi(toggleMember(multi, object.id)) : studio.select(object.id)}
                     >
@@ -212,9 +291,7 @@ function WorkspaceTools({ studio, audio }: InspectorProps) {
                     </button>
                 ))}
             </div>
-            {multi ? null : item
-                ? <ObjectPanel audio={audio} key={item.id} item={item} studio={studio} />
-                : <p>Draw a shape or select an object. Drag to orbit, pinch to zoom.</p>}
-        </div>
+            {!multi && !studio.selection && !world.objects.length && <p>Draw a shape or add a landmark.</p>}
+        </>
     );
 }

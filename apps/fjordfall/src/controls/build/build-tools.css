@@ -1,0 +1,27 @@
+.build-intents {
+    display: grid;
+    grid-template-columns: repeat(12, minmax(0, 1fr));
+    gap: 4px;
+    font-size: var(--editor-detail);
+}
+.inspector .build-intents button {
+    position: relative;
+    grid-column: span 6;
+    padding: 4px 0;
+    overflow-wrap: anywhere;
+}
+.inspector .build-intents button:nth-child(1) { grid-column: span 4; }
+.inspector .build-intents button:nth-child(2) { grid-column: span 5; }
+.inspector .build-intents button:nth-child(3) { grid-column: span 3; }
+.build-intents span {
+    position: absolute;
+    bottom: 0;
+    right: 4px;
+    line-height: 1;
+    font-size: 12px;
+}
+.inspector:has(.build-intents) { gap: 8px; }
+.build-body { overflow-anchor: none; }
+.build-body .selection-title { justify-content: space-between; }
+.build-body .selection-title strong { min-width: 0; }
+.build-body .selection-title button { flex: none; }

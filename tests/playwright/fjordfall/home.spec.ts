@@ -312,7 +312,7 @@ test('preview daylight without changing the starting time, then edit the cycle i
     expect((await worldFile(page)).world.terrain).toMatchObject({ night: false, dayCycleMinutes: 2 });
     await button(page, 'Close').click();
     await button(page, 'Build').click();
-    await button(page, 'Terrain').click();
+    await button(page, 'Landscape').click();
     await expect(cycle).toHaveValue('2');
     expect.soft((await cycle.boundingBox())!.height).toBeGreaterThanOrEqual(44);
     await cycle.selectOption('0');

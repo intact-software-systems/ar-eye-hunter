@@ -1,4 +1,5 @@
 import { expect, test } from '@playwright/test';
+
 import { button, picture } from './studio-controls.ts';
 
 test('enter a clear night and watch the northern sky above the terrain', async ({ page }) => {
@@ -10,7 +11,7 @@ test('enter a clear night and watch the northern sky above the terrain', async (
     });
     await page.goto('/#studio');
     await button(page, 'Build').click();
-    await button(page, 'Terrain').click();
+    await button(page, 'Landscape').click();
     await page.getByLabel('Landscape type').selectOption('Grasslands');
     await button(page, 'Create terrain').click();
     await page.getByRole('checkbox', { name: 'Night' }).check();

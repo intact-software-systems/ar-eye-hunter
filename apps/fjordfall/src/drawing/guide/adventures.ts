@@ -1,6 +1,10 @@
 import { instantiate } from '../../games/templates.ts';
 import { starterTerrain } from '../../terrain/starter-terrain.ts';
-import { createWorld, projectName, type FjordWorld } from '../../world/fjord-world.ts';
+import {
+    createWorld,
+    projectName,
+    type FjordWorld
+} from '../../world/fjord-world.ts';
 import { createTrout } from '../create-trout.ts';
 
 export const adventures = [
@@ -12,7 +16,7 @@ export const adventures = [
     {
         name: 'Island',
         goal: 'Raise a grass island beside the dock.',
-        steps: 'Terrain → Raise grass at X 16, Z 34 → Apply brush'
+        steps: 'Landscape → Raise grass at X 16, Z 34 → Apply brush'
     },
     { name: 'Racing', goal: 'Build a two-round race through the blue gates.', steps: 'Games → Rounds → 2' },
     {

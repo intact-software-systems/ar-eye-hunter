@@ -15,7 +15,7 @@ for (const time of ['day', 'night']) {
         await page.goto('/#studio');
         await button(page, 'Worlds').click();
         await page.getByLabel('Graphics quality').selectOption('High');
-        for (const name of ['Close', 'Build', 'Terrain']) {
+        for (const name of ['Close', 'Build', 'Landscape']) {
             await button(page, name).click();
         }
         await page.getByLabel('Landscape type').selectOption('Archipelago');

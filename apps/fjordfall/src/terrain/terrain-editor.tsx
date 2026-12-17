@@ -7,7 +7,12 @@ import {
     WeatherChoice
 } from './authoring/terrain-choice.tsx';
 import { DayCycle } from './day-cycle.tsx';
-import { editTerrain, modes, touchesCreation, type Brush } from './edit-terrain.ts';
+import {
+    editTerrain,
+    modes,
+    touchesCreation,
+    type Brush
+} from './edit-terrain.ts';
 import {
     createTerrain,
     landscapes,
@@ -41,7 +46,7 @@ export function TerrainEditor({ studio }: { readonly studio: Studio; }) {
     const [type, setType] = useState<Terrain['landscape']>(terrain?.landscape ?? 'Fjordfall');
     const [size, setSize] = useState<Terrain['size']>(terrain?.size ?? 256);
     if (!tool) {
-        return <button onClick={() => openTerrain(studio)}>Terrain</button>;
+        return null;
     }
 
     function save(terrain: Terrain) {

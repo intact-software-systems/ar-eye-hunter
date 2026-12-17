@@ -120,7 +120,7 @@ function Workspace({ studio, audio, view, returnToPlay, challengeState, home }: 
                     : <Stage returnToPlay={returnToPlay} studio={studio} view={view} audio={audio} />}
                 {(view.mode === 'Build' || view.mode === 'Create' || view.testing) && (
                     <Inspector
-                        key={view.pending ? 'placing' : 'editing'}
+                        key={view.world.id}
                         studio={studio}
                         audio={audio}
                         buildSpot={returnToPlay.buildSpot(view.world)}

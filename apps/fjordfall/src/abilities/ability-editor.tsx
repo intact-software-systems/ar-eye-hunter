@@ -61,7 +61,7 @@ function revealStep(button: HTMLButtonElement | null) {
     button?.scrollIntoView({ block: 'center' });
 }
 
-export function AbilityEditor(focus: AbilityFocus) {
+export function AbilityEditor(focus: AbilityFocus & { readonly startInRules?: boolean; }) {
     const { item, studio } = focus;
     const { world } = studio.snapshot();
     const [choice, select] = useState<AbilityChoice>();
@@ -71,7 +71,7 @@ export function AbilityEditor(focus: AbilityFocus) {
         select(undefined);
     }
     const name = choice?.name;
-    const [advanced, open] = useState(false);
+    const [advanced, open] = useState(!!focus.startInRules);
     function returnToAbilities() {
         studio.pickTarget();
         open(false);

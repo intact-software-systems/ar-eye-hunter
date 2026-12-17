@@ -14,7 +14,7 @@ test('a saved porch lantern warms the grass in front of the companion home at ni
     await page.getByLabel('Graphics quality').selectOption('High');
     await button(page, 'Close').click();
     await button(page, 'Build').click();
-    await button(page, 'Terrain').click();
+    await button(page, 'Landscape').click();
     await page.getByLabel('Landscape type').selectOption('Fjordfall');
     await button(page, 'Create terrain').click();
     await page.getByRole('checkbox', { name: 'Night' }).check();

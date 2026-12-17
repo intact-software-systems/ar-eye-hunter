@@ -828,7 +828,7 @@ test('a shared day cycle follows the room and leaves the private world untouched
     const guest = await startPlayer(phone);
     const original = await exported(phone);
     await button(page, 'Build').click();
-    await button(page, 'Terrain').click();
+    await button(page, 'Landscape').click();
     await button(page, 'Create terrain').click();
     await page.getByRole('combobox', { name: 'Day cycle' }).selectOption('10');
     await expect(button(page, 'Saved')).toBeVisible();

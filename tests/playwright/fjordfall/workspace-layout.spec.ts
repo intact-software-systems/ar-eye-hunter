@@ -103,10 +103,19 @@ test('use the build preset and suspend shortcuts during placement', async ({ pag
     await button(page, 'Place').click();
     await button(page, 'Shortcut 1 Games').click();
     await expect(button(page, 'Create game')).toBeVisible();
+    await expect(button(page, 'Creation 1')).toHaveCount(0);
+    await button(page, 'Shortcut 3 Next object').click();
+    await expect(button(page, 'Deselect')).toBeVisible();
+    await expect(button(page, 'Creation 1')).toHaveCount(0);
+    await button(page, 'Deselect').click();
+    await expect(button(page, 'Games')).toHaveAttribute('aria-pressed', 'true');
     await button(page, 'Done').click();
     await button(page, 'Shortcut 2 Terrain').click();
     await expect(page.getByLabel('Landscape type')).toBeVisible();
+    await expect(button(page, 'Creation 1')).toHaveCount(0);
     await picture(page, 'pinned-build');
+    await button(page, 'Shortcut 2 Terrain').click();
+    await expect(button(page, 'Creation 1')).toBeVisible();
 });
 
 test('keep the shortcut picker touch sized and confirmation reachable on a small phone', async ({ page }) => {

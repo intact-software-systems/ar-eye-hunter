@@ -101,7 +101,7 @@ Choose one of seven landscapes and a size from 256 to 2,000 metres. Enter a seed
 
 ### Four seasons at the mill
 
-Choose **Season** while designing a world or return to **Build → Terrain**
+Choose **Season** while designing a world or return to **Build → Landscape**
 to see your own garden change. Choose **Original** to restore the colours.
 The date on your device has no effect on your world.
 
@@ -135,7 +135,7 @@ To make a shelter, raise a drawing above the path and turn on **Solid**. Rain an
 
 **Day cycle** starts off. Choose 2, 10 or 30 minutes for a full day and night in Play. **Time of day** sets the starting light. Try **Preview light** to see sunrise, noon, sunset or midnight without changing that start. Choose **Start** to check how the world will look when you enter.
 
-In an existing landscape, open **Build → Terrain** to change the cycle. Check **Night** to start at midnight. Pausing solo play stops the light, and shared worlds use the room clock. Worlds and templates save the starting light and cycle length. Choose **Off** to keep the light fixed.
+In an existing landscape, open **Build → Landscape** to change the cycle. Check **Night** to start at midnight. Pausing solo play stops the light, and shared worlds use the room clock. Worlds and templates save the starting light and cycle length. Choose **Off** to keep the light fixed.
 
 For the [northern lights](first-play/phone-northern-sky.png), choose **Clear** weather and **Night**. Enter the world and look towards the horizon. Try **Day cycle → 2 minutes** to see sunrise and sunset, or freeze the view in **Photo mode**. Low graphics and reduced motion keep the ribbons still.
 
@@ -150,7 +150,7 @@ For the [northern lights](first-play/phone-northern-sky.png), choose **Clear** w
 
 ### Watch the shoreline
 
-Choose **Archipelago** or use **Build → Terrain → Lake** to paint a pool.
+Choose **Archipelago** or use **Build → Landscape → Lake** to paint a pool.
 Look across the water, then raise part of the bank. A thin band of foam
 follows the new edge. Compare the turquoise shallows with the deeper blue
 channel. On a clear night, look along the surface towards the northern lights.
@@ -186,7 +186,7 @@ Choose **Grasslands**. Watch a patch of blue and yellow flowers, then
 look up at the pines. The crowns lean a little later than the petals.
 A loose leaf shows which way the breeze is blowing.
 
-To see it reach water, try **Edit world → Build → Terrain → Lake** at
+To see it reach water, try **Edit world → Build → Landscape → Lake** at
 X 4, Z 0 with radius 4. Apply the brush, choose **Done** and enter the
 world. Look for reeds along the bank and streaks crossing the pool.
 Paint over a clump, then **Undo** to bring it back.
@@ -219,7 +219,7 @@ You can keep playing and editing without the download.
 
 Send your companion home and try a **Lantern** on one side of the porch.
 Look for the warm patch on the grass and the light on your companion's face.
-In **Terrain**, turn on **Night** and set **Day cycle** to **2 minutes**
+In **Landscape**, turn on **Night** and set **Day cycle** to **2 minutes**
 to see dawn about half a minute later. Leave the cycle off for a fixed view.
 
 | WebKit phone profile, High | Before | With lighting |
@@ -252,7 +252,7 @@ when you leave play. **Blank world** stays free of automatic puddles.
 
 ### Watch a shower clear
 
-In **Design your world** or **Build → Terrain**, set **Weather** to
+In **Design your world** or **Build → Landscape**, set **Weather** to
 **Showers**. Look out across the water in Fjordfall. Each 24-second
 cycle starts with six seconds of rain. Watch the pools drain and look
 for the rainbow as the clouds lift in daylight. **Rain** still gives a
@@ -1209,7 +1209,7 @@ this device once their changes are saved.
 | Search in Help | Try it |
 | --- | --- |
 | Fish | Edit the trout, choose **Make 3D → Bring to life → Swim → Choose world**, then **This world** and **Release fish**. |
-| Island | Choose **Terrain**, keep **Raise** and **Grass**, enter X 16 and Z 34 and choose **Apply brush**. |
+| Island | Choose **Landscape**, keep **Raise** and **Grass**, enter X 16 and Z 34 and choose **Apply brush**. |
 | Racing | In **Games**, set **Rounds** to 2. Enter the world and pass through both gates to reach the finish. |
 | Escape room | In **Games**, turn on **Ordered quest** and write a clue in **Blue key dialogue**. Enter the world to try the puzzle. |
 
@@ -1630,10 +1630,12 @@ creations as files. Keep local backups before switching builds.
 
 ## Edit a creation or landscape
 
+In **Build**, choose **Objects** for everyday edits, **Landscape** for terrain and weather, or **Games** for courses and objectives. Choose **Machines** and select a creation to open **Animate**. Choose **Rules** and select a creation to add a rule or switch. **Deselect** returns you to the same creation in that list.
+
 Select **Shape** for physical material, physics, camera placement and autonomous behavior. **Automatic** follows the first painted pixel in the base drawing. Choose Wood to float a vehicle or Rubber to rebound on impact. Open **Physics** to adjust weight, grip, collision bounce or gravity. **Reset physics** keeps the chosen material and restores its sliders. Switching materials also resets the sliders. Neither change repaints the object.
 **Parts** selects painted columns or individual faces, records clips and sets their pivots.
 Use **C** to switch camera, **R** to rise and **Q** to descend in flight.
-Deselect the creation and choose **Terrain** to generate a landscape. Pick a spot on the
+Deselect the creation and choose **Landscape** to generate a landscape. Pick a spot on the
 map, set brush and radius, then **Apply brush**. Each stroke has one undo step.
 
 ## Navigation

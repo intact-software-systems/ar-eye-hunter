@@ -1,5 +1,14 @@
-import { expect, test, type Page } from '@playwright/test';
-import { button, holdWorldSave, picture } from './studio-controls.ts';
+import {
+    expect,
+    test,
+    type Page
+} from '@playwright/test';
+
+import {
+    button,
+    holdWorldSave,
+    picture
+} from './studio-controls.ts';
 
 async function start(page: Page, name: string) {
     await page.goto('/#studio');
@@ -34,7 +43,7 @@ test('Fish guides a swimmer into the practice lagoon', async ({ page }) => {
 
 test('Island earns credit for new land and ignores a lighting change', async ({ page }) => {
     await start(page, 'Island');
-    await button(page, 'Terrain').click();
+    await button(page, 'Landscape').click();
     await page.getByLabel('Night', { exact: true }).check();
     await expect(button(page, 'Saved')).toBeVisible();
     await expect(page.getByTitle('Dismiss adventure')).not.toContainText('complete');

@@ -1,9 +1,11 @@
 import { expect, test } from '@playwright/test';
+
 import { button, worldFile } from './studio-controls.ts';
+
 test('save a terrain stroke and undo it', async ({ page }) => {
     await page.goto('/#studio');
     await button(page, 'Build').click();
-    await button(page, 'Terrain').click();
+    await button(page, 'Landscape').click();
     await page.getByLabel('Landscape type').selectOption('Sky Islands');
     await page.getByLabel('World size').selectOption('2000');
     await button(page, 'Create terrain').click();
