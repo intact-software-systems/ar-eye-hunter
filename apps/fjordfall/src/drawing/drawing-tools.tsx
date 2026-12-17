@@ -195,7 +195,7 @@ function DrawingSurface(
                     tool={tool}
                     guide={guide}
                 />
-                {empty && !options.live && !started && (
+                {empty && !started && (
                     <div className="guide">
                         <strong>Draw your first shape</strong>
                         <span>Start with a fish or draw anything you like.</span>

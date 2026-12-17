@@ -34,8 +34,12 @@ test('pin and restore personal shortcuts without changing a drawing or resetting
     await expect(button(page, 'Shortcut 1 Live 3D')).toHaveAttribute('aria-pressed', 'true');
     await button(page, 'Undo').click();
     await expect(button(page, 'Try the trout')).toBeVisible();
+    await expect(button(page, 'Shortcut 1 Live 3D')).toHaveAttribute('aria-pressed', 'true');
+    await expect(button(page, 'Hide preview')).toBeVisible();
     await button(page, 'Redo').click();
     await expect(button(page, 'Clear')).toBeVisible();
+    await expect(button(page, 'Try the trout')).toHaveCount(0);
+    await expect(page.getByLabel('Rotate drawing in 3D')).toBeVisible();
     await expect(button(page, 'Saved')).toBeVisible();
     await page.reload();
     await expect(button(page, 'Shortcut 1 Live 3D')).toBeVisible();

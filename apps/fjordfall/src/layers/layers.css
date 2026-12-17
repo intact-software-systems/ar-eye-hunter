@@ -132,6 +132,28 @@
     grid-template: var(--space) / var(--space) var(--dock-width);
     gap: 8px;
 }
+.board:has(.live-drawing) .ink-area { container-type: size; }
+@container (width < 320px) or (height < 220px) {
+    .ink-area .guide {
+        width: min(100%, 280px);
+        transform: translate(-50%, -50%);
+        grid-template-columns: repeat(2, minmax(0, 1fr));
+        gap: 6px;
+    }
+    .ink-area .guide :is(strong, span) { display: none; }
+    .ink-area .fish-start { display: contents; }
+    .ink-area .guide button {
+        margin: 0;
+        padding: 0 3px;
+        font-size: 13px;
+        line-height: 1.1;
+        min-width: 0;
+        white-space: normal;
+    }
+}
+@container (height < 94px) {
+    .ink-area .guide { grid-template-columns: repeat(4, minmax(0, 1fr)); }
+}
 @media (orientation: portrait) {
     .board:has(.live-drawing:not([data-dock])) {
         grid-template: var(--space) var(--dock-height) / var(--space);

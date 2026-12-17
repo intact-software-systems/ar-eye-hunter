@@ -99,12 +99,16 @@ test('muted reduced-motion replay by keyboard stays still and silent', async ({ 
     await page.clock.fastForward(16);
     const workshop = page.getByLabel('Creation workshop', { exact: true });
     const box = (await workshop.boundingBox())!;
+    const bufferSize = () => workshop.evaluate((canvas: HTMLCanvasElement) => [canvas.width, canvas.height]);
+    const originalSize = await bufferSize();
     const clip = { x: box.x + box.width / 2 - 80, y: box.y + box.height / 2 - 60, width: 160, height: 120 };
     const still = await page.screenshot({ clip });
     const camera = button(page, 'Camera');
     await camera.press('Enter');
     await button(page, 'Replay').press('Space');
     await expect(camera).toBeFocused();
+    // Closing Camera expands the phone canvas. ResizeObserver restores the WebGL buffer outside the virtual clock.
+    await expect.poll(bufferSize).toEqual(originalSize);
     await page.clock.fastForward(320);
     expect((await page.screenshot({ clip })).equals(still)).toBe(true);
     await page.clock.fastForward(1000);
