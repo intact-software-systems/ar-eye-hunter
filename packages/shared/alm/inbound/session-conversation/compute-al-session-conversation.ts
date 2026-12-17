@@ -152,6 +152,8 @@ export interface ALSessionDueStep {
     readonly asks: readonly ALSessionDueAsk[];
     /** When this lane looks again; `undefined` with no gap left it looks at. */
     readonly nextLookAtMs: number | undefined;
+    /** The lowest gap's give-up passed and it may not be skipped: the next look waits `AL_SESSION_BLOCKED_LOOK_DELAY_MS`. */
+    readonly blocked: boolean;
 }
 
 /** How long a look that may not skip waits before it looks again. */
@@ -207,7 +209,8 @@ export function computeALSessionDue(input: ComputeALSessionDueInput): ALSessionD
         asks,
         nextLookAtMs: blocked
             ? nowMs + AL_SESSION_BLOCKED_LOOK_DELAY_MS
-            : computeALSessionLookAtMs(next, carrier, nowMs)
+            : computeALSessionLookAtMs(next, carrier, nowMs),
+        blocked
     };
 }
 

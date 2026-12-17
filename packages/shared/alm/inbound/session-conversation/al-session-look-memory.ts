@@ -5,7 +5,7 @@ import type { ALInboundMessageReference } from '../al-inbound-canonical-message.
 import type { ALInboundRuntimeDiagnosticsSink } from '../al-inbound-runtime-diagnostics.ts';
 import type { ALSessionConversationStore } from './al-session-conversation-read.ts';
 import type { ALSessionConversation } from './al-session-conversation.ts';
-import { computeALSessionLookAtMs } from './compute-al-session-conversation.ts';
+import { computeALSessionLookAtMs, type ALSessionDueStep } from './compute-al-session-conversation.ts';
 
 /** How often a lane lists its conversations again, so a memory it was not told of is right within this. */
 export const AL_SESSION_CONVERSATION_LIST_INTERVAL_MS = 3_000;
@@ -27,6 +27,8 @@ export namespace ALSessionLookMemory {
         readonly message: ALInboundMessageReference;
         /** The look before this one lost its commit: a second loss waits `AL_SESSION_LOOK_RETRY_MS`. */
         readonly lostCommit: boolean;
+        /** The lane set this time itself, after a failure, a block or a lost commit, not from the record alone. */
+        readonly waits: boolean;
     }
 }
 
@@ -69,33 +71,31 @@ export class ALSessionLookMemory {
 
     /** The record's next look, named by its lowest gap's copy; a record with no gap is forgotten. */
     rememberRecord(trackKey: string, conversation: ALSessionConversation, nowMs: number): void {
-        this.rememberAt(
-            trackKey,
-            conversation,
-            computeALSessionLookAtMs(conversation, this.dependencies.carrier, nowMs)
-        );
+        this.rememberAt(trackKey, conversation, {
+            atMs: computeALSessionLookAtMs(conversation, this.dependencies.carrier, nowMs),
+            waits: false
+        });
     }
 
-    /** The record's next look at `atMs`; with no time or no gap, forgotten. */
-    rememberAt(trackKey: string, conversation: ALSessionConversation, atMs: number | undefined): void {
-        const [lowest] = conversation.gaps;
-        if (atMs === undefined || lowest === undefined) {
-            this.looks.delete(trackKey);
-            return;
-        }
-        this.looks.set(trackKey, { atMs, message: lowest.message, lostCommit: false });
+    /** The next look a look's step set, which waits when the step was blocked; with no gap left, forgotten. */
+    rememberStep(
+        trackKey: string,
+        conversation: ALSessionConversation,
+        step: Pick<ALSessionDueStep, 'nextLookAtMs' | 'blocked'>
+    ): void {
+        this.rememberAt(trackKey, conversation, { atMs: step.nextLookAtMs, waits: step.blocked });
     }
 
     /** A look that lost its commit looks again at once the first time, then after a second. */
     rememberLostCommit(trackKey: string, look: ALSessionLookMemory.Look, nowMs: number): void {
         const atMs = look.lostCommit ? nowMs + AL_SESSION_LOOK_RETRY_MS : nowMs;
-        this.looks.set(trackKey, { ...look, atMs, lostCommit: true });
+        this.looks.set(trackKey, { ...look, atMs, lostCommit: true, waits: true });
     }
 
     /** A look that failed is reported and looks again after a second. */
     rememberFailure(trackKey: string, look: ALSessionLookMemory.Look, error: Error, nowMs: number): void {
         this.report('look', trackKey, error);
-        this.looks.set(trackKey, { ...look, atMs: nowMs + AL_SESSION_LOOK_RETRY_MS });
+        this.looks.set(trackKey, { ...look, atMs: nowMs + AL_SESSION_LOOK_RETRY_MS, waits: true });
     }
 
     forgetLook(trackKey: string): void {
@@ -127,7 +127,10 @@ export class ALSessionLookMemory {
         return this.nextListAtMs;
     }
 
-    /** A listed record keeps the wait its look set after a failure, a block or a lost commit, and whether it lost: a list cuts neither short. */
+    /**
+     * A listed record keeps whether its look lost a commit, and a wait its look set after a failure, a block or a lost
+     * commit: a list cuts neither short. Any other look the lane remembered follows the record, which may now be earlier.
+     */
     private rememberListed(
         trackKey: string,
         conversation: ALSessionConversation,
@@ -136,10 +139,30 @@ export class ALSessionLookMemory {
     ): void {
         this.rememberRecord(trackKey, conversation, nowMs);
         const listed = this.looks.read(trackKey);
-        if (listed !== undefined && waiting !== undefined) {
-            const atMs = waiting.atMs > nowMs ? Math.max(listed.atMs, waiting.atMs) : listed.atMs;
-            this.looks.set(trackKey, { ...listed, atMs, lostCommit: waiting.lostCommit });
+        if (listed === undefined || waiting === undefined) {
+            return;
         }
+        const waits = waiting.waits && waiting.atMs > nowMs;
+        this.looks.set(trackKey, {
+            ...listed,
+            atMs: waits ? Math.max(listed.atMs, waiting.atMs) : listed.atMs,
+            lostCommit: waiting.lostCommit,
+            waits
+        });
+    }
+
+    /** The record's next look at `atMs`; with no time or no gap, forgotten. */
+    private rememberAt(
+        trackKey: string,
+        conversation: ALSessionConversation,
+        next: Readonly<{ atMs: number | undefined; waits: boolean; }>
+    ): void {
+        const [lowest] = conversation.gaps;
+        if (next.atMs === undefined || lowest === undefined) {
+            this.looks.delete(trackKey);
+            return;
+        }
+        this.looks.set(trackKey, { atMs: next.atMs, message: lowest.message, lostCommit: false, waits: next.waits });
     }
 
     private report(stage: 'look' | 'list' | 'listed-row', trackKey: string | null, error: Error): void {

@@ -196,7 +196,7 @@ export class ALSessionConversationLook implements ALInboundConversationLook {
         }
         const step = await this.computeStep(read);
         if (!step.changed) {
-            this.memory.rememberAt(trackKey, read.conversation, step.nextLookAtMs);
+            this.memory.rememberStep(trackKey, read.conversation, step);
             return false;
         }
         const status = await admissionStore.commitConversationStep(await this.computeCommit(track, read, step, look));
@@ -204,7 +204,7 @@ export class ALSessionConversationLook implements ALInboundConversationLook {
             this.memory.rememberLostCommit(trackKey, look, nowMs);
             return false;
         }
-        this.memory.rememberAt(trackKey, step.next, step.nextLookAtMs);
+        this.memory.rememberStep(trackKey, step.next, step);
         return true;
     }
 
