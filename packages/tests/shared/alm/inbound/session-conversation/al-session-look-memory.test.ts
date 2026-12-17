@@ -118,3 +118,39 @@ describe('a lane memory after a failed look', () => {
         expect(await held.memory.readNextLookAtMs(1_100)).toBe(2_000);
     });
 });
+
+describe('a lane memory after a lost commit', () => {
+    // The gap rule test's one seed 1: a throttled page looked once a minute, and every loss after its first waited a
+    // second, so the next minute's look, while its gap's give-up had long passed.
+    it('looks again at once after a loss that follows a commit of its own, however many it lost before', async () => {
+        const held = createHeldLists();
+        const listing = held.memory.readNextLookAtMs(0);
+        await held.answer({ conversations: [{ trackKey: 'chat', conversation: toConversation(500) }], refused: [] });
+        await listing;
+        const [[trackKey, first]] = await held.memory.readDueLooks(1_000) as [[string, ALSessionLookMemory.Look]];
+        held.memory.rememberLostCommit(trackKey, first, 1_000);
+        const [[, second]] = await held.memory.readDueLooks(1_000) as [[string, ALSessionLookMemory.Look]];
+        held.memory.rememberLostCommit(trackKey, second, 1_000);
+        held.memory.rememberRecord('chat', toConversation(2_500), 2_000);
+        const [[, third]] = await held.memory.readDueLooks(2_500) as [[string, ALSessionLookMemory.Look]];
+
+        held.memory.rememberLostCommit(trackKey, third, 2_500);
+
+        expect(await held.memory.readNextLookAtMs(2_500)).toBe(2_500);
+    });
+
+    it('waits a second after a second loss in a row', async () => {
+        const held = createHeldLists();
+        const listing = held.memory.readNextLookAtMs(0);
+        await held.answer({ conversations: [{ trackKey: 'chat', conversation: toConversation(500) }], refused: [] });
+        await listing;
+        const [[trackKey, first]] = await held.memory.readDueLooks(1_000) as [[string, ALSessionLookMemory.Look]];
+        held.memory.rememberLostCommit(trackKey, first, 1_000);
+        const [[, second]] = await held.memory.readDueLooks(1_000) as [[string, ALSessionLookMemory.Look]];
+
+        held.memory.rememberLostCommit(trackKey, second, 1_000);
+
+        expect(await held.memory.readDueLooks(1_000)).toEqual([]);
+        expect(await held.memory.readNextLookAtMs(1_000)).toBe(2_000);
+    });
+});
