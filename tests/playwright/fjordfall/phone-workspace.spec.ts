@@ -4,7 +4,11 @@ import {
     type Page
 } from '@playwright/test';
 
-import { button, picture } from './studio-controls.ts';
+import {
+    button,
+    picture,
+    place
+} from './studio-controls.ts';
 
 async function checkModes(page: Page, active: string) {
     const navigation = page.getByRole('navigation');
@@ -185,4 +189,41 @@ test('return from an expanded phone panel after rotation without losing the sele
     await button(page, 'Show tools').click();
     await button(page, 'Cancel').click();
     await expect(button(page, 'Paint')).toHaveAttribute('aria-pressed', 'true');
+});
+
+test.describe('short phone Build tray', () => {
+    test.beforeEach(async ({ page }) => {
+        await page.setViewportSize({ width: 320, height: 568 });
+        await page.goto('/#studio');
+        await button(page, 'Try the trout').click();
+        await place(page);
+        await expect(button(page, 'Saved')).toBeVisible();
+        await expect(button(page, 'Creation 1')).toBeVisible();
+    });
+
+    test('expand and hide independently after scrolling', async ({ page }) => {
+        await page.getByRole('complementary').evaluate((panel) => panel.scrollTop = 60);
+        const expand = button(page, 'Expand tools');
+        await expect(expand).toBeInViewport({ ratio: 1 });
+        const { x, y, width, height } = (await expand.boundingBox())!;
+        await page.mouse.click(x + width / 2, y + height / 2);
+        await expect(button(page, 'Shrink tools')).toBeInViewport({ ratio: 1, timeout: 2000 });
+        await button(page, 'Hide tools').click();
+        await expect(button(page, 'Show tools')).toBeInViewport({ ratio: 1 });
+    });
+
+    test('reach Then above the rule actions after scrolling', async ({ page }) => {
+        await button(page, 'Advanced rules · 0').click();
+        await button(page, 'Add rule').click();
+        const then = page.getByRole('combobox', { name: 'Then' });
+        await then.scrollIntoViewIfNeeded();
+        await page.getByRole('complementary').evaluate((panel) => panel.scrollTop += 24);
+        await expect(then).toBeInViewport({ ratio: 1 });
+        const { x, y, width, height } = (await then.boundingBox())!;
+        await page.mouse.click(x + width / 2, y + height / 2);
+        await expect(then).toBeFocused({ timeout: 2000 });
+        await page.keyboard.press('Tab');
+        await button(page, 'Save rule').scrollIntoViewIfNeeded();
+        await expect(button(page, 'Save rule')).toBeInViewport({ ratio: 1 });
+    });
 });

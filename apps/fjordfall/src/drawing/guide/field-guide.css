@@ -16,14 +16,6 @@ header nav button.challenge{flex:1 0 100%;background:var(--ui-surface, #173448);
 @keyframes pinch-left{to{transform:translateX(-42px)}}
 @keyframes pinch-right{to{transform:translateX(42px)}}
 @media(prefers-reduced-motion:reduce){.pinch-demo i{animation:none}}
-.build .inspector.collapsed>:not(.sheet),.build .inspector:not(.collapsed)>.expand{display:none}
-.build .sheet[aria-expanded=true]{display:block}
-.build:has(.inspector.collapsed){grid-template-columns:minmax(0,1fr) 112px}
-@media(max-width:700px) and (orientation:portrait){
- .build .inspector:not(.collapsed)>.expand{display:block}
- .build .inspector.expanded{max-height:72dvh}
-
-}
 @media(max-width:960px){header nav .help-button svg{display:block}}
 @media(max-width:700px){header nav button.help-button{flex:0 0 42px}}
 @media(min-width:901px) and (max-width:1170px){header .brand span{max-width:12vw}header{gap:6px}header nav{position:static;transform:none}}

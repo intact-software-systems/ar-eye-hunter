@@ -365,8 +365,38 @@ canvas {
     flex-shrink: 0;
 }
 
-.sheet[aria-expanded=true] {
+.build:has(.inspector.collapsed) {
+    grid-template-columns: minmax(0,1fr) 112px;
+}
+
+.sheet {
+    display: flex;
+    gap: 8px;
+    background: var(--panel);
+}
+
+.sheet button {
+    flex: 1;
+}
+
+.inspector.collapsed > :not(.sheet), .sheet .expand {
     display: none;
+}
+
+@media (max-width:700px) and (orientation:portrait), (max-height:560px) and (orientation:landscape) {
+    .inspector:not(:has(.placement-tools)) {
+        padding-top: 8px;
+        scroll-padding-top: 56px;
+    }
+    .inspector:not(:has(.placement-tools)) > .sheet {
+        position: sticky;
+        top: -8px;
+        padding-block: 8px 4px;
+        margin-block: -8px -4px;
+        background: var(--ui-surface, #121c26);
+        z-index: 1;
+    }
+    .sheet .expand { display: flex; }
 }
 
 .objects, .targets {
@@ -626,16 +656,12 @@ kbd {
 
     .inspector {
         max-height: 43dvh;
-        scroll-padding-top: 56px;
         border-radius: 18px 18px 0 0;
         padding: 8px 14px 24px;
     }
 
-    .sheet, .sheet[aria-expanded=true] {
-        display: block;
-        position: sticky;
-        top: -8px;
-        z-index: 1;
+    .build .inspector.expanded {
+        max-height: 72dvh;
     }
 
     .inspector.collapsed {
@@ -851,7 +877,7 @@ dialog input {
 .hud.top button {padding:6px}
 }
 .rules .sentence {color:var(--mint);padding:10px;background:var(--ui-selected, #122f32);border-radius:8px}
-.rules .rule-controls {position:sticky;bottom:0;display:flex;gap:4px;background:var(--panel)}
+.rules .rule-controls {display:flex;gap:4px}
 .hud.bottom {flex-wrap:wrap}
 
 .inspector:has(.object-tabs) .object-heading {order:2}
@@ -944,7 +970,6 @@ dialog input {
     .studio.build { grid-template-rows: auto minmax(0, 1fr) auto; }
     .studio.build > .inspector { grid-column: 2; grid-row: 2/4; }
     .studio.build > header nav { grid-column: 1; grid-row: 3; }
-    .studio.build .inspector:not(.collapsed) > .expand { display: block; }
     .studio.build:has(.inspector.expanded) {
         grid-template-columns: minmax(0, 1fr) min(50%, 480px);
     }

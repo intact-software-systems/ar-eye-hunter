@@ -9,10 +9,6 @@
  .inspector:has(.spot-tools) h2 {font-size:16px;margin:0;}
 }
 
-@media(max-width:700px){
- .build .inspector:has(.spot-tools)>.sheet {position:static;}
-}
-
 .snap-tools summary{cursor:pointer;}
 .snap-tools[open]{gap:8px;}
 .snap-tools label{justify-content:space-between;}
@@ -28,6 +24,7 @@
     min-height:0;
     overflow:auto;
     overscroll-behavior:contain;
+    scroll-padding-block:4px;
     padding:4px;
     margin:-4px;
 }
@@ -50,9 +47,8 @@
     .inspector.collapsed .placement-actions .row { flex-direction:column; align-items:stretch; }
     .build .inspector:has(.placement-tools):not(.collapsed) {
         display:grid;
-        grid-template-columns:repeat(2,minmax(0,1fr));
+        grid-template-columns:minmax(0,1fr);
         grid-template-rows:auto minmax(0,1fr) auto;
         gap:8px;
     }
-    .placement-tools, .placement-actions { grid-column:1/-1; }
 }

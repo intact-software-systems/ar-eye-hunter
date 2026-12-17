@@ -1,5 +1,12 @@
 import { expect, test } from '@playwright/test';
-import { button, picture, place, worldFile } from './studio-controls.ts';
+
+import {
+    button,
+    picture,
+    place,
+    worldFile
+} from './studio-controls.ts';
+
 test('resize and rotate two creations around their anchor, undo, redo and reload', async ({ page }) => {
     await page.goto('/#studio');
     await button(page, 'Try the trout').click();
@@ -16,9 +23,11 @@ test('resize and rotate two creations around their anchor, undo, redo and reload
     await expect(button(page, 'Place')).toBeEnabled();
     const expand = button(page, 'Expand tools');
     if (await expand.isVisible()) {
-        const top = (await expand.boundingBox())!.y;
+        const bounds = (await expand.boundingBox())!;
         const hide = (await button(page, 'Hide tools').boundingBox())!;
-        expect(top).toBeGreaterThanOrEqual(hide.y + hide.height - 1);
+        const overlapX = Math.min(bounds.x + bounds.width, hide.x + hide.width) - Math.max(bounds.x, hide.x);
+        const overlapY = Math.min(bounds.y + bounds.height, hide.y + hide.height) - Math.max(bounds.y, hide.y);
+        expect(Math.min(overlapX, overlapY)).toBeLessThanOrEqual(0);
     }
     await picture(page, 'resize-group');
     await button(page, 'Place').click();

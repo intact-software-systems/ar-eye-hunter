@@ -159,12 +159,16 @@ export function Inspector(props: InspectorProps) {
     }
     return (
         <aside className={collapsed ? 'inspector collapsed' : expanded ? 'inspector expanded' : 'inspector'}>
-            <button className="sheet" aria-expanded={!collapsed} onClick={() => collapse(!collapsed)}>
-                {collapsed ? 'Show tools' : 'Hide tools'}
-            </button>
-            <button className="expand" onClick={() => expand(!expanded)}>
-                {expanded ? 'Shrink tools' : 'Expand tools'}
-            </button>
+            <div className="sheet">
+                <button aria-expanded={!collapsed} onClick={() => collapse(!collapsed)}>
+                    {collapsed ? 'Show tools' : 'Hide tools'}
+                </button>
+                {!collapsed && (
+                    <button className="expand" onClick={() => expand(!expanded)}>
+                        {expanded ? 'Shrink tools' : 'Expand tools'}
+                    </button>
+                )}
+            </div>
             <WorkspaceTools {...props} />
         </aside>
     );
