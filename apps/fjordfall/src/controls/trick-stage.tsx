@@ -5,6 +5,7 @@ import {
     type RefObject
 } from 'react';
 
+import type { PartTool } from '../parts/part-selection.ts';
 import { startLifePerformance, type LifePerformance } from '../scene/life-performance.ts';
 import type { CompanionHouse, TrickMove } from '../world/companion-choice.ts';
 import type { WorldObject } from '../world/fjord-world.ts';
@@ -17,7 +18,7 @@ interface TrickStageProps {
     readonly reduced: boolean;
 }
 
-function useStage(drawing: PreviewDrawing, level = 3) {
+function useStage(drawing: PreviewDrawing, level = 3, tool?: PartTool) {
     const canvas = useRef<HTMLCanvasElement>(null);
     const stage = useRef<TrickStageView | undefined>(undefined);
     const [failed, setFailed] = useState(false);
@@ -27,7 +28,7 @@ function useStage(drawing: PreviewDrawing, level = 3) {
             return;
         }
         try {
-            stage.current = createTrickStage(node, drawing, level);
+            stage.current = createTrickStage(node, drawing, { level, tool });
         }
         catch {
             setFailed(true);
@@ -37,7 +38,7 @@ function useStage(drawing: PreviewDrawing, level = 3) {
             stage.current?.dispose();
             stage.current = undefined;
         };
-    }, [drawing, level]);
+    }, [drawing, level, tool]);
     return { canvas, stage, failed };
 }
 
@@ -103,6 +104,7 @@ export function computeTrickPose(move: TrickMove | undefined, progress: number, 
 }
 
 interface ModelPreviewProps {
+    readonly tool?: PartTool;
     readonly light?: 'Day' | 'Night';
     readonly label: string;
     readonly yaw?: number;
@@ -111,8 +113,8 @@ interface ModelPreviewProps {
     readonly paused: boolean;
 }
 
-export function ModelPreview({ drawing, level, paused, label, yaw = 0, light }: ModelPreviewProps) {
-    const { canvas, stage, failed } = useStage(drawing, level);
+export function ModelPreview({ drawing, level, paused, label, yaw = 0, light, tool }: ModelPreviewProps) {
+    const { canvas, stage, failed } = useStage(drawing, level, tool);
     useEffect(() => {
         const preview = stage.current;
         if (!preview) {
@@ -127,6 +129,6 @@ export function ModelPreview({ drawing, level, paused, label, yaw = 0, light }: 
             const timer = window.setInterval(render, 125);
             return () => window.clearInterval(timer);
         }
-    }, [stage, drawing, paused, level, yaw, light]);
+    }, [stage, drawing, paused, level, yaw, light, tool]);
     return failed ? <p>Preview unavailable</p> : <canvas ref={canvas} aria-label={label} />;
 }

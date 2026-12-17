@@ -1,6 +1,8 @@
-import { computeLooseMounts } from '../drawing/block-mount.ts';
-import { AREA, computeVolume, GRID_SIZE, MAX_DEPTH, type Volume } from '../drawing/extrusion.ts';
+import { computeLooseMounts, isExposedFace } from '../drawing/block-mount.ts';
+import { AREA, computeVolume, GRID_SIZE } from '../drawing/extrusion.ts';
+import { visibleSurface } from '../drawing/sculpt/block-stroke.ts';
 import type { WorldObject } from '../world/fjord-world.ts';
+import { attachmentPivot, fitAttachment } from './attachment-fit.ts';
 import { joinPaint } from './join-paint.ts';
 import { createPart, type ObjectPart } from './part-selection.ts';
 
@@ -11,84 +13,25 @@ export interface Assembly {
     readonly side: typeof sides[number];
     readonly divisor: 1 | 2 | 4;
     readonly id: string;
+    readonly offset?: readonly [number, number];
+    readonly pivot?: 'Hinge' | 'Centre';
 }
-
-function coordinates(block: number) {
-    return [block % GRID_SIZE, Math.floor(block % AREA / GRID_SIZE), Math.floor(block / AREA)];
-}
-const strides = [1, GRID_SIZE, AREA];
-const limits = [GRID_SIZE, GRID_SIZE, MAX_DEPTH];
 
 function sample(donor: WorldObject, divisor: number) {
-    const volume = computeVolume(donor.sketch);
-    const hidden = new Set(donor.parts?.filter((part) => part.hidden).flatMap((part) => part.blocks));
+    const original = computeVolume(donor.sketch);
+    const visible = visibleSurface(original, donor.parts ?? []);
+    const { cells, minX, minRow, minZ } = visible === original ? original : computeVolume(visible);
     const samples = new Map<number, number>();
-    const min = [...limits];
-    volume.cells.forEach((ink, source) => {
-        if (ink && !hidden.has(source)) {
-            coordinates(source).forEach((value, i) => min[i] = Math.min(min[i], value));
-        }
-    });
-    volume.cells.forEach((ink, source) => {
-        if (!ink || hidden.has(source)) {
-            return;
-        }
-        const [x, y, z] = coordinates(source).map((value, axis) => Math.floor((value - min[axis]) / divisor));
-        samples.set(x + y * GRID_SIZE + z * AREA, source);
-    });
-    return { samples, cells: volume.cells };
-}
-
-// Slide the copy inward until the first pair of occupied blocks share a face.
-function fit(volume: Volume, samples: Map<number, number>, side: Assembly['side']) {
-    const axis = side === 'Front' ? 2 : side === 'Left' || side === 'Right' ? 0 : 1;
-    const sign = side === 'Left' || side === 'Top' ? -1 : 1;
-    const stride = strides[axis];
-    const surface = new Map<number, number>();
-    volume.cells.forEach((ink, block) => {
+    cells.forEach((ink, source) => {
         if (!ink) {
             return;
         }
-        const distance = coordinates(block)[axis];
-        const ray = block - distance * stride;
-        surface.set(ray, Math.max(surface.get(ray) ?? -Infinity, sign * distance));
+        const x = Math.floor((source % GRID_SIZE - minX) / divisor);
+        const y = Math.floor((Math.floor(source % AREA / GRID_SIZE) - minRow) / divisor);
+        const z = Math.floor((Math.floor(source / AREA) - minZ) / divisor);
+        samples.set(x + y * GRID_SIZE + z * AREA, source);
     });
-
-    const size = [0, 0, 0];
-    const leading = new Map<number, number>();
-    for (const block of samples.keys()) {
-        const position = coordinates(block);
-        position.forEach((value, i) => size[i] = Math.max(size[i], value + 1));
-        const ray = block - position[axis] * stride;
-        leading.set(ray, Math.min(leading.get(ray) ?? Infinity, sign * position[axis]));
-    }
-    for (const start of attachmentPoints(volume, size, axis)) {
-        let shift = -Infinity;
-        for (const [ray, distance] of leading) {
-            const edge = surface.get(start + ray);
-            if (edge !== undefined) {
-                shift = Math.max(shift, edge + 1 - distance);
-            }
-        }
-        const offset = sign * shift;
-        if (Number.isFinite(offset) && offset >= 0 && offset + size[axis] <= limits[axis]) {
-            return start + offset * stride;
-        }
-    }
-}
-
-function attachmentPoints(volume: Volume, size: number[], axis: number) {
-    const centre = [volume.minX + volume.maxX, volume.minRow + volume.maxRow, volume.minZ + volume.maxZ];
-    const [a, b] = [0, 1, 2].filter((i) => i !== axis);
-    const points = [];
-    for (let i = 0; i <= limits[a] - size[a]; i++) {
-        for (let j = 0; j <= limits[b] - size[b]; j++) {
-            const dx = 2 * i + size[a] - 1 - centre[a];
-            const dy = 2 * j + size[b] - 1 - centre[b];
-            points.push({ start: i * strides[a] + j * strides[b], distance: dx * dx + dy * dy });
-        }
-    }
-    return points.sort((left, right) => left.distance - right.distance).map((point) => point.start);
+    return { samples, cells };
 }
 
 function partName(name: string, parts: readonly ObjectPart[] = []) {
@@ -103,7 +46,7 @@ function partName(name: string, parts: readonly ObjectPart[] = []) {
 }
 
 export function assemble(request: Assembly): WorldObject | string {
-    const { base, donor, side, divisor, id } = request;
+    const { base, donor, divisor, id } = request;
     const volume = computeVolume(base.sketch);
     if (base.parts?.some((part) => part.hidden)) {
         return 'Show hidden parts on this drawing before combining.';
@@ -121,16 +64,28 @@ export function assemble(request: Assembly): WorldObject | string {
     if (!copy.samples.size) {
         return 'Choose a drawing with visible blocks.';
     }
-    const start = fit(volume, copy.samples, side);
+    const start = fitAttachment(volume, copy.samples, request);
     if (start === undefined) {
-        return 'This does not fit here. Try a smaller size or another side.';
+        return 'This does not fit here. Move the copy, reset or try a smaller size.';
     }
     const sketch = joinPaint(request, copy, start);
-    const mounts = computeLooseMounts(base, computeVolume(sketch).cells);
+    const cells = computeVolume(sketch).cells;
+    const mounts = computeLooseMounts(base, cells);
     if (mounts.needsFace || mounts.needsFin) {
         return 'This would cover a face or fin. Try another side.';
     }
+    for (const marks of [base.sketch.faceInks, base.sketch.faceFinishes]) {
+        for (const key of Object.keys(marks ?? {})) {
+            if (isExposedFace(Number(key), volume.cells) && !isExposedFace(Number(key), cells)) {
+                return 'This would cover painted detail. Move the copy or try another side.';
+            }
+        }
+    }
     const blocks = Array.from(copy.samples.keys(), (block) => start + block);
     const part = createPart({ id, name: partName(donor.name, base.parts), blocks, light: donor.light });
-    return { ...base, sketch, parts: [...base.parts ?? [], part] };
+    const mounted = attachmentPivot(part, volume, request);
+    if (typeof mounted === 'string') {
+        return mounted;
+    }
+    return { ...base, sketch, parts: [...base.parts ?? [], mounted] };
 }

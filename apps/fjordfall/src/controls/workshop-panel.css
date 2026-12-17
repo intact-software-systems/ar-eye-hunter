@@ -272,3 +272,8 @@
 .sculpt-settings { display: grid; grid-template-columns: 1.1fr 1fr; gap: 12px; }
 .workshop-panel .sculpt-settings label { gap: 4px; font-size: 13px; }
 .workshop-panel .sculpt-settings select { padding-left: 6px; }
+
+.add-parts { display:grid; gap:5px; grid-template-columns:1.25fr 1fr 1fr; }
+.add-parts > button { min-width:0; padding-inline:3px; gap:4px; font-size:14px; }
+.add-parts > button svg { width:16px; }
+.travel-parts .recipe-fields { gap:6px; }

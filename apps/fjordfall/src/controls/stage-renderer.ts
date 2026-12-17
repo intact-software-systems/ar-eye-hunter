@@ -1,5 +1,6 @@
 import * as THREE from 'three';
 
+import type { PartTool } from '../parts/part-selection.ts';
 import { createCompanionHouse } from '../scene/companion-house.ts';
 import { CreationMesh } from '../scene/creations/creation-mesh.ts';
 import { disposeTree } from '../scene/dispose-tree.ts';
@@ -25,7 +26,11 @@ export interface TrickStageView {
     showHome(design: CompanionHouse): void;
     dispose(): void;
 }
-export function createTrickStage(canvas: HTMLCanvasElement, drawing: PreviewDrawing, level = 3): TrickStageView {
+export function createTrickStage(
+    canvas: HTMLCanvasElement,
+    drawing: PreviewDrawing,
+    { level = 3, tool }: { level?: number; tool?: PartTool; } = {}
+): TrickStageView {
     const renderer = new THREE.WebGLRenderer({ canvas, antialias: level > 0, alpha: true });
     let atlas: SurfaceAtlas | undefined;
     const models: CreationMesh[] = [];
@@ -44,7 +49,7 @@ export function createTrickStage(canvas: HTMLCanvasElement, drawing: PreviewDraw
         renderer.setPixelRatio(Math.min(devicePixelRatio, level === 0 ? 1 : 2));
         atlas = new SurfaceAtlas();
         for (const item of 'sketch' in drawing ? [drawing] : drawing) {
-            models.push(new CreationMesh(item, atlas.material));
+            models.push(new CreationMesh(item, atlas.material, tool));
         }
         const view = startStage(canvas, renderer, { pivots: models.map(createPivot), level });
         return {
@@ -156,7 +161,7 @@ function startStage(canvas: HTMLCanvasElement, renderer: THREE.WebGLRenderer, { 
 }
 
 function createPivot(model: CreationMesh) {
-    model.build();
+    model.build(model.tool);
     if (model.face) {
         model.root.quaternion.copy(model.face.root.getWorldQuaternion(new THREE.Quaternion()).invert());
     }

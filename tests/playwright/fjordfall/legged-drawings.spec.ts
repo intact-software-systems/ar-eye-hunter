@@ -130,3 +130,33 @@ test('crawl to victory in Rescue and change the placed ride to Walk', async ({ p
     const car = world.objects.find((item) => item.name === 'Car');
     expect(car?.travelDesign?.gait?.kind).toBe('Walk');
 });
+
+test('removing proposed wheels in Parts restores painted legs and keeps wings', async ({ page }) => {
+    await page.goto('/#studio');
+    for (
+        const name of [
+            'Try the trout',
+            'Make 3D',
+            'Parts',
+            'Wings',
+            'Berry',
+            'Keep Fly',
+            'Bring to life',
+            'Crawl',
+            'Aqua',
+            'Keep Crawl',
+            'Place in world',
+            'Place'
+        ]
+    ) {
+        await button(page, name).click();
+    }
+    const original = (await worldFile(page)).world.objects[0].travelDesign;
+    expect(original).toMatchObject({ gait: { kind: 'Crawl', tint: 0x41e3d1 }, wings: { tint: 0xff3399 } });
+    for (const name of ['Close', 'Edit creation', 'Parts', 'Wheels', 'Remove wheels', 'Keep Drive', 'Apply changes']) {
+        await button(page, name).click();
+    }
+    await expect(button(page, 'Saved')).toBeVisible();
+    await page.reload();
+    expect((await worldFile(page)).world.objects[0].travelDesign).toEqual(original);
+});

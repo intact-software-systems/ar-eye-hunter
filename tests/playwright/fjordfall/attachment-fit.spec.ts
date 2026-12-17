@@ -1,0 +1,138 @@
+import { expect, test, type Page } from '@playwright/test';
+import { button, picture, worldFile } from './studio-controls.ts';
+
+test.beforeEach(async ({ page, context }) => {
+    await page.setViewportSize({ width: 320, height: 568 });
+    await page.emulateMedia({ reducedMotion: 'reduce' });
+    await page.goto('/#studio');
+    await page.evaluate(async () => (await navigator.serviceWorker.ready).active?.state);
+    await context.setOffline(true);
+});
+
+async function bar(page: Page, axis: 'horizontal' | 'vertical') {
+    await button(page, 'Draw mine').click();
+    await button(page, 'Line').click();
+    await button(page, axis === 'horizontal' ? 'Colour #5d83da' : 'Colour #f56726').click();
+    const rect = (await page.getByLabel('Drawing canvas').boundingBox())!;
+    const cell = Math.min(rect.width, rect.height) / 64;
+    const x = rect.x + rect.width / 2 + cell / 2, y = rect.y + rect.height / 2 + cell / 2;
+    const dx = axis === 'horizontal' ? 3 * cell : 0, dy = axis === 'vertical' ? 2 * cell : 0;
+    await page.mouse.move(x - dx, y - dy);
+    await page.mouse.down();
+    await page.mouse.move(x + dx, y + dy);
+    await page.mouse.up();
+    await button(page, 'Make 3D').click();
+    await button(page, 'Shape').click();
+    await page.getByRole('slider', { name: /Depth/ }).press('Home');
+}
+
+test('fit a saved wing and test its pivot before attaching', async ({ page }) => {
+    await bar(page, 'horizontal');
+    await button(page, 'Place in world').click();
+    await button(page, 'Place').click();
+    await page.getByRole('banner').getByRole('button', { name: 'Draw', exact: true }).click();
+    await bar(page, 'vertical');
+    await button(page, 'Parts').click();
+    await button(page, 'Combine').click();
+    await button(page, 'Full').click();
+    await button(page, 'Right').click();
+    const attach = button(page, 'Attach part');
+    await picture(page, 'portrait');
+    await expect(attach).toBeInViewport({ ratio: 1 });
+    await page.setViewportSize({ width: 568, height: 320 });
+    await picture(page, 'landscape');
+    await expect(attach).toBeInViewport({ ratio: 1 });
+    await expect(button(page, 'Hinge')).toHaveAttribute('aria-pressed', 'true');
+    const model = page.getByLabel('Invention preview');
+    const original = await model.screenshot();
+    const pose = button(page, 'Test pivot');
+    await pose.press('Enter');
+    await expect.poll(async () => original.equals(await model.screenshot())).toBe(false);
+    await picture(page, 'hinge');
+    await button(page, 'Centre').click();
+    await expect(pose).toHaveAttribute('aria-pressed', 'false');
+    await pose.click();
+    await button(page, 'Turn view').click();
+    await picture(page, 'centre');
+    await button(page, 'Hinge').click();
+    await button(page, 'Nudge forward').click();
+    await expect(page.getByRole('dialog').getByRole('alert')).toBeVisible();
+    await expect(attach).toBeDisabled();
+    await expect(pose).toBeDisabled();
+    await button(page, 'Reset').click();
+    await expect(attach).toBeEnabled();
+    await button(page, 'Half').click();
+    await button(page, 'Nudge up').press('Enter');
+    await pose.click();
+    await picture(page, 'half');
+    await attach.click();
+    await expect(page.getByLabel('Part name')).toHaveValue('Creation 1');
+    await button(page, 'Flap').click();
+    await button(page, 'Place in world').click();
+    await button(page, 'Road').click();
+    await button(page, 'Place').click();
+    await expect(button(page, 'Saved')).toBeVisible();
+    await page.reload();
+    const [donor, base] = (await worldFile(page)).world.objects;
+    expect(donor.parts).toBeUndefined();
+    expect(donor.sketch.grid.filter(Boolean)).toEqual(Array(7).fill(6));
+    const joint = 31 * 64 + 33;
+    expect(base.parts).toMatchObject([{
+        pivot: joint,
+        axis: 'y',
+        blocks: [joint, joint + 1, joint + 2, joint + 3],
+        clip: { name: 'Flap' }
+    }]);
+    expect(base.sketch.grid[joint - 1]).toBe(3);
+    expect(base.sketch.overrides).toEqual({ [joint]: 6, [joint + 1]: 6, [joint + 2]: 6, [joint + 3]: 6 });
+});
+
+test('equip a trout with wings and wheels offline', async ({ page }) => {
+    for (const name of ['Try the trout', 'Make 3D', 'Parts']) {
+        await button(page, name).click();
+    }
+    await picture(page, 'parts');
+    await button(page, 'Wings').click();
+    await expect(page.getByLabel('Fly preview')).toBeInViewport({ ratio: .95 });
+    await button(page, 'Berry').click();
+    await picture(page, 'wings');
+    await button(page, 'Keep Fly').click();
+    await button(page, 'Undo').click();
+    await button(page, 'Wings').click();
+    await expect(button(page, 'Berry')).toHaveAttribute('aria-pressed', 'false');
+    await page.getByRole('dialog', { name: 'Wings' }).getByRole('button', { name: 'Cancel' }).click();
+    await button(page, 'Redo').click();
+    await button(page, 'Place in world').click();
+    await button(page, 'Place').click();
+    const before = (await worldFile(page)).world.objects[0];
+    await button(page, 'Close').click();
+    await button(page, 'Edit creation').click();
+    await button(page, 'Parts').click();
+    await button(page, 'Wings').click();
+    await expect(button(page, 'Berry')).toHaveAttribute('aria-pressed', 'true');
+    await page.getByRole('dialog', { name: 'Wings' }).getByRole('button', { name: 'Cancel' }).click();
+    await page.setViewportSize({ width: 568, height: 320 });
+    await button(page, 'Wheels').press('Enter');
+    await button(page, 'Aqua').click();
+    const drive = page.getByLabel('Drive preview');
+    await expect(drive).toBeInViewport({ ratio: .95 });
+    await picture(page, 'wheels');
+    const still = await drive.screenshot();
+    await button(page, 'Resume preview').click();
+    await expect.poll(async () => still.equals(await drive.screenshot())).toBe(false);
+    await picture(page, 'driving');
+    await button(page, 'Keep Drive').click();
+    await button(page, 'Apply changes').click();
+    await expect(button(page, 'Saved')).toBeVisible();
+    await page.reload();
+    const { world } = await worldFile(page);
+    expect(world.objects).toHaveLength(1);
+    const model = world.objects[0];
+    expect(model.id).toBe(before.id);
+    expect(model.sketch).toEqual(before.sketch);
+    expect(model.abilities?.enabled).toEqual(expect.arrayContaining(['Fly', 'Drive']));
+    expect(model.travelDesign).toMatchObject({
+        wings: { asset: 'feather-wing', tint: 0xff3399 },
+        wheels: { asset: 'spoke-wheel', tint: 0x41e3d1 }
+    });
+});

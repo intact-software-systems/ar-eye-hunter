@@ -1,4 +1,4 @@
-import { Puzzle } from 'lucide-react';
+import { ArrowDown, ArrowLeft, ArrowRight, ArrowUp, Puzzle } from 'lucide-react';
 import {
     useEffect,
     useLayoutEffect,
@@ -13,7 +13,9 @@ import type { RuleFocus } from '../rules/rule-editor.tsx';
 import type { WorldObject } from '../world/fjord-world.ts';
 import { portalLabel } from '../world/studio-view.ts';
 import type { Studio } from '../world/studio.ts';
-import { assemble, sides } from './invention.ts';
+import { createClip, sampleAnimation } from './animation.ts';
+import { assemble, sides, type Assembly } from './invention.ts';
+import { focusTool } from './selection-draft.ts';
 import './combine.css';
 
 interface DrawingChoice {
@@ -112,114 +114,177 @@ interface AssemblyProps {
 }
 const sizes = [{ name: 'Full', divisor: 1 }, { name: 'Half', divisor: 2 }, { name: 'Quarter', divisor: 4 }] as const;
 
+interface Fit extends Required<Pick<Assembly, 'side' | 'divisor' | 'offset' | 'pivot'>> {
+    readonly index: number;
+}
+
 function useAssembly({ studio, base, choices, close }: AssemblyProps) {
     const [id] = useState(() => studio.nextId());
-    const [index, select] = useState(0);
-    const [side, attach] = useState<typeof sides[number]>('Top');
-    const [size, resize] = useState<typeof sizes[number]>(sizes[1]);
-
+    const [fit, change] = useState<Fit>({
+        index: 0,
+        side: 'Top',
+        divisor: 2,
+        offset: [0, 0],
+        pivot: 'Hinge'
+    });
+    const [test, pose] = useState(false);
     const [error, report] = useState('');
-    const donor = choices[index].item;
-    const model = useMemo(() => assemble({ base, donor, side, divisor: size.divisor, id }), [
-        base,
-        donor,
-        side,
-        size,
-        id
-    ]);
+    const donor = choices[fit.index].item;
+    const model = useMemo(() => assemble({ base, donor, id, ...fit }), [base, donor, id, fit]);
+
+    function adjust(next: Partial<typeof fit>) {
+        pose(false);
+        report('');
+        change({ ...fit, offset: [0, 0], ...next });
+    }
     function keep() {
         const view = studio.snapshot();
         if (
             studio.room || view.mode !== 'Create' || view.draft !== base || view.pending || view.revision ||
-            view.busy || typeof model === 'string'
+            view.busy || view.outline || view.testing || view.partTool?.gesture || typeof model === 'string'
         ) {
             report('Drawing changed. Reopen Combine.');
             return;
         }
         if (studio.reshape(model)) {
+            studio.partTool(focusTool(base.id, model.parts?.at(-1)));
+            close();
+        }
+        else if (studio.snapshot().revision) {
             close();
         }
         else {
             report(studio.snapshot().notice || 'Could not attach this part.');
         }
     }
-    return { model, index, select, donor, error, report, keep, side, attach, size, resize };
+    return { model, donor, error, keep, fit, adjust, test, pose };
 }
 
 function AssemblyEditor(props: AssemblyProps) {
     const { studio, choices } = props;
     const [yaw, turn] = useState(0);
     const assembly = useAssembly(props);
-    const { model, index, select, donor, error, report, keep } = assembly;
+    const { model, fit, adjust, donor, error, keep, test, pose } = assembly;
+    const invalid = typeof model === 'string';
+    const tool = useMemo(() => {
+        if (!test || invalid) {
+            return;
+        }
+        const part = model.parts!.at(-1)!;
+        const clip = createClip(fit.pivot === 'Hinge' ? 'Flap' : 'Spin', part.axis, part.travel);
+        return { ...focusTool(model.id, part), pose: sampleAnimation(clip, fit.pivot === 'Hinge' ? 1 / 3 : 1 / 8) };
+    }, [model, test, fit.pivot, invalid]);
+    const issue = error || (invalid ? model : '');
     return (
         <>
             <label>
                 Copy from<select
-                    value={index}
-                    onChange={(event) => {
-                        select(Number(event.target.value));
-                        report('');
-                    }}
+                    value={fit.index}
+                    onChange={(event) => adjust({ index: Number(event.target.value) })}
                 >
                     {choices.map(({ label }, i) => <option key={i} value={i}>{label}</option>)}
                 </select>
             </label>
             <div className="invention-model">
                 <ModelPreview
-                    drawing={typeof model === 'string' ? donor : model}
+                    drawing={invalid ? donor : model}
                     level={studio.graphics.level}
                     label="Invention preview"
+                    tool={tool}
+                    light="Day"
                     paused
                     yaw={yaw}
                 />
-                <button onClick={() => turn(yaw + Math.PI / 4)}>Turn view</button>
             </div>
             <AttachmentOptions {...assembly} />
-            {typeof model === 'string' || error
-                ? <small role="alert">{error || String(model)}</small>
-                : (
-                    <small>
-                        Copy visible blocks as one part. Smaller copies simplify details. The base keeps its abilities.
-                        {' '}
-                        {studio.snapshot().editing && 'Choose Save as new to keep the original.'}
-                    </small>
-                )}
-            <button className="primary" disabled={typeof model === 'string'} onClick={keep}>Attach part</button>
+            <NudgeCopy {...assembly} />
+            {issue ? <small role="alert">{issue}</small> : (
+                <small role="status">
+                    {fit.pivot === 'Hinge' ? 'Swing at the joint.' : 'Spin around the middle.'}{' '}
+                    Smaller copies lose detail. {studio.snapshot().editing && 'Save as new to keep the original.'}
+                </small>
+            )}
+            <div className="invention-options">
+                <button onClick={() => turn(yaw + Math.PI / 4)}>Turn view</button>
+                <button disabled={invalid} aria-pressed={test} onClick={() => pose(!test)}>
+                    Test pivot
+                </button>
+                <button className="primary" disabled={invalid} onClick={keep}>Attach part</button>
+            </div>
         </>
     );
 }
 
-function AttachmentOptions({ side, attach, size, resize, report }: ReturnType<typeof useAssembly>) {
+function AttachmentOptions({ fit, adjust }: ReturnType<typeof useAssembly>) {
     return (
         <>
             <div className="invention-options" role="group" aria-label="Attach on">
-                {sides.map((value) => (
+                {sides.map((side) => (
                     <button
-                        key={value}
-                        aria-pressed={value === side}
-                        onClick={() => {
-                            attach(value);
-                            report('');
-                        }}
+                        key={side}
+                        aria-pressed={side === fit.side}
+                        onClick={() => adjust({ side })}
                     >
-                        {value}
+                        {side}
                     </button>
                 ))}
             </div>
             <div className="invention-options" role="group" aria-label="Copy size">
-                {sizes.map((value) => (
+                {sizes.map(({ name, divisor }) => (
                     <button
-                        key={value.name}
-                        aria-pressed={value === size}
-                        onClick={() => {
-                            resize(value);
-                            report('');
-                        }}
+                        key={name}
+                        aria-pressed={divisor === fit.divisor}
+                        onClick={() => adjust({ divisor })}
                     >
-                        {value.name}
+                        {name}
                     </button>
                 ))}
             </div>
+            <div className="invention-options" role="group" aria-label="Pivot">
+                {(['Hinge', 'Centre'] as const).map((pivot) => (
+                    <button
+                        key={pivot}
+                        aria-pressed={fit.pivot === pivot}
+                        onClick={() => adjust({ pivot, offset: fit.offset })}
+                    >
+                        {pivot}
+                    </button>
+                ))}
+                <button onClick={() => adjust({})}>Reset</button>
+            </div>
         </>
+    );
+}
+
+const directions = {
+    Front: ['Left', 'Right', 'Up', 'Down'],
+    Left: ['Back', 'Forward', 'Up', 'Down'],
+    Right: ['Back', 'Forward', 'Up', 'Down'],
+    Top: ['Left', 'Right', 'Back', 'Forward'],
+    Bottom: ['Left', 'Right', 'Back', 'Forward']
+} as const;
+
+function NudgeCopy({ fit, adjust }: ReturnType<typeof useAssembly>) {
+    const [x, y] = fit.offset;
+    const [left, right, up, down] = directions[fit.side];
+    const moves = [
+        [left, ArrowLeft, x - 1, y],
+        [right, ArrowRight, x + 1, y],
+        [up, ArrowUp, x, y - 1],
+        [down, ArrowDown, x, y + 1]
+    ] as const;
+    return (
+        <div className="invention-options nudge-copy" role="group" aria-label="Move copy">
+            {moves.map(([direction, Icon, a, b]) => (
+                <button
+                    key={direction}
+                    aria-label={'Nudge ' + direction.toLowerCase()}
+                    onClick={() => adjust({ offset: [a, b] })}
+                >
+                    <Icon />
+                    {direction}
+                </button>
+            ))}
+        </div>
     );
 }

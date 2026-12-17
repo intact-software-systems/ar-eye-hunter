@@ -13,6 +13,7 @@ import {
 } from 'react';
 
 import { AbilityEditor } from '../abilities/ability-editor.tsx';
+import { TravelParts } from '../abilities/travel-workshop.tsx';
 import { Depth } from '../drawing/depth.tsx';
 import { Swatches } from '../drawing/drawing-tools.tsx';
 import { EditFace } from '../drawing/face-workshop.tsx';
@@ -225,7 +226,12 @@ function WorkshopTools({ studio, item, audio, active, children, choose }: ToolsP
             return (
                 <>
                     {!studio.room && <FindPairs {...focus} />}
-                    {!studio.room && <Combine {...focus} />}
+                    {!studio.room && (
+                        <div className="add-parts" role="group" aria-label="Add parts">
+                            <Combine {...focus} />
+                            <TravelParts {...focus} />
+                        </div>
+                    )}
                     {editing && !studio.room && <EditFace studio={studio} source={item} />}
                     <PartEditor {...focus} />
                 </>

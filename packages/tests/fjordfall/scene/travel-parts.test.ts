@@ -12,6 +12,7 @@ import { recordDisposals } from '../../game-assets/three/record-disposals.ts';
 import { AbilityDemo } from '../../../../apps/fjordfall/src/abilities/ability-demo.ts';
 import { defaults } from '../../../../apps/fjordfall/src/abilities/ability.ts';
 import { travelParts } from '../../../../apps/fjordfall/src/abilities/travel-parts.ts';
+import { createTrout } from '../../../../apps/fjordfall/src/drawing/create-trout.ts';
 import { createClip } from '../../../../apps/fjordfall/src/parts/animation.ts';
 import { createTestCourse } from '../../../../apps/fjordfall/src/play/create-test-course.ts';
 import {
@@ -30,6 +31,7 @@ import {
 } from '../../../../apps/fjordfall/src/world/fjord-world.ts';
 import { LaunchPreview } from '../../../../apps/fjordfall/src/world/release/launch-preview.tsx';
 import { Studio } from '../../../../apps/fjordfall/src/world/studio.ts';
+import { readWorldFile } from '../../../../apps/fjordfall/src/world/world-file.ts';
 import { WorldLibrary } from '../../../../apps/fjordfall/src/world/world-library.ts';
 import { parseRigidModel, ThreeRigidModels } from '../../../game-assets/three/three-rigid-models.ts';
 
@@ -79,6 +81,73 @@ function visible(creation: CreationMesh, tint: number) {
 function bounds(mesh: THREE.Mesh) {
     return new THREE.Box3().setFromObject(mesh, true);
 }
+
+// A folded feather can surround a strut in projection while missing it in depth.
+function touchesStrut(strut: THREE.Mesh, mesh: THREE.Mesh) {
+    const local = strut.matrixWorld.clone().invert().multiply(mesh.matrixWorld);
+    strut.geometry.computeBoundingBox();
+    const box = strut.geometry.boundingBox!;
+    const triangle = new THREE.Triangle();
+    const vertices = [triangle.a, triangle.b, triangle.c];
+    const index = mesh.geometry.index;
+    const count = index?.count ?? mesh.geometry.attributes.position.count;
+    for (let i = 0; i < count; i += 3) {
+        for (let j = 0; j < 3; j++) {
+            mesh.getVertexPosition(index?.getX(i + j) ?? i + j, vertices[j]).applyMatrix4(local);
+        }
+        if (box.intersectsTriangle(triangle)) {
+            return true;
+        }
+    }
+    return false;
+}
+
+it.each([[0, 2], [1, 4]])('keeps each wing and wheel connected on a reopened trout facing %i through takeoff and landing', async (forward, wheelCount) => {
+    const trout = { ...boot, sketch: createTrout(), turns: 1, forward, x: 6, z: 10 };
+    const file = new File([JSON.stringify({ ...world, objects: [trout] })], 'bay.json');
+    const imported = await readWorldFile(file);
+    expect(imported.left).toBeUndefined();
+    const item = imported.right!.objects[0];
+    const paint = new THREE.MeshLambertMaterial();
+    const creation = new CreationMesh(item, paint);
+    creation.root.rotation.y = item.turns * Math.PI / 2;
+    const pose = new SoloPlay(imported.right!).advance(0, idleInput).poses[0];
+    function checkContact(expectedWheels: number) {
+        const links: THREE.Mesh[] = [];
+        creation.root.updateMatrixWorld(true);
+        creation.travel!.root.traverseVisible((node) => {
+            if (node instanceof THREE.Mesh && node.geometry instanceof THREE.BoxGeometry) {
+                links.push(node);
+            }
+        });
+        const wings = visible(creation, travelParts.wings.tint);
+        const wheels = visible(creation, travelParts.wheels.tint);
+        expect(wings).toHaveLength(2);
+        expect(wheels).toHaveLength(expectedWheels);
+        for (const part of wings.concat(wheels)) {
+            expect(links.some((link) => touchesStrut(link, part) && touchesStrut(link, creation.pieces[0].surface.mesh))).toBe(true);
+        }
+    }
+    function takeOffAndLand() {
+        checkContact(wheelCount);
+        creation.play({ ...pose, travel: { flying: true, metres: 2 } }, 9, false);
+        checkContact(0);
+        creation.play({ ...pose, travel: { flying: false, metres: 4 } }, 30, false);
+        checkContact(wheelCount);
+    }
+    try {
+        takeOffAndLand();
+        await creation.travel!.load(models(art), () => {});
+        for (const pair of Object.values(travelParts)) {
+            expect(visible(creation, pair.tint)[0].material).toBeInstanceOf(THREE.MeshStandardMaterial);
+        }
+        takeOffAndLand();
+    }
+    finally {
+        creation.dispose();
+        paint.dispose();
+    }
+});
 
 it('rolls the real wheels in proportion to signed metres and flaps symmetrically only in flight', async () => {
     const material = new THREE.MeshLambertMaterial();

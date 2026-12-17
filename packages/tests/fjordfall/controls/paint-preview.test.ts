@@ -30,7 +30,7 @@ function preview(width: number, depth: number, level: number) {
     const world = createWorld('bay');
     const grid = world.sketch.grid.map((_, i) => i < 64 || (depth > 1 && i % 64 === 0) ? 3 : 0);
     const item = { ...createObject(world, 'tail', { x: 0, z: 7 }), sketch: { ...world.sketch, depth, grid } };
-    return createTrickStage(canvas, item, level);
+    return createTrickStage(canvas, item, { level });
 }
 
 it('keeps an off-centre stripe and a deep L inside the fixed frame through all eight turns', () => {

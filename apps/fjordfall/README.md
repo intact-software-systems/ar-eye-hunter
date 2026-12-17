@@ -615,8 +615,14 @@ Give a boot a fish for a hat, or build a flying boat with a spinning lookout.
 
 1. Place your first drawing in a world or save it as a creation in **My library**. Draw a second one and choose **Make 3D → Parts → Combine** in solo play.
 2. Pick **Copy from** to choose a drawing on this device. Try **Top**, **Bottom**, **Left**, **Right** or **Front**. Use **Turn view** to inspect the join. **Full** keeps the original blocks. **Half** and **Quarter** simplify the copy so it can fit in a smaller space.
-3. **Attach part** adds the visible blocks as one named part. **Undo** removes that attachment in one step. Repeat **Combine** to add more. **Cancel** discards the preview. When editing a placed base, choose **Save as new** to keep that original too.
-4. Open **Parts → Edit part**, select the new part and try **Spin**. Choose **Try it** or put the invention in a world. The base keeps its abilities. You can also add **Wings and wheels** to the whole invention.
+3. Use the arrows to move the copy along that side. **Reset** brings it back. Pick **Hinge** for a wing or **Centre** for a wheel. Choose [**Test pivot**](first-play/phone-hinge-fit.png) to try the motion. This pose stays in the preview.
+4. **Attach part** adds the visible blocks as one named part. **Undo** removes that attachment in one step. Repeat **Combine** to add more. **Cancel** discards the preview. When editing a placed base, choose **Save as new** to keep that original too.
+5. Open **Parts → Edit part**, select the new part and try **Flap** or **Spin**. Choose **Try it** or put the invention in a world. The base keeps its abilities.
+
+For ready-made gear, choose [**Wings** or **Wheels** in Parts](first-play/phone-add-parts.png).
+Pick a colour and watch the creation move before choosing **Keep Fly**
+or **Keep Drive**. Wheels replace walking or crawling legs. You can also
+keep both wings and wheels on the same creation.
 
 The other drawing stays independent. Its rules, motion, accessories and abilities stay with it. The copy uses its block colours, face paint and visible finishes. Each invention shares a 64 × 64 × 16 block space, a 32-part limit and the usual save budget. If a piece cannot fit, try another side or a smaller copy.
 

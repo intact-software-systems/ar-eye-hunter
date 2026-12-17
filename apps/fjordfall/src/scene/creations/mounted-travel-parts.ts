@@ -25,6 +25,7 @@ interface Support {
 
 interface Mount {
     readonly frame: THREE.Group;
+    readonly side: THREE.Group;
     readonly base: THREE.Vector3;
     readonly hinge: THREE.Group;
     readonly marker: THREE.Mesh<THREE.BufferGeometry, THREE.MeshBasicMaterial>;
@@ -121,7 +122,7 @@ export class MountedTravelParts {
         side.add(hinge);
         const frame = pair === 'wheels' ? this.undercarriage : this.root;
         frame.add(side);
-        this[pair].push({ frame, base: side.position, hinge, marker });
+        this[pair].push({ frame, side, base, hinge, marker });
         return hinge;
     }
 
@@ -179,10 +180,15 @@ export class MountedTravelParts {
             }
             hinge.add(index === 0 ? model.root : model.root.clone());
         }
+        this.poseSupports();
         redraw();
     }
 
-    pose(travel: SoloFrame['poses'][number]['travel'], tick: number, reduced = false) {
+    private poseSupports() {
+        // Folding shifts the hinge in the mirrored side's local coordinates.
+        for (const { base, hinge, side } of this.wings) {
+            base.copy(hinge.position).multiply(side.scale).add(side.position);
+        }
         for (const { base, center, owner, link } of this.supports) {
             this.point.copy(center).multiply(owner.scale).applyQuaternion(owner.quaternion).add(owner.position)
                 .applyQuaternion(this.rotation);
@@ -190,6 +196,9 @@ export class MountedTravelParts {
             link.scale.z = this.point.distanceTo(base) + link.scale.x;
             link.quaternion.setFromUnitVectors(this.axis, this.point.sub(base).normalize());
         }
+    }
+
+    pose(travel: SoloFrame['poses'][number]['travel'], tick: number, reduced = false) {
         const motion = reduced ? undefined : travel;
         this.legs?.pose((motion?.metres ?? 0) / this.scale, tick, motion?.flying ?? false);
         const dual = !!this.wheels.length && !!this.wings.length;
@@ -208,6 +217,7 @@ export class MountedTravelParts {
         for (const { hinge } of this.wheels) {
             hinge.rotation.z = (motion?.metres ?? 0) / this.radius;
         }
+        this.poseSupports();
     }
 
     dispose() {
