@@ -1055,6 +1055,13 @@ one to four blocks. Try **Both ears** to [see two patches light up](first-play/p
 Hold to see the footprint, drag to extend it and release to keep the edit.
 One **Undo** reverses the whole gesture.
 
+Open **Shape → Surface** and compare the same striped key in
+[Blocky](first-play/phone-key-blocky.png) and [Smooth](first-play/phone-key-smooth.png).
+Smooth softens the edges and leaves your blocks, colours and openings
+editable. For a rounder body, start with **Preview shape → Soft** and
+try **Round depth** before choosing Smooth. The surface setting travels
+with the creation. Choose Blocky to return to sharp edges.
+
 For precise block edits, choose **Add** or **Remove** and open **Stroke shape**.
 **Carve** cuts a groove with rounded sides when you choose a larger brush.
 **Flatten** takes its level from the first block you touch.

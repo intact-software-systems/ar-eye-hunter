@@ -64,7 +64,8 @@ function updateModel(placed: WorldObject, source: WorldObject, target: WorldObje
     if (typeof parts === 'string') {
         return parts;
     }
-    const { parts: removed, surfaceEffects, paintProperties, ...rest } = placed;
+    const { parts: removed, surface: localSurface, surfaceEffects, paintProperties, ...rest } = placed;
+    const surface = localSurface === source.surface ? target.surface : localSurface;
     const effects = mergePaint(surfaceEffects, source.surfaceEffects, target.surfaceEffects);
     if (!effects) {
         return 'The same surface effect changed here and in My library. Keep this copy or detach it.';
@@ -75,6 +76,7 @@ function updateModel(placed: WorldObject, source: WorldObject, target: WorldObje
     }
     const updated = {
         ...rest,
+        ...(surface ? { surface } : {}),
         sketch: withFaceFinishes(target.sketch, faces),
         ...(target.faceDesign ? { faceDesign: target.faceDesign } : {}),
         ...(target.travelDesign ? { travelDesign: target.travelDesign } : {}),

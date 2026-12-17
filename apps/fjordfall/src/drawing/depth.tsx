@@ -46,8 +46,9 @@ export function Depth({ studio, item }: DepthProps) {
     const size = computeSize(volume, item.scale);
     return (
         <>
-            {shaping && choices.length > 1 && <ShapeMenu choices={choices} change={change} />}
+            {shaping && <SurfaceChoice studio={studio} item={item} />}
             <DepthSlider label="Depth" current={sketch.depth} resize={resize} />
+            {shaping && choices.length > 1 && <ShapeMenu choices={choices} change={change} />}
             <small>{volume.count} blocks · {size.width.toFixed(1)} × {size.depth.toFixed(1)} m footprint</small>
             {shaping && <ProjectionEditor studio={studio} item={item} />}
             {!active && Object.keys(sketch.overrides).length > 0 && (
@@ -119,5 +120,22 @@ function ShapeMenu({ choices, change }: ShapeMenuProps) {
                 {choices.map((c) => <option key={c.name}>{c.name}</option>)}
             </select>
         </label>
+    );
+}
+
+function SurfaceChoice({ studio, item }: DepthProps) {
+    function choose(smooth: boolean) {
+        const { surface, ...blocky } = item;
+        if ((surface === 'Smooth') === smooth || studio.snapshot().draft !== item) {
+            return;
+        }
+        studio.update(smooth ? { ...blocky, surface: 'Smooth' } : blocky);
+    }
+    return (
+        <div className="row" role="group" aria-label="Surface">
+            Surface
+            <button aria-pressed={!item.surface} onClick={() => choose(false)}>Blocky</button>
+            <button aria-pressed={item.surface === 'Smooth'} onClick={() => choose(true)}>Smooth</button>
+        </div>
     );
 }

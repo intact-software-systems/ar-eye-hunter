@@ -4,7 +4,9 @@ import type { FjordWorld, WorldObject } from '../world/fjord-world.ts';
 import { type BuildArea } from './build-area.ts';
 import type { Membership, ObjectAccess } from './host-permissions.ts';
 
-function protectedDesignFields({ sketch, light, paintProperties, surfaceEffects, ...protectedFields }: WorldObject) {
+function protectedDesignFields(
+    { sketch, light, paintProperties, surface, surfaceEffects, ...protectedFields }: WorldObject
+) {
     return protectedFields;
 }
 

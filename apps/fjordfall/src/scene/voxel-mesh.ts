@@ -15,6 +15,7 @@ import {
 import { resolvePaintFinish } from '../materials/finish-area.ts';
 import { shadePaint } from '../materials/shade-paint.ts';
 import type { WorldObject } from '../world/fjord-world.ts';
+import { SurfaceNets } from './creations/surface-nets.ts';
 import {
     animateSurfacePixels,
     createSurfacePixels,
@@ -84,7 +85,7 @@ export interface VoxelMesh {
     readonly animated: boolean;
 }
 export function createVoxelMesh(
-    volume: Volume,
+    volume: Volume & { readonly corners?: SurfaceNets; },
     material: THREE.MeshLambertMaterial,
     item?: WorldObject
 ): VoxelMesh {
@@ -121,12 +122,20 @@ export function createVoxelMesh(
         const tile = effect ? palette.length + surfaceEffects.indexOf(effect) * tiles + (ink - 1) % tiles : ink - 1;
         appendFace(surface, volume, { ...cell, tile });
     }
+    if (item?.surface === 'Smooth') {
+        const corners = volume.corners ?? new SurfaceNets(volume);
+        corners.round(surface.positions, surface.normals);
+    }
     const geometry = new THREE.BufferGeometry();
     geometry.setAttribute('position', new THREE.Float32BufferAttribute(surface.positions, 3));
     geometry.setAttribute('normal', new THREE.Float32BufferAttribute(surface.normals, 3));
     geometry.setAttribute('uv', new THREE.Float32BufferAttribute(surface.uv, 2));
     if (finishesByVertex) {
         geometry.setAttribute('paintFinish', new THREE.Float32BufferAttribute(finishesByVertex, 4));
+        // Use the authored face for grain projection even when corner normals blend across faces.
+        const axis = new Uint8Array(surface.faces.length * 4);
+        surface.faces.forEach((code, index) => axis.fill(Math.floor(code % 6 / 2), index * 4, index * 4 + 4));
+        geometry.setAttribute('paintAxis', new THREE.BufferAttribute(axis, 1));
         shadePaint(material);
     }
     geometry.setIndex(surface.indices);

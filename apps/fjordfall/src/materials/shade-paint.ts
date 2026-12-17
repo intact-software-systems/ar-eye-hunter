@@ -11,7 +11,9 @@ function styleId(style: NonNullable<PaintProperties['style']>) {
 const coordinates = `
 #include <uv_vertex>
 vPaintFinish = paintFinish;
-vGrain = (abs(normal.x) > 0.5 ? position.zy : abs(normal.y) > 0.5 ? position.xz : position.xy) / ${BLOCK_SIZE};
+// Recover the original half-block lattice. The smooth mesh moves less than a quarter block.
+vec3 rest = floor(position * ${(2 / BLOCK_SIZE).toFixed(1)} + .5) * .5;
+vGrain = paintAxis < .5 ? rest.zy : paintAxis < 1.5 ? rest.xz : rest.xy;
 `;
 const varyings = 'varying vec4 vPaintFinish; varying vec2 vGrain;\n';
 const textures = `
@@ -123,7 +125,7 @@ if (vPaintFinish.x >= 0.0) {
 
 export function shadePaint(material: MeshLambertMaterial) {
     material.onBeforeCompile = (shader) => {
-        shader.vertexShader = 'attribute vec4 paintFinish;\n' + varyings +
+        shader.vertexShader = 'attribute vec4 paintFinish;\nattribute float paintAxis;\n' + varyings +
             shader.vertexShader.replace('#include <uv_vertex>', coordinates);
         shader.fragmentShader = varyings + textures +
             shader.fragmentShader.replace('#include <opaque_fragment>', lightResponse);

@@ -1,9 +1,11 @@
 import * as THREE from 'three';
 
-import { AREA, BLOCK_SIZE, computeVolume, type SceneHit } from '../../drawing/extrusion.ts';
+import { AREA, computeVolume, type SceneHit } from '../../drawing/extrusion.ts';
 import { sculptFootprint, type BlockStroke } from '../../drawing/sculpt/block-stroke.ts';
 import type { FacePoint } from '../../parts/selection-mask.ts';
 import type { CreationMesh } from '../creations/creation-mesh.ts';
+import { SurfaceFrame } from '../surface-frame.ts';
+import type { VoxelMesh } from '../voxel-mesh.ts';
 
 export interface BuildMarker extends SceneHit {
     readonly colour: string;
@@ -14,7 +16,8 @@ const forward = new THREE.Vector3(0, 0, 1);
 export class BuildMarkers extends THREE.Group {
     private readonly rings: THREE.Mesh<THREE.RingGeometry, THREE.MeshBasicMaterial>[] = [];
 
-    private footprint?: THREE.InstancedMesh<THREE.PlaneGeometry, THREE.MeshBasicMaterial>;
+    private footprint?: THREE.Mesh<THREE.BufferGeometry, THREE.MeshBasicMaterial>;
+    private readonly frame = new SurfaceFrame();
 
     clearFootprint() {
         if (!this.footprint?.visible) {
@@ -29,22 +32,28 @@ export class BuildMarkers extends THREE.Group {
         const faces = sculptFootprint(stroke, computeVolume(item.sketch), item.parts);
         const footprint = this.footprint ??= this.createFootprint();
         footprint.material.color.set(stroke.shape === 'Lower' ? '#ff526c' : '#45ffdb');
-        footprint.count = 0;
-        const tile = new THREE.Object3D();
+        const positions = footprint.geometry.getAttribute('position');
+        const point = new THREE.Vector3();
+        let count = 0;
         for (const face of faces) {
             const target = resolveMarkerFace(entry, face);
             if (target) {
-                placeOnFace(tile, target.mesh, target.index);
-                tile.updateMatrix();
-                footprint.setMatrixAt(footprint.count++, tile.matrix);
+                const corner = target.index * 4;
+                this.frame.sample(target.mesh, corner);
+                // Inset along the shared diagonal so each triangle stays on its painted face.
+                for (let i = 0; i < 4; i++) {
+                    target.mesh.getVertexPosition(corner + i, point);
+                    point.lerp(this.frame.center, .12).applyMatrix4(target.mesh.matrixWorld);
+                    positions.setXYZ(count++, point.x, point.y, point.z);
+                }
             }
         }
-        footprint.visible = footprint.count > 0;
-        footprint.instanceMatrix.needsUpdate = true;
+        footprint.geometry.setDrawRange(0, count / 4 * 6);
+        footprint.visible = count > 0;
+        positions.needsUpdate = true;
     }
 
     private createFootprint() {
-        const size = BLOCK_SIZE * .88;
         const material = new THREE.MeshBasicMaterial({
             transparent: true,
             opacity: .8,
@@ -54,7 +63,15 @@ export class BuildMarkers extends THREE.Group {
             polygonOffsetFactor: -1
         });
         // Each projected column has at most one target and one reflected target.
-        const footprint = new THREE.InstancedMesh(new THREE.PlaneGeometry(size, size), material, AREA * 2);
+        const geometry = new THREE.BufferGeometry();
+        const vertices = AREA * 2 * 4;
+        const indices = [];
+        for (let i = 0; i < vertices; i += 4) {
+            indices.push(i, i + 1, i + 2, i, i + 2, i + 3);
+        }
+        geometry.setIndex(indices);
+        geometry.setAttribute('position', new THREE.BufferAttribute(new Float32Array(vertices * 3), 3));
+        const footprint = new THREE.Mesh(geometry, material);
         footprint.frustumCulled = false;
         footprint.renderOrder = 3;
         footprint.raycast = () => {};
@@ -75,7 +92,11 @@ export class BuildMarkers extends THREE.Group {
                 const ring = this.rings[count++] ?? this.createRing();
                 ring.material.color.set(marker.colour);
                 ring.visible = true;
-                placeOnFace(ring, target.mesh, target.index);
+                this.frame.sample(target.mesh, target.index * 4);
+                ring.position.copy(this.frame.center);
+                ring.quaternion.setFromUnitVectors(forward, this.frame.normal);
+                ring.scale.setScalar(1);
+                ring.applyMatrix4(target.mesh.matrixWorld);
             }
         }
         for (let index = count; index < this.rings.length; index++) {
@@ -128,7 +149,7 @@ export class BuildMarkers extends THREE.Group {
 }
 
 interface MarkerFace {
-    readonly mesh: THREE.Mesh;
+    readonly mesh: VoxelMesh['mesh'];
     readonly index: number;
 }
 
@@ -154,16 +175,4 @@ function resolveFaceIndex(faces: readonly number[], code: number) {
         }
     }
     return faces[low] === code ? low : -1;
-}
-
-function placeOnFace(marker: THREE.Object3D, mesh: THREE.Mesh, index: number) {
-    const { position, normal } = mesh.geometry.attributes;
-    const corner = index * 4;
-    const opposite = new THREE.Vector3().fromBufferAttribute(position, corner + 2);
-    const axis = new THREE.Vector3().fromBufferAttribute(normal, corner);
-    marker.position.fromBufferAttribute(position, corner).lerp(opposite, .5);
-    marker.quaternion.setFromUnitVectors(forward, axis);
-    marker.scale.setScalar(1);
-    // Keep the marker out of creation bounds, selections and raycasts.
-    marker.applyMatrix4(mesh.matrixWorld);
 }

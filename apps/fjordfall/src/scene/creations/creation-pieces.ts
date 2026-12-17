@@ -2,12 +2,14 @@ import * as THREE from 'three';
 
 import { computeLooseMounts } from '../../drawing/block-mount.ts';
 import { BLOCK_SIZE, blockCenter, computeSize, type Volume } from '../../drawing/extrusion.ts';
+import { visibleSurface } from '../../drawing/sculpt/block-stroke.ts';
 import type { ObjectPart, PartTool } from '../../parts/part-selection.ts';
 import { computeFinLength } from '../../play/swimming/swimmer-view.ts';
 import type { WorldObject } from '../../world/fjord-world.ts';
 import { MountedFace } from '../face/mounted-face.ts';
 import { createVoxelMesh, type VoxelMesh } from '../voxel-mesh.ts';
 import { MountedFin } from './mounted-fin.ts';
+import { SurfaceNets } from './surface-nets.ts';
 import { SwimWave } from './swim-wave.ts';
 
 interface SurfaceArt {
@@ -34,11 +36,14 @@ interface PieceAssembly {
 export function createPieces({ item, tool, model, volume, material, wave }: PieceAssembly) {
     const pieces: Piece[] = [];
     const remaining = volume.cells.slice();
+    const corners = item.surface === 'Smooth' && !tool?.isolate
+        ? new SurfaceNets(visibleSurface(volume, item.parts ?? []))
+        : undefined;
     const add = (cells: Uint8Array, part?: ObjectPart, selected = false) => {
         if (!cells.some(Boolean)) {
             return;
         }
-        const surface = createVoxelMesh({ ...volume, cells }, material.clone(), item);
+        const surface = createVoxelMesh({ ...volume, cells, corners }, material.clone(), item);
         wave?.attach(surface);
         const pivot = new THREE.Vector3();
         if (part) {
