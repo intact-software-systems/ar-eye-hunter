@@ -21,10 +21,16 @@ export namespace ALSessionLookMemory {
         readonly workerId: string;
     }
 
-    /** When a lane next looks at a conversation, and the copy its lowest gap names, whose rows the look's guard reads. */
+    /**
+     * When a lane next looks at a conversation, and the copy whose rows the look's guard reads: its lowest gap's, else
+     * its first notice's or first stored copy's. A conversation whose notices wait for a delivery is looked at when one
+     * completes (`atMs` infinite), or at the next list.
+     */
     export interface Look {
         readonly atMs: number;
         readonly message: ALInboundMessageReference;
+        /** Whether the record holds notices: a delivery on its track may let them be told. */
+        readonly tells: boolean;
         /** The look before this one lost its commit: a second loss waits `AL_SESSION_LOOK_RETRY_MS`. */
         readonly lostCommit: boolean;
         /** The lane set this time itself, after a failure, a block or a lost commit, not from the record alone. */
@@ -81,13 +87,28 @@ export class ALSessionLookMemory {
         this.rememberListed(trackKey, conversation, this.looks.read(trackKey), nowMs);
     }
 
-    /** The next look a look's step set, which waits when the step was blocked; with no gap left, forgotten. */
+    /**
+     * The next look a look's step set, which waits when the step was blocked, or the end of another lane's claim on its
+     * notices, `tellAtMs`, if earlier.
+     */
     rememberStep(
         trackKey: string,
         conversation: ALSessionConversation,
-        step: Pick<ALSessionDueStep, 'nextLookAtMs' | 'blocked'>
+        step: Pick<ALSessionDueStep, 'nextLookAtMs' | 'blocked'>,
+        tellAtMs: number | undefined
     ): void {
-        this.rememberAt(trackKey, conversation, { atMs: step.nextLookAtMs, waits: step.blocked });
+        this.rememberAt(trackKey, conversation, {
+            atMs: toEarlierAtMs(step.nextLookAtMs, tellAtMs),
+            waits: step.blocked
+        });
+    }
+
+    /** A delivery on the track completed: a conversation with notices is looked at now. */
+    rememberDelivered(trackKey: string, nowMs: number): void {
+        const look = this.looks.read(trackKey);
+        if (look !== undefined && look.tells && look.atMs > nowMs) {
+            this.looks.set(trackKey, { ...look, atMs: nowMs, waits: false });
+        }
     }
 
     /** A look that lost its commit looks again at once the first time, then after a second. */
@@ -146,7 +167,9 @@ export class ALSessionLookMemory {
             for (const refused of listed.refused) {
                 this.report('listed-row', refused.trackKey, refused.error);
             }
-            this.nextListAtMs = this.forgottenWhileListing ? undefined : nowMs + AL_SESSION_CONVERSATION_LIST_INTERVAL_MS;
+            this.nextListAtMs = this.forgottenWhileListing
+                ? undefined
+                : nowMs + AL_SESSION_CONVERSATION_LIST_INTERVAL_MS;
         }
         catch (error) {
             this.learned = undefined;
@@ -186,7 +209,10 @@ export class ALSessionLookMemory {
         nowMs: number
     ): void {
         this.rememberAt(trackKey, conversation, {
-            atMs: computeALSessionLookAtMs(conversation, this.dependencies.carrier, nowMs),
+            atMs: toEarlierAtMs(
+                computeALSessionLookAtMs(conversation, this.dependencies.carrier, nowMs),
+                computeNoticesAtMs(conversation, this.dependencies.workerId, nowMs)
+            ),
             waits: false
         });
         const listed = this.looks.read(trackKey);
@@ -202,18 +228,21 @@ export class ALSessionLookMemory {
         });
     }
 
-    /** The record's next look at `atMs`; with no time or no gap, forgotten. */
+    /** The record's next look at `atMs`; with no time, at the next delivery while it holds notices, else forgotten. */
     private rememberAt(
         trackKey: string,
         conversation: ALSessionConversation,
         next: Readonly<{ atMs: number | undefined; waits: boolean; }>
     ): void {
-        const [lowest] = conversation.gaps;
-        if (next.atMs === undefined || lowest === undefined) {
+        const tells = conversation.notices.length > 0;
+        const message = conversation.gaps[0]?.message ?? conversation.notices[0]?.message ??
+            conversation.arrived[0]?.message;
+        const atMs = next.atMs ?? (tells ? Number.POSITIVE_INFINITY : undefined);
+        if (atMs === undefined || message === undefined) {
             this.looks.delete(trackKey);
             return;
         }
-        this.looks.set(trackKey, { atMs: next.atMs, message: lowest.message, lostCommit: false, waits: next.waits });
+        this.looks.set(trackKey, { atMs, message, tells, lostCommit: false, waits: next.waits });
     }
 
     private report(stage: 'look' | 'list' | 'listed-row', trackKey: string | null, error: Error): void {
@@ -225,4 +254,19 @@ export class ALSessionLookMemory {
             error: error.message
         });
     }
+}
+
+function toEarlierAtMs(left: number | undefined, right: number | undefined): number | undefined {
+    return left === undefined ? right : right === undefined ? left : Math.min(left, right);
+}
+
+/** A record's notices are looked at now, or when another lane's claim on its first ends. */
+function computeNoticesAtMs(conversation: ALSessionConversation, workerId: string, nowMs: number): number | undefined {
+    const telling = conversation.notices[0]?.telling;
+    if (conversation.notices.length === 0) {
+        return undefined;
+    }
+    return telling === null || telling === undefined || telling.workerId === workerId
+        ? nowMs
+        : Math.max(nowMs, telling.untilMs);
 }

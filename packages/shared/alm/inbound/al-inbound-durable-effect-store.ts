@@ -38,6 +38,7 @@ import {
     toALInboundWorkKey,
     type ALInboundDurableEffectWrite
 } from './al-inbound-work-entry.ts';
+import { toALSessionNotices } from './session-conversation/al-session-conversation.ts';
 
 /** A delivery on its track, and which tracks the runtime reading it observes. */
 interface ALInboundOrderedDeliveryInput {
@@ -143,7 +144,27 @@ export class ALInboundDurableEffectStore {
                 return waited;
             }
         }
-        return owedFirst ? undefined : await this.readOwedPredecessor(session, delivery);
+        if (owedFirst) {
+            return undefined;
+        }
+        return await this.readOwedPredecessor(session, delivery) ?? await this.readUntoldNotice(session, delivery);
+    }
+
+    /**
+     * A session's delivery waits while its conversation's record holds a notice below it, untold: the app hears of a
+     * skip in its place, before the deliveries after it (`ALSessionNotice`).
+     */
+    private async readUntoldNotice(
+        database: Pick<ALAdmissionBackend, 'read'>,
+        delivery: ALInboundOrderedDeliveryInput & ALInboundDeliveryPosition
+    ): Promise<ALInboundDeliveryPredecessor | undefined> {
+        const ordering = await database.read(
+            `${this.namespace}:ordering:${delivery.trackKey}`,
+            decodeALInboundOrderingSnapshot
+        );
+        return toALSessionNotices(ordering).some((notice) => notice.fromSeq < delivery.seq)
+            ? { kind: 'effect' }
+            : undefined;
     }
 
     private async readOwedPredecessor(
@@ -291,8 +312,8 @@ export class ALInboundDurableEffectStore {
     /**
      * What a delivery waits on when the sequence it waits on, `waited.seq`, has no stored slot: that sequence while the
      * track has not reached it. Once the track passed it, no delivery will complete it: a newer message of its key
-     * deleted it, or it expired. The WS server steps over it (`undefined`, D1106); a session is answered
-     * `resync-required`, as is either observer once the track itself is gone.
+     * deleted it, or it expired. Either observer steps over it (`undefined`, D1106), a session once it told its app of
+     * it (`readUntoldNotice`); either is answered `resync-required` once the track itself is gone.
      */
     private async readOrderingPredecessor(
         database: Pick<ALAdmissionBackend, 'read'>,
@@ -305,10 +326,7 @@ export class ALInboundDurableEffectStore {
         if (ordering === undefined) {
             return { kind: 'resync-required' };
         }
-        if (ordering.lastContiguousSeq < waited.seq) {
-            return { kind: 'effect' };
-        }
-        return waited.observer === 'every-track' ? undefined : { kind: 'resync-required' };
+        return ordering.lastContiguousSeq < waited.seq ? { kind: 'effect' } : undefined;
     }
 
     private async readDeliveryPredecessor(

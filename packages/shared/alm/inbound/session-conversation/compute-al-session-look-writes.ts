@@ -24,8 +24,6 @@ export interface ComputeALSessionLookWritesInput {
     readonly step: ALSessionDueStep;
     /** The progress row as the look read it. */
     readonly observedProgress: ALInboundAdmissionObservations['deliveryProgress'];
-    /** The highest released slot at or below the position before whose delivery has not completed. */
-    readonly lastOwedSeq: number | undefined;
     readonly asks: readonly ALSessionLookAsk[];
     readonly namespace: string;
     readonly durableEffectTtlMs: number;
@@ -34,24 +32,19 @@ export interface ComputeALSessionLookWritesInput {
 
 /**
  * What a look's step writes, unsigned: the record; a release row and its slot for each held copy the position passed,
- * as an arrival's release is, each slot waiting on what the rule says; the slot of a delivery owed from before that the
- * rule makes reach the new position; the progress once the position moved; and each due ask's NACK and repair request.
+ * as an arrival's release is; the progress, kept as long as those slots; and each due ask's NACK and repair request.
+ * The progress does not move: what the position passed beyond the deliveries is told first (`ALSessionNotice`).
  */
 export function computeALSessionLookWrites(input: ComputeALSessionLookWritesInput): ALSessionConversationStep {
     const { read, step } = input;
     const released = read.buffered.filter((copy) => step.releasableSeqs.includes(copy.seq));
     const releases = released.map((copy) => computeReleaseWrite(input, copy));
-    const owedSlots = read.buffered
-        .filter((slot) => step.completesThrough[slot.seq] !== undefined && !step.releasableSeqs.includes(slot.seq))
-        .map((slot) =>
-            toSlotWrite(input, slot, { effectId: slot.delivery!.effectId, expireAtTimestamp: slot.ownerRetainUntilMs })
-        );
-    const slots = [...releases.map((release) => release.slot), ...owedSlots];
+    const slots = releases.map((release) => release.slot);
     return {
         mutations: [
             { kind: 'set-ordering', trackKey: read.trackKey, snapshot: step.next },
             ...slots,
-            ...computeProgressWrites(input, slots)
+            ...computeProgressRetention(input, slots)
         ],
         durableEffects: [
             ...releases.map((release) => release.row),
@@ -65,7 +58,7 @@ interface ReleaseWrite {
     readonly slot: ALInboundAdmissionMutation;
 }
 
-/** A released copy waiting on a sequence neither delivered nor released waits on the released copy before it. */
+/** A released copy's row, and its slot, owned by the row. */
 function computeReleaseWrite(
     input: ComputeALSessionLookWritesInput,
     copy: ALInboundResolvedDeliverySnapshot
@@ -86,49 +79,28 @@ function computeReleaseWrite(
         carrier: release.carrier,
         signsForRecipient: false
     });
-    const priorSeq = input.step.passedPriorSeqs[copy.seq];
-    const plan = priorSeq === undefined
-        ? copy.plan
-        : { ...copy.plan, orderingRuntime: { ...copy.plan.orderingRuntime, status: 'omitted' as const, priorSeq } };
-    return { row, slot: toSlotWrite(input, { ...copy, plan }, row) };
+    return {
+        row,
+        slot: toALInboundDeliveryOwnerMutation(
+            copy,
+            row.effectId,
+            Math.min(row.expireAtTimestamp, copy.ownerRetainUntilMs)
+        )
+    };
 }
 
-/** A slot rewritten as the admission writes one it releases: owned by its row, never outliving it or its own retention. */
-function toSlotWrite(
-    input: ComputeALSessionLookWritesInput,
-    written: ALInboundResolvedDeliverySnapshot,
-    owner: Readonly<{ effectId: string; expireAtTimestamp: number; }>
-): ALInboundAdmissionMutation {
-    const completesThrough = input.step.completesThrough[written.seq] ?? written.completesThrough;
-    return toALInboundDeliveryOwnerMutation(
-        { ...written, completesThrough },
-        owner.effectId,
-        Math.min(owner.expireAtTimestamp, written.ownerRetainUntilMs)
-    );
-}
-
-/**
- * The progress once the position moved, kept as long as the slots, as an admission keeps it. While a delivery at or
- * below the position before is owed, it stays, and that delivery's completion reaches the new position. With none owed,
- * it moves to the position before, which a released copy waits on, or with none released to the new position, past
- * what was sent to others, expired or given up.
- */
-function computeProgressWrites(
+/** The progress as it stands, kept as long as the slots the step writes, as an admission keeps it. */
+function computeProgressRetention(
     input: ComputeALSessionLookWritesInput,
     slots: readonly ALInboundAdmissionMutation[]
 ): readonly ALInboundAdmissionMutation[] {
-    const { read, step, observedProgress } = input;
-    const positionBefore = read.conversation!.lastContiguousSeq;
-    const position = step.next.lastContiguousSeq;
-    if (position === positionBefore || observedProgress === undefined) {
+    const { read, observedProgress } = input;
+    if (slots.length === 0 || observedProgress === undefined) {
         return [];
     }
-    const completedThrough = observedProgress.value?.completedThrough ?? 0;
     return [toALInboundDeliveryProgressRetention({
         observed: observedProgress,
-        completedThrough: input.lastOwedSeq !== undefined
-            ? completedThrough
-            : Math.max(completedThrough, step.releasableSeqs.length > 0 ? positionBefore : position),
+        completedThrough: observedProgress.value?.completedThrough ?? 0,
         nowMs: read.nowMs,
         orderingTrackTtlMs: input.orderingTrackTtlMs,
         slots

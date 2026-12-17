@@ -244,7 +244,6 @@ export interface ALInboundAdmissionRead extends ALInboundPlannerSnapshot {
     readonly namespace: string;
     readonly bufferedSnapshots: readonly ALInboundResolvedDeliverySnapshot[];
     readonly fromPeerId: string;
-    readonly source: ALInboundMessageRuntime.Source;
     readonly observations: ALInboundAdmissionObservations;
     readonly pendingAck?: ALPendingAckSnapshot;
     readonly acks: readonly ALAckPayload[];

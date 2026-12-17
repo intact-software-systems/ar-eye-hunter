@@ -1,6 +1,11 @@
 import type { ALOrderingTrackSnapshot } from '../../../al-contracts/al-runtime.ts';
 import type { ALOrderingAcceptance } from '../../compute-al-ordering-observation.ts';
-import { isALSessionConversation, toALSessionConversationAt } from './al-session-conversation.ts';
+import {
+    isALSessionConversation,
+    toALSessionConversationAt,
+    type ALSessionConversation,
+    type ALSessionConversationName
+} from './al-session-conversation.ts';
 import type { ALSessionArrivalStep } from './compute-al-session-conversation.ts';
 
 /** The copy on a session's track, as the ordering observation states it. */
@@ -53,10 +58,16 @@ export function toALSessionOrderingAcceptance(
 }
 
 /** A witness delivers nothing: its position moves to the copy, and a held copy or a gap at or below it is let go. */
-export function toALSessionWitnessAcceptance(track: ALSessionOrderingTrack, nowMs: number): ALOrderingAcceptance {
+export function toALSessionWitnessAcceptance(
+    track: ALSessionOrderingTrack,
+    name: ALSessionConversationName,
+    nowMs: number
+): ALOrderingAcceptance {
     const lastContiguousSeq = Math.max(track.snapshot?.lastContiguousSeq ?? 0, track.seq);
     const bufferedSeqs = (track.snapshot?.bufferedSeqs ?? []).filter((seq) => seq > lastContiguousSeq);
-    const gaps = isALSessionConversation(track.snapshot) ? track.snapshot.gaps : [];
+    const conversation: ALSessionConversation = isALSessionConversation(track.snapshot)
+        ? track.snapshot
+        : { ...name, lastContiguousSeq: 0, bufferedSeqs: [], updatedAtMs: nowMs, gaps: [], arrived: [], notices: [] };
     return {
         observation: {
             status: 'witnessed',
@@ -69,7 +80,7 @@ export function toALSessionWitnessAcceptance(track: ALSessionOrderingTrack, nowM
             ...(track.priorSeq === undefined ? {} : { priorSeq: track.priorSeq })
         },
         nextSnapshot: track.apply
-            ? toALSessionConversationAt(gaps, { lastContiguousSeq, bufferedSeqs, updatedAtMs: nowMs })
+            ? toALSessionConversationAt(conversation, { lastContiguousSeq, bufferedSeqs, updatedAtMs: nowMs })
             : track.snapshot
     };
 }

@@ -1,3 +1,4 @@
+import type { ALDeliveryCarrier } from '../../../al-contracts/al-control-value-codec.ts';
 import {
     AL_FIRST_GAP_RENEWAL_REQUEST_NUMBER,
     AL_MESSAGE_RESOURCE_LIMITS
@@ -5,25 +6,46 @@ import {
 import type { ALSeqRange } from '../../../al-contracts/al-runtime.ts';
 import { computeALSeqRangeDifference, computeALSeqRangeUnion } from '../../../al-contracts/al-seq-range.ts';
 import { isALOrderingInformativePrior } from '../admission/is-al-ordering-track-start-owed.ts';
-import type { ALSessionConversation, ALSessionGap, ALSessionGapAsk } from './al-session-conversation.ts';
+import type { ALInboundMessageReference } from '../al-inbound-canonical-message.ts';
+import type { ALInboundOrderingSkipReason } from './al-inbound-ordering-skip.ts';
+import type {
+    ALSessionArrived,
+    ALSessionConversation,
+    ALSessionConversationName,
+    ALSessionGap,
+    ALSessionGapAsk,
+    ALSessionNotice
+} from './al-session-conversation.ts';
 
-/** A copy as its conversation's rule reads it: its sequence, and the prior its record names for this session. */
+/**
+ * A copy as its conversation's rule reads it: its sequence, the prior its record names for this session, when its
+ * message expires, and its carrier, which a notice its arrival causes names.
+ */
 export interface ALSessionArrival {
     readonly seq: number;
     /** `undefined` where no record names one. */
     readonly priorSeq: number | undefined;
+    readonly expiresAtMs: number;
+    readonly carrier: ALDeliveryCarrier;
+    readonly message: ALInboundMessageReference;
+    /** Whether the admission stores the copy for delivery: only a stored copy can expire before it. */
+    readonly stored: boolean;
 }
 
 export interface ComputeALSessionArrivalInput {
     /** The live record of the copy's conversation; `undefined` where the session holds none. */
     readonly conversation: ALSessionConversation | undefined;
+    /** The conversation the copy names, which a record the arrival opens takes. */
+    readonly name: ALSessionConversationName;
     readonly copy: ALSessionArrival;
+    /** How far the track's deliveries completed: an arrived copy at or below it is delivered. */
+    readonly completedThrough: number;
     /** Whether the copy owes this session the conversation's start (`isALOrderingTrackStartOwed`); read without a record. */
     readonly startOwed: boolean;
     /**
-     * Each held copy whose slot is still live, by its sequence, and the sequence its delivery waits on
-     * (`computeALInboundWaitedSeq`). A held sequence absent here has no slot: it expired, or a newer message of its key
-     * replaced it.
+     * Each copy whose slot is still live, held or released, by its sequence, and the sequence its delivery waits on
+     * (`computeALInboundWaitedSeq`). An arrived sequence absent here has no slot: it was delivered, it expired, or a
+     * newer message of its key replaced it.
      */
     readonly liveHeldWaitedSeqs: Readonly<Record<number, number>>;
     readonly nowMs: number;
@@ -51,24 +73,33 @@ const RESYNC_REQUIRED: ALSessionArrivalStep = { status: 'resync-required' };
  * the rest was sent only to others. A gap an arrival splits keeps its terms in both parts. What lies between the
  * highest sequence known below the copy and its prior, and no open gap covers, opens a gap. The prior is the record's
  * where it names sends above the position (`isALOrderingInformativePrior`), else the sequence before the copy. With no
- * record held, a recorded copy that owes no start is entered at; any other first copy opens its gap from 1.
+ * record held, a recorded copy that owes no start is entered at, and the conversation is told it starts there; any
+ * other first copy opens its gap from 1.
  *
- * The position is then settled (`computeSettledPosition`), and the live held copies it passes are released, but for
- * those a delivered copy's prior steps over: they contradict its record, which says they were sent to others, and are
- * let go.
+ * The position is then the highest known sequence below the lowest gap. The live held copies it passes are released,
+ * but for those a delivered copy's prior steps over: they contradict its record, which says they were sent to others,
+ * and are let go. An arrived copy it passes whose slot is gone is told expired, in its place (`toALSessionSettled`).
  */
 export function computeALSessionArrival(input: ComputeALSessionArrivalInput): ALSessionArrivalStep {
     const { conversation, copy, nowMs } = input;
+    const arrived: readonly ALSessionArrived[] = copy.stored
+        ? [{ seq: copy.seq, expiresAtMs: copy.expiresAtMs, message: copy.message }]
+        : [];
     if (conversation === undefined && copy.priorSeq !== undefined && !input.startOwed) {
         return {
             status: 'entered',
-            next: { lastContiguousSeq: copy.seq, bufferedSeqs: [], updatedAtMs: nowMs, gaps: [] },
+            next: {
+                ...toALSessionNewConversation(input.name, nowMs),
+                lastContiguousSeq: copy.seq,
+                arrived,
+                notices: copy.seq > 1 ? [toNotice({ from: 1, to: copy.seq - 1 }, 'started-here', copy)] : []
+            },
             openedGaps: [],
             releasableSeqs: [],
             missingRanges: []
         };
     }
-    const before = conversation ?? { lastContiguousSeq: 0, bufferedSeqs: [], updatedAtMs: nowMs, gaps: [] };
+    const before = conversation ?? toALSessionNewConversation(input.name, nowMs);
     const prior = { priorSeq: copy.priorSeq, lastContiguousSeq: before.lastContiguousSeq, seq: copy.seq };
     const priorSeq = isALOrderingInformativePrior(prior) ? prior.priorSeq : copy.seq - 1;
     if (priorSeq - before.lastContiguousSeq > AL_MESSAGE_RESOURCE_LIMITS.repairWindow) {
@@ -83,13 +114,10 @@ export function computeALSessionArrival(input: ComputeALSessionArrivalInput): AL
         computeALSeqRangeUnion([], { from: knownBelowSeq + 1, to: priorSeq })
     );
     const ranges = [...kept, ...openedGaps].reduce(computeALSeqRangeUnion, []);
-    const position = computeSettledPosition({
-        before,
-        knownSeqs: new Set([before.lastContiguousSeq, ...before.bufferedSeqs, copy.seq]),
-        waitedSeqs: new Set([priorSeq, ...Object.values(input.liveHeldWaitedSeqs)]),
-        lowestGapFrom: ranges[0]?.from,
-        liveHeldWaitedSeqs: input.liveHeldWaitedSeqs
-    });
+    const lowestGapFrom = ranges[0]?.from ?? Number.POSITIVE_INFINITY;
+    const position = Math.max(
+        ...[before.lastContiguousSeq, ...before.bufferedSeqs, copy.seq].filter((known) => known < lowestGapFrom)
+    );
     const held = position < copy.seq;
     if (held && before.bufferedSeqs.length >= AL_MESSAGE_RESOURCE_LIMITS.bufferedMessages) {
         return RESYNC_REQUIRED;
@@ -97,7 +125,18 @@ export function computeALSessionArrival(input: ComputeALSessionArrivalInput): AL
     const steppedOver = (heldSeq: number) => !held && priorSeq < heldSeq && heldSeq < copy.seq;
     return {
         status: held ? 'gap' : copy.seq === before.lastContiguousSeq + 1 ? 'in-order' : 'omitted',
-        next: toSettledConversation(before, { position, gaps: kept, heldSeq: held ? copy.seq : undefined, nowMs }),
+        next: toALSessionSettled(before, {
+            position,
+            gaps: kept,
+            heldSeq: held ? copy.seq : undefined,
+            arrived: [...before.arrived, ...arrived],
+            notices: before.notices,
+            letGoSeqs: before.bufferedSeqs.filter(steppedOver),
+            liveSeqs: [...Object.keys(input.liveHeldWaitedSeqs).map(Number), copy.seq],
+            completedThrough: input.completedThrough,
+            carrier: copy.carrier,
+            nowMs
+        }),
         openedGaps: openedGaps.filter((gap) => gap.from > position),
         releasableSeqs: before.bufferedSeqs.filter((heldSeq) =>
             heldSeq <= position && input.liveHeldWaitedSeqs[heldSeq] !== undefined && !steppedOver(heldSeq)
@@ -106,12 +145,17 @@ export function computeALSessionArrival(input: ComputeALSessionArrivalInput): AL
     };
 }
 
+/** A record of a conversation the session holds nothing of yet: at position 0. */
+function toALSessionNewConversation(name: ALSessionConversationName, nowMs: number): ALSessionConversation {
+    return { ...name, lastContiguousSeq: 0, bufferedSeqs: [], updatedAtMs: nowMs, gaps: [], arrived: [], notices: [] };
+}
+
 export interface ComputeALSessionDueInput {
     readonly conversation: ALSessionConversation;
     /** As an arrival reads them (`ComputeALSessionArrivalInput.liveHeldWaitedSeqs`). */
     readonly liveHeldWaitedSeqs: Readonly<Record<number, number>>;
-    /** The highest released copy at or below the position whose delivery is still owed; `undefined` for none. */
-    readonly lastOwedSeq: number | undefined;
+    /** How far the track's deliveries completed, as the look read its progress. */
+    readonly completedThrough: number;
     /** The carrier of the lane that looks: only its own gaps ask. */
     readonly carrier: ALSessionGap['carrier'];
     /**
@@ -137,16 +181,6 @@ export interface ALSessionDueStep {
     readonly changed: boolean;
     /** The live held copies the position passed, lowest first. */
     readonly releasableSeqs: readonly number[];
-    /**
-     * Each released copy whose delivery waits on a sequence the skip gave up or a held copy that expired, by its
-     * sequence: what it waits on now, the released copy before it, or the position before the skip.
-     */
-    readonly passedPriorSeqs: Readonly<Record<number, number>>;
-    /**
-     * The last delivery owed below the position after the look, by its sequence, where the position passed more after
-     * it: the sequence its completion reaches. That is the last copy released, or else the last owed before the look.
-     */
-    readonly completesThrough: Readonly<Record<number, number>>;
     /** The gaps given up, lowest first. */
     readonly skippedRanges: readonly ALSeqRange[];
     readonly asks: readonly ALSessionDueAsk[];
@@ -170,48 +204,69 @@ export const AL_SESSION_BLOCKED_LOOK_DELAY_MS = 1_000;
 export function computeALSessionDue(input: ComputeALSessionDueInput): ALSessionDueStep {
     const { conversation, nowMs, carrier } = input;
     let open = conversation.gaps;
-    const skippedRanges: ALSeqRange[] = [];
+    const skipped: ALSessionGap[] = [];
     while (input.maySkip && open[0] !== undefined && toGiveUpAtMs(open[0]) <= nowMs) {
-        skippedRanges.push({ from: open[0].from, to: open[0].to });
+        skipped.push(open[0]);
         open = open.slice(1);
     }
     const blocked = open[0] !== undefined && toGiveUpAtMs(open[0]) <= nowMs;
-    const position = skippedRanges.length === 0
+    const position = skipped.length === 0
         ? conversation.lastContiguousSeq
-        : computePassedPosition(conversation, skippedRanges, open[0]);
+        : computePassedPosition(conversation, skipped, open[0]);
     const asks = open.flatMap((gap) => toDueAsk(gap, carrier, nowMs));
     const gaps = open.map((gap) => asks.find((ask) => ask.gap === gap) === undefined ? gap : toAskedGap(gap, nowMs));
-    const changed = skippedRanges.length > 0 || asks.length > 0;
-    const next = toSettledConversation(conversation, {
+    const settled = toALSessionSettled(conversation, {
         position,
         gaps,
         heldSeq: undefined,
-        nowMs: changed ? nowMs : conversation.updatedAtMs
+        arrived: conversation.arrived,
+        notices: [...conversation.notices, ...toSkipNotices(conversation, skipped)],
+        letGoSeqs: [],
+        liveSeqs: Object.keys(input.liveHeldWaitedSeqs).map(Number),
+        completedThrough: input.completedThrough,
+        carrier,
+        nowMs
     });
-    const releasableSeqs = conversation.bufferedSeqs.filter((heldSeq) =>
-        heldSeq <= position && input.liveHeldWaitedSeqs[heldSeq] !== undefined
+    const forgotExpired = conversation.arrived.some((each) =>
+        each.expiresAtMs <= nowMs && !settled.arrived.includes(each)
     );
-    const lastOwedSeq = releasableSeqs.at(-1) ?? input.lastOwedSeq;
+    const changed = asks.length > 0 || settled.notices.length > conversation.notices.length || forgotExpired;
+    const next = changed ? settled : { ...settled, updatedAtMs: conversation.updatedAtMs };
     return {
         next,
         changed,
-        releasableSeqs,
-        passedPriorSeqs: computePassedPriorSeqs(
-            conversation.lastContiguousSeq,
-            releasableSeqs,
-            input.liveHeldWaitedSeqs
+        releasableSeqs: conversation.bufferedSeqs.filter((heldSeq) =>
+            heldSeq <= position && input.liveHeldWaitedSeqs[heldSeq] !== undefined
         ),
-        completesThrough:
-            position > conversation.lastContiguousSeq && lastOwedSeq !== undefined && lastOwedSeq < position
-                ? { [lastOwedSeq]: position }
-                : {},
-        skippedRanges,
+        skippedRanges: skipped.map((gap) => ({ from: gap.from, to: gap.to })),
         asks,
         nextLookAtMs: blocked
             ? nowMs + AL_SESSION_BLOCKED_LOOK_DELAY_MS
             : computeALSessionLookAtMs(next, carrier, nowMs),
         blocked
     };
+}
+
+/**
+ * What a skip tells: a record that passed nothing yet starts the conversation at the first copy above its lowest gap,
+ * which it tells once, from 1, whatever it held of the sequences below; every other gap given up is told as such.
+ */
+function toSkipNotices(
+    conversation: ALSessionConversation,
+    skipped: readonly ALSessionGap[]
+): readonly ALSessionNotice[] {
+    const [lowest, ...higher] = skipped;
+    if (lowest === undefined) {
+        return [];
+    }
+    if (conversation.lastContiguousSeq > 0 || conversation.notices.length > 0) {
+        return skipped.map((gap) => toNotice(gap, 'gave-up', gap));
+    }
+    const startSeq = Math.min(...conversation.bufferedSeqs.filter((heldSeq) => heldSeq > lowest.to));
+    return [
+        toNotice({ from: 1, to: startSeq - 1 }, 'started-here', lowest),
+        ...higher.map((gap) => toNotice(gap, 'gave-up', gap))
+    ];
 }
 
 /** Everything below the lowest gap still open; with none, the highest sequence held or given up. */
@@ -229,24 +284,11 @@ function computePassedPosition(
         : lowestOpen.from - 1;
 }
 
-/** A released copy whose waited sequence is neither delivered nor released waits on the released copy before it. */
-function computePassedPriorSeqs(
-    positionBefore: number,
-    releasableSeqs: readonly number[],
-    liveHeldWaitedSeqs: Readonly<Record<number, number>>
-): Readonly<Record<number, number>> {
-    return Object.fromEntries(releasableSeqs.flatMap((seq, index) => {
-        const waitedSeq = liveHeldWaitedSeqs[seq]!;
-        return waitedSeq <= positionBefore || releasableSeqs.includes(waitedSeq)
-            ? []
-            : [[seq, releasableSeqs[index - 1] ?? positionBefore]];
-    }));
-}
-
 /**
  * When a lane of `carrier` must next look at a conversation: the lowest gap at its next ask, of this carrier, or else
  * at its give-up, since only the lowest gap may be skipped; every other gap only at its next ask of this carrier while
- * its give-up has not passed. `undefined` for none.
+ * its give-up has not passed; and a stored copy the position passed when its message expires, which may leave it
+ * neither delivered nor told. `undefined` for none.
  */
 export function computeALSessionLookAtMs(
     conversation: ALSessionConversation,
@@ -254,13 +296,16 @@ export function computeALSessionLookAtMs(
     nowMs: number
 ): number | undefined {
     const [lowest, ...higher] = conversation.gaps;
+    const expiresAtMs = conversation.arrived.flatMap((each) =>
+        each.seq <= conversation.lastContiguousSeq ? [Math.max(each.expiresAtMs, nowMs + 1)] : []
+    );
     if (lowest === undefined) {
-        return undefined;
+        return expiresAtMs.length === 0 ? undefined : Math.min(...expiresAtMs);
     }
     const asksAtMs = higher.flatMap((gap) =>
         asksOver(gap, carrier) && toGiveUpAtMs(gap) > nowMs ? [gap.dueAtMs[0]!] : []
     );
-    return Math.min(asksOver(lowest, carrier) ? lowest.dueAtMs[0]! : toGiveUpAtMs(lowest), ...asksAtMs);
+    return Math.min(asksOver(lowest, carrier) ? lowest.dueAtMs[0]! : toGiveUpAtMs(lowest), ...asksAtMs, ...expiresAtMs);
 }
 
 /** Whether a lane of `carrier` asks for `gap`: the gap is its own, allows a repair and has an ask time left. */
@@ -296,42 +341,68 @@ interface SettledConversationInput {
     readonly gaps: readonly ALSessionGap[];
     /** The copy held now, if any. */
     readonly heldSeq: number | undefined;
+    /** Every copy stored and not yet known delivered, the arriving one too. */
+    readonly arrived: readonly ALSessionArrived[];
+    /** The notices kept and those the step adds, in any order. */
+    readonly notices: readonly ALSessionNotice[];
+    /** The held copies a delivered copy's record says were sent to others: neither delivered nor told. */
+    readonly letGoSeqs: readonly number[];
+    /** The copies whose slot is live. */
+    readonly liveSeqs: readonly number[];
+    readonly completedThrough: number;
+    /** The carrier of the arriving copy or of the lane that looks, which a notice the step stores names. */
+    readonly carrier: ALDeliveryCarrier;
     readonly nowMs: number;
 }
 
-function toSettledConversation(before: ALSessionConversation, input: SettledConversationInput): ALSessionConversation {
+/**
+ * The record at `position`. A stored copy the position passed whose slot is gone, which no delivery completed, nothing
+ * told and no record let go, expired: it is told so in its place. A copy the progress reached is no longer listed.
+ */
+export function toALSessionSettled(
+    before: ALSessionConversation,
+    input: SettledConversationInput
+): ALSessionConversation {
     const { position } = input;
+    const live = new Set(input.liveSeqs);
+    const told = (seq: number) => input.notices.some((notice) => notice.fromSeq <= seq && seq <= notice.throughSeq);
+    const owed = input.arrived.filter((each) =>
+        each.seq > input.completedThrough && !input.letGoSeqs.includes(each.seq)
+    );
+    const expired = owed.filter((each) => each.seq <= position && !live.has(each.seq) && !told(each.seq));
     return {
+        ...before,
         lastContiguousSeq: position,
         bufferedSeqs: [...before.bufferedSeqs, ...(input.heldSeq === undefined ? [] : [input.heldSeq])]
             .filter((heldSeq) => heldSeq > position)
             .sort((left, right) => left - right),
         updatedAtMs: input.nowMs,
-        gaps: input.gaps.filter((gap) => gap.from > position)
+        gaps: input.gaps.filter((gap) => gap.from > position),
+        arrived: owed.filter((each) => !expired.includes(each) && !told(each.seq)),
+        notices: [
+            ...input.notices,
+            ...expired.map((each) =>
+                toNotice({ from: each.seq, to: each.seq }, 'held-message-expired', {
+                    carrier: input.carrier,
+                    message: each.message
+                })
+            )
+        ].sort((left, right) => left.fromSeq - right.fromSeq)
     };
 }
 
-interface SettledPositionInput {
-    readonly before: ALSessionConversation;
-    /** The position, the held sequences, and an arriving copy's. */
-    readonly knownSeqs: ReadonlySet<number>;
-    /** Every sequence a delivery waits on: each live held copy's, and an arriving copy's prior. */
-    readonly waitedSeqs: ReadonlySet<number>;
-    readonly lowestGapFrom: number | undefined;
-    readonly liveHeldWaitedSeqs: Readonly<Record<number, number>>;
-}
-
-/**
- * The highest known sequence below the lowest gap and below the lowest gone copy a delivery waits on that follows
- * sequences sent to others. A held copy whose slot is gone is passed from the sequence before it, its waiting delivery
- * then answered resync-required; past sequences sent to others the position stops below it while a delivery waits on
- * it. Telling the app such a copy expired is a later step's.
- */
-function computeSettledPosition(input: SettledPositionInput): number {
-    const { before, knownSeqs, waitedSeqs, liveHeldWaitedSeqs } = input;
-    const stoppingSeqs = before.bufferedSeqs.filter((heldSeq) =>
-        liveHeldWaitedSeqs[heldSeq] === undefined && waitedSeqs.has(heldSeq) && !knownSeqs.has(heldSeq - 1)
-    );
-    const stopSeq = Math.min(input.lowestGapFrom ?? Number.POSITIVE_INFINITY, ...stoppingSeqs);
-    return Math.max(...[...knownSeqs].filter((known) => known < stopSeq));
+/** A notice of `range` for `reason`, untold, named by the carrier and copy of the step that stores it. */
+export function toNotice(
+    range: ALSeqRange,
+    reason: ALInboundOrderingSkipReason,
+    cause: Readonly<{ carrier: ALDeliveryCarrier; message: ALInboundMessageReference; }>
+): ALSessionNotice {
+    return {
+        fromSeq: range.from,
+        throughSeq: range.to,
+        reason,
+        carrier: cause.carrier,
+        message: cause.message,
+        telling: null
+    };
 }

@@ -1,3 +1,4 @@
+import type { ALOrderingTrackSnapshot } from '../../../al-contracts/al-runtime.ts';
 import { decodeALAdmissionControlValue } from '../../al-admission-value-validation.ts';
 import type {
     ALInboundAdmissionMutation,
@@ -5,6 +6,7 @@ import type {
 } from '../al-inbound-admission-store.ts';
 import { decodeALInboundDeliveryProgress } from '../al-inbound-ordering-validation.ts';
 import { decodeALInboundControlOwnerIndex, decodeALInboundSource } from '../al-inbound-source-validation.ts';
+import { toALSessionNotices } from '../session-conversation/al-session-conversation.ts';
 import {
     computeALInboundWitnessedCompletedThrough,
     isALInboundDeliveryReaching
@@ -12,8 +14,8 @@ import {
 
 /**
  * How a bundle may move its track's delivery progress. `witnessed`: as an admission or a delivery does, only past the
- * copies it witnessed. `passed`: as a session's look does, which gives up the sequences it passes, so no copy of them
- * is ever witnessed: up to the position the bundle sets, never back.
+ * copies it witnessed. `passed`: as a session's look does once it told its app it skipped sequences no copy of which is
+ * ever witnessed: to the last notice it removes, never back.
  */
 export type ALInboundProgressMoves = 'witnessed' | 'passed';
 
@@ -135,21 +137,21 @@ function isObservedSlotDeleted(msgId: string, bundle: ALInboundCommitBundle): bo
 }
 
 /**
- * A look's progress move: forward, with the position it moves, and never past a released copy whose delivery is still
- * owed, which completes the progress itself.
+ * A look's progress move: forward, to no further than the position, never past a released copy whose delivery is still
+ * owed, which completes the progress itself, and never past a notice the record keeps: what it passes was told.
  */
 function isPassedProgressStep(
     completedThrough: number,
     observed: ALInboundCommitBundle['observations'],
-    movedPosition: number
+    written: ALOrderingTrackSnapshot
 ): boolean {
     const observedCompletedThrough = observed.deliveryProgress?.value?.completedThrough ?? 0;
     const owedSeqs = (observed.ordering?.buffered ?? []).flatMap((slot) =>
         slot.delivery !== undefined && slot.seq > observedCompletedThrough ? [slot.seq] : []
     );
-    return movedPosition > (observed.ordering?.snapshot?.lastContiguousSeq ?? 0) &&
-        observedCompletedThrough < completedThrough && completedThrough <= movedPosition &&
-        completedThrough < Math.min(Number.POSITIVE_INFINITY, ...owedSeqs);
+    const keptNotice = toALSessionNotices(written).find((notice) => notice.fromSeq <= completedThrough);
+    return observedCompletedThrough < completedThrough && completedThrough <= written.lastContiguousSeq &&
+        completedThrough < Math.min(Number.POSITIVE_INFINITY, ...owedSeqs) && keptNotice === undefined;
 }
 
 /** The progress a bundle retains as it stands, or moves as `progressMoves` lets it past the position it observed. */
@@ -171,7 +173,7 @@ function isObservedProgressStep(
         return false;
     }
     if (progressMoves === 'passed') {
-        return isPassedProgressStep(completedThrough, observed, movedPosition.lastContiguousSeq);
+        return isPassedProgressStep(completedThrough, observed, movedPosition);
     }
     // Of the admissions that move a track, only a witness retains no slot for its copy.
     const witnessed = !bundle.mutations.some((candidate) => candidate.kind === 'set-buffered');

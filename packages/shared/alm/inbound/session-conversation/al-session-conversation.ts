@@ -15,6 +15,7 @@ import {
 import type { ALOrderingObserver } from '../admission/resolve-al-ordering-observer-role.ts';
 import type { ALInboundMessageReference } from '../al-inbound-canonical-message.ts';
 import { computeALGapRenewalDelayMs } from '../gap-renewal/compute-al-inbound-gap-renewal.ts';
+import type { ALInboundOrderingSkipReason } from './al-inbound-ordering-skip.ts';
 
 /** What a gap's asks send: the peer the gap NACK of the copy that revealed it went to, and whether that NACK was signed. */
 export interface ALSessionGapAsk {
@@ -38,15 +39,50 @@ export interface ALSessionGapTerms {
 /** Sequences sent to this session that it has not received, and the terms they wait under. */
 export interface ALSessionGap extends ALSeqRange, ALSessionGapTerms {}
 
+/** The conversation a record belongs to, as the app knows it: a notice names it after a reload. */
+export interface ALSessionConversationName {
+    readonly orderingKey: string;
+    readonly senderId: string;
+    readonly epoch: number;
+}
+
+/** A copy stored for delivery and not yet known delivered, when its message expires, and the message. */
+export interface ALSessionArrived {
+    readonly seq: number;
+    readonly expiresAtMs: number;
+    readonly message: ALInboundMessageReference;
+}
+
+/** The lane telling a notice now, which no other lane tells until `untilMs`. */
+export interface ALSessionNoticeTelling {
+    readonly workerId: string;
+    readonly untilMs: number;
+}
+
+/** A range the session skips, still to tell its app, in its place in the delivery chain. */
+export interface ALSessionNotice {
+    readonly fromSeq: number;
+    readonly throughSeq: number;
+    readonly reason: ALInboundOrderingSkipReason;
+    readonly carrier: ALDeliveryCarrier;
+    /** The copy whose step stored the notice, whose rows a look that tells it reads. */
+    readonly message: ALInboundMessageReference;
+    /** `null` while no lane is telling it. */
+    readonly telling: ALSessionNoticeTelling | null;
+}
+
 /**
- * A session's record of one conversation: its position and held copies, as the WS server's snapshot holds them, and the
- * gaps still open above the position, lowest first. A gap lists only sequences a record said were sent to this session,
- * so what was sent to others is never asked for, however later arrivals split or fill it. A gap keeps its terms when an
- * arrival splits it, and gaps that touch keep theirs apart. It is stored where the WS server stores its snapshot; a
- * session reads a row without gaps, which the version before wrote, as no record.
+ * A session's record of one conversation: its position and held copies, as the WS server's snapshot holds them, the
+ * gaps still open above the position, lowest first, the copies stored and not yet known delivered, and the notices
+ * still to tell, lowest first. A gap lists only sequences a record said were sent to this session, so what was sent to
+ * others is never asked for, however later arrivals split or fill it. A gap keeps its terms when an arrival splits it,
+ * and gaps that touch keep theirs apart. It is stored where the WS server stores its snapshot; a session reads a row
+ * without gaps, which the version before wrote, as no record.
  */
-export interface ALSessionConversation extends ALOrderingTrackSnapshot {
+export interface ALSessionConversation extends ALOrderingTrackSnapshot, ALSessionConversationName {
     readonly gaps: readonly ALSessionGap[];
+    readonly arrived: readonly ALSessionArrived[];
+    readonly notices: readonly ALSessionNotice[];
 }
 
 /** Whether a stored position, decoded or raw, is a session's conversation: it lists its gaps. */
@@ -109,13 +145,36 @@ export function toALSessionArmedConversation(
 
 /** The record once its position moved to `snapshot`'s: what the position passed is no longer a gap. */
 export function toALSessionConversationAt(
-    gaps: readonly ALSessionGap[],
+    conversation: ALSessionConversation,
     snapshot: ALOrderingTrackSnapshot
 ): ALSessionConversation {
     const position = snapshot.lastContiguousSeq;
     return {
+        ...conversation,
         ...snapshot,
-        gaps: gaps.flatMap((gap) => gap.to <= position ? [] : [{ ...gap, from: Math.max(gap.from, position + 1) }])
+        gaps: conversation.gaps.flatMap((gap) =>
+            gap.to <= position ? [] : [{ ...gap, from: Math.max(gap.from, position + 1) }]
+        )
+    };
+}
+
+/** The notices of a stored position: none for the WS server's snapshot. */
+export function toALSessionNotices(snapshot: ALOrderingTrackSnapshot | undefined): readonly ALSessionNotice[] {
+    return isALSessionConversation(snapshot) ? snapshot.notices : [];
+}
+
+/** The session fields of a stored record: its name, its gaps, its arrived copies and its notices. */
+export function decodeALSessionConversationFields(
+    value: Readonly<Record<string, unknown>>,
+    snapshot: ALOrderingTrackSnapshot
+): Omit<ALSessionConversation, keyof ALOrderingTrackSnapshot> {
+    return {
+        orderingKey: decodeALAdmissionString(value['orderingKey']),
+        senderId: decodeALAdmissionString(value['senderId']),
+        epoch: decodeALAdmissionNumber(value['epoch']),
+        gaps: decodeALSessionConversationGaps(value['gaps'], snapshot),
+        arrived: decodeALAdmissionArray(value['arrived'], decodeArrived),
+        notices: decodeNotices(value['notices'])
     };
 }
 
@@ -136,7 +195,24 @@ export function decodeALSessionConversationGaps(
     return gaps;
 }
 
+/** The fields a stored record holds beside the WS server's snapshot. */
+export const AL_SESSION_CONVERSATION_FIELDS = [
+    'orderingKey',
+    'senderId',
+    'epoch',
+    'gaps',
+    'arrived',
+    'notices'
+] as const;
 const GAP_FIELDS = ['from', 'to', 'message', 'carrier', 'dueAtMs', 'ask'] as const;
+const NOTICE_FIELDS = ['fromSeq', 'throughSeq', 'reason', 'carrier', 'message', 'telling'] as const;
+const NOTICE_REASONS: ReadonlySet<unknown> = new Set<ALInboundOrderingSkipReason>([
+    'gave-up',
+    'held-message-expired',
+    'held-message-replaced',
+    'held-message-refused',
+    'started-here'
+]);
 const ASK_FIELDS = ['toPeerId', 'traceId', 'signsForRecipient'] as const;
 
 function decodeGapTerms(value: unknown): ALSessionGapTerms {
@@ -149,9 +225,8 @@ function decodeGapTerms(value: unknown): ALSessionGapTerms {
     ) {
         throw new TypeError('Persisted conversation gap must hold its give-up and at most its asks, in order');
     }
-    const message = decodeALAdmissionRecord(entry.message, ['senderId', 'msgId']);
     return {
-        message: { senderId: decodeALAdmissionString(message.senderId), msgId: decodeALAdmissionString(message.msgId) },
+        message: decodeMessageReference(entry.message),
         carrier: decodeALAdmissionCarrier(entry.carrier),
         dueAtMs,
         ask
@@ -168,4 +243,49 @@ function decodeGapAsk(value: unknown): ALSessionGapAsk {
         traceId: decodeALAdmissionString(ask.traceId),
         signsForRecipient: ask.signsForRecipient
     };
+}
+
+function decodeMessageReference(value: unknown): ALInboundMessageReference {
+    const message = decodeALAdmissionRecord(value, ['senderId', 'msgId']);
+    return { senderId: decodeALAdmissionString(message.senderId), msgId: decodeALAdmissionString(message.msgId) };
+}
+
+function decodeArrived(value: unknown): ALSessionArrived {
+    const arrived = decodeALAdmissionRecord(value, ['seq', 'expiresAtMs', 'message']);
+    return {
+        seq: decodeALAdmissionNumber(arrived.seq),
+        expiresAtMs: decodeALAdmissionNumber(arrived.expiresAtMs),
+        message: decodeMessageReference(arrived.message)
+    };
+}
+
+/** Stored notices are ordered, apart and each a range with a known reason. */
+function decodeNotices(value: unknown): readonly ALSessionNotice[] {
+    const notices = decodeALAdmissionArray(value, (entry): ALSessionNotice => {
+        const notice = decodeALAdmissionRecord(entry, NOTICE_FIELDS);
+        if (!NOTICE_REASONS.has(notice.reason)) {
+            throw new TypeError('Persisted conversation notice must name a known reason');
+        }
+        return {
+            fromSeq: decodeALAdmissionNumber(notice.fromSeq),
+            throughSeq: decodeALAdmissionNumber(notice.throughSeq),
+            reason: notice.reason as ALInboundOrderingSkipReason,
+            carrier: decodeALAdmissionCarrier(notice.carrier),
+            message: decodeMessageReference(notice.message),
+            telling: notice.telling === null ? null : decodeTelling(notice.telling)
+        };
+    });
+    if (
+        notices.some((notice, index) =>
+            notice.throughSeq < notice.fromSeq || notice.fromSeq <= (notices[index - 1]?.throughSeq ?? 0)
+        )
+    ) {
+        throw new TypeError('Persisted conversation notices must be ranges, lowest first and apart');
+    }
+    return notices;
+}
+
+function decodeTelling(value: unknown): ALSessionNoticeTelling {
+    const telling = decodeALAdmissionRecord(value, ['workerId', 'untilMs']);
+    return { workerId: decodeALAdmissionString(telling.workerId), untilMs: decodeALAdmissionNumber(telling.untilMs) };
 }

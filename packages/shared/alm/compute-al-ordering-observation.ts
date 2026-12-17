@@ -1,4 +1,5 @@
 import type { ALMessage } from '../al-contracts/al-contract.ts';
+import type { ALDeliveryCarrier } from '../al-contracts/al-control-value-codec.ts';
 import { AL_MESSAGE_RESOURCE_LIMITS } from '../al-contracts/al-message-resource-limits.ts';
 import type {
     ALOrderingObservation,
@@ -14,7 +15,10 @@ import {
     type ALOrderingMissingSpan,
     type ALOrderingObserver
 } from './inbound/admission/resolve-al-ordering-observer-role.ts';
-import { isALSessionConversation } from './inbound/session-conversation/al-session-conversation.ts';
+import {
+    isALSessionConversation,
+    type ALSessionConversationName
+} from './inbound/session-conversation/al-session-conversation.ts';
 import { computeALSessionArrival } from './inbound/session-conversation/compute-al-session-conversation.ts';
 import {
     toALSessionOrderingAcceptance,
@@ -44,12 +48,23 @@ export interface ComputeALOrderingObservationInput {
      * (`computeALSessionArrival`); the WS server reads none.
      */
     readonly liveHeldWaitedSeqs: Readonly<Record<number, number>>;
+    /** At a session, what its record keeps of the copy and its track; `undefined` at the WS server, which keeps no record. */
+    readonly sessionCopy: ALSessionCopyFacts | undefined;
     /** Whether the store evicted this track's snapshot at its cap: a position it forgot, not one it never held. */
     readonly evictedTrack: boolean;
     /** Whether the copy's plan supersedes by latest-wins: a predecessor it replaced was never owed to anyone. */
     readonly latestWins: boolean;
     /** Whether the copy's plan repairs gaps: one that repairs none plans no gap NACK, so it can never ask for a start. */
     readonly repairsGaps: boolean;
+}
+
+/** What a session's record keeps of an arriving copy and its track (`ComputeALSessionArrivalInput`). */
+export interface ALSessionCopyFacts {
+    readonly completedThrough: number;
+    /** Whether the admission stores the copy for delivery. */
+    readonly stored: boolean;
+    readonly expiresAtMs: number;
+    readonly carrier: ALDeliveryCarrier;
 }
 
 export interface ALOrderingAcceptance {
@@ -95,7 +110,11 @@ export function computeALOrderingObservation(input: ComputeALOrderingObservation
     }
     const { seq, snapshot } = track;
     if (input.role === 'witness') {
-        return toALSessionWitnessAcceptance({ ...track, apply: input.apply }, input.nowMs);
+        return toALSessionWitnessAcceptance(
+            { ...track, apply: input.apply },
+            toALSessionConversationName(input.msg),
+            input.nowMs
+        );
     }
     // Inspect lengths and numeric distance before allocating a set or enumerating a repair gap.
     if ((snapshot?.bufferedSeqs.length ?? 0) > AL_MESSAGE_RESOURCE_LIMITS.bufferedMessages) {
@@ -153,12 +172,28 @@ function toOrderingTrack(input: ComputeALOrderingObservationInput): ALOrderingTr
     };
 }
 
+/** The conversation a tracked copy names, as its app knows it. */
+function toALSessionConversationName(msg: ALMessage): ALSessionConversationName {
+    return { orderingKey: msg.ordering!.orderingKey!, senderId: msg.id.senderId, epoch: msg.ordering!.epoch ?? 0 };
+}
+
 /** A session's copy above its position, taken by its conversation's arrival rule. */
 function computeSessionOrdering(track: ALOrderingTrackInput): ALOrderingAcceptance {
     const { input } = track;
+    const facts = input.sessionCopy!;
+    const { msg } = input;
     const step = computeALSessionArrival({
         conversation: isALSessionConversation(track.snapshot) ? track.snapshot : undefined,
-        copy: { seq: track.seq, priorSeq: track.priorSeq },
+        name: toALSessionConversationName(msg),
+        copy: {
+            seq: track.seq,
+            priorSeq: track.priorSeq,
+            expiresAtMs: facts.expiresAtMs,
+            carrier: facts.carrier,
+            message: { senderId: msg.id.senderId, msgId: msg.id.msgId },
+            stored: facts.stored
+        },
+        completedThrough: facts.completedThrough,
         startOwed: isALOrderingTrackStartOwed(input),
         liveHeldWaitedSeqs: input.liveHeldWaitedSeqs,
         nowMs: input.nowMs

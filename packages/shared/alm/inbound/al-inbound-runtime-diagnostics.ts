@@ -16,6 +16,7 @@ import type { ALWorkOutcome } from '../work/al-work-queue-port.ts';
 import type { ALInboundDurableEffect } from './al-inbound-admission-store.ts';
 import type { ALInboundMessageRuntime } from './al-inbound-message-runtime.ts';
 import type { ALInboundAcknowledgementEvidence } from './control/al-inbound-acknowledgement-evidence.ts';
+import type { ALInboundOrderingSkip } from './session-conversation/al-inbound-ordering-skip.ts';
 
 /**
  * Where ingress stopped. Pending admission can retain replay work; an origin ACK bypasses inbound
@@ -321,6 +322,19 @@ export type ALInboundRuntimeDiagnosticsEvent =
         stage: 'look' | 'list' | 'listed-row';
         /** The conversation's track; null for a list that failed whole. */
         trackKey: string | null;
+        error: string;
+    }>
+    | Readonly<{
+        /** A skip the session told no app of: no listener heard its skips. It counts as told. */
+        kind: 'ordering-skip-dropped';
+        workerId: string;
+        skip: ALInboundOrderingSkip;
+    }>
+    | Readonly<{
+        /** The app's skip listener threw. The skip counts as told, and nothing else stops. */
+        kind: 'ordering-skip-listener-failed';
+        workerId: string;
+        skip: ALInboundOrderingSkip;
         error: string;
     }>
     | Readonly<{

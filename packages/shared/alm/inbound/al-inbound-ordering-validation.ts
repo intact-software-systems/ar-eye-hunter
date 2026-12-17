@@ -29,7 +29,8 @@ import {
 } from './al-inbound-canonical-message.ts';
 import { decodeALInboundPlan } from './decode-al-inbound-plan.ts';
 import {
-    decodeALSessionConversationGaps,
+    AL_SESSION_CONVERSATION_FIELDS,
+    decodeALSessionConversationFields,
     isALSessionConversation,
     type ALSessionConversation
 } from './session-conversation/al-session-conversation.ts';
@@ -112,7 +113,11 @@ export function toALInboundBufferedSlot(namespace: string, trackKey: string, seq
 
 /** A track's stored position: the WS server's snapshot, or a session's conversation, which also lists its gaps. */
 export function decodeALInboundOrderingSnapshot(value: unknown): ALOrderingTrackSnapshot | ALSessionConversation {
-    const snapshot = decodeALAdmissionRecord(value, ['lastContiguousSeq', 'bufferedSeqs', 'updatedAtMs'], ['gaps']);
+    const snapshot = decodeALAdmissionRecord(
+        value,
+        ['lastContiguousSeq', 'bufferedSeqs', 'updatedAtMs'],
+        AL_SESSION_CONVERSATION_FIELDS
+    );
     const lastContiguousSeq = decodeALAdmissionNumber(snapshot.lastContiguousSeq);
     const updatedAtMs = decodeALAdmissionNumber(snapshot.updatedAtMs);
     const bufferedSeqs = decodeALAdmissionArray(snapshot.bufferedSeqs, decodeALAdmissionNumber);
@@ -124,7 +129,7 @@ export function decodeALInboundOrderingSnapshot(value: unknown): ALOrderingTrack
     }
     const position = { lastContiguousSeq, updatedAtMs, bufferedSeqs };
     return isALSessionConversation(snapshot)
-        ? { ...position, gaps: decodeALSessionConversationGaps(snapshot.gaps, position) }
+        ? { ...position, ...decodeALSessionConversationFields(snapshot, position) }
         : position;
 }
 

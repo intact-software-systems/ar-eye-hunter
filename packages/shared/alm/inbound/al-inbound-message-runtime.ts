@@ -47,6 +47,7 @@ import {
     type ALInboundReceiver
 } from './read-al-inbound-message-authorization.ts';
 import type { ALInboundReceiptProofs } from './receipt-proof/sign-al-inbound-receipt-controls.ts';
+import type { ALInboundOrderingSkip } from './session-conversation/al-inbound-ordering-skip.ts';
 
 export interface ALInboundRuntimeStores {
     readonly admissionStore: ALInboundAdmissionStore;
@@ -253,6 +254,11 @@ export namespace ALInboundMessageRuntime {
          * its NACK commits. Absence means no recovery owner exists anywhere: the server's case.
          */
         readonly onResyncRequired?: (resync: ALInboundResyncRequired) => void;
+        /**
+         * Hears each range of a conversation a session skips, in its place among the deliveries around it
+         * (`tellALInboundOrderingSkip`). Absence drops each skip and counts it: the server's case.
+         */
+        readonly onOrderingSkip?: (skip: ALInboundOrderingSkip) => void;
         /**
          * Receives each kept message a replay of this runtime admitted, after its commit and before that replay's
          * work batch returns. Absence means nothing follows a replay's admission.

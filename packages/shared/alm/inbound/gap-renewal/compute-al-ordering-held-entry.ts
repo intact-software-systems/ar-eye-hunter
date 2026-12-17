@@ -105,6 +105,7 @@ export function computeALOrderingHeldEntry(input: ComputeALOrderingHeldEntryInpu
         trackTtlMs: input.trackTtlMs,
         // An entry takes no arrival, so the session's arrival rule and its live copies are not read.
         liveHeldWaitedSeqs: {},
+        sessionCopy: undefined,
         bufferedPriorSeqs: {
             ...priorSeqs,
             ...Object.fromEntries(Object.entries(passed).map(([seq, priorSeq]) => [seq, [priorSeq]]))

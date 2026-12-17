@@ -3,6 +3,7 @@ import type { ALAckPayload, ALNackPayload, ALPendingAckSnapshot } from '../../al
 import { AL_MESSAGE_RESOURCE_LIMITS } from '../../al-contracts/al-message-resource-limits.ts';
 import type { ALMessageHandlingPlan, ALStoreDurability } from '../../al-contracts/al-policy.ts';
 import type { ALOrderingObservationStatus, ALOrderingTrackSnapshot } from '../../al-contracts/al-runtime.ts';
+import { resolveALMessageExpireAtMs } from '../../al-contracts/expiry/resolve-al-message-expire-at-ms.ts';
 import { computeUtf8ByteLength } from '../../encoding/compute-utf8-byte-length.ts';
 import type { ALBufferedOrderedMessageSnapshot } from '../al-runtime-state-snapshots.ts';
 import type { NormalizedALRuntimeStoreRetentionConfig } from '../ALStoreRetention.ts';
@@ -37,15 +38,17 @@ import type {
 } from './al-inbound-admission-store.ts';
 import type { ALInboundStoredMessageRetention } from './al-inbound-canonical-message.ts';
 import type { ALInboundOrderedDeliveryRead } from './al-inbound-durable-effect-store.ts';
+import type { ALInboundMessageRuntime } from './al-inbound-message-runtime.ts';
 import type { ALInboundOrderedDelivery } from './al-inbound-ordered-delivery.ts';
 import type { ALInboundResolvedDeliverySnapshot } from './al-inbound-ordering-validation.ts';
-import { toALInboundSourcePeerId } from './al-inbound-source-validation.ts';
+import { toALDeliveryCarrier, toALInboundSourcePeerId } from './al-inbound-source-validation.ts';
 import { toALInboundFirstAdmission, type ALInboundLiveIdMarkerRead } from './lane/al-inbound-live-id-marker.ts';
 import { toALSessionLiveHeldWaitedSeqs } from './session-conversation/al-session-conversation-read.ts';
 import { toALObservedOrderingSnapshot } from './session-conversation/al-session-conversation.ts';
 
 export interface ALInboundPlannerSnapshot {
     readonly msg: ALMessage;
+    readonly source: ALInboundMessageRuntime.Source;
     readonly prePlan: ALMessageHandlingPlan;
     readonly nowMs: number;
     readonly selfPeerId: string;
@@ -55,6 +58,8 @@ export interface ALInboundPlannerSnapshot {
     /** Whether the store evicted the track's snapshot at its cap; never true beside a live snapshot. */
     readonly orderingTrackEvicted: boolean;
     readonly bufferedSnapshots: readonly ALBufferedOrderedMessageSnapshot[];
+    /** How far the track's deliveries completed; 0 with no progress row. */
+    readonly orderingCompletedThrough: number;
     readonly orderingTrackTtlMs: number;
     readonly dedupExpiresAt: number | undefined;
     /**
@@ -222,6 +227,14 @@ export function computeALInboundOrderingAcceptance(
         nowMs: read.nowMs,
         trackTtlMs: read.orderingTrackTtlMs,
         ...toALInboundArrivalHeldCopies(read),
+        sessionCopy: read.orderingObserver === 'addressed'
+            ? {
+                completedThrough: read.orderingCompletedThrough,
+                stored: read.prePlan.localDelivery.enabled,
+                expiresAtMs: resolveALMessageExpireAtMs(read.msg, read.prePlan.effective) ?? Number.MAX_SAFE_INTEGER,
+                carrier: toALDeliveryCarrier(read.source)
+            }
+            : undefined,
         apply,
         role: resolveALOrderingObserverRole({
             msg: read.msg,
@@ -359,7 +372,8 @@ export function toALInboundAdmissionRead(observed: ToALInboundAdmissionReadInput
         supersedenceTrackTtlMs: observed.supersedenceTrackTtlMs,
         retention: observed.retention,
         durability: observed.durability,
-        bufferedSnapshots: ordering.buffered
+        bufferedSnapshots: ordering.buffered,
+        orderingCompletedThrough: observed.deliveryProgress?.value?.completedThrough ?? 0
     };
 }
 

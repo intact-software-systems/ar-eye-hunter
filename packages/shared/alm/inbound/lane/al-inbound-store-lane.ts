@@ -735,7 +735,10 @@ export class ALInboundStoreLane {
             readinessMemoryMs: AL_WORK_PROBE_EVERY_ROUND,
             selectReady: (port, pageSize) => this.selectInboundWork(port, pageSize),
             claimSuccessor: {
-                claim: (port, position) => this.workSelector.claimOrderedSuccessor(port, position),
+                claim: (port, position) => {
+                    this.conversationLook.noteDelivered(position.trackKey);
+                    return this.workSelector.claimOrderedSuccessor(port, position);
+                },
                 untilBatchAgeMs: AL_INBOUND_HAND_ON_BATCH_AGE_MS
             },
             batchObservations: dependencies.diagnostics?.acknowledgementCapture?.batchObservations,

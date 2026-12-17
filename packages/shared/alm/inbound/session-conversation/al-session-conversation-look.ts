@@ -35,8 +35,10 @@ import {
 } from './al-session-conversation-read.ts';
 import { isALSessionConversation } from './al-session-conversation.ts';
 import { ALSessionLookMemory } from './al-session-look-memory.ts';
+import { ALSessionNoticeTeller } from './al-session-notice-teller.ts';
 import { computeALSessionDue, type ALSessionDueAsk, type ALSessionDueStep } from './compute-al-session-conversation.ts';
 import { computeALSessionLookWrites, type ALSessionLookAsk } from './compute-al-session-look-writes.ts';
+import { computeALSessionTelling, type ALSessionTelling } from './compute-al-session-telling.ts';
 
 export namespace ALSessionConversationLook {
     export interface Dependencies {
@@ -65,6 +67,8 @@ export namespace ALSessionConversationLook {
         readonly readUpstreamPeerId: ALInboundMessageRuntime.Dependencies['readUpstreamPeerId'];
         readonly readGapNackRelayHops: ALInboundMessageRuntime.Dependencies['readGapNackRelayHops'];
         readonly isRoutedPeerReady: ALInboundMessageRuntime.Dependencies['isRoutedPeerReady'];
+        /** Absent where no app hears skips: each is dropped and counted. */
+        readonly onOrderingSkip?: ALInboundMessageRuntime.Dependencies['onOrderingSkip'];
     }
 }
 
@@ -77,6 +81,8 @@ export interface ALInboundConversationLook {
     ): Promise<number | undefined>;
     forget(): void;
     noteCommitted(mutations: readonly ALInboundAdmissionMutation[]): void;
+    /** A delivery on `trackKey` completed: a notice it held back may be told now. */
+    noteDelivered(trackKey: string): void;
     /**
      * The lane's selection, after which the look runs. A selection that claimed nothing selects again at once when the
      * look wrote, rather than in the batch it wakes.
@@ -92,6 +98,7 @@ const AL_INBOUND_UNLOOKED_CONVERSATIONS: ALInboundConversationLook = {
     readNextReadyAtMs: (readWorkReadyAtMs) => readWorkReadyAtMs(),
     forget: () => undefined,
     noteCommitted: () => undefined,
+    noteDelivered: () => undefined,
     selectAfter: (selectReady) => selectReady()
 };
 
@@ -114,10 +121,12 @@ export function createALInboundConversationLook(
 export class ALSessionConversationLook implements ALInboundConversationLook {
     private readonly dependencies: ALSessionConversationLook.Dependencies;
     private readonly memory: ALSessionLookMemory;
+    private readonly teller: ALSessionNoticeTeller;
 
     constructor(dependencies: ALSessionConversationLook.Dependencies) {
         this.dependencies = dependencies;
         this.memory = new ALSessionLookMemory({ ...dependencies, workerId: dependencies.effectWorkerId });
+        this.teller = new ALSessionNoticeTeller({ ...dependencies, memory: this.memory });
     }
 
     async readNextReadyAtMs(
@@ -139,6 +148,10 @@ export class ALSessionConversationLook implements ALInboundConversationLook {
                 this.memory.rememberRecord(mutation.trackKey, mutation.snapshot, nowMs);
             }
         }
+    }
+
+    noteDelivered(trackKey: string): void {
+        this.memory.rememberDelivered(trackKey, this.dependencies.clock.nowMs());
     }
 
     async selectAfter(
@@ -182,9 +195,9 @@ export class ALSessionConversationLook implements ALInboundConversationLook {
     }
 
     /**
-     * Reads the conversation, takes the due rule's step and commits it under the read's guard, as an admission commits:
-     * the guard reads the track's rows and its lowest gap's copy's again. A step that may skip is taken again without
-     * skipping while the lowest held copy may not be delivered.
+     * Reads the conversation and tells the notices due, or else takes the due rule's step and commits it under the
+     * read's guard, as an admission commits: the guard reads the track's rows and its lowest gap's copy's again. A step
+     * that may skip is taken again without skipping while the lowest held copy may not be delivered.
      */
     private async lookAt(trackKey: string, look: ALSessionLookMemory.Look, nowMs: number): Promise<boolean> {
         const { admissionStore } = this.dependencies;
@@ -194,9 +207,14 @@ export class ALSessionConversationLook implements ALInboundConversationLook {
             this.memory.forgetLook(trackKey);
             return false;
         }
+        const telling = this.computeTelling(read);
+        if (telling.kind === 'tell') {
+            return await this.teller.tell({ track, read, notices: telling.notices, look });
+        }
         const step = await this.computeStep(read);
+        const tellAtMs = telling.kind === 'claimed' ? telling.untilMs : undefined;
         if (!step.changed) {
-            this.memory.rememberStep(trackKey, read.conversation, step);
+            this.memory.rememberStep(trackKey, read.conversation, step, tellAtMs);
             return false;
         }
         const status = await admissionStore.commitConversationStep(await this.computeCommit(track, read, step, look));
@@ -204,8 +222,18 @@ export class ALSessionConversationLook implements ALInboundConversationLook {
             this.memory.rememberLostCommit(trackKey, look, nowMs);
             return false;
         }
-        this.memory.rememberStep(trackKey, step.next, step);
+        this.memory.rememberRecord(trackKey, step.next, nowMs);
         return true;
+    }
+
+    private computeTelling(read: ALSessionConversationRead): ALSessionTelling {
+        return computeALSessionTelling({
+            conversation: read.conversation!,
+            completedThrough: read.deliveryProgress?.completedThrough ?? 0,
+            buffered: read.buffered,
+            workerId: this.dependencies.effectWorkerId,
+            nowMs: read.nowMs
+        });
     }
 
     private async computeStep(read: ALSessionConversationRead): Promise<ALSessionDueStep> {
@@ -213,7 +241,7 @@ export class ALSessionConversationLook implements ALInboundConversationLook {
         const due = {
             conversation,
             liveHeldWaitedSeqs: toALSessionLiveHeldWaitedSeqs(read.buffered),
-            lastOwedSeq: toLastOwedSeq(read, conversation.lastContiguousSeq),
+            completedThrough: read.deliveryProgress?.completedThrough ?? 0,
             carrier: this.dependencies.carrier,
             nowMs: read.nowMs
         };
@@ -235,7 +263,6 @@ export class ALSessionConversationLook implements ALInboundConversationLook {
             read,
             step,
             observedProgress: track.observations.deliveryProgress,
-            lastOwedSeq: toLastOwedSeq(read, read.conversation!.lastContiguousSeq),
             asks: asks.map((ask) => ask.ask),
             namespace: admissionStore.namespace,
             durableEffectTtlMs: admissionStore.retention.durableEffectTtlMs,
@@ -300,14 +327,6 @@ export class ALSessionConversationLook implements ALInboundConversationLook {
         );
         return !shouldRetryALInboundDelivery(plan);
     }
-}
-
-/** The highest released slot at or below `position` whose delivery has not completed. */
-function toLastOwedSeq(read: ALSessionConversationRead, position: number): number | undefined {
-    const completedThrough = read.deliveryProgress?.completedThrough ?? 0;
-    return read.buffered.findLast((slot) =>
-        slot.delivery !== undefined && completedThrough < slot.seq && slot.seq <= position
-    )?.seq;
 }
 
 /** Whether a claimed row admits a copy. A row that does not decode admits none: its own run ends it as unretryable. */
