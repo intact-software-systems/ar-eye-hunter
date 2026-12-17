@@ -2,7 +2,8 @@
 
 **Draw anything. Shape it. Bring it alive.**
 
-Draw a wonky circle, two ears, four short legs and a curly tail. Tap **Make 3D**.
+Draw a wonky circle, two ears, four short legs and a curly tail.
+Add two dark eyes, then tap **Make 3D**.
 Turn the pig around. Pull out its snout, paint it blue, give it wings and fly it
 home. The test for every tool is whether you can still recognise your own pig.
 
@@ -11,7 +12,8 @@ home. The test for every tool is whether you can still recognise your own pig.
 | ![The pig outline](first-play/phone-pig-drawing.png) | ![Blue snout and open tail](first-play/phone-pig-angled.png) | ![Aqua wings over the fjord](first-play/phone-pig-flying.png) |
 
 To try this pig, choose **Soft** and [keep the curl open](first-play/phone-pig-preview-tail.png).
-Leave depth at six so there is space to grow. In **Shape → Sculpt**, choose
+Leave depth at six so there is space to grow. Choose **Use shape**, then
+**Camera → Front → Done**. In **Shape → Sculpt**, choose
 **Pull**, size seven and strength four. Tap between and below the eyes.
 Paint the tip, then choose **Bring to life → Fly → Aqua**. For this photo
 we set **Back** as the travel direction before choosing Fly so the snout
