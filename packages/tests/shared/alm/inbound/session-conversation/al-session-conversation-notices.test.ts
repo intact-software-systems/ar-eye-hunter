@@ -14,7 +14,7 @@ import {
 } from '../../inbound-runtime-test-fixture.ts';
 import { session, type SessionCopy } from '../session-copies.ts';
 import { toToldSkipListener, type ToldSkip } from '../told-skip-port.ts';
-import { STORAGES, T0 } from './session-look-pages.ts';
+import { overrideAdmissionStore, STORAGES, T0, type AdmissionStoreOverrides } from './session-look-pages.ts';
 
 /** What the app heard, in order: a delivery by its sequence, or a notice by its reason and range. */
 type Heard = number | `${ToldSkip['reason']} ${number}-${number}`;
@@ -34,16 +34,19 @@ afterEach(() => {
     vi.useRealTimers();
 });
 
-function createNoticePage(name: string, storage: InboundTestStorage): NoticePage {
+function createNoticePage(name: string, storage: InboundTestStorage, overrides: AdmissionStoreOverrides = {}): NoticePage {
     const heard: Heard[] = [];
     const state: { listening: boolean; } = { listening: true };
     const page = createInboundTestRuntime({
-        stores: createInboundTestStores({
-            namespace: name,
-            storage,
-            observer: createPassThroughIndexedDbOperationObserver(),
-            dbName: `${name}-${crypto.randomUUID()}`
-        }),
+        stores: overrideAdmissionStore(
+            createInboundTestStores({
+                namespace: name,
+                storage,
+                observer: createPassThroughIndexedDbOperationObserver(),
+                dbName: `${name}-${crypto.randomUUID()}`
+            }),
+            overrides
+        ),
         carrier: 'ws',
         effectWorkerId: name,
         random: () => 0,
@@ -174,4 +177,31 @@ describe('a session whose app does not listen while an in-order copy expires', (
 
         expect(notices.heard).toEqual([1, 2, 3, 4, 5, 6, 7, 8, 'held-message-expired 9-9', 10, 11, 12, 13, 14]);
     });
+});
+
+describe('a session whose look loses the commits that would store an expired copy\'s notice', () => {
+    // The gap rule sweep's one seed 17: chat-2's 16 expired as the app listened again while the look's commits were
+    // refused; 9-15 were told and 17 delivered, stepping over 16's gone slot before any look stored its notice.
+    it.each(STORAGES)('on %s, delivers no copy after it until it is told', async (storage) => {
+        const losing = { expired: false };
+        const notices = createNoticePage(`notices-lost-expired-${storage}`, storage, {
+            commitConversationStep: async (commit, step) =>
+                losing.expired && JSON.stringify(step).includes('held-message-expired') ? 'conflict' : await commit(step)
+        });
+        await admit(notices.page, { seq: 1, priorSeq: 0 });
+        await runUntil(notices.page, 0);
+        notices.listening = false;
+        await admit(notices.page, { seq: 2, priorSeq: 1 });
+        await admit(notices.page, { seq: 3, priorSeq: 2, ttlMs: 10_000 });
+        await admit(notices.page, { seq: 4, priorSeq: 3 });
+        await runUntil(notices.page, 9_750);
+        losing.expired = true;
+        vi.setSystemTime(T0 + 10_000);
+        notices.listening = true;
+        await runUntil(notices.page, 12_000);
+        losing.expired = false;
+        await runUntil(notices.page, 14_000);
+
+        expect(notices.heard).toEqual([1, 2, 'held-message-expired 3-3', 4]);
+    }, 30_000);
 });
