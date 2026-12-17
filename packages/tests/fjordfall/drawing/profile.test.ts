@@ -1,7 +1,7 @@
 import { expect, it } from 'vitest';
 
 import { AREA, computeVolume, createSketch } from '../../../../apps/fjordfall/src/drawing/extrusion.ts';
-import { computeProfile, profileGuide, profileStroke, roofProfile } from '../../../../apps/fjordfall/src/drawing/sculpt/profile.ts';
+import { computeProfile, profileGuide, profileStencil, profileStroke, roofProfile } from '../../../../apps/fjordfall/src/drawing/sculpt/profile.ts';
 import { projectBlocks, resolveDrawingSide } from '../../../../apps/fjordfall/src/layers/block-projections.ts';
 import { composeDrawing, drawingLayer } from '../../../../apps/fjordfall/src/layers/drawing-layers.ts';
 import { assemble } from '../../../../apps/fjordfall/src/parts/invention.ts';
@@ -43,7 +43,7 @@ it.each([
     const support = item.parts[0].pivot - AREA;
     expect(support).toBe(6176);
     const points = [guide.at(support)];
-    const result = computeProfile(guide, profileStroke(guide, guide.mask, { tool: 'Erase', points }));
+    const result = computeProfile(guide, profileStroke(guide, profileStencil(guide.mask), { tool: 'Erase', points }).mask);
     expect(result.error).toMatch(/Wing/);
     expect(result.conflicts).toEqual(points);
     expect(result.item).toBe(item);
@@ -56,7 +56,7 @@ it('checks each joined wheel independently and allows existing floating blocks a
         const item = { ...car, sketch: { ...sketch, depth: 3, overrides }, parts: [{ ...wheels, pivot: 10336 }] };
         const guide = profileGuide(item);
         const points = [guide.at(6176)];
-        const result = computeProfile(guide, profileStroke(guide, guide.mask, { tool: 'Erase', points }));
+        const result = computeProfile(guide, profileStroke(guide, profileStencil(guide.mask), { tool: 'Erase', points }).mask);
         expect(result.conflicts).toEqual(mounted ? points : []);
         expect(!!result.error).toBe(mounted);
     }
@@ -80,8 +80,8 @@ it('uses drawing coordinates after changing forward and mirrors opposite ends', 
     const item = { ...car, forward: 1 };
     for (const side of ['Right', 'Left'] as const) {
         const guide = profileGuide(item, side);
-        const mask = profileStroke(guide, guide.mask, { tool: 'Erase', points: [9, 25] });
-        const result = computeProfile(guide, mask);
+        const stencil = profileStroke(guide, profileStencil(guide.mask), { tool: 'Erase', points: [9, 25] });
+        const result = computeProfile(guide, stencil.mask);
         expect(result.error).toBe('');
         const volume = computeVolume(result.item.sketch);
         expect(volume.count).toBe(3744 - 3 * 22);
@@ -91,10 +91,10 @@ it('uses drawing coordinates after changing forward and mirrors opposite ends', 
 it('flags unsupported additions and a single disappearing side pixel in an uneven row', () => {
     const item = { ...car, sketch: { ...car.sketch, overrides: Object.fromEntries([0, 1, 2, 3, 4].map((z) => [roof + AREA * z, 0])) } };
     const guide = profileGuide(item);
-    const outside = computeProfile(guide, profileStroke(guide, guide.mask, { tool: 'Draw', points: [8] }));
+    const outside = computeProfile(guide, profileStroke(guide, profileStencil(guide.mask), { tool: 'Draw', points: [8] }).mask);
     expect(outside.error).toMatch(/outside/i);
     expect(outside.conflicts).toEqual([8]);
-    const result = computeProfile(guide, profileStroke(guide, guide.mask, { tool: 'Erase', points: [9] }));
+    const result = computeProfile(guide, profileStroke(guide, profileStencil(guide.mask), { tool: 'Erase', points: [9] }).mask);
     expect(result.item).toBe(item);
     expect(result.error).toMatch(/side/i);
     expect(result.lost).toEqual([roof]);
@@ -108,7 +108,7 @@ it('protects paint and locked layers and catches a side colour change', () => {
     for (
         const [guide, error] of [[profileGuide(painted), /paint/i], [profileGuide(car, 'Right', source), /locked/i], [profileGuide(changed), /side/i]] as const
     ) {
-        const result = computeProfile(guide, profileStroke(guide, guide.mask, { tool: 'Erase', points: [9] }));
+        const result = computeProfile(guide, profileStroke(guide, profileStencil(guide.mask), { tool: 'Erase', points: [9] }).mask);
         expect(result.item).toBe(guide.item);
         expect(result.error).toMatch(error);
         expect(result.conflicts).toEqual([9]);
@@ -119,8 +119,8 @@ it('fills a closed outline on a full-height one-block sheet', () => {
     const guide = profileGuide(item);
     expect(guide.height).toBe(64);
     const blank = guide.mask.map(() => 0);
-    const outline = profileStroke(guide, blank, { tool: 'Draw', points: [0, 2, 191, 189, 0] });
-    expect(profileStroke(guide, outline, { tool: 'Fill', points: [4] })).toEqual(blank.fill(1));
+    const outline = profileStroke(guide, profileStencil(blank), { tool: 'Draw', points: [0, 2, 191, 189, 0] });
+    expect(profileStroke(guide, outline, { tool: 'Fill', points: [4] }).mask).toEqual(blank.fill(1));
     expect(computeProfile(guide, roofProfile(guide)).item).toBe(item);
 });
 it('keeps mounts, joints and hidden blocks on a tapered cab', () => {
@@ -142,7 +142,7 @@ it('keeps mounts, joints and hidden blocks on a tapered cab', () => {
         expect(result.conflicts).toEqual([9]);
     }
     const hidden = profileGuide({ ...car, parts: [{ ...part, hidden: true }] });
-    const kept = computeProfile(hidden, profileStroke(hidden, hidden.mask, { tool: 'Erase', points: [hidden.at(block)] }));
+    const kept = computeProfile(hidden, profileStroke(hidden, profileStencil(hidden.mask), { tool: 'Erase', points: [hidden.at(block)] }).mask);
     expect(kept.error).toBe('');
     const { cells } = computeVolume(kept.item.sketch);
     expect(cells[block]).toBe(4);

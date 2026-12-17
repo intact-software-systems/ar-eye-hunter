@@ -1116,6 +1116,14 @@ Compare the [original end](first-play/phone-car-before-nose.png) with the
 **Draw** puts back material inside the guide. Increase **Depth** first
 if you need more room. **Undo stroke** fixes a slip before **Apply**.
 
+To taper a [boat](first-play/phone-boat-before-Top.png), choose **Top**
+and drag [Width](first-play/phone-boat-width.png) along one edge towards
+the dashed line. Both sides [narrow together](first-play/phone-boat-after-Top.png).
+Thin details can keep a section wider. Try **Erase** for a one-sided cut.
+Switch between the end and top to compare. **Apply** keeps the displayed
+view only. Reopen the tool to refine the [boat](first-play/phone-boat-sail.png)
+from another angle.
+
 Choose **Place in world**, then drag or tap to position. Try **Grid snap**, **Height**, rotation or **Map**. Red marks a placement conflict. **Place** commits once. **Edit creation** revises a placed object in isolation. **Apply changes** preserves its identity. **Save as new** keeps the original. For a collection choose **Select multiple**, tap members or drag a rectangle and pick an anchor. **Group** lets you move, rotate or duplicate them together. Save the group through **Worlds → My library**. Reconnect disabled rules with **Choose object** after placement. Behavior and ability destinations must be chosen before placing a copy.
 
 **Find a spot** scans up to 24 metres around the preview for space for the whole creation or group. **Land** looks for flat ground, **Road** uses painted road blocks or the cove crossing, and **Water** finds a level water surface in generated landscapes such as Archipelago. Choose **Air** to lift the lowest member four metres and see a shadow underneath. These choices position your drawing. Choose movement abilities separately.

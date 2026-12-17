@@ -13,7 +13,7 @@ dialog.profile-editor[open] {
     color:inherit;
 }
 .profile-row {display:flex;gap:4px;}
-.profile-row button {flex:1; padding:2px; font-size:14px;}
+.profile-editor .profile-row button {flex:1; padding:2px; font-size:14px;}
 .profile-views {
     display:grid;
     grid-template-columns:1fr 1.1fr;
@@ -51,7 +51,30 @@ dialog.profile-editor[open] {
     .profile-editor .profile-views {grid-column:1;grid-row:1/6;}
     .profile-editor .profile-row, .profile-editor small {grid-column:2;}
 }
-.profile-editor .profile-row button { padding:2px; }
 .profile-keys { display:none; }
 .profile-editor:has(.profile-board canvas:focus-visible) .profile-keys { display:inline; }
 .profile-editor:has(.profile-board canvas:focus-visible) .profile-keys + span { display:none; }
+.profile-views[data-view=Top] {grid-template-rows:1.1fr 1fr;}
+.profile-views[data-view=Top] .profile-board {grid-column:1/3;grid-row:1;}
+.profile-board[data-width=true]::after {
+    content:"";
+    position:absolute;
+    pointer-events:none;
+    top:20px;
+    bottom:0;
+    left:calc(50% - 1px);
+    border-left:2px dashed #fff;
+    filter:drop-shadow(0 0 1px #0e2035);
+}
+.profile-views[data-view=Top] .profile-board[data-width=true]::after {
+    top:calc(50% + 9px);
+    left:0;
+    right:0;
+    bottom:auto;
+    border-left:0;
+    border-top:2px dashed #fff;
+}
+.profile-editor .profile-row:first-child button {font-size:13px;}
+@media(max-width:360px), (orientation:landscape) and (max-height:590px) {
+    .profile-editor .profile-row button {font-size:13px;}
+}

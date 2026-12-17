@@ -12,6 +12,7 @@ interface ProfileProps {
     readonly result: ReturnType<typeof computeProfile>;
     readonly stroke: (points: number[]) => void;
     readonly level: number;
+    readonly widthBrush: boolean;
     readonly yaw: number;
 }
 
@@ -25,16 +26,18 @@ function stencil({ guide, mask, result }: ProfileProps) {
 
 export function ProfileViews(props: ProfileProps) {
     const { guide, mask, result, stroke, level, yaw } = props;
+    const top = guide.side === 'Top';
+    const label = top ? 'Top' : 'Front';
     const view = stencil(props);
     const palette = ['#516980', '#69ebcd', '#ff5068'].map((colour) => ({ ...guide.item.sketch.palette[0], colour }));
     return (
-        <div className="profile-views">
-            <div className="profile-board">
-                <strong>Front</strong>
-                <ProjectionCanvas key={guide.side} trace side="Front" view={view} palette={palette} apply={stroke} />
+        <div className="profile-views" data-view={label}>
+            <div className="profile-board" data-width={props.widthBrush}>
+                <strong>{top ? 'Top · drawing faces ↓' : 'Front'}</strong>
+                <ProjectionCanvas key={guide.side} trace side={label} view={view} palette={palette} apply={stroke} />
             </div>
             <div className="profile-side">
-                <strong>{guide.side === 'Left' ? '← Side' : 'Side →'}</strong>
+                <strong>{top ? 'Side' : guide.side === 'Left' ? '← Side' : 'Side →'}</strong>
                 <OriginalView item={guide.item} lost={mask.some(Boolean) ? result.lost : []} />
             </div>
             <div className="profile-model">

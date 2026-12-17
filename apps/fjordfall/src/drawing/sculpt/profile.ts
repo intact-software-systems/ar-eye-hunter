@@ -6,10 +6,11 @@ import { computeStroke } from '../board/stroke.ts';
 import { AREA, computeVolume, GRID_SIZE, resolveFaceInk, type Volume } from '../extrusion.ts';
 import { visibleSurface } from './block-stroke.ts';
 import { intersectProfile } from './profile-intersection.ts';
+import { strokeWidth } from './profile-width.ts';
 
 export interface ProfileGuide extends BlockGrid {
     readonly item: WorldObject;
-    readonly side: 'Right' | 'Left';
+    readonly side: 'Right' | 'Left' | 'Top';
     readonly mask: readonly number[];
     readonly volume: Volume;
     readonly visible: Volume;
@@ -20,15 +21,20 @@ export interface ProfileGuide extends BlockGrid {
 export function profileGuide(item: WorldObject, side: ProfileGuide['side'] = 'Right', source?: Drawing): ProfileGuide {
     const volume = computeVolume(item.sketch);
     const visible = visibleSurface(volume, item.parts ?? []);
-    const { maxZ, minZ, maxRow, minRow } = volume;
-    const width = Math.max(1, maxZ - minZ + 1) + 2;
-    const rows = Math.max(1, maxRow - minRow + 1);
-    const border = rows <= GRID_SIZE - 2 ? 1 : 0;
-    const height = rows + 2 * border;
+    const { maxZ, minZ, maxRow, minRow, minX, maxX } = volume;
+    const top = side === 'Top';
+    const depth = Math.max(1, maxZ - minZ + 1) + 2;
+    const span = Math.max(1, top ? maxX - minX + 1 : maxRow - minRow + 1);
+    const border = span <= GRID_SIZE - 2 ? 1 : 0;
+    const width = top ? span + 2 * border : depth;
+    const height = top ? depth : span + 2 * border;
     const blocks = Array<number>(width * height).fill(-1);
     const right = side === 'Right';
     function at(block: number) {
         const z = Math.floor(block / AREA);
+        if (top) {
+            return (z - minZ + 1) * width + block % GRID_SIZE - minX + border;
+        }
         const y = Math.floor(block % AREA / GRID_SIZE) - minRow + border;
         return y * width + 1 + (right ? maxZ - z : z - minZ);
     }
@@ -40,7 +46,8 @@ export function profileGuide(item: WorldObject, side: ProfileGuide['side'] = 'Ri
             }
         }
     });
-    const inks = blocks.map((block) => block < 0 ? 0 : resolveFaceInk(visible, block, right ? 1 : 0));
+    const face = top ? 2 : right ? 1 : 0;
+    const inks = blocks.map((block) => block < 0 ? 0 : resolveFaceInk(visible, block, face));
     const mask = blocks.map((block) => Number(block >= 0));
     const layer = resolveLockedLayer(source);
     const owners = layer && computeFinishOwners(source, item, volume.cells);
@@ -49,17 +56,39 @@ export function profileGuide(item: WorldObject, side: ProfileGuide['side'] = 'Ri
     return { width, height, blocks, inks, mask, item, side, at, volume, visible, locked };
 }
 
+export interface ProfileStencil {
+    readonly mask: readonly number[];
+    readonly untrimmed: readonly number[];
+}
+
+export function profileStencil(mask: readonly number[]): ProfileStencil {
+    return { mask, untrimmed: mask };
+}
+
+export function mirrorStencil(stencil: ProfileStencil, width: number): ProfileStencil {
+    function mirror(mask: readonly number[]) {
+        return mask.map((_, i) => mask[i + width - 1 - 2 * (i % width)]);
+    }
+    return { mask: mirror(stencil.mask), untrimmed: mirror(stencil.untrimmed) };
+}
+
 export function profileStroke(
     guide: ProfileGuide,
-    mask: readonly number[],
-    edit: { tool: 'Draw' | 'Erase' | 'Fill'; points: readonly number[]; }
-) {
+    stencil: ProfileStencil,
+    edit: { tool: 'Draw' | 'Erase' | 'Fill' | 'Width'; points: readonly number[]; }
+): ProfileStencil {
+    const { mask, untrimmed } = stencil;
     const { width } = guide;
     function index(i: number) {
         return i % width + Math.floor(i / width) * GRID_SIZE;
     }
-    if (edit.points.some((i) => !Number.isInteger(i) || i < 0 || i >= mask.length)) {
-        return mask.slice();
+    if (
+        mask.length !== guide.mask.length || edit.points.some((i) => !Number.isInteger(i) || i < 0 || i >= mask.length)
+    ) {
+        return stencil;
+    }
+    if (edit.tool === 'Width') {
+        return { mask: strokeWidth(guide, stencil, edit.points), untrimmed };
     }
     const grid = Array<number>(AREA).fill(2);
     mask.forEach((value, i) => grid[index(i)] = value);
@@ -68,7 +97,9 @@ export function profileStroke(
         points: edit.points.map(index),
         ink: edit.tool === 'Erase' ? 0 : 1
     });
-    return mask.map((_, i) => next[index(i)]);
+    const painted = mask.map((_, i) => next[index(i)]);
+    // Freehand edits affect visible pixels without baking in temporary Width trims.
+    return { mask: painted, untrimmed: painted.map((value, i) => value === mask[i] ? untrimmed[i] : value) };
 }
 
 export function roofProfile({ width, mask, volume }: ProfileGuide) {

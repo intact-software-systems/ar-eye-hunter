@@ -9,7 +9,7 @@ and fly it home. A child should be able to do this on a phone without knowing
 what extrusion means.
 
 This is the drawing and modelling expansion of [Fjordfall](fjordfall.md).
-The ten phases below describe the intended experience. Try the first seven
+The ten phases below describe the intended experience. Try the first nine
 phases in the [workshop](../../apps/fjordfall/README.md#from-drawing-to-workshop).
 The [phone view](../../apps/fjordfall/first-play/phone-create-actions.png)
 keeps the whole creation in sight. A [shape preview](../../apps/fjordfall/first-play/phone-outline.png)
@@ -26,6 +26,15 @@ Turn the same key in [Blocky](../../apps/fjordfall/first-play/phone-key-blocky.p
 and [Smooth](../../apps/fjordfall/first-play/phone-key-smooth.png) to check its
 opening and stripe. Compare a [carved trout in daylight](../../apps/fjordfall/first-play/day-carved.png)
 with [the same finish at night](../../apps/fjordfall/first-play/night-carved.png).
+
+Use **Parts** to find pairs or [try a hinge](../../apps/fjordfall/first-play/phone-hinge-fit.png)
+on a copy of another drawing. **Shape → Draw another view** gives the player
+two optional ways to change the depth. Sketch a [car roof and tyres](../../apps/fjordfall/first-play/phone-car-after-nose.png)
+from the end or [drag one edge](../../apps/fjordfall/first-play/phone-boat-width.png)
+to taper a [boat](../../apps/fjordfall/first-play/phone-boat-sail.png) from above.
+Use the end to narrow the roof while keeping the chassis wide. Use the top
+to narrow the bow while keeping the stern wide.
+Keep one sketch at a time and reopen the tool to combine the changes.
 
 ## What needs to change
 

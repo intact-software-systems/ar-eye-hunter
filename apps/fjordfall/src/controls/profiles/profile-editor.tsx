@@ -2,18 +2,25 @@ import { useLayoutEffect, useMemo, useRef, useState } from 'react';
 
 import {
     computeProfile,
+    mirrorStencil,
     profileGuide,
+    profileStencil,
     profileStroke,
     roofProfile,
-    type ProfileGuide
+    type ProfileGuide,
+    type ProfileStencil
 } from '../../drawing/sculpt/profile.ts';
 import type { RuleFocus } from '../../rules/rule-editor.tsx';
 import type { WorldObject } from '../../world/fjord-world.ts';
 import { ProfileViews } from './profile-views.tsx';
 import './profile-editor.css';
 
-const tools = ['Draw', 'Erase', 'Fill'] as const;
-type Mask = readonly number[];
+const tools = ['Draw', 'Erase', 'Fill', 'Width'] as const;
+
+interface Stencil {
+    readonly history: readonly ProfileStencil[];
+    readonly tool: typeof tools[number];
+}
 
 export function ProfileEditor({ studio, item }: RuleFocus) {
     const [base, open] = useState<WorldObject>();
@@ -29,40 +36,63 @@ interface DialogProps extends RuleFocus {
     readonly close: () => void;
 }
 
-function mirror(mask: Mask, width: number) {
-    return mask.map((_, i) => mask[i + width - 1 - 2 * (i % width)]);
+function useStencil(guide: ProfileGuide, clearNotice: () => void) {
+    const [front, changeFront] = useState<Stencil>({ history: [], tool: 'Erase' });
+    const [top, changeTop] = useState<Stencil>({ history: [], tool: 'Width' });
+    const above = guide.side === 'Top';
+    const { tool, history } = above ? top : front;
+    function change(next: Stencil) {
+        clearNotice();
+        if (above) {
+            changeTop(next);
+        }
+        else {
+            changeFront(next);
+        }
+    }
+    const other = above ? front : top;
+    // Store end strokes from the right, mirroring only at the canvas boundary.
+    const current = useMemo(() => {
+        const saved = history.at(-1);
+        if (!saved) {
+            return profileStencil(guide.mask);
+        }
+        return guide.side === 'Left' ? mirrorStencil(saved, guide.width) : saved;
+    }, [guide, history]);
+    function stage(next: ProfileStencil, nextTool = tool) {
+        if (next.mask.some((value, i) => value !== current.mask[i] || next.untrimmed[i] !== current.untrimmed[i])) {
+            const stored = guide.side === 'Left' ? mirrorStencil(next, guide.width) : next;
+            change({ history: [...history.slice(-99), stored], tool: nextTool });
+        }
+        else if (nextTool !== tool) {
+            choose(nextTool);
+        }
+    }
+    function choose(next: Stencil['tool']) {
+        change({ history, tool: next });
+    }
+    function undo() {
+        change({ history: history.slice(0, -1), tool });
+    }
+    return { current, tool, stage, choose, undo, canUndo: !!history.length, otherStarted: !!other.history.length };
 }
 
 function useProfile({ studio, item, close }: DialogProps) {
     const [source] = useState(studio.snapshot().draftSource);
     const [side, turn] = useState<ProfileGuide['side']>('Right');
     const guide = useMemo(() => profileGuide(item, side, source), [item, side, source]);
-    const [history, remember] = useState<Mask[]>([]);
-    const [tool, choose] = useState<typeof tools[number]>('Erase');
     const [notice, report] = useState('');
-    const mask = history.at(-1) ?? guide.mask;
+    const stencil = useStencil(guide, () => report(''));
+    const { current, stage, tool } = stencil;
+    const { mask } = current;
     const result = useMemo(() => computeProfile(guide, mask), [guide, mask]);
-
     function face(end: ProfileGuide['side']) {
-        if (end !== side) {
-            remember(history.map((entry) => mirror(entry, guide.width)));
-            turn(end);
-            report('');
-        }
-    }
-    function stage(next: Mask) {
-        report('');
-        if (next.some((value, i) => value !== mask[i])) {
-            remember([...history.slice(-99), next]);
-        }
-    }
-    function undo() {
-        remember(history.slice(0, -1));
+        turn(end);
         report('');
     }
     function stroke(points: number[]) {
         if (points.length) {
-            stage(profileStroke(guide, mask, { tool, points }));
+            stage(profileStroke(guide, current, { tool, points }));
         }
         else {
             report('Keep your stroke inside the grid.');
@@ -87,8 +117,10 @@ function useProfile({ studio, item, close }: DialogProps) {
             report(studio.snapshot().notice || 'Could not apply this view.');
         }
     }
-    return { guide, mask, result, notice, tool, choose, stroke, face, stage, undo, apply, canUndo: !!history.length };
+    return { ...stencil, mask, guide, result, notice, stroke, face, apply };
 }
+
+const angles = { Right: -Math.PI / 3, Left: Math.PI / 3, Top: Math.PI / 8 };
 
 function ProfileDialog(props: DialogProps) {
     const ref = useRef<HTMLDialogElement>(null);
@@ -101,7 +133,7 @@ function ProfileDialog(props: DialogProps) {
     return (
         <dialog ref={ref} className="profile-editor" aria-label="Draw another view" onCancel={props.close}>
             <div className="profile-row">
-                {(['Right', 'Left'] as const).map((side) => (
+                {(['Right', 'Left', 'Top'] as const).map((side) => (
                     <button
                         key={side}
                         aria-pressed={guide.side === side}
@@ -110,7 +142,7 @@ function ProfileDialog(props: DialogProps) {
                             turn(0);
                         }}
                     >
-                        {side} end
+                        {side === 'Top' ? side : side + ' end'}
                     </button>
                 ))}
                 <button onClick={() => turn(yaw + Math.PI / 4)}>Turn view</button>
@@ -121,21 +153,11 @@ function ProfileDialog(props: DialogProps) {
                 result={result}
                 stroke={edit.stroke}
                 level={props.studio.graphics.level}
-                yaw={yaw + (guide.side === 'Right' ? -Math.PI / 3 : Math.PI / 3)}
+                yaw={yaw + angles[guide.side]}
+                widthBrush={edit.tool === 'Width'}
             />
             <ProfileTools {...edit} />
-            {issue ? <small role="alert">{issue}</small> : (
-                <small role="status">
-                    <span className="profile-keys">Move with arrows. Space starts a line. Enter previews.</span>
-                    <span>
-                        {blank
-                            ? 'Draw inside the faint guide. Restore brings the whole shape back.'
-                            : result.item === props.item
-                            ? 'Erase to trim the front or Clear to draw it. For more room, increase Depth first.'
-                            : 'Preview of both views. Apply to keep this shape.'}
-                    </span>
-                </small>
-            )}
+            {issue ? <small role="alert">{issue}</small> : <ProfileHint edit={edit} blank={blank} />}
             <div className="profile-row">
                 <button onClick={props.close}>Cancel</button>
                 <button className="primary" disabled={!!result.error || result.item === props.item} onClick={apply}>
@@ -146,32 +168,64 @@ function ProfileDialog(props: DialogProps) {
     );
 }
 
+function ProfileHint({ edit, blank }: { edit: ReturnType<typeof useProfile>; blank: boolean; }) {
+    const { guide, tool, otherStarted, result } = edit;
+    const top = guide.side === 'Top';
+    const active = top ? 'Top' : 'Front';
+    let hint = 'Erase to trim or Clear to draw. Increase Depth first for more room.';
+    if (blank) {
+        hint = 'Draw inside the faint guide. Restore brings the whole shape back.';
+    }
+    else if (tool === 'Width') {
+        hint = top
+            ? 'Drag along one edge. Move closer to the line to narrow both sides.'
+            : 'Drag down one edge. Move closer to the line to narrow both sides.';
+    }
+    else if (result.item !== guide.item) {
+        hint = 'Apply to keep this shape.';
+    }
+    if (otherStarted) {
+        return <small role="status">Apply keeps only {active}. Reopen to add the other view.</small>;
+    }
+    return (
+        <small role="status">
+            <span className="profile-keys">Move with arrows. Space starts a line. Enter previews.</span>
+            <span>{hint}</span>
+        </small>
+    );
+}
+
 function ProfileTools({ guide, mask, tool, choose, stage, undo, canUndo }: ReturnType<typeof useProfile>) {
-    const roof = roofProfile(guide);
+    const roof = guide.side === 'Top' ? undefined : roofProfile(guide);
     return (
         <>
             <div className="profile-row">
                 {tools.map((name) => (
-                    <button key={name} aria-pressed={name === tool} onClick={() => choose(name)}>{name}</button>
+                    <button
+                        key={name}
+                        aria-pressed={name === tool}
+                        onClick={() => choose(name)}
+                    >
+                        {name}
+                    </button>
                 ))}
-                <button disabled={!roof.some((value, i) => value !== guide.mask[i])} onClick={() => stage(roof)}>
-                    Roof
-                </button>
+                {roof && (
+                    <button
+                        disabled={!roof.some((value, i) => value !== guide.mask[i])}
+                        onClick={() => stage({ mask: roof, untrimmed: guide.mask })}
+                    >
+                        Roof
+                    </button>
+                )}
             </div>
             <div className="profile-row">
                 <button
-                    onClick={() => {
-                        choose('Draw');
-                        stage(mask.map(() => 0));
-                    }}
+                    onClick={() => stage(profileStencil(mask.map(() => 0)), 'Draw')}
                 >
                     Clear
                 </button>
                 <button
-                    onClick={() => {
-                        choose('Erase');
-                        stage(guide.mask);
-                    }}
+                    onClick={() => stage(profileStencil(guide.mask), guide.side === 'Top' ? 'Width' : 'Erase')}
                 >
                     Restore
                 </button>
