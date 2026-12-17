@@ -87,9 +87,9 @@ export function isALOrderingHeldStartRange(input: ALOrderingHeldStartRangeInput)
  *
  * On a track that has delivered nothing (position `0`) the hold ends only for a timer that holds the start, and at the
  * WS server passes every buffered sequence (D713). Above a position only a browser session ends it (D1109): there, and
- * at its start, it reaches only across the buffered run that follows the gap, so a later gap waits for its own last
- * renewal, and the copy it enters at waits on
- * the delivery at the position, as an omission waits on its prior. `undefined`, keeping today's behaviour, for any
+ * at its start, it reaches only across the buffered run that follows the gap, so one end passes one gap; the timer
+ * runs it again for the next gap through its own range. The copy it enters at waits on the delivery at the position,
+ * as an omission waits on its prior. `undefined`, keeping today's behaviour, for any
  * other track or timer. The track alone decides it: the copy that revealed the gap need not be held any more.
  */
 export function computeALOrderingHeldEntry(input: ComputeALOrderingHeldEntryInput): ALOrderingHeldEntry | undefined {
@@ -187,7 +187,7 @@ function isALOrderingHoldEnding(input: ComputeALOrderingHeldEntryInput, snapshot
  * The highest sequence the hold's end may pass: at the WS server's `0` the top buffered sequence; otherwise the end of
  * the run of consecutive buffered sequences that starts at the lowest one, carried on past a live copy whose record
  * names a prior the run reaches, since nothing between them is this session's; beyond that another gap opens, which
- * its own last timer gives up.
+ * the next end passes.
  */
 function computeReachedThrough(
     snapshot: ALOrderingTrackSnapshot,

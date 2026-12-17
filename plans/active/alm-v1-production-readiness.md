@@ -842,7 +842,7 @@ Each item has an id for later reference, its source, and a class:
 | R21 | A unicast outside a room does not reach an addressee on another server           | #974, 2026-11-29, #985, #990, #997    | Closed  |
 | R22 | A room unicast of 8,000 bytes or more reached nobody; its sender read `admitted` | #968, #974, 2026-11-29, #984          | Closed  |
 | R26 | The WS server held a copy whose carrier prior its release passed, for good       | 2026-12-11, D1106, #1176              | Closed  |
-| R27 | A browser session's ordered track waited for good on a gap or a gone held copy   | 2026-12-12, D1109, #1185              | Open    |
+| R27 | A browser session's ordered track waited for good on a gap or a gone held copy   | 2026-12-12, D1109, #1185              | Closed  |
 
 R1 was "ordered receipted room sends do not keep up at +5 ms of database latency" until #885. Its
 row is restated on what the runs on #885's tree show: five slow tracks keep up there, one fast
@@ -1379,7 +1379,7 @@ Notes on the rows that need them:
   2026-12-16) are limits entries under Delivery and repeats. The WS server's bound was ruled
   2026-12-16, "Design it now, own PR (Recommended)": its own pull request after #1185. The session
   stop is closed by #1185 (R27).
-- **R27.** Closed when #1185 merges (D1109). A browser session's ordered track that had delivered something
+- **R27.** Closed by #1185 (D1109). A browser session's ordered track that had delivered something
   and then met a gap no copy filled sent its fourth request and waited with no bound; D713's 7 to
   10.5 s bound held only for a track that had delivered nothing. A held copy that expired or was
   replaced just as its gap closed also stopped the track for good. Ruled 2026-12-12, "Yes, fix it in
@@ -3008,7 +3008,21 @@ all.
 
 After #1185 the next two slices are the WS server's bound on a held track (R26, ruled 2026-12-16,
 "Design it now, own PR (Recommended)"), then the sender track design that replaces #1172
-(`plans/backlog.md`). The text below is the slice record from 2026-11-27.
+(`plans/backlog.md`). The text below is the slice record from 2026-11-27; its two slices are no longer
+the next two.
+
+**The WS server's bound takes over from #1185:** the hold's end and the step-over at delivery exist and
+run only at a session. The server writes no skip and has no listener, so the design says who is told.
+`heldStart` now means "this timer ends the hold"; rename it there. Timers must live as long as the
+track, not the message, and past a copy they wait for. The random rule test is the pattern for the
+proof. Ending a hold at the server writes the position and held rows in PostgreSQL outside AppInbox:
+that question, with its rows, path and cost, goes to the maintainer before any code.
+
+**The sender work takes over from #1185:** a page drops a repair that comes 7 to 10.5 s after the gap,
+and a relay that gave up forwards none. So retrying longer does not help; the repair must leave
+sooner, or the page must answer "I have it, still waiting". A stored batch must not block a new send,
+a repair or a confirmation. Proof: in the hosted `rtc` three-page job `relayed-loss-repair`, which
+records for each lost send whether its repair or the give-up won, shows the repair winning.
 
 Chosen by the maintainer on 2026-11-27, with three streams of work to run beside them. Landing
 #885, the first slice of the earlier reading, is done. Each slice below starts with a plan or

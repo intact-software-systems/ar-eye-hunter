@@ -2748,8 +2748,8 @@ reads its prior from the record, or `seq - 1` when the record lists it not:
   bound ends every gap, on a track that delivered something too (D1109): the
   session asks no fourth time, gives the missing sequences up, delivers the
   buffered run that follows the gap in order, and tells the page of the skip
-  (`onOrderingTrackBreak`, below). A gap beyond that run waits for its own last
-  timer. At the WS server a track that delivered anything keeps waiting as
+  (`onOrderingTrackBreak`, below). A gap beyond that run is ended next, by the
+  same run of the same timer. At the WS server a track that delivered anything keeps waiting as
   before.
 - **Prior equal to its position**: the sequences between were never meant for
   it, so the copy delivers in order (`omitted`), and a buffered copy whose own
@@ -2959,9 +2959,11 @@ by `orderingKey`, `senderId` and `epoch`, and is one of two kinds (D1109):
   omitted on purpose is no skip and is not told, while the copy that said so
   lives. A copy of a skipped sequence that arrives after the skip is dropped,
   never delivered out of order. A conversation sent without repair is given up
-  the same way (its page asks for nothing), and one with copies with and
-  without repair too: every gap that held copies wait behind has one timer of
-  its own (ruled 2026-12-16, "Give up here too"). A conversation that jumps
+  the same way (its page asks for nothing, except at the start of a
+  conversation, when nothing was delivered and no live message is held: the
+  page then asks, as on `main`), and one with copies with and without repair
+  too: every missing sequence held copies wait behind lies in exactly one
+  timer (ruled 2026-12-16, "Give up here too"). A conversation that jumps
   past the 256-sequence window is not given up; the limits page states it and
   the other cases the rule leaves. A skip is told the same way whatever its
   reason, and the reason can be untrue in the cases the limits page names, so
@@ -2999,7 +3001,9 @@ server application builds the message with an `ordering` option that states
 `orderingKey` and `epoch` and no `seq`, and publishes it with `ws.publish` at
 `fanout: 'outbox'`. `newALBroadcastMessage` and `newALMulticastMessage` default
 to `reliability: 'best-effort'` and `ack: 'none'`, which plan no repair: a
-receiver then asks for no missing sequence and gives it up after 7 to 10.5 s.
+receiver then asks for no missing sequence (except at a conversation's start
+with nothing delivered and no live message held, as on `main`) and gives it up
+after 7 to 10.5 s.
 State `reliability: 'at-least-once'` for a track whose gaps must be repaired. The WS server's outbound admission assigns the sequence, and
 the publish result's message carries it. A keyed publication without `seq` at
 `fanout: 'live-only'` or `'none'` is refused: only the outbox admission mints.

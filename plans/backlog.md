@@ -20,6 +20,8 @@ and it has no status list.
   - On the slower exposure runner of run 49867042089 the origin admitted the relayed gap request
     13.1 s after the lost send, and stored no repair before the send's 30 s lifetime ended: its
     repair claim ran only at page teardown and settled `not-attempted`.
+  - At `97d4c695dd` (run 49943124345), both confirmations of send 6 left the receivers 5.49 s
+    after the send, and the sender stored the second one at 11.13 s.
 - Move repository-process tools under `scripts/repo/`, and move
   `scripts/deploy/` plus `scripts/transaction-write-check/` under
   `scripts/platform/`. The earlier slices already created

@@ -4705,7 +4705,7 @@ The third question and its options, word for word as put to the maintainer on 20
 
 ### D1109
 
-- Date: 2026-12-12; changed 2026-12-13 and 2026-12-16 (four times)
+- Date: 2026-12-12; changed 2026-12-13, 2026-12-16 (four times) and 2026-12-17
 - Status: In force
 - Other entries: amends D190, D713, D718, D181 and D1106 (at a session); supersedes D142.
 - Question: an ordered conversation at a browser page can stop for good. A message the sender will
@@ -4727,13 +4727,16 @@ The third question and its options, word for word as put to the maintainer on 20
     before. When the last timer, 7 to 10.5 s after the gap, comes due with the gap still open, the
     page sends no fourth request. It gives up the missing sequences at any position
     (`computeALOrderingHeldEntry`). On a track that has delivered nothing this is D713's bounded
-    hold. Above a position it reaches only across the buffered run that follows the gap, so a later
-    gap waits for its own last timer. The copy it enters at waits on the delivery at the position,
+    hold. Above a position it reaches only across the buffered run that follows the gap, and the
+    same run ends the next gap through its own range. The copy it enters at waits on the delivery at the position,
     as an omission waits on its prior. Held messages are delivered in order, and an `ordering-skip`
     inbound diagnostic states each skipped range (`fromSeq`, `throughSeq`, `reason: 'gave-up'`).
   - **The rule at a session, as built.** While the app listens, an ordered conversation does not stop
     for good because of sequences that were lost, expired, replaced or omitted, with or without repair:
-    every gap that held copies wait behind has exactly one live timer, its own. Every sequence a page
+    after every step, each sequence of a live track that the track has neither passed nor holds,
+    below its top held copy, lies in the range of exactly one unfinished timer, and that timer can
+    still run: attempts left, and alive at least a track's lifetime from when the sequence opened
+    (round 5 below). Every sequence a page
     moves past without delivering is told and counted once, with the reason that is true, except one
     the sender stated was not for this page and the cases under "Limit". A message that is still wanted is not skipped: no later
     gap is cut short. Nothing is delivered out of order or twice. The cases the build leaves are under
@@ -4751,14 +4754,13 @@ The third question and its options, word for word as put to the maintainer on 20
       Release rows expire with their message. A held copy a newer message of its key replaced is
       stated by the admission that deleted it.
     - **At the hold's end.** The last timer reads the track again and computes the missing range from
-      that read, so a copy that arrived meanwhile is not given up and a filled range ends nothing; a
-      session's gap above a lower one waits for the lower one's end. The end reaches across the
+      that read, so a copy that arrived meanwhile is not given up and a filled range ends nothing.
+      The end reaches across the
       buffered run and across a live copy whose record names a prior the run reaches. It states what
       no live copy's record steps over: the sequences no copy holds as `gave-up` (at a start too) and
       the buffered ones whose copies are gone as `held-message-expired`. The entered snapshot keeps
-      the buffered sequences above the new position, expired ones included, and a timer whose range
-      is still missing above the new position runs again. Since round 4 below, a last timer ends
-      every gap from the position through its own range in one run.
+      the buffered sequences above the new position, expired ones included. Since round 4 below, a
+      last timer ends every gap from the position through its own range in one run.
   - **Ruled with the code review, 2026-12-16, header "Expired first", word for word:**
 
     > Should #1185 also fix one more way an ordered conversation can stop for good in the browser?
@@ -4816,12 +4818,13 @@ The third question and its options, word for word as put to the maintainer on 20
     >
     > Answer: "Give up here too (Recommended)".
 
-    Built as one rule in one place, the inbound README's "One timer per gap at a session": every
-    gap that held copies wait behind has exactly one live timer, its own, whatever the copies'
-    repair, and it gives the gap up at the same 7 to 10.5 s. A run asks for its range only while a
-    live copy held behind it asks for repair and found part of it missing on arrival
-    (`isALInboundGapRepairAsked`), so a copy without repair causes no request and a mixed
-    conversation is asked for by the timer already running. No stored field was added
+    Built as one rule in one place, the inbound README's "One timer over every open sequence at a
+    session": the rule above holds whatever the copies' repair, and the timer gives the gap up at
+    the same 7 to 10.5 s. A run asks for the runs of its range a live held copy that asks for repair
+    found missing on arrival (`computeALInboundRepairAskedRanges`), so a copy without repair causes
+    no request, except over a conversation's start with nothing delivered and no live copy held,
+    where the page asks as on `main`, and a mixed conversation is asked for by the timer already
+    running. No stored field was added
     (`al-inbound-session-unrepaired-gap.test.ts`, memory and IndexedDB stores).
 
   - **Rejected while building it, by measurement.** A seeded session fuzz counted the faulty cases of
@@ -4934,7 +4937,8 @@ The third question and its options, word for word as put to the maintainer on 20
     replacing copy expired before the hold ended, it is stated again as `held-message-expired` and
     counted twice: the fact that it was stated lives on the replacing copy's slot.
   - A copy's statement that sequences below it are not for this page lives only as long as the copy.
-    Once it expired they are told `gave-up`; the conversation goes on (round 2 below).
+    Once it expired they are told `gave-up`, not before 7 s after they opened, and no request names
+    them; the conversation goes on (round 5 below).
   - A copy that arrives already past its deadline is refused `expired` and not stored, so a hold
     that passes its sequence tells it `gave-up`, not `held-message-expired`. Telling it expired would
     need a write for a copy past its deadline.
@@ -4959,8 +4963,7 @@ The third question and its options, word for word as put to the maintainer on 20
     - A release or a late fill could leave held copies behind sequences no timer asked for: a
       timer is armed only for ranges above everything the track held
       (`computeALInboundNewlyMissingRanges`), and a sequence a held copy's record stepped over
-      becomes missing, unrevealed, when that copy expires. Round 2 made a filled timer restart a
-      chain over the gap the track still held copies behind; round 3 below replaced that.
+      becomes missing, unrevealed, when that copy expires (round 5 below covers it).
     - A hold's end retried for ever when a delivery at or below the position expired untaken: the
       passing end waited for the progress to reach the position. It now steps over the deliveries
       no live copy is left for, states them `held-message-expired` and moves the progress with the
@@ -4993,11 +4996,9 @@ The third question and its options, word for word as put to the maintainer on 20
   - Round 3, the second review of #1185 (at `f65d490874`), fixed test first:
     - Round 2's restart started a second chain over a later gap that had its own timer, so that gap
       was given up 6.02 s after it opened and a 4 arriving at 6.5 s was lost, and requests numbered
-      2 multiplied (controls at 30 % loss, 650 messages: 1,778 against `main`'s 738). Now each gap
-      has exactly one live timer, its own (the inbound README's "One timer per gap at a session"):
-      a filled timer ends a lower gap whose own last timer is due and arms a first timer only over
-      runs no live timer covers (round 4 below replaced the end and the arming). Controls at 2,
-      10 and 30 % loss are 158, 464 and 738, as on `main`;
+      2 multiplied (controls at 30 % loss, 650 messages: 1,778 against `main`'s 738); round 5 below
+      holds one timer by construction. Controls at 2, 10 and 30 % loss are 158, 464 and 738, as on
+      `main`;
       a 4 arriving at 6.5 s is delivered (`al-inbound-session-gap-timers.test.ts`).
     - A waiting end spent the timer row's 20 attempts, so with no listener for about 7 minutes the
       conversation stopped untold. A waiting end now answers `not-ready` and spends none.
@@ -5019,32 +5020,20 @@ The third question and its options, word for word as put to the maintainer on 20
       arrived in the same millisecond as the give-up; 1 is the oracle reading a gap's opening from
       a later copy (`cut-short`, also before round 3).
   - Round 4, the third review of #1185 (at `ef1bd616b1`), fixed test first. "Exactly one live
-    timer" now has a checked meaning: after every step, each run of missing sequences below the
-    top buffered sequence, live or expired, of a live track is covered by exactly one unfinished
-    `renew-gap` row, and that row can still run (attempts left, and it lives as long as the track).
-    A missing sequence is one no live copy's record steps over. `al-inbound-session-gap-rule.test.ts`
-    reads the rule from the stored rows after every step of seeded cases (copies for others, copies
+    timer" got a checked meaning, `al-inbound-session-gap-rule.test.ts`, which reads the rule from
+    the stored rows after every step of seeded cases (copies for others, copies
     without repair, latest-wins, bursts up to 60, late and repeated copies, no listener, reload,
     two lanes of different stretch, two pages on one IndexedDB, 30 % refused commits, sleep). At
-    `ef1bd616b1` its committed seeds and the targeted tests gave 9 failed of 233. At this head
-    163 cases (50 seeds in each of three in-memory modes, 13 on IndexedDB) pass.
-    - A hand-on left a run untimed when no live copy was held behind it: the run then stopped the
-      conversation. Every run the snapshot shows missing that no live timer covers now gets a first
-      timer; lanes handing on at once name the row of the track's lowest timer, so it is written
-      once. A live timer read takes retrying rows again after the reserved ones, since another lane
-      can move a row between two reads (pinned seeds 45 and 8; seed 45 fails without it).
+    `ef1bd616b1` its committed seeds and the targeted tests gave 9 failed of 233. Round 4's
+    hand-on, which armed timers for runs left untimed, is deleted in round 5.
     - An end that had committed and then had to wait spent an attempt and backed off. A last timer
       now ends everything from the position through its own range in one run, and an end that
       committed and waits spends no attempt. A 58-message gap ending in 29 pieces is delivered.
     - Over the track's start, before anything was delivered, a run with no live copy held asked
       nothing; as on `main` it asks again. The sender retransmits a requested sequence it sent with
       repair and sends nothing for one sent without (`al-outbound-repair-exhaustion.test.ts`).
-    - Two parts built in this round were deleted again because no test fails without them, at 12
-      and at 50 seeds of every mode: an end that waited for lower gaps' timers, and a hand-on that
-      left out sequences a live record steps over. A lower gap opened before the timer that ends
-      it, so it is not given up before 7 s. The exception, which needs a stored field to close: a
-      sequence a record said was another page's, missing again once that copy expired, ends with
-      the timer already over it and can be given up sooner; it was another page's.
+    - An end that waited for lower gaps' timers was deleted: a lower gap opened before the timer
+      that ends it, so it is not given up before 7 s.
     - What is left is stated on the limits page, each with a test in
       `al-inbound-session-told-limits.test.ts`: a reloaded page is told that messages it delivered
       before the reload were given up; a conversation mixing `local-inbox` and volatile copies is
@@ -5060,12 +5049,29 @@ The third question and its options, word for word as put to the maintainer on 20
       armed rewrite takes the next frame of the cell's type, and only `acknowledged` proves that no
       first frame or retry of an earlier send follows. Its 10 s ack read stays exposed to a slow
       sender store (run 49907450459).
+  - Round 5, the fourth review and overview of #1185 (at `97d4c695dd`), fixed test first:
+    - An arrival held above everything the track held arms one timer over every sequence between
+      the highest held one and itself, also those its record says are for others
+      (`computeALInboundNewlyMissingRanges`), so the rule holds by construction, with no hand-on
+      and no read of other timers. A sequence for others missing again once its copy expired is
+      under that timer already and is not given up before 7 s after it opened; the rule test no
+      longer exempts it. The wrong wait it fixes: 1; 4, prior 2, living 2 s; 5, prior 4; 2 at 6.5 s:
+      5 was delivered at 14 s, or lost when it lived 12 s; now at 7 s.
+    - At a session an end whose copy may not be delivered (a sender out of the room, an unverified
+      copy) waits and runs again; it never falls through to the WS server's last request, which
+      had stopped the conversation. When the timer would expire before its next run, it hands the
+      wait to a timer of the same range and number that names that copy and lives past its expiry
+      by the track's lifetime, so the copy is passed once it expired and the conversation goes on.
+    - After a committed end the next piece is due at once, so copies that arrived in time do not
+      expire between pieces; an end that committed nothing keeps the interval, so an absent
+      listener or refused commits cause no busy loop (at most 14 runs in 10 s).
+    - The rule test also checks that every copy that arrived above the position is delivered or
+      told skipped, and not both but after a reload. At this head 163 cases (50 seeds in each of
+      three in-memory modes, 13 on IndexedDB) pass.
 - Code and tests: `packages/shared/alm/inbound/gap-renewal/compute-al-ordering-held-entry.ts`,
   `packages/shared/alm/inbound/gap-renewal/compute-al-inbound-gap-renewal.ts`,
   `packages/shared/alm/inbound/gap-renewal/al-inbound-gap-renewal.ts`,
   `packages/shared/alm/inbound/gap-renewal/al-inbound-gap-hold-end.ts`,
-  `packages/shared/alm/inbound/gap-renewal/compute-al-inbound-gap-hand-on.ts`,
-  `packages/shared/alm/inbound/gap-renewal/read-al-inbound-live-gap-timers.ts`,
   `packages/shared/alm/inbound/gap-renewal/compute-al-inbound-held-track-entry.ts`,
   `packages/shared/alm/inbound/al-inbound-ordered-delivery.ts`,
   `packages/shared/alm/inbound/al-inbound-durable-effect-store.ts`,
