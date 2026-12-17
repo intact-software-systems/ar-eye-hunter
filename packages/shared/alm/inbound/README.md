@@ -1256,12 +1256,13 @@ have their timer. So the rule holds by construction: after every step, each sequ
 neither passed nor holds, below its top held copy, lies in the range of exactly one unfinished timer, and that timer can
 still run: attempts left, and alive at least a track's lifetime from when the sequence opened. A sequence a record said
 was for others is missing again once that copy is gone, and its timer already runs. What a run asks is one rule,
-[`computeALInboundRepairAskedRanges`](./gap-renewal/compute-al-inbound-gap-renewal.ts): its gap NACK and `missing-seq`
+`readAskedRanges` in [`ALInboundGapRenewal`](./gap-renewal/al-inbound-gap-renewal.ts): its gap NACK and `missing-seq`
 request name the still missing runs of its range that a live held copy that asks for repair found missing when it
 arrived, whichever copy armed the timer, and the run sends nothing when there are none. A copy without repair never
 causes a request, a later copy that asks for repair is asked for by the timer already running, and a sequence no arrival
-found missing is never asked for, with one exception: over the track's start, before anything was delivered, a run with
-no live copy held asks for all of its range still missing, as on `main`. The give-up comes at the same 7 to 10.5 s
+found missing is never asked for. Over the track's start, before anything was delivered, a run with no live copy held
+asks instead for the still missing runs that the arrival which armed the timer found missing, which a session's timer
+carries (`foundMissing`), as on `main`; a sequence that arrival's record said was for others is not among them. The give-up comes at the same 7 to 10.5 s
 either way. A last timer ends everything from the position through its own range in one run: after each committed end
 it reads the track again and ends the next gap, due at once. A gap below its range opened before it, so no gap is given
 up before 7 s after it opened. An end that waits, for the delivery at the position (which waits for a listener) or for
@@ -1269,7 +1270,9 @@ the copy it would enter at while that copy may not be delivered (a sender out of
 `not-ready` and runs again a first interval later without spending attempts; at a session it never falls through to the
 WS server's last request. When the timer would expire before that next run, it hands the wait to a timer of the same
 range and number that names the copy it waits for and lives past that copy's expiry by the track's lifetime, so the copy
-is passed as `held-message-expired` once it expired and the conversation goes on. Many gaps opened together end later
+is passed as `held-message-expired` once it expired and the conversation goes on. That timer's id also names the time it
+lives to, which lies past the handing timer's, so it is another row even when the copy is the one that armed the handing
+timer, and a run a lease recovery repeats writes the same row. Many gaps opened together end later
 than their own last timer by the queue's claim order: forty gaps opened in one burst all end within 2 s of theirs
 (`al-inbound-session-gap-timers.test.ts`). A passing end whose position is above the delivery progress steps over the
 deliveries no live copy is left for, states them `held-message-expired` and moves the progress with the position

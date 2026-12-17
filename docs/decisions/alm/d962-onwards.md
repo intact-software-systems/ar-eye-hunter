@@ -4821,11 +4821,11 @@ The third question and its options, word for word as put to the maintainer on 20
     Built as one rule in one place, the inbound README's "One timer over every open sequence at a
     session": the rule above holds whatever the copies' repair, and the timer gives the gap up at
     the same 7 to 10.5 s. A run asks for the runs of its range a live held copy that asks for repair
-    found missing on arrival (`computeALInboundRepairAskedRanges`), so a copy without repair causes
+    found missing on arrival (`ALInboundGapRenewal.readAskedRanges`), so a copy without repair causes
     no request, except over a conversation's start with nothing delivered and no live copy held,
-    where the page asks as on `main`, and a mixed conversation is asked for by the timer already
-    running. No stored field was added
-    (`al-inbound-session-unrepaired-gap.test.ts`, memory and IndexedDB stores).
+    where the page asks as on `main` for what the arrival that armed the timer found missing (the
+    timer's `foundMissing`, round 6 below), and a mixed conversation is asked for by the timer
+    already running (`al-inbound-session-unrepaired-gap.test.ts`, memory and IndexedDB stores).
 
   - **Rejected while building it, by measurement.** A seeded session fuzz counted the faulty cases of
     100 a mode (plain, omissions, latest-wins, expiries; seeds 100000 to 100099; oracle: the rule
@@ -4908,7 +4908,9 @@ The third question and its options, word for word as put to the maintainer on 20
     one" counted a loss that never happened and failed the cell for a repair it did not owe. Which
     end each lost send took is recorded, not judged: in run 49867042089 the origin's repair waited
     6.6 s in its outbound batch (rtc). The repair demand is the one a correct run can miss: on the
-    slower exposure runner of that run the send's lifetime ended before its repair was stored. Each
+    slower exposure runner of that run the send's lifetime ended before its repair was stored. A
+    slow origin that stores no repair before the send expires fails the cell; that is the known
+    sender slowness, and the demand stays (ruled 2026-12-17). Each
     handle read before a loss is armed waits as long as its send lives, 30 s, in this cell alone,
     so a slow receipt cannot fail it; the last send's handle is not read, since the receivers' reads
     judge its arrival. The three-agent family over `rtc` is 3,088 s at worst with the three cells,
@@ -5034,8 +5036,9 @@ The third question and its options, word for word as put to the maintainer on 20
       now ends everything from the position through its own range in one run, and an end that
       committed and waits spends no attempt. A 58-message gap ending in 29 pieces is delivered.
     - Over the track's start, before anything was delivered, a run with no live copy held asked
-      nothing; as on `main` it asks again. The sender retransmits a requested sequence it sent with
-      repair and sends nothing for one sent without (`al-outbound-repair-exhaustion.test.ts`).
+      nothing; as on `main` it asks again (for what, round 6 below). The sender retransmits a
+      requested sequence it sent with repair and sends nothing for one sent without
+      (`al-outbound-repair-exhaustion.test.ts`).
     - An end that waited for lower gaps' timers was deleted: a lower gap opened before the timer
       that ends it, so it is not given up before 7 s.
     - What is left is stated on the limits page, each with a test in
@@ -5075,6 +5078,23 @@ The third question and its options, word for word as put to the maintainer on 20
     - `relayed-loss-repair` counts a loss only when its release read more rewrites than its arm,
       and demands six things and no more (above); it no longer reads the origin's gap request or
       the order of request and repair, and reads no handle of the last send.
+  - Round 6, the review of round 5 (at `0bdccc1a6b`), fixed test first:
+    - A timer a last timer hands its wait to had the handing row's id when the copy it waits for
+      was the one that armed the handing timer: the store kept nothing and the conversation stopped
+      untold (the arming copy living 61 s or 120 s over a 60 s track lifetime). The handed row's id
+      now also names the time it lives to, which lies past the handing row's, so it is always
+      another row, and a run a lease recovery repeats writes the same row
+      (`al-inbound-session-gap-timers.test.ts` at 30, 59, 61 and 120 s and a second hand-over to
+      another copy, memory and IndexedDB; `al-inbound-gap-renewal.test.ts` for the repeat).
+    - Over a conversation's start with no live copy held, a run asked for its whole range, so it
+      named sequences the revealing copy's record said were for others, where `main` named only
+      what the arrival found missing (1 to b and c, 2 to b, 3 to b and c; c receives only 3, living
+      1.5 s: request 3 asked 1-2, on `main` 1). A session's timer now carries what its arrival
+      found missing (`foundMissing`, absent at the WS server, whose rows are unchanged) and asks
+      that there. The rule test fails a page that names a sequence no admitted copy can have found
+      missing, and stages short conversations of short-lived copies whose first copy comes late,
+      which reach that state. The sender's check of the requester against the repaired sequence's
+      own audience is a fault on `main` too and is left to its own pull request.
 - Code and tests: `packages/shared/alm/inbound/gap-renewal/compute-al-ordering-held-entry.ts`,
   `packages/shared/alm/inbound/gap-renewal/compute-al-inbound-gap-renewal.ts`,
   `packages/shared/alm/inbound/gap-renewal/al-inbound-gap-renewal.ts`,

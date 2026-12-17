@@ -58,7 +58,8 @@ export function hasAlmRelayedLossPin(recipe: RallarBlackBoxTestRecipe): boolean 
  * rewrites than its arm, since a page's count adds up over the whole cell. On each track every receiver delivered each
  * send once, or gave it up and was told, never both and never neither; delivered them in order; and delivered the last
  * send. A lost send's handle never reads `acknowledged` once a receiver gave it up, and the origin stored a repair of
- * each send it or a relay really lost. Which end each lost send took, repair or give-up, is recorded, not judged.
+ * each send it or a relay really lost. Which end each lost send took, repair or give-up, is recorded, not judged. A
+ * slow origin that stores no repair before the send expires fails the last demand: that is the known sender slowness.
  */
 export function assessAlmRelayedLoss(input: AlmRelayedLossInput): readonly string[] {
     const recipe = input.sender.participant.recipe;

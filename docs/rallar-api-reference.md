@@ -3002,8 +3002,9 @@ server application builds the message with an `ordering` option that states
 `fanout: 'outbox'`. `newALBroadcastMessage` and `newALMulticastMessage` default
 to `reliability: 'best-effort'` and `ack: 'none'`, which plan no repair: a
 receiver then asks for no missing sequence (except at a conversation's start
-with nothing delivered and no live message held, as on `main`) and gives it up
-after 7 to 10.5 s.
+with nothing delivered and no live message held, where it asks, as on `main`,
+for what the message that revealed the gap found missing) and gives it up after
+7 to 10.5 s.
 State `reliability: 'at-least-once'` for a track whose gaps must be repaired. The WS server's outbound admission assigns the sequence, and
 the publish result's message carries it. A keyed publication without `seq` at
 `fanout: 'live-only'` or `'none'` is refused: only the outbox admission mints.

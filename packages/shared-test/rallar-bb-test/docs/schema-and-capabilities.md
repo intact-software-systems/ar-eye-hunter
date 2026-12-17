@@ -964,7 +964,8 @@ loss acted when its release reads more than its arm did, and the sender recipe's
 every receiver delivered each send once, or gave it up and was told (`skip-record-<origin>`), never both and
 never neither; (c) delivered in order; (d) delivered the last send; (e) a lost send's handle does not read
 `acknowledged` once a receiver gave it up; and (f) the origin stored a repair of each send whose loss acted
-(`lost-record`). Which end each lost send took, repair or give-up, is recorded, not judged: nothing promises
+(`lost-record`). A slow origin that stores no repair before the send expires fails (f): that is the known
+sender slowness, not a receiver fault. Which end each lost send took, repair or give-up, is recorded, not judged: nothing promises
 the repair beats the give-up (D1109), since the origin's outbound batch can hold it past it. Its worst case,
 806 s, with the two gap renewal cells (788 s and 783 s) puts the three-agent family over `rtc` at 3,088 s,
 under the family's limit of 3,100 s (`alm-lane-family-timeout-ms.ts`).
