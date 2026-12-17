@@ -375,25 +375,42 @@ canvas {
     flex: 1;
 }
 
-.inspector.collapsed > :not(.sheet), .sheet .expand {
-    display: none;
-}
+.inspector.collapsed > :not(.sheet) { display: none; }
 
-@media (max-width:700px) and (orientation:portrait), (max-height:560px) and (orientation:landscape) {
-    .inspector:not(:has(.placement-tools)) {
-        padding-top: 8px;
-        scroll-padding-top: 56px;
-    }
-    .inspector:not(:has(.placement-tools)) > .sheet {
-        position: sticky;
-        top: -8px;
-        padding-block: 8px 4px;
-        margin-block: -8px -4px;
-        background: var(--ui-surface, #121c26);
-        z-index: 1;
-    }
-    .sheet .expand { display: flex; }
+.sheet, .workshop-strip {
+    touch-action: none;
+    user-select: none;
+    cursor: grab;
 }
+.build .inspector:not(.collapsed) {
+    overflow: hidden;
+    padding-block: 8px;
+}
+.build-body {
+    display: flex;
+    flex-direction: column;
+    gap: inherit;
+    min-height: 0;
+    flex: 1 1 auto;
+    overflow: auto;
+    overscroll-behavior: contain;
+    padding: 4px;
+    margin: -4px;
+    scroll-padding: 4px;
+}
+.build-body > * { flex: none; }
+.inspector:has(:is(.build-body, .workshop-tools:not([hidden])) .rule-controls) {
+    position: relative;
+}
+.build-body:has(.rule-controls), .workshop-tools:not([hidden]):has(.rule-controls) {
+    margin-bottom: 48px;
+}
+.inspector .rule-controls {
+    position: absolute;
+    inset: auto 8px 8px;
+}
+.inspector .rule-controls button { flex: auto; padding: 2px; }
+.workshop-panel:has(.workshop-tools:not([hidden]) .rule-controls) .workshop-actions { display: none; }
 
 .objects, .targets {
     display: grid;
@@ -821,12 +838,12 @@ dialog input {
 .inspector:has(.object-tabs) h2 { font-size: var(--editor-title); }
 .inspector:has(.object-tabs) small { font-size: var(--editor-detail); }
 .inspector:has(.object-tabs) .sheet { font-size: var(--editor-detail); }
-.inspector:has(.object-tabs) > label {
+.build-body:has(.object-tabs) > label {
     display: grid;
     grid-template-columns: repeat(2, minmax(0, 1fr));
     gap: 8px;
 }
-.inspector:has(.object-tabs) > label > input[type=checkbox] { justify-self: end; }
+.build-body:has(.object-tabs) > label > input[type=checkbox] { justify-self: end; }
 .inspector .object-tabs {
     container: object-tabs / inline-size;
     display: grid;
@@ -896,14 +913,10 @@ dialog input {
     z-index: 5;
 }
 
-@media (max-height: 560px) and (orientation: landscape) {
+@media (orientation: landscape), (min-width: 701px) {
     .studio.build:has(.inspector.expanded) {
-        grid-template-columns: minmax(0, 1fr) min(50%, 480px);
+        grid-template-columns: minmax(0, 1fr) min(64%, 480px);
     }
-}
-@media (max-width: 639px) and (orientation: landscape) and (max-height: 560px) {
-    .studio.build:has(.inspector.expanded) > .stage { visibility: hidden; }
-    .studio.build > .inspector.expanded { grid-column: 1/-1; grid-row: 2; }
 }
 
 .studio {

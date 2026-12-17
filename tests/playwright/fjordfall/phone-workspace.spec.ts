@@ -202,7 +202,7 @@ test.describe('short phone Build tray', () => {
     });
 
     test('expand and hide independently after scrolling', async ({ page }) => {
-        await page.getByRole('complementary').evaluate((panel) => panel.scrollTop = 60);
+        await scrollBuildTools(page, 60);
         const expand = button(page, 'Expand tools');
         await expect(expand).toBeInViewport({ ratio: 1 });
         const { x, y, width, height } = (await expand.boundingBox())!;
@@ -217,7 +217,7 @@ test.describe('short phone Build tray', () => {
         await button(page, 'Add rule').click();
         const then = page.getByRole('combobox', { name: 'Then' });
         await then.scrollIntoViewIfNeeded();
-        await page.getByRole('complementary').evaluate((panel) => panel.scrollTop += 24);
+        await scrollBuildTools(page, 24);
         await expect(then).toBeInViewport({ ratio: 1 });
         const { x, y, width, height } = (await then.boundingBox())!;
         await page.mouse.click(x + width / 2, y + height / 2);
@@ -252,6 +252,15 @@ test('keep project, save, history and mode controls in place while switching edi
         await expect(page.getByLabel('Camera view', { exact: true })).toHaveText('Top');
     }
 });
+
+async function scrollBuildTools(page: Page, distance: number) {
+    const moved = await page.getByRole('complementary').locator('.build-body').evaluate((panel, distance) => {
+        const before = panel.scrollTop;
+        panel.scrollTop += distance;
+        return panel.scrollTop - before;
+    }, distance);
+    expect(moved).toBeGreaterThan(0);
+}
 
 async function readFrame(page: Page, active: string) {
     const banner = page.getByRole('banner');

@@ -5,6 +5,11 @@ import { AbilityEditor } from '../../abilities/ability-editor.tsx';
 import { BuildTools } from '../../controls/build/build-tools.tsx';
 import { ObjectCommands } from '../../controls/build/object-commands.tsx';
 import type { SoundBank } from '../../controls/sound-bank.ts';
+import {
+    observeToolTray,
+    ToolTrayHeader,
+    useToolTray
+} from '../../controls/tool-tray.tsx';
 import { WorkshopPanel } from '../../controls/workshop-panel.tsx';
 import { Depth } from '../../drawing/depth.tsx';
 import { Swatches } from '../../drawing/drawing-tools.tsx';
@@ -15,14 +20,14 @@ import { AnimateEditor } from '../../parts/animate-editor.tsx';
 import { PartEditor } from '../../parts/part-editor.tsx';
 import { BehaviorEditor } from '../../play/behavior-editor.tsx';
 import { Reconnect } from '../../rules/reconnect.tsx';
-import { Thumbnail } from '../../rules/target-picker.tsx';
 import { type RuleFocus } from '../../rules/rule-editor.tsx';
-import { BrushTools } from './brush-tools.tsx';
+import { Thumbnail } from '../../rules/target-picker.tsx';
 import type { GroundPoint } from '../fjord-world.ts';
-import { GroupTools, toggleMember } from './group-tools.tsx';
-import { PhysicalProperties } from './physical-properties.tsx';
 import { Placement } from '../placement/placement.tsx';
 import type { Studio } from '../studio.ts';
+import { BrushTools } from './brush-tools.tsx';
+import { GroupTools, toggleMember } from './group-tools.tsx';
+import { PhysicalProperties } from './physical-properties.tsx';
 
 function Properties({ studio, item }: RuleFocus) {
     return (
@@ -147,9 +152,8 @@ interface InspectorProps {
 }
 
 export function Inspector(props: InspectorProps) {
-    const [collapsed, collapse] = useState(false);
-    const [expanded, expand] = useState(false);
-    const { mode, testing, draft } = props.studio.snapshot();
+    const tray = useToolTray(true);
+    const { mode, testing, draft, pending } = props.studio.snapshot();
     if (draft && (mode === 'Create' || testing?.candidate)) {
         return (
             <WorkshopPanel key={draft.id} {...props} item={draft}>
@@ -158,30 +162,21 @@ export function Inspector(props: InspectorProps) {
         );
     }
     return (
-        <aside className={collapsed ? 'inspector collapsed' : expanded ? 'inspector expanded' : 'inspector'}>
-            <div className="sheet">
-                <button aria-expanded={!collapsed} onClick={() => collapse(!collapsed)}>
-                    {collapsed ? 'Show tools' : 'Hide tools'}
-                </button>
-                {!collapsed && (
-                    <button className="expand" onClick={() => expand(!expanded)}>
-                        {expanded ? 'Shrink tools' : 'Expand tools'}
-                    </button>
-                )}
-            </div>
-            <WorkspaceTools {...props} />
+        <aside
+            ref={observeToolTray}
+            className={!tray.open ? 'inspector collapsed' : tray.expanded ? 'inspector expanded' : 'inspector'}
+        >
+            <ToolTrayHeader tray={tray} />
+            {pending ? <Placement studio={props.studio} item={pending} /> : <WorkspaceTools {...props} />}
         </aside>
     );
 }
 
 function WorkspaceTools({ studio, audio }: InspectorProps) {
-    const { pending, selected, world, mode, multi } = studio.snapshot();
+    const { selected, world, mode, multi } = studio.snapshot();
     const item = studio.selection;
-    if (pending) {
-        return <Placement studio={studio} item={pending} />;
-    }
     return (
-        <>
+        <div className="build-body">
             <div className="row object-heading">
                 <h2>Objects · {world.objects.length}</h2>
                 {mode === 'Build' && <LandmarkGallery studio={studio} />}
@@ -212,6 +207,6 @@ function WorkspaceTools({ studio, audio }: InspectorProps) {
             {multi ? null : item
                 ? <ObjectPanel audio={audio} key={item.id} item={item} studio={studio} />
                 : <p>Draw a shape or select an object. Drag to orbit, pinch to zoom.</p>}
-        </>
+        </div>
     );
 }

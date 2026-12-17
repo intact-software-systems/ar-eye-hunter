@@ -1,13 +1,11 @@
 import {
     Boxes,
     Brush,
-    ChevronDown,
     Hammer,
     Heart,
     Shapes
 } from 'lucide-react';
 import {
-    useRef,
     useState,
     type ReactNode
 } from 'react';
@@ -46,6 +44,11 @@ import { Reshape } from './reshape.tsx';
 import { PinnedTools } from './settings/pinned-tools.tsx';
 import type { WorkspacePins } from './settings/workspace-layout.ts';
 import type { SoundBank } from './sound-bank.ts';
+import {
+    observeToolTray,
+    ToolTrayHeader,
+    useToolTray
+} from './tool-tray.tsx';
 import './workshop-panel.css';
 
 interface WorkshopProps {
@@ -75,7 +78,8 @@ export function WorkshopPanel(props: WorkshopProps) {
     const { tool, brush, partTool, target, outline } = studio.snapshot();
     const [panel, select] = useState<Panel>('Shape');
     const disabled = !!partTool?.gesture || !!target;
-    const [open, show] = useState(false);
+    const tray = useToolTray(false);
+    const { open, show } = tray;
     if (outline) {
         return <OutlineTools studio={studio} preview={outline} />;
     }
@@ -89,21 +93,23 @@ export function WorkshopPanel(props: WorkshopProps) {
     }
 
     return (
-        <aside className="inspector workshop-panel">
+        <aside ref={observeToolTray} className="inspector workshop-panel" data-expanded={open && tray.expanded}>
             <PinnedTools
                 mode="Create"
                 disabled={() => disabled}
                 active={(pin) => pin === active || pin === tool || active === 'Sculpt' && pin === brush.shape}
                 choose={choose}
             />
-            <WorkshopStrip
-                category={category}
-                open={open}
-                choose={choose}
-                show={show}
-                disabled={disabled}
-                sculpt={sculpt}
-            />
+            <ToolTrayHeader tray={tray}>
+                <WorkshopStrip
+                    category={category}
+                    open={open}
+                    choose={choose}
+                    show={show}
+                    disabled={disabled}
+                    sculpt={sculpt}
+                />
+            </ToolTrayHeader>
             <div className="workshop-tools" key={active} hidden={!open}>
                 <Reconnect studio={studio} item={item} />
                 <WorkshopTools {...props} active={active} choose={choose} />
@@ -123,9 +129,8 @@ interface WorkshopStripProps {
 }
 
 function WorkshopStrip({ category, open, disabled, sculpt, choose, show }: WorkshopStripProps) {
-    const trigger = useRef<HTMLButtonElement>(null);
     return (
-        <div className="workshop-strip">
+        <>
             {(Object.keys(categories) as Category[]).map((name) => {
                 const Icon = categories[name];
                 const operation = name === 'Shape' && !open ? sculpt : undefined;
@@ -134,7 +139,6 @@ function WorkshopStrip({ category, open, disabled, sculpt, choose, show }: Works
                         key={name}
                         aria-label={name}
                         aria-description={operation}
-                        ref={category === name ? trigger : undefined}
                         disabled={(open || name !== category) && disabled}
                         aria-pressed={category === name}
                         aria-expanded={open && category === name}
@@ -156,18 +160,7 @@ function WorkshopStrip({ category, open, disabled, sculpt, choose, show }: Works
                     </button>
                 );
             })}
-            {open && (
-                <button
-                    aria-label="Hide tools"
-                    onClick={() => {
-                        show(false);
-                        trigger.current?.focus();
-                    }}
-                >
-                    <ChevronDown />Hide
-                </button>
-            )}
-        </div>
+        </>
     );
 }
 
