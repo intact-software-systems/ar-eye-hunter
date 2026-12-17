@@ -1,5 +1,16 @@
-import { PawPrint } from 'lucide-react';
-import { useMemo, useRef, useState } from 'react';
+import {
+    House,
+    PawPrint,
+    Sparkles,
+    WandSparkles
+} from 'lucide-react';
+import {
+    useLayoutEffect,
+    useMemo,
+    useRef,
+    useState
+} from 'react';
+
 import { adventureMovement } from '../../play/travelling-companion.ts';
 import { Thumbnail } from '../../rules/target-picker.tsx';
 import { growthStage, type CompanionBond } from '../../world/companion-choice.ts';
@@ -7,20 +18,45 @@ import { MovementPicker } from '../../world/launch/movement-picker.tsx';
 import { portalLabel } from '../../world/studio-view.ts';
 import { CompanionTricks } from '../companion-tricks.tsx';
 import { HomeBuilder } from '../home-builder.tsx';
+import type { usePlayCompanion } from '../session/use-play-companion.ts';
 import { CompanionFriend } from './companion-friend.tsx';
 
 import './companion-menu.css';
 
-import type { usePlayCompanion } from '../session/use-play-companion.ts';
+type CareTool = 'play' | 'friend' | 'tricks' | 'home' | 'forget';
+interface ProfileProps {
+    readonly state: Extract<NonNullable<ReturnType<typeof usePlayCompanion>>, { bond: CompanionBond; }>;
+    readonly close: () => void;
+    readonly open: (tool: CareTool) => void;
+}
+
+function useCareNavigation() {
+    const dialog = useRef<HTMLDialogElement>(null);
+    const [panel, open] = useState<CareTool>();
+    const previous = useRef<CareTool>(undefined);
+    const scroll = useRef(0);
+    useLayoutEffect(() => {
+        const node = dialog.current;
+        if (!node?.open) {
+            return;
+        }
+        node.scrollTop = panel ? 0 : scroll.current;
+        if (!panel && previous.current) {
+            node.querySelector<HTMLButtonElement>('[data-care="' + previous.current + '"]')?.focus({
+                preventScroll: true
+            });
+        }
+        previous.current = panel;
+    }, [panel]);
+    function choose(tool: CareTool) {
+        scroll.current = dialog.current?.scrollTop ?? 0;
+        open(tool);
+    }
+    return { dialog, panel, choose, back: () => open(undefined) };
+}
 
 export function CompanionMenu({ state }: { readonly state: NonNullable<ReturnType<typeof usePlayCompanion>>; }) {
-    const dialog = useRef<HTMLDialogElement>(null);
-    const growth = 'bond' in state ? growthStage(state.bond) : undefined;
-    const display = useMemo(() => state.drawing && growth ? { ...state.drawing, growth } : state.drawing, [
-        state.drawing,
-        growth
-    ]);
-    const [panel, open] = useState<'profile' | 'tricks' | 'home' | 'friend'>('profile');
+    const { dialog, panel, choose, back } = useCareNavigation();
     if (state.forgetFailed) {
         return (
             <div role="alert" className="forget-failed">
@@ -31,11 +67,18 @@ export function CompanionMenu({ state }: { readonly state: NonNullable<ReturnTyp
             </div>
         );
     }
-    const Editor = panel === 'tricks' ? CompanionTricks : panel === 'friend' ? CompanionFriend : HomeBuilder;
-    const { bond, busy, studio } = state;
     return (
         <>
-            <button aria-label="My companion" title="My companion" onClick={() => dialog.current?.showModal()}>
+            <button
+                aria-label="My companion"
+                title="My companion"
+                aria-haspopup="dialog"
+                onClick={(event) => {
+                    event.currentTarget.focus();
+                    dialog.current?.showModal();
+                    dialog.current?.scrollTo(0, 0);
+                }}
+            >
                 <PawPrint />
                 {state.waiting && 'Waiting for water'}
             </button>
@@ -44,41 +87,130 @@ export function CompanionMenu({ state }: { readonly state: NonNullable<ReturnTyp
                 ref={dialog}
                 className="companion-menu"
                 onKeyDown={(event) => event.stopPropagation()}
-                onClose={() => open('profile')}
+                onCancel={(event) => {
+                    if (panel && !event.defaultPrevented) {
+                        event.preventDefault();
+                        back();
+                    }
+                }}
             >
-                {panel !== 'profile' && display && (!state.adventure || panel === 'friend')
-                    ? (
-                        <Editor
-                            drawing={display}
-                            choice={studio.companion}
-                            level={studio.graphics.level}
-                            encounter={state.encounter}
-                            bond={bond}
-                            busy={busy}
-                            back={() => open('profile')}
-                        />
-                    )
-                    : (
-                        <CompanionProfile
-                            state={state}
-                            close={() => dialog.current?.close()}
-                            friend={() => open('friend')}
-                            teach={() => open('tricks')}
-                            build={() => open('home')}
-                        />
-                    )}
+                <CarePanel
+                    state={state}
+                    panel={panel}
+                    close={() => dialog.current?.close()}
+                    open={choose}
+                    back={back}
+                />
             </dialog>
         </>
     );
 }
 
-interface ProfileProps {
-    readonly state: Extract<NonNullable<ReturnType<typeof usePlayCompanion>>, { bond: CompanionBond; }>;
-    readonly close: () => void;
-    readonly friend: () => void;
-    readonly build: () => void;
-    readonly teach: () => void;
+interface CarePanelProps extends ProfileProps {
+    readonly panel: CareTool | undefined;
+    readonly back: () => void;
 }
+
+function CarePanel({ state, panel, back, close, open }: CarePanelProps) {
+    const { bond, studio, drawing, busy } = state;
+    const growth = growthStage(bond);
+    const display = useMemo(() => drawing && growth ? { ...drawing, growth } : drawing, [drawing, growth]);
+    if (panel === 'forget') {
+        return (
+            <>
+                <strong>Forget {drawing?.name ?? 'your companion'}?</strong>
+                <p id="forget-loss">
+                    This permanently clears movement, personality, favourites, growth, tricks and the house on this
+                    device. The drawing stays at home.
+                </p>
+                <button
+                    disabled={busy}
+                    className="forget-companion"
+                    aria-describedby="forget-loss"
+                    onClick={() => {
+                        close();
+                        void studio.companion.choose(undefined);
+                    }}
+                >
+                    Confirm forget companion
+                </button>
+                <button autoFocus className="primary" onClick={back}>Keep companion</button>
+            </>
+        );
+    }
+    if (!panel || !display) {
+        return <CompanionProfile state={state} close={close} open={open} />;
+    }
+    const props = { drawing: display, choice: studio.companion, bond, busy, back };
+    if (panel === 'tricks') {
+        return <CompanionTricks {...props} />;
+    }
+    if (panel === 'home') {
+        return <HomeBuilder {...props} />;
+    }
+    return (
+        <CompanionFriend
+            {...props}
+            startPlaying={panel === 'play'}
+            level={studio.graphics.level}
+            encounter={state.encounter}
+        />
+    );
+}
+
+function CompanionProfile({ state, close, open }: ProfileProps) {
+    const { bond, busy, temporary, studio, home, drawing, worlds } = state;
+    return (
+        <>
+            <div className="row">
+                <strong>My companion</strong>
+                <button onClick={close}>Close</button>
+            </div>
+            {home && drawing
+                ? (
+                    <>
+                        <CareActions state={state} open={open} />
+                        <TravelStatus state={state} />
+                        <p>Home · {portalLabel(home, worlds)}</p>
+                        <div className="companion-tools">
+                            <button
+                                disabled={busy}
+                                onClick={() => void studio.companion.choose({ ...bond, travelling: !bond.travelling })}
+                            >
+                                {bond.travelling ? 'Send home' : 'Come along'}
+                            </button>
+                            {!state.here && !state.adventure && (
+                                <button
+                                    disabled={busy}
+                                    onClick={() => {
+                                        close();
+                                        void studio.visitCompanionHome();
+                                    }}
+                                >
+                                    Go home
+                                </button>
+                            )}
+                        </div>
+                    </>
+                )
+                : <p role="status">Home drawing unavailable. Restore it or choose another companion.</p>}
+            {temporary && (
+                <div role="alert">
+                    This choice lasts for this session only.<button
+                        disabled={busy}
+                        onClick={() => void studio.companion.choose(bond)}
+                    >
+                        Retry saving
+                    </button>
+                </div>
+            )}
+            <button disabled={busy} data-care="forget" className="forget-companion" onClick={() => open('forget')}>
+                Forget companion
+            </button>
+        </>
+    );
+}
+
 function TravelStatus({ state }: { readonly state: ProfileProps['state']; }) {
     const { bond, busy, present, studio, here, world, worlds, waiting } = state;
     const choice = studio.companion;
@@ -112,95 +244,38 @@ function TravelStatus({ state }: { readonly state: ProfileProps['state']; }) {
         </>
     );
 }
-function CompanionActions({ state, close, teach, build, friend }: ProfileProps) {
-    const { bond, busy, home, drawing, studio, here, worlds } = state;
-    const choice = studio.companion;
-    return (
-        <>
-            {home && drawing
-                ? (
-                    <>
-                        <div className="companion-profile">
-                            <Thumbnail item={drawing} />
-                            <div>
-                                <strong>{drawing.name}</strong>
-                                <p>Home · {portalLabel(home, worlds)}</p>
-                            </div>
-                        </div>
-                        <TravelStatus state={state} />
-                        <button aria-label="Personality" onClick={friend}>
-                            Personality · {bond.personality ?? 'Curious'}
-                        </button>
-                        {!state.adventure && (
-                            <div className="companion-tools">
-                                <button onClick={teach}>Teach &amp; play</button>
-                                <button disabled={busy} onClick={build}>
-                                    {bond.house ? 'Edit home' : 'Build home'}
-                                </button>
-                            </div>
-                        )}
-                        <button
-                            disabled={busy}
-                            className="primary"
-                            onClick={() => void choice.choose({ ...bond, travelling: !bond.travelling })}
-                        >
-                            {bond.travelling ? 'Send home' : 'Come along'}
-                        </button>
-                        {!here && !state.adventure && (
-                            <button
-                                disabled={busy}
-                                onClick={() => {
-                                    close();
-                                    void studio.visitCompanionHome();
-                                }}
-                            >
-                                Go home
-                            </button>
-                        )}
-                    </>
-                )
-                : (
-                    <p role="status">
-                        Home drawing unavailable. Restore it or choose another companion.
-                    </p>
-                )}
-        </>
-    );
-}
-function CompanionProfile(props: ProfileProps) {
-    const { state, close } = props;
-    const { bond, busy, temporary, studio } = state;
-    const choice = studio.companion;
 
+function CareActions({ state, open }: Pick<ProfileProps, 'state' | 'open'>) {
+    const { drawing, bond } = state;
+    if (!drawing) {
+        return null;
+    }
     return (
         <>
-            <div className="row">
-                <strong>My companion</strong>
-                <button onClick={() => close()}>Close</button>
-            </div>
-            <CompanionActions {...props} />
-            {temporary && (
-                <div role="alert">
-                    This choice lasts for this session only.<button
-                        disabled={busy}
-                        onClick={() => void choice.choose(bond)}
-                    >
-                        Retry saving
+            <div className="companion-profile">
+                <Thumbnail item={drawing} />
+                <div>
+                    <strong>{drawing.name}</strong>
+                    <button aria-label="Personality" data-care="friend" onClick={() => open('friend')}>
+                        Personality · {bond.personality ?? 'Curious'}
                     </button>
                 </div>
-            )}
-            <small>
-                Forgetting clears personality, favourites, tricks and the house. The drawing stays at home.
-            </small>
-            <button
-                disabled={busy}
-                onClick={() => {
-                    close();
-                    void choice.choose(undefined);
-                }}
-            >
-                Forget companion
-            </button>
+            </div>
+            <div className="companion-tools care-actions">
+                <button data-care="play" className="primary" onClick={() => open('play')}>
+                    <Sparkles />Play
+                </button>
+                {!state.adventure && (
+                    <>
+                        <button data-care="tricks" onClick={() => open('tricks')}>
+                            <WandSparkles />Tricks
+                        </button>
+                        <button data-care="home" onClick={() => open('home')}>
+                            <House />Home
+                        </button>
+                    </>
+                )}
+            </div>
         </>
     );
 }

@@ -1,5 +1,6 @@
 import {
     useEffect,
+    useLayoutEffect,
     useRef,
     useState,
     type ReactNode
@@ -61,30 +62,69 @@ function usePerformance() {
     return { move, progress, perform, cue: move && (step + 1) + '/' + sequence.length + ' · ' + move };
 }
 
-export function CompanionTricks({ drawing, choice, bond, busy, back }: Lesson) {
-    const [reduced] = useState(() => window.matchMedia('(prefers-reduced-motion: reduce)').matches);
-    const { move, progress, perform, cue } = usePerformance();
+function useTrickNavigation(back: Lesson['back'], perform: Playback['perform']) {
+    const backButton = useRef<HTMLButtonElement>(null);
+    const copyButton = useRef<HTMLButtonElement>(null);
     const [game, play] = useState<CompanionTrick>();
-    function leaveGame() {
-        perform([]);
-        play(undefined);
+    const [removal, setRemoval] = useState<TrickRemoval>();
+    const confirming = removal?.step === 'confirm';
+    function goBack() {
+        if (game) {
+            perform([]);
+            play(undefined);
+        }
+        else if (confirming) {
+            setRemoval({ name: removal.name, step: 'keep' });
+        }
+        else {
+            back();
+        }
     }
-    function copy(trick: CompanionTrick) {
+    function copy(trick: CompanionTrick, trigger: HTMLButtonElement) {
+        copyButton.current = trigger;
         play(trick);
         perform(trick.moves);
     }
+    useLayoutEffect(() => {
+        if (game) {
+            backButton.current?.focus();
+        }
+        else {
+            copyButton.current?.focus();
+            copyButton.current = null;
+        }
+    }, [game]);
+    useLayoutEffect(() => {
+        if (!game && !confirming) {
+            return;
+        }
+        const dialog = backButton.current?.closest('dialog');
+        function cancel(event: Event) {
+            event.preventDefault();
+            goBack();
+        }
+        dialog?.addEventListener('cancel', cancel, true);
+        return () => dialog?.removeEventListener('cancel', cancel, true);
+    });
+    return { backButton, goBack, game, copy, removal, setRemoval };
+}
+
+export function CompanionTricks({ drawing, choice, bond, busy, back }: Lesson) {
+    const [reduced] = useState(() => window.matchMedia('(prefers-reduced-motion: reduce)').matches);
+    const { move, progress, perform, cue } = usePerformance();
+    const { backButton, goBack, game, ...book } = useTrickNavigation(back, perform);
     return (
         <>
             <div className="row">
                 <strong>{drawing.name}{game && ' · ' + game.name}</strong>
-                <button onClick={game ? leaveGame : back}>Back</button>
+                <button ref={backButton} autoFocus onClick={goBack}>Back</button>
             </div>
             <div className="trick-stage">
                 <TrickStage drawing={drawing} move={move} progress={progress} reduced={reduced} />
             </div>
             {game && <CopyGame trick={game} cue={cue} perform={perform} reduced={reduced} />}
             <div className="trick-book" hidden={!!game}>
-                <TrickBook choice={choice} bond={bond} busy={busy} cue={cue} perform={perform} copy={copy} />
+                <TrickBook choice={choice} bond={bond} busy={busy} cue={cue} perform={perform} {...book} />
             </div>
         </>
     );
@@ -152,11 +192,12 @@ interface TrickBookProps extends Playback {
     readonly choice: CompanionChoice;
     readonly bond: CompanionBond;
     readonly busy: boolean;
-    readonly copy: (trick: CompanionTrick) => void;
+    readonly copy: (trick: CompanionTrick, trigger: HTMLButtonElement) => void;
+    readonly removal: TrickRemoval | undefined;
+    readonly setRemoval: (removal: TrickRemoval | undefined) => void;
 }
 
-function TrickBook({ choice, bond, busy, cue, perform, copy }: TrickBookProps) {
-    const [removal, setRemoval] = useState<TrickRemoval>();
+function TrickBook({ choice, bond, busy, cue, perform, copy, removal, setRemoval }: TrickBookProps) {
     const tricks = bond.tricks ?? [];
     const locked = busy || !!cue;
     function remember(next: readonly CompanionTrick[]) {
@@ -188,7 +229,7 @@ function TrickBook({ choice, bond, busy, cue, perform, copy }: TrickBookProps) {
                         setRemoval={setRemoval}
                         locked={locked}
                         show={() => perform(trick.moves)}
-                        copy={() => copy(trick)}
+                        copy={copy}
                         forget={() => remember(tricks.filter((item) => item !== trick))}
                     />
                 ))}
@@ -203,7 +244,7 @@ interface SavedTrickProps {
     readonly trick: CompanionTrick;
     readonly locked: boolean;
     readonly show: () => void;
-    readonly copy: () => void;
+    readonly copy: TrickBookProps['copy'];
     readonly forget: () => void;
 }
 
@@ -229,7 +270,13 @@ function SavedTrick({ trick, locked, step, setRemoval, show, copy, forget }: Sav
     return (
         <div className="saved-trick">
             <button disabled={locked} onClick={show}>Show {trick.name}</button>
-            <button disabled={locked} aria-label={'Copy ' + trick.name} onClick={copy}>Copy</button>
+            <button
+                disabled={locked}
+                aria-label={'Copy ' + trick.name}
+                onClick={(event) => copy(trick, event.currentTarget)}
+            >
+                Copy
+            </button>
             <div className="trick-removal">
                 <button
                     className="forget-trick"

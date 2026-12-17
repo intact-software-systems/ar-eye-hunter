@@ -7,10 +7,19 @@ dialog.companion-menu {
 .companion-menu .row { justify-content: space-between; }
 .companion-menu p { margin: 0; }
 .companion-profile { display: flex; gap: 12px; align-items: center; }
-.companion-profile svg { width: 92px; height: 92px; flex: none; background: #23435b; border-radius: 10px; }
+.companion-profile svg { width: 72px; height: 72px; flex: none; background: #23435b; border-radius: 12px; }
 .companion-menu .companion-profile strong { padding: 0; }
-.companion-profile p { margin-top: 6px; }
-.companion-menu [role=status] { color: var(--accent,#72e1ce); }
+.companion-profile > div { display: grid; gap: 4px; flex: 1; min-width: 0; }
+.companion-menu:has(.companion-profile, #forget-loss) { gap: 8px; padding: 12px; font-size: var(--editor-action); }
+.companion-menu:has(.companion-profile, #forget-loss) > * { flex-shrink: 0; }
+.companion-menu:has(.companion-profile, #forget-loss) strong { font-size: var(--editor-title); padding: 0; }
+.companion-menu button.primary { background: var(--ui-primary, var(--mint)); }
+.companion-menu .care-actions button { min-height: 48px; flex-direction: column; }
+.companion-menu .forget-companion { color: var(--ui-warning, #ffbd86); border-color: currentColor; }
+.companion-menu .companion-movement { gap: 8px; }
+.companion-menu .companion-movement button[aria-pressed=true] { background: var(--ui-selected, #163838); }
+.companion-menu .companion-movement button[aria-pressed=true]::after { content: "✓" / ""; }
+.companion-menu [role=status] { color: var(--mint); }
 .forget-failed { display: flex; align-items: center; gap: 8px; padding: 0 4px; }
 .trick-stage {
     height: clamp(96px, 19dvh, 150px);
@@ -20,7 +29,7 @@ dialog.companion-menu {
     background: radial-gradient(ellipse at center, #30576b, #112232);
 }
 .trick-stage canvas { position: static; display: block; width: 100%; height: 100%; pointer-events: none; }
-.companion-menu button { touch-action: manipulation; }
+.hud .companion-menu button { touch-action: manipulation; }
 .companion-tools { display: flex; gap: 8px; }
 .companion-tools button { flex: 1 1 0; min-width: 44px; gap: 4px; }
 .paint-chip { width: 12px; height: 12px; flex: none; border-radius: 50%; }
@@ -126,7 +135,7 @@ dialog.companion-menu {
 }
 .trick-book .forget-trick { color: var(--ui-warning, #ffbd86); border-color: currentColor; }
 
-@media (min-width: 520px) and (max-height: 440px) {
+@media (min-width: 480px) and (max-height: 440px) {
     dialog.companion-menu[open]:has(.trick-book:not([hidden])) {
         display: grid;
         width: min(92vw, 640px);

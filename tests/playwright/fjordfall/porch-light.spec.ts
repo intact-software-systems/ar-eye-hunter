@@ -36,7 +36,7 @@ test('a saved porch lantern warms the grass in front of the companion home at ni
             'Move forward',
             'Meet companion',
             'My companion',
-            'Build home',
+            'Home',
             'Save home',
             'Send home',
             'Close'
@@ -47,7 +47,7 @@ test('a saved porch lantern warms the grass in front of the companion home at ni
 
     const empty = await readGrassWarmthAfterReentry(page);
     await button(page, 'My companion').click();
-    await button(page, 'Edit home').click();
+    await button(page, 'Home').click();
     await page.getByLabel('Right side').selectOption('Lantern');
     await button(page, 'Save home').click();
     await button(page, 'Close').click();

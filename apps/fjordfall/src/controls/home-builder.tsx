@@ -1,6 +1,10 @@
 import { useState } from 'react';
 
-import type { CompanionBond, CompanionChoice, CompanionHouse } from '../world/companion-choice.ts';
+import type {
+    CompanionBond,
+    CompanionChoice,
+    CompanionHouse
+} from '../world/companion-choice.ts';
 import type { WorldObject } from '../world/fjord-world.ts';
 import { HomePreview } from './trick-stage.tsx';
 
@@ -59,7 +63,7 @@ export function HomeBuilder({ drawing, choice, bond, busy, back }: HomeBuilderPr
         <>
             <div className="row">
                 <strong>{drawing.name} · Home</strong>
-                <button onClick={back}>Cancel</button>
+                <button onClick={back} autoFocus>Back</button>
             </div>
             <div className="home-preview">
                 <HomePreview drawing={drawing} design={design} />

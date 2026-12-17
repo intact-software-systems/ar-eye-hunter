@@ -8,6 +8,7 @@ import {
     useRef,
     useState
 } from 'react';
+
 import { companionReaction, type Encounter } from '../../scene/companion-reaction.ts';
 import type { LifeReaction } from '../../scene/life-performance.ts';
 import {
@@ -23,6 +24,7 @@ import type { WorldObject } from '../../world/fjord-world.ts';
 import { LifeStage } from '../trick-stage.tsx';
 
 interface FriendProps {
+    readonly startPlaying: boolean;
     readonly drawing: WorldObject;
     readonly bond: CompanionBond;
     readonly choice: CompanionChoice;
@@ -144,12 +146,17 @@ function RetrySaving({ choice, bond, busy }: Pick<FriendProps, 'choice' | 'bond'
 
 function holdPose() {}
 
-export function CompanionFriend({ drawing, bond, choice, back, busy, level, encounter }: FriendProps) {
-    const [reduced] = useState(() => window.matchMedia('(prefers-reduced-motion: reduce)').matches);
-    const [response, show] = useState<Response>();
-    const [replay, restart] = useState(0);
+function invitation(personality: CompanionPersonality, name: string): Response {
+    return { motion: greetings[personality][0], text: name + ' wants a high five!', inviting: true };
+}
+
+function useFriendship(props: FriendProps) {
+    const { drawing, bond, choice, startPlaying } = props;
     const personality = bond.personality ?? 'Curious';
-    const favourite = favouriteInteraction(bond);
+    const [response, show] = useState<Response | undefined>(() =>
+        startPlaying ? invitation(personality, drawing.name) : undefined
+    );
+    const [replay, restart] = useState(0);
     function choose(trait: CompanionPersonality) {
         show(undefined);
         restart((value) => value + 1);
@@ -164,13 +171,22 @@ export function CompanionFriend({ drawing, bond, choice, back, busy, level, enco
     }
     function invite() {
         restart((value) => value + 1);
-        show({ motion: greetings[personality][0], text: drawing.name + ' wants a high five!', inviting: true });
+        show(invitation(personality, drawing.name));
     }
+    return { response, replay, choose, invite, interact };
+}
+
+export function CompanionFriend(props: FriendProps) {
+    const { drawing, back, choice, bond, level, encounter, busy, startPlaying } = props;
+    const { response, replay, choose, invite, interact } = useFriendship(props);
+    const personality = bond.personality ?? 'Curious';
+    const favourite = favouriteInteraction(bond);
+    const [reduced] = useState(() => window.matchMedia('(prefers-reduced-motion: reduce)').matches);
     return (
         <>
             <div className="row">
                 <strong>{drawing.name}</strong>
-                <button onClick={back}>Back</button>
+                <button autoFocus={!startPlaying} onClick={back}>Back</button>
             </div>
             <div className="friend-stage">
                 <LifeStage

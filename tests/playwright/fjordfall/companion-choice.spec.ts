@@ -65,6 +65,7 @@ test('retry forgetting after device storage fails and keep the choice after relo
     await meet(page);
     await failDatabaseOpen(page, 'fjordfall-companions', 'once');
     await button(page, 'Forget companion').click();
+    await button(page, 'Confirm forget companion').click();
     const warning = page.getByRole('alert').filter({ hasText: 'Could not forget permanently' });
     await expect(warning).toBeVisible();
     await picture(page, 'forget-failed');
@@ -134,4 +135,65 @@ test('freeze companion changes until play resumes and can check for water', asyn
     await button(page, 'My companion').click();
     await button(page, 'Swim').click();
     await expect(page.getByRole('dialog', { name: 'My companion' })).toContainText('Waiting for water');
+});
+
+test('play first and leave each care tool at its trigger', async ({ page }) => {
+    await meet(page);
+    for (const [width, height] of [[480, 320], [320, 480], [390, 844]]) {
+        await page.setViewportSize({ width, height });
+        for (const name of ['Play', 'Tricks', 'Home', 'Personality']) {
+            await expect(button(page, name)).toBeInViewport({ ratio: 1, timeout: 1000 });
+        }
+        await expect(button(page, 'Personality')).toContainText('Curious');
+    }
+    await button(page, 'Play').click();
+    await expect(button(page, 'High five')).toBeFocused();
+    await page.keyboard.press('Enter');
+    await expect(page.getByRole('dialog')).toContainText('High five!');
+    await button(page, 'Back').click();
+    await expect(button(page, 'Play')).toBeFocused();
+    for (const name of ['Tricks', 'Home', 'Personality']) {
+        await button(page, name).press('Enter');
+        await expect(button(page, 'Back')).toBeFocused();
+        await page.keyboard.press('Escape');
+        await expect(button(page, name)).toBeFocused();
+    }
+    await button(page, 'Close').click();
+    await expect(button(page, 'My companion')).toBeFocused();
+});
+
+test('explain the loss and default to keeping a companion', async ({ page }) => {
+    await meet(page);
+    await button(page, 'Fly').click();
+    const forget = button(page, 'Forget companion');
+    for (const cancel of ['Escape', 'Enter']) {
+        await forget.click();
+        await expect(button(page, 'Keep companion')).toBeFocused({ timeout: 1000 });
+        await expect(button(page, 'Confirm forget companion')).toHaveAccessibleDescription(
+            /personality.*favourites.*tricks.*house.*drawing stays/i
+        );
+        await page.keyboard.press(cancel);
+        await expect(forget).toBeFocused();
+    }
+    await page.reload();
+    await button(page, 'Enter world').click();
+    await button(page, 'My companion').click();
+    await expect(page.getByRole('dialog')).toContainText('Flying with you');
+});
+
+test('a repeated tap on Forget in landscape cannot confirm removal', async ({ page }) => {
+    await meet(page);
+    await page.setViewportSize({ width: 480, height: 320 });
+    const forget = button(page, 'Forget companion');
+    await forget.scrollIntoViewIfNeeded();
+    const box = await forget.boundingBox();
+    if (!box) {
+        throw new Error('Missing Forget button');
+    }
+    const x = box.x + box.width / 2;
+    const y = box.y + 5;
+    await page.mouse.click(x, y);
+    await expect(button(page, 'Keep companion')).toBeFocused();
+    await page.mouse.click(x, y);
+    await expect(page.getByRole('dialog', { name: 'My companion' })).toBeVisible({ timeout: 900 });
 });

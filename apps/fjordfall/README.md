@@ -491,7 +491,7 @@ Use **More recipes → Walk** for an automatic back-and-forth path. The two new 
 | --- | --- | --- | --- |
 | ![Naming a companion](first-play/phone-companion-choose.png) | ![A boot at home](first-play/phone-companion-home.png) | ![The boot visiting another project](first-play/phone-companion-guest.png) | ![Home and destination in My companion](first-play/phone-companion-menu.png) |
 
-One companion travels at a time on this browser. You can edit its saved drawing at home. Replacing it or choosing **Forget companion** leaves that drawing in place. A visit adds nothing to the other world’s save or export. Leave clear ground nearby for arrivals. Companions can [guide Rescue and The Lost Lighthouse](#take-a-companion-on-an-adventure). They wait during other games, room play, demos and test previews.
+One companion travels at a time on this browser. You can edit its saved drawing at home. Replacing or forgetting a companion clears its movement, personality, favourites, growth, tricks and house. The drawing stays at home. Choose **Forget companion** to review the loss. **Keep companion** or Escape takes you back safely. Only **Confirm forget companion** removes it. A visit adds nothing to the other world’s save or export. Leave clear ground nearby for arrivals. Companions can [guide Rescue and The Lost Lighthouse](#take-a-companion-on-an-adventure). They wait during other games, room play, demos and test previews.
 
 ### Fly or swim with a companion
 
@@ -693,7 +693,7 @@ Draw something, tap **Make 3D** and choose **Bring to life**. Watch your drawing
 
 ### Get to know a companion
 
-Choose **Companion**, name your drawing, pick a home spot and tap **Meet companion**. Open the paw and choose **Personality**. Try **Greet** with Curious, Playful, Brave and Shy. Try **Pet**, then **Play** and return the **High five**. Only a completed game counts.
+Choose **Companion**, name your drawing, pick a home spot and tap **Meet companion**. Open the paw and choose **Play** for a high five, or **Personality** to get to know your friend. Try **Greet** with Curious, Playful, Brave and Shy. Try **Pet**, then **Play** and return the **High five**. Only a completed game counts.
 
 The favourite is the action you use most. Ties favour Greet, then Pet, then Play. Your choice and counts stay with this companion in this browser across solo visits and adventures. You can change personality without losing a trick or changing how your friend travels. Forgetting or replacing a companion clears its preferences.
 
@@ -703,11 +703,11 @@ The favourite is the action you use most. Ties favour Greet, then Pet, then Play
 
 ### Build a companion home
 
-Draw anything, then choose **Bring to life → Companion**. Pick a flat, open spot for its home. In solo play, open the paw and choose **Build home**.
+Draw anything, then choose **Bring to life → Companion**. Pick a flat, open spot for its home. In solo play, open the paw and choose **Home**.
 
 1. Pick a gable, round or flat roof. Try Berry, Lagoon or Honey paint. The preview shows your own drawing inside.
-2. Choose flowers, a lantern, a tree or a cushion for each side of the porch. **Empty** clears one side. **Save home** puts the cabin at the saved spot. **Cancel** discards your changes.
-3. Choose **Send home** to see your companion rest inside. **Come along** leaves the cabin in place. Visit another solo world and try **Edit home** from there. **Go home** takes you back to the cabin’s world.
+2. Choose flowers, a lantern, a tree or a cushion for each side of the porch. **Empty** clears one side. **Save home** puts the cabin at the saved spot. **Back** discards your changes.
+3. Choose **Send home** to see your companion rest inside. **Come along** leaves the cabin in place. Visit another solo world and try **Home** from there. **Go home** takes you back to the cabin’s world.
 
 | Paint the roof | Decorate the porch | Rest at home | Return after a visit |
 | --- | --- | --- | --- |
@@ -719,7 +719,7 @@ Cabins are scenery in solo play. They take up no object slots, have no collision
 
 ### Teach a companion tricks
 
-Give any drawing a home with **Bring to life → Companion**. In a solo world, open the paw and choose **Teach & play**. Even a companion resting at home can practise on the little stage.
+Give any drawing a home with **Bring to life → Companion**. In a solo world, open the paw and choose **Tricks**. Even a companion resting at home can practise on the little stage.
 
 1. Name a trick **Ripple**. Tap **Hop**, **Wiggle**, **Hop**. Use **Undo** to take back a move or **Preview** to watch the sequence. **Teach trick** saves it and your companion performs it.
 2. Choose **Show Ripple** to see it again. Choose **Copy** to swap roles. Watch the drawing or read the numbered moves. Once you see **Your turn**, tap the same moves. Miss one? Try that move again or choose **Watch again**. Take as long as you like.

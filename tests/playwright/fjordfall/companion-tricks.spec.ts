@@ -21,7 +21,7 @@ async function openTricks(page: Page) {
             'Fjordfall · 0 objects',
             'Meet companion',
             'My companion',
-            'Teach & play'
+            'Tricks'
         ]
     ) {
         await button(page, name).click();
@@ -45,7 +45,7 @@ test('teach a sequence, recall it after a rest and erase it on this device', asy
     await button(page, 'Send home').click();
     await expect(button(page, 'Come along')).toBeEnabled();
     await page.reload();
-    for (const name of ['Enter world', 'My companion', 'Teach & play', 'Show Ripple']) {
+    for (const name of ['Enter world', 'My companion', 'Tricks', 'Show Ripple']) {
         await button(page, name).click();
     }
     await expect(page.getByRole('dialog')).toContainText('2/3 · Wiggle');
@@ -59,11 +59,34 @@ test('teach a sequence, recall it after a rest and erase it on this device', asy
     await expect(button(page, 'Show Ripple')).toHaveCount(0);
     await expect(button(page, 'Hop')).toBeEnabled();
     await page.reload();
-    for (const name of ['Enter world', 'My companion', 'Teach & play']) {
+    for (const name of ['Enter world', 'My companion', 'Tricks']) {
         await button(page, name).click();
     }
     await expect(button(page, 'Show Ripple')).toHaveCount(0);
 });
+
+for (const action of ['Copy', 'Forget']) {
+    test(`Escape from ${action} keeps the unfinished trick and restores focus`, async ({ page }) => {
+        await openTricks(page);
+        const title = page.getByLabel('Trick name');
+        await title.fill('Ripple');
+        await button(page, 'Hop').click();
+        await button(page, 'Teach trick').click();
+        await title.fill('Wave');
+        await button(page, 'Wiggle').click();
+        await button(page, 'Spin').click();
+
+        const trigger = button(page, action + ' Ripple');
+        await trigger.press('Enter');
+        await expect(button(page, action === 'Copy' ? 'Watch again' : 'Keep')).toBeVisible();
+        await page.keyboard.press('Escape');
+        await expect(title).toHaveValue('Wave');
+        await expect(page.getByText('Wiggle · Spin')).toBeVisible();
+        await expect(trigger).toBeFocused();
+        await page.keyboard.press('Escape');
+        await expect(button(page, 'Tricks')).toBeFocused();
+    });
+}
 
 test('copy my own boot with reduced motion, replay a missed turn and celebrate together', async ({ page }) => {
     await page.emulateMedia({ reducedMotion: 'reduce' });
@@ -79,7 +102,7 @@ test('copy my own boot with reduced motion, replay a missed turn and celebrate t
             'Fjordfall · 0 objects',
             'Meet companion',
             'My companion',
-            'Teach & play'
+            'Tricks'
         ]
     ) {
         await button(page, name).click();
@@ -137,7 +160,7 @@ test('retry a temporary lesson and keep repeated moves without overwriting a nam
     await button(page, 'Retry saving').click();
     await expect(button(page, 'Retry saving')).toBeHidden();
     await page.reload();
-    for (const name of ['Enter world', 'My companion', 'Teach & play']) {
+    for (const name of ['Enter world', 'My companion', 'Tricks']) {
         await button(page, name).click();
     }
     await expect(button(page, 'Show Bounce')).toBeEnabled();

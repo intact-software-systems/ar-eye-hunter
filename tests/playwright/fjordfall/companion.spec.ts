@@ -1,5 +1,16 @@
-import { expect, test, type Page } from '@playwright/test';
-import { button, drawBoot, picture, place, worldFile } from './studio-controls.ts';
+import {
+    expect,
+    test,
+    type Page
+} from '@playwright/test';
+
+import {
+    button,
+    drawBoot,
+    picture,
+    place,
+    worldFile
+} from './studio-controls.ts';
 
 async function invite(page: Page, home = 'Fjordfall · 0 objects') {
     await page.goto('/');
@@ -26,6 +37,7 @@ test('invite my boot, send it home and call it back without duplicating it', asy
     await button(page, 'Come along').click();
     await expect(button(page, 'Send home')).toBeVisible();
     await button(page, 'Forget companion').click();
+    await button(page, 'Confirm forget companion').click();
     await button(page, 'Edit world').click();
     expect((await worldFile(page)).world.objects).toHaveLength(1);
 });
