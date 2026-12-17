@@ -87,26 +87,23 @@ describe('the relayed-loss-repair cell', () => {
             expect(toBetween(recipe, `${prefix}-send-${ORIGIN_LOSS_SEQ - 1}`, `${prefix}-send-${ORIGIN_LOSS_SEQ}`)).toContain(arm.commandId);
             const sentPastTheLoss = toBetween(recipe, `${prefix}-send-${ORIGIN_LOSS_SEQ}`, `${prefix}-send-${RELAY_LOSS_SEQ - 1}`);
             expect(sentPastTheLoss.filter((id) => id.includes('-observe-acknowledged-'))).toEqual([]);
-            expect(toCommand(recipe, `${prefix}-assert-origin-loss-acted`)).toMatchObject({
-                source: `resultCache.${release.commandId}.value.acted.rewrite`,
-                operator: 'gte',
-                expected: 1
-            });
+            expect(toIds(recipe).filter((id) => id.includes('-assert-origin-loss'))).toEqual([]);
         });
 
-        it('reads each lost send\'s handle once it ended, within its lifetime, and leaves its end to the assessment', () => {
+        it('reads every handle but the last for as long as its send lives, and leaves a lost send\'s end to the assessment', () => {
             const ids = toIds(recipe);
-            for (let seq = 1; seq <= SENDS; seq += 1) {
+            for (let seq = 1; seq < SENDS; seq += 1) {
                 const lost = seq === ORIGIN_LOSS_SEQ || seq === RELAY_LOSS_SEQ;
                 const observe = `${prefix}-observe-acknowledged-${seq}`;
 
                 expect(ids[ids.indexOf(observe) + 1], `${seq}`).toEqual(lost ? expect.not.stringContaining('-assert-') : `${prefix}-assert-reached-${seq}`);
-                expect(toCommand(recipe, observe).timeoutMs, `${seq}`).toBeGreaterThanOrEqual(lost ? 30_000 : 0);
+                expect(toCommand(recipe, observe).timeoutMs, `${seq}`).toBe(30_000);
             }
+            expect(ids.filter((id) => id.endsWith(`-observe-acknowledged-${SENDS}`) || id.endsWith(`-assert-reached-${SENDS}`))).toEqual([]);
             expect(ids.filter((id) => /-assert-(?:reached|lost)-[35]/.test(id))).toEqual([]);
         });
 
-        it('records, once its track is done, the gap request for the relayed loss and each lost send\'s repair', () => {
+        it('records, once its track is done, each lost send\'s repair, however it was asked', () => {
             const record = toCommand(recipe, `${prefix}-lost-record`);
             const ids = toIds(recipe);
 
@@ -115,18 +112,6 @@ describe('the relayed-loss-repair cell', () => {
                 kind: 'parallel',
                 continueOnFailure: true,
                 groups: [
-                    {
-                        groupId: `request-${RELAY_LOSS_SEQ}`,
-                        commands: [{
-                            commandId: `${prefix}-gap-request-${RELAY_LOSS_SEQ}`,
-                            timeoutMs: 1_000,
-                            match: {
-                                topic: 'rallar.browser.alm.outbound_diagnostics',
-                                contains: `"targetMsgId":"{resultCache.${prefix}-send-${RELAY_LOSS_SEQ + 1}.value.msgId}"`,
-                                payloadFields: { 'data.kind': 'control-admission', 'data.outcome': 'committed', 'data.nackReason': 'gap' }
-                            }
-                        }]
-                    },
                     ...[ORIGIN_LOSS_SEQ, RELAY_LOSS_SEQ].map((seq) => ({
                         groupId: `repair-${seq}`,
                         commands: [{

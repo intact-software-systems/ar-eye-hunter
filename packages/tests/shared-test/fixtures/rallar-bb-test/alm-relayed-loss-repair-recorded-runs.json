@@ -1,5 +1,6 @@
 {
   "rtc49867042089": {
+    "origin": "sender",
     "peers": {
       "receiver": "session-LrNlM4QjflJnc1MHeNnuZuyF",
       "recipient-b": "session-1NdZWVKZJwZP1_Q5o4yJ4OTf",
@@ -14,18 +15,6 @@
       "b98a359a-77ea-41c0-b648-e5ca7a773a45"
     ],
     "results": {
-      "sender-origin-loss-release": {
-        "status": "ok",
-        "value": {
-          "acted": {
-            "drop": 0,
-            "delay": 0,
-            "rewrite": 1,
-            "not-ready": 0,
-            "backpressure": 0
-          }
-        }
-      },
       "sender-observe-acknowledged-3": {
         "status": "ok",
         "value": {
@@ -49,6 +38,20 @@
         1797445211026
       ]
     ],
+    "losses": {
+      "sender": {
+        "arm": 0,
+        "release": 1
+      },
+      "receiver": {
+        "arm": 0,
+        "release": null
+      },
+      "recipient-b": {
+        "arm": 0,
+        "release": null
+      }
+    },
     "events": {
       "sender": [
         {
@@ -62,40 +65,6 @@
             "typeId": "alm.conformance.rtc.relayed-loss-repair",
             "origin": "repair",
             "commitOutcome": "committed"
-          }
-        },
-        {
-          "atEpochMs": 1797445193890,
-          "topic": "rallar.browser.alm.outbound_diagnostics",
-          "data": {
-            "kind": "control-admission",
-            "msgId": "b29b6e21-8178-4315-b4ee-09a5fd7e51b1:0",
-            "typeId": "al.control.nack.v5",
-            "targetMsgId": "b98a359a-77ea-41c0-b648-e5ca7a773a45",
-            "outcome": "committed",
-            "reason": "none",
-            "nackReason": "gap",
-            "nackOrderingKey": "alm-rtc-relayed-loss-repair:sender:session-qTqsYWEmM2Hq6b8Zo0ZRP653:0",
-            "nackGapRequestNumber": 1,
-            "nackLogicalRecipientPeerId": "session-LrNlM4QjflJnc1MHeNnuZuyF",
-            "nackFromPeerId": "session-1NdZWVKZJwZP1_Q5o4yJ4OTf"
-          }
-        },
-        {
-          "atEpochMs": 1797445194976,
-          "topic": "rallar.browser.alm.outbound_diagnostics",
-          "data": {
-            "kind": "control-admission",
-            "msgId": "5bf395c4-2b78-495a-be22-0f35297b84c8:0",
-            "typeId": "al.control.nack.v5",
-            "targetMsgId": "b98a359a-77ea-41c0-b648-e5ca7a773a45",
-            "outcome": "committed",
-            "reason": "none",
-            "nackReason": "gap",
-            "nackOrderingKey": "alm-rtc-relayed-loss-repair:sender:session-qTqsYWEmM2Hq6b8Zo0ZRP653:0",
-            "nackGapRequestNumber": 2,
-            "nackLogicalRecipientPeerId": "session-LrNlM4QjflJnc1MHeNnuZuyF",
-            "nackFromPeerId": "session-1NdZWVKZJwZP1_Q5o4yJ4OTf"
           }
         },
         {
@@ -122,23 +91,6 @@
             "typeId": "alm.conformance.rtc.relayed-loss-repair",
             "origin": "repair",
             "commitOutcome": "committed"
-          }
-        },
-        {
-          "atEpochMs": 1797445199129,
-          "topic": "rallar.browser.alm.outbound_diagnostics",
-          "data": {
-            "kind": "control-admission",
-            "msgId": "91fbeaaf-752a-47d5-8090-f608764adf2a:0",
-            "typeId": "al.control.nack.v5",
-            "targetMsgId": "b98a359a-77ea-41c0-b648-e5ca7a773a45",
-            "outcome": "committed",
-            "reason": "none",
-            "nackReason": "gap",
-            "nackOrderingKey": "alm-rtc-relayed-loss-repair:sender:session-qTqsYWEmM2Hq6b8Zo0ZRP653:0",
-            "nackGapRequestNumber": 3,
-            "nackLogicalRecipientPeerId": "session-LrNlM4QjflJnc1MHeNnuZuyF",
-            "nackFromPeerId": "session-1NdZWVKZJwZP1_Q5o4yJ4OTf"
           }
         },
         {
@@ -282,6 +234,7 @@
     }
   },
   "exposure49867042089": {
+    "origin": "sender",
     "peers": {
       "receiver": "session-drzGU0nkXqYU-P3TBrEFNxmH",
       "recipient-b": "session-FqW4N9TaOkADmeKy20llWB7f",
@@ -296,18 +249,6 @@
       "80d29c99-50af-4a7d-96ed-5072bcc3fae8"
     ],
     "results": {
-      "sender-origin-loss-release": {
-        "status": "ok",
-        "value": {
-          "acted": {
-            "drop": 0,
-            "delay": 0,
-            "rewrite": 1,
-            "not-ready": 0,
-            "backpressure": 0
-          }
-        }
-      },
       "sender-observe-acknowledged-3": {
         "status": "ok",
         "value": {
@@ -330,6 +271,20 @@
         1797445849306
       ]
     ],
+    "losses": {
+      "sender": {
+        "arm": 0,
+        "release": 1
+      },
+      "receiver": {
+        "arm": 0,
+        "release": null
+      },
+      "recipient-b": {
+        "arm": 0,
+        "release": null
+      }
+    },
     "events": {
       "sender": [
         {
@@ -346,40 +301,6 @@
           }
         },
         {
-          "atEpochMs": 1797445813606,
-          "topic": "rallar.browser.alm.outbound_diagnostics",
-          "data": {
-            "kind": "control-admission",
-            "msgId": "80d0e1ce-a527-43f8-980c-1b1a65c1a5af:0",
-            "typeId": "al.control.nack.v5",
-            "targetMsgId": "9617cbb3-3985-4fd6-98bc-3279d8ad95f1",
-            "outcome": "committed",
-            "reason": "none",
-            "nackReason": "gap",
-            "nackOrderingKey": "alm-rtc-relayed-loss-repair:sender:session-zA3DCqNLdMDkox2cce2k2ckN:0",
-            "nackGapRequestNumber": 1,
-            "nackLogicalRecipientPeerId": "session-drzGU0nkXqYU-P3TBrEFNxmH",
-            "nackFromPeerId": "session-drzGU0nkXqYU-P3TBrEFNxmH"
-          }
-        },
-        {
-          "atEpochMs": 1797445823277,
-          "topic": "rallar.browser.alm.outbound_diagnostics",
-          "data": {
-            "kind": "control-admission",
-            "msgId": "dd2ae292-a053-4bd8-831f-b80896ba05e1:0",
-            "typeId": "al.control.nack.v5",
-            "targetMsgId": "9617cbb3-3985-4fd6-98bc-3279d8ad95f1",
-            "outcome": "rejected",
-            "reason": "AL gap NACK names no recipient the receipt still owes",
-            "nackReason": "gap",
-            "nackOrderingKey": "alm-rtc-relayed-loss-repair:sender:session-zA3DCqNLdMDkox2cce2k2ckN:0",
-            "nackGapRequestNumber": 1,
-            "nackLogicalRecipientPeerId": "session-FqW4N9TaOkADmeKy20llWB7f",
-            "nackFromPeerId": "session-drzGU0nkXqYU-P3TBrEFNxmH"
-          }
-        },
-        {
           "atEpochMs": 1797445825321,
           "topic": "rallar.browser.alm.outbound_diagnostics",
           "data": {
@@ -390,57 +311,6 @@
             "typeId": "alm.conformance.rtc.relayed-loss-repair",
             "origin": "repair",
             "commitOutcome": "not-attempted"
-          }
-        },
-        {
-          "atEpochMs": 1797445835750,
-          "topic": "rallar.browser.alm.outbound_diagnostics",
-          "data": {
-            "kind": "control-admission",
-            "msgId": "cadc0801-e11f-4da8-b10a-58e8c01eb1ca:0",
-            "typeId": "al.control.nack.v5",
-            "targetMsgId": "80d29c99-50af-4a7d-96ed-5072bcc3fae8",
-            "outcome": "committed",
-            "reason": "none",
-            "nackReason": "gap",
-            "nackOrderingKey": "alm-rtc-relayed-loss-repair:sender:session-zA3DCqNLdMDkox2cce2k2ckN:0",
-            "nackGapRequestNumber": 1,
-            "nackLogicalRecipientPeerId": "session-FqW4N9TaOkADmeKy20llWB7f",
-            "nackFromPeerId": "session-drzGU0nkXqYU-P3TBrEFNxmH"
-          }
-        },
-        {
-          "atEpochMs": 1797445838435,
-          "topic": "rallar.browser.alm.outbound_diagnostics",
-          "data": {
-            "kind": "control-admission",
-            "msgId": "3428aa1f-25d2-4411-90cf-ae06173c9f13:0",
-            "typeId": "al.control.nack.v5",
-            "targetMsgId": "80d29c99-50af-4a7d-96ed-5072bcc3fae8",
-            "outcome": "committed",
-            "reason": "none",
-            "nackReason": "gap",
-            "nackOrderingKey": "alm-rtc-relayed-loss-repair:sender:session-zA3DCqNLdMDkox2cce2k2ckN:0",
-            "nackGapRequestNumber": 2,
-            "nackLogicalRecipientPeerId": "session-FqW4N9TaOkADmeKy20llWB7f",
-            "nackFromPeerId": "session-drzGU0nkXqYU-P3TBrEFNxmH"
-          }
-        },
-        {
-          "atEpochMs": 1797445841767,
-          "topic": "rallar.browser.alm.outbound_diagnostics",
-          "data": {
-            "kind": "control-admission",
-            "msgId": "da580c99-fecc-444f-ac64-f318533e4377:0",
-            "typeId": "al.control.nack.v5",
-            "targetMsgId": "80d29c99-50af-4a7d-96ed-5072bcc3fae8",
-            "outcome": "committed",
-            "reason": "none",
-            "nackReason": "gap",
-            "nackOrderingKey": "alm-rtc-relayed-loss-repair:sender:session-zA3DCqNLdMDkox2cce2k2ckN:0",
-            "nackGapRequestNumber": 3,
-            "nackLogicalRecipientPeerId": "session-FqW4N9TaOkADmeKy20llWB7f",
-            "nackFromPeerId": "session-drzGU0nkXqYU-P3TBrEFNxmH"
           }
         },
         {
@@ -532,6 +402,7 @@
     }
   },
   "exposureEf1bd616b1": {
+    "origin": "sender",
     "peers": {
       "receiver": "session-oKppT7B3Dw4L5MjGH9y92wAn",
       "recipient-b": "session-0k7qA94gZnt6USAwhZ4jXXlh",
@@ -546,18 +417,6 @@
       "69baf48e-e1ef-4f98-be73-8dbc51289c49"
     ],
     "results": {
-      "sender-origin-loss-release": {
-        "status": "ok",
-        "value": {
-          "acted": {
-            "drop": 0,
-            "delay": 0,
-            "rewrite": 1,
-            "not-ready": 0,
-            "backpressure": 0
-          }
-        }
-      },
       "sender-observe-acknowledged-3": {
         "status": "ok",
         "value": {
@@ -572,6 +431,20 @@
       }
     },
     "failed": [],
+    "losses": {
+      "sender": {
+        "arm": 0,
+        "release": 1
+      },
+      "receiver": {
+        "arm": 0,
+        "release": 0
+      },
+      "recipient-b": {
+        "arm": 0,
+        "release": 1
+      }
+    },
     "events": {
       "sender": [
         {
@@ -598,23 +471,6 @@
             "typeId": "alm.conformance.rtc.relayed-loss-repair",
             "origin": "repair",
             "commitOutcome": "committed"
-          }
-        },
-        {
-          "atEpochMs": 1797456765767,
-          "topic": "rallar.browser.alm.outbound_diagnostics",
-          "data": {
-            "kind": "control-admission",
-            "msgId": "f33267b5-e6dd-4c92-9f9c-56043a27c776:0",
-            "typeId": "al.control.nack.v5",
-            "targetMsgId": "69baf48e-e1ef-4f98-be73-8dbc51289c49",
-            "outcome": "committed",
-            "reason": "none",
-            "nackReason": "gap",
-            "nackOrderingKey": "alm-rtc-relayed-loss-repair:sender:session-bSE98bHKTOdNYz8UPHVwBdia:0",
-            "nackGapRequestNumber": 1,
-            "nackLogicalRecipientPeerId": "session-oKppT7B3Dw4L5MjGH9y92wAn",
-            "nackFromPeerId": "session-0k7qA94gZnt6USAwhZ4jXXlh"
           }
         },
         {
@@ -660,6 +516,209 @@
     },
     "arrivals": {
       "receiver": [
+        1,
+        2,
+        3,
+        4,
+        5,
+        6
+      ],
+      "recipient-b": [
+        1,
+        2,
+        3,
+        4,
+        5,
+        6
+      ]
+    }
+  },
+  "fallbackSender49943124345": {
+    "origin": "sender",
+    "peers": {
+      "receiver": "session-g3u43cEwVywxRx0TAnl1Fbnp",
+      "recipient-b": "session-aoW_tpWggylUjrAa8AhEntOD",
+      "sender": "session-tGMaUCC530lYeoGpsoXmmX7a"
+    },
+    "msgIds": [
+      "f9b9e426-58a1-459c-909c-3dca89e0a465",
+      "45b67079-6fe7-4717-8482-3af46ab4ae22",
+      "f6a61d69-3cfc-41c0-89cf-8a6989618ebd",
+      "a58f07b2-90b4-4f88-9374-3fe717756d67",
+      "f517710f-b979-41e6-9c90-e29cbf70a4d0",
+      "4154d31b-7ebc-45e2-a6c3-d7682e99cd0c"
+    ],
+    "results": {
+      "sender-observe-acknowledged-3": {
+        "status": "ok",
+        "value": {
+          "state": "acknowledged"
+        }
+      },
+      "sender-observe-acknowledged-5": {
+        "status": "ok",
+        "value": {
+          "state": "acknowledged"
+        }
+      }
+    },
+    "failed": [],
+    "losses": {
+      "sender": {
+        "arm": 0,
+        "release": 1
+      },
+      "receiver": {
+        "arm": 0,
+        "release": 1
+      },
+      "recipient-b": {
+        "arm": 0,
+        "release": 0
+      }
+    },
+    "events": {
+      "sender": [
+        {
+          "atEpochMs": 1797469667508,
+          "topic": "rallar.browser.alm.outbound_diagnostics",
+          "data": {
+            "kind": "commit-phases",
+            "lane": "durable",
+            "senderId": "session-tGMaUCC530lYeoGpsoXmmX7a",
+            "msgId": "f6a61d69-3cfc-41c0-89cf-8a6989618ebd",
+            "typeId": "alm.conformance.rtc-with-ws-fallback.relayed-loss-repair",
+            "origin": "repair",
+            "commitOutcome": "committed"
+          }
+        },
+        {
+          "atEpochMs": 1797469674026,
+          "topic": "rallar.browser.alm.outbound_diagnostics",
+          "data": {
+            "kind": "commit-phases",
+            "lane": "durable",
+            "senderId": "session-tGMaUCC530lYeoGpsoXmmX7a",
+            "msgId": "f517710f-b979-41e6-9c90-e29cbf70a4d0",
+            "typeId": "alm.conformance.rtc-with-ws-fallback.relayed-loss-repair",
+            "origin": "repair",
+            "commitOutcome": "committed"
+          }
+        },
+        {
+          "atEpochMs": 1797469674810,
+          "topic": "rallar.browser.alm.outbound_diagnostics",
+          "data": {
+            "kind": "commit-phases",
+            "lane": "durable",
+            "senderId": "session-tGMaUCC530lYeoGpsoXmmX7a",
+            "msgId": "f517710f-b979-41e6-9c90-e29cbf70a4d0",
+            "typeId": "alm.conformance.rtc-with-ws-fallback.relayed-loss-repair",
+            "origin": "repair",
+            "commitOutcome": "committed"
+          }
+        }
+      ],
+      "receiver": [],
+      "recipient-b": []
+    },
+    "arrivals": {
+      "receiver": [
+        1,
+        2,
+        3,
+        4,
+        5,
+        6
+      ],
+      "recipient-b": [
+        1,
+        2,
+        3,
+        4,
+        5,
+        6
+      ]
+    }
+  },
+  "fallbackReceiver49943124345": {
+    "origin": "receiver",
+    "peers": {
+      "receiver": "session-g3u43cEwVywxRx0TAnl1Fbnp",
+      "recipient-b": "session-aoW_tpWggylUjrAa8AhEntOD",
+      "sender": "session-tGMaUCC530lYeoGpsoXmmX7a"
+    },
+    "msgIds": [
+      "907ac130-d8dd-4fd1-b8d0-a687e2b91df0",
+      "1b98e9e0-4c20-49b1-93fb-144f1acdce05",
+      "68160204-bc53-41ad-b4f1-03dac47f8b82",
+      "6af0db8a-bd0f-45ac-906a-c17141233a12",
+      "9ffdb408-70d2-46fc-8420-374b1a37f882",
+      "813bafad-b07b-4f53-a22f-951944108792"
+    ],
+    "results": {
+      "receiver-observe-acknowledged-3": {
+        "status": "ok",
+        "value": {
+          "state": "acknowledged"
+        }
+      },
+      "receiver-observe-acknowledged-5": {
+        "status": "ok",
+        "value": {
+          "state": "acknowledged"
+        }
+      }
+    },
+    "failed": [],
+    "losses": {
+      "sender": {
+        "arm": 1,
+        "release": 1
+      },
+      "receiver": {
+        "arm": 1,
+        "release": 2
+      },
+      "recipient-b": {
+        "arm": 0,
+        "release": 0
+      }
+    },
+    "events": {
+      "sender": [],
+      "receiver": [
+        {
+          "atEpochMs": 1797469689989,
+          "topic": "rallar.browser.alm.outbound_diagnostics",
+          "data": {
+            "kind": "commit-phases",
+            "lane": "durable",
+            "senderId": "session-g3u43cEwVywxRx0TAnl1Fbnp",
+            "msgId": "68160204-bc53-41ad-b4f1-03dac47f8b82",
+            "typeId": "alm.conformance.rtc-with-ws-fallback.relayed-loss-repair",
+            "origin": "repair",
+            "commitOutcome": "committed"
+          }
+        },
+        {
+          "atEpochMs": 1797469690806,
+          "topic": "rallar.browser.alm.outbound_diagnostics",
+          "data": {
+            "kind": "commit-phases",
+            "lane": "durable",
+            "senderId": "session-g3u43cEwVywxRx0TAnl1Fbnp",
+            "msgId": "68160204-bc53-41ad-b4f1-03dac47f8b82",
+            "typeId": "alm.conformance.rtc-with-ws-fallback.relayed-loss-repair",
+            "origin": "repair",
+            "commitOutcome": "not-attempted"
+          }
+        }
+      ],
+      "recipient-b": []
+    },
+    "arrivals": {
+      "sender": [
         1,
         2,
         3,

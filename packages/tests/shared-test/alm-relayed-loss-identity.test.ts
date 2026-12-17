@@ -22,22 +22,22 @@ import { toConformanceInput } from './alm-conformance-test-input.ts';
 const KEY = 'relayed-loss-repair';
 const PREFIX = `alm-rtc-${KEY}`;
 const ROLES: readonly AlmConformanceRole[] = ['sender', 'receiver', 'recipient-b'];
-const NO_LOSS = `${KEY}: no page's armed loss rewrote a frame, so no relay lost a forward.`;
+const NO_LOSS = `${KEY}: no relay's release read more rewrites than its arm, so no relay lost a forward.`;
 
 /**
- * The sender's track of `relayed-loss-repair` in the two hosted jobs of run 49867042089 at f65d490874, which failed at
- * the sender's read of its fifth handle: in `rtc` the far receiver gave the fifth up before the repair reached it and
- * the handle's receipt ran out; in `exposure` the origin admitted the far receiver's first gap request 8.4 s after it
- * was sent and the send's lifetime ended before its repair was stored. Each keeps the cue peer ids, the track's message
- * ids, the sender's recorded results, the events the new records read on each page, each receiver's arrivals of the
- * track by sequence, and each relay's loss as the far receiver's `missing-proof` refusal of a forward from it, which
- * stands for the release the cancelled pages never read.
+ * One origin's track of `relayed-loss-repair` in a hosted job: the cue peer ids, the track's message ids, the origin's
+ * reads of the lost sends' handles, the commands that failed, each page's arm and release counts of its loss for the
+ * track (`null` where the cancelled page never read its release), the events the records read on each page, and each
+ * receiver's arrivals of the track by sequence. The relay loss of a page that never read its release is its far
+ * receiver's `missing-proof` refusal of a forward from it.
  */
 interface RecordedTrack {
+    readonly origin: AlmConformanceRole;
     readonly peers: Readonly<Record<string, string>>;
     readonly msgIds: readonly string[];
     readonly results: Readonly<Record<string, { readonly status: string; readonly value: ApiJsonObject; }>>;
     readonly failed: readonly (readonly [string, number])[];
+    readonly losses: Readonly<Record<string, { readonly arm: number; readonly release: number | null; }>>;
     readonly events: Readonly<Record<string, readonly RecordedEvent[]>>;
     readonly arrivals: Readonly<Record<string, readonly number[]>>;
 }
@@ -83,13 +83,13 @@ function toCommand(recipe: RallarBlackBoxTestRecipe, role: AlmConformanceRole, n
 function toRecordValue(
     record: RallarBlackBoxTestCommand,
     events: readonly RecordedEvent[],
-    msgIds: readonly string[]
+    run: TrackRun
 ): object {
     if (record.kind !== 'parallel') {
         throw new Error(`${record.commandId} is no record.`);
     }
-    const cache = Object.fromEntries(msgIds.map((msgId, index) => {
-        const commandId = `${PREFIX}-sender-send-${index + 1}`;
+    const cache = Object.fromEntries(run.msgIds.map((msgId, index) => {
+        const commandId = `${PREFIX}-${run.origin}-send-${index + 1}`;
         return [commandId, toResult(commandId, { msgId })];
     }));
     const recorded: readonly RallarBlackBoxTestEvent[] = events.map((event, index) => ({
@@ -119,38 +119,50 @@ function toRecordValue(
     };
 }
 
-/** What each page's run of the sender's track gives the assessment. */
+/** What each page's run of one origin's track gives the assessment. */
 interface TrackRun {
+    readonly origin: AlmConformanceRole;
     readonly msgIds: readonly string[];
     /** Each lost send's handle, by sequence. */
     readonly handles: Readonly<Record<number, object>>;
-    readonly originLost: boolean;
-    /** The pages whose forward of the fifth was lost. */
-    readonly relays: readonly AlmConformanceRole[];
+    /** Each page's rewrite counts at the arm and at the release of its loss for this track. */
+    readonly losses: Readonly<Record<string, { readonly arm: number; readonly release: number; }>>;
     readonly events: Readonly<Record<string, readonly RecordedEvent[]>>;
     readonly arrivals: Readonly<Record<string, readonly number[]>>;
 }
 
-/** Every page's recorded run of the sender's track; the pin names the sender's track alone. */
-function toParticipants(run: TrackRun): readonly RecordedAlmConformanceParticipant[] {
+/** The values every page's commands read for one track. */
+function toTrackValues(run: TrackRun, role: AlmConformanceRole, recipe: RallarBlackBoxTestRecipe): readonly [string, object][] {
+    const id = (name: string) => `${PREFIX}-${role}-${name}`;
+    const loss = run.losses[role] ?? { arm: 0, release: 0 };
+    const [arm, release] = role === run.origin ? ['origin-loss', 'origin-loss-release'] : [`relay-loss-${run.origin}`, `relay-loss-${run.origin}-release`];
+    const acted = (rewrite: number) => ({ acted: { rewrite } });
+    if (role === run.origin) {
+        return [
+            ...run.msgIds.map((msgId, index): [string, object] => [id(`send-${index + 1}`), { msgId }]),
+            ...Object.entries(run.handles).map(([seq, value]): [string, object] => [id(`observe-acknowledged-${seq}`), value]),
+            [id(arm), acted(loss.arm)],
+            [id(release), acted(loss.release)],
+            [id('lost-record'), toRecordValue(toCommand(recipe, role, 'lost-record'), run.events[role] ?? [], run)]
+        ];
+    }
+    return [
+        [id(arm), acted(loss.arm)],
+        [id(release), acted(loss.release)],
+        [id(`skip-record-${run.origin}`), toRecordValue(toCommand(recipe, role, `skip-record-${run.origin}`), run.events[role] ?? [], run)]
+    ];
+}
+
+/** Every page's recorded run of the given tracks; the pin names those tracks alone. */
+function toParticipants(runs: readonly TrackRun[]): readonly RecordedAlmConformanceParticipant[] {
     const recipes = toRecipes();
+    const origins = runs.map((run) => run.origin);
     return ROLES.map((role) => {
-        const recipe = role === 'sender' ? toSenderTrackRecipe(recipes.sender) : recipes[role];
+        const recipe = role === 'sender' ? toTrackRecipe(recipes.sender, origins) : recipes[role];
+        const arrivals = runs.flatMap((run) => (run.arrivals[role] ?? []).map((seq) => ({ msgId: run.msgIds[seq - 1] })));
         const values = new Map<string, object>([
-            ...run.msgIds.map((msgId, index): [string, object] => [`${PREFIX}-sender-send-${index + 1}`, { msgId }]),
-            ...Object.entries(run.handles).map(([seq, value]): [string, object] => [`${PREFIX}-sender-observe-acknowledged-${seq}`, value]),
-            [`${PREFIX}-sender-origin-loss-release`, { acted: { rewrite: run.originLost ? 1 : 0 } }],
-            [`${PREFIX}-${role}-relay-loss-sender-release`, { acted: { rewrite: run.relays.includes(role) ? 1 : 0 } }],
-            [`${PREFIX}-sender-lost-record`, toRecordValue(toCommand(recipes.sender, 'sender', 'lost-record'), run.events.sender ?? [], run.msgIds)],
-            ...(role === 'sender' ? [] : [
-                [`${PREFIX}-${role}-skip-record-sender`, toRecordValue(toCommand(recipe, role, 'skip-record-sender'), run.events[role] ?? [], run.msgIds)] as [
-                    string,
-                    object
-                ],
-                [`${PREFIX}-${role}-received-${role === 'recipient-b' ? 13 : 7}`, {
-                    received: (run.arrivals[role] ?? []).map((seq) => ({ msgId: run.msgIds[seq - 1] }))
-                }] as [string, object]
-            ])
+            ...runs.flatMap((run) => toTrackValues(run, role, recipes[role])),
+            [`${PREFIX}-${role}-received-${role === 'recipient-b' ? 13 : 7}`, { received: arrivals }]
         ]);
         return {
             participant: { role, agentId: role, commandId: `${role}-root`, recipe, result: undefined },
@@ -162,32 +174,22 @@ function toParticipants(run: TrackRun): readonly RecordedAlmConformanceParticipa
     });
 }
 
-function toSenderTrackRecipe(sender: RallarBlackBoxTestRecipe): RallarBlackBoxTestRecipe {
-    const pin = sender.metadata?.almRelayedLoss as { readonly tracks: readonly { readonly origin: string; }[]; };
-    return { ...sender, metadata: { ...sender.metadata, almRelayedLoss: { tracks: pin.tracks.filter((track) => track.origin === 'sender') } } };
+function toTrackRecipe(sender: RallarBlackBoxTestRecipe, origins: readonly AlmConformanceRole[]): RallarBlackBoxTestRecipe {
+    const pin = sender.metadata?.almRelayedLoss as { readonly tracks: readonly { readonly origin: AlmConformanceRole; }[]; };
+    return { ...sender, metadata: { ...sender.metadata, almRelayedLoss: { tracks: pin.tracks.filter((track) => origins.includes(track.origin)) } } };
 }
 
-function assess(run: TrackRun): readonly string[] {
-    const participants = toParticipants(run);
+function assess(...runs: readonly TrackRun[]): readonly string[] {
+    const participants = toParticipants(runs);
     return assessAlmRelayedLoss({ sender: participants[0]!, participants });
 }
 
 const MSG_IDS = ['m1', 'm2', 'm3', 'm4', 'm5', 'm6'];
-const RECEIVER = 'session-receiver';
-const RELAY = 'session-relay';
 
 function toEvent(atEpochMs: number, topic: string, data: ApiJsonObject): RecordedEvent {
     return { atEpochMs, topic, data };
 }
 
-const REQUEST = toEvent(10, 'rallar.browser.alm.outbound_diagnostics', {
-    kind: 'control-admission',
-    targetMsgId: 'm6',
-    outcome: 'committed',
-    nackReason: 'gap',
-    nackLogicalRecipientPeerId: RECEIVER,
-    nackFromPeerId: RELAY
-});
 const toRepair = (atEpochMs: number, msgId: string) =>
     toEvent(atEpochMs, 'rallar.browser.alm.outbound_diagnostics', { kind: 'commit-phases', msgId, origin: 'repair', commitOutcome: 'committed' });
 const toSkip = (seq: number): readonly RecordedEvent[] => [
@@ -204,13 +206,13 @@ const toSkip = (seq: number): readonly RecordedEvent[] => [
     })
 ];
 
-/** Both losses repaired: the relay lost recipient-b's forward of the fifth, which the origin then repaired. */
+/** Both losses repaired: the receiver, relaying, lost recipient-b's forward of the fifth, which the origin repaired. */
 const REPAIRED: TrackRun = {
+    origin: 'sender',
     msgIds: MSG_IDS,
     handles: { 3: { state: 'acknowledged' }, 5: { state: 'acknowledged' } },
-    originLost: true,
-    relays: ['receiver'],
-    events: { sender: [toRepair(5, 'm3'), REQUEST, toRepair(11, 'm5')] },
+    losses: { sender: { arm: 0, release: 1 }, receiver: { arm: 0, release: 1 }, 'recipient-b': { arm: 0, release: 0 } },
+    events: { sender: [toRepair(5, 'm3'), toRepair(11, 'm5')] },
     arrivals: { receiver: [1, 2, 3, 4, 5, 6], 'recipient-b': [1, 2, 3, 4, 5, 6] }
 };
 /** The far receiver gave the fifth up before the repair reached it. */
@@ -222,14 +224,17 @@ const GIVEN_UP: TrackRun = {
 };
 
 describe('the relayed loss of relayed-loss-repair', () => {
-    it('names, for each origin\'s track, its sends, both losses, the lost sends\' handles and every page\'s records', () => {
+    it('names, for each origin\'s track, its sends, both losses\' arms and releases, the lost sends\' handles and every page\'s records', () => {
         const id = (role: string, name: string) => `${PREFIX}-${role}-${name}`;
         expect(toRecipes().sender.metadata?.almRelayedLoss).toEqual({
             tracks: [['sender', 'receiver', 'recipient-b'], ['receiver', 'sender', 'recipient-b']].map(([origin, ...hops]) => ({
                 origin,
                 sends: [1, 2, 3, 4, 5, 6].map((seq) => id(origin!, `send-${seq}`)),
-                originLoss: { seq: 3, release: id(origin!, 'origin-loss-release') },
-                relayLoss: { seq: 5, releases: hops.map((role) => ({ role, commandId: id(role, `relay-loss-${origin}-release`) })) },
+                originLoss: { seq: 3, arm: id(origin!, 'origin-loss'), release: id(origin!, 'origin-loss-release') },
+                relayLoss: {
+                    seq: 5,
+                    losses: hops.map((role) => ({ role, arm: id(role, `relay-loss-${origin}`), release: id(role, `relay-loss-${origin}-release`) }))
+                },
                 handles: [3, 5].map((seq) => ({ seq, commandId: id(origin!, `observe-acknowledged-${seq}`) })),
                 record: id(origin!, 'lost-record'),
                 receivers: hops.map((role) => ({
@@ -246,100 +251,136 @@ describe('the relayed loss of relayed-loss-repair', () => {
     });
 
     it.each([
+        ['acknowledged', { state: 'acknowledged' }],
+        ['failed with its receipt exhausted', { state: 'failed', failure: { kind: 'receipt-exhausted' } }]
+    ])('records, without judging it, which end the relayed loss took: repaired, its handle %s', (_name, handle) => {
+        expect(assess({ ...REPAIRED, handles: { ...REPAIRED.handles, 5: handle } })).toEqual([]);
+    });
+
+    it.each([
         ['failed with its receipt exhausted', { state: 'failed', failure: { kind: 'receipt-exhausted' } }],
         ['expired', { state: 'expired', failure: { kind: 'expired' } }]
-    ])('passes a track whose far receiver gave the relayed loss up and was told, its handle %s', (_name, handle) => {
+    ])('records, without judging it, which end the relayed loss took: given up and told, its handle %s', (_name, handle) => {
         expect(assess({ ...GIVEN_UP, handles: { ...GIVEN_UP.handles, 5: handle } })).toEqual([]);
     });
 
+    // a: a relay really lost a forward in some track.
     it('fails when no relay\'s loss rewrote a frame, though the origin lost its own', () => {
-        expect(assess({ ...REPAIRED, relays: [] })).toEqual([NO_LOSS]);
+        expect(assess({ ...REPAIRED, losses: { ...REPAIRED.losses, receiver: { arm: 0, release: 0 } } })).toEqual([NO_LOSS]);
     });
 
-    // The origin's own retry may store the repair before the relayed request is admitted, or before any is sent.
-    it.each([
-        ['before it admitted the relayed gap request', [toRepair(5, 'm3'), toRepair(9, 'm5'), REQUEST]],
-        ['with no gap request admitted', [toRepair(5, 'm3'), toRepair(9, 'm5')]]
-    ])('passes when the origin stored the relayed loss\'s repair %s', (_name, events) => {
-        expect(assess({ ...REPAIRED, events: { sender: events } })).toEqual([]);
+    it('fails when a relay\'s release reads only a rewrite its arm already read, from an earlier loss under the same id', () => {
+        expect(assess({ ...REPAIRED, losses: { ...REPAIRED.losses, receiver: { arm: 1, release: 1 } } })).toEqual([NO_LOSS]);
     });
 
-    it('fails when the origin stored no repair of the relayed loss', () => {
-        expect(assess({ ...REPAIRED, events: { sender: [toRepair(5, 'm3'), REQUEST] } }))
-            .toEqual([`${KEY} sender's track: lost send 5: the origin stored no repair of it.`]);
-    });
-
-    it('fails when the origin stored no repair of its own loss', () => {
-        expect(assess({ ...REPAIRED, events: { sender: [REQUEST, toRepair(11, 'm5')] } }))
-            .toEqual([`${KEY} sender's track: lost send 3: the origin stored no repair of it.`]);
-    });
-
-    it('fails when the gap request for the relayed loss came straight from its receiver', () => {
-        const direct = toEvent(10, REQUEST.topic, { ...REQUEST.data, nackFromPeerId: RECEIVER });
-        expect(assess({ ...REPAIRED, events: { sender: [toRepair(5, 'm3'), direct, toRepair(11, 'm5')] } }))
-            .toEqual([`${KEY} sender's track: lost send 5: the gap request the origin admitted came from its receiver, not through a relay.`]);
-    });
-
+    // b: each send delivered once or given up and told, never both, never neither.
     it('fails when a receiver neither delivered the lost send nor was told it gave it up', () => {
-        expect(assess({ ...GIVEN_UP, events: { ...GIVEN_UP.events, 'recipient-b': toSkip(5).slice(0, 1) } })).toEqual([
-            `${KEY} sender's track: lost send 5: recipient-b neither delivered it nor gave it up and was told.`,
-            `${KEY} sender's track: recipient-b received sends [1, 2, 3, 4, 6], not [1, 2, 3, 4, 5, 6] once each in order.`
+        expect(assess({ ...GIVEN_UP, events: { ...GIVEN_UP.events, 'recipient-b': toSkip(5).slice(0, 1) } }))
+            .toEqual([`${KEY} sender's track: recipient-b delivered send 5 0 times and was not told it was given up.`]);
+    });
+
+    it('fails when a receiver delivered the lost send and was told it gave it up', () => {
+        expect(assess({ ...GIVEN_UP, arrivals: REPAIRED.arrivals }))
+            .toEqual([`${KEY} sender's track: recipient-b delivered send 5 1 times and was told it was given up.`]);
+    });
+
+    it.each([
+        ['missing a send', [1, 2, 3, 5, 6], 4, 0],
+        ['twice', [1, 2, 3, 4, 4, 5, 6], 4, 2]
+    ])('fails when a receiver received the other sends %s', (_name, arrivals, seq, times) => {
+        expect(assess({ ...REPAIRED, arrivals: { ...REPAIRED.arrivals, receiver: arrivals } }))
+            .toEqual([`${KEY} sender's track: receiver delivered send ${seq} ${times} times and was not told it was given up.`]);
+    });
+
+    // c: in order.
+    it('fails when a receiver delivered the sends out of order', () => {
+        expect(assess({ ...REPAIRED, arrivals: { ...REPAIRED.arrivals, receiver: [1, 2, 4, 3, 5, 6] } }))
+            .toEqual([`${KEY} sender's track: receiver delivered sends [1, 2, 4, 3, 5, 6], not in order.`]);
+    });
+
+    // d: the last send reached every receiver.
+    it('fails when a receiver did not deliver the last send', () => {
+        expect(assess({ ...REPAIRED, arrivals: { ...REPAIRED.arrivals, receiver: [1, 2, 3, 4, 5] } })).toEqual([
+            `${KEY} sender's track: receiver delivered send 6 0 times and was not told it was given up.`,
+            `${KEY} sender's track: receiver did not deliver the last send.`
         ]);
     });
 
+    // e: a given-up send's handle never reads acknowledged.
     it('fails when a receiver gave the lost send up and the origin\'s handle still read acknowledged', () => {
         expect(assess({ ...GIVEN_UP, handles: REPAIRED.handles }))
-            .toEqual([`${KEY} sender's track: lost send 5: the origin's handle read acknowledged after a receiver gave it up.`]);
+            .toEqual([`${KEY} sender's track: send 5's handle read acknowledged after a receiver gave it up.`]);
     });
 
+    // f: the origin stored a repair of each send really lost.
     it.each([
-        ['missing a send', [1, 2, 3, 5, 6], '[1, 2, 3, 5, 6]'],
-        ['twice', [1, 2, 3, 4, 4, 5, 6], '[1, 2, 3, 4, 4, 5, 6]'],
-        ['out of order', [1, 2, 4, 3, 5, 6], '[1, 2, 4, 3, 5, 6]']
-    ])('fails when a receiver received the other sends %s', (_name, arrivals, read) => {
-        expect(assess({ ...REPAIRED, arrivals: { ...REPAIRED.arrivals, receiver: arrivals } }))
-            .toEqual([`${KEY} sender's track: receiver received sends ${read}, not [1, 2, 3, 4, 5, 6] once each in order.`]);
+        ['the relayed loss', [toRepair(5, 'm3')], 5],
+        ['its own loss', [toRepair(11, 'm5')], 3]
+    ])('fails when the origin stored no repair of %s', (_name, events, seq) => {
+        expect(assess({ ...REPAIRED, events: { sender: events } }))
+            .toEqual([`${KEY} sender's track: lost send ${seq}: the origin stored no repair of it.`]);
+    });
+
+    it('asks no repair of a send no loss took', () => {
+        expect(assess({ ...REPAIRED, losses: { ...REPAIRED.losses, sender: { arm: 1, release: 1 } }, events: { sender: [toRepair(11, 'm5')] } }))
+            .toEqual([]);
     });
 });
 
-/** The recorded track with each relay's loss read from the far receiver's refusal of a forward from it. */
+/** A recorded track: a page that never read its release lost its forward when its far receiver refused one from it. */
 function toRecordedRun(track: RecordedTrack, change: (run: TrackRun) => TrackRun = (run) => run): TrackRun {
-    const relayOf = (peerId: string) => ROLES.find((role) => track.peers[role] === peerId)!;
-    const relays = Object.values(track.events).flatMap((events) =>
-        events.flatMap((event) =>
-            event.data.kind === 'admission-outcome' && event.data.msgId === track.msgIds[4] ? [relayOf(String(event.data.fromPeerId))] : []
-        )
+    const refusedFrom = (role: string) =>
+        Object.values(track.events).some((events) =>
+            events.some((event) =>
+                event.data.kind === 'admission-outcome' && event.data.msgId === track.msgIds[4] &&
+                event.data.fromPeerId === track.peers[role]
+            )
+        );
+    const losses = Object.fromEntries(
+        Object.entries(track.losses).map(([role, loss]) => [
+            role,
+            { arm: loss.arm, release: loss.release ?? loss.arm + (refusedFrom(role) ? 1 : 0) }
+        ])
     );
+    const handle = (seq: number) => track.results[`${track.origin}-observe-acknowledged-${seq}`]!.value;
     return change({
+        origin: track.origin,
         msgIds: track.msgIds,
-        handles: { 3: track.results['sender-observe-acknowledged-3']!.value, 5: track.results['sender-observe-acknowledged-5']!.value },
-        originLost: (track.results['sender-origin-loss-release']!.value.acted as ApiJsonObject).rewrite === 1,
-        relays,
+        handles: { 3: handle(3), 5: handle(5) },
+        losses,
         events: track.events,
         arrivals: track.arrivals
     });
 }
 
-describe('the recorded rtc job of run 49867042089, sender\'s track', () => {
-    const track = RECORDED.rtc49867042089!;
+describe('the recorded rtc-with-ws-fallback job of run 49943124345 at 97d4c695dd', () => {
+    const sender = RECORDED.fallbackSender49943124345!;
+    const receiver = RECORDED.fallbackReceiver49943124345!;
 
-    it('failed the old read, which required the repair to beat the far receiver\'s give-up', () => {
-        expect(track.failed).toEqual([['sender-assert-lost-5-repaired-before-a-receiver-gave-it-up', expect.any(Number)]]);
-        expect(toRecipes().sender.commands.map((command) => command.commandId))
-            .not.toContain(`${PREFIX}-sender-assert-lost-5-repaired-before-a-receiver-gave-it-up`);
+    it('passes: no loss took the fifth in the receiver\'s track, though the sender\'s count there already read the loss it took in its own', () => {
+        expect(sender.losses.receiver).toEqual({ arm: 0, release: 1 });
+        expect(receiver.losses.sender).toEqual({ arm: 1, release: 1 });
+        expect(receiver.arrivals).toEqual({ sender: [1, 2, 3, 4, 5, 6], 'recipient-b': [1, 2, 3, 4, 5, 6] });
+        expect(assess(toRecordedRun(sender), toRecordedRun(receiver))).toEqual([]);
     });
 
-    it('passes: the relay lost the fifth, the origin repaired it after the relayed request, and the far receiver gave it up', () => {
-        expect(toRecordedRun(track).relays).toEqual(['recipient-b']);
+    it('fails when the receiver\'s own loss of the third took no frame and so no repair is owed, yet a relay\'s did not either', () => {
+        expect(assess(toRecordedRun(receiver))).toEqual([NO_LOSS]);
+    });
+});
+
+describe('the recorded rtc job of run 49867042089 at f65d490874, sender\'s track', () => {
+    const track = RECORDED.rtc49867042089!;
+
+    it('passes: the relay lost the fifth, the origin repaired it, and the far receiver gave it up and was told', () => {
+        expect(track.failed).toEqual([['sender-assert-lost-5-repaired-before-a-receiver-gave-it-up', expect.any(Number)]]);
         expect(track.arrivals.receiver).toEqual([1, 2, 3, 4, 6]);
         expect(assess(toRecordedRun(track))).toEqual([]);
     });
 
     it('fails without the relay\'s loss', () => {
-        expect(assess(toRecordedRun(track, (run) => ({ ...run, relays: [] })))).toEqual([
-            NO_LOSS,
-            `${KEY} sender's track: receiver received sends [1, 2, 3, 4, 6], not [1, 2, 3, 4, 5, 6] once each in order.`
-        ]);
+        const losses = { sender: track.losses.sender!, receiver: { arm: 0, release: 0 }, 'recipient-b': { arm: 0, release: 0 } };
+        expect(assess(toRecordedRun(track, (run) => ({ ...run, losses })))).toEqual([NO_LOSS]);
     });
 
     it('fails when no repair is stored', () => {
@@ -349,47 +390,27 @@ describe('the recorded rtc job of run 49867042089, sender\'s track', () => {
             `${KEY} sender's track: lost send 5: the origin stored no repair of it.`
         ]);
     });
-
-    it('fails when the far receiver neither delivered the fifth nor gave it up', () => {
-        const events = { ...track.events, receiver: track.events.receiver!.filter((event) => event.data.kind === 'admission-outcome') };
-        expect(assess(toRecordedRun(track, (run) => ({ ...run, events })))).toEqual([
-            `${KEY} sender's track: lost send 5: receiver neither delivered it nor gave it up and was told.`,
-            `${KEY} sender's track: receiver received sends [1, 2, 3, 4, 6], not [1, 2, 3, 4, 5, 6] once each in order.`
-        ]);
-    });
 });
 
-describe('the recorded exposure job of run 49867042089, sender\'s track', () => {
+/**
+ * The origin's repair of a really lost send is the one demand a correct run can miss: on the slow exposure runner of
+ * run 49867042089 the origin admitted the relayed gap request 13.1 s after the lost send and stored no repair before
+ * the send's 30 s lifetime ended, its repair claim running only at page teardown.
+ */
+describe('the recorded exposure job of run 49867042089 at f65d490874, sender\'s track', () => {
     const track = RECORDED.exposure49867042089!;
 
-    it('failed the old read on the fifth handle, which expired, and fails the new records: no repair of the fifth was stored', () => {
-        expect(track.failed).toEqual([['sender-assert-reached-5', expect.any(Number)]]);
+    it('fails only for the repair of the fifth, which the slow origin never stored', () => {
         expect(track.results['sender-observe-acknowledged-5']!.value).toEqual({ state: 'expired', failure: { kind: 'expired' } });
         expect(assess(toRecordedRun(track))).toEqual([`${KEY} sender's track: lost send 5: the origin stored no repair of it.`]);
     });
 });
 
-/**
- * The sender's track of `relayed-loss-repair` in the exposure job at ef1bd616b1 (1185-hosted-diagnosis-2.md), whose
- * after-run assessment failed: the origin's own retry stored the repair of the fifth 659 ms before it admitted the far
- * receiver's gap request through the relay, and both receivers delivered every send.
- */
 describe('the recorded exposure job at ef1bd616b1, sender\'s track', () => {
     const track = RECORDED.exposureEf1bd616b1!;
 
-    it('passes: the origin repaired the fifth before it admitted the relayed request, and both receivers delivered it', () => {
-        const [repair, request] = track.events.sender!.filter((event) => event.data.msgId === track.msgIds[4] || event.data.targetMsgId === track.msgIds[5]);
-        expect(request!.atEpochMs - repair!.atEpochMs).toBe(659);
+    it('passes: the origin repaired the fifth and both receivers delivered it', () => {
         expect(track.arrivals).toEqual({ receiver: [1, 2, 3, 4, 5, 6], 'recipient-b': [1, 2, 3, 4, 5, 6] });
         expect(assess(toRecordedRun(track))).toEqual([]);
-    });
-
-    it('fails without a stored repair of the fifth', () => {
-        const events = {
-            ...track.events,
-            sender: track.events.sender!.filter((event) => event.data.msgId !== track.msgIds[4])
-        };
-        expect(assess(toRecordedRun(track, (run) => ({ ...run, events }))))
-            .toEqual([`${KEY} sender's track: lost send 5: the origin stored no repair of it.`]);
     });
 });
