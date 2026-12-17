@@ -266,6 +266,33 @@ describe('the position: the highest known sequence below the lowest open gap', (
     ])('$name', expectArrival);
 });
 
+describe('an arrival far along its conversation', () => {
+    // A page addressed rarely on a long track: the copy's prior is the page's own position, however far the copy is.
+    it.each([10 ** 4, 10 ** 7, 2 ** 32 + 10, 2 ** 40])('takes copy %i, whose prior is the position', (seq) => {
+        expectArrival({
+            name: `copy ${seq}`,
+            before: conversation(1, [], []),
+            copy: { seq, priorSeq: 1 },
+            status: 'omitted',
+            after: conversation(seq, [], []),
+            releasableSeqs: [],
+            missingRanges: []
+        });
+    });
+
+    it('holds a far copy whose prior lies in an open gap, the gap kept only to that prior', () => {
+        expectArrival({
+            name: 'far copy in a gap',
+            before: conversation(1, [5], [[2, 4]]),
+            copy: { seq: 2 ** 40, priorSeq: 3 },
+            status: 'gap',
+            after: conversation(1, [5, 2 ** 40], [[2, 3]]),
+            releasableSeqs: [],
+            missingRanges: [[2, 3]]
+        });
+    });
+});
+
 describe('the limits an arrival is refused at', () => {
     it('refuses a copy that would ask for more than the repair window', () => {
         expect(computeALSessionArrival({
