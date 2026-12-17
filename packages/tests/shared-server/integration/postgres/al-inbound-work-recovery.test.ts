@@ -44,7 +44,8 @@ describe('Postgres inbound ordered work recovery', () => {
         const trackKey = toALOrderingTrackKey(secondMessage)!;
         await first.admitIncomingMessage(secondMessage, SCOPED_WS_SOURCE);
 
-        // A gap retains no deliverable work, so the settled queue is read beside the fence that holds it.
+        // A gap retains no deliverable work, only its renewal timer, so the settled queue is read beside the fence that
+        // holds it.
         await waitForSettledInboundWork(firstStores);
         await expect.poll(() => firstStore.readBufferedRelease({ trackKey, seq: 2, nowMs: Date.now() }))
             .toBeDefined();
@@ -184,15 +185,16 @@ describe('Postgres inbound ordered work recovery', () => {
 });
 
 /**
- * Delivery no longer runs inside admission: wait until every retained row reaches a terminal status.
- * Scoped to this namespace because a Postgres queue reports keys for the whole shared table.
+ * Delivery no longer runs inside admission: wait until every retained row but a gap's renewal timer reaches a terminal
+ * status. At a session the timer waits for the gap's give-up (D1109). Scoped to this namespace because a Postgres
+ * queue reports keys for the whole shared table.
  */
 async function waitForSettledInboundWork(stores: ALInboundRuntimeStores): Promise<void> {
     const typeId = toALInboundWorkType(stores.admissionStore.namespace, 'ws');
     await expect.poll(async () => {
         for (const status of NOT_COMPLETED_RETRYABLE_STATUSES) {
-            const page = await stores.workQueue.readWorkPage({ typeId, status, maxToRead: 1, order: 'key', cursor: null });
-            if (page.entries.length > 0) {
+            const page = await stores.workQueue.readWorkPage({ typeId, status, maxToRead: 100, order: 'key', cursor: null });
+            if (page.entries.some((entry) => !entry.key.contextId.startsWith('renew-gap'))) {
                 return false;
             }
         }
