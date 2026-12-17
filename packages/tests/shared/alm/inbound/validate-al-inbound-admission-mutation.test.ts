@@ -91,7 +91,7 @@ describe('validateALInboundAdmissionMutation invalid control value', () => {
             ]
         });
 
-        const issues = validateALInboundAdmissionMutation(mutation, toBundle());
+        const issues = validateALInboundAdmissionMutation(mutation, toBundle(), 'witnessed');
 
         expect(issues).toEqual(['Inbound admission candidate has an invalid control value']);
     });
@@ -114,7 +114,7 @@ describe('validateALInboundAdmissionMutation invalid control value', () => {
             ]
         });
 
-        const issues = validateALInboundAdmissionMutation(mutation, toBundle());
+        const issues = validateALInboundAdmissionMutation(mutation, toBundle(), 'witnessed');
 
         expect(issues).toEqual(['Inbound admission candidate has an invalid control value']);
     });
@@ -129,7 +129,7 @@ describe('validateALInboundAdmissionMutation claim', () => {
             expireAtTimestamp: 1_000
         };
 
-        expect(validateALInboundAdmissionMutation(mutation, toBundle()))
+        expect(validateALInboundAdmissionMutation(mutation, toBundle(), 'witnessed'))
             .toEqual(['Inbound admission candidate writes outside its original observations']);
     });
 
@@ -144,7 +144,8 @@ describe('validateALInboundAdmissionMutation claim', () => {
         expect(
             validateALInboundAdmissionMutation(
                 { kind: 'set-claim', claimKey, holderPeerId: SENDER_ID, expireAtTimestamp: 1_000 },
-                observed
+                observed,
+                'witnessed'
             )
         ).toEqual([]);
     });
@@ -205,7 +206,7 @@ describe('validateALInboundAdmissionMutation delivery progress', () => {
     }
 
     it('moves the progress past a copy its admission witnessed', () => {
-        expect(validateALInboundAdmissionMutation(progress, toMovingBundle([moved, progress]))).toEqual([]);
+        expect(validateALInboundAdmissionMutation(progress, toMovingBundle([moved, progress]), 'witnessed')).toEqual([]);
     });
 
     it('refuses that step beside a buffered slot: an admission that retains its copy witnessed nothing', () => {
@@ -236,7 +237,7 @@ describe('validateALInboundAdmissionMutation delivery progress', () => {
             expireAtTimestamp: 1_000
         };
 
-        expect(validateALInboundAdmissionMutation(progress, toMovingBundle([moved, slot, progress])))
+        expect(validateALInboundAdmissionMutation(progress, toMovingBundle([moved, slot, progress]), 'witnessed'))
             .toEqual(['Inbound admission candidate writes outside its original observations']);
     });
 
@@ -286,8 +287,8 @@ describe('validateALInboundAdmissionMutation delivery progress', () => {
             expireAtTimestamp: 1_000
         });
 
-        expect(validateALInboundAdmissionMutation(toSlot(9), toMovingBundle([toSlot(9)]))).toEqual([]);
-        expect(validateALInboundAdmissionMutation(toSlot(8), toMovingBundle([toSlot(8)])))
+        expect(validateALInboundAdmissionMutation(toSlot(9), toMovingBundle([toSlot(9)]), 'witnessed')).toEqual([]);
+        expect(validateALInboundAdmissionMutation(toSlot(8), toMovingBundle([toSlot(8)]), 'witnessed'))
             .toEqual(['Inbound admission candidate has a buffered slot whose completion reaches below its own sequence']);
     });
 
@@ -330,15 +331,27 @@ describe('validateALInboundAdmissionMutation delivery progress', () => {
         const deletedElsewhere: ALInboundAdmissionMutation = { kind: 'delete-buffered', trackKey, seq: 5 };
         const outside = ['Inbound admission candidate writes outside its original observations'];
 
-        expect(validateALInboundAdmissionMutation(mark('replaced', SENDER_ID), toReplacingBundle([deleted, mark('replaced', SENDER_ID)])))
+        expect(validateALInboundAdmissionMutation(mark('replaced', SENDER_ID), toReplacingBundle([deleted, mark('replaced', SENDER_ID)]), 'witnessed'))
             .toEqual([]);
-        expect(validateALInboundAdmissionMutation(mark('replaced', SENDER_ID), toReplacingBundle([mark('replaced', SENDER_ID)])))
+        expect(validateALInboundAdmissionMutation(mark('replaced', SENDER_ID), toReplacingBundle([mark('replaced', SENDER_ID)]), 'witnessed'))
             .toEqual(outside);
-        expect(validateALInboundAdmissionMutation(mark('another-message', SENDER_ID), toReplacingBundle([deleted, mark('another-message', SENDER_ID)])))
+        expect(
+            validateALInboundAdmissionMutation(
+                mark('another-message', SENDER_ID),
+                toReplacingBundle([deleted, mark('another-message', SENDER_ID)]),
+                'witnessed'
+            )
+        )
             .toEqual(outside);
-        expect(validateALInboundAdmissionMutation(mark('replaced', SENDER_ID), toReplacingBundle([deletedElsewhere, mark('replaced', SENDER_ID)])))
+        expect(validateALInboundAdmissionMutation(mark('replaced', SENDER_ID), toReplacingBundle([deletedElsewhere, mark('replaced', SENDER_ID)]), 'witnessed'))
             .toEqual(outside);
-        expect(validateALInboundAdmissionMutation(mark('replaced', 'another-sender'), toReplacingBundle([deleted, mark('replaced', 'another-sender')])))
+        expect(
+            validateALInboundAdmissionMutation(
+                mark('replaced', 'another-sender'),
+                toReplacingBundle([deleted, mark('replaced', 'another-sender')]),
+                'witnessed'
+            )
+        )
             .toEqual(outside);
     });
 });

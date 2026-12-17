@@ -16,7 +16,7 @@ import {
     computeALSupersedenceObservation,
     type ALSupersedenceAcceptance
 } from '../compute-al-supersedence-observation.ts';
-import { computeALInboundWaitedSeq, toALInboundBufferedPriorSeqs } from './admission/al-inbound-delivery-progress.ts';
+import { toALInboundBufferedPriorSeqs } from './admission/al-inbound-delivery-progress.ts';
 import { isALInboundDeliveringPlan } from './admission/al-inbound-not-subscribed-plan.ts';
 import { toALOrderingTrackStartInput } from './admission/is-al-ordering-track-start-owed.ts';
 import {
@@ -41,6 +41,7 @@ import type { ALInboundOrderedDelivery } from './al-inbound-ordered-delivery.ts'
 import type { ALInboundResolvedDeliverySnapshot } from './al-inbound-ordering-validation.ts';
 import { toALInboundSourcePeerId } from './al-inbound-source-validation.ts';
 import { toALInboundFirstAdmission, type ALInboundLiveIdMarkerRead } from './lane/al-inbound-live-id-marker.ts';
+import { toALSessionLiveHeldWaitedSeqs } from './session-conversation/al-session-conversation-read.ts';
 import { toALObservedOrderingSnapshot } from './session-conversation/al-session-conversation.ts';
 
 export interface ALInboundPlannerSnapshot {
@@ -259,10 +260,7 @@ function toALInboundArrivalHeldCopies(
     if (read.orderingObserver === 'addressed') {
         return {
             bufferedPriorSeqs: {},
-            liveHeldWaitedSeqs: Object.fromEntries(read.bufferedSnapshots.map((copy) => [
-                copy.seq,
-                computeALInboundWaitedSeq(copy.plan.orderingRuntime, copy.seq)
-            ]))
+            liveHeldWaitedSeqs: toALSessionLiveHeldWaitedSeqs(read.bufferedSnapshots)
         };
     }
     return {

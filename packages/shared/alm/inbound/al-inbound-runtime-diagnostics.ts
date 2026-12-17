@@ -311,6 +311,19 @@ export type ALInboundRuntimeDiagnosticsEvent =
         & ALMessageTraceOrNull
     )
     | Readonly<{
+        /**
+         * A session lane's look at one conversation (`look`) or its list of them (`list`) failed, and runs again after a
+         * second; or the list left out one ordering row that does not decode (`listed-row`). Other conversations and the
+         * lane's rows go on.
+         */
+        kind: 'session-look-failed';
+        workerId: string;
+        stage: 'look' | 'list' | 'listed-row';
+        /** The conversation's track; null for a list that failed whole. */
+        trackKey: string | null;
+        error: string;
+    }>
+    | Readonly<{
         kind: 'rotation-alive';
         /** The store pair of the lane that states it; only the IndexedDB lane's timings describe the runner. */
         lane: ALStoreDurability;

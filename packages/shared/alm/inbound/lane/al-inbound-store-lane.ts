@@ -79,7 +79,7 @@ import {
     createALInboundConversationLook,
     type ALInboundConversationLook
 } from '../session-conversation/al-session-conversation-look.ts';
-import { toEarliestALInboundReadyAtMs, type ALInboundRotationPage } from './al-inbound-rotation-page.ts';
+import type { ALInboundRotationPage } from './al-inbound-rotation-page.ts';
 import { toALInboundSuccessionResult } from './claim-al-inbound-ordered-successor.ts';
 import {
     AL_INBOUND_ROTATION_WINDOW_UNOPENED,
@@ -385,11 +385,11 @@ export class ALInboundStoreLane {
      */
     private async readNextReadyAtMs(port: ALWorkQueuePort, nowMs: number): Promise<number | undefined> {
         this.evictWhenDue();
-        return await this.readiness.readOpenedStore(async () =>
-            toEarliestALInboundReadyAtMs(
-                await this.workSelector.readNextReadyAtMs(port, nowMs),
-                await this.conversationLook.readNextLookAtMs(nowMs)
-            ), undefined);
+        return await this.readiness.readOpenedStore(
+            () =>
+                this.conversationLook.readNextReadyAtMs(() => this.workSelector.readNextReadyAtMs(port, nowMs), nowMs),
+            undefined
+        );
     }
 
     /** The memory pair has no eviction loop of its own: its round sweeps it, at most once per interval. */

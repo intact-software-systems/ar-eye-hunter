@@ -50,6 +50,7 @@ import {
     type ALInboundOrderingTracksReport
 } from './admission/evict-al-inbound-ordering-tracks-past-cap.ts';
 import type { ALOrderingObserver } from './admission/resolve-al-ordering-observer-role.ts';
+import type { ALInboundProgressMoves } from './admission/validate-al-inbound-admission-mutation.ts';
 import { validateALInboundCommitBundle } from './admission/validate-al-inbound-commit-bundle.ts';
 import { writeALInboundMessageOwnerUndelivered } from './admission/write-al-inbound-message-owner-undelivered.ts';
 import {
@@ -104,7 +105,7 @@ import {
 } from './lane/al-inbound-live-id-marker.ts';
 import {
     readALSessionConversationListings,
-    type ALSessionConversationListing,
+    type ALSessionConversationList,
     type ALSessionConversationStore
 } from './session-conversation/al-session-conversation-read.ts';
 
@@ -924,20 +925,25 @@ class ProviderBackedALInboundAdmissionStore implements ALInboundAdmissionStore {
         return mutations;
     }
 
-    async commitBundle(
-        bundle: ALInboundCommitBundle
+    async commitBundle(bundle: ALInboundCommitBundle): Promise<'committed' | 'conflict' | 'expired'> {
+        return await this.commitValidated(bundle, 'witnessed');
+    }
+
+    async commitConversationStep(step: ALInboundCommitBundle): Promise<'committed' | 'conflict' | 'expired'> {
+        return await this.commitValidated(step, 'passed');
+    }
+
+    private async commitValidated(
+        bundle: ALInboundCommitBundle,
+        progressMoves: ALInboundProgressMoves
     ): Promise<'committed' | 'conflict' | 'expired'> {
         if (bundle.mutations.length === 0 && bundle.durableEffects.length === 0) {
             return 'committed';
         }
-        const validated = validateALInboundCommitBundle(bundle, this.namespace);
+        const validated = validateALInboundCommitBundle(bundle, this.namespace, progressMoves);
         if (validated.left) {
             throw new TypeError(validated.left.message);
         }
-        return await this.commitConversationStep(validated.right!);
-    }
-
-    async commitConversationStep(bundle: ALInboundCommitBundle): Promise<'committed' | 'conflict' | 'expired'> {
         const status = await this.writeConditionally(
             (transaction) => this.writeCommitBundle(transaction, bundle),
             bundle.admissionExpiresAtMs
@@ -990,7 +996,7 @@ class ProviderBackedALInboundAdmissionStore implements ALInboundAdmissionStore {
         toALInboundDeliveredMarkers(mutations).forEach((marker) => this.deliveredMarkers?.record(marker));
     }
 
-    async listConversations(nowMs: number): Promise<readonly ALSessionConversationListing[]> {
+    async listConversations(nowMs: number): Promise<ALSessionConversationList> {
         const input = { prefix: this.toOrderingPrefix(), orderingTrackTtlMs: this.orderingTrackTtlMs, nowMs };
         return await readALSessionConversationListings(this.backend, input);
     }

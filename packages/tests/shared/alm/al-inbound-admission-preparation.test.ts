@@ -384,7 +384,7 @@ describe('inbound admission preparation boundary', () => {
             gapRenewalStretch: 1,
             retriedCopyNextHopPeerIds: []
         });
-        expect(validateALInboundCommitBundle(candidate, prepared.read.namespace).left?.code).toBe('oversized');
+        expect(validateALInboundCommitBundle(candidate, prepared.read.namespace, 'witnessed').left?.code).toBe('oversized');
 
         const runtime = new ALInboundMessageRuntime({
             ...createRuntimeDependencies(stores),
@@ -443,7 +443,7 @@ describe('inbound admission preparation boundary', () => {
                 gapRenewalStretch: 1,
                 retriedCopyNextHopPeerIds: []
             });
-            expect(validateALInboundCommitBundle(candidate, prepared.read.namespace).left?.code).toBe('oversized');
+            expect(validateALInboundCommitBundle(candidate, prepared.read.namespace, 'witnessed').left?.code).toBe('oversized');
 
             freshnessEnabled = true;
             const result = await runtime.admitIncomingMessage(message, {

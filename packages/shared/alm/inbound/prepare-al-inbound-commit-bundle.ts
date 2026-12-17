@@ -12,6 +12,7 @@ import type { ResourceEntry } from '../../queuebox/ResourceEntry.ts';
 import { computeALInboundWitnessedCompletedThrough } from './admission/al-inbound-delivery-progress.ts';
 import type {
     ALInboundAdmissionMutation,
+    ALInboundAdmissionObservations,
     ALInboundBufferedReleaseReadDto,
     ALInboundCommitBundle,
     ALInboundDurableEffect,
@@ -314,7 +315,11 @@ function computeDeliveryOwnerMutations(
         const pending = mutations[pendingIndex];
         if (pending?.kind === 'set-buffered') {
             // This bundle also writes the owner row of the slot it is creating, so its expiry already covers it.
-            mutations[pendingIndex] = toDeliveryOwnerMutation(pending.snapshot, effect, effect.expireAtTimestamp);
+            mutations[pendingIndex] = toALInboundDeliveryOwnerMutation(
+                pending.snapshot,
+                effect.effectId,
+                effect.expireAtTimestamp
+            );
             continue;
         }
         const stored = snapshots.find((candidate) => ownsDeliverySlot(payload, candidate));
@@ -323,9 +328,9 @@ function computeDeliveryOwnerMutations(
         }
         // A slot must never outlive the owner row it names; only that row's own bundle re-extends it.
         mutations.push(
-            toDeliveryOwnerMutation(
+            toALInboundDeliveryOwnerMutation(
                 stored,
-                effect,
+                effect.effectId,
                 Math.min(effect.expireAtTimestamp, stored.ownerRetainUntilMs)
             )
         );
@@ -333,9 +338,10 @@ function computeDeliveryOwnerMutations(
     return mutations;
 }
 
-function toDeliveryOwnerMutation(
+/** `snapshot`'s slot, owned by the delivery row `effectId`, until `expireAtTimestamp`. */
+export function toALInboundDeliveryOwnerMutation(
     snapshot: ALInboundOrderedDeliverySnapshot,
-    effect: ALInboundDurableEffectWrite,
+    effectId: string,
     expireAtTimestamp: number
 ): ALInboundAdmissionMutation {
     return {
@@ -348,7 +354,7 @@ function toDeliveryOwnerMutation(
             carrier: snapshot.carrier,
             copyCarriers: snapshot.copyCarriers,
             completesThrough: snapshot.completesThrough,
-            delivery: { effectId: effect.effectId }
+            delivery: { effectId }
         },
         expireAtTimestamp
     };
@@ -381,20 +387,46 @@ function computeDeliveryProgressRetention(
     const witnessed = read.orderingAcceptance.observation.status === 'witnessed'
         ? read.orderingAcceptance.nextSnapshot
         : undefined;
-    return [{
+    return [toALInboundDeliveryProgressRetention({
+        observed,
+        completedThrough: witnessed === undefined ? completedThrough : computeALInboundWitnessedCompletedThrough({
+            completedThrough,
+            previousPosition: read.observations.ordering?.snapshot?.lastContiguousSeq ?? 0,
+            witnessedPosition: witnessed.lastContiguousSeq
+        }),
+        nowMs: read.nowMs,
+        orderingTrackTtlMs: read.orderingTrackTtlMs,
+        slots: buffered
+    })];
+}
+
+export interface ToALInboundDeliveryProgressRetentionInput {
+    /** The progress row as the bundle read it. */
+    readonly observed: NonNullable<ALInboundAdmissionObservations['deliveryProgress']>;
+    readonly completedThrough: number;
+    readonly nowMs: number;
+    readonly orderingTrackTtlMs: number;
+    /** The slots the bundle writes on the track. */
+    readonly slots: readonly ALInboundAdmissionMutation[];
+}
+
+/** The track's progress at `completedThrough`, kept as long as the track and every slot the bundle writes on it. */
+export function toALInboundDeliveryProgressRetention(
+    input: ToALInboundDeliveryProgressRetentionInput
+): ALInboundAdmissionMutation {
+    const { observed } = input;
+    return {
         kind: 'set-delivery-progress',
         trackKey: observed.trackKey,
         value: {
-            completedThrough: witnessed === undefined ? completedThrough : computeALInboundWitnessedCompletedThrough({
-                completedThrough,
-                previousPosition: read.observations.ordering?.snapshot?.lastContiguousSeq ?? 0,
-                witnessedPosition: witnessed.lastContiguousSeq
-            }),
+            completedThrough: input.completedThrough,
             expireAtTimestamp: Math.max(
                 observed.value?.expireAtTimestamp ?? 0,
-                read.nowMs + read.orderingTrackTtlMs,
-                ...buffered.map((mutation) => mutation.expireAtTimestamp)
+                input.nowMs + input.orderingTrackTtlMs,
+                ...input.slots.flatMap((mutation) =>
+                    mutation.kind === 'set-buffered' ? [mutation.expireAtTimestamp] : []
+                )
             )
         }
-    }];
+    };
 }

@@ -1,0 +1,154 @@
+import type { ALDeliveryCarrier } from '../../../al-contracts/al-control-value-codec.ts';
+import { LatestRepository } from '../../../cache/LatestRepository.ts';
+import { toError } from '../../../resilience/to-error.ts';
+import type { ALInboundMessageReference } from '../al-inbound-canonical-message.ts';
+import type { ALInboundRuntimeDiagnosticsSink } from '../al-inbound-runtime-diagnostics.ts';
+import type { ALSessionConversationStore } from './al-session-conversation-read.ts';
+import type { ALSessionConversation } from './al-session-conversation.ts';
+import { computeALSessionLookAtMs } from './compute-al-session-conversation.ts';
+
+/** How often a lane lists its conversations again, so a memory it was not told of is right within this. */
+export const AL_SESSION_CONVERSATION_LIST_INTERVAL_MS = 3_000;
+/** How long a lane waits to look again at a conversation whose look failed or lost twice, or to list after a failed list. */
+export const AL_SESSION_LOOK_RETRY_MS = 1_000;
+
+export namespace ALSessionLookMemory {
+    export interface Dependencies {
+        readonly admissionStore: Pick<ALSessionConversationStore, 'listConversations'>;
+        /** The carrier of the lane that remembers: only its own gaps ask. */
+        readonly carrier: ALDeliveryCarrier;
+        readonly diagnostics: ALInboundRuntimeDiagnosticsSink | undefined;
+        readonly workerId: string;
+    }
+
+    /** When a lane next looks at a conversation, and the copy its lowest gap names, whose rows the look's guard reads. */
+    export interface Look {
+        readonly atMs: number;
+        readonly message: ALInboundMessageReference;
+        /** The look before this one lost its commit: a second loss waits `AL_SESSION_LOOK_RETRY_MS`. */
+        readonly lostCommit: boolean;
+    }
+}
+
+/**
+ * One lane's memory of when to look at each of its session's conversations. It is lowered from each record this lane's
+ * admissions and looks write, and replaced by a list of every record: at the first probe, after another tab's commit,
+ * `AL_SESSION_CONVERSATION_LIST_INTERVAL_MS` after the last list, and once the clock moved back past it. A memory that
+ * is wrong costs at most one list interval. A list that fails keeps the memory and lists again after a second.
+ */
+export class ALSessionLookMemory {
+    private readonly dependencies: ALSessionLookMemory.Dependencies;
+    private readonly looks = new LatestRepository<string, ALSessionLookMemory.Look>();
+    /** When the lane lists next; `undefined` lists at the next probe. */
+    private nextListAtMs: number | undefined;
+    private listedAtMs = Number.NEGATIVE_INFINITY;
+
+    constructor(dependencies: ALSessionLookMemory.Dependencies) {
+        this.dependencies = dependencies;
+    }
+
+    /** The earliest look this lane remembers, or its next list. */
+    async readNextLookAtMs(nowMs: number): Promise<number> {
+        const nextListAtMs = await this.listWhenDue(nowMs);
+        return Math.min(nextListAtMs, ...this.looks.readAllValues().map((look) => look.atMs));
+    }
+
+    /** The conversations due at `nowMs`, by track, after a list if one is due. */
+    async readDueLooks(nowMs: number): Promise<readonly (readonly [string, ALSessionLookMemory.Look])[]> {
+        await this.listWhenDue(nowMs);
+        return [...this.looks.entriesView()].flatMap(([trackKey, value]) => {
+            const look = value.read();
+            return look !== undefined && look.atMs <= nowMs ? [[trackKey, look] as const] : [];
+        });
+    }
+
+    /** Another tab committed: the next probe lists every record again. */
+    forget(): void {
+        this.nextListAtMs = undefined;
+    }
+
+    /** The record's next look, named by its lowest gap's copy; a record with no gap is forgotten. */
+    rememberRecord(trackKey: string, conversation: ALSessionConversation, nowMs: number): void {
+        this.rememberAt(
+            trackKey,
+            conversation,
+            computeALSessionLookAtMs(conversation, this.dependencies.carrier, nowMs)
+        );
+    }
+
+    /** The record's next look at `atMs`; with no time or no gap, forgotten. */
+    rememberAt(trackKey: string, conversation: ALSessionConversation, atMs: number | undefined): void {
+        const [lowest] = conversation.gaps;
+        if (atMs === undefined || lowest === undefined) {
+            this.looks.delete(trackKey);
+            return;
+        }
+        this.looks.set(trackKey, { atMs, message: lowest.message, lostCommit: false });
+    }
+
+    /** A look that lost its commit looks again at once the first time, then after a second. */
+    rememberLostCommit(trackKey: string, look: ALSessionLookMemory.Look, nowMs: number): void {
+        const atMs = look.lostCommit ? nowMs + AL_SESSION_LOOK_RETRY_MS : nowMs;
+        this.looks.set(trackKey, { ...look, atMs, lostCommit: true });
+    }
+
+    /** A look that failed is reported and looks again after a second. */
+    rememberFailure(trackKey: string, look: ALSessionLookMemory.Look, error: unknown, nowMs: number): void {
+        this.report('look', trackKey, error);
+        this.looks.set(trackKey, { ...look, atMs: nowMs + AL_SESSION_LOOK_RETRY_MS });
+    }
+
+    forgetLook(trackKey: string): void {
+        this.looks.delete(trackKey);
+    }
+
+    /** When the lane lists next, after listing now if that is due. */
+    private async listWhenDue(nowMs: number): Promise<number> {
+        if (this.nextListAtMs !== undefined && nowMs < this.nextListAtMs && nowMs >= this.listedAtMs) {
+            return this.nextListAtMs;
+        }
+        this.listedAtMs = nowMs;
+        try {
+            const listed = await this.dependencies.admissionStore.listConversations(nowMs);
+            const waiting = new Map([...this.looks.entriesView()].map(([trackKey, value]) => [trackKey, value.read()]));
+            this.looks.clearAll();
+            for (const { trackKey, conversation } of listed.conversations) {
+                this.rememberListed(trackKey, conversation, waiting.get(trackKey), nowMs);
+            }
+            for (const refused of listed.refused) {
+                this.report('listed-row', refused.trackKey, refused.error);
+            }
+            this.nextListAtMs = nowMs + AL_SESSION_CONVERSATION_LIST_INTERVAL_MS;
+        }
+        catch (error) {
+            this.report('list', null, error);
+            this.nextListAtMs = nowMs + AL_SESSION_LOOK_RETRY_MS;
+        }
+        return this.nextListAtMs;
+    }
+
+    /** A listed record keeps the wait its look set after a failure, a block or a lost commit, and whether it lost: a list cuts neither short. */
+    private rememberListed(
+        trackKey: string,
+        conversation: ALSessionConversation,
+        waiting: ALSessionLookMemory.Look | undefined,
+        nowMs: number
+    ): void {
+        this.rememberRecord(trackKey, conversation, nowMs);
+        const listed = this.looks.read(trackKey);
+        if (listed !== undefined && waiting !== undefined) {
+            const atMs = waiting.atMs > nowMs ? Math.max(listed.atMs, waiting.atMs) : listed.atMs;
+            this.looks.set(trackKey, { ...listed, atMs, lostCommit: waiting.lostCommit });
+        }
+    }
+
+    private report(stage: 'look' | 'list' | 'listed-row', trackKey: string | null, error: unknown): void {
+        this.dependencies.diagnostics?.({
+            kind: 'session-look-failed',
+            workerId: this.dependencies.workerId,
+            stage,
+            trackKey,
+            error: toError(error).message
+        });
+    }
+}

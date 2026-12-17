@@ -5,7 +5,7 @@ import {
 import type { ALSeqRange } from '../../../al-contracts/al-runtime.ts';
 import { computeALSeqRangeDifference, computeALSeqRangeUnion } from '../../../al-contracts/al-seq-range.ts';
 import { isALOrderingInformativePrior } from '../admission/is-al-ordering-track-start-owed.ts';
-import type { ALSessionConversation, ALSessionGap } from './al-session-conversation.ts';
+import type { ALSessionConversation, ALSessionGap, ALSessionGapAsk } from './al-session-conversation.ts';
 
 /** A copy as its conversation's rule reads it: its sequence, and the prior its record names for this session. */
 export interface ALSessionArrival {
@@ -125,6 +125,8 @@ export interface ComputeALSessionDueInput {
 /** One ask a look sends for a gap: the gap as the record held it, and the number of its request. */
 export interface ALSessionDueAsk {
     readonly gap: ALSessionGap;
+    /** The gap's own ask: a gap that allows no repair never asks. */
+    readonly ask: ALSessionGapAsk;
     readonly requestNumber: number;
 }
 
@@ -259,7 +261,10 @@ export function computeALSessionLookAtMs(
 }
 
 /** Whether a lane of `carrier` asks for `gap`: the gap is its own, allows a repair and has an ask time left. */
-function asksOver(gap: ALSessionGap, carrier: ALSessionGap['carrier']): boolean {
+function asksOver(
+    gap: ALSessionGap,
+    carrier: ALSessionGap['carrier']
+): gap is ALSessionGap & Readonly<{ ask: ALSessionGapAsk; }> {
     return gap.carrier === carrier && gap.ask !== null && gap.dueAtMs.length > 1;
 }
 
@@ -274,7 +279,7 @@ function toDueAsk(gap: ALSessionGap, carrier: ALSessionGap['carrier'], nowMs: nu
         return [];
     }
     const spent = AL_MESSAGE_RESOURCE_LIMITS.gapRenewalIntervalsMs.length - gap.dueAtMs.length;
-    return [{ gap, requestNumber: AL_FIRST_GAP_RENEWAL_REQUEST_NUMBER + spent + passed - 1 }];
+    return [{ gap, ask: gap.ask, requestNumber: AL_FIRST_GAP_RENEWAL_REQUEST_NUMBER + spent + passed - 1 }];
 }
 
 function toAskedGap(gap: ALSessionGap, nowMs: number): ALSessionGap {

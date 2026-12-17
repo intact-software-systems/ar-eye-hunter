@@ -1225,7 +1225,7 @@ function toRelayedNackReason(reason: ALNackPayload['reason']): ALRelayedNackReas
 /** Computes a retried hop copy at the relay, then validates and commits its bundle, as the admission runtime does. */
 async function commitRetriedCopy(store: ALInboundAdmissionStore, msg: ALMessage): Promise<ALInboundCommitBundle> {
     const bundle = await computeArrival(store, toRetriedHopCopy(msg), { peer: RELAY_PEER, carrier: 'rtc' });
-    expect(validateALInboundCommitBundle(bundle, store.namespace).left).toBeUndefined();
+    expect(validateALInboundCommitBundle(bundle, store.namespace, 'witnessed').left).toBeUndefined();
     expect(await store.commitBundle(bundle)).toBe('committed');
     return bundle;
 }

@@ -122,7 +122,7 @@ describe('signALInboundReceiptControls', () => {
         expect(signed.durableEffects.filter((_, at) => at !== index))
             .toEqual(bundle.durableEffects.filter((_, at) => at !== index));
         expect(signed.mutations).toEqual(bundle.mutations);
-        expect(validateALInboundCommitBundle(signed, NAMESPACE).right).toBeDefined();
+        expect(validateALInboundCommitBundle(signed, NAMESPACE, 'witnessed').right).toBeDefined();
     });
 
     it('leaves a control whose sign failed out, writes one receipt-sign diagnostic and keeps a bundle the store validates', async () => {
@@ -151,7 +151,7 @@ describe('signALInboundReceiptControls', () => {
             reason: 'sign-failed: refused',
             ...toALMessageTrace(marked.msg)
         }]);
-        expect(validateALInboundCommitBundle(signed, NAMESPACE).right).toBeDefined();
+        expect(validateALInboundCommitBundle(signed, NAMESPACE, 'witnessed').right).toBeDefined();
         expect(signed.mutations).toEqual(bundle.mutations);
     });
 
@@ -169,7 +169,7 @@ describe('signALInboundReceiptControls', () => {
 
         expect(signed.durableEffects).toEqual(bundle.durableEffects);
         expect(events.map((event) => event.kind)).toEqual(['receipt-sign']);
-        expect(validateALInboundCommitBundle(signed, NAMESPACE).right).toBeDefined();
+        expect(validateALInboundCommitBundle(signed, NAMESPACE, 'witnessed').right).toBeDefined();
     });
 });
 

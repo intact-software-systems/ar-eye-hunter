@@ -244,7 +244,7 @@ export class ALInboundOrderedDelivery {
         if (delivery === undefined) {
             throw new TypeError('Inbound planner delivered a superseded copy');
         }
-        const validated = validateALInboundCommitBundle(computed, read.namespace);
+        const validated = validateALInboundCommitBundle(computed, read.namespace, 'witnessed');
         if (validated.left) {
             throw new NonRetryableException(validated.left.message);
         }
@@ -331,7 +331,7 @@ export class ALInboundOrderedDelivery {
             mutations: [],
             effects: [toResyncRequiredNackEffect(msg, read, ordering)]
         });
-        const validated = validateALInboundCommitBundle(computed, read.namespace);
+        const validated = validateALInboundCommitBundle(computed, read.namespace, 'witnessed');
         if (validated.left) {
             throw new NonRetryableException(validated.left.message);
         }

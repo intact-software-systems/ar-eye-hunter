@@ -1,5 +1,11 @@
 import { isALOrderingSnapshotLive } from '../../../al-contracts/al-runtime.ts';
+import {
+    decodeALAdmissionValue,
+    readALAdmissionVerdict,
+    type ALAdmissionCorruptionError
+} from '../../al-admission-decoder.ts';
 import type { ALAdmissionWorkBackend } from '../../al-admission-work-backend.ts';
+import { computeALInboundWaitedSeq } from '../admission/al-inbound-delivery-progress.ts';
 import type {
     ALInboundAdmissionMutation,
     ALInboundCommitBundle,
@@ -36,14 +42,26 @@ export interface ALSessionConversationListing {
     readonly conversation: ALSessionConversation;
 }
 
+/** One list of a session's conversations: every live record, and the ordering rows left out because they do not decode. */
+export interface ALSessionConversationList {
+    readonly conversations: readonly ALSessionConversationListing[];
+    readonly refused: readonly ALSessionRefusedListing[];
+}
+
+/** An ordering row the list left out: its own track's admissions are refused as its read is (`ALAdmissionCorruptionError`). */
+export interface ALSessionRefusedListing {
+    readonly trackKey: string;
+    readonly error: ALAdmissionCorruptionError;
+}
+
 /** What a session's look lists and commits through the inbound store. */
 export interface ALSessionConversationStore {
     /** Every live conversation record a session holds, in one list of the ordering rows. */
-    listConversations(nowMs: number): Promise<readonly ALSessionConversationListing[]>;
+    listConversations(nowMs: number): Promise<ALSessionConversationList>;
 
     /**
-     * A look's step, guarded by the track read it was computed from as an admission's bundle is by its read; the rules
-     * an admission's bundle answers for what it writes are not a look's.
+     * A look's step, guarded by the track read it was computed from and validated as an admission's bundle is, but for
+     * its progress, which moves past the sequences the look gives up (`ALInboundProgressMoves` `passed`).
      */
     commitConversationStep(step: ALInboundCommitBundle): Promise<'committed' | 'conflict' | 'expired'>;
 }
@@ -65,16 +83,36 @@ export function toALSessionConversationRead(
     };
 }
 
+/** The sequence each held copy waits on, by the copy's sequence: what a session's due and arrival rules read of them. */
+export function toALSessionLiveHeldWaitedSeqs(
+    buffered: readonly Pick<ALInboundResolvedDeliverySnapshot, 'seq' | 'plan'>[]
+): Readonly<Record<number, number>> {
+    return Object.fromEntries(
+        buffered.map((copy) => [copy.seq, computeALInboundWaitedSeq(copy.plan.orderingRuntime, copy.seq)])
+    );
+}
+
 /** The live conversation records among a store's ordering rows, each by the track its key names after `prefix`. */
 export async function readALSessionConversationListings(
     backend: Pick<ALAdmissionWorkBackend, 'readWithin'>,
     input: Readonly<{ prefix: string; orderingTrackTtlMs: number; nowMs: number; }>
-): Promise<readonly ALSessionConversationListing[]> {
+): Promise<ALSessionConversationList> {
     const { prefix, orderingTrackTtlMs, nowMs } = input;
-    const rows = await backend.readWithin((session) => session.list(prefix, decodeALInboundOrderingSnapshot));
-    return rows.flatMap((row) =>
-        isALSessionConversation(row.value) && isALOrderingSnapshotLive(row.value, orderingTrackTtlMs, nowMs)
-            ? [{ trackKey: row.key.slice(prefix.length), conversation: row.value }]
-            : []
-    );
+    const rows = await backend.readWithin((session) => session.list(prefix, (value: unknown) => value));
+    const decoded = await Promise.all(rows.map(async (row) => ({
+        trackKey: row.key.slice(prefix.length),
+        verdict: await readALAdmissionVerdict(() =>
+            decodeALAdmissionValue(row.value, row.key, decodeALInboundOrderingSnapshot)
+        )
+    })));
+    return {
+        conversations: decoded.flatMap(({ trackKey, verdict }) =>
+            isALSessionConversation(verdict.right) && isALOrderingSnapshotLive(verdict.right, orderingTrackTtlMs, nowMs)
+                ? [{ trackKey, conversation: verdict.right }]
+                : []
+        ),
+        refused: decoded.flatMap(({ trackKey, verdict }) =>
+            verdict.left === undefined ? [] : [{ trackKey, error: verdict.left }]
+        )
+    };
 }

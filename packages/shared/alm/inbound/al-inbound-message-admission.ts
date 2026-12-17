@@ -250,7 +250,7 @@ export class ALInboundMessageAdmission {
             this.getAttemptRouting(decision),
             this.dependencies.gapRenewalStretch
         );
-        const validated = validateALInboundCommitBundle(bundle, read.namespace);
+        const validated = validateALInboundCommitBundle(bundle, read.namespace, 'witnessed');
         if (validated.left) {
             return Either.ofLeft(validated.left);
         }
