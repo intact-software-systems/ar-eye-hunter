@@ -2,7 +2,6 @@ import type { ALDeliveryCarrier } from '../../al-contracts/al-control-value-code
 import { EntityStatus, NOT_COMPLETED_RETRYABLE_STATUSES } from '../../queuebox/ResourceEntry.ts';
 import { jsonEquals } from '../../repository/state-utils.ts';
 import { toError } from '../../resilience/to-error.ts';
-import type { ALAdmissionBackend } from '../al-admission-backend.ts';
 import { ALAdmissionCorruptionError } from '../al-admission-decoder.ts';
 import type {
     ALAdmissionReadSession,
@@ -51,6 +50,7 @@ export interface ALInboundOrderedDeliveryRead {
     readonly predecessor: ALInboundDeliveryPredecessor | undefined;
 }
 
+/** What a delivery waits on: a delivery row still to run (`effect`), or nothing it can wait on (`resync-required`). */
 export type ALInboundDeliveryPredecessor =
     | { readonly kind: 'effect'; }
     | { readonly kind: 'resync-required'; };
@@ -290,25 +290,22 @@ export class ALInboundDurableEffectStore {
 
     /**
      * What a delivery waits on when the sequence it waits on, `waited.seq`, has no stored slot: that sequence while the
-     * track has not reached it. Once the track passed it, no delivery will complete it: a newer message of its key
-     * deleted it, or it expired. The WS server steps over it (`undefined`, D1106); a session is answered
-     * `resync-required`, as is either observer once the track itself is gone.
+     * track has not reached it. Once the track passed it, no delivery will complete it: it expired, or a newer message of
+     * its key deleted it. The delivery steps over it (`undefined`, D1106, and at a session D1109, where the completion
+     * states the skip), and is answered `resync-required` once the track itself is gone.
      */
     private async readOrderingPredecessor(
-        database: Pick<ALAdmissionBackend, 'read'>,
+        session: ALAdmissionReadSession,
         waited: ALInboundOrderedDeliveryInput
     ): Promise<ALInboundDeliveryPredecessor | undefined> {
-        const ordering = await database.read(
+        const ordering = await session.read(
             `${this.namespace}:ordering:${waited.trackKey}`,
             decodeALInboundOrderingSnapshot
         );
         if (ordering === undefined) {
             return { kind: 'resync-required' };
         }
-        if (ordering.lastContiguousSeq < waited.seq) {
-            return { kind: 'effect' };
-        }
-        return waited.observer === 'every-track' ? undefined : { kind: 'resync-required' };
+        return ordering.lastContiguousSeq < waited.seq ? { kind: 'effect' } : undefined;
     }
 
     private async readDeliveryPredecessor(

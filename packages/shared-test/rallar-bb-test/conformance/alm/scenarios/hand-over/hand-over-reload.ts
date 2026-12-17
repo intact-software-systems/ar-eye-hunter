@@ -27,6 +27,7 @@ import {
 import { toRecoveryTtlMs } from '../../alm-conformance-session-commands.ts';
 import { toCommandId, toConnectionName, toScenarioTypeId } from '../../alm-conformance-step-identities.ts';
 import type { AlmReloadCheckpoint } from '../../alm-reload-pair.ts';
+import { HOP_ORDERED } from '../../cell/to-alm-cell-skip-guard.ts';
 import {
     toAlmReloadCheckpoint,
     toReloadCommand,
@@ -64,6 +65,7 @@ export const handOverReload: AlmConformanceScenarioDefinition = {
     carriers: ALM_CONFORMANCE_FALLBACK_CARRIERS,
     roles: ['sender', 'receiver'],
     laneFamily: 'two-agent',
+    hopOrdering: HOP_ORDERED,
     toSenderCommands: (sender) => toHandOverReloadSenderCommands(sender, 'local-outbox'),
     toRecipientCommands: (receiver) => toHandOverReloadReceiverCommands(receiver, 'local-outbox'),
     toReloadCheckpoint: (step) => toHandOverReloadCheckpoint(step, `assert-admitted-${STREAM_LENGTH}`)

@@ -1,5 +1,6 @@
 import type {
     BlackBoxRallarConnectDiagnostics,
+    BlackBoxRallarEvent,
     BlackBoxRallarWsSendDiagnostics
 } from '@shared-test/black-box-runner/browser/rallar-browser-runtime/black-box-rallar-operation-contracts.ts';
 import type { BlackBoxRallarRuntime } from '@shared-test/black-box-runner/browser/rallar-browser-runtime/black-box-rallar-runtime-contract.ts';
@@ -425,6 +426,47 @@ it('emits received WebSocket payloads and releases their subscription on close',
     expect(facade.records.wsMessageUnsubscribeCount).toBe(1);
 });
 
+it('states each ordering track break as a diagnostic when the connect records them, and stops listening on close', async () => {
+    const page = listenForTrackBreaks();
+    const runtime = await loadRuntime();
+    await runtime.connect({
+        connection: 'aliceRtc',
+        actor: 'alice',
+        roomId: 'bb-group',
+        roomRef,
+        rallar: {
+            apiBaseUrl: 'https://api.example.test',
+            username: 'alice',
+            password: 'secret',
+            applicationId: 'app-1',
+            workspaceId: 'workspace-a',
+            roomRef,
+            transport: 'messages.rtc',
+            typeId: 'chat.message',
+            topicId: 'chat',
+            trackBreakListener: 'record'
+        }
+    });
+
+    page.tell(SKIPPED_BREAK);
+
+    expect(readTrackBreakDiagnostics()).toEqual([
+        expect.objectContaining({ kind: 'diagnostic', connection: 'aliceRtc', data: SKIPPED_BREAK })
+    ]);
+    await runtime.close();
+    page.tell(SKIPPED_BREAK);
+    expect(readTrackBreakDiagnostics()).toHaveLength(1);
+});
+
+it('states no track break when the connect records none', async () => {
+    const page = listenForTrackBreaks();
+    await loadConnectedMessageRuntime('messages.rtc');
+
+    page.tell(SKIPPED_BREAK);
+
+    expect(readTrackBreakDiagnostics()).toEqual([]);
+});
+
 it('emits typed channel deliveries once per selector, with the roster a room send carried, and releases their subscription on close', async () => {
     const { runtime } = await loadConnectedMessageRuntime();
 
@@ -541,6 +583,40 @@ it('leaves a realtime connection without any typed inbound subscription', async 
     expect(facade.records.typedWsListeners).toEqual([]);
     expect(facade.records.typedRtcListeners).toEqual([]);
 });
+
+/** A skip of 2 and 3 on bob's `chat` conversation, as the page's track break listener tells it. */
+const SKIPPED_BREAK = {
+    kind: 'skipped',
+    orderingKey: 'chat',
+    senderId: 'bob-session',
+    epoch: 0,
+    fromSeq: 2,
+    throughSeq: 3,
+    reason: 'gave-up',
+    carrier: 'rtc'
+} as const;
+
+/** The page's track break listeners, as the product keeps them: each one told every break until it unsubscribes. */
+function listenForTrackBreaks(): { readonly tell: (trackBreak: typeof SKIPPED_BREAK) => void; } {
+    const listeners = new Set<Parameters<typeof facade.behavior.onOrderingTrackBreak>[0]>();
+    facade.behavior.onOrderingTrackBreak.mockImplementation((listener) => {
+        listeners.add(listener);
+        return () => {
+            listeners.delete(listener);
+        };
+    });
+    return {
+        tell: (trackBreak) => {
+            for (const listener of [...listeners]) {
+                listener(trackBreak);
+            }
+        }
+    };
+}
+
+function readTrackBreakDiagnostics(): readonly BlackBoxRallarEvent[] {
+    return events.filter((event) => event.topic === 'rallar.browser.messages.ordering_track_break');
+}
 
 async function loadConnectedMessageRuntime(
     transport?: 'messages.rtc' | 'messages.ws'

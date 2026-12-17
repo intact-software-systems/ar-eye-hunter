@@ -134,7 +134,7 @@ describe('ordering repair conformance scenarios', () => {
     );
 
     it.each(ALM_CONFORMANCE_CARRIERS)('gives every %s repair scenario identities no other scenario of the run shares', (carrier) => {
-        const scenarios = createAlmConformanceRecipes({ ...toConformanceInput(carrier), recoveryOwner: 'record' });
+        const scenarios = createAlmConformanceRecipes({ ...toConformanceInput(carrier), trackBreakListener: 'record' });
         const isRepair = (scenario: AlmConformanceScenario) => (REPAIR_SCENARIO_IDS as readonly string[]).includes(scenario.scenarioId);
         const others = new Set(scenarios.filter((scenario) => !isRepair(scenario)).flatMap(toMintedIdentities));
         const own = scenarios.filter(isRepair).flatMap(toMintedIdentities);
@@ -169,11 +169,13 @@ describe('ordering-gap-repair', () => {
                 'ensure-group',
                 'ensure-member',
                 'connect',
+                'skipped-before',
                 'received-1',
                 'received-3',
                 ...(carrier === 'ws' ? [] : ['release-buffered-track', 'release-buffered-3']),
                 'received-4',
-                'stats'
+                'stats',
+                'assert-none-skipped'
             ]);
         }
     );
@@ -351,15 +353,19 @@ describe('repair-exhausted', () => {
         for (const recipient of [receiver, recipientB!]) {
             const role = recipient === receiver ? 'receiver' : 'recipient-b';
             const cue = `alm-${carrier}-repair-exhausted-cues-${role}-cue-${role}-delivered-1`;
+            // Over ws the server holds the third and fourth behind the second; over rtc each receiver, a browser
+            // session, gives the second up, states the skip and delivers the third and fourth (D1109).
             expect(toCommandNames(recipient)).toEqual([
                 'ensure-group',
                 'ensure-member',
                 'connect',
+                ...(carrier === 'ws' ? ['skipped-before'] : []),
                 'received-1',
                 cue,
                 `${cue}-sent`,
-                'received-2',
-                'stats'
+                ...(carrier === 'ws' ? ['received-2'] : ['gave-up-2', 'received-3', 'received-4']),
+                'stats',
+                ...(carrier === 'ws' ? ['assert-none-skipped'] : [])
             ]);
         }
         expect(
@@ -387,9 +393,11 @@ describe('repair-exhausted', () => {
                 const cueSend = recipient.commands.find((command) => command.commandId === cueId);
                 const cueWait = sender.commands.find((command) => command.commandId === cueWaits[role === 'receiver' ? 0 : 1]);
 
-                // Each recipient cues once its first arrival is read, and before its absence window opens.
-                expect(names.slice(names.indexOf('received-1'), names.indexOf('received-2') + 1))
-                    .toEqual(['received-1', cueId, `${cueId}-sent`, 'received-2']);
+                // Each recipient cues once its first arrival is read, and before its absence window opens, or over rtc
+                // before it waits for its give-up of the second.
+                const next = carrier === 'ws' ? 'received-2' : 'gave-up-2';
+                expect(names.slice(names.indexOf('received-1'), names.indexOf(next) + 1))
+                    .toEqual(['received-1', cueId, `${cueId}-sent`, next]);
                 const payload = { marker: 'repair-exhausted-cues', carrier, cue: `${role}-delivered-1` };
                 expect(cueSend).toMatchObject({ kind: 'messages.send', carrier: 'ws', payload });
                 // The cue rides a type of its own, so neither receiver's arrival count reads it.
@@ -553,6 +561,7 @@ describe('repair-exhausted', () => {
                 'ensure-group',
                 'ensure-member',
                 'connect',
+                'skipped-before',
                 'received-1',
                 recipientCue,
                 `${recipientCue}-sent`,
@@ -561,15 +570,16 @@ describe('repair-exhausted', () => {
                 'no-omitted',
                 'no-before-entry',
                 'no-stale',
-                'stats'
+                'stats',
+                'assert-none-skipped'
             ]);
             expect(findCommand(recipient, 'received-4')).toMatchObject({ kind: 'messages.received', count: 4, absent: false, ascendingBy: 'seq' });
             expect(findCommand(recipient, 'received-5')).toMatchObject({ kind: 'messages.received', count: 5, absent: true });
         }
     });
 
-    it.each(REPAIR_EXHAUSTED_CARRIERS)('proves both %s receivers delivered the first send only', (carrier) => {
-        const { receiver, recipientB } = findScenario(toConformanceInput(carrier), 'repair-exhausted');
+    it('proves both ws receivers delivered the first send only: the server holds the rest behind the second', () => {
+        const { receiver, recipientB } = findScenario(toConformanceInput('ws'), 'repair-exhausted');
 
         expect(recipientB).toBeDefined();
         for (const recipient of [receiver, recipientB!]) {
@@ -577,78 +587,109 @@ describe('repair-exhausted', () => {
             expect(findCommand(recipient, 'received-2')).toMatchObject({ kind: 'messages.received', count: 2, absent: true });
         }
     });
+
+    it('proves both rtc receivers gave the second up, then delivered the third and fourth after the first, in order, and nothing more', () => {
+        const { receiver, recipientB } = findScenario(toConformanceInput('rtc'), 'repair-exhausted');
+
+        expect(recipientB).toBeDefined();
+        for (const recipient of [receiver, recipientB!]) {
+            expect(findCommand(recipient, 'received-1')).toMatchObject({ kind: 'messages.received', count: 1, absent: false });
+            expect(findCommand(recipient, 'gave-up-2')).toEqual({
+                kind: 'wait',
+                commandId: `${recipient.recipeId}-gave-up-2`,
+                match: {
+                    kind: 'diagnostic',
+                    topic: INBOUND_DIAGNOSTICS_TOPIC,
+                    payloadPath: 'data',
+                    contains: '"trackKey":"alm-rtc-repair-exhausted:',
+                    payloadFields: { 'data.kind': 'ordering-skip', 'data.fromSeq': 2, 'data.throughSeq': 2, 'data.reason': 'gave-up' },
+                    sinceCommandIdPrefix: `${recipient.recipeId}-`
+                },
+                timeoutMs: 27_000
+            });
+            expect(findCommand(recipient, 'received-3')).toMatchObject({ kind: 'messages.received', count: 3, absent: false, ascendingBy: 'seq' });
+            expect(findCommand(recipient, 'received-4')).toMatchObject({ kind: 'messages.received', count: 4, absent: true });
+        }
+    });
 });
 
-describe('ordering-resync observes the recovery owner', () => {
-    it.each(ALM_CONFORMANCE_CARRIERS)('installs the recording owner on the %s receiver\'s connect when the lane records', (carrier) => {
-        const { sender, receiver } = findScenario({ ...toConformanceInput(carrier), recoveryOwner: 'record' }, 'ordering-resync');
+describe('ordering-resync observes the track break listener', () => {
+    it.each(ALM_CONFORMANCE_CARRIERS)('installs the recording listener on the %s receiver\'s connect when the lane records', (carrier) => {
+        const { sender, receiver } = findScenario({ ...toConformanceInput(carrier), trackBreakListener: 'record' }, 'ordering-resync');
 
-        expect(findCommand(receiver, 'connect')).toMatchObject({ kind: 'rtc.connect', rallar: { recoveryOwner: 'record' } });
-        expect(findCommand(sender, 'connect')).not.toMatchObject({ rallar: { recoveryOwner: 'record' } });
+        expect(findCommand(receiver, 'connect')).toMatchObject({ kind: 'rtc.connect', rallar: { trackBreakListener: 'record' } });
+        expect(findCommand(sender, 'connect')).not.toMatchObject({ rallar: { trackBreakListener: 'record' } });
     });
 
-    it.each(['rtc', 'rtc-with-ws-fallback'] as const)('waits for the %s receiver\'s owner invocation and its cursor, before the absence proof', (carrier) => {
-        const { receiver } = findScenario({ ...toConformanceInput(carrier), recoveryOwner: 'record' }, 'ordering-resync');
+    it.each(['rtc', 'rtc-with-ws-fallback'] as const)(
+        'waits for the %s receiver\'s reported resynchronization and its cursor, before the absence proof',
+        (carrier) => {
+            const { receiver } = findScenario({ ...toConformanceInput(carrier), trackBreakListener: 'record' }, 'ordering-resync');
+
+            expect(toCommandNames(receiver)).toEqual([
+                'ensure-group',
+                'ensure-member',
+                'connect',
+                'skipped-before',
+                'received-1',
+                'resync-outcome',
+                'ordering-track-break-reported',
+                'ordering-track-break-cursor',
+                'received-2',
+                'stats',
+                'assert-none-skipped'
+            ]);
+            expect(findCommand(receiver, 'ordering-track-break-reported')).toEqual({
+                kind: 'wait',
+                commandId: `alm-${carrier}-ordering-resync-receiver-ordering-track-break-reported`,
+                match: {
+                    kind: 'diagnostic',
+                    topic: STORAGE_TOPIC,
+                    payloadPath: 'data',
+                    contains: `"kind":"ordering-track-break-reported","trackBreak":{"kind":"resync-required","orderingKey":"alm-${carrier}-ordering-resync",`,
+                    sinceCommandIdPrefix: `alm-${carrier}-ordering-resync-receiver-`
+                },
+                timeoutMs: 27_000
+            });
+            // The sender's peer id sits between the key and the cursor in the emitted order, so the cursor is its own wait.
+            expect(findCommand(receiver, 'ordering-track-break-cursor')).toEqual({
+                kind: 'wait',
+                commandId: `alm-${carrier}-ordering-resync-receiver-ordering-track-break-cursor`,
+                match: {
+                    kind: 'diagnostic',
+                    topic: STORAGE_TOPIC,
+                    payloadPath: 'data',
+                    contains: '"lastContiguousSeq":1,"expectedSeq":2,"observedSeq":300,"carrier":"rtc"}}',
+                    sinceCommandIdPrefix: `alm-${carrier}-ordering-resync-receiver-`
+                },
+                timeoutMs: 27_000
+            });
+        }
+    );
+
+    it('reads that the ws receiver\'s recording listener is never told, after the absence proof: the relay refuses the gapped send before the receiver sees it', () => {
+        const { receiver } = findScenario({ ...toConformanceInput('ws'), trackBreakListener: 'record' }, 'ordering-resync');
 
         expect(toCommandNames(receiver)).toEqual([
             'ensure-group',
             'ensure-member',
             'connect',
-            'received-1',
-            'resync-outcome',
-            'recovery-owner-invoked',
-            'recovery-owner-cursor',
-            'received-2',
-            'stats'
-        ]);
-        expect(findCommand(receiver, 'recovery-owner-invoked')).toEqual({
-            kind: 'wait',
-            commandId: `alm-${carrier}-ordering-resync-receiver-recovery-owner-invoked`,
-            match: {
-                kind: 'diagnostic',
-                topic: STORAGE_TOPIC,
-                payloadPath: 'data',
-                contains: `"kind":"recovery-owner-invoked","orderingKey":"alm-${carrier}-ordering-resync",`,
-                sinceCommandIdPrefix: `alm-${carrier}-ordering-resync-receiver-`
-            },
-            timeoutMs: 27_000
-        });
-        // The sender's peer id sits between the key and the cursor in the emitted order, so the cursor is its own wait.
-        expect(findCommand(receiver, 'recovery-owner-cursor')).toEqual({
-            kind: 'wait',
-            commandId: `alm-${carrier}-ordering-resync-receiver-recovery-owner-cursor`,
-            match: {
-                kind: 'diagnostic',
-                topic: STORAGE_TOPIC,
-                payloadPath: 'data',
-                contains: '"lastContiguousSeq":1,"expectedSeq":2,"observedSeq":300,"carrier":"rtc"}',
-                sinceCommandIdPrefix: `alm-${carrier}-ordering-resync-receiver-`
-            },
-            timeoutMs: 27_000
-        });
-    });
-
-    it('reads that the ws receiver\'s recorded owner is never invoked, after the absence proof: the relay refuses the gapped send before the receiver sees it', () => {
-        const { receiver } = findScenario({ ...toConformanceInput('ws'), recoveryOwner: 'record' }, 'ordering-resync');
-
-        expect(toCommandNames(receiver)).toEqual([
-            'ensure-group',
-            'ensure-member',
-            'connect',
+            'skipped-before',
             'received-1',
             'received-2',
-            'no-recovery-owner-invoked',
-            'stats'
+            'no-ordering-track-break-reported',
+            'stats',
+            'assert-none-skipped'
         ]);
         // The wait reads the cell's whole history on the page, so it spans the absence window before it and its own.
-        expect(findCommand(receiver, 'no-recovery-owner-invoked')).toEqual({
+        expect(findCommand(receiver, 'no-ordering-track-break-reported')).toEqual({
             kind: 'wait',
-            commandId: 'alm-ws-ordering-resync-receiver-no-recovery-owner-invoked',
+            commandId: 'alm-ws-ordering-resync-receiver-no-ordering-track-break-reported',
             match: {
                 kind: 'diagnostic',
                 topic: STORAGE_TOPIC,
                 payloadPath: 'data',
-                contains: '"kind":"recovery-owner-invoked","orderingKey":"alm-ws-ordering-resync",',
+                contains: '"kind":"ordering-track-break-reported","trackBreak":{"kind":"resync-required","orderingKey":"alm-ws-ordering-resync",',
                 sinceCommandIdPrefix: 'alm-ws-ordering-resync-receiver-'
             },
             absent: true,
@@ -659,14 +700,23 @@ describe('ordering-resync observes the recovery owner', () => {
     it('leaves the ws receiver as the hosted recipe records it when the lane names no owner', () => {
         const { receiver } = findScenario(toConformanceInput('ws'), 'ordering-resync');
 
-        expect(toCommandNames(receiver)).toEqual(['ensure-group', 'ensure-member', 'connect', 'received-1', 'received-2', 'stats']);
+        expect(toCommandNames(receiver)).toEqual([
+            'ensure-group',
+            'ensure-member',
+            'connect',
+            'skipped-before',
+            'received-1',
+            'received-2',
+            'stats',
+            'assert-none-skipped'
+        ]);
     });
 
     it.each(ALM_CONFORMANCE_CARRIERS)('leaves the %s catalog as recorded when the lane names no owner', (carrier) => {
         const { receiver } = findScenario(toConformanceInput(carrier), 'ordering-resync');
 
-        expect(findCommand(receiver, 'connect')).not.toMatchObject({ rallar: { recoveryOwner: 'record' } });
-        expect(toCommandNames(receiver).filter((name) => name.includes('recovery-owner'))).toEqual([]);
+        expect(findCommand(receiver, 'connect')).not.toMatchObject({ rallar: { trackBreakListener: 'record' } });
+        expect(toCommandNames(receiver).filter((name) => name.includes('ordering-track-break'))).toEqual([]);
     });
 });
 

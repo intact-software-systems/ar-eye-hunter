@@ -4276,7 +4276,7 @@ The question on the post-admission ends and its options, word for word as put to
 ### D1106
 
 - Date: 2026-12-11; changed 2026-12-12, 2026-12-15 and 2026-12-16
-- Status: In force
+- Status: In force; amended by D1109
 - Question: At the WS server's `every-track` observer an ordered track could stop for good. The
   release let a held copy go only when the delivered position equalled the copy's stated
   predecessor exactly, so a copy whose predecessor the position had already passed waited forever.
@@ -4702,3 +4702,551 @@ The third question and its options, word for word as put to the maintainer on 20
 >      so each route is counted exactly and keeps its copy through any failures. Approves the stored
 >      identity change described above. Needs code, tests and a review round.
 > - Answer: "State it as a limit (Recommended)".
+
+### D1109
+
+- Date: 2026-12-12; changed 2026-12-13, 2026-12-16 (four times) and 2026-12-17 (twice)
+- Status: In force
+- Other entries: amends D190, D713, D718, D181 and D1106 (at a session); supersedes D142.
+- Question: an ordered conversation at a browser page can stop for good. A message the sender will
+  never resend leaves a gap the page asks for and then waits on forever, and a held message that
+  expires or is replaced just as its gap closes is still counted as next to deliver. How should the
+  page handle these, and how is the app told? Twelve questions were asked. Nine of them, with
+  their options, are word for word at the end of this entry; three ("Expired first", "Receipt" and
+  "No repair") are word for word under Decision.
+- Options: as asked, below.
+- Decision: "Yes, fix it in the browser (Recommended)", "Yes, in the browser now (Recommended)",
+  "Callback plus counter (Recommended)" and "Same callback, second type (Recommended)" (2026-12-12),
+  then "One listener, skips and resyncs (Recommended)", "Fix both, guard skips (Recommended)" and
+  "Rename it (Recommended)" (2026-12-13), then "Keep time, fix tests (Recommended)", "Fix it in #1185 (Recommended)", "State it, design later
+  (Recommended)" and "Give up here too (Recommended)" (2026-12-16), then "State it as a limit (Recommended)"
+  (2026-12-17).
+  "Skip listener" replaced the two callback answers: there is no per-channel skip callback, and the
+  counter stays.
+  - **Gap bound.** At a browser session (any `orderingObserver` but `every-track`) every gap timer
+    ends a hold (`heldStart` in `compute-al-inbound-gap-renewal.ts`). Requests 2 and 3 go out as
+    before. When the last timer, 7 to 10.5 s after the gap, comes due with the gap still open, the
+    page sends no fourth request. It gives up the missing sequences at any position
+    (`computeALOrderingHeldEntry`). On a track that has delivered nothing this is D713's bounded
+    hold. Above a position it reaches only across the buffered run that follows the gap, and the
+    same run ends the next gap through its own range. The copy it enters at waits on the delivery at the position,
+    as an omission waits on its prior. Held messages are delivered in order, and an `ordering-skip`
+    inbound diagnostic states each skipped range (`fromSeq`, `throughSeq`, `reason: 'gave-up'`).
+  - **The rule at a session, as built.** While any sequence of a last timer's range is open, there
+    is an unfinished timer for it that can still run: nothing but its range being filled or
+    passed, or the track's own end, finishes it, and no answer spends attempts towards a dead row
+    (round 8 below). An arrival held above everything the track held arms one timer over every
+    sequence between the highest held one and itself, also those its record says are for others
+    (`computeALInboundNewlyMissingRanges`), so every open sequence below the top held copy lies in
+    the range of exactly one timer. Every sequence a page moves past without delivering is told and
+    counted once, with the reason that is true, except one the sender stated was not for this page
+    and the cases under "Limit". A message that is still wanted is not skipped: no later gap is cut
+    short. Nothing is delivered out of order or twice. It is built at two places:
+    - **At delivery.** A delivery whose waited sequence the position passed and no stored slot holds
+      steps over it at either observer (`readOrderingPredecessor`: `effect` only while the position is
+      below the waited sequence, `resync-required` only when the track is gone). At a session the
+      delivery that completes past such sequences states them from its committed completion
+      (`recordSteppedOver` in `al-inbound-ordered-delivery.ts`): those between the progress it read
+      and the sequence it waited on as `held-message-expired`, and its own sequence as
+      `held-message-replaced` when its plan dropped it `superseded`
+      (`resolveALInboundUndeliveredOutcome`). This covers a message that arrived in order and expired
+      before it was handed over (no listener yet, a page closed first), a held copy that expired as its
+      gap closed, and the race where the copy expires between the release's commit and its run.
+      Release rows expire with their message. A held copy a newer message of its key replaced is
+      stated by the admission that deleted it.
+    - **At the hold's end.** The last timer reads the track again and computes the missing range from
+      that read, so a copy that arrived meanwhile is not given up and a filled range ends nothing.
+      The end reaches across the
+      buffered run and across a live copy whose record names a prior the run reaches. It states what
+      no live copy's record steps over: the sequences no copy holds as `gave-up` (at a start too) and
+      the buffered ones whose copies are gone as `held-message-expired`. The entered snapshot keeps
+      the buffered sequences above the new position, expired ones included. A last timer ends every
+      gap from the position through its own range in one run, the next piece due at once after a
+      committed end. Every other answer of an end (the delivery at the position waits for a
+      listener, the copy it would enter at may not be delivered yet, a commit was refused, the track
+      is not yet in sync, a copy's delivery surface is gone) is `not-ready`: the run comes again a
+      first interval later, about once a second, and spends no attempt. When less than half a
+      track's lifetime is left of the row, it writes a timer of the same range and number living a
+      track's lifetime past the row's expiry, whose id names that time, and completes
+      (`ALInboundGapHoldEnd`, `ALInboundGapRenewal.computeHeldEnd`). A run that throws is retried
+      and spends an attempt.
+  - **Ruled with the code review, 2026-12-16, header "Expired first", word for word:**
+
+    > Should #1185 also fix one more way an ordered conversation can stop for good in the browser?
+    >
+    > The case: a message arrives in the right order, but expires before the app takes it. That happens when the app has no listener for it yet, or when the page is closed before the message is handed over. A message lives 30 s by default. Every later message in that conversation then waits on the expired one and is never delivered.
+    >
+    > Shown with the real RTC receiver: messages 1 and 2 expired while nobody listened, then a listener was added and message 3 arrived. Nothing was delivered. With a listener all along, 1, 2 and 3 arrived.
+    >
+    > This is not new in #1185; tests of the receiving code give the same result without it. Your earlier rulings cover messages that never came and messages held behind a gap, not this one. The WS server already steps over such a message since #1176.
+    >
+    > - "Fix it in #1185 (Recommended)": The page skips the expired message, tells the app through the same listener and delivers the rest in order. Failing test first. It runs only in the browser, so nothing changes on the server or in PostgreSQL. Cost: #1185 gets one more code change and another review round.
+    > - "Own PR after #1185": #1185 merges with this stated as a limit, and a small PR fixes it afterwards. Until then, a page that starts listening late can lose the rest of a conversation.
+    > - "Keep it as a limit": No code change. The limits page says apps must listen before messages expire, and must start a new conversation after such a stop.
+    >
+    > Answer: "Fix it in #1185 (Recommended)"
+
+  - **Ruled 2026-12-16, header "Receipt", word for word:**
+
+    > This is about #1185, where a browser page gives up on a lost message and goes on with the rest. What should the sender be told about a message that is delivered late because of that?
+    >
+    > Example: message 2 is lost for good and message 3 arrives. The page holds 3 while it waits for 2, for 7 to 10.5 seconds, and then delivers 3. The sender waits only about 8 seconds for a confirmation of 3, so it can report 3 as failed although 3 is delivered a moment later.
+    >
+    > On main the sender also reports 3 as failed, but there 3 is not delivered. The new behaviour delivers more, but "failed" is no longer always true. It happened in all three local browser runs.
+    >
+    > The harm: an app that sends again after "failed" can show the same content twice. It only concerns sends that ask for a confirmation, right after a message that could not be repaired. What should happen?
+    >
+    > - Options:
+    >   - "State it, design later (Recommended)": No product change in #1185. The limits page and API reference say that this failure (receipt-exhausted) can mean the message was still delivered, as they already do for some other cases. The relay test then accepts "failed" for message 3 but still proves it was delivered. The sender work that replaces #1172 looks at letting the page answer "I have it, still waiting". Nothing is designed or measured for that yet.
+    >   - "Wait longer, in #1185": The sender waits longer than 10.5 seconds before it reports failed. Fewer wrong reports, but every send that really failed is also reported later. It changes timing for confirmed sends, needs new measurements, and makes #1185 larger.
+    >   - "Solve it before #1185 merges": The page answers that it holds the message, so the sender keeps waiting. This is the most correct, but it is a new kind of answer on both sides. #1185 waits until it is designed, built and reviewed, and browser conversations keep stopping on main until then.
+    > - Answer: "State it, design later (Recommended)".
+
+    The fact stated: a session holds a receipted copy behind a gap without confirming it until it
+    gives the gap up, 7 to 10.5 s after the gap opened (`gapRenewalIntervalsMs` `[1_000, 2_000,
+    4_000]`, `gapRenewalMaxStretch` 1.5, `al-message-resource-limits.ts`), while the sender's receipt
+    runs out after about 8 s (`maxRepairs: 4`, ack `timeoutMs: 2_000`, `normalize-al-qos-policy.ts`).
+    The handle can read `failed` with `receipt-exhausted` although the message is delivered
+    afterwards. The limits page, the API reference and the ALM guide say so; the "held, still
+    waiting" answer is a backlog entry for the sender track design that replaces #1172.
+
+  - **Ruled 2026-12-16, header "No repair", word for word:**
+
+    > This is about #1185, where a browser page gives up on a lost message after 7 to 10.5 seconds, tells the app, and goes on with the rest. Should that also happen in an ordered conversation sent WITHOUT repair?
+    >
+    > "Without repair" means the page never asks the sender to resend a lost message. Today such a conversation stops at the first lost message. The page holds everything after it and delivers nothing. The app hears nothing until 256 messages are held, and delivery starts again only after 60 minutes by default.
+    >
+    > Example: 1 arrives, 2 is lost, 3 and 4 arrive. The app gets 1 and then nothing.
+    >
+    > None of the apps in this repository send this way. A server app can end up there by accident: the two functions that build server messages use no repair unless the app asks for it.
+    >
+    > Separately, I am fixing a bug where ONE such message makes a normal conversation stop. That fix is needed whichever you choose.
+    >
+    > - "Give up here too (Recommended)": The page waits the same 7 to 10.5 seconds without asking for a resend, then skips the lost message, tells the app and delivers the rest in order. This should be the same timer change as the bug fix, so little extra code, but it is not built yet. The price is the same as for other conversations: a message that arrives later than that is dropped.
+    > - "Keep it as a limit": No change for these conversations: they stop at the first lost message. The limits page and API reference say so more clearly, and warn server apps that no repair is the default.
+    >
+    > Answer: "Give up here too (Recommended)".
+
+    Built as one rule in one place, the inbound README's "One timer over every open sequence at a
+    session": the rule above holds whatever the copies' repair, and the timer gives the gap up at
+    the same 7 to 10.5 s. A run asks for the runs of its range a live held copy that asks for repair
+    found missing on arrival (`ALInboundGapRenewal.readAskedRanges`), so a copy without repair causes
+    no request, except over a conversation's start with nothing delivered and no live copy held,
+    where the page asks as on `main` for what the arrival that armed the timer found missing (the
+    timer's `foundMissing`, round 6 below), and a mixed conversation is asked for by the timer
+    already running (`al-inbound-session-unrepaired-gap.test.ts`, memory and IndexedDB stores).
+
+  - **Rejected while building it, by measurement.** A seeded session fuzz counted the faulty cases of
+    100 a mode (plain, omissions, latest-wins, expiries; seeds 100000 to 100099). At `c0f8204c96`: 24,
+    20, 42 and 42. The PR's first form, a pass of the gone slot at release, still stopped the
+    conversation and is deleted; point fixes at the hold's end and at admission alone left 5, 12, 32
+    and 13; the step-over at delivery with those fixes left 0, 10, 21 and 4, and 9 for latest-wins
+    with a replaced plan stated at dispatch: that is the build.
+  - **The WS server keeps D1106.** At `every-track` the timers, the fourth request and the holds
+    are as on `main`: only a held start ends a hold there (D713). A delivery whose waited sequence
+    the position passed and no slot stores steps over it unannounced (D1106), and states no skip. The
+    entered snapshot and the released priors at a hold's end are as in #1176, and an end retries nothing:
+    over 600 seeded every-track cases (seeds 1, 2 with concurrency and 3 with garbage input, 200 each)
+    the deliveries, the stored track and every written row equal `8feaf8fb94`'s, and so do the controls,
+    in an order that differs in 27 concurrent cases as it does between two runs of one commit. `al-inbound-held-slot-pass.test.ts` ("the WS
+    server, for the same shapes") pins E8 and E9 at D1106's outcome (`[1, 2, 3, 5, 6]`, none
+    `resync-required`), H8 and a gap its sender never fills as on `main`, with no skip stated; the
+    tests #1176 added pass unchanged but for its session case, which SE6 replaces.
+  - **The app is told** through one page listener, `rallar.messages.onOrderingTrackBreak`, of two
+    kinds: `skipped` (the conversation's `orderingKey`, `senderId` and `epoch`, `fromSeq`,
+    `throughSeq` and `reason`) and `resync-required` (the cursor `onResyncRequired` used to carry).
+    A skipped message never arrived, so no channel can be named for it. The page names the
+    conversation from the copies it admitted (`onOrderedAdmission`), and a skip whose track no
+    admission named yet is told with the next admitted copy. `onResyncRequired`, its per-channel
+    registry and `browser-resync-recovery.ts` are deleted. Relic Hunters, the API reference example
+    and the black-box harness use the listener. AR Eye Hunter does not listen yet. Each told break
+    states `ordering-track-break-reported`, the renamed `recovery-owner-invoked`, on the storage
+    port. `readUsage().ordering.skipped` counts the skipped sequences whether or not anyone
+    listens.
+  - **Lane cells.** `repair-exhausted` over `rtc` expects 3 and 4 after the give-up, with 2 stated
+    as skipped (`gave-up-2`). The matrix row stays `undelivered`. `buffered-track-drains` over `rtc`
+    holds 2 while 3 messages are sent, which fit in the give-up time at the slowest measured send
+    (1,326 ms each). WS keeps 64. The 64-message hand-on drain at a session stays proved by
+    `al-inbound-release-promotion.test.ts` ("drains a 64-message buffered track", `addressed`).
+    Every ordered cell that expects no skip reads the receiver's
+    `rallar.alm.ordering.skipped` after its arming run and asserts it unchanged at the end
+    (`to-alm-cell-skip-guard.ts`). The guard is cell-relative because the counter accumulates across
+    chained cells. Only `repair-exhausted`, `lost-stream-start-bounded`, `relayed-gap-renewal` and
+    `relayed-unreceipted-gap-renewal` are exempt, over `rtc`.
+    In a demonstration that was not committed, a sender that never releases seq 2 over `rtc`, with
+    the receiver's checks loosened to 1 and 3, failed the guarded cell on `assert-none-skipped` and
+    passed unguarded. `relayed-gap-renewal` passed in five `rtc` runs, where its copy came 2.48
+    to 3.12 s before the earliest give-up, and in one on `main` (2.80 to 3.32 s), but it and its
+    sibling without receipts then failed in both hosted `rtc` jobs: the relay took longer than the
+    give-up. Ruled 2026-12-16, "Keep time, fix tests (Recommended)": the give-up time stays, both
+    cells expect the skip, the app told and the rest in order, and a new cell proves a message lost
+    once is repaired through a relay.
+  - **The relayed cells after the ruling.** `relayed-gap-renewal` and
+    `relayed-unreceipted-gap-renewal` still fail unless a relay forwarded gap request 3 (2
+    unreceipted) or a later one toward the origin for its far receiver. That is read after the run
+    from each page's record of the forwards it relayed: its refusal of the NACK as another owner's,
+    its association of that NACK and the settled send of the NACK it generated toward the origin.
+    No step waits for an origin to commit a request, so an origin's slow store does not fail the
+    cell: in #1176's hosted run 49780632544 and `main`'s 48866515327 the cells failed at the origin's
+    commit wait, while every receiver had sent its request and a relay had forwarded one in time.
+    Each receiver reads at its own page that it sent the request (`sent-request-<n>-<origin>`), and
+    each origin holds its second send until every receiver cued that it gave it up: each states `ordering-skip` of 2 alone, reason
+    `gave-up`, on that origin's track (`gave-up-2-<origin>`); the owner and recipient-b, where the
+    lane's recording listener runs, are told the same skip with the conversation's key and sender
+    (`told-gave-up-2-<origin>`, the `ordering-track-break-reported` storage event); the third is
+    delivered in order. The released copy is not delivered: no page counts more than the first and
+    third of each track once its origins read their handles. The receipted origin reads, once a
+    receiver's refusal of the released copy committed, the second's handle not `acknowledged`: its
+    receipt's retries ran behind outbound batches of up to 12 s (run 49867042089), so when it runs out
+    is not bounded. `relayed-loss-repair` (over `rtc` and `rtc-with-ws-fallback`, three-agent) runs a
+    receipted track of six sends from the sender, then from the owner, on a reshaped path: the
+    origin loses its own frame of the third, a relay its forward of the fifth. Its skip guard holds,
+    and the identity assessment (`assessAlmRelayedLoss`) judges each page's records after the run,
+    demanding six things and no more: in some track a relay's loss acted; on each track every
+    receiver delivered each send once or gave it up and was told, never both and never neither;
+    delivered in order; delivered the last send; a lost send's handle does not read `acknowledged`
+    once a receiver gave it up; and the origin stored a repair of each send whose loss acted. A loss
+    acted when its release read more rewrites than its arm: a page's fault id serves both tracks, so
+    in the `rtc-with-ws-fallback` job of run 49943124345 the sender's release in the owner's track
+    read the one rewrite its loss had taken in the sender's own, and the old reading of "at least
+    one" counted a loss that never happened and failed the cell for a repair it did not owe. Which
+    end each lost send took is recorded, not judged: in run 49867042089 the origin's repair waited
+    6.6 s in its outbound batch (rtc). The repair demand is the one a correct run can miss: on the
+    slower exposure runner of that run the send's lifetime ended before its repair was stored. A
+    slow origin that stores no repair before the send expires fails the cell; that is the known
+    sender slowness, and the demand stays (decided while building, not asked, 2026-12-17). Each
+    handle read before a loss is armed waits as long as its send lives, 30 s, in this cell alone,
+    so a slow receipt cannot fail it; the last send's handle is not read, since the receivers' reads
+    judge its arrival. The three-agent family over `rtc` is 3,088 s at worst with the three cells,
+    under `ALM_LANE_FAMILY_TIMEOUT_MS` of 3,100 s: 711 s in front of them, `relayed-gap-renewal` at
+    788 s, `relayed-unreceipted-gap-renewal` at 783 s, and `relayed-loss-repair` at 806 s.
+- Reason: the page gives up what has not arrived by the last timer, 7 to 10.5 s after the gap
+  opened, also when a resend is still on its way. Measured in real browsers (2026-12-17, PR head
+  `a6997d45b4` and `main`, ALM lane cells with 5, 20 or 100 lost): a resend still on its way was cut
+  off only above the ordered rate limit of 2 sends a second, at 4 to 11 a second with 100 lost (4
+  and 13 resends too late in two runs), and on a slowed, loaded machine with 20 lost (2 and 4, none
+  in the repeat); never at 1 a second with up to 100 lost, where every resend arrived within 0.6 s.
+  Most messages skipped after a long outage could not be resent any more: with receipts a sender
+  ends a message about 8 s after its send (ack timeout 2 s, 3 attempts,
+  `normalize-al-qos-policy.ts`), so at 1 a second 12 of 20 and 91 to 93 of 100 lost were never
+  resent; `main` does the same at the sender and then stops the conversation (3 of 115 delivered).
+  The late resends are stated as a limit (ruled 2026-12-17, "State it as a limit (Recommended)",
+  below). The maintainer's questions stated the price, and the record keeps it.
+- Corrected fact: "Missing message" said the page asks four times over 7 to 10.5 s, then waits
+  forever. On `main`, the 7 to 10.5 s bound (D713) held only for a recipient that had received
+  nothing on the track. A recipient that had already received something sent its fourth request
+  and waited with no bound.
+- Limit:
+  - A copy that arrives after the give-up, by another route such as a slow WS copy, is below the
+    new position: it is dropped `stale` and NACKed `before-entry`, never delivered out of order.
+    `al-inbound-gap-give-up.test.ts` pins it. The give-up comes even where no live copy is held
+    behind the gap, every held copy having expired: it delivers nothing, and the missing sequence
+    arriving later is dropped (`al-inbound-message-runtime.test.ts`, "drops a 1 that arrives after
+    the give-up although no live copy was held behind it, and tells the app"). Keeping the gap open
+    while nothing live is held was measured and rejected: with 1 lost and one message every 10 s
+    living 5 s it delivered nothing and told nothing, while this rule delivers 3 to 8
+    (`al-inbound-session-skip-rule.test.ts`). On `main` a session whose copy named no prior never
+    ended that hold, so the late 1 was delivered there, and a 1 that never came stopped the
+    conversation.
+  - A session sends no receipt for a message it gave up. A receipted send's receipt at its origin
+    ends `receipt-exhausted` for that recipient (`rtc-relay-gap-give-up.test.ts`).
+  - A skip right after a reload is told only with the next delivered message of its conversation.
+    With nothing delivered after it, it is counted but not told.
+  - A latest-wins copy replaced while held is stated as `held-message-replaced`, though a newer
+    value of its key was delivered (`al-inbound-held-slot-pass.test.ts`, H1 and H4). When the
+    replacing copy expired before the hold ended, it is stated again as `held-message-expired` and
+    counted twice: the fact that it was stated lives on the replacing copy's slot.
+  - A copy's statement that sequences below it are not for this page lives only as long as the copy.
+    Once it expired they are told `gave-up`, not before 7 s after they opened, and no request names
+    them; the conversation goes on (round 5 below).
+  - A copy that arrives already past its deadline is refused `expired` and not stored, so a hold
+    that passes its sequence tells it `gave-up`, not `held-message-expired`. Telling it expired would
+    need a write for a copy past its deadline.
+  - A handler that holds a message past its lifetime lets a second worker step over it and tell it
+    expired although the first then hands it over (`al-inbound-carrier-prior-below-position.test.ts`).
+  - A jump past the 256 window stays refused `resync-required`, told once as a resync, not as a
+    skip. A browser send has no epoch, so the remedy is another `orderingKey`, or waiting out the
+    track's 60 minute lifetime (`al-runtime-stores.ts`).
+  - A hold's end that also passes a sequence it already told can tell it again: the step-over at
+    delivery states every sequence from the completed progress on, and what the end told is not
+    stored (finding 4 of the second review; with no listener, 2 lost, 4 expiring before the give-up
+    and 5 after it: told 2, 4, then 4 and 5). Telling it once needs the same stored record of told
+    sequences as a replaced copy does.
+  - A sequence sent to others can be told `held-message-expired`: once the copy whose record said
+    so expired untaken, the step-over at delivery cannot tell it from one that was this page's
+    (finding 5: 1; 3, prior 1, expiring untaken; 4: told 2 and 3 `held-message-expired`). Nothing
+    stored says which sequences were for others once that copy is gone.
+  - A relay that gave a sequence up forwards no later copy of it.
+  - With no listener a break is counted and stated in diagnostics, and the app is told nothing.
+  - A last timer whose runs throw 20 times in a row, or once with `ALAdmissionCorruptionError`,
+    ends without a successor: its range then has no timer, and copies held above it wait until
+    the track ends or 256 are held, which is told as a resync. A page closed while its waiting
+    last timer's row expires leaves the same state: no run hands the wait on (theory, unproven).
+- Review rounds of #1185, each fixed test first:
+  - Round 2: a release or a late fill left held copies behind sequences no timer asked for (round
+    5 removes it); a hold's end retried for ever when a delivery at or below the position expired
+    untaken (now `computeALInboundPassingStart` steps over it); a session's start hold gave up a
+    later gap early (the WS server keeps D713). Faulty cases of 100 (plain, omissions, latest-wins,
+    expiries), seeds 100000 to 100099: 0, 10, 8, 4; 200000 to 200099: 1, 14, 15, 3; 300000 to
+    300099, held out: 0, 15, 16, 2 (`c0f8204c96`: 24, 20, 42, 42 and 28, 22, 36, 41). No case
+    stops; what is left is told wrong or twice, each traced to a limit above, to the fuzz's own
+    sender, or to a copy arriving in the same millisecond as the give-up. Over 600 every-track
+    cases the WS server's deliveries, rows and controls equal `8feaf8fb94`'s.
+  - Round 3, at `f65d490874`: a restart that gave a gap up 6.02 s after it opened and multiplied
+    requests (controls at 30 % loss: 1,778 against `main`'s 738) is gone; one copy without repair
+    armed no timer (the "No repair" ruling covers it); `ReleaseInput.carrier` is deleted. Controls
+    at 2, 10 and 30 % loss are 158, 464 and 738, as on `main`. 800 every-track cases (plain,
+    concurrent, garbage priors, without repair) equal `main` (`536662bd83`) but for the order of
+    controls in 9 concurrent cases. The fuzz with mixed repair, 1,200 cases: no stop; what is left
+    is told (81 below a first copy that owes no start, 58 for others, 20 replaced twice, 6 in the
+    give-up's millisecond, 1 the oracle's).
+  - Round 4, at `ef1bd616b1`: `al-inbound-session-gap-rule.test.ts` reads the rule from the stored
+    rows after every step of seeded cases. A last timer ends every gap through its range in one
+    run (a 58-message gap ending in 29 pieces is delivered). Over the track's start with no live
+    copy held a run asks again, as on `main`. The told limits are pinned in
+    `al-inbound-session-told-limits.test.ts`. 700 every-track cases (seeds 5000 to 5699) equal
+    `main`. `relayed-loss-repair` accepts a repair stored before or without the request.
+  - Round 5, at `97d4c695dd`: one timer per arrival held above the highest held one, by
+    construction (1; 4, prior 2, living 2 s; 5, prior 4; 2 at 6.5 s: 5 was delivered at 14 s, or
+    lost when it lived 12 s; now at 7 s). After a committed end the next piece is due at once; an
+    end that committed nothing keeps the interval (at most 14 runs in 10 s).
+    `relayed-loss-repair` counts a loss only when its release read more rewrites than its arm.
+  - Round 6, at `0bdccc1a6b`: a handed timer had the handing row's id when the copy it waited for
+    had armed the handing timer, and the conversation stopped untold; its id now names the time
+    it lives to. A session's timer carries what its arrival found missing (`foundMissing`) and
+    asks only that over the start (1 to b and c, 2 to b, 3 to b and c; c receives only 3: request
+    3 asked 1-2, on `main` 1). The sender's check of the requester against a repaired sequence's
+    audience is a fault on `main` too and is left to its own pull request.
+  - Round 7, test and text: seed 31 of the rule test, one page. 1 arrived first but its saves were
+    refused; 2, whose record names 1 and which owes no start, entered the track; the retried 1 was
+    refused as stale or superseded, untold. That is the entry rule, and `main` (`536662bd83`) does
+    the same in all eight combinations of key, repair and refusal (decided while building, not
+    asked, 2026-12-17); `al-inbound-session-unrepaired-gap.test.ts` pins both forms.
+  - Round 8, the fifth review, at `feed2592ea`. F1: an end that was refused (a commit refused, the
+    track not yet in sync, the delivery surface of the copy gone, a sender out of presence for 6
+    minutes with the roster unmoved) answered `retry`, spent the row's 20 attempts in about 5
+    minutes, and the row failed: the conversation stopped untold. F2: an end waiting for the
+    delivery at the position (no listener) answered `not-ready` without a hand-over, so its row
+    expired and the conversation stopped untold once the app was away longer than the row lived.
+    Now every answer but a committed or closed end waits as above, and the hand-over is the same
+    for every wait; the hand-over to the copy waited for (`waitsFor`) is deleted.
+    `al-inbound-session-last-timer.test.ts` (memory and IndexedDB) and the RTC chain in
+    `rtc-relay-gap-give-up.test.ts` (sender out of presence 360 s) pin it. The rule test now stages
+    a sender not yet in sync and an app away longer than a short track lifetime, and fails a page
+    that passed a sequence above its entry without delivering or telling it, whatever the reason.
+    Its staging of an app away with two gaps found one more (seeds 2, 4 and 5): the hand-over came
+    only when the next run fell due past the row, so a run made later than due (the test steps 2 s;
+    a throttled tab runs timers once a minute) found the row expired and the gap without a timer,
+    and the conversation stopped. Now a wait hands over once less than half a track's lifetime is
+    left of its row (decided while building, not asked, 2026-12-17).
+- Code and tests: `packages/shared/alm/inbound/gap-renewal/compute-al-ordering-held-entry.ts`,
+  `packages/shared/alm/inbound/gap-renewal/compute-al-inbound-gap-renewal.ts`,
+  `packages/shared/alm/inbound/gap-renewal/al-inbound-gap-renewal.ts`,
+  `packages/shared/alm/inbound/gap-renewal/al-inbound-gap-hold-end.ts`,
+  `packages/shared/alm/inbound/gap-renewal/compute-al-inbound-held-track-entry.ts`,
+  `packages/shared/alm/inbound/al-inbound-ordered-delivery.ts`,
+  `packages/shared/alm/inbound/al-inbound-durable-effect-store.ts`,
+  `packages/shared/alm/inbound/al-inbound-effect-intent.ts`,
+  `packages/shared/alm/inbound/al-inbound-message-admission.ts`,
+  `packages/shared/alm/inbound/track-break/record-al-inbound-ordering-skips.ts`,
+  `packages/shared/alm/inbound/track-break/al-inbound-ordering-track-break.ts`,
+  `packages/shared-web/browser/messages/browser-ordering-track-breaks.ts`,
+  `packages/shared-test/rallar-bb-test/conformance/alm/cell/to-alm-cell-skip-guard.ts`,
+  `packages/tests/shared/alm/inbound/gap-renewal/al-inbound-gap-give-up.test.ts`,
+  `packages/tests/shared/alm/inbound/al-inbound-held-slot-pass.test.ts`,
+  `packages/tests/shared/alm/inbound/al-inbound-session-skip-rule.test.ts`,
+  `packages/tests/shared/multicast/rtc-relay-gap-give-up.test.ts`,
+  `packages/tests/shared-web/messages/browser-ordering-track-breaks.test.ts`,
+  `packages/tests/shared-test/alm-cell-skip-guard.test.ts`,
+  `packages/shared-test/rallar-bb-test/conformance/alm/scenarios/relay-path/relayed-gap-renewal.ts`,
+  `packages/shared-test/rallar-bb-test/conformance/alm/scenarios/relay-path/relayed-loss-repair.ts`,
+  `packages/shared-test/rallar-bb-test/conformance/alm/lane/alm-lane-family-timeout-ms.ts`,
+  `packages/tests/shared-test/alm-relayed-gap-renewal.test.ts`,
+  `packages/tests/shared-test/alm-relayed-loss-repair.test.ts`,
+  `packages/shared-test/rallar-bb-test/conformance/alm/identity/assess-alm-relayed-loss.ts`,
+  `packages/shared-test/rallar-bb-test/conformance/alm/identity/assess-alm-relayed-gap-renewal.ts`,
+  `packages/tests/shared-test/alm-relayed-loss-identity.test.ts`,
+  `packages/tests/shared/alm/inbound/al-inbound-session-gap-timers.test.ts`,
+  `packages/tests/shared/alm/inbound/al-inbound-session-gap-rule.test.ts`,
+  `packages/tests/shared/alm/inbound/al-inbound-session-told-limits.test.ts`
+- Source: the step back on #1179 and the maintainer's eleven answers, 2026-12-12, 2026-12-13 and
+  2026-12-16; #1185.
+
+Asked with the header "Missing message", answered 2026-12-12, word for word:
+
+> From "ALM task receiving", after the step back you asked for on #1179. It found the real bug, with failing tests on main.
+>
+> The bug: a browser page is receiving an ordered conversation, and one message goes missing that the sender will never resend. The page asks for it four times over 7 to 10.5 s, then waits forever. Everything after it is held back: measured, nothing was delivered in 149 s while 298 more messages were sent. From about the 257th held message on, new ones are refused.
+>
+> How real it is: five different causes trigger it, such as an expired message or a sender who left. The stall appears in 17 hosted test runs, 8 of them on main. #1179 fixes only one of the five causes, one never seen in the 43 hosted runs checked, with about 800 added lines.
+>
+> The proposal: after the four unanswered requests, the page gives that one message up, delivers what it holds in order, and tells the app which message was skipped. A 4-line trial fixed all five causes in 7 to 10.5 s.
+>
+> Why it's recommended: by then the sender no longer answers that page's requests, so waiting longer gains nothing from it. The price: a copy arriving later by another route, such as a slow WS copy, is dropped, although today it could still fill the gap. So ordered conversations would promise "in order, and you're told what was skipped" instead of "never skips, but may stop for good".
+>
+> Not tested yet: stored conversations in IndexedDB, messages with receipts, conversations where only the latest value matters, and a full browser run. The PR must cover these before you're asked to merge it.
+>
+> Should the browser page give up on a missing message like this?
+>
+> Option 1, "Yes, fix it in the browser (Recommended)": One small PR, test first, from the failing tests. Replaces #1179, which is closed. 8 existing tests that expect waiting forever change, and the docs are corrected. No stored change in the browser and no write outside AppInbox.
+> Option 2, "No, keep #1179": #1179 continues with its two open questions. The other four causes still stop the conversation for good, stated as a limit.
+> Option 3, "No, document it only": No fix. The docs say a recipient in the middle of an ordered conversation can stop receiving for good.
+>
+> ANSWER: "Yes, fix it in the browser (Recommended)"
+
+Asked with the header "Second stop", answered 2026-12-12, word for word:
+
+> Thanks. While you were answering, "ALM task receiving" found a second way an ordered conversation stops for good. Your fix doesn't cover this one.
+>
+> The bug: a page is holding messages behind a gap. Just as the gap closes, the next held message expires or is replaced by a newer value. The conversation keeps counting that message as next to deliver, and refuses everything after it. Measured on main in a browser session: 1, 2 and 3 delivered, then 5 and 6 refused. The same happens on the WS server with a real sender.
+>
+> It doesn't recover by itself while the sender keeps sending. The app only hears about it if it has declared a recovery handler; in this repo only Relic Hunters does, and AR Eye Hunter doesn't.
+>
+> The proposal: pass a held message that has expired or been replaced, and go on to the next. An earlier decision (D718) already does this for expired messages in one other place. The failing tests exist, but this fix hasn't been built or tried yet.
+>
+> Option 2 writes outside AppInbox. When held messages are released and when a message is put on hold, it changes which rows the approved store alm-inbound-admission writes in PostgreSQL: the conversation's ordering snapshot and progress rows and its buffered message rows (runtime_state_store), written when a WebSocket message is admitted and when a gap-request timer ends a hold. The rule it departs from is "AppInbox is mandatory for every incoming database mutation". The cost of using AppInbox instead: not measured.
+>
+> Should a conversation pass a held message that has expired or been replaced?
+>
+> Option 1, "Yes, in the browser now (Recommended)": In the same small PR as the first fix, test first. No stored change in the browser and no write outside AppInbox. The WS server keeps this bug until it's asked about again, with measurements.
+> Option 2, "Yes, and on the WS server too": Also fixes the server, in #1176, which already rewrites the same code. Approves the changed writes outside AppInbox described above. Not built yet, so it needs code, tests and a review round, and #1176 takes longer.
+> Option 3, "No, document it only": The docs say an ordered conversation can stop for good when a held message expires or is replaced at the wrong moment.
+>
+> ANSWER: "Yes, in the browser now (Recommended)"
+
+Asked with the header "Skip signal", answered 2026-12-12, word for word:
+
+> From "ALM task receiving", on the browser fix you approved. It stopped before building, because part of what you approved doesn't exist yet: nothing tells an app which message was skipped. (The second fix, passing an expired or replaced message, worked in a prototype.)
+>
+> Today, an app can listen to diagnostics, but those only say where the conversation resumed, and AR Eye Hunter doesn't listen. It could also notice a jump in the message numbers, but messages that were never meant for it cause the same jump.
+>
+> Another message type, edge order, already solves this: a channel can declare a callback, onOrderGap, which names the skipped messages. Without it, the skip is still written to diagnostics and counted in readUsage(). The ordered conversations this fix covers refuse that callback today.
+>
+> That session recommends diagnostics and a counter only. I recommend the callback instead, because you approved telling the app, and an app with no diagnostics listener, like AR Eye Hunter, would otherwise get no message when a skip happens. It also means one way to hear about skips instead of two. I checked that the callback exists in the code; how easily it extends is not tested.
+>
+> No option writes to storage or touches the WS server. How should an app be told?
+>
+> Option 1, "Callback plus counter (Recommended)": Extend edge order's onOrderGap to these conversations. An app that declares it is called with the skipped range. Without it, the skip still goes to diagnostics and the readUsage() counter. Cost: the largest public API change of the three, with docs and tests, and each app must add the callback to be told.
+> Option 2, "Diagnostics and counter only": That session's recommendation. A diagnostics event names the skipped range, and readUsage() counts skips. Smaller API change. An app that doesn't listen to diagnostics must check the counter itself, and the counter doesn't say which message.
+> Option 3, "Document existing facts only": Nothing new. The docs say an app can only tell from where the conversation resumed and from jumps in message numbers. Weaker than what you approved.
+>
+> ANSWER: "Callback plus counter (Recommended)"
+
+Asked with the header "Callback shape", answered 2026-12-12, word for word:
+
+> From "ALM task receiving", on the skip callback you chose for the browser fix. Everything else in that fix is being built; only the callback waits for this.
+>
+> You chose to extend edge order's onOrderGap callback to ordered conversations. The code shows that one description of a skip can't honestly fit both. An edge-order skip belongs to one page's stream, which ends on reload and always has a room. An ordered conversation continues across reloads, may have no room, and is identified by an ordering key and epoch. The reasons differ too: gave up waiting, held message expired, held message replaced.
+>
+> That session recommends option 1, and I agree: apps still have one callback to learn, existing edge-order code keeps working unchanged, and each kind of channel only receives facts that are true for it.
+>
+> No option writes to storage or touches the WS server, and skips still go to diagnostics and the counter in all of them.
+>
+> How should the callback carry it?
+>
+> Option 1, "Same callback, second type (Recommended)": Edge-order channels get today's skip description, unchanged. Other channels that allow ordering get a new one: sender, room or none, ordering key, epoch, skipped messages and reason. Both share one registry. Live channels still refuse the callback. Cost: the public channel definition type splits by its order setting, with docs and tests.
+> Option 2, "One combined type": One description with an order field that tells the two apart. Smaller type change, but existing edge-order handlers must check that field first. In this repo, that is the game director relay and the API reference example.
+> Option 3, "A second callback": A separate recovery.onTrackGap beside the existing onResyncRequired. No type split, but apps then have two ways to hear about skips, which you chose against.
+>
+> ANSWER: "Same callback, second type (Recommended)"
+
+Asked with the header "Skip listener", answered 2026-12-13, word for word:
+
+> From "ALM task receiving". The step back proved you right about the skip callback.
+>
+> Why: a skipped message never arrived, so nobody knows which channel it belonged to. The page only knows which ordered conversation lost which messages.
+>
+> What the tests showed: option 1 left the affected channel uninformed in 3 of the 4 cases with several channels, and could tell a chat channel it had lost what was really a game round. When nothing followed the skip, nobody was told. One listener for the whole page was right in all five cases.
+>
+> What we're solving: an app must learn that a conversation lost something, so it can reload its state. The only real user today is Relic Hunters. It already ignores the channel, looks at the conversation's key, and re-reads the game.
+>
+> Also found: today's callback for "this conversation can't continue" (recovery.onResyncRequired) has the same flaw. If two channels share a conversation, only one is told, or nobody.
+>
+> I agree with option 1 below: both events are about a conversation, and both get the same response from the app, so one listener at the right level replaces a flawed one instead of adding to it. This replaces your earlier answer, "Same callback, second type". Edge order keeps its own onOrderGap, because there the stream really does belong to one channel.
+>
+> One known gap: a message skipped right after a reload is reported only with the next delivered message. No option writes to storage or touches the WS server.
+>
+> How should a page hear that an ordered conversation skipped messages?
+>
+> Option 1, "One listener, skips and resyncs (Recommended)": rallar.messages.onOrderingTrackBreak reports both skips and "can't continue", with the conversation's key, sender and epoch. onResyncRequired and its registry are deleted; Relic Hunters, the docs example and the test harness move over in the same PR. Cost: a breaking public API change and a larger PR.
+> Option 2, "One listener, skips only": The same listener, for skips only. onResyncRequired stays per channel, with its flaw stated as a limit. Smaller now, but an app hears about one conversation's trouble in two places.
+> Option 3, "Keep the channel callback": Your earlier answer, calling the channel that resumes. The cases where the wrong channel or nobody is told are stated as a limit.
+>
+> ANSWER: "One listener, skips and resyncs (Recommended)"
+
+Asked with the header "Test cells", answered 2026-12-13, word for word:
+
+> From "ALM task receiving", on the browser give-up fix. It changes what some browser tests in CI should expect, and that is a gate change, so it needs your OK. No option changes the product.
+>
+> Two tests expect the endless wait you ruled away, so they fail over RTC with the fix:
+>
+> 1. repair-exhausted says messages 3 and 4 must not arrive for about 17 s. With the fix they arrive after 7 to 10.5 s.
+> 2. buffered-track-drains holds back message 2 while 64 others are sent, then expects all 66. Over RTC the page now gives up on 2 first, so 65 arrive.
+>    Over WS both stay as they are.
+>
+> The bigger risk: several tests catch a lost message today only because the receiver gets stuck. With the fix the receiver carries on, so a sender bug could pass unnoticed. Earlier evidence showed most of these stalls were sender bugs.
+>
+> I changed one thing in that session's recommendation. It planned to hold message 2 for less than the give-up time and still expect all 66 over RTC. The test's own notes say each send takes about 0.3 to 1.3 s in CI, so 64 sends need at least 20 s, and that can't fit in 7 s. Over RTC the test must send fewer. The full 66 stays on WS.
+>
+> A third test, relayed-gap-renewal, may also fail. It only changes if a run shows it does, and then it comes back to you.
+>
+> How should the tests change?
+>
+> Option 1, "Fix both, guard skips (Recommended)": Test 1 expects 3 and 4 after the give-up, with 2 recorded as skipped. Test 2 over RTC sends only as many as fit in the give-up time, at least 3 held messages, and still expects every one. Every ordered test that doesn't expect a skip must also prove none happened. Cost: one more check in many tests, and a smaller RTC version of test 2.
+> Option 2, "Fix both, no guard": The same changes to the two tests only. Smaller, but a lost message could pass unnoticed in the tests that relied on the receiver getting stuck.
+> Option 3, "Leave the tests": Both stay red, so the fix can't be merged until the tests change later.
+>
+> ANSWER: "Fix both, guard skips (Recommended)"
+
+Asked with the header "Event name", answered 2026-12-13, word for word:
+
+> From "ALM task receiving", a small follow-up to your "one listener" answer.
+>
+> Deleting onResyncRequired leaves a public diagnostics event, recovery-owner-invoked, named after something that no longer exists. A CI test uses that event to prove the app really was told that a conversation can't continue. The name is in the public docs and test output, not in any database.
+>
+> I agree with renaming it: you asked for no legacy to be kept, and the test should go on proving the app was told. Anyone outside this repo who reads the event by its old name would have to update.
+>
+> No option writes to storage or touches the WS server. What should the event become?
+>
+> Option 1, "Rename it (Recommended)": It becomes ordering-track-break-reported, stated once per break when the page's listener is told, for both skips and "can't continue". Not stated if nobody listens; skips are still counted separately. The test, docs and fixtures move in the same PR.
+> Option 2, "Keep the old name": Same event, stated when the new listener is told. Nothing to rename, but the name refers to something that's gone.
+> Option 3, "Remove it": Smallest. The test relies on the internal "can't continue" result instead, so it no longer proves the app was told.
+>
+> ANSWER: "Rename it (Recommended)"
+
+Asked with the header "Relay tests", answered 2026-12-16, word for word:
+
+> This is about #1185, where a browser page gives up on a missing message after 7 to 10.5 s. You ruled that the relayed-gap-renewal test only changes if a run shows it must, and then it comes back to you. It has: that test and its sibling without receipts failed in both hosted RTC jobs, because of #1185.
+>
+> Why they fail: each test holds a message back until the page's repeated requests have come through a relay. That can take 10 s or more, so the page gives up first. The tests assume no message is ever given up.
+>
+> Is the give-up time too short for relays? I measured it with main's code on hosted runners. On normal runners, all 373 gaps were repaired, the slowest in 5.47 s. On runners I overloaded on purpose, 53 were repaired, 10 of them later than 7 s, and 34 were not repaired within about 30 s. Not tested: a runner that is slow by itself.
+>
+> No option writes to storage outside AppInbox. How should this be resolved?
+>
+> - "Keep time, fix tests (Recommended)": The give-up time stays. Both tests still prove that a relay passes the repeated requests on, but then expect the message to be skipped, the app to be told, and the rest to arrive in order. The new measuring test is added to prove that a message lost once is repaired through a relay. Cost: one more browser test, and the time limit for its test group must be raised or the test shortened. It could fail on an overloaded runner.
+> - "Give up later": The give-up time becomes longer than the slowest repair measured, 16.5 s, and the tests are adjusted to fit. Some late messages on overloaded devices are then delivered instead of skipped. Cost: every message that is really lost stops its conversation for longer, also on fast devices. This changes the product and needs new tests and hosted runs.
+> - "Fix tests, no new one": The give-up time stays and both tests expect the skip, as in the first option, but the measuring test is not added. Smaller and no time limit to change. Cost: no browser test proves that a lost message is repaired through a relay.
+>
+> ANSWER: "Keep time, fix tests (Recommended)"
+
+The 373 repairs and the slowest at 5.47 s in that question were small gaps: hosted cells lose one or
+a few messages per gap. The question below completed it with long outages.
+
+Asked 2026-12-17, answered the same day, word for word:
+
+> When messages are missing, a page waits 7 to 10.5 s, then skips them and tells the app. You chose to keep that time, but I gave you incomplete information: I said the slowest repair took 5.47 s. That only covered small gaps. After a long outage, resends can still be arriving when the page gives up.
+>
+> I have now measured this in real browsers:
+>
+> - At about 1 message per second (apps are limited to 2 per second in an ordered conversation), no resend came too late, with 5, 20 or 100 lost.
+> - At 4 to 11 per second, above that limit, with 100 lost: 4 and 13 resends came too late in two runs.
+> - On an overloaded, slowed-down machine with 20 lost at that fast pace: 2 and 4 came too late in one set of runs, none in the repeat.
+> - Most skipped messages could not have been saved by waiting: the sender had already stopped trying, about 8 s after sending.
+>
+> What should the page do when resends are still arriving?
+>
+> 1. "State it as a limit (Recommended)": "Keep 7 to 10.5 s and write down that a very fast sender or a slow device can lose late resends. The app is still told about each skip. The sender work that follows deals with slow resending and the 8 s stop. No new rule in #1185."
+> 2. "Keep waiting while it fills": "The page waits longer as long as missing messages keep arriving. Saves those late resends, but the conversation can stand still longer. It adds a rule to #1185; a trial took about 25 lines and 6 tests that expect 7 s would change."
+>
+> ANSWER: "State it as a limit (Recommended)"

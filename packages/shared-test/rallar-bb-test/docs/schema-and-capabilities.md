@@ -886,37 +886,89 @@ on the cue channel before the owner cues `start`; then the sender and the owner 
 originate an ordered track of three on an ordering key of its own (`ack: 'receiver'`
 in the first cell, `ack: 'none'` in the second), wait until both receivers entered the
 track at the first, hold the second send by its message id and send the third. Each
-origin releases its hold only once its outbound `control-admission` diagnostics
-committed a gap request numbered 3 or later (2 or later in the unreceipted cell) from
-each receiver, matched by the receiver's peer id and the request number as a floor: a
-later request can commit first. Both request waits share one hold budget of 30 s,
-counted from the end of the origin's third send (`timeoutFrom`): the 10.5 s the
-receivers' renewal schedule takes at its most stretched, and 19.5 s for the relay and
-the origin's commit, a remainder the cell asserts nothing about. Every receiver enters
-each origin's track at the first, releases the third from its buffer and hands it to
-its application (the release's `dispatch-decision` reads `port-returned`), and omits
-nothing; that wait counts the track budget from the page's entry into the track: the
-budgets of the origin's commands from its first send's admission to its release, plus
-30 s. Each origin reads its three handles `acknowledged` (`transport-accepted`
-unreceipted), the held send's within a release budget of 30 s from the start of its
-read. Each send states a lifetime, the sum of the origin's command budgets from the
-held send to its handle with the hold counted once, so the held send outlives the
-hold, the release and the repair. Every role's run budget is extended by the track
-budget, the cell's longest step. Each origin reads its accepted layout right before
+receiver reads at its own page that it sent the origin's second gap request 3 (2 in the
+unreceipted cell): the settled claim of its renewal timer 3 on that track
+(`renewed-<n>-<origin>`), then the settled send of the NACK that timer wrote, due no
+earlier than the timer ran (`sent-request-<n>-<origin>`), so the request before it does
+not match. Request 3 is a browser session's last: its last renewal timer gives the
+second send up instead (D1109). No step waits for an origin to commit a request, so how
+fast an origin's store admits a control does not decide the cell. The origin keeps its
+hold, states its own give-up of the other origin's second, and releases only once each
+receiver cued that it gave this origin's second up. A receiver's give-up is its `ordering-skip` inbound
+diagnostic of 2 alone, reason `gave-up`, on that track (`gave-up-2-<origin>`); on the
+owner and recipient-b, whose connects install the lane's recording listener, the
+`ordering-track-break-reported` storage event names the same skip with the
+conversation's ordering key and sender (`told-gave-up-2-<origin>`). Every wait of the
+hold shares one hold budget of 30 s, counted from the end of the origin's third send
+(`timeoutFrom`): the 10.5 s the receivers' give-up takes at its most stretched, and
+19.5 s for the third's departure, the receiving origin's lag behind the other origin's
+third, a late timer and the cues, a remainder the cell asserts nothing about. On
+recipient-b, which runs no track, the request and give-up waits count the track budget
+from its entry into the track. Every receiver enters each origin's track at the first, releases the
+third from its buffer and hands it to its application (the release's
+`dispatch-decision` reads `port-returned`, its `atEpochMs` no earlier than the page's
+`gave-up-2-<origin>`), and omits nothing; that wait counts the
+track budget from the page's entry into the track: the budgets of the origin's
+commands from its first send's admission to its release, plus 30 s. The released copy
+is not delivered: once every origin it hears read its handles, no page has received
+more than the first and third of each track. Each origin reads its first handle
+`acknowledged` (`transport-accepted` unreceipted). The receipted cell reads its third
+at either end of its receipt, `acknowledged` or `failed` (`assert-ended-3`): its
+retries can run out before the receivers hand the third over, and the identity
+assessment accepts `failed` only with `receipt-exhausted` (the maintainer's ruling of
+2026-12-16, "Receipt"). The unreceipted cell reads its third `transport-accepted`.
+The second's handle is read within a release budget of 30 s from the start of its
+read, taken by its carrier, in the unreceipted cell. The receipted cell first reads,
+within 30 s, the origin's commit of a receiver's `before-entry` NACK of the released
+copy (`refused-2`), which the origin's durable batch can hold back for 20 s on slow
+storage, and then reads the handle at once (`receipts-2`), anything but `acknowledged`:
+its receipt's retries run behind batches of up to 12 s (run 49867042089), so when it
+runs out is not bounded. Both are exempt from the
+skip guard over `rtc`. Each send states a lifetime, the sum of the origin's command
+budgets from the held send to its handle with the hold counted once, so the held send
+outlives the hold, the release and the give-up. Every role's run budget is extended by
+the longer of the two tracks' budgets, the cell's longest step. Each origin reads its accepted layout right before
 its hold and right after its release (`path-before-hold`, `path-after-release`), two
 reads that assert nothing. The lane's scripts start the API with an RTT re-plan age of
 120 s, far longer than any hold measured, so an RTT re-plan is not expected under a
-hold; the age is not a bound the budgets guarantee. After the run the identity assessment
-fails the cell unless one origin's recorded request wait names a `nackFromPeerId`
-other than its `nackLogicalRecipientPeerId`, a request a relay carried: the sender
-recipe's metadata `almRelayedGapRenewalOrigins` names each origin by its role, the
-lowest request number and its waits. Beside it, `assessAlmLayoutHeld` fails the cell
+hold; the age is not a bound the budgets guarantee. Last, every page records the
+forwards it relayed toward each origin it does not run (`relay-forwards`, a parallel
+that passes whatever it reads, 1 s a wait): its outbound `control-admission` refusal,
+as another owner's, of a gap NACK numbered 3 or later (2 or later) on that origin's
+track; its inbound `acknowledgement-association` of that NACK; and the settled send of
+the NACK the association generated. After the run the identity assessment fails the
+cell unless some page's record shows the whole chain: the refused NACK at or past the
+number, an association of that same NACK whose committed attempt generated a NACK for
+the same receiver from the relay toward the owner the refused NACK's ordering key
+names, and that NACK's send settled. The sender recipe's metadata
+`almRelayedGapRenewalForwards` names the number, each page's record and, in the
+receipted cell, each origin's read of its third handle (`eitherEndReads`). Beside it, `assessAlmLayoutHeld` fails the cell
 when an origin's two layout reads differ on any key of the layout identity, naming the
 role, the key and both values, from the recorded results whether the origin's recipe
 passed, failed or was cancelled. No hosted manifest carries either. A cell of the two that fails
 during its hold leaves its sends alive for up to their lifetime, holding each origin's durable lane,
 so the lane now waits them out before the next cell on the same pages starts ("A failed cell's
 sends" in `alm-observation-artifact.md`); whether that removes the CI knock-on is to be confirmed on CI.
+
+`relayed-loss-repair` (`scenarios/relay-path/`, three-agent, `rtc` and `rtc-with-ws-fallback`, full
+scope) proves a loss on a relayed path does not stop the track. On the reshaped path the sender's track
+runs, then the owner's: six receipted ordered sends each, one publication cadence (2 s) apart. The origin
+rewrites one frame of its third send without its proof (`strip-proof`, `remaining: 1`), so its first hop
+refuses it; once every handle of the first four read `acknowledged` and the other two pages armed the same
+one-frame loss, the relay that forwards the fifth loses that forward. Each handle read before a loss is armed
+waits as long as its send lives (30 s), in this cell alone, so a slow receipt cannot fail it; the last send's
+handle is not read. A page's fault id is shared by the cell's two tracks, so its rewrite count adds up: a
+loss acted when its release reads more than its arm did, and the sender recipe's metadata
+`almRelayedLoss` names both results for each loss. After the run the identity assessment
+(`assessAlmRelayedLoss`) fails the cell unless (a) in some track a relay's loss acted; on each track (b)
+every receiver delivered each send once, or gave it up and was told (`skip-record-<origin>`), never both and
+never neither; (c) delivered in order; (d) delivered the last send; (e) a lost send's handle does not read
+`acknowledged` once a receiver gave it up; and (f) the origin stored a repair of each send whose loss acted
+(`lost-record`). A slow origin that stores no repair before the send expires fails (f): that is the known
+sender slowness, not a receiver fault. Which end each lost send took, repair or give-up, is recorded, not judged: nothing promises
+the repair beats the give-up (D1109), since the origin's outbound batch can hold it past it. Its worst case,
+806 s, with the two gap renewal cells (788 s and 783 s) puts the three-agent family over `rtc` at 3,088 s,
+under the family's limit of 3,100 s (`alm-lane-family-timeout-ms.ts`).
 
 A scenario definition's optional `connect.minReadyPeers` sets the readiness its roles' connects wait for;
 absent, each connect waits for every other agent of the cell.
@@ -945,17 +997,18 @@ the sender, so the sender waits for its `rallar.browser.alm.outbound_diagnostics
 result reference. The sender admits that NACK as the word of its trusted server and states the
 relay rejection (`relayRejection: { relay: 'trusted-server' }`); the send requested no ACK, so its
 handle is already `transport-accepted` and keeps that state. When the lane's catalog input names
-`recoveryOwner: 'record'`, the receiver's connect carries `rallar.recoveryOwner: 'record'` (below) and the
-RTC receivers add two waits on `rallar.browser.alm.storage` for the one `recovery-owner-invoked` event:
-`recovery-owner-invoked` matches the event's kind and the cell's ordering key, `recovery-owner-cursor`
-the cursor it handed the owner (`lastContiguousSeq: 1`, `expectedSeq: 2`, `observedSeq: 300`, carrier
-`rtc`); the sender's peer id sits between them in the emitted order, so one `contains` cannot span both.
-Over `ws` the relay refuses the gapped send before the receiver sees it, so no owner is invoked there: the
-`ws` receiver ends on `no-recovery-owner-invoked`, an `absent: true` wait for the same kind and ordering
-key. It follows the receiver's absence window and reads the cell's history from its first event, so the
-page stated no invocation in that window or in the wait's own 5 s.
-The hosted combined recipe shares one connect across its cells and names no owner, so manifest 18 carries
-neither the field nor the waits.
+`trackBreakListener: 'record'`, the receiver's connect carries `rallar.trackBreakListener: 'record'` (below) and the
+RTC receivers add two waits on `rallar.browser.alm.storage` for the one `ordering-track-break-reported`
+event of the track's resynchronization: `ordering-track-break-reported` matches the event's kind, the
+break's kind `resync-required` and the cell's ordering key, `ordering-track-break-cursor` the cursor the
+listener was told (`lastContiguousSeq: 1`, `expectedSeq: 2`, `observedSeq: 300`, carrier `rtc`); the
+sender's peer id sits between them in the emitted order, so one `contains` cannot span both. Over `ws`
+the relay refuses the gapped send before the receiver sees it, so no listener is told there: the `ws`
+receiver ends on `no-ordering-track-break-reported`, an `absent: true` wait for the same kinds and
+ordering key. It follows the receiver's absence window and reads the cell's history from its first event,
+so the page stated no break in that window or in the wait's own 5 s.
+The hosted combined recipe shares one connect across its cells and records no breaks, so manifest 18
+carries neither the field nor the waits.
 
 The `ordering-gap-repair` conformance scenario runs over `ws`, `rtc` and `rtc-with-ws-fallback`
 (the `ordered-gap-repair` capability of `ALM_CARRIER_MATRIX` names it there) and repairs an in-window gap by range. The sender sends seq 1 and
@@ -1661,17 +1714,18 @@ track rate limits object.` It is validated in the page only and is a harness cap
 option. A send past the rate settles its handle `rejected` with `failure.reason` `capacity` and `failure.limit`
 `ordered-track-rate`.
 
-### The lane-only `rallar.recoveryOwner` connect field
+### The lane-only `rallar.trackBreakListener` connect field
 
-`rtc.connect.rallar.recoveryOwner` is `'record'` or absent; any other value fails the connect. Like
+`rtc.connect.rallar.trackBreakListener` is `'record'` or absent; any other value fails the connect. Like
 `almVolatileLimits` it is validated in the page only, since the schema and the control validator treat
-`rallar` as a free record. `record` declares a recovery owner on the typed channel the connect subscribes
-for its `typeId` and `topicId`: the harness's recording owner, which states each invocation as a
-`rallar.browser.messages.recovery_owner_invoked` diagnostic carrying the cursor it was handed. The browser
-states the same invocation as `recovery-owner-invoked` on `rallar.browser.alm.storage`, which is what the
-`ordering-resync` receiver waits for. A connect with a `messageSelector` subscribes the lanes directly and
-opens no channel, so it declares no owner; absent, the channel declares none and a message the receiver can
-no longer order is dropped, as a product channel does by default.
+`rallar` as a free record. `record` subscribes the page's one ordering track break listener
+(`rallar.messages.onOrderingTrackBreak`) when the connect subscribes, as a recording application would; it
+states each break it is told of, a skip or a resynchronization, as a
+`rallar.browser.messages.ordering_track_break` diagnostic carrying the break. The browser states the same
+break as `ordering-track-break-reported` on `rallar.browser.alm.storage`, which is what the
+`ordering-resync` receiver waits for. It applies with a `messageSelector` too, since the listener belongs to
+the page, not to a channel. Absent, the page listens for none: a skipped message is still skipped, a message
+the receiver can no longer order is still dropped, and nothing is stated.
 
 ### The `rallar.messageSelector.access` connect field
 
@@ -2048,9 +2102,10 @@ is 0, `selectionAgeMs.count` equals `counters.admitted` and the other three `cou
 as `latestStats.rallar.alm.publication.figures.submittedOpportunities`; the paced conformance cells read the equalities
 with a `comparisonSource` path. A page answer whose histogram has other bounds, or whose counts disagree with its
 buckets, fails the stats command.
-`ordering` is `readUsage().ordering`, required: `{ entered, omitted, witnessed, beforeEntry }`, the
+`ordering` is `readUsage().ordering`, required: `{ entered, omitted, witnessed, beforeEntry, skipped }`, the
 `ordering-position` events the connect's inbound admissions stated on either carrier, cumulative over the
-connect and counted per event, not per distinct copy.
+connect and counted per event, not per distinct copy, and `skipped`, the sequences the connect's `ordering-skip`
+events skipped, each counted once, except in the cases the limits page names, where one is counted twice.
 `congestionEpisodes` is `readUsage().congestionEpisodes`, required: `durationMs`, a bounded histogram on
 `AL_CONGESTION_EPISODE_BOUNDS_MS` of how long each message a carrier deferred waited, from its first deferral to the
 settlement of the attempt that was not deferred again; `openEpisodes`, the deferred messages no settlement has ended;

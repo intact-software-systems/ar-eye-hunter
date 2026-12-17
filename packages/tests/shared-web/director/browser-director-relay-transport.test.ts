@@ -637,6 +637,9 @@ function createTransport(
             }),
             readUsage: () => {
                 throw new Error('Not a ledger test');
+            },
+            onOrderingTrackBreak: () => {
+                throw new Error('Not a track break test');
             }
         },
         readSession: () => ({ clientId: 'client', sessionId: 'session', username: 'user', accessToken: 'test', expiresAtEpochMs: 60_000 }),

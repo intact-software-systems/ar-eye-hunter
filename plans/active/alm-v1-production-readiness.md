@@ -842,6 +842,7 @@ Each item has an id for later reference, its source, and a class:
 | R21 | A unicast outside a room does not reach an addressee on another server           | #974, 2026-11-29, #985, #990, #997    | Closed  |
 | R22 | A room unicast of 8,000 bytes or more reached nobody; its sender read `admitted` | #968, #974, 2026-11-29, #984          | Closed  |
 | R26 | The WS server held a copy whose carrier prior its release passed, for good       | 2026-12-11, D1106, #1176              | Closed  |
+| R27 | A browser session's ordered track waited for good on a gap or a gone held copy   | 2026-12-12, D1109, #1185              | Closed  |
 
 R1 was "ordered receipted room sends do not keep up at +5 ms of database latency" until #885. Its
 row is restated on what the runs on #885's tree show: five slow tracks keep up there, one fast
@@ -1372,10 +1373,26 @@ Notes on the rows that need them:
   the WS server a held copy whose carrier prior the release had passed waited for good, and a stored
   copy a later copy passed was let go. #1176 releases both in order on the release, arrival and
   bounded-hold paths, and delivery steps over a passed sequence with no stored slot; no row is
-  rewritten (fourth ruling). Rulings, evidence and what stays open:
-  [D1106](../../docs/decisions/alm/d962-onwards.md#d1106). The session stop, the WS server's
-  unbounded wait mid-track, the origin's 32-send walk, the cost of copies 9 or more apart and
-  overlapping handlers (ruled 2026-12-16) are limits entries under Delivery and repeats.
+  rewritten (fourth ruling). #1176 merged as `536662bd83`; #1175 is closed. Rulings, evidence and what stays open:
+  [D1106](../../docs/decisions/alm/d962-onwards.md#d1106). The WS server's unbounded wait mid-track,
+  the origin's 32-send walk, the cost of copies 9 or more apart and overlapping handlers (ruled
+  2026-12-16) are limits entries under Delivery and repeats. The WS server's bound was ruled
+  2026-12-16, "Design it now, own PR (Recommended)": its own pull request after #1185. The session
+  stop is closed by #1185 (R27).
+- **R27.** Closed by #1185 (D1109). A browser session's ordered track that had delivered something
+  and then met a gap no copy filled sent its fourth request and waited with no bound; D713's 7 to
+  10.5 s bound held only for a track that had delivered nothing. A held copy that expired or was
+  replaced just as its gap closed also stopped the track for good. Ruled 2026-12-12, "Yes, fix it in
+  the browser (Recommended)" and "Yes, in the browser now (Recommended)": a session gives up a gap
+  at its last renewal timer, at any position, passes a gone held copy, delivers on in order and
+  tells the page through `rallar.messages.onOrderingTrackBreak`. The WS server keeps #1176's rule
+  and states no skip. A copy of a given-up sequence that arrives later is dropped `stale`, the
+  stated price. Ruled 2026-12-16, "Give up here too (Recommended)": a conversation without repair,
+  or with copies with and without it, is given up the same way. What stays open after #1185: the
+  WS server's bound (R26); a handle that reads `receipt-exhausted` for a message delivered after
+  the give-up, and the held-copy answer, for the sender track; a sequence told twice, or told
+  `held-message-expired` though it was for others (limits page); a relay that gave a sequence up
+  forwards no later copy of it.
 
 ### 5.2 Security and trust
 
@@ -2006,8 +2023,9 @@ Notes on the rows that need them:
   carry principal state across runs, and about 160 room creates a run are refused because every
   role ensures its room.
 - **G7.** The carrier matrix of #922 states each single-carrier proof as a cell (T4 in section
-  5.7). Of this item's list: the recovery owner is asserted over `ws` too, where `ordering-resync`
-  waits for its absence when the lane records an owner; `all` is pinned by unit tests as a refusal
+  5.7). Of this item's list: the page's track-break listener (`rallar.messages.onOrderingTrackBreak`,
+  D1109) is asserted over `ws` too, where `ordering-resync` waits for its absence when the lane records
+  a listener; `all` is pinned by unit tests as a refusal
   at the call on every carrier; `repair-exhausted` runs over `ws` in the lane, where the server is
   the one requester; `fenced-rejection` over the RTC carriers and `repair-exhausted` over the
   fallback strategy are `unproven` proofs of the matrix; T1 slice 5 closed the second with a lane
@@ -2987,6 +3005,24 @@ all.
 | F. Product           | Upgrade rule, runbook, guide, a consumer per mode, adoption                   | C1 to C6, A1 to A8, A10, G5     | Open. A2, A5, A6, C3 closed; rule written (#1001). A10: second path written (#986). A3: ten groups ruled 2026-12-02; the rest is item 35.            |
 
 ### The next two slices
+
+After #1185 the next two slices are the WS server's bound on a held track (R26, ruled 2026-12-16,
+"Design it now, own PR (Recommended)"), then the sender track design that replaces #1172
+(`plans/backlog.md`). The text below is the slice record from 2026-11-27; its two slices are no longer
+the next two.
+
+**The WS server's bound takes over from #1185:** the hold's end and the step-over at delivery exist and
+run only at a session. The server writes no skip and has no listener, so the design says who is told.
+`heldStart` now means "this timer ends the hold"; rename it there. Timers must live as long as the
+track, not the message, and past a copy they wait for. The random rule test is the pattern for the
+proof. Ending a hold at the server writes the position and held rows in PostgreSQL outside AppInbox:
+that question, with its rows, path and cost, goes to the maintainer before any code.
+
+**The sender work takes over from #1185:** a page drops a repair that comes 7 to 10.5 s after the gap,
+and a relay that gave up forwards none. So retrying longer does not help; the repair must leave
+sooner, or the page must answer "I have it, still waiting". A stored batch must not block a new send,
+a repair or a confirmation. Proof: in the hosted `rtc` three-page job `relayed-loss-repair`, which
+records for each lost send whether its repair or the give-up won, shows the repair winning.
 
 Chosen by the maintainer on 2026-11-27, with three streams of work to run beside them. Landing
 #885, the first slice of the earlier reading, is done. Each slice below starts with a plan or

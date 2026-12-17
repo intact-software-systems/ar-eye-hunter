@@ -1,7 +1,6 @@
 import 'fake-indexeddb/auto';
 import { BrowserDirectorRelayTransport } from '@shared-web/browser/director/browser-director-relay-transport.ts';
 import type { RallarDirectorStatus } from '@shared-web/browser/director/rallar-director-facade.ts';
-import { BrowserChannelRecoveryOwners } from '@shared-web/browser/messages/browser-channel-recovery-owners.ts';
 import { BrowserMessageInputValidator } from '@shared-web/browser/messages/browser-message-input-validator.ts';
 import type { BrowserRallarMessageSender } from '@shared-web/browser/messages/browser-rallar-message-sender.ts';
 import { BrowserTypedMessageChannels } from '@shared-web/browser/messages/browser-typed-message-channels.ts';
@@ -111,7 +110,6 @@ function createCommandTransport(sender: BrowserRallarMessageSender): BrowserDire
         sender,
         rtc: { onMessage: () => () => {} },
         ws: { onMessage: () => () => {} },
-        recoveryOwners: new BrowserChannelRecoveryOwners(),
         topicSubscriptions: {
             hold: () => {
                 throw new Error('No channel in this test subscribes.');
@@ -127,6 +125,9 @@ function createCommandTransport(sender: BrowserRallarMessageSender): BrowserDire
             room: <T>(definition: RallarRoomMessageChannelDefinition) => channels.room<T>(definition),
             readUsage: () => {
                 throw new Error('A director command reads no ledger.');
+            },
+            onOrderingTrackBreak: () => {
+                throw new Error('A director command listens for no track break.');
             }
         },
         readSession: () => ({

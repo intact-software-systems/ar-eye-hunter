@@ -459,8 +459,11 @@ function toStepNames(recipe: RallarBlackBoxTestRecipe): readonly string[] {
     const connect = recipe.commands.findIndex(({ kind }) => kind === 'rtc.connect');
     return recipe.commands.slice(connect + 1)
         .map(({ commandId }) => (commandId ?? '').replace(prefix, ''))
-        .filter((name) => name !== 'storage-counters-connected' && name !== 'stats');
+        .filter((name) => !CELL_FRAME_STEPS.has(name));
 }
+
+/** The steps every cell frames its own with: the sender's storage baseline, the closing stats, the skip guard's two. */
+const CELL_FRAME_STEPS = new Set(['storage-counters-connected', 'stats', 'skipped-before', 'assert-none-skipped']);
 
 function findStep(recipe: RallarBlackBoxTestRecipe, name: string): RallarBlackBoxTestCommand {
     const command = recipe.commands.find(({ commandId }) => commandId === `${recipe.recipeId}-${name}`);

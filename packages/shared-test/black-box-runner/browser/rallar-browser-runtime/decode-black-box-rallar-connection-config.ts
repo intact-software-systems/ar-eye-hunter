@@ -80,7 +80,7 @@ export function decodeBlackBoxRallarConfigFields(value: unknown): Partial<BlackB
             '$.almOrderedTrackRate',
             decodeALOrderedTrackRateLimits
         ),
-        recoveryOwner: optionalChoice(record.recoveryOwner, ['record']),
+        trackBreakListener: optionalChoice(record.trackBreakListener, ['record']),
         channelOrder: optionalChoice(record.channelOrder, ['edge'])
     };
 }

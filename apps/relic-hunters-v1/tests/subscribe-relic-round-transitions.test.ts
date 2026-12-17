@@ -5,13 +5,14 @@ import {
     type RelicRoundTransitionEvent
 } from '@relic-hunters/mod.ts';
 import type {
+    ALInboundOrderingTrackBreak,
     RallarMessage,
+    RallarOrderingTrackBreakListener,
     RallarRoomMessageChannelDefinition,
     RallarTypedMessageChannel,
     RallarTypedPayloadListener
 } from '@shared-web/browser/rallar.ts';
 import { newALBroadcastMessage, newALRoute } from '@shared/al-contracts/al-contract.ts';
-import type { ALInboundResyncCursor } from '@shared/alm/inbound/al-inbound-resync-required.ts';
 import { DEFAULT_STATE_APPLICATION_ID, DEFAULT_STATE_WORKSPACE_ID } from '@shared/api/state-types.ts';
 import { describe, expect, it } from 'vitest';
 import { subscribeRelicRoundTransitions } from '../src/game/subscribe-relic-round-transitions.ts';
@@ -35,14 +36,14 @@ const ROUND_STARTED: RelicRoundTransitionEvent = {
 type RelicRoundTransitionFacade = Parameters<typeof subscribeRelicRoundTransitions>[0];
 
 describe('the Relic round-transition channel', () => {
-    it('subscribes the room\'s notification channel with a recovery owner for every incarnation of the room\'s game', () => {
+    it('subscribes the room\'s notification channel, and reads the game again when its track skips or resynchronizes', () => {
         const double = createFacadeDouble();
-        let resyncs = 0;
+        let reads = 0;
 
         const unsubscribe = subscribeRelicRoundTransitions(double.facade, 'room-1', {
             onTransition: () => undefined,
-            onResyncRequired: () => {
-                resyncs += 1;
+            onTrackBreak: () => {
+                reads += 1;
             }
         });
 
@@ -51,18 +52,20 @@ describe('the Relic round-transition channel', () => {
             typeId: RELIC_TYPES.event,
             roomRef: ROOM_REF,
             purpose: 'notification',
-            access: 'members',
-            recovery: { onResyncRequired: expect.any(Function) }
+            access: 'members'
         }]);
-        double.roomDefinitions[0].recovery?.onResyncRequired(toResyncCursor('room-2:1000'));
-        double.roomDefinitions[0].recovery?.onResyncRequired(toResyncCursor('room-10:1000'));
-        expect(resyncs).toBe(0);
-        double.roomDefinitions[0].recovery?.onResyncRequired(toResyncCursor('room-1:900'));
-        double.roomDefinitions[0].recovery?.onResyncRequired(toResyncCursor('room-1:1000'));
-        expect(resyncs).toBe(2);
+        double.reportBreak(toSkip('room-2:1000'));
+        double.reportBreak(toResync('room-10:1000'));
+        expect(reads).toBe(0);
+        double.reportBreak(toSkip('room-1:900'));
+        expect(reads).toBe(1);
+        double.reportBreak(toResync('room-1:1000'));
+        expect(reads).toBe(2);
         expect(double.subscribed()).toBe(true);
         unsubscribe();
         expect(double.subscribed()).toBe(false);
+        double.reportBreak(toSkip('room-1:1000'));
+        expect(reads).toBe(2);
     });
 
     it('hands on a round transition the server published to the room', async () => {
@@ -70,7 +73,7 @@ describe('the Relic round-transition channel', () => {
         const transitions: RelicRoundTransitionEvent[] = [];
         subscribeRelicRoundTransitions(double.facade, 'room-1', {
             onTransition: (event) => transitions.push(event),
-            onResyncRequired: () => undefined
+            onTrackBreak: () => undefined
         });
 
         await double.deliver(ROUND_STARTED, toRoomMessage(ROUND_STARTED, 'room-1'));
@@ -83,7 +86,7 @@ describe('the Relic round-transition channel', () => {
         const transitions: RelicRoundTransitionEvent[] = [];
         subscribeRelicRoundTransitions(double.facade, 'room-1', {
             onTransition: (event) => transitions.push(event),
-            onResyncRequired: () => undefined
+            onTrackBreak: () => undefined
         });
         const otherGame = { ...ROUND_STARTED, gameId: 'room-2' };
         const malformed: RelicRoundTransitionEvent = JSON.parse(JSON.stringify({ ...ROUND_STARTED, transition: 'round-paused' }));
@@ -102,7 +105,7 @@ describe('the Relic round-transition payload', () => {
         const transitions: RelicRoundTransitionEvent[] = [];
         subscribeRelicRoundTransitions(double.facade, 'room-1', {
             onTransition: (event) => transitions.push(event),
-            onResyncRequired: () => undefined
+            onTrackBreak: () => undefined
         });
         const { createdAtEpochMs: _createdAtEpochMs, ...withoutIncarnation } = ROUND_STARTED;
         const unnamed: RelicRoundTransitionEvent = JSON.parse(JSON.stringify(withoutIncarnation));
@@ -116,6 +119,7 @@ describe('the Relic round-transition payload', () => {
 function createFacadeDouble() {
     const roomDefinitions: RallarRoomMessageChannelDefinition[] = [];
     const listeners: RallarTypedPayloadListener<RelicRoundTransitionEvent>[] = [];
+    const breakListeners = new Set<RallarOrderingTrackBreakListener>();
     function room<T>(definition: RallarRoomMessageChannelDefinition): RallarTypedMessageChannel<T> {
         roomDefinitions.push(definition);
         const onWs = (listener: RallarTypedPayloadListener<T>) => {
@@ -127,15 +131,32 @@ function createFacadeDouble() {
         return { send: unusedByTheChannel, sendRtc: unusedByTheChannel, sendWs: unusedByTheChannel, onRtc: unusedByTheChannel, onWs };
     }
     const unusedLane = { send: unusedByTheChannel, onMessage: unusedByTheChannel };
+    const onOrderingTrackBreak = (listener: RallarOrderingTrackBreakListener) => {
+        breakListeners.add(listener);
+        return () => {
+            breakListeners.delete(listener);
+        };
+    };
     const facade: RelicRoundTransitionFacade = {
-        messages: { rtc: unusedLane, ws: unusedLane, channel: unusedByTheChannel, room }
+        messages: { rtc: unusedLane, ws: unusedLane, channel: unusedByTheChannel, room, onOrderingTrackBreak }
+    };
+    const reportBreak = (trackBreak: ALInboundOrderingTrackBreak) => {
+        for (const listener of breakListeners) {
+            listener(trackBreak);
+        }
     };
     const deliver = async (payload: RelicRoundTransitionEvent, message: RallarMessage<RelicRoundTransitionEvent>) => {
         for (const listener of listeners) {
             await listener(payload, message);
         }
     };
-    return { facade, roomDefinitions, deliver, subscribed: () => listeners.length > 0 };
+    return {
+        facade,
+        roomDefinitions,
+        deliver,
+        reportBreak,
+        subscribed: () => listeners.length > 0 || breakListeners.size > 0
+    };
 }
 
 function toRoomMessage(event: RelicRoundTransitionEvent, roomId: string): RallarMessage<RelicRoundTransitionEvent> {
@@ -165,8 +186,9 @@ function toRoomMessage(event: RelicRoundTransitionEvent, roomId: string): Rallar
     };
 }
 
-function toResyncCursor(orderingKey: string): ALInboundResyncCursor {
+function toResync(orderingKey: string): ALInboundOrderingTrackBreak {
     return {
+        kind: 'resync-required',
         orderingKey,
         senderId: 'default-qbox-server',
         epoch: 2,
@@ -174,6 +196,19 @@ function toResyncCursor(orderingKey: string): ALInboundResyncCursor {
         expectedSeq: 1,
         observedSeq: 300,
         carrier: 'ws'
+    };
+}
+
+function toSkip(orderingKey: string): ALInboundOrderingTrackBreak {
+    return {
+        kind: 'skipped',
+        orderingKey,
+        senderId: 'default-qbox-server',
+        epoch: 2,
+        fromSeq: 2,
+        throughSeq: 2,
+        reason: 'gave-up',
+        carrier: 'rtc'
     };
 }
 

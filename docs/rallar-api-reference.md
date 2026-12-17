@@ -1109,10 +1109,16 @@ ledger it states `repliesHeld`, the retained deliveries that hold a matched repl
 `replyWaitsOpen`, the `awaitReply` waits in flight (see Replies below),
 `publication`, the live channels' staging (see the `live` channel below), and
 `ordering` (`ALInboundOrderingCounters`: `entered`, `omitted`, `witnessed`,
-`beforeEntry`), the `ordering-position` events the connect's inbound admissions
-stated on either carrier, cumulative over the connect (see Ordering below). It
-counts events, not distinct copies: a repeated `before-entry` refusal or a
-duplicate `witnessed` counts again. `orderedTrackRate` (`{ sendsPerSecond,
+`beforeEntry`, `skipped`), the `ordering-position` events the connect's inbound
+admissions stated on either carrier, cumulative over the connect (see Ordering
+below), and the sequences it skipped. The positions count events, not distinct
+copies: a repeated `before-entry` refusal or a duplicate `witnessed` counts
+again. `skipped` counts each sequence the session gave up or stepped over,
+once, except in two cases, where it is counted again: a held copy that a newer
+message of its key replaced and whose replacement expired before the gap below
+it ended, counted again as expired; and a sequence a hold's end told that the
+next delivery steps past and tells again (see `onOrderingTrackBreak` below and
+the limits page). `orderedTrackRate` (`{ sendsPerSecond,
 burst }`) states the rate one hop-ordered track is admitted at, so a page can
 pace itself without sending to learn it (see Ordering below).
 
@@ -1137,7 +1143,8 @@ sends for 60 minutes, as long as a durable message's own rows, so a cancelled
 message picked up late within that hour still does not send; the browser's
 record of the tracks it has resynchronized for 5 minutes after the track's last
 resynchronization and for at most 256 tracks, so a track that needs a resync
-again after longer than that calls the channel's recovery handler again; and
+again after longer than that tells `rallar.messages.onOrderingTrackBreak`
+again; and
 RTC round-trip measurements are numbered from one counter for all peers, with
 no entry per peer. Each of the browser's inbound stores also keeps at most 256
 ordering snapshots (`AL_INBOUND_MAX_ORDERING_TRACKS`, D191): the track that
@@ -1785,9 +1792,9 @@ which the store's readiness tries again). Acquired handles close on failure. See
   `checkpoint-lag` beyond the recovery-lag bound;
 - `persist`: the outcome of the connect's one persistence request
   (`ALStoragePersistOutcome`);
-- `recovery-owner-invoked`: the `ALInboundResyncCursor` the browser handed a
-  typed channel's recovery owner (below), once per ordering track while it goes
-  on resynchronizing, stated even when the owner throws. It names no store;
+- `ordering-track-break-reported`: the `trackBreak` the browser told the page's
+  `onOrderingTrackBreak` listeners (below), once per break, stated even when a
+  listener throws. It names no store;
 - `ordering-tracks`: the number of ordering snapshots (`tracks`) an inbound
   store holds after the eviction a newly opened track runs (D191), from the
   session's IndexedDB store under its store id and from its memory pair as
@@ -2737,8 +2744,13 @@ reads its prior from the record, or `seq - 1` when the record lists it not:
   renewal outlives a shorter message lifetime for this, so the bound holds
   whatever the copies' lifetime, without retaining the message it names. The
   entry is stated as an `entered` position event, as an admission's is. The
-  start, arriving later, answers `before-entry`. A track that delivered
-  anything keeps waiting as before.
+  start, arriving later, answers `before-entry`. At a browser session the same
+  bound ends every gap, on a track that delivered something too (D1109): the
+  session asks no fourth time, gives the missing sequences up, delivers the
+  buffered run that follows the gap in order, and tells the page of the skip
+  (`onOrderingTrackBreak`, below). A gap beyond that run is ended next, by the
+  same run of the same timer. At the WS server a track that delivered anything keeps waiting as
+  before.
 - **Prior equal to its position**: the sequences between were never meant for
   it, so the copy delivers in order (`omitted`), and a buffered copy whose own
   prior meets the position is released the same way.
@@ -2792,7 +2804,12 @@ arrives, so its renewed requests keep crossing the relay as a directly linked
 recipient's do, and an ended receipt keeps its row for them. Under persistent
 loss the handle of the message that revealed the gap therefore reads `failed`
 (`failure.kind: 'receipt-exhausted'`), never `acknowledged` for a delivery that
-did not happen.
+did not happen. The converse does not hold at a browser session: it holds the
+copy unconfirmed until it gives the gap up, 7 to 10.5 s after the gap opened,
+and then delivers it (D1109), while the sender's receipt runs out after about
+8 s (4 repairs, 2 s apart), so the handle can read `failed` with
+`receipt-exhausted` for a message delivered a moment later. Read
+`receipt-exhausted` there as "may have been delivered" (the limits page).
 
 **Limits:** a live-only send records no positions; in a cluster the dequeue
 records every captured session with a live connection generation anywhere, and a
@@ -2813,8 +2830,9 @@ retains (at least once) and ends the hold on older ones; a live-only hand-over c
 (`ordering-rejected`, no NACK), and over plain `ws` it is dropped `stale` with
 no NACK and stays unconfirmed, repaired by nothing; under `rtc-with-ws-fallback`
 a recipient the WS server left out of a WS-leg send still reads a gap the RTC
-origin cannot serve, and holds until its bounded hold ends or resync, where no
-report reaches the origin in time: a report still pending past the RTC send's
+origin cannot serve, holds until its bounded hold ends, then gives the
+sequence up and is told of the skip (D1109), where no report reaches the origin
+in time: a report still pending past the RTC send's
 1 s wait, whether the origin's WS socket is down or the report is only slow with
 the socket up (one hosted run recorded a report about 2.8 s after its WS send;
 an observation, not a bound, D1099); a report
@@ -2823,7 +2841,9 @@ until its message expires; an audience, its origin left out, of more than 256
 sessions, which gets no report; in a cluster, a recipient an instance other
 than the dequeuing one drops between ingress and its send; and a recipient
 the dequeue drops from a send handed over from RTC, which the RTC admission
-already recorded as sent (read from the code; T1 slice 5b reproduces it first); an `ack: 'none'`
+already recorded as sent, which holds and gives the sequence up the same way; a
+copy of a given-up sequence that arrives later is dropped `stale` and answers
+`before-entry`, the price of the bound; an `ack: 'none'`
 ordered track behind a relay is repaired whichever link lost its sequence,
 since the relay passes the origin's repair copy down again, and two recipients
 reporting one gap through one relay are two repair requests at the origin; a
@@ -2884,7 +2904,8 @@ repair, so a repair request needs no forward. Over RTC a relayed gap NACK for
 an `ack: 'none'` send must carry the receiver's signature, checked against the
 key its room registers for it now. Each receiver
 that misses a sequence has a budget of `maxRepairs` requests for it (4 by default:
-its first report and three renewals; `qos: { repair: { algo: 'retransmit',
+its first report and three renewals, of which a browser session, which gives the
+sequence up at its last timer, sends the first three; `qos: { repair: { algo: 'retransmit',
 opts: { maxRepairs } } }` sets it); on a receipted WS send whose wait for its
 server ran out (about 8 s at the defaults), a later renewal finds the message
 ended and is served nothing; a request past one receiver's budget
@@ -2897,60 +2918,95 @@ defaults cover a receiver's first report and three renewals on any number of
 routes: a receiver's requests numbered 1 to `maxRepairs` are served, once
 per route that reports them, and a higher number finds the budget spent. A
 repair request that carries no number counts one each against the same
-budget. The
-receiver's later
-sequences stay buffered behind the missing one until the
-track expires or the sender's next epoch opens a new track. Repair never serves
+budget. A
+browser session's later sequences stay buffered behind the missing one only
+until the gap's last renewal timer ends; it then gives the missing sequence up,
+delivers them in order and tells the page what it skipped (below). An ordered
+track at a browser session is delivered in order, and the page is told what was
+skipped. At the WS server they stay buffered until the track expires or the
+sender's next epoch opens a new track. Repair never serves
 below a recipient's entry: a responder serves only the audience the message was
 frozen or admitted to, and a requester asks only above its own position. A WS
 session's gap NACK on a browser-origin track the server relayed is served by
 the server to a requester inside the audience it admitted that row to, and
 refused for one outside it.
 
-A typed channel may declare the application's owner of resynchronization:
+An ordered conversation can break in two ways, and the page hears both through
+one listener:
 
 ```ts
-interface RoundState {
-    readonly round: number;
-}
-
-const rounds = rallar.messages.channel<RoundState>({
-    topicId: 'match.rounds',
-    typeId: 'match.round.v1',
-    purpose: 'notification',
-    access: 'members',
-    recovery: {
-        onResyncRequired: (cursor) => {
-            void refreshMatchSnapshot(cursor.orderingKey);
-        }
+const stop = rallar.messages.onOrderingTrackBreak((trackBreak) => {
+    if (trackBreak.orderingKey.startsWith('match.rounds:')) {
+        void refreshMatchSnapshot(trackBreak.orderingKey);
     }
 });
 ```
 
-`RallarChannelRecovery.onResyncRequired(cursor)` is invoked once per ordering
-track (ordering key, sender, epoch) while it goes on resynchronizing (a track
-that resynchronizes again after 5 minutes without one invokes it again), after
-the receiver refused a message of that track `resync-required` -- at admission,
-or at an ordered release it can no longer complete -- and after its NACK to the
-sender committed. The cursor (`ALInboundResyncCursor`, exported with
-`RallarChannelRecovery` from `rallar.ts`, `rallar-core.ts` and
-`rallar-messages.ts`) is where the track stands: `orderingKey`, `senderId`,
-`epoch`, `lastContiguousSeq` (`0` before any delivery), `expectedSeq`
-(`lastContiguousSeq + 1`), `observedSeq` (the sequence that arrived) and
-`carrier` (`ws` or `rtc`). What the owner does with it -- fetching a snapshot,
-asking the sender for a new epoch -- is the application's: ALM resets no track
-on its own, and the sender's new epoch re-arms the owner. A throwing owner is
-logged and changes nothing. Every invocation is also stated as
-`recovery-owner-invoked` on the `storage` diagnostics port. Without a
-`recovery` owner the refused message is dropped as before, and the inbound
-diagnostics state the refusal. The WS server declares no owner and keeps
-NACKing `resync-required` to the sender. The once-mark lives in memory, so a
-reload invokes the owner once more for the same track.
+`trackBreak` (`ALInboundOrderingTrackBreak`, exported with
+`ALInboundOrderingConversation` and `RallarOrderingTrackBreakListener` from
+`rallar.ts`, `rallar-core.ts` and `rallar-messages.ts`) names the conversation
+by `orderingKey`, `senderId` and `epoch`, and is one of two kinds (D1109):
+
+- `kind: 'skipped'`: the session gave up the sequences `fromSeq` to
+  `throughSeq` and delivers on in order past them. `reason` is `gave-up` (the
+  message had not arrived when the gap's last renewal timer came due, 7 to
+  10.5 s after it opened at the defaults, since each page stretches its
+  intervals by a random factor, also when a resend was still on its way), `held-message-expired` (a copy expired before it was handed
+  over: held behind a gap, or in order while the page had no listener for it
+  or closed before handing it over) or `held-message-replaced` (a later copy of
+  the same supersedence key replaced a held one); `carrier` is `ws` or `rtc`.
+  The session steps over such a sequence where its next delivery reads its
+  predecessor, so the conversation goes on in order. A sequence the sender
+  omitted on purpose is no skip and is not told, while the copy that said so
+  lives. A copy of a skipped sequence that arrives after the skip is dropped,
+  never delivered out of order. A conversation sent without repair is given up
+  the same way (its page asks for nothing, except at the start of a
+  conversation, when nothing was delivered and no live message is held: the
+  page then asks, as on `main`), and one with copies with and without repair
+  too: every missing sequence held copies wait behind lies in exactly one
+  timer (ruled 2026-12-16, "Give up here too"). A conversation that jumps
+  past the 256-sequence window is not given up; the limits page states it and
+  the other cases the rule leaves. A skip is told the same way whatever its
+  reason, and the reason can be untrue in the cases the limits page names, so
+  treat every skip alike: read the state again rather than act on `reason`.
+- `kind: 'resync-required'`: the session can no longer order the sender's
+  messages on that track, told once per track (ordering key, sender, epoch)
+  while it goes on resynchronizing (a track that resynchronizes again after 5
+  minutes without one is told again), after the receiver refused a message of
+  that track `resync-required` -- at admission, or at an ordered release it can
+  no longer complete -- and after its NACK to the sender committed. The rest of
+  the break is the cursor (`ALInboundResyncCursor`): `lastContiguousSeq` (`0`
+  before any delivery), `expectedSeq` (`lastContiguousSeq + 1`), `observedSeq`
+  (the sequence that arrived) and `carrier`.
+
+What the listener does -- re-reading a snapshot, or having the sender start a
+conversation under another `orderingKey` -- is the application's: ALM resets no
+track on its own. A browser send carries no epoch, so a browser sender's new
+track is another `orderingKey`; a server publication's new epoch is a new track.
+A listener hears every ordered conversation the page receives, so it ignores the
+ordering keys that are not its own, as the example does. A throwing listener is logged and changes
+nothing; delivery goes on. Each break a listener was told of is also stated as
+`ordering-track-break-reported` on the `storage` diagnostics port. Without a
+listener nothing is told or stated: a skipped message is still skipped, a
+message the receiver can no longer order is still dropped, and the inbound
+diagnostics state both. The page names a conversation from the ordered copies
+it admitted, in memory; a skip on a track it admitted nothing of since a reload
+is told with the next copy of that track it admits, and not at all if none
+comes. The resynchronization once-mark also lives in memory, so a reload tells
+the same track's resynchronization once more. The WS server listens for none:
+it keeps NACKing `resync-required` to the sender. An edge-ordered channel
+reports its own gaps through `onOrderGap`, not through this listener.
 
 A server publication names its track and leaves the sequence to the server: the
 server application builds the message with an `ordering` option that states
 `orderingKey` and `epoch` and no `seq`, and publishes it with `ws.publish` at
-`fanout: 'outbox'`. The WS server's outbound admission assigns the sequence, and
+`fanout: 'outbox'`. `newALBroadcastMessage` and `newALMulticastMessage` default
+to `reliability: 'best-effort'` and `ack: 'none'`, which plan no repair: a
+receiver then asks for no missing sequence (except at a conversation's start
+with nothing delivered and no live message held, where it asks, as on `main`,
+for what the message that revealed the gap found missing) and gives it up after
+7 to 10.5 s.
+State `reliability: 'at-least-once'` for a track whose gaps must be repaired. The WS server's outbound admission assigns the sequence, and
 the publish result's message carries it. A keyed publication without `seq` at
 `fanout: 'live-only'` or `'none'` is refused: only the outbox admission mints.
 The track is the ordering key, the server peer id as sender, and the epoch (`0`
@@ -2984,11 +3040,10 @@ repository TTL (60 minutes), the lifetime of the server's head and of a
 browser's, a track silent for over an hour restarts at `seq` 1 on both sides. A
 `resync-required` NACK from a receiver settles the publication `relay-rejected`
 (`{ relay: 'peer', peerId, reason: 'resync-required' }`) and removes its whole
-pending receipt, so no recipient is retried after it. The receiver invokes the
-recovery owner of the typed channel whose topic and type the publication names;
-the cursor's `senderId` is the server peer id. The epoch is the server
-application's to choose: a new epoch is a new track at every receiver and
-re-arms the owner.
+pending receipt, so no recipient is retried after it. The receiver tells its
+`onOrderingTrackBreak` listeners; the break's `senderId` is the server peer id.
+The epoch is the server application's to choose: a new epoch is a new track at
+every receiver and is told afresh.
 
 Relic Hunters orders its round transitions on such a server track, but states
 each sequence itself and writes the publication to the WS outbox inside the

@@ -27,7 +27,6 @@ import {
     type ALInboundRuntimeStores,
     type ALVolatileInboundRuntimeStores
 } from '../alm/inbound/al-inbound-message-runtime.ts';
-import type { ALInboundResyncRequired } from '../alm/inbound/al-inbound-resync-required.ts';
 import {
     recordALInboundDiagnostic,
     type ALInboundConsumerInvocation,
@@ -35,6 +34,7 @@ import {
 } from '../alm/inbound/al-inbound-runtime-diagnostics.ts';
 import { toALInboundSourcePeerId } from '../alm/inbound/al-inbound-source-validation.ts';
 import { createDefaultALInboundRuntimeResources } from '../alm/inbound/create-default-al-inbound-runtime-resources.ts';
+import type { ALInboundResyncRequired } from '../alm/inbound/track-break/al-inbound-resync-required.ts';
 import type { ALOrderedTrackRate } from '../alm/outbound/admission/sequencing/al-ordered-track-rate.ts';
 import { toALOutboundMintingPlan } from '../alm/outbound/admission/sequencing/to-al-outbound-minting-plan.ts';
 import {
@@ -165,8 +165,10 @@ export namespace WsQueueBoxClientService {
         readonly outboundDiagnostics?: ALOutboundRuntimeDiagnosticsSink;
         readonly outboundSettlements?: ALDeliverySettlementSink;
         readonly inboundDiagnostics?: ALInboundRuntimeDiagnosticsSink;
-        /** Absent, no recovery owner is told of a track this client can no longer order. */
+        /** Absent, no one is told of a track this client can no longer order. */
         readonly onResyncRequired?: (resync: ALInboundResyncRequired) => void;
+        /** Absent, no one is told of the ordered messages this client admits. */
+        readonly onOrderedAdmission?: (msg: ALMessage) => void;
         readonly dequeueResilience?: ResourceInboxResilience;
         readonly newConnectionRequestId?: () => string;
         readonly reconnect?: ReconnectOptions;
@@ -190,6 +192,7 @@ export namespace WsQueueBoxClientService {
         readonly outboundSettlements: ALDeliverySettlementSink | undefined;
         readonly inboundDiagnostics: ALInboundRuntimeDiagnosticsSink | undefined;
         readonly onResyncRequired: ((resync: ALInboundResyncRequired) => void) | undefined;
+        readonly onOrderedAdmission: ((msg: ALMessage) => void) | undefined;
         readonly newConnectionRequestId: (() => string) | undefined;
         readonly reconnect: ReconnectOptions;
     }
@@ -307,6 +310,7 @@ export class WsQueueBoxClientService {
                         : undefined;
                 },
                 onResyncRequired: this.dependencies.onResyncRequired,
+                onOrderedAdmission: this.dependencies.onOrderedAdmission,
                 readUpstreamPeerId: () => undefined,
                 readGapNackRelayHops: () => AL_GAP_NACK_RELAY_HOP_LIMIT,
                 isRoutedPeerReady: () => false,
@@ -856,6 +860,7 @@ export function createDefaultWsQueueBoxClientService(input: WsQueueBoxClientServ
         outboundSettlements: input.outboundSettlements,
         inboundDiagnostics: input.inboundDiagnostics,
         onResyncRequired: input.onResyncRequired,
+        onOrderedAdmission: input.onOrderedAdmission,
         newConnectionRequestId: input.newConnectionRequestId,
         reconnect: input.reconnect ?? DEFAULT_WS_QUEUE_BOX_CLIENT_RECONNECT_OPTIONS
     });

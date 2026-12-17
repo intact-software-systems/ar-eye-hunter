@@ -265,6 +265,11 @@ export function shouldRetryALInboundDelivery(plan: ALMessageHandlingPlan): boole
         (!plan.dropReason && shouldDeferALInboundLocalDelivery(plan));
 }
 
+/** How a message its plan does not deliver completes: as replaced when a newer message of its key superseded it. */
+export function resolveALInboundUndeliveredOutcome(plan: ALMessageHandlingPlan): 'undelivered' | 'replaced' {
+    return plan.dropReasonCode === 'superseded' ? 'replaced' : 'undelivered';
+}
+
 /** Why a planned message completes without reaching the application, or undefined when it is handed over. */
 export function resolveALInboundUndeliveredDisposition(
     plan: ALMessageHandlingPlan

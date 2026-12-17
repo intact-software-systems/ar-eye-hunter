@@ -15211,6 +15211,11 @@
             "timeoutMs": 60000
           },
           {
+            "kind": "stats",
+            "commandId": "alm-ws-ordering-resync-receiver-skipped-before",
+            "timeoutMs": 3000
+          },
+          {
             "kind": "messages.received",
             "commandId": "alm-ws-ordering-resync-receiver-received-1",
             "connection": "almConformanceReceiver",
@@ -15234,6 +15239,14 @@
             "kind": "stats",
             "commandId": "alm-ws-ordering-resync-receiver-stats",
             "timeoutMs": 3000
+          },
+          {
+            "kind": "assert",
+            "commandId": "alm-ws-ordering-resync-receiver-assert-none-skipped",
+            "source": "resultCache.alm-ws-ordering-resync-receiver-stats.value.rallar.alm.ordering.skipped",
+            "operator": "equals",
+            "comparisonSource": "resultCache.alm-ws-ordering-resync-receiver-skipped-before.value.rallar.alm.ordering.skipped",
+            "timeoutMs": 2000
           },
           {
             "kind": "barrier",
@@ -16338,6 +16351,11 @@
             "timeoutMs": 60000
           },
           {
+            "kind": "stats",
+            "commandId": "alm-rtc-ordering-resync-receiver-skipped-before",
+            "timeoutMs": 3000
+          },
+          {
             "kind": "messages.received",
             "commandId": "alm-rtc-ordering-resync-receiver-received-1",
             "connection": "almConformanceReceiver",
@@ -16377,6 +16395,14 @@
             "kind": "stats",
             "commandId": "alm-rtc-ordering-resync-receiver-stats",
             "timeoutMs": 3000
+          },
+          {
+            "kind": "assert",
+            "commandId": "alm-rtc-ordering-resync-receiver-assert-none-skipped",
+            "source": "resultCache.alm-rtc-ordering-resync-receiver-stats.value.rallar.alm.ordering.skipped",
+            "operator": "equals",
+            "comparisonSource": "resultCache.alm-rtc-ordering-resync-receiver-skipped-before.value.rallar.alm.ordering.skipped",
+            "timeoutMs": 2000
           },
           {
             "kind": "barrier",
@@ -17497,6 +17523,11 @@
             "timeoutMs": 60000
           },
           {
+            "kind": "stats",
+            "commandId": "alm-rtc-with-ws-fallback-ordering-resync-receiver-skipped-before",
+            "timeoutMs": 3000
+          },
+          {
             "kind": "messages.received",
             "commandId": "alm-rtc-with-ws-fallback-ordering-resync-receiver-received-1",
             "connection": "almConformanceReceiver",
@@ -17536,6 +17567,14 @@
             "kind": "stats",
             "commandId": "alm-rtc-with-ws-fallback-ordering-resync-receiver-stats",
             "timeoutMs": 3000
+          },
+          {
+            "kind": "assert",
+            "commandId": "alm-rtc-with-ws-fallback-ordering-resync-receiver-assert-none-skipped",
+            "source": "resultCache.alm-rtc-with-ws-fallback-ordering-resync-receiver-stats.value.rallar.alm.ordering.skipped",
+            "operator": "equals",
+            "comparisonSource": "resultCache.alm-rtc-with-ws-fallback-ordering-resync-receiver-skipped-before.value.rallar.alm.ordering.skipped",
+            "timeoutMs": 2000
           },
           {
             "kind": "barrier",

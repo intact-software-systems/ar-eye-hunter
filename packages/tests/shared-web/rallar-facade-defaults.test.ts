@@ -8,6 +8,7 @@ import {
 } from 'vitest';
 
 import type * as MiddlewareModule from '@shared-web/browser/connection/initialise-browser-middleware.ts';
+import { BrowserOrderingTrackBreaks } from '@shared-web/browser/messages/browser-ordering-track-breaks.ts';
 import type * as StateCacheLifecycleModule from '@shared-web/browser/state-cache/browser-state-cache-lifecycle.ts';
 import type * as RefreshStateSnapshotsModule from '@shared-web/browser/state-read/refresh-state-snapshots.ts';
 import { isSameGroupRef } from '@shared/api/api-type-utils.ts';
@@ -337,7 +338,7 @@ describe('Rallar facade default scope behavior', () => {
             expect.objectContaining({
                 qosProvider: {},
                 deliverySettlements: { ws: expect.any(Function), rtc: expect.any(Function) },
-                onResyncRequired: expect.any(Function),
+                orderingTrackBreaks: expect.any(BrowserOrderingTrackBreaks),
                 diagnosticsPorts: {
                     submissionReadinessFaultPort: transportFaultPort,
                     transportFaultPort,

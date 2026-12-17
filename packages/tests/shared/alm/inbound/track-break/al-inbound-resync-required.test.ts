@@ -3,13 +3,13 @@ import { describe, expect, it } from 'vitest';
 import type { ALMessage } from '@shared/al-contracts/al-contract.ts';
 import type { ALOrderingObservation } from '@shared/al-contracts/al-runtime.ts';
 import {
-    toALInboundResyncCursor,
-    type ALInboundResyncRequired
-} from '@shared/alm/inbound/al-inbound-resync-required.ts';
-import {
     decodeALInboundWorkEntry,
     type ALPersistedInboundEffect
 } from '@shared/alm/inbound/al-inbound-work-entry.ts';
+import {
+    toALInboundResyncCursor,
+    type ALInboundResyncRequired
+} from '@shared/alm/inbound/track-break/al-inbound-resync-required.ts';
 import { createPassThroughIndexedDbOperationObserver } from '@shared/persistence/indexed-db-operation-observer.ts';
 import { InMemoryQueueBox } from '@shared/queuebox/in-memory-queue-box.ts';
 
@@ -20,7 +20,7 @@ import {
     INBOUND_TEST_SENDER_PEER_ID,
     INBOUND_TEST_SOURCE,
     type InboundTestRuntime
-} from '../inbound-runtime-test-fixture.ts';
+} from '../../inbound-runtime-test-fixture.ts';
 
 const RESYNC_GAP_SEQ = 300;
 

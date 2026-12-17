@@ -520,7 +520,7 @@ describe('RTC baseline Bun runtime observation binding', () => {
                 'packages/shared-web/browser/connection/connection-http-api.ts',
                 'packages/shared-web/browser/api-client-config.ts',
                 'packages/shared/cache/LoanedValue.ts',
-                'packages/shared-web/browser/messages/browser-resync-recovery.ts',
+                'packages/shared-web/browser/messages/browser-ordering-track-breaks.ts',
                 'packages/shared-web/browser/session/rallar-session-controller.ts',
                 'packages/shared-web/browser/session/session-connection-lifecycle.ts',
                 'packages/shared-web/browser/connection/rallar-diagnostics-ports.ts',

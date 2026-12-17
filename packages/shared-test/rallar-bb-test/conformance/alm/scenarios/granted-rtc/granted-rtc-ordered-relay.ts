@@ -11,6 +11,7 @@ import {
     type AlmConformanceStepInput
 } from '../../alm-conformance-scenario-definition.ts';
 import { toCommandId, toSendHandleId } from '../../alm-conformance-step-identities.ts';
+import { HOP_ORDERED } from '../../cell/to-alm-cell-skip-guard.ts';
 import { SUBSCRIPTION_PHASE_MS } from '../../granted-topic/subscription-phase-budgets.ts';
 import { RAISED_SENDER_ORDERED_TRACK_RATE } from '../../to-ordered-track-rate-commands.ts';
 import { toGrantedSend } from '../topic-subscription/to-granted-send.ts';
@@ -49,6 +50,7 @@ export const grantedRtcOrderedRelay: AlmConformanceScenarioDefinition = {
     carriers: GRANTED_RTC_CARRIERS,
     roles: ALM_CONFORMANCE_THREE_AGENT_ROLES,
     laneFamily: 'three-agent',
+    hopOrdering: HOP_ORDERED,
     orderedTrackRate: RAISED_SENDER_ORDERED_TRACK_RATE,
     principalRoles: ['receiver', 'recipient-b', 'sender'],
     messageSelector: TOPIC_SUBSCRIPTION_SELECTOR,

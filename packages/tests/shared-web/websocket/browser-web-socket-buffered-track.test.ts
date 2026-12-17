@@ -22,6 +22,7 @@ import { createBrowserWebSocketQueueBox } from '@shared-web/browser/websocket/cr
 import { newALUnicastMessage, type ALMessage } from '@shared/al-contracts/al-contract.ts';
 import { decodeALControlMessage } from '@shared/al-contracts/al-control.ts';
 import { decodePersistedALMessage } from '@shared/al-contracts/al-message-persistence-validation.ts';
+import { AL_MESSAGE_RESOURCE_LIMITS } from '@shared/al-contracts/al-message-resource-limits.ts';
 import type { ALInboundRuntimeDiagnosticsEvent } from '@shared/alm/inbound/al-inbound-runtime-diagnostics.ts';
 import { AL_INBOUND_WORK_PAGE_SIZE } from '@shared/alm/inbound/read-al-inbound-work-selection.ts';
 import { createPassThroughALStorageEventSink } from '@shared/alm/storage/al-storage-event.ts';
@@ -84,10 +85,23 @@ describe('a buffered track on the browser WS client', () => {
         expect(deliveredSeqs).toEqual(Array.from({ length: BUFFERED + 1 }, (_, index) => index + 1));
         expect(readSentNackReasons(receiver.socket)).not.toContain('resync-required');
         await vi.waitFor(() => expect(sumCompleted(receiver.drains)).toBeGreaterThanOrEqual(BUFFERED + 1));
-        expect(receiver.drains.length).toBeLessThanOrEqual(1 + Math.ceil(BUFFERED / AL_INBOUND_WORK_PAGE_SIZE));
+        // The gap's one timer, which a session arms behind every gap (D1109), runs in drains of its own: once for each
+        // renewal it reaches before 1 arrives, at most one a request number.
+        const [timerDrains, releaseDrains] = partitionTimerDrains(receiver.drains);
+        expect(releaseDrains.length).toBeLessThanOrEqual(1 + Math.ceil(BUFFERED / AL_INBOUND_WORK_PAGE_SIZE));
+        expect(timerDrains.length).toBeLessThanOrEqual(AL_MESSAGE_RESOURCE_LIMITS.gapRenewalIntervalsMs.length);
         expect(receiver.drains.reduce((sum, drain) => sum + drain.promoted, 0)).toBeGreaterThan(0);
     }, BrowserRallarMessageSender.DEFAULT_MESSAGE_TTL_MS + 5_000);
 });
+
+/** The drains that claimed gap timers only, and those that claimed other work. */
+function partitionTimerDrains(drains: readonly EffectDrain[]): readonly [readonly EffectDrain[], readonly EffectDrain[]] {
+    const isTimer = (effectId: string) => effectId.startsWith('renew-gap');
+    return [
+        drains.filter((drain) => drain.claimedEffectIds.length > 0 && drain.claimedEffectIds.every(isTimer)),
+        drains.filter((drain) => drain.claimedEffectIds.some((effectId) => !isTimer(effectId)))
+    ];
+}
 
 /** The browser's own WS client over an open test socket, with its inbound drains collected. */
 async function openBufferedTrackReceiver(): Promise<BufferedTrackReceiver> {

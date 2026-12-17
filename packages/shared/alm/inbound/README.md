@@ -16,9 +16,9 @@ QueueBox engine. The WS client and server construct the runtime in
 RTC ingress is wired by
 [`WebRtcRxStreamerService`](../../services/web-rtc-rx-streamer-service.ts).
 These composition owners supply the planner, delivery, forwarding, and control ports. The WS
-client and RTC ingress also pass the optional `onResyncRequired` sink
-(`ALInboundMessageRuntime.Dependencies`), which the browser fills with its resynchronization
-recovery (see "Ordering gaps and resynchronization" below); the WS server passes none. The WS
+client and RTC ingress also pass the optional `onResyncRequired` and `onOrderedAdmission` sinks
+(`ALInboundMessageRuntime.Dependencies`), which the browser fills with its ordering track break
+listeners (see "Ordering gaps and resynchronization" below); the WS server passes neither. The WS
 server alone passes the optional `onReplayAdmitted` dependency: the runtime hands it each kept
 message a replay admits, as a `ReplayedAdmission` (`msg`, the `source` the replay ran under, the
 `pendingSource` the message was kept under with the audience it captured at ingress, and the room
@@ -320,7 +320,9 @@ Example: the server confirms 4, which waits on 3; 3 is lost and ends; the origin
 arrives, 4 is released, then 5. No stored row changes: 4's slot still waits on 3, and delivery decides. At the WS server
 a delivery whose waited sequence has no stored slot and that the position passed waits on it no longer, only on each
 delivery still owed below it (`readOrderingPredecessor`, `isALInboundDeliveryOwedBelow`), so 4 goes before 5 in any
-claim order. A session keeps `main`'s answer, `resync-required`. At the WS server such a skip is not announced, and it
+claim order. A session waits on such a sequence while its release row is still to run, and that release passes it
+and states the skip ("The gap given up", below); without one the delivery steps over it and states the skip ("The
+step-over at delivery", below). At the WS server such a skip is not announced, and it
 includes a copy that is next in order whose consumer fails until its lifetime ends: 1 delivered, 2 fails until it
 expires, then 3 and 4 are delivered where `main` answers them `resync-required`
 ([limits page](../../../../docs/rallar-alm-limits.md#delivery-and-repeats)).
@@ -1040,8 +1042,9 @@ each inbound lane draws once from the runtime's `random`, so receivers behind on
 reads the track's ordering snapshot, asks again under its own number for exactly the part of its range still missing,
 with the gap NACK and `missing-seq` request an arrival would send (signed as that report is), and arms the next
 number; once nothing is missing, the track is gone or the row has expired it ends and writes nothing, and there is no
-request past 4. The last timer ends a bounded hold instead of asking a fourth time, on a track the entry rule below
-opened at `0` that has delivered nothing ("Entry, omission and witness"). Every row has a fixed id written if absent, so a run a lease recovery repeats finds what the first
+request past 4. The last timer ends a bounded hold instead of asking a fourth time: at the WS server on a track the
+entry rule below opened at `0` that has delivered nothing ("Entry, omission and witness"), and at a browser session on
+any track, so a session sends requests 1 to 3 only (D1109). Every row has a fixed id written if absent, so a run a lease recovery repeats finds what the first
 wrote, and a burst of later frames arms one row; reports caused by arrivals keep their one number. The rows expire
 with the message (a held start range's live for the track's ordering TTL without retaining its message, "Entry,
 omission and witness"), and on the server's PostgreSQL store an expired row is never claimed and the queue's expiry sweep
@@ -1096,17 +1099,19 @@ sequence past the window, or a track at a buffer ceiling, is `resync-required`: 
 sender is NACKed. When the admission accepts a message `resync-required`, or
 [`ALInboundOrderedDelivery`](./al-inbound-ordered-delivery.ts) can no longer order a buffered
 release, the runtime hands `{ msg, cursor }` to the optional `onResyncRequired` sink after the
-NACK has committed, so the owner is told of a resynchronization the sender is already told of. The
-cursor ([`ALInboundResyncCursor`](./al-inbound-resync-required.ts)) is where the track stands:
+NACK has committed, so the page is told of a resynchronization the sender is already told of. The
+cursor ([`ALInboundResyncCursor`](./track-break/al-inbound-resync-required.ts)) is where the track stands:
 `orderingKey`, `senderId`, `epoch`, `lastContiguousSeq`, `expectedSeq`, `observedSeq` and
 `carrier`. The runtime resets no track after a resynchronization; the sender's new epoch is a new
 track. Without the sink -- the WS server's case -- the message is dropped as before and the
-diagnostics state the refusal. A WS client admits every server frame as `trusted-server`, so a
+diagnostics state the refusal. After an admission commits an ordered message `admitted`, the runtime hands it to
+the optional `onOrderedAdmission` sink, before the `ordering-skip` that admission states for a held
+copy it replaced, so a session can name the conversation (ordering key, sender, epoch) behind a skip's
+track key without parsing it (D1109). A WS client admits every server frame as `trusted-server`, so a
 server publication that carries a sequence is ordered on the track
 `<orderingKey>:<serverPeerId>:<epoch>` (the default server peer id is `default-qbox-server`), and the NACK and repair request for its gap go to the server, since a
 `trusted-server` source's `fromPeerId` is the message's `senderId`; the server repairs its own
-publication (D153). The recovery owner of a server track is the typed channel the publication's
-topic and type name, found as for any sender (D142). A receiver remembers a server track for its ordering-track TTL, by default the repository
+publication (D153). A receiver remembers a server track for its ordering-track TTL, by default the repository
 TTL (60 minutes) that also bounds the server's head, so a track silent for over an hour restarts at
 `seq` 1 on both sides, and since the server's sequences follow commit order, two publications of one
 track can commit out of publish order under contention.
@@ -1167,9 +1172,9 @@ refusal, with the lane's `workerId`, the track, `seq`, the record's `priorSeq` (
 carrier. Its bounded dimensions are `status` (four values) and `carrier` (`rtc`, `ws`); `workerId`, `trackKey` and the
 trace (`msgId`, `traceId`, `corrId`) are identifiers for logs and traces, and `seq` and `priorSeq` are values, never
 metric labels. [`computeALInboundOrderingCounters`](./admission/al-inbound-ordering-counters.ts) folds those events
-into `ALInboundOrderingCounters` (`entered`, `omitted`, `witnessed`, `beforeEntry`), returning its input unchanged for
-any other event; it counts events, not distinct copies, so a repeated `before-entry` refusal or a duplicate `witnessed`
-counts again. The browser keeps one fold per connect in a tee around the connect's inbound diagnostics sink, shared by
+into `ALInboundOrderingCounters` (`entered`, `omitted`, `witnessed`, `beforeEntry`), and adds the sequences each
+`ordering-skip` event skipped into `skipped`, returning its input unchanged for any other event; it counts position
+events, not distinct copies, so a repeated `before-entry` refusal or a duplicate `witnessed` counts again. The browser keeps one fold per connect in a tee around the connect's inbound diagnostics sink, shared by
 both carriers, and reports it as `rallar.messages.readUsage().ordering`, keyed on `status` alone. The store knows an
 evicted track from one row, `<namespace>:ordering-evicted`
 ([`al-inbound-evicted-ordering-tracks.ts`](./admission/al-inbound-evicted-ordering-tracks.ts)): the tracks the browser's
@@ -1188,7 +1193,7 @@ for a pending report, and only past that bound does the record raise the joiner 
 README, "Sent positions"), so it asks a range the RTC origin cannot serve and enters when its bounded hold ends.
 
 **Bounded hold.** A track opened at `0` that has delivered nothing (its position still `0`) waits for its start at
-most until its renewal schedule ends. The admission that opens it arms the start range's timer (`1` to `p`,
+most until its renewal schedule ends. At a browser session every gap does (D1109; "The gap given up", below). The admission that opens it arms the start range's timer (`1` to `p`,
 [`isALOrderingHeldStartRange`](./gap-renewal/compute-al-ordering-held-entry.ts)) to live at least as long as the
 track's ordering snapshot does from the reveal (`orderingTrackTtlMs`), whatever the copy's own lifetime, so the last
 timer runs however late the engine claims it; every other gap timer still expires with its message. The admission
@@ -1197,8 +1202,8 @@ decides once that the timer holds the start and the timer carries it (`heldStart
 ([`isALInboundMessageRetainingWork`](./gap-renewal/compute-al-inbound-gap-renewal.ts): the bundle neither extends
 the message's canonical and owner rows to the timer's expiry nor requires them to outlive it), so that message keeps
 its own lifetime. When that last timer comes due with
-the range still missing, the third request has gone unanswered for its whole interval, so the timer asks no fourth
-time and ends the hold instead: about the sum of the renewal intervals (1 s, 2 s and 4 s) times the lane's stretch (1
+the range still missing, what has not arrived by then is given up, also when a resend is still on its way, so the
+timer asks no fourth time and ends the hold instead: about the sum of the renewal intervals (1 s, 2 s and 4 s) times the lane's stretch (1
 to 1.5) after the gap was revealed, so 7 to 10.5 s. The last run reads the track by its key alone
 (`readOrderingTrack`: its snapshot, live buffered copies and delivery progress, guarded by the rows of the message the
 timer names, held or not). One rule,
@@ -1227,13 +1232,76 @@ admission does, so `readUsage().ordering` counts the hold's entry;
 does, and states no position event: it judges no copy, and none of the four statuses describes passing expired copies.
 Both are guarded by the track as read, so an arrival that moved the track first wins and the timer runs again, as does
 an end that cannot commit because its copy expired meanwhile. A copy below the new
-position that arrives later is `stale` and answers `before-entry`, as at any entry. A track that delivered anything,
-or whose start range's revealing copy owes no start (an unrecorded track, the WS server's initial window included),
-keeps the mid-track behaviour: the fourth request goes out and the track waits.
+position that arrives later is `stale` and answers `before-entry`, as at any entry. At the WS server a track that
+delivered anything, or whose start range's revealing copy owes no start (an unrecorded track, its initial window
+included), keeps the mid-track behaviour: the fourth request goes out and the track waits.
+
+**The gap given up (D1109).** At a browser session (any `orderingObserver` but `every-track`) every gap timer ends a
+hold (`heldStart`, set by the admission that arms it), whatever the position. When the last one comes due, the end
+reads the track again and computes the gap still missing from that read, so a copy that arrived since gives up nothing
+and a range filled meanwhile ends nothing. The same rule, `computeALOrderingHeldEntry`, gives the missing sequences up:
+at a start, as above a position, it reaches across the run of buffered sequences that follows the gap and across a live
+copy whose record names a prior that run reaches, and the copy it enters at is recorded `omitted` with the position as
+its prior, so its delivery waits on the delivery at the position. The entered snapshot keeps every buffered sequence
+above the new position, expired ones included, so a later end still passes them. The run's copies are released in
+order, and an `ordering-skip` inbound diagnostic states what the end passed that no live copy's record steps over: each
+sequence no copy holds as given up (`reason: 'gave-up'`), at a start too, and each buffered one whose copy is gone as
+`held-message-expired`.
+
+**One timer over every open sequence at a session (D1109).** An arrival held above everything the track already held
+arms one timer over every sequence between the highest held one and itself, also those its record says are for others
+([`computeALInboundNewlyMissingRanges`](./gap-renewal/compute-al-inbound-gap-renewal.ts)), with or without repair,
+since there the timer gives the gap up; an arrival below the highest held one arms nothing, since its sequences already
+have their timer. So the rule holds by construction: after every step, each sequence of a live track that the track has
+neither passed nor holds, below its top held copy, lies in the range of exactly one unfinished timer, and that timer can
+still run: attempts left, and alive at least a track's lifetime from when the sequence opened. A sequence a record said
+was for others is missing again once that copy is gone, and its timer already runs. What a run asks is one rule,
+`readAskedRanges` in [`ALInboundGapRenewal`](./gap-renewal/al-inbound-gap-renewal.ts): its gap NACK and `missing-seq`
+request name the still missing runs of its range that a live held copy that asks for repair found missing when it
+arrived, whichever copy armed the timer, and the run sends nothing when there are none. A copy without repair never
+causes a request, a later copy that asks for repair is asked for by the timer already running, and a sequence no arrival
+found missing is never asked for. Over the track's start, before anything was delivered, a run with no live copy held
+asks instead for the still missing runs that the arrival which armed the timer found missing, which a session's timer
+carries (`foundMissing`), as on `main`; a sequence that arrival's record said was for others is not among them. The give-up comes at the same 7 to 10.5 s
+either way. A last timer ends everything from the position through its own range in one run: after each committed end
+it reads the track again and ends the next gap, due at once. A gap below its range opened before it, so no gap is given
+up before 7 s after it opened. At a session the last timer's run finishes only when its range is filled or passed, or
+the track is gone. Every other answer of an end (the delivery at the position waits for a listener, the copy it would
+enter at may not be delivered yet, its copy's delivery surface is gone, a commit was refused, the track is not yet in
+sync) is `not-ready`: the run comes again a first interval later and spends no attempt; at a session it never falls
+through to the WS server's last request. When less than half a track's lifetime is left of the timer row, the run
+instead writes a timer of the same range and number living a track's lifetime past that row's expiry, due at the same
+time, and completes, so a page that runs it late, as a throttled tab does, still finds a timer over the gap. A copy it waits for is passed as `held-message-expired` once it expired and the conversation goes on.
+That timer's id also names the time it lives to, so it is another row than the handing timer, and a run a lease
+recovery repeats writes the same row. A run that throws is retried and spends an attempt; one that throws
+`ALAdmissionCorruptionError` ends. Many gaps opened together end later
+than their own last timer by the queue's claim order: forty gaps opened in one burst all end within 2 s of theirs
+(`al-inbound-session-gap-timers.test.ts`). A passing end whose position is above the delivery progress steps over the
+deliveries no live copy is left for, states them `held-message-expired` and moves the progress with the position
+(`computeALInboundPassingStart`); while a copy there is still owed it runs again. The rule, and that every sequence the
+page passed above its entry is delivered or told skipped, are checked after every step from the stored rows by the
+seeded session fuzz `al-inbound-session-gap-rule.test.ts`.
+
+**The step-over at delivery (D1109).** At either observer a delivery whose waited sequence the position already passed,
+and that no stored slot holds, steps over it: `readOrderingPredecessor` answers `effect` only while the position is
+below the waited sequence, `resync-required` only when the track is gone, and otherwise nothing to wait on. At a
+session the delivery that completes past such sequences states them, from its own committed completion: every sequence
+between the progress it read (`completedThrough`) and the one it waited on as `held-message-expired`, and its own
+sequence as `held-message-replaced` when its plan dropped it as `superseded` (`resolveALInboundUndeliveredOutcome`).
+So a copy that arrived in order but expired before it was handed over, because the page had no listener for it yet or
+closed first, is stepped over by the next delivery, as a held copy that expired just as its gap closed is; release
+rows expire with their message. A held copy a newer message of its key replaced is stated by the admission that
+deleted it. The session sends no receipt for a sequence it gave up, and a copy of it that arrives later is `stale` and
+answers `before-entry`, never delivered out of order. The browser folds each skip into `readUsage().ordering.skipped`
+and tells the page's `onOrderingTrackBreak` listener. At `every-track` none of the statements run: the WS server keeps
+its timers and holds, steps over a passed sequence with no stored slot unannounced (D1106), and its entered snapshot
+and released priors are as before D1109. The cases the rule leaves (an omission statement that expired with its copy,
+a replaced copy whose replacement expired, a handler that holds a message past its lifetime, a jump past the window) are on the [limits page](../../../../docs/rallar-alm-limits.md#ordering) and pinned in
+`al-inbound-session-skip-rule.test.ts`.
 
 **Limits:** a fresh recipient whose copy's prior is above 256 enters past the lost frames; a start the origin cannot
 serve (its retention ended, it left, or the path repairs nothing) holds the later copies until the bounded hold ends
-and is then lost, and under `rtc-with-ws-fallback` a genuine late joiner whose prior the WS-leg floor raised (a report
+and is then lost, as is, at a browser session, any sequence a gap's last timer gives up, and under `rtc-with-ws-fallback` a genuine late joiner whose prior the WS-leg floor raised (a report
 still pending past the RTC send's 1 s wait) waits the same bound before it enters; a recipient that forgot a track it delivered (one pushed off the evicted list by 256 later
 evictions, a storage reset or a new connect that keeps the peer id) asks for its start again: the frames the origin
 still retains are delivered once more (at least once, past the 60 s dedup window), and older ones end the hold; a

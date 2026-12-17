@@ -23,7 +23,7 @@ const LIMITS: ALVolatileSessionLimits = { maxAdmissions: 2, maxBytes: 1_024, max
 const STAGE_LIMITS: ALPublicationStageLimits = { maxStreams: 4, maxStagedValues: 8, maxStagedBytes: 65_536 };
 const TRACK_RATE_LIMITS: ALOrderedTrackRateLimits = { sendsPerSecond: 1, burst: 3 };
 const NO_PUBLICATION_COUNTERS = { staged: 0, superseded: 0, expired: 0, refused: 0, cancelled: 0, admitted: 0, deferred: 0 };
-const NO_ORDERING_COUNTERS = { entered: 0, omitted: 0, witnessed: 0, beforeEntry: 0 };
+const NO_ORDERING_COUNTERS = { entered: 0, omitted: 0, witnessed: 0, beforeEntry: 0, skipped: 0 };
 const NO_CONGESTION_EPISODES = {
     durationMs: expect.objectContaining({ count: 0 }),
     openEpisodes: 0,
@@ -244,7 +244,7 @@ describe('rallar.messages.readUsage', () => {
         });
     });
 
-    it('reads the ordering positions the connect\'s carriers stated, by status, counting each event', async () => {
+    it('reads the ordering positions the connect\'s carriers stated, by status, counting each event, and the sequences skipped', async () => {
         const facade = createRallarTestFacade();
         await facade.connect();
         for (const status of ['entered', 'omitted', 'before-entry', 'before-entry'] as const) {
@@ -260,8 +260,17 @@ describe('rallar.messages.readUsage', () => {
                 corrId: 'corr-1'
             });
         }
+        orderingCounters.sink({
+            kind: 'ordering-skip',
+            workerId: 'worker-1',
+            trackKey: 'track-a',
+            fromSeq: 4,
+            throughSeq: 5,
+            reason: 'gave-up',
+            carrier: 'rtc'
+        });
 
-        expect(facade.messages.readUsage().ordering).toEqual({ entered: 1, omitted: 1, witnessed: 0, beforeEntry: 2 });
+        expect(facade.messages.readUsage().ordering).toEqual({ entered: 1, omitted: 1, witnessed: 0, beforeEntry: 2, skipped: 2 });
     });
 
     it('reads the congestion episodes the connect measured, and the ones still open', async () => {

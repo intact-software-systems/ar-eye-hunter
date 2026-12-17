@@ -22,11 +22,12 @@ import type {
     AlmCellResettle,
     AlmConformanceCellRoom,
     AlmConformanceContinuationDefinition,
+    AlmConformanceEitherEndRead,
     AlmConformanceLaneFamily,
     AlmConformanceMessages,
     AlmConformanceOwnerEnd,
     AlmConformanceRecipeGate,
-    AlmConformanceRelayedGapRenewalOrigins,
+    AlmConformanceRelayedLoss,
     AlmConformanceRoomTopology,
     AlmConformanceScenarioDefinition,
     AlmConformanceScenarioId,
@@ -45,6 +46,7 @@ import type { AlmReloadCheckpoint } from './alm-reload-pair.ts';
 import { toAlmCellCommandPrefix } from './cell/to-alm-cell-command-prefix.ts';
 import { computeAlmCellResettlesBudgetMs } from './cell/to-alm-cell-resettled-rest.ts';
 import { toAlmCellSettledBody } from './cell/to-alm-cell-settled-body.ts';
+import { isAlmCellSkipGuarded } from './cell/to-alm-cell-skip-guard.ts';
 import { toCellHistoryMarkedCommands } from './cell/to-cell-history-marked-commands.ts';
 import { resolveAlmConformancePrincipals } from './resolve-alm-conformance-principals.ts';
 import { fixedListDelivery } from './scenarios/audiences/fixed-list-delivery.ts';
@@ -132,10 +134,11 @@ import { receiptExhaustedFallback } from './scenarios/receipt-exhausted-fallback
 import { receiptedAudience } from './scenarios/receipted-audience.ts';
 import { receiptedRelayPath } from './scenarios/relay-path/receipted-relay-path.ts';
 import {
+    RELAY_FORWARDS_NAME,
     relayedGapRenewal,
-    relayedUnreceiptedGapRenewal,
-    toGapRequestWaitName
+    relayedUnreceiptedGapRenewal
 } from './scenarios/relay-path/relayed-gap-renewal.ts';
+import { relayedLossRepair } from './scenarios/relay-path/relayed-loss-repair.ts';
 import { replyCorrelated } from './scenarios/reply/reply-correlated.ts';
 import { replyFirstWins } from './scenarios/reply/reply-first-wins.ts';
 import { replyTimeoutLate } from './scenarios/reply/reply-timeout-late.ts';
@@ -229,7 +232,11 @@ interface AlmConformanceRecipeInput extends AlmConformanceCellPartsInput {
     /** Set only on the sender of a scenario at least one of whose origins must relay its send. */
     readonly relayedReceiptOrigins: readonly AlmConformanceRole[] | undefined;
     /** Set only on the sender of a scenario at least one of whose origins must admit a relayed gap request. */
-    readonly relayedGapRenewalOrigins: AlmConformanceRelayedGapRenewalOrigins | undefined;
+    readonly relayedGapRenewalRequestNumber: number | undefined;
+    /** Set only on the sender of a scenario some page of which must lose a relayed forward. */
+    readonly relayedLoss: AlmConformanceRelayedLoss | undefined;
+    /** Set only on the sender of a scenario with a relayed gap renewal whose receipt may end either way. */
+    readonly relayedGapRenewalEitherEndRead: AlmConformanceEitherEndRead | undefined;
     /** Set only on the sender of a scenario none of whose receipts may confirm that role. */
     readonly unconfirmedReceiptRole: AlmConformanceRole | undefined;
     /** Set on every role of a scenario whose longest step outlasts the lane's ordinary recipe budget. */
@@ -373,7 +380,8 @@ const ALM_CONFORMANCE_SCENARIOS: readonly AlmConformanceScenarioDefinition[] = [
     grantedRtcOrderedRelay,
     grantedRtcEdgeOrderStream,
     relayedGapRenewal,
-    relayedUnreceiptedGapRenewal
+    relayedUnreceiptedGapRenewal,
+    relayedLossRepair
 ];
 
 export function createAlmConformanceRecipes(
@@ -566,21 +574,23 @@ function toRoleCells(
 ): ReadonlyMap<AlmConformanceRole, AlmConformanceRoleCell> {
     const recipeInputs = definition.roles.map((role) => {
         const step = toStepInput(input, definition, role);
-        const commands = role === 'sender' || role === 'successor' || role === 'publisher-b'
-            ? definition.toSenderCommands(step)
-            : definition.toRecipientCommands(step);
+        const producer = role === 'sender' || role === 'successor' || role === 'publisher-b';
+        const commands = producer ? definition.toSenderCommands(step) : definition.toRecipientCommands(step);
         const recipeInput: AlmConformanceRecipeInput = {
             ...step,
             ...diagnostics,
             commands,
             roomTopology,
+            skipGuarded: isAlmCellSkipGuarded(definition, !producer, input.carrier),
             orderedTrackRate: definition.orderedTrackRate?.roles.includes(role) === true
                 ? definition.orderedTrackRate.figure
                 : undefined,
             receiptRoles: role === 'sender' ? definition.toReceiptRoles?.(input.carrier) : undefined,
             reloadCheckpoint: definition.toReloadCheckpoint?.(step),
             relayedReceiptOrigins: role === 'sender' ? definition.relayedReceiptOrigins : undefined,
-            relayedGapRenewalOrigins: role === 'sender' ? definition.relayedGapRenewalOrigins : undefined,
+            relayedGapRenewalRequestNumber: role === 'sender' ? definition.relayedGapRenewalRequestNumber : undefined,
+            relayedGapRenewalEitherEndRead: role === 'sender' ? definition.relayedGapRenewalEitherEndRead : undefined,
+            relayedLoss: role === 'sender' ? definition.relayedLoss : undefined,
             unconfirmedReceiptRole: role === 'sender' ? definition.unconfirmedReceiptRole : undefined,
             recipeRunExtensionMs: computeRecipeRunExtensionMs(definition, step),
             resettles: definition.resettles ?? []
@@ -666,14 +676,18 @@ function toAlmConformanceRecipeMetadata(recipe: AlmConformanceRecipeInput): Rall
         ...(recipe.relayedReceiptOrigins === undefined
             ? {}
             : { almRelayedReceiptOrigins: toRelayedReceiptOriginsMetadata(recipe, recipe.relayedReceiptOrigins) }),
-        ...(recipe.relayedGapRenewalOrigins === undefined
+        ...(recipe.relayedGapRenewalRequestNumber === undefined
             ? {}
             : {
-                almRelayedGapRenewalOrigins: toRelayedGapRenewalOriginsMetadata(
+                almRelayedGapRenewalForwards: toRelayedGapRenewalForwardsMetadata(
                     recipe,
-                    recipe.relayedGapRenewalOrigins
+                    recipe.relayedGapRenewalRequestNumber,
+                    recipe.relayedGapRenewalEitherEndRead
                 )
             }),
+        ...(recipe.relayedLoss === undefined
+            ? {}
+            : { almRelayedLoss: toRelayedLossMetadata(recipe, recipe.relayedLoss) }),
         ...(recipe.unconfirmedReceiptRole === undefined
             ? {}
             : { almUnconfirmedReceiptRole: recipe.unconfirmedReceiptRole }),
@@ -702,16 +716,57 @@ function toRelayedReceiptOriginsMetadata(
     return origins.map((role) => ({ role, handleId: toSendHandleId({ ...step, role, index: 1 }) }));
 }
 
-/** Names each origin's waits for the numbered gap request of every other page, whose results show who sent it. */
-function toRelayedGapRenewalOriginsMetadata(
+/**
+ * Names the lowest request number a relay must have forwarded, every page's record of the forwards it relayed, and the
+ * handle reads whose receipt may end either way.
+ */
+function toRelayedGapRenewalForwardsMetadata(
     step: AlmConformanceStepInput,
-    origins: AlmConformanceRelayedGapRenewalOrigins
-): readonly RallarBlackBoxTestRecord[] {
-    return origins.roles.map((role) => ({
-        role,
-        requestNumber: origins.requestNumber,
-        waitCommandIds: step.roles.filter((recipient) => recipient !== role).map((recipient) =>
-            toCommandId({ ...step, role }, toGapRequestWaitName(recipient, origins.requestNumber))
-        )
-    }));
+    requestNumber: number,
+    eitherEndRead: AlmConformanceEitherEndRead | undefined
+): RallarBlackBoxTestRecord {
+    return {
+        requestNumber,
+        records: step.roles.map((role) => ({ role, commandId: toCommandId({ ...step, role }, RELAY_FORWARDS_NAME) })),
+        eitherEndReads: eitherEndRead === undefined
+            ? []
+            : eitherEndRead.roles.map((role) => ({
+                role,
+                commandId: toCommandId({ ...step, role }, eitherEndRead.resultName)
+            }))
+    };
+}
+
+/** Names each track's commands by the ids they run as on their pages. */
+function toRelayedLossMetadata(
+    step: AlmConformanceStepInput,
+    loss: AlmConformanceRelayedLoss
+): RallarBlackBoxTestRecord {
+    const toId = (role: AlmConformanceRole, name: string) => toCommandId({ ...step, role }, name);
+    return {
+        tracks: loss.tracks.map((track) => ({
+            origin: track.origin,
+            sends: track.sends.map((name) => toId(track.origin, name)),
+            originLoss: {
+                seq: track.originLoss.seq,
+                arm: toId(track.origin, track.originLoss.loss.arm),
+                release: toId(track.origin, track.originLoss.loss.release)
+            },
+            relayLoss: {
+                seq: track.relayLoss.seq,
+                losses: track.relayLoss.losses.map(({ role, arm, release }) => ({
+                    role,
+                    arm: toId(role, arm),
+                    release: toId(role, release)
+                }))
+            },
+            handles: track.handles.map(({ seq, name }) => ({ seq, commandId: toId(track.origin, name) })),
+            record: toId(track.origin, track.record),
+            receivers: track.receivers.map(({ role, received, record }) => ({
+                role,
+                received: toId(role, received),
+                record: toId(role, record)
+            }))
+        }))
+    };
 }

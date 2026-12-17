@@ -313,26 +313,32 @@ Message ownership is concentrated under [`messages/`](./messages/):
   The receiving tab records it through its own observers, which ignore a msgId they never opened,
   and never relays it again. A handle's `cancel()` reaches only its own tab's carriers.
 - [BrowserTypedMessageChannels](./messages/browser-typed-message-channels.ts)
-  owns typed channels and the current RTC-with-WS and WS-then-RTC policies. A
-  channel definition's optional `recovery: RallarChannelRecovery` names the
-  application's owner of resynchronization, `onResyncRequired(cursor)`, which
-  `channel(...)` registers by route (topic and type, or type alone) in
-  [BrowserChannelRecoveryOwners](./messages/browser-channel-recovery-owners.ts);
-  the latest declaration for a route stands.
-- [BrowserResyncRecovery](./messages/browser-resync-recovery.ts) is the
-  `onResyncRequired` sink of the WS and RTC inbound runtimes, composed before
-  the session by `createBrowserResyncRecoveryComposition` in
-  [browser-communication-composition.ts](./composition/browser-communication-composition.ts).
-  When an inbound runtime can no longer order a sender's messages it hands the
-  sink the refused message and its `ALInboundResyncCursor`; the sink invokes the
-  message's route owner once per ordering track (ordering key, sender, epoch)
-  while the track goes on resynchronizing (the sink forgets a track 5 minutes
-  after its last resynchronization, and remembers at most 256 tracks, the first
-  remembered leaving first, D191), states `recovery-owner-invoked` with that cursor
-  on the `storage` diagnostics port even when the owner throws (the error is
-  logged), and states nothing for a route without an owner, whose message is
-  dropped as before. A new epoch is a new track; a reload invokes the owner
-  again.
+  owns typed channels and the current RTC-with-WS and WS-then-RTC policies.
+- [BrowserOrderingTrackBreaks](./messages/browser-ordering-track-breaks.ts)
+  is the page's one `rallar.messages.onOrderingTrackBreak` listener set (D1109).
+  A hop-ordered track at a browser session is delivered in order, and the page
+  is told what was skipped: the session gives up a gap its last renewal timer
+  leaves open, 7 to 10.5 s after it opened (inbound README, "The gap given up"),
+  and its next delivery steps over a message that expired or was replaced
+  before it was handed over, as when the page had no listener for it yet
+  (inbound README, "The step-over at delivery").
+  The set is composed once per page in
+  [create-browser-participant-core.ts](./composition/create-browser-participant-core.ts)
+  and bound to each connect's `storage` diagnostics port by the middleware. Each
+  inbound runtime tells it of every ordered copy it admitted, which names the
+  conversation (ordering key, sender, epoch) behind a track key; of each
+  `ordering-skip` on its diagnostics port; and of each resynchronization, with
+  the refused message and its `ALInboundResyncCursor`. A skip is told as
+  `kind: 'skipped'` once the track is named, and a skip on a track no admission
+  named yet, as after a reload, is told with the next admitted copy of it. A
+  resynchronization is told as `kind: 'resync-required'` once per track while
+  it goes on resynchronizing. Each of its three memories forgets a track 5
+  minutes after its last use and keeps at most 256 tracks, the first
+  remembered leaving first (D191). Every break told is stated as
+  `ordering-track-break-reported` on the `storage` port even when a listener
+  throws (the error is logged); without a listener nothing is told or stated,
+  and only the conversation names are remembered. A new epoch is a new track; a reload
+  tells a resynchronization again.
 - [BrowserRallarMessageSubscriptions](./messages/browser-rallar-message-subscriptions.ts)
   owns selector registries, WS inbox lifetime, RTC callback lifetime, and
   listener delivery.
@@ -370,7 +376,7 @@ Message ownership is concentrated under [`messages/`](./messages/):
   locally. `messages.readUsage()` returns `RallarMessagesUsage`, the volatile ledger report with `repliesHeld`
   (retained entries holding a matched reply), `replyWaitsOpen` (reply waits in flight), `publication` (the live
   channels' stage), `ordering` (`ALInboundOrderingCounters`: the connect's `entered`, `omitted`, `witnessed` and
-  `beforeEntry` position events, counted by
+  `beforeEntry` position events, and `skipped`, the sequences its `ordering-skip` events skipped, counted by
   [`BrowserInboundOrderingCountersSink`](./connection/browser-inbound-ordering-counters-sink.ts), a tee around the
   connect's inbound diagnostics sink that both carriers share) and `edgeOrder` (what the page's edge-ordered
   channels keep and gave up; see edge order below).

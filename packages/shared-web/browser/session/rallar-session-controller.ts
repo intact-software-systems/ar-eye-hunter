@@ -7,6 +7,7 @@ import type {
     BrowserTransportRuntime,
     BrowserTransportRuntimePort
 } from '@shared-web/browser/connection/browser-transport-runtime.ts';
+import type { BrowserOrderingTrackBreaks } from '@shared-web/browser/messages/browser-ordering-track-breaks.ts';
 import type { BrowserSessionDeliveries } from '@shared-web/browser/messages/browser-session-deliveries.ts';
 import type {
     ApiMiddleware,
@@ -24,9 +25,7 @@ import { createRallarSessionConnectionOperations } from '@shared-web/browser/ses
 import { SessionPublicationCrypto } from '@shared-web/browser/session/session-publication-crypto.ts';
 import type { ALQosInputProvider } from '@shared/al-contracts/al-policy.ts';
 import type { ALPublicationStageLimits } from '@shared/al-contracts/publication/al-publication-stage-limits.ts';
-import type { ALInboundResyncRequired } from '@shared/alm/inbound/al-inbound-resync-required.ts';
 import type { ALOrderedTrackRateLimits } from '@shared/alm/outbound/admission/sequencing/al-ordered-track-rate.ts';
-import type { ALStorageEventSink } from '@shared/alm/storage/al-storage-event.ts';
 import type { ALVolatileSessionLimits } from '@shared/alm/volatile-budget/al-volatile-session-budget.ts';
 import type { AuthSession } from '@shared/api/api-config.ts';
 import { toGroupPresencePublicationKey } from '@shared/api/group-presence/to-group-presence-publication-key.ts';
@@ -43,7 +42,7 @@ export interface CreateRallarSessionControllerOptions {
     readonly readPublicationStageLimits: () => ALPublicationStageLimits;
     readonly readOrderedTrackRateLimits: () => ALOrderedTrackRateLimits;
     readonly sessionDeliveries: BrowserSessionDeliveries;
-    readonly onResyncRequired: (resync: ALInboundResyncRequired, storage: ALStorageEventSink) => void;
+    readonly orderingTrackBreaks: Pick<BrowserOrderingTrackBreaks, 'bindConnect'>;
     readonly connectionRuntime: RallarConnectionRuntimePort;
     readonly transportRuntime: BrowserTransportRuntimePort;
     readonly authRuntime: RallarAuthRuntimePort;
@@ -98,7 +97,7 @@ export function createRallarSessionController(
         readPublicationStageLimits: options.readPublicationStageLimits,
         readOrderedTrackRateLimits: options.readOrderedTrackRateLimits,
         sessionDeliveries: options.sessionDeliveries,
-        onResyncRequired: options.onResyncRequired,
+        orderingTrackBreaks: options.orderingTrackBreaks,
         connectionRuntime: options.connectionRuntime,
         transportRuntime: options.transportRuntime,
         lifecycle: options.lifecycle,

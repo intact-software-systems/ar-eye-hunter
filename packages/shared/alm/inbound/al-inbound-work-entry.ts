@@ -223,7 +223,8 @@ function decodeInboundDurableEffect(value: PersistedALValue): ALInboundDurableEf
         'toPeerId',
         'traceId',
         'signsForRecipient',
-        'heldStart'
+        'heldStart',
+        'foundMissing'
     ]);
     switch (effect.kind) {
         case 'admit-message': {
@@ -303,7 +304,7 @@ function decodeALInboundGapRenewalEffect(
         'traceId',
         'signsForRecipient',
         'heldStart'
-    ]);
+    ], ['foundMissing']);
     const [range] = decodeALAdmissionSeqRanges([effect.range]);
     if (
         range === undefined || typeof effect.signsForRecipient !== 'boolean' || typeof effect.heldStart !== 'boolean' ||
@@ -322,7 +323,8 @@ function decodeALInboundGapRenewalEffect(
         message: decodeALInboundMessageReference(effect.message),
         traceId: decodeALAdmissionString(effect.traceId),
         signsForRecipient: effect.signsForRecipient,
-        heldStart: effect.heldStart
+        heldStart: effect.heldStart,
+        ...(effect.foundMissing === undefined ? {} : { foundMissing: decodeALAdmissionSeqRanges(effect.foundMissing) })
     };
 }
 

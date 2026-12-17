@@ -1,7 +1,7 @@
 import { vi } from 'vitest';
 
 import { BrowserDeliverySettlements } from '@shared-web/browser/connection/browser-delivery-settlements.ts';
-import { BrowserChannelRecoveryOwners } from '@shared-web/browser/messages/browser-channel-recovery-owners.ts';
+import { BrowserOrderingTrackBreaks } from '@shared-web/browser/messages/browser-ordering-track-breaks.ts';
 import { BrowserRallarDeliveryRegistry } from '@shared-web/browser/messages/browser-rallar-delivery-registry.ts';
 import { BrowserRallarMessagesController } from '@shared-web/browser/messages/browser-rallar-messages-controller.ts';
 import { BrowserSessionDeliveries } from '@shared-web/browser/messages/browser-session-deliveries.ts';
@@ -159,7 +159,7 @@ export function createEdgeOrderPage(input: EdgeOrderPageInput): EdgeOrderPage {
             detach: () => {},
             isAttached: () => true
         },
-        recoveryOwners: new BrowserChannelRecoveryOwners(),
+        orderingTrackBreaks: new BrowserOrderingTrackBreaks({ nowMs: Date.now }),
         topicSubscriptions: new BrowserTopicSubscriptions({
             http: {
                 subscribeGroupTopic: () => Promise.reject(new Error('No channel in this fixture subscribes.')),

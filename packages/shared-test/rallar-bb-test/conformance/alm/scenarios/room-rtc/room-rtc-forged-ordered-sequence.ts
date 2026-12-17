@@ -11,6 +11,7 @@ import {
 } from '../../alm-conformance-scenario-definition.ts';
 import { ALM_CARRIER_MATRIX } from '../../carrier-matrix/alm-carrier-matrix.ts';
 import { resolveAlmCarrierMatrixCellCarriers } from '../../carrier-matrix/resolve-alm-carrier-matrix-cell-carriers.ts';
+import { HOP_ORDERED } from '../../cell/to-alm-cell-skip-guard.ts';
 import { toPrincipalPlaceholder } from '../../resolve-alm-conformance-principals.ts';
 import {
     toOwnKeyGateCommands,
@@ -45,6 +46,7 @@ export const roomRtcForgedOrderedSequence: AlmConformanceScenarioDefinition = {
     carriers: resolveAlmCarrierMatrixCellCarriers('room-rtc-forged-ordered-sequence'),
     roles: ALM_CONFORMANCE_THREE_AGENT_ROLES,
     laneFamily: 'three-agent',
+    hopOrdering: HOP_ORDERED,
     principalRoles: ['sender', 'recipient-b'],
     toSenderCommands: toOriginCommands,
     toRecipientCommands: (recipient) =>

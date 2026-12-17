@@ -7,7 +7,7 @@ import type { ALDeliveryCarrier } from '@shared/al-contracts/al-control-value-co
 import { toALOrderingTrackKey } from '@shared/al-contracts/al-runtime.ts';
 import type { ALOrderingObserver } from '@shared/alm/inbound/admission/resolve-al-ordering-observer-role.ts';
 import type { ALInboundMessageRuntime } from '@shared/alm/inbound/al-inbound-message-runtime.ts';
-import type { ALInboundResyncRequired } from '@shared/alm/inbound/al-inbound-resync-required.ts';
+import type { ALInboundResyncRequired } from '@shared/alm/inbound/track-break/al-inbound-resync-required.ts';
 import { createPassThroughIndexedDbOperationObserver } from '@shared/persistence/indexed-db-operation-observer.ts';
 import { EntityStatus } from '@shared/queuebox/ResourceEntry.ts';
 
@@ -75,7 +75,8 @@ async function readOutcome(runtime: SupersededHoldRuntime) {
         delivered: fixture.deliveredMessages.map((msg) => msg.id.msgId),
         completedThrough: (await fixture.stores.admissionStore.readOrderedDelivery(TRACK_KEY, Number.MAX_SAFE_INTEGER, 'every-track'))
             .completedThrough,
-        unfinishedRows: rows.filter((row) => row.entry.status !== EntityStatus.COMPLETED)
+        // A session's gap timer (D1109) ends at its own time, after the gap closed.
+        unfinishedRows: rows.filter((row) => row.entry.status !== EntityStatus.COMPLETED && row.payload.kind !== 'renew-gap')
             .map((row) => ({ kind: row.payload.kind, status: row.entry.status })),
         controlRows: rows.filter((row) => row.payload.kind === 'send-control').length,
         resyncs: runtime.resyncs.length

@@ -225,7 +225,9 @@ describe('alm-conformance cell parts', () => {
                         ).toEqual(Array.from({ length: baselineAt }, () => 'cue-subscription'));
                         expect(parts.body[baselineAt]?.commandId, scenario.scenarioKey).toBe(`${prefix}storage-counters-connected`);
                     }
-                    expect(parts.body.at(-1)?.commandId).toBe(`${prefix}stats`);
+                    // A skip-guarded recipient proves its skipped count unchanged right after the closing stats read.
+                    const guarded = parts.body.at(-1)?.commandId === `${prefix}assert-none-skipped`;
+                    expect(parts.body.at(guarded ? -2 : -1)?.commandId).toBe(`${prefix}stats`);
                 }
             }
         }
@@ -251,7 +253,7 @@ describe('alm-conformance cell parts', () => {
             }
         }
         // Over rtc-with-ws-fallback the exhausted repair's sender waits for both recipients' cue before it holds send 2.
-        expect(Object.fromEntries(subscribedByCarrier)).toEqual({ ws: 21, rtc: 64, 'rtc-with-ws-fallback': 28 });
+        expect(Object.fromEntries(subscribedByCarrier)).toEqual({ ws: 21, rtc: 67, 'rtc-with-ws-fallback': 31 });
     });
 
     // A continuation carries no barrier and no arming run: it runs on the connection its role's first recipe opened,

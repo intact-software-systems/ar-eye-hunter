@@ -16,6 +16,7 @@ import {
 import { toCommandId, toConnectionName } from './alm-conformance-step-identities.ts';
 import { computeCommandsTimeoutMs } from './cell/compute-commands-timeout-ms.ts';
 import { isAlmCellCueSubscription } from './cell/to-alm-cell-arming.ts';
+import { toSkipGuardAssertion, toSkipGuardedCommands } from './cell/to-alm-cell-skip-guard.ts';
 import { toCellHistoryMarkedCommands } from './cell/to-cell-history-marked-commands.ts';
 import { toPathTopologyConfigCommand } from './cell/to-path-topology-config-command.ts';
 import { toAlmCellStartState } from './granted-topic/to-alm-cell-start-state.ts';
@@ -47,6 +48,8 @@ export interface AlmConformanceCellPartsInput extends AlmConformanceStepInput {
     readonly roomTopology: AlmConformanceRoomTopology;
     /** The figure this role's prologue connects at; undefined, the figure its session already holds. */
     readonly orderedTrackRate: AlmConformanceOrderedTrackRateFigure | undefined;
+    /** A recipient of a hop-ordered cell proves its page gave no message up in the cell (`isAlmCellSkipGuarded`). */
+    readonly skipGuarded: boolean;
 }
 
 /** A cell's parts by role; a role the cell does not declare has none. */
@@ -89,6 +92,7 @@ export function toAlmConformanceCellParts(input: AlmConformanceCellPartsInput): 
         body: toCellHistoryMarkedCommands(input, [
             ...toBaselinedCommands(input),
             toStatsCommand(input, 'stats'),
+            ...(input.skipGuarded ? [toSkipGuardAssertion(input)] : []),
             ...(input.deliveryDiagnostics ? toDeliveryDiagnosticEvidenceCommands(input) : [])
         ])
     };
@@ -113,7 +117,7 @@ function toReshapeCommands(input: AlmConformanceCellPartsInput): readonly Rallar
  */
 function toBaselinedCommands(input: AlmConformanceCellPartsInput): readonly RallarBlackBoxTestCommand[] {
     if (input.role !== 'sender') {
-        return input.commands;
+        return input.skipGuarded ? toSkipGuardedCommands(input, input.commands) : input.commands;
     }
     const subscriptionEnd = input.commands.findIndex((command) => !isAlmCellCueSubscription(command));
     const end = subscriptionEnd < 0 ? input.commands.length : subscriptionEnd;

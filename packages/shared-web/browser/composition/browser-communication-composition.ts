@@ -2,10 +2,9 @@ import type { BrowserTransportRuntimePort } from '@shared-web/browser/connection
 import { toRallarDiagnosticsPorts } from '@shared-web/browser/connection/rallar-diagnostics-ports.ts';
 import { BrowserLocalMediaSourceRuntime } from '@shared-web/browser/media/browser-local-media-source-runtime.ts';
 import { BrowserRemoteMediaStreamRuntime } from '@shared-web/browser/media/browser-remote-media-stream-runtime.ts';
-import { BrowserChannelRecoveryOwners } from '@shared-web/browser/messages/browser-channel-recovery-owners.ts';
+import type { BrowserOrderingTrackBreaks } from '@shared-web/browser/messages/browser-ordering-track-breaks.ts';
 import type { BrowserRallarDeliveryRegistry } from '@shared-web/browser/messages/browser-rallar-delivery-registry.ts';
 import { BrowserRallarMessagesController } from '@shared-web/browser/messages/browser-rallar-messages-controller.ts';
-import { BrowserResyncRecovery } from '@shared-web/browser/messages/browser-resync-recovery.ts';
 import type { BrowserSessionDeliveries } from '@shared-web/browser/messages/browser-session-deliveries.ts';
 import type { BrowserPublicationStages } from '@shared-web/browser/messages/publication/browser-publication-stages.ts';
 import type { RallarMessagesOperations } from '@shared-web/browser/messages/rallar-message-operations.ts';
@@ -58,12 +57,6 @@ export interface BrowserMessagingComposition {
     readonly readMessageMaxPayloadBytes: () => number;
 }
 
-/** Built before the session: each connect's inbound runtimes hand `resyncRecovery` their resynchronizations. */
-export interface BrowserResyncRecoveryComposition {
-    readonly recoveryOwners: BrowserChannelRecoveryOwners;
-    readonly resyncRecovery: BrowserResyncRecovery;
-}
-
 export interface BrowserRealtimeCoreComposition {
     readonly wsController: RallarWsController;
     readonly rtcController: BrowserRallarRtcController;
@@ -79,17 +72,14 @@ export interface BrowserMediaComposition {
     readonly media: RallarMediaFacade;
 }
 
-export interface CreateBrowserResyncRecoveryCompositionInput {
-    readonly nowMs: () => number;
-}
-
 export interface CreateBrowserMessagingCompositionInput {
     readonly deliveries: BrowserRallarDeliveryRegistry;
     readonly sessionDeliveries: BrowserSessionDeliveries;
     readonly publicationStages: BrowserPublicationStages;
     readonly nowMs: () => number;
     readonly wsInbox: BrowserWebSocketInbox;
-    readonly recoveryOwners: BrowserChannelRecoveryOwners;
+    /** Built before the session, whose connects report to it; `onOrderingTrackBreak` subscribes to it. */
+    readonly orderingTrackBreaks: Pick<BrowserOrderingTrackBreaks, 'onOrderingTrackBreak'>;
     readonly state: BrowserStateComposition;
     readonly session: RallarSessionController;
     readonly topicSubscriptions: BrowserTopicSubscriptions;
@@ -105,17 +95,6 @@ export interface CreateBrowserRealtimeCoreCompositionInput {
 
 export interface CreateBrowserMediaCompositionInput {
     readonly session: RallarSessionController;
-}
-
-export function createBrowserResyncRecoveryComposition(
-    input: CreateBrowserResyncRecoveryCompositionInput
-): BrowserResyncRecoveryComposition {
-    const recoveryOwners = new BrowserChannelRecoveryOwners();
-    const resyncRecovery = new BrowserResyncRecovery({
-        owners: recoveryOwners,
-        nowMs: input.nowMs
-    });
-    return { recoveryOwners, resyncRecovery };
 }
 
 /** Built before the session: each connect's RTC overlay reads the held tokens, and the room channels hold them. */
@@ -161,7 +140,7 @@ export function createBrowserMessagingComposition(
         nowMs: input.nowMs,
         timers: createDefaultTimers(),
         newEdgeOrderStreamId: crypto.randomUUID.bind(crypto),
-        recoveryOwners: input.recoveryOwners,
+        orderingTrackBreaks: input.orderingTrackBreaks,
         topicSubscriptions: input.topicSubscriptions,
         connect: input.session.acquireConnection,
         readMiddleware: input.session.readMiddleware,

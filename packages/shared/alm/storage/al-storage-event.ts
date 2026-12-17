@@ -1,6 +1,6 @@
 import type { ALInboundDeliveredMarkersReport } from '../inbound/admission/evict-al-inbound-delivered-markers-past-cap.ts';
 import type { ALInboundOrderingTracksReport } from '../inbound/admission/evict-al-inbound-ordering-tracks-past-cap.ts';
-import type { ALInboundResyncCursor } from '../inbound/al-inbound-resync-required.ts';
+import type { ALInboundOrderingTrackBreak } from '../inbound/track-break/al-inbound-ordering-track-break.ts';
 import type { ALStorageResetEvent, ALStorageResetSink } from '../open-indexed-db-admission-database.ts';
 import type { ALStorageUnavailable } from './al-storage-unavailable.ts';
 
@@ -32,8 +32,8 @@ export type ALStoragePersistOutcome = 'granted' | 'denied' | 'unsupported';
 /**
  * `persist` answers the session's one persistence request, so it names no store. A database-wide
  * reset observation names the affected database, not a store. A recovery of a store two lanes share names the lane
- * after the store id, as `<store id>/<lane>`. `recovery-owner-invoked` names no store either: the
- * browser states it, with the cursor it handed a channel's recovery owner, on this same port. `ordering-tracks` is the
+ * after the store id, as `<store id>/<lane>`. `ordering-track-break-reported` names no store either: the
+ * browser states it once per break it told the page's listeners of, with that break, on this same port. `ordering-tracks` is the
  * number of ordering snapshots an inbound store holds after the eviction pass a new track runs (D191);
  * `delivered-markers` the number of delivered markers it holds after the pass a new marker runs.
  */
@@ -42,7 +42,7 @@ export type ALStorageEvent =
     | Readonly<{ kind: 'recovery'; storeId: string; outcome: ALStorageRecoveryOutcome; }>
     | (Readonly<{ kind: 'health'; storeId: string; }> & ALStorageHealthState)
     | Readonly<{ kind: 'persist'; outcome: ALStoragePersistOutcome; }>
-    | (Readonly<{ kind: 'recovery-owner-invoked'; }> & ALInboundResyncCursor)
+    | Readonly<{ kind: 'ordering-track-break-reported'; trackBreak: ALInboundOrderingTrackBreak; }>
     | Readonly<{ kind: 'ordering-tracks'; storeId: string; tracks: number; }>
     | Readonly<{ kind: 'delivered-markers'; storeId: string; markers: number; }>;
 

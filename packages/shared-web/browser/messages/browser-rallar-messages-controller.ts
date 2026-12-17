@@ -1,7 +1,7 @@
 import type { RallarCrdtMessageTransport } from '@shared-web/browser/crdt/browser-crdt-transport.ts';
 import { createRallarCrdtMessageTransport } from '@shared-web/browser/crdt/create-rallar-crdt-message-transport.ts';
-import type { BrowserChannelRecoveryOwners } from '@shared-web/browser/messages/browser-channel-recovery-owners.ts';
 import { BrowserMessageInputValidator } from '@shared-web/browser/messages/browser-message-input-validator.ts';
+import type { BrowserOrderingTrackBreaks } from '@shared-web/browser/messages/browser-ordering-track-breaks.ts';
 import { BrowserRallarMessageSender } from '@shared-web/browser/messages/browser-rallar-message-sender.ts';
 import { BrowserRallarMessageSubscriptions } from '@shared-web/browser/messages/browser-rallar-message-subscriptions.ts';
 import { BrowserTypedMessageChannels } from '@shared-web/browser/messages/browser-typed-message-channels.ts';
@@ -52,8 +52,8 @@ export namespace BrowserRallarMessagesController {
         /** Mints an edge-ordered send stream's id in memory; never derived from the session. */
         readonly newEdgeOrderStreamId: () => string;
         readonly wsInbox: BrowserWebSocketInbox;
-        /** Where `channel(...)` registers a definition's recovery owner, for the resync recovery to find. */
-        readonly recoveryOwners: BrowserChannelRecoveryOwners;
+        /** The page's ordering track break listener, which `onOrderingTrackBreak` subscribes to. */
+        readonly orderingTrackBreaks: Pick<BrowserOrderingTrackBreaks, 'onOrderingTrackBreak'>;
         /** Where a granted room channel's `subscribe` holds the session's election to receive its topic. */
         readonly topicSubscriptions: BrowserTopicSubscriptions;
         connect(capture?: Pick<RallarOperationOptions, 'rtcCaptureMode' | 'rtcCaptureContext'>): Promise<ApiMiddleware>;
@@ -144,7 +144,7 @@ export class BrowserRallarMessagesController {
 
     private createOperations(
         inputValidator: BrowserMessageInputValidator,
-        channelOwners: Pick<BrowserRallarMessagesController.Input, 'recoveryOwners' | 'topicSubscriptions'>,
+        channelOwners: Pick<BrowserRallarMessagesController.Input, 'orderingTrackBreaks' | 'topicSubscriptions'>,
         readUsage: RallarMessagesOperations['readUsage']
     ): RallarMessagesOperations {
         const rtc: RallarMessagesOperations['rtc'] = {
@@ -166,7 +166,6 @@ export class BrowserRallarMessagesController {
             sender: this.sender,
             rtc,
             ws,
-            recoveryOwners: channelOwners.recoveryOwners,
             topicSubscriptions: channelOwners.topicSubscriptions,
             edgeOrder: this.subscriptions
         });
@@ -179,7 +178,8 @@ export class BrowserRallarMessagesController {
             room: <T>(
                 definition: RallarRoomMessageChannelDefinition
             ): RallarTypedMessageChannel<T> => channels.room<T>(definition),
-            readUsage
+            readUsage,
+            onOrderingTrackBreak: (listener) => channelOwners.orderingTrackBreaks.onOrderingTrackBreak(listener)
         };
     }
 }

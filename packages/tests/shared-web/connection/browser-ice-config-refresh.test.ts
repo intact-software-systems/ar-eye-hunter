@@ -10,6 +10,7 @@ import {
 import { createDefaultBrowserSessionQosInputs } from '@shared-web/browser/composition/browser-session-composition.ts';
 import type { BrowserTransportRuntime } from '@shared-web/browser/connection/browser-transport-runtime.ts';
 import { toRallarDiagnosticsPorts } from '@shared-web/browser/connection/rallar-diagnostics-ports.ts';
+import { BrowserOrderingTrackBreaks } from '@shared-web/browser/messages/browser-ordering-track-breaks.ts';
 import type { RallarFacade } from '@shared-web/browser/rallar-facade-contract.ts';
 import type { RallarRtcFacade } from '@shared-web/browser/rallar-realtime.ts';
 import type { ApiConfigResponse } from '@shared/api/api-config.ts';
@@ -34,7 +35,7 @@ const options = {
     ...createDefaultBrowserSessionQosInputs(),
     deliverySettlements: { ws: () => {}, rtc: () => {}, holds: () => false },
     diagnosticsPorts: toRallarDiagnosticsPorts(undefined),
-    onResyncRequired: () => {},
+    orderingTrackBreaks: new BrowserOrderingTrackBreaks({ nowMs: Date.now }),
     publicationCrypto: Promise.resolve(UNAVAILABLE_PUBLICATION_CRYPTO),
     publicationVerifier: KEYLESS_PUBLICATION_VERIFIER,
     topicSubscriptions: NO_RTC_TOPIC_SUBSCRIPTIONS,

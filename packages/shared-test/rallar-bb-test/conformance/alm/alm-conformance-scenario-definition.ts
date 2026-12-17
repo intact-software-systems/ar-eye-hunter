@@ -23,11 +23,11 @@ export interface CreateAlmConformanceRecipesInput {
      */
     readonly principalIdsByRole: Readonly<Partial<Record<AlmConformanceRole, string>>>;
     /**
-     * Absent, no connect installs a recovery owner and no cell waits for one: the hosted combined recipe shares one
-     * connect across its cells, so it names no channel's owner. `record` installs the harness's recording owner on each
-     * recipient's connect and lets `ordering-resync` wait for its invocation.
+     * Absent, no connect records track breaks and no cell waits for one: the hosted combined recipe shares one connect
+     * across its cells, so it records none. `record` installs the harness's recording track break listener on each
+     * recipient's connect and lets `ordering-resync` wait for the resynchronization it was told.
      */
-    readonly recoveryOwner?: 'record';
+    readonly trackBreakListener?: 'record';
     /**
      * Absent, no cell's roles meet before its body: the hosted combined recipe orders its blocks with barriers of its
      * own, and a caller without a started distributed run has no participants to meet.
@@ -180,6 +180,7 @@ export type AlmConformanceScenarioId =
     | 'receipted-audience'
     | 'receipted-relay-path'
     | 'relayed-gap-renewal'
+    | 'relayed-loss-repair'
     | 'relayed-unreceipted-gap-renewal'
     | 'reply-correlated'
     | 'reply-first-wins'
@@ -293,6 +294,11 @@ export interface AlmConformanceOrderedTrackRate {
 
 export type AlmConformanceOrderedTrackRateFigure = 'raised' | 'shipped';
 
+/** A hop-ordered cell's track: `skipsOn` names the carriers on which the cell gives a message up by design. */
+export interface AlmConformanceHopOrdering {
+    readonly skipsOn: readonly AlmConformanceCarrier[];
+}
+
 /**
  * A step of `role`'s recipe, named as a step names its commands, after which the lane starts a recipe it holds back.
  */
@@ -347,6 +353,52 @@ export const ALM_CONFORMANCE_LANE_FAMILIES = [
 export type AlmConformanceLaneFamily = typeof ALM_CONFORMANCE_LANE_FAMILIES[number];
 
 /**
+ * Every track of a cell that loses a send at its origin and a forward at a relay, by the names of the commands the
+ * identity assessment reads after the run on each page.
+ */
+export interface AlmConformanceRelayedLoss {
+    readonly tracks: readonly AlmConformanceRelayedLossTrack[];
+}
+
+export interface AlmConformanceRelayedLossTrack {
+    readonly origin: AlmConformanceRole;
+    /** The origin's sends, in sequence order from 1; each result names its message id. */
+    readonly sends: readonly string[];
+    /** The origin's arm and release of the loss of its own frame of `seq`. */
+    readonly originLoss: { readonly seq: number; readonly loss: AlmConformanceArmedLoss; };
+    /** Each other page's arm and release of the loss of its forward of `seq`. */
+    readonly relayLoss: {
+        readonly seq: number;
+        readonly losses: readonly (AlmConformanceArmedLoss & { readonly role: AlmConformanceRole; })[];
+    };
+    /** The origin's read of each lost send's handle. */
+    readonly handles: readonly { readonly seq: number; readonly name: string; }[];
+    /** The origin's record, one group for each lost send, of the repair it stored. */
+    readonly record: string;
+    /** Each other page's read of its arrivals and its record, one group for each lost send, of its give-up. */
+    readonly receivers: readonly {
+        readonly role: AlmConformanceRole;
+        readonly received: string;
+        readonly record: string;
+    }[];
+}
+
+/**
+ * A one-frame loss a page arms and later releases under one fault id. Both results read the page's count of rewrites
+ * under that id so far, so the loss acted when the release reads more than the arm did.
+ */
+export interface AlmConformanceArmedLoss {
+    readonly arm: string;
+    readonly release: string;
+}
+
+/** The handle read each of `roles` runs as `resultName`. */
+export interface AlmConformanceEitherEndRead {
+    readonly roles: readonly AlmConformanceRole[];
+    readonly resultName: string;
+}
+
+/**
  * How a family's pages hold their sessions from cell to cell: `opened`, each page connects for each cell; `chained`, a
  * same-context cell's successor page takes its owner page's session into the next cell and the receiver page stays
  * connected, so the family's cells share the family's room whatever the lane asks.
@@ -390,6 +442,12 @@ interface AlmConformanceScenarioCore {
      */
     readonly orderedTrackRate?: AlmConformanceOrderedTrackRate;
     /**
+     * Set on a cell whose recipients receive a hop-ordered track. Each recipient then reads its page's skipped count
+     * before its commands and proves it unchanged after them, so the cell cannot pass with a message its receiver gave
+     * up (D1109). Absent, the cell orders no track by hop and no recipient is guarded.
+     */
+    readonly hopOrdering?: AlmConformanceHopOrdering;
+    /**
      * Absent when no step names a principal. Otherwise every role a step names as `{principal:<role>}`: creation makes
      * the scenario only when `principalIdsByRole` resolves each of them.
      */
@@ -409,10 +467,20 @@ interface AlmConformanceScenarioCore {
      */
     readonly relayedReceiptOrigins?: readonly AlmConformanceRole[];
     /**
-     * Absent when the cell needs no relayed gap renewal. Otherwise the origins whose gap request waits the identity
-     * assessment reads after the run: at least one of them must have admitted the request through a relay.
+     * Absent when the cell needs no relayed gap renewal. Otherwise the lowest gap request number a relay must have
+     * forwarded: the identity assessment reads every page's record of the forwards it relayed after the run.
      */
-    readonly relayedGapRenewalOrigins?: AlmConformanceRelayedGapRenewalOrigins;
+    readonly relayedGapRenewalRequestNumber?: number;
+    /**
+     * Absent when the cell injects no relay loss. Otherwise its tracks' losses, handles and records, which the identity
+     * assessment judges after the run (`assessAlmRelayedLoss`).
+     */
+    readonly relayedLoss?: AlmConformanceRelayedLoss;
+    /**
+     * Absent when no receipt of a relayed gap renewal may end either way. Otherwise the handle read, on each of its
+     * roles, that the identity assessment accepts only `acknowledged`, or `failed` with `receipt-exhausted` alone.
+     */
+    readonly relayedGapRenewalEitherEndRead?: AlmConformanceEitherEndRead;
     /**
      * Absent when the body changes the room before no other page must admit a frame. Otherwise the cell's mid-body
      * re-settles, in the order its body reaches them.
@@ -444,12 +512,6 @@ interface AlmConformanceScenarioCore {
      * adds on top of the ordinary budget.
      */
     readonly toRecipeRunExtensionMs?: (step: AlmConformanceStepInput) => number;
-}
-
-/** The origins of a relayed gap renewal and the lowest request number each waits for from every other page of the cell. */
-export interface AlmConformanceRelayedGapRenewalOrigins {
-    readonly roles: readonly AlmConformanceRole[];
-    readonly requestNumber: number;
 }
 
 export const SMOKE_TAGS: readonly AlmConformanceTag[] = ['smoke', 'full'];

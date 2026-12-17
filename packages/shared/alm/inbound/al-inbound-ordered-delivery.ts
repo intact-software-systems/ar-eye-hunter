@@ -4,7 +4,10 @@ import { toALOrderingTrackKey, type ALOrderingObservation } from '../../al-contr
 import { resolveALMessageExpireAtMs } from '../../al-contracts/expiry/resolve-al-message-expire-at-ms.ts';
 import { NonRetryableException } from '../../queuebox/resource-inbox/create-default-resource-inbox-dequeuer.ts';
 import { toALInboundUndeliveredOwnerMutation } from './admission/al-inbound-delivery-mutations.ts';
-import { computeALInboundDeliveryCompletion } from './admission/al-inbound-delivery-progress.ts';
+import {
+    computeALInboundDeliveryCompletion,
+    computeALInboundWaitedSeq
+} from './admission/al-inbound-delivery-progress.ts';
 import {
     computeALInboundBufferedRelease,
     type ALInboundBufferedRelease
@@ -14,6 +17,7 @@ import { validateALInboundCommitBundle } from './admission/validate-al-inbound-c
 import type { ALInboundBufferedReleaseReadDto, ALInboundCommitBundle } from './al-inbound-admission-store.ts';
 import {
     resolveALInboundUndeliveredDisposition,
+    resolveALInboundUndeliveredOutcome,
     shouldRetryALInboundDelivery,
     type ALInboundEffectIntent
 } from './al-inbound-effect-intent.ts';
@@ -22,7 +26,6 @@ import {
     computeALInboundBufferedReleasePlanningObservations,
     computeALInboundPredecessorReadiness
 } from './al-inbound-planner-snapshot.ts';
-import { toALInboundResyncCursor } from './al-inbound-resync-required.ts';
 import type { ALInboundDispatchDisposition } from './al-inbound-runtime-diagnostics.ts';
 import {
     isAuthorizedStoredWsClientDelivery,
@@ -35,6 +38,13 @@ import {
 } from './prepare-al-inbound-commit-bundle.ts';
 import { resolveALInboundSignFailurePolicy } from './receipt-proof/is-al-inbound-recipient-receipt.ts';
 import { signALInboundReceiptControls } from './receipt-proof/sign-al-inbound-receipt-controls.ts';
+import { toALInboundResyncCursor } from './track-break/al-inbound-resync-required.ts';
+import {
+    recordALInboundOrderingSkips,
+    toALInboundOrderingSkips
+} from './track-break/record-al-inbound-ordering-skips.ts';
+
+const MISSING_WITHOUT_COMPLETION = 'Inbound buffered message is missing without durable completion evidence';
 
 /** One completion attempt: `conflict` when its write lost, so the next attempt reads and decides again. */
 type ALInboundCompletionAttempt = ALInboundOrderedDelivery.Completion | 'conflict';
@@ -61,8 +71,11 @@ export namespace ALInboundOrderedDelivery {
     /** What a delivery answers its claim: completed, or `retry`, which hands the work back. */
     export type Completion = Completed | 'retry';
 
-    /** Whether a completed message was handed to the application, which its owner row states to a later copy. */
-    export type Outcome = 'delivered' | 'undelivered';
+    /**
+     * Whether a completed message was handed to the application, which its owner row states to a later copy; `replaced`
+     * is undelivered because a newer message of its supersedence key replaced it.
+     */
+    export type Outcome = 'delivered' | 'undelivered' | 'replaced';
 
     /**
      * A delivery's readiness on its track: `ready` names the `completedThrough` it was decided at, which its completion
@@ -90,6 +103,7 @@ export namespace ALInboundOrderedDelivery {
             | 'receiptProofs'
             | 'diagnostics'
             | 'orderingObserver'
+            | 'effectWorkerId'
         > {
         readonly signal: AbortSignal;
     }
@@ -200,7 +214,11 @@ export class ALInboundOrderedDelivery {
                 kind: 'undelivered',
                 msg: read.snapshot.msg,
                 disposition,
-                completion: await this.complete(read.snapshot.msg, 'undelivered', readiness.readyThrough)
+                completion: await this.complete(
+                    read.snapshot.msg,
+                    resolveALInboundUndeliveredOutcome(plan),
+                    readiness.readyThrough
+                )
             };
         }
         return await this.writeRelease(read, plan);
@@ -444,12 +462,46 @@ export class ALInboundOrderedDelivery {
             seq,
             observedSlot: read.snapshot,
             observedProgress: progress,
-            undeliveredOwner: outcome === 'undelivered'
+            undeliveredOwner: outcome !== 'delivered'
                 ? toALInboundUndeliveredOwnerMutation(read, read.snapshot.msg, read.snapshot.plan.effective)
                 : null,
             readyThrough
         });
-        return status === 'conflict' ? 'conflict' : toALInboundCompleted(trackKey, completes);
+        if (status === 'conflict') {
+            return 'conflict';
+        }
+        this.recordSteppedOver(read, progress.completedThrough, outcome);
+        return toALInboundCompleted(trackKey, completes);
+    }
+
+    /**
+     * At a session, after the commit: the sequences a completion moved the progress over that its slot waits on, which no
+     * stored copy holds any more, so they expired before they were handed over (D1109). Those its slot's record says
+     * are not this session's, and those a hold's end or a replacing admission passed, are not among them: the slot
+     * waits past them. A slot completed as replaced is told as well. The WS server states none (D1106).
+     */
+    private recordSteppedOver(
+        read: ALInboundBufferedReleaseReadDto,
+        completedThrough: number,
+        outcome: ALInboundOrderedDelivery.Outcome
+    ): void {
+        if (this.dependencies.orderingObserver === 'every-track') {
+            return;
+        }
+        const { trackKey, seq, plan } = read.snapshot;
+        const waitedSeq = computeALInboundWaitedSeq(plan.orderingRuntime, seq);
+        const expired = Array.from(
+            { length: Math.max(0, waitedSeq - completedThrough) },
+            (_, offset) => completedThrough + 1 + offset
+        );
+        recordALInboundOrderingSkips(this.dependencies.diagnostics, {
+            workerId: this.dependencies.effectWorkerId,
+            carrier: read.snapshot.carrier,
+            skips: [
+                ...toALInboundOrderingSkips(trackKey, expired, 'held-message-expired'),
+                ...toALInboundOrderingSkips(trackKey, outcome === 'replaced' ? [seq] : [], 'held-message-replaced')
+            ]
+        });
     }
 
     private async confirmCompletion(trackKey: string, seq: number): Promise<ALInboundOrderedDelivery.Completed> {
@@ -461,7 +513,7 @@ export class ALInboundOrderedDelivery {
         if (seq <= progress.completedThrough) {
             return toALInboundCompleted(trackKey, progress.completedThrough);
         }
-        throw new NonRetryableException('Inbound buffered message is missing without durable completion evidence');
+        throw new NonRetryableException(MISSING_WITHOUT_COMPLETION);
     }
 }
 

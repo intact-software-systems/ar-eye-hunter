@@ -191,16 +191,20 @@ const ROOM_RTC_KEYS = ['room-rtc-missing-proof', 'room-rtc-forged-sender', 'room
 /** The relay-path cells that hold a gap open until a renewal crossed the relay, in catalog order. */
 const RELAYED_GAP_RENEWAL_KEYS = ['relayed-gap-renewal', 'relayed-unreceipted-gap-renewal'] as const;
 
+/** The relay-path cell that loses one frame on each of two hops and lets the track repair it, over both RTC carriers. */
+const RELAYED_LOSS_REPAIR_KEY = 'relayed-loss-repair';
+
 /**
- * The rtc-only three-agent cells at the catalog's end: the relay path runs before the three granted path cells, and the
- * two gap renewal cells after them.
+ * The rtc three-agent cells at the catalog's end: the relay path runs before the three granted path cells, the two gap
+ * renewal cells after them, and the relayed loss last.
  */
 const RTC_THREE_AGENT_KEYS_IN_ORDER = [
     ...GRANTED_RTC_ROOM_KEYS,
     ...ROOM_RTC_KEYS,
     'receipted-relay-path',
     ...GRANTED_RTC_RELAY_KEYS,
-    ...RELAYED_GAP_RENEWAL_KEYS
+    ...RELAYED_GAP_RENEWAL_KEYS,
+    RELAYED_LOSS_REPAIR_KEY
 ] as const;
 
 /** The granted principal broadcast runs on the same-principal family, beside the audience cells. */
@@ -626,9 +630,11 @@ describe('alm-conformance recipe family', () => {
                         ? ['sender', 'receiver', 'successor'].map((role) => `alm-${carrier}-subscription-successor-${role}`)
                         : []),
                     // The path cells close the list: each reshapes the room's topology until its own last step.
-                    ...(carrier === 'rtc' ? RTC_THREE_AGENT_KEYS_IN_ORDER : carrier === 'rtc-with-ws-fallback' ? ROOM_RTC_KEYS : []).flatMap((key) =>
-                        ['sender', 'receiver', 'recipient-b'].map((role) => `alm-${carrier}-${key}-${role}`)
-                    )
+                    ...(carrier === 'rtc'
+                        ? RTC_THREE_AGENT_KEYS_IN_ORDER
+                        : carrier === 'rtc-with-ws-fallback'
+                        ? [...ROOM_RTC_KEYS, RELAYED_LOSS_REPAIR_KEY]
+                        : []).flatMap((key) => ['sender', 'receiver', 'recipient-b'].map((role) => `alm-${carrier}-${key}-${role}`))
                 ]);
         }
     });
@@ -656,7 +662,8 @@ describe('alm-conformance recipe family', () => {
             ...GRANTED_RTC_THREE_AGENT_KEYS,
             ...ROOM_RTC_KEYS,
             'receipted-relay-path',
-            ...RELAYED_GAP_RENEWAL_KEYS
+            ...RELAYED_GAP_RENEWAL_KEYS,
+            RELAYED_LOSS_REPAIR_KEY
         ];
         for (const carrier of ALM_CONFORMANCE_CARRIERS) {
             for (const scenario of createAlmConformanceRecipes(toConformanceInput(carrier))) {
@@ -1055,7 +1062,8 @@ describe('alm-conformance recipe family', () => {
             ...CLAIM_KEYS_BY_CARRIER['rtc-with-ws-fallback'],
             'durable-takeover',
             ...FOUR_ROLE_KEYS,
-            ...ROOM_RTC_KEYS
+            ...ROOM_RTC_KEYS,
+            RELAYED_LOSS_REPAIR_KEY
         ]);
         expect(
             createAlmConformanceRecipes(toConformanceInput('rtc')).map((scenario) => scenario.tags)
@@ -1135,7 +1143,9 @@ describe('alm-conformance recipe family', () => {
             // The receipted relay-path cell, after the granted relay cells.
             ['full'],
             // The gap renewal cells, after the granted relay cells.
-            ...RELAYED_GAP_RENEWAL_KEYS.map(() => ['full'])
+            ...RELAYED_GAP_RENEWAL_KEYS.map(() => ['full']),
+            // The relayed loss, last.
+            ['full']
         ]);
     });
 
@@ -1947,7 +1957,9 @@ describe('alm-conformance recipe family', () => {
             'rtc granted-rtc-relay-only',
             'rtc granted-rtc-ordered-relay',
             'rtc granted-rtc-edge-order-stream',
-            ...RELAYED_GAP_RENEWAL_KEYS.map((key) => `rtc ${key}`)
+            ...RELAYED_GAP_RENEWAL_KEYS.map((key) => `rtc ${key}`),
+            `rtc ${RELAYED_LOSS_REPAIR_KEY}`,
+            `rtc-with-ws-fallback ${RELAYED_LOSS_REPAIR_KEY}`
         ]);
         expect(unsettled).toEqual([]);
     });

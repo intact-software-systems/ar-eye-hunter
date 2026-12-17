@@ -29,6 +29,7 @@ import type {
 import { toALInboundMessageReference } from '@shared/alm/inbound/al-inbound-canonical-message.ts';
 import { ALInboundMessageRuntime, type ALInboundRuntimeStores } from '@shared/alm/inbound/al-inbound-message-runtime.ts';
 import { computeALInboundPlanningObservations } from '@shared/alm/inbound/al-inbound-planner-snapshot.ts';
+import { isALInboundMessageRetainingWork } from '@shared/alm/inbound/gap-renewal/compute-al-inbound-gap-renewal.ts';
 import {
     readALInboundEffectFacts,
     type ALInboundEffectFacts,
@@ -488,7 +489,11 @@ describe('inbound admission preparation boundary', () => {
         Object.freeze(ownerMutation.value);
         Object.freeze(ownerMutation);
         expect(await stores.admissionStore.commitBundle(bundle)).toBe('committed');
-        const ownedWorkExpiry = Math.max(...bundle.durableEffects.map((effect) => effect.expireAtTimestamp));
+        // A timer that ends a hold names its message without retaining it (D1109: every session timer).
+        const ownedWorkExpiry = Math.max(
+            ...bundle.durableEffects.filter((effect) => isALInboundMessageRetainingWork(effect.payload))
+                .map((effect) => effect.expireAtTimestamp)
+        );
         expect(ownerMutation?.expireAtTimestamp).toBeGreaterThanOrEqual(ownedWorkExpiry);
 
         vi.setSystemTime(admittedAtMs + 1_000);

@@ -11,6 +11,7 @@ import { createBrowserConnectionReservation } from '@shared-web/browser/connecti
 import type { MiddlewareInitOptions } from '@shared-web/browser/connection/initialise-browser-middleware.ts';
 import type { RallarDiagnosticsPorts } from '@shared-web/browser/connection/rallar-diagnostics-ports.ts';
 import { checkRtcCaptureCompatibility } from '@shared-web/browser/connection/rallar-rtc-capture-connection-required-error.ts';
+import type { BrowserOrderingTrackBreaks } from '@shared-web/browser/messages/browser-ordering-track-breaks.ts';
 import type { BrowserSessionDeliveries } from '@shared-web/browser/messages/browser-session-deliveries.ts';
 import type { ApiMiddleware } from '@shared-web/browser/rallar-connection-facade.ts';
 import {
@@ -25,9 +26,7 @@ import type {
 import type { SessionPublicationCrypto } from '@shared-web/browser/session/session-publication-crypto.ts';
 import type { ALQosInputProvider } from '@shared/al-contracts/al-policy.ts';
 import type { ALPublicationStageLimits } from '@shared/al-contracts/publication/al-publication-stage-limits.ts';
-import type { ALInboundResyncRequired } from '@shared/alm/inbound/al-inbound-resync-required.ts';
 import type { ALOrderedTrackRateLimits } from '@shared/alm/outbound/admission/sequencing/al-ordered-track-rate.ts';
-import type { ALStorageEventSink } from '@shared/alm/storage/al-storage-event.ts';
 import type { ALVolatileSessionLimits } from '@shared/alm/volatile-budget/al-volatile-session-budget.ts';
 import type { AuthSession } from '@shared/api/api-config.ts';
 import type { StateScope } from '@shared/api/state-types.ts';
@@ -76,7 +75,8 @@ export namespace BrowserSessionConnectionLifecycle {
         readonly readPublicationStageLimits: () => ALPublicationStageLimits;
         readonly readOrderedTrackRateLimits: () => ALOrderedTrackRateLimits;
         readonly sessionDeliveries: BrowserSessionDeliveries;
-        readonly onResyncRequired: (resync: ALInboundResyncRequired, storage: ALStorageEventSink) => void;
+        /** The page's ordering track break listener, which each connect binds to its own storage port. */
+        readonly orderingTrackBreaks: Pick<BrowserOrderingTrackBreaks, 'bindConnect'>;
         readonly connectionRuntime: RallarConnectionRuntimePort;
         readonly transportRuntime: BrowserTransportRuntimePort;
         readonly lifecycle: RallarLifecycleCoordinator;
@@ -164,7 +164,6 @@ export class BrowserSessionConnectionLifecycle implements RallarSessionConnectio
 
         this.replacedUntilApplicationConnects = false;
         this.rtcCaptureConfiguration = Object.freeze({ ...input.rtcCaptureConfiguration });
-        const storage = input.diagnosticsPorts.storage;
         const middlewareOptions = {
             ...toMiddlewareOptions(input),
             groupPresence: this.input.connectionRuntime.readDefaults()?.groupPresence,
@@ -176,7 +175,7 @@ export class BrowserSessionConnectionLifecycle implements RallarSessionConnectio
             publicationCrypto: this.input.publicationCrypto.read(input.session.sessionId),
             publicationVerifier: this.input.publicationVerifier,
             topicSubscriptions: this.input.topicSubscriptions,
-            onResyncRequired: (resync: ALInboundResyncRequired) => this.input.onResyncRequired(resync, storage)
+            orderingTrackBreaks: this.input.orderingTrackBreaks
         };
         const generation = this.connectionGeneration;
         this.lifecycleIsDisconnected = false;
@@ -384,7 +383,7 @@ function toMiddlewareOptions(
     | 'readVolatileSessionLimits'
     | 'readPublicationStageLimits'
     | 'readOrderedTrackRateLimits'
-    | 'onResyncRequired'
+    | 'orderingTrackBreaks'
     | 'publicationCrypto'
     | 'publicationVerifier'
     | 'topicSubscriptions'

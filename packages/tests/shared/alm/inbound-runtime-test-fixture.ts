@@ -32,7 +32,6 @@ import {
 } from '@shared/alm/inbound/al-inbound-message-runtime.ts';
 import { ALInboundOrderedDelivery } from '@shared/alm/inbound/al-inbound-ordered-delivery.ts';
 import { computeALInboundPlanningObservations } from '@shared/alm/inbound/al-inbound-planner-snapshot.ts';
-import type { ALInboundResyncRequired } from '@shared/alm/inbound/al-inbound-resync-required.ts';
 import type { ALInboundRuntimeDiagnosticsEvent, ALInboundRuntimeDiagnosticsSink } from '@shared/alm/inbound/al-inbound-runtime-diagnostics.ts';
 import { toALDeliveryCarrier } from '@shared/alm/inbound/al-inbound-source-validation.ts';
 import { decodeALInboundWorkEntry, type ALPersistedInboundEffect } from '@shared/alm/inbound/al-inbound-work-entry.ts';
@@ -43,6 +42,7 @@ import {
     type ALInboundEffectPreparationDependencies
 } from '@shared/alm/inbound/prepare-al-inbound-commit-bundle.ts';
 import type { ALInboundReceiptProofs } from '@shared/alm/inbound/receipt-proof/sign-al-inbound-receipt-controls.ts';
+import type { ALInboundResyncRequired } from '@shared/alm/inbound/track-break/al-inbound-resync-required.ts';
 import { IndexedDbAdmissionBackend } from '@shared/alm/indexed-db-admission-backend.ts';
 import { AL_ADMISSION_SCHEMA_ID } from '@shared/alm/open-indexed-db-admission-database.ts';
 import type { ALDurableWorkOwnership } from '@shared/alm/work/al-durable-work-ownership.ts';
@@ -111,6 +111,8 @@ export interface CreateInboundTestStoresInput {
     readonly reportDeliveredMarkers?: (markers: number) => void;
     /** Absent keeps the default retention. */
     readonly retention?: ALRuntimeStoreRetentionConfig;
+    /** How long a track lives from its last progress; absent, a minute. */
+    readonly orderingTrackTtlMs?: number;
 }
 
 export interface InboundTestBackendStores {
@@ -138,7 +140,7 @@ export function createInboundTestBackendStores(input: CreateInboundTestStoresInp
                 nowMs: Date.now,
                 namespace: input.namespace,
                 backend,
-                orderingTrackTtlMs: 60_000,
+                orderingTrackTtlMs: input.orderingTrackTtlMs ?? 60_000,
                 supersedenceTrackTtlMs: 60_000,
                 retention: normalizeALRuntimeStoreRetention(input.retention),
                 maxOrderingTracks: input.maxOrderingTracks,
@@ -197,10 +199,14 @@ export interface CreateInboundTestRuntimeInput {
     readonly failControlSend?: (msg: ALMessage) => boolean;
     /** Absent leaves the runtime owning its durable work, as every runtime without a session claim does. */
     readonly durableWorkOwnership?: ALDurableWorkOwnership;
-    /** Absent composes the runtime as the server does: no recovery owner is told of a resynchronization. */
+    /** Absent composes the runtime as the server does: no one is told of a resynchronization. */
     readonly onResyncRequired?: (resync: ALInboundResyncRequired) => void;
+    /** Absent composes the runtime as the server does: no session names its tracks. */
+    readonly onOrderedAdmission?: (msg: ALMessage) => void;
     /** Absent preserves uncaptured diagnostics; a measurement may observe the actual batch publication boundary. */
     readonly acknowledgementCapture?: ALInboundRuntimeDiagnosticsSink['acknowledgementCapture'];
+    /** Absent observes no event as it is stated; each captured event is passed here once it is captured. */
+    readonly onDiagnostic?: (event: ALInboundRuntimeDiagnosticsEvent) => void;
     /** Absent captures every diagnostic event; `false` composes no sink, as a server composed without an observer. */
     readonly observesDiagnostics?: false;
     /** Absent counts no lost park, as a browser runtime does. */
@@ -286,9 +292,11 @@ export function createInboundTestRuntime(input: CreateInboundTestRuntimeInput): 
             }
         },
         onResyncRequired: input.onResyncRequired,
+        onOrderedAdmission: input.onOrderedAdmission,
         receiptProofs: input.receiptProofs ?? CARRIER_AUTHENTICATED_RECEIPT_PROOFS,
         diagnostics: input.observesDiagnostics === false ? undefined : Object.assign((event: ALInboundRuntimeDiagnosticsEvent) => {
             diagnostics.push(event);
+            input.onDiagnostic?.(event);
         }, {
             acknowledgementCapture: input.acknowledgementCapture
         }),
@@ -474,6 +482,7 @@ export function createInboundTestOrderedDelivery(
         receiptProofs: CARRIER_AUTHENTICATED_RECEIPT_PROOFS,
         diagnostics: undefined,
         orderingObserver: input.orderingObserver ?? 'addressed',
+        effectWorkerId: 'inbound-test-ordered-delivery',
         signal: input.signal ?? new AbortController().signal
     });
 }

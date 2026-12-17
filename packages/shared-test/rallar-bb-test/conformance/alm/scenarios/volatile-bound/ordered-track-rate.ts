@@ -26,6 +26,7 @@ import { toCommandId } from '../../alm-conformance-step-identities.ts';
 import { ALM_CARRIER_MATRIX } from '../../carrier-matrix/alm-carrier-matrix.ts';
 import { resolveAlmCarrierMatrixCellCarriers } from '../../carrier-matrix/resolve-alm-carrier-matrix-cell-carriers.ts';
 import { toAlmCarrierOutcomeFacts } from '../../carrier-matrix/to-alm-carrier-outcome-facts.ts';
+import { HOP_ORDERED } from '../../cell/to-alm-cell-skip-guard.ts';
 import { toOrderedTrackRefillPause } from '../../to-ordered-track-rate-commands.ts';
 
 /** One send past the shipped burst, all offered at once. */
@@ -62,6 +63,7 @@ export const orderedTrackRate: AlmConformanceScenarioDefinition = {
     carriers: resolveAlmCarrierMatrixCellCarriers('ordered-track-rate'),
     roles: ['sender', 'receiver'],
     laneFamily: 'two-agent',
+    hopOrdering: HOP_ORDERED,
     orderedTrackRate: { figure: 'shipped', roles: ['sender'] },
     toSenderCommands: toOrderedTrackRateSenderCommands,
     toRecipientCommands: (receiver) => [

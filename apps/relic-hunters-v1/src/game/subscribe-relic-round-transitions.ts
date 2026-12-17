@@ -13,13 +13,14 @@ import type { GroupRef } from '@shared/api/group-types.ts';
 
 export interface RelicRoundTransitionSubscription {
     readonly onTransition: (event: RelicRoundTransitionEvent) => void;
-    /** The receiver can no longer order the room's round transitions; the game is read again instead. */
-    readonly onResyncRequired: () => void;
+    /** The room's round transitions skipped one or can no longer be ordered; the game is read again instead. */
+    readonly onTrackBreak: () => void;
 }
 
 /**
  * The room's round transitions arrive in the order the server sequenced them on the game's track for
- * each round. A message of another room, or another game, is not the room's to cue.
+ * each round. A message of another room, or another game, is not the room's to cue; a skip or a
+ * resynchronization on any of the game's tracks reads the game again.
  */
 export function subscribeRelicRoundTransitions(
     facade: Pick<RallarFacade, 'messages'>,
@@ -32,20 +33,22 @@ export function subscribeRelicRoundTransitions(
         typeId: RELIC_TYPES.event,
         roomRef,
         purpose: 'notification',
-        access: 'members',
-        recovery: {
-            onResyncRequired: (cursor) => {
-                if (isRelicRoundTrackOfGame(cursor.orderingKey, roomId)) {
-                    subscription.onResyncRequired();
-                }
-            }
+        access: 'members'
+    });
+    const stopBreaks = facade.messages.onOrderingTrackBreak((trackBreak) => {
+        if (isRelicRoundTrackOfGame(trackBreak.orderingKey, roomId)) {
+            subscription.onTrackBreak();
         }
     });
-    return channel.onWs((payload, message) => {
+    const stopTransitions = channel.onWs((payload, message) => {
         if (isRelicRoundTransitionEvent(payload) && payload.gameId === roomId && isRoomMessage(message, roomRef)) {
             subscription.onTransition(payload);
         }
     });
+    return () => {
+        stopBreaks();
+        stopTransitions();
+    };
 }
 
 function isRoomMessage(message: RallarMessage<RelicRoundTransitionEvent>, roomRef: GroupRef): boolean {

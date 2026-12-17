@@ -8,6 +8,7 @@ import {
     type AlmConformanceScenarioDefinition,
     type AlmConformanceStepInput
 } from '../../alm-conformance-scenario-definition.ts';
+import { HOP_ORDERED } from '../../cell/to-alm-cell-skip-guard.ts';
 import { RAISED_SENDER_ORDERED_TRACK_RATE } from '../../to-ordered-track-rate-commands.ts';
 import { toSequences } from '../fault-streams/ordered-stream.ts';
 import {
@@ -46,6 +47,7 @@ export const handOverMidStream: AlmConformanceScenarioDefinition = {
     carriers: ALM_CONFORMANCE_FALLBACK_CARRIERS,
     roles: ['sender', 'receiver', 'recipient-b'],
     laneFamily: 'three-agent',
+    hopOrdering: HOP_ORDERED,
     orderedTrackRate: RAISED_SENDER_ORDERED_TRACK_RATE,
     toSenderCommands: toMidStreamSenderCommands,
     toRecipientCommands: (recipient) => toInOrderOnceRecipientCommands(recipient, STREAM_LENGTH)

@@ -5,14 +5,15 @@ import {
     AL_RTC_OVERLAY_CAPABILITIES,
     toALCarrierQosInputProvider
 } from '@shared/al-contracts/al-carrier-capabilities.ts';
+import type { ALMessage } from '@shared/al-contracts/al-contract.ts';
 import type { ALQosInputProvider } from '@shared/al-contracts/al-policy.ts';
 import type { ALDeliverySettlementSink } from '@shared/alm/delivery/al-delivery-lifecycle.ts';
 import type {
     ALInboundRuntimeStores,
     ALVolatileInboundRuntimeStores
 } from '@shared/alm/inbound/al-inbound-message-runtime.ts';
-import type { ALInboundResyncRequired } from '@shared/alm/inbound/al-inbound-resync-required.ts';
 import type { ALInboundRuntimeDiagnosticsSink } from '@shared/alm/inbound/al-inbound-runtime-diagnostics.ts';
+import type { ALInboundResyncRequired } from '@shared/alm/inbound/track-break/al-inbound-resync-required.ts';
 import type { ALOrderedTrackRate } from '@shared/alm/outbound/admission/sequencing/al-ordered-track-rate.ts';
 import type {
     ALCheckpointOutboundRuntimeStores,
@@ -167,8 +168,10 @@ export interface InitialiseRtcRxStreamerInput {
     readonly durableWorkOwnership: ALDurableWorkOwnership;
     readonly roomAuthorityRefresh?: WebRtcRxStreamerService.Input['roomAuthorityRefresh'];
     readonly inboundDiagnostics?: ALInboundRuntimeDiagnosticsSink;
-    /** Absent, no recovery owner is told of a track this receiver can no longer order: a transport built without the messaging composition. */
+    /** Absent, no one is told of a track this receiver can no longer order: a transport built without the messaging composition. */
     readonly onResyncRequired?: (resync: ALInboundResyncRequired) => void;
+    /** Absent, no one is told of the ordered messages this receiver admits, as `onResyncRequired`. */
+    readonly onOrderedAdmission?: (msg: ALMessage) => void;
 }
 
 export function initialiseRtcRxStreamer(
@@ -189,6 +192,7 @@ export function initialiseRtcRxStreamer(
         roomAuthorityRefresh: input.roomAuthorityRefresh,
         inboundDiagnostics: input.inboundDiagnostics,
         onResyncRequired: input.onResyncRequired,
+        onOrderedAdmission: input.onOrderedAdmission,
         durableWorkOwnership: input.durableWorkOwnership
     });
 }

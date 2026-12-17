@@ -24,6 +24,8 @@ import { readAlmReceiptRolesEntries } from '@shared-test/rallar-bb-test/conforma
 import type {
     RallarBlackBoxTestCommand,
     RallarBlackBoxTestHttpRequestCommand,
+    RallarBlackBoxTestMessagesReceivedCommand,
+    RallarBlackBoxTestParallelCommand,
     RallarBlackBoxTestRecipe,
     RallarBlackBoxTestResult
 } from '@shared-test/rallar-bb-test/rallar-black-box-test-contracts.ts';
@@ -933,13 +935,16 @@ function transcriptValue({ command, role, document, sender }: TranscriptValueInp
     if (command.kind === 'messages.observe') {
         return {
             handleId: command.handleId,
-            state: command.state.length === 1 && command.state[0] === 'unobservable' ? 'unobservable' : 'accepted',
+            state: command.state.length === 1 ? command.state[0] : 'accepted',
             enqueued: true,
             submitted: false
         };
     }
     if (command.kind === 'messages.receipts') {
         return toTranscriptReceiptValue(command.handleId, sender);
+    }
+    if (command.kind === 'messages.received' && command.commandId?.includes('-relayed-loss-repair-') === true) {
+        return toTranscriptRelayedLossArrivals(command, role);
     }
     if (command.kind === 'messages.received') {
         return {
@@ -953,8 +958,15 @@ function transcriptValue({ command, role, document, sender }: TranscriptValueInp
     if (command.kind === 'http.request') {
         return toTranscriptHttpValue(command, sender);
     }
-    if (command.kind === 'wait' && command.match.payloadFields?.['data.nackReason'] === 'gap') {
-        return toTranscriptGapRequestValue(command.match.payloadMinimums?.['data.nackGapRequestNumber'] ?? null);
+    if (command.kind === 'fault.inject' && command.commandId?.endsWith('-relay-loss-receiver-release') && role === 'recipient-b') {
+        // The relay of a three-page path lost its forward of the owner's fifth, as the relay-loss pin reads after the run.
+        return { acted: { rewrite: 1 } };
+    }
+    if (command.kind === 'parallel' && command.commandId?.endsWith('-lost-record')) {
+        return toTranscriptLostRecordValue(command, role);
+    }
+    if (command.kind === 'parallel' && command.commandId?.endsWith('-relay-forwards')) {
+        return toTranscriptRelayForwardsValue(command, role);
     }
     const tracedDelta = command.kind === 'wait' ? command.match.payloadFields?.['data.traceId'] : undefined;
     if (typeof tracedDelta === 'string') {
@@ -1011,19 +1023,91 @@ function toTranscriptReceiptValue(handleId: string, sender: RallarBlackBoxTestRe
     };
 }
 
-/** A gap request wait's admitted NACK at its floor, as the middle of the path forwarded it for the receiver the wait names. */
-function toTranscriptGapRequestValue(requestNumber: number | string | null): ApiJsonObject {
+/** Every send of every track the page does not originate, once and in order: no receiver gave a lost send up. */
+function toTranscriptRelayedLossArrivals(command: RallarBlackBoxTestMessagesReceivedCommand, role: string): ApiJsonObject {
+    const prefix = command.commandId!.slice(0, command.commandId!.indexOf(`-${role}-received-`));
+    const origins = ['sender', 'receiver'].filter((origin) => origin !== role);
     return {
-        matched: true,
-        event: {
-            payload: {
-                data: {
-                    nackGapRequestNumber: requestNumber,
-                    nackLogicalRecipientPeerId: 'far-leaf-session',
-                    nackFromPeerId: 'middle-session'
-                }
-            }
+        typeId: command.typeId,
+        count: command.count,
+        observed: origins.length * 6,
+        absent: true,
+        received: origins.flatMap((origin) => [1, 2, 3, 4, 5, 6].map((seq) => ({ msgId: `original:${prefix}-${origin}-send-${seq}` })))
+    };
+}
+
+/**
+ * The owner's track lost its fifth at the relay (the relay-loss release above): the owner admitted recipient-b's gap
+ * request through the relay and then stored a repair. The sender's track lost nothing, so its record matched nothing.
+ */
+function toTranscriptLostRecordValue(command: RallarBlackBoxTestParallelCommand, role: string): ApiJsonObject {
+    const events: Readonly<Record<string, ApiJsonObject>> = role === 'receiver'
+        ? {
+            'request-5': {
+                atEpochMs: 1,
+                payload: { data: { kind: 'control-admission', nackFromPeerId: 'relay-session', nackLogicalRecipientPeerId: 'far-leaf-session' } }
+            },
+            'repair-5': { atEpochMs: 2, payload: { data: { kind: 'commit-phases', origin: 'repair' } } }
         }
+        : {};
+    return {
+        groups: command.groups.map((group) => ({
+            groupId: group.groupId ?? null,
+            results: group.commands.map((child) => {
+                const event = events[group.groupId ?? ''];
+                const value: ApiJsonObject = event === undefined ? { matched: false } : { matched: true, event };
+                return { originalCommandId: child.commandId ?? null, result: { ok: event !== undefined, value } };
+            })
+        }))
+    };
+}
+
+/**
+ * A page's record of the forwards it relayed: in each group, the receiver's gap NACK at the floor its refusal wait
+ * names, refused as the origin's, associated with the NACK the page generated toward the origin, and that NACK's send.
+ */
+function toTranscriptRelayForwardsValue(command: RallarBlackBoxTestParallelCommand, role: string): ApiJsonObject {
+    const relay = `${role}-session`;
+    return {
+        groups: command.groups.map((group) => {
+            const groupId = group.groupId ?? '';
+            const origin = `${groupId.replace(/^forwards-/, '')}-session`;
+            const [rejectedWait] = group.commands;
+            const requestNumber = rejectedWait?.kind === 'wait'
+                ? rejectedWait.match.payloadMinimums?.['data.nackGapRequestNumber'] ?? null
+                : null;
+            const generated = {
+                control: 'nack',
+                controlMsgId: `forward:${origin}`,
+                logicalRecipientPeerId: 'far-leaf-session',
+                fromPeerId: relay,
+                toPeerId: origin
+            };
+            const events: readonly ApiJsonObject[] = [
+                {
+                    kind: 'control-admission',
+                    msgId: `nack:${origin}`,
+                    outcome: 'rejected',
+                    nackReason: 'gap',
+                    nackOrderingKey: `cell:origin:${origin}:0`,
+                    nackGapRequestNumber: requestNumber,
+                    nackLogicalRecipientPeerId: 'far-leaf-session'
+                },
+                {
+                    kind: 'acknowledgement-association',
+                    incoming: { control: 'nack', controlMsgId: `nack:${origin}`, toPeerId: relay },
+                    attempts: [{ commit: 'committed', candidate: { ownerPeerId: origin, generated: [generated] } }]
+                },
+                { kind: 'claim-settled', msgId: `forward:${origin}`, payloadKind: 'send-control', outcome: 'completed' }
+            ];
+            return {
+                groupId,
+                results: group.commands.map((child, index) => ({
+                    originalCommandId: child.commandId ?? null,
+                    result: { ok: true, value: { matched: true, event: { payload: { data: events[index] ?? null } } } }
+                }))
+            };
+        })
     };
 }
 

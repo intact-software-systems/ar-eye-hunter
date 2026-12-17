@@ -101,6 +101,9 @@ export type ALInboundRtcAckIngress =
     )
     & ALMessageTrace;
 
+/** Why a session passed sequences it will never deliver: the gap's renewals went unanswered, or its held copy left. */
+export type ALInboundOrderingSkipReason = 'gave-up' | 'held-message-expired' | 'held-message-replaced';
+
 export type ALInboundRuntimeDiagnosticsEvent =
     | ALInboundDispatchDecision
     | ALInboundConsumerInvocation
@@ -158,6 +161,21 @@ export type ALInboundRuntimeDiagnosticsEvent =
         }>
         & ALMessageTrace
     )
+    | Readonly<{
+        /**
+         * A browser session passed sequences of an ordered track it will never deliver (D1109): a gap its renewals
+         * left unanswered, or a held copy that expired or that a newer message of its supersedence key replaced. Stated
+         * after the commit that passes them; never for sequences the track's record says were not sent to this session.
+         * The WS server states none.
+         */
+        kind: 'ordering-skip';
+        workerId: string;
+        trackKey: string;
+        fromSeq: number;
+        throughSeq: number;
+        reason: ALInboundOrderingSkipReason;
+        carrier: ALDeliveryCarrier;
+    }>
     | Readonly<{
         /** A value that never decoded as an AL envelope, so it has no message identity, only its source. */
         kind: 'undecoded-rejection';

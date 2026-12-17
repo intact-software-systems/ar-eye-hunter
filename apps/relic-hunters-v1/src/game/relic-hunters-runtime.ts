@@ -657,7 +657,7 @@ export class RelicHuntersRuntime {
         listeners.add(this.deps.onSnapshotRecovery(changed));
         listeners.add(this.deps.onRoundTransitionMessage(attempt.roomId, {
             onTransition: (event) => this.acceptRoundTransition(attempt, event),
-            onResyncRequired: changed
+            onTrackBreak: changed
         }));
         if (!this.current(attempt, true)) {
             return;

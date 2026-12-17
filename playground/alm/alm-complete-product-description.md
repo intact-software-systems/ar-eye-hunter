@@ -857,9 +857,9 @@ ranges, at most 128 per payload
 ([`al-seq-range.ts`](../../packages/shared/al-contracts/al-seq-range.ts), D139).
 A repair hint retransmits 32 sequences per execution and re-commits the rest as
 one follow-up hint (D140); exhausted repair settles the sender's message
-`skipped`/`repair-exhausted` once, on its handle (D141); a typed channel's
-declared recovery owner is invoked with a bounded cursor (D142, under "Repair
-and resynchronization"). The lane's `ordering-gap-repair` and `repair-exhausted`
+`skipped`/`repair-exhausted` once, on its handle (D141); the page's
+track-break listener is told a resynchronization with a bounded cursor (D1109,
+under "Repair and resynchronization"). The lane's `ordering-gap-repair` and `repair-exhausted`
 cells prove the repair and its end.
 
 **CURRENT — R2b, server-sequenced tracks:** A server publication's sequence is
@@ -886,8 +886,8 @@ planned), and since a receiver's ordering-track TTL defaults to the repository
 TTL (60 minutes), the lifetime of the server's head, a track silent for over an
 hour restarts at `seq` 1 on both sides. One receiver's `resync-required` NACK
 settles the publication `relay-rejected` and removes its whole pending receipt
-(D155). The receiver's recovery owner is the typed channel's, as for a browser
-sender. The WS server fixture, the shared-key schedule over memory, IndexedDB
+(D155). The receiving page is told through its track-break listener, as for a
+browser sender. The WS server fixture, the shared-key schedule over memory, IndexedDB
 and pglite with the gated PostgreSQL two-connection case, and the api-v1
 end-to-end test prove it. The `server-originated` conformance cell exercises a
 server-originated send, though not its ordering, in the local lane: the
@@ -1270,18 +1270,23 @@ Repair is receiver-driven and bounded:
 **PARTIAL:** Durable ACK timeout, targeted retransmission, ordered-message lookup,
 and RTC alternate-parent repair exist.
 
-**CURRENT — R1, the recovery owner:** A typed channel may declare
-`recovery: { onResyncRequired(cursor) }`. When the browser's inbound runtime
-refuses a message `resync-required` at admission, or can no longer order a
-buffered release, it hands the channel's owner the cursor `{ orderingKey,
+**CURRENT — R1, the page's track-break listener:** A page listens with
+`rallar.messages.onOrderingTrackBreak(listener)` (D1109, which superseded the
+per-channel `recovery.onResyncRequired` of D142). When the browser's inbound
+runtime refuses a message `resync-required` at admission, or can no longer order
+a buffered release, the listener is told `{ kind: 'resync-required', orderingKey,
 senderId, epoch, lastContiguousSeq, expectedSeq, observedSeq, carrier }` once per
-ordering track while it goes on resynchronizing, after its NACK to the sender committed, and states
-`recovery-owner-invoked` on the storage diagnostics port
-([`browser-resync-recovery.ts`](../../packages/shared-web/browser/messages/browser-resync-recovery.ts),
-D142). ALM resets no track; the sender's new epoch re-arms the owner, as does a
-track's next resynchronization after 5 minutes without one, and a reload invokes
-it once more. Without an owner the message is dropped as before.
-The WS server declares no owner and keeps NACKing `resync-required`. The
+ordering track while it goes on resynchronizing, after its NACK to the sender
+committed; when a session gives up or steps over sequences and delivers on in
+order, it is told `{ kind: 'skipped', fromSeq, throughSeq, reason, ... }`. Each
+told break is stated as `ordering-track-break-reported` on the storage
+diagnostics port
+([`browser-ordering-track-breaks.ts`](../../packages/shared-web/browser/messages/browser-ordering-track-breaks.ts)).
+ALM resets no track; the sender's new epoch is a new track, a track's next
+resynchronization after 5 minutes without one is told again, and a reload tells
+it once more. Without a listener the message is dropped and a skip counted, as
+the API reference states. The WS server listens for none and keeps NACKing
+`resync-required`. The
 conformance lane's `ordering-resync` cell observes the owner over the RTC
 carriers; over `ws` the relay refuses the gapped send before the receiver sees
 it, so no owner is invoked there.
@@ -1456,8 +1461,8 @@ message, track or peer is bounded rather than held for its lifetime: the ids of
 cancelled and handed-over sends for 60 minutes (the page's own guard; the stored
 message row carries the end itself, D752), the browser's record of
 resynchronized tracks for 5 minutes and at most 256 tracks (a track that has not
-resynchronized for 5 minutes, or that 256 later tracks pushed out, calls its
-recovery handler again when it next resyncs), at most 256 ordering snapshots in
+resynchronized for 5 minutes, or that 256 later tracks pushed out, is told to the
+track-break listener again when it next resyncs), at most 256 ordering snapshots in
 each of the browser's inbound stores, and RTC round-trip measurements share one
 counter for all peers
 (D181). **Limit:** a long session plateaus rather than empties: an idle ordering
@@ -1598,7 +1603,7 @@ the game's incarnation (`${gameId}:${createdAtEpochMs}`, since a reset keeps the
 game id) as ordering key, the round the transition enters as epoch (the finish
 enters the round past the last) and no sequence, so the server mints one track
 per round and no track spans a review (D150, D151). The client reads it through
-a typed room channel whose recovery owner re-reads the game over REST, and the
+a typed room channel, and its track-break listener re-reads the game over REST; the
 UI's live round cues follow that stream in order while the snapshot stays the
 game's state (D152). A browser that joins during a round sees that round's state
 from the snapshot and its cues from the next round (D155). **CURRENT — A1, AI

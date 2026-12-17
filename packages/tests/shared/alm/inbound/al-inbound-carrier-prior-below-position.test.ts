@@ -5,7 +5,7 @@ import { newALMulticastMessage, type ALMessage } from '@shared/al-contracts/al-c
 import { toALFrozenMulticastMessage } from '@shared/al-contracts/al-frozen-multicast-audience.ts';
 import { toALOrderingTrackKey } from '@shared/al-contracts/al-runtime.ts';
 import type { ALRuntimeStoreRetentionConfig } from '@shared/alm/ALStoreRetention.ts';
-import type { ALInboundResyncRequired } from '@shared/alm/inbound/al-inbound-resync-required.ts';
+import type { ALInboundResyncRequired } from '@shared/alm/inbound/track-break/al-inbound-resync-required.ts';
 import { createPassThroughIndexedDbOperationObserver } from '@shared/persistence/indexed-db-operation-observer.ts';
 import { NonRetryableException } from '@shared/queuebox/resource-inbox/create-default-resource-inbox-dequeuer.ts';
 
@@ -365,45 +365,6 @@ describe('the WS server behind a WS send that never reaches it', () => {
     });
 });
 
-describe('a browser session past a held copy that expired', () => {
-    afterEach(() => {
-        vi.useRealTimers();
-    });
-
-    // As on main: 3, held for 2, expires, and 4, held for 3, names it. 2's release passes 3, which has no stored slot, so
-    // 4 waits on a sequence no delivery completes: a session answers 4 and 5 resync-required. Only the WS server steps
-    // over such a sequence.
-    it('answers the held copy that names the expired one resync-required once its gap closes', async () => {
-        vi.useFakeTimers({ toFake: ['Date'] });
-        vi.setSystemTime(1_800_000_000_000);
-        const resyncs: ALInboundResyncRequired[] = [];
-        const fixture = createInboundTestRuntime({
-            carrier: 'ws',
-            orderingObserver: 'addressed',
-            canDispatchMessage: () => true,
-            stores: createInboundTestStores({
-                namespace: 'carrier-prior-below-position-session-expired',
-                storage: 'memory',
-                observer: createPassThroughIndexedDbOperationObserver()
-            }),
-            random: () => 0,
-            effectWorkerId: 'carrier-prior-below-position-session-expired',
-            onResyncRequired: (resync) => resyncs.push(resync)
-        });
-        for (const msg of [sessionCopy(1, 0), sessionCopy(3, 2, 2_000), sessionCopy(4, 3)]) {
-            await admitAndRun(fixture, msg);
-        }
-        vi.setSystemTime(1_800_000_003_000);
-        for (const msg of [sessionCopy(2, 1), sessionCopy(5, 4)]) {
-            await admitAndRun(fixture, msg);
-        }
-        fixture.runtime.dispose();
-
-        expect(fixture.deliveredMessages.map((msg) => msg.ordering?.seq)).toEqual([1, 2]);
-        expect(resyncs.map((resync) => resync.msg.ordering?.seq)).toEqual(expect.arrayContaining([4, 5]));
-    });
-});
-
 describe('a copy handed to the application', () => {
     afterEach(() => {
         vi.useRealTimers();
@@ -517,13 +478,13 @@ describe('a copy whose lifetime ends while it is next in order', () => {
         vi.useRealTimers();
     });
 
-    // 2 arrives in order, but its consumer is unavailable until 2's lifetime of 2 s ends; then 3 and 4 arrive. The WS
-    // server steps over 2, which has no stored slot and which its track passed, as `main` does not; nobody is told that 2
-    // was lost. A session answers 3 and 4 resync-required, as on `main`.
+    // 2 arrives in order, but its consumer is unavailable until 2's lifetime of 2 s ends; then 3 and 4 arrive. Both step
+    // over 2, which has no stored slot and which its track passed: the WS server tells nobody (D1106), a session states 2
+    // expired (D1109, ruled 2026-12-16).
     it.each([
-        { observer: 'every-track' as const, delivered: [1, 3, 4], resynced: [] },
-        { observer: 'addressed' as const, delivered: [1], resynced: [3, 4] }
-    ])('observing $observer tracks, delivers $delivered after it expires undelivered', async ({ observer, delivered, resynced }) => {
+        { observer: 'every-track' as const, delivered: [1, 3, 4], skipped: [] },
+        { observer: 'addressed' as const, delivered: [1, 3, 4], skipped: ['2-2 held-message-expired'] }
+    ])('observing $observer tracks, delivers $delivered after it expires undelivered', async ({ observer, delivered, skipped }) => {
         vi.useFakeTimers({ toFake: ['Date'] });
         vi.setSystemTime(1_800_000_000_000);
         const toCopy = (seq: number, priorSeq: number, ttlMs?: number) =>
@@ -552,7 +513,8 @@ describe('a copy whose lifetime ends while it is next in order', () => {
         fixture.runtime.dispose();
 
         expect(fixture.deliveredMessages.map((msg) => msg.ordering?.seq)).toEqual(delivered);
-        expect(resyncs.map((resync) => resync.msg.ordering?.seq)).toEqual(resynced);
+        expect(resyncs).toEqual([]);
+        expect(readSkipRanges(fixture)).toEqual(skipped);
     });
 
     // 2 ends while its consumer is unavailable, and 3 names it; 4 replaces 3 under one supersedence key before 3 is
@@ -643,12 +605,16 @@ describe('a copy whose lifetime ends while it is next in order', () => {
 
     // Two workers on one store. A hands 2 to the application, which holds it past 2's lifetime of 2 s; then B admits 3,
     // which names 2. Nothing stored says that 2 is still with the application: its slot and its work row left with its
-    // lifetime. So the WS server hands 3 over before the application returns 2 (a stated limit). A session answers 3
-    // resync-required, as on `main`.
+    // lifetime. So each hands 3 over before the application returns 2 (a stated limit), and a session's B states 2
+    // expired although A handed it over.
     it.each([
-        { observer: 'every-track' as const, events: ['A hands 2', 'B hands 3', 'B returns 3', 'A returns 2'] },
-        { observer: 'addressed' as const, events: ['A hands 2', 'B resync 3', 'A returns 2'] }
-    ])('observing $observer tracks, while the application still holds it: $events', async ({ observer, events }) => {
+        { observer: 'every-track' as const, events: ['A hands 2', 'B hands 3', 'B returns 3', 'A returns 2'], skipped: [] },
+        {
+            observer: 'addressed' as const,
+            events: ['A hands 2', 'B hands 3', 'B returns 3', 'A returns 2'],
+            skipped: ['2-2 held-message-expired']
+        }
+    ])('observing $observer tracks, while the application still holds it: $events', async ({ observer, events, skipped }) => {
         vi.useFakeTimers({ toFake: ['Date'] });
         vi.setSystemTime(1_800_000_000_000);
         const toCopy = (seq: number, priorSeq: number, ttlMs?: number) =>
@@ -694,6 +660,7 @@ describe('a copy whose lifetime ends while it is next in order', () => {
         b.runtime.dispose();
 
         expect(log.filter((event) => !event.endsWith(' 1'))).toEqual(events);
+        expect(readSkipRanges(b)).toEqual(skipped);
     });
 });
 
@@ -794,6 +761,11 @@ function createEveryTrackRuntime(
         effectWorkerId: name,
         onResyncRequired
     });
+}
+
+/** Each skip the runtime stated, as its range and reason. */
+function readSkipRanges(fixture: InboundTestRuntime): readonly string[] {
+    return fixture.diagnostics.flatMap((event) => event.kind === 'ordering-skip' ? [`${event.fromSeq}-${event.throughSeq} ${event.reason}`] : []);
 }
 
 async function admitAndRun(fixture: InboundTestRuntime, msg: ALMessage): Promise<void> {

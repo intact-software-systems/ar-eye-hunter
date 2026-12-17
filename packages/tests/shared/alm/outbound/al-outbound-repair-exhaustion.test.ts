@@ -630,3 +630,51 @@ describe('a retransmission re-admits the message it sent', () => {
         expect(new Set(readmitted)).toEqual(new Set([`${first.id.msgId} trace-seq-1`, `${second.id.msgId} trace-seq-2`]));
     });
 });
+
+// D1109: a session's timer over a track's start asks, for what its arrival found missing, when no live copy is held at
+// all, so a first copy without repair whose lifetime ended before request 2 or 3 is named in requests `main` never sent.
+// Its sender serves each requested sequence by that sequence's own repair: it retransmits those sent with repair and
+// nothing else, and skips nothing.
+describe('gap requests naming a message sent without repair', () => {
+    it.each([
+        { name: 'retransmit the requested sequences sent with repair', repaired: true },
+        { name: 'retransmit nothing when no sequence was sent with repair', repaired: false }
+    ])('$name', async ({ repaired }) => {
+        const settlements: ALDeliverySettlement[] = [];
+        const repairs: string[] = [];
+        const stores = createDefaultOutboundTestStores();
+        const [first, second, third] = [1, 2, 3].map(createOrderedMessage) as [ALMessage, ALMessage, ALMessage];
+        const runtime = createDefaultOutboundTestRuntime({
+            stores,
+            settlements: (settlement) => settlements.push(settlement),
+            hopPeerIds: ['peer-2'],
+            planOutgoingMessage: (msg, authority) => ({
+                ...planOutgoingMessage(msg, authority),
+                repairTracking: repaired && msg.id.msgId !== third.id.msgId
+                    ? { enabled: true, algo: 'retransmit', maxAttempts: 4 }
+                    : undefined
+            }),
+            planRepairMessage,
+            sendPreparedMessage: async (prepared) => {
+                if (prepared.kind === 'repair') {
+                    repairs.push(prepared.msgId!);
+                }
+                return { status: 'sent', submissionAttempted: true };
+            }
+        });
+        for (const message of [first, second, third]) {
+            await enqueueOutboundOrThrow(runtime, message);
+        }
+        const trackKey = toALOrderingTrackKey(first)!;
+
+        for (const gapRequestNumber of [2, 3]) {
+            const report = { ...toGapReport({ revealing: third, trackKey, missingRanges: [{ from: 1, to: 2 }] }), gapRequestNumber };
+            await runtime.acceptControlMessage(toGapNack(`control-gap-${gapRequestNumber}`, report), 'peer');
+            await runtime.acceptControlMessage(toMissingSeqRepair(`control-repair-${gapRequestNumber}`, report), 'peer');
+        }
+        await waitForOutboundWorkDrained(stores);
+
+        expect(new Set(repairs)).toEqual(new Set(repaired ? [first.id.msgId, second.id.msgId] : []));
+        expect(toSkippedRepairs(settlements)).toEqual([]);
+    });
+});

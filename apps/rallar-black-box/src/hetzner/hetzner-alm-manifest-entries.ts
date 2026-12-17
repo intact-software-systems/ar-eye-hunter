@@ -74,6 +74,7 @@ import {
     relayedGapRenewal,
     relayedUnreceiptedGapRenewal
 } from '@shared-test/rallar-bb-test/conformance/alm/scenarios/relay-path/relayed-gap-renewal.ts';
+import { relayedLossRepair } from '@shared-test/rallar-bb-test/conformance/alm/scenarios/relay-path/relayed-loss-repair.ts';
 import { replyCorrelated } from '@shared-test/rallar-bb-test/conformance/alm/scenarios/reply/reply-correlated.ts';
 import { replyFirstWins } from '@shared-test/rallar-bb-test/conformance/alm/scenarios/reply/reply-first-wins.ts';
 import { replyTimeoutLate } from '@shared-test/rallar-bb-test/conformance/alm/scenarios/reply/reply-timeout-late.ts';
@@ -230,7 +231,8 @@ const HETZNER_WITHHELD_ALM_SCENARIOS: readonly HetznerWithheldAlmScenario[] = [
     // unsettled, and an unsettled placement has no settle behind the reshape.
     { scenarioKey: 'receipted-relay-path', carriers: receiptedRelayPath.carriers },
     { scenarioKey: 'relayed-gap-renewal', carriers: relayedGapRenewal.carriers },
-    { scenarioKey: 'relayed-unreceipted-gap-renewal', carriers: relayedUnreceiptedGapRenewal.carriers }
+    { scenarioKey: 'relayed-unreceipted-gap-renewal', carriers: relayedUnreceiptedGapRenewal.carriers },
+    { scenarioKey: 'relayed-loss-repair', carriers: relayedLossRepair.carriers }
 ];
 
 export function createAlmConformance2AgentEntry(): HetznerDistributedManifestEntry {

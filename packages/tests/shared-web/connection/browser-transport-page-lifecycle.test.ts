@@ -9,6 +9,7 @@ import type { BrowserConnectedMiddleware } from '@shared-web/browser/connection/
 import { toRallarDiagnosticsPorts } from '@shared-web/browser/connection/rallar-diagnostics-ports.ts';
 import type { BrowserServerClockSession } from '@shared-web/browser/connection/server-clock/browser-server-clock-session.ts';
 import { startDefaultBrowserServerClockSession } from '@shared-web/browser/connection/server-clock/start-default-browser-server-clock-session.ts';
+import { BrowserOrderingTrackBreaks } from '@shared-web/browser/messages/browser-ordering-track-breaks.ts';
 import type { ALCheckpointPort } from '@shared/alm/checkpoint/al-checkpoint.ts';
 import type { ALBrowserLocks } from '@shared/alm/storage/al-browser-locks.ts';
 
@@ -335,7 +336,7 @@ function toInitOptions(): BrowserTransportInitOptions {
         ...createDefaultBrowserSessionQosInputs(),
         deliverySettlements: { ws: () => {}, rtc: () => {}, holds: () => false },
         diagnosticsPorts: toRallarDiagnosticsPorts(undefined),
-        onResyncRequired: () => {},
+        orderingTrackBreaks: new BrowserOrderingTrackBreaks({ nowMs: Date.now }),
         publicationCrypto: Promise.resolve(UNAVAILABLE_PUBLICATION_CRYPTO),
         publicationVerifier: KEYLESS_PUBLICATION_VERIFIER,
         topicSubscriptions: NO_RTC_TOPIC_SUBSCRIPTIONS

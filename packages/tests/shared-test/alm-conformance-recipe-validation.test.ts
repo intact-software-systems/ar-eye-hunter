@@ -202,7 +202,8 @@ const CARRIER_SCENARIO_IDS = {
         'granted-rtc-ordered-relay',
         'granted-rtc-edge-order-stream',
         'relayed-gap-renewal',
-        'relayed-unreceipted-gap-renewal'
+        'relayed-unreceipted-gap-renewal',
+        'relayed-loss-repair'
     ],
     'rtc-with-ws-fallback': [
         'volatile-default',
@@ -273,7 +274,8 @@ const CARRIER_SCENARIO_IDS = {
         ...TOPIC_SUBSCRIPTION_IDS.filter((scenarioId) => scenarioId !== 'subscription-successor'),
         'room-rtc-missing-proof',
         'room-rtc-forged-sender',
-        'room-rtc-forged-ordered-sequence'
+        'room-rtc-forged-ordered-sequence',
+        'relayed-loss-repair'
     ]
 } as const;
 
@@ -315,7 +317,9 @@ const HELD_UNTIL_PAGE_ENDS_RECIPE_SUFFIXES = [
 /**
  * A counted fault runs out after a number of frames, not after a time: a quick retry loop spends it before
  * the window the scenario means it to cover. So every fault holds until a later command of its own recipe
- * releases it with `0` or reloads the page, which replaces the page's fault port. A closed product socket counts
+ * releases it with `0` or reloads the page, which replaces the page's fault port. A rewrite is the one exception
+ * that may count: a rewritten frame is sent, so no retry loop spends the count, and a count of one loses exactly one
+ * frame; it is still released by a later command, whether or not it acted. A closed product socket counts
  * nothing: a later reopen of its own recipe releases it. A continuation's commands follow its role's first recipe on
  * the same page, so they count as that recipe's later commands.
  */
@@ -334,7 +338,8 @@ function toUnreleasedFaults(recipe: RallarBlackBoxTestRecipe): readonly string[]
         if (command.remaining === 0) {
             return [];
         }
-        if (command.remaining !== 'until-cleared') {
+        const isRewrite = typeof command.action === 'object' && 'rewrite' in command.action;
+        if (command.remaining !== 'until-cleared' && !isRewrite) {
             return [`${recipe.recipeId} ${command.faultId} counts ${command.remaining} frames`];
         }
         const released = recipe.commands.slice(index + 1).some((later) =>

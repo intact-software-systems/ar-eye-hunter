@@ -28,6 +28,7 @@ import {
 } from '../../alm-conformance-scenario-definition.ts';
 import { toStatsCommand } from '../../alm-conformance-session-commands.ts';
 import { toCommandId, toSendHandleId } from '../../alm-conformance-step-identities.ts';
+import { HOP_ORDERED } from '../../cell/to-alm-cell-skip-guard.ts';
 import { toLimitsReconnectResettle } from '../../to-limits-reconnect-commands.ts';
 import { toBoundReconnectCommands } from '../volatile-bound/volatile-bound-commands.ts';
 import { toSendLoopCommand } from './to-send-loop-command.ts';
@@ -76,6 +77,7 @@ export const churnBoundedTracks: AlmConformanceScenarioDefinition = {
     carriers: RECEIVER_ORDERED_CARRIERS,
     roles: ['sender', 'receiver'],
     laneFamily: 'two-agent',
+    hopOrdering: HOP_ORDERED,
     toRecipeRunExtensionMs: computeChurnSenderBodyMs,
     resettles: [toLimitsReconnectResettle('sender', 'raised')],
     toSenderCommands: (sender) => [

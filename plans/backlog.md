@@ -4,6 +4,24 @@ These outcomes are not current product behavior. When one of them starts, the
 pull request is the delivery record. This file is not an implementation plan
 and it has no status list.
 
+- ALM: a browser page that holds a receipted copy behind a gap answers "held, still waiting", so
+  the sender's receipt does not run out (about 8 s) before the page gives the gap up (7 to 10.5 s)
+  and delivers the copy (D1109, ruled 2026-12-16, "State it, design later (Recommended)"). It
+  belongs to the sender track design that replaces #1172; nothing is designed or measured yet.
+  The same design also takes up, from #1185's hosted runs:
+  - A stored outbound batch can block a released send: the origin's durable batch held a
+    receiver's refusal back about 18 s (run 49818962378) and the second's receipt behind batches
+    of up to 12 s (run 49867042089).
+  - A page drops a repair that arrives after its give-up (`stale`, NACKed `before-entry`).
+  - A relay stops forwarding repairs of a message with a receipt about 7.6 to 10.1 s after its
+    own forward, so a relayed repair has about 5 to 7 s after the gap; the origin's longest batch
+    exceeded 7 s in 10 of 14 hosted recordings, 4 of them green main runs; acknowledgements wait
+    behind the same claims.
+  - On the slower exposure runner of run 49867042089 the origin admitted the relayed gap request
+    13.1 s after the lost send, and stored no repair before the send's 30 s lifetime ended: its
+    repair claim ran only at page teardown and settled `not-attempted`.
+  - At `97d4c695dd` (run 49943124345), both confirmations of send 6 left the receivers 5.49 s
+    after the send, and the sender stored the second one at 11.13 s.
 - Move repository-process tools under `scripts/repo/`, and move
   `scripts/deploy/` plus `scripts/transaction-write-check/` under
   `scripts/platform/`. The earlier slices already created
@@ -83,16 +101,6 @@ and it has no status list.
   worker; a per-message persistence barrier; the Temporal polyfill leaving the
   browser bundle (an estimated 39.7 KiB brotli, D110); and the fence-snapshot
   fold (§7.3), which merges the D17 fence snapshot into the decision read.
-- At a browser session, an ordered ALM track whose position rests on a
-  sequence with no stored slot delivers nothing more: a held copy at the top
-  of a released run that expired first, or a sequence a newer message of its
-  `supersedenceKey` deleted that a release stepped over last. No delivery
-  completes it, every later copy waits on it, and the strict gate (D1103) ends
-  each `resync-required`, as on `main`. The WS server steps over such a
-  sequence since #1176 (D1106, fourth ruling); stated in
-  `docs/rallar-alm-limits.md`, "Delivery and repeats". #1185 moves a session
-  past it and announces the skip, ruled 2026-12-12: "Yes, in the browser now
-  (Recommended)" (its D1109).
 - At the WS server, a track that has delivered waits without bound behind a
   WS send that never reaches it while the origin keeps sending unreceipted
   ("holds each later unreceipted copy behind it while their lifetimes last"

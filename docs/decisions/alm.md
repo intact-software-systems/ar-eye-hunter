@@ -197,7 +197,7 @@ sentence, or the question); its status.
 - [D139](alm/d1-d476.md#d139): Inclusive sequence ranges replace individual missing-sequence lists in the ordering observation, the NACK and … Status: In force.
 - [D140](alm/d1-d476.md#d140): Retransmission is paged. Status: In force.
 - [D141](alm/d1-d476.md#d141): Exhausted repair terminates typed. Status: In force.
-- [D142](alm/d1-d476.md#d142): A typed channel may declare `recovery: { onResyncRequired(cursor) }`. Status: In force.
+- [D142](alm/d1-d476.md#d142): A typed channel may declare `recovery: { onResyncRequired(cursor) }`. Status: Superseded by D1109.
 - [D143](alm/d1-d476.md#d143): Every room send carries `targets.rosterVersion` from the sender's cached room snapshot beside … Status: In force.
 - [D144](alm/d1-d476.md#d144): The fence is `rosterVersion` alone, beside the snapshot floor D26 keeps. Status: In force.
 - [D145](alm/d1-d476.md#d145): A receiver behind the stamped roster answers `not-yet-in-sync` and the existing bounded catch-up (one refresh … Status: In force.
@@ -236,7 +236,7 @@ sentence, or the question); its status.
 - [D178](alm/d1-d476.md#d178): Docs: the API reference `ownership` section, the inbound and outbound READMEs, the product description's … Status: In force.
 - [D179](alm/d1-d476.md#d179): V1a: the per-session volatile ledger gains an age bound (an outbound admission may not be retained beyond … Status: In force.
 - [D180](alm/d1-d476.md#d180): V1a: `ALVolatileSessionUsage` gains `oldestAgeMs` and `tracks`; `readUsage()` answers usage, limits and … Status: In force.
-- [D181](alm/d1-d476.md#d181): V1a: the memory pairs' ordering-snapshot and supersedence TTLs follow the age budget (not the one-hour … Status: In force.
+- [D181](alm/d1-d476.md#d181): V1a: the memory pairs' ordering-snapshot and supersedence TTLs follow the age budget (not the one-hour … Status: In force; amended by D1109.
 - [D182](alm/d1-d476.md#d182): V1a: unit pins per bound and usage field; a simulated-hour test on a fake clock asserting every per-session … Status: In force.
 - [D183](alm/d1-d476.md#d183): V1a: the V1 row splits into V1a (budgets, metric, retention), V1b (fairness and backpressure as policy … Status: In force.
 - [D184](alm/d1-d476.md#d184): V1b-i: the session's own outbound origination is planned with a live `backpressured` flag beside … Status: In force.
@@ -245,7 +245,7 @@ sentence, or the question); its status.
 - [D187](alm/d1-d476.md#d187): V1b-i: unit pins (planner per cause and priority; the overlay with a fake channel at the watermark on every … Status: In force.
 - [D188](alm/d1-d476.md#d188): V1b-i: the API reference gains a congestion section; the outbound README and the product description's … Status: In force.
 - [D189](alm/d1-d476.md#d189): V1b-ii: the volatile session ledger keeps `own` and `inbound` pools under the same limits; an own send is … Status: In force.
-- [D190](alm/d1-d476.md#d190): V1b-ii: an inbound batch that delivers a buffered release promotes the same track's next contiguous release … Status: In force.
+- [D190](alm/d1-d476.md#d190): V1b-ii: an inbound batch that delivers a buffered release promotes the same track's next contiguous release … Status: In force; amended by D1109.
 - [D191](alm/d1-d476.md#d191): V1b-ii: departed-sender state is bounded by count: receiver ordering snapshots at most 256 per session store … Status: In force.
 - [D192](alm/d1-d476.md#d192): V1b-ii: the metric (`own`/`inbound` pools, `promoted`), unit pins, facade proofs and three `fairness` cells … Status: In force.
 - [D193](alm/d1-d476.md#d193): V1b-ii: the API reference, the two READMEs, the product description and the black-box docs state the share … Status: In force.
@@ -768,12 +768,12 @@ sentence, or the question); its status.
 - [D710](alm/d682-d851.md#d710): The lost stream start over `rtc`: a fresh recipient asks for the start its record says it was sent (D669 … Status: In force.
 - [D711](alm/d682-d851.md#d711): The evicted-track row: a recipient that forgot a track enters it again (D527 kept for evictions). Status: In force.
 - [D712](alm/d682-d851.md#d712): Latest-wins copies enter, and a sender writes the latest-wins its defaults applied into the copy (rulings 5 … Status: In force.
-- [D713](alm/d682-d851.md#d713): The bounded hold: a track opened at 0 that the origin cannot serve enters within the renewal schedule … Status: In force.
+- [D713](alm/d682-d851.md#d713): The bounded hold: a track opened at 0 that the origin cannot serve enters within the renewal schedule … Status: In force; amended by D1109.
 - [D714](alm/d682-d851.md#d714): The proof: `lost-stream-start` is a guarantee over `ws` and `rtc` (ruling 4). Status: In force.
 - [D715](alm/d682-d851.md#d715): The maintainer's rulings on the lost stream start, 2026-11-21 and 2026-11-22, each asked alone with the … Status: In force.
 - [D716](alm/d682-d851.md#d716): The limits the lost-stream-start slice leaves, stated. Status: In force.
 - [D717](alm/d682-d851.md#d717): The controller's rulings made while building the lost-stream-start slice, open to the maintainer. Status: In force; confirmed by D1066.
-- [D718](alm/d682-d851.md#d718): The bounded hold, finished in #868: it states its entry, a lane cell proves it, it retains no message, and an … Status: In force.
+- [D718](alm/d682-d851.md#d718): The bounded hold, finished in #868: it states its entry, a lane cell proves it, it retains no message, and an … Status: In force; amended by D1109.
 - [D719](alm/d682-d851.md#d719): Rulings made after the maintainer's instruction of 2026-11-22 ("If there are questions for me pick the … Status: In force; confirmed by D1066.
 - [D720](alm/d682-d851.md#d720): S2-i, the captured-audience re-check answers within a deadline (replaces the backlog line "A snapshot read … Status: In force.
 - [D721](alm/d682-d851.md#d721): S2-i, one snapshot probe per granted cluster dequeue attempt: the sends reuse the dequeue's judgement … Status: In force.
@@ -1159,5 +1159,6 @@ sentence, or the question); its status.
 - [D1102](alm/d962-onwards.md#d1102): Item 17, slice C: may the approved store `alm-inbound-admission` also rewrite the slot of another held message that waited on the replaced one? Status: In force.
 - [D1103](alm/d962-onwards.md#d1103): Item 17, slice C: keep the strict delivery gate, which stops 21 silent losses at a cost of 8 more `resync-required` ends on contradictory records? Status: In force.
 - [D1104](alm/d962-onwards.md#d1104): T6-1: what should a left member's RTC room send end as? Status: In force.
-- [D1106](alm/d962-onwards.md#d1106): At the WS server, a held copy whose stated predecessor the release already passed waits forever: how should this be handled? Status: In force.
+- [D1106](alm/d962-onwards.md#d1106): At the WS server, a held copy whose stated predecessor the release already passed waits forever: how should this be handled? Status: In force; amended by D1109.
 - [D1107](alm/d962-onwards.md#d1107): T17: one un-numbered `retransmit` repair request is charged twice when its hint runs again across a layout change: where does the second charge come from, and what is the rule, and what bounds the uncharged resends? Status: In force.
+- [D1109](alm/d962-onwards.md#d1109): A browser page gives up a gap its last renewal leaves open, at any position, and passes a held copy that expired or was replaced; the page hears each break through one listener. Status: In force.

@@ -11,6 +11,7 @@ import { computeALInboundWorkEntry, decodeALInboundWorkEntry } from '@shared/alm
 import {
     computeALGapRenewalDelayMs,
     computeALGapRenewalStretch,
+    computeALInboundFoundMissingRanges,
     computeALInboundNewlyMissingRanges,
     computeALInboundStillMissingRanges,
     isALInboundMessageRetainingWork
@@ -30,28 +31,52 @@ describe('computeALInboundNewlyMissingRanges', () => {
             name: 'no snapshot and an arrival at 3',
             previous: undefined,
             observation: toGap(3, 1, [{ from: 1, to: 2 }]),
-            expected: [{ from: 1, to: 2 }]
+            atServer: [{ from: 1, to: 2 }],
+            atSession: [{ from: 1, to: 2 }]
         },
         {
             name: 'a buffered 2 and an arrival at 5',
             previous: toSnapshot(0, [2]),
             observation: toGap(5, 1, [{ from: 1, to: 1 }, { from: 3, to: 4 }]),
-            expected: [{ from: 3, to: 4 }]
+            atServer: [{ from: 3, to: 4 }],
+            atSession: [{ from: 3, to: 4 }]
+        },
+        {
+            name: 'a buffered 2 and an arrival at 6 whose record says 4 is for others',
+            previous: toSnapshot(0, [2]),
+            observation: toGap(6, 1, [{ from: 1, to: 1 }, { from: 3, to: 3 }, { from: 5, to: 5 }]),
+            atServer: [{ from: 3, to: 3 }, { from: 5, to: 5 }],
+            atSession: [{ from: 3, to: 5 }]
         },
         {
             name: 'an arrival at 4 below a buffered 5',
             previous: toSnapshot(0, [2, 5]),
             observation: toGap(4, 1, [{ from: 1, to: 1 }, { from: 3, to: 3 }]),
-            expected: []
+            atServer: [],
+            atSession: []
         },
         {
             name: 'an arrival that reveals no gap',
             previous: toSnapshot(0, []),
             observation: { ...toGap(1, 1, []), status: 'in-order' } satisfies ALOrderingObservation,
-            expected: []
+            atServer: [],
+            atSession: []
         }
-    ])('for $name is $expected', ({ previous, observation, expected }) => {
-        expect(computeALInboundNewlyMissingRanges(previous, observation)).toEqual(expected);
+    ])('for $name', ({ previous, observation, atServer, atSession }) => {
+        expect(computeALInboundNewlyMissingRanges(previous, observation, 'every-track')).toEqual(atServer);
+        expect(computeALInboundNewlyMissingRanges(previous, observation, 'addressed')).toEqual(atSession);
+    });
+});
+
+describe('computeALInboundFoundMissingRanges', () => {
+    it.each([
+        { name: 'nothing found', found: [], expected: [] },
+        { name: '2 to 4 found', found: [{ from: 2, to: 4 }], expected: [{ from: 3, to: 4 }] },
+        { name: '1 and 5 found', found: [{ from: 1, to: 1 }, { from: 5, to: 9 }], expected: [{ from: 5, to: 5 }] },
+        { name: 'all found', found: [{ from: 1, to: 9 }], expected: [{ from: 3, to: 5 }] },
+        { name: 'two finds that join', found: [{ from: 2, to: 3 }, { from: 4, to: 7 }], expected: [{ from: 3, to: 5 }] }
+    ])('of 3 to 5 with $name is $expected', ({ found, expected }) => {
+        expect(computeALInboundFoundMissingRanges([{ from: 3, to: 5 }], found)).toEqual(expected);
     });
 });
 
@@ -127,6 +152,14 @@ describe('a stored gap renewal', () => {
 
         expect(decodeALInboundWorkEntry(toStoredRenewal(2), NAMESPACE).payload).toMatchObject({ heldStart: true });
         expect(() => decodeALInboundWorkEntry(toStoredRenewal(2, unsaid), NAMESPACE)).toThrow();
+    });
+
+    it('decodes what a session\'s arrival found missing, and refuses ranges that are not', () => {
+        const found = { ...RENEWAL, foundMissing: [{ from: 1, to: 1 }] };
+
+        expect(decodeALInboundWorkEntry(toStoredRenewal(2, found), NAMESPACE).payload).toMatchObject({ foundMissing: [{ from: 1, to: 1 }] });
+        expect(decodeALInboundWorkEntry(toStoredRenewal(2), NAMESPACE).payload).not.toHaveProperty('foundMissing');
+        expect(() => decodeALInboundWorkEntry(toStoredRenewal(2, { ...RENEWAL, foundMissing: [{ from: 2, to: 1 }] }), NAMESPACE)).toThrow();
     });
 });
 

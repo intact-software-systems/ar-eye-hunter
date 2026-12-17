@@ -17,7 +17,6 @@ import { toALInboundMessageWithDeadline } from './al-inbound-message-deadline.ts
 import type { ALInboundMessageRuntime } from './al-inbound-message-runtime.ts';
 import { toALInboundPendingAdmissionId, type ALInboundPendingAdmission } from './al-inbound-pending-admission.ts';
 import { computeALInboundPlanningObservations, type ALInboundDuplicateCause } from './al-inbound-planner-snapshot.ts';
-import { toALInboundResyncCursor } from './al-inbound-resync-required.ts';
 import { isAuthorizedStoredWsClientDelivery, toALDeliveryCarrier } from './al-inbound-source-validation.ts';
 import { computeALInboundWorkEntry, decodeALInboundWorkEntry, toALInboundWorkKey } from './al-inbound-work-entry.ts';
 import { toALInboundGapRenewalsDueAt } from './gap-renewal/compute-al-inbound-gap-renewal.ts';
@@ -26,6 +25,8 @@ import { readALInboundEffectFacts, type ALInboundEffectFacts } from './prepare-a
 import { readALInboundMessageAuthorization, toALInboundReceiver } from './read-al-inbound-message-authorization.ts';
 import { resolveALInboundSignFailurePolicy } from './receipt-proof/is-al-inbound-recipient-receipt.ts';
 import { signALInboundReceiptControls } from './receipt-proof/sign-al-inbound-receipt-controls.ts';
+import { toALInboundResyncCursor } from './track-break/al-inbound-resync-required.ts';
+import { recordALInboundReplacedHeldCopies } from './track-break/record-al-inbound-ordering-skips.ts';
 
 /** A replay past its deadline wrote nothing, so it has no work to announce. */
 const REPLAY_EXPIRED: ALInboundMessageAdmission.ReplayResult = {
@@ -82,6 +83,7 @@ export namespace ALInboundMessageAdmission {
             | 'readRelayedAckRejection'
             | 'readRelayedRepairRequestRejection'
             | 'onResyncRequired'
+            | 'onOrderedAdmission'
             | 'onReplayAdmitted'
             | 'orderingObserver'
             | 'receiptProofs'
@@ -268,13 +270,20 @@ export class ALInboundMessageAdmission {
                 pending: toPendingAdmission(preparation.admitted, decision.deadline, source)
             });
         }
+        const acceptance = toAdmissionAcceptance(plan, decision.duplicateCause);
         this.recordResyncRequired(msg, source, plan);
         this.recordOrderingPosition(msg, source, plan);
-        return Either.ofRight({
-            kind: 'completed',
-            acceptance: toAdmissionAcceptance(plan, decision.duplicateCause),
-            wroteWork: signed.durableEffects.length > 0
+        // Before the skips the admission states, so a session can name the track they name by key alone (D1109).
+        if (acceptance.kind === 'admitted' && msg.ordering !== undefined) {
+            this.dependencies.onOrderedAdmission?.(msg);
+        }
+        recordALInboundReplacedHeldCopies(this.dependencies.diagnostics, {
+            workerId: this.dependencies.effectWorkerId,
+            carrier: toALDeliveryCarrier(source),
+            orderingObserver: this.dependencies.orderingObserver,
+            bundle: signed
         });
+        return Either.ofRight({ kind: 'completed', acceptance, wroteWork: signed.durableEffects.length > 0 });
     }
 
     /** After the commit, so the owner is told of a resynchronization the store has already NACKed. */

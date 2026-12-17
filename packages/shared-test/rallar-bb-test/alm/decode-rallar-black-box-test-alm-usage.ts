@@ -13,7 +13,8 @@ const ORDERING_FIELDS = [
     'entered',
     'omitted',
     'witnessed',
-    'beforeEntry'
+    'beforeEntry',
+    'skipped'
 ] as const satisfies readonly (keyof ALInboundOrderingCounters)[];
 const EDGE_ORDER_FIELDS = [
     'streams',
@@ -58,12 +59,12 @@ export function decodeRallarBlackBoxTestAlmUsage(
             ...(edgeOrder.left ?? [])
         ]);
     }
-    const { entered, omitted, witnessed, beforeEntry } = ordering.right;
+    const { entered, omitted, witnessed, beforeEntry, skipped } = ordering.right;
     return Either.ofRight({
         ...report.right,
         ...counts,
         publication: publication.right,
-        ordering: { entered, omitted, witnessed, beforeEntry },
+        ordering: { entered, omitted, witnessed, beforeEntry, skipped },
         congestionEpisodes: congestionEpisodes.right,
         edgeOrder: toEdgeOrderUsage(edgeOrder.right)
     });

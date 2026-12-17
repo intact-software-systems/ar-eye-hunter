@@ -1,6 +1,7 @@
 import type { ALMessageHandlingPlan } from '../../../al-contracts/al-policy.ts';
 import { computeALInboundWitnessedCompletedThrough } from '../admission/al-inbound-delivery-progress.ts';
 import type { ALInboundOrderingPositionStatement } from '../admission/record-al-inbound-ordering-position.ts';
+import type { ALOrderingObserver } from '../admission/resolve-al-ordering-observer-role.ts';
 import type {
     ALInboundAdmissionRead,
     ALInboundCommitBundle,
@@ -98,8 +99,8 @@ export function computeALInboundHeldTrackEntry(input: ComputeALInboundHeldTrackE
 }
 
 /**
- * The bundle that ends a track's bounded hold when every buffered copy expired: the position and the delivery progress
- * move past every buffered sequence, as a witness moves them, and nothing is released. It is bookkeeping on expired
+ * The bundle that ends a track's bounded hold when no buffered copy it reaches is live: the position and the delivery
+ * progress move past every sequence it passes, as a witness moves them, and nothing is released. It is bookkeeping on expired
  * copies, so it names no admission deadline; it is guarded by the track as read, as the entry is.
  */
 export function computeALInboundPassedTrack(
@@ -118,7 +119,7 @@ export function computeALInboundPassedTrack(
             value: {
                 completedThrough: computeALInboundWitnessedCompletedThrough({
                     completedThrough: progress?.completedThrough ?? 0,
-                    previousPosition: 0,
+                    previousPosition: entry.previousPosition,
                     witnessedPosition: entry.nextSnapshot.lastContiguousSeq
                 }),
                 expireAtTimestamp: Math.max(progress?.expireAtTimestamp ?? 0, track.nowMs + track.orderingTrackTtlMs)
@@ -126,4 +127,38 @@ export function computeALInboundPassedTrack(
         }],
         durableEffects: []
     };
+}
+
+/** Where a passing end steps from: the delivery progress, and the sequences between it and the end's position. */
+export interface ALInboundPassingStart {
+    readonly previousPosition: number;
+    readonly steppedOverSeqs: readonly number[];
+}
+
+/**
+ * Where a hold's passing end may step from: the position it was computed from while the delivery progress reached it.
+ * Below it, a session steps over the deliveries no live copy is left for, which the end states expired, and moves the
+ * progress with the position; `undefined`, to run the timer again, while a copy there is still owed, and always at the
+ * WS server.
+ */
+export function computeALInboundPassingStart(
+    track: ALInboundOrderingTrackRead,
+    entry: Extract<ALOrderingHeldEntry, { readonly kind: 'passed'; }>,
+    observer: ALOrderingObserver
+): ALInboundPassingStart | undefined {
+    const completedThrough = track.observations.deliveryProgress?.value?.completedThrough ?? 0;
+    if (completedThrough >= entry.previousPosition) {
+        return { previousPosition: entry.previousPosition, steppedOverSeqs: [] };
+    }
+    const owed = (track.observations.ordering?.buffered ?? []).some((copy) =>
+        copy.seq > completedThrough && copy.seq <= entry.previousPosition
+    );
+    if (observer === 'every-track' || owed) {
+        return undefined;
+    }
+    const steppedOverSeqs = Array.from(
+        { length: entry.previousPosition - completedThrough },
+        (_, offset) => completedThrough + 1 + offset
+    );
+    return { previousPosition: completedThrough, steppedOverSeqs };
 }

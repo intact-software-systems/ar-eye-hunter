@@ -43,7 +43,6 @@ export type {
     RallarAuthChangeListener,
     RallarAuthChangeReason,
     RallarAuthState,
-    RallarChannelRecovery,
     RallarConnectStatus,
     RallarCreateRoomInput,
     RallarDefaults,
@@ -133,6 +132,7 @@ export type {
     RallarWsSendInput
 } from '@shared-web/browser/rallar.ts';
 
+export type { RallarOrderingTrackBreakListener } from '@shared-web/browser/messages/browser-ordering-track-breaks.ts';
 export type { ALAckMode } from '@shared/al-contracts/al-contract.ts';
 export type { ALDurabilityAlgo, ALQosPolicyRequest, ALReceiptMode } from '@shared/al-contracts/al-policy.ts';
 export type {
@@ -162,7 +162,11 @@ export type {
 } from '@shared/alm/delivery/al-delivery-lifecycle.ts';
 export { AL_DELIVERY_ADMITTED_STATES, AL_DELIVERY_STATES } from '@shared/alm/delivery/al-delivery-lifecycle.ts';
 export type { ALInboundOrderingCounters } from '@shared/alm/inbound/admission/al-inbound-ordering-counters.ts';
-export type { ALInboundResyncCursor } from '@shared/alm/inbound/al-inbound-resync-required.ts';
+export type {
+    ALInboundOrderingConversation,
+    ALInboundOrderingTrackBreak
+} from '@shared/alm/inbound/track-break/al-inbound-ordering-track-break.ts';
+export type { ALInboundResyncCursor } from '@shared/alm/inbound/track-break/al-inbound-resync-required.ts';
 export type { ALStorageResetEvent } from '@shared/alm/open-indexed-db-admission-database.ts';
 export type { ALOrderedTrackRateLimits } from '@shared/alm/outbound/admission/sequencing/al-ordered-track-rate.ts';
 export type { ALOutboundCongestionEpisodes } from '@shared/alm/outbound/congestion/al-outbound-congestion-episodes.ts';

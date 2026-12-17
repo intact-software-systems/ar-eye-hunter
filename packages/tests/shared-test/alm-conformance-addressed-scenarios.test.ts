@@ -420,9 +420,11 @@ describe('the addressed-send family (C11)', () => {
             });
             expect(body[11], carrier).toMatchObject({ orderingKey: `alm-${carrier}-ordered-track-rate`, payload: { index: 4 } });
             expect(body.at(-1), carrier).toMatchObject({ match: { contains: `"nackReason":"gap","nackOrderingKey":"alm-${carrier}-ordered-track-rate:` } });
-            expect(bodyOf(scenario.receiver).map(shapeOf), carrier).toEqual(['received:3', 'received:4:absent', 'wait:diagnostic:absent']);
+            // The skip guard reads the receiver's skipped count before and after its commands.
+            expect(bodyOf(scenario.receiver).map(shapeOf), carrier)
+                .toEqual(['stats', 'received:3', 'received:4:absent', 'wait:diagnostic:absent', 'stats']);
             // The two burst sends mint in commit order, so the receiver claims no order of their indexes.
-            expect(bodyOf(scenario.receiver)[0], carrier).not.toHaveProperty('ascendingBy');
+            expect(bodyOf(scenario.receiver)[1], carrier).not.toHaveProperty('ascendingBy');
         }
     });
 

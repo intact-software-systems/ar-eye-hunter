@@ -24,6 +24,7 @@ import {
     type BrowserSessionVolatileBound
 } from '@shared-web/browser/connection/create-browser-session-volatile-bound.ts';
 import type { RallarDiagnosticsPorts } from '@shared-web/browser/connection/rallar-diagnostics-ports.ts';
+import type { BrowserOrderingTrackBreaks } from '@shared-web/browser/messages/browser-ordering-track-breaks.ts';
 import { createBrowserQueueBoxEngine } from '@shared-web/browser/queuebox/create-browser-queue-box-engine.ts';
 import type { RallarBrowserMiddleware } from '@shared-web/browser/rallar-connection-facade.ts';
 import { DEFAULT_REALTIME_DATA_CHANNEL_LANE } from '@shared-web/browser/rallar-realtime-facade.ts';
@@ -56,7 +57,6 @@ import type {
     ALInboundRuntimeStores,
     ALVolatileInboundRuntimeStores
 } from '@shared/alm/inbound/al-inbound-message-runtime.ts';
-import type { ALInboundResyncRequired } from '@shared/alm/inbound/al-inbound-resync-required.ts';
 import {
     ALOrderedTrackRate,
     type ALOrderedTrackRateLimits
@@ -137,8 +137,8 @@ export interface MiddlewareInitOptions {
     readonly readOrderedTrackRateLimits: () => ALOrderedTrackRateLimits;
     readonly deliverySettlements: BrowserDeliverySettlements.Carriers;
     readonly diagnosticsPorts: RallarDiagnosticsPorts;
-    /** Where both carriers' inbound runtimes hand a message they can no longer order. */
-    readonly onResyncRequired: (resync: ALInboundResyncRequired) => void;
+    /** The page's ordering track break listener, which each connect binds to its own storage port. */
+    readonly orderingTrackBreaks: Pick<BrowserOrderingTrackBreaks, 'bindConnect'>;
     /** The key pair of the session this connect connects, read for it by the session controller; awaited once. */
     readonly publicationCrypto: Promise<PublicationCrypto>;
     /** Built once per page over its WebCrypto; each connect's RTC overlay verifies granted frames with it. */
@@ -214,6 +214,8 @@ export interface InitialiseBrowserTransportInput {
     readonly orderedTrackRate: ALOrderedTrackRate;
     /** Built once per connect over the session's port; both carriers' runtimes report through it. */
     readonly inboundOrderingCounters: BrowserInboundOrderingCountersSink;
+    /** Bound once per connect; both carriers' runtimes hand it their admissions and resynchronizations. */
+    readonly orderingTrackBreaks: BrowserOrderingTrackBreaks.ConnectPort;
     readonly congestionEpisodes: BrowserOutboundCongestionEpisodesSink;
     readonly publicationStageLimits: ALPublicationStageLimits;
     readonly wsTopicPolicy: RallarServerWsTopicPolicy;
@@ -418,6 +420,7 @@ export function createBrowserTransportInput(
         qosProvider: options.qosProvider,
         nowMs: dependencies.nowEpochMs
     });
+    const orderingTrackBreaks = options.orderingTrackBreaks.bindConnect(options.diagnosticsPorts.storage);
     return {
         connectionId: readBrowserConnectionIdentity(),
         session,
@@ -438,7 +441,10 @@ export function createBrowserTransportInput(
             workNowMs: dependencies.workNowEpochMs
         }),
         orderedTrackRate: new ALOrderedTrackRate(options.readOrderedTrackRateLimits()),
-        inboundOrderingCounters: new BrowserInboundOrderingCountersSink(options.diagnosticsPorts.inboundDiagnostics),
+        inboundOrderingCounters: new BrowserInboundOrderingCountersSink(
+            orderingTrackBreaks.toDiagnosticsSink(options.diagnosticsPorts.inboundDiagnostics)
+        ),
+        orderingTrackBreaks,
         congestionEpisodes: new BrowserOutboundCongestionEpisodesSink({
             diagnostics: options.diagnosticsPorts.outboundDiagnostics,
             settlements: options.deliverySettlements
@@ -556,7 +562,8 @@ export function toBrowserWebSocketQueueBoxInput(
         outboundDiagnostics: input.congestionEpisodes.diagnostics,
         outboundSettlements: input.congestionEpisodes.settlements.ws,
         inboundDiagnostics: input.inboundOrderingCounters.sink,
-        onResyncRequired: input.options.onResyncRequired
+        onResyncRequired: input.orderingTrackBreaks.onResyncRequired,
+        onOrderedAdmission: input.orderingTrackBreaks.onOrderedAdmission
     };
 }
 
@@ -735,7 +742,8 @@ async function initialiseBrowserRtcTransport(
                 durableWorkOwnership: input.options.durableWorkOwnership,
                 roomAuthorityRefresh: createBrowserRtcGroupSnapshotRefresh(input),
                 inboundDiagnostics: input.inboundOrderingCounters.sink,
-                onResyncRequired: input.options.onResyncRequired
+                onResyncRequired: input.orderingTrackBreaks.onResyncRequired,
+                onOrderedAdmission: input.orderingTrackBreaks.onOrderedAdmission
             }
         );
         acquired.rtcRxStreamer = rtcRxStreamer;

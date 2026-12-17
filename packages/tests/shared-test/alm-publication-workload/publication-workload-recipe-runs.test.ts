@@ -60,7 +60,7 @@ function toPublisherAlmUsage({ staged, admitted }: PublisherStageCounts): Rallar
             lanes: 1,
             counters: { ...stage.counters, staged, admitted, expired: staged - admitted }
         },
-        ordering: { entered: 0, omitted: 0, witnessed: 0, beforeEntry: 0 },
+        ordering: { entered: 0, omitted: 0, witnessed: 0, beforeEntry: 0, skipped: 0 },
         congestionEpisodes: toIdleALOutboundCongestionEpisodeFigures(),
         edgeOrder: IDLE_RALLAR_EDGE_ORDER_USAGE
     };

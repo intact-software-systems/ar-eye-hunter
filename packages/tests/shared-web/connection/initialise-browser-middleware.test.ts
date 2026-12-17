@@ -26,6 +26,7 @@ import {
 } from '@shared-web/browser/connection/initialise-browser-middleware.ts';
 import { toRallarDiagnosticsPorts } from '@shared-web/browser/connection/rallar-diagnostics-ports.ts';
 import type { BrowserServerClockSession } from '@shared-web/browser/connection/server-clock/browser-server-clock-session.ts';
+import { BrowserOrderingTrackBreaks } from '@shared-web/browser/messages/browser-ordering-track-breaks.ts';
 import type { RallarFacade } from '@shared-web/browser/rallar-facade-contract.ts';
 import { createBrowserRtcCapture } from '@shared-web/browser/rtc/create-browser-rtc-capture.ts';
 import * as rtcEngine from '@shared-web/browser/rtc/initialise-browser-rtc-runtime.ts';
@@ -98,7 +99,7 @@ const OPTIONS: BrowserConnectOptions = {
     readVolatileSessionLimits: () => ({ ...AL_VOLATILE_SESSION_LIMITS, maxAdmissions: 3, maxBytes: 4_096 }),
     deliverySettlements: { ws: () => {}, rtc: () => {} },
     diagnosticsPorts: toRallarDiagnosticsPorts(undefined),
-    onResyncRequired: () => {},
+    orderingTrackBreaks: new BrowserOrderingTrackBreaks({ nowMs: Date.now }),
     publicationCrypto: Promise.resolve(UNAVAILABLE_PUBLICATION_CRYPTO),
     publicationVerifier: KEYLESS_PUBLICATION_VERIFIER,
     topicSubscriptions: NO_RTC_TOPIC_SUBSCRIPTIONS,
@@ -542,7 +543,7 @@ describe('the ordering counters a connect keeps beside its inbound diagnostics p
         ws.inboundDiagnostics?.(event);
 
         expect(forwarded).toEqual([event]);
-        expect(middleware.orderingCounters.readReport()).toEqual({ entered: 1, omitted: 0, witnessed: 0, beforeEntry: 0 });
+        expect(middleware.orderingCounters.readReport()).toEqual({ entered: 1, omitted: 0, witnessed: 0, beforeEntry: 0, skipped: 0 });
     });
 });
 

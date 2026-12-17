@@ -215,7 +215,7 @@ function computeALInboundAdmissionChanges(
             ...toALInboundBufferedReleaseEffects(read),
             ...toALInboundGapRenewalEffects({
                 read,
-                gapNack: delivery.find(isALInboundGapNackIntent),
+                gapNacked: delivery.some(isALInboundGapNackIntent),
                 selfPeerId: input.facts.selfPeerId
             })
         ]

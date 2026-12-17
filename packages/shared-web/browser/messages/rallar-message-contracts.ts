@@ -6,7 +6,6 @@ import type { ALDurabilityAlgo, ALQosPolicyRequest } from '@shared/al-contracts/
 import type { ALPublicationPolicy } from '@shared/al-contracts/publication/al-publication-policy.ts';
 import type { ALChannelPurpose } from '@shared/al-contracts/resolve-al-channel-send-defaults.ts';
 import type { ALDeliveryLifecycle, ALDeliveryState } from '@shared/alm/delivery/al-delivery-lifecycle.ts';
-import type { ALInboundResyncCursor } from '@shared/alm/inbound/al-inbound-resync-required.ts';
 import type { GroupRef } from '@shared/api/group-types.ts';
 import type { RallarValidationIssue } from '@shared/api/rallar-validation.ts';
 import type { RtcSignalingDiagnostics } from '@shared/webrtc/rtc-signaling-diagnostics.ts';
@@ -226,16 +225,6 @@ export interface RallarMessageLane<TSendInput, TSelector = string> {
 
 export type RallarStorageUnavailablePolicy = 'refuse' | 'volatile';
 
-/** A typed channel's owner of resynchronization: what the application does when the receiver can no longer order a sender's messages. */
-export interface RallarChannelRecovery {
-    /**
-     * Invoked once per ordering track (ordering key, sender, epoch) after the sender was NACKed, while the track goes
-     * on resynchronizing: each resynchronization renews it, and a track forgotten 5 minutes after its last one invokes
-     * it again. The sender's new epoch is a new track and invokes it again.
-     */
-    onResyncRequired(cursor: ALInboundResyncCursor): void;
-}
-
 export interface RallarTypedMessageChannelDefinition {
     readonly topicId?: string;
     readonly typeId: string;
@@ -266,8 +255,6 @@ export interface RallarTypedMessageChannelDefinition {
      * storage instead; a downgraded `local-inbox` send also loses the receiver's inbox persistence.
      */
     readonly onStorageUnavailable?: RallarStorageUnavailablePolicy;
-    /** Absent, a message the receiver can no longer order is dropped, and the inbound diagnostics state it. */
-    readonly recovery?: RallarChannelRecovery;
     /**
      * Required on a `live` channel and refused on any other: the cadence, the newest values kept per stream and
      * the drain budget its sends are paced by before admission. There is no default for any field.

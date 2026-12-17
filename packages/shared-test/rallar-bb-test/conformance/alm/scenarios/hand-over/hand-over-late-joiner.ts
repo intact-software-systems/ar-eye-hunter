@@ -11,6 +11,7 @@ import {
     type AlmConformanceScenarioDefinition,
     type AlmConformanceStepInput
 } from '../../alm-conformance-scenario-definition.ts';
+import { HOP_ORDERED } from '../../cell/to-alm-cell-skip-guard.ts';
 import { toPauseCommand } from '../../to-pause-command.ts';
 import {
     DIRECTOR_APPOINT_RESETTLE,
@@ -56,6 +57,7 @@ export const handOverLateJoiner: AlmConformanceScenarioDefinition = {
     carriers: ALM_CONFORMANCE_FALLBACK_CARRIERS,
     roles: ['sender', 'receiver', HAND_OVER_LEFT_OUT_ROLE],
     laneFamily: 'three-agent',
+    hopOrdering: HOP_ORDERED,
     resettles: [DIRECTOR_APPOINT_RESETTLE],
     toSenderCommands: toLateJoinerSenderCommands,
     toRecipientCommands: (recipient) =>
