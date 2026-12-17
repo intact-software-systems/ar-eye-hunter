@@ -24,17 +24,21 @@ it('distinguishes expiration of a never-claimed dispatch from claim, early remov
         }
     });
     const fixture = await import(join(storage, 'headless-claims', 'fixture.mjs'));
-    const held = vi.fn().mockImplementation(() => Reflect.get(globalThis, '__readBrowserClaims')());
-    vi.stubGlobal('window', { __answerDelay: async () => 12, __answerHeld: held });
+    const exposures: { effectId: string; heldMs: number; }[] = [];
+    vi.stubGlobal('window', {
+        __answerDelay: async () => 12,
+        async __answerHeld(effectId: string, heldMs: number) {
+            // A concurrent commit requests a head read while the rotation read is held.
+            expect(Reflect.get(globalThis, '__readBrowserClaims')()).not.toContainEqual(expect.objectContaining({ stage: 'page-start' }));
+            exposures.push({ effectId, heldMs });
+        }
+    });
     onTestFinished(() => {
         vi.unstubAllGlobals();
     });
     expect(await fixture.runBrowserClaimFixture()).toBe(1);
-    expect(held).toHaveBeenCalledTimes(1);
-    expect(held.mock.calls[0][0]).toBe('dispatch:peer:delivered');
-    expect(held.mock.calls[0][1]).toBeGreaterThanOrEqual(10);
-    // A concurrent commit requests a head read while the rotation read is held.
-    expect(held.mock.results[0].value).not.toContainEqual(expect.objectContaining({ stage: 'page-start' }));
+    expect(exposures).toEqual([{ effectId: 'dispatch:peer:delivered', heldMs: expect.any(Number) }]);
+    expect(exposures[0].heldMs).toBeGreaterThanOrEqual(10);
     const noReads = { pages: 0, newPages: 0, visits: 0 };
     expect(Reflect.get(globalThis, '__readBrowserClaims')()).toEqual([
         { effectId: 'dispatch:peer:delivered', stage: 'queued', atEpochMs: 100, expiresAtMs: 200 },
