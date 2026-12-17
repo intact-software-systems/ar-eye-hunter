@@ -219,8 +219,7 @@ function isAuthorityRefusalNackReason(reason: ALNackReason): boolean {
 function toRepairEffects(
     input: ALInboundControlEffectInput
 ): readonly ALInboundEffectIntent[] {
-    const asksForGap = input.plan.orderingRuntime.status === 'gap' &&
-        input.plan.orderingRuntime.missingRanges.length > 0;
+    const asksForGap = input.plan.orderingRuntime.status === 'gap';
     if (!input.plan.repair.enabled && !asksForGap) {
         return [];
     }

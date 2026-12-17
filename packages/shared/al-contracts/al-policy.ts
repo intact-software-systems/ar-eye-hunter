@@ -654,11 +654,7 @@ function planNack(
         return { enabled: true, toPeerId: context.fromPeerId, reason: 'before-entry', missingRanges: [] };
     }
 
-    // A session's copy held behind a copy that expired past sequences sent to others misses nothing it can ask for.
-    if (
-        !drop && orderingRuntime.status === 'gap' && orderingRuntime.missingRanges.length > 0 &&
-        effective.repair.algo !== 'none'
-    ) {
+    if (!drop && orderingRuntime.status === 'gap' && effective.repair.algo !== 'none') {
         return {
             enabled: true,
             toPeerId: context.fromPeerId,
