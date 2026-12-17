@@ -20,8 +20,10 @@ explicit instead of hiding it.
    app, with the true reason.
 
 **What a reload keeps.** Every channel is `volatile` unless the app asks for `local-inbox`, and a volatile page forgets
-its position when it closes. It starts again at the first message it meets. A late joiner is in the same place, so both tell the app the
-same: the conversation starts here, with a reason of its own, and never that earlier messages were given up. The conversation is tracked today by key, sender and epoch, without the room
+its position when it closes. It starts again at the first message it meets. A late joiner is in the same place, so
+both tell the app the
+same: the conversation starts here, with a reason of its own, and never that earlier messages were given up. The
+conversation is tracked today by key, sender and epoch, without the room
 (`toALOrderingTrackKey`); slice 3 must settle that before one report can speak for one room.
 
 **What an app sees:** messages in order; `rallar.messages.onOrderingTrackBreak` for each skipped range; and a send
@@ -74,7 +76,7 @@ reload. It differs in two ways: a conversation has many receivers, and it goes o
 |    | Mechanism                                          | Rule                                                                                                                                                                                                                                                                                                           |
 | -- | -------------------------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
 | M1 | **Gaps are part of the conversation's state**      | The arrival that opens a gap stores it in the track's own record, with its deadlines and everything an ask needs: the message that revealed it, the peer, the carrier and whether to sign. One pure function says what is due now: ask, skip, or nothing.                                                      |
-| M2 | **Every wake-up runs M1**                          | An arrival, a finished delivery, the reminder, a regular sweep and a `local-inbox` page start ask the same question. The order is always: take in what arrived, then do what is due, in one guarded commit. The reminder only says when to look; if it is lost, the sweep finds the gap.                       |
+| M2 | **Every wake-up runs M1**                          | An arrival, a finished delivery, the reminder, a regular sweep and a `local-inbox` page start ask the same question. The order is always: take in what arrived, then do what is due, in one guarded commit. The reminder only says when to look; if it is wrong or lost, the sweep finds the gap.              |
 | M3 | **One report**                                     | "Passed through 4, holding 6 to 9, did not deliver 3". It is cumulative, signed by the receiver, names the page life it speaks for, and replaces the gap NACK, the repair request and the per-message confirmation of ordered messages. "Holding" stops resends; only a delivered message completes a receipt. |
 | M4 | **The sender keeps and repairs**                   | A message is kept until every current recipient reported it or its lifetime ends. Only the origin repairs, or the WS server for what it accepted or sent itself. A relay passes reports and resends on for as long as the origin may resend, and answers for nobody.                                           |
 | M5 | **The sender says what it no longer has, and why** | In answer to a report and with its next message, in a signed field of its own. The prior-sequence fields cannot carry it: they mean "not sent to you", which the app is not told about. A replaced message is not a lost one.                                                                                  |
@@ -125,17 +127,20 @@ Browser sessions only; nothing is written on the server.
    `ALOrderingTrackSnapshot` and its decoder stay as they are, because the WS server's PostgreSQL rows use them.
 3. One pure "what is due" function, beside `compute-al-ordering-held-entry.ts`, used by every wake-up in M2. Every ask
    and every skip writes the record under the same guard, so two lanes or two tabs cannot both act.
-4. The reminder has an id per deadline. `persistEffect` never moves the due time of a row that exists, so a later gap
-   with an earlier deadline writes its own row, and a stale one finds nothing due. The lane's regular round is the sweep.
-   The slice states whose queue holds the reminder when a conversation uses two carriers.
+4. There is no reminder row. The page's lane reports the earliest deadline stored in its conversations, and the engine
+   wakes at that instant. It also reads the conversations at least every 3 s, at start and after another tab's commit, so
+   a wrong memory costs at most 3 s. Only the carrier that revealed a gap asks for it; either carrier's lane may skip it.
 5. A sender out of presence, or an app that is not listening, postpones a skip; neither can end the wait for good.
 6. The app is told: `onOrderingTrackBreak` with `gave-up`, `held-message-expired` and `held-message-replaced`, carried
-   over from #1185 with its tests, and a new reason for a held message the page refuses at delivery, as ruled. What is still to be told is stored in the skip's own commit. The resynchronization
+   over from #1185 with its tests, and a new reason for a held message the page refuses at delivery, as ruled. What
+   is still to be told is stored in the skip's own commit and told in its place between the messages around it. The
+   resynchronization
    callback stays for copies refused past the window or the hold limits.
 7. The waits stay 1 s, 3 s and 7 to 10.5 s, as ruled. Time asleep, or with the page closed, counts: a page that wakes
    past a deadline takes in what has arrived and then skips at once, without asking again.
-8. A page whose first message is not the conversation's first tells the app one notice that the conversation starts
-   there. A notice interrupted by the page closing is told again after a `local-inbox` reload.
+8. A page whose first delivered message is not the conversation's first tells the app one notice that the conversation
+   starts there. What is missing after that start is a gap like any other. A notice interrupted by the page closing
+   is told again after a `local-inbox` reload.
 
 Done when the rule test is green over 50 seeds in each mode, every deliberate break of #1185's reviews still fails a
 committed test, the WS server's rows and answers are unchanged against `main`, and the full-scope lane passes hosted.
