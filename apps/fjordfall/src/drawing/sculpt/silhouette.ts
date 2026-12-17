@@ -6,7 +6,7 @@ import { AREA, computeVolume, GRID_SIZE } from '../extrusion.ts';
 import { applyShape } from './apply-shape.ts';
 import { visibleSurface } from './block-stroke.ts';
 import { extendSilhouette } from './silhouette-path.ts';
-import { warpSilhouette } from './silhouette-warp.ts';
+import { warpSilhouette } from './warp-silhouette.ts';
 
 export const silhouetteTools = ['Pinch', 'Stretch', 'Bend', 'Cut', 'Punch', 'Join'] as const;
 export interface SilhouetteEdit {

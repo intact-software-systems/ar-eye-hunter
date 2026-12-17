@@ -3,7 +3,7 @@ import type { WorldObject } from '../../world/fjord-world.ts';
 import { computeLooseMounts, isExposedFace } from '../block-mount.ts';
 import { AREA, type Volume } from '../extrusion.ts';
 import { applySculpt } from './apply-sculpt.ts';
-import { checkPartContacts } from './part-contacts.ts';
+import { checkPartContacts } from './check-part-contacts.ts';
 
 interface ShapeBase {
     readonly item: WorldObject;

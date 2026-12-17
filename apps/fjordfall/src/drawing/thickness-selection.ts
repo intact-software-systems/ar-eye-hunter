@@ -1,4 +1,4 @@
-import { selectArea } from '../layers/drawing-selection.ts';
+import { selectArea } from '../layers/selection/drawing-selection.ts';
 import { AREA, GRID_SIZE } from './extrusion.ts';
 import { floodPixels } from './outline-regions.ts';
 import { computeRoundSections, type ColumnThickness } from './round-sections.ts';

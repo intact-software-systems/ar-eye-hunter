@@ -1,8 +1,8 @@
 import { AREA, resolveFaceInk } from '../extrusion.ts';
 import { applyShape } from './apply-shape.ts';
-import type { ProfileGuide } from './profile.ts';
+import type { ProfileComputed, ProfileGuide } from './profile.ts';
 
-export function intersectProfile(guide: ProfileGuide, mask: readonly number[]) {
+export function intersectProfile(guide: ProfileGuide, mask: readonly number[]): ProfileComputed {
     const { visible, volume, at, item } = guide;
     const next = volume.cells.slice();
     const before = new Int32Array(AREA).fill(-1);

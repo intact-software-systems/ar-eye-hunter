@@ -4,7 +4,7 @@ import { symmetries, type Stroke } from '../drawing/board/stroke.ts';
 import { PatternStudio } from '../materials/pattern-studio.tsx';
 import type { Studio } from '../world/studio.ts';
 import { RepairPreview } from './repair-preview.tsx';
-import { SelectionEditor } from './selection-editor.tsx';
+import { SelectionEditor } from './selection/selection-editor.tsx';
 
 export interface DrawingOptions {
     readonly pressure: boolean;

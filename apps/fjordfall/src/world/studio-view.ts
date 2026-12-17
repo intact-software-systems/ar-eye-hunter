@@ -167,7 +167,7 @@ export function updateStudioView(view: StudioView, change: Partial<StudioView>) 
     return next;
 }
 
-function resolveOutlinePreview(view: StudioView, change: Partial<StudioView>) {
+function resolveOutlinePreview(view: StudioView, change: Partial<StudioView>): OutlinePreview | undefined {
     const { outline, draft } = view;
     if (
         !outline || change.world || change.mode || change.selected !== undefined || change.pending ||

@@ -1,10 +1,10 @@
-import { computeLooseMounts, isExposedFace } from '../drawing/block-mount.ts';
-import { AREA, computeVolume, GRID_SIZE } from '../drawing/extrusion.ts';
-import { visibleSurface } from '../drawing/sculpt/block-stroke.ts';
-import type { WorldObject } from '../world/fjord-world.ts';
+import { computeLooseMounts, isExposedFace } from '../../drawing/block-mount.ts';
+import { AREA, computeVolume, GRID_SIZE } from '../../drawing/extrusion.ts';
+import { visibleSurface } from '../../drawing/sculpt/block-stroke.ts';
+import type { WorldObject } from '../../world/fjord-world.ts';
+import { createPart, type ObjectPart } from '../part-selection.ts';
 import { attachmentPivot, fitAttachment } from './attachment-fit.ts';
 import { joinPaint } from './join-paint.ts';
-import { createPart, type ObjectPart } from './part-selection.ts';
 
 export const sides = ['Top', 'Bottom', 'Left', 'Right', 'Front'] as const;
 export interface Assembly {

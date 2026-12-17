@@ -1,8 +1,8 @@
 import { useState } from 'react';
 
-import { GRID_SIZE } from '../drawing/extrusion.ts';
-import type { Studio } from '../world/studio.ts';
-import type { Drawing } from './drawing-layers.ts';
+import { GRID_SIZE } from '../../drawing/extrusion.ts';
+import type { Studio } from '../../world/studio.ts';
+import type { Drawing } from '../drawing-layers.ts';
 import { inkBounds, transformSelection, type Selection } from './drawing-selection.ts';
 import { SelectionPreview } from './selection-preview.tsx';
 import './selection-editor.css';

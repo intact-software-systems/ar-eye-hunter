@@ -33,7 +33,7 @@ function waist(depthMasks: Uint16Array, point: number, radius: number): Waist {
     return { across, centres: [...before, point, ...after], middle: before.length };
 }
 
-export function pinch(depthMasks: Uint16Array, { points, size }: SilhouetteEdit) {
+export function pinchSilhouette(depthMasks: Uint16Array, { points, size }: SilhouetteEdit) {
     const path = computeStroke(Array(AREA).fill(0), { tool: 'Pencil', points, ink: 1 });
     const moved = new Map<number, number>();
     const radius = Math.floor(size / 2);

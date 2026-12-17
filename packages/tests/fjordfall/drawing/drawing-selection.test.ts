@@ -5,7 +5,7 @@ import {
     selectArea,
     selectLasso,
     transformSelection
-} from '../../../../apps/fjordfall/src/layers/drawing-selection.ts';
+} from '../../../../apps/fjordfall/src/layers/selection/drawing-selection.ts';
 
 const grid = createSketch().grid.slice();
 grid[0] = 1;

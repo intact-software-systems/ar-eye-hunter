@@ -3,7 +3,11 @@ import type { ProfileGuide, ProfileStencil } from './profile.ts';
 
 // A width stroke describes a single edge. Interpolate one depth per cross section,
 // replacing earlier samples when the finger doubles back.
-export function strokeWidth(guide: ProfileGuide, { mask, untrimmed }: ProfileStencil, points: readonly number[]) {
+export function strokeProfileWidth(
+    guide: ProfileGuide,
+    { mask, untrimmed }: ProfileStencil,
+    points: readonly number[]
+) {
     const { width, height } = guide;
     const top = guide.side === 'Top';
     const section = (i: number) => top ? i % width : Math.floor(i / width);

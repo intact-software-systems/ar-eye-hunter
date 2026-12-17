@@ -4,7 +4,7 @@ import { AREA, computeVolume, createSketch } from '../../../../apps/fjordfall/sr
 import { computeProfile, profileGuide, profileStencil, profileStroke, roofProfile } from '../../../../apps/fjordfall/src/drawing/sculpt/profile.ts';
 import { projectBlocks, resolveDrawingSide } from '../../../../apps/fjordfall/src/layers/block-projections.ts';
 import { composeDrawing, drawingLayer } from '../../../../apps/fjordfall/src/layers/drawing-layers.ts';
-import { assemble } from '../../../../apps/fjordfall/src/parts/invention.ts';
+import { assemble } from '../../../../apps/fjordfall/src/parts/assembly/invention.ts';
 import { createPart } from '../../../../apps/fjordfall/src/parts/part-selection.ts';
 import { createObject, createWorld } from '../../../../apps/fjordfall/src/world/fjord-world.ts';
 

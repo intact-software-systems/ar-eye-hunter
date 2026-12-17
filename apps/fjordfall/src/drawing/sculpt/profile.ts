@@ -5,8 +5,8 @@ import type { WorldObject } from '../../world/fjord-world.ts';
 import { computeStroke } from '../board/stroke.ts';
 import { AREA, computeVolume, GRID_SIZE, resolveFaceInk, type Volume } from '../extrusion.ts';
 import { visibleSurface } from './block-stroke.ts';
-import { intersectProfile } from './profile-intersection.ts';
-import { strokeWidth } from './profile-width.ts';
+import { intersectProfile } from './intersect-profile.ts';
+import { strokeProfileWidth } from './stroke-profile-width.ts';
 
 export interface ProfileGuide extends BlockGrid {
     readonly item: WorldObject;
@@ -85,7 +85,7 @@ export function profileStroke(
         return stencil;
     }
     if (edit.tool === 'Width') {
-        return { mask: strokeWidth(guide, stencil, edit.points), untrimmed };
+        return { mask: strokeProfileWidth(guide, stencil, edit.points), untrimmed };
     }
     const grid = Array<number>(AREA).fill(2);
     mask.forEach((value, i) => grid[index(i)] = value);
@@ -111,7 +111,14 @@ export function roofProfile({ width, mask, volume }: ProfileGuide) {
     });
 }
 
-export function computeProfile(guide: ProfileGuide, mask: readonly number[]) {
+export interface ProfileComputed {
+    readonly item: WorldObject;
+    readonly error: string;
+    readonly conflicts: readonly number[];
+    readonly lost: readonly number[];
+}
+
+export function computeProfile(guide: ProfileGuide, mask: readonly number[]): ProfileComputed {
     const { item } = guide;
     if (!guide.mask.some(Boolean)) {
         return { item, error: 'Draw a side first.', conflicts: [], lost: [] };

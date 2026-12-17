@@ -26,7 +26,7 @@ export function changeOutlineChoice(
     preview: OutlinePreview,
     source: Drawing,
     action: OutlineEdit
-) {
+): OutlinePreview {
     const { repair, previous, choice } = preview;
     if (action === 'join') {
         return toggleJoin(preview, source);
@@ -50,7 +50,7 @@ export function changeOutlineChoice(
     };
 }
 
-function toggleJoin(preview: OutlinePreview, source: Drawing) {
+function toggleJoin(preview: OutlinePreview, source: Drawing): OutlinePreview {
     const { repair, choice } = preview;
     if (!repair) {
         return preview;
@@ -73,23 +73,27 @@ function resolveChoice(
     preview: OutlinePreview,
     source: Drawing,
     action: Exclude<OutlineEdit, string> | 'round'
-) {
+): OutlineChoice | undefined {
     const { choice, regions } = preview;
     if (action === 'round' || 'depth' in action) {
         return resolveDepthChoice(preview, source, action);
     }
     if ('thickness' in action) {
-        return choice.profile === 'Soft' && {
+        if (choice.profile !== 'Soft') {
+            return;
+        }
+        return {
             ...choice,
             thickness: computeThickness(preview.model.sketch.grid, choice.thickness, action)
         };
     }
     if ('profile' in action) {
-        return preview.options.some((option) => option.profile === action.profile) &&
-            { ...choice, profile: action.profile };
+        return preview.options.some((option) => option.profile === action.profile)
+            ? { ...choice, profile: action.profile }
+            : undefined;
     }
     if ('ink' in action) {
-        return preview.model.sketch.palette[action.ink - 1] && { ...choice, ink: action.ink };
+        return preview.model.sketch.palette[action.ink - 1] ? { ...choice, ink: action.ink } : undefined;
     }
     if (!regions.some((region) => region.id === action.region) || choice.open.includes(action.region) !== action.fill) {
         return;
@@ -98,7 +102,7 @@ function resolveChoice(
     return { ...choice, open };
 }
 
-function resolveDepthChoice(preview: OutlinePreview, source: Drawing, action: DepthChoice) {
+function resolveDepthChoice(preview: OutlinePreview, source: Drawing, action: DepthChoice): OutlineChoice | undefined {
     if (source.layers || preview.choice.profile !== 'Soft') {
         return;
     }

@@ -1,4 +1,4 @@
-import { adjacentCell, AREA, GRID_SIZE, MAX_DEPTH, type Volume } from '../drawing/extrusion.ts';
+import { adjacentCell, AREA, GRID_SIZE, MAX_DEPTH, type Volume } from '../../drawing/extrusion.ts';
 
 interface Spin {
     readonly blocks: readonly number[];
@@ -8,7 +8,7 @@ interface Spin {
     readonly moving: ReadonlySet<number>;
 }
 
-export function supportedSpin({ blocks, center, face, volume, moving }: Spin) {
+export function isSpinSupported({ blocks, center, face, volume, moving }: Spin) {
     // Project each plane perpendicular to the axle onto column and row.
     const across = face < 2 ? GRID_SIZE : 1;
     const down = face < 4 ? AREA : GRID_SIZE;

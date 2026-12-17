@@ -1,7 +1,7 @@
 import { useLayoutEffect, useMemo, useRef } from 'react';
 
 import { AREA } from '../../drawing/extrusion.ts';
-import type { computeProfile, ProfileGuide } from '../../drawing/sculpt/profile.ts';
+import type { ProfileComputed, ProfileGuide } from '../../drawing/sculpt/profile.ts';
 import { projectBlocks, resolveDrawingSide } from '../../layers/block-projections.ts';
 import { paintProjection, ProjectionCanvas } from '../../layers/projection-canvas.tsx';
 import { ModelPreview } from '../trick-stage.tsx';
@@ -9,7 +9,7 @@ import { ModelPreview } from '../trick-stage.tsx';
 interface ProfileProps {
     readonly guide: ProfileGuide;
     readonly mask: readonly number[];
-    readonly result: ReturnType<typeof computeProfile>;
+    readonly result: ProfileComputed;
     readonly stroke: (points: number[]) => void;
     readonly level: number;
     readonly widthBrush: boolean;

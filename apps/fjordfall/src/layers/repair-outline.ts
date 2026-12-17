@@ -1,4 +1,4 @@
-import { computeOutlineGaps } from '../drawing/board/outline-gaps.ts';
+import { computeOutlineGaps } from '../drawing/board/compute-outline-gaps.ts';
 import { composeDrawing, type Drawing } from './drawing-layers.ts';
 
 interface OutlineRepair {

@@ -3,7 +3,7 @@ import { expect, it } from 'vitest';
 import { computeVolume } from '../../../../apps/fjordfall/src/drawing/extrusion.ts';
 import { reconcileCreation } from '../../../../apps/fjordfall/src/drawing/revision/reconcile-creation.ts';
 import { composeDrawing, drawingLayer } from '../../../../apps/fjordfall/src/layers/drawing-layers.ts';
-import { assemble } from '../../../../apps/fjordfall/src/parts/invention.ts';
+import { assemble } from '../../../../apps/fjordfall/src/parts/assembly/invention.ts';
 import { validateParts } from '../../../../apps/fjordfall/src/parts/part-selection.ts';
 import {
     createObject,

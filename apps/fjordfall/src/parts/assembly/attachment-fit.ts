@@ -4,10 +4,10 @@ import {
     GRID_SIZE,
     MAX_DEPTH,
     type Volume
-} from '../drawing/extrusion.ts';
+} from '../../drawing/extrusion.ts';
+import { computeCentralPivot, type ObjectPart } from '../part-selection.ts';
 import type { Assembly } from './invention.ts';
-import { computeCentralPivot, type ObjectPart } from './part-selection.ts';
-import { supportedSpin } from './spin-support.ts';
+import { isSpinSupported } from './is-spin-supported.ts';
 
 const outward = { Left: 0, Right: 1, Top: 2, Bottom: 3, Front: 5 };
 const axes = ['x', 'y', 'z'] as const;
@@ -121,7 +121,7 @@ export function attachmentPivot(
     if (pivot === 'Centre') {
         const axis = axes[Math.floor(face / 2)];
         const center = computeCentralPivot(part.blocks);
-        if (!supportedSpin({ blocks: part.blocks, center, face, volume, moving })) {
+        if (!isSpinSupported({ blocks: part.blocks, center, face, volume, moving })) {
             return 'This could come loose when it spins. Reset, nudge the copy or choose Hinge.';
         }
         return { ...part, pivot: center, axis };

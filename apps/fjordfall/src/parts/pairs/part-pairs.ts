@@ -3,7 +3,7 @@ import { visibleSurface } from '../../drawing/sculpt/block-stroke.ts';
 import type { Drawing } from '../../layers/drawing-layers.ts';
 import type { WorldObject } from '../../world/fjord-world.ts';
 import { computeCentralPivot, createPart } from '../part-selection.ts';
-import { matchRegions } from './matching-regions.ts';
+import { matchRegions } from './match-regions.ts';
 import { movePair } from './move-pair.ts';
 
 export interface PairSide {

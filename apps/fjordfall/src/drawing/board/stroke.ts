@@ -1,5 +1,5 @@
 import { floodPixels, neighbours } from '../outline-regions.ts';
-import { computeOutlineGaps } from './outline-gaps.ts';
+import { computeOutlineGaps } from './compute-outline-gaps.ts';
 import {
     outline,
     reflections,

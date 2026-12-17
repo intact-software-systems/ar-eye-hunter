@@ -7,15 +7,15 @@ import {
     useState
 } from 'react';
 
-import { ModelPreview } from '../controls/trick-stage.tsx';
-import { versionHeads } from '../library/library-version.ts';
-import type { RuleFocus } from '../rules/rule-editor.tsx';
-import type { WorldObject } from '../world/fjord-world.ts';
-import { portalLabel } from '../world/studio-view.ts';
-import type { Studio } from '../world/studio.ts';
-import { createClip, sampleAnimation } from './animation.ts';
+import { ModelPreview } from '../../controls/trick-stage.tsx';
+import { versionHeads } from '../../library/library-version.ts';
+import type { RuleFocus } from '../../rules/rule-editor.tsx';
+import type { WorldObject } from '../../world/fjord-world.ts';
+import { portalLabel } from '../../world/studio-view.ts';
+import type { Studio } from '../../world/studio.ts';
+import { createClip, sampleAnimation } from '../animation.ts';
+import { focusTool } from '../selection-draft.ts';
 import { assemble, sides, type Assembly } from './invention.ts';
-import { focusTool } from './selection-draft.ts';
 import './combine.css';
 
 interface DrawingChoice {

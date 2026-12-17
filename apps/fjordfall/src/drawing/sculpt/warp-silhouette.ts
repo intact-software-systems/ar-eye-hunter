@@ -1,7 +1,7 @@
 import { AREA, GRID_SIZE } from '../extrusion.ts';
 import { neighbours } from '../outline-regions.ts';
+import { pinchSilhouette } from './pinch-silhouette.ts';
 import { connectedLine } from './silhouette-path.ts';
-import { pinch } from './silhouette-pinch.ts';
 import type { Silhouette, SilhouetteEdit } from './silhouette.ts';
 
 function* contacts(point: number, cells: Uint8Array) {
@@ -66,7 +66,7 @@ export function warpSilhouette({ edit, cells, next }: Silhouette) {
             depthMasks[block % AREA] |= 1 << Math.floor(block / AREA);
         }
     });
-    const moved = edit.tool === 'Bend' ? bend(depthMasks, cells, edit) : pinch(depthMasks, edit);
+    const moved = edit.tool === 'Bend' ? bend(depthMasks, cells, edit) : pinchSilhouette(depthMasks, edit);
     if (typeof moved === 'string') {
         return moved;
     }

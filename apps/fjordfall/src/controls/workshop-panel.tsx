@@ -21,7 +21,7 @@ import { MagicPaint } from '../materials/magic-paint.tsx';
 import { PatternStudio } from '../materials/pattern-studio.tsx';
 import { SurfaceEditor } from '../materials/surface-editor.tsx';
 import { AnimateEditor } from '../parts/animate-editor.tsx';
-import { Combine } from '../parts/combine.tsx';
+import { Combine } from '../parts/assembly/combine.tsx';
 import { FindPairs } from '../parts/pairs/find-pairs.tsx';
 import { PartEditor } from '../parts/part-editor.tsx';
 import { BehaviorEditor } from '../play/behavior-editor.tsx';

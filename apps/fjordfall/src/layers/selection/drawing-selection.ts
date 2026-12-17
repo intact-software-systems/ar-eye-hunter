@@ -1,6 +1,6 @@
-import { AREA, GRID_SIZE } from '../drawing/extrusion.ts';
-import { computeMask } from '../parts/selection-mask.ts';
-import { composeDrawing, type Drawing } from './drawing-layers.ts';
+import { AREA, GRID_SIZE } from '../../drawing/extrusion.ts';
+import { computeMask } from '../../parts/selection-mask.ts';
+import { composeDrawing, type Drawing } from '../drawing-layers.ts';
 
 export interface Selection {
     readonly left: number;

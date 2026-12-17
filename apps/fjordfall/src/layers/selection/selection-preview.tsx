@@ -5,8 +5,8 @@ import {
     type PointerEvent
 } from 'react';
 
-import { GRID_SIZE } from '../drawing/extrusion.ts';
-import { DrawingPixels } from './drawing-pixels.tsx';
+import { GRID_SIZE } from '../../drawing/extrusion.ts';
+import { DrawingPixels } from '../drawing-pixels.tsx';
 import { selectArea, selectLasso, type Selection, type SelectionTransform } from './drawing-selection.ts';
 
 interface PreviewProps {
