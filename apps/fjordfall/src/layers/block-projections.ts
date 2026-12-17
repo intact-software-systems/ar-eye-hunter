@@ -12,8 +12,10 @@ import {
     type BlockStroke
 } from '../drawing/sculpt/block-stroke.ts';
 import { sculptSurface } from '../drawing/sculpt/sculpt-surface.ts';
-import { withFacePaint } from '../materials/face-paint.ts';
+import { paintFaces } from '../materials/face-paint.ts';
 import type { WorldObject } from '../world/fjord-world.ts';
+import type { Drawing } from './drawing-layers.ts';
+import { lockedDrawingBlocks } from './locked-drawing-blocks.ts';
 
 export const horizontalSides = ['Front', 'Right', 'Back', 'Left'] as const;
 export const sides = ['Front', 'Right', 'Top', 'Back', 'Left', 'Bottom'] as const;
@@ -29,6 +31,7 @@ export interface BlockProjection extends BlockGrid {
     readonly volume: Volume;
 }
 export interface ProjectionEdit {
+    readonly source?: Drawing;
     readonly action: 'Paint' | 'Face' | 'Clear face' | 'Raise' | 'Remove';
     readonly points: readonly number[];
     readonly ink: number;
@@ -103,12 +106,19 @@ function computeProjectionHits({ width, face, blocks }: BlockProjection, edit: P
 
 export function editProjection(item: WorldObject, view: BlockProjection, edit: ProjectionEdit): WorldObject | string {
     const { volume, visible } = view;
-    if (edit.action === 'Face' || edit.action === 'Clear face') {
-        return paintFaces(item, view, edit);
-    }
     const hits = computeProjectionHits(view, edit);
     if (!hits.length) {
         return item;
+    }
+    if (edit.action === 'Face' || edit.action === 'Clear face') {
+        const locked = lockedDrawingBlocks(edit.source, item, volume.cells);
+        const writable = hits.filter(({ block }) => !locked(block));
+        if (!writable.length) {
+            return 'Unlock the drawing layer in Draw first.';
+        }
+        const ink = edit.action === 'Clear face' ? undefined : edit.ink;
+        const sketch = paintFaces(item.sketch, volume.cells, { hits: writable, ink });
+        return sketch === item.sketch ? item : { ...item, sketch };
     }
     if (edit.action === 'Paint') {
         const overrides = { ...item.sketch.overrides };
@@ -140,27 +150,4 @@ export function editProjection(item: WorldObject, view: BlockProjection, edit: P
         return item;
     }
     return sketch.depth === item.sketch.depth ? { ...item, sketch } : remapPull(item, sketch, stroke);
-}
-
-function paintFaces(item: WorldObject, view: BlockProjection, edit: ProjectionEdit) {
-    const hits = computeProjectionHits(view, edit);
-    const paints = { ...item.sketch.faceInks };
-    let changed = false;
-    for (const { block, face } of hits) {
-        const key = block * 6 + face;
-        if (edit.action === 'Clear face' || edit.ink === view.volume.cells[block]) {
-            if (!paints[key]) {
-                continue;
-            }
-            delete paints[key];
-        }
-        else {
-            if (paints[key] === edit.ink) {
-                continue;
-            }
-            paints[key] = edit.ink;
-        }
-        changed = true;
-    }
-    return changed ? { ...item, sketch: withFacePaint(item.sketch, paints) } : item;
 }

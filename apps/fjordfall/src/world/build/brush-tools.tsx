@@ -7,6 +7,7 @@ import {
 import type { Studio } from '../studio.ts';
 
 const sculptHints: Partial<Record<Brush['shape'], string>> = {
+    Wrap: 'Drag around the shape. Only the faces you touch change. For keys, use Edit six views → Face.',
     Raise: 'Drag to pull out a nose or a ridge.',
     Lower: 'Drag to push a dent into the surface.',
     Puff: 'Try size 5 and strength 3 for a rounded bump.',
@@ -45,13 +46,14 @@ interface BrushSettings {
 }
 
 export function BrushTools({ studio }: { studio: Studio; }) {
-    const { dragBrush, tool, brush: workshop } = studio.snapshot();
+    const { dragBrush, tool, brush: workshop, mode } = studio.snapshot();
     const brush = dragBrush ?? workshop;
     const sculpt = !dragBrush && (tool === 'Add' || tool === 'Remove');
     const local = sculpt && localSculptName(brush.shape);
+    const wrap = brush.shape === 'Wrap';
     const choices: readonly Brush['shape'][] = dragBrush
         ? ['Brush', 'Line', 'Rectangle']
-        : shapes.filter((shape) => !localSculptName(shape) && allowsShape(tool, shape));
+        : shapes.filter((shape) => shape !== 'Wrap' && !localSculptName(shape) && allowsShape(tool, shape));
     function choose(value: Brush) {
         if (dragBrush) {
             studio.dragBrush(value);
@@ -64,7 +66,15 @@ export function BrushTools({ studio }: { studio: Studio; }) {
         <>
             {dragBrush && <small>Tap or drag on a face to edit. Drag the background to orbit.</small>}
             {sculpt && <SculptTools studio={studio} />}
-            {!local && (
+            {mode === 'Create' && tool === 'Paint' && !studio.room && (
+                <button
+                    aria-pressed={wrap}
+                    onClick={() => choose({ ...brush, shape: wrap ? 'Brush' : 'Wrap' })}
+                >
+                    Wrap
+                </button>
+            )}
+            {!local && !wrap && (
                 <label>
                     Stroke shape<select
                         value={brush.shape}
@@ -78,7 +88,7 @@ export function BrushTools({ studio }: { studio: Studio; }) {
                     </select>
                 </label>
             )}
-            <BrushSettingsFields brush={brush} choose={choose} />
+            {!wrap && <BrushSettingsFields brush={brush} choose={choose} />}
             {!dragBrush && (
                 <small>{sculptHints[brush.shape] ?? 'Drag on a face to edit. Drag the background to orbit.'}</small>
             )}

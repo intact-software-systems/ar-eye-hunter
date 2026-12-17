@@ -70,7 +70,12 @@ function Views({ studio, item }: Props) {
             select({ side, view, point });
             return;
         }
-        const result = editProjection(item, views[side], { points, action, ink });
+        const result = editProjection(item, views[side], {
+            points,
+            action,
+            ink,
+            source: studio.snapshot().draftSource
+        });
         if (typeof result === 'string') {
             notify(result);
             return;

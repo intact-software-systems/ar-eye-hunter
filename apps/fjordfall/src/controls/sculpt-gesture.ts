@@ -6,6 +6,7 @@ import {
     sculptStroke,
     type BlockStroke
 } from '../drawing/sculpt/block-stroke.ts';
+import { lockedDrawingBlocks } from '../layers/locked-drawing-blocks.ts';
 import { blocksOverlap, computeChangedBlocks } from '../materials/changed-blocks.ts';
 import { mergeWorld } from '../multiplayer/publication/merge-world.ts';
 import {
@@ -47,13 +48,14 @@ export function startSculpting(studio: SculptStudio, hit: SceneHit): SculptGestu
         return;
     }
     const hits = [hit];
+    const lockedLayer = brush.shape === 'Wrap' ? lockedDrawingBlocks(base.draftSource, item) : undefined;
     return {
         base,
         item,
         hits,
         room: studio.room,
         revision: studio.room?.head.revision ?? 0,
-        stroke: { ...brush, tool, ink, hits }
+        stroke: { ...brush, tool, ink, hits, lockedLayer }
     };
 }
 
@@ -68,6 +70,14 @@ export function finishSculpting(studio: SculptStudio, edit: SculptGesture, hit?:
         (base.mode !== 'Build' && selected !== item)
     ) {
         studio.message(conflict);
+        return;
+    }
+    if (stroke.shape === 'Wrap' && view.draftSource !== base.draftSource) {
+        studio.message(conflict);
+        return;
+    }
+    if (stroke.shape === 'Wrap' && (base.mode !== 'Create' || studio.room || edit.room)) {
+        studio.message('Use Wrap in your own workshop.');
         return;
     }
     if (base.mode === 'Build' && !canFinishBuildStroke(studio, edit)) {

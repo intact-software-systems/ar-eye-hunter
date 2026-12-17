@@ -7,7 +7,9 @@ import {
 
 import { bindBuildGestures } from '../../../../apps/fjordfall/src/controls/build/bind-build-gestures.ts';
 import { createTrout } from '../../../../apps/fjordfall/src/drawing/create-trout.ts';
-import type { SceneHit, Sketch } from '../../../../apps/fjordfall/src/drawing/extrusion.ts';
+import { computeVolume, type SceneHit, type Sketch } from '../../../../apps/fjordfall/src/drawing/extrusion.ts';
+import { sculptFootprint } from '../../../../apps/fjordfall/src/drawing/sculpt/block-stroke.ts';
+import { composeDrawing, drawingLayer } from '../../../../apps/fjordfall/src/layers/drawing-layers.ts';
 import type { FjordScene } from '../../../../apps/fjordfall/src/scene/fjord-scene.ts';
 import { createObject, createWorld } from '../../../../apps/fjordfall/src/world/fjord-world.ts';
 import { openStudioView, type StudioView } from '../../../../apps/fjordfall/src/world/studio-view.ts';
@@ -19,6 +21,10 @@ function workshopScene() {
     return {
         footprint: Array<number>(),
         showSculptFootprint(preview: FjordScene.SculptPreview | undefined) {
+            if (preview?.stroke.shape === 'Wrap') {
+                this.footprint = sculptFootprint(preview.stroke, computeVolume(preview.item.sketch), preview.item.parts).map((hit) => hit.block);
+                return;
+            }
             this.footprint = preview?.stroke.hits.map((hit) => hit.block) ?? [];
         },
         finishMotion: vi.fn(),
@@ -50,7 +56,10 @@ function workshop(change: Partial<StudioView> = {}) {
         }
     };
     vi.stubGlobal('document', Object.assign(new EventTarget(), { createElement: () => rectangle, body: { append: () => rectangle.isConnected = true } }));
-    const canvas = Object.assign(new EventTarget(), { setPointerCapture: vi.fn() });
+    const canvas = Object.assign(new EventTarget(), {
+        setPointerCapture: vi.fn(),
+        getBoundingClientRect: () => ({ left: 0, top: 0, width: 100, height: 100 })
+    });
     const scene = workshopScene();
     const studio = workshopStudio(change);
     const menu = { target: '' };
@@ -309,5 +318,92 @@ it.each(['pointercancel', 'lostpointercapture', 'pinch', 'unmount'])('clears loc
     }
     pointer('pointerup');
     expect(scene.footprint).toEqual([]);
+    expect(studio.sketch).toBe(item.sketch);
+});
+
+const wrap = { shape: 'Wrap', size: 5, strength: 1, mirror: 'Width' } as const;
+
+it('clips captured Wrap movement, re-entry and release to visible faces', () => {
+    const { pointer, scene, studio } = workshop({ brush: wrap });
+    const sampled: number[] = [];
+    scene.pick = ({ x }) => {
+        sampled.push(x);
+        return { id: item.id, block: x >= 100 || x < 0 ? 1569 : x < 90 ? 1568 : 1567, face: 4 };
+    };
+    pointer('pointerdown', 95);
+    pointer('pointermove', 125);
+    expect(scene.footprint).toEqual([1567]);
+    pointer('pointermove', 10000);
+    pointer('pointermove', 85);
+    expect(scene.footprint).toEqual([1567, 1568]);
+    pointer('pointerup', -20000);
+    expect(sampled.every((x) => x >= 0 && x < 100)).toBe(true);
+    expect(sampled.length).toBeLessThan(115);
+    expect(studio.sketch.faceInks).toEqual({ [1567 * 6 + 4]: 3, [1568 * 6 + 4]: 3 });
+});
+
+it('samples every one-pixel face on a fast Wrap release', () => {
+    const { pointer, scene } = workshop({ brush: wrap });
+    const sampled = new Set<number>();
+    scene.pick = ({ x }) => {
+        sampled.add(Math.floor(x));
+        return { id: item.id, block: 1567, face: 4 };
+    };
+    pointer('pointerdown', .5);
+    pointer('pointerup', 63.5);
+    expect(sampled.size).toBe(64);
+});
+
+it('samples visible faces between sparse touch events, including the turn on release', () => {
+    const { scene, pointer, studio } = workshop({ brush: wrap });
+    scene.pick = ({ x }) => {
+        if (x > 8 && x < 14) {
+            return;
+        }
+        const block = x <= 8 ? 1567 : 1569;
+        return { id: item.id, block, face: x <= 4 || x >= 14 ? 4 : 2 };
+    };
+    pointer('pointerdown', 2);
+    expect(scene.footprint).toEqual([1567]);
+    pointer('pointermove', 8);
+    expect(scene.footprint).toEqual([1567, 1567]);
+    expect(studio.sketch).toBe(item.sketch);
+    pointer('pointerup', 18);
+    expect(scene.footprint).toEqual([]);
+    expect(studio.sketch.faceInks).toEqual({ [1567 * 6 + 4]: 3, [1567 * 6 + 2]: 3, [1569 * 6 + 4]: 3 });
+    expect(studio.sketch.overrides).toBe(item.sketch.overrides);
+});
+it('keeps the far side untouched when a Wrap drag is interrupted', () => {
+    const { scene, pointer, studio } = workshop({ brush: wrap });
+    pointer('pointerdown', 2);
+    pointer('pointermove', 20);
+    expect(scene.footprint).toEqual([1567, 1568]);
+    pointer('pointercancel', 20);
+    pointer('pointerup', 20);
+    expect(scene.footprint).toEqual([]);
+    expect(studio.sketch).toBe(item.sketch);
+});
+it('skips locked drawing layers on hover, touch preview and release', () => {
+    const grid = item.sketch.grid;
+    const draftSource = composeDrawing([
+        { ...drawingLayer('a', 1), grid },
+        { ...drawingLayer('b', 2), grid: grid.map((ink, i) => i === 1567 ? ink : 0), locked: true }
+    ]);
+    const { scene, pointer, studio } = workshop({ brush: wrap, draftSource });
+    pointer('pointermove', 2, 0);
+    expect(scene.footprint).toEqual([]);
+    pointer('pointerdown', 2);
+    expect(scene.footprint).toEqual([]);
+    pointer('pointermove', 20);
+    expect(scene.footprint).toEqual([1568]);
+    pointer('pointerup', 20);
+    expect(studio.sketch.faceInks).toEqual({ [1568 * 6 + 4]: 3 });
+});
+it('leaves an unmappable locked layer untouched', () => {
+    const draftSource = composeDrawing([{ ...drawingLayer('a', 1), grid: item.sketch.grid, depth: 1, locked: true }]);
+    const { scene, pointer, studio } = workshop({ brush: wrap, draftSource });
+    pointer('pointerdown', 2);
+    expect(scene.footprint).toEqual([]);
+    pointer('pointerup', 20);
     expect(studio.sketch).toBe(item.sketch);
 });

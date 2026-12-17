@@ -1,6 +1,7 @@
 import { expect, it } from 'vitest';
 import { AREA, computeVolume, createSketch } from '../../../../apps/fjordfall/src/drawing/extrusion.ts';
 import { editProjection, projectBlocks, sides } from '../../../../apps/fjordfall/src/layers/block-projections.ts';
+import { bakedSketch, composeDrawing, drawingLayer } from '../../../../apps/fjordfall/src/layers/drawing-layers.ts';
 import { createObject, createWorld } from '../../../../apps/fjordfall/src/world/fjord-world.ts';
 
 const grid = createSketch().grid.slice();
@@ -11,6 +12,28 @@ const world = createWorld('project');
 const item = { ...createObject({ ...world, sketch: { ...createSketch(), grid, depth: 2 } }, 'box', { x: 0, z: 0 }), forward: 2 };
 const a = 66, b = 67, c = 130, d = 131;
 const e = a + AREA, f = b + AREA, g = c + AREA, h = d + AREA;
+
+it.each(['Face', 'Clear face'] as const)('respects locked drawing layers and uncertain ownership for %s', (action) => {
+    const source = composeDrawing([2080, 2081].map((pixel, index) => ({
+        ...drawingLayer(String(index), index + 1),
+        depth: 1,
+        locked: !index,
+        grid: grid.map((_, i) => i === pixel ? 3 : 0)
+    })));
+    const sketch = { ...bakedSketch(source), faceInks: { 12484: 7, 12490: 7 } };
+    const model = { ...item, sketch };
+    const view = projectBlocks(model).Back;
+    const edit = { action, ink: 8, source };
+    expect(view.blocks).toEqual([2081, 2080]);
+    expect(editProjection(model, view, { ...edit, points: [1] })).toMatch(/lock/i);
+    const allowed = editProjection(model, view, { ...edit, points: [0] });
+    if (typeof allowed === 'string') {
+        throw Error(allowed);
+    }
+    expect(allowed.sketch.faceInks).toEqual(action === 'Face' ? { 12484: 7, 12490: 8 } : { 12484: 7 });
+    const shifted = { ...model, sketch: { ...sketch, overrides: { 2080: 0 } } };
+    expect(editProjection(shifted, projectBlocks(shifted).Back, { ...edit, points: [0] })).toMatch(/lock/i);
+});
 it('shows the closest block in each ray with the same orientation as the six workshop cameras', () => {
     const views = projectBlocks(item);
     expect(views.Front.blocks).toEqual([e, f, g, h]);

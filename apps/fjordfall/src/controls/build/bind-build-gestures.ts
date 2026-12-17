@@ -1,21 +1,18 @@
 import type { SceneHit } from '../../drawing/extrusion.ts';
 import {
-    finishSculpting,
     startSculpting,
     type SculptGesture
 } from '../sculpt-gesture.ts';
 import {
-    extendStroke,
-    finishPartSelection,
-    orbitGesture,
     localSculpt,
+    orbitGesture,
     pickSculptHover,
-    tapSelection,
-    selectForActions,
     previewPlacement,
-    type FaceStroke,
+    selectForActions,
+    tapSelection,
     type GestureOptions
 } from './build-selection.ts';
+import { extendStroke, finishStroke, type FaceStroke } from './surface-stroke.ts';
 
 export function bindBuildGestures(gestures: GestureOptions, cameraOnly: boolean) {
     const { canvas, scene } = gestures;
@@ -58,8 +55,7 @@ class BuildGestures {
     private originY = 0;
     private distance = 0;
     private lastTap: PointerEvent | undefined;
-    private sculpting: SculptGesture | undefined;
-    private stroke: FaceStroke | undefined;
+    private stroke: FaceStroke | SculptGesture | undefined;
     private hold: ReturnType<typeof setTimeout> | undefined;
 
     constructor(gestures: GestureOptions, cameraOnly: boolean) {
@@ -100,7 +96,6 @@ class BuildGestures {
         this.start = undefined;
         this.pressedId = undefined;
         this.stroke = undefined;
-        this.sculpting = undefined;
     }
     cancelGesture() {
         this.resetStroke();
@@ -160,9 +155,9 @@ class BuildGestures {
             return;
         }
         this.pressedId = hit.id;
-        this.sculpting = startSculpting(studio, hit);
-        if (this.sculpting && localSculpt(this.sculpting.base)) {
-            scene.showSculptFootprint(this.sculpting);
+        this.stroke = startSculpting(studio, hit);
+        if (this.stroke && localSculpt(this.stroke.base)) {
+            scene.showSculptFootprint(this.stroke);
             return;
         }
         this.hold = setTimeout(() => this.showActions(hit.id), 550);
@@ -185,9 +180,9 @@ class BuildGestures {
         if (this.distance > 4) {
             this.clearHold();
         }
-        const stroke = this.sculpting ?? this.stroke;
+        const stroke = this.stroke;
         if (stroke) {
-            extendStroke(stroke, event, scene);
+            extendStroke(stroke, { previous, event }, this.gestures);
             return;
         }
         if (other) {
@@ -225,9 +220,11 @@ class BuildGestures {
 
     release(event: PointerEvent) {
         const { scene, studio } = this.gestures;
-        if (!this.contacts.delete(event.pointerId)) {
+        const previous = this.contacts.get(event.pointerId);
+        if (!previous) {
             return;
         }
+        this.contacts.delete(event.pointerId);
         this.clearHold();
         if (this.cameraOnly) {
             return;
@@ -242,15 +239,9 @@ class BuildGestures {
             }
             return;
         }
-        if (this.sculpting) {
-            const edit = this.sculpting;
-            this.sculpting = undefined;
-            scene.showSculptFootprint(undefined);
-            finishSculpting(studio, edit, scene.pick({ x: event.clientX, z: event.clientY }));
-            return;
-        }
-        if (this.stroke) {
-            finishPartSelection(this.stroke, event, this.gestures);
+        const stroke = this.stroke;
+        if (stroke) {
+            finishStroke(stroke, { previous, event }, this.gestures);
         }
         else if (this.distance <= 4) {
             const { lastTap, pressedId } = this;

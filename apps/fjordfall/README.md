@@ -1065,6 +1065,13 @@ During placement, **Place** and **Cancel** stay in reach even when you hide the 
 
 Redraw in **Draw** and choose **Make 3D** again to compare changes. **Create a copy** stores the original under **Workshop originals**. **Try it** runs a disposable course. **Restart** resets the trial. Back returns to the workshop. Saving a tested ability changes the draft.
 
+In solo **Paint**, choose **Wrap** and a colour. Turn the
+[trout](first-play/phone-wrap-near.png) until you can see its back and
+flank together. Drag a [stripe](first-play/phone-wrap-stripe.png) over
+both. Only the faces under the stroke change. Turn the fish to check
+the [far side](first-play/phone-wrap-far-after.png). **Undo** takes off
+the whole stripe. Tap **Wrap** again to paint whole blocks.
+
 Choose **Face** in **Edit six views** to paint just the side facing you. **Clear face paint** reveals the block underneath. Painted faces keep their own finish when you change the base block. The eyedropper reads the side you see. In **Pixel patterns**, turn on **Paint faces only** for a single face, a connected area or the entire visible side. Removing a block removes its painted faces too. Undo restores them together.
 
 [Desktop face painting](first-play/desktop-face-paint.png) · [Phone face painting](first-play/phone-face-paint.png)

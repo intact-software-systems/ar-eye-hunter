@@ -1,6 +1,6 @@
 import type { BlockGrid } from '../../layers/block-projections.ts';
 import type { Drawing } from '../../layers/drawing-layers.ts';
-import { computeFinishOwners, resolveLockedLayer } from '../../materials/finish-area.ts';
+import { lockedDrawingBlocks } from '../../layers/locked-drawing-blocks.ts';
 import type { WorldObject } from '../../world/fjord-world.ts';
 import { computeStroke } from '../board/stroke.ts';
 import { AREA, computeVolume, GRID_SIZE, resolveFaceInk, type Volume } from '../extrusion.ts';
@@ -49,10 +49,7 @@ export function profileGuide(item: WorldObject, side: ProfileGuide['side'] = 'Ri
     const face = top ? 2 : right ? 1 : 0;
     const inks = blocks.map((block) => block < 0 ? 0 : resolveFaceInk(visible, block, face));
     const mask = blocks.map((block) => Number(block >= 0));
-    const layer = resolveLockedLayer(source);
-    const owners = layer && computeFinishOwners(source, item, volume.cells);
-    // Prior sculpting may have shifted a locked layer out of its original coordinates.
-    const locked = (block: number) => !!layer && (!owners || !!owners[block]?.locked);
+    const locked = lockedDrawingBlocks(source, item, volume.cells);
     return { width, height, blocks, inks, mask, item, side, at, volume, visible, locked };
 }
 

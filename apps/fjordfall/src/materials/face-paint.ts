@@ -3,6 +3,7 @@ import { jsonEquals } from '@shared/repository/state-utils.ts';
 import type { Sketch } from '../drawing/extrusion.ts';
 import type { SurfaceFinish } from '../drawing/palette.ts';
 import type { Drawing } from '../layers/drawing-layers.ts';
+import type { FacePoint } from '../parts/selection-mask.ts';
 import type { WorldObject } from '../world/fjord-world.ts';
 
 export function toDrawing(sketch: Sketch): Drawing {
@@ -70,4 +71,29 @@ export function sameFaces({ before, after, block, moved = block, original, updat
         }
     }
     return true;
+}
+
+interface FacePaint {
+    readonly hits: readonly FacePoint[];
+    readonly ink: number | undefined;
+}
+
+export function paintFaces(sketch: Sketch, cells: Uint8Array, { hits, ink }: FacePaint) {
+    const paints = { ...sketch.faceInks };
+    let changed = false;
+    for (const { block, face } of hits) {
+        const key = block * 6 + face;
+        const colour = ink === cells[block] ? undefined : ink;
+        if (paints[key] === colour) {
+            continue;
+        }
+        if (colour === undefined) {
+            delete paints[key];
+        }
+        else {
+            paints[key] = colour;
+        }
+        changed = true;
+    }
+    return changed ? withFacePaint(sketch, paints) : sketch;
 }

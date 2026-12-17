@@ -41,7 +41,10 @@ async function openBuild() {
 
 function surface(studio: Studio) {
     vi.stubGlobal('document', Object.assign(new EventTarget(), { createElement: () => ({ style: {}, remove() {} }) }));
-    const canvas = Object.assign(new EventTarget(), { setPointerCapture() {} });
+    const canvas = Object.assign(new EventTarget(), {
+        setPointerCapture() {},
+        getBoundingClientRect: () => ({ left: 0, top: 0, width: 100, height: 100 })
+    });
     const scene = {
         finishMotion() {},
         showSculptFootprint() {},
