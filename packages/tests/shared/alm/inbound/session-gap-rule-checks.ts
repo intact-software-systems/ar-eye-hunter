@@ -99,6 +99,8 @@ export interface CaseState {
     /** Whether every call to the page's store fails, and how many have. */
     storeFails: boolean;
     failedRuns: number;
+    /** The look commits refused in a row since the last that committed: from the second, a look waits a second. */
+    lostLookCommits: number;
     lastLookAtMs: number;
     /** The first look of the app's current listening; absent while it does not listen. */
     listeningSinceMs: number | undefined;
@@ -141,6 +143,7 @@ export function createCaseState(startMs: number): CaseState {
         notInSync: false,
         storeFails: false,
         failedRuns: 0,
+        lostLookCommits: 0,
         lastLookAtMs: startMs,
         listeningSinceMs: -Infinity,
         faults: new Set(),
@@ -169,11 +172,12 @@ export function recordAdmitted(conversation: Conversation, copy: { readonly seq:
  * heard. Time asleep, throttled or with the page closed counts, as ruled on 2026-12-17 (plan section 2, "Skip at
  * once"): a page that wakes past a deadline takes in what has arrived and skips at once, so a look after it finds no
  * overdue gap. Time the app does not listen, the sender is not in the room or the store fails postpones a skip; once
- * the app listens again, the skip may wait for the page's next look.
+ * the app listens again, the skip may wait for the page's next look. So does time after a second look commit in a row
+ * the store refused, as a page waits a second then, until one commits: throttled, until its next wake.
  */
 export function checkGaps(state: CaseState, positions: ReadonlyMap<Conversation, ALOrderingTrackSnapshot | undefined>): void {
     const nowMs = Date.now();
-    const counts = state.listening && !state.notInSync && !state.storeFails;
+    const counts = state.listening && !state.notInSync && !state.storeFails && state.lostLookCommits < 2;
     const waitedMs = counts ? nowMs - state.lastLookAtMs : 0;
     state.lastLookAtMs = nowMs;
     state.listeningSinceMs = state.listening ? state.listeningSinceMs ?? nowMs : undefined;

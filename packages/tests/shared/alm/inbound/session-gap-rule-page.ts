@@ -219,7 +219,13 @@ function withStoreFaults(run: CaseRun, page: 0 | 1): ALInboundRuntimeStores {
             }
             if (refuses && String(property).startsWith('commit')) {
                 const commit = member as (...args: CommitArgs) => Promise<string>;
-                return async (...args: CommitArgs) => isRefused(run, args[0]) ? 'conflict' : await commit.apply(target, args);
+                return async (...args: CommitArgs) => {
+                    const status = isRefused(run, args[0]) ? 'conflict' : await commit.apply(target, args);
+                    if (property === 'commitConversationStep') {
+                        state.lostLookCommits = status === 'committed' ? 0 : state.lostLookCommits + 1;
+                    }
+                    return status;
+                };
             }
             return member.bind(target);
         }
