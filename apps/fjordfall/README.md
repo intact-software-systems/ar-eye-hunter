@@ -532,6 +532,8 @@ Build a rescue truck, a flying fish or a creature that carries a friend. In a so
 1. On your vehicle, choose **Animate → Crane & gripper → Fit gripper**. Leave **Start animation** on **From a rule**. To use just a claw, select it in **Parts** and fit the gripper there. Keep the claw exposed.
 2. Give the vehicle **Drive**, **Fly** or both under **Abilities**. On the other drawing choose **Shape → Physics → Invention cargo → Lift and carry**.
 3. **Enter world** and take the controls. Drive until the gripper touches the side of the parcel, or hover directly over it. Choose **Grip** when the path is clear.
+   On touchscreens, push the stick past halfway up to move forward and tilt it sideways to steer. Use your other thumb for **Grip** or **Deliver**. The pedals take priority. Pulling the stick back does not reverse. Use **Brake** for that.
+   When a cargo action replaces **Exit**, open **Play menu** to see the full target name and choose **Exit**. Deliver or unload any cargo first and land in a clear spot.
 4. Drive or fly to the destination. The parcel turns with you, so allow extra room around corners. **Deliver** lowers it onto clear ground or a solid platform, including a conveyor. If you are too high, descend and try again. Fly clear of the parcel before landing.
 
 | Drive with a side load | Hover with a parcel underneath |

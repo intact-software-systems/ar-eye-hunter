@@ -24,6 +24,7 @@ import { simulate } from './session/simulate.ts';
 import { SimulationState } from './session/simulation-state.ts';
 import { FishMeal } from './swimming/fish-meal.ts';
 import type { SwimmerView } from './swimming/swimmer-view.ts';
+import { exitVehicle } from './travel/vehicle-interaction.ts';
 import type { CompanionMovement } from './travelling-companion.ts';
 import { TripCamera } from './trip-camera.ts';
 
@@ -173,6 +174,12 @@ export class SoloPlay {
             return;
         }
         return { form: driver.flying ? 'Wings' : 'Wheels', height: driver.altitude };
+    }
+    exitVehicle(id: string) {
+        const player = this.session.players.get('solo');
+        if (!this.session.access && player?.driver?.item.id === id) {
+            exitVehicle(player, this.session.space(), this.session.tick);
+        }
     }
     transform(id: string, form: TravelForm) {
         const player = this.session.players.get('solo');

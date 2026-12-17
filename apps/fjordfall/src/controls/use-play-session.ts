@@ -75,6 +75,7 @@ interface PlaySessionState {
     readonly watch: SessionDependencies['watch'];
     readonly selectShot: (shot: TripShot, subject?: string) => void;
     readonly changeEffect: (control: WorldEffectControl) => void;
+    readonly exitVehicle: (id: string) => void;
     readonly transform: (id: string, form: TravelForm) => void;
     readonly companion: ReturnType<typeof usePlayCompanion>;
     readonly feed: (id: string) => void;
@@ -162,6 +163,7 @@ function createPlayActions(
         invite: (id: string | undefined) => solo.current?.invitation.invite(id),
         remember,
         feed,
+        exitVehicle: (id: string) => solo.current?.exitVehicle(id),
         transform
     };
 }

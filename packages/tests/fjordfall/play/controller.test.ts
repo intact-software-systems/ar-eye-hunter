@@ -98,3 +98,27 @@ it('leaves the view alone when opening the map without a gameplay key', () => {
     input.clear();
     expect(input.takeControl()).toBe(false);
 });
+
+it('drives diagonally with a thumb free to interact and gives pedals priority', () => {
+    const input = new PlayerInput();
+    input.stick(.9, .25);
+    expect(input.sample(true, 1)).toMatchObject({ turn: .9, move: 0 });
+    input.stick(.5, -.8);
+    expect(input.sample(true, 1).move).toBe(0);
+    input.stick(.5, .8);
+    input.press('KeyE', 2);
+    expect(input.sample(true, 1)).toMatchObject({ turn: .5, move: .8, interact: true });
+    input.press('KeyS', 2);
+    expect(input.sample(true, 1).move).toBe(-1);
+    input.release('KeyS', 2);
+    input.press('KeyW');
+    expect(input.sample(true, 1).move).toBe(1);
+    input.release('KeyW');
+    input.controller.update(pad(), 0);
+    const braking = pad();
+    braking.buttons[6].value = .5;
+    input.controller.update(braking, .02);
+    expect(input.sample(true, 1).move).toBe(-.5);
+    input.clear();
+    expect(input.sample(true, 1)).toMatchObject({ turn: 0, move: 0, interact: false });
+});

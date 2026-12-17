@@ -24,19 +24,19 @@ function directions(view: PlayerInput['view'], driving: boolean, item: WorldObje
         const motion = vehicle.enabled.includes('Drive') ? gait ?? 'drive' : 'fly';
         return {
             keyboard: `W/S ${motion} · A/D steer · R ascend · Q descend`,
-            touch: `Hold Forward to ${motion}. Steer with the stick. Hold Ascend or Descend to change height.`
+            touch: `Push the stick up to ${motion} and sideways to steer. Hold Ascend or Descend to change height.`
         };
     }
     if (driving && gait) {
         return {
             keyboard: 'W/S ' + gait + ' · A/D steer · E exit',
-            touch: 'Hold Forward to ' + gait + '. Steer with the stick. Tap Exit to get out.'
+            touch: 'Push the stick up to ' + gait + ' and sideways to steer. Tap Exit to get out.'
         };
     }
     if (driving) {
         return {
             keyboard: 'W/S drive · A/D steer · E exit',
-            touch: 'Hold Gas or Brake and steer with the stick. Tap Exit to get out.'
+            touch: 'Push the stick up to drive and sideways to steer. Brake to reverse. Tap Exit to get out.'
         };
     }
     return {

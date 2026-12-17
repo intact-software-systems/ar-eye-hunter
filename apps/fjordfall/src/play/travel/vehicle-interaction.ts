@@ -32,6 +32,20 @@ export function vehicleInteraction(player: Participant, space: PlaySpace, tick: 
         player.hint('Carrying ' + cargo.item.name, tick);
         return;
     }
+    exitVehicle(player, space, tick);
+}
+
+export function exitVehicle(player: Participant, space: PlaySpace, tick: number) {
+    if (!player.driver) {
+        return;
+    }
+    if (player.driver.load) {
+        player.hint(
+            player.driver.hoist ? 'Deliver the cargo before getting out.' : 'Unload the cargo before getting out.',
+            tick
+        );
+        return;
+    }
     if (player.driver.altitude > 0.3) {
         player.hint('Land before getting out.', tick);
         return;

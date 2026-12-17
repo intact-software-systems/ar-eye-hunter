@@ -126,7 +126,7 @@ function compactAction(label: string) {
                 </>
             );
         default:
-            return label.startsWith('Exit ') ? 'Exit' : label;
+            return label.split(' ', 1)[0];
     }
 }
 

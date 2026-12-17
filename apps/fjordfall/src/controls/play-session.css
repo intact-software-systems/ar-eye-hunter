@@ -186,6 +186,22 @@
 .hud.portal-actions button {overflow-wrap:anywhere;}
 .hud.portal-actions button.primary {background: var(--ui-primary, var(--mint));}
 
+.cargo-prompt {
+    overflow-wrap: anywhere;
+}
+
+@media (pointer: coarse), (max-width: 900px) {
+    .play:has(.driving):not(:has(.game-score)) .play-status {
+        top: max(60px, calc(env(safe-area-inset-top) + 52px));
+        bottom: auto;
+        padding: 4px 8px;
+        width: max-content;
+        max-width: calc(100% - 16px);
+        overflow-wrap: anywhere;
+        font-size: 14px;
+    }
+}
+
 .play-status button {
     pointer-events: auto;
 }

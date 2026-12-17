@@ -92,6 +92,14 @@ export class PlayerInput {
     takeTravel() {
         return this.edges.delete(binding.travel);
     }
+    private driveThrottle() {
+        const pedals = this.controller.pedals;
+        if (pedals || this.keys.has(binding.forward) || this.keys.has(binding.backward)) {
+            return pedals;
+        }
+        // Leave room for horizontal steering without accelerating. Reverse stays on Brake.
+        return this.stickY > .5 ? this.stickY : 0;
+    }
     sample(driving: boolean, aspect: number): PlayInput {
         const axis = (positive: string, negative: string, analog: number) => {
             return Math.min(
@@ -106,7 +114,7 @@ export class PlayerInput {
             aspect,
             camera: this.edges.has(binding.camera) || actions.camera,
             lift: axis(binding.rise, binding.descend, pad.lift),
-            move: axis(binding.forward, binding.backward, driving ? pad.pedals : this.stickY + pad.forward),
+            move: axis(binding.forward, binding.backward, driving ? this.driveThrottle() : this.stickY + pad.forward),
             turn: driving ? sideways : 0,
             strafe: driving ? 0 : sideways,
             lookX: this.horizontal + actions.lookX,

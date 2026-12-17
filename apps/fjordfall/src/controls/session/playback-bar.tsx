@@ -111,10 +111,11 @@ interface PlayOptionsProps extends PlaybackControls {
     readonly shots: () => void;
 }
 
-function PlayOptions({ props, session, rate, speed, replay, close, shots }: PlayOptionsProps) {
+function PlayOptions(controls: PlayOptionsProps) {
+    const { props, session, rate, speed, close } = controls;
     const dialog = usePlayDialog(session.input);
-    const residents = useResidentChoice();
     const { world } = props.studio.snapshot();
+    const occupied = world.objects.find((item) => item.id === session.hud.occupied);
     return (
         <dialog
             ref={dialog}
@@ -127,6 +128,21 @@ function PlayOptions({ props, session, rate, speed, replay, close, shots }: Play
                 <strong>Play menu</strong>
                 <button onClick={close}>Close</button>
             </div>
+            {rate !== 0 && occupied && !occupied.abilities?.rideable && (
+                <>
+                    {!session.hud.prompt.startsWith('Exit ') && (
+                        <span className="cargo-prompt">{session.hud.prompt}</span>
+                    )}
+                    <button
+                        onClick={() => {
+                            session.exitVehicle(occupied.id);
+                            close();
+                        }}
+                    >
+                        Exit {occupied.name}
+                    </button>
+                </>
+            )}
             <label>
                 Play speed
                 <select
@@ -142,31 +158,39 @@ function PlayOptions({ props, session, rate, speed, replay, close, shots }: Play
                     <option value="0">Freeze</option>
                 </select>
             </label>
-            <div className="play-tools">
-                {rate !== 0 && session.hud.trip?.shot === 'Steady' && (
-                    <button aria-haspopup="dialog" onClick={shots}>
-                        <Camera /> Shots
-                    </button>
-                )}
-                <Mute />
-                {residents.eligible && (
-                    <button
-                        disabled={residents.busy}
-                        onClick={() => residents.setWorld(world.id, !residents.visible)}
-                    >
-                        {residents.visible ? 'Hide residents' : 'Show residents'}
-                    </button>
-                )}
-                <button
-                    onClick={() => {
-                        close();
-                        replay();
-                    }}
-                >
-                    <RotateCcw /> Reset
-                </button>
-            </div>
+            <PlayTools {...controls} />
         </dialog>
+    );
+}
+
+function PlayTools({ props, session, rate, replay, close, shots }: PlayOptionsProps) {
+    const residents = useResidentChoice();
+    const { world } = props.studio.snapshot();
+    return (
+        <div className="play-tools">
+            {rate !== 0 && session.hud.trip?.shot === 'Steady' && (
+                <button aria-haspopup="dialog" onClick={shots}>
+                    <Camera /> Shots
+                </button>
+            )}
+            <Mute />
+            {residents.eligible && (
+                <button
+                    disabled={residents.busy}
+                    onClick={() => residents.setWorld(world.id, !residents.visible)}
+                >
+                    {residents.visible ? 'Hide residents' : 'Show residents'}
+                </button>
+            )}
+            <button
+                onClick={() => {
+                    close();
+                    replay();
+                }}
+            >
+                <RotateCcw /> Reset
+            </button>
+        </div>
     );
 }
 
