@@ -26,6 +26,7 @@ import { Combine } from '../parts/assembly/combine.tsx';
 import { FindPairs } from '../parts/pairs/find-pairs.tsx';
 import { PartEditor } from '../parts/part-editor.tsx';
 import { Reconnect } from '../rules/reconnect.tsx';
+import { SuggestedFlight } from '../swimming/quick-moves/suggested-flight.tsx';
 import { SwimWorkshop } from '../swimming/swim-workshop.tsx';
 import {
     BrushTools,
@@ -289,6 +290,7 @@ function NewCreationActions(
                 Place in world
             </button>
             {!studio.room && <SwimWorkshop audio={audio} studio={studio} item={item} />}
+            {!studio.room && !goal && <SuggestedFlight studio={studio} source={item} />}
         </>
     );
 }
