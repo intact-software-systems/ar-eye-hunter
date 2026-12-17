@@ -14,12 +14,12 @@ import {
     type ALOrderingMissingSpan,
     type ALOrderingObserver
 } from './inbound/admission/resolve-al-ordering-observer-role.ts';
-import {
-    toALSessionConversation,
-    toALSessionConversationAt
-} from './inbound/session-conversation/al-session-conversation.ts';
+import { toALSessionConversation } from './inbound/session-conversation/al-session-conversation.ts';
 import { computeALSessionArrival } from './inbound/session-conversation/compute-al-session-conversation.ts';
-import { toALSessionOrderingAcceptance } from './inbound/session-conversation/to-al-session-ordering-acceptance.ts';
+import {
+    toALSessionOrderingAcceptance,
+    toALSessionWitnessAcceptance
+} from './inbound/session-conversation/to-al-session-ordering-acceptance.ts';
 
 export interface ComputeALOrderingObservationInput {
     /** The track as the observer reads it (`toALObservedOrderingSnapshot`): at a session, its conversation's record. */
@@ -90,7 +90,7 @@ export function computeALOrderingObservation(input: ComputeALOrderingObservation
     }
     const { seq, snapshot } = track;
     if (input.role === 'witness') {
-        return computeWitnessedOrdering(track);
+        return toALSessionWitnessAcceptance({ ...track, apply: input.apply }, input.nowMs);
     }
     // Inspect lengths and numeric distance before allocating a set or enumerating a repair gap.
     if ((snapshot?.bufferedSeqs.length ?? 0) > AL_MESSAGE_RESOURCE_LIMITS.bufferedMessages) {
@@ -287,31 +287,6 @@ function computeGapOrdering(track: ALOrderingTrackInput, missing: ALOrderingMiss
                 bufferedSeqs: [...buffered, track.seq].sort((a, b) => a - b),
                 updatedAtMs: track.input.nowMs
             }
-            : track.snapshot
-    };
-}
-
-/**
- * A witness delivers nothing: its position moves to the copy, and a buffered copy or a gap at or below it is let go.
- * Only a session witnesses.
- */
-function computeWitnessedOrdering(track: ALOrderingTrackInput): ALOrderingAcceptance {
-    const lastContiguousSeq = Math.max(track.snapshot?.lastContiguousSeq ?? 0, track.seq);
-    const bufferedSeqs = (track.snapshot?.bufferedSeqs ?? []).filter((seq) => seq > lastContiguousSeq);
-    const gaps = track.snapshot ? toALSessionConversation(track.snapshot).gaps : [];
-    return {
-        observation: {
-            status: 'witnessed',
-            trackKey: track.trackKey,
-            seq: track.seq,
-            expectedSeq: Math.min(Number.MAX_SAFE_INTEGER, lastContiguousSeq + 1),
-            lastContiguousSeq,
-            missingRanges: [],
-            releasableSeqs: [],
-            ...toPriorSeq(track)
-        },
-        nextSnapshot: track.input.apply
-            ? toALSessionConversationAt(gaps, { lastContiguousSeq, bufferedSeqs, updatedAtMs: track.input.nowMs })
             : track.snapshot
     };
 }

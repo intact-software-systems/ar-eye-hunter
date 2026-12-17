@@ -1,5 +1,6 @@
 import type { ALOrderingTrackSnapshot } from '../../../al-contracts/al-runtime.ts';
 import type { ALOrderingAcceptance } from '../../compute-al-ordering-observation.ts';
+import { toALSessionConversation, toALSessionConversationAt } from './al-session-conversation.ts';
 import type { ALSessionArrivalStep } from './compute-al-session-conversation.ts';
 
 /** The copy on a session's track, as the ordering observation states it. */
@@ -47,5 +48,27 @@ export function toALSessionOrderingAcceptance(
             releasableSeqs: step.releasableSeqs
         },
         nextSnapshot: track.apply ? step.next : track.snapshot
+    };
+}
+
+/** A witness delivers nothing: its position moves to the copy, and a held copy or a gap at or below it is let go. */
+export function toALSessionWitnessAcceptance(track: ALSessionOrderingTrack, nowMs: number): ALOrderingAcceptance {
+    const lastContiguousSeq = Math.max(track.snapshot?.lastContiguousSeq ?? 0, track.seq);
+    const bufferedSeqs = (track.snapshot?.bufferedSeqs ?? []).filter((seq) => seq > lastContiguousSeq);
+    const gaps = track.snapshot ? toALSessionConversation(track.snapshot).gaps : [];
+    return {
+        observation: {
+            status: 'witnessed',
+            trackKey: track.trackKey,
+            seq: track.seq,
+            expectedSeq: Math.min(Number.MAX_SAFE_INTEGER, lastContiguousSeq + 1),
+            lastContiguousSeq,
+            missingRanges: [],
+            releasableSeqs: [],
+            ...(track.priorSeq === undefined ? {} : { priorSeq: track.priorSeq })
+        },
+        nextSnapshot: track.apply
+            ? toALSessionConversationAt(gaps, { lastContiguousSeq, bufferedSeqs, updatedAtMs: nowMs })
+            : track.snapshot
     };
 }
