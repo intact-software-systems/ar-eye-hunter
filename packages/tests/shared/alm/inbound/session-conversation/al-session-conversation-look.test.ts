@@ -1,45 +1,46 @@
-import { afterEach, beforeEach, describe, expect, it, onTestFinished, vi } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
-import type { ALMessage } from '@shared/al-contracts/al-contract.ts';
-import { decodeALPeerControlMessage } from '@shared/al-contracts/al-control.ts';
-import type { ReadALInboundOrderingTrackInput } from '@shared/alm/inbound/al-inbound-admission-store.ts';
+import { toALOrderingTrackKey } from '@shared/al-contracts/al-runtime.ts';
+import type {
+    ALInboundOrderingTrackRead,
+    ReadALInboundOrderingTrackInput
+} from '@shared/alm/inbound/al-inbound-admission-store.ts';
 import type { ALInboundRuntimeStores } from '@shared/alm/inbound/al-inbound-message-runtime.ts';
 import type { ALInboundResyncRequired } from '@shared/alm/inbound/al-inbound-resync-required.ts';
 import { createPassThroughIndexedDbOperationObserver } from '@shared/persistence/indexed-db-operation-observer.ts';
 
 import '../../../../setup-browser-indexeddb.ts';
 import {
-    createInboundTestRuntime,
     createInboundTestStores,
     INBOUND_TEST_SOURCE,
-    readInboundTestWorkRows,
     runInboundWorkDueNow,
-    type CreateInboundTestRuntimeInput,
-    type InboundTestRuntime,
-    type InboundTestStorage
+    type InboundTestRuntime
 } from '../../inbound-runtime-test-fixture.ts';
 import { session } from '../session-copies.ts';
+import {
+    admitFirstAndThird,
+    countTimerRows,
+    createPage,
+    deliveredSeqs,
+    ENGINE_SLACK_MS,
+    ENGINE_TEST_TIMEOUT_MS,
+    expectAtOrSoonAfter,
+    LIST_ROUND_MS,
+    runDueNow,
+    runEngineUntilDelivered,
+    startPage,
+    STORAGES,
+    T0,
+    toNewGapNacks,
+    type SentAsk
+} from './session-look-pages.ts';
 
-const T0 = Date.UTC(2026, 11, 17, 12);
-const STORAGES: readonly InboundTestStorage[] = ['memory', 'indexeddb'];
-/** How far one step moves the fake clock while a started engine runs by itself. */
-const ENGINE_STEP_MS = 20;
-/** Turns of the event loop each step gives the store, more than one engine pass needs. */
-const STORAGE_TURNS_PER_STEP = 100;
-/** Wall-clock time for one engine test: each 20 ms step gives the store its turns, slow on a loaded machine. */
-const ENGINE_TEST_TIMEOUT_MS = 30_000;
-/** How late a started engine may run a look its lane reported: a few steps, far below the engine's 3 s idle ceiling. */
-const ENGINE_SLACK_MS = 200;
-/** One round of the lane's list of its conversations: a memory that is wrong costs at most this. */
-const LIST_ROUND_MS = 3_000;
 /** A draw that stretches every interval as far as a stretch may: asks at 1.5 s and 4.5 s, the skip at 10.5 s. */
 const MAXIMUM_STRETCH_DRAW = 0.999_999_9;
-
-/** One gap request this page sent: when, and its number. */
-interface SentAsk {
-    readonly atMs: number;
-    readonly number: number | undefined;
-}
+/** A copy that outlives the track's own lifetime many times over. */
+const LONG_TTL_MS = 600_000;
+/** The test stores' track lifetime. */
+const ORDERING_TRACK_TTL_MS = 60_000;
 
 beforeEach(() => {
     vi.useFakeTimers({ toFake: ['Date'] });
@@ -317,48 +318,97 @@ describe('a skip whose position passes sequences no delivery after it completes'
     });
 });
 
-interface PageInput {
-    readonly name: string;
-    readonly storage: InboundTestStorage;
-    readonly dbName?: string;
-    readonly stores?: CreateInboundTestRuntimeInput['stores'];
-    readonly random?: () => number;
-    readonly canDispatchMessage?: (msg: ALMessage) => boolean;
-    readonly onResyncRequired?: (resync: ALInboundResyncRequired) => void;
-    readonly gateDispatch?: (msg: ALMessage) => Promise<void>;
-}
+describe('a skip that releases a held copy', () => {
+    // 3's delivery is held, so the progress read is the look's, not the one its completion writes after it.
+    it.each(STORAGES)('on %s, keeps the track\'s progress for as long as the released copy\'s slot', async (storage) => {
+        const dispatching = Promise.withResolvers<void>();
+        const delivered = Promise.withResolvers<void>();
+        const page = createPage({
+            name: `look-progress-${storage}`,
+            storage,
+            gateDispatch: async (msg) => {
+                if (msg.ordering?.seq === 3) {
+                    dispatching.resolve();
+                    await delivered.promise;
+                }
+            }
+        });
+        await page.runtime.admitIncomingMessage(session({ orderingKey: 'chat', seq: 1, priorSeq: 0 }), INBOUND_TEST_SOURCE);
+        await page.runtime.admitIncomingMessage(
+            session({ orderingKey: 'chat', seq: 3, priorSeq: 2, ttlMs: LONG_TTL_MS, durability: 'local-inbox' }),
+            INBOUND_TEST_SOURCE
+        );
+        const held = (await readChatTrack(page)).observations.ordering!.buffered.find((slot) => slot.seq === 3)!;
+        const slotRetainedUntilMs = Math.min(T0 + LONG_TTL_MS, held.ownerRetainUntilMs);
+        for (let atMs = 250; atMs < 7_000; atMs += 250) {
+            vi.setSystemTime(T0 + atMs);
+            await runDueNow(page);
+        }
 
-function createPage(input: PageInput): InboundTestRuntime {
-    return createInboundTestRuntime({
-        stores: input.stores ?? createInboundTestStores({
-            namespace: 'look',
-            storage: input.storage,
-            observer: createPassThroughIndexedDbOperationObserver(),
-            dbName: input.dbName
-        }),
-        carrier: 'ws',
-        effectWorkerId: input.name,
-        random: input.random ?? (() => 0),
-        canDispatchMessage: input.canDispatchMessage,
-        onResyncRequired: input.onResyncRequired,
-        gateDispatch: input.gateDispatch
+        vi.setSystemTime(T0 + 7_000);
+        const skipped = runDueNow(page);
+        await dispatching.promise;
+        const progress = (await readChatTrack(page)).observations.deliveryProgress?.value;
+        delivered.resolve();
+        await skipped;
+
+        expect(slotRetainedUntilMs).toBeGreaterThan(T0 + 7_000 + ORDERING_TRACK_TTL_MS);
+        expect(progress?.expireAtTimestamp).toBeGreaterThanOrEqual(slotRetainedUntilMs);
+        expect(deliveredSeqs(page)).toEqual([1, 3]);
     });
-}
+});
 
-async function startPage(input: PageInput): Promise<InboundTestRuntime> {
-    const page = createPage(input);
-    page.queueEngine.start();
-    onTestFinished(async () => {
-        await page.queueEngine.stop();
+describe('a look that may skip past a held copy', () => {
+    // The planner reads the proof verdict its verification wrote: a plan with no verdict before it is told to retry.
+    it('verifies the held copy\'s publication proof before it plans it, so it skips at the give-up', async () => {
+        const verified = new Set<string>();
+        const page = createPage({
+            name: 'look-proof',
+            storage: 'memory',
+            verifyPublicationProof: async (msg) => {
+                verified.add(msg.id.msgId);
+                return true;
+            },
+            plan: (plan, msg) => {
+                const verifiedNow = verified.delete(msg.id.msgId);
+                return verifiedNow ? plan : { ...plan, dropReason: 'proof not verified', dropReasonCode: 'not-yet-in-sync' };
+            }
+        });
+        await admitFirstAndThird(page);
+
+        for (let atMs = 250; atMs <= 7_000; atMs += 250) {
+            vi.setSystemTime(T0 + atMs);
+            await runDueNow(page);
+        }
+
+        expect(deliveredSeqs(page)).toEqual([1, 3]);
     });
-    await page.runtime.ready();
-    return page;
-}
+});
 
-/** 1 is delivered; 3, whose record names 2 as its prior, is held behind the gap at 2. */
-async function admitFirstAndThird(page: InboundTestRuntime, durability?: 'local-inbox'): Promise<void> {
-    await page.runtime.admitIncomingMessage(session({ orderingKey: 'chat', seq: 1, priorSeq: 0, durability }), INBOUND_TEST_SOURCE);
-    await page.runtime.admitIncomingMessage(session({ orderingKey: 'chat', seq: 3, priorSeq: 2, durability }), INBOUND_TEST_SOURCE);
+describe('a look\'s step', () => {
+    it.each(STORAGES)('on %s, is refused by the store where an admission\'s bundle would be', async (storage) => {
+        const page = createPage({ name: `look-validated-${storage}`, storage });
+        await admitFirstAndThird(page);
+        const track = await readChatTrack(page);
+        const held = track.observations.ordering!.buffered.find((slot) => slot.seq === 3)!;
+
+        await expect(page.stores.admissionStore.commitConversationStep({
+            admissionExpiresAtMs: null,
+            senderId: held.msg.id.senderId,
+            observations: track.observations,
+            mutations: [{ kind: 'set-buffered', snapshot: { ...held, completesThrough: 2 }, expireAtTimestamp: T0 + 60_000 }],
+            durableEffects: []
+        })).rejects.toThrow('completion reaches below its own sequence');
+    });
+});
+
+async function readChatTrack(page: InboundTestRuntime): Promise<ALInboundOrderingTrackRead> {
+    const msg = session({ orderingKey: 'chat', seq: 3, priorSeq: 2 });
+    return await page.stores.admissionStore.readOrderingTrack({
+        trackKey: toALOrderingTrackKey(msg)!,
+        message: { senderId: msg.id.senderId, msgId: msg.id.msgId },
+        nowMs: Date.now()
+    });
 }
 
 interface HeldConversationReads {
@@ -388,58 +438,4 @@ function holdConversationReads(stores: ALInboundRuntimeStores): HeldConversation
         }
     });
     return { stores: { ...stores, admissionStore }, taken: taken.promise, release: () => released.resolve() };
-}
-
-interface EngineRun {
-    readonly asks: readonly SentAsk[];
-    readonly deliveredAtMs: number;
-    readonly timerRows: number;
-}
-
-/** Moves the fake clock in small steps while the started engine runs alone, until 3 is delivered or `untilMs`. */
-async function runEngineUntilDelivered(page: InboundTestRuntime, untilMs: number): Promise<EngineRun> {
-    const asks: SentAsk[] = [...toNewGapNacks(page, 0, 0)];
-    let timerRows = 0;
-    while (!deliveredSeqs(page).includes(3) && Date.now() - T0 <= untilMs) {
-        await vi.advanceTimersByTimeAsync(ENGINE_STEP_MS);
-        await yieldToStorage();
-        asks.push(...toNewGapNacks(page, asks.length, Date.now() - T0));
-        timerRows = Math.max(timerRows, await countTimerRows(page));
-    }
-    return { asks, deliveredAtMs: Date.now() - T0, timerRows };
-}
-
-function expectAtOrSoonAfter(atMs: number, dueAtMs: number): void {
-    expect(atMs).toBeGreaterThanOrEqual(dueAtMs);
-    expect(atMs).toBeLessThanOrEqual(dueAtMs + ENGINE_SLACK_MS);
-}
-
-/** The gap NACKs this page sent after the first `known`, each stamped `atMs`. */
-function toNewGapNacks(page: InboundTestRuntime, known: number, atMs: number): readonly SentAsk[] {
-    return page.controlSends.flat().flatMap((msg) => {
-        const control = decodeALPeerControlMessage(msg).right;
-        return control?.type === 'nack' && control.payload.reason === 'gap'
-            ? [{ atMs, number: control.payload.gapRequestNumber }]
-            : [];
-    }).slice(known);
-}
-
-function deliveredSeqs(page: InboundTestRuntime): readonly number[] {
-    return page.deliveredMessages.flatMap((msg) => msg.ordering?.seq === undefined ? [] : [msg.ordering.seq]);
-}
-
-async function countTimerRows(page: InboundTestRuntime): Promise<number> {
-    return (await readInboundTestWorkRows(page.stores)).filter((row) => row.payload.kind === 'renew-gap').length;
-}
-
-/** Runs what is due now, then lets the control sends a batch publishes after its release reach the page. */
-async function runDueNow(page: InboundTestRuntime): Promise<void> {
-    await runInboundWorkDueNow(page);
-    await yieldToStorage();
-}
-
-async function yieldToStorage(): Promise<void> {
-    for (let turn = 0; turn < STORAGE_TURNS_PER_STEP; turn += 1) {
-        await new Promise((resolve) => setImmediate(resolve));
-    }
 }

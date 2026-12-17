@@ -12,6 +12,7 @@ import { describe, expect, it } from 'vitest';
 const MSG_ID = 'msg-invalid-control-value';
 const ROOM = { applicationId: 'app', workspaceId: 'workspace', groupId: 'room' };
 const SENDER_ID = 'sender-1';
+const OUTSIDE_OBSERVATIONS = 'Inbound admission candidate writes outside its original observations';
 
 function toBundle(): ALInboundCommitBundle {
     const observations: ALInboundAdmissionObservations = {
@@ -162,6 +163,33 @@ describe('validateALInboundAdmissionMutation delivery progress', () => {
         value: { completedThrough: 5, expireAtTimestamp: 1_000 }
     };
 
+    /** The slot of a held copy at `seq`, released. */
+    function toReleasedSlot(seq: number): ALInboundAdmissionMutation {
+        const msg = newALMulticastMessage({
+            createdAtEpochMs: Date.now(),
+            senderId: 'sender',
+            route: { topicId: 'chat', contextId: 'room', resourceId: `copy-${seq}` },
+            groupRef: ROOM,
+            typeId: 'chat.v1',
+            resource: {},
+            options: { orderingKey: 'chat', seq }
+        });
+        return {
+            kind: 'set-buffered',
+            snapshot: {
+                trackKey,
+                seq,
+                msg,
+                plan: planALMessageHandling(msg, { nowMs: msg.id.ts, selfPeerId: 'self', fromPeerId: 'sender' }),
+                carrier: 'ws',
+                copyCarriers: [{ carrier: 'ws', ackToPeerId: msg.id.senderId }],
+                completesThrough: seq,
+                delivery: { effectId: `release-${seq}` }
+            },
+            expireAtTimestamp: 1_000
+        };
+    }
+
     /** An admission that read the track at 2 with every delivery through 2 complete, then moved it as `mutations`. */
     function toMovingBundle(mutations: readonly ALInboundAdmissionMutation[]): ALInboundCommitBundle {
         const bundle = toBundle();
@@ -210,6 +238,27 @@ describe('validateALInboundAdmissionMutation delivery progress', () => {
 
         expect(validateALInboundAdmissionMutation(progress, toMovingBundle([moved, slot, progress])))
             .toEqual(['Inbound admission candidate writes outside its original observations']);
+    });
+
+    // A look gives up the sequences it passes, so no copy of them is ever witnessed: its progress moves with no witness.
+    it.each([
+        { name: 'to the position before the copies it releases', completedThrough: 3, issues: [] },
+        { name: 'to the position it passes', completedThrough: 5, issues: [] },
+        { name: 'as it stands', completedThrough: 2, issues: [] },
+        { name: 'not past the position it passes', completedThrough: 6, issues: [OUTSIDE_OBSERVATIONS] },
+        { name: 'not back', completedThrough: 1, issues: [OUTSIDE_OBSERVATIONS] }
+    ])('moves a look\'s progress, beside the slot it releases, $name', ({ completedThrough, issues }) => {
+        const looked: ALInboundAdmissionMutation = { ...progress, value: { ...progress.value, completedThrough } };
+        const bundle = toMovingBundle([moved, toReleasedSlot(4), looked]);
+
+        expect(validateALInboundAdmissionMutation(looked, bundle, 'passed')).toEqual(issues);
+    });
+
+    it('refuses an admission the same unwitnessed step', () => {
+        const looked: ALInboundAdmissionMutation = { ...progress, value: { ...progress.value, completedThrough: 3 } };
+
+        expect(validateALInboundAdmissionMutation(looked, toMovingBundle([moved, toReleasedSlot(4), looked]), 'witnessed'))
+            .toEqual([OUTSIDE_OBSERVATIONS]);
     });
 
     it('refuses a buffered slot whose completion reaches below its own sequence', () => {

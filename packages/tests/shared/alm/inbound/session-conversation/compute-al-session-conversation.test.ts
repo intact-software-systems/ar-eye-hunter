@@ -409,6 +409,22 @@ describe('a look at a conversation: each gap asks at its times and the lowest is
             }
         },
         {
+            name: 'a higher gap past its give-up is looked at only with the lowest, at the lowest gap\'s next ask',
+            gaps: [gap(3, 3, 0, LATER_TERMS), gap(5, 5)],
+            atMs: 8_000,
+            expected: {
+                changed: false,
+                releasableSeqs: [],
+                passedPriorSeqs: {},
+                completesThrough: {},
+                skippedRanges: [],
+                nextLookAtMs: NOW_MS + 11_000,
+                position: 2,
+                gaps: [gap(3, 3, 0, LATER_TERMS), gap(5, 5)],
+                asks: []
+            }
+        },
+        {
             name: 'each gap asks once at its time, as request 2, and spends that time',
             gaps: [gap(3, 3), gap(5, 5)],
             atMs: 1_000,
