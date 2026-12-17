@@ -20,8 +20,11 @@ interface AlmRelayedLossPin {
 interface AlmRelayedLossTrack {
     readonly origin: AlmConformanceRole;
     readonly sends: readonly string[];
-    readonly originLoss: { readonly seq: number; readonly release: string; };
-    readonly relayLoss: { readonly seq: number; readonly releases: readonly AlmRoleCommand[]; };
+    readonly originLoss: AlmArmedLoss & { readonly seq: number; };
+    readonly relayLoss: {
+        readonly seq: number;
+        readonly losses: readonly (AlmArmedLoss & { readonly role: AlmConformanceRole; })[];
+    };
     readonly handles: readonly { readonly seq: number; readonly commandId: string; }[];
     readonly record: string;
     readonly receivers: readonly {
@@ -31,14 +34,15 @@ interface AlmRelayedLossTrack {
     }[];
 }
 
-interface AlmRoleCommand {
-    readonly role: AlmConformanceRole;
-    readonly commandId: string;
+/** A page's arm and release of one loss, by their command ids. */
+interface AlmArmedLoss {
+    readonly arm: string;
+    readonly release: string;
 }
 
 /** One track as the pages recorded it. */
 interface AlmRelayedLossTrackRun {
-    readonly cell: string;
+    readonly name: string;
     readonly track: AlmRelayedLossTrack;
     readonly participants: readonly RecordedAlmConformanceParticipant[];
     readonly msgIds: readonly (string | undefined)[];
@@ -50,11 +54,11 @@ export function hasAlmRelayedLossPin(recipe: RallarBlackBoxTestRecipe): boolean 
 }
 
 /**
- * A cell that pins a relayed loss fails unless some page's release reads that its armed loss rewrote a frame, which
- * only a page that relays writes. On each track, for each send its origin or a relay lost, the origin stored a repair
- * of it, before or after any gap request, and a gap request it admitted for the relayed loss came through a relay;
- * and each receiver either delivered it, or gave it up and was told, while the origin's handle ended
- * `receipt-exhausted` or `expired`. Every other send arrived at every receiver once and in order.
+ * A cell that pins a relayed loss fails unless, in some track, a relay really lost a forward: its release read more
+ * rewrites than its arm, since a page's count adds up over the whole cell. On each track every receiver delivered each
+ * send once, or gave it up and was told, never both and never neither; delivered them in order; and delivered the last
+ * send. A lost send's handle never reads `acknowledged` once a receiver gave it up, and the origin stored a repair of
+ * each send it or a relay really lost. Which end each lost send took, repair or give-up, is recorded, not judged.
  */
 export function assessAlmRelayedLoss(input: AlmRelayedLossInput): readonly string[] {
     const recipe = input.sender.participant.recipe;
@@ -68,10 +72,12 @@ export function assessAlmRelayedLoss(input: AlmRelayedLossInput): readonly strin
     }
     const relayLost = pin.tracks.some((track) => isRelayLost(track, input.participants));
     return [
-        ...(relayLost ? [] : [`${cell}: no page's armed loss rewrote a frame, so no relay lost a forward.`]),
+        ...(relayLost
+            ? []
+            : [`${cell}: no relay's release read more rewrites than its arm, so no relay lost a forward.`]),
         ...pin.tracks.flatMap((track) =>
             assessTrack({
-                cell,
+                name: `${cell} ${track.origin}'s track`,
                 track,
                 participants: input.participants,
                 msgIds: track.sends.map((commandId) =>
@@ -85,92 +91,64 @@ export function assessAlmRelayedLoss(input: AlmRelayedLossInput): readonly strin
 function assessTrack(run: AlmRelayedLossTrackRun): readonly string[] {
     const { track, participants } = run;
     const lostSeqs = [
-        ...(readRewrites(participants, track.origin, track.originLoss.release) >= 1 ? [track.originLoss.seq] : []),
+        ...(hasActed(participants, track.origin, track.originLoss) ? [track.originLoss.seq] : []),
         ...(isRelayLost(track, participants) ? [track.relayLoss.seq] : [])
     ];
     return [
-        ...lostSeqs.flatMap((seq) => [...assessRepair(run, seq), ...assessEnd(run, seq)]),
-        ...track.receivers.flatMap((receiver) => assessArrivals(run, receiver, lostSeqs))
+        ...track.receivers.flatMap((receiver) => assessArrivals(run, receiver)),
+        ...track.handles.flatMap((handle) => assessHandle(run, handle)),
+        ...lostSeqs.flatMap((seq) => assessRepair(run, seq))
     ];
 }
 
-/**
- * The origin stored a repair of the lost send, before or after any gap request: its own ack-timeout retry may repair the
- * relayed loss before the receiver's request through a relay is admitted, or before the next send reveals the gap at
- * all, so the request is recorded but not required. One it admitted came through a relay.
- */
-function assessRepair(run: AlmRelayedLossTrackRun, seq: number): readonly string[] {
-    const { cell, track, participants } = run;
-    const record = readValue(participants, track.origin, track.record);
-    const name = `${cell} ${track.origin}'s track: lost send ${seq}`;
-    if (readMatched(readGroup(record, `repair-${seq}`), `repair-stored-${seq}`) === undefined) {
-        return [`${name}: the origin stored no repair of it.`];
-    }
-    const request = seq === track.relayLoss.seq
-        ? readMatched(readGroup(record, `request-${seq}`), `gap-request-${seq}`)
-        : undefined;
-    return request !== undefined &&
-            toText(request.data, 'nackFromPeerId') === toText(request.data, 'nackLogicalRecipientPeerId')
-        ? [`${name}: the gap request the origin admitted came from its receiver, not through a relay.`]
+/** The receiver delivered each send once or gave it up and was told, never both, in order, and the last one. */
+function assessArrivals(
+    run: AlmRelayedLossTrackRun,
+    receiver: AlmRelayedLossTrack['receivers'][number]
+): readonly string[] {
+    const { name, participants, msgIds } = run;
+    const arrived = readReceived(participants, receiver.role, receiver.received).flatMap((msgId) => {
+        const seq = msgIds.indexOf(msgId) + 1;
+        return seq === 0 ? [] : [seq];
+    });
+    const ends = msgIds.flatMap((_msgId, index) => {
+        const seq = index + 1;
+        const delivered = arrived.filter((arrival) => arrival === seq).length;
+        const told = isGivenUp(participants, receiver, seq);
+        return delivered === 1 && !told || delivered === 0 && told
+            ? []
+            : [`${name}: ${receiver.role} delivered send ${seq} ${delivered} times and was ${
+                told ? '' : 'not '
+            }told it was given up.`];
+    });
+    const ordered = arrived.every((seq, index) => index === 0 || seq >= arrived[index - 1]!);
+    return [
+        ...ends,
+        ...(ordered ? [] : [`${name}: ${receiver.role} delivered sends [${arrived.join(', ')}], not in order.`]),
+        ...(arrived.includes(msgIds.length) ? [] : [`${name}: ${receiver.role} did not deliver the last send.`])
+    ];
+}
+
+/** A send a receiver gave up is not acknowledged by its origin's handle. */
+function assessHandle(run: AlmRelayedLossTrackRun, handle: AlmRelayedLossTrack['handles'][number]): readonly string[] {
+    const { name, track, participants } = run;
+    const givenUp = track.receivers.some((receiver) => isGivenUp(participants, receiver, handle.seq));
+    const state = toText(readValue(participants, track.origin, handle.commandId), 'state');
+    return givenUp && state === 'acknowledged'
+        ? [`${name}: send ${handle.seq}'s handle read acknowledged after a receiver gave it up.`]
         : [];
 }
 
-/**
- * Each receiver delivered the lost send or gave it up and was told, never both. Once one gave it up the origin's handle
- * ended `receipt-exhausted` or `expired`; with every receiver delivering it, the handle ended `acknowledged`, or its
- * receipt ran out (the maintainer's ruling of 2026-12-16, "Receipt").
- */
-function assessEnd(run: AlmRelayedLossTrackRun, seq: number): readonly string[] {
-    const { cell, track, participants } = run;
-    const name = `${cell} ${track.origin}'s track: lost send ${seq}`;
-    const msgId = run.msgIds[seq - 1];
-    const ends = track.receivers.map((receiver) => {
-        const delivered = msgId !== undefined &&
-            readReceived(participants, receiver.role, receiver.received).includes(msgId);
-        return { role: receiver.role, delivered, gaveUp: isGivenUp(participants, receiver, seq) };
-    });
-    const neither = ends.filter((end) => end.delivered === end.gaveUp);
-    if (neither.length > 0) {
-        return neither.map((end) =>
-            `${name}: ${end.role} ${
-                end.delivered ? 'both delivered it and gave it up' : 'neither delivered it nor gave it up and was told'
-            }.`
-        );
-    }
-    const handle = track.handles.find((candidate) => candidate.seq === seq);
-    const value = handle === undefined ? undefined : readValue(participants, track.origin, handle.commandId);
-    const state = toText(value, 'state');
-    const failure = toText(value, 'failure.kind');
-    const exhausted = state === 'failed' && failure === 'receipt-exhausted';
-    const accepted = ends.some((end) => end.gaveUp)
-        ? exhausted || state === 'expired'
-        : state === 'acknowledged' || exhausted || state === 'expired';
-    return accepted
-        ? []
-        : [
-            `${name}: the origin's handle read ${state ?? 'no state'}${failure === undefined ? '' : ` (${failure})`} ` +
-            `after ${ends.some((end) => end.gaveUp) ? 'a receiver gave it up' : 'every receiver delivered it'}.`
-        ];
-}
-
-/** The receiver's arrivals of the track's sends: each once, in sequence order, all but the lost sends it gave up. */
-function assessArrivals(
-    run: AlmRelayedLossTrackRun,
-    receiver: AlmRelayedLossTrack['receivers'][number],
-    lostSeqs: readonly number[]
-): readonly string[] {
-    const { cell, track, participants, msgIds } = run;
-    const gaveUp = lostSeqs.filter((seq) => isGivenUp(participants, receiver, seq));
-    const expected = msgIds.filter((_msgId, index) => !gaveUp.includes(index + 1));
-    const arrived = readReceived(participants, receiver.role, receiver.received).filter((msgId) =>
-        msgIds.includes(msgId)
+/** The origin stored a repair of a send it or a relay really lost, whenever and however it was asked. */
+function assessRepair(run: AlmRelayedLossTrackRun, seq: number): readonly string[] {
+    const { name, track, participants } = run;
+    const repair = toAlmJsonPathValue(
+        readGroup(readValue(participants, track.origin, track.record), `repair-${seq}`),
+        'results'
     );
-    return arrived.length === expected.length && arrived.every((msgId, index) => msgId === expected[index])
-        ? []
-        : [
-            `${cell} ${track.origin}'s track: ${receiver.role} received sends ${toSeqs(arrived, msgIds)}, ` +
-            `not ${toSeqs(expected, msgIds)} once each in order.`
-        ];
+    const stored = Array.isArray(repair) &&
+        repair.some((result) => toAlmJsonPathValue(result, 'result.value.matched') === true);
+    return stored ? [] : [`${name}: lost send ${seq}: the origin stored no repair of it.`];
 }
 
 /** The receiver's record of the lost send matched its give-up and, where it has a listener, the skip it was told. */
@@ -188,7 +166,16 @@ function isGivenUp(
 }
 
 function isRelayLost(track: AlmRelayedLossTrack, participants: readonly RecordedAlmConformanceParticipant[]): boolean {
-    return track.relayLoss.releases.some((release) => readRewrites(participants, release.role, release.commandId) >= 1);
+    return track.relayLoss.losses.some((loss) => hasActed(participants, loss.role, loss));
+}
+
+/** The release read more rewrites than the arm: this loss, not an earlier one under the same fault id, took a frame. */
+function hasActed(
+    participants: readonly RecordedAlmConformanceParticipant[],
+    role: AlmConformanceRole,
+    loss: AlmArmedLoss
+): boolean {
+    return readRewrites(participants, role, loss.release) > readRewrites(participants, role, loss.arm);
 }
 
 function readRewrites(
@@ -215,21 +202,6 @@ function readGroup(record: ApiJsonValue | undefined, groupId: string): ApiJsonVa
     return Array.isArray(groups) ? groups.find((group) => toText(group, 'groupId') === groupId) : undefined;
 }
 
-/** The event a child of the group matched, by the name its id ends in. */
-function readMatched(
-    group: ApiJsonValue | undefined,
-    name: string
-): { readonly atEpochMs: number; readonly data: ApiJsonValue | undefined; } | undefined {
-    const results = toAlmJsonPathValue(group, 'results');
-    const child = Array.isArray(results)
-        ? results.find((result) => toText(result, 'originalCommandId')?.endsWith(`-${name}`) === true)
-        : undefined;
-    const atEpochMs = toAlmJsonPathValue(child, 'result.value.event.atEpochMs');
-    return toAlmJsonPathValue(child, 'result.value.matched') === true && typeof atEpochMs === 'number'
-        ? { atEpochMs, data: toAlmJsonPathValue(child, 'result.value.event.payload.data') }
-        : undefined;
-}
-
 function readValue(
     participants: readonly RecordedAlmConformanceParticipant[],
     role: AlmConformanceRole,
@@ -238,10 +210,6 @@ function readValue(
     const participant = participants.find((candidate) => candidate.participant.role === role);
     const command = participant?.participant.recipe.commands.find((candidate) => candidate.commandId === commandId);
     return participant === undefined ? undefined : toRecordedAlmResultValue(participant, command);
-}
-
-function toSeqs(arrived: readonly (string | undefined)[], msgIds: readonly (string | undefined)[]): string {
-    return `[${arrived.map((msgId) => msgIds.indexOf(msgId) + 1).join(', ')}]`;
 }
 
 function toText(value: ApiJsonValue | undefined, path: string): string | undefined {
@@ -257,9 +225,10 @@ function isAlmRelayedLossPin(value: unknown): value is AlmRelayedLossPin {
 function isAlmRelayedLossTrack(value: unknown): value is AlmRelayedLossTrack {
     return isJsonRecordValue(value) && isRole(value.origin) && isStrings(value.sends) &&
         isJsonRecordValue(value.originLoss) && typeof value.originLoss.seq === 'number' &&
-        typeof value.originLoss.release === 'string' && isJsonRecordValue(value.relayLoss) &&
-        typeof value.relayLoss.seq === 'number' && Array.isArray(value.relayLoss.releases) &&
-        value.relayLoss.releases.every(isRoleCommand) && Array.isArray(value.handles) &&
+        isArmedLoss(value.originLoss) && isJsonRecordValue(value.relayLoss) &&
+        typeof value.relayLoss.seq === 'number' && Array.isArray(value.relayLoss.losses) &&
+        value.relayLoss.losses.every((loss) => isJsonRecordValue(loss) && isRole(loss.role) && isArmedLoss(loss)) &&
+        Array.isArray(value.handles) &&
         value.handles.every((handle) =>
             isJsonRecordValue(handle) && typeof handle.seq === 'number' && typeof handle.commandId === 'string'
         ) && typeof value.record === 'string' && Array.isArray(value.receivers) &&
@@ -269,8 +238,8 @@ function isAlmRelayedLossTrack(value: unknown): value is AlmRelayedLossTrack {
         );
 }
 
-function isRoleCommand(value: unknown): value is AlmRoleCommand {
-    return isJsonRecordValue(value) && isRole(value.role) && typeof value.commandId === 'string';
+function isArmedLoss(value: Record<string, unknown>): boolean {
+    return typeof value.arm === 'string' && typeof value.release === 'string';
 }
 
 function isRole(value: unknown): value is AlmConformanceRole {

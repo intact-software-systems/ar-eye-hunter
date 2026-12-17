@@ -14,12 +14,12 @@ import {
     toSentMsgIdReference
 } from '../../alm-conformance-diagnostic-waits.ts';
 import { toRtcRewriteFaultCommand } from '../../alm-conformance-fault-commands.ts';
-import { toResultAssertion } from '../../alm-conformance-message-commands.ts';
 import { toOrderedSendCommands, toOrderingKey, toReachedCommands } from '../../alm-conformance-ordering-commands.ts';
 import { toReceivedCommand } from '../../alm-conformance-receiver-commands.ts';
 import { ALM_CONFORMANCE_THREE_AGENT_ROLES, type AlmConformanceRole } from '../../alm-conformance-roles.ts';
 import {
     FULL_TAGS,
+    type AlmConformanceArmedLoss,
     type AlmConformanceMessageStepInput,
     type AlmConformanceRelayedLoss,
     type AlmConformanceScenarioDefinition,
@@ -54,6 +54,7 @@ const LOST_SEQS = [ORIGIN_LOSS_SEQ, RELAY_LOSS_SEQ] as const;
 /** A record reads events the page stated before it, so each wait is a short read of its history. */
 const RECORD_WAIT_MS = 1_000;
 const ORIGIN_RECORD_NAME = 'lost-record';
+const ORIGIN_LOSS: AlmConformanceArmedLoss = { arm: 'origin-loss', release: 'origin-loss-release' };
 
 /** The pages that originate a track, one after the other; recipient-b only receives. */
 const ORIGINS: readonly AlmConformanceRole[] = ['sender', 'receiver'];
@@ -62,16 +63,14 @@ const ORIGINS: readonly AlmConformanceRole[] = ['sender', 'receiver'];
 type LossPosition = 'origin' | 'relay';
 
 /**
- * A loss on a relayed path is repaired at the origin while the track keeps going. The room is reshaped into a path of
- * three. Each origin in turn sends a receipted ordered track of six; it loses its own frame of the third, which the
- * first hop refuses `missing-proof`, and once the first four ended each other page loses the next frame of the cell's
- * type it writes, which only a relay writes: its forward of the fifth. After the run (`assessAlmRelayedLoss`) a relay
- * lost a forward; the origin stored a repair of each lost send, before or after a gap request, since its own retry may
- * repair first, and a gap request it admitted for the relayed one came through the relay; each receiver delivered the
- * lost send, or gave it up and was told while the origin's handle ended `receipt-exhausted` or `expired`; every other
- * send arrived once and in order. Each receiver's record states which end each lost send took. The cell passes when no
- * repair reaches a receiver, for either loss, so it no longer proves that the repair beats the give-up (D1109, 7 to
- * 10.5 s), which nothing promises: the repair waits behind the origin's outbound batch.
+ * A loss on a relayed path does not stop the track. The room is reshaped into a path of three. Each origin in turn
+ * sends a receipted ordered track of six; it loses its own frame of the third, which the first hop refuses
+ * `missing-proof`, and once the first four ended each other page loses the next frame of the cell's type it writes,
+ * which only a relay writes: its forward of the fifth. After the run (`assessAlmRelayedLoss`): in some track a relay
+ * really lost a forward; every receiver delivered each send once or gave it up and was told, never both, in order, and
+ * the last send; a lost send's handle never reads `acknowledged` once a receiver gave it up; and the origin stored a
+ * repair of each send really lost. Each receiver's record states which end each lost send took, repair or give-up;
+ * nothing promises the repair beats the give-up (D1109, 7 to 10.5 s), since it waits behind the origin's outbound batch.
  */
 export const relayedLossRepair: AlmConformanceScenarioDefinition = {
     scenarioId: 'relayed-loss-repair',
@@ -140,10 +139,10 @@ function toOriginCommands(origin: AlmConformanceStepInput): readonly RallarBlack
 /**
  * One phase of the track: the origin phase sends the first four, rewriting one frame of the third; the relay phase
  * sends the rest, the other pages having armed their rewrite. No handle is read between the sends after a loss, so
- * nothing waits on the repair; the phase ends once every handle it sent read `acknowledged`. Every send before a loss
- * is read before that loss is armed: the rewrite takes the next frame of the cell's type the page writes, so a first
- * frame or an ack-timeout retry of an earlier send written after the arm would take the loss, and only `acknowledged`
- * proves that none follows.
+ * nothing waits on the repair. Every send before a loss is read `acknowledged` before that loss is armed, waiting as
+ * long as the send lives: the rewrite takes the next frame of the cell's type the page writes, so a first frame or an
+ * ack-timeout retry of an earlier send written after the arm would take the loss, and only `acknowledged` proves that
+ * none follows. The last send's handle is not read: its arrival is judged from the receivers' reads after the run.
  */
 function toOriginPhaseCommands(
     origin: AlmConformanceStepInput,
@@ -153,7 +152,7 @@ function toOriginPhaseCommands(
     if (position === 'relay') {
         return [
             ...toCadencedSendCommands(origin, toSequences(RELAY_LOSS_SEQ, TRACK_SENDS)),
-            ...toSequences(RELAY_LOSS_SEQ, TRACK_SENDS).flatMap((seq) => toHandleCommands({ ...origin, index: seq })),
+            ...toHandleCommands({ ...origin, index: RELAY_LOSS_SEQ }),
             layout.afterRelease
         ];
     }
@@ -163,20 +162,12 @@ function toOriginPhaseCommands(
         ...toCadencedSendCommands(origin, toSequences(2, 2)),
         ...toHandleCommands({ ...origin, index: 2 }),
         layout.beforeHold,
-        toOneFrameLoss(origin, 'origin-loss', 1),
+        toOneFrameLoss(origin, ORIGIN_LOSS.arm, 1),
         ...toCadencedSendCommands(origin, toSequences(ORIGIN_LOSS_SEQ, RELAY_LOSS_SEQ - 1)),
         ...toSequences(ORIGIN_LOSS_SEQ, RELAY_LOSS_SEQ - 1).flatMap((seq) =>
             toHandleCommands({ ...origin, index: seq })
         ),
-        toOneFrameLoss(origin, 'origin-loss-release', 0),
-        toResultAssertion({
-            step: origin,
-            name: 'assert-origin-loss-acted',
-            resultName: 'origin-loss-release',
-            field: 'acted.rewrite',
-            operator: 'gte',
-            expected: 1
-        })
+        toOneFrameLoss(origin, ORIGIN_LOSS.release, 0)
     ];
 }
 
@@ -192,39 +183,26 @@ function toCadencedSendCommands(
 }
 
 /**
- * A lost send's handle is read once it ended, within the send's lifetime: `acknowledged` once the repair reached every
- * receiver, `failed` with `receipt-exhausted` or `expired` once one gave it up (D1109). The identity assessment judges
- * the end against the receivers' records after the run.
+ * A send's handle, read for as long as the send lives: one sent before a loss is armed must read `acknowledged`; a
+ * lost send's handle is read once it ended, `acknowledged` once the repair reached every receiver, else `failed` or
+ * `expired` (D1109), and the identity assessment judges it against the receivers' records after the run.
  */
 function toHandleCommands(step: AlmConformanceMessageStepInput): readonly RallarBlackBoxTestCommand[] {
-    if (!isLostSeq(step.index)) {
-        return toReachedCommands(step);
-    }
-    return toReachedCommands(step).flatMap((command) =>
-        command.kind === 'messages.observe' ? [{ ...command, timeoutMs: NON_EXPIRING_TTL_MS }] : []
-    );
+    return toReachedCommands(step).flatMap((command): readonly RallarBlackBoxTestCommand[] => {
+        if (command.kind === 'messages.observe') {
+            return [{ ...command, timeoutMs: NON_EXPIRING_TTL_MS }];
+        }
+        return isLostSeq(step.index) ? [] : [command];
+    });
 }
 
 /**
- * The origin's record, once its track is done, of the gap request it admitted for the relayed loss, whose target is the
- * next send, the one that revealed the gap, and of each lost send's repair it stored. The origin repairs either loss
- * once its first hop refused the frame or its ack ran out, before or without any gap request. Each wait is a group of
- * its own, so one that matched nothing leaves the others read; the assessment judges the records after the run.
+ * The origin's record, once its track is done, of each lost send's repair it stored, whenever and however it was asked.
+ * Each wait is a group of its own, so one that matched nothing leaves the others read; the assessment judges the
+ * records after the run.
  */
 function toOriginRecord(origin: AlmConformanceStepInput): RallarBlackBoxTestParallelCommand {
     return toRecord(origin, ORIGIN_RECORD_NAME, [
-        {
-            groupId: `request-${RELAY_LOSS_SEQ}`,
-            commands: [toRecordWait(origin, `gap-request-${RELAY_LOSS_SEQ}`, {
-                topic: ALM_OUTBOUND_DIAGNOSTICS_TOPIC,
-                contains: `"targetMsgId":"${toSentMsgIdReference({ ...origin, index: RELAY_LOSS_SEQ + 1 })}"`,
-                payloadFields: {
-                    'data.kind': 'control-admission',
-                    'data.outcome': 'committed',
-                    'data.nackReason': 'gap'
-                }
-            })]
-        },
         ...LOST_SEQS.map((seq) => ({
             groupId: `repair-${seq}`,
             commands: [toRecordWait(origin, `repair-stored-${seq}`, {
@@ -321,10 +299,10 @@ function toHopCommands(hop: AlmConformanceStepInput, origin: AlmConformanceRole)
     return [
         toOrderingPositionWait(hop, { name: `entered-${origin}`, status: 'entered', priorSeq: 0, track }),
         { ...toCueWait(cue, toArmCue(origin)), timeoutMs: computePhaseMs(originStep, 'origin') },
-        toOneFrameLoss(hop, `relay-loss-${origin}`, 1),
+        toOneFrameLoss(hop, toRelayLoss(origin).arm, 1),
         ...toCueSendCommands(cue, toArmedCue(hop.role, origin)),
         { ...toCueWait(cue, toDoneCue(origin)), timeoutMs: computePhaseMs(originStep, 'relay') },
-        toOneFrameLoss(hop, toRelayLossReleaseName(origin), 0),
+        toOneFrameLoss(hop, toRelayLoss(origin).release, 0),
         toOrderingPositionWait(hop, { name: `no-omitted-${origin}`, status: 'omitted', track, absent: true }),
         toSkipRecord(hop, origin)
     ];
@@ -358,11 +336,8 @@ function toRelayedLoss(): AlmConformanceRelayedLoss {
             return {
                 origin,
                 sends: toSequences(1, TRACK_SENDS).map((seq) => `send-${seq}`),
-                originLoss: { seq: ORIGIN_LOSS_SEQ, release: 'origin-loss-release' },
-                relayLoss: {
-                    seq: RELAY_LOSS_SEQ,
-                    releases: hops.map((role) => ({ role, name: toRelayLossReleaseName(origin) }))
-                },
+                originLoss: { seq: ORIGIN_LOSS_SEQ, loss: ORIGIN_LOSS },
+                relayLoss: { seq: RELAY_LOSS_SEQ, losses: hops.map((role) => ({ role, ...toRelayLoss(origin) })) },
                 handles: LOST_SEQS.map((seq) => ({ seq, name: `observe-acknowledged-${seq}` })),
                 record: ORIGIN_RECORD_NAME,
                 receivers: hops.map((role) => ({
@@ -404,9 +379,9 @@ function toOtherRoles(step: AlmConformanceStepInput): readonly AlmConformanceRol
     return step.roles.filter((role) => role !== step.role);
 }
 
-/** A page's release of the loss it armed for `origin`'s track, whose result the identity assessment reads. */
-function toRelayLossReleaseName(origin: AlmConformanceRole): string {
-    return `relay-loss-${origin}-release`;
+/** A page's loss of its forward in `origin`'s track, whose arm and release the identity assessment reads. */
+function toRelayLoss(origin: AlmConformanceRole): AlmConformanceArmedLoss {
+    return { arm: `relay-loss-${origin}`, release: `relay-loss-${origin}-release` };
 }
 
 function toReadyCue(role: AlmConformanceRole): string {

@@ -352,12 +352,6 @@ export const ALM_CONFORMANCE_LANE_FAMILIES = [
 
 export type AlmConformanceLaneFamily = typeof ALM_CONFORMANCE_LANE_FAMILIES[number];
 
-/** A command of one role's recipe, by the name its id ends in. */
-export interface AlmConformanceRoleCommandName {
-    readonly role: AlmConformanceRole;
-    readonly name: string;
-}
-
 /**
  * Every track of a cell that loses a send at its origin and a forward at a relay, by the names of the commands the
  * identity assessment reads after the run on each page.
@@ -370,13 +364,16 @@ export interface AlmConformanceRelayedLossTrack {
     readonly origin: AlmConformanceRole;
     /** The origin's sends, in sequence order from 1; each result names its message id. */
     readonly sends: readonly string[];
-    /** The origin's release of the loss of its own frame of `seq`. */
-    readonly originLoss: { readonly seq: number; readonly release: string; };
-    /** Each other page's release of the loss of its forward of `seq`. */
-    readonly relayLoss: { readonly seq: number; readonly releases: readonly AlmConformanceRoleCommandName[]; };
+    /** The origin's arm and release of the loss of its own frame of `seq`. */
+    readonly originLoss: { readonly seq: number; readonly loss: AlmConformanceArmedLoss; };
+    /** Each other page's arm and release of the loss of its forward of `seq`. */
+    readonly relayLoss: {
+        readonly seq: number;
+        readonly losses: readonly (AlmConformanceArmedLoss & { readonly role: AlmConformanceRole; })[];
+    };
     /** The origin's read of each lost send's handle. */
     readonly handles: readonly { readonly seq: number; readonly name: string; }[];
-    /** The origin's record, one group for each lost send, of the gap request it admitted and the repair it stored. */
+    /** The origin's record, one group for each lost send, of the repair it stored. */
     readonly record: string;
     /** Each other page's read of its arrivals and its record, one group for each lost send, of its give-up. */
     readonly receivers: readonly {
@@ -384,6 +381,15 @@ export interface AlmConformanceRelayedLossTrack {
         readonly received: string;
         readonly record: string;
     }[];
+}
+
+/**
+ * A one-frame loss a page arms and later releases under one fault id. Both results read the page's count of rewrites
+ * under that id so far, so the loss acted when the release reads more than the arm did.
+ */
+export interface AlmConformanceArmedLoss {
+    readonly arm: string;
+    readonly release: string;
 }
 
 /** The handle read each of `roles` runs as `resultName`. */

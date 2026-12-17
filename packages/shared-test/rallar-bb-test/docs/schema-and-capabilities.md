@@ -951,22 +951,23 @@ so the lane now waits them out before the next cell on the same pages starts ("A
 sends" in `alm-observation-artifact.md`); whether that removes the CI knock-on is to be confirmed on CI.
 
 `relayed-loss-repair` (`scenarios/relay-path/`, three-agent, `rtc` and `rtc-with-ws-fallback`, full
-scope) proves a loss on a relayed path is repaired while the track goes on. On the reshaped path the
-sender's track runs, then the owner's: six receipted ordered sends each, one publication cadence (2 s)
-apart. The origin rewrites one frame of its third send without its proof (`strip-proof`, `remaining: 1`),
-so its first hop refuses it; once every handle of the first four read `acknowledged` and the other two
-pages armed the same one-frame loss, the relay that forwards the fifth loses that forward. Every handle
-ends; and the cell's skip guard (`HOP_ORDERED`) holds on the owner and recipient-b. Each page then records
-what the identity assessment (`assessAlmRelayedLoss`) judges after the run: some relay's loss acted; the origin
-stored a repair of each lost send, before or after any gap request, since its own retry may repair first, and
-a gap request it admitted for the relayed one came through a relay; each receiver either delivered the lost
-send, or gave it up and was told while the origin's handle ended `receipt-exhausted` or `expired`; and every
-other send arrived once and in order. Each receiver's record (`skip-record-<origin>`) states which end each lost
-send took. The cell passes when no repair reaches a receiver, for either loss: a stored repair and a told
-give-up suffice. It no longer proves that the repair beats the give-up (D1109): the origin's outbound batch can
-hold the repair past it. Its worst case, 714 s, with the
-two gap renewal cells (788 s and 783 s) puts the three-agent family over `rtc` at 2,996 s, under
-the family's limit of 3,100 s (`alm-lane-family-timeout-ms.ts`).
+scope) proves a loss on a relayed path does not stop the track. On the reshaped path the sender's track
+runs, then the owner's: six receipted ordered sends each, one publication cadence (2 s) apart. The origin
+rewrites one frame of its third send without its proof (`strip-proof`, `remaining: 1`), so its first hop
+refuses it; once every handle of the first four read `acknowledged` and the other two pages armed the same
+one-frame loss, the relay that forwards the fifth loses that forward. Each handle read before a loss is armed
+waits as long as its send lives (30 s), in this cell alone, so a slow receipt cannot fail it; the last send's
+handle is not read. A page's fault id is shared by the cell's two tracks, so its rewrite count adds up: a
+loss acted when its release reads more than its arm did, and the sender recipe's metadata
+`almRelayedLoss` names both results for each loss. After the run the identity assessment
+(`assessAlmRelayedLoss`) fails the cell unless (a) in some track a relay's loss acted; on each track (b)
+every receiver delivered each send once, or gave it up and was told (`skip-record-<origin>`), never both and
+never neither; (c) delivered in order; (d) delivered the last send; (e) a lost send's handle does not read
+`acknowledged` once a receiver gave it up; and (f) the origin stored a repair of each send whose loss acted
+(`lost-record`). Which end each lost send took, repair or give-up, is recorded, not judged: nothing promises
+the repair beats the give-up (D1109), since the origin's outbound batch can hold it past it. Its worst case,
+806 s, with the two gap renewal cells (788 s and 783 s) puts the three-agent family over `rtc` at 3,088 s,
+under the family's limit of 3,100 s (`alm-lane-family-timeout-ms.ts`).
 
 A scenario definition's optional `connect.minReadyPeers` sets the readiness its roles' connects wait for;
 absent, each connect waits for every other agent of the cell.

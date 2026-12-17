@@ -747,10 +747,18 @@ function toRelayedLossMetadata(
         tracks: loss.tracks.map((track) => ({
             origin: track.origin,
             sends: track.sends.map((name) => toId(track.origin, name)),
-            originLoss: { seq: track.originLoss.seq, release: toId(track.origin, track.originLoss.release) },
+            originLoss: {
+                seq: track.originLoss.seq,
+                arm: toId(track.origin, track.originLoss.loss.arm),
+                release: toId(track.origin, track.originLoss.loss.release)
+            },
             relayLoss: {
                 seq: track.relayLoss.seq,
-                releases: track.relayLoss.releases.map(({ role, name }) => ({ role, commandId: toId(role, name) }))
+                losses: track.relayLoss.losses.map(({ role, arm, release }) => ({
+                    role,
+                    arm: toId(role, arm),
+                    release: toId(role, release)
+                }))
             },
             handles: track.handles.map(({ seq, name }) => ({ seq, commandId: toId(track.origin, name) })),
             record: toId(track.origin, track.record),

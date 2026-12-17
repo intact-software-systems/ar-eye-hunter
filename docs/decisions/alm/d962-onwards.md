@@ -4897,19 +4897,23 @@ The third question and its options, word for word as put to the maintainer on 20
     is not bounded. `relayed-loss-repair` (over `rtc` and `rtc-with-ws-fallback`, three-agent) runs a
     receipted track of six sends from the sender, then from the owner, on a reshaped path: the
     origin loses its own frame of the third, a relay its forward of the fifth. Its skip guard holds,
-    and the identity assessment (`assessAlmRelayedLoss`) judges each page's records after the run:
-    a relay's loss acted; the origin stored a repair of each lost send, before or after any gap
-    request, and a gap request it admitted for the relayed one came through a relay; each receiver
-    delivered the lost send, or gave it up and was told while the origin's handle ended
-    `receipt-exhausted` or `expired`; every other send arrived once and in order. Each receiver's
-    record states which end each lost send took. The cell passes when no repair reaches a receiver,
-    for either loss. It no longer proves that the repair beats the give-up, which nothing promises: in run 49867042089 the
-    origin's repair waited 6.6 s in its outbound batch (rtc) and, on the slower runner, the send's
-    lifetime ended before its repair was stored (exposure), which the assessment fails. The
-    three-agent family over `rtc` is 2,996 s at worst with the three cells, under
-    `ALM_LANE_FAMILY_TIMEOUT_MS` of 3,100 s: 711 s in front of them, `relayed-gap-renewal` at 788 s,
-    `relayed-unreceipted-gap-renewal` at 783 s, and `relayed-loss-repair` at 714 s; each further
-    send adds 58 s.
+    and the identity assessment (`assessAlmRelayedLoss`) judges each page's records after the run,
+    demanding six things and no more: in some track a relay's loss acted; on each track every
+    receiver delivered each send once or gave it up and was told, never both and never neither;
+    delivered in order; delivered the last send; a lost send's handle does not read `acknowledged`
+    once a receiver gave it up; and the origin stored a repair of each send whose loss acted. A loss
+    acted when its release read more rewrites than its arm: a page's fault id serves both tracks, so
+    in the `rtc-with-ws-fallback` job of run 49943124345 the sender's release in the owner's track
+    read the one rewrite its loss had taken in the sender's own, and the old reading of "at least
+    one" counted a loss that never happened and failed the cell for a repair it did not owe. Which
+    end each lost send took is recorded, not judged: in run 49867042089 the origin's repair waited
+    6.6 s in its outbound batch (rtc). The repair demand is the one a correct run can miss: on the
+    slower exposure runner of that run the send's lifetime ended before its repair was stored. Each
+    handle read before a loss is armed waits as long as its send lives, 30 s, in this cell alone,
+    so a slow receipt cannot fail it; the last send's handle is not read, since the receivers' reads
+    judge its arrival. The three-agent family over `rtc` is 3,088 s at worst with the three cells,
+    under `ALM_LANE_FAMILY_TIMEOUT_MS` of 3,100 s: 711 s in front of them, `relayed-gap-renewal` at
+    788 s, `relayed-unreceipted-gap-renewal` at 783 s, and `relayed-loss-repair` at 806 s.
 - Reason: by the last timer the sender has not answered the page's three requests, so waiting
   longer gains nothing from it. The maintainer's question stated the price, and the record keeps it.
 - Corrected fact: "Missing message" said the page asks four times over 7 to 10.5 s, then waits
@@ -5068,6 +5072,9 @@ The third question and its options, word for word as put to the maintainer on 20
     - The rule test also checks that every copy that arrived above the position is delivered or
       told skipped, and not both but after a reload. At this head 163 cases (50 seeds in each of
       three in-memory modes, 13 on IndexedDB) pass.
+    - `relayed-loss-repair` counts a loss only when its release read more rewrites than its arm,
+      and demands six things and no more (above); it no longer reads the origin's gap request or
+      the order of request and repair, and reads no handle of the last send.
 - Code and tests: `packages/shared/alm/inbound/gap-renewal/compute-al-ordering-held-entry.ts`,
   `packages/shared/alm/inbound/gap-renewal/compute-al-inbound-gap-renewal.ts`,
   `packages/shared/alm/inbound/gap-renewal/al-inbound-gap-renewal.ts`,
