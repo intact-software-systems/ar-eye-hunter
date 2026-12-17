@@ -112,3 +112,26 @@ it('rejects later offers on a route whose first answer was ineligible, while ano
     replay.beforeSend({ ...offer('another'), toId: 'private-c' });
     expect(replay.beforeReceipt({ ...answer('another'), fromId: 'private-c' })).toBe(true);
 });
+
+it.each(
+    [
+        ['before', 31000, 32600],
+        ['after', 31000, 33400],
+        ['renewed', 33150, 33400]
+    ] as const
+)('releases the %s offer and answer relative to the first answering generation', async (mode, sent, released) => {
+    const replay = new RetryReplay(mode);
+    replay.beforeSend(offer());
+    expect(replay.beforeReceipt(answer())).toBe(true);
+    vi.setSystemTime(31000);
+    const sending = replay.beforeSend(offer('retry', 31000));
+    await vi.advanceTimersByTimeAsync(sent - 31000);
+    expect(replay.snapshot()?.retryOfferHold?.releasedAtEpochMs).toBe(sent);
+    await sending;
+    const receipt = replay.beforeReceipt(answer('retry', mode === 'renewed' ? sent : 3000));
+    await vi.advanceTimersByTimeAsync(released - sent - 1);
+    expect(replay.snapshot()?.retryAnswerHold).toBeNull();
+    await vi.advanceTimersByTimeAsync(1);
+    expect(replay.snapshot()?.retryAnswerHold?.releasedAtEpochMs).toBe(released);
+    expect(await receipt).toBe(false);
+});

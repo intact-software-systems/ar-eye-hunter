@@ -631,3 +631,105 @@ it('does not credit the same answering setup to an earlier receiver when a retry
     ], []);
     expect(report.endpointGenerations.map((row: { establishment: string; }) => row.establishment)).toEqual(['ambiguous', 'both']);
 });
+
+interface CandidateStage {
+    readonly agent: 'a' | 'b';
+    readonly connection: string;
+    readonly stage: string;
+    readonly atEpochMs: number;
+}
+function candidateStage({ agent, connection, stage, atEpochMs }: CandidateStage) {
+    return diagnostic(agent, {
+        kind: 'native-candidate-application',
+        signalType: 'IceCandidate',
+        localSessionId: agent === 'a' ? senderId : peer,
+        peerSessionId: agent === 'a' ? peer : senderId,
+        atEpochMs,
+        candidate: {
+            operationOrdinal: 2,
+            applicationOrdinal: 0,
+            stage,
+            source: agent === 'a' ? 'direct' : 'queue-drain',
+            currentPeerConnection: stage !== 'rejected',
+            identity: nativeIdentity(connection),
+            dataIceFragmentComparison: 'unknown',
+            error: 'private-error'
+        }
+    });
+}
+
+it('separates generation receipts from native ICE stages on the two local lifetimes across a replacement', async () => {
+    const ice = { ...outbound, signalType: 'IceCandidate', disposition: 'receipt' };
+    const report = await readTrace([
+        ...retryEvidence,
+        ...generationRows('new', 30, 12),
+        diagnostic('b', { ...ice, localSessionId: peer, peerSessionId: senderId, connectionGeneration: 2 }, { atEpochMs: 18 }),
+        diagnostic('a', { ...ice, msgId: 'private-new', senderId: peer, connectionGeneration: 12 }, { atEpochMs: 37 }),
+        candidateStage({ agent: 'a', connection: 'receiver-2', stage: 'returned', atEpochMs: 38 }),
+        candidateStage({ agent: 'a', connection: 'receiver-2', stage: 'submitted', atEpochMs: 37 }),
+        candidateStage({ agent: 'b', connection: 'pc-9', stage: 'rejected', atEpochMs: 23 }),
+        candidateStage({ agent: 'b', connection: 'pc-12', stage: 'submitted', atEpochMs: 32 }),
+        candidateStage({ agent: 'b', connection: 'pc-12', stage: 'private-invalid', atEpochMs: 33 }),
+        candidateStage({ agent: 'a', connection: 'pc-12', stage: 'returned', atEpochMs: 34 })
+    ], []);
+    const [previous, , replacement] = report.iceApplications;
+    expect(replacement).toMatchObject({
+        negotiationIndex: 2,
+        offerer: {
+            localGeneration: 2,
+            remoteGeneration: 12,
+            receiptsAtEpochMs: [37],
+            applications: [
+                { atEpochMs: 37, stage: 'submitted', source: 'direct', operationOrdinal: 2, applicationOrdinal: 0 },
+                { atEpochMs: 38, stage: 'returned', dataIceFragmentComparison: 'unknown', currentPeerConnection: true }
+            ]
+        },
+        answerer: {
+            localGeneration: 12,
+            remoteGeneration: 2,
+            receiptsAtEpochMs: [18],
+            applications: [{ atEpochMs: 32, stage: 'submitted', source: 'queue-drain' }]
+        }
+    });
+    expect(previous.offerer.receiptsAtEpochMs).toEqual([]);
+    expect(previous.offerer.applications).toEqual(replacement.offerer.applications);
+    expect(previous.answerer.applications).toMatchObject([{ stage: 'rejected', currentPeerConnection: false }]);
+});
+
+it('leaves ICE evidence unknown on a duplicated native description', async () => {
+    const rows = generationRows('new', 30, 12);
+    const report = await readTrace([...rows, rows[2], candidateStage({ agent: 'b', connection: 'pc-12', stage: 'returned', atEpochMs: 34 })], []);
+    expect(report.iceApplications).toMatchObject([{ answerer: null, offerer: { applications: [] } }]);
+});
+
+it('reports first observed ICE and DTLS connectivity only for the matching native connection', async () => {
+    interface State {
+        readonly id: string;
+        readonly atEpochMs: number;
+        readonly ice: string;
+        readonly dtls: string;
+    }
+    function state({ id, atEpochMs, ice, dtls }: State) {
+        const observed = (value: string) => ({ status: 'observed', value });
+        return diagnostic('b', {
+            ...inbound,
+            kind: 'native-state',
+            atEpochMs,
+            native: {
+                identity: nativeIdentity(id),
+                state: { iceConnectionState: observed(ice), dtlsState: observed(dtls) }
+            }
+        });
+    }
+    const report = await readTrace([
+        ...generationRows('new', 30, 12),
+        state({ id: 'pc-9', atEpochMs: 20, ice: 'connected', dtls: 'connected' }),
+        state({ id: 'pc-12', atEpochMs: 33, ice: 'connected', dtls: 'connected' }),
+        state({ id: 'pc-12', atEpochMs: 32, ice: 'completed', dtls: 'connecting' }),
+        state({ id: 'pc-12', atEpochMs: 31, ice: 'checking', dtls: 'new' })
+    ], []);
+    expect(report.iceApplications).toMatchObject([{
+        answerer: { iceConnectedAtEpochMs: 32, dtlsConnectedAtEpochMs: 33 },
+        offerer: { iceConnectedAtEpochMs: null, dtlsConnectedAtEpochMs: null }
+    }]);
+});

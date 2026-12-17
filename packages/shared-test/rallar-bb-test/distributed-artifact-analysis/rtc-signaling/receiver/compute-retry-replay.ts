@@ -1,90 +1,18 @@
-import { isApiJsonObject, type ApiJsonValue } from '../../../../../shared/api/api-json-value.ts';
-import {
-    isNonnegativeInteger,
-    isNonnegativeNumber
-} from '../../../browser/diagnostic-recording/routine-diagnostic-values.ts';
+import { isNonnegativeNumber } from '../../../browser/diagnostic-recording/routine-diagnostic-values.ts';
 import type { RtcSignalingTrace } from '../compute-rtc-signaling-trace.ts';
-import { unique } from '../rtc-answer-timing.ts';
+import { difference, unique, type AnswerTiming } from '../rtc-answer-timing.ts';
+import { decodeRetryReplay, type CompleteReplay } from './decode-retry-replay.ts';
 import type { EndpointGenerations } from './endpoint-generations.ts';
 import {
+    boundaryOffsetMs,
     computeRetryHoldMs,
+    isBoundaryMode,
     isRetryReplayTarget,
+    RETIREMENT_MS,
+    retryUsesFreshOffer,
     type RetryReplayHold,
     type RetryReplayReport
 } from './retry-replay-report.ts';
-
-function readHold(value: ApiJsonValue | undefined): RetryReplayHold | null | undefined {
-    if (value === null) {
-        return null;
-    }
-    if (!isApiJsonObject(value) || Object.keys(value).length !== 4) {
-        return;
-    }
-    const { startedAtEpochMs, releasedAtEpochMs, requestedMs, heldMs } = value;
-    if (
-        isNonnegativeInteger(startedAtEpochMs) && isNonnegativeInteger(releasedAtEpochMs) &&
-        isNonnegativeInteger(requestedMs) && isNonnegativeNumber(heldMs)
-    ) {
-        return { startedAtEpochMs, releasedAtEpochMs, requestedMs, heldMs };
-    }
-}
-
-interface CompleteReplay extends RetryReplayReport {
-    retryOfferGeneration: number;
-    retryAnswerGeneration: number;
-    retryOfferHold: RetryReplayHold;
-    retryAnswerHold: RetryReplayHold;
-}
-
-function readReport(
-    journal: string,
-    mode: RetryReplayReport['mode']
-): CompleteReplay | 'invalidJournals' | 'partial' | 'unselected' {
-    let row: ApiJsonValue;
-    try {
-        row = JSON.parse(journal);
-    }
-    catch {
-        return 'invalidJournals';
-    }
-    if (row === null) {
-        return 'unselected';
-    }
-    if (!isApiJsonObject(row) || Object.keys(row).length !== 8 || row.mode !== mode) {
-        return 'invalidJournals';
-    }
-    const {
-        firstOfferGeneration,
-        firstAnswerGeneration,
-        suppressedAtEpochMs,
-        retryOfferGeneration,
-        retryAnswerGeneration
-    } = row;
-    const retryOfferHold = readHold(row.retryOfferHold);
-    const retryAnswerHold = readHold(row.retryAnswerHold);
-    if (
-        !isNonnegativeInteger(firstOfferGeneration) || !isNonnegativeInteger(firstAnswerGeneration) ||
-        !isNonnegativeInteger(suppressedAtEpochMs) ||
-        (retryOfferGeneration !== null && !isNonnegativeInteger(retryOfferGeneration)) ||
-        (retryAnswerGeneration !== null && !isNonnegativeInteger(retryAnswerGeneration)) ||
-        retryOfferHold === undefined || retryAnswerHold === undefined
-    ) {
-        return 'invalidJournals';
-    }
-    if (retryOfferGeneration === null || retryAnswerGeneration === null || !retryOfferHold || !retryAnswerHold) {
-        return 'partial';
-    }
-    return {
-        mode,
-        firstOfferGeneration,
-        firstAnswerGeneration,
-        suppressedAtEpochMs,
-        retryOfferGeneration,
-        retryAnswerGeneration,
-        retryOfferHold,
-        retryAnswerHold
-    };
-}
 
 export interface RetryReplayAnalysis {
     readonly mode: RetryReplayReport['mode'];
@@ -105,7 +33,7 @@ export function computeRetryReplay(
     const samples: NonNullable<ReturnType<typeof measure>>[] = [];
     const counts = { journals: journals.size, unselected: 0, invalidJournals: 0, partial: 0, unmatched: 0 };
     for (const [agent, journal] of journals) {
-        const report = readReport(journal, mode);
+        const report = decodeRetryReplay(journal, mode);
         if (typeof report === 'string') {
             counts[report]++;
             continue;
@@ -132,6 +60,46 @@ function measured(hold: RetryReplayHold, stage: 'offer' | 'answer', report: Retr
     return requestedMs === expected && releasedAtEpochMs >= startedAtEpochMs &&
         Math.abs(releasedAtEpochMs - startedAtEpochMs - heldMs) <= 10 &&
         (expected === 0 ? heldMs === 0 : heldMs >= expected - 2 && heldMs <= expected + 1000);
+}
+
+interface AnswererMatch {
+    readonly report: CompleteReplay;
+    readonly initial: AnswerTiming;
+    readonly timing: AnswerTiming;
+    readonly retry: EndpointGenerations;
+}
+
+function matchesAnswerer({ report, initial, timing, retry }: AnswererMatch): boolean {
+    const { mode, retryOfferHold, retryAnswerHold } = report;
+    const retirement = initial.answerer?.retiringAtEpochMs;
+    const start = timing.answerer?.startedAtEpochMs;
+    if (start == null) {
+        return false;
+    }
+    const retryRetirement = timing.answerer?.retiringAtEpochMs;
+    const activeAtRelease = retryRetirement == null || retryRetirement > retryAnswerHold.releasedAtEpochMs;
+    if (retryUsesFreshOffer(mode)) {
+        if (retry.answerGenerationChange !== 'different' || retirement == null || start <= retirement) {
+            return false;
+        }
+        // The answerer can renew automatically while the offerer still holds its retry.
+        return mode === 'fresh' || (retryOfferHold.releasedAtEpochMs > retirement && activeAtRelease);
+    }
+    if (
+        initial.answerer?.startedAtEpochMs !== start || retryRetirement !== retirement ||
+        !retry.reuseSelected || retry.answerGenerationChange !== 'same'
+    ) {
+        return false;
+    }
+    if (mode === 'near') {
+        return retirement != null && retirement >= timing.submittedAtEpochMs &&
+            retirement - timing.submittedAtEpochMs <= 5000;
+    }
+    // A successful connection can cancel the watchdog. A before trial need not retire.
+    return mode === 'before'
+        ? activeAtRelease
+        : retirement != null && retirement > timing.submittedAtEpochMs &&
+            retirement < retryAnswerHold.releasedAtEpochMs;
 }
 
 function measure(trace: RtcSignalingTrace, agent: string, report: CompleteReplay) {
@@ -163,7 +131,10 @@ function measure(trace: RtcSignalingTrace, agent: string, report: CompleteReplay
         return;
     }
     const retirement = initial.answerer?.retiringAtEpochMs;
-    const start = timing.answerer?.startedAtEpochMs;
+    const start = initial.answerer?.startedAtEpochMs;
+    const deadline = start == null ? null : start + RETIREMENT_MS;
+    const release = retryAnswerHold.releasedAtEpochMs;
+    const releaseMinusDeadlineMs = difference(release, deadline);
     const remainingAtSubmissionMs = retirement == null ? null : retirement - timing.submittedAtEpochMs;
     const exposure = measured(retryOfferHold, 'offer', report) && measured(retryAnswerHold, 'answer', report) &&
         isRetryReplayTarget(firstOfferGeneration, firstAnswerGeneration, suppressedAtEpochMs) &&
@@ -173,13 +144,11 @@ function measure(trace: RtcSignalingTrace, agent: string, report: CompleteReplay
         timing.submittedAtEpochMs <= retryAnswerHold.startedAtEpochMs &&
         (timing.receivedAtEpochMs === null || timing.receivedAtEpochMs >= retryAnswerHold.releasedAtEpochMs) &&
         (retry.appliedAtEpochMs === null || retry.appliedAtEpochMs >= retryAnswerHold.releasedAtEpochMs) &&
-        retryAnswerHold.requestedMs > 0 && (report.mode === 'near' || retryOfferHold.requestedMs > 0);
-    const verified = exposure && (report.mode === 'near'
-        ? start != null && initial.answerer?.startedAtEpochMs === start &&
-            timing.answerer?.retiringAtEpochMs === retirement &&
-            retry.reuseSelected && retry.answerGenerationChange === 'same' && remainingAtSubmissionMs !== null &&
-            remainingAtSubmissionMs >= 0 && remainingAtSubmissionMs <= 5000
-        : retry.answerGenerationChange === 'different' && retirement != null && start != null && start > retirement);
+        retryAnswerHold.requestedMs > 0 && (!retryUsesFreshOffer(report.mode) || retryOfferHold.requestedMs > 0);
+    const verified = exposure && matchesAnswerer({ report, initial, timing, retry }) &&
+        (!isBoundaryMode(report.mode) ||
+            (releaseMinusDeadlineMs !== null &&
+                Math.abs(releaseMinusDeadlineMs - boundaryOffsetMs(report.mode)) <= 100));
     const replacement = trace.endpointGenerations.find((row) =>
         row.negotiationIndex === retry.replacementNegotiationIndex
     );
@@ -191,6 +160,10 @@ function measure(trace: RtcSignalingTrace, agent: string, report: CompleteReplay
         retryOfferHold,
         retryAnswerHold,
         remainingAtSubmissionMs,
+        releaseMinusDeadlineMs,
+        releaseMinusOriginalRetirementMs: difference(release, retirement),
+        applicationMinusDeadlineMs: difference(retry.appliedAtEpochMs, deadline),
+        applicationMinusOriginalRetirementMs: difference(retry.appliedAtEpochMs, retirement),
         answerGenerationChange: retry.answerGenerationChange,
         reuseSelected: retry.reuseSelected,
         applicationMinusAnswererRetirementMs: timing.applicationMinusAnswererRetirementMs,

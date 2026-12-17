@@ -2,6 +2,7 @@ import { existsSync, readFileSync, writeFileSync } from 'node:fs';
 import { readFile } from 'node:fs/promises';
 import { join } from 'node:path';
 import type { Page } from 'playwright';
+import { retryModeForAgent } from '../../../../packages/shared-test/rallar-bb-test/distributed-artifact-analysis/rtc-signaling/receiver/retry-replay-report.ts';
 
 import {
     measureBrowserClaim,
@@ -88,7 +89,7 @@ export async function installBrowserDelays(page: Page, config: HeadlessWorkerCon
         readLocalFleetStorage(config);
         await page.addInitScript((mode) => {
             Object.defineProperty(window, '__retryMode', { value: mode });
-        }, retry);
+        }, retryModeForAgent(retry, agentId));
         return;
     }
     const mode = readAnswerDelayMode();

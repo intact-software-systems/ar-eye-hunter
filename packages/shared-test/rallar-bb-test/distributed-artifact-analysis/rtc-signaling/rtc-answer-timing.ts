@@ -30,18 +30,17 @@ export class RtcAnswerTiming {
     private readonly lifetime = new Map<string, BrowserSample[]>();
 
     record(sample: BrowserSample): void {
-        const { agentId, data } = sample;
-        const { kind, localSessionId, peerSessionId, service } = data;
+        const { data } = sample;
+        const { kind, service } = data;
         const snapshot = kind === 'service-peer-observation' && isApiJsonObject(service)
             ? service.native
             : kind === 'native-lifetime' && data.action === 'retiring'
             ? data.native
             : undefined;
-        const connection = isApiJsonObject(snapshot) ? connectionId(snapshot.identity) : null;
-        if (!connection) {
+        const key = isApiJsonObject(snapshot) ? nativeLifetimeKey(sample, snapshot.identity) : null;
+        if (!key) {
             return;
         }
-        const key = JSON.stringify([agentId, localSessionId, peerSessionId, connection]);
         const samples = this.lifetime.get(key) ?? [];
         samples.push(sample);
         this.lifetime.set(key, samples);
@@ -59,12 +58,12 @@ export class RtcAnswerTiming {
         }
         const received = unique(receipts)?.atEpochMs ?? null;
         const answerer = this.attempt(
-            unique(descriptions.filter(({ data }) => data.signalType === 'Offer')),
+            answerDescription(descriptions, 'Offer'),
             submission.atEpochMs
         );
         const offerer = received === null
             ? null
-            : this.attempt(unique(descriptions.filter(({ data }) => data.signalType === 'Answer')), received);
+            : this.attempt(answerDescription(descriptions, 'Answer'), received);
         return {
             generation: submission.generation,
             submittedAtEpochMs: submission.atEpochMs,
@@ -86,15 +85,14 @@ export class RtcAnswerTiming {
         if (!description) {
             return null;
         }
-        const { data, agentId, atEpochMs } = description;
+        const { data, atEpochMs } = description;
         if (data.signalType === 'Offer' ? atEpochMs > transportAtEpochMs : atEpochMs < transportAtEpochMs) {
             return null;
         }
-        const connection = connectionId(data.nativeIdentity);
-        if (!connection || data.capturedPeerConnection !== true || data.currentPeerConnection !== true) {
+        const key = nativeLifetimeKey(description, data.nativeIdentity);
+        if (!key || data.capturedPeerConnection !== true || data.currentPeerConnection !== true) {
             return null;
         }
-        const key = JSON.stringify([agentId, data.localSessionId, data.peerSessionId, connection]);
         const samples = this.lifetime.get(key) ?? [];
         const retirements = samples.filter((sample) => sample.data.kind === 'native-lifetime');
         const services = samples.filter((sample) => sample.data.kind === 'service-peer-observation').map((sample) =>
@@ -138,6 +136,18 @@ export class RtcAnswerTiming {
     }
 }
 
+export function answerDescription(
+    descriptions: readonly BrowserSample[],
+    signalType: 'Offer' | 'Answer'
+): BrowserSample | null {
+    return unique(descriptions.filter(({ data }) => data.signalType === signalType));
+}
+
+export function nativeLifetimeKey({ agentId, data }: BrowserSample, identity: ApiJsonValue | undefined): string | null {
+    const connection = connectionId(identity);
+    return connection ? JSON.stringify([agentId, data.localSessionId, data.peerSessionId, connection]) : null;
+}
+
 export function connectionId(identity: ApiJsonValue | undefined): string | null {
     if (
         !isApiJsonObject(identity) || !isApiJsonObject(identity.channelId) ||
@@ -156,7 +166,7 @@ export function unique<T>(rows: readonly T[]): T | null {
     return rows.length === 1 ? rows[0] : null;
 }
 
-function difference(received: number | null, at: number | null | undefined): number | null {
+export function difference(received: number | null, at: number | null | undefined): number | null {
     return received === null || at == null ? null : received - at;
 }
 

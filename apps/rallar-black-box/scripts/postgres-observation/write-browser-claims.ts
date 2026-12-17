@@ -1,5 +1,9 @@
 import { writeFile } from 'node:fs/promises';
 import { dirname, join } from 'node:path';
+import {
+    retryModeForAgent,
+    type RetryReplayReport
+} from '../../../../packages/shared-test/rallar-bb-test/distributed-artifact-analysis/rtc-signaling/receiver/retry-replay-report.ts';
 import { readRetryReplayMode } from './create-browser-claim-probe.ts';
 import type { RetryReplay } from './retry-replay.ts';
 
@@ -7,7 +11,7 @@ import type { BrowserClaimEvent } from '@shared-test/rallar-bb-test/distributed-
 
 declare global {
     interface Window {
-        readonly __retryMode?: 'near' | 'fresh';
+        readonly __retryMode?: RetryReplayReport['mode'];
         readonly __readRetryReplay?: () => ReturnType<RetryReplay['snapshot']>;
         readonly __readBrowserClaims?: () => readonly BrowserClaimEvent[];
     }
@@ -44,7 +48,7 @@ export async function writeBrowserClaims(
     const mode = readRetryReplayMode(process.env);
     if (mode) {
         const replay = await page.evaluate(() => window.__readRetryReplay?.());
-        if (replay === undefined || (replay !== null && replay.mode !== mode)) {
+        if (replay === undefined || (replay !== null && replay.mode !== retryModeForAgent(mode, agentId))) {
             throw new Error('Missing or mismatched retry observation');
         }
         await writeFile(join(dirname(file), 'retry-' + agentId + '.json'), JSON.stringify(replay), {

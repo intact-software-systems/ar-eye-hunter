@@ -88,7 +88,7 @@ export function resolveSignalDecision(data: ApiJsonObject): SignalDecision | und
     }
     return undefined;
 }
-interface SignalTransport {
+export interface SignalTransport {
     readonly observation: Observation;
     readonly generation: number;
     readonly key: string;

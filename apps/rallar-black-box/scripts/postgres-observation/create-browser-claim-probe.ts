@@ -1,5 +1,6 @@
 import { isAbsolute, join } from 'node:path';
 import type { Plugin } from 'vite';
+import { isRetryReplayPlan } from '../../../../packages/shared-test/rallar-bb-test/distributed-artifact-analysis/rtc-signaling/receiver/retry-replay-report.ts';
 
 // A NEW row in cleanup can only have matched expiry. The other removal paths can also remove an expired
 // row explicitly, so a disappearance alone never proves expiry.
@@ -59,7 +60,7 @@ export function readRetryReplayMode(environment: NodeJS.ProcessEnv) {
         return;
     }
     if (
-        (mode !== 'near' && mode !== 'fresh') ||
+        !isRetryReplayPlan(mode) ||
         environment.RALLAR_BLACK_BOX_SCHEDULING_DELAY !== 'dispatch-control' ||
         environment.RALLAR_BLACK_BOX_ANSWER_DELAY !== undefined ||
         environment.RALLAR_BLACK_BOX_GROUP_READ_REPLAY !== undefined ||

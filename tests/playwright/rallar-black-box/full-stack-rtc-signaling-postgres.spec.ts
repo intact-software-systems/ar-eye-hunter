@@ -29,7 +29,7 @@ import { writeDistributedRunArtifactAnalysis } from '../../../apps/rallar-black-
 import { computeRtcPoolPressure } from '../../../packages/shared-test/rallar-bb-test/distributed-artifact-analysis/rtc-signaling/compute-rtc-pool-pressure.ts';
 import type { RtcSignalingTrace } from '../../../packages/shared-test/rallar-bb-test/distributed-artifact-analysis/rtc-signaling/compute-rtc-signaling-trace.ts';
 import { computeRtcTeardownReport } from '../../../packages/shared-test/rallar-bb-test/distributed-artifact-analysis/rtc-signaling/compute-rtc-teardown-report.ts';
-import { computeRetryReplay } from '../../../packages/shared-test/rallar-bb-test/distributed-artifact-analysis/rtc-signaling/receiver/compute-retry-replay.ts';
+import { computeRetryFleet } from '../../../packages/shared-test/rallar-bb-test/distributed-artifact-analysis/rtc-signaling/receiver/compute-retry-fleet.ts';
 import { computeRtcTransactions } from '../../../packages/shared-test/rallar-bb-test/distributed-artifact-analysis/rtc-signaling/transactions/compute-rtc-transactions.ts';
 import { AL_VOLATILE_STORE_EVICTION_INTERVAL_MS } from '../../../packages/shared/alm/ALStoreRetention.ts';
 import { isApiJsonObject, type ApiJsonValue } from '../../../packages/shared/api/api-json-value.ts';
@@ -211,13 +211,15 @@ test('measures 75-agent signaling across three API replicas sharing PostgreSQL',
                     observations.set(agent, await readFile(join(storage, file), 'utf8'));
                 }
             }
-            const report = computeRetryReplay(trace, observations, replay);
+            const report = computeRetryFleet(trace, observations, replay);
             await writeFile(join(storage, 'analysis', 'rtc-retry.json'), JSON.stringify(report, null, 2), {
                 mode: 0o600
             });
             expect(observations.size, 'Missing retry observations').toBe(expectedAgents.length);
-            expect(report.invalidJournals, 'Invalid retry observations').toBe(0);
-            expect(report.verified, 'Missing verified retry exposure').toBeGreaterThan(0);
+            for (const arm of 'arms' in report ? report.arms : [report]) {
+                expect(arm.invalidJournals, 'Invalid retry observations for ' + arm.mode).toBe(0);
+                expect(arm.verified, 'Missing verified retry exposure for ' + arm.mode).toBeGreaterThan(0);
+            }
         }
         expect(expectedAgents.filter((id) => !journals.has('browser-claims-' + id + '.jsonl'))).toEqual([]);
         const selected = trace.answerReceivers.filter((row) => row.inbound?.claim?.firstSelectorDelayAtEpochMs != null);

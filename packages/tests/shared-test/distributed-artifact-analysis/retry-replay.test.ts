@@ -55,7 +55,7 @@ function exchange(startedAtEpochMs: number, submittedAtEpochMs: number) {
     };
 }
 
-function trace(reused = true) {
+function trace(reused = true, freshStart = 34000) {
     const first = {
         negotiationIndex: 0,
         offerGeneration: 1000,
@@ -72,22 +72,115 @@ function trace(reused = true) {
         ...first,
         negotiationIndex: 1,
         offerGeneration: 31000,
-        answerGeneration: reused ? 3000 : 34000,
+        answerGeneration: reused ? 3000 : freshStart,
         previousNegotiationIndex: 0,
         answerGenerationChange: reused ? 'same' : 'different',
         reuseSelected: reused,
-        remainingAtSubmissionMs: reused ? 1600 : 29600
+        remainingAtSubmissionMs: reused ? 1600 : 29950
     } as const;
     return {
         ...computeRtcSignalingTrace({ runId: 'run', events: [], timings: [] }),
         endpointGenerations: [first, retry],
-        negotiations: [exchange(3000, 3500), reused ? exchange(3000, 31400) : exchange(34000, 34400)]
+        negotiations: [exchange(3000, 3500), reused ? exchange(3000, 31400) : exchange(freshStart, freshStart + 50)]
     };
 }
 
 function journals(report: RetryReplayReport) {
     return new Map([['private-a', JSON.stringify(report)]]);
 }
+
+const before: RetryReplayReport = { ...near, mode: 'before', retryAnswerHold: hold(31500, 32600) };
+const after: RetryReplayReport = { ...near, mode: 'after', retryAnswerHold: hold(31500, 33400) };
+const renewed: RetryReplayReport = {
+    ...fresh,
+    mode: 'renewed',
+    retryAnswerGeneration: 33200,
+    retryOfferHold: hold(31000, 33150),
+    retryAnswerHold: hold(33300, 33400)
+};
+
+it('retains before trials when retirement is absent or application crosses the actual retirement', () => {
+    const t = trace();
+    const [first, retry] = t.endpointGenerations;
+    const negotiations = t.negotiations.map((row) => ({
+        ...row,
+        answerTiming: {
+            ...row.answerTiming,
+            answerer: { ...row.answerTiming.answerer, retiringAtEpochMs: null }
+        }
+    }));
+    expect(computeRetryReplay({ ...t, negotiations }, journals(before), 'before').samples[0]).toMatchObject({
+        verified: true,
+        releaseMinusDeadlineMs: -400,
+        releaseMinusOriginalRetirementMs: null,
+        applicationMinusDeadlineMs: null,
+        applicationMinusOriginalRetirementMs: null
+    });
+    for (const row of t.negotiations) {
+        row.answerTiming.answerer.retiringAtEpochMs = 33010;
+    }
+    const endpointGenerations = [first, { ...retry, appliedAtEpochMs: 33020 }];
+    expect(computeRetryReplay({ ...t, endpointGenerations }, journals(before), 'before').samples[0]).toMatchObject({
+        verified: true,
+        releaseMinusDeadlineMs: -400,
+        releaseMinusOriginalRetirementMs: -410,
+        applicationMinusDeadlineMs: 20,
+        applicationMinusOriginalRetirementMs: 10
+    });
+});
+
+it('matches after and renewed on answer release despite different answering setups', () => {
+    for (const report of [after, renewed]) {
+        const t = trace(report === after, 33200);
+        expect(computeRetryReplay(t, journals(report), report.mode).samples[0]).toMatchObject({
+            verified: true,
+            releaseMinusDeadlineMs: 400,
+            releaseMinusOriginalRetirementMs: 400,
+            applicationMinusDeadlineMs: null
+        });
+    }
+});
+
+it('requires strict ordering with the original retirement, including the renewed offer release', () => {
+    for (const [report, at] of [[before, 32600], [after, 33400], [renewed, 33150]] as const) {
+        const t = trace(report !== renewed, 33200);
+        for (const row of t.negotiations) {
+            if (row.answerTiming.generation === 3000) {
+                row.answerTiming.answerer.retiringAtEpochMs = at;
+            }
+        }
+        expect(computeRetryReplay(t, journals(report), report.mode).verified).toBe(0);
+    }
+});
+
+it.each([[33008, 1], [33009, 0], [33010, 0]])(
+    'qualifies automatic renewal before offer release only when setup strictly follows retirement at %i',
+    (retirement, verified) => {
+        const t = trace(false, 33009);
+        t.negotiations[0].answerTiming.answerer.retiringAtEpochMs = retirement;
+        t.negotiations[1] = exchange(33009, 33200);
+        const report = { ...renewed, retryAnswerGeneration: 33009 };
+        expect(computeRetryReplay(t, journals(report), 'renewed').verified).toBe(verified);
+    }
+);
+
+it('excludes renewed controls that retire by their answer release', () => {
+    const retired = trace(false, 33200);
+    retired.negotiations[1].answerTiming.answerer.retiringAtEpochMs = 33400;
+    expect(computeRetryReplay(retired, journals(renewed), 'renewed').verified).toBe(0);
+});
+
+it('bounds release error against observed setup start independently of the generation used for scheduling', () => {
+    for (const offset of [-101, -100, 100, 101]) {
+        const t = trace();
+        for (const row of t.negotiations) {
+            row.answerTiming.answerer.startedAtEpochMs += offset;
+        }
+        const sample = computeRetryReplay(t, journals(after), 'after').samples[0];
+        expect(sample.releaseMinusDeadlineMs).toBe(400 - offset);
+        expect(sample.verified).toBe(Math.abs(offset) <= 100);
+    }
+});
 
 it('verifies observed physical reuse and fresh controls independently of success or application', () => {
     for (const report of [near, fresh]) {

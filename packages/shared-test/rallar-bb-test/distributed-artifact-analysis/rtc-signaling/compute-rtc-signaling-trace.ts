@@ -22,6 +22,7 @@ import {
 import { traceEndpointGenerations, type EndpointGenerations } from './receiver/endpoint-generations.ts';
 import { RtcAnswerReceivers, type AnswerReceiver } from './receiver/rtc-answer-receivers.ts';
 import { RtcAnswerTiming, unique, type AnswerTiming } from './rtc-answer-timing.ts';
+import { RtcIceApplications, type IceApplications } from './rtc-ice-applications.ts';
 
 export interface RtcSignalingTraceInput {
     readonly runId: string;
@@ -44,17 +45,9 @@ export interface Negotiation {
     readonly answer: Direction;
 }
 
-interface IceCandidateEvidence {
-    readonly sender: string;
-    readonly recipient: string;
-    readonly generation: number;
-    readonly key: string;
-    readonly message: Message;
-}
-
 interface BrowserEvidence {
+    readonly iceApplications: RtcIceApplications;
     readonly answerTiming: RtcAnswerTiming;
-    readonly candidates: Map<string, IceCandidateEvidence>;
     readonly agents: Map<string, Set<string>>;
     readonly layouts: Map<string, number>;
     readonly negotiations: Map<string, Negotiation>;
@@ -81,6 +74,7 @@ interface TracedIceCandidate extends TracedMessage {
 }
 
 export interface RtcSignalingTrace {
+    readonly iceApplications: readonly IceApplications[];
     readonly endpointGenerations: readonly EndpointGenerations[];
     readonly answerReceivers: readonly AnswerReceiver[];
     readonly observedQueue: readonly ObservedQueue[];
@@ -97,8 +91,8 @@ export interface RtcSignalingTrace {
 export function computeRtcSignalingTrace(input: RtcSignalingTraceInput): RtcSignalingTrace {
     const evidence: BrowserEvidence = {
         answerTiming: new RtcAnswerTiming(),
+        iceApplications: new RtcIceApplications(),
         agents: new Map(),
-        candidates: new Map(),
         layouts: new Map(),
         negotiations: new Map(),
         pairs: new Map()
@@ -126,7 +120,7 @@ export function computeRtcSignalingTrace(input: RtcSignalingTraceInput): RtcSign
         offer: toDirection(exchange.offer),
         answer: toDirection(exchange.answer)
     }));
-    const iceCandidates = Array.from(evidence.candidates.values(), (candidate) => ({
+    const iceCandidates = Array.from(evidence.iceApplications.candidates.values(), (candidate) => ({
         sender: resolveAgent(evidence, candidate.sender),
         recipient: resolveAgent(evidence, candidate.recipient),
         generation: candidate.generation,
@@ -138,11 +132,13 @@ export function computeRtcSignalingTrace(input: RtcSignalingTraceInput): RtcSign
     );
     const answerReceivers = negotiations.map((exchange, index) => receivers.measure(index, exchange, exchanges[index]))
         .filter((row) => row !== null);
+    const endpointGenerations = traceEndpointGenerations(exchanges, negotiations, answerReceivers);
     return {
         malformedRows,
         ...coverage,
         answerReceivers,
-        endpointGenerations: traceEndpointGenerations(exchanges, negotiations, answerReceivers),
+        endpointGenerations,
+        iceApplications: evidence.iceApplications.trace(endpointGenerations, exchanges, negotiations),
         observedQueue: computeObservedQueue({ negotiations, iceCandidates }, drains),
         iceCandidates,
         summary: {
@@ -205,23 +201,14 @@ function recordSignal(evidence: BrowserEvidence, sample: BrowserSample): void {
     ) {
         return;
     }
+    evidence.iceApplications.recordNative(sample);
     evidence.answerTiming.record(sample);
     const sending = kind === 'signal-transport' && disposition !== 'receipt';
     const [source, target] = sending ? [local, peer] : [peer, local];
     const layoutVersion = evidence.layouts.get(agentId);
     const transport = kind === 'signal-transport' ? decodeTransport(sample, source, layoutVersion) : undefined;
     if (signalType === 'IceCandidate' && transport) {
-        const { key, observation, generation } = transport;
-        const identity = JSON.stringify([source, target, generation, key]);
-        const candidate: IceCandidateEvidence = evidence.candidates.get(identity) ?? {
-            sender: source,
-            recipient: target,
-            generation,
-            key,
-            message: { transport: [], server: [] }
-        };
-        candidate.message.transport.push(observation);
-        evidence.candidates.set(identity, candidate);
+        evidence.iceApplications.recordTransport(source, target, transport);
         recordAgent(evidence, local, agentId);
         return;
     }
@@ -266,7 +253,7 @@ function indexMessages(evidence: BrowserEvidence) {
     function add(key: string, entry: ServerJoin): void {
         joins.set(key, joins.has(key) ? null : entry);
     }
-    for (const { key, message, sender, recipient } of evidence.candidates.values()) {
+    for (const { key, message, sender, recipient } of evidence.iceApplications.candidates.values()) {
         evidence.pairs.delete(JSON.stringify([sender, recipient].sort()));
         add(key, { message, target: recipient });
     }

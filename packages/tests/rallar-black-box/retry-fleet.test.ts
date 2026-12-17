@@ -2,6 +2,9 @@ import { mkdtemp, readFile, rm } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { expect, it, vi } from 'vitest';
+import { computeRtcSignalingTrace } from '../../../packages/shared-test/rallar-bb-test/distributed-artifact-analysis/rtc-signaling/compute-rtc-signaling-trace.ts';
+import { computeRetryFleet } from '../../../packages/shared-test/rallar-bb-test/distributed-artifact-analysis/rtc-signaling/receiver/compute-retry-fleet.ts';
+import { retryModeForAgent } from '../../../packages/shared-test/rallar-bb-test/distributed-artifact-analysis/rtc-signaling/receiver/retry-replay-report.ts';
 
 import { readRetryReplayMode } from '../../../apps/rallar-black-box/scripts/postgres-observation/create-browser-claim-probe.ts';
 import { writeBrowserClaims } from '../../../apps/rallar-black-box/scripts/postgres-observation/write-browser-claims.ts';
@@ -43,4 +46,29 @@ it('preserves an untargeted page separately from a missing replay observation', 
     vi.stubGlobal('window', { __readBrowserClaims: () => [] });
     await expect(writeBrowserClaims(page, 'controller-02', directory)).rejects.toThrow();
     expect(await readFile(join(storage, 'browser-claims-controller-02.jsonl'), 'utf8')).toBe('');
+});
+
+it('rotates the three treatments inside every runner and across each browser position', () => {
+    for (let index = 1; index <= 75; index++) {
+        const id = 'controller-' + String(index).padStart(2, '0');
+        const modes = (['boundary-0', 'boundary-1', 'boundary-2'] as const).map((plan) => {
+            expect(readRetryReplayMode({ ...fleet, RALLAR_BLACK_BOX_RETRY_REPLAY: plan })).toBe(plan);
+            return retryModeForAgent(plan, id);
+        });
+        expect(modes.sort()).toEqual(['after', 'before', 'renewed']);
+        expect(retryModeForAgent('boundary-0', id)).toBe(['before', 'after', 'renewed'][(index - 1) % 3]);
+    }
+    expect(() => retryModeForAgent('boundary-1', 'controller-76')).toThrow();
+});
+
+it('counts unselected and misassigned journals against their assigned arm even when another arm is missing', () => {
+    const trace = computeRtcSignalingTrace({ runId: 'test', events: [], timings: [] });
+    const journals = new Map([['controller-01', 'null'], ['controller-02', '{"mode":"before"}']]);
+    expect(computeRetryFleet(trace, journals, 'boundary-1')).toMatchObject({
+        arms: [
+            { mode: 'before', journals: 0 },
+            { mode: 'after', journals: 1, unselected: 1 },
+            { mode: 'renewed', journals: 1, invalidJournals: 1 }
+        ]
+    });
 });
