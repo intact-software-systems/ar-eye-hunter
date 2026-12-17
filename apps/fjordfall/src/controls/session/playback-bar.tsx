@@ -1,64 +1,191 @@
+import {
+    Camera,
+    Menu,
+    RotateCcw,
+    Volume2,
+    VolumeX
+} from 'lucide-react';
+import { useState } from 'react';
+
 import { effectRadius, type RainbowBridgeControl } from '../../abilities/world-effect.ts';
 import { QuickMessages } from '../../multiplayer/quick-messages.tsx';
 import { bridgeReach } from '../../play/rainbow-bridge.ts';
-import { SessionBar } from '../actions/session-bar.tsx';
+import { useResidentChoice } from '../../terrain/resident-choice.tsx';
+import { PlayControls, TrialInstructions } from '../actions/session-bar.tsx';
+import { shotLabels, TripShots } from '../album/trip-shots.tsx';
 import { CompanionMenu } from '../encounters/companion-menu.tsx';
 import { InviteResident } from '../encounters/invite-resident.tsx';
 import { ExplorationMap } from '../map/exploration-map.tsx';
-import type { PlayControls } from '../play-session.tsx';
+import type * as PlaySession from '../play-session.tsx';
+import { useSoundSettings } from '../settings/device-settings.tsx';
+import { usePlayDialog } from './use-play-dialog.ts';
 
-interface PlaybackControls extends PlayControls {
+interface PlaybackControls extends PlaySession.PlayControls {
     readonly rate: number;
     readonly speed: (value: 0 | .25 | 1) => void;
 }
 
-export function PlaybackBar({ props, session, canAdjust, replay, rate, speed }: PlaybackControls) {
+export function PlaybackBar(controls: PlaybackControls) {
+    const { props, session, canAdjust, replay, rate } = controls;
     const { studio } = props;
     const { input, hud } = session;
     const { world, testing } = props.demo ?? studio.snapshot();
+    const { sound } = useSoundSettings();
+    const reset = () => studio.room && !testing ? studio.room.setPlaying(true) : replay();
     return (
-        <SessionBar
-            backHome={props.backHome}
-            studio={studio}
-            hud={hud}
-            restart={replay}
+        <>
+            <div className="hud top">
+                {canAdjust && <PlayMenu {...controls} />}
+                {props.backHome
+                    ? <button onClick={props.backHome}>Back home</button>
+                    : <PlayControls studio={studio} reset={canAdjust ? undefined : reset} />}
+                {!canAdjust && <Mute />}
+                {rate !== 0 && <EffectButton session={session} />}
+                {rate !== 0 && hud.trip && hud.trip.shot !== 'Steady' && (
+                    <button
+                        aria-description={shotLabels[hud.trip.shot]}
+                        onClick={() => session.selectShot('Steady')}
+                    >
+                        {hud.trip.shot === 'Arrival' || hud.trip.shot === 'Awakening' ? 'Skip' : 'Steady'}
+                    </button>
+                )}
+                {studio.room && !testing && <QuickMessages room={studio.room} />}
+                <TrialInstructions studio={studio} hud={hud} muted={sound.muted} />
+            </div>
+            <div className="hud play-navigation">
+                {canAdjust && !world.game && rate !== 0 && (
+                    <ExplorationMap input={input} world={world} navigation={input.navigation} />
+                )}
+                {session.companion && (rate !== 0 || session.companion.forgetFailed) && (
+                    <CompanionMenu state={session.companion} />
+                )}
+                {canAdjust && session.resident && rate !== 0 && (
+                    <InviteResident
+                        name={session.resident}
+                        objects={world.objects}
+                        input={input}
+                        invite={session.invite}
+                        invitedTo={hud.invitedTo}
+                    />
+                )}
+            </div>
+        </>
+    );
+}
+
+function PlayMenu(controls: PlaybackControls) {
+    const { props, session, rate } = controls;
+    const { hud, input } = session;
+    const [panel, show] = useState<'menu' | 'shots'>();
+    const close = () => show(undefined);
+    return (
+        <>
+            <button
+                aria-label="Play menu"
+                title="Play menu"
+                aria-haspopup="dialog"
+                onClick={(event) => {
+                    event.currentTarget.focus();
+                    show('menu');
+                }}
+            >
+                <Menu />
+            </button>
+            {panel === 'menu' && <PlayOptions {...controls} close={close} shots={() => show('shots')} />}
+            {panel === 'shots' && hud.trip && rate !== 0 && (
+                <TripShots
+                    trip={hud.trip}
+                    select={session.selectShot}
+                    input={input}
+                    objects={props.studio.snapshot().world.objects}
+                    focus={hud.focus}
+                    close={close}
+                />
+            )}
+        </>
+    );
+}
+
+interface PlayOptionsProps extends PlaybackControls {
+    readonly close: () => void;
+    readonly shots: () => void;
+}
+
+function PlayOptions({ props, session, rate, speed, replay, close, shots }: PlayOptionsProps) {
+    const dialog = usePlayDialog(session.input);
+    const residents = useResidentChoice();
+    const { world } = props.studio.snapshot();
+    return (
+        <dialog
+            ref={dialog}
+            aria-label="Play menu"
+            className="play-options"
+            onCancel={close}
+            onKeyDown={(event) => event.stopPropagation()}
         >
-            {rate !== 0 && <EffectButton session={session} />}
-            {canAdjust && (
+            <div className="row">
+                <strong>Play menu</strong>
+                <button onClick={close}>Close</button>
+            </div>
+            <label>
+                Play speed
                 <select
-                    aria-label="Play speed"
                     value={rate}
                     onChange={(event) => {
                         const next = event.target.value;
                         speed(next === '0' ? 0 : next === '0.25' ? .25 : 1);
+                        close();
                     }}
                 >
                     <option value="1">1×</option>
                     <option value="0.25">¼× Slow</option>
                     <option value="0">Freeze</option>
                 </select>
-            )}
-            {canAdjust && !world.game && rate !== 0 && (
-                <ExplorationMap input={input} world={world} navigation={input.navigation} />
-            )}
-            {canAdjust && session.resident && rate !== 0 && (
-                <InviteResident
-                    name={session.resident}
-                    objects={world.objects}
-                    input={input}
-                    invite={session.invite}
-                    invitedTo={hud.invitedTo}
-                />
-            )}
-            {session.companion && (rate !== 0 || session.companion.forgetFailed) && (
-                <CompanionMenu state={session.companion} />
-            )}
-            {studio.room && !testing && <QuickMessages room={studio.room} />}
-        </SessionBar>
+            </label>
+            <div className="play-tools">
+                {rate !== 0 && session.hud.trip?.shot === 'Steady' && (
+                    <button aria-haspopup="dialog" onClick={shots}>
+                        <Camera /> Shots
+                    </button>
+                )}
+                <Mute />
+                {residents.eligible && (
+                    <button
+                        disabled={residents.busy}
+                        onClick={() => residents.setWorld(world.id, !residents.visible)}
+                    >
+                        {residents.visible ? 'Hide residents' : 'Show residents'}
+                    </button>
+                )}
+                <button
+                    onClick={() => {
+                        close();
+                        replay();
+                    }}
+                >
+                    <RotateCcw /> Reset
+                </button>
+            </div>
+        </dialog>
     );
 }
 
-function EffectButton({ session }: { readonly session: PlayControls['session']; }) {
+function Mute() {
+    const { sound, busy, change } = useSoundSettings();
+    return (
+        <button
+            aria-label="Mute"
+            aria-pressed={sound.muted}
+            disabled={busy}
+            onClick={() => change({ ...sound, muted: !sound.muted })}
+        >
+            {sound.muted ? <VolumeX /> : <Volume2 />}
+            <span>{sound.muted ? 'Unmute' : 'Mute'}</span>
+        </button>
+    );
+}
+
+function EffectButton({ session }: { readonly session: PlaySession.PlayControls['session']; }) {
     const control = session.hud.effect;
     if (!control) {
         return null;
@@ -82,7 +209,10 @@ function EffectButton({ session }: { readonly session: PlayControls['session']; 
 }
 
 function BridgeButton(
-    { session, control }: { readonly session: PlayControls['session']; readonly control: RainbowBridgeControl; }
+    { session, control }: {
+        readonly session: PlaySession.PlayControls['session'];
+        readonly control: RainbowBridgeControl;
+    }
 ) {
     const label = (control.active ? 'Stop ' : 'Start ') + control.kind;
     const extent = control.bridge ? Math.ceil(control.bridge.length) + ' m' : bridgeReach + ' m reach';

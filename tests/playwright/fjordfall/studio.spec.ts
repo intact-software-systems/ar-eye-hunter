@@ -1,5 +1,11 @@
 import { expect, test } from '@playwright/test';
-import { button, picture, place, worldFile } from './studio-controls.ts';
+import {
+    button,
+    picture,
+    place,
+    worldFile
+} from './studio-controls.ts';
+
 test('draw, sculpt, drive and transfer an editable creation', async ({ page, browser }) => {
     const errors: string[] = [];
     page.on('pageerror', (error) => errors.push(error.message));
@@ -33,8 +39,10 @@ test('draw, sculpt, drive and transfer an editable creation', async ({ page, bro
     await button(page, 'Drive Creation 1').click();
     await expect(button(page, 'Exit Creation 1')).toBeVisible();
     await picture(page, 'drive');
+    await button(page, 'Play menu').click();
     await button(page, 'Mute').click();
     await expect(button(page, 'Mute')).toHaveAttribute('aria-pressed', 'true');
+    await button(page, 'Close').click();
     await page.keyboard.down('w');
     await expect(page.getByText(/^[1-9][0-9]* km\/h$/)).toBeVisible();
     await page.keyboard.up('w');

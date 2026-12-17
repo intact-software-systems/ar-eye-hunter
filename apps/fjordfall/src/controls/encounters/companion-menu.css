@@ -11,7 +11,6 @@ dialog.companion-menu {
 .companion-menu .companion-profile strong { padding: 0; }
 .companion-profile p { margin-top: 6px; }
 .companion-menu [role=status] { color: var(--accent,#72e1ce); }
-.hud.top:has([aria-label="My companion"], .forget-failed) { flex-wrap: wrap; max-width: calc(100% - 28px); }
 .forget-failed { display: flex; align-items: center; gap: 8px; padding: 0 4px; }
 .trick-stage {
     height: clamp(96px, 19dvh, 150px);

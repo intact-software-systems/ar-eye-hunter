@@ -31,6 +31,7 @@ test('play an editable race, finish and restart', async ({ page }) => {
     await button(page, 'Enter world').click();
     await expect(page.getByText(/Pass the blue gates/)).toBeVisible();
     await finishCourse(page);
+    await button(page, 'Play menu').click();
     await button(page, 'Reset').click();
     await expect(page.getByText(/solo won/)).toBeHidden();
 });
@@ -232,6 +233,7 @@ test('play two rounds, read cumulative standings and reset the series', async ({
     await expect(page.getByText('solo won the series')).toBeVisible({ timeout: 18000 });
     await page.keyboard.up('w');
     await expect(page.getByText('solo · 20')).toBeVisible();
+    await button(page, 'Play menu').click();
     await button(page, 'Reset').click();
     await expect(page.getByText(/Round 1 of 2/)).toBeVisible();
     await expect(page.getByText('solo · 20')).toHaveCount(0);

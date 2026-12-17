@@ -1,6 +1,11 @@
 import { expect, test } from '@playwright/test';
 import { readFile } from 'node:fs/promises';
-import { button, hasDrawingAndWater, picture } from './studio-controls.ts';
+import {
+    button,
+    changePlaySpeed,
+    hasDrawingAndWater,
+    picture
+} from './studio-controls.ts';
 
 test('frame a swimming fish, save the exact preview and resume from freeze', async ({ page }) => {
     await page.goto('/#studio');
@@ -18,15 +23,16 @@ test('frame a swimming fish, save the exact preview and resume from freeze', asy
     ) {
         await button(page, name).click();
     }
-    const speed = page.getByRole('combobox', { name: 'Play speed' });
-    await speed.selectOption('0');
+    await changePlaySpeed(page, '0');
     const photo = button(page, 'Photo mode');
     await expect(photo).toBeVisible({ timeout: 1200 });
     await photo.click();
     const preview = page.getByLabel('Photo preview');
     await expect(preview).toBeVisible();
     const original = await preview.evaluate((node: HTMLCanvasElement) => node.toDataURL());
-    expect(await page.evaluate(hasDrawingAndWater, { bytes: original.split(',')[1], drawing: 'trout' as const })).toBe(true);
+    expect(await page.evaluate(hasDrawingAndWater, { bytes: original.split(',')[1], drawing: 'trout' as const })).toBe(
+        true
+    );
     const shape = page.getByLabel('Frame shape');
     expect((await shape.boundingBox())?.height).toBeGreaterThanOrEqual(44);
     await shape.selectOption('Square');

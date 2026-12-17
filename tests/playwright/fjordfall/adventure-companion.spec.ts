@@ -1,6 +1,16 @@
-import { expect, test, type Page } from '@playwright/test';
+import {
+    expect,
+    test,
+    type Page
+} from '@playwright/test';
 
-import { button, drawBoot, picture, worldFile } from './studio-controls.ts';
+import {
+    button,
+    changePlaySpeed,
+    drawBoot,
+    picture,
+    worldFile
+} from './studio-controls.ts';
 
 // These journeys include drawing, two world loads, a quarter-speed crossing and a replay.
 test.slow(({ browserName }) => browserName === 'chromium', 'Software WebGL renders the full journey');
@@ -50,7 +60,7 @@ test('my flying boot guides Rescue and returns for replay', async ({ page }) => 
     await button(page, 'Come along').click();
     await button(page, 'Close').click();
     await expect(guide).toContainText('Trout');
-    await page.getByLabel('Play speed').selectOption('0.25');
+    await changePlaySpeed(page, '0.25');
     await page.keyboard.down('w');
     await expect(guide).toContainText('Blue gate', { timeout: 14000 });
     await picture(page, 'gate');
@@ -79,7 +89,7 @@ test('my swimming boot guides The Lost Lighthouse without becoming a course obje
     await expect(guide).toContainText(/Scout.*Sunstone.*Ahead/);
     await expect(guide).toBeInViewport({ ratio: 1 });
     await picture(page, 'channel');
-    await page.getByLabel('Play speed').selectOption('0.25');
+    await changePlaySpeed(page, '0.25');
     await page.keyboard.down('w');
     await expect(guide).toContainText('Sea gate', { timeout: 14000 });
     await picture(page, 'sea-gate');

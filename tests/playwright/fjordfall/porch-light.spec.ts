@@ -4,7 +4,11 @@ import {
     type Page
 } from '@playwright/test';
 
-import { button, drawBoot } from './studio-controls.ts';
+import {
+    button,
+    changePlaySpeed,
+    drawBoot
+} from './studio-controls.ts';
 
 test.use({ reducedMotion: 'reduce' });
 
@@ -54,7 +58,7 @@ test('a saved porch lantern warms the grass in front of the companion home at ni
 async function readGrassWarmthAfterReentry(page: Page) {
     await button(page, 'Edit world').click();
     await button(page, 'Enter world').click();
-    await page.getByLabel('Play speed').selectOption('0');
+    await changePlaySpeed(page, '0');
     await button(page, 'Photo mode').click();
     const warmth = await page.getByLabel('Photo preview').evaluate((canvas: HTMLCanvasElement) => {
         // The camera has a fixed vertical field of view. Sample below the right porch edge, clear of the lantern.

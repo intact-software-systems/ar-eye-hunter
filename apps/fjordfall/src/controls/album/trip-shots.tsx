@@ -7,15 +7,7 @@ import { usePlayDialog } from '../session/use-play-dialog.ts';
 import type { Display } from '../use-play-session.ts';
 import './trip-shots.css';
 
-interface TripShotsProps {
-    readonly trip: NonNullable<Display['trip']>;
-    readonly select: (shot: TripShot, subject?: string) => void;
-    readonly input: PlayerInput;
-    readonly objects: readonly WorldObject[];
-    readonly focus: string | undefined;
-}
-
-const labels = {
+export const shotLabels = {
     Drive: 'Low drive',
     Bank: 'Gentle bank',
     Dive: 'Smooth dive',
@@ -23,6 +15,15 @@ const labels = {
     Arrival: 'Arrival',
     Awakening: 'Awakening'
 };
+
+interface TripShotsProps {
+    readonly trip: NonNullable<Display['trip']>;
+    readonly select: (shot: TripShot, subject?: string) => void;
+    readonly input: PlayerInput;
+    readonly objects: readonly WorldObject[];
+    readonly focus: string | undefined;
+    readonly close: () => void;
+}
 
 const directions = {
     Drive: 'Drive in chase view',
@@ -33,34 +34,17 @@ const directions = {
     Awakening: 'On foot · reveal a creation'
 };
 
-export function TripShots(props: TripShotsProps) {
-    const [open, show] = useState(false);
-    const { trip: { shot }, select } = props;
-    if (shot !== 'Steady') {
-        const reveal = shot === 'Arrival' || shot === 'Awakening';
-        return (
-            <button className="trip-toggle" aria-description={labels[shot]} onClick={() => select('Steady')}>
-                {reveal ? 'Skip' : 'Steady'}
-            </button>
-        );
-    }
-    return (
-        <>
-            <button className="trip-toggle" aria-haspopup="dialog" onClick={() => show(true)}>Shots</button>
-            {open && <TripDialog {...props} close={() => show(false)} />}
-        </>
-    );
-}
-
-function TripDialog({ trip, select, input, objects, focus, close }: TripShotsProps & { readonly close: () => void; }) {
+export function TripShots(
+    { trip, select, input, objects, focus, close }: TripShotsProps
+) {
     const dialog = usePlayDialog(input);
     const [subject, choose] = useState(focus ?? objects.at(-1)?.id);
 
-    function option(shot: keyof typeof labels) {
+    function option(shot: keyof typeof shotLabels) {
         const enabled = trip.available.includes(shot) && (shot !== 'Awakening' || !!subject);
         return (
             <button
-                aria-label={labels[shot]}
+                aria-label={shotLabels[shot]}
                 aria-description={directions[shot]}
                 disabled={!enabled}
                 onClick={() => {
@@ -68,13 +52,19 @@ function TripDialog({ trip, select, input, objects, focus, close }: TripShotsPro
                     close();
                 }}
             >
-                {labels[shot]}
+                {shotLabels[shot]}
                 <small>{directions[shot]}</small>
             </button>
         );
     }
     return (
-        <dialog className="trip-shots" ref={dialog} aria-label="Trip shots" onCancel={close}>
+        <dialog
+            className="trip-shots"
+            ref={dialog}
+            aria-label="Trip shots"
+            onCancel={close}
+            onKeyDown={(event) => event.stopPropagation()}
+        >
             <div className="row">
                 <strong>Trip shots</strong>
                 <button onClick={close}>Close</button>

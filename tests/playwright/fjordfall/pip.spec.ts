@@ -7,6 +7,7 @@ import {
 import { approachResident } from './approach-resident.ts';
 import {
     button,
+    changePlaySpeed,
     picture,
     worldFile
 } from './studio-controls.ts';
@@ -15,7 +16,7 @@ async function startFjordfall(page: Page) {
     await page.goto('/');
     await button(page, 'Choose world').click();
     await button(page, 'Fjordfall').click();
-    await button(page, 'Hide residents').waitFor();
+    await button(page, 'Play menu').waitFor();
 }
 
 async function drawPixel(page: Page) {
@@ -53,7 +54,9 @@ test('keep Pip’s shy eyes on a new drawing, then place and hide separately', a
     await picture(page, 'pip-placement');
     await button(page, 'Place').click();
     await button(page, 'Resume play').click();
+    await button(page, 'Play menu').click();
     await button(page, 'Hide residents').click();
+    await button(page, 'Close').click();
     await button(page, 'Edit world').click();
     await expect(button(page, 'Saved')).toBeVisible();
     await page.reload();
@@ -65,7 +68,9 @@ test('keep Pip’s shy eyes on a new drawing, then place and hide separately', a
     await page.getByLabel('Import world').setInputFiles(file);
     await button(page, 'Enter world').click();
     await expect(button(page, 'Edit world')).toBeVisible();
+    await button(page, 'Play menu').click();
     await expect(page.getByRole('button', { name: /residents/ })).toHaveCount(0);
+    await button(page, 'Close').click();
     await button(page, 'Edit world').click();
     const imported = (await worldFile(page)).world;
     expect(imported.id).not.toBe(world.id);
@@ -113,9 +118,13 @@ test.describe('without downloaded art', () => {
         await button(page, 'Cancel').click();
         const prompt = button(page, 'How did you do that?');
         await expect(prompt).toBeVisible();
+        await button(page, 'Play menu').click();
         await button(page, 'Hide residents').click();
+        await button(page, 'Close').click();
         await expect(prompt).toHaveCount(0);
+        await button(page, 'Play menu').click();
         await button(page, 'Show residents').click();
+        await button(page, 'Close').click();
         await expect(prompt).toBeVisible();
         await button(page, 'Edit world').click();
         const { world } = await worldFile(page);
@@ -140,7 +149,7 @@ test('tap Pip in Play without opening the visit on a camera drag', async ({ page
     await startFjordfall(page);
     const visit = page.getByRole('dialog', { name: 'Meet Pip' });
     const prompt = button(page, 'How did you do that?');
-    await page.getByLabel('Play speed').selectOption('0.25');
+    await changePlaySpeed(page, '0.25');
     await page.keyboard.down('w');
     await prompt.waitFor();
     await page.keyboard.up('w');
@@ -158,7 +167,7 @@ test('tap Pip in Play without opening the visit on a camera drag', async ({ page
     await page.touchscreen.tap(340, 385);
     await expect(visit).toBeVisible();
     await button(page, 'Cancel').tap();
-    await page.getByLabel('Play speed').selectOption('1');
+    await changePlaySpeed(page, '1');
     await page.mouse.move(340, 385);
     await page.mouse.down();
     await page.mouse.move(100, 385, { steps: 6 });
@@ -168,7 +177,9 @@ test('tap Pip in Play without opening the visit on a camera drag', async ({ page
     await page.touchscreen.tap(340, 385);
     await settleGesture(page);
     await expect(visit).toHaveCount(0);
+    await button(page, 'Play menu').click();
     await button(page, 'Hide residents').tap();
+    await button(page, 'Close').click();
     await expect(prompt).toHaveCount(0);
     await page.touchscreen.tap(340, 385);
     await settleGesture(page);

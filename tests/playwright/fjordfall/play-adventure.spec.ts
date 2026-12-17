@@ -3,6 +3,7 @@ import { expect, test } from '@playwright/test';
 import { failDatabaseOpen } from './fail-database-open.ts';
 import {
     button,
+    changePlaySpeed,
     drawBoot,
     picture,
     place,
@@ -37,7 +38,7 @@ test('drive a new drawing to rescue the trout from Home', async ({ page, hasTouc
     await expect(page.getByText(/Quest 0 \/ 3 · Collect Stranded trout/)).toBeVisible();
     await expect(button(page, 'Exit My ride')).toBeVisible();
     await picture(page, 'driving');
-    await page.getByLabel('Play speed').selectOption('0.25');
+    await changePlaySpeed(page, '0.25');
     if (hasTouch) {
         const gas = button(page, 'Gas');
         await expect(gas).toBeInViewport({ ratio: 1 });

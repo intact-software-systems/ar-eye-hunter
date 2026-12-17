@@ -4,7 +4,7 @@ import {
     type Page
 } from '@playwright/test';
 
-import { button } from './studio-controls.ts';
+import { button, changePlaySpeed } from './studio-controls.ts';
 
 test('grass sways at the Grasslands start and stays planted in reduced motion', async ({ page }) => {
     await page.emulateMedia({ reducedMotion: 'no-preference' });
@@ -36,7 +36,7 @@ async function readGrassPhoto(page: Page) {
             await new Promise(requestAnimationFrame);
         }
     });
-    await page.getByRole('combobox', { name: 'Play speed' }).selectOption('0');
+    await changePlaySpeed(page, '0');
     await button(page, 'Photo mode').click();
     const blades = await page.getByLabel('Photo preview').evaluate((canvas: HTMLCanvasElement) => {
         // This dry strip excludes sky and distant water. Blades are deeper green than the yellow-green ground.

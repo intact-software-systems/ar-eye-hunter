@@ -1,6 +1,10 @@
 import { expect, test } from '@playwright/test';
 
-import { button, picture } from './studio-controls.ts';
+import {
+    button,
+    changePlaySpeed,
+    picture
+} from './studio-controls.ts';
 
 test('enter a clear night and watch the northern sky above the terrain', async ({ page }) => {
     const errors: string[] = [];
@@ -21,7 +25,7 @@ test('enter a clear night and watch the northern sky above the terrain', async (
     await button(page, 'Enter world').click();
     await expect(button(page, 'Edit world')).toBeVisible();
     await picture(page, 'northern-sky');
-    await page.getByRole('combobox', { name: 'Play speed' }).selectOption('0');
+    await changePlaySpeed(page, '0');
     await button(page, 'Photo mode').click();
     const lights = await page.getByLabel('Photo preview').evaluate((node: HTMLCanvasElement) => {
         const pixels = node.getContext('2d')!.getImageData(0, 0, node.width, Math.floor(node.height * .25)).data;

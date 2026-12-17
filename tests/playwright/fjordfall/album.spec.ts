@@ -5,13 +5,17 @@ import {
 } from '@playwright/test';
 import { readFile } from 'node:fs/promises';
 
-import { button, picture } from './studio-controls.ts';
+import {
+    button,
+    changePlaySpeed,
+    picture
+} from './studio-controls.ts';
 
 async function openCamera(page: Page) {
     await page.goto('/');
     await button(page, 'Choose world').click();
     await button(page, 'Grasslands').click();
-    await page.getByLabel('Play speed').selectOption('0');
+    await changePlaySpeed(page, '0');
     await button(page, 'Photo mode').click();
 }
 
@@ -85,7 +89,7 @@ test('focus and weather change a still while the original scene stays frozen', a
     await page.getByLabel('Weather').selectOption('Showers');
     await button(page, 'Done').click();
     await button(page, 'Enter world').click();
-    await page.getByLabel('Play speed').selectOption('0');
+    await changePlaySpeed(page, '0');
     await button(page, 'Photo mode').click();
     const preview = page.getByLabel('Photo preview');
     const image = () => preview.evaluate((canvas: HTMLCanvasElement) => canvas.toDataURL());

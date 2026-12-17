@@ -1,5 +1,9 @@
 import { expect, test } from '@playwright/test';
-import { button, picture } from './studio-controls.ts';
+import {
+    button,
+    changePlaySpeed,
+    picture
+} from './studio-controls.ts';
 
 test('fly above the lagoon and return to the avatar before following a fish', async ({ page }) => {
     await page.goto('/#studio');
@@ -46,7 +50,7 @@ test('fly above the lagoon and return to the avatar before following a fish', as
     await expect(height).toHaveText(/^Underwater · [0-9]+\.[0-9] m deep$/, { timeout: 1200 });
     await picture(page, 'dive');
     const depth = await height.innerText();
-    await page.getByRole('combobox', { name: 'Play speed' }).selectOption('0');
+    await changePlaySpeed(page, '0');
     await expect(page.getByText(depth, { exact: true })).toBeVisible({ timeout: 1200 });
     await button(page, 'Resume').click();
     await expect(height).toHaveText(depth);
@@ -56,6 +60,7 @@ test('fly above the lagoon and return to the avatar before following a fish', as
     await expect(fly).toBeHidden();
     await button(page, 'Return to shore').click();
     await fly.click();
+    await button(page, 'Play menu').click();
     await button(page, 'Reset').click();
     await expect(fly).toBeVisible();
     await expect(up).toBeHidden();

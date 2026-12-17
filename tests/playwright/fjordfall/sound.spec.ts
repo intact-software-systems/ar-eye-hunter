@@ -1,5 +1,9 @@
 import { expect, test } from '@playwright/test';
-import { button, picture, place } from './studio-controls.ts';
+import {
+    button,
+    picture,
+    place
+} from './studio-controls.ts';
 
 test('hear feedback after Make 3D and a successful release but never on a rejected drawing', async ({ page }) => {
     await page.goto('/#studio');
@@ -56,6 +60,7 @@ test('remember sound settings across Home, Play and Worlds including mute and re
     await expect(page.getByText('Sound saved on this device.')).toBeVisible();
     await button(page, 'Close').click();
     await button(page, 'Enter world').click();
+    await button(page, 'Play menu').click();
     await expect(mute).toHaveAttribute('aria-pressed', 'true');
 });
 

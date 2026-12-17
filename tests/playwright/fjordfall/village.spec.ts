@@ -1,6 +1,10 @@
 import { expect, test } from '@playwright/test';
 
-import { button, picture, worldFile } from './studio-controls.ts';
+import {
+    button,
+    picture,
+    worldFile
+} from './studio-controls.ts';
 
 test('undo a whole workshop and return offline to a customised village with residents hidden', async ({ page, context }) => {
     await page.goto('/');
@@ -40,7 +44,9 @@ test('undo a whole workshop and return offline to a customised village with resi
     ]);
     await button(page, 'Close').click();
     await button(page, 'Enter world').click();
+    await button(page, 'Play menu').click();
     await expect(button(page, 'Show residents')).toBeVisible();
+    await button(page, 'Close').click();
     await picture(page, 'offline-workshop');
     const door = button(page, 'Interact with Front door');
     await page.keyboard.down('w');

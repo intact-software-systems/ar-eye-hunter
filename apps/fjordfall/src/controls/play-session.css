@@ -131,13 +131,6 @@
     pointer-events: auto;
 }
 
-.hud.top select {
-    appearance: none;
-    height: 44px;
-    padding: 0 6px;
-    text-align: center;
-    font-weight: 600;
-}
 
 @media (max-width: 1040px) {
     .play-readouts:has(.game-score):has(.play-guidance > *) {
@@ -279,3 +272,76 @@
 .hud.top .crossing-button:disabled { opacity: 1; border-color: #ffda86; }
 .crossing-button:disabled span { color: #ffda86; }
 .crossing-button b { grid-column: 1 / -1; white-space: normal; overflow-wrap: anywhere; font-size: 13px; }
+
+.play .hud.top, .play .hud.play-navigation {
+    top: max(8px, env(safe-area-inset-top));
+    gap: 4px;
+    padding: 4px;
+    flex-wrap: wrap;
+}
+
+.play .hud.top {
+    left: max(8px, env(safe-area-inset-left));
+}
+
+.play .play-navigation {
+    right: max(8px, env(safe-area-inset-right));
+    justify-content: flex-end;
+    max-width: calc(100% - 184px);
+}
+
+.play-navigation:empty, .hud.top > [aria-label="Mute"] span {
+    display: none;
+}
+
+.play .hud.play-navigation button {
+    padding: 4px;
+}
+
+@media (orientation: landscape), (min-width: 701px) {
+    .play .play-navigation:has(~ .swim-actions) {
+        right: calc(50% + 8px);
+        max-width: calc(50% - 124px);
+    }
+}
+
+dialog.play-options[open] {
+    padding: 16px;
+    gap: 12px;
+    max-height: calc(100dvh - 24px);
+    text-align: left;
+    font-size: 16px;
+}
+
+.play-options .row, .play-options label {
+    justify-content: space-between;
+}
+
+.play-options .row strong {
+    padding: 0;
+    font-size: 20px;
+}
+
+.play-tools {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 8px;
+}
+
+.play .play-options button, .play-options select {
+    min-height: 48px;
+    padding: 8px;
+    touch-action: manipulation;
+    overflow-wrap: anywhere;
+}
+
+.play-options select {
+    width: 48%;
+    appearance: none;
+    height: 48px;
+    padding-right: 24px;
+    background-image: linear-gradient(45deg, transparent 50%, currentColor 50%), linear-gradient(135deg, currentColor 50%, transparent 50%);
+    background-position: right 14px center, right 8px center;
+    background-size: 6px 6px;
+    background-repeat: no-repeat;
+}

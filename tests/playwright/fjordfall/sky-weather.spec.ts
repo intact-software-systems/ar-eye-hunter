@@ -7,7 +7,7 @@ import { writeFile } from 'node:fs/promises';
 
 import { createTerrain } from '../../../apps/fjordfall/src/terrain/landscapes.ts';
 import { createWorld } from '../../../apps/fjordfall/src/world/fjord-world.ts';
-import { button } from './studio-controls.ts';
+import { button, changePlaySpeed } from './studio-controls.ts';
 
 test.use({ reducedMotion: 'reduce' });
 
@@ -46,7 +46,7 @@ test('daytime Showers clear to a rainbow even with reduced motion on Low', async
     await button(page, 'Enter world').click();
     await expect(showers).toBeHidden();
 
-    await page.getByLabel('Play speed').selectOption('0');
+    await changePlaySpeed(page, '0');
     const storm = await photograph(page, 'storm');
     expect(await storm.evaluate(computeRainbowSpan)).toBeLessThan(.02);
     const darkness = await storm.evaluate(computeSkyBrightness);
@@ -54,7 +54,7 @@ test('daytime Showers clear to a rainbow even with reduced motion on Low', async
     await button(page, 'Resume').click();
 
     await expect.poll(async () => {
-        await page.getByLabel('Play speed').selectOption('0');
+        await changePlaySpeed(page, '0');
         const sky = await photograph(page, 'clearing');
         const span = await sky.evaluate(computeRainbowSpan);
         if (span <= .1) {
@@ -94,14 +94,14 @@ test('Falling stars selected in Terrain leave still bright trails after reopenin
     await button(page, 'Enter world').click();
     await expect(stars).toBeHidden();
 
-    await page.getByLabel('Play speed').selectOption('0');
+    await changePlaySpeed(page, '0');
     const night = await photograph(page, 'stars');
     const trail = await night.evaluate(computeTrail);
     expect(trail.length).toBeGreaterThan(12);
     await button(page, 'Back to freeze').click();
     await button(page, 'Resume').click();
     await page.waitForTimeout(1000);
-    await page.getByLabel('Play speed').selectOption('0');
+    await changePlaySpeed(page, '0');
     expect(await (await photograph(page, 'later')).evaluate(computeTrail)).toEqual(trail);
 });
 
@@ -123,7 +123,7 @@ async function photographLantern(page: Page, fog: number) {
     await expect(button(page, 'Worlds')).toHaveText(name);
     await button(page, 'Build').click();
     await button(page, 'Enter world').click();
-    await page.getByLabel('Play speed').selectOption('0');
+    await changePlaySpeed(page, '0');
     const photo = await photograph(page, name);
     const amber = await photo.evaluate(computeHaloFraction);
     await button(page, 'Back to freeze').click();

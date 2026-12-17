@@ -62,7 +62,9 @@ for (const { landscape, resident, variation, creation } of visits) {
         const choice = button(page, landscape);
         await expect(choice).toHaveAccessibleDescription('Meet ' + resident);
         await choice.click();
+        await button(page, 'Play menu').click();
         await expect(button(page, 'Hide residents')).toBeVisible();
+        await button(page, 'Close').click();
         await approachResident(page, hasTouch, resident);
         await picture(page, resident + '-visit');
         await button(page, 'Draw something new').click();
@@ -94,16 +96,18 @@ for (const { landscape, resident, variation, creation } of visits) {
             const initial = page.viewportSize()!;
             for (const size of [{ width: 768, height: 1024 }, { width: 960, height: 720 }, initial]) {
                 await page.setViewportSize(size);
-                const residents = (await button(page, 'Hide residents').boundingBox())!;
+                const menu = (await button(page, 'Play menu').boundingBox())!;
                 const follow = (await button(page, 'Follow fish').boundingBox())!;
                 expect(
-                    residents.x + residents.width <= follow.x || residents.y + residents.height <= follow.y,
+                    menu.x + menu.width <= follow.x || menu.y + menu.height <= follow.y,
                     'Resident and fish controls at ' + size.width
                 ).toBe(true);
             }
         }
+        await button(page, 'Play menu').click();
         await button(page, 'Hide residents').click();
         await expect(button(page, 'Show residents')).toBeEnabled();
+        await button(page, 'Close').click();
         await button(page, 'Edit world').click();
         await expect(button(page, 'Saved')).toBeVisible();
         await page.reload();
@@ -124,7 +128,7 @@ test('cancel a trick, then keep a private draft without placing it', async ({ pa
     await page.goto('/');
     await button(page, 'Choose world').click();
     await button(page, 'Snowlands').click();
-    await button(page, 'Hide residents').waitFor();
+    await button(page, 'Play menu').waitFor();
     await approachResident(page, hasTouch, 'Glim');
     await button(page, 'Draw something new').click();
     await page.getByLabel('New drawing blocks').click();

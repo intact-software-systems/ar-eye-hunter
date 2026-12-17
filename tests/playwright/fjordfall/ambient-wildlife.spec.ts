@@ -27,8 +27,10 @@ test('a quiet wildlife choice survives offline reload without turning off reside
     await button(page, 'Choose world').click();
     await expect(page.getByRole('checkbox', { name: 'Meet residents' })).toBeChecked();
     await button(page, 'Snowlands').click();
+    await button(page, 'Play menu').click();
     await expect(button(page, 'Hide residents')).toBeVisible();
     await button(page, 'Hide residents').click();
+    await button(page, 'Close').click();
     await changeWildlifeAndReenter(page, 'On');
     expect(await readRabbitPhoto(page, 'offline')).toBeGreaterThan(100);
 });
@@ -41,12 +43,16 @@ test('the Snowlands rabbit visits on Low with residents hidden and leaves when w
     await button(page, 'Choose world').click();
     await page.getByRole('checkbox', { name: 'Meet residents' }).uncheck();
     await button(page, 'Snowlands').click();
+    await button(page, 'Play menu').click();
     await expect(button(page, 'Show residents')).toBeVisible();
+    await button(page, 'Close').click();
     const visiting = await readRabbitPhoto(page, 'visiting');
     expect(visiting, 'Warm tan fur on the snow').toBeGreaterThan(100);
 
     await changeWildlifeAndReenter(page, 'Off');
+    await button(page, 'Play menu').click();
     await expect(button(page, 'Show residents')).toBeVisible();
+    await button(page, 'Close').click();
     expect(await readRabbitPhoto(page, 'quiet')).toBeLessThan(visiting / 10);
 });
 
@@ -64,7 +70,6 @@ async function changeWildlifeAndReenter(page: Page, choice: 'On' | 'Off') {
 
 async function readRabbitPhoto(page: Page, name: string) {
     const speed = page.getByLabel('Play speed');
-    await expect(speed).toHaveValue('1');
     await page.evaluate(async () => {
         // SoloPlay caps each frame at five ticks. Allow both settings 60 ticks of stillness plus one capped frame.
         let previous = await new Promise<number>(requestAnimationFrame);
@@ -75,6 +80,8 @@ async function readRabbitPhoto(page: Page, name: string) {
             previous = now;
         }
     });
+    await button(page, 'Play menu').click();
+    await expect(speed).toHaveValue('1');
     await speed.selectOption('0');
     await button(page, 'Photo mode').click();
     const photo = page.getByLabel('Photo preview');

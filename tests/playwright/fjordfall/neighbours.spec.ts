@@ -22,10 +22,14 @@ test('invite Bramble to the workshop beside a delivery line and hide residents',
     await invite.click();
     await expect(button(page, 'Send Bramble home')).toBeVisible();
     await button(page, 'Walk through Door').click();
+    await button(page, 'Play menu').click();
     await button(page, 'Hide residents').click();
+    await button(page, 'Close').click();
     await expect(invite).toBeHidden();
     await expect(button(page, 'Edit world')).toBeVisible();
+    await button(page, 'Play menu').click();
     await button(page, 'Show residents').click();
+    await button(page, 'Close').click();
     await invite.click();
     await expect(button(page, 'Send Bramble home')).toHaveCount(0);
 });

@@ -5,7 +5,11 @@ import {
 } from '@playwright/test';
 import { writeFile } from 'node:fs/promises';
 
-import { button, picture } from './studio-controls.ts';
+import {
+    button,
+    changePlaySpeed,
+    picture
+} from './studio-controls.ts';
 
 interface WakePhoto {
     readonly png: string;
@@ -40,8 +44,7 @@ test('boat wake follows a turn, freezes in photos and fades after stopping', asy
     await picture(page, 'turn');
     await expect(page.getByText(/Quest 1 \/ 3/)).toBeVisible();
 
-    const speed = page.getByRole('combobox', { name: 'Play speed' });
-    await speed.selectOption('0');
+    await changePlaySpeed(page, '0');
     await advanceFrames(page, 2);
     const moving = await readWakePhoto(page, 'turn-photo');
     await advanceFrames(page, 20);
@@ -49,7 +52,7 @@ test('boat wake follows a turn, freezes in photos and fades after stopping', asy
 
     await button(page, 'Resume').click();
     await advanceFrames(page, 40);
-    await speed.selectOption('0');
+    await changePlaySpeed(page, '0');
     await advanceFrames(page, 2);
     const stopped = await readWakePhoto(page, 'still');
 

@@ -1,6 +1,12 @@
 import { expect, test } from '@playwright/test';
+
 import { failDatabaseOpen } from './fail-database-open.ts';
-import { button, picture, place } from './studio-controls.ts';
+import {
+    button,
+    changePlaySpeed,
+    picture,
+    place
+} from './studio-controls.ts';
 test.beforeEach(async ({ page }) => {
     await page.goto('/#studio');
     await button(page, 'Try the trout').click();
@@ -62,7 +68,7 @@ test('highlight the target without drawing the frame into a photo', async ({ pag
         }, (await page.screenshot()).toString('base64'));
     }
     await expect.poll(mintPixels).toBeGreaterThan(40);
-    await page.getByLabel('Play speed').selectOption('0');
+    await changePlaySpeed(page, '0');
     await button(page, 'Photo mode').click();
     await expect(page.getByLabel('Photo preview')).toBeVisible();
     await expect.poll(mintPixels).toBeLessThan(40);
@@ -117,6 +123,7 @@ test('personalise a primary action on this device and restore the original', asy
     await expect(custom).toBeVisible();
     await custom.click();
     await expect(button(page, 'Exit Ferry')).toBeVisible();
+    await button(page, 'Play menu').click();
     await button(page, 'Reset').click();
     await button(page, 'Actions for Ferry').click();
     await button(page, 'Customise action').click();

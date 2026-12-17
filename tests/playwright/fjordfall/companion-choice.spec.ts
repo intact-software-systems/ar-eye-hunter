@@ -5,7 +5,11 @@ import {
 } from '@playwright/test';
 
 import { failDatabaseOpen } from './fail-database-open.ts';
-import { button, picture } from './studio-controls.ts';
+import {
+    button,
+    changePlaySpeed,
+    picture
+} from './studio-controls.ts';
 
 async function meet(page: Page) {
     await page.goto('/#studio');
@@ -64,7 +68,7 @@ test('retry forgetting after device storage fails and keep the choice after relo
     const warning = page.getByRole('alert').filter({ hasText: 'Could not forget permanently' });
     await expect(warning).toBeVisible();
     await picture(page, 'forget-failed');
-    await page.getByLabel('Play speed').selectOption('0');
+    await changePlaySpeed(page, '0');
     await expect(button(page, 'Resume')).toBeVisible();
     await expect(warning).toBeVisible();
     await button(page, 'Retry').click();
@@ -123,7 +127,7 @@ test('offer a swimming destination when the saved cove has no swimmable water', 
 test('freeze companion changes until play resumes and can check for water', async ({ page }) => {
     await meet(page);
     await button(page, 'Close').click();
-    await page.getByLabel('Play speed').selectOption('0');
+    await changePlaySpeed(page, '0');
     await expect(button(page, 'Resume')).toBeVisible();
     await expect(button(page, 'My companion')).toBeHidden();
     await button(page, 'Resume').click();

@@ -7,7 +7,7 @@ import { writeFile } from 'node:fs/promises';
 
 import { createTerrain } from '../../../apps/fjordfall/src/terrain/landscapes.ts';
 import { createWorld } from '../../../apps/fjordfall/src/world/fjord-world.ts';
-import { button } from './studio-controls.ts';
+import { button, changePlaySpeed } from './studio-controls.ts';
 
 interface SurfacePhoto {
     readonly matchingFraction: number;
@@ -21,7 +21,7 @@ test('walking backwards leaves a trail on fresh snow on Low', async ({ page }) =
     await openWeather(page, 'Snow', 'Snowlands');
     await button(page, 'Build').click();
     await button(page, 'Enter world').click();
-    await expect(page.getByLabel('Play speed')).toBeVisible();
+    await expect(button(page, 'Play menu')).toBeVisible();
     await page.keyboard.down('s');
     await page.waitForTimeout(1300);
     await page.keyboard.up('s');
@@ -34,7 +34,7 @@ test('rain leaves blue puddles on grass on Low', async ({ page }) => {
     await openWeather(page, 'Rain', 'Grasslands');
     await button(page, 'Build').click();
     await button(page, 'Enter world').click();
-    await expect(page.getByLabel('Play speed')).toBeVisible();
+    await expect(button(page, 'Play menu')).toBeVisible();
     await page.waitForTimeout(3000);
 
     const wet = await photograph(page, 'puddles');
@@ -88,7 +88,7 @@ async function openWeather(
 }
 
 async function photograph(page: Page, subject: 'tracks' | 'puddles' | 'companion') {
-    await page.getByLabel('Play speed').selectOption('0');
+    await changePlaySpeed(page, '0');
     await button(page, 'Photo mode').click();
     const photo = await page.getByLabel('Photo preview').evaluate(
         (canvas: HTMLCanvasElement, subject): SurfacePhoto => {

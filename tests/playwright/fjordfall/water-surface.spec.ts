@@ -1,7 +1,7 @@
 import { expect, test } from '@playwright/test';
 import { writeFile } from 'node:fs/promises';
 
-import { button } from './studio-controls.ts';
+import { button, changePlaySpeed } from './studio-controls.ts';
 
 for (const time of ['day', 'night']) {
     test('Archipelago water at ' + time, async ({ page }) => {
@@ -36,7 +36,7 @@ for (const time of ['day', 'night']) {
                 await new Promise(requestAnimationFrame);
             }
         });
-        await page.getByRole('combobox', { name: 'Play speed' }).selectOption('0');
+        await changePlaySpeed(page, '0');
         await button(page, 'Photo mode').click();
         const preview = page.getByLabel('Photo preview');
         const png = await preview.evaluate((node: HTMLCanvasElement) => node.toDataURL());

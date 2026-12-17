@@ -1,5 +1,9 @@
 import { expect, test } from '@playwright/test';
-import { button, picture } from './studio-controls.ts';
+import {
+    button,
+    changePlaySpeed,
+    picture
+} from './studio-controls.ts';
 
 test('reef sunlight moves with play and stays still in freeze and reduced motion', async ({ page }) => {
     const errors: string[] = [];
@@ -33,7 +37,6 @@ test('reef sunlight moves with play and stays still in freeze and reduced motion
         await button(page, 'Back to freeze').click();
         return values;
     }
-    const speed = page.getByRole('combobox', { name: 'Play speed' });
     async function advance() {
         await button(page, 'Resume').click();
         const clock = page.getByText(/· \d+s/).first();
@@ -41,10 +44,10 @@ test('reef sunlight moves with play and stays still in freeze and reduced motion
         for (let i = 0; i < 2; i++) {
             await expect(clock).not.toHaveText(await clock.innerText(), { timeout: 15000 });
         }
-        await speed.selectOption('0');
+        await changePlaySpeed(page, '0');
         return sample();
     }
-    await speed.selectOption('0');
+    await changePlaySpeed(page, '0');
     const start = await sample();
     expect(await sample()).toEqual(start);
     const moved = await advance();

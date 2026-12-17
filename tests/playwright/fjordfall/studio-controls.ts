@@ -117,3 +117,8 @@ export async function drawBoot(page: Page) {
     await button(page, 'Colour #455366').click();
     await stroke([[16, 45], [48, 45]]);
 }
+
+export async function changePlaySpeed(page: Page, rate: '0' | '0.25' | '1') {
+    await button(page, 'Play menu').click();
+    await page.getByRole('combobox', { name: 'Play speed' }).selectOption(rate);
+}

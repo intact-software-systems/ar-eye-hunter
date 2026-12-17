@@ -1,6 +1,6 @@
 import { expect, test } from '@playwright/test';
 
-import { button } from './studio-controls.ts';
+import { button, changePlaySpeed } from './studio-controls.ts';
 
 test('the Grasslands windmill turns on the skyline and stops in reduced motion', async ({ page }) => {
     await page.emulateMedia({ reducedMotion: 'no-preference' });
@@ -11,8 +11,7 @@ test('the Grasslands windmill turns on the skyline and stops in reduced motion',
     await button(page, 'Choose world').click();
     await page.getByRole('checkbox', { name: 'Meet residents' }).uncheck();
     await button(page, 'Grasslands').click();
-    const speed = page.getByLabel('Play speed');
-    await expect(speed).toBeVisible();
+    await expect(button(page, 'Play menu')).toBeVisible();
 
     async function photographMill() {
         await page.evaluate(async () => {
@@ -20,7 +19,7 @@ test('the Grasslands windmill turns on the skyline and stops in reduced motion',
                 await new Promise(requestAnimationFrame);
             }
         });
-        await speed.selectOption('0');
+        await changePlaySpeed(page, '0');
         await button(page, 'Photo mode').click();
         const skyline = await page.getByLabel('Photo preview').evaluate(readWindmillReds);
         await button(page, 'Back to freeze').click();

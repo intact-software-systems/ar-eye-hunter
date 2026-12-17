@@ -1,9 +1,7 @@
 import {
-    RotateCcw,
-    Volume2,
-    VolumeX
+    Pencil,
+    RotateCcw
 } from 'lucide-react';
-import { type ReactNode } from 'react';
 
 import {
     abilities,
@@ -11,9 +9,7 @@ import {
     controlsMotion,
     type Ability
 } from '../../abilities/ability.ts';
-import { useResidentChoice } from '../../terrain/resident-choice.tsx';
 import type { Studio } from '../../world/studio.ts';
-import { useSoundSettings } from '../settings/device-settings.tsx';
 import { type Display } from '../use-play-session.ts';
 import { resolveVehicleControls } from './action-buttons.tsx';
 
@@ -45,7 +41,7 @@ const outcomes: Record<Ability, string> = {
     Spin: 'Your creation is spinning.'
 };
 
-function TrialInstructions({ studio, hud, muted }: { studio: Studio; hud: Display; muted: boolean; }) {
+export function TrialInstructions({ studio, hud, muted }: { studio: Studio; hud: Display; muted: boolean; }) {
     const trial = studio.snapshot().testing;
     const ability = abilities.find((name) => name === trial?.label);
     if (!trial || !ability) {
@@ -115,55 +111,18 @@ export function PlayControls({ studio, reset }: { studio: Studio; reset?: () => 
                     {studio.room.access.paused ? 'Resume' : 'Pause'}
                 </button>
             )}
-            <button onClick={() => trial ? studio.finishTest(false) : studio.mode('Build')}>Edit world</button>
+            <button
+                aria-label="Edit world"
+                title="Edit world"
+                onClick={() => trial ? studio.finishTest(false) : studio.mode('Build')}
+            >
+                <Pencil />
+            </button>
             {reset && (
                 <button aria-label="Reset" onClick={reset}>
                     <RotateCcw />
                 </button>
             )}
         </>
-    );
-}
-
-interface SessionBarProps {
-    readonly children?: ReactNode;
-    readonly backHome?: () => void;
-    readonly studio: Studio;
-    readonly hud: Display;
-    readonly restart: () => void;
-}
-
-export function SessionBar({ studio, hud, restart, backHome, children }: SessionBarProps) {
-    const { sound, change, busy } = useSoundSettings();
-    const residents = useResidentChoice();
-    const { muted } = sound;
-    return (
-        <div className="hud top">
-            {backHome ? <button onClick={backHome}>Back home</button> : (
-                <PlayControls
-                    studio={studio}
-                    reset={() => studio.room && !studio.snapshot().testing ? studio.room.setPlaying(true) : restart()}
-                />
-            )}
-            <button
-                aria-label="Mute"
-                aria-pressed={muted}
-                disabled={busy}
-                onClick={() => change({ ...sound, muted: !muted })}
-            >
-                {muted ? <VolumeX /> : <Volume2 />}
-            </button>
-            {children}
-            {residents.eligible && (
-                <button
-                    className="toggle-residents"
-                    disabled={residents.busy}
-                    onClick={() => residents.setWorld(studio.snapshot().world.id, !residents.visible)}
-                >
-                    {residents.visible ? 'Hide residents' : 'Show residents'}
-                </button>
-            )}
-            <TrialInstructions studio={studio} hud={hud} muted={muted} />
-        </div>
     );
 }

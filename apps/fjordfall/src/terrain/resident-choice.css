@@ -11,10 +11,6 @@
 .meet-residents svg { width: 48px; height: 44px; }
 .meet-residents small { display: block; color: var(--mint); }
 .meet-residents input { width: 22px; height: 22px; margin-left: auto; accent-color: var(--mint); }
-.hud.top:has(.toggle-residents) {
-    flex-wrap: wrap;
-    max-width: calc(100% - 16px);
-}
 .world-choices button:has(.resident-tag) { position: relative; }
 .resident-tag {
     position: absolute;

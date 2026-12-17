@@ -1,5 +1,9 @@
 import { expect, test } from '@playwright/test';
-import { button, place } from './studio-controls.ts';
+import {
+    button,
+    changePlaySpeed,
+    place
+} from './studio-controls.ts';
 
 test('hide and restore play hints with the correct controls after switching view', async ({ page }, info) => {
     await page.goto('/#studio');
@@ -28,7 +32,7 @@ test('hide and restore play hints with the correct controls after switching view
     await button(page, 'Return to avatar').click();
     await expect(hint).not.toContainText(/Ascend|ascend/);
     await hide.click();
-    await page.getByLabel('Play speed').selectOption('0');
+    await changePlaySpeed(page, '0');
     await expect(show).toBeHidden();
     await button(page, 'Resume').click();
     await expect(show).toBeVisible();

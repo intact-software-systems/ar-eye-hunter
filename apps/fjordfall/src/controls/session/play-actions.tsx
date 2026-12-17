@@ -3,7 +3,6 @@ import type { PointerEvent } from 'react';
 import { RepeatSwimmer } from '../../swimming/repeat-swimmer.tsx';
 import type { WorldObject } from '../../world/fjord-world.ts';
 import { ActionButtons } from '../actions/action-buttons.tsx';
-import { TripShots } from '../album/trip-shots.tsx';
 import { QuickBuild } from '../build/quick-build.tsx';
 import type { PlayerInput } from '../input/player-input.ts';
 import { stickMotion } from '../input/touch-layout.ts';
@@ -68,15 +67,6 @@ export function PlayActions(controls: PlayControls & { readonly occupied: WorldO
             <ResidentAction {...controls} />
             {occupied && <TransformAction session={session} occupied={occupied} />}
             <ActionButtons
-                shots={hud.trip && (
-                    <TripShots
-                        trip={hud.trip}
-                        select={session.selectShot}
-                        input={input}
-                        objects={world.objects}
-                        focus={hud.focus}
-                    />
-                )}
                 input={input}
                 hud={hud}
                 occupied={occupied}

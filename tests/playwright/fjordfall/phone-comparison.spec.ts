@@ -42,7 +42,9 @@ for (
 
             const draw = await page.evaluateHandle(() => WebGL2RenderingContext.prototype.drawElements);
             const [result] = await Promise.all([page.evaluate(probe), button(page, 'Fjordfall').tap()]);
+            await button(page, 'Play menu').click();
             await expect(button(page, residents ? 'Hide residents' : 'Show residents')).toBeVisible();
+            await button(page, 'Close').click();
             expect(result).toEqual({
                 residents,
                 firstMs: expect.any(Number),

@@ -4,7 +4,11 @@ import {
     type Page
 } from '@playwright/test';
 
-import { button, picture } from './studio-controls.ts';
+import {
+    button,
+    changePlaySpeed,
+    picture
+} from './studio-controls.ts';
 
 const flowers = /\/fjord-alpine\.[^/]+\.glb$/;
 
@@ -16,7 +20,7 @@ async function captureMeadow(page: Page, name: string) {
         }
     });
     await picture(page, name);
-    await page.getByLabel('Play speed').selectOption('0');
+    await changePlaySpeed(page, '0');
     await button(page, 'Photo mode').click();
     const petals = await page.getByLabel('Photo preview').evaluate((canvas: HTMLCanvasElement) => {
         // The foreground clump changes from blue flowers to pink bells. Ignore distant scenery.

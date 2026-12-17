@@ -73,7 +73,7 @@ Walk up and tap the character or choose **How did you do that?** Try a drawing y
 
 ### Meet Pip
 
-Choose **Choose world → Quick world → Fjordfall** to enter Play. Leave **Meet residents** checked to meet Pip, a kettle watching a butterfly. Uncheck it for a quiet start. Fjordfall remembers that choice for new quick worlds on this device. During play, **Hide residents** and **Show residents** affect just that world. A blocked local store limits these choices to the session.
+Choose **Choose world → Quick world → Fjordfall** to enter Play. Leave **Meet residents** checked to meet Pip, a kettle watching a butterfly. Uncheck it for a quiet start. Fjordfall remembers that choice for new quick worlds on this device. During play, open **Play menu** at the upper left. **Hide residents** and **Show residents** affect just that world. A blocked local store limits these choices to the session.
 
 Walk towards Pip. Tap the kettle or choose **How did you do that?** Draw something new, try your current drawing or pick a creation already in the world. If you changed your drawing after **Make 3D**, choose **Try on my drawing** for the latest pixels or **Try on my 3D draft** for the earlier model.
 
@@ -847,7 +847,7 @@ While on foot in a solo sandbox, choose **Free flight** to explore with a detach
 
 ### Film a trip
 
-In solo free play choose **Shots**. On foot, try **Arrival** to look
+In solo free play choose **Play menu → Shots**. On foot, try **Arrival** to look
 around or choose a drawing and **Awakening** to see it up close. Move,
 look around or tap **Skip** to take over. The two reveals last under
 three seconds at normal speed. Reduced motion keeps your regular camera.
@@ -864,7 +864,7 @@ the close-up, the camera returns to Steady.
 
 ### Freeze and take a photo
 
-In solo Play, open **1×** beside the sound button. Choose **¼× Slow** to watch movement closely or **Freeze** to stop the simulation. **Resume** returns to normal speed. You can also select a speed while frozen. Reset restores normal speed. These controls do not change multiplayer rooms or ability trials. [Desktop](first-play/desktop-frozen.png) · [Phone](first-play/phone-frozen.png)
+In solo Play, open **Play menu → Play speed**. The menu also has **Mute** and **Reset**. Use **Close** or Escape to return to play. Choose **¼× Slow** to watch movement closely or **Freeze** to stop the simulation. **Resume** returns to normal speed. You can also select a speed while frozen. Reset restores normal speed. These controls do not change multiplayer rooms or ability trials. [Desktop](first-play/desktop-frozen.png) · [Phone](first-play/phone-frozen.png)
 
 To save a picture, choose **1× → Freeze → Photo mode**. Use the original view or choose a square, portrait or landscape frame. Zoom in and adjust the horizontal and vertical positions. The numbers beside the shape show the exported pixel dimensions. **Save PNG** saves the framed image on this device. It includes the underwater tint and omits the controls and screen overlays such as weather particles. **Back to freeze** returns to the paused game. [Desktop](first-play/desktop-photo-mode.png) · [Phone](first-play/phone-photo-mode.png)
 
