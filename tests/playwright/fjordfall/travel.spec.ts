@@ -190,7 +190,18 @@ test('compact boot driving leaves the sole and both wheels visible', async ({ pa
     await page.goto('/#studio');
     await choose(page, 'Draw mine');
     await drawBoot(page);
-    await choose(page, 'Make 3D', 'Camera', 'Side', 'Set as front', 'Done', 'Bring to life', 'Fly', 'Berry', 'Keep Fly');
+    await choose(
+        page,
+        'Make 3D',
+        'Camera',
+        'Side',
+        'Set as front',
+        'Done',
+        'Bring to life',
+        'Fly',
+        'Berry',
+        'Keep Fly'
+    );
     await choose(page, 'Bring to life', 'Drive', 'Aqua', 'Choose world', 'Fjordfall · 0 objects', 'Start driving');
     await expect(button(page, 'Exit Creation 1')).toBeVisible();
     await picture(page, 'compact-boot');

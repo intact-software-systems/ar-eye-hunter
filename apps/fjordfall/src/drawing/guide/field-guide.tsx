@@ -186,7 +186,10 @@ export function FieldGuide(
                                                 {completed.includes(entry.name) ? ' complete' : ''}
                                             </strong>
                                             <p>{entry.objective}</p>
-                                            <p>Make 3D · Life · Abilities · {entry.ability} · Keep ability · Place in world</p>
+                                            <p>
+                                                Make 3D · Life · Abilities · {entry.ability}{' '}
+                                                · Keep ability · Place in world
+                                            </p>
                                             <button
                                                 disabled={locked}
                                                 onClick={() => start(entry)}

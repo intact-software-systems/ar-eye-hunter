@@ -1,13 +1,13 @@
 import type { WorldObject } from '../../world/fjord-world.ts';
 import { computeLooseMounts, isExposedFace } from '../block-mount.ts';
-import type { Volume } from '../extrusion.ts';
+import { AREA, type Volume } from '../extrusion.ts';
 import { applySculpt } from './apply-sculpt.ts';
 import { checkPartContacts } from './part-contacts.ts';
 
 export function applyShape(item: WorldObject, volume: Volume, next: Uint8Array) {
     const edits = new Map<number, number>();
-    for (let i = 0; i < volume.cells.length; i++) {
-        if (next[i] !== volume.cells[i]) {
+    for (let i = 0; i < next.length; i++) {
+        if (next[i] !== (volume.cells[i] ?? 0)) {
             edits.set(i, next[i]);
         }
     }
@@ -19,7 +19,8 @@ export function applyShape(item: WorldObject, volume: Volume, next: Uint8Array) 
     if (error) {
         return { item, blocked, error };
     }
-    const sketch = applySculpt({ sketch: item.sketch, volume, edits, before: 0, after: 0, symmetric: false });
+    const after = (next.length - volume.cells.length) / AREA;
+    const sketch = applySculpt({ sketch: item.sketch, volume, edits, before: 0, after, symmetric: false });
     return typeof sketch === 'string'
         ? { item, blocked, error: sketch }
         : { item: { ...item, sketch }, blocked, error: '' };

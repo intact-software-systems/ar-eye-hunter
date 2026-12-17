@@ -19,6 +19,7 @@ import {
 import { ProjectionCanvas } from '../layers/projection-canvas.tsx';
 import type { RuleFocus } from '../rules/rule-editor.tsx';
 import type { WorldObject } from '../world/fjord-world.ts';
+import { useShapePreview, type ShapeDialogProps } from './profiles/use-shape-preview.ts';
 import { ModelPreview } from './trick-stage.tsx';
 import './reshape.css';
 
@@ -56,13 +57,10 @@ function drawingGrid(item: WorldObject): BlockGrid {
     return { width: GRID_SIZE, height: GRID_SIZE, blocks, inks };
 }
 
-interface ReshapeProps extends RuleFocus {
-    readonly close: () => void;
-}
-
-function useReshape({ studio, item, close }: ReshapeProps) {
+function useReshape(props: ShapeDialogProps) {
+    const { item } = props;
+    const { notice: error, report, apply } = useShapePreview(props, 'Reshape');
     const [edit, change] = useState<SilhouetteEdit>({ tool: 'Pinch', size: 5, points: [] });
-    const [error, report] = useState('');
     const result = useMemo(() => edit.points.length ? computeSilhouette(item, edit) : item, [item, edit]);
     const drawing = typeof result === 'string' ? item : result;
     const issue = error ||
@@ -75,25 +73,6 @@ function useReshape({ studio, item, close }: ReshapeProps) {
         report('');
         change(next);
     }
-    function apply() {
-        const view = studio.snapshot();
-        if (
-            studio.room || view.mode !== 'Create' || view.draft !== item || view.pending || view.busy ||
-            view.revision || view.outline || view.testing
-        ) {
-            report('Drawing changed. Reopen Reshape.');
-            return;
-        }
-        if (issue || drawing === item) {
-            return;
-        }
-        if (studio.reshape(drawing) || studio.snapshot().revision) {
-            close();
-        }
-        else {
-            report(studio.snapshot().notice || 'Could not reshape this drawing.');
-        }
-    }
     function stroke(points: number[]) {
         stage({ ...edit, points });
         if (!points.length) {
@@ -103,7 +82,7 @@ function useReshape({ studio, item, close }: ReshapeProps) {
     return { edit, stage, drawing, issue, apply, stroke };
 }
 
-function ReshapeDialog(props: ReshapeProps) {
+function ReshapeDialog(props: ShapeDialogProps) {
     const { item, studio, close } = props;
     const ref = useRef<HTMLDialogElement>(null);
     useLayoutEffect(() => ref.current?.showModal(), []);
@@ -143,7 +122,9 @@ function ReshapeDialog(props: ReshapeProps) {
             </small>
             <div className="reshape-actions">
                 <button onClick={close}>Cancel</button>
-                <button className="primary" onClick={apply} disabled={!!issue || drawing === item}>Apply</button>
+                <button className="primary" onClick={() => apply(drawing)} disabled={!!issue || drawing === item}>
+                    Apply
+                </button>
             </div>
         </dialog>
     );

@@ -1,9 +1,9 @@
 # Fjordfall • draw something, then step inside
 
-[The Magic Workshop](fjordfall-magic-workshop.md) expands drawing and
-modelling. Players can now turn a model in a larger phone workspace,
-see a drawing rise from paper, compare shapes, keep selected holes and
-change the thickness of a single wing.
+[The Magic Workshop](../../apps/fjordfall/magic-workshop.md) lets a player
+watch a drawing rise from paper, turn it on a phone, compare shapes and
+keep selected holes. Thin one wing, taper a boat from above, paint around
+a fish or draw a handle that curves out towards you.
 
 ## A living imagination playground
 

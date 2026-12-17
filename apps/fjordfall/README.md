@@ -890,6 +890,9 @@ Release starts a single splash above the new swimmer. Moving swimmers leave a wa
 
 ## From drawing to workshop
 
+Follow [The Magic Workshop](magic-workshop.md) to turn a sketch into a
+creature, fit a wing or paint a stripe over a curved surface.
+
 Open **Options** beneath the canvas to change stroke width, mirror marks across one or both centre lines, or hide the grid. Pencil always draws one pixel wide. Fill starts in each mirrored region. Choose **Fit drawing** to centre the canvas and reset zoom without changing your work.
 
 Choose a drawing tool, then **Options** to try these
@@ -1130,6 +1133,14 @@ Thin details can keep a section wider. Try **Erase** for a one-sided cut.
 Switch between the end and top to compare. **Apply** keeps the displayed
 view only. Reopen the tool to refine the [boat](first-play/phone-boat-sail.png)
 from another angle.
+
+To draw out from the surface, try **Shape → Draw in space** in solo play.
+Tap a visible block. The gold square marks that spot in the depth guide.
+Drag right from gold, curl down and return to the body to make a
+[handle](first-play/phone-space-handle.png). **Up** gives you a vertical
+slice. **Across** lets you bend sideways. The mint preview shows additions.
+**Apply** keeps them in the anchor colour. A new stroke replaces the
+proposal. **Clear** lets you try again. **Undo** removes an applied stroke.
 
 Choose **Place in world**, then drag or tap to position. Try **Grid snap**, **Height**, rotation or **Map**. Red marks a placement conflict. **Place** commits once. **Edit creation** revises a placed object in isolation. **Apply changes** preserves its identity. **Save as new** keeps the original. For a collection choose **Select multiple**, tap members or drag a rectangle and pick an anchor. **Group** lets you move, rotate or duplicate them together. Save the group through **Worlds → My library**. Reconnect disabled rules with **Choose object** after placement. Behavior and ability destinations must be chosen before placing a copy.
 

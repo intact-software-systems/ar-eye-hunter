@@ -13,6 +13,7 @@ import {
 import type { RuleFocus } from '../../rules/rule-editor.tsx';
 import type { WorldObject } from '../../world/fjord-world.ts';
 import { ProfileViews } from './profile-views.tsx';
+import { useShapePreview, type ShapeDialogProps } from './use-shape-preview.ts';
 import './profile-editor.css';
 
 const tools = ['Draw', 'Erase', 'Fill', 'Width'] as const;
@@ -30,10 +31,6 @@ export function ProfileEditor({ studio, item }: RuleFocus) {
             {base && <ProfileDialog studio={studio} item={base} close={() => open(undefined)} />}
         </>
     );
-}
-
-interface DialogProps extends RuleFocus {
-    readonly close: () => void;
 }
 
 function useStencil(guide: ProfileGuide, clearNotice: () => void) {
@@ -77,11 +74,11 @@ function useStencil(guide: ProfileGuide, clearNotice: () => void) {
     return { current, tool, stage, choose, undo, canUndo: !!history.length, otherStarted: !!other.history.length };
 }
 
-function useProfile({ studio, item, close }: DialogProps) {
-    const [source] = useState(studio.snapshot().draftSource);
+function useProfile(props: ShapeDialogProps) {
+    const { item } = props;
+    const { source, notice, report, apply } = useShapePreview(props, 'Draw another view');
     const [side, turn] = useState<ProfileGuide['side']>('Right');
     const guide = useMemo(() => profileGuide(item, side, source), [item, side, source]);
-    const [notice, report] = useState('');
     const stencil = useStencil(guide, () => report(''));
     const { current, stage, tool } = stencil;
     const { mask } = current;
@@ -98,31 +95,12 @@ function useProfile({ studio, item, close }: DialogProps) {
             report('Keep your stroke inside the grid.');
         }
     }
-    function apply() {
-        const view = studio.snapshot();
-        if (
-            studio.room || view.mode !== 'Create' || view.draft !== item || view.draftSource !== source ||
-            view.pending || view.busy || view.revision || view.outline || view.testing
-        ) {
-            report('Drawing changed. Reopen Draw another view.');
-            return;
-        }
-        if (result.error || result.item === item) {
-            return;
-        }
-        if (studio.reshape(result.item) || studio.snapshot().revision) {
-            close();
-        }
-        else {
-            report(studio.snapshot().notice || 'Could not apply this view.');
-        }
-    }
     return { ...stencil, mask, guide, result, notice, stroke, face, apply };
 }
 
 const angles = { Right: -Math.PI / 3, Left: Math.PI / 3, Top: Math.PI / 8 };
 
-function ProfileDialog(props: DialogProps) {
+function ProfileDialog(props: ShapeDialogProps) {
     const ref = useRef<HTMLDialogElement>(null);
     useLayoutEffect(() => ref.current?.showModal(), []);
     const edit = useProfile(props);
@@ -160,7 +138,11 @@ function ProfileDialog(props: DialogProps) {
             {issue ? <small role="alert">{issue}</small> : <ProfileHint edit={edit} blank={blank} />}
             <div className="profile-row">
                 <button onClick={props.close}>Cancel</button>
-                <button className="primary" disabled={!!result.error || result.item === props.item} onClick={apply}>
+                <button
+                    className="primary"
+                    disabled={!!result.error || result.item === props.item}
+                    onClick={() => apply(result.item)}
+                >
                     Apply
                 </button>
             </div>
