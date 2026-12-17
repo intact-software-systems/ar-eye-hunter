@@ -15,17 +15,24 @@ export function measureWorker(
     window: { at: number; until: number; }
 ) {
     const same = samples.filter((row) => effectId && row.at >= window.at && row.data.effectId === effectId);
-    const decision = unique(same.filter((row) => row.data.kind === 'dispatch-decision'));
-    const settlement = unique(
-        same.filter((row) => row.data.kind === 'claim-settled' && row.data.payloadKind === 'dispatch-local')
+    const decisions = same.filter((row) => row.data.kind === 'dispatch-decision');
+    const settlements = same.filter((row) =>
+        row.data.kind === 'claim-settled' && row.data.payloadKind === 'dispatch-local'
     );
+    const decision = unique(decisions);
+    const settlement = unique(settlements);
     const drains = samples.filter((row) => row.at >= window.at && row.data.kind === 'effect-drain');
+    const claimedDrains =
+        drains.filter(({ data }) =>
+            effectId && Array.isArray(data.claimedEffectIds) && data.claimedEffectIds.includes(effectId)
+        ).length;
     const disposition = decision?.data.disposition;
     const groupClaims = samples.filter(({ at, data }) =>
         at > window.at && at <= window.until && data.kind === 'claim-settled' &&
         data.payloadKind === 'dispatch-local' && isGroupState(samples, data)
     );
     return {
+        claimObserved: decisions.length > 0 || settlements.length > 0 || claimedDrains > 0,
         decisionAtEpochMs: decision?.at ?? null,
         disposition: isOneOf(disposition, [
                 'expired',
@@ -44,10 +51,7 @@ export function measureWorker(
             : null,
         settledAtEpochMs: settlement?.at ?? null,
         queueWaitMs: isNonnegativeNumber(settlement?.data.queueWaitMs) ? settlement.data.queueWaitMs : null,
-        claimedDrains:
-            drains.filter(({ data }) =>
-                effectId && Array.isArray(data.claimedEffectIds) && data.claimedEffectIds.includes(effectId)
-            ).length,
+        claimedDrains,
         deferredDrains: drains.filter(({ data }) =>
             effectId && Array.isArray(data.deferred) &&
             data.deferred.some((row) => isApiJsonObject(row) && row.effectId === effectId)

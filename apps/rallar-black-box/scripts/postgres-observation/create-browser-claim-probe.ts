@@ -1,0 +1,75 @@
+import { isAbsolute, join } from 'node:path';
+import type { Plugin } from 'vite';
+
+// A NEW row in cleanup can only have matched expiry. The other removal paths can also remove an expired
+// row explicitly, so a disappearance alone never proves expiry.
+const observationPoints = new Map([
+    ['/packages/shared/alm/al-runtime-stores.ts', [
+        [
+            'return {\n        admissionStore,\n        workQueue: backend.workQueue,',
+            'browserClaims.observe(backend.workQueue, admissionStore.namespace, input.workNowMs);\n$&'
+        ]
+    ]],
+    ['/packages/shared/alm/inbound/read-al-inbound-work-selection.ts', [
+        [
+            'page = computeALInboundPageEligibilityWithRow(page, entry, row);',
+            'browserClaims.recordEligibility(entry, row.kind);\n$&'
+        ]
+    ]],
+    ['/packages/shared/queuebox/in-memory-queue-box.ts', [
+        ['keysToRemove.push(key);', 'browserClaims.recordExpiry(this, key);\n$&'],
+        ['this.removeEntry(key);\n            removed += 1;', 'browserClaims.recordExpiry(this, key);\n$&'],
+        [
+            'this.removeEntry(toKeyAsString(key));\n            return undefined;',
+            'browserClaims.recordExpiry(this, toKeyAsString(key));\n$&'
+        ],
+        [
+            'removeExpired: (key) => this.removeEntry(key)',
+            'removeExpired: (key) => { browserClaims.recordExpiry(this, key); this.removeEntry(key); }'
+        ]
+    ]]
+]);
+
+export function createBrowserClaimProbe(environment: NodeJS.ProcessEnv): Plugin {
+    const storage = environment.RALLAR_BLACK_BOX_STORAGE_DIR;
+    if (
+        environment.RALLAR_BLACK_BOX_API_MODE !== 'postgres' ||
+        !/^http:\/\/127\.0\.0\.1:\d+\/?$/.test(environment.VITE_RALLAR_API_BASE_URL ?? '') ||
+        !storage || !isAbsolute(storage)
+    ) {
+        throw new Error('Browser claim capture requires the local PostgreSQL fleet');
+    }
+
+    const required = new Set(observationPoints.keys());
+    return {
+        name: 'postgres-browser-claims',
+        enforce: 'pre',
+        apply: (_, { command, isPreview }) => command === 'build' || isPreview === true,
+        config: () => ({ build: { outDir: join(storage, 'headless-claims'), emptyOutDir: false } }),
+        transform(source, id) {
+            for (const [target, probes] of observationPoints) {
+                if (id.endsWith(target)) {
+                    required.delete(target);
+                    return toObservedModule(source, id.slice(0, -target.length), probes);
+                }
+            }
+        },
+        buildEnd(error) {
+            if (!error && required.size) {
+                throw new Error('Browser claim capture missed ' + [...required].join(', '));
+            }
+        }
+    };
+}
+
+function toObservedModule(source: string, root: string, probes: string[][]): string {
+    const path = root + '/apps/rallar-black-box/scripts/postgres-observation/browser-claim-observation.ts';
+    let observed = source.replaceAll('\r\n', '\n');
+    for (const [anchor, probe] of probes) {
+        if (observed.split(anchor).length !== 2) {
+            throw new Error('Browser claim capture requires a unique observation point for ' + probe);
+        }
+        observed = observed.replace(anchor, probe);
+    }
+    return 'import { browserClaims } from ' + JSON.stringify(path) + ';\n' + observed;
+}

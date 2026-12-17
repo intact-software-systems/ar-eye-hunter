@@ -6,6 +6,7 @@ import { measureBusy } from '../compute-observed-queue.ts';
 import { decodeInboundObservation } from '../decode-browser-sample.ts';
 import { unique } from '../rtc-answer-timing.ts';
 
+import { measureBrowserClaim, parseBrowserClaims } from './browser-claim-event.ts';
 import { measureWorker, type VolatileSample } from './measure-volatile-worker.ts';
 
 interface Admission {
@@ -24,8 +25,11 @@ export class RtcInboundTimeline {
     private readonly volatile: VolatileSample[] = [];
     private lastInboundAtEpochMs = 0;
     private readonly agentId: string;
-    constructor(agentId: string) {
+    private readonly claims: ReturnType<typeof parseBrowserClaims>;
+
+    constructor(agentId: string, journal: string | undefined) {
         this.agentId = agentId;
+        this.claims = journal ? parseBrowserClaims(journal) : null;
     }
 
     record(topic: string, data: ApiJsonObject, at: number): void {
@@ -90,16 +94,23 @@ export class RtcInboundTimeline {
         }
         const pulls = this.pulls.toSorted((a, b) => (a.atEpochMs - a.durationMs) - (b.atEpochMs - b.durationMs));
         const uniqueEffect = this.admissions.filter((row) => row.effectId === effectId).length === 1;
+        const { claimObserved, ...worker } = measureWorker(this.volatile, uniqueEffect ? effectId : null, {
+            at,
+            until
+        });
         return {
             admittedAtEpochMs: at,
             consumerReturnedAtEpochMs: returned,
             inbound: {
+                claim: uniqueEffect
+                    ? measureBrowserClaim(this.claims?.get(effectId) ?? [], claimObserved || returned !== null)
+                    : null,
                 lastInboundAtEpochMs: this.lastInboundAtEpochMs,
                 windowEndAtEpochMs: until >= at ? until : null,
                 laterRtcAdmissions: later.length,
                 firstLaterRtcConsumerReturnedAtEpochMs,
                 gapPullBusyMs: measureBusy(pulls, at, until),
-                ...measureWorker(this.volatile, uniqueEffect ? effectId : null, { at, until })
+                ...worker
             }
         };
     }

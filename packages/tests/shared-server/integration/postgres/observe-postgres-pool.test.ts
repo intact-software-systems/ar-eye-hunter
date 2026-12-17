@@ -42,6 +42,26 @@ it.skipIf(process.env.RALLAR_POSTGRES_INTEGRATION !== '1')(
                 expect(queued[0].ahead).toEqual({ queries: 0, transactions: 0, reserves: 0, head: null });
                 const fifth = rows.find((row) => row.kind === 'query' && row.waiting === 5);
                 expect(fifth.ahead).toEqual({ queries: 1, transactions: 2, reserves: 1, head: 'transaction' });
+                expect(queued[0].transactionPick).toBeNull();
+                expect(fifth.transactionPick).toEqual({
+                    connections: 1,
+                    opening: 0,
+                    leased: 1,
+                    inflight: 0,
+                    unavailable: 0,
+                    typesPending: false
+                });
+                const follower = rows.find((row) => row.kind === 'query' && row.waiting === 2 && row.leased === 0);
+                expect(follower.ahead.head).toBe('transaction');
+                expect(follower.transactionPick).toEqual({
+                    connections: 1,
+                    opening: 0,
+                    leased: 0,
+                    inflight: 1,
+                    unavailable: 0,
+                    typesPending: false
+                });
+                expect(follower.assignmentMs).toBeGreaterThan(90);
                 expect(queued[0].assignmentMs).toBeGreaterThan(90);
                 expect(queued[0].assignmentMs).toBeLessThanOrEqual(queued[0].queryPreSendMs);
                 const direct = rows.slice(0, rows.indexOf(queued[0])).find((row) => row.kind === 'query' && row.waiting === null && row.queryResponseMs >= 90);
@@ -53,7 +73,7 @@ it.skipIf(process.env.RALLAR_POSTGRES_INTEGRATION !== '1')(
             expect(contention.filter((row) => row.kind === 'query' && row.waiting === null && row.queryResponseMs >= 90)).toHaveLength(3);
             expect(rows.some((row) => row.kind === 'lease' && row.leaseKind === 'reserve' && row.waitedMs >= 90)).toBe(true);
             const transactions = rows.filter((row) => row.kind === 'transaction');
-            expect(transactions).toHaveLength(4);
+            expect(transactions).toHaveLength(isolated ? 5 : 4);
             const [snapshot, stalled, overlap, incomplete] = transactions;
             expect(overlap.statements).toMatchObject([
                 { operation: 'begin' },

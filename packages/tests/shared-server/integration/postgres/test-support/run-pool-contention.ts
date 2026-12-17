@@ -102,6 +102,19 @@ try {
             channel.unsubscribe(omitQueued);
         }
     });
+    if (process.env.RALLAR_BLACK_BOX_DISPOSABLE_SYSTEM_ID) {
+        const busy = sql`select pg_sleep(0.15)`.execute();
+        await delay(0);
+        assert.equal(sql.stats.idle, 0);
+        assert.equal(sql.stats.leased, 0);
+        const transaction = sql.begin(async () => {});
+        await delay(0);
+        assert.equal(sql.stats.waiting, 1);
+        const follower = sql`select 4`.execute();
+        await delay(0);
+        assert.equal(sql.stats.waiting, 2);
+        await Promise.all([busy, transaction, follower]);
+    }
 }
 finally {
     await sql.end();

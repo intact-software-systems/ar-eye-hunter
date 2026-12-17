@@ -19,6 +19,7 @@ interface QueueAhead {
 }
 
 export interface QueryDispatch {
+    readonly transactionPick: TransactionPick | null;
     readonly ahead: QueueAhead | null;
     readonly kind: 'query';
     readonly at: number;
@@ -63,6 +64,8 @@ export function decodeRtcPoolObservation(row: ApiJsonValue): Lease | QueryDispat
     ) {
         return { kind: 'invalid-dispatch', key };
     }
+    const ahead = decodeAhead(row.ahead);
+    const wait = decodeWait(row);
     return {
         kind: 'query',
         at,
@@ -71,12 +74,56 @@ export function decodeRtcPoolObservation(row: ApiJsonValue): Lease | QueryDispat
             ? row.assignmentMs
             : null,
         deferredMs,
-        ahead: decodeAhead(row.ahead),
-        wait: decodeWait(row)
+        ahead,
+        wait: wait && { waiting: wait.waiting, fullyLeased: wait.fullyLeased },
+        transactionPick: wait && deferredMs !== null && ahead?.head === 'transaction' && ahead.position === wait.waiting
+            ? decodeTransactionPick(row.transactionPick, wait)
+            : null
     };
 }
 
-function decodeWait({ waiting, leased, connections, idle, opening }: ApiJsonObject) {
+interface TransactionPick {
+    readonly connections: number;
+    readonly opening: number;
+    readonly leased: number;
+    readonly inflight: number;
+    readonly unavailable: number;
+    readonly typesPending: boolean;
+}
+
+interface PoolWait {
+    readonly waiting: number;
+    readonly fullyLeased: boolean;
+    readonly connections: number;
+    readonly opening: number;
+    readonly leased: number;
+    readonly idle: number;
+}
+
+function decodeTransactionPick(value: ApiJsonValue | undefined, wait: PoolWait): TransactionPick | null {
+    if (!isApiJsonObject(value)) {
+        return null;
+    }
+    const { connections, opening, leased, inflight, unavailable, typesPending } = value;
+    if (
+        connections !== wait.connections || opening !== wait.opening || !isNonnegativeInteger(leased) ||
+        !isNonnegativeInteger(inflight) || !isNonnegativeInteger(unavailable) || typeof typesPending !== 'boolean'
+    ) {
+        return null;
+    }
+    // A failed first pick emits wait before shifting the queue or growing the pool.
+    // Only the type gate skips the scan. Otherwise any idle unleased connection had to be unusable.
+    if (
+        typesPending
+            ? leased + inflight + unavailable !== 0
+            : leased + inflight + unavailable !== connections || leased !== wait.leased || wait.idle > unavailable
+    ) {
+        return null;
+    }
+    return { connections, opening, leased, inflight, unavailable, typesPending };
+}
+
+function decodeWait({ waiting, leased, connections, idle, opening }: ApiJsonObject): PoolWait | undefined {
     if (
         !isNonnegativeInteger(waiting) || !waiting || !isNonnegativeInteger(leased) ||
         !isNonnegativeInteger(connections) || !isNonnegativeInteger(idle) ||
@@ -84,7 +131,14 @@ function decodeWait({ waiting, leased, connections, idle, opening }: ApiJsonObje
     ) {
         return undefined;
     }
-    return { waiting, fullyLeased: connections > 0 && connections === leased && opening === 0 };
+    return {
+        waiting,
+        leased,
+        connections,
+        idle,
+        opening,
+        fullyLeased: connections > 0 && connections === leased && opening === 0
+    };
 }
 
 // Snapshot before enqueue. The later pool wait event can follow a partial drain.

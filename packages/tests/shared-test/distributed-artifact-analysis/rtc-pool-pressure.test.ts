@@ -123,6 +123,7 @@ it('partitions pre-send around driver return and connection assignment, independ
     expect(report.assignments).toEqual([{
         ordinal: 7,
         ahead: null,
+        transactionPick: null,
         preSendMs: 80,
         beforeDeferralMs: 1,
         deferredToAssignmentMs: 74,
@@ -138,6 +139,7 @@ it('measures immediate assignment without inventing a pool wait', () => {
     expect(report.assignments).toEqual([{
         ordinal: 7,
         ahead: null,
+        transactionPick: null,
         preSendMs: 80,
         beforeDeferralMs: 3,
         deferredToAssignmentMs: 0,
@@ -177,6 +179,7 @@ it('keeps a query assigned synchronously but sent after dispatch returned', () =
     expect(report.assignments).toEqual([{
         ordinal: 7,
         ahead: null,
+        transactionPick: null,
         preSendMs: 80,
         beforeDeferralMs: 0.25,
         deferredToAssignmentMs: 0,
@@ -214,4 +217,28 @@ it('distinguishes the first queued job from missing or contradictory queue evide
     ) {
         expect(measure(invalid)).toBeNull();
     }
+});
+
+it('reports only complete connection partitions from a blocked transaction at the head', () => {
+    const ahead = { queries: 0, transactions: 2, reserves: 0, head: 'transaction' };
+    const pick = { connections: 5, opening: 1, leased: 1, inflight: 3, unavailable: 1, typesPending: false };
+    const types = { ...pick, leased: 0, inflight: 0, unavailable: 0, typesPending: true };
+    function measure(transactionPick: ApiJsonObject, overrides: ApiJsonObject = {}) {
+        const row = { ...query, assignmentMs: 75, ahead, opening: 1, leased: 1, idle: 1, transactionPick, ...overrides };
+        return computeRtcPoolPressure([relay, dispatch], [row]).assignments[0].transactionPick;
+    }
+    expect(measure({ ...pick, text: 'private-query' })).toEqual(pick);
+    expect(measure(types)).toEqual(types);
+    expect(measure({ ...types, leased: 1 })).toBeNull();
+    expect(measure({ ...pick, inflight: 2 })).toBeNull();
+    expect(measure({ ...pick, opening: -1 })).toBeNull();
+    expect(measure(pick, { waiting: null })).toBeNull();
+    expect(measure(pick, { ahead: { ...ahead, queries: 1, transactions: 1, head: 'query' } })).toBeNull();
+    const mismatches: ApiJsonObject[] = [{ waiting: 2 }, { connections: 6 }, { opening: 0 }];
+    for (const mismatch of mismatches) {
+        expect(measure(pick, mismatch)).toBeNull();
+        expect(measure(types, mismatch)).toBeNull();
+    }
+    expect(measure(pick, { leased: 2 })).toBeNull();
+    expect(measure(pick, { idle: 2 })).toBeNull();
 });

@@ -1,7 +1,7 @@
 import { expect, test } from '@playwright/test';
 import type { ChildProcess } from 'node:child_process';
 import { createReadStream } from 'node:fs';
-import { mkdir, readFile, writeFile } from 'node:fs/promises';
+import { mkdir, readdir, readFile, writeFile } from 'node:fs/promises';
 import { join } from 'node:path';
 import { createInterface } from 'node:readline';
 import { setTimeout as wait } from 'node:timers/promises';
@@ -160,6 +160,7 @@ test('measures 75-agent signaling across three API replicas sharing PostgreSQL',
             artifactDir,
             outDir: join(storage, 'analysis'),
             generatedAtEpochMs: Date.now(),
+            browserClaimsDir: storage,
             apiJournal
         });
         expect(analysis.right?.variant).toBe('distributed-run');
@@ -193,6 +194,8 @@ test('measures 75-agent signaling across three API replicas sharing PostgreSQL',
         );
         const pressure = pools.map((pool, index) => computeRtcPoolPressure(records[index], pool));
         await writeFile(join(storage, 'analysis', 'rtc-pool.json'), JSON.stringify(pressure, null, 2), { mode: 0o600 });
+        const journals = new Set(await readdir(storage));
+        expect(expectedAgents.filter((id) => !journals.has('browser-claims-' + id + '.jsonl'))).toEqual([]);
         const delayMode = process.env.RALLAR_BLACK_BOX_SCHEDULING_DELAY;
         if (delayMode === 'dispatch-control' || delayMode === 'sustained') {
             expect(
@@ -202,16 +205,24 @@ test('measures 75-agent signaling across three API replicas sharing PostgreSQL',
                 'Missing receiver lifetime and ALM admission'
             ).toBe(true);
             const { assignments } = pressure[0];
+            expect(
+                trace.answerReceivers.some((row) => row.inbound?.claim?.stage === 'claimed'),
+                'Missing browser claim evidence'
+            ).toBe(true);
             expect(assignments.length, 'Missing driver assignment boundaries on A').toBeGreaterThan(0);
             const waiting = assignments.filter((row) => row.waiting !== null);
             expect(waiting.every((row) => row.ahead !== null), 'Missing queue snapshot for waiting query').toBe(true);
+            const blocked = waiting.filter((row) => row.ahead?.head === 'transaction');
+            expect(blocked.length, 'No waits behind a transaction on A').toBeGreaterThan(0);
+            expect(blocked.every((row) => row.transactionPick !== null), 'Missing transaction eligibility').toBe(true);
             if (process.env.RALLAR_BLACK_BOX_GROUP_READ_REPLAY === '1') {
                 await verifyGroupReadReplay(storage, expectedAgents);
             }
             for (const pool of pools.slice(1)) {
                 expect(
                     pool.some((row) =>
-                        isApiJsonObject(row) && row.kind === 'query' && (row.assignmentMs != null || row.ahead != null)
+                        isApiJsonObject(row) && row.kind === 'query' &&
+                        (row.assignmentMs != null || row.ahead != null || row.transactionPick != null)
                     )
                 )
                     .toBe(false);

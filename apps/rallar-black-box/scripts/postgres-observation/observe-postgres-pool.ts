@@ -6,7 +6,7 @@ import { isNonnegativeNumber } from '../../../../packages/shared-test/rallar-bb-
 import { isApiJsonObject, type ApiJsonObject } from '../../../../packages/shared/api/api-json-value.ts';
 
 import { PostgresTransactionLeases } from './postgres-transaction-leases.ts';
-import { ahead, assignments } from './postgres-wait-queue.ts';
+import { ahead, assignments, transactionPicks } from './postgres-wait-queue.ts';
 
 interface Wait {
     readonly waiting: number;
@@ -135,6 +135,7 @@ async function observePostgresPool(directory: string): Promise<void> {
             kind: 'query',
             atEpochMs: Date.now(),
             ahead: ahead.get(trace) ?? null,
+            transactionPick: transactionPicks.get(trace) ?? null,
             assignmentMs: assigned !== undefined && assigned >= queued && assigned <= sent ? assigned - queued : null,
             queryPreSendMs: sent - queued,
             queryResponseMs: firstByte - sent,

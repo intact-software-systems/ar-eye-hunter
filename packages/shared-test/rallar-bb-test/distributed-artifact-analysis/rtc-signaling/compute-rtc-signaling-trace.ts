@@ -26,6 +26,7 @@ export interface RtcSignalingTraceInput {
     readonly runId: string;
     readonly events: readonly ParsedDistributedArtifactJsonlRow[];
     readonly timings: Iterable<ApiJsonObject>;
+    readonly browserClaims?: ReadonlyMap<string, string>;
 }
 
 interface Direction {
@@ -100,7 +101,7 @@ export function computeRtcSignalingTrace(input: RtcSignalingTraceInput): RtcSign
         negotiations: new Map(),
         pairs: new Map()
     };
-    const receivers = new RtcAnswerReceivers();
+    const receivers = new RtcAnswerReceivers(input.browserClaims);
     let malformedRows = 0;
     for (const line of input.events) {
         const sample = decodeBrowserSample(line, input.runId);

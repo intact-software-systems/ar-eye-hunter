@@ -2,8 +2,6 @@ import { chromium, firefox, webkit, type Browser, type BrowserContext, type Brow
 
 import type { BlackBoxRallarRuntimeInstallationTarget } from '@shared-test/black-box-runner/browser/rallar-browser-runtime/black-box-rallar-runtime.ts';
 import { toError } from '@shared/resilience/to-error.ts';
-import { readEnvironmentString } from '../src/headless-worker/headless-worker-environment-values.ts';
-import { waitForCloseMarker, writeCloseEvidence, type CloseEvidence } from './headless-worker-close.ts';
 
 import {
     readHeadlessWorkerConfig,
@@ -13,6 +11,7 @@ import {
     type HeadlessWorkerBrowserEngine,
     type HeadlessWorkerConfig
 } from '../src/headless-worker/headless-worker-config.ts';
+import { readEnvironmentString } from '../src/headless-worker/headless-worker-environment-values.ts';
 import {
     attachHeadlessWorkerPageLogging,
     createHeadlessWorkerLogger,
@@ -24,6 +23,8 @@ import {
     type HeadlessWorkerLogger,
     type HeadlessWorkerRegistrationSnapshot
 } from '../src/headless-worker/headless-worker-runtime.ts';
+import { waitForCloseMarker, writeCloseEvidence, type CloseEvidence } from './headless-worker-close.ts';
+import { writeBrowserClaims } from './postgres-observation/write-browser-claims.ts';
 
 interface RunningAgent {
     readonly agent: HeadlessWorkerAgentConfig;
@@ -433,6 +434,12 @@ async function disconnectAgentPage(runningAgent: RunningAgent): Promise<void> {
     }
 
     async function disconnect(): Promise<CloseEvidence['status']> {
+        if (closeEvidenceDirectory && process.env.RALLAR_BLACK_BOX_SIGNALING_SCHEDULE) {
+            await writeBrowserClaims(page, agent.agentId, closeEvidenceDirectory).catch(() => {
+                logger.error(new Error('Failed to persist browser claim evidence'));
+                process.exitCode = 1;
+            });
+        }
         const available = await page.evaluate(closeAgentPageRuntime);
         if (!available || boundController.signal.aborted) {
             return 'unavailable';

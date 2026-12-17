@@ -30,10 +30,15 @@ export class RtcAnswerReceivers {
     private readonly connections = new Map<string, Set<string>>();
     private readonly cleanup = new Map<string, number[]>();
     private readonly lifetimes = new Map<string, Map<string, Lifetime>>();
+    private readonly claims: ReadonlyMap<string, string> | undefined;
+
+    constructor(claims: ReadonlyMap<string, string> | undefined) {
+        this.claims = claims;
+    }
 
     record({ lifecycleSession, agentId, topic, data, atEpochMs, connection: scope }: BrowserSample): void {
         if (topic === 'rallar.browser.alm.inbound_diagnostics' || topic === 'rallar.browser.state-read') {
-            const timeline = this.timelines.get(agentId) ?? new RtcInboundTimeline(agentId);
+            const timeline = this.timelines.get(agentId) ?? new RtcInboundTimeline(agentId, this.claims?.get(agentId));
             timeline.record(topic, data, atEpochMs);
             this.timelines.set(agentId, timeline);
             return;

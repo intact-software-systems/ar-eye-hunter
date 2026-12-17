@@ -27,6 +27,67 @@ export const ahead = new WeakMap<object, Ahead>();
 export const assignments = new WeakMap<object, number>();
 let enabled = false;
 
+interface TransactionPick {
+    readonly connections: number;
+    readonly opening: number;
+    leased: number;
+    inflight: number;
+    unavailable: number;
+    typesPending: boolean;
+}
+
+export const transactionPicks = new WeakMap<object, TransactionPick>();
+
+interface PickInput {
+    readonly arrival: Job;
+    readonly head: Job;
+    readonly connections: number;
+    readonly opening: number;
+}
+
+interface PickObserver {
+    inspect(leased: boolean, usable: boolean): void;
+    typesPending(): void;
+    blocked(): void;
+}
+
+// Only the first pick in the arriving query's synchronous drain concerns its original head.
+// A successful pick discards the counters. On failure every usable connection was nonquiet,
+// since the driver always grants a transaction a usable quiet connection.
+export function observePick({ arrival, head, connections, opening }: PickInput): PickObserver | undefined {
+    const trace = arrival.q?.trace;
+    if (!trace || head.kind !== 'transaction' || ahead.get(trace)?.head !== 'transaction') {
+        return;
+    }
+    const counts: TransactionPick = {
+        connections,
+        opening,
+        leased: 0,
+        inflight: 0,
+        unavailable: 0,
+        typesPending: false
+    };
+    return {
+        inspect(leased: boolean, usable: boolean): void {
+            if (leased) {
+                counts.leased++;
+            }
+            else if (usable) {
+                counts.inflight++;
+            }
+            else {
+                counts.unavailable++;
+            }
+        },
+        typesPending(): void {
+            counts.typesPending = true;
+        },
+        blocked(): void {
+            transactionPicks.set(trace, counts);
+        }
+    };
+}
+
 export function enableQueueObservation(): void {
     enabled = true;
 }
@@ -108,17 +169,36 @@ export function installQueueObservation(): void {
                 if (path !== pool) {
                     return;
                 }
-                const source = readFileSync(path, 'utf8');
-                const queue = 'waiting = Queue()';
-                const assignment = 'job.q.connection = c';
-                if (source.split(queue).length !== 2 || source.split(assignment).length !== 2) {
-                    throw new Error('Unexpected PostgreSQL pool layout');
+                let source = readFileSync(path, 'utf8');
+                function replaceOnce(anchor: string, replacement: string): void {
+                    if (source.split(anchor).length !== 2) {
+                        throw new Error('Unexpected PostgreSQL pool layout at ' + anchor);
+                    }
+                    source = source.replace(anchor, replacement);
                 }
-                const hooks = 'import { observeWaiting, recordAssignment } from ' +
+                replaceOnce('waiting = Queue()', 'waiting = observeWaiting(Queue())');
+                replaceOnce('job.q.connection = c', 'recordAssignment(job.q.trace)\n    job.q.connection = c');
+                replaceOnce('waiting.push(wait(job))\n    drain()', 'waiting.push(wait(job))\n    drain(job)');
+                replaceOnce('function drain()', 'function drain(arrival)');
+                replaceOnce(
+                    ', c = pick(job)',
+                    `, probe = arrival && observePick({ arrival, head: job, connections: connections.size, opening })
+          , c = pick(job, probe)
+      arrival = undefined`
+                );
+                replaceOnce('function pick(job)', 'function pick(job, probe)');
+                replaceOnce('return (eager || need(), null)', 'return (probe?.typesPending(), eager || need(), null)');
+                replaceOnce('const free = usable(c)', 'const free = usable(c)\n      probe?.inspect(!!c.lease, free)');
+                replaceOnce(
+                    'if (!c && !copying(job))\n        break',
+                    `if (!c && !copying(job)) {
+        probe?.blocked()
+        break
+      }`
+                );
+                const hooks = 'import { observeWaiting, observePick, recordAssignment } from ' +
                     JSON.stringify(fileURLToPath(import.meta.url)) + '\n';
-                const contents = hooks + source.replace(queue, 'waiting = observeWaiting(Queue())')
-                    .replace(assignment, 'recordAssignment(job.q.trace)\n    ' + assignment);
-                return { contents, loader: 'js' };
+                return { contents: hooks + source, loader: 'js' };
             });
         }
     });

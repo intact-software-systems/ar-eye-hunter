@@ -23,6 +23,8 @@ export interface WriteDistributedRunArtifactAnalysisInput {
     readonly generatedAtEpochMs: number;
     /** Absent for a browser-only recording. */
     readonly apiJournal?: string;
+    /** Per-agent volatile queue observations from this disposable PostgreSQL fleet only. */
+    readonly browserClaimsDir?: string;
 }
 
 async function main(): Promise<void> {
@@ -36,6 +38,7 @@ async function main(): Promise<void> {
     const analyzed = await writeDistributedRunArtifactAnalysis({
         artifactDir,
         apiJournal: args['api-journal'],
+        browserClaimsDir: args['browser-claims-dir'],
         outDir: args['out-dir'] ?? join(artifactDir, 'analysis'),
         generatedAtEpochMs: Date.now()
     });
@@ -59,6 +62,7 @@ export async function writeDistributedRunArtifactAnalysis(
             const journal = input.apiJournal ? await readFile(input.apiJournal, 'utf8') : '';
             const trace = computeRtcSignalingTrace({
                 runId: analyzed.right.analysis.controlRunId,
+                browserClaims: input.browserClaimsDir ? await readBrowserClaims(input.browserClaimsDir) : undefined,
                 events: distributedArtifactPipelineJsonlRows(parsed, 'events.jsonl'),
                 timings: toApiTimings(journal)
             });
@@ -69,6 +73,17 @@ export async function writeDistributedRunArtifactAnalysis(
         }
     }
     return analyzed;
+}
+
+async function readBrowserClaims(directory: string): Promise<Map<string, string>> {
+    const journals = new Map<string, string>();
+    for (const entry of await readdir(directory, { withFileTypes: true })) {
+        const match = /^browser-claims-(.+)\.jsonl$/.exec(entry.name);
+        if (match && entry.isFile()) {
+            journals.set(match[1], await readFile(join(directory, entry.name), 'utf8'));
+        }
+    }
+    return journals;
 }
 
 function* toApiTimings(journal: string) {

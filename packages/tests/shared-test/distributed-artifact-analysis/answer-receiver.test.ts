@@ -1,6 +1,11 @@
-import { expect, it } from 'vitest';
+import { mkdtemp, readFile, rm, writeFile } from 'node:fs/promises';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
+import { expect, it, onTestFinished } from 'vitest';
 
+import { writeDistributedRunArtifactAnalysis } from '../../../../apps/rallar-black-box/scripts/write-distributed-run-artifact-analysis.ts';
 import { computeRtcSignalingTrace } from '../../../shared-test/rallar-bb-test/distributed-artifact-analysis/rtc-signaling/compute-rtc-signaling-trace.ts';
+import { createDistributedRunSnapshot } from './distributed-artifact-files-fixture.ts';
 
 const pair = { localSessionId: 'private-a', peerSessionId: 'private-b' };
 const answer = { senderId: pair.peerSessionId, msgId: 'private-response', traceId: 'private-trace' };
@@ -28,7 +33,7 @@ function lifetime(action: string, at: number, value: string) {
     return event(at, { ...pair, kind: 'native-lifetime', action, native: { identity } });
 }
 
-function trace(extra: ReturnType<typeof event>[], connection: string | null = 'convergenceRtc', deadlines: number[] = []) {
+function receiverEvents(connection: string | null) {
     const transport = { kind: 'signal-transport', disposition: 'submission', offerId: 'private-offer' };
     const events = [
         lifetime('created', 1, 'private-old'),
@@ -54,9 +59,23 @@ function trace(extra: ReturnType<typeof event>[], connection: string | null = 'c
         }, { agentId: 'b' }),
         event(23, {}, { agentId: 'a', topic: 'rallar.browser.cleanup.started' })
     ];
+    return events.map((row) => ({ ...row, value: { ...row.value, value: { ...row.value.value, connection } } }));
+}
+
+interface Journals {
+    readonly deadlines?: readonly number[];
+    readonly browserClaims?: ReadonlyMap<string, string>;
+}
+
+function trace(
+    extra: ReturnType<typeof event>[],
+    connection: string | null = 'convergenceRtc',
+    { deadlines = [], browserClaims }: Journals = {}
+) {
     return computeRtcSignalingTrace({
         runId: 'run',
-        events: [...events.map((row) => ({ ...row, value: { ...row.value, value: { ...row.value.value, connection } } })), ...extra],
+        browserClaims,
+        events: [...receiverEvents(connection), ...extra],
         timings: [
             ...deadlines.map((expiresAtMs) => ({
                 type: 'rallar.timing',
@@ -249,8 +268,8 @@ it('does not join observations for an earlier dispatch with the same effect key'
 });
 
 it('reports only a consistent server deadline without inferring expiry', () => {
-    expect(trace([], undefined, [28, 28]).answerReceivers[0]).toMatchObject({ expiresAtMs: 28, outcome: 'socket-sent' });
-    expect(trace([], undefined, [28, 29]).answerReceivers[0].expiresAtMs).toBeNull();
+    expect(trace([], undefined, { deadlines: [28, 28] }).answerReceivers[0]).toMatchObject({ expiresAtMs: 28, outcome: 'socket-sent' });
+    expect(trace([], undefined, { deadlines: [28, 29] }).answerReceivers[0].expiresAtMs).toBeNull();
 });
 
 it('takes the earliest unambiguous later RTC return before cleanup on the receiver', () => {
@@ -276,4 +295,105 @@ it('takes the earliest unambiguous later RTC return before cleanup on the receiv
         trace([...observations, event(18, { ...admitted, msgId: 'fast', fromPeerId: 'another' }, { topic })]).answerReceivers[0].inbound
             ?.firstLaterRtcConsumerReturnedAtEpochMs
     ).toBe(22);
+});
+
+const queued = { effectId: claimed.effectId, stage: 'queued', atEpochMs: 15, expiresAtMs: 20 };
+const expired = { ...queued, stage: 'expired-unclaimed', atEpochMs: 21 };
+
+it('reads per-agent journals only from the selected fleet and exports no effect identities', async () => {
+    const artifactDir = await mkdtemp(join(tmpdir(), 'rtc-receiver-'));
+    onTestFinished(() => rm(artifactDir, { recursive: true, force: true }));
+    const outDir = join(artifactDir, 'analysis');
+    const run = createDistributedRunSnapshot({ distributedRunId: 'dist', controlRunId: 'run', state: 'failed', agentIds: ['a', 'b'] });
+    const events = [...receiverEvents('convergenceRtc'), event(16, admitted, { topic })];
+    await writeFile(join(artifactDir, 'distributed-run.json'), JSON.stringify(run));
+    await writeFile(join(artifactDir, 'events.jsonl'), events.map((row) => JSON.stringify(row.value)).join('\n'));
+    await writeFile(join(artifactDir, 'browser-claims-a.jsonl'), [queued, expired].map((row) => JSON.stringify(row)).join('\n'));
+    for (const browserClaimsDir of [undefined, artifactDir]) {
+        await writeDistributedRunArtifactAnalysis({ artifactDir, outDir, generatedAtEpochMs: 200, browserClaimsDir });
+        const text = await readFile(join(outDir, 'rtc-signaling.json'), 'utf8');
+        expect(text).not.toContain('private-');
+        expect(JSON.parse(text).answerReceivers[0].inbound.claim?.stage).toBe(browserClaimsDir && 'expired-unclaimed');
+    }
+});
+
+function claimTrace(rows: object[], extra: ReturnType<typeof event>[] = []) {
+    const events = [event(16, admitted, { topic }), ...extra];
+    return trace(
+        events,
+        undefined,
+        {
+            deadlines: [19],
+            browserClaims: new Map([
+                ['a', rows.map((row) => JSON.stringify(row)).join('\n')],
+                ['b', [queued, expired].map((row) => JSON.stringify(row)).join('\n')]
+            ])
+        }
+    );
+}
+
+it('keeps the observed browser expiry independent of the server deadline and the last inbound event', () => {
+    const report = claimTrace([queued, expired]);
+    expect(report.answerReceivers[0]).toMatchObject({
+        expiresAtMs: 19,
+        inbound: { claim: { stage: 'expired-unclaimed', queuedAtEpochMs: 15, atEpochMs: 21, expiresAtMs: 20 }, disposition: null }
+    });
+    expect(JSON.stringify(report)).not.toContain('private-');
+});
+
+it('distinguishes pending, claimed and incomplete evidence without inferring expiry from silence', () => {
+    for (const [stage, atEpochMs] of [['queued', 15], ['claimed', 17], ['pending-at-teardown', 23]] as const) {
+        const rows = stage === 'queued' ? [queued] : [queued, { ...queued, stage, atEpochMs }];
+        expect(claimTrace(rows).answerReceivers[0].inbound?.claim).toMatchObject({ stage, queuedAtEpochMs: 15, atEpochMs, expiresAtMs: 20 });
+    }
+});
+
+it('records eligibility and deferral separately from an observed removal before the deadline', () => {
+    const report = claimTrace([queued, { ...queued, stage: 'claimable', atEpochMs: 16 }, { ...queued, stage: 'deferred', atEpochMs: 17 }, {
+        ...queued,
+        stage: 'removed-unclaimed',
+        atEpochMs: 18
+    }]);
+    expect(report.answerReceivers[0].inbound?.claim).toMatchObject({
+        firstClaimableAtEpochMs: 16,
+        firstDeferredAtEpochMs: 17,
+        stage: 'removed-unclaimed',
+        atEpochMs: 18
+    });
+});
+
+it('preserves an observed non-expiry removal even when the work clock passed the deadline', () => {
+    const report = claimTrace([queued, { ...expired, stage: 'removed-unclaimed' }]);
+    expect(report.answerReceivers[0].inbound?.claim?.stage).toBe('removed-unclaimed');
+});
+
+it('leaves the claim unknown for other agents, malformed, contradictory or reused effect evidence', () => {
+    for (
+        const rows of [[], [expired], [queued, queued], [queued, expired, expired], [queued, { ...expired, atEpochMs: 18 }], [queued, {
+            ...expired,
+            expiresAtMs: 21
+        }], [queued, { ...expired, stage: 'private-unknown' }]]
+    ) {
+        expect(claimTrace(rows).answerReceivers[0].inbound?.claim).toBeNull();
+    }
+    const reused = event(17, { ...admitted, traceId: 'other' }, { topic });
+    expect(claimTrace([queued, expired], [reused]).answerReceivers[0].inbound?.claim).toBeNull();
+});
+
+it('withholds conflicting unclaimed outcomes while retaining the independent claim evidence', () => {
+    const returned = event(17, { ...admitted, kind: 'consumer-invocation', outcome: 'returned' }, { topic });
+    const settled = event(18, { ...claimed, kind: 'claim-settled', durationMs: 1, queueWaitMs: 1 }, { topic });
+    const decision = event(17, { ...claimed, kind: 'dispatch-decision', disposition: 'expired' }, { topic });
+    const drain = event(18, { kind: 'effect-drain', lane: 'volatile', claimedEffectIds: [claimed.effectId] }, { topic });
+    expect(claimTrace([queued, expired], [returned, settled]).answerReceivers[0]).toMatchObject({
+        receiverConsumerReturnedAtEpochMs: 17,
+        inbound: { settledAtEpochMs: 18, claim: null }
+    });
+    for (const evidence of [[returned], [settled], [decision], [drain], [decision, decision], [settled, settled]]) {
+        for (const stage of ['expired-unclaimed', 'removed-unclaimed', 'pending-at-teardown']) {
+            expect(claimTrace([queued, { ...expired, stage }], evidence).answerReceivers[0].inbound?.claim).toBeNull();
+        }
+        const compatible = claimTrace([queued, { ...queued, stage: 'claimed' }], evidence);
+        expect(compatible.answerReceivers[0].inbound?.claim?.stage).toBe('claimed');
+    }
 });

@@ -1,0 +1,48 @@
+import { mkdtemp, rm } from 'node:fs/promises';
+import { tmpdir } from 'node:os';
+import { join, resolve } from 'node:path';
+import { build } from 'vite';
+import { expect, it } from 'vitest';
+
+import { createBrowserClaimProbe } from '../../../apps/rallar-black-box/scripts/postgres-observation/create-browser-claim-probe.ts';
+
+it('distinguishes expiration of a never-claimed dispatch from claim, early removal and overdue work still held at teardown', async ({ onTestFinished }) => {
+    const storage = await mkdtemp(join(tmpdir(), 'browser-claim-'));
+    onTestFinished(() => rm(storage, { recursive: true, force: true }));
+    await build({
+        configFile: false,
+        logLevel: 'error',
+        plugins: [createBrowserClaimProbe({
+            RALLAR_BLACK_BOX_API_MODE: 'postgres',
+            RALLAR_BLACK_BOX_STORAGE_DIR: storage,
+            VITE_RALLAR_API_BASE_URL: 'http://127.0.0.1:18080'
+        })],
+        resolve: { alias: { '@shared': resolve('packages/shared') } },
+        build: {
+            target: 'es2023',
+            lib: { entry: resolve('packages/tests/rallar-black-box/browser-claim-fixture.ts'), formats: ['es'], fileName: () => 'fixture.mjs' }
+        }
+    });
+    const fixture = await import(join(storage, 'headless-claims', 'fixture.mjs'));
+    expect(await fixture.runBrowserClaimFixture()).toBe(1);
+    expect(Reflect.get(globalThis, '__readBrowserClaims')()).toEqual([
+        { effectId: 'dispatch:peer:delivered', stage: 'queued', atEpochMs: 100, expiresAtMs: 200 },
+        { effectId: 'dispatch:peer:delivered', stage: 'deferred', atEpochMs: 101, expiresAtMs: 200 },
+        { effectId: 'dispatch:peer:delivered', stage: 'claimable', atEpochMs: 102, expiresAtMs: 200 },
+        { effectId: 'dispatch:peer:delivered', stage: 'claimed', atEpochMs: 103, expiresAtMs: 200 },
+        { effectId: 'dispatch:peer:removed', stage: 'queued', atEpochMs: 103, expiresAtMs: 200 },
+        { effectId: 'dispatch:peer:removed', stage: 'removed-unclaimed', atEpochMs: 103, expiresAtMs: 200 },
+        { effectId: 'dispatch:peer:expired', stage: 'queued', atEpochMs: 103, expiresAtMs: 200 },
+        { effectId: 'dispatch:peer:explicit', stage: 'queued', atEpochMs: 103, expiresAtMs: 200 },
+        { effectId: 'dispatch:peer:explicit', stage: 'removed-unclaimed', atEpochMs: 200, expiresAtMs: 200 },
+        { effectId: 'dispatch:peer:expired', stage: 'expired-unclaimed', atEpochMs: 200, expiresAtMs: 200 },
+        { effectId: 'dispatch:peer:due', stage: 'queued', atEpochMs: 200, expiresAtMs: 200 },
+        { effectId: 'dispatch:peer:due', stage: 'expired-unclaimed', atEpochMs: 200, expiresAtMs: 200 },
+        { effectId: 'dispatch:peer:sweep', stage: 'queued', atEpochMs: 200, expiresAtMs: 200 },
+        { effectId: 'dispatch:peer:sweep', stage: 'expired-unclaimed', atEpochMs: 200, expiresAtMs: 200 },
+        { effectId: 'dispatch:peer:lookup', stage: 'queued', atEpochMs: 200, expiresAtMs: 200 },
+        { effectId: 'dispatch:peer:lookup', stage: 'expired-unclaimed', atEpochMs: 200, expiresAtMs: 200 },
+        { effectId: 'dispatch:peer:pending', stage: 'queued', atEpochMs: 201, expiresAtMs: 200 },
+        { effectId: 'dispatch:peer:pending', stage: 'pending-at-teardown', atEpochMs: 201, expiresAtMs: 200 }
+    ]);
+}, 30000);
