@@ -1202,8 +1202,8 @@ decides once that the timer holds the start and the timer carries it (`heldStart
 ([`isALInboundMessageRetainingWork`](./gap-renewal/compute-al-inbound-gap-renewal.ts): the bundle neither extends
 the message's canonical and owner rows to the timer's expiry nor requires them to outlive it), so that message keeps
 its own lifetime. When that last timer comes due with
-the range still missing, the third request has gone unanswered for its whole interval, so the timer asks no fourth
-time and ends the hold instead: about the sum of the renewal intervals (1 s, 2 s and 4 s) times the lane's stretch (1
+the range still missing, what has not arrived by then is given up, also when a resend is still on its way, so the
+timer asks no fourth time and ends the hold instead: about the sum of the renewal intervals (1 s, 2 s and 4 s) times the lane's stretch (1
 to 1.5) after the gap was revealed, so 7 to 10.5 s. The last run reads the track by its key alone
 (`readOrderingTrack`: its snapshot, live buffered copies and delivery progress, guarded by the rows of the message the
 timer names, held or not). One rule,
@@ -1265,19 +1265,21 @@ asks instead for the still missing runs that the arrival which armed the timer f
 carries (`foundMissing`), as on `main`; a sequence that arrival's record said was for others is not among them. The give-up comes at the same 7 to 10.5 s
 either way. A last timer ends everything from the position through its own range in one run: after each committed end
 it reads the track again and ends the next gap, due at once. A gap below its range opened before it, so no gap is given
-up before 7 s after it opened. An end that waits, for the delivery at the position (which waits for a listener) or for
-the copy it would enter at while that copy may not be delivered (a sender out of the room, an unverified copy), answers
-`not-ready` and runs again a first interval later without spending attempts; at a session it never falls through to the
-WS server's last request. When the timer would expire before that next run, it hands the wait to a timer of the same
-range and number that names the copy it waits for and lives past that copy's expiry by the track's lifetime, so the copy
-is passed as `held-message-expired` once it expired and the conversation goes on. That timer's id also names the time it
-lives to, which lies past the handing timer's, so it is another row even when the copy is the one that armed the handing
-timer, and a run a lease recovery repeats writes the same row. Many gaps opened together end later
+up before 7 s after it opened. At a session the last timer's run finishes only when its range is filled or passed, or
+the track is gone. Every other answer of an end (the delivery at the position waits for a listener, the copy it would
+enter at may not be delivered yet, its copy's delivery surface is gone, a commit was refused, the track is not yet in
+sync) is `not-ready`: the run comes again a first interval later and spends no attempt; at a session it never falls
+through to the WS server's last request. When less than half a track's lifetime is left of the timer row, the run
+instead writes a timer of the same range and number living a track's lifetime past that row's expiry, due at the same
+time, and completes, so a page that runs it late, as a throttled tab does, still finds a timer over the gap. A copy it waits for is passed as `held-message-expired` once it expired and the conversation goes on.
+That timer's id also names the time it lives to, so it is another row than the handing timer, and a run a lease
+recovery repeats writes the same row. A run that throws is retried and spends an attempt; one that throws
+`ALAdmissionCorruptionError` ends. Many gaps opened together end later
 than their own last timer by the queue's claim order: forty gaps opened in one burst all end within 2 s of theirs
 (`al-inbound-session-gap-timers.test.ts`). A passing end whose position is above the delivery progress steps over the
 deliveries no live copy is left for, states them `held-message-expired` and moves the progress with the position
-(`computeALInboundPassingStart`); while a copy there is still owed it runs again. The rule, and that every copy that
-arrived above the position is delivered or told skipped, are checked after every step from the stored rows by the
+(`computeALInboundPassingStart`); while a copy there is still owed it runs again. The rule, and that every sequence the
+page passed above its entry is delivered or told skipped, are checked after every step from the stored rows by the
 seeded session fuzz `al-inbound-session-gap-rule.test.ts`.
 
 **The step-over at delivery (D1109).** At either observer a delivery whose waited sequence the position already passed,

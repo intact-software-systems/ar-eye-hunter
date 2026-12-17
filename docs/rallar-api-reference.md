@@ -2949,8 +2949,9 @@ by `orderingKey`, `senderId` and `epoch`, and is one of two kinds (D1109):
 
 - `kind: 'skipped'`: the session gave up the sequences `fromSeq` to
   `throughSeq` and delivers on in order past them. `reason` is `gave-up` (the
-  gap's last renewal timer ended unanswered, 7 to 10.5 s after it opened at
-  the defaults, since each page stretches its intervals by a random factor), `held-message-expired` (a copy expired before it was handed
+  message had not arrived when the gap's last renewal timer came due, 7 to
+  10.5 s after it opened at the defaults, since each page stretches its
+  intervals by a random factor, also when a resend was still on its way), `held-message-expired` (a copy expired before it was handed
   over: held behind a gap, or in order while the page had no listener for it
   or closed before handing it over) or `held-message-replaced` (a later copy of
   the same supersedence key replaced a held one); `carrier` is `ws` or `rtc`.
