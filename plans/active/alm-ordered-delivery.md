@@ -155,6 +155,8 @@ committed test, the WS server's rows and answers are unchanged against `main`, a
 - **Slice 4: the sender keeps, repairs and says (M4 to M6), with one outstanding resend per message and recipient.** A
   message lives to its lifetime, not to its retry count. A member that leaves stops counting. The gap ends as soon as
   the sender says the message is gone. A resend names its target, and a relay forwards it for the message's lifetime.
+  The sender also says which of two things a prior of 0 means: "nothing before this was sent to you", or "I no longer
+  know". Today it writes 0 for both, so a page that waits for the start of a conversation must keep asking after a 0.
 - **Slice 5: repair as bounded work (the rest of M7).** Pages of work, and the order of traffic as ruled. Live game
   updates are no slower during an outage's repair than without it, within the limit set from the baseline.
 - **Slice 6: the WS server.** The same rule there. **This writes outside AppInbox** on the approved
