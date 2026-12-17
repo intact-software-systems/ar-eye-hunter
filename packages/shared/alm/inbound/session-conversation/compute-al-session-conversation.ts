@@ -1,5 +1,6 @@
 import { AL_MESSAGE_RESOURCE_LIMITS } from '../../../al-contracts/al-message-resource-limits.ts';
 import type { ALSeqRange } from '../../../al-contracts/al-runtime.ts';
+import { computeALSeqRangeDifference, computeALSeqRangeUnion } from '../../../al-contracts/al-seq-range.ts';
 import { isALOrderingInformativePrior } from '../admission/is-al-ordering-track-start-owed.ts';
 import type { ALSessionConversation } from './al-session-conversation.ts';
 
@@ -93,17 +94,17 @@ export function computeALSessionArrival(input: ComputeALSessionArrivalInput): AL
     };
 }
 
-/** The open gaps once the copy at `seq`, whose prior is `priorSeq`, arrived. */
+/** The open gaps once the copy at `seq`, whose prior is `priorSeq`, arrived: range arithmetic, whatever the distance. */
 function computeArrivalGaps(
     before: ALSessionConversation,
     seq: number,
     priorSeq: number
 ): readonly ALSeqRange[] {
-    const missing = new Set(before.gaps.flatMap((gap) => toSeqs(gap.from, gap.to)));
-    toSeqs(priorSeq + 1, seq).forEach((passed) => missing.delete(passed));
     const knownBelowSeq = Math.max(before.lastContiguousSeq, ...before.bufferedSeqs.filter((held) => held < seq));
-    toSeqs(knownBelowSeq + 1, priorSeq).forEach((owed) => missing.add(owed));
-    return toRanges([...missing].sort((left, right) => left - right));
+    return computeALSeqRangeUnion(
+        computeALSeqRangeDifference(before.gaps, { from: priorSeq + 1, to: seq }),
+        { from: knownBelowSeq + 1, to: priorSeq }
+    );
 }
 
 interface SettledPositionInput {
@@ -127,24 +128,4 @@ function computeSettledPosition({ before, seq, priorSeq, gaps, input }: SettledP
     );
     const stopSeq = Math.min(gaps[0]?.from ?? Number.POSITIVE_INFINITY, ...stoppingSeqs);
     return Math.max(...[...knownSeqs].filter((known) => known < stopSeq));
-}
-
-/** `from` through `to`; none where `to` is below `from`. */
-function toSeqs(from: number, to: number): readonly number[] {
-    return Array.from({ length: Math.max(0, to - from + 1) }, (_, offset) => from + offset);
-}
-
-/** Sorted distinct sequences as their runs. */
-function toRanges(seqs: readonly number[]): readonly ALSeqRange[] {
-    const ranges: ALSeqRange[] = [];
-    for (const seq of seqs) {
-        const last = ranges.at(-1);
-        if (last !== undefined && last.to + 1 === seq) {
-            ranges[ranges.length - 1] = { from: last.from, to: seq };
-        }
-        else {
-            ranges.push({ from: seq, to: seq });
-        }
-    }
-    return ranges;
 }

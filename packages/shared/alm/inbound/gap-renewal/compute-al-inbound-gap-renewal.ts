@@ -5,6 +5,7 @@ import {
     AL_MESSAGE_RESOURCE_LIMITS
 } from '../../../al-contracts/al-message-resource-limits.ts';
 import type { ALOrderingObservation, ALOrderingTrackSnapshot, ALSeqRange } from '../../../al-contracts/al-runtime.ts';
+import { computeALSeqRangeIntersection } from '../../../al-contracts/al-seq-range.ts';
 import { computeALOrderingMissingRanges } from '../../compute-al-ordering-observation.ts';
 import { toALOrderingTrackStartInput } from '../admission/is-al-ordering-track-start-owed.ts';
 import type {
@@ -62,11 +63,7 @@ export function computeALInboundStillMissingRanges(
     position: Pick<ALOrderingTrackSnapshot, 'lastContiguousSeq' | 'bufferedSeqs'> | ALSessionConversation | undefined
 ): readonly ALSeqRange[] {
     if (position !== undefined && 'gaps' in position) {
-        return position.gaps.flatMap((gap) =>
-            gap.to < range.from || range.to < gap.from
-                ? []
-                : [{ from: Math.max(gap.from, range.from), to: Math.min(gap.to, range.to) }]
-        );
+        return computeALSeqRangeIntersection(position.gaps, range);
     }
     return position === undefined ? [] : computeALOrderingMissingRanges(
         Math.max(range.from, position.lastContiguousSeq + 1),
