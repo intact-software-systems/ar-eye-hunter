@@ -6,7 +6,11 @@ import type { ALOrderingObservationStatus, ALOrderingTrackSnapshot } from '../..
 import { computeUtf8ByteLength } from '../../encoding/compute-utf8-byte-length.ts';
 import type { ALBufferedOrderedMessageSnapshot } from '../al-runtime-state-snapshots.ts';
 import type { NormalizedALRuntimeStoreRetentionConfig } from '../ALStoreRetention.ts';
-import { computeALOrderingObservation, type ALOrderingAcceptance } from '../compute-al-ordering-observation.ts';
+import {
+    computeALOrderingObservation,
+    type ALOrderingAcceptance,
+    type ComputeALOrderingObservationInput
+} from '../compute-al-ordering-observation.ts';
 import {
     acceptALSupersedenceObservation,
     computeALSupersedenceObservation,
@@ -216,17 +220,7 @@ export function computeALInboundOrderingAcceptance(
         snapshot: read.orderingSnapshot,
         nowMs: read.nowMs,
         trackTtlMs: read.orderingTrackTtlMs,
-        bufferedPriorSeqs: toALInboundBufferedPriorSeqs({
-            buffered: read.bufferedSnapshots,
-            bufferedSeqs: read.orderingSnapshot?.bufferedSeqs ?? [],
-            selfPeerId: read.selfPeerId,
-            observer: read.orderingObserver,
-            lastContiguousSeq: read.orderingSnapshot?.lastContiguousSeq ?? 0
-        }),
-        liveHeldWaitedSeqs: Object.fromEntries(read.bufferedSnapshots.map((copy) => [
-            copy.seq,
-            computeALInboundWaitedSeq(copy.plan.orderingRuntime, copy.seq)
-        ])),
+        ...toALInboundArrivalHeldCopies(read),
         apply,
         role: resolveALOrderingObserverRole({
             msg: read.msg,
@@ -254,6 +248,34 @@ const RETAINED_ORDERING_STATUSES: ReadonlySet<ALOrderingObservationStatus> = new
     'entered',
     'omitted'
 ]);
+
+/**
+ * The held copies as an arrival's observer reads them: the WS server by the priors each names, a session by what each
+ * waits on. An arrival at a session never reads the priors; its held entry computes them itself.
+ */
+function toALInboundArrivalHeldCopies(
+    read: ALInboundPlannerSnapshot
+): Pick<ComputeALOrderingObservationInput, 'bufferedPriorSeqs' | 'liveHeldWaitedSeqs'> {
+    if (read.orderingObserver === 'addressed') {
+        return {
+            bufferedPriorSeqs: {},
+            liveHeldWaitedSeqs: Object.fromEntries(read.bufferedSnapshots.map((copy) => [
+                copy.seq,
+                computeALInboundWaitedSeq(copy.plan.orderingRuntime, copy.seq)
+            ]))
+        };
+    }
+    return {
+        bufferedPriorSeqs: toALInboundBufferedPriorSeqs({
+            buffered: read.bufferedSnapshots,
+            bufferedSeqs: read.orderingSnapshot?.bufferedSeqs ?? [],
+            selfPeerId: read.selfPeerId,
+            observer: read.orderingObserver,
+            lastContiguousSeq: read.orderingSnapshot?.lastContiguousSeq ?? 0
+        }),
+        liveHeldWaitedSeqs: {}
+    };
+}
 
 function canRetainOrderedMessage(read: ALInboundPlannerSnapshot): boolean {
     if (read.bufferedSnapshots.length >= AL_MESSAGE_RESOURCE_LIMITS.bufferedMessages) {
