@@ -1,5 +1,6 @@
 import type { ALOrderingTrackSnapshot } from '@shared/al-contracts/al-runtime.ts';
 import type { ALInboundOrderingSkipReason } from '@shared/alm/inbound/session-conversation/al-inbound-ordering-skip.ts';
+import { AL_SESSION_LOOK_RETRY_MS } from '@shared/alm/inbound/session-conversation/al-session-look-memory.ts';
 
 import { INBOUND_TEST_SENDER_PEER_ID } from '../inbound-runtime-test-fixture.ts';
 import type { Stage } from './session-gap-rule-staging.ts';
@@ -111,10 +112,12 @@ export interface CaseState {
     storeFails: boolean;
     failedRuns: number;
     /**
-     * By conversation's track, its look commits refused in a row since the last that committed: from the second, its
-     * look waits a second. A lane remembers its losses per track, so another conversation's commit does not end them.
+     * By conversation's track, the wait its looks owe the commits the store refused them: from the first refusal not yet
+     * waited out until the page's first run a second after the last. A look retries a refused commit at once, or, from
+     * its second in a row, a second later; which lane's look lost cannot be told here, so each refusal is given the
+     * second. Another look's commit does not end it.
      */
-    readonly lostLookCommits: Map<string, number>;
+    readonly lookRetries: Map<string, LookRetry>;
     lastLookAtMs: number;
     /** The first look of the app's current listening; absent while it does not listen. */
     listeningSinceMs: number | undefined;
@@ -156,7 +159,7 @@ export function createCaseState(startMs: number): CaseState {
         notInSync: false,
         storeFails: false,
         failedRuns: 0,
-        lostLookCommits: new Map(),
+        lookRetries: new Map(),
         lastLookAtMs: startMs,
         listeningSinceMs: -Infinity,
         faults: new Set(),
@@ -185,8 +188,9 @@ export function recordAdmitted(conversation: Conversation, copy: { readonly seq:
  * heard. Time asleep, throttled or with the page closed counts, as ruled on 2026-12-17 (plan section 2, "Skip at
  * once"): a page that wakes past a deadline takes in what has arrived and skips at once, so a look after it finds no
  * overdue gap. Time the app does not listen, the sender is not in the room or the store fails postpones a skip; once
- * the app listens again, the skip may wait for the page's next look. So does time after a second look commit in a row
- * the store refused, as a page waits a second then, until one commits: throttled, until its next wake.
+ * the app listens again, the skip may wait for the page's next look. A look whose commit the store refused waits up to
+ * a second, until the page's first run after it (`lookRetries`): that wait does not count, and a gap is not overdue
+ * while it lasts, as a page that woke past a deadline may lose its skip's commit.
  */
 export function checkGaps(state: CaseState, positions: ReadonlyMap<Conversation, ALOrderingTrackSnapshot | undefined>): void {
     const nowMs = Date.now();
@@ -195,7 +199,8 @@ export function checkGaps(state: CaseState, positions: ReadonlyMap<Conversation,
     state.lastLookAtMs = nowMs;
     state.listeningSinceMs = state.listening ? state.listeningSinceMs ?? nowMs : undefined;
     for (const [conversation, position] of positions) {
-        const waitedMs = counts && (state.lostLookCommits.get(conversation.trackKey) ?? 0) < 2 ? sinceLookMs : 0;
+        const waitedMs = counts ? sinceLookMs - toLookRetryMs(state, conversation.trackKey, sinceLookMs) : 0;
+        const retrying = state.lookRetries.has(conversation.trackKey);
         if (position === undefined) {
             continue;
         }
@@ -211,11 +216,30 @@ export function checkGaps(state: CaseState, positions: ReadonlyMap<Conversation,
                 continue;
             }
             gap.waitedMs += waitedMs;
-            if (gap.waitedMs > GAP_END_LIMIT_MS && nowMs - (state.listeningSinceMs ?? nowMs) > RELOOK_MS) {
+            if (gap.waitedMs > GAP_END_LIMIT_MS && !retrying && nowMs - (state.listeningSinceMs ?? nowMs) > RELOOK_MS) {
                 state.faults.add('gap-not-ended');
             }
         }
     }
+}
+
+/** A look's wait after a refused commit: from `fromMs`, until the page's first run at or after `untilMs`. */
+export interface LookRetry {
+    readonly fromMs: number;
+    readonly untilMs: number;
+}
+
+/** The part of the time since the last look that a look waited to retry a refused commit; a run past it ends it. */
+function toLookRetryMs(state: CaseState, trackKey: string, sinceLookMs: number): number {
+    const retry = state.lookRetries.get(trackKey);
+    const nowMs = state.lastLookAtMs;
+    if (retry === undefined) {
+        return 0;
+    }
+    if (nowMs >= retry.untilMs) {
+        state.lookRetries.delete(trackKey);
+    }
+    return nowMs - Math.max(retry.fromMs, nowMs - sinceLookMs);
 }
 
 function toOpenSeqs(position: ALOrderingTrackSnapshot): readonly number[] {

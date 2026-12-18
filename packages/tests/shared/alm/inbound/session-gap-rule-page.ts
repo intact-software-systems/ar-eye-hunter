@@ -3,6 +3,7 @@ import type { ALMessageHandlingPlan } from '@shared/al-contracts/al-policy.ts';
 import { toALOrderingTrackKey } from '@shared/al-contracts/al-runtime.ts';
 import type { ALInboundAdmissionStore } from '@shared/alm/inbound/al-inbound-admission-store.ts';
 import type { ALInboundMessageRuntime, ALInboundRuntimeStores } from '@shared/alm/inbound/al-inbound-message-runtime.ts';
+import { AL_SESSION_LOOK_RETRY_MS } from '@shared/alm/inbound/session-conversation/al-session-look-memory.ts';
 import { createPassThroughIndexedDbOperationObserver } from '@shared/persistence/indexed-db-operation-observer.ts';
 
 import { readInboundTestDueLooks, readInboundTestWorkDueAtMs } from '../../wait-for-al-inbound-work.ts';
@@ -235,11 +236,18 @@ function withStoreFaults(run: CaseRun, page: 0 | 1): ALInboundRuntimeStores {
     return { ...stores, admissionStore };
 }
 
-/** A conversation step's commit, counted against each conversation whose track it writes. */
+/** A refused conversation step's commit, owed a retry by each conversation whose track one of its mutations writes. */
 function recordLookCommit(state: CaseState, committed: CommitArgs[0], status: string): void {
-    const text = JSON.stringify(committed);
-    for (const { trackKey } of state.conversations.filter((conversation) => text.includes(conversation.trackKey))) {
-        state.lostLookCommits.set(trackKey, status === 'committed' ? 0 : (state.lostLookCommits.get(trackKey) ?? 0) + 1);
+    if (status === 'committed' || !('mutations' in committed)) {
+        return;
+    }
+    const written = new Set(committed.mutations.flatMap((mutation) => 'trackKey' in mutation ? [mutation.trackKey] : []));
+    const nowMs = Date.now();
+    for (const { trackKey } of state.conversations.filter((conversation) => written.has(conversation.trackKey))) {
+        state.lookRetries.set(trackKey, {
+            fromMs: state.lookRetries.get(trackKey)?.fromMs ?? nowMs,
+            untilMs: nowMs + AL_SESSION_LOOK_RETRY_MS
+        });
     }
 }
 
