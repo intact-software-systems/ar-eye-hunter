@@ -186,7 +186,7 @@ changing it again. A public feed, ranking system and account are unnecessary.
 
 ## Evidence and release conditions
 
-The first two of the 29 slices are ready to start. Treat later rows as independently testable
+The [implementation evidence](../../apps/fjordfall/audit/art/README.md) maps all 29 slices to results, decisions and remaining field checks. Treat the rows as independently testable
 outcomes. Revisit their order after each pair using the drawings that failed.
 
 1. Reproduce the problem on the current build. Add a failing behavioural test before changing it. For visual judgements retain matched images and describe the defect in plain language.

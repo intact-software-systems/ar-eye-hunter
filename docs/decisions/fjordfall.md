@@ -159,3 +159,4 @@ The [decision record](README.md) describes the format. The area uses the prefix 
 - [FJ155](fjordfall/fj155.md#fj155) Restore the offline installation target for Worth Showing — In force
 - [FJ156](fjordfall/fj156.md#fj156) Reuse the archived Wake drawing after a hard close — In force
 - [FJ157](fjordfall/fj157.md#fj157) Judge form from multiple angles and keep the drawing editable — In force
+- [FJ158](fjordfall/fj158.md#fj158) Refine the existing surface and keep guides temporary — In force
