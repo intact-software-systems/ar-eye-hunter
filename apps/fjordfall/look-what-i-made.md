@@ -145,3 +145,7 @@ In solo play, pause on foot with a travelling Curious friend and a nearby invent
 ### Watch a turn
 
 Try a walking or crawling friend at a ledge. Their feet tuck in to find support. Turn with a flying friend and watch one wing rise as the other drops. A mounted swimming fin steers into the turn.
+
+### Play that one again
+
+Choose the same trick twice in a row with **Show** or **Copy**. Open **Tricks** next time and your friend will offer a game with that trick. Choose another twice to switch. **Clear favourite** leaves every lesson in the book.

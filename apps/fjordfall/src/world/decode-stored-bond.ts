@@ -40,6 +40,24 @@ function areTricks(value: unknown): value is readonly CompanionTrick[] {
     return tricks.every(isTrick) && new Set(tricks.map((trick) => trick.name.toLowerCase())).size === tricks.length;
 }
 
+function isTrickBook(bond: object) {
+    if (!('tricks' in bond)) {
+        return !('trickPreference' in bond);
+    }
+    const { tricks } = bond;
+    if (!areTricks(tricks)) {
+        return false;
+    }
+    if (!('trickPreference' in bond)) {
+        return true;
+    }
+    const memory = bond.trickPreference;
+    return !!memory && typeof memory === 'object' && 'last' in memory &&
+        Object.keys(memory).length === ('favourite' in memory ? 2 : 1) &&
+        tricks.some((trick) => trick.name === memory.last) &&
+        (!('favourite' in memory) || tricks.some((trick) => trick.name === memory.favourite));
+}
+
 function isDecoration(value: unknown): value is HomeDecoration {
     return decorations.some((item) => item === value);
 }
@@ -92,6 +110,7 @@ const bondFields = [
     'travelling',
     'movement',
     'tricks',
+    'trickPreference',
     'house',
     'garden',
     'outing',
@@ -107,7 +126,7 @@ export function isBond(value: unknown): value is CompanionBond {
         'travelling' in value && typeof value.travelling === 'boolean' &&
         (!('movement' in value) || value.movement === 'Ground' || value.movement === 'Fly' ||
             value.movement === 'Swim') &&
-        (!('tricks' in value) || areTricks(value.tricks)) && (!('house' in value) || isHouse(value.house)) &&
+        isTrickBook(value) && (!('house' in value) || isHouse(value.house)) &&
         (!('garden' in value) || isGarden(value.garden)) &&
         (!('outing' in value) || isOuting(value.outing)) &&
         (!('personality' in value) || isPersonality(value.personality)) &&
@@ -130,8 +149,13 @@ function decodeBond(value: unknown): CompanionBond | undefined {
             delete bond.met;
         }
     }
-    if ('tricks' in bond && !areTricks(bond.tricks)) {
-        delete bond.tricks;
+    if (!isTrickBook(bond)) {
+        if ('trickPreference' in bond) {
+            delete bond.trickPreference;
+        }
+        if ('tricks' in bond && !areTricks(bond.tricks)) {
+            delete bond.tricks;
+        }
     }
     if ('house' in bond && !isHouse(bond.house)) {
         delete bond.house;

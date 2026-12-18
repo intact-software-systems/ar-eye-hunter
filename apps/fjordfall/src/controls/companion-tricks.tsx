@@ -14,6 +14,7 @@ import type {
     TrickMove
 } from '../world/companion-choice.ts';
 import type { WorldObject } from '../world/fjord-world.ts';
+import { chooseTrick, clearTrickPreference, forgetTrick } from '../world/trick-preference.ts';
 import { TrickStage } from './trick-stage.tsx';
 
 interface Lesson {
@@ -130,7 +131,13 @@ function useTrickNavigation(back: Lesson['back'], playMoves: Playback['playMoves
 export function CompanionTricks({ drawing, choice, bond, busy, back }: Lesson) {
     const [reduced] = useState(() => window.matchMedia('(prefers-reduced-motion: reduce)').matches);
     const { move, progress, playMoves, cue, replaying } = useTrickPlayback();
-    const { backButton, goBack, game, ...book } = useTrickNavigation(back, playMoves);
+    const { backButton, goBack, game, copy, ...book } = useTrickNavigation(back, playMoves);
+    function rememberPlay(trick: CompanionTrick) {
+        const next = chooseTrick(bond, trick.name);
+        if (next !== bond) {
+            void choice.choose(next);
+        }
+    }
     return (
         <>
             <div className="row">
@@ -140,7 +147,15 @@ export function CompanionTricks({ drawing, choice, bond, busy, back }: Lesson) {
             <div className="trick-stage">
                 <TrickStage drawing={drawing} move={move} progress={progress} reduced={reduced} />
             </div>
-            {game && <CopyGame trick={game} cue={cue} playMoves={playMoves} reduced={reduced} />}
+            {game && (
+                <CopyGame
+                    trick={game}
+                    cue={cue}
+                    playMoves={playMoves}
+                    reduced={reduced}
+                    again={() => rememberPlay(game)}
+                />
+            )}
             <div className="trick-book" hidden={!!game}>
                 <TrickBook
                     choice={choice}
@@ -149,6 +164,14 @@ export function CompanionTricks({ drawing, choice, bond, busy, back }: Lesson) {
                     replaying={replaying}
                     cue={cue}
                     playMoves={playMoves}
+                    show={(trick) => {
+                        rememberPlay(trick);
+                        playMoves(trick.moves);
+                    }}
+                    copy={(trick, trigger) => {
+                        rememberPlay(trick);
+                        copy(trick, trigger);
+                    }}
                     {...book}
                 />
             </div>
@@ -164,14 +187,18 @@ interface Playback {
 interface Round extends Playback {
     readonly trick: CompanionTrick;
     readonly reduced: boolean;
+    readonly again: () => void;
 }
 
-function CopyGame({ trick, cue, playMoves, reduced }: Round) {
+function CopyGame({ trick, cue, playMoves, reduced, again }: Round) {
     const [matched, match] = useState(0);
     const [missed, miss] = useState(false);
     const complete = matched === trick.moves.length;
     const turn = missed ? 'Try that move again' : 'Your turn · Copy me';
     function repeat() {
+        if (complete) {
+            again();
+        }
         match(0);
         miss(false);
         playMoves(trick.moves);
@@ -220,13 +247,15 @@ interface TrickBookProps extends Playback {
     readonly choice: CompanionChoice;
     readonly bond: CompanionBond;
     readonly busy: boolean;
+    readonly show: (trick: CompanionTrick) => void;
     readonly copy: (trick: CompanionTrick, trigger: HTMLButtonElement) => void;
     readonly removal: TrickRemoval | undefined;
     readonly setRemoval: (removal: TrickRemoval | undefined) => void;
 }
 
-function TrickBook({ choice, bond, replaying, busy, cue, playMoves, copy, removal, setRemoval }: TrickBookProps) {
+function TrickBook({ choice, bond, replaying, busy, cue, playMoves, show, copy, removal, setRemoval }: TrickBookProps) {
     const tricks = bond.tricks ?? [];
+    const favourite = tricks.find((trick) => trick.name === bond.trickPreference?.favourite);
     const summary = tricks.length ? 'Learned tricks · ' + tricks.length + '/3' : 'Teach me a trick!';
     const locked = busy || replaying;
     const retry = useRef<HTMLButtonElement>(null);
@@ -235,9 +264,9 @@ function TrickBook({ choice, bond, replaying, busy, cue, playMoves, copy, remova
         retry.current?.focus();
     }, [temporary, busy]);
 
-    function remember(next: readonly CompanionTrick[]) {
+    function remember(next: CompanionBond) {
         setRemoval(undefined);
-        void choice.choose({ ...bond, tricks: next });
+        void choice.choose(next);
     }
     return (
         <>
@@ -248,13 +277,23 @@ function TrickBook({ choice, bond, replaying, busy, cue, playMoves, copy, remova
                 tricks={tricks}
                 locked={locked}
                 playMoves={playMoves}
-                save={(trick) => remember([...tricks, trick])}
+                save={(trick) => remember({ ...bond, tricks: [...tricks, trick] })}
             >
                 {temporary && (
                     <div role="alert">
                         Changes last for this session only.
                         <button ref={retry} disabled={busy} onClick={() => void choice.choose(bond)}>
                             Retry saving
+                        </button>
+                    </div>
+                )}
+                {favourite && (
+                    <div className="trick-row">
+                        <button disabled={locked} onClick={(event) => copy(favourite, event.currentTarget)}>
+                            Play {favourite.name} again?
+                        </button>
+                        <button disabled={locked} onClick={() => remember(clearTrickPreference(bond))}>
+                            Clear favourite
                         </button>
                     </div>
                 )}
@@ -265,9 +304,9 @@ function TrickBook({ choice, bond, replaying, busy, cue, playMoves, copy, remova
                         step={removal?.name === trick.name ? removal.step : undefined}
                         setRemoval={setRemoval}
                         locked={locked}
-                        show={() => playMoves(trick.moves)}
+                        show={() => show(trick)}
                         copy={copy}
-                        forget={() => remember(tricks.filter((item) => item !== trick))}
+                        forget={() => remember(forgetTrick(bond, trick.name))}
                     />
                 ))}
             </TeachTrick>

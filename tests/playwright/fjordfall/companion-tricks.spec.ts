@@ -28,6 +28,44 @@ async function openTricks(page: Page) {
     }
 }
 
+test('remember a favourite trick offline and change the invitation without losing either trick', async ({ page, context }) => {
+    await page.emulateMedia({ reducedMotion: 'reduce' });
+    await openTricks(page);
+    for (const [trick, move] of [['Ripple', 'Hop'], ['Twist', 'Spin']]) {
+        await page.getByLabel('Trick name').fill(trick);
+        await button(page, move).click();
+        await button(page, 'Teach trick').click();
+        const show = button(page, 'Show ' + trick);
+        await show.click();
+        const invite = button(page, 'Play ' + trick + ' again?');
+        await expect(show).toBeEnabled();
+        await expect(invite).toBeHidden();
+        await show.click();
+        await expect(invite).toBeEnabled({ timeout: 4500 });
+        if (trick === 'Ripple') {
+            await page.evaluate(async () => {
+                await navigator.serviceWorker.ready;
+            });
+            await context.setOffline(true);
+            await page.reload();
+            for (const name of ['Enter world', 'My companion', 'Tricks']) {
+                await button(page, name).click();
+            }
+        }
+        await expect(invite).toBeInViewport({ ratio: .99 });
+        await picture(page, 'invite-' + trick);
+        await invite.click();
+        await expect(button(page, 'Watch again')).toBeVisible();
+        await button(page, 'Back').click();
+    }
+    await expect(button(page, 'Play Ripple again?')).toBeHidden();
+    await button(page, 'Clear favourite').click();
+    await expect(button(page, 'Play Twist again?')).toBeHidden();
+    for (const name of ['Show Ripple', 'Show Twist']) {
+        await expect(button(page, name)).toBeEnabled();
+    }
+});
+
 test('teach a sequence, recall it after a rest and erase it on this device', async ({ page }) => {
     await openTricks(page);
     await expect(button(page, 'Teach trick')).toBeDisabled();

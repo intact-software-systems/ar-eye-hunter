@@ -13,6 +13,7 @@ import {
 import type { GroundPoint } from './fjord-world.ts';
 
 import type { decorations } from './house-decorations.ts';
+import { clearTrickPreference, type TrickPreference } from './trick-preference.ts';
 
 export type TrickMove = 'Hop' | 'Spin' | 'Wiggle';
 
@@ -47,6 +48,7 @@ export interface CompanionBond {
     readonly travelling: boolean;
     readonly movement?: CompanionMovement;
     readonly tricks?: readonly CompanionTrick[];
+    readonly trickPreference?: TrickPreference;
     readonly house?: CompanionHouse;
     readonly garden?: GrowthStage;
     readonly outing?: CompanionOuting;
@@ -118,6 +120,12 @@ function openCompanions() {
     });
 }
 
+// A new trick book and its preference are one memory. An unseen favourite belongs to the old book.
+function remember(previous: CompanionBond | undefined, next: CompanionBond) {
+    const memories = previous && next.tricks ? clearTrickPreference(previous) : previous;
+    return { ...memories, ...next };
+}
+
 function select({ bond, friends }: CompanionChoice.Roster, next: CompanionBond | undefined): CompanionChoice.Roster {
     if (!next) {
         return cleanIntroductions({ bond: friends[0], friends: friends.slice(1) });
@@ -128,7 +136,7 @@ function select({ bond, friends }: CompanionChoice.Roster, next: CompanionBond |
     }
     const previous = friends.find((friend) => companionId(friend) === id);
     return {
-        bond: previous ? { ...previous, ...next } : next,
+        bond: remember(previous, next),
         friends: [{ ...bond, travelling: false }, ...friends.filter((friend) => friend !== previous)]
     };
 }
@@ -151,7 +159,7 @@ function restore(saved: CompanionChoice.Roster, local: CompanionChoice.Roster, f
         const id = companionId(entry);
         const previous = unseen.get(id);
         unseen.delete(id);
-        const merged = { ...previous, ...entry };
+        const merged = remember(previous, entry);
         return previous?.met && entry.met ? { ...merged, met: [...previous.met, ...entry.met] } : merged;
     }
     const bond = local.bond && merge(local.bond);

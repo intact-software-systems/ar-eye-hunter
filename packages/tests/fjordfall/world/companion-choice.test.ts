@@ -10,6 +10,7 @@ import {
     type CompanionBond,
     type CompanionHouse
 } from '../../../../apps/fjordfall/src/world/companion-choice.ts';
+import { chooseTrick, clearTrickPreference, forgetTrick } from '../../../../apps/fjordfall/src/world/trick-preference.ts';
 
 const fox: CompanionBond = { world: 'forest', object: 'fox', travelling: true };
 const resting = { ...fox, travelling: false };
@@ -28,6 +29,57 @@ const housed = { ...trained, house: cabin };
 const friend: CompanionBond = { ...housed, personality: 'Shy', affection: { Greet: 1, Pet: 2, Play: 3 } };
 const owl = { ...fox, object: 'owl' };
 const visitor = { ...fox, world: 'fjord' };
+
+it('lets two friends learn different favourites from the same tricks across visits without changing affection', async () => {
+    const store = memory();
+    const first = new CompanionChoice(async () => store);
+    await first.start();
+    await first.choose(chooseTrick(friend, 'Jump'));
+    expect(first.snapshot().bond?.trickPreference?.favourite).toBeUndefined();
+    const twin = { ...friend, object: 'twin' };
+    await first.choose(chooseTrick(chooseTrick(twin, 'Double'), 'Double'));
+    const reopened = new CompanionChoice(async () => store);
+    await reopened.start();
+    expect(reopened.snapshot().bond?.trickPreference?.favourite).toBe('Double');
+    const original = reopened.snapshot().friends[0];
+    await reopened.choose(chooseTrick(original, 'Jump'));
+    const { bond, friends } = reopened.snapshot();
+    expect(bond?.trickPreference?.favourite).toBe('Jump');
+    expect(friends[0].trickPreference?.favourite).toBe('Double');
+    expect(clearTrickPreference(bond!)).toEqual(friend);
+});
+
+it('switches after two successive choices and forgets a deleted trick even when taught again', () => {
+    const jump = chooseTrick(chooseTrick(trained, 'Jump'), 'Jump');
+    expect(chooseTrick(jump, 'Jump')).toBe(jump);
+    const once = chooseTrick(jump, 'Double');
+    expect(once.trickPreference?.favourite).toBe('Jump');
+    expect(chooseTrick(chooseTrick(once, 'Jump'), 'Double').trickPreference?.favourite).toBe('Jump');
+    const twice = chooseTrick(once, 'Double');
+    expect(twice.trickPreference?.favourite).toBe('Double');
+    expect(forgetTrick(twice, 'Jump').trickPreference?.favourite).toBe('Double');
+    const forgotten = forgetTrick(twice, 'Double');
+    expect(forgotten.tricks?.map((trick) => trick.name)).toEqual(['Jump', 'The little fox dance']);
+    expect(chooseTrick({ ...forgotten, tricks: trained.tricks }, 'Double').trickPreference?.favourite).toBeUndefined();
+    expect(clearTrickPreference(twice)).toEqual(trained);
+});
+
+it('keeps a new trick book free of unseen preferences when the first read arrives late', async () => {
+    const store = memory(chooseTrick(chooseTrick(friend, 'Jump'), 'Jump'));
+    const choice = new CompanionChoice(async () => store);
+    const tricks = [{ name: 'New', moves: ['Hop'] }] as const;
+    await Promise.all([choice.start(), choice.choose({ ...fox, tricks })]);
+    expect(choice.snapshot().bond).toEqual({ ...friend, ...fox, tricks });
+});
+
+it('keeps the trick book when a preference goes stale and rejects unknown favourites on write', async () => {
+    const stale = { ...friend, trickPreference: { last: 'Jump', favourite: 'Unknown' } };
+    const choice = new CompanionChoice(async () => memory(stale));
+    await choice.start();
+    expect(choice.snapshot().bond).toEqual(friend);
+    await choice.choose(stale);
+    expect(choice.snapshot().bond).toEqual(friend);
+});
 
 function memory(initial?: object | null) {
     const values = new Map<string, object | null | undefined>([['companion', initial]]);
