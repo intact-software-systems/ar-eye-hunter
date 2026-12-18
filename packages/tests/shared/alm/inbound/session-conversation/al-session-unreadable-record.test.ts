@@ -210,6 +210,7 @@ describe('a session whose conversation record does not decode', () => {
         expect(page.heard).toEqual(['conversation-broken 1-3', '4']);
     });
 
+    // The copy after the damage arrives before the page delivers 2 and 3, which 2's arrival released.
     it.each(STORAGES)('on %s, still delivers the copies released before the damage, and tells the break above them', async (storage) => {
         const page = createUnreadablePage({ storage });
         await admit(page.page, 1, 0);
@@ -217,10 +218,9 @@ describe('a session whose conversation record does not decode', () => {
         await admit(page.page, 3, 2);
         await admit(page.page, 2, 1);
         await writeUnreadableRecord(page.backend, 'damaged');
-        await runUntil(page.page, 3_500);
 
         await admit(page.page, 6, 5);
-        await runUntil(page.page, 5_000);
+        await runUntil(page.page, 3_500);
 
         expect(page.heard).toEqual(['1', '2', '3', 'conversation-broken 4-5', '6']);
     });
