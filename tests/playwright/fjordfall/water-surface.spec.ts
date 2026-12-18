@@ -2,6 +2,7 @@ import { expect, test } from '@playwright/test';
 import { writeFile } from 'node:fs/promises';
 
 import { button, changePlaySpeed } from './studio-controls.ts';
+import { openEditorSettings } from './worlds-controls.ts';
 
 for (const time of ['day', 'night']) {
     test('Archipelago water at ' + time, async ({ page }) => {
@@ -13,7 +14,7 @@ for (const time of ['day', 'night']) {
         });
         await page.emulateMedia({ reducedMotion: 'reduce' });
         await page.goto('/#studio');
-        await button(page, 'Worlds').click();
+        await openEditorSettings(page);
         await page.getByLabel('Graphics quality').selectOption('High');
         for (const name of ['Close', 'Build', 'Landscape']) {
             await button(page, name).click();

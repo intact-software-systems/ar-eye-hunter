@@ -6,6 +6,7 @@ import {
 import { writeFile } from 'node:fs/promises';
 
 import { button } from './studio-controls.ts';
+import { openEditorSettings } from './worlds-controls.ts';
 
 test.use({ reducedMotion: 'reduce' });
 
@@ -58,7 +59,7 @@ test('the Snowlands rabbit visits on Low with residents hidden and leaves when w
 
 async function changeWildlifeAndReenter(page: Page, choice: 'On' | 'Off') {
     await button(page, 'Edit world').click();
-    await button(page, 'Worlds').click();
+    await openEditorSettings(page);
     const wildlife = page.getByRole('combobox', { name: 'Ambient wildlife' });
     await expect(wildlife).toHaveValue(choice === 'On' ? 'Off' : 'On');
     await wildlife.selectOption(choice);

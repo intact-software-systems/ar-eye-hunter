@@ -5,6 +5,7 @@ import {
     picture,
     worldFile
 } from './studio-controls.ts';
+import { openEditorSettings } from './worlds-controls.ts';
 
 test('light menus and high contrast tools follow the player without recolouring paint', async ({ page }) => {
     await page.goto('/');
@@ -26,9 +27,9 @@ test('light menus and high contrast tools follow the player without recolouring 
     const ink = await swatch.evaluate((el) => getComputedStyle(el).backgroundColor);
     await page.getByLabel('Drawing canvas').click();
     await picture(page, 'light-draw');
-    await button(page, 'Worlds').click();
+    await openEditorSettings(page);
     await expect(appearance).toHaveValue('Light');
-    await page.getByText('Touch layout', { exact: true }).click();
+
     await button(page, 'Reset touch controls').click();
     await expect(page.getByText('Touch controls saved on this device.')).toBeVisible();
     await expect(appearance).toHaveValue('Light');
@@ -99,7 +100,7 @@ test('keep the light theme readable from the trout workshop through release and 
     await expect(button(page, 'Edit world')).toBeVisible();
     await picture(page, 'light-shore');
     await button(page, 'Edit world').click();
-    await button(page, 'Worlds').click();
+    await openEditorSettings(page);
     await page.getByLabel('Interface theme').selectOption('Dark');
     await expect(page.getByText('Theme saved on this device.')).toBeVisible();
     await button(page, 'Close').click();

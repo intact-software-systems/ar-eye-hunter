@@ -1,9 +1,11 @@
 import { expect, test } from '@playwright/test';
+
 import {
     button,
     changePlaySpeed,
     picture
 } from './studio-controls.ts';
+import { openEditorSettings } from './worlds-controls.ts';
 
 test('reef sunlight moves with play and stays still in freeze and reduced motion', async ({ page }) => {
     const errors: string[] = [];
@@ -14,7 +16,7 @@ test('reef sunlight moves with play and stays still in freeze and reduced motion
     });
     await page.emulateMedia({ reducedMotion: 'no-preference' });
     await page.goto('/#studio');
-    await button(page, 'Worlds').click();
+    await openEditorSettings(page);
     await page.getByLabel('Graphics quality').selectOption('High');
     for (const name of ['Close', 'Build', 'Games', 'Underwater adventure', 'Enter world']) {
         await button(page, name).click();

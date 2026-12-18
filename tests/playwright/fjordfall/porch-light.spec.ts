@@ -9,12 +9,13 @@ import {
     changePlaySpeed,
     drawBoot
 } from './studio-controls.ts';
+import { openEditorSettings } from './worlds-controls.ts';
 
 test.use({ reducedMotion: 'reduce' });
 
 test('a saved porch lantern warms the grass in front of the companion home at night', async ({ page }) => {
     await page.goto('/#studio');
-    await button(page, 'Worlds').click();
+    await openEditorSettings(page);
     await page.getByLabel('Graphics quality').selectOption('High');
     await button(page, 'Close').click();
     await button(page, 'Build').click();

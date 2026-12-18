@@ -7,6 +7,7 @@ import {
     picture,
     worldFile
 } from './studio-controls.ts';
+import { openEditorSettings } from './worlds-controls.ts';
 
 test('open the lagoon and start a sketch or continue without replacing it', async ({ page }) => {
     await page.goto('/');
@@ -68,7 +69,7 @@ test('opens the library, multiplayer form and settings without requiring a login
     await page.getByLabel('Graphics quality').selectOption('Low');
     await button(page, 'Close').click();
     await button(page, 'Start drawing').click();
-    await button(page, 'Worlds').click();
+    await openEditorSettings(page);
     await expect(page.getByLabel('Graphics quality')).toHaveValue('Low');
 });
 

@@ -123,7 +123,7 @@ test('fly the revised library boot and return to the unchanged original world', 
         name: 'Flying boot',
         sketch: { ...original.objects[0].sketch, depth: revisedDepth }
     }));
-    await button(page, 'Fjordfall · 1 objects · 2').click();
+    await button(page, 'Fjordfall · 1 object').click();
     await expect(button(page, 'Worlds')).toContainText('Fjordfall');
     const returned = (await worldFile(page)).world;
     expect(returned.id).toBe(original.id);

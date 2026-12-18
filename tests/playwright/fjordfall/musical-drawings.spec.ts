@@ -10,6 +10,7 @@ import {
     picture,
     worldFile
 } from './studio-controls.ts';
+import { openEditorSettings } from './worlds-controls.ts';
 
 async function compose(page: Page) {
     await button(page, 'Try the trout').click();
@@ -52,7 +53,7 @@ test('play a tune and keep it on the drawing through reload', async ({ page }) =
 
 test('compose in silence without overriding mute and undo the tune', async ({ page }) => {
     await page.goto('/#studio');
-    await button(page, 'Worlds').click();
+    await openEditorSettings(page);
     await page.getByRole('combobox', { name: 'Sound', exact: true }).selectOption('Muted');
     await expect(page.getByText('Sound saved on this device.')).toBeVisible();
     await button(page, 'Close').click();

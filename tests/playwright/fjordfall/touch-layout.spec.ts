@@ -1,5 +1,15 @@
-import { expect, test, type Page } from '@playwright/test';
-import { button, picture, place } from './studio-controls.ts';
+import {
+    expect,
+    test,
+    type Page
+} from '@playwright/test';
+
+import {
+    button,
+    picture,
+    place
+} from './studio-controls.ts';
+import { openEditorSettings } from './worlds-controls.ts';
 
 async function leftHanded(page: Page) {
     const left = page.getByRole('checkbox', { name: 'Left-handed play' });
@@ -37,14 +47,14 @@ test('home touch settings persist into the lagoon and reset from Worlds', async 
     await button(page, 'Return to shore').click();
     await button(page, 'Back home').click();
     await button(page, 'Start drawing').click();
-    await button(page, 'Worlds').click();
-    await page.getByText('Touch layout', { exact: true }).click();
+    await openEditorSettings(page);
+
     await expect(page.getByLabel('Left-handed play')).toBeChecked();
     await button(page, 'Reset touch controls').click();
     await expect(page.getByText('Touch controls saved on this device.')).toBeVisible();
     await page.reload();
-    await button(page, 'Worlds').click();
-    await page.getByText('Touch layout', { exact: true }).click();
+    await openEditorSettings(page);
+
     await expect(page.getByLabel('Left-handed play')).not.toBeChecked();
     await expect(page.getByLabel('Stick size')).toHaveValue('108');
     await expect(page.getByLabel('Action size')).toHaveValue('44');
@@ -54,8 +64,8 @@ test('large left-handed driving controls work in both orientations', async ({ pa
         await page.setViewportSize({ width: 320, height: 568 });
     }
     await page.goto('/#studio');
-    await button(page, 'Worlds').click();
-    await page.getByText('Touch layout', { exact: true }).click();
+    await openEditorSettings(page);
+
     await leftHanded(page);
     await button(page, 'Close').click();
     await button(page, 'Try the trout').click();
@@ -90,8 +100,8 @@ test('size choices have full touch targets', async ({ page }) => {
 test('largest stick stays clear of hints and quick build on a short screen', async ({ page }) => {
     await page.setViewportSize({ width: 568, height: 320 });
     await page.goto('/#studio');
-    await button(page, 'Worlds').click();
-    await page.getByText('Touch layout', { exact: true }).click();
+    await openEditorSettings(page);
+
     await leftHanded(page);
     await button(page, 'Close').click();
     await button(page, 'Enter world').click();
@@ -130,7 +140,7 @@ test('session controls survive a world switch when device storage is unavailable
     await button(page, 'Choose world').click();
     await button(page, 'Archipelago').click();
     await button(page, 'Edit world').click();
-    await button(page, 'Worlds').click();
-    await page.getByText('Touch layout', { exact: true }).click();
+    await openEditorSettings(page);
+
     await expect(page.getByLabel('Left-handed play')).toBeChecked({ timeout: 1000 });
 });

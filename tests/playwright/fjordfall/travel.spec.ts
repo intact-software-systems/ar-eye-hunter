@@ -11,6 +11,7 @@ import {
     place,
     worldFile
 } from './studio-controls.ts';
+import { chooseWorldFile, openEditorSettings } from './worlds-controls.ts';
 
 async function choose(page: Page, ...names: string[]) {
     for (const name of names) {
@@ -64,7 +65,7 @@ test('drive a winged boot, lift off and keep its colours offline and on another 
     const other = await browser.newPage({ baseURL, viewport });
     await other.goto('/#studio');
     await choose(other, 'Worlds');
-    await other.getByLabel('Import world').setInputFiles(file);
+    await (await chooseWorldFile(other)).setFiles(file);
     await expect(button(other, 'Creation 1')).toBeVisible();
     const imported = (await worldFile(other)).world.objects[0];
     expect(imported).toMatchObject({
@@ -159,8 +160,8 @@ test('compact flight controls and their help leave the winged drawing clear', as
     await page.setViewportSize({ width: 320, height: 568 });
     await page.emulateMedia({ reducedMotion: 'reduce' });
     await page.goto('/#studio');
-    await choose(page, 'Worlds');
-    await page.getByText('Touch layout', { exact: true }).click();
+    await openEditorSettings(page);
+
     await page.getByLabel('Left-handed play').check();
     await page.getByLabel('Stick size').selectOption('132');
     await page.getByLabel('Action size').selectOption('56');

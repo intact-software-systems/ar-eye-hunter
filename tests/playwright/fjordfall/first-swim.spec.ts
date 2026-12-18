@@ -12,6 +12,7 @@ import {
     picture,
     worldFile
 } from './studio-controls.ts';
+import { openEditorSettings } from './worlds-controls.ts';
 
 async function expectTroutInWater(page: Page) {
     const preview = page.getByLabel('Swimming preview');
@@ -55,7 +56,7 @@ test('release a swimming copy and keep the original drawing private', async ({ p
     expect(world.terrain?.edits['13,-1,37']).toBe('Wood');
     expect(world.objects).toHaveLength(1);
     expect(world.objects[0].swim?.mode).toBe('Free swim');
-    await button(page, 'Fjordfall · 0 objects · 2').click();
+    await button(page, 'Fjordfall · 0 objects').click();
     await expect(button(page, 'Bring to life')).toBeVisible();
     const original = await worldFile(page);
     expect(original.world.objects).toEqual([]);
@@ -138,7 +139,7 @@ test('return to the saved lagoon and release another independent swimmer', async
         await button(page, 'Edit world').click();
         if (choice === 'Archipelago') {
             await button(page, 'Worlds').click();
-            await button(page, 'Fjordfall · 0 objects · 2').click();
+            await button(page, 'Fjordfall · 0 objects').click();
         }
     }
     await page.reload();
@@ -578,7 +579,7 @@ test('try suggested swimmer parts, revert and release only the chosen changes', 
     expect(world.objects[0].material).toBe('Wood');
     expect(world.objects[0].parts?.map((p) => p.name)).toEqual(['Tail', 'Dorsal fin']);
     expect(Object.keys(world.objects[0].sketch.overrides).length).toBeGreaterThan(0);
-    await button(page, 'Fjordfall · 0 objects · 2').click();
+    await button(page, 'Fjordfall · 0 objects').click();
     const original = await worldFile(page);
     expect(original.world.sketch.overrides).toEqual({});
     expect(original.world.sketch.grid).toEqual(world.objects[0].sketch.grid);
@@ -876,7 +877,7 @@ for (const quality of ['Low', 'High']) {
             }
         });
         await page.goto('/#studio');
-        await button(page, 'Worlds').click();
+        await openEditorSettings(page);
         await page.getByLabel('Graphics quality').selectOption(quality);
         await button(page, 'Close').click();
         for (

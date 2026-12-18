@@ -6,6 +6,7 @@ import {
     picture,
     worldFile
 } from './studio-controls.ts';
+import { openEditorSettings } from './worlds-controls.ts';
 
 test('a private workshop survives workspace changes and reload before a single placement', async ({ page }) => {
     await page.goto('/#studio');
@@ -383,7 +384,7 @@ test('switch graphics quality without moving the workshop camera', async ({ page
     await button(page, 'Camera').click();
     await button(page, 'Front').click();
     await button(page, 'Done').click();
-    await button(page, 'Worlds').click();
+    await openEditorSettings(page);
     const quality = page.getByLabel('Graphics quality');
     for (const option of ['Low', 'Medium', 'High', 'Ultra', 'Automatic', 'Low']) {
         await quality.selectOption(option);
@@ -392,7 +393,7 @@ test('switch graphics quality without moving the workshop camera', async ({ page
     await expect(page.getByLabel('Camera view', { exact: true })).toHaveText('Front');
     await button(page, 'Place in world').click();
     await button(page, 'Place').click();
-    await button(page, 'Worlds').click();
+    await openEditorSettings(page);
     await expect(quality).toHaveValue('Low');
     const canvas = page.getByLabel('Fjordfall landscape');
     const scale = () => canvas.evaluate((node) => (node as HTMLCanvasElement).width / node.clientWidth);

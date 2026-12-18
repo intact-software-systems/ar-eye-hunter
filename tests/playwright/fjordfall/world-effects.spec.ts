@@ -7,6 +7,7 @@ import {
     picture,
     place
 } from './studio-controls.ts';
+import { openEditorSettings } from './worlds-controls.ts';
 
 test('the full Stop instruction stays above the sticky actions for Call companion', async ({ page }) => {
     await page.goto('/#studio');
@@ -95,7 +96,7 @@ test('a flying boot can start and stop a decorative rainbow without leaving the 
 test('try flowers around a stationary drawing on Low with reduced motion', async ({ page }) => {
     await page.emulateMedia({ reducedMotion: 'reduce' });
     await page.goto('/#studio');
-    await button(page, 'Worlds').click();
+    await openEditorSettings(page);
     await page.getByLabel('Graphics quality').selectOption('Low');
     await button(page, 'Close').click();
     await button(page, 'Try the trout').click();

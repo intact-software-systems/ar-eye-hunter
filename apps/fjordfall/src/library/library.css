@@ -131,3 +131,35 @@
 .library-actions p {
     flex-basis: 100%;
 }
+
+dialog:has(.worlds-heading) {
+    scroll-padding-top: 52px;
+}
+.worlds-heading {
+    position: sticky;
+    top: -16px;
+    background: var(--ui-panel, #121c26);
+    z-index: 1;
+}
+.worlds-actions {
+    flex-wrap: wrap;
+}
+.worlds-actions button {
+    flex: auto;
+}
+.worlds-saves {
+    display: grid;
+    flex: none;
+    gap: 8px;
+    max-height: 168px;
+    overflow: auto;
+    margin: -4px;
+    padding: 4px;
+}
+.worlds-saves .world-entry > button:first-child {
+    text-align: left;
+    justify-content: flex-start;
+}
+.worlds-saves .world-entry > button:first-child:disabled {
+    opacity: .8;
+}

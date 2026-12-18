@@ -1,9 +1,11 @@
 import { expect, test } from '@playwright/test';
+
 import {
     button,
     picture,
     place
 } from './studio-controls.ts';
+import { openEditorSettings } from './worlds-controls.ts';
 
 test('hear feedback after Make 3D and a successful release but never on a rejected drawing', async ({ page }) => {
     await page.goto('/#studio');
@@ -54,7 +56,7 @@ test('remember sound settings across Home, Play and Worlds including mute and re
     await mute.click();
     await button(page, 'Back home').click();
     await button(page, 'Start drawing').click();
-    await button(page, 'Worlds').click();
+    await openEditorSettings(page);
     await expect(sound).toHaveValue('Game sounds only');
     await sound.selectOption('Muted');
     await expect(page.getByText('Sound saved on this device.')).toBeVisible();
@@ -66,7 +68,7 @@ test('remember sound settings across Home, Play and Worlds including mute and re
 
 test('auditioning an ability while muted offers an explicit way to turn sound back on', async ({ page }) => {
     await page.goto('/#studio');
-    await button(page, 'Worlds').click();
+    await openEditorSettings(page);
     await page.getByRole('combobox', { name: 'Sound', exact: true }).selectOption('Muted');
     await expect(page.getByText('Sound saved on this device.')).toBeVisible();
     await button(page, 'Close').click();
@@ -80,6 +82,6 @@ test('auditioning an ability while muted offers an explicit way to turn sound ba
     await expect(button(page, 'Listen to Chime')).toBeVisible();
     await button(page, 'Close settings').click();
     await expect(button(page, 'Play sound')).toHaveAttribute('aria-pressed', 'false');
-    await button(page, 'Worlds').click();
+    await openEditorSettings(page);
     await expect(page.getByRole('combobox', { name: 'Sound', exact: true })).toHaveValue('All sounds');
 });

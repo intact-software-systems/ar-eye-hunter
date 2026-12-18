@@ -10,6 +10,7 @@ import {
     place,
     worldFile
 } from './studio-controls.ts';
+import { openEditorSettings } from './worlds-controls.ts';
 
 async function startDrawing(page: Page) {
     const start = new Date(2026, 11, 17, 10);
@@ -84,7 +85,7 @@ test('the trout rises from paper offline and replay leaves the preview editable'
 test('muted reduced-motion replay by keyboard stays still and silent', async ({ page }) => {
     await page.emulateMedia({ reducedMotion: 'reduce', forcedColors: 'active' });
     await startDrawing(page);
-    await button(page, 'Worlds').click();
+    await openEditorSettings(page);
     await page.getByRole('combobox', { name: 'Sound', exact: true }).selectOption('Muted');
     await expect(page.getByText('Sound saved on this device.')).toBeVisible();
     await button(page, 'Close').click();

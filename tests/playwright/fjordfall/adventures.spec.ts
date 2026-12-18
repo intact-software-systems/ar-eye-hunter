@@ -113,7 +113,7 @@ test('finish a pending placement before leaving for a practice world and find it
     await button(page, 'Start racing').click();
     await expect(page.getByTitle('Dismiss adventure')).toContainText('Racing');
     await button(page, 'Worlds').click();
-    await button(page, 'Fjordfall · 1 objects · 2').click();
+    await button(page, 'Fjordfall · 1 object').click();
     await button(page, 'Build').click();
     await expect(button(page, 'Creation 1')).toBeVisible();
     await expect(page.getByTitle('Dismiss adventure')).toHaveCount(0);

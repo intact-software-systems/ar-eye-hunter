@@ -7,11 +7,12 @@ import {
 } from 'lucide-react';
 import { useRef, useState } from 'react';
 
+import { usePanelStep } from '../controls/actions/panel-step.tsx';
 import { DeviceSettings } from '../controls/settings/device-settings.tsx';
 import { HostControls, ReviewDrafts } from '../multiplayer/host-controls.tsx';
 import { RoomVersions } from '../multiplayer/publication/room-versions.tsx';
 import { Together } from '../multiplayer/together.tsx';
-import { savedWorldName } from '../terrain/favourites/world-favourites.ts';
+import { savedWorldLabel, savedWorldName } from '../terrain/favourites/world-favourites.ts';
 import {
     FavouriteNotice,
     useFavouriteWorlds,
@@ -22,19 +23,13 @@ import type { Studio } from '../world/studio.ts';
 import { downloadJson } from './download-json.ts';
 import { LibraryPanel } from './library-panel.tsx';
 
-function download(world: FjordWorld) {
-    downloadJson(world.name + '.fjordfall.json', JSON.stringify(world));
+interface LibraryMenuProps {
+    readonly home: () => void;
+    readonly studio: Studio;
+    readonly menu: React.RefObject<HTMLDialogElement | null>;
 }
 
-export function LibraryMenu(
-    { studio, menu, home }: { home: () => void; studio: Studio; menu: React.RefObject<HTMLDialogElement | null>; }
-) {
-    const [visible, setVisible] = useState(false);
-    const [list, show] = useState<'All' | 'Favourites'>();
-    const close = () => menu.current?.close();
-    const { world, worlds } = studio.snapshot();
-    const room = studio.room;
-
+export function LibraryMenu({ studio, menu, home }: LibraryMenuProps) {
     return (
         <>
             <button
@@ -46,43 +41,87 @@ export function LibraryMenu(
                 }}
             >
                 <Mountain />
-                <span>{world.name}</span>
+                <span>{studio.snapshot().world.name}</span>
                 <ChevronDown />
             </button>
-            <dialog
-                data-steps
-                onToggle={(event) => setVisible(event.currentTarget.open)}
-                onClose={(event) => {
-                    if (event.target === event.currentTarget) {
-                        show(undefined);
-                    }
-                }}
-                ref={menu}
-                aria-label={room ? 'Shared world' : 'Local worlds'}
-            >
-                <div data-panel-root style={{ display: 'contents' }}>
-                    <div className="row">
+            <WorldsDialog studio={studio} menu={menu} home={home} />
+        </>
+    );
+}
+
+function WorldsDialog({ studio, menu, home }: LibraryMenuProps) {
+    const [visible, setVisible] = useState(false);
+    const [filtered, filter] = useState(false);
+    const settings = usePanelStep();
+    const back = useRef<HTMLButtonElement>(null);
+    const close = () => menu.current?.close();
+    const room = studio.room;
+    const title = room ? 'Shared world' : 'Local worlds';
+
+    return (
+        <dialog
+            data-steps
+            onToggle={(event) => setVisible(event.currentTarget.open)}
+            onCancel={(event) => {
+                // Workspace layout owns Escape while the Settings view is hidden.
+                if (event.target === event.currentTarget && back.current?.offsetParent) {
+                    event.preventDefault();
+                    settings.close();
+                }
+            }}
+            onClose={(event) => {
+                if (event.target === event.currentTarget) {
+                    settings.close();
+                    filter(false);
+                }
+            }}
+            ref={menu}
+            aria-label={settings.origin ? 'Settings' : title}
+        >
+            <div data-panel-root style={{ display: 'contents' }}>
+                <div style={{ display: settings.origin ? 'none' : 'contents' }}>
+                    <WorldsHeading close={close} title={title}>
                         {!room && <button onClick={home}>Home</button>}
-                        <h2>{room ? 'Shared world' : 'Local worlds'}</h2>
-                        <button aria-label="Close" onClick={close}>
-                            <X />
-                        </button>
-                    </div>
-                    {!room && !!worlds.length && (
-                        <FavouriteList
-                            studio={studio}
-                            list={list}
-                            show={show}
-                            close={close}
-                        />
-                    )}
-                    <DeviceSettings studio={studio} compact />
+                    </WorldsHeading>
+                    <WorldList
+                        studio={studio}
+                        close={close}
+                        settings={settings.open}
+                        filtered={filtered}
+                        filter={filter}
+                    />
                     {room
                         ? <SharedWorld studio={studio} room={room} close={close} />
-                        : <LocalWorlds studio={studio} visible={visible} showWorlds={!list} close={close} />}
+                        : <LocalWorlds studio={studio} visible={visible} close={close} />}
                 </div>
-            </dialog>
-        </>
+                {settings.origin && (
+                    <>
+                        <WorldsHeading close={close} title="Settings">
+                            <button ref={back} autoFocus onClick={settings.close}>Back</button>
+                        </WorldsHeading>
+                        <DeviceSettings studio={studio} />
+                    </>
+                )}
+            </div>
+        </dialog>
+    );
+}
+
+interface WorldsHeadingProps {
+    readonly title: string;
+    readonly close: () => void;
+    readonly children: React.ReactNode;
+}
+
+function WorldsHeading({ title, close, children }: WorldsHeadingProps) {
+    return (
+        <div className="row worlds-heading">
+            {children}
+            <h2>{title}</h2>
+            <button aria-label="Close" onClick={close}>
+                <X />
+            </button>
+        </div>
     );
 }
 
@@ -136,9 +175,8 @@ function SharedWorld({ studio, room, close }: SharedWorldProps) {
 }
 interface LocalWorldsProps extends WorldMenuProps {
     readonly visible: boolean;
-    readonly showWorlds: boolean;
 }
-function LocalWorlds({ studio, visible, showWorlds, close }: LocalWorldsProps) {
+function LocalWorlds({ studio, visible, close }: LocalWorldsProps) {
     const locked = studio.snapshot().status !== 'Saved';
     return (
         <>
@@ -169,44 +207,11 @@ function LocalWorlds({ studio, visible, showWorlds, close }: LocalWorldsProps) {
                     <Download />Download recovery copy {index + 1}
                 </button>
             ))}
-            {showWorlds && (
-                <WorldList
-                    studio={studio}
-                    close={close}
-                />
-            )}
         </>
     );
 }
-interface FavouriteListProps extends WorldMenuProps {
-    readonly list: 'All' | 'Favourites' | undefined;
-    readonly show: (list: 'All' | 'Favourites' | undefined) => void;
-}
-function FavouriteList({ studio, list, show, close }: FavouriteListProps) {
-    const favourites = useRef<HTMLButtonElement>(null);
-    return (
-        <>
-            <button
-                aria-pressed={list === 'Favourites'}
-                ref={favourites}
-                onClick={() => show(list === 'Favourites' ? undefined : 'Favourites')}
-            >
-                Favourite worlds
-            </button>
-            <FavouriteNotice />
-            {list && (
-                <WorldList
-                    studio={studio}
-                    filter={list === 'Favourites'
-                        ? { button: favourites, showAll: () => show('All') }
-                        : undefined}
-                    close={close}
-                />
-            )}
-        </>
-    );
-}
-function WorldFiles({ studio, close }: { studio: Studio; close: () => void; }) {
+
+function WorldFiles({ studio, close }: WorldMenuProps) {
     const { world, status } = studio.snapshot();
     const upload = useRef<HTMLInputElement>(null);
     const locked = status !== 'Saved';
@@ -252,46 +257,90 @@ function WorldFiles({ studio, close }: { studio: Studio; close: () => void; }) {
     );
 }
 
-interface WorldListProps {
-    readonly studio: Studio;
-    readonly filter?: { readonly button: React.RefObject<HTMLButtonElement | null>; readonly showAll: () => void; };
-    readonly close: () => void;
+interface WorldListProps extends WorldMenuProps {
+    readonly settings: React.MouseEventHandler<HTMLButtonElement>;
+    readonly filtered: boolean;
+    readonly filter: (filtered: boolean) => void;
 }
-function WorldList({ studio, filter, close }: WorldListProps) {
-    const { world, worlds, status } = studio.snapshot();
+
+function WorldList({ studio, close, settings, filtered, filter }: WorldListProps) {
+    const favourites = useRef<HTMLButtonElement>(null);
+    const { worlds } = studio.snapshot();
     const { ids, busy } = useFavouriteWorlds();
-    const empty = filter && !busy && !worlds.some((slot) => ids.has(slot.id));
+    if (studio.room) {
+        return <button onClick={settings}>Settings</button>;
+    }
+    const saves = filtered ? worlds.filter((slot) => ids.has(slot.id)) : worlds;
+
     return (
         <>
-            {worlds.map((slot, index) => {
-                if (filter && !ids.has(slot.id)) {
-                    return null;
-                }
-                const name = savedWorldName(worlds, slot);
-                const position = name === slot.name ? ' · ' + (index + 1) : '';
-                const label = name + ' · ' + slot.objects.length + ' objects' + position;
-                return (
-                    <div className="world-entry" key={slot.id}>
-                        <button
-                            disabled={status !== 'Saved' || slot.id === world.id}
-                            onClick={() => {
-                                close();
-                                void studio.files.switchWorld(slot.id);
-                            }}
-                        >
-                            {label}
-                        </button>
-                        <WorldStar id={slot.id} label={name + position} returnFocus={filter?.button} />
-                    </div>
-                );
-            })}
-            {empty && (
+            <div className="row worlds-actions">
+                {!!worlds.length && (
+                    <button aria-pressed={filtered} ref={favourites} onClick={() => filter(!filtered)}>
+                        Favourite worlds
+                    </button>
+                )}
+                <button onClick={settings}>Settings</button>
+            </div>
+            <FavouriteNotice />
+            {saves.length > 0 && (
+                <section className="worlds-saves" aria-label={filtered ? 'Favourite worlds' : 'Recent worlds'}>
+                    {saves.map((slot) => (
+                        <WorldEntry
+                            key={slot.id}
+                            slot={slot}
+                            studio={studio}
+                            close={close}
+                            returnFocus={filtered ? favourites : undefined}
+                        />
+                    ))}
+                </section>
+            )}
+            {filtered && !busy && !saves.length && (
                 <>
                     <p>No favourite worlds yet.</p>
                     <small>Tap the star next to a saved world to keep it here.</small>
                 </>
             )}
-            {filter && <button onClick={filter.showAll}>Show all saved worlds</button>}
+            {filtered && (
+                <button
+                    onClick={() => {
+                        filter(false);
+                        favourites.current?.focus();
+                    }}
+                >
+                    Show all saved worlds
+                </button>
+            )}
         </>
     );
+}
+
+interface WorldEntryProps extends WorldMenuProps {
+    readonly slot: FjordWorld;
+    readonly returnFocus: React.RefObject<HTMLButtonElement | null> | undefined;
+}
+
+function WorldEntry({ slot, studio, close, returnFocus }: WorldEntryProps) {
+    const { world, worlds, status } = studio.snapshot();
+    const current = slot.id === world.id;
+    return (
+        <div className="world-entry">
+            <button
+                disabled={status !== 'Saved' || current}
+                onClick={() => {
+                    close();
+                    void studio.files.switchWorld(slot.id);
+                }}
+            >
+                {current && 'Current world · '}
+                {savedWorldLabel(worlds, slot)}
+            </button>
+            <WorldStar id={slot.id} label={savedWorldName(worlds, slot)} returnFocus={returnFocus} />
+        </div>
+    );
+}
+
+function download(world: FjordWorld) {
+    downloadJson(world.name + '.fjordfall.json', JSON.stringify(world));
 }

@@ -8,6 +8,7 @@ import { writeFile } from 'node:fs/promises';
 import { createTerrain } from '../../../apps/fjordfall/src/terrain/landscapes.ts';
 import { createWorld } from '../../../apps/fjordfall/src/world/fjord-world.ts';
 import { button, changePlaySpeed } from './studio-controls.ts';
+import { chooseWorldFile, openEditorSettings } from './worlds-controls.ts';
 
 interface SurfacePhoto {
     readonly matchingFraction: number;
@@ -77,9 +78,10 @@ async function openWeather(
         sketch: { ...world.sketch, grid, depth: 2 }
     };
     await page.goto('/#studio');
-    await button(page, 'Worlds').click();
+    await openEditorSettings(page);
     await page.getByLabel('Graphics quality').selectOption('Low');
-    await page.getByLabel('Import world').setInputFiles({
+    await button(page, 'Back').click();
+    await (await chooseWorldFile(page)).setFiles({
         name: 'weather.json',
         mimeType: 'application/json',
         buffer: Buffer.from(JSON.stringify(fixture))

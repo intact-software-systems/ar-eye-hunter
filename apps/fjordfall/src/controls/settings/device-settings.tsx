@@ -155,7 +155,7 @@ export function DevicePreferences({ children, audio }: DevicePreferencesProps) {
     );
 }
 
-export function DeviceSettings({ studio, compact = false }: { studio: Studio; compact?: boolean; }) {
+export function DeviceSettings({ studio }: { readonly studio: Studio; }) {
     return (
         <>
             <label className="quality-choice">
@@ -175,14 +175,7 @@ export function DeviceSettings({ studio, compact = false }: { studio: Studio; co
             <Appearance />
             <SceneryPack />
             <FullScreen />
-            {compact
-                ? (
-                    <details>
-                        <summary>Touch layout</summary>
-                        <TouchSettings />
-                    </details>
-                )
-                : <TouchSettings />}
+            <TouchSettings />
         </>
     );
 }

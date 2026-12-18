@@ -8,6 +8,7 @@ import { writeFile } from 'node:fs/promises';
 import { createTerrain } from '../../../apps/fjordfall/src/terrain/landscapes.ts';
 import { createWorld } from '../../../apps/fjordfall/src/world/fjord-world.ts';
 import { button, changePlaySpeed } from './studio-controls.ts';
+import { chooseWorldFile, openEditorSettings } from './worlds-controls.ts';
 
 test.use({ reducedMotion: 'reduce' });
 
@@ -113,9 +114,10 @@ async function photographLantern(page: Page, fog: number) {
         terrain: { ...createTerrain('Snowlands', 256, 7), weather: 'Snow', night: true, fog }
     };
     await page.goto('/#studio');
-    await button(page, 'Worlds').click();
+    await openEditorSettings(page);
     await page.getByLabel('Graphics quality').selectOption('High');
-    await page.getByLabel('Import world').setInputFiles({
+    await button(page, 'Back').click();
+    await (await chooseWorldFile(page)).setFiles({
         name: name + '.json',
         mimeType: 'application/json',
         buffer: Buffer.from(JSON.stringify(world))

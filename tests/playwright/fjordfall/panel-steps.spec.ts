@@ -1,6 +1,7 @@
 import {
     expect,
     test,
+    type Locator,
     type Page
 } from '@playwright/test';
 
@@ -9,6 +10,16 @@ import { button } from './studio-controls.ts';
 async function expectOnlyPanel(page: Page, name: string) {
     await expect(page.getByRole('dialog', { name, exact: true })).toBeVisible();
     await expect(page.locator('dialog:modal')).toHaveCount(1);
+}
+
+async function expectFocusUncovered(control: Locator) {
+    await expect(control).toBeFocused();
+    await expect.poll(() =>
+        control.evaluate((node) => {
+            const { x, y, width, height } = node.getBoundingClientRect();
+            return node.contains(document.elementFromPoint(x + width / 2, y + height / 2));
+        })
+    ).toBe(true);
 }
 
 test('Escape exits Adventures one panel at a time even on the first visit', async ({ page, browserName }) => {
@@ -45,7 +56,7 @@ test('Back finds the mission again and Cancel returns to world choices', async (
 for (const launcher of ['Settings', 'Worlds', 'Choose world']) {
     test(launcher + ' keeps its place across a child panel', async ({ page, hasTouch }) => {
         const design = launcher === 'Choose world';
-        const parent = launcher === 'Worlds' ? 'Local worlds' : launcher;
+        const parent = launcher === 'Worlds' ? 'Settings' : launcher;
         const child = design ? 'My templates' : 'Workspace layout';
         async function activate(name: string) {
             const control = button(page, name);
@@ -62,6 +73,13 @@ for (const launcher of ['Settings', 'Worlds', 'Choose world']) {
             await activate('Start drawing');
         }
         await activate(launcher);
+        if (launcher === 'Worlds') {
+            await expectOnlyPanel(page, 'Local worlds');
+            await expect(page.getByLabel('Graphics quality')).toBeHidden();
+            await expect(button(page, child)).toBeHidden();
+            await activate('Settings');
+            await expect(button(page, 'Export')).toBeHidden();
+        }
         if (design) {
             await activate('Design your world');
             await button(page, 'Details').click();
@@ -89,9 +107,30 @@ for (const launcher of ['Settings', 'Worlds', 'Choose world']) {
             await expect(page.getByLabel('World seed')).toHaveValue('84');
         }
         await page.keyboard.press('Escape');
+        if (launcher === 'Worlds') {
+            await expectOnlyPanel(page, 'Local worlds');
+            await expect(button(page, 'Settings')).toBeFocused();
+            await page.keyboard.press('Escape');
+        }
         await expect(button(page, launcher)).toBeFocused();
     });
 }
+
+test('Worlds keeps keyboard focus clear of its heading on a short screen', async ({ page, browserName }) => {
+    await page.setViewportSize({ width: 568, height: 320 });
+    await page.goto('/#studio');
+    await button(page, 'Try the trout').click();
+    await expect(button(page, 'Saved')).toBeVisible();
+    await button(page, 'Worlds').press('Enter');
+    const library = page.getByText('My library', { exact: true });
+    await library.press('Enter');
+    await expect(page.getByLabel('Save in folder')).toBeVisible();
+    await expectFocusUncovered(library);
+    await page.keyboard.press(browserName === 'webkit' ? 'Alt+Shift+Tab' : 'Shift+Tab');
+    await expectFocusUncovered(button(page, 'Together'));
+    await page.keyboard.press('Escape');
+    await expect(button(page, 'Worlds')).toBeFocused();
+});
 
 test('Back returns to each ride choice within Rescue', async ({ page }) => {
     await page.goto('/');

@@ -9,6 +9,7 @@ import {
     changePlaySpeed,
     picture
 } from './studio-controls.ts';
+import { openEditorSettings } from './worlds-controls.ts';
 
 const flowers = /\/fjord-alpine\.[^/]+\.glb$/;
 
@@ -42,7 +43,7 @@ async function captureMeadow(page: Page, name: string) {
     await button(page, 'Back to freeze').click();
     await button(page, 'Resume').click();
     await button(page, 'Edit world').click();
-    await button(page, 'Worlds').click();
+    await openEditorSettings(page);
     return petals;
 }
 

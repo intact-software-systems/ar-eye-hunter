@@ -28,11 +28,11 @@ async function star(page: Page, label: string) {
 
 test('save a favourite by identity, rename it and remove it without changing the project', async ({ page }) => {
     await island(page);
-    await star(page, 'Archipelago · 1');
-    await expect(button(page, 'Archipelago · 0 objects · 1')).toBeDisabled();
+    await star(page, 'Archipelago');
+    await expect(button(page, 'Current world · Archipelago · 0 objects')).toBeDisabled();
     await page.getByRole('textbox', { name: 'Name', exact: true }).fill('Trout Bay');
     await page.getByRole('textbox', { name: 'Name', exact: true }).blur();
-    await expect(button(page, 'Favourite Trout Bay · 1')).toHaveAttribute('aria-pressed', 'true');
+    await expect(button(page, 'Favourite Trout Bay')).toHaveAttribute('aria-pressed', 'true');
     await button(page, 'Home').click();
     await page.reload();
     await button(page, 'Choose world').click();
@@ -45,13 +45,13 @@ test('save a favourite by identity, rename it and remove it without changing the
     await saved.click();
     const before = (await worldFile(page)).world;
     await button(page, 'Favourite worlds').click();
-    await button(page, 'Favourite Trout Bay · 1').click();
+    await button(page, 'Favourite Trout Bay').click();
     await expect(page.getByText('No favourite worlds yet.')).toBeVisible();
     await button(page, 'Close').click();
     await page.reload();
     const after = (await worldFile(page)).world;
     expect(after).toEqual(before);
-    await expect(button(page, 'Favourite Trout Bay · 1')).toHaveAttribute('aria-pressed', 'false');
+    await expect(button(page, 'Favourite Trout Bay')).toHaveAttribute('aria-pressed', 'false');
 });
 
 test('release a fish into an existing favourite island while a favourite without water stays unavailable', async ({ page }) => {
@@ -82,8 +82,8 @@ test('release a fish into an existing favourite island while a favourite without
     const { world } = await worldFile(page);
     expect(world.name).toBe('Archipelago');
     expect(world.objects).toHaveLength(1);
-    await expect(button(page, 'Favourite Archipelago · 1')).toHaveAttribute('aria-pressed', 'true');
-    await button(page, 'Blank world · 0 objects · 2').click();
+    await expect(button(page, 'Favourite Archipelago')).toHaveAttribute('aria-pressed', 'true');
+    await button(page, 'Blank world · 0 objects').click();
     await expect(button(page, 'Bring to life')).toBeVisible();
 });
 
@@ -98,7 +98,7 @@ test('keep worlds available and explain when a star is only saved for this sessi
         };
     });
     await island(page);
-    await star(page, 'Archipelago · 1');
+    await star(page, 'Archipelago');
     await expect(page.getByText('World favourites are temporary on this device.')).toBeVisible();
     await button(page, 'Home').click();
     await button(page, 'Choose world').click();
@@ -116,10 +116,13 @@ test('find the star from the empty favourites list and keep same-named saves sep
     await name.blur();
     await button(page, 'Favourite worlds').click();
     await button(page, 'Show all saved worlds').click({ timeout: 1500 });
-    const islands = page.getByRole('button', { name: /^Save .*Archipelago · 0 objects$/ });
+    const islands = page.getByRole('button', { name: /^(Current world · )?Save .*Archipelago · 0 objects$/ });
     await expect(islands).toHaveCount(2);
     const [current, previous] = await islands.allInnerTexts();
-    expect(current).not.toBe(previous);
+    expect(current).toContain('Current world');
+    expect(current).not.toContain(previous);
+    await expect(button(page, current)).toBeInViewport();
+    await expect(button(page, previous)).toBeInViewport();
     await star(page, previous.replace(' · 0 objects', ''));
     await button(page, 'Favourite worlds').click();
     await expect(islands).toHaveCount(1);
@@ -130,7 +133,7 @@ test('find the star from the empty favourites list and keep same-named saves sep
 
 test('open a favourite in a short landscape launch picker and cancel without placing', async ({ page }) => {
     await island(page);
-    await star(page, 'Archipelago · 1');
+    await star(page, 'Archipelago');
     await button(page, 'Close').click();
     for (const name of ['Try the trout', 'Make 3D', 'Bring to life', 'Launch as…', 'Boat']) {
         await button(page, name).click();
@@ -163,10 +166,10 @@ test('keyboard focus stays on the star and returns to the filter if its card dis
 
 test('removing the last star in Worlds leaves focus on the favourites toggle', async ({ page }) => {
     await island(page);
-    await star(page, 'Archipelago · 1');
+    await star(page, 'Archipelago');
     const filter = button(page, 'Favourite worlds');
     await filter.click();
-    await button(page, 'Favourite Archipelago · 1').press('Enter');
+    await button(page, 'Favourite Archipelago').press('Enter');
     await expect(page.getByText('No favourite worlds yet.')).toBeVisible();
     await expect(filter).toBeFocused({ timeout: 1000 });
 });
@@ -226,4 +229,13 @@ test('reopen identical drawings offline by the same visible save label after rec
     expect(target && highlands && target.y < highlands.y).toBe(true);
     await activate(other);
     expect((await worldFile(page)).world).toEqual(newer);
+
+    const editorSaves = page.getByRole('region', { name: 'Recent worlds' });
+    const selected = editorSaves.getByRole('button').filter({ hasText: recent });
+    await expect(selected).toContainText('Current world');
+    await expect(selected).toBeDisabled();
+    const earlier = editorSaves.getByRole('button').filter({ hasText: previous });
+    await expect(earlier).toBeInViewport({ ratio: 1 });
+    await activate(earlier);
+    expect((await worldFile(page)).world).toEqual(older);
 });

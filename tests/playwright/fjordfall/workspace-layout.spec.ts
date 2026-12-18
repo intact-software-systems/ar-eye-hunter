@@ -9,6 +9,7 @@ import {
     picture,
     worldFile
 } from './studio-controls.ts';
+import { openEditorSettings } from './worlds-controls.ts';
 
 async function advanced(page: Page, preset: string) {
     await button(page, 'Workspace layout').click();
@@ -25,7 +26,7 @@ test('pin and restore personal shortcuts without changing a drawing or resetting
     await button(page, 'Try the trout').click();
     const pins = page.getByRole('group', { name: 'Pinned tools' });
     await expect(pins).toHaveCount(0);
-    await button(page, 'Worlds').click();
+    await openEditorSettings(page);
     await advanced(page, 'Creator');
     await page.getByLabel('Draw shortcut 1').selectOption('Live 3D');
     await page.getByLabel('Draw shortcut 2').selectOption('Brush');
@@ -36,7 +37,7 @@ test('pin and restore personal shortcuts without changing a drawing or resetting
     await page.keyboard.press('2');
     await expect(button(page, 'Brush')).toHaveAttribute('aria-pressed', 'true');
     await picture(page, 'pinned-draw');
-    await button(page, 'Worlds').click();
+    await openEditorSettings(page);
     await advanced(page, 'Animator');
     await button(page, 'Cancel layout').click();
     await button(page, 'Close').click();
@@ -52,7 +53,7 @@ test('pin and restore personal shortcuts without changing a drawing or resetting
     await expect(button(page, 'Saved')).toBeVisible();
     await page.reload();
     await expect(button(page, 'Shortcut 1 Live 3D')).toBeVisible();
-    await button(page, 'Worlds').click();
+    await openEditorSettings(page);
     await button(page, 'Workspace layout').click();
     await button(page, 'Reset layout').click();
     await apply(page);
@@ -80,6 +81,7 @@ test('sculpt and animate with pins, ignoring keys inside fields and dialogs', as
     await picture(page, 'pinned-sculpt');
     await button(page, 'Worlds').click();
     await page.keyboard.press('1');
+    await button(page, 'Settings').click();
     await advanced(page, 'Animator');
     await apply(page);
     await expect(page.getByLabel('Stroke shape')).toHaveValue('Carve');
@@ -121,7 +123,7 @@ test('use the build preset and suspend shortcuts during placement', async ({ pag
 test('keep the shortcut picker touch sized and confirmation reachable on a small phone', async ({ page }) => {
     await page.setViewportSize({ width: 320, height: 568 });
     await page.goto('/#studio');
-    await button(page, 'Worlds').click();
+    await openEditorSettings(page);
     await advanced(page, 'World builder');
     for (const picker of await page.getByLabel(/shortcut [123]$/).all()) {
         expect((await picker.boundingBox())!.height).toBeGreaterThanOrEqual(44);
@@ -135,7 +137,7 @@ test('keep the shortcut picker touch sized and confirmation reachable on a small
 
 test('a number key during drawing cannot cancel the active stroke', async ({ page }) => {
     await page.goto('/#studio');
-    await button(page, 'Worlds').click();
+    await openEditorSettings(page);
     await advanced(page, 'World builder');
     await apply(page);
     await button(page, 'Draw mine').click();
@@ -162,7 +164,7 @@ test('simple keeps custom pins for later even if the device cannot save', async 
         };
     });
     await page.goto('/#studio');
-    await button(page, 'Worlds').click();
+    await openEditorSettings(page);
     await advanced(page, 'Explorer');
     await page.getByLabel('Draw shortcut 1').selectOption('Ellipse');
     await button(page, 'Apply layout').click();
@@ -171,7 +173,7 @@ test('simple keeps custom pins for later even if the device cannot save', async 
     const custom = button(page, 'Shortcut 1 Ellipse');
     await expect(custom).toBeVisible();
     for (const style of ['Simple', 'Advanced']) {
-        await button(page, 'Worlds').click();
+        await openEditorSettings(page);
         await button(page, 'Workspace layout').click();
         await button(page, style).click();
         await button(page, 'Apply layout').click();
@@ -211,7 +213,7 @@ test('returning from the model editor keeps the default build layout closed', as
 });
 test('explorer can select, clear and reselect an object without starting placement', async ({ page }) => {
     await page.goto('/#studio');
-    await button(page, 'Worlds').click();
+    await openEditorSettings(page);
     await advanced(page, 'Explorer');
     await apply(page);
     await button(page, 'Try the trout').click();
@@ -230,7 +232,7 @@ test('explorer can select, clear and reselect an object without starting placeme
 
 test('pinned mirror adds and removes horizontal symmetry without losing the chosen vertical axis', async ({ page }) => {
     await page.goto('/#studio');
-    await button(page, 'Worlds').click();
+    await openEditorSettings(page);
     await advanced(page, 'Sculptor');
     await apply(page);
     await button(page, 'Draw mine').click();
