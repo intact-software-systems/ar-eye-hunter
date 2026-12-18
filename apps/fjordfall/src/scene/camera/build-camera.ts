@@ -14,14 +14,19 @@ import { captureCamera } from './capture-camera.ts';
 
 import { COVE_GROUND } from '../../world/cove.ts';
 import type { WorldObject } from '../../world/fjord-world.ts';
-import { fitFrame, tangent } from './camera-fit.ts';
-import { CameraPoses } from './camera-poses.ts';
+import { computePreviewBounds, fitFrame, tangent } from './camera-fit.ts';
+import { CameraPoses, type CameraPose } from './camera-poses.ts';
+
+function workspaceKey({ worldId, room, mode, purpose, item, companions = [] }: BuildCamera.Workspace) {
+    return 'fjordfall.camera.v1.' +
+        JSON.stringify([worldId, room, mode, purpose, item?.id, ...companions.map((member) => member.item.id)]);
+}
 
 export namespace BuildCamera {
     export interface Workspace {
         readonly worldId: string;
         readonly room?: string;
-        readonly purpose?: 'placement' | 'target';
+        readonly purpose?: 'placement' | 'target' | 'motion';
         readonly mode: 'Create' | 'Build';
         readonly item?: WorldObject;
         readonly floor?: number;
@@ -61,17 +66,9 @@ export class BuildCamera {
         return { yaw: signedTurn(this.yaw - front), elevation: this.elevation };
     }
     open(workspace: BuildCamera.Workspace): 'fresh' | 'restored' | 'unchanged' {
-        const { mode, worldId, room, purpose, item, floor = 0 } = workspace;
+        const { mode, purpose, item, floor = 0 } = workspace;
         this.companions = workspace.companions;
-        const key = 'fjordfall.camera.v1.' +
-            JSON.stringify([
-                worldId,
-                room,
-                mode,
-                purpose,
-                item?.id,
-                ...(this.companions ?? []).map((member) => member.item.id)
-            ]);
+        const key = workspaceKey(workspace);
         if (key === this.key) {
             this.refresh(item, floor);
             this.resize();
@@ -83,37 +80,49 @@ export class BuildCamera {
         this.floor = floor;
         this.start = undefined;
         this.revealing = false;
+        if (purpose === 'motion' && item) {
+            // Each move has its own extent. Never restore or save a preview as an editing pose.
+            this.key = '';
+            const size = computePreviewBounds(item);
+            this.bounds = { ...size, x: item.x, y: floor + size.bottom + size.height / 2, z: item.z };
+            this.snap('3D');
+            return 'fresh';
+        }
         const pose = this.poses.read(key, cameraViews);
         if (pose && (item || pose.framing !== 'object')) {
-            this.bounds = pose.framing === 'object' && item ? frameBounds(item, floor, this.companions) : undefined;
-            this.view = pose.view;
-            this.yaw = pose.yaw;
-            this.elevation = pose.elevation;
-            this.zoom = pose.zoom;
-            this.distance = pose.distance;
-            this.mapVisible = pose.framing === 'map';
-            this.center.set(pose.x, pose.y, pose.z);
-            if (this.bounds && item) {
-                this.center.add(new THREE.Vector3(this.bounds.x, this.bounds.y, this.bounds.z));
-            }
-            this.resize();
+            this.restorePose(pose);
             return 'restored';
         }
         if (item) {
             this.focus(item, floor);
+            return 'fresh';
         }
-        else {
-            this.mapVisible = false;
-            this.bounds = undefined;
-            this.center.set(0, 0, 3);
-            this.view = 'Free';
-            this.yaw = 0;
-            this.elevation = 0.63;
-            this.distance = 15;
-            this.zoom = 1;
-            this.project();
-        }
+        this.mapVisible = false;
+        this.bounds = undefined;
+        this.center.set(0, 0, 3);
+        this.view = 'Free';
+        this.yaw = 0;
+        this.elevation = 0.63;
+        this.distance = 15;
+        this.zoom = 1;
+        this.project();
         return 'fresh';
+    }
+    private restorePose(pose: CameraPose) {
+        this.bounds = pose.framing === 'object' && this.item
+            ? frameBounds(this.item, this.floor, this.companions)
+            : undefined;
+        this.view = pose.view;
+        this.yaw = pose.yaw;
+        this.elevation = pose.elevation;
+        this.zoom = pose.zoom;
+        this.distance = pose.distance;
+        this.mapVisible = pose.framing === 'map';
+        this.center.set(pose.x, pose.y, pose.z);
+        if (this.bounds) {
+            this.center.add(new THREE.Vector3(this.bounds.x, this.bounds.y, this.bounds.z));
+        }
+        this.resize();
     }
     private refresh(item: WorldObject | undefined, floor: number) {
         const previous = this.item;

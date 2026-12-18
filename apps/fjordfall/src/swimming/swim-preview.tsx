@@ -32,7 +32,7 @@ function preview(scene: FjordScene, { world, clip, placement, editing }: Preview
         const tool = focusTool(model.id, model.parts?.find((part) => part.whole));
         scene.partTool = tool;
         scene.show(world.objects, '', { invalid: false, ghosts: [], isolated: true });
-        scene.edit({ worldId: world.id, mode: 'Create', item: model });
+        scene.edit({ worldId: world.id, mode: 'Create', purpose: 'motion', item: model });
         scene.finishMotion();
         let elapsed = 0;
         return (dt: number) => {

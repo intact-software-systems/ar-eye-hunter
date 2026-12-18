@@ -26,12 +26,22 @@ import { createWorld, type WorldObject } from '../world/fjord-world.ts';
 import type { Studio } from '../world/studio.ts';
 import { QuickMoves } from './quick-moves/quick-moves.tsx';
 
-const motions = [
+export const motions = [
     { name: 'Bob', Icon: ArrowUpDown },
     { name: 'Swing', Icon: MoveHorizontal },
     { name: 'Spin', Icon: RotateCw }
 ] as const;
 export type QuickMotion = typeof motions[number]['name'];
+
+export function motionLimit(item: WorldObject) {
+    const previous = item.parts?.find((part) => part.whole);
+    const blocked = previous?.hidden || previous?.locked
+        ? 'This whole creation motion is hidden or locked.'
+        : !previous && item.parts?.length === 32
+        ? 'Free a part slot before adding whole creation motion.'
+        : undefined;
+    return { previous, blocked };
+}
 
 export function motionPreview(item: WorldObject, name: QuickMotion) {
     const track = item.parts?.find((part) => part.whole) ?? wholeCreation(item);
@@ -99,12 +109,7 @@ function MotionSettings(
             close();
         }
     }
-    const previous = item.parts?.find((part) => part.whole);
-    const blocked = previous?.hidden || previous?.locked
-        ? 'This whole creation motion is hidden or locked.'
-        : !previous && item.parts?.length === 32
-        ? 'Free a part slot before adding whole creation motion.'
-        : undefined;
+    const { previous, blocked } = motionLimit(item);
     return (
         <>
             {choice === 'Bob' && (

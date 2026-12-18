@@ -35,6 +35,8 @@ for (const [width, height] of [[320, 568], [390, 844], [568, 320], [768, 561]]) 
         const canvas = page.getByLabel('Drawing canvas');
         await canvas.click();
         await expectReachable(button(page, 'Clear'));
+        await expectReachable(button(page, 'Wake up'));
+        await expectReachable(make);
         expect.soft(await make.boundingBox()).toEqual(position);
         await button(page, 'Undo').click();
         await expect(button(page, 'Clear')).toBeHidden();

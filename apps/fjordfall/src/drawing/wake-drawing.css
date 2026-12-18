@@ -1,0 +1,42 @@
+dialog.wake-drawing[open] {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr);
+    width: min(96vw, 510px);
+    max-height: 96dvh;
+    padding: 12px;
+    gap: 10px;
+    text-align: center;
+}
+.wake-drawing .swim-window { min-height: min(48dvh, 78vw); }
+.wake-controls { display: grid; gap: 8px; }
+.wake-controls strong { color: var(--mint); }
+.wake-controls small { color: var(--soft); }
+.wake-controls > div { display: flex; gap: 6px; }
+.wake-controls button { flex: 1; padding-inline: 4px; min-height: 44px; }
+@media (max-height: 520px) and (orientation: landscape) {
+    dialog.wake-drawing[open] {
+        width: min(96vw, 740px);
+        grid-template-columns: 1fr minmax(260px, 1fr);
+    }
+    .wake-drawing .swim-window { min-height: min(75dvh, 320px); }
+    .wake-controls { align-content: center; }
+}
+
+.drawing-actions .wake {
+    color: var(--mint);
+    border-color: var(--mint);
+}
+.drawing-actions > button { flex-shrink: 0; white-space: nowrap; }
+@media (max-width: 460px), (max-height: 560px) and (orientation: landscape) {
+    .drawing .drawing-actions > button { padding-inline: 3px; font-size: 12px; }
+    .drawing-actions .wake { white-space: normal; line-height: 1.1; width: 44px; }
+    .drawing-actions > .primary svg { display: none; }
+}
+@media (max-width: 360px) {
+    .drawing .drawing-actions { gap: 3px; }
+    .drawing .drawing-actions > button { padding-inline: 1px; }
+}
+@media (max-height: 560px) and (orientation: landscape) {
+    .drawing-actions > button.primary { grid-column: 3; }
+    .drawing-actions > button.wake { width: 100%; }
+}

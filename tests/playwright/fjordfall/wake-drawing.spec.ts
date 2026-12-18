@@ -1,0 +1,109 @@
+import { expect, test } from '@playwright/test';
+
+import {
+    button,
+    drawBoot,
+    picture,
+    worldFile
+} from './studio-controls.ts';
+
+test('wake my boot from paper, cancel, then keep just one moving copy offline', async ({ page }) => {
+    await page.goto('/#studio');
+    const wake = button(page, 'Wake up');
+    await expect(wake).toBeHidden();
+    await button(page, 'Draw mine').click();
+    await drawBoot(page);
+    await picture(page, 'boot-paper');
+    const original = (await worldFile(page)).world;
+    await button(page, 'Close').click();
+    await expect(wake).toBeInViewport({ ratio: .99, timeout: 3000 });
+    await wake.click();
+    const dialog = page.getByRole('dialog', { name: 'Wake up' });
+    await expect(dialog.getByLabel('Bob preview')).toBeVisible();
+    await button(page, 'Pause preview').click();
+    await picture(page, 'boot-pose');
+    await button(page, 'Swing').click();
+    await expect(dialog.getByLabel('Swing preview')).toBeVisible();
+    await button(page, 'Back to drawing').click();
+    await button(page, 'Undo').click();
+    expect((await worldFile(page)).world.sketch).not.toEqual(original.sketch);
+    await button(page, 'Close').click();
+    await button(page, 'Redo').click();
+    const restored = (await worldFile(page)).world;
+    expect(restored.sketch).toEqual(original.sketch);
+    expect(restored.objects).toEqual(original.objects);
+    await button(page, 'Close').click();
+
+    await wake.click();
+    await button(page, 'Spin').click();
+    await expect(dialog.getByLabel('Spin preview')).toBeVisible();
+    await button(page, 'Keep movement').click();
+    await button(page, 'Place in world').click();
+    await button(page, 'Place').click();
+    await expect(button(page, 'Saved')).toBeVisible();
+    await page.evaluate(async () => {
+        await navigator.serviceWorker.ready;
+    });
+    await page.context().setOffline(true);
+    await page.reload();
+    const { world } = await worldFile(page);
+    expect(world.objects).toHaveLength(1);
+    expect(world.objects[0].sketch).toEqual(original.sketch);
+    expect(world.objects[0].parts).toMatchObject([{ whole: true, ability: 'Automatic', clip: { name: 'Spin' } }]);
+});
+
+for (const mark of ['dot', 'open line', 'filled oval']) {
+    test('the ' + mark + ' can change pose without motion', async ({ page }) => {
+        await page.emulateMedia({ reducedMotion: 'reduce' });
+        await page.goto('/#studio');
+        const canvas = page.getByLabel('Drawing canvas');
+        await button(page, 'Draw mine').click();
+        if (mark === 'dot') {
+            await canvas.click();
+        }
+        else {
+            await button(page, mark === 'open line' ? 'Line' : 'Ellipse').click();
+            const box = (await canvas.boundingBox())!;
+            const cell = Math.min(box.width, box.height) / 64;
+            const x = box.x + box.width / 2;
+            const y = box.y + box.height / 2;
+            await page.mouse.move(x - 11.5 * cell, y - 6.5 * cell);
+            await page.mouse.down();
+            await page.mouse.move(x + 11.5 * cell, y + 6.5 * cell);
+            await page.mouse.up();
+            if (mark === 'filled oval') {
+                await button(page, 'Fill').click();
+                await canvas.click();
+                for (const name of ['Layers', 'Add layer', 'Done', 'Pencil', 'Colour #ffad3c']) {
+                    await button(page, name).click();
+                }
+                await canvas.click();
+            }
+        }
+        const original = (await worldFile(page)).world.sketch;
+        if (mark === 'filled oval') {
+            expect(original.layers).toHaveLength(2);
+        }
+        await button(page, 'Close').click();
+        await picture(page, 'paper');
+        const wake = button(page, 'Wake up');
+        await expect(wake).toBeInViewport({ ratio: .99 });
+        await wake.click();
+        const preview = page.getByLabel('Bob preview');
+        await expect(page.getByText('Still pose')).toBeVisible();
+        await expect(button(page, 'Play preview')).toBeInViewport();
+        let still = await preview.screenshot();
+        await expect.poll(async () => {
+            const previous = still;
+            still = await preview.screenshot();
+            return still.equals(previous);
+        }).toBe(true);
+        await picture(page, 'first-pose');
+        await button(page, 'Again').click();
+        await expect.poll(async () => (await preview.screenshot()).equals(still)).toBe(false);
+        await picture(page, 'next-pose');
+        await button(page, 'Back to drawing').click();
+        await expect(canvas).toBeVisible();
+        expect((await worldFile(page)).world.sketch).toEqual(original);
+    });
+}

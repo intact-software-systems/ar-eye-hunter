@@ -39,6 +39,7 @@ import { DrawingIdeas } from './drawing-ideas.tsx';
 import { createSketch, type Sketch } from './extrusion.ts';
 import { ChallengeGoalContext } from './guide/challenge-hints.tsx';
 import { colours, finishes } from './palette.ts';
+import { WakeDrawing } from './wake-drawing.tsx';
 
 interface ColourStripProps {
     readonly studio: Studio;
@@ -70,6 +71,7 @@ interface SurfaceProps extends DrawingControls {
 
 interface ActionsProps extends DrawingControls {
     readonly ideas: () => void;
+    readonly wake: () => void;
     readonly hideGuide: (() => void) | undefined;
     readonly select: (id: string) => void;
     readonly empty: boolean;
@@ -197,7 +199,7 @@ function ColourStrip({ studio, material, colour }: ColourStripProps) {
 function useDrawingTable(studio: Studio) {
     const [start, setStart] = useState<DrawingStart>();
     const [options, change] = useState<DrawingOptions>(defaultDrawingOptions);
-    const [picker, showPicker] = useState<'starters' | 'ideas'>();
+    const [picker, showPicker] = useState<'starters' | 'ideas' | 'wake'>();
 
     const [frame, fit] = useState(0);
     const [selected, select] = useState('');
@@ -253,6 +255,7 @@ export function DrawingTools({ studio }: { readonly studio: Studio; }) {
                 <DrawingActions
                     {...settings}
                     ideas={() => showPicker('ideas')}
+                    wake={() => showPicker('wake')}
                     active={active}
                     select={select}
                     hideGuide={guide ? () => setStart(undefined) : undefined}
@@ -264,6 +267,7 @@ export function DrawingTools({ studio }: { readonly studio: Studio; }) {
                 </Swatches>
                 {picker === 'starters' && <StarterPicker studio={studio} trace={traceStarter} finish={finish} />}
                 {picker === 'ideas' && <DrawingIdeas layer={active?.id ?? ''} studio={studio} finish={finish} />}
+                {picker === 'wake' && <WakeDrawing studio={studio} close={() => showPicker(undefined)} />}
             </main>
         </>
     );
@@ -356,10 +360,11 @@ function DrawingSurface(
 }
 
 function DrawingActions(
-    { studio, options, change, fit, active, starters, select, empty, hideGuide, ideas }: ActionsProps
+    { studio, options, change, fit, active, starters, select, empty, hideGuide, ideas, wake }: ActionsProps
 ) {
     const goal = useContext(ChallengeGoalContext);
     const sketch = studio.snapshot().world.sketch;
+    const original = !studio.selection && !studio.room && sketch.grid.some(Boolean);
 
     return (
         <div className="drawing-actions">
@@ -374,7 +379,7 @@ function DrawingActions(
                 fit={fit}
             />
             {!studio.selection && <LayerPanel studio={studio} active={active?.id ?? ''} select={select} />}
-            {!studio.selection && !studio.room && !hideGuide && sketch.grid.some(Boolean) && (
+            {original && !hideGuide && (
                 <button className="try-ideas" aria-label="Make it magical" title="Make it magical" onClick={ideas}>
                     <WandSparkles />
                     <span>Make it magical</span>
@@ -383,6 +388,7 @@ function DrawingActions(
             {!studio.selection && !empty && !sketch.layers && (
                 <button onClick={() => studio.paint(createSketch())}>Clear</button>
             )}
+            {original && <button className="wake" onClick={wake}>Wake up</button>}
             <button
                 aria-current={goal === 'Make 3D' ? 'step' : undefined}
                 className="primary"

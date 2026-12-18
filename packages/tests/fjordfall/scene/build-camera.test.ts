@@ -5,6 +5,7 @@ import { computeVolume } from '../../../../apps/fjordfall/src/drawing/extrusion.
 import { nearClip, verticalFovDegrees } from '../../../../apps/fjordfall/src/play/visibility.ts';
 import { BuildCamera } from '../../../../apps/fjordfall/src/scene/camera/build-camera.ts';
 import { createVoxelMesh } from '../../../../apps/fjordfall/src/scene/voxel-mesh.ts';
+import { motionPreview } from '../../../../apps/fjordfall/src/swimming/motion-picker.tsx';
 import { createObject, createWorld } from '../../../../apps/fjordfall/src/world/fjord-world.ts';
 
 const world = createWorld('bay');
@@ -44,6 +45,20 @@ function coverage(camera: THREE.Camera) {
     expect(screen.max.y).toBeLessThan(1);
     return Math.max(screen.max.x - screen.min.x, screen.max.y - screen.min.y) / 2;
 }
+
+it('keeps a single block in view throughout a Bob preview even after switching moves', () => {
+    const dot = { ...item, sketch: { ...item.sketch, depth: 1, grid: item.sketch.grid.map((_, i) => Number(i === 0)) } };
+    const build = new BuildCamera(perspective(1));
+    for (const motion of ['Spin', 'Bob'] as const) {
+        const model = motionPreview(dot, motion).world.objects[0];
+        build.open({ ...workshop, purpose: 'motion', item: model });
+    }
+    // One 0.1-unit block travels three block heights.
+    for (const y of [0, .4]) {
+        const point = new THREE.Vector3(dot.x, y, dot.z).project(build.camera);
+        expect(Math.abs(point.y)).toBeLessThan(1);
+    }
+});
 
 it.each([1.8, 0.45])('fits the occupied bounds in the limiting dimension at aspect %f', (aspect) => {
     const lens = perspective(aspect);
