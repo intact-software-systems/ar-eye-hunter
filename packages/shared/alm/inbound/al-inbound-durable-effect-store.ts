@@ -1,5 +1,5 @@
 import type { ALDeliveryCarrier } from '../../al-contracts/al-control-value-codec.ts';
-import { EntityStatus, NOT_COMPLETED_RETRYABLE_STATUSES } from '../../queuebox/ResourceEntry.ts';
+import { NOT_COMPLETED_RETRYABLE_STATUSES } from '../../queuebox/ResourceEntry.ts';
 import { jsonEquals } from '../../repository/state-utils.ts';
 import { toError } from '../../resilience/to-error.ts';
 import type { ALAdmissionBackend } from '../al-admission-backend.ts';
@@ -38,8 +38,8 @@ import {
     toALInboundWorkKey,
     type ALInboundDurableEffectWrite
 } from './al-inbound-work-entry.ts';
+import { resolveALInboundRowPredecessor } from './resolve-al-inbound-row-predecessor.ts';
 import { readALSessionUntoldWait } from './session-conversation/al-session-conversation-read.ts';
-import { resolveALSessionRowPredecessor } from './session-conversation/resolve-al-session-row-predecessor.ts';
 
 /** A delivery on its track, and which tracks the runtime reading it observes. */
 interface ALInboundOrderedDeliveryInput {
@@ -329,8 +329,8 @@ export class ALInboundDurableEffectStore {
     }
 
     /**
-     * What the delivery after a slot waits on, by the row the slot names: that row while it may still run. A session
-     * reads a row ended for good, or gone, by its status alone (`resolveALSessionRowPredecessor`).
+     * What the delivery after a slot waits on, by the row the slot names: that row while it may still run. Its status
+     * alone decides a row gone or ended (`resolveALInboundRowPredecessor`); its owner, any other.
      */
     private async readDeliveryPredecessor(
         session: ALAdmissionReadSession,
@@ -342,24 +342,18 @@ export class ALInboundDurableEffectStore {
         }
         const { effectId } = snapshot.delivery;
         const entry = await session.readWork(toALInboundWorkKey(this.namespace, effectId));
-        const byStatus = resolveALSessionRowPredecessor(entry, { ...snapshot, effectId }, observer);
-        if (byStatus !== undefined) {
+        const byStatus = resolveALInboundRowPredecessor(entry, { ...snapshot, effectId }, observer);
+        if (byStatus.kind !== 'owner-check') {
             return byStatus;
         }
-        if (entry === undefined) {
-            return { kind: 'resync-required' };
-        }
-        if (!NOT_COMPLETED_RETRYABLE_STATUSES.has(entry.status) && entry.status !== EntityStatus.COMPLETED) {
-            return { kind: 'resync-required' };
-        }
-        const effect = decodeALInboundWorkEntry(entry, this.namespace);
+        const effect = decodeALInboundWorkEntry(byStatus.entry, this.namespace);
         try {
             assertALInboundDeliveryOwner(effect.payload, snapshot);
         }
         catch (error) {
-            throw new ALAdmissionCorruptionError(JSON.stringify(entry.key), toError(error));
+            throw new ALAdmissionCorruptionError(JSON.stringify(byStatus.entry.key), toError(error));
         }
-        return { kind: NOT_COMPLETED_RETRYABLE_STATUSES.has(entry.status) ? 'effect' : 'resync-required' };
+        return { kind: NOT_COMPLETED_RETRYABLE_STATUSES.has(byStatus.entry.status) ? 'effect' : 'resync-required' };
     }
 
     async persistEffect(tx: ALAdmissionWorkWriteContext, effect: ALInboundDurableEffectWrite): Promise<void> {
