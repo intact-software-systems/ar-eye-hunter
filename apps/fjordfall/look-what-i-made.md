@@ -177,3 +177,7 @@ At Singing Cove turn left and follow the flower buds. Walk towards the little cl
 ### Look for paw prints
 
 In daylight, follow the rabbit’s tracks at the cave entrance. Watch where the rabbit shelters during rain. The prints remain with reduced motion. Turn off **Ambient wildlife** in Settings for a quiet walk.
+
+### Lift the tide gate
+
+In Sandbox walk diagonally right from Shell Harbour to the gate. Choose **Make a switch**, pick your drawing and **Connect drawing**. Resume play and interact with the switch to raise the gate. **Keep open** saves the opening for your next visit. **Reset gate** lowers it and keeps your switch, original drawing and other builds.

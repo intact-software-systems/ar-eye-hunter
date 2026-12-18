@@ -8,6 +8,7 @@ import {
 
 import type { TravelForm } from '../abilities/travel-design.ts';
 import type { WorldEffectControl } from '../abilities/world-effect.ts';
+import type { GateAction } from '../games/tide-gate.ts';
 import type { ExplorerGesture } from '../play/explorer-gesture.ts';
 import { SoloPlay, type PlayFrame } from '../play/solo-play.ts';
 import type { TripShot } from '../play/trip-camera.ts';
@@ -35,6 +36,7 @@ export interface SessionProps {
 }
 
 export interface Display {
+    tide?: GateAction;
     shore?: { readonly id: string; readonly dismiss: () => void; };
     trip?: { readonly shot: TripShot; readonly available: readonly TripShot[]; };
     effect?: WorldEffectControl;

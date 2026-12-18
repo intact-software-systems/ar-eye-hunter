@@ -9,6 +9,7 @@ import { stickMotion } from '../input/touch-layout.ts';
 import { MeetResident } from '../meet-resident.tsx';
 import type { PlayControls } from '../play-session.tsx';
 import { ShoreHop } from './shore-hop.tsx';
+import { TideControl } from './tide-control.tsx';
 
 function SwimActions(
     { props, session, mode, swimmer, watch, edit }: PlayControls & { readonly edit: (id: string) => void; }
@@ -75,6 +76,7 @@ export function PlayActions(controls: PlayControls & { readonly occupied: WorldO
                 <QuickBuild studio={studio} input={input} remember={remember} />
             )}
             <ResidentAction {...controls} />
+            {hud.tide && <TideControl controls={controls} action={hud.tide} />}
             {occupied && <TransformAction session={session} occupied={occupied} />}
             <ActionButtons
                 input={input}

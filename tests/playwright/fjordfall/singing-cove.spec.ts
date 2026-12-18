@@ -1,6 +1,21 @@
-import { expect, test } from '@playwright/test';
+import { expect, test, type Page } from '@playwright/test';
 
-import { button, picture } from './studio-controls.ts';
+import { button, drawBoot, picture, worldFile } from './studio-controls.ts';
+
+async function enterSandbox(page: Page) {
+    page.once('dialog', (dialog) => dialog.accept());
+    for (const name of ['Build', 'Games', 'Sandbox', 'Enter world']) {
+        await button(page, name).click();
+    }
+    await expect(button(page, 'Quick build')).toBeVisible();
+}
+
+async function lookRight(page: Page, pixels: number) {
+    await page.mouse.move(210, 165);
+    await page.mouse.down();
+    await page.mouse.move(210 + pixels, 165, { steps: 8 });
+    await page.mouse.up();
+}
 
 test('follow the shells to Singing Cove with sound muted and walk back', async ({ page }) => {
     await page.emulateMedia({ reducedMotion: 'reduce' });
@@ -11,11 +26,7 @@ test('follow the shells to Singing Cove with sound muted and walk back', async (
     await button(page, 'Close').click();
     await page.goto('/#studio');
     await page.reload();
-    page.once('dialog', (dialog) => dialog.accept());
-    for (const name of ['Build', 'Games', 'Sandbox', 'Enter world']) {
-        await button(page, name).click();
-    }
-    await expect(button(page, 'Quick build')).toBeVisible();
+    await enterSandbox(page);
     await picture(page, 'harbour');
     await page.keyboard.down('w');
     await expect(button(page, 'Interact with Singing Cove')).toBeVisible({ timeout: 45000 });
@@ -37,11 +48,7 @@ test('find the cloud and open the rain garden twice', async ({ page }) => {
     await page.emulateMedia({ reducedMotion: 'reduce' });
     await page.setViewportSize({ width: 844, height: 390 });
     await page.goto('/#studio');
-    page.once('dialog', (dialog) => dialog.accept());
-    for (const name of ['Build', 'Games', 'Sandbox', 'Enter world']) {
-        await button(page, name).click();
-    }
-    await expect(button(page, 'Quick build')).toBeVisible();
+    await enterSandbox(page);
     await page.keyboard.down('w');
     const cove = button(page, 'Interact with Singing Cove');
     await expect(cove).toBeVisible({ timeout: 45000 });
@@ -66,4 +73,45 @@ test('find the cloud and open the rain garden twice', async ({ page }) => {
         await stop.click();
         await expect(start).toBeVisible();
     }
+});
+
+async function approachGate(page: Page, action: string) {
+    await expect(button(page, 'Quick build')).toBeVisible();
+    await lookRight(page, 204);
+    await page.keyboard.down('w');
+    await button(page, action).waitFor({ state: 'visible', timeout: 16000 });
+    await page.keyboard.up('w');
+}
+
+test('a boot lifts the tide gate and reset leaves my switch intact', async ({ page }) => {
+    test.slow();
+    await page.setViewportSize({ width: 844, height: 390 });
+    await page.goto('/#studio');
+    await button(page, 'Draw mine').click();
+    await drawBoot(page);
+    await enterSandbox(page);
+    await approachGate(page, 'Make a switch');
+    await button(page, 'Make a switch').click();
+    const gate = page.getByRole('dialog', { name: 'Tide gate' });
+    await gate.getByRole('combobox').selectOption({ label: 'My drawing' });
+    await picture(page, 'connect');
+    await button(page, 'Connect drawing').click();
+    await button(page, 'Resume play').click();
+    await expect(button(page, 'Interact with Tide switch')).toBeVisible();
+    await picture(page, 'switch');
+    await button(page, 'Interact with Tide switch').click();
+    await expect(button(page, 'Keep open')).toBeVisible();
+    await picture(page, 'raised');
+    await button(page, 'Keep open').click();
+    await expect(button(page, 'Saved')).toBeVisible();
+    await page.reload();
+    await button(page, 'Enter world').click();
+    await approachGate(page, 'Reset gate');
+    await picture(page, 'remembered');
+    await button(page, 'Reset gate').click();
+    await expect(button(page, 'Saved')).toBeVisible();
+    const { world } = await worldFile(page);
+    expect(world.objects.find((item) => item.id === 'tide-switch')?.rules[0].actions[0].kind).toBe('Open');
+    expect(world.objects.find((item) => item.id === 'tide-gate')?.height ?? 0).toBe(0);
+    expect(world.objects.some((item) => item.name === 'Sunbird')).toBe(true);
 });

@@ -1,5 +1,6 @@
 import { companionGuide, computeRockClearance } from '../../games/companion-guide.ts';
 import { adventureFor } from '../../games/create-adventure.ts';
+import { tideGate } from '../../games/tide-gate.ts';
 import type { PlayFrame, SoloFrame } from '../../play/solo-play.ts';
 import { cameraDepth } from '../../terrain/swimming-water.ts';
 import { groundLevel } from '../../terrain/voxel-world.ts';
@@ -105,6 +106,7 @@ export function createDisplayReader(playback: Playback) {
     const { input, demo } = session;
     const guide = createGuideReader(playback);
     const shore = shoreInvitation(playback);
+    const tide = sandbox && tideGate(world);
     const colours = new Map(world.objects.map((item) => [item.id, item.light]));
     let lightUntil = 0;
     let glow: string | undefined;
@@ -115,6 +117,9 @@ export function createDisplayReader(playback: Playback) {
         display.invitedTo = sandbox?.invitation.invitedTo;
         display.companionGuide = guide(frame);
         display.shore = shore?.(frame);
+        if (tide && sandbox && !input.view && !display.shore) {
+            display.tide = tide.action(sandbox, frame);
+        }
         if (display.lit) {
             lightUntil = now + 550;
             glow = display.glow;

@@ -1,0 +1,10 @@
+.play .tide-control {
+    top: calc(max(8px, env(safe-area-inset-top)) + 52px);
+    left: 50%;
+    transform: translateX(-50%);
+    width: max-content;
+    padding: 0;
+}
+.tide-control button { color: var(--mint); border-color: currentColor; }
+.tide-tools select { width: 100%; }
+.tide-tools .drawing-source { margin-bottom: 4px; }

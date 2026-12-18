@@ -5,14 +5,15 @@ import { Thumbnail } from '../../rules/target-picker.tsx';
 import type { Studio } from '../../world/studio.ts';
 import './drawing-source.css';
 
-export function useDrawingSource(studio: Studio) {
+export function useDrawingSource(studio: Studio, paper?: DrawingChoice) {
     const library = useAvailableDrawings(studio);
     const [index, choose] = useState(0);
     const [error, report] = useState('');
     const draft = studio.snapshot().draft;
-    const choices = library && draft
+    const available = library && draft
         ? [{ label: draft.name + ' · Current draft', item: draft }, ...library.choices]
         : library?.choices;
+    const choices = available && paper ? [paper, ...available] : available;
     function select(value: number) {
         choose(value);
         report('');

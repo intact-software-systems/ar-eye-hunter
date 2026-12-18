@@ -141,3 +141,4 @@ The [decision record](README.md) describes the format. The area uses the prefix 
 - [FJ137](fjordfall/fj137.md#fj137) Reach the pearl court three ways — In force
 - [FJ138](fjordfall/fj138.md#fj138) Let showers reveal a flower trail and crown — In force
 - [FJ139](fjordfall/fj139.md#fj139) Follow a rabbit to the rain garden — In force
+- [FJ140](fjordfall/fj140.md#fj140) Keep the tide gate opening separately from the switch — In force
