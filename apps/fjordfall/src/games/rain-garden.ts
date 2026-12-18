@@ -1,7 +1,8 @@
 import { starter } from '../drawing/guide/starters.ts';
 import type { SoloFrame } from '../play/solo-play.ts';
 import type { Daylight } from '../scene/landscape/daylight.ts';
-import { baseLevel, type TerrainMaterial } from '../terrain/landscapes.ts';
+import { baseLevel, type Terrain, type TerrainMaterial } from '../terrain/landscapes.ts';
+import { terrainCell } from '../terrain/voxel-world.ts';
 import { createObject, type FjordWorld, type WorldObject } from '../world/fjord-world.ts';
 
 export const rainBloom = { id: 'rain-bloom', x: -11, z: -15 } as const;
@@ -57,4 +58,15 @@ export function gardenInRain(frame: Pick<SoloFrame, 'poses' | 'effect'>, precipi
     }
     const cloud = frame.poses.find((pose) => pose.id === effect.source);
     return !!cloud && Math.hypot(cloud.x - rainBloom.x, cloud.z - rainBloom.z) <= effect.radius;
+}
+
+// Water reaches the roots through a short surface channel on the sunny side.
+export function irrigatedGarden(terrain: Terrain) {
+    for (let x = rainBloom.x; x < rainBloom.x + 3; x++) {
+        const z = rainBloom.z + 1;
+        if (terrainCell(terrain, { x, z, y: -1 }) !== 'Water' || terrainCell(terrain, { x, z, y: 0 }) !== 'Air') {
+            return false;
+        }
+    }
+    return true;
 }

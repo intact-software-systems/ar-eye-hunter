@@ -1,7 +1,7 @@
 import { Box3, Raycaster, Vector3 } from 'three';
 import { expect, it } from 'vitest';
 
-import { gardenInRain, rainBloom } from '../../../../apps/fjordfall/src/games/rain-garden.ts';
+import { gardenInRain, irrigatedGarden, rainBloom } from '../../../../apps/fjordfall/src/games/rain-garden.ts';
 import { instantiate } from '../../../../apps/fjordfall/src/games/templates.ts';
 import { idleInput, SoloPlay, type PlayInput } from '../../../../apps/fjordfall/src/play/solo-play.ts';
 import { frustum } from '../../../../apps/fjordfall/src/play/visibility.ts';
@@ -81,4 +81,17 @@ it('frames the full crown beside the rain cloud while looking down the flower tr
     finally {
         disposeTree(path);
     }
+});
+
+it('opens the dry flower trail only while a water channel connects to the roots', () => {
+    const { terrain } = instantiate(createWorld('cove'), 'Sandbox');
+    const edits = { ...terrain!.edits };
+    const wet = () => irrigatedGarden({ ...terrain!, edits: { ...edits } });
+    expect(wet()).toBe(false);
+    for (let step = 0; step < 3; step++) {
+        edits[[rainBloom.x + step, -1, rainBloom.z + 1].join(',')] = 'Water';
+    }
+    expect(wet()).toBe(true);
+    edits[[rainBloom.x + 1, -1, rainBloom.z + 1].join(',')] = 'Grass';
+    expect(wet()).toBe(false);
 });

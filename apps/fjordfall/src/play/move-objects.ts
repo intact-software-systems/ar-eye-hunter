@@ -48,6 +48,12 @@ export function moveObjects(
             body.heldBy = '';
             body.altitude = 0;
         }
+        if (
+            body.item.id === 'mail-boat' && body.item.behavior?.kind === 'Carry' &&
+            !space.objects.some((o) => o.item.id === 'port-light' && o.lit && !o.broken)
+        ) {
+            return;
+        }
         const options = body.item.abilities;
         if (body.carrier || body.broken || (space.occupied.has(body) && !options?.rideable)) {
             continue;

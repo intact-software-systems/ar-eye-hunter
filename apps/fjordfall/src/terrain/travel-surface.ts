@@ -1,7 +1,7 @@
 import type { Participant } from '../play/participant.ts';
 import type { PlaySpace } from '../play/physics/play-space.ts';
 import type { PlayObject } from '../play/play-object.ts';
-import { onGround, type Footprint } from '../world/geometry/footprint.ts';
+import { onGround, overlaps, type Footprint } from '../world/geometry/footprint.ts';
 import { inside, supportAt, terrainCell } from './voxel-world.ts';
 
 export interface VehicleTravel {
@@ -58,6 +58,14 @@ export function surfaceAllows(driver: PlayObject, box: Footprint, space: PlaySpa
         : !onGround(box);
     const enabled = driver.item.abilities?.enabled;
     if (water) {
+        const bridge = space.objects.find((o) =>
+            o.item.id === 'lift-span' && !o.item.solid && !o.broken && overlaps(box, o.box)
+        );
+        if (bridge) {
+            return bridge.open ===
+                (driver.item.id === 'mail-boat' && driver.item.behavior?.kind === 'Carry' ||
+                    driver.item.abilities?.enabled.includes('Float') === true);
+        }
         return driver.routine?.place.movement === 'Swim' || driver.material === 'Wood' || enabled?.includes('Float');
     }
     return !enabled || enabled.includes('Drive') || !enabled.some((name) => name === 'Fly' || name === 'Float');

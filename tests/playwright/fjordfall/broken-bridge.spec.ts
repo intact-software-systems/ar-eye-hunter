@@ -118,3 +118,13 @@ test('keep a repaired crossing in a new village and revisit offline', async ({ p
     expect(world.objects.map((item) => item.name)).toContain('Gold arch');
     expect(world.terrain?.edits['0,-1,0']).toBe('Wood');
 });
+
+test('keep a lifting bridge and its boat as an editable harbour', async ({ page, hasTouch }) => {
+    await deliverParcel(page, hasTouch);
+    await button(page, 'Keep crossing').click();
+    await button(page, 'Create Story Harbour').click({ timeout: 2500 });
+    await expect(button(page, 'Worlds')).toBeVisible();
+    const { world } = await worldFile(page);
+    expect(world.name).toBe('Story Harbour');
+    expect(world.objects.map((o) => o.name)).toContain('Mail boat');
+});

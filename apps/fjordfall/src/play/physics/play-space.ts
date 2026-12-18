@@ -72,7 +72,8 @@ export function blocksTransition(target: PlayObject, space: PlaySpace, opening =
         if (other === target || other.broken || !overlaps(other.box, target.box)) {
             return false;
         }
-        return space.occupied.has(other) && overlapsHeight(other, base, height) ||
+        return (space.occupied.has(other) || (target.item.id === 'lift-span' && !target.item.solid)) &&
+                overlapsHeight(other, base, height) ||
             (opening || target.open) && overlapsHeight(other, destination, height);
     });
 }
@@ -90,6 +91,12 @@ export function resolveBlocker(body: Footprint, space: PlaySpace, travel: false 
     const altitude = typeof travel === 'boolean' ? space.altitude ?? 0 : travel.altitude;
     const height = typeof travel === 'boolean' ? 1.8 : travel.height;
     const feet = travel && travel.bottom !== undefined ? travel.bottom : (space.floor ?? 0) + altitude;
+    if (
+        !travel &&
+        space.objects.some((o) => o.item.id === 'lift-span' && !o.item.solid && o.open && intersects(body, o.box, true))
+    ) {
+        return 'open bridge';
+    }
     if (!supportedTravel(body, space, travel)) {
         return 'terrain';
     }

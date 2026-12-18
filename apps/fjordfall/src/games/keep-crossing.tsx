@@ -1,4 +1,5 @@
 import { useRef, useState } from 'react';
+import { storyHarbour } from './story-harbour.ts';
 
 import { projectName, type FjordWorld } from '../world/fjord-world.ts';
 import { canSwitchWorld, portalLabel } from '../world/studio-view.ts';
@@ -11,12 +12,12 @@ interface Proposal {
     readonly span: ReturnType<typeof proposedCrossing>;
 }
 
-export async function keepCrossing(studio: Studio, proposal?: Proposal) {
+export async function keepCrossing(studio: Studio, proposal?: Proposal, port = false) {
     const view = studio.snapshot();
     if (studio.room || !canSwitchWorld(view) || challengeName(view.world) !== 'The Broken Bridge') {
         return;
     }
-    const village = proposal ? undefined : repairedVillage(studio.nextId());
+    const village = proposal ? undefined : port ? storyHarbour(studio.nextId()) : repairedVillage(studio.nextId());
     const target = village ? { ...village, name: projectName(village.name, view.worlds) } : proposal?.home.id;
     if (!target) {
         return;
@@ -65,6 +66,10 @@ export function KeepCrossing({ studio }: { studio: Studio; }) {
                 <button disabled={!canSwitchWorld(view)} onClick={() => void keepCrossing(studio)}>
                     Create Bridge Village
                 </button>
+                <button disabled={!canSwitchWorld(view)} onClick={() => void keepCrossing(studio, undefined, true)}>
+                    Create Story Harbour
+                </button>
+                <p>Light the lighthouse to send the mail boat. Use the gold lever to lift the bridge.</p>
                 {homes.length > 0 && (
                     <>
                         <p>Or pick a landscape to look for a gap near the centre.</p>

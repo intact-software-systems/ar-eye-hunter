@@ -21,11 +21,18 @@ export function crossingRoute(body: PlayObject, destination: GroundPoint, space:
     }
     const width = projectedRadius(home, 0) - .00001;
     const depth = projectedRadius(home, Math.PI / 2) - .00001;
+    const bridge = space.objects.find((o) => o.item.id === 'lift-span' && !o.item.solid && !o.open && !o.broken);
     const supported = (x: number, z: number, waterOnly = false) => {
         for (let a = Math.floor(x - width); a <= x + width; a++) {
             for (let b = Math.floor(z - depth); b <= z + depth; b++) {
                 const cell = terrainCell(terrain, { x: a, z: b, y: floor - 1 });
                 if (cell === 'Water' || (!waterOnly && cell === 'Air')) {
+                    if (
+                        bridge && Math.abs(a + .5 - bridge.box.x) + .5 <= projectedRadius(bridge.box, 0) &&
+                        Math.abs(b + .5 - bridge.box.z) + .5 <= projectedRadius(bridge.box, Math.PI / 2)
+                    ) {
+                        continue;
+                    }
                     return false;
                 }
             }

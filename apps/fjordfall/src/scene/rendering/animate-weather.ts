@@ -1,6 +1,6 @@
 import * as THREE from 'three';
 
-import { gardenInRain, rainBloom } from '../../games/rain-garden.ts';
+import { gardenInRain, irrigatedGarden, rainBloom } from '../../games/rain-garden.ts';
 import { ExplorerModel } from '../explorer/explorer-model.ts';
 import { RainPath } from '../landscape/rain-path.ts';
 import { resolveWalkerFeet } from '../landscape/weather-surfaces/snow-tracks.ts';
@@ -81,5 +81,8 @@ function drawRainPath(stage: SceneStage) {
         stage.scene.add(stage.rainPath);
     }
     stage.rainPath.visible = true;
-    stage.rainPath.show(gardenInRain(stage.lastPlay, stage.daylight.precipitation));
+    stage.rainPath.show(
+        (!!stage.terrain && irrigatedGarden(stage.terrain)) ||
+            gardenInRain(stage.lastPlay, stage.daylight.precipitation)
+    );
 }
