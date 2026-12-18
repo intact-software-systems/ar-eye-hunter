@@ -22,17 +22,20 @@ interface Pause {
     readonly id: string;
     readonly start: number;
     checkAt: number;
+    peer?: string;
 }
 
 // Let the friend finish walking naturally. A glance changes only its displayed pose.
 export class InventionInterest extends EffectMarks {
     description?: string;
     private readonly friend: string;
+    private readonly neighbours: readonly string[];
     private readonly seen = new Set<string>();
     private pause?: Pause;
 
-    constructor(friend: string) {
-        super(64);
+    constructor(friend: string, neighbours: readonly string[] = []) {
+        super(neighbours.length ? 128 : 64);
+        this.neighbours = neighbours;
         this.friend = friend;
         this.visible = false;
     }
@@ -87,6 +90,11 @@ export class InventionInterest extends EffectMarks {
                 return;
             }
             pause.checkAt = tick + 30;
+            pause.peer = this.neighbours.find((id) => {
+                const peer = view.objects.get(id);
+                return peer && peer !== toy && peer.root.visible && peer.root.position.distanceTo(target) < 5 &&
+                    pin(peer, view.camera) && visible(peer, view);
+            });
         }
         this.seen.add(toy.item.id);
         this.visible = true;
@@ -98,7 +106,18 @@ export class InventionInterest extends EffectMarks {
             const weight = Math.min(1, elapsed / 18, (180 - elapsed) / 18);
             friend.root.rotation.z -= Math.sign(to.x - from.x) * weight * .29;
         }
-        point(this, { from, to, camera: view.camera });
+        this.count = 0;
+        point(this, { from, to: to.clone(), camera: view.camera });
+        const peer = pause.peer && view.objects.get(pause.peer);
+        if (peer && peer.root.visible && elapsed >= 36) {
+            const start = pin(peer, view.camera);
+            if (start) {
+                this.description += ' with ' + peer.item.name;
+                peer.face?.glance(centre(toy), tick, view.reduced);
+                point(this, { from: start, to, camera: view.camera });
+            }
+        }
+        this.finish();
     }
 
     private nearest(frame: PlayFrame, origin: THREE.Vector3, { objects, focus, camera }: View) {
@@ -157,7 +176,6 @@ interface Arrow {
 
 // Build the arrow in camera space at the depth of the two drawings. Terrain can still occlude it.
 function point(marks: EffectMarks, { from, to, camera }: Arrow) {
-    marks.count = 0;
     const mark = (point: THREE.Vector3, size: number, colour: number) => {
         point.unproject(camera);
         const radius = size * point.distanceTo(camera.position);
@@ -189,5 +207,4 @@ function point(marks: EffectMarks, { from, to, camera }: Arrow) {
     }
     to.y += .02;
     chevron(to, 0, -1);
-    marks.finish();
 }

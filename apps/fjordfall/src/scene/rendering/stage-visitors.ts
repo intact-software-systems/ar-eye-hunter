@@ -25,8 +25,8 @@ export function greetCompanion(stage: SceneStage, id: string, reaction: Companio
     };
 }
 
-export function noticeInventions(stage: SceneStage, id: string) {
-    const interest = new InventionInterest(id);
+export function noticeInventions(stage: SceneStage, id: string, neighbours: readonly string[]) {
+    const interest = new InventionInterest(id, neighbours);
     stage.interest = interest;
     stage.scene.add(interest);
     return () => {

@@ -163,3 +163,28 @@ it('does not point through an opaque wall or cast rays every frame', () => {
         dispose();
     }
 });
+
+it('lets a familiar neighbour join a glance without starting the invention', () => {
+    const { interest, frame, view, dispose } = scene();
+    const friend = view.objects.get('friend')!;
+    const peer = new CreationMesh({ ...friend.item, id: 'other', name: 'Buddy' }, new THREE.MeshLambertMaterial());
+    peer.root.position.set(0, 0, 6);
+    peer.build();
+    view.scene.add(peer.root);
+    view.objects.set('other', peer);
+    const pair = new InventionInterest('friend', ['other']);
+    try {
+        for (const glance of [interest, pair]) {
+            glance.draw(frame, view);
+            glance.draw({ ...frame, tick: 100 }, view);
+        }
+        expect(pair.description).toContain('Buddy');
+        expect(pair.count).toBe(interest.count * 2);
+        expect(pair.count).toBeLessThanOrEqual(pair.instanceMatrix.count);
+        expect(frame.poses.every((pose) => !pose.animations.length)).toBe(true);
+    }
+    finally {
+        disposeTree(pair);
+        dispose();
+    }
+});

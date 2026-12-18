@@ -19,6 +19,7 @@ import type { TripShot } from '../play/trip-camera.ts';
 import type { FjordScene } from '../scene/fjord-scene.ts';
 import { useResidentChoice } from '../terrain/resident-choice.tsx';
 import { residentFor, type ResidentName } from '../terrain/residents.ts';
+import { haveMet } from '../world/companion-choice.ts';
 import type { GroundPoint, WorldObject } from '../world/fjord-world.ts';
 import type { StudioView } from '../world/studio-view.ts';
 import type { Studio } from '../world/studio.ts';
@@ -160,10 +161,13 @@ export function usePlaySession(props: SessionProps): PlaySessionState {
     const curious = onFoot && !quiet && friend?.bond.travelling && !friend.adventure && !friend.waiting &&
         (friend.bond.personality ?? 'Curious') === 'Curious';
     useEffect(() => {
-        if (visitor && curious) {
-            return scene.noticeInventions(visitor);
+        if (visitor && curious && friend) {
+            const neighbours = friend.friends.filter((peer) =>
+                peer.world === friend.world.id && !peer.outing && haveMet(peer, friend.bond)
+            );
+            return scene.noticeInventions(visitor, neighbours.map((peer) => peer.object));
         }
-    }, [scene, visitor, curious, reset]);
+    }, [scene, visitor, curious, reset, friend?.friends, friend?.bond, friend?.world]);
     function goHome() {
         const { world, testing } = studio.snapshot();
         if (solo.current && !studio.room && !testing && !demo && (adventureFor(world) || challengeName(world))) {

@@ -18,3 +18,12 @@ This is scripted evidence. Whether a child can recognise the lesson unaided
 is open.
 
 ![A visitor shows Ripple before the host answers](favourite.png)
+
+## Come and look · 1B
+
+The original glance had just one trail. The failing second-trail test now
+passes with an introduced, idle neighbour in sight. Two trails use 112 of
+128 marks. The curious traveller points first. A nearby resident then follows
+the same cue, from its own position. Neither has to cross a threshold or
+touch a switch. A busy meeting takes priority. Friends on walks stay on task.
+This is shared attention, with no pathfinding to the invention.

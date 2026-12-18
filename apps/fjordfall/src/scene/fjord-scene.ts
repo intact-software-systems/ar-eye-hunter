@@ -251,8 +251,8 @@ export class FjordScene {
     greetCompanion(id: string, reaction: CompanionGesture['reaction']) {
         return greetCompanion(this.stage, id, reaction);
     }
-    noticeInventions(id: string) {
-        return noticeInventions(this.stage, id);
+    noticeInventions(id: string, neighbours: readonly string[]) {
+        return noticeInventions(this.stage, id, neighbours);
     }
     neighbourToy(pair: Neighbours) {
         return neighbourToy(this.stage, pair);
