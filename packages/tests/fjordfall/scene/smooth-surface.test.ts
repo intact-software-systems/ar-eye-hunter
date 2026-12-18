@@ -58,10 +58,11 @@ it('uses the same rest corners on a joint split across rigid pieces', () => {
         light: '',
         ability: 'Manual' as const
     };
-    const model = new CreationMesh({ ...item, sketch: { ...pin, grid }, parts: [part] }, material);
+    const model = new CreationMesh({ ...item, sketch: { ...pin, overrides: { [centre + 1]: 2 } }, parts: [part] }, material);
     model.build();
     const corners = model.pieces.map(({ surface }) => {
         const index = surface.faces.findIndex((code) => code === centre * 6 + 1 || code === (centre + 1) * 6);
+        expect(Array.from(surface.mesh.geometry.getAttribute('paintEdge').array.slice(index * 4, index * 4 + 4))).toEqual([0, 0, 0, 0]);
         return Array.from({ length: 4 }, (_, i) => surface.mesh.getVertexPosition(index * 4 + i, new Vector3()).applyMatrix4(surface.mesh.matrixWorld));
     });
     for (const point of corners[0]) {
@@ -131,4 +132,32 @@ it('keeps every triangle outward-facing across all possible corner neighbourhood
     }
     expect(minimum).toBeGreaterThan(0);
     mesh.geometry.dispose();
+});
+
+it('lights the paper silhouette without outlining steps inside a rounded belly', () => {
+    const grid = blank.grid.map((_, i) => Number(Math.abs(i % 64 - 32) <= 1 && Math.abs(Math.floor(i / 64) - 32) <= 1));
+    const peak = grid.length + centre;
+    const sketch = { ...blank, grid, depth: 2, overrides: { [peak - 1]: 0 } };
+    const { mesh, faces } = createVoxelMesh(computeVolume(sketch), material.clone(), { ...item, sketch });
+    function edge(block: number, face: number) {
+        const index = faces.indexOf(block * 6 + face);
+        expect(index).toBeGreaterThanOrEqual(0);
+        return Array.from(mesh.geometry.getAttribute('paintEdge').array.slice(index * 4, index * 4 + 4));
+    }
+    expect(edge(peak, 0)).toEqual([0, 0, 0, 0]);
+    expect(edge(centre - 1, 0)).toEqual([1, 1, 1, 1]);
+    expect(edge(centre - 1, 4)).toEqual([0, 1, 1, 0]);
+    expect(edge(centre - 1, 5)).toEqual([1, 0, 0, 1]);
+});
+
+it('lights a punched opening exactly like an opening drawn on paper', () => {
+    const grid = blank.grid.map((_, i) => Number(Math.abs(i % 64 - 32) <= 2 && Math.abs(Math.floor(i / 64) - 32) <= 2));
+    const punched = { ...pin, grid, overrides: { [centre]: 0 } };
+    const drawn = { ...pin, grid: grid.map((ink, i) => i === centre ? 0 : ink) };
+    for (const sketch of [drawn, punched]) {
+        const { mesh, faces } = createVoxelMesh(computeVolume(sketch), material.clone(), { ...item, sketch });
+        const wall = faces.indexOf((centre - 1) * 6 + 1);
+        expect(wall).toBeGreaterThanOrEqual(0);
+        expect(Array.from(mesh.geometry.getAttribute('paintEdge').array.slice(4 * wall, 4 * wall + 4))).toEqual([1, 1, 1, 1]);
+    }
 });

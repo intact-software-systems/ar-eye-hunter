@@ -1,6 +1,8 @@
 import * as THREE from 'three';
 
 import {
+    adjacentCell,
+    AREA,
     BLOCK_SIZE,
     blockCenter,
     exposedFaces,
@@ -11,10 +13,11 @@ import {
     drawingStyles,
     grainDirections,
     palette,
-    surfaceEffects
+    surfaceEffects,
+    type PaintProperties
 } from '../drawing/palette.ts';
 import { resolvePaintFinish } from '../materials/finish-area.ts';
-import { shadePaint } from '../materials/shade-paint.ts';
+import { shadePaint, shadePlainPaint } from '../materials/shade-paint.ts';
 import type { WorldObject } from '../world/fjord-world.ts';
 import { SurfaceNets } from './creations/surface-nets.ts';
 import {
@@ -79,6 +82,62 @@ function appendFace(surface: Surface, volume: Volume, cell: { i: number; face: n
     surface.indices.push(base, base + 1, base + 2, base, base + 2, base + 3);
     surface.faces.push(i * 6 + face);
 }
+export function computePaintFootprint(cells: Uint8Array) {
+    const footprint = new Uint8Array(AREA);
+    for (let i = 0; i < cells.length; i++) {
+        if (cells[i]) {
+            footprint[i % AREA] = 1;
+        }
+    }
+    return footprint;
+}
+
+function silhouetteEdges(faces: readonly number[], grid: Uint8Array) {
+    const edges = new Uint8Array(faces.length * 4);
+    faces.forEach((address, index) => {
+        const pixel = Math.floor(address / 6) % AREA;
+        const face = address % 6;
+        const start = index * 4;
+        if (face < 4) {
+            if (!grid[adjacentCell(pixel, face)]) {
+                edges.fill(1, start, start + 4);
+            }
+            return;
+        }
+        // Front and back have opposite horizontal texture axes.
+        const first = !grid[adjacentCell(pixel, face === 4 ? 1 : 0)];
+        const last = !grid[adjacentCell(pixel, face === 4 ? 0 : 1)];
+        const top = !grid[adjacentCell(pixel, 2)];
+        const bottom = !grid[adjacentCell(pixel, 3)];
+        edges[start] = Number(first || bottom);
+        edges[start + 1] = Number(last || bottom);
+        edges[start + 2] = Number(last || top);
+        edges[start + 3] = Number(first || top);
+    });
+    return new THREE.BufferAttribute(edges, 1);
+}
+
+interface FinishBuffer {
+    readonly values: number[];
+    readonly axes: number[];
+}
+
+function appendFinish(buffer: FinishBuffer, face: number, finish: PaintProperties | undefined) {
+    // Keep the authored projection when smoothing blends normals. Each direction has three axes.
+    const direction = finish?.grain ? grainDirections.indexOf(finish.grain) + 1 : 0;
+    const axis = Math.floor(face / 2) + direction * 3;
+    const style = finish?.style ? drawingStyles.indexOf(finish.style) + 1 : 0;
+    for (let corner = 0; corner < 4; corner++) {
+        buffer.axes.push(axis);
+        if (finish) {
+            buffer.values.push(1 - finish.transparency / 100, finish.gloss / 100, finish.reflection / 100, style);
+        }
+        else {
+            buffer.values.push(-1, 0, 0, 0);
+        }
+    }
+}
+
 export interface VoxelMesh {
     readonly mesh: THREE.Mesh<THREE.BufferGeometry, THREE.MeshLambertMaterial>;
     readonly faces: readonly number[];
@@ -86,13 +145,14 @@ export interface VoxelMesh {
     readonly animated: boolean;
 }
 export function createVoxelMesh(
-    volume: Volume & { readonly corners?: SurfaceNets; },
+    volume: Volume & { readonly corners?: SurfaceNets; readonly footprint?: Uint8Array; },
     material: THREE.MeshLambertMaterial,
     item?: WorldObject
 ): VoxelMesh {
     const surface: Surface = { positions: [], indices: [], uv: [], normals: [], faces: [] };
-    const finishesByVertex: number[] | undefined = item?.paintProperties || item?.sketch.faceFinishes ? [] : undefined;
-    const axesByFace: number[] = [];
+    const buffer: FinishBuffer | undefined = item?.paintProperties || item?.sketch.faceFinishes
+        ? { values: [], axes: [] }
+        : undefined;
     const finishes = item?.paintProperties && new Map(
         Object.keys(item.paintProperties).map(Number).map((ink) => [ink, resolvePaintFinish(item, ink).properties])
     );
@@ -102,23 +162,8 @@ export function createVoxelMesh(
         const local = item?.sketch.faceFinishes?.[cell.i * 6 + cell.face];
         const effect = local?.effect === 'None' ? undefined : local?.effect ?? item?.surfaceEffects?.[ink];
         const finish = local?.properties ?? finishes?.get(ink);
-        if (finishesByVertex) {
-            // Keep the authored projection when smoothing blends normals. Each direction has three axes.
-            const direction = finish?.grain ? grainDirections.indexOf(finish.grain) + 1 : 0;
-            axesByFace.push(Math.floor(cell.face / 2) + direction * 3);
-            for (let corner = 0; corner < 4; corner++) {
-                if (finish) {
-                    finishesByVertex.push(
-                        1 - finish.transparency / 100,
-                        finish.gloss / 100,
-                        finish.reflection / 100,
-                        finish.style ? drawingStyles.indexOf(finish.style) + 1 : 0
-                    );
-                }
-                else {
-                    finishesByVertex.push(-1, 0, 0, 0);
-                }
-            }
+        if (buffer) {
+            appendFinish(buffer, cell.face, finish);
         }
         translucent ||= finish
             ? finish.transparency > 0
@@ -135,12 +180,17 @@ export function createVoxelMesh(
     geometry.setAttribute('position', new THREE.Float32BufferAttribute(surface.positions, 3));
     geometry.setAttribute('normal', new THREE.Float32BufferAttribute(surface.normals, 3));
     geometry.setAttribute('uv', new THREE.Float32BufferAttribute(surface.uv, 2));
-    if (finishesByVertex) {
-        geometry.setAttribute('paintFinish', new THREE.Float32BufferAttribute(finishesByVertex, 4));
-        const axis = new Uint8Array(axesByFace.length * 4);
-        axesByFace.forEach((value, index) => axis.fill(value, index * 4, index * 4 + 4));
-        geometry.setAttribute('paintAxis', new THREE.BufferAttribute(axis, 1));
+    if (item) {
+        const footprint = volume.footprint ?? computePaintFootprint(volume.cells);
+        geometry.setAttribute('paintEdge', silhouetteEdges(surface.faces, footprint));
+    }
+    if (buffer) {
+        geometry.setAttribute('paintFinish', new THREE.Float32BufferAttribute(buffer.values, 4));
+        geometry.setAttribute('paintAxis', new THREE.Uint8BufferAttribute(buffer.axes, 1));
         shadePaint(material);
+    }
+    else if (item) {
+        shadePlainPaint(material);
     }
     geometry.setIndex(surface.indices);
     return { mesh: new THREE.Mesh(geometry, material), faces: surface.faces, translucent, animated };

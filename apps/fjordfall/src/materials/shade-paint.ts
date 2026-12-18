@@ -156,6 +156,33 @@ vec3 finishDrawing(vec3 ink, float style, float edge, float sky) {
 }
 `;
 
+function addContour(shader: { vertexShader: string; fragmentShader: string; }) {
+    shader.vertexShader = 'attribute float paintEdge;\nvarying float vPaintEdge;\n' +
+        shader.vertexShader.replace('#include <begin_vertex>', '#include <begin_vertex>\nvPaintEdge = paintEdge;');
+    shader.fragmentShader = 'varying float vPaintEdge;\n' + shader.fragmentShader;
+}
+
+// Catch skylight along the silhouette. Leave the painted face, glass, water,
+// placement ghosts and highlighted selections to their own lighting.
+const edgeLight = `
+if (diffuseColor.a >= .999 && dot(totalEmissiveRadiance, totalEmissiveRadiance) == 0.) {
+    float rim = smoothstep(.35, 1., vPaintEdge);
+    // Dark outlines already separate the drawing from the ground. Keep navy and charcoal dark.
+    float pigment = dot(diffuseColor.rgb, vec3(.2126, .7152, .0722));
+    outgoingLight += vec3(.18, .175, .25) * rim * smoothstep(.055, .24, pigment);
+}
+`;
+
+export function shadePlainPaint(material: MeshLambertMaterial) {
+    material.onBeforeCompile = (shader) => {
+        addContour(shader);
+        shader.fragmentShader = shader.fragmentShader.replace(
+            '#include <opaque_fragment>',
+            edgeLight + '#include <opaque_fragment>'
+        );
+    };
+}
+
 // Use the same sun and view-space normals as the voxel lighting. Reflect a
 // stylised sky and ground so the effect works offline without a cube capture.
 const lightResponse = `
@@ -189,11 +216,15 @@ if (vPaintFinish.x >= 0.0) {
         outgoingLight += directionalLights[0].color * gloss * pow(alignment, mix(6.0, 68.0, gloss));
     #endif
 }
+else {
+    ${edgeLight}
+}
 #include <opaque_fragment>
 `;
 
 export function shadePaint(material: MeshLambertMaterial) {
     material.onBeforeCompile = (shader) => {
+        addContour(shader);
         shader.vertexShader = 'attribute vec4 paintFinish;\nattribute float paintAxis;\n' + varyings +
             shader.vertexShader.replace('#include <uv_vertex>', coordinates);
         shader.fragmentShader = varyings + textures +

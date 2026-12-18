@@ -151,3 +151,4 @@ The [decision record](README.md) describes the format. The area uses the prefix 
 - [FJ147](fjordfall/fj147.md#fj147) Make a replayable race from the existing shell trail — In force
 - [FJ148](fjordfall/fj148.md#fj148) Preserve the drawing before animating it — In force
 - [FJ149](fjordfall/fj149.md#fj149) Share a reversible first shape and preserve painted openings — In force
+- [FJ150](fjordfall/fj150.md#fj150) Light the visible contour and raise one patch — In force

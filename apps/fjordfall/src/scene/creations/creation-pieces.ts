@@ -10,7 +10,7 @@ import type { SoloFrame } from '../../play/solo-play.ts';
 import { computeFinLength } from '../../play/swimming/swimmer-view.ts';
 import type { WorldObject } from '../../world/fjord-world.ts';
 import { MountedFace } from '../face/mounted-face.ts';
-import { createVoxelMesh, type VoxelMesh } from '../voxel-mesh.ts';
+import { computePaintFootprint, createVoxelMesh, type VoxelMesh } from '../voxel-mesh.ts';
 import { MountedFin } from './mounted-fin.ts';
 import { SurfaceNets } from './surface-nets.ts';
 import { SwimWave } from './swim-wave.ts';
@@ -39,14 +39,15 @@ interface PieceAssembly {
 export function createPieces({ item, tool, model, volume, material, wave }: PieceAssembly) {
     const pieces: Piece[] = [];
     const remaining = volume.cells.slice();
-    const corners = item.surface === 'Smooth' && !tool?.isolate
-        ? new SurfaceNets(visibleSurface(volume, item.parts ?? []))
-        : undefined;
+    // Derive the contour before separating moving pieces so their joints stay unlit.
+    const visible = tool?.isolate ? undefined : visibleSurface(volume, item.parts ?? []);
+    const footprint = visible && computePaintFootprint(visible.cells);
+    const corners = item.surface === 'Smooth' && visible ? new SurfaceNets(visible) : undefined;
     const add = (cells: Uint8Array, part?: ObjectPart, selected = false) => {
         if (!cells.some(Boolean)) {
             return;
         }
-        const surface = createVoxelMesh({ ...volume, cells, corners }, material.clone(), item);
+        const surface = createVoxelMesh({ ...volume, cells, corners, footprint }, material.clone(), item);
         wave?.attach(surface);
         const pivot = new THREE.Vector3();
         if (part) {

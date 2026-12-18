@@ -50,3 +50,24 @@ Raise patch grows only the connected colour the player taps. The offline
 test checks both copies including the source layers. A patch at the depth
 limit needs room first. A locked layer, moving part or face decoration
 can also prevent an edit. The original stays available.
+
+## Reading paint at dusk
+
+Compare the lower halves of the wheels and the thin purple strands.
+These are cropped to the game's photo preview on Low graphics.
+
+| Before | Rejected | Kept |
+| --- | --- | --- |
+| ![Luma before](low-jelly.png) | ![Stripes across the dome](litlow-jelly.png) | ![Soft edge on the strands](tyreslow-jelly.png) |
+| ![Racer before](roadlow-racer.png) | ![Washed out tyres](edgecar-racer.png) | ![Dark tyres with original contact shadow](tyrescar-racer.png) |
+
+At 390 × 844 the median peak luminance ratio along the first strand
+against nearby water rose from 1.00 to 1.43 on Low and 1.00 to 1.79 on
+Medium. A separate check samples all four strands as they sway. A fixed
+grass and tyre sample on Low fell from 2.72 to 1.07 in the rejected
+experiment and returned to 2.72 after weighting the light by pigment.
+These are local scene comparisons, not text accessibility scores.
+
+Sculpted holes initially missed the contour and an added block could
+leave a seam. The regression tests check both changes before splitting
+the drawing into moving parts. Paint colours in the save stay untouched.
