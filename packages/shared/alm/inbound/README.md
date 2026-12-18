@@ -357,22 +357,24 @@ or after it hands the copy to no one. A copy the app may already have is told `d
 whose claim took the row over from an ended claim, and one this lane handed before with no delivery recorded, its
 handler having failed or asked for it again, or its completion's writes lost. No row records that a copy was handed (the
 attempt count also counts claims that handed nothing), so the lane remembers it (`ALSessionHandedCopies`): a later claim
-or look on that lane reads it. The memory drops a copy once the track's progress passes it or its record no longer
-lists it, and keeps at most 256 tracks. Any other claim tells `held-message-expired`, or `held-message-lost` with no
-lifetime, each in the completion it would have written. While a claim lasts nothing is told of the copy, another tab
-hands nothing after it, and the handler's return commits as usual, late or not. A handler that returns after its claim
-ended, or that fails, has the copy told `delivery-unfinished`, and the copy after it delivered; nothing is handed to
-anyone again and no row ends `FAILED`. A tab alone whose handler returned after the copy's rows ended finds nothing to
-complete: it tells the copy `delivery-unfinished` from the same memory, so an app can hear `handled 2` and then
-`delivery-unfinished 2-2`. That is true: the delivery was not recorded in time. A tab that dies holding a copy is told
-`delivery-unfinished` by another tab when its claim ends. The memory is the lane's own: another tab, or this tab after
-its connection ended (a hidden page ends it, and its runtime with it), that claims a copy handed before and not taken
-over from a claim tells it `held-message-expired`. Where no tab runs until the copy's rows end, the next one finds the
-copy gone and tells it `held-message-expired` (`held-message-lost` with no lifetime), as a copy no claim held
-([limits page](../../../../docs/rallar-alm-limits.md#delivery-and-repeats)). A copy no claim holds when its lifetime
-ends is told when its slot ends, up to 10 s after the lifetime: until then a claim may still find it, and a claim's
-completion tells it only while its slot is stored (`computeALInboundDeliveryCompletionMutations`), so the look tells
-only a copy whose slot is gone. The WS server hands a claimed copy on as before, with no turn added, and writes no longer row.
+or look on that lane reads it. The memory drops a copy once the track's progress passes it or its record no longer lists
+it, and keeps at most 256 tracks: a copy whose track the cap evicted is told as if this lane had not handed it,
+`held-message-expired` (or `held-message-lost`) where its claim did not take over a lapsed one. Any other claim tells
+`held-message-expired`, or `held-message-lost` with no lifetime, each in the completion it would have written. While a
+claim lasts nothing is told of the copy, another tab hands nothing after it, and the handler's return commits as usual,
+late or not. A handler that returns after its claim ended, or that fails after the lifetime or with its retry due after
+it, has the copy told `delivery-unfinished`; one that fails with its retry due before the lifetime has the copy handed
+again. Told unfinished, the copy after it is delivered; nothing is handed to anyone again and no row ends `FAILED`. A
+tab alone whose handler returned after the copy's rows ended finds nothing to complete: it tells the copy
+`delivery-unfinished` from the same memory, so an app can hear `handled 2` and then `delivery-unfinished 2-2`. That is
+true: the delivery was not recorded in time. A tab that dies holding a copy is told `delivery-unfinished` by another tab
+when its claim ends. The memory is the lane's own: another tab, or this tab after its connection ended (a hidden page
+ends it, and its runtime with it), that claims a copy handed before and not taken over from a claim tells it
+`held-message-expired`. Where no tab runs until the copy's rows end, the next one finds the copy gone and tells it
+`held-message-expired` (`held-message-lost` with no lifetime), as a copy no claim held ([limits page](../../../../docs/rallar-alm-limits.md#delivery-and-repeats)). A copy no claim holds when its lifetime ends is told
+when its slot ends, up to 10 s after the lifetime: until then a claim may still find it, and a claim's completion tells
+it only while its slot is stored (`computeALInboundDeliveryCompletionMutations`), so the look tells only a copy whose
+slot is gone. The WS server hands a claimed copy on as before, with no turn added, and writes no longer row.
 
 The rewrite of another message's slot is the `set-buffered` row of a slot on the observed track, in the commit that
 deletes the older slot and under its observation fence over the track's buffered slots, ruled on 2026-12-09 ("Approve,
