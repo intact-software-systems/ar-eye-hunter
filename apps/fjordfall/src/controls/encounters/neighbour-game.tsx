@@ -63,12 +63,13 @@ export function NeighbourGame({ state, game, stop }: NeighbourGameProps) {
                 stop={() => {
                     stop();
                     if (rounds >= 2 && !state.busy) {
+                        const previous = state.world.objects.find((item) => item.id === game.favourite?.toy);
                         void studio.companion.choose({
                             ...bond,
                             game: {
                                 world: state.world.id,
                                 peer: resident.id,
-                                toy: toy?.id ?? null,
+                                toy: toy?.id ?? previous?.id ?? null,
                                 kind: hide ? 'Hide' : 'Pass'
                             }
                         });

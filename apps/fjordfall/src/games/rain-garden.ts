@@ -12,7 +12,8 @@ export function rainGarden(world: FjordWorld): FjordWorld {
     const edits: Record<string, TerrainMaterial> = { ...terrain.edits };
     for (let x = rainBloom.x - 1; x < -3; x++) {
         for (let z = rainBloom.z - 1; z <= rainBloom.z + 1; z++) {
-            edits[[x, -1, z].join(',')] = 'Grass';
+            const channel = x >= rainBloom.x && x < rainBloom.x + 3 && z === rainBloom.z + 1;
+            edits[[x, -1, z].join(',')] = channel ? 'Sand' : 'Grass';
             for (let y = 0; y < baseLevel(terrain, x, z); y++) {
                 edits[[x, y, z].join(',')] = 'Air';
             }

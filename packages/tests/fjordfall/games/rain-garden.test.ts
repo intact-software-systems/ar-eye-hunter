@@ -8,6 +8,7 @@ import { frustum } from '../../../../apps/fjordfall/src/play/visibility.ts';
 import { disposeTree } from '../../../../apps/fjordfall/src/scene/dispose-tree.ts';
 import { computePrecipitation } from '../../../../apps/fjordfall/src/scene/landscape/daylight.ts';
 import { RainPath } from '../../../../apps/fjordfall/src/scene/landscape/rain-path.ts';
+import { editTerrain, touchesCreation } from '../../../../apps/fjordfall/src/terrain/edit-terrain.ts';
 import { createWorld } from '../../../../apps/fjordfall/src/world/fjord-world.ts';
 import { computeFootprint, projectedRadius } from '../../../../apps/fjordfall/src/world/geometry/footprint.ts';
 
@@ -84,14 +85,19 @@ it('frames the full crown beside the rain cloud while looking down the flower tr
 });
 
 it('opens the dry flower trail only while a water channel connects to the roots', () => {
-    const { terrain } = instantiate(createWorld('cove'), 'Sandbox');
-    const edits = { ...terrain!.edits };
-    const wet = () => irrigatedGarden({ ...terrain!, edits: { ...edits } });
-    expect(wet()).toBe(false);
-    for (let step = 0; step < 3; step++) {
-        edits[[rainBloom.x + step, -1, rainBloom.z + 1].join(',')] = 'Water';
+    const world = instantiate(createWorld('cove'), 'Sandbox');
+    let terrain = world.terrain!;
+    expect(irrigatedGarden(terrain)).toBe(false);
+    const brush = { mode: 'Paint', radius: 0, material: 'Water' } as const;
+    const middle = { x: rainBloom.x + 1, z: rainBloom.z + 1, y: -1 };
+    for (let x = middle.x - 1; x <= middle.x + 1; x++) {
+        const center = { ...middle, x };
+        expect(terrain.edits[[x, -1, middle.z].join(',')]).toBe('Sand');
+        expect(touchesCreation(world, { ...brush, center })).toBe(false);
+        terrain = editTerrain(terrain, center, brush);
     }
-    expect(wet()).toBe(true);
-    edits[[rainBloom.x + 1, -1, rainBloom.z + 1].join(',')] = 'Grass';
-    expect(wet()).toBe(false);
+    expect(irrigatedGarden(terrain)).toBe(true);
+    const dry = editTerrain(terrain, middle, { ...brush, material: 'Grass' });
+    expect(irrigatedGarden(dry)).toBe(false);
+    expect(irrigatedGarden(editTerrain(dry, middle, brush))).toBe(true);
 });

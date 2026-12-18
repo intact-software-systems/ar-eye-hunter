@@ -89,3 +89,12 @@ objects into the harbour. WebKit initially failed on the missing action.
 All three phone journeys now pass, including a replay after reload and
 a check for the lantern in the exported harbour. Review led to a clearer
 message when an unfinished edit prevents building a crossing.
+
+### Find the dry channel
+
+Review flagged that three exact cells were hard to find. The new Sandbox
+marks them with a short strip of Sand beside the flower. In Ground tools
+choose Paint, radius 0 and Water. The first test found undifferentiated
+grass. The revised test checks for the marker, verifies the brush clears
+nearby drawings, paints all three cells with the actual terrain tool,
+interrupts the flow and restores it. All four Rain garden tests passed.

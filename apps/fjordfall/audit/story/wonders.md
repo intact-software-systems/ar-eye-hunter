@@ -99,3 +99,9 @@ wings. Use the fitted travel dimensions. Review also prompted an above
 water aim even when the swimmer stays deep. A bank can still limit the
 lens. Fifteen unit checks passed. All four phone WebKit journeys passed,
 including **Skip**, moving, the camera cycle and a 320 × 568 viewport.
+
+A follow-up to the toy review placed another visible drawing beside an
+unavailable favourite. The first check picked that drawing. A remembered
+toy now yields to the star when absent. The next saved game clears a
+deleted toy and keeps a temporarily hidden one. Three checks passed,
+including same-name twins, a malformed preference and a forgotten peer.

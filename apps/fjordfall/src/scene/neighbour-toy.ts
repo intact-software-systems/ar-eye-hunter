@@ -26,6 +26,9 @@ export function neighbourToy(view: Pick<SceneStage, 'scene' | 'camera' | 'object
     let toy: WorldObject | undefined;
     for (const entry of view.objects.values()) {
         const { root, item } = entry;
+        if (pair.preferred && pair.preferred !== item.id) {
+            continue;
+        }
         if (guest === entry || pair.friends.includes(item.id) || !root.visible || !harmless(item)) {
             continue;
         }
@@ -34,12 +37,9 @@ export function neighbourToy(view: Pick<SceneStage, 'scene' | 'camera' | 'object
             root.position.distanceTo(host.root.position)
         );
         if (
-            (distance < best || (item.id === pair.preferred && distance < 5)) && pin(entry, view.camera) &&
+            distance < best && pin(entry, view.camera) &&
             visible(entry, view)
         ) {
-            if (item.id === pair.preferred) {
-                return item;
-            }
             toy = item;
             best = distance;
         }
