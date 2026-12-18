@@ -149,3 +149,4 @@ The [decision record](README.md) describes the format. The area uses the prefix 
 - [FJ145](fjordfall/fj145.md#fj145) Return the same shells through a size sorter — In force
 - [FJ146](fjordfall/fj146.md#fj146) Teach a movement route by showing it — In force
 - [FJ147](fjordfall/fj147.md#fj147) Make a replayable race from the existing shell trail — In force
+- [FJ148](fjordfall/fj148.md#fj148) Preserve the drawing before animating it — In force
