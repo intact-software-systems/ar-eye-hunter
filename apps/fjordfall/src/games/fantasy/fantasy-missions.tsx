@@ -1,7 +1,21 @@
 import type { Adventure } from '../create-adventure.ts';
 import { journeys } from './journey-for.ts';
 
-const paintings = {
+export const paintings = {
+    'The Lost Colours': (
+        <svg viewBox="0 0 160 96" aria-hidden>
+            <path fill="#395f92" d="M0 0h160v96H0z" />
+            <path fill="#aacbea" d="M0 55L33 10l34 46 29-39 64 44v35H0z" />
+            <path fill="#edfbff" d="M0 69Q60 48 160 72v24H0z" />
+            {['#fb525f', '#358cff', '#ffcf44'].map((fill, index) => (
+                <g key={fill} transform={'translate(' + (34 + index * 46) + ' ' + (index === 1 ? 34 : 48) + ')'}>
+                    <path fill="#237861" d="M-3 0h6v22h8v-5h7v11H3v6h-6z" />
+                    <path fill={fill} d="M-8-18H8v9h10V8H8v9H-8V8h-10V-9h10z" />
+                    <path fill="#fff" d="M-5-5H5V5H-5z" />
+                </g>
+            ))}
+        </svg>
+    ),
     'The Sleeping Giant': (
         <svg viewBox="0 0 160 96" aria-hidden>
             <path fill="#20395c" d="M0 0h160v96H0z" />

@@ -2,6 +2,7 @@ import { useState, type ReactNode } from 'react';
 
 import { adventureFor, type Adventure } from '../games/create-adventure.ts';
 import { challengeName } from '../games/creative/challenge.ts';
+import { paintings } from '../games/fantasy/fantasy-missions.tsx';
 import { standingLabel, type GameStatus } from '../games/game-definition.ts';
 import { KeepCrossing } from '../games/keep-crossing.tsx';
 import { HostControls } from '../multiplayer/host-controls.tsx';
@@ -133,9 +134,13 @@ export function AdventureScore({ keepCrossing, adventure, game, replay, guide, c
             </section>
         );
     }
-    const victory = {
+    const challengeVictories = {
         'The Broken Bridge': 'Parcel delivered!',
         'The Sleeping Giant': 'The giant wakes!',
+        'The Lost Colours': 'Garden restored!'
+    };
+    const victory = {
+        ...challengeVictories,
         'The Lost Lighthouse': 'Lighthouse lit!',
         'The Enchanted Forest': 'The Heart Tree wakes!',
         'The Forgotten Valley': 'Workshop running!',
@@ -147,10 +152,9 @@ export function AdventureScore({ keepCrossing, adventure, game, replay, guide, c
     return (
         <section className="game-score adventure-score">
             <div role="status">
+                {adventure === 'The Lost Colours' && <div>{paintings[adventure]}</div>}
                 {game.result === 'solo won' && <strong>{victory[adventure]}</strong>}
-                {adventure !== 'The Broken Bridge' && adventure !== 'The Sleeping Giant' && (
-                    <div>{game.result} · {game.progress}</div>
-                )}
+                {!Object.hasOwn(challengeVictories, adventure) && <div>{game.result} · {game.progress}</div>}
             </div>
             {game.result === 'solo won' && adventure === 'The Broken Bridge' && keepCrossing}
             <button className="primary" onClick={replay}>Replay</button>

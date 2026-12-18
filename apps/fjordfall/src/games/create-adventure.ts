@@ -10,6 +10,7 @@ import { createTerrain, type Terrain, type TerrainMaterial } from '../terrain/la
 import { createObject, type FjordWorld, type WorldObject } from '../world/fjord-world.ts';
 import { validateWorld } from '../world/world-file.ts';
 import { brokenBridge } from './broken-bridge.ts';
+import { lostColours } from './creative/lost-colours.ts';
 import { sleepingGiant } from './creative/sleeping-giant.ts';
 import { createCloudKingdom } from './fantasy/create-cloud-kingdom.ts';
 import { createDeepBlue } from './fantasy/create-deep-blue.ts';
@@ -23,6 +24,7 @@ import { instantiate } from './templates.ts';
 
 export type Adventure =
     | 'The Sleeping Giant'
+    | 'The Lost Colours'
     | 'Rescue'
     | 'The Lost Lighthouse'
     | 'The Broken Bridge'
@@ -118,6 +120,8 @@ function buildCourse({ adventure, world, ride, rocky, source }: CourseInput) {
                     ? source.abilities.sound
                     : undefined
             );
+        case 'The Lost Colours':
+            return lostColours(world, ride);
         case 'Rescue':
             return createRescue(world, ride);
         case 'The Lost Lighthouse':

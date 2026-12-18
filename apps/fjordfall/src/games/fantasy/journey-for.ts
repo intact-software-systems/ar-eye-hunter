@@ -125,6 +125,16 @@ const journeys = [
                 '   N  N'
             ]
         }
+    },
+    {
+        name: 'The Lost Colours',
+        powers: ['Drive'],
+        instructions: 'Drive through each snow flower. Or try a light signal or draw a path for a helper.',
+        pitch: 'Bring back the colours of a frozen garden.',
+        example: {
+            name: 'Bumblebee',
+            rows: ['   WW WW', '  WWW WWW', 'NNYNNYNNYY', ' NYNNYNYWNY', '  YNNYNYYY', '   N  N']
+        }
     }
 ] satisfies {
     name: Adventure;

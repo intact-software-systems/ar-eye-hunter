@@ -249,6 +249,12 @@
     overflow-wrap: anywhere;
 }
 
+.adventure-score [role=status] > div > svg {
+    display: block;
+    width: 116px;
+    height: auto;
+}
+
 .adventure-score summary > span:not(.companion-guide) {
     margin-inline-start: 4px;
     font-variant-numeric: tabular-nums;

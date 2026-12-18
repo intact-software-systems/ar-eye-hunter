@@ -1419,6 +1419,14 @@ If you gave your drawing a tune in **Play sound**, it sings that tune.
 Try the gold bell or nudge the giant with another creation. Can you wake
 it from far away with a light signal? **Replay** puts it back to sleep.
 
+### The Lost Colours
+
+Drive through three [snowy flowers](first-play/garden-snow.png) to uncover
+their colours. Try a different order. In Build, choose a second drawing,
+then **Animate → Draw path**. Tap each flower along the way. Can your helper
+[restore the garden](first-play/garden-colours.png) while you stay still?
+A **Flash lights** or **Melt snow** signal works too.
+
 ### The Broken Bridge
 
 1. Choose a drawing or **Use starter**. The course fits a flying gripper to a copy, replacing its whole animation and transport controls. A drawing with 32 individual parts needs one slot freed first.

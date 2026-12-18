@@ -34,3 +34,24 @@ test('a songbird wakes the sleeping giant and can try again offline', async ({ p
     await button(page, 'Replay').click();
     await expect(asleep).toBeVisible();
 });
+
+test('the bee restores the garden offline', async ({ page }) => {
+    await start(page, 'The Lost Colours');
+    const snow = page.getByText('Colours 0/3', { exact: true });
+    await expect(snow).toBeVisible();
+    await picture(page, 'snow');
+    await page.keyboard.down('w');
+    try {
+        await expect(page.getByText('Garden restored!', { exact: true })).toBeVisible({ timeout: 18000 });
+    }
+    finally {
+        await page.keyboard.up('w');
+    }
+    await picture(page, 'colours');
+    const painting = page.getByRole('status').filter({ hasText: 'Garden restored!' }).locator('svg');
+    const size = await painting.boundingBox();
+    expect(size?.width).toBeGreaterThanOrEqual(110);
+    expect(size?.height).toBeGreaterThanOrEqual(60);
+    await button(page, 'Replay').click();
+    await expect(snow).toBeVisible();
+});
