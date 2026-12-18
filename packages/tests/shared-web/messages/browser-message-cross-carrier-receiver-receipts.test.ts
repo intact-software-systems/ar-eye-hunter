@@ -22,7 +22,7 @@ import {
     newALMulticastMessage,
     type ALMessage
 } from '@shared/al-contracts/al-contract.ts';
-import { AL_CONTROL_ACK_TYPE_ID, AL_CONTROL_RECEIPT_TYPE_ID } from '@shared/al-contracts/al-control-type-ids.ts';
+import { AL_CONTROL_ACK_TYPE_ID, AL_CONTROL_NACK_TYPE_ID, AL_CONTROL_RECEIPT_TYPE_ID } from '@shared/al-contracts/al-control-type-ids.ts';
 import { decodeALAckPayload, decodeALReceiptPayload } from '@shared/al-contracts/al-control-value-codec.ts';
 import type { ALReceiptPayload } from '@shared/al-contracts/al-control.ts';
 import { decodePersistedALMessage } from '@shared/al-contracts/al-message-persistence-validation.ts';
@@ -78,6 +78,8 @@ interface ReceiptLoopPeer {
     readonly outboundStores: ALOutboundRuntimeStores<ALOutboundTransportMessage>;
     readonly settlements: readonly ALDeliverySettlement[];
     readonly firstSubmission: Promise<void>;
+    /** Each ordering skip a lane told, as `<lane> <told|dropped> <reason> <from>-<through>`: a lane with no app port drops it. */
+    readonly skips: string[];
 }
 
 interface ReceiptLoopReceiver extends ReceiptLoopPeer {
@@ -117,6 +119,11 @@ const LEADER_BUFFERED_EXPECTATION: ReceiptLoopExpectation = {
     ...LEADER_EXPECTATION,
     delivered: { b: [], c: ['{"beforeStart":1}'] },
     orderedSeq: 3
+};
+
+const LEADER_GIVEN_UP_EXPECTATION: ReceiptLoopExpectation = {
+    ...LEADER_BUFFERED_EXPECTATION,
+    delivered: { b: [], c: ['{"beforeStart":1}', '{"start":true}'] }
 };
 
 interface ReceiptLoopServer {
@@ -354,6 +361,56 @@ describe('cross-carrier receipts', () => {
         });
     });
 
+    // With a low draw, c gives up gap 2 seven seconds after it opened, during the WS fallback, and releases the held
+    // message. Its WS lane tells the skip and, with no app port, drops it. The WS copy after the release is a duplicate,
+    // which draws the WS answer the release owes; the late copy of 2 is refused as stale and answered before-entry.
+    it('gives up the gap below a handed-over message it held after 7 s with a low draw, and still completes the WS receipt (leader)', async () => {
+        const loop = await createReceiptLoop(LEADER_GIVEN_UP_EXPECTATION, 0);
+        const c = loop.receivers.c;
+        const completed = loop.origin.handle.wait({ until: ['acknowledged'] });
+        const entry = await sendOrderedPredecessorToC(loop, 1);
+        expect((await c.rtc.admitIncomingMessage(entry, { kind: 'rtc-peer', peerId: 'a' })).right?.kind).toBe('admitted');
+        await loop.clock.advanceBy(100);
+        const missing = await sendOrderedPredecessorToC(loop, 2);
+        loop.origin.dispatch.send(loop.origin.delivery);
+        const isBufferedCopy = (frame: ALMessage) => frame.id.msgId === loop.origin.handle.msgId;
+        await loop.clock.advanceUntil(() => loop.origin.rtc.channels.c!.sent.some(isBufferedCopy));
+        const bufferedCopy = loop.origin.rtc.channels.c!.sent.find(isBufferedCopy)!;
+        expect((await c.rtc.admitIncomingMessage(bufferedCopy, { kind: 'rtc-peer', peerId: 'a' })).right?.kind).toBe('admitted');
+        await loop.clock.advanceBy(100);
+        expect(c.delivered).toEqual(['{"beforeStart":1}']);
+
+        await exhaustRtcAndAdmitWsFallback(loop);
+        expect(c.skips).toEqual(['ws dropped gave-up 2-2']);
+        await deliverWsDuplicates(loop);
+        const releaseAck = readSubmittedAck(c, 'c');
+        expect(readSubmittedAcks(c)).toHaveLength(1);
+
+        const controlsBefore = c.rtcControls.length;
+        expect((await c.rtc.admitIncomingMessage(missing, { kind: 'rtc-peer', peerId: 'a' })).right).toMatchObject({
+            kind: 'not-admitted',
+            dropReasonCode: 'ordering-rejected'
+        });
+        await loop.clock.advanceBy(100);
+        expect(c.delivered).toEqual(LEADER_GIVEN_UP_EXPECTATION.delivered.c);
+        expect(
+            c.rtcControls.slice(controlsBefore).map((message) => [message.payload.typeId, JSON.parse(message.payload.resource).reason])
+        ).toEqual([[AL_CONTROL_NACK_TYPE_ID, 'before-entry']]);
+        expect(c.skips).toEqual(['ws dropped gave-up 2-2']);
+
+        await returnAckToServer(loop, 'c', releaseAck);
+        await loop.clock.advanceBy(100);
+        expect(readServerReceipts(loop.server)).toEqual([
+            expect.objectContaining({ phase: 'admitted', confirmedRecipientPeerIds: [] }),
+            expect.objectContaining({ phase: 'complete', expectedRecipientPeerIds: ['c'], confirmedRecipientPeerIds: ['c'] })
+        ]);
+        await returnReceiptToOrigin(loop, 'complete');
+        expect(await completed).toMatchObject({
+            status: 'settled',
+            lifecycle: { state: 'acknowledged', evidence: { confirmedRecipientPeerIds: ['c'], unconfirmedRecipientPeerIds: [] } }
+        });
+    });
+
     it('times out naming c when both ACKs are submitted but only b reaches server ingress', async () => {
         const loop = await createReceiptLoop(RECEIVER_EXPECTATION);
         const ended = loop.origin.handle.wait({ until: ['acknowledged'] });
@@ -540,6 +597,7 @@ async function createReceiptLoopPeer(
         decodePrepared: decodeALOutboundTransportMessage
     });
     const settlements: ALDeliverySettlement[] = [];
+    const skips: string[] = [];
     const firstSubmission = Promise.withResolvers<void>();
     const ws = createDefaultWsQueueBoxClientService({
         qosProvider: {},
@@ -551,6 +609,12 @@ async function createReceiptLoopPeer(
         outboundStores,
         queueEngine: engine,
         readSubmissionIneligibility,
+        // As the browser's WS carrier, which passes its lane no app port for a skip.
+        inboundDiagnostics: (diagnostic) => {
+            if (diagnostic.kind === 'ordering-skip-dropped') {
+                skips.push(`ws dropped ${diagnostic.skip.reason} ${diagnostic.skip.fromSeq}-${diagnostic.skip.throughSeq}`);
+            }
+        },
         outboundSettlements: (settlement) => {
             settlements.push(settlement);
             settle(settlement);
@@ -562,7 +626,7 @@ async function createReceiptLoopPeer(
     registerReceiptLoopCleanup([() => ws.close()]);
     ws.enableDefaultCallbacks();
     engine.start();
-    return { ws, socket: native, engine, inboundStores, outboundStores, settlements, firstSubmission: firstSubmission.promise };
+    return { ws, socket: native, engine, inboundStores, outboundStores, settlements, firstSubmission: firstSubmission.promise, skips };
 }
 
 interface ReceiptLoopReceiverInput {
@@ -597,6 +661,9 @@ async function createReceiptLoopReceiver(input: ReceiptLoopReceiverInput): Promi
         // The room key every fixture session registers, so the origin verifies what this recipient signs.
         receiptProofs: { kind: 'signed', signer: new RtcReceiptProofSigner({ crypto: ROOM_PUBLICATION_CRYPTO }) },
         orderingObserver: 'addressed',
+        onOrderingSkip: (skip) => {
+            peer.skips.push(`rtc told ${skip.reason} ${skip.fromSeq}-${skip.throughSeq}`);
+        },
         ...createDefaultALInboundRuntimeResources({
             selfPeerId: peerId,
             stores: peer.inboundStores,
