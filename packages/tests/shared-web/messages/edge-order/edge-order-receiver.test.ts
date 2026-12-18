@@ -143,6 +143,36 @@ function accept(
     });
 }
 
+/**
+ * At a stream cap of 2: stream A has handed over 1 and holds 3, waiting for 2 until 5 000; stream B has handed over
+ * 1. With `heldMore`, A holds 4 as well and B holds its 3, waiting for 2 until 9 000.
+ */
+function startTwoStreamsAtCap(heldMore: boolean): ReceiverFixture {
+    const fixture = createReceiverFixture({ maxStreams: 2 });
+    accept(fixture, stamp(1, { stream: 'A' }), { message: 'a1' });
+    accept(fixture, stampBehind(3, 2, 5_000), { message: 'a3' });
+    if (heldMore) {
+        accept(fixture, stampBehind(4, 2, 5_000), { message: 'a4' });
+    }
+    accept(fixture, stamp(1, { stream: 'B' }), { message: 'b1' });
+    if (heldMore) {
+        accept(fixture, stamp(3, { stream: 'B', lowestOpenPosition: 2, earlierCanArriveUntilMs: 9_000 }), {
+            message: 'b3'
+        });
+    }
+    return fixture;
+}
+
+/** Stream A has handed over 1; 2, 4 and 6 are lost; 3, 5 and 7 each end the wait just before their own deadlines. */
+function startThreeLostMoves(): ReceiverFixture {
+    const fixture = createReceiverFixture();
+    accept(fixture, stamp(1));
+    accept(fixture, stampBehind(3, 2, 90_000), { expiresAtMs: 4_000 });
+    accept(fixture, stampBehind(5, 2, 90_000), { expiresAtMs: 6_000 });
+    accept(fixture, stampBehind(7, 2, 90_000), { expiresAtMs: 8_000 });
+    return fixture;
+}
+
 describe('EdgeOrderReceiver: order', () => {
     it('hands in-order arrivals over at once', () => {
         const fixture = createReceiverFixture();
@@ -775,15 +805,7 @@ describe('EdgeOrderReceiver: a stream the stream cap pushed out', () => {
     });
 
     it('keeps the position a stream reached at the end of its own release when a hand-over in it pushes it out', async () => {
-        const fixture = createReceiverFixture({ maxStreams: 2 });
-        // Stream A holds 3 and 4 and waits for 2 until 5 000; stream B holds its 3.
-        accept(fixture, stamp(1, { stream: 'A' }), { message: 'a1' });
-        accept(fixture, stampBehind(3, 2, 5_000), { message: 'a3' });
-        accept(fixture, stampBehind(4, 2, 5_000), { message: 'a4' });
-        accept(fixture, stamp(1, { stream: 'B' }), { message: 'b1' });
-        accept(fixture, stamp(3, { stream: 'B', lowestOpenPosition: 2, earlierCanArriveUntilMs: 9_000 }), {
-            message: 'b3'
-        });
+        const fixture = startTwoStreamsAtCap(true);
         // Handed a3, the application causes stream C's first message to be accepted, which pushes stream A out.
         fixture.handOverListeners.push((message) => {
             if (message === 'a3') {
@@ -802,15 +824,7 @@ describe('EdgeOrderReceiver: a stream the stream cap pushed out', () => {
     it.each([0, 1_000])(
         'drains a stream its own release\'s hand-over pushes out before that listener goes on, with the wake %i ms late',
         async (lateByMs) => {
-            const fixture = createReceiverFixture({ maxStreams: 2 });
-            // Stream A holds 3 and 4 and waits for 2 until 5 000; stream B holds its 3.
-            accept(fixture, stamp(1, { stream: 'A' }), { message: 'a1' });
-            accept(fixture, stampBehind(3, 2, 5_000), { message: 'a3' });
-            accept(fixture, stampBehind(4, 2, 5_000), { message: 'a4' });
-            accept(fixture, stamp(1, { stream: 'B' }), { message: 'b1' });
-            accept(fixture, stamp(3, { stream: 'B', lowestOpenPosition: 2, earlierCanArriveUntilMs: 9_000 }), {
-                message: 'b3'
-            });
+            const fixture = startTwoStreamsAtCap(true);
             // Handed a3, the application causes stream C's first message, which pushes A out, then a copy of A's 4.
             const copies: EdgeOrderReceiver.Outcome[] = [];
             fixture.handOverListeners.push((message) => {
@@ -976,12 +990,7 @@ describe('EdgeOrderReceiver: a release wake that runs late', () => {
 
     it('decides each of several due wakes at its own planned time, in order', async () => {
         const run = async (lateByMs: number): Promise<ReceiverFixture> => {
-            const fixture = createReceiverFixture();
-            accept(fixture, stamp(1));
-            // Messages 2, 4 and 6 are lost; 3, 5 and 7 each end the wait just before their own deadlines.
-            accept(fixture, stampBehind(3, 2, 90_000), { expiresAtMs: 4_000 });
-            accept(fixture, stampBehind(5, 2, 90_000), { expiresAtMs: 6_000 });
-            accept(fixture, stampBehind(7, 2, 90_000), { expiresAtMs: 8_000 });
+            const fixture = startThreeLostMoves();
             fixture.timerLag.ms = lateByMs;
             await fixture.timers.advanceTo(lateByMs === 0 ? 8_000 : 3_999);
             return fixture;
@@ -1007,12 +1016,7 @@ describe('EdgeOrderReceiver: a release wake that runs late', () => {
     ])(
         'goes on from the instant a release $lateByMs ms late has reached when its hand-over brings the stream an arrival',
         async ({ lateByMs, arrivalAtMs }) => {
-            const fixture = createReceiverFixture();
-            accept(fixture, stamp(1));
-            // Messages 2, 4 and 6 are lost; 3, 5 and 7 each end the wait just before their own deadlines.
-            accept(fixture, stampBehind(3, 2, 90_000), { expiresAtMs: 4_000 });
-            accept(fixture, stampBehind(5, 2, 90_000), { expiresAtMs: 6_000 });
-            accept(fixture, stampBehind(7, 2, 90_000), { expiresAtMs: 8_000 });
+            const fixture = startThreeLostMoves();
             // Handed 5, the application causes 8 to be accepted, whose stamp says 6 has ended.
             fixture.handOverListeners.push((message) => {
                 if (message === 'm5') {
@@ -1036,6 +1040,49 @@ describe('EdgeOrderReceiver: a release wake that runs late', () => {
         }
     );
 
+    it('goes on from the instant an earlier nested release reached when a later one in the same hand-over decides', async () => {
+        const fixture = startThreeLostMoves();
+        // Handed 3, the application causes 8 to be accepted, and then 10, whose stamp says 9 has ended.
+        fixture.handOverListeners.push((message) => {
+            if (message === 'm3') {
+                accept(fixture, stampBehind(8, 2, 90_000));
+                accept(fixture, stampBehind(10, 10, 90_000));
+            }
+        });
+        fixture.timerLag.ms = 16_001;
+
+        // The wake for 3 999 runs at 20 000. 8's release reaches 7 999, where 10's release goes on: gap 9 is
+        // decided there, not at the 3 999 the wake's release started from.
+        await fixture.timers.advanceTo(4_000);
+
+        expect(fixture.handedOver).toEqual(['m1', 'm3', 'm5', 'm7', 'm8', 'm10']);
+        expect(fixture.gaps.map((gap) => [gap.fromPosition, gap.reason])).toEqual([
+            [2, 'held-message-deadline'],
+            [4, 'held-message-deadline'],
+            [6, 'held-message-deadline'],
+            [9, 'ended-at-sender']
+        ]);
+        expect(fixture.gapsDecidedAtMs).toEqual([3_999, 5_999, 7_999, 7_999]);
+    });
+
+    it('keeps one wake for a stream whose hand-over brings an arrival that arms one too', () => {
+        const fixture = createReceiverFixture();
+        accept(fixture, stamp(1));
+        accept(fixture, stampBehind(3, 2, 5_000));
+        // Handed 2, the application causes 5 to be accepted, whose sender still retries 4 until 9 000.
+        fixture.handOverListeners.push((message) => {
+            if (message === 'm2') {
+                accept(fixture, stampBehind(5, 4, 9_000));
+            }
+        });
+
+        // 2's release hands over 2 and 3; 5's release inside it arms a wake for 9 000, and so does 2's after it.
+        accept(fixture, stampBehind(2, 2));
+
+        expect(fixture.handedOver).toEqual(['m1', 'm2', 'm3']);
+        expect(fixture.timers.pendingCount()).toBe(1);
+    });
+
     it('still gives up a message past its deadline at the time its turn was planned: here, on arrival', async () => {
         const fixture = startGapWait(false);
         await fixture.timers.advanceTo(GAP_END_MS - 1);
@@ -1054,10 +1101,7 @@ describe('EdgeOrderReceiver: a release wake that runs late', () => {
 
     it('chooses the stream to forget at the stream cap as on-time wakes would have left the streams', async () => {
         const run = async (lateByMs: number): Promise<ReceiverFixture> => {
-            const fixture = createReceiverFixture({ maxStreams: 2 });
-            accept(fixture, stamp(1, { stream: 'A' }), { message: 'a1' });
-            accept(fixture, stampBehind(3, 2, GAP_END_MS), { message: 'a3' });
-            accept(fixture, stamp(1, { stream: 'B' }), { message: 'b1' });
+            const fixture = startTwoStreamsAtCap(false);
             // At 6 000 a new stream arrives; stream A's wake for 5 000 has run on time, or not yet.
             fixture.timerLag.ms = lateByMs;
             await fixture.timers.advanceTo(6_000 - lateByMs);
@@ -1133,10 +1177,7 @@ describe('EdgeOrderReceiver: a release wake that runs late', () => {
     });
 
     it('settles due wakes at the stream cap before it reads the table, so the new stream a hand-over brings is kept whole', async () => {
-        const fixture = createReceiverFixture({ maxStreams: 2 });
-        accept(fixture, stamp(1, { stream: 'A' }), { message: 'a1' });
-        accept(fixture, stampBehind(3, 2, GAP_END_MS), { message: 'a3' });
-        accept(fixture, stamp(1, { stream: 'B' }), { message: 'b1' });
+        const fixture = startTwoStreamsAtCap(false);
         // Handed a3, the application causes stream C's second message to be accepted in the same turn.
         fixture.handOverListeners.push((message) => {
             if (message === 'a3') {
@@ -1162,10 +1203,7 @@ describe('EdgeOrderReceiver: a release wake that runs late', () => {
     });
 
     it('settles the arrival\'s own due wake before it reads the table, when the hand-over brings a new stream at the cap', async () => {
-        const fixture = createReceiverFixture({ maxStreams: 2 });
-        accept(fixture, stamp(1, { stream: 'A' }), { message: 'a1' });
-        accept(fixture, stampBehind(3, 2, GAP_END_MS), { message: 'a3' });
-        accept(fixture, stamp(1, { stream: 'B' }), { message: 'b1' });
+        const fixture = startTwoStreamsAtCap(false);
         // Handed a3, the application causes stream C's first message to be accepted in the same turn.
         fixture.handOverListeners.push((message) => {
             if (message === 'a3') {

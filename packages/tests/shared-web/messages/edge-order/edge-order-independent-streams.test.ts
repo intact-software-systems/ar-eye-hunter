@@ -318,9 +318,7 @@ describe('edge order: hand-over, one stream at a time', () => {
         await Promise.all(delivered);
 
         expect(movesOf(bob)).toEqual([1, 3]);
-        expect(readEdgeOrderDrops(bob.page)).toEqual([
-            expect.objectContaining({ kind: 'edge-order-gap', fromPosition: 2, toPosition: 2, reason: 'held-message-expired' })
-        ]);
+        expect(readEdgeOrderDrops(bob.page)).toEqual([toGap(2, 'held-message-expired')]);
         expect(bob.page.messages.readUsage().edgeOrder.gaps).toBe(1);
     });
 
@@ -358,9 +356,7 @@ describe('edge order: hand-over, one stream at a time', () => {
         await vi.advanceTimersByTimeAsync(late.thirdExpiresAtMs - 1 + WAKE_LATE_BY_MS - Date.now());
 
         expect(movesOf(bob)).toEqual([1, 3]);
-        expect(readEdgeOrderDrops(bob.page)).toEqual([
-            expect.objectContaining({ kind: 'edge-order-gap', fromPosition: 2, toPosition: 2, reason: 'held-message-deadline' })
-        ]);
+        expect(readEdgeOrderDrops(bob.page)).toEqual([toGap(2, 'held-message-deadline')]);
     });
 
     it.each([
@@ -389,7 +385,7 @@ describe('edge order: hand-over, one stream at a time', () => {
 
             expect(movesOf(bob)).toEqual(moves);
             expect(readEdgeOrderDrops(bob.page)).toEqual([
-                expect.objectContaining({ kind: 'edge-order-gap', fromPosition: 2, toPosition: 2, reason: 'held-message-deadline' }),
+                toGap(2, 'held-message-deadline'),
                 ...expired
             ]);
         }
