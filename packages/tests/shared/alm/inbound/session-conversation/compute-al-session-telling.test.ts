@@ -26,7 +26,12 @@ function toConversation(arrivedSeqs: readonly number[]): ALSessionConversation {
         bufferedSeqs: [],
         updatedAtMs: 0,
         gaps: [],
-        arrived: arrivedSeqs.map((seq) => ({ seq, expiresAtMs: NOW_MS - 1, message: { senderId: 'sender', msgId: `copy-${seq}` } })),
+        arrived: arrivedSeqs.map((seq) => ({
+            seq,
+            expiresAtMs: NOW_MS - 1,
+            deliverableUntilMs: NOW_MS - 1,
+            message: { senderId: 'sender', msgId: `copy-${seq}` }
+        })),
         notices: [toNotice(9)]
     };
 }
