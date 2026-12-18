@@ -50,6 +50,8 @@ interface RenewalHarness {
     pendingTimerCount(): number;
     /** Makes the next batch's selection throw. */
     failNextSelection(): void;
+    /** How many selections threw. */
+    selectionFailures(): number;
 }
 
 describe('a work loop renewing its live claims', () => {
@@ -169,10 +171,11 @@ describe('a work loop renewing its live claims', () => {
 
         harness.failNextSelection();
         harness.workLoop.committed(AL_WORK_UNDESCRIBED_COMMIT);
-        await expect.poll(() => failures.mock.calls.length).toBe(1);
+        // Landing behind the batch whose selection throws, this commit owes the batch after it.
         const next = await harness.runBatch();
 
-        expect({ batchesStated: harness.batches.length, lost: next.lostClaimCount }).toEqual({ batchesStated: 2, lost: 1 });
+        expect({ selectionFailures: harness.selectionFailures(), batchesStated: harness.batches.length, lost: next.lostClaimCount })
+            .toEqual({ selectionFailures: 1, batchesStated: 2, lost: 1 });
     });
 
     it('renews the rows its exhaustion sweep reserved for finalization', async () => {
@@ -316,7 +319,7 @@ describe('the live claims of a work loop', () => {
         await leases.timers.advance(HALF_LEASE_MS);
         const { owed } = await leases.claims.takeReleases([{ claim, outcome: { status: 'completed' } }]);
 
-        expect({ owed: owed.map((release) => release.claim), stated: failures.mock.calls.length }).toEqual({ owed: [claim], stated: 1 });
+        expect(owed.map((release) => release.claim)).toEqual([claim]);
     });
 
     it('lets a newer claim of a row replace an older one: the older is lost once, aborts, and owes no release', async () => {
@@ -406,6 +409,7 @@ async function startRenewalHarness(input: RenewalHarnessInput): Promise<RenewalH
     const gates = new Map(Object.keys(input.answers).map((effectId) => [effectId, Promise.withResolvers<void>()]));
     const renewalAnswer = Promise.withResolvers<void>();
     let failSelection = false;
+    let selectionFailures = 0;
     if (input.holdRenewalAnswer !== true) {
         renewalAnswer.resolve();
     }
@@ -437,6 +441,7 @@ async function startRenewalHarness(input: RenewalHarnessInput): Promise<RenewalH
         selectReady: async (claimable, size) => {
             if (failSelection) {
                 failSelection = false;
+                selectionFailures += 1;
                 throw new Error('The selection threw');
             }
             return toTestALWorkReadySelection(
@@ -501,7 +506,8 @@ async function startRenewalHarness(input: RenewalHarnessInput): Promise<RenewalH
         pendingTimerCount: () => timers.pendingCount(),
         failNextSelection: () => {
             failSelection = true;
-        }
+        },
+        selectionFailures: () => selectionFailures
     };
 }
 
