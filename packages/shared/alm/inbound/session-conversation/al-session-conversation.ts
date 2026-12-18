@@ -5,6 +5,7 @@ import {
     AL_MESSAGE_RESOURCE_LIMITS
 } from '../../../al-contracts/al-message-resource-limits.ts';
 import type { ALOrderingTrackSnapshot, ALSeqRange } from '../../../al-contracts/al-runtime.ts';
+import { computeALSeqRangeDifference } from '../../../al-contracts/al-seq-range.ts';
 import {
     decodeALAdmissionArray,
     decodeALAdmissionCarrier,
@@ -183,6 +184,32 @@ export function toALSessionNotice(
     };
 }
 
+/**
+ * A record's notices with `added` stored beside `kept`: a sequence a notice already holds, told or being told, gets no
+ * second notice whatever the reason, so each skip is told once; what is left of an added range is stored in its parts.
+ * Every step that adds a notice stores its record's notices through this.
+ */
+export function toALSessionNoticesAdded(
+    kept: readonly ALSessionNotice[],
+    added: readonly ALSessionNotice[]
+): readonly ALSessionNotice[] {
+    const notices = added.reduce<readonly ALSessionNotice[]>(
+        (stored, notice) => [
+            ...stored,
+            ...stored
+                .reduce<readonly ALSeqRange[]>(
+                    (left, each) => computeALSeqRangeDifference(left, { from: each.fromSeq, to: each.throughSeq }),
+                    [{ from: notice.fromSeq, to: notice.throughSeq }]
+                )
+                .map((part) => ({ ...notice, fromSeq: part.from, throughSeq: part.to }))
+        ],
+        kept
+    );
+    const sorted = [...notices].sort((left, right) => left.fromSeq - right.fromSeq);
+    assertALSessionNoticesApart(sorted);
+    return sorted;
+}
+
 /** The notices of a stored position: none for the WS server's snapshot. */
 export function toALSessionNotices(snapshot: ALOrderingTrackSnapshot | undefined): readonly ALSessionNotice[] {
     return isALSessionConversation(snapshot) ? snapshot.notices : [];
@@ -326,6 +353,12 @@ function decodeNotices(value: unknown): readonly ALSessionNotice[] {
             telling: notice.telling === null ? null : decodeTelling(notice.telling)
         };
     });
+    assertALSessionNoticesApart(notices);
+    return notices;
+}
+
+/** A record's notices are ranges, lowest first and apart: what its decoder reads and every step that adds one keeps. */
+function assertALSessionNoticesApart(notices: readonly ALSessionNotice[]): void {
     if (
         notices.some((notice, index) =>
             notice.throughSeq < notice.fromSeq || notice.fromSeq <= (notices[index - 1]?.throughSeq ?? 0)
@@ -333,7 +366,6 @@ function decodeNotices(value: unknown): readonly ALSessionNotice[] {
     ) {
         throw new TypeError('Persisted conversation notices must be ranges, lowest first and apart');
     }
-    return notices;
 }
 
 function decodeTelling(value: unknown): ALSessionNoticeTelling {

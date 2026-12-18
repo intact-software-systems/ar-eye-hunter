@@ -10,6 +10,7 @@ import type { ALInboundMessageReference } from '../al-inbound-canonical-message.
 import type { ALInboundOrderingSkipReason } from './al-inbound-ordering-skip.ts';
 import {
     toALSessionNotice,
+    toALSessionNoticesAdded,
     type ALSessionArrived,
     type ALSessionConversation,
     type ALSessionConversationName,
@@ -99,7 +100,10 @@ export function computeALSessionArrival(input: ComputeALSessionArrivalInput): AL
                 ...toALSessionNewConversation(input.name, nowMs),
                 lastContiguousSeq: copy.seq,
                 arrived,
-                notices: copy.seq > 1 ? [toALSessionNotice({ from: 1, to: copy.seq - 1 }, 'started-here', copy)] : []
+                notices: toALSessionNoticesAdded(
+                    [],
+                    copy.seq > 1 ? [toALSessionNotice({ from: 1, to: copy.seq - 1 }, 'started-here', copy)] : []
+                )
             },
             openedGaps: [],
             releasableSeqs: [],
@@ -227,7 +231,7 @@ export function computeALSessionDue(input: ComputeALSessionDueInput): ALSessionD
         gaps,
         heldSeq: undefined,
         arrived: conversation.arrived,
-        notices: [...conversation.notices, ...toSkipNotices(conversation, skipped)],
+        notices: toALSessionNoticesAdded(conversation.notices, toSkipNotices(conversation, skipped)),
         letGoSeqs: [],
         liveSeqs: Object.keys(input.liveHeldWaitedSeqs).map(Number),
         completedThrough: input.completedThrough,
@@ -238,7 +242,8 @@ export function computeALSessionDue(input: ComputeALSessionDueInput): ALSessionD
     const forgotLooked = conversation.arrived.some((each) =>
         each.deliverableUntilMs <= nowMs && !settled.arrived.includes(each)
     );
-    const changed = asks.length > 0 || settled.notices.length > conversation.notices.length || forgotLooked;
+    const changed = asks.length > 0 || skipped.length > 0 || settled.notices.length > conversation.notices.length ||
+        forgotLooked;
     const next = changed ? settled : { ...settled, updatedAtMs: conversation.updatedAtMs };
     return {
         next,
@@ -354,7 +359,7 @@ interface SettledConversationInput {
     readonly heldSeq: number | undefined;
     /** Every copy stored and not yet known delivered, the arriving one too. */
     readonly arrived: readonly ALSessionArrived[];
-    /** The notices kept and those the step adds, in any order. */
+    /** The notices the record keeps, with those the step adds stored beside them (`toALSessionNoticesAdded`). */
     readonly notices: readonly ALSessionNotice[];
     /** The held copies a delivered copy's record says were sent to others: neither delivered nor told. */
     readonly letGoSeqs: readonly number[];
@@ -391,14 +396,14 @@ export function toALSessionSettled(
         updatedAtMs: input.nowMs,
         gaps: input.gaps.filter((gap) => gap.from > position),
         arrived: owed.filter((each) => !expired.includes(each) && !told(each.seq)),
-        notices: [
-            ...input.notices,
-            ...expired.map((each) =>
+        notices: toALSessionNoticesAdded(
+            input.notices,
+            expired.map((each) =>
                 toALSessionNotice({ from: each.seq, to: each.seq }, resolveALSessionGoneReason(each), {
                     carrier: input.carrier,
                     message: each.message
                 })
             )
-        ].sort((left, right) => left.fromSeq - right.fromSeq)
+        )
     };
 }

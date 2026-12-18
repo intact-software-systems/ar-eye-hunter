@@ -2,7 +2,12 @@ import type { ALDeliveryCarrier } from '../../../al-contracts/al-control-value-c
 import type { ALInboundMessageReference } from '../al-inbound-canonical-message.ts';
 import type { ALInboundResolvedDeliverySnapshot } from '../al-inbound-ordering-validation.ts';
 import type { ALInboundOrderingSkipReason } from './al-inbound-ordering-skip.ts';
-import { toALSessionNotice, type ALSessionConversation, type ALSessionNotice } from './al-session-conversation.ts';
+import {
+    toALSessionNotice,
+    toALSessionNoticesAdded,
+    type ALSessionConversation,
+    type ALSessionNotice
+} from './al-session-conversation.ts';
 
 /** How long a lane that claimed notices tells them alone: past it, another lane or tab tells them. */
 export const AL_SESSION_TELLING_LEASE_MS = 5_000;
@@ -125,14 +130,14 @@ export function toALSessionDropped(
     return {
         ...conversation,
         arrived: conversation.arrived.filter((each) => !seqs.has(each.seq)),
-        notices: [
-            ...conversation.notices,
-            ...input.dropped.map((each) =>
+        notices: toALSessionNoticesAdded(
+            conversation.notices,
+            input.dropped.map((each) =>
                 toALSessionNotice({ from: each.seq, to: each.seq }, input.reason, {
                     carrier: input.carrier,
                     message: each.message
                 })
             )
-        ].sort((left, right) => left.fromSeq - right.fromSeq)
+        )
     };
 }
