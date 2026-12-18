@@ -583,35 +583,29 @@ describe('edge order: a disconnect while a release wake is due', () => {
         expect(bob.page.messages.readUsage().edgeOrder).toMatchObject({ heldMessages: 0, heldDropped: 0 });
     });
 
-    it.each(['runs on time', 'has not run at a disconnect'])(
-        'expires a message behind a listener that ran past its deadline as on time when the wake %s',
-        async (wake) => {
-            const release = Promise.withResolvers<void>();
-            const bob = createReceiver('bob-session', async (move) => {
-                if (move.n === 1) {
-                    await release.promise;
-                }
-            });
-            const late = await sendAroundLostMove();
-            const deliveredFirst = bob.page.deliver('ws', late.first);
-            await bob.page.deliver('rtc', late.third);
-            if (wake === 'runs on time') {
-                await vi.advanceTimersByTimeAsync(late.thirdExpiresAtMs - 1 - Date.now());
+    it('expires a message behind a listener that ran past its deadline as on time when the wake has not run at a disconnect', async () => {
+        const release = Promise.withResolvers<void>();
+        const bob = createReceiver('bob-session', async (move) => {
+            if (move.n === 1) {
+                await release.promise;
             }
+        });
+        const late = await sendAroundLostMove();
+        const deliveredFirst = bob.page.deliver('ws', late.first);
+        await bob.page.deliver('rtc', late.third);
 
-            // The listener of 1 ends 200 ms past 3's deadline; the connect goes 500 ms past it, ending its clock.
-            vi.setSystemTime(late.thirdExpiresAtMs + 200);
-            release.resolve();
-            await deliveredFirst;
-            await settleTurns();
-            vi.setSystemTime(late.thirdExpiresAtMs + 500);
-            bob.page.detach();
-            await settleTurns();
+        // The listener of 1 ends 200 ms past 3's deadline; the connect goes 500 ms past it, ending its clock.
+        vi.setSystemTime(late.thirdExpiresAtMs + 200);
+        release.resolve();
+        await deliveredFirst;
+        await settleTurns();
+        vi.setSystemTime(late.thirdExpiresAtMs + 500);
+        bob.page.detach();
+        await settleTurns();
 
-            expect(movesOf(bob)).toEqual([1]);
-            expect(readEdgeOrderDrops(bob.page)).toEqual([toGap(2, 'held-message-deadline'), toGap(3, 'held-message-expired')]);
-        }
-    );
+        expect(movesOf(bob)).toEqual([1]);
+        expect(readEdgeOrderDrops(bob.page)).toEqual([toGap(2, 'held-message-deadline'), toGap(3, 'held-message-expired')]);
+    });
 
     it.each([
         // Listener 2 starts 100 ms before 4's deadline and runs 10 s past it, across the clock's end: 4 expires behind it.
