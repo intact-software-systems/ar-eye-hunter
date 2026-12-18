@@ -25,6 +25,8 @@ const PAGES: Mode = { storage: 'indexeddb', receivers: 'pages', forOthers: 0.15,
  * a first arrival whose record names a prior above a missing start. Lanes without repair seed 1, lanes for others seed
  * 21 and pages seed 5 are swept seeds with their drawn stages, kept because they fail when telling ignores another
  * lane's claim (without repair 1, pages 5) or a stored copy below a notice (for others 21, pages 5), as no other does.
+ * One seed 7 and pages seed 6 stage `retention-ends` alone: copies whose rows end before their lifetime, which no other
+ * case's copies do, and which only a look tells while nothing arrives.
  */
 const CASES: readonly SessionGapRuleCase[] = [
     { ...ONE, seed: 1, stages: ['quiet', 'refuses-commits', 'wake-ups-removed-while-closed', 'away-throttled', 'replaced'] },
@@ -32,6 +34,7 @@ const CASES: readonly SessionGapRuleCase[] = [
     { ...ONE, seed: 3, stages: ['reload-kept', 'away-listener', 'two-conversations'] },
     { ...ONE, seed: 4, stages: ['late-join'] },
     { ...ONE, seed: 6, stages: ['away-sender', 'reload-during-away'] },
+    { ...ONE, seed: 7, stages: ['retention-ends'] },
     { ...LANES_FOR_OTHERS, seed: 1, stages: ['sleep', 'wake-ups-removed-while-asleep', 'refuses-commits', 'away-failing'] },
     { ...LANES_FOR_OTHERS, seed: 2, stages: ['away-listener'] },
     { ...LANES_FOR_OTHERS, seed: 21, stages: ['quiet', 'refuses-commits', 'away-listener', 'two-conversations'] },
@@ -43,7 +46,8 @@ const CASES: readonly SessionGapRuleCase[] = [
     { ...PAGES, seed: 2, stages: ['sleep', 'wake-ups-expired-while-asleep', 'away-throttled', 'reload-during-away'] },
     { ...PAGES, seed: 3, stages: ['refuses-commits', 'away-sender', 'refused-at-delivery', 'closed-while-telling'] },
     { ...PAGES, seed: 4, stages: ['quiet', 'away-listener', 'two-conversations'] },
-    { ...PAGES, seed: 5, stages: ['quiet', 'refuses-commits', 'away-listener', 'refused-at-delivery', 'two-conversations'] }
+    { ...PAGES, seed: 5, stages: ['quiet', 'refuses-commits', 'away-listener', 'refused-at-delivery', 'two-conversations'] },
+    { ...PAGES, seed: 6, stages: ['retention-ends'] }
 ];
 
 // GAP_RULE_SEEDS=<n> runs n seeds of every mode from GAP_RULE_FIRST_SEED instead, each with stages drawn from its seed.

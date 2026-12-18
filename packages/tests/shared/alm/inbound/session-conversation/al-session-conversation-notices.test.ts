@@ -4,6 +4,7 @@ import type { ALMessage } from '@shared/al-contracts/al-contract.ts';
 import { createPassThroughIndexedDbOperationObserver } from '@shared/persistence/indexed-db-operation-observer.ts';
 
 import '../../../../setup-browser-indexeddb.ts';
+import type { ALRuntimeStoreRetentionConfig } from '@shared/alm/ALStoreRetention.ts';
 import {
     createInboundTestRuntime,
     createInboundTestStores,
@@ -39,6 +40,8 @@ interface NoticePageInput {
     readonly overrides?: AdmissionStoreOverrides;
     /** Absent, every copy is planned as the policy plans it. */
     readonly plan?: CreateInboundTestRuntimeInput['plan'];
+    /** Absent keeps the default retention. */
+    readonly retention?: ALRuntimeStoreRetentionConfig;
 }
 
 function createNoticePage(name: string, storage: InboundTestStorage, input: NoticePageInput = {}): NoticePage {
@@ -50,7 +53,8 @@ function createNoticePage(name: string, storage: InboundTestStorage, input: Noti
                 namespace: name,
                 storage,
                 observer: createPassThroughIndexedDbOperationObserver(),
-                dbName: `${name}-${crypto.randomUUID()}`
+                dbName: `${name}-${crypto.randomUUID()}`,
+                ...(input.retention === undefined ? {} : { retention: input.retention })
             }),
             input.overrides ?? {}
         ),
@@ -241,5 +245,36 @@ describe('a session whose page refuses a copy at its delivery and loses that com
         await runUntil(notices.page, 20_000);
 
         expect(notices.heard).toEqual([1, 'held-message-refused 2-2', 3]);
+    });
+});
+
+describe('a session whose page keeps a copy that names no lifetime for less time than the app takes to listen', () => {
+    // Its rows end at the page's retention while its lifetime never does; nothing arrives after it.
+    const retention = { durableEffectTtlMs: 500, bufferedMessageTtlMs: 20_000 };
+
+    it.each(STORAGES)('on %s, tells each copy lost once its rows end, with no further arrival', async (storage) => {
+        const notices = createNoticePage(`notices-retention-ended-${storage}`, storage, { retention });
+        notices.listening = false;
+        await admit(notices.page, { seq: 1, priorSeq: 0, ttlMs: null });
+        await admit(notices.page, { seq: 2, priorSeq: 1, ttlMs: null });
+        await runUntil(notices.page, 1_000);
+        notices.listening = true;
+        await runUntil(notices.page, 5_000);
+
+        expect(notices.heard).toEqual(['held-message-lost 1-1', 'held-message-lost 2-2']);
+    });
+
+    // 2 is held behind 1 longer than the page keeps a delivery, and released when 1 arrives: its time counts from there.
+    it.each(STORAGES)('on %s, tells a held copy lost once its release ends, not its hold', async (storage) => {
+        const notices = createNoticePage(`notices-release-ended-${storage}`, storage, { retention });
+        notices.listening = false;
+        await admit(notices.page, { seq: 2, priorSeq: 1, ttlMs: null });
+        await runUntil(notices.page, 3_000);
+        await admit(notices.page, { seq: 1, priorSeq: 0 });
+        await runUntil(notices.page, 4_000);
+        notices.listening = true;
+        await runUntil(notices.page, 8_000);
+
+        expect(notices.heard).toEqual([1, 'held-message-lost 2-2']);
     });
 });

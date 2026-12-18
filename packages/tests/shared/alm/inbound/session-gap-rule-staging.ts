@@ -13,6 +13,8 @@ import { session, withoutRepair, type SessionCopy } from './session-copies.ts';
  * - `wake-ups-*`: while a gap is open, every work row waiting for a later time is removed or expired while every page
  *   is closed (5 to 120 s) or the page sleeps (30 to 600 s). Losing one may cost time, never the conversation.
  * - `replaced`: a gap opens below two latest-wins copies of one key, the lower of them replaced while held.
+ * - `retention-ends`: the page keeps a delivery for a second; after the schedule, two copies that name no lifetime
+ *   arrive in order while the app does not listen until that second passed, and nothing arrives once it listens.
  * - `away-*`: the disturbance after the schedule, with a gap open from its start; `reload-during-away` reloads the
  *   first page, stores kept, at a drawn point of it.
  *   - `listener`: no one listens, past the short track lifetime this stage draws, while the sender sends one copy in
@@ -39,6 +41,7 @@ export type Stage =
     | 'wake-ups-removed-while-asleep'
     | 'wake-ups-expired-while-asleep'
     | 'replaced'
+    | 'retention-ends'
     | 'away-listener'
     | 'away-sender'
     | 'away-throttled'

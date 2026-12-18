@@ -22,6 +22,7 @@ const FAULTS = {
     'delivered-and-told': 'a delivered sequence was also told',
     'told-twice': 'a sequence, or a start, was told twice',
     'passed-untold': 'the position passed one of its own sequences that was neither delivered nor told',
+    'stored-untold': 'a stored copy was neither delivered nor told while the app listened for 10.5 s and nothing arrived',
     'refused-untold': 'a sequence refused at delivery was never told',
     'start-untold': 'a store life started above 1 without telling where',
     'wrong-start': 'a start named other sequences than 1 through the one before the start',
@@ -250,6 +251,16 @@ function toOpenSeqs(position: ALOrderingTrackSnapshot): readonly number[] {
         { length: Math.max(...position.bufferedSeqs) - position.lastContiguousSeq - 1 },
         (_, offset) => position.lastContiguousSeq + 1 + offset
     ).filter((seq) => !position.bufferedSeqs.includes(seq));
+}
+
+/** After the app listened for as long as a gap may wait while nothing arrived: each copy of `seqs` was delivered or told. */
+export function checkStoredTold(state: CaseState, conversation: Conversation, seqs: readonly number[]): void {
+    const passed = (seq: number) =>
+        conversation.told.some((event) => event.seq === seq) ||
+        state.delivered.some((each) => each.orderingKey === conversation.orderingKey && each.seq === seq);
+    if (!seqs.every(passed)) {
+        state.faults.add('stored-untold');
+    }
 }
 
 /** A page handed its app a copy, which must come after every sequence of its own below it was delivered or told. */

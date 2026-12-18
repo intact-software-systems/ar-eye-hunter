@@ -4,7 +4,7 @@ import { vi } from 'vitest';
 import { EntityStatus } from '@shared/queuebox/ResourceEntry.ts';
 
 import { session } from './session-copies.ts';
-import { createStoreLife, GAP_END_LIMIT_MS, toOutcomeFaults, type Conversation } from './session-gap-rule-checks.ts';
+import { checkStoredTold, createStoreLife, GAP_END_LIMIT_MS, toOutcomeFaults, type Conversation } from './session-gap-rule-checks.ts';
 import {
     admitCopy,
     closePages,
@@ -13,6 +13,7 @@ import {
     openPages,
     readFinalPositions,
     REFUSED_KEY,
+    RETENTION_ENDS_MS,
     settleAndLook,
     START_MS,
     toStores,
@@ -35,6 +36,9 @@ export async function runSessionGapRuleCase(input: SessionGapRuleCase): Promise<
     await runSchedule(run);
     if (staging.stages.has('replaced')) {
         await runReplaced(run);
+    }
+    if (staging.stages.has('retention-ends')) {
+        await runRetentionEnds(run);
     }
     if (staging.away !== undefined) {
         await runAway(run, staging.away);
@@ -168,6 +172,30 @@ async function runReplaced(run: CaseRun): Promise<void> {
     }
 }
 
+/**
+ * Two copies in order that name no lifetime, while the app does not listen until the page's retention of their
+ * deliveries passed; then runs while it listens and nothing arrives, for as long as a gap may wait.
+ */
+async function runRetentionEnds(run: CaseRun): Promise<void> {
+    run.state.listening = false;
+    const firstSeqs = run.sent.map((conversation) => conversation.lastSeq + 1);
+    await admitInOrder(run, { lost: 0, ttlMs: null });
+    await admitInOrder(run, { lost: 0, ttlMs: null });
+    for (let ms = 0; ms <= RETENTION_ENDS_MS; ms += STEP_MS) {
+        vi.setSystemTime(Date.now() + STEP_MS);
+        await settleAndLook(run);
+    }
+    run.state.listening = true;
+    for (let second = 0; second * 1_000 <= GAP_END_LIMIT_MS; second += 1) {
+        vi.setSystemTime(Date.now() + 1_000);
+        await settleAndLook(run);
+    }
+    if (run.sent.every((conversation) => conversation.lives.at(-1)!.arrivedAtMs.has(conversation.lastSeq))) {
+        run.state.fired.add('retention-ends');
+    }
+    run.sent.forEach((conversation, index) => checkStoredTold(run.state, conversation, [firstSeqs[index]!, conversation.lastSeq]));
+}
+
 const AWAY_STEP_MS: Readonly<Record<Away['kind'], number>> = { listener: 2_000, sender: 5_000, throttled: 60_000, failing: 5_000 };
 const AWAY_SEND_EVERY_MS = 10_000;
 
@@ -230,7 +258,8 @@ async function openAway(run: CaseRun, away: Away): Promise<void> {
 interface InOrderCopy {
     /** How many copies before it the page never receives. */
     readonly lost: number;
-    readonly ttlMs?: number;
+    /** Absent, a minute; `null`, the copy names no lifetime. */
+    readonly ttlMs?: number | null;
     readonly supersedenceKey?: string;
 }
 
@@ -238,8 +267,8 @@ interface InOrderCopy {
 async function admitInOrder(run: CaseRun, sent: InOrderCopy): Promise<void> {
     for (const conversation of run.sent) {
         const seq = conversation.lastSeq + 1 + sent.lost;
-        const ttlMs = sent.ttlMs ?? 60_000;
-        conversation.ttlMsBySeq.set(seq, ttlMs);
+        const ttlMs = sent.ttlMs === undefined ? 60_000 : sent.ttlMs;
+        conversation.ttlMsBySeq.set(seq, ttlMs ?? Infinity);
         if (sent.supersedenceKey !== undefined) {
             conversation.replaceable.add(seq);
         }

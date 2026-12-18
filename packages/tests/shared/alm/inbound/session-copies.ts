@@ -11,7 +11,8 @@ export interface SessionCopy {
     /** The sequence the copy's record names as this session's prior. */
     readonly priorSeq: number;
     readonly supersedenceKey?: string;
-    readonly ttlMs?: number;
+    /** Absent, a minute; `null`, the copy names no lifetime. */
+    readonly ttlMs?: number | null;
     /** Absent, the channel's default, `volatile`. */
     readonly durability?: 'local-inbox';
 }
@@ -28,7 +29,7 @@ export function session(copy: SessionCopy): ALMessage {
         options: {
             ack: 'none',
             reliability: 'at-least-once',
-            ttlMs: copy.ttlMs ?? 60_000,
+            ...(copy.ttlMs === null ? {} : { ttlMs: copy.ttlMs ?? 60_000 }),
             qos: {
                 ...(copy.supersedenceKey === undefined ? {} : { supersedence: { algo: 'latest-wins', opts: { supersedenceKey: copy.supersedenceKey } } }),
                 ...(copy.durability === undefined ? {} : { durability: { algo: copy.durability } })

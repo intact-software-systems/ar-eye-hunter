@@ -118,6 +118,9 @@ function toTrackKey(orderingKey: string): string {
     return toALOrderingTrackKey(session({ orderingKey, seq: 1, priorSeq: 0 }))!;
 }
 
+/** How long a page of `retention-ends` keeps a delivery. */
+export const RETENTION_ENDS_MS = 1_000;
+
 /** A store life's stores: the first, then fresh ones after each reload that keeps none. */
 export function toStores(input: SessionGapRuleCase, staging: Staging, life: number): ALInboundRuntimeStores {
     const name = `gap-rule-${input.storage}-${input.receivers}-${input.seed}-${life}`;
@@ -126,7 +129,8 @@ export function toStores(input: SessionGapRuleCase, staging: Staging, life: numb
         storage: input.storage,
         observer: createPassThroughIndexedDbOperationObserver(),
         dbName: name,
-        orderingTrackTtlMs: staging.trackTtlMs
+        orderingTrackTtlMs: staging.trackTtlMs,
+        ...(staging.stages.has('retention-ends') ? { retention: { durableEffectTtlMs: RETENTION_ENDS_MS } } : {})
     });
 }
 
