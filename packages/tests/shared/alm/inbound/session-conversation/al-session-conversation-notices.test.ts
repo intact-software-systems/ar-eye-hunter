@@ -8,6 +8,7 @@ import type { ALRuntimeStoreRetentionConfig } from '@shared/alm/ALStoreRetention
 import {
     createInboundTestRuntime,
     createInboundTestStores,
+    INBOUND_TEST_SENDER_PEER_ID,
     INBOUND_TEST_SOURCE,
     runInboundWorkDueNow,
     type CreateInboundTestRuntimeInput,
@@ -297,5 +298,42 @@ describe('a session whose page keeps a copy that names no lifetime for less time
 
         expect(notices.heard).toEqual([1]);
         expect(reads.trackKeys).toEqual([]);
+    });
+});
+
+describe('a session that records a copy from a second carrier on a released copy\'s slot', () => {
+    // 2 names no lifetime and asks a receipt; held behind 1, released when 1 arrives, its release row ends 500 ms later.
+    // A copy of 2 over WS after the release is recorded on its slot, which must not outlive the release row it names.
+    const retention = { durableEffectTtlMs: 500, bufferedMessageTtlMs: 20_000 };
+
+    it.each(STORAGES)('on %s, tells it lost once its release ends, reading the track on no wake after', async (storage) => {
+        const reads = { trackKeys: [] as string[] };
+        const notices = createNoticePage(`notices-recorded-on-release-${storage}`, storage, {
+            retention,
+            overrides: {
+                readOrderingTrack: async (read, input) => {
+                    reads.trackKeys.push(input.trackKey);
+                    return await read(input);
+                }
+            }
+        });
+        notices.listening = false;
+        const held = session({ orderingKey: 'chat', seq: 2, priorSeq: 1, ttlMs: null, receipted: true });
+        await notices.page.runtime.admitIncomingMessage(held, { kind: 'rtc-peer', peerId: INBOUND_TEST_SENDER_PEER_ID });
+        await runUntil(notices.page, 1_000);
+        await admit(notices.page, { seq: 1, priorSeq: 0 });
+        await runUntil(notices.page, 1_250);
+        await notices.page.runtime.admitIncomingMessage(held, INBOUND_TEST_SOURCE);
+        await runUntil(notices.page, 2_000);
+        reads.trackKeys.length = 0;
+        for (let atMs = 2_000; atMs <= 3_000; atMs += 10) {
+            vi.setSystemTime(T0 + atMs);
+            await runInboundWorkDueNow(notices.page);
+        }
+        expect(reads.trackKeys).toEqual([]);
+        notices.listening = true;
+        await runUntil(notices.page, 6_000);
+
+        expect(notices.heard).toEqual([1, 'held-message-lost 2-2']);
     });
 });

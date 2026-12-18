@@ -15,6 +15,8 @@ export interface SessionCopy {
     readonly ttlMs?: number | null;
     /** Absent, the channel's default, `volatile`. */
     readonly durability?: 'local-inbox';
+    /** Whether the sender asks this session for a receipt; absent, it asks none. */
+    readonly receipted?: boolean;
 }
 
 /** The sender's room copy at `seq` of the conversation `orderingKey`, frozen to this session, its record naming `priorSeq` as this session's prior. */
@@ -27,7 +29,7 @@ export function session(copy: SessionCopy): ALMessage {
         typeId: 'chat.message.v1',
         resource: { text: String(copy.seq) },
         options: {
-            ack: 'none',
+            ack: copy.receipted === true ? 'receiver' : 'none',
             reliability: 'at-least-once',
             ...(copy.ttlMs === null ? {} : { ttlMs: copy.ttlMs ?? 60_000 }),
             qos: {
