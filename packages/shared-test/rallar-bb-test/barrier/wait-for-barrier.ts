@@ -1,3 +1,4 @@
+import type { LayoutObservation } from '../distributed-artifact-analysis/mixed-rtc/qualification/compute-layout-agreement.ts';
 import type {
     RallarBlackBoxTestBarrierCommand,
     RallarBlackBoxTestCommandOutcome,
@@ -22,6 +23,7 @@ type BarrierCommandWithId = RallarBlackBoxTestBarrierCommand & Readonly<{ comman
 
 export interface WaitForBarrierInput extends Omit<WaitForEventInput, 'command'> {
     readonly command: BarrierCommandWithId;
+    readonly layout?: LayoutObservation;
     readonly reserveBarrier: (barrierId: string) => boolean;
     readonly recordEvent: (event: RallarBlackBoxTestRuntimeEventInput) => void;
 }
@@ -45,7 +47,7 @@ export async function waitForBarrier(input: WaitForBarrierInput): Promise<Rallar
     const waited = await waitForEvent({
         ...input,
         historyStart,
-        publishAfterSubscription: () => input.recordEvent(toBarrierArrivedEvent(command)),
+        publishAfterSubscription: () => input.recordEvent(toBarrierArrivedEvent(command, input.layout)),
         command: {
             kind: 'wait',
             commandId: command.commandId,
@@ -94,7 +96,7 @@ function toBarrierOutcome(
     }
     return {
         status: 'ok',
-        value: { barrierId: command.barrierId, outcome: 'released', arrivedAgentIds: resolution.arrivedAgentIds },
+        value: { barrierId: command.barrierId, ...resolution },
         nextStatus: input.currentStatus()
     };
 }

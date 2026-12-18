@@ -12,6 +12,7 @@ import {
     QRtcSignalingTransport,
     QRtcSignalingTransportInput
 } from './qrtc-signaling-contracts.ts';
+import { recordRtcSignalTransport, type RtcSignalingDiagnostics } from './rtc-signaling-diagnostics.ts';
 
 /** What one admission of a signaling message means for the peer that is waiting on it. */
 type SignalAdmissionOutcome = 'accepted' | 'retryable' | 'terminal';
@@ -30,6 +31,7 @@ export class WsRtcSignalingTransportUsingWsQBox implements QRtcSignalingTranspor
     public readonly typeId: string;
     private readonly creationEpochMs: () => number;
     private readonly wakeOutbox?: () => void;
+    private signalingDiagnostics: RtcSignalingDiagnostics | undefined;
 
     constructor(
         qbox: WsQueueBoxClientService,
@@ -44,6 +46,7 @@ export class WsRtcSignalingTransportUsingWsQBox implements QRtcSignalingTranspor
     }
 
     connect(input: QRtcSignalingTransportInput): Promise<void> {
+        this.signalingDiagnostics = input.signalingDiagnostics;
         this.registerSocketLifecycle(input);
         this.registerInboxReceiver(input);
         return this.qbox.socket.connect();
@@ -114,7 +117,7 @@ export class WsRtcSignalingTransportUsingWsQBox implements QRtcSignalingTranspor
                 resource: payload
             }
         );
-        const admitted = await this.admitSignal(message);
+        const admitted = await this.admitSignal(message, payload);
         if (toSignalAdmissionOutcome(admitted.verdict) === 'accepted') {
             return;
         }
@@ -122,14 +125,34 @@ export class WsRtcSignalingTransportUsingWsQBox implements QRtcSignalingTranspor
             throw toSignalAdmissionError(admitted);
         }
         await pauseFor(SIGNAL_ADMISSION_RETRY_DELAY_MS);
-        const readmitted = await this.admitSignal(message);
+        const readmitted = await this.admitSignal(message, payload);
         if (toSignalAdmissionOutcome(readmitted.verdict) !== 'accepted') {
             throw toSignalAdmissionError(readmitted);
         }
     }
 
-    private async admitSignal(message: ALMessage): Promise<ALOutboundEnqueueResult> {
-        const result = await this.qbox.enqueueOutboxIfAbsent(message);
+    private async admitSignal(message: ALMessage, payload: QRtcSignalingMessage): Promise<ALOutboundEnqueueResult> {
+        const diagnostics = this.signalingDiagnostics;
+        if (diagnostics) {
+            recordRtcSignalTransport(diagnostics, payload, { disposition: 'submission', id: message.id });
+        }
+        let result: ALOutboundEnqueueResult;
+        try {
+            result = await this.qbox.enqueueOutboxIfAbsent(message);
+        }
+        catch (error) {
+            if (diagnostics) {
+                recordRtcSignalTransport(diagnostics, payload, { disposition: 'submission-error', id: message.id });
+            }
+            throw error;
+        }
+        if (diagnostics) {
+            recordRtcSignalTransport(diagnostics, payload, {
+                disposition: 'admission',
+                admission: result.verdict.kind,
+                id: message.id
+            });
+        }
         if (hasALDeliveryDurableWork(result.verdict)) {
             this.wakeOutbox?.();
         }

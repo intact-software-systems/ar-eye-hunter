@@ -24,7 +24,12 @@ import {
     type ControlCommandIssue
 } from './control-command-issue.ts';
 import { validateAssertControlCommand } from './validate-assert-control-command.ts';
-import { validateBarrierControlCommand } from './validate-barrier-control-command.ts';
+import {
+    recipeChildScope,
+    terminalBarrierIssue,
+    validateBarrierControlCommand,
+    type CommandScope
+} from './validate-barrier-control-command.ts';
 import {
     validateAllowedFields,
     validateBooleanField,
@@ -85,8 +90,15 @@ const REQUIRED_FIELDS_WITH_OWN_MESSAGE: {
 };
 const UNSUPPORTED_COMMAND_ISSUE = toControlCommandIssue('Command must be an object with a supported kind.');
 
+interface CommandPosition {
+    readonly depth: number;
+    readonly scope: CommandScope;
+}
+
 export function validateRallarBlackBoxTestCommand(value: unknown): ControlCommandValidationResult {
-    const issues = isJsonRecordValue(value) ? validateCommandRecord(value, 0) : [UNSUPPORTED_COMMAND_ISSUE];
+    const issues = isJsonRecordValue(value)
+        ? validateCommandRecord(value, { depth: 0, scope: 'root' })
+        : [UNSUPPORTED_COMMAND_ISSUE];
     if (issues.length === 0) {
         return { ok: true };
     }
@@ -98,13 +110,16 @@ export function validateRallarBlackBoxTestCommand(value: unknown): ControlComman
         : { ok: false, error, messages, issues: validationIssues };
 }
 
-function validateCommandRecord(command: RallarBlackBoxTestRecord, depth: number): readonly ControlCommandIssue[] {
+function validateCommandRecord(
+    command: RallarBlackBoxTestRecord,
+    position: CommandPosition
+): readonly ControlCommandIssue[] {
     const kind = command.kind;
     if (!isCommandKind(kind)) {
         return [UNSUPPORTED_COMMAND_ISSUE];
     }
     const maxDepth = RALLAR_BLACK_BOX_TEST_COMPOSITE_LIMITS.maxDepth;
-    if (depth > maxDepth) {
+    if (position.depth > maxDepth) {
         return [toControlCommandIssue(`Command exceeds max composite depth ${maxDepth}.`)];
     }
     const fields: RallarBlackBoxCommandFieldSet = RALLAR_BLACK_BOX_COMMAND_FIELDS[kind];
@@ -120,7 +135,7 @@ function validateCommandRecord(command: RallarBlackBoxTestRecord, depth: number)
     return [
         ...shapeIssues,
         ...validateRequiredFields({ record: command, fields, path: kind, ownMessageFields }),
-        ...validateCommandKindFields(command, kind, depth)
+        ...validateCommandKindFields(command, kind, position)
     ];
 }
 
@@ -153,15 +168,16 @@ function validateBaseFields(command: RallarBlackBoxTestRecord): readonly Control
 function validateCommandKindFields(
     command: RallarBlackBoxTestRecord,
     kind: ControlCommandKind,
-    depth: number
+    position: CommandPosition
 ): readonly ControlCommandIssue[] {
+    const { depth, scope } = position;
     switch (kind) {
         case 'configure':
             return validateObjectField(command, 'config', kind);
         case 'recipe.load':
-            return validateInlineRecipe(command, `${kind}.recipe`, depth);
+            return validateInlineRecipe(command, `${kind}.recipe`, position);
         case 'recipe.run':
-            return command.recipe === undefined ? [] : validateInlineRecipe(command, `${kind}.recipe`, depth);
+            return command.recipe === undefined ? [] : validateInlineRecipe(command, `${kind}.recipe`, position);
         case 'recipe.cancel':
             return [
                 ...validateStringField(command, 'reason', kind),
@@ -178,8 +194,10 @@ function validateCommandKindFields(
             return validateWaitControlCommand(command);
         case 'assert':
             return validateAssertControlCommand(command);
-        case 'barrier':
-            return validateBarrierControlCommand(command);
+        case 'barrier': {
+            const issue = terminalBarrierIssue(command, scope);
+            return issue ? [toControlCommandIssue(issue)] : validateBarrierControlCommand(command);
+        }
         case 'health':
             return validateBooleanField(command, 'includeRtcDiagnostics', kind);
         case 'close':
@@ -240,7 +258,7 @@ function validateServiceCommandFields(
 function validateInlineRecipe(
     command: RallarBlackBoxTestRecord,
     path: string,
-    depth: number
+    position: CommandPosition
 ): readonly ControlCommandIssue[] {
     const recipe = command.recipe;
     if (!isJsonRecordValue(recipe)) {
@@ -248,7 +266,10 @@ function validateInlineRecipe(
     }
     return [
         ...validateRecipeFields(recipe, path),
-        ...validateCommandList(recipe, `${path}.commands`, depth)
+        ...validateCommandList(recipe, `${path}.commands`, {
+            depth: position.depth,
+            scope: recipeChildScope(position.scope)
+        })
     ];
 }
 
@@ -302,13 +323,13 @@ function validateCompositeCommandList(
     const commands = parent.commands;
     return Array.isArray(commands) && commands.length === 0
         ? [toControlCommandIssue(`${path} requires at least one command.`)]
-        : validateCommandList(parent, path, depth + 1);
+        : validateCommandList(parent, path, { depth: depth + 1, scope: 'nested' });
 }
 
 function validateCommandList(
     parent: RallarBlackBoxTestRecord,
     path: string,
-    depth: number
+    position: CommandPosition
 ): readonly ControlCommandIssue[] {
     const commands = parent.commands;
     if (!Array.isArray(commands)) {
@@ -317,7 +338,7 @@ function validateCommandList(
     return commands.flatMap((child, index) =>
         toPrefixedControlCommandIssues(
             `${path}[${index}]`,
-            isJsonRecordValue(child) ? validateCommandRecord(child, depth) : [UNSUPPORTED_COMMAND_ISSUE]
+            isJsonRecordValue(child) ? validateCommandRecord(child, position) : [UNSUPPORTED_COMMAND_ISSUE]
         )
     );
 }

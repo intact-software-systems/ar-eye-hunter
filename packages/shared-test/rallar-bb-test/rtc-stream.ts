@@ -1,5 +1,6 @@
 import type { RallarMessagePayload } from '@shared-web/browser/messages/rallar-message-contracts.ts';
-import { computeNearestRank } from '@shared/measurement/compute-nearest-rank.ts';
+
+import { computeNearestRank } from '../../shared/measurement/compute-nearest-rank.ts';
 
 import type {
     RallarBlackBoxTestRtcStreamCommand,

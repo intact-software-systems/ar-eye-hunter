@@ -1,0 +1,259 @@
+import { execFile } from 'node:child_process';
+import { readFile, writeFile } from 'node:fs/promises';
+import { join } from 'node:path';
+
+import type { JsonComparisonObject } from '../../../packages/shared-test/json-compare/compare-json-values.ts';
+import {
+    isMeasuredKnownRoute,
+    type FleetIceReport
+} from '../../../packages/shared-test/rallar-bb-test/distributed-artifact-analysis/mixed-rtc/compute-fleet-ice-report.ts';
+import {
+    computeFleetReceipts,
+    type FleetReport
+} from '../../../packages/shared-test/rallar-bb-test/distributed-artifact-analysis/mixed-rtc/compute-fleet-receipts.ts';
+import type { MixedRoster } from '../../../packages/shared-test/rallar-bb-test/distributed-artifact-analysis/mixed-rtc/compute-mixed-fleet.ts';
+import {
+    computeMixedRtcReceipts,
+    type MixedRtcReceipts
+} from '../../../packages/shared-test/rallar-bb-test/distributed-artifact-analysis/mixed-rtc/compute-mixed-rtc-receipts.ts';
+import {
+    mixedRtcRoomScope,
+    validateMixedRtcRunId
+} from '../../../packages/shared-test/rallar-bb-test/distributed-artifact-analysis/mixed-rtc/mixed-rtc-pair.ts';
+import { Either } from '../../../packages/shared/resilience/Either.ts';
+import { TryWithPolicy } from '../../../packages/shared/resilience/try-with-policy.ts';
+
+import { readIceSamples, writeFleetIce } from './github-shards/read-ice-samples.ts';
+import type { MixedRtcAgent } from './join-mixed-rtc-agent.ts';
+import {
+    readControl,
+    readEvidence,
+    readHostedEvidence,
+    type CollectionFailure,
+    type HostedControl
+} from './read-hosted-evidence.ts';
+
+export interface HostedJob extends HostedControl {
+    readonly directory: string;
+}
+
+export interface HostedRecipeConfig extends HostedJob {
+    readonly host: string;
+    readonly user: string;
+}
+
+export interface HostedRecipeOutcome {
+    readonly stage: 'readiness' | 'controller' | 'evidence' | 'delivery' | 'ice' | 'complete';
+    readonly controllerSucceeded: boolean | undefined;
+    readonly collectionFailure: CollectionFailure | undefined;
+}
+
+type FleetReceipts = FleetReport & FleetIceReport;
+
+// Browser startup, readiness, SSH and evidence share one clock. The pilot can expire before the shell ceiling.
+export const MIXED_RTC_PILOT_TIMEOUT_MS = 480_000;
+const controllerTimeoutSeconds = MIXED_RTC_PILOT_TIMEOUT_MS / 1_000 - 20;
+
+class WaitingForFleet extends Error {}
+
+export async function runHostedRecipe(
+    config: HostedRecipeConfig,
+    agents: readonly MixedRtcAgent[]
+): Promise<HostedRecipeOutcome> {
+    const remote = config.roster.cloudflare.length;
+    const budgetMs = remote > 15 ? 300000 : remote === 15 ? 240000 : 165000;
+    const deadline = performance.now() + budgetMs;
+    const policy = TryWithPolicy.defaults().maxAttempts(300).maxElapsedMsecs(budgetMs).maxRetryIntervalMsecs(1500)
+        .retryIf((error) => error instanceof WaitingForFleet && !config.signal.aborted);
+    const ready = await policy.run(() => readFleetReadiness(config, deadline));
+    let controllerSucceeded: boolean | undefined;
+    try {
+        if (ready && performance.now() < deadline) {
+            controllerSucceeded = await startController(config, deadline);
+        }
+    }
+    catch {
+        return { stage: 'controller', controllerSucceeded: undefined, collectionFailure: undefined };
+    }
+    if (controllerSucceeded === undefined) {
+        return { stage: 'readiness', controllerSucceeded, collectionFailure: undefined };
+    }
+
+    const samples = await readIceSamples(config, agents);
+    if (!samples) {
+        return { stage: 'evidence', controllerSucceeded, collectionFailure: undefined };
+    }
+    const collected = await collectReceipts(config, samples, controllerSucceeded);
+    return collected.fold<HostedRecipeOutcome>(
+        (collectionFailure) => ({ stage: 'evidence', controllerSucceeded, collectionFailure }),
+        (receipts) => ({
+            stage: resolveRunStage(controllerSucceeded, receipts),
+            controllerSucceeded,
+            collectionFailure: undefined
+        })
+    );
+}
+
+async function collectReceipts(
+    config: HostedRecipeConfig,
+    samples: readonly JsonComparisonObject[],
+    controllerSucceeded: boolean
+): Promise<Either<CollectionFailure, MixedRtcReceipts | FleetReceipts>> {
+    const { roster, runId, directory } = config;
+    const pair = roster.github.length + roster.cloudflare.length === 2;
+    let step: CollectionFailure['step'] = 'report-analysis';
+    try {
+        const recorded = pair ? undefined : await writeFleetIce(config, samples);
+        if (recorded?.left) {
+            return Either.ofLeft(recorded.left);
+        }
+        const ice = recorded?.right;
+        let receipts: MixedRtcReceipts | FleetReceipts;
+        let failure: CollectionFailure | undefined;
+        if (!ice) {
+            const results = await readEvidence(config, 'results');
+            if (results.left) {
+                return Either.ofLeft(results.left);
+            }
+            receipts = computeMixedRtcReceipts(runId, results.right!, samples);
+        }
+        else {
+            const evidence = await readHostedEvidence(config, controllerSucceeded);
+            failure = evidence.failure;
+            const report = computeFleetReceipts({ runId, roster, rows: evidence.rows, events: evidence.events });
+            if (
+                failure && !report.ready &&
+                !report.commandOnly.some((peer) =>
+                    peer.recipe.status !== 'missing' || peer.steps.some((step) => step.status !== 'missing')
+                )
+            ) {
+                return Either.ofLeft(failure);
+            }
+            receipts = { ...report, ...ice };
+        }
+
+        step = 'receipts-write';
+        const artifact = failure
+            ? { runId, ...receipts, passed: false, incomplete: true, collectionFailure: failure }
+            : { runId, ...receipts };
+        await writeFile(join(directory, 'receipts.json'), JSON.stringify(artifact), { flag: 'wx' });
+        return failure ? Either.ofLeft(failure) : Either.ofRight(receipts);
+    }
+    catch {
+        return Either.ofLeft({ step, httpStatus: undefined });
+    }
+}
+
+function resolveRunStage(
+    controllerSucceeded: boolean,
+    receipts: MixedRtcReceipts | FleetReceipts
+): HostedRecipeOutcome['stage'] {
+    if (!controllerSucceeded) {
+        return 'controller';
+    }
+    if (!receipts.passed) {
+        return 'delivery';
+    }
+    const measured = receipts.observations.some(isMeasuredKnownRoute);
+    return measured ? 'complete' : 'ice';
+}
+
+export function computeMixedRosterState(
+    runId: string,
+    snapshot: JsonComparisonObject,
+    roster: MixedRoster
+): 'ready' | 'waiting' | 'invalid' {
+    if (!snapshot || snapshot.runId !== runId || !Array.isArray(snapshot.agents)) {
+        return 'invalid';
+    }
+    const expected = new Map<string, string>([
+        ...roster.github.map((id) => [id, 'github-actions'] as const),
+        ...roster.cloudflare.map((id) => [id, 'cloudflare'] as const)
+    ]);
+    let connected = 0;
+    for (const agent of snapshot.agents) {
+        const provider = expected.get(agent?.agentId);
+        if (!provider || agent.runId !== runId) {
+            return 'invalid';
+        }
+        expected.delete(agent.agentId);
+        if (agent.connected !== true || !agent.identity) {
+            continue;
+        }
+        const identity = agent.identity;
+        if (
+            identity.groupId !== runId || identity.applicationId !== mixedRtcRoomScope.applicationId ||
+            identity.workspaceId !== mixedRtcRoomScope.workspaceId ||
+            identity.provider !== provider
+        ) {
+            return 'invalid';
+        }
+        connected++;
+    }
+    return connected === roster.github.length + roster.cloudflare.length ? 'ready' : 'waiting';
+}
+
+async function readFleetReadiness(config: HostedRecipeConfig, deadline: number): Promise<boolean> {
+    const remainingMs = Math.floor(deadline - performance.now());
+    if (remainingMs <= 0) {
+        return false;
+    }
+    const response = await readControl(config, '', Math.min(15000, remainingMs));
+    if (!response.ok) {
+        await response.body?.cancel().catch(() => undefined);
+        if (response.status === 404) {
+            throw new WaitingForFleet();
+        }
+        return false;
+    }
+    const state = computeMixedRosterState(config.runId, await response.json(), config.roster);
+    if (state === 'waiting') {
+        throw new WaitingForFleet();
+    }
+    return state === 'ready';
+}
+
+async function startController(config: HostedRecipeConfig, deadline: number): Promise<boolean | undefined> {
+    const { runId, signal } = config;
+    if (validateMixedRtcRunId(runId).length) {
+        return false;
+    }
+    const manifest = await readFile(join(config.directory, 'manifest.json'));
+    const command = [
+        'set -eu',
+        'umask 077',
+        'cd /opt/rallar/ar-eye-hunter',
+        'dir=$(mktemp -d /tmp/mixed-rtc.XXXXXXXX)',
+        'cat > "$dir/input.json"',
+        'export RALLAR_DISTRIBUTED_ARTIFACT_DIR="$dir" RALLAR_DISTRIBUTED_MANIFEST_PATH="$dir/input.json"',
+        'export RALLAR_BLACK_BOX_APPLICATION_ID=' + mixedRtcRoomScope.applicationId +
+        ' RALLAR_BLACK_BOX_WORKSPACE_ID=' + mixedRtcRoomScope.workspaceId,
+        'export RALLAR_DISTRIBUTED_RUN_ID=dist-' + runId + ' RALLAR_DISTRIBUTED_CONTROL_RUN_ID=' + runId +
+        ' RALLAR_BLACK_BOX_ROOM_ID=' + runId,
+        `exec timeout ${controllerTimeoutSeconds} bash scripts/hosted-rallar/controller/14-run-distributed-recipe.sh > "$dir/log" 2>&1`
+    ].join('\n');
+    const args = [
+        '-o',
+        'BatchMode=yes',
+        '-o',
+        'StrictHostKeyChecking=yes',
+        '-o',
+        'ConnectTimeout=12',
+        '-i',
+        process.env.HOME + '/.ssh/hetzner',
+        '--',
+        config.user + '@' + config.host,
+        command
+    ];
+    if (signal.aborted || performance.now() >= deadline) {
+        return undefined;
+    }
+    return new Promise((resolve) => {
+        const ssh = execFile('ssh', args, {
+            signal,
+            env: { PATH: process.env.PATH, HOME: process.env.HOME }
+        }, (error) => resolve(!error));
+        ssh.stdin?.on('error', () => resolve(false));
+        ssh.stdin?.end(manifest);
+    });
+}

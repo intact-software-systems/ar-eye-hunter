@@ -240,9 +240,37 @@ describe('Hetzner distributed manifest catalog', () => {
             'apps/rallar-black-box/manifests/hetzner/diagnostic/rtc-messages-principal-50-agent-60m-20hz-tree.json',
             'apps/rallar-black-box/manifests/hetzner/diagnostic/rtc-messages-all-peer-50-agent-60m-5hz-tree.json',
             'apps/rallar-black-box/manifests/hetzner/diagnostic/rtc-messages-all-peer-50-agent-60m-10hz-tree.json',
-            'apps/rallar-black-box/manifests/hetzner/diagnostic/rtc-messages-all-peer-50-agent-60m-20hz-tree.json'
+            'apps/rallar-black-box/manifests/hetzner/diagnostic/rtc-messages-all-peer-50-agent-60m-20hz-tree.json',
+            'apps/rallar-black-box/manifests/hetzner/diagnostic/auth-synchronized-75-agent.json',
+            'apps/rallar-black-box/manifests/hetzner/diagnostic/auth-staggered-75-agent.json',
+            'apps/rallar-black-box/manifests/hetzner/diagnostic/rtc-convergence-75-agent.json',
+            'apps/rallar-black-box/manifests/hetzner/diagnostic/rtc-convergence-100-agent.json',
+            'apps/rallar-black-box/manifests/hetzner/diagnostic/rtc-convergence-staggered-75-agent.json',
+            'apps/rallar-black-box/manifests/hetzner/diagnostic/rtc-messages-all-peer-75-agent-30s-5hz-tree.json',
+            'apps/rallar-black-box/manifests/hetzner/diagnostic/rtc-messages-all-peer-100-agent-30s-5hz-tree.json'
         ]);
     });
+
+    it.each([[75, 11100, 9990], [100, 14850, 13365]])(
+        'budgets every other sender at 5 Hz for %i participants',
+        (size, expectedInboundMessages, minExpectedInboundMessages) => {
+            const entry = createHetznerDistributedManifestCatalog().find(({ filePath }) =>
+                filePath.endsWith('/rtc-messages-all-peer-' + size + '-agent-30s-5hz-tree.json')
+            );
+            expect(entry?.manifest.metadata).toMatchObject({
+                senderCount: size,
+                receiverCount: size,
+                rtcTopologyEnv: { RALLAR_RTC_TOPOLOGY_MESH_MIN_SIZE: String(size + 1) },
+                receiverDelivery: { expectedInboundMessages, minExpectedInboundMessages }
+            });
+            expect(entry?.manifest.recipes[0]?.recipe?.metadata).toMatchObject({
+                frameCount: 150,
+                intervalMs: 200,
+                expectedInboundMessages,
+                minExpectedInboundMessages
+            });
+        }
+    );
 
     it('writes checked-in JSON that matches the generated catalog exactly', async () => {
         for (const entry of createHetznerDistributedManifestCatalog()) {
@@ -296,6 +324,9 @@ describe('Hetzner distributed manifest catalog', () => {
                     'receiver',
                     'recipient-b'
                 ]);
+            }
+            else if (entry.manifest.metadata.family === 'authentication' || entry.manifest.metadata.schedule === 'staggered') {
+                expect(manifest.targetPolicy.mode).toBe('role-map');
             }
             else if (entry.manifest.metadata.family === 'publication-workload') {
                 expectPublicationWorkloadRoleMap(manifest);
@@ -583,7 +614,7 @@ describe('Hetzner distributed manifest catalog', () => {
 
             expect(entry.manifest.barrier, entry.filePath).toEqual({
                 enabled: true,
-                timeoutMs: 15_000
+                timeoutMs: entry.agentCount > 50 ? 60_000 : 15_000
             });
         }
 

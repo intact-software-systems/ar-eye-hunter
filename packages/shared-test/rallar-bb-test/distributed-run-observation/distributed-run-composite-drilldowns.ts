@@ -99,7 +99,7 @@ function toFirstFailureRow(
         commandId: firstFailure.commandId,
         agentId: drilldown.agentId,
         recipeId: drilldown.recipeId,
-        code: firstFailure.errorSummary ? undefined : firstFailure.status,
+        code: firstFailure.errorCode ?? firstFailure.status,
         message: firstFailure.errorSummary ?? `${firstFailure.kind} ${firstFailure.status} at ${firstFailure.path}.`,
         atEpochMs: firstFailure.endedAtEpochMs
     };

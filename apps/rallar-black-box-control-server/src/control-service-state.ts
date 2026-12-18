@@ -13,6 +13,7 @@ import type {
     ControlDistributedRunSnapshot
 } from '@shared-test/rallar-bb-test/control-snapshots.ts';
 import type { ControlRunCompletion } from '@shared-test/rallar-bb-test/control/control-run-completion.ts';
+import type { LayoutObservation } from '@shared-test/rallar-bb-test/distributed-artifact-analysis/mixed-rtc/qualification/compute-layout-agreement.ts';
 import type {
     RallarBlackBoxControlAgentIdentity,
     RallarBlackBoxDistributedRunManifest,
@@ -88,6 +89,7 @@ export interface ControlRecipeBarrierParticipant {
 
 /** One recipe barrier of a control run, in memory only: a restarted control server forgets it. */
 export interface ControlRecipeBarrierState {
+    readonly terminal: boolean;
     readonly barrierId: string;
     readonly timeoutMs: number;
     /** The authored participant roles, sorted and JSON-encoded, or `every-started-agent`; arrivals must agree. */
@@ -95,6 +97,8 @@ export interface ControlRecipeBarrierState {
     readonly participants: readonly ControlRecipeBarrierParticipant[];
     readonly openedAtEpochMs: number;
     readonly arrivedAgentIds: readonly string[];
+    /** One observation per distinct control arrival in a layout round, absent for ordinary barriers. */
+    readonly layouts: readonly LayoutObservation[] | undefined;
     /** When the server accepted the latest arrival; the resolution's delay is measured from it. */
     readonly lastArrivedAtEpochMs: number;
     /** Undefined until an arrival makes the barrier unpassable. */

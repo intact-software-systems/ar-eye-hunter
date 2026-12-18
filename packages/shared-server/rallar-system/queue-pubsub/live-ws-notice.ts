@@ -5,7 +5,7 @@ import { AppTopics } from '@shared/api/api-config.ts';
 import type { ClientPrincipalRef } from '@shared/api/client-types.ts';
 import type { GroupRef, GroupScope } from '@shared/api/group-types.ts';
 import { computeUtf8ByteLength } from '@shared/encoding/compute-utf8-byte-length.ts';
-import { decodeJsonWireValue } from '../protocol/json-wire-identity.ts';
+import { decodeJsonWireValue, type JsonWireValue } from '../protocol/json-wire-identity.ts';
 import { decodeLiveWsNoticeShape } from './decode-live-ws-notice-shape.ts';
 
 export const MAX_LIVE_WS_NOTICE_BYTES = 8_000;
@@ -117,7 +117,8 @@ export interface LiveWsNoticeTransport {
     subscribe(
         channel: string,
         onNotice: (notice: LiveWsNotice) => Promise<void> | void,
-        onSubscribed?: () => void
+        onSubscribed?: () => void,
+        onExpired?: (notice: LiveWsNotice) => void
     ): Promise<void>;
 }
 
@@ -237,6 +238,28 @@ function toLiveWsNoticeBase(input: LiveWsPublicationInput): LiveWsNoticeBase {
         publisherId: input.publisherId,
         expiresAtMs: input.expiresAtMs
     };
+}
+
+interface ReceivedLiveNotice {
+    readonly value: JsonWireValue | LiveWsNotice;
+    readonly expectedChannel: string;
+    readonly nowMs: number;
+    readonly onExpired: ((notice: LiveWsNotice) => void) | undefined;
+}
+
+/** Only an otherwise valid notice can yield an expiration observation. */
+export function decodeReceivedLiveWsNotice(
+    { value, expectedChannel, nowMs, onExpired }: ReceivedLiveNotice
+): LiveWsNotice | undefined {
+    if (!onExpired) {
+        return decodeLiveWsNotice(value, expectedChannel, nowMs);
+    }
+    const notice = decodeLiveWsNotice(value, expectedChannel, -1);
+    if (notice && notice.expiresAtMs <= nowMs) {
+        onExpired(notice);
+        return undefined;
+    }
+    return notice;
 }
 
 export function decodeLiveWsNotice(value: unknown, expectedChannel: string, nowMs: number): LiveWsNotice | undefined {

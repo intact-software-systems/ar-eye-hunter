@@ -26,6 +26,7 @@ import {
 } from './al-inbound-planner-snapshot.ts';
 import {
     recordALInboundDiagnostic,
+    recordALInboundQueueTiming,
     toALInboundClaimIdentity,
     type ALInboundDispatchDisposition
 } from './al-inbound-runtime-diagnostics.ts';
@@ -254,6 +255,13 @@ export class ALInboundAdmittedDelivery {
             return 'retry';
         }
         const nowMs = this.dependencies.clock.nowMs();
+        recordALInboundQueueTiming(this.dependencies.diagnostics, {
+            effect,
+            msg: observed?.msg,
+            stage: 'dequeued',
+            clock: this.dependencies.clock,
+            nowMs
+        });
         if (effect.expireAtTimestamp <= nowMs) {
             this.recordDispatchDecision(effect, observed?.msg, 'expired');
             throw new NonRetryableException('Inbound work expired before delivery');
@@ -455,6 +463,13 @@ export class ALInboundAdmittedDelivery {
         if (!AL_INBOUND_DISPATCHING_KINDS.has(effect.payload.kind)) {
             return;
         }
+        recordALInboundQueueTiming(this.dependencies.diagnostics, {
+            effect,
+            msg,
+            stage: disposition,
+            clock: this.dependencies.clock,
+            nowMs: undefined
+        });
         recordALInboundDiagnostic(this.dependencies.diagnostics, {
             kind: 'dispatch-decision',
             lane: this.dependencies.lane,

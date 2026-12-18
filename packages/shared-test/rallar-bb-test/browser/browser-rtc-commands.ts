@@ -1,6 +1,7 @@
 import type { RallarMessagePayload } from '@shared-web/browser/messages/rallar-message-contracts.ts';
 import { Either } from '@shared/resilience/Either.ts';
 import { toError } from '@shared/resilience/to-error.ts';
+
 import { toRallarBlackBoxRuntimeDiagnostic } from '../diagnostics.ts';
 import type {
     RallarBlackBoxTestCommandContext,
@@ -10,14 +11,18 @@ import type {
     RallarBlackBoxTestSendObservation
 } from '../rallar-black-box-test-contracts.ts';
 import { computeRtcConnectReadinessTimeoutMs } from '../recipe/compute-rtc-connect-readiness-timeout-ms.ts';
+import { decodeRtcSendObserve, type RtcSendExpectation } from '../schema/decode-rtc-send-observe.ts';
 import { computeWaitDeadlineEpochMs } from '../wait/wait-for-event.ts';
 
-import { decodeRtcSendObserve, type RtcSendExpectation } from '../schema/decode-rtc-send-observe.ts';
 import { createBrowserCommandAbortScope, withBrowserCommandAbort } from './browser-command-cancellation.ts';
 import type { CommandWithId, RallarBlackBoxBrowserRallarConnectionConfig } from './browser-command-contracts.ts';
 import { requireBrowserCommandRuntime, type BrowserCommandEnvironment } from './browser-command-environment.ts';
 import { replaceCommandPlaceholders } from './browser-command-placeholders.ts';
-import { decodeBrowserCommandRecord, decodeRtcTransport, toPositiveInteger } from './browser-command-values.ts';
+import {
+    decodeBrowserCommandRecord,
+    decodeRtcTransport,
+    toPositiveInteger
+} from './browser-command-values.ts';
 import { toRallarConnectionConfig } from './browser-rallar-command-input.ts';
 import {
     decodeRtcSendResult,
@@ -36,6 +41,24 @@ import { decodeRtcSendPayload, toScopedRtcSend } from './to-scoped-rtc-send.ts';
 
 type RtcConnectCommand = Extract<CommandWithId, { kind: 'rtc.connect'; }>;
 type RtcSendCommand = Extract<CommandWithId, { kind: 'rtc.send'; }>;
+
+interface RtcSendPayloadInput {
+    readonly command: RtcSendCommand;
+    readonly context: RallarBlackBoxTestCommandContext;
+    readonly payload: RallarMessagePayload;
+    readonly expectation: RtcSendExpectation;
+}
+
+interface RtcSendDiagnostic {
+    readonly command: RtcSendCommand;
+    readonly context: RallarBlackBoxTestCommandContext;
+    /** Absent when the page runtime returned no rtc.send result record. */
+    readonly diagnostics: RallarBlackBoxTestRecord | undefined;
+    readonly failure: RallarBlackBoxTestError | undefined;
+    readonly sendObservation: RallarBlackBoxTestSendObservation;
+}
+
+const DEFAULT_READINESS_OPTIONS: Omit<RtcConnectReadinessOptions, 'timeoutMs'> = { minReadyPeers: 1, intervalMs: 100 };
 
 export namespace BrowserRtcCommands {
     export interface ConnectedRtc {
@@ -60,24 +83,6 @@ export namespace BrowserRtcCommands {
         readonly payload: RallarBlackBoxTestRecord;
     }
 }
-
-interface RtcSendPayloadInput {
-    readonly command: RtcSendCommand;
-    readonly context: RallarBlackBoxTestCommandContext;
-    readonly payload: RallarMessagePayload;
-    readonly expectation: RtcSendExpectation;
-}
-
-interface RtcSendDiagnostic {
-    readonly command: RtcSendCommand;
-    readonly context: RallarBlackBoxTestCommandContext;
-    /** Absent when the page runtime returned no rtc.send result record. */
-    readonly diagnostics: RallarBlackBoxTestRecord | undefined;
-    readonly failure: RallarBlackBoxTestError | undefined;
-    readonly sendObservation: RallarBlackBoxTestSendObservation;
-}
-
-const DEFAULT_READINESS_OPTIONS: Omit<RtcConnectReadinessOptions, 'timeoutMs'> = { minReadyPeers: 1, intervalMs: 100 };
 
 export class BrowserRtcCommands {
     private readonly environment: BrowserCommandEnvironment;
@@ -157,7 +162,12 @@ export class BrowserRtcCommands {
         try {
             const result = decodeRtcSendResult(
                 await withBrowserCommandAbort(
-                    requireBrowserCommandRuntime(this.environment).send(send, deadlineEpochMs),
+                    requireBrowserCommandRuntime(this.environment).send(
+                        send,
+                        deadlineEpochMs,
+                        abort.signal,
+                        context.waitForLayout
+                    ),
                     abort.signal
                 )
             );

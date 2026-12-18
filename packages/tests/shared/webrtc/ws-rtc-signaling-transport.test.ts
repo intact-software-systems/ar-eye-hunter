@@ -27,6 +27,7 @@ import {
     type QRtcSignalingTransport,
     type QRtcSignalingTransportCallbacks
 } from '@shared/webrtc/qrtc-signaling-contracts.ts';
+import type { RtcSignalingDiagnostics } from '@shared/webrtc/rtc-signaling-diagnostics.ts';
 import { WsRtcSignalingTransportUsingWsQBox } from '@shared/webrtc/ws-rtc-signaling-transport-using-ws-q-box.ts';
 import { JsonWebSocketClient } from '@shared/websocket/json-web-socket-client.ts';
 
@@ -101,13 +102,37 @@ describe('WsRtcSignalingTransportUsingWsQBox', () => {
         const transport = new WsRtcSignalingTransportUsingWsQBox(service, 'rtc', Date.now, () => {
             wakes += 1;
         });
-        const socket = await openSignalingConnection(transport, createSignalingObservations().callbacks);
-        const payload = createSignalingPayload();
+        const events: RtcSignalingDiagnostics.Event[] = [];
+        const socket = await openSignalingConnection(transport, createSignalingObservations().callbacks, {
+            nowEpochMs: Date.now,
+            record: (event) => events.push(event)
+        });
+        const payload: QRtcSignalingMessage = {
+            channel: QRtcSignalingChannel.RtcSignal,
+            type: QRtcSignalingMsgType.Signal,
+            fromId: 'peer-1',
+            toId: 'peer-2',
+            sessionId: 'session-1',
+            token: 'token-1',
+            signalType: 'IceCandidate',
+            connectionGeneration: 1,
+            payload: { description: null, candidate: { candidate: 'private-candidate' } }
+        };
 
         // Admission returns before its own send batch; wait for that batch to settle before asserting it.
         await transport.send(payload);
         await expect.poll(() => socket.sent).toHaveLength(1);
         const sent = decodePersistedALMessage(socket.sent[0]);
+        expect(events).toContainEqual(expect.objectContaining({
+            disposition: 'submission',
+            signalType: 'IceCandidate',
+            connectionGeneration: 1,
+            localSessionId: sent.id.senderId,
+            senderId: sent.id.senderId,
+            msgId: sent.id.msgId,
+            traceId: sent.id.traceId
+        }));
+        expect(JSON.stringify(events)).not.toMatch(/private-candidate|token-1|payload|offerId/);
         expect(sent.payload.typeId).toBe('rtc');
         expect(sent.id.senderId).toBe(payload.fromId);
         expect(JSON.parse(sent.payload.resource)).toEqual(payload);
@@ -116,6 +141,24 @@ describe('WsRtcSignalingTransportUsingWsQBox', () => {
         const canonical = rows.find((row) => row?.key.topicId === 'AL_OUTBOUND_MESSAGE');
         expect(canonical?.resource).toBe(socket.sent[0]);
         expect(wakes).toBe(0);
+    });
+
+    it('preserves the original submission error without exposing it to diagnostics', async () => {
+        const service = createSignalingQueueBox();
+        const transport = new WsRtcSignalingTransportUsingWsQBox(service, 'rtc', Date.now);
+        const events: RtcSignalingDiagnostics.Event[] = [];
+        await openSignalingConnection(transport, createSignalingObservations().callbacks, {
+            nowEpochMs: Date.now,
+            record: (event) => {
+                events.push(event);
+                throw new Error('observer failure');
+            }
+        });
+        const failure = new Error('sensitive context');
+        vi.spyOn(service, 'enqueueOutboxIfAbsent').mockRejectedValue(failure);
+        await expect(transport.send(createSignalingPayload())).rejects.toBe(failure);
+        expect(events).toMatchObject([{ disposition: 'submission' }, { disposition: 'submission-error' }]);
+        expect(JSON.stringify(events)).not.toContain(failure.message);
     });
 
     it('re-admits a rejected signal once, as the same message, and gives up when it never clears', async () => {
@@ -284,9 +327,10 @@ function createSignalingObservations(): SignalingObservations {
 
 async function openSignalingConnection(
     transport: QRtcSignalingTransport,
-    callbacks: QRtcSignalingTransportCallbacks
+    callbacks: QRtcSignalingTransportCallbacks,
+    signalingDiagnostics?: RtcSignalingDiagnostics
 ): Promise<TestWebSocket> {
-    const connected = transport.connect({ sessionId: 'session-1', token: 'token-1', callbacks });
+    const connected = transport.connect({ sessionId: 'session-1', token: 'token-1', callbacks, signalingDiagnostics });
     await Promise.resolve();
     const socket = TestWebSocket.instances.at(-1);
     if (!socket) {
