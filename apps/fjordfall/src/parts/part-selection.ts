@@ -71,6 +71,7 @@ export interface PartTool {
             readonly hit?: { block: number; x: number; y: number; };
         };
     readonly pose?: PartPose;
+    readonly wakeTime?: number;
     readonly subtract: boolean;
     readonly shape: SelectionStroke['tool'] | 'Orbit';
 }

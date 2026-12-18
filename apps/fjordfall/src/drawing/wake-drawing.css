@@ -57,3 +57,33 @@ dialog.wake-drawing[open] {
 }
 .ink-area:has(.drawing-board:focus-visible) .paper-invitation { display: none; }
 .drawing-actions button.wake { background: var(--mint); color: #102532; font-weight: 700; }
+
+/* Keep the entire half tappable. Only the arrow takes hover and focus feedback. */
+.wake-drawing .swim-window .wake-side {
+    inset: 0;
+    width: 50%;
+    background: transparent;
+    -webkit-tap-highlight-color: transparent;
+    border: none;
+    display: flex;
+    align-items: center;
+    justify-content: flex-start;
+    padding: 5px;
+}
+.wake-drawing .swim-window .wake-side.right { left: 50%; justify-content: flex-end; }
+.wake-side span {
+    font-size: 26px;
+    line-height: 30px;
+    width: 30px;
+    border-radius: 50%;
+    background: #102532ba;
+    color: white;
+}
+.wake-side:active span { background: var(--ui-primary, var(--mint)); color: #102532; }
+@media (hover: hover) {
+    .wake-side:hover span { background: var(--ui-primary, var(--mint)); color: #102532; }
+}
+.wake-drawing .swim-window .wake-side:focus-visible { outline: none; }
+.wake-side:focus-visible span { outline: 3px solid var(--focus, #ffb751); outline-offset: 1px; }
+.wake-controls strong span { color: var(--soft); font-weight: normal; font-size: 13px; }
+.wake-drawing .preview-failure { z-index: 1; }

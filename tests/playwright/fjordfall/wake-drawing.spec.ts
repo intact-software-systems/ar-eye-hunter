@@ -172,3 +172,57 @@ test('the first curved body stays round through Make 3D and reload until I choos
     await expect(button(page, 'Saved')).toBeVisible();
     expect((await worldFile(page)).world.objects[0].sketch).toEqual(paper);
 });
+
+test('invite a reply from either side of the drawing by touch or keyboard', async ({ page, hasTouch }) => {
+    await page.setViewportSize({ width: 320, height: 568 });
+    await page.emulateMedia({ reducedMotion: 'reduce' });
+    await page.goto('/#studio');
+    await button(page, 'Draw mine').click();
+    await drawBoot(page);
+    await button(page, 'Wake up').click();
+    const preview = page.getByLabel('Bob preview');
+    const left = button(page, 'Turn left');
+    const right = button(page, 'Turn right');
+    await picture(page, 'invite');
+    await expect(left).toBeInViewport({ ratio: .99 });
+    await expect(right).toBeInViewport({ ratio: .99 });
+    await expect(button(page, 'Keep movement')).toBeInViewport({ ratio: .99 });
+    const box = (await preview.boundingBox())!;
+    for (const side of [left, right]) {
+        const target = (await side.boundingBox())!;
+        expect(target.width).toBeCloseTo(box.width / 2, 0);
+        expect(target.height).toBeCloseTo(box.height, 0);
+        await side.hover();
+        await expect(side).toHaveCSS('background-color', 'rgba(0, 0, 0, 0)');
+    }
+    // Compare the model without the changing keyboard focus and hover rings on the arrows.
+    const pose = () => page.screenshot({ clip: { ...box, x: box.x + 44, width: box.width - 88 } });
+    if (hasTouch) {
+        await left.tap();
+    }
+    else {
+        await left.click();
+    }
+    await expect(page.getByText('Facing left')).toBeVisible();
+    await picture(page, 'left');
+    const first = await pose();
+    await page.keyboard.press('ArrowRight');
+    await expect(page.getByText('Facing right')).toBeVisible();
+    await expect.poll(async () => (await pose()).equals(first)).toBe(false);
+    await picture(page, 'right');
+    const facingRight = await pose();
+    await button(page, 'Again').click();
+    await expect(page.getByText('Facing right')).toBeVisible();
+    await expect.poll(async () => (await pose()).equals(facingRight)).toBe(false);
+    await picture(page, 'again');
+    await button(page, 'Again').click();
+    await expect.poll(async () => (await pose()).equals(facingRight)).toBe(true);
+    await page.keyboard.press('ArrowLeft');
+    await expect.poll(async () => (await pose()).equals(first)).toBe(true);
+    await button(page, 'Play preview').click();
+    await right.click();
+    await button(page, 'Pause preview').click();
+    await expect(page.getByText('Still pose')).toBeVisible();
+    await button(page, 'Back to drawing').click();
+    expect((await worldFile(page)).world.objects).toHaveLength(0);
+});

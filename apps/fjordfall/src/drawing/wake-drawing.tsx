@@ -2,11 +2,11 @@ import { jsonEquals } from '@shared/repository/state-utils.ts';
 import { useLayoutEffect, useMemo, useRef, useState } from 'react';
 
 import { saveAnimation } from '../parts/animation-track.ts';
-import { sampleAnimation } from '../parts/animation.ts';
-import { motionLimit, motionPreview, motions, type QuickMotion } from '../swimming/motion-picker.tsx';
+import { motionLimit, motions } from '../swimming/motion-picker.tsx';
 import { SwimPreview } from '../swimming/swim-preview.tsx';
 import type { Studio } from '../world/studio.ts';
 import { canTryRoundBody, previewRoundBody } from '../world/studio/outline-preview.ts';
+import { useWakeMotion } from './use-wake-motion.ts';
 import './wake-drawing.css';
 
 interface WakeDrawingProps {
@@ -35,19 +35,7 @@ function useWakeShape(studio: Studio) {
 
 function useWakePreview(studio: Studio) {
     const { base, model, soft, round, setRound } = useWakeShape(studio);
-    const [motion, choose] = useState<QuickMotion>('Bob');
-    const [repeat, replay] = useState(0);
-    const [still, pause] = useState(() => window.matchMedia('(prefers-reduced-motion: reduce)').matches);
-    const quick = useMemo(() => motionPreview(model, motion), [model, motion, repeat]);
-    const clip = useMemo(() => {
-        const original = quick.motion.clip;
-        if (!still) {
-            return original;
-        }
-        const pose = sampleAnimation(original, repeat % 2 ? .87 : .37);
-        return { ...original, keys: [{ ...pose, time: 0 }] };
-    }, [quick, still, repeat]);
-
+    const playback = useWakeMotion(model);
     const { world, draft, editing, mode } = studio.snapshot();
     const limit = motionLimit(model);
     const blocked = mode !== 'Draw' || studio.room || world !== base.world || draft !== base.draft
@@ -69,19 +57,13 @@ function useWakePreview(studio: Studio) {
         if (studio.snapshot().outline) {
             studio.outline('cancel');
         }
-        saveAnimation({ studio, item }, quick.motion, model.sketch);
+        saveAnimation({ studio, item }, playback.track, model.sketch);
     }
 
     return {
-        motion,
-        choose,
-        still,
-        pause,
-        again: () => replay(repeat + 1),
+        ...playback,
         blocked,
         keep,
-        clip,
-        world: quick.world,
         soft,
         round,
         setRound
@@ -92,19 +74,45 @@ export function WakeDrawing({ studio, close }: WakeDrawingProps) {
     const panel = useRef<HTMLDialogElement>(null);
     useLayoutEffect(() => panel.current?.showModal(), []);
     const preview = useWakePreview(studio);
+    const facing = preview.reply?.side === 1 ? 'Facing right' : 'Facing left';
     return (
-        <dialog className="wake-drawing" aria-label="Wake up" ref={panel} onClose={close}>
+        <dialog
+            className="wake-drawing"
+            aria-label="Wake up"
+            ref={panel}
+            onClose={close}
+            onKeyDown={(event) => {
+                if (event.target instanceof Element && event.target.closest('dialog') !== event.currentTarget) {
+                    return;
+                }
+                if (event.key === 'ArrowLeft' || event.key === 'ArrowRight') {
+                    event.preventDefault();
+                    event.stopPropagation();
+                    preview.invite({ side: event.key === 'ArrowLeft' ? -1 : 1 });
+                }
+            }}
+        >
             <div className="swim-window">
                 <SwimPreview
                     world={preview.world}
                     clip={preview.clip}
+                    wake={preview.wake}
                     paused={preview.still}
                     quality={studio.graphics.choice}
                     placement={false}
                 />
+                <button className="wake-side left" aria-label="Turn left" onClick={() => preview.invite({ side: -1 })}>
+                    <span>‹</span>
+                </button>
+                <button className="wake-side right" aria-label="Turn right" onClick={() => preview.invite({ side: 1 })}>
+                    <span>›</span>
+                </button>
             </div>
             <div className="wake-controls">
-                <strong>{preview.still ? 'Still pose' : 'Movement preview'}</strong>
+                <strong aria-live="polite">
+                    {preview.still ? preview.reply ? facing : 'Still pose' : 'Movement preview'}
+                    <span>· Tap either side</span>
+                </strong>
                 <div role="group" aria-label="Movement">
                     {motions.map(({ name }) => (
                         <button

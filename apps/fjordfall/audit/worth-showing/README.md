@@ -71,3 +71,22 @@ These are local scene comparisons, not text accessibility scores.
 Sculpted holes initially missed the contour and an added block could
 leave a seam. The regression tests check both changes before splitting
 the drawing into moving parts. Paint colours in the save stay untouched.
+
+## The first reply
+
+Wake up lifts the drawing once over 650 ms while the chosen movement
+continues. An automatic Flap reached 45° at one third of a second in the
+joint test. Manual parts stayed at rest. Tap either half or press a
+left or right arrow. The reply turns towards that side and settles
+within 800 ms. Pause stops it. Back to drawing keeps the paper intact.
+
+| Tap left | Right arrow | Again |
+| --- | --- | --- |
+| ![Left pose](left.png) | ![Right pose](right.png) | ![Alternate still pose](again.png) |
+
+These WebKit captures at 320 × 568 use reduced motion. A reply holds
+its pose until the next choice. Review found that Again initially
+repeated the exact still frame. It now changes the pose while keeping
+the chosen side. The touch and keyboard tests also catch an opaque
+hover state that hid half the model. Replies are preview gestures.
+Keep movement stores the selected movement, without recording taps.

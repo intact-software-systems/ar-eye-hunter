@@ -7,6 +7,7 @@ import { MountedPulley } from './mounted-pulley.ts';
 
 import { nearbyRadius } from '../../abilities/ability.ts';
 import { BLOCK_SIZE, blockCenter, computeSize, computeVolume } from '../../drawing/extrusion.ts';
+import { wakePartPose } from '../../drawing/wake-pose.ts';
 import { restPose } from '../../parts/animation.ts';
 import type { ObjectPart, PartTool } from '../../parts/part-selection.ts';
 import type { SoloFrame } from '../../play/solo-play.ts';
@@ -139,7 +140,8 @@ export class CreationMesh {
         );
         for (const piece of this.pieces) {
             piece.surface.mesh.morphTargetInfluences?.fill(0);
-            transform(piece.surface.mesh, piece.pivot, piece.selected ? tool?.pose ?? restPose : restPose);
+            const pose = piece.selected ? tool?.pose ?? restPose : wakePartPose(piece.part, tool?.wakeTime);
+            transform(piece.surface.mesh, piece.pivot, pose);
             piece.surface.mesh.material.emissive.set(piece.selected ? 0x199d78 : 0);
         }
         this.face?.pose();

@@ -1,5 +1,6 @@
-import { useCallback } from 'react';
-import { sampleAnimation, type AnimationClip } from '../parts/animation.ts';
+import { useCallback, useRef } from 'react';
+import { PhotoAlbum } from '../controls/album/photo-album.tsx';
+import { sampleAnimation, type AnimationClip, type PartPose } from '../parts/animation.ts';
 import { focusTool } from '../parts/selection-draft.ts';
 import { idleInput, SoloPlay } from '../play/solo-play.ts';
 import type { SwimPoint } from '../play/swimming/swim.ts';
@@ -10,6 +11,7 @@ import type { FjordWorld } from '../world/fjord-world.ts';
 import { LoopOverlay, loopView } from './loop-view.tsx';
 
 interface PreviewProps {
+    readonly wake?: (dt: number) => { pose: PartPose; wakeTime: number; };
     readonly rate?: number;
     readonly clip?: AnimationClip;
     readonly world: FjordWorld;
@@ -20,13 +22,14 @@ interface PreviewProps {
 }
 
 interface PreviewScene {
+    readonly wake?: PreviewProps['wake'];
     readonly world: FjordWorld;
     readonly clip?: AnimationClip;
     readonly placement: boolean;
     readonly editing: boolean;
 }
 
-function preview(scene: FjordScene, { world, clip, placement, editing }: PreviewScene) {
+function preview(scene: FjordScene, { world, clip, placement, editing, wake }: PreviewScene) {
     const model = world.objects.at(-1)!;
     if (clip) {
         const tool = focusTool(model.id, model.parts?.find((part) => part.whole));
@@ -37,7 +40,8 @@ function preview(scene: FjordScene, { world, clip, placement, editing }: Preview
         let elapsed = 0;
         return (dt: number) => {
             elapsed += dt;
-            scene.partTool = { ...tool, pose: sampleAnimation(clip, elapsed) };
+            const frame = wake ? wake(dt) : { pose: sampleAnimation(clip, elapsed) };
+            scene.partTool = { ...tool, ...frame };
             scene.show(world.objects, '', { invalid: false, ghosts: [], isolated: true });
             scene.draw();
         };
@@ -58,9 +62,11 @@ function preview(scene: FjordScene, { world, clip, placement, editing }: Preview
     };
 }
 
-export function SwimPreview({ world, clip, rate = 1, paused, editLoop, placement, quality }: PreviewProps) {
+export function SwimPreview({ world, clip, wake, rate = 1, paused, editLoop, placement, quality }: PreviewProps) {
     const editing = !!editLoop;
-    const start = useCallback((scene: FjordScene) => preview(scene, { world, clip, placement, editing }), [
+    const postcard = useRef<(() => HTMLCanvasElement | null) | null>(null);
+    const start = useCallback((scene: FjordScene) => preview(scene, { world, clip, placement, editing, wake }), [
+        wake,
         world,
         clip,
         placement,
@@ -71,9 +77,11 @@ export function SwimPreview({ world, clip, rate = 1, paused, editLoop, placement
             world={world}
             quality={quality}
             start={start}
+            postcard={wake ? postcard : undefined}
             rate={paused ? 0 : clip ? rate : 1}
             label={clip ? clip.name + ' preview' : placement ? 'Translucent placement preview' : 'Swimming preview'}
         >
+            {wake && <PhotoAlbum postcard={postcard} />}
             {editLoop && <LoopOverlay world={world} change={editLoop} />}
         </PreviewCanvas>
     );
