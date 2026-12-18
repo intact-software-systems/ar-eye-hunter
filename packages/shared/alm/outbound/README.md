@@ -772,11 +772,14 @@ server answers an empty audience.
 When an `ack-timeout` retries a `receiver` receipt, the repair request carries the hops whose
 subtree the ACK history shows complete (`completedHopPeerIds`). The RTC origin of a frozen
 multicast retries only through the next hops that may still lead to a missing recipient: a
-missing recipient that is a direct hop, and every hop whose subtree has not completed; a
-completed hop never gets a copy (D25). The hop view is the origin's own (`OverlayTree`: its next
-hops and those whose completion ACK arrived; R-S2c-ii-3): no browser peer holds the tree beyond its
-own hops, so with several relay hops outstanding the retry over-approximates, never to a completed
-hop. Every other retry re-plans around the failed hops through an alternate parent. Under `subtree`
+missing recipient that is a direct hop, and every hop whose subtree has not completed. A completed
+hop gets a copy only when it is the only route to a missing recipient, and its answer re-forwards
+the child ACKs it stored (D25 as amended, D587): over a layout that places the recipient, when no
+owing hop's subtree holds it; over a bootstrap overlay or a layout that does not place it, only once
+no hop still owes. A refused hop never gets a copy. The hop view is the origin's own (`OverlayTree`:
+its next hops and those whose completion ACK arrived; R-S2c-ii-3): no browser peer holds the tree
+beyond its own hops, so with several relay hops outstanding the retry over-approximates. Every other
+retry re-plans around the failed hops through an alternate parent. Under `subtree`
 that retry, and a targeted repair to a requester, add their hops to the expected set and never drop an
 unfinished one (R-S2c-ii-14): a new hop that already holds the copy answers for its own part only, a
 leaf re-acknowledging or a relay giving the sibling answer, so its completion cannot stand in for the

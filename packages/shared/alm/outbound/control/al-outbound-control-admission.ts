@@ -32,6 +32,11 @@ import type { ALOutboundAdmissionMutations } from '../admission/al-outbound-admi
 import type { ALOutboundAdmissionReads } from '../admission/al-outbound-admission-reads.ts';
 import type { ALOutboundDurableEffectWrite } from '../admission/al-outbound-admission-store.ts';
 import { decodeALOutboundNotYetInSyncRetry } from '../admission/al-outbound-admission-validation.ts';
+import {
+    ALOutboundFenceConflictError,
+    resolveALOutboundCommitFence,
+    type ALOutboundCommitConflictTally
+} from '../admission/commit-fences/al-outbound-commit-conflicts.ts';
 import type {
     ALOutboundMessageRuntime,
     ALOutboundSettlementEmitter
@@ -103,6 +108,8 @@ export interface CreateALOutboundControlAdmissionInput<TPrepared> {
     readonly recipientAuthentication: ALOutboundRecipientAuthentication;
     /** This owner's own peer when it relays others' copies; undefined when it never relays. */
     readonly relayPeerId: string | undefined;
+    /** Where the store pair counts its lost writes: this admission's count there too. */
+    readonly commitConflicts: ALOutboundCommitConflictTally;
 }
 
 /**
@@ -129,6 +136,7 @@ export class ALOutboundControlAdmission<TPrepared> {
     private readonly hopPeerIds: readonly string[] | undefined;
     private readonly recipientAuthentication: ALOutboundRecipientAuthentication;
     private readonly relayPeerId: string | undefined;
+    private readonly commitConflicts: ALOutboundCommitConflictTally;
 
     constructor(input: CreateALOutboundControlAdmissionInput<TPrepared>) {
         this.clock = input.clock;
@@ -145,6 +153,7 @@ export class ALOutboundControlAdmission<TPrepared> {
         this.hopPeerIds = input.hopPeerIds;
         this.recipientAuthentication = input.recipientAuthentication;
         this.relayPeerId = input.relayPeerId;
+        this.commitConflicts = input.commitConflicts;
     }
 
     /**
@@ -230,10 +239,13 @@ export class ALOutboundControlAdmission<TPrepared> {
         try {
             return await this.backend.write(async (tx) => {
                 if (!await this.hasCurrentControlFence(tx, computed)) {
-                    throw new ALAdmissionBackendConflictError('AL control message moved before its commit');
+                    throw new ALOutboundFenceConflictError(
+                        'message-version',
+                        'AL control message moved before its commit'
+                    );
                 }
                 if ((await this.effectStore.readObservedWorkIssues(tx, effects)).length > 0) {
-                    throw new ALAdmissionBackendConflictError('AL control work moved before its commit');
+                    throw new ALOutboundFenceConflictError('observed-work', 'AL control work moved before its commit');
                 }
                 this.effectStore.writeEffects(tx, effects);
                 await this.applyControlAdmission(tx, computed);
@@ -242,6 +254,7 @@ export class ALOutboundControlAdmission<TPrepared> {
         }
         catch (error) {
             if (error instanceof ALAdmissionBackendConflictError) {
+                this.commitConflicts.record('control-admission', resolveALOutboundCommitFence(error));
                 return false;
             }
             throw error;

@@ -39,7 +39,10 @@ import {
     toALOutboundHopRefusedFact,
     toALOutboundReceiptExhaustedFact
 } from './control/to-al-outbound-receipt-exhausted-fact.ts';
-import { writeALOutboundControlAdmissionDiagnostic } from './control/write-al-outbound-control-admission-diagnostic.ts';
+import {
+    writeALOutboundControlAdmissionDiagnostic,
+    type ALOutboundControlAdmissionPass
+} from './control/write-al-outbound-control-admission-diagnostic.ts';
 import { isALOutboundOwnHopPeer } from './is-al-outbound-own-hop-peer.ts';
 import { isALOutboundReceiptRowKept } from './message-end/is-al-outbound-receipt-row-kept.ts';
 import {
@@ -108,11 +111,13 @@ export class ALOutboundRepairAdmission<TPrepared> {
         this.admissionStore = dependencies.admissionStore;
     }
 
+    /** A control on its arrival at its lane at `arrivedAtMs`, so the wait for its turn is stated with its verdict. */
     async acceptControlMessage(
         msg: ALMessage,
-        source: ALOutboundControlSource
+        source: ALOutboundControlSource,
+        arrivedAtMs: number
     ): Promise<ALOutboundControlAdmissionResult> {
-        return await this.admitControl({ msg, source }, undefined);
+        return await this.admitControl({ msg, source }, { kind: 'arrival', arrivedAtMs });
     }
 
     /**
@@ -123,7 +128,7 @@ export class ALOutboundRepairAdmission<TPrepared> {
         if (payload.expiresAtMs <= this.dependencies.clock.nowMs()) {
             return { status: 'completed' };
         }
-        const admitted = await this.admitControl(payload, claimRun);
+        const admitted = await this.admitControl(payload, { kind: 'replay', claimRun });
         return { status: admitted.kind === 'pending-control' ? 'retry' : 'completed' };
     }
 
@@ -133,13 +138,14 @@ export class ALOutboundRepairAdmission<TPrepared> {
      */
     private async admitControl(
         arrival: Pick<ALOutboundPendingControl, 'msg' | 'source'>,
-        claimRun: ALWorkClaimRun | undefined
+        pass: ALOutboundControlAdmissionPass
     ): Promise<ALOutboundControlAdmissionResult> {
         const decoded = decodeALPeerControlMessage(arrival.msg);
         if (decoded.left) {
             return { kind: 'not-handled' };
         }
         const control = decoded.right!;
+        const startedAtMs = this.dependencies.clock.nowMs();
         const read = await this.readAuthorityMessage(control);
         const admitted: ALOutboundControlAdmissionResult = await this.readRepairAuthority(control, read)
             ? await this.dependencies.controlAdmission.admit(
@@ -152,7 +158,9 @@ export class ALOutboundRepairAdmission<TPrepared> {
             control: arrival.msg,
             parsed: control,
             admitted,
-            claimRun
+            pass,
+            startedAtMs,
+            settledAtMs: this.dependencies.clock.nowMs()
         });
         return admitted;
     }

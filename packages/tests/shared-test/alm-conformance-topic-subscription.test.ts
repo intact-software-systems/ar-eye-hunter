@@ -553,7 +553,9 @@ function toAdmittedControlEvent(control: ALMessage) {
         control,
         parsed: parseALControlMessage(control)!,
         admitted: { kind: 'committed' },
-        claimRun: undefined
+        pass: { kind: 'arrival', arrivedAtMs: 0 },
+        startedAtMs: 0,
+        settledAtMs: 0
     });
     return toOutboundDiagnosticEvent(JSON.parse(JSON.stringify(events[0])));
 }
