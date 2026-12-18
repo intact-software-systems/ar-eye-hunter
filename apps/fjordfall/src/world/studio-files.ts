@@ -205,18 +205,22 @@ export class StudioFiles {
         }
         return this.saveVersion({ ...result.right, parent: '' });
     }
-    async import(file: File) {
+    async import(
+        file: File,
+        reportFailure: (notice: string) => void = (notice) => this.publish({ notice }),
+        session?: AbortSignal
+    ) {
         const sequence = ++this.importSequence;
         const current = this.snapshot();
         const result = await readWorldFile(file, this.dependencies.nextId());
-        if (this.disposed || sequence !== this.importSequence || this.snapshot() !== current) {
+        if (session?.aborted || this.disposed || sequence !== this.importSequence || this.snapshot() !== current) {
             return;
         }
         if (result.right) {
             await this.switchWorld(result.right);
         }
         else {
-            this.publish({ notice: result.left ?? 'Invalid world' });
+            reportFailure(result.left ?? 'Invalid world');
         }
     }
 }

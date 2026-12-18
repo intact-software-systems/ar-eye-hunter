@@ -2,10 +2,12 @@ import {
     ChevronDown,
     Download,
     Mountain,
-    Upload,
     X
 } from 'lucide-react';
-import { useRef, useState } from 'react';
+import {
+    useRef,
+    useState
+} from 'react';
 
 import { usePanelStep } from '../controls/actions/panel-step.tsx';
 import { DeviceSettings } from '../controls/settings/device-settings.tsx';
@@ -22,6 +24,7 @@ import type { FjordWorld } from '../world/fjord-world.ts';
 import type { Studio } from '../world/studio.ts';
 import { downloadJson } from './download-json.ts';
 import { LibraryPanel } from './library-panel.tsx';
+import { downloadWorld, WorldFiles } from './world-files.tsx';
 
 interface LibraryMenuProps {
     readonly home: () => void;
@@ -158,7 +161,7 @@ function SharedWorld({ studio, room, close }: SharedWorldProps) {
                     : 'Save local copy'}
             </button>
             {studio.roomCopyNotice && <p role={copy === 'Retry' ? 'alert' : 'status'}>{studio.roomCopyNotice}</p>}
-            <button disabled={room.edits.saving} onClick={() => download(room.head.world)}>
+            <button disabled={room.edits.saving} onClick={() => downloadWorld(room.head.world)}>
                 <Download />Export
             </button>
             <button
@@ -180,13 +183,10 @@ function LocalWorlds({ studio, visible, close }: LocalWorldsProps) {
     const locked = studio.snapshot().status !== 'Saved';
     return (
         <>
+            <WorldFiles studio={studio} visible={visible} />
             <LibraryPanel visible={visible} studio={studio} close={close}>
                 <Together studio={studio} />
             </LibraryPanel>
-            <p>
-                Saved in this browser, visible to anyone using this profile. Export to back up or play elsewhere.
-            </p>
-            <WorldFiles studio={studio} close={close} />
             <button
                 disabled={locked}
                 onClick={() => {
@@ -207,52 +207,6 @@ function LocalWorlds({ studio, visible, close }: LocalWorldsProps) {
                     <Download />Download recovery copy {index + 1}
                 </button>
             ))}
-        </>
-    );
-}
-
-function WorldFiles({ studio, close }: WorldMenuProps) {
-    const { world, status } = studio.snapshot();
-    const upload = useRef<HTMLInputElement>(null);
-    const locked = status !== 'Saved';
-    return (
-        <>
-            <label>
-                Name<input
-                    defaultValue={world.name}
-                    key={world.name}
-                    maxLength={48}
-                    onBlur={(event) => {
-                        const name = event.target.value.trim();
-                        if (name && name !== world.name) {
-                            studio.commit({ ...world, name });
-                        }
-                    }}
-                />
-            </label>
-            <div className="row">
-                <button onClick={() => download(world)}>
-                    <Download />Export
-                </button>
-                <button disabled={locked} onClick={() => upload.current?.click()}>
-                    <Upload />Import
-                </button>
-            </div>
-            <input
-                ref={upload}
-                aria-label="Import world"
-                hidden
-                type="file"
-                accept=".json,application/json"
-                onChange={(event) => {
-                    const file = event.target.files?.[0];
-                    if (file) {
-                        close();
-                        void studio.files.import(file);
-                    }
-                    event.target.value = '';
-                }}
-            />
         </>
     );
 }
@@ -339,8 +293,4 @@ function WorldEntry({ slot, studio, close, returnFocus }: WorldEntryProps) {
             <WorldStar id={slot.id} label={savedWorldName(worlds, slot)} returnFocus={returnFocus} />
         </div>
     );
-}
-
-function download(world: FjordWorld) {
-    downloadJson(world.name + '.fjordfall.json', JSON.stringify(world));
 }

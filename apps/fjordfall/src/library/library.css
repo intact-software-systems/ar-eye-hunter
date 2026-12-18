@@ -163,3 +163,17 @@ dialog:has(.worlds-heading) {
 .worlds-saves .world-entry > button:first-child:disabled {
     opacity: .8;
 }
+.world-files {
+    display: grid;
+    gap: 8px;
+    flex: none;
+    overflow-wrap: anywhere;
+    background: var(--ui-surface, #15222d);
+    border: 1px solid #3c565b;
+    border-radius: 14px;
+    padding: 12px;
+}
+.world-files input {
+    min-width: 0;
+    flex: 1;
+}
