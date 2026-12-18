@@ -279,6 +279,35 @@ describe('a session whose page keeps a copy that names no lifetime for less time
         expect(notices.heard).toEqual([1, 'held-message-lost 2-2']);
     });
 
+    // A look gives the gap at 1 up and releases 2; the app stops listening as that look commits. 2's release row ends
+    // 500 ms later, so it is told lost then, not when its hold would have ended.
+    it.each(STORAGES)('on %s, tells a copy a look released lost once its release ends, not its hold', async (storage) => {
+        const app: { notices: NoticePage | null; released: boolean; } = { notices: null, released: false };
+        const notices = createNoticePage(`notices-look-release-ended-${storage}`, storage, {
+            retention,
+            overrides: {
+                commitConversationStep: async (commit, step) => {
+                    const status = await commit(step);
+                    if (status === 'committed' && !app.released && step.mutations.some((each) => each.kind === 'set-buffered')) {
+                        app.released = true;
+                        if (app.notices !== null) {
+                            app.notices.listening = false;
+                        }
+                    }
+                    return status;
+                }
+            }
+        });
+        app.notices = notices;
+        await admit(notices.page, { seq: 2, priorSeq: 1, ttlMs: null });
+        await runUntil(notices.page, 12_000);
+        expect(app.released).toBe(true);
+        notices.listening = true;
+        await runUntil(notices.page, 15_000);
+
+        expect(notices.heard).toEqual(['started-here 1-1', 'held-message-lost 2-2']);
+    });
+
     // The look its rows' end brings forgets the delivered copy for good: no list after it looks again.
     it.each(STORAGES)('on %s, looks no more once a delivered copy is forgotten', async (storage) => {
         const reads = { trackKeys: [] as string[] };
