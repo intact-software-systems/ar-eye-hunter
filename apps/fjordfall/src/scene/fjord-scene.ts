@@ -242,8 +242,8 @@ export class FjordScene {
             }
         };
     }
-    placeCompanionHome(item: WorldObject, design: CompanionHouse) {
-        return placeCompanionHome(this.stage, item, design);
+    placeCompanionHome(item: WorldObject, design: CompanionHouse, away = false) {
+        return placeCompanionHome(this.stage, item, { design, away });
     }
     dressExplorer(design: Explorer) {
         this.stage.avatars.dress(design);

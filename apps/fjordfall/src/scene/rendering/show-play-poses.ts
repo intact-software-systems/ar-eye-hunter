@@ -1,6 +1,6 @@
 import type { PlayFrame } from '../../play/solo-play.ts';
 import { firstPersonRadius } from '../camera/camera-fit.ts';
-import { reactionAtTick } from '../companion-reaction.ts';
+import { meetingTicks, reactionAtTick } from '../companion-reaction.ts';
 
 import type { SceneStage } from './scene-stage.ts';
 export function showPlayPoses(stage: SceneStage, frame: PlayFrame, focus: string | undefined) {
@@ -20,17 +20,8 @@ export function showPlayPoses(stage: SceneStage, frame: PlayFrame, focus: string
         mesh.visible = entry.deckHeight !== undefined || pose.id !== frame.occupied ||
             Math.hypot(frame.camera.x - pose.x, frame.camera.z - pose.z) > firstPersonRadius;
         mesh.position.set(pose.x, pose.y, pose.z);
+        mesh.scale.setScalar(entry.item.scale ?? 1);
         mesh.rotation.set(pose.rx, pose.yaw, pose.rz, 'YXZ');
-        if (!stage.reducedMotion.matches) {
-            const gesture = (stage.meeting && reactionAtTick(stage.meeting, pose.id, frame.tick)) ??
-                (stage.greeting && reactionAtTick(stage.greeting, pose.id, frame.tick));
-            if (gesture) {
-                mesh.position.y += gesture.lift;
-                mesh.rotation.y += gesture.turn;
-                mesh.rotation.z += gesture.tilt;
-                mesh.rotation.x += gesture.nod;
-            }
-        }
         entry.play(pose, frame.tick, stage.reducedMotion.matches);
         if (stage.lighthouse && pose.id === 'lighthouse') {
             stage.lighthouse.play({
@@ -41,9 +32,6 @@ export function showPlayPoses(stage: SceneStage, frame: PlayFrame, focus: string
             });
         }
         entry.face?.look(frame.camera, frame.tick, stage.reducedMotion.matches);
-        if (mesh.visible && focus === pose.id) {
-            stage.showSelection(entry, false);
-        }
         if (pose.id === 'ride' && stage.destination === 'The Enchanted Forest') {
             stage.lamps.lightDrawing(pose, '#ffcb65');
         }
@@ -55,5 +43,50 @@ export function showPlayPoses(stage: SceneStage, frame: PlayFrame, focus: string
         else if (pose.lit && !stage.reducedMotion.matches) {
             stage.lamps.lightDrawing(pose, entry.item.light);
         }
+    }
+    showCabins(stage, frame.tick);
+    showGreetings(stage, frame.tick);
+    const selected = focus && stage.objects.get(focus);
+    if (selected && selected.root.visible) {
+        stage.showSelection(selected, false);
+    }
+}
+
+// A chair or bed sets the resting position. Each reaction moves relative to that seat.
+function showGreetings(stage: SceneStage, tick: number) {
+    const { meeting, greeting } = stage;
+    if (stage.reducedMotion.matches || (!meeting && !greeting)) {
+        return;
+    }
+    for (const id of new Set([meeting?.id, meeting?.answer?.id, greeting?.id])) {
+        if (!id) {
+            continue;
+        }
+        const mesh = stage.objects.get(id)?.root;
+        const gesture = (meeting && reactionAtTick(meeting, id, tick)) ??
+            (greeting && reactionAtTick(greeting, id, tick));
+        if (mesh?.visible && gesture) {
+            mesh.position.y += gesture.lift;
+            mesh.rotation.y += gesture.turn;
+            mesh.rotation.z += gesture.tilt;
+            mesh.rotation.x += gesture.nod;
+        }
+    }
+}
+
+function showCabins(stage: SceneStage, tick: number) {
+    const { meeting } = stage;
+    for (const [id, cabin] of stage.cabins) {
+        const owner = stage.objects.get(id);
+        if (!owner?.root.visible) {
+            continue;
+        }
+        const guest = meeting?.answer?.id === id ? stage.objects.get(meeting.id) : undefined;
+        const visiting = guest?.root.visible && meeting;
+        const elapsed = visiting ? tick - visiting.start : 0;
+        const weight = visiting && stage.reducedMotion.matches
+            ? 1
+            : Math.max(0, Math.min(1, elapsed / 24, (meetingTicks - elapsed) / 24));
+        cabin.present(owner, guest, weight);
     }
 }

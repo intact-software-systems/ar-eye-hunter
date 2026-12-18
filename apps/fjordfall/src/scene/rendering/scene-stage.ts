@@ -9,6 +9,7 @@ import { nearClip, verticalFovDegrees } from '../../play/visibility.ts';
 import type { Terrain } from '../../terrain/landscapes.ts';
 import { groundLevel } from '../../terrain/voxel-world.ts';
 import type { GroundPoint, WorldObject } from '../../world/fjord-world.ts';
+import type { CabinVisit } from '../cabin-visit.ts';
 import { BuildCamera } from '../camera/build-camera.ts';
 import { type CompanionGesture } from '../companion-reaction.ts';
 import { CreationMesh } from '../creations/creation-mesh.ts';
@@ -98,6 +99,7 @@ export class SceneStage {
     readonly water = new SwimEffects(this.scene);
     readonly weather = new Precipitation(this.scene);
     readonly markers = new BuildMarkers();
+    readonly cabins = new Map<string, CabinVisit>();
     readonly objects = new Map<string, CreationMesh>();
     readonly atlas = new SurfaceAtlas();
     animatedPaint = false;

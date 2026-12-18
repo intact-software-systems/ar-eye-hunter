@@ -16,9 +16,9 @@ const house = { roof: 'Round', paint: 'Honey', left: 'Lantern', right: 'Flowers'
 it('keeps the other roof and glowing lanterns when one cabin is removed', () => {
     const scene = new THREE.Scene();
     const weather = new Precipitation(scene);
-    const stage = { scene, weather, lamps: new FogLamps(), level: 1, disposed: false };
-    const a = placeCompanionHome(stage, first, house);
-    const b = placeCompanionHome(stage, second, house);
+    const stage = { scene, cabins: new Map(), weather, lamps: new FogLamps(), level: 1, disposed: false };
+    const a = placeCompanionHome(stage, first, { design: house, away: false });
+    const b = placeCompanionHome(stage, second, { design: house, away: false });
     const lights = () => scene.getObjectsByProperty('type', 'PointLight');
     const dry = (x: number) => weather.shelter.covers({ x, y: .2, z: 3 });
     expect(lights()).toHaveLength(4);

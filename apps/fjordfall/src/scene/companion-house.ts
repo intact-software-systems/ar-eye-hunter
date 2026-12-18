@@ -13,6 +13,51 @@ export const cabinScale = .62;
 const timber = 0x673947;
 const birch = 0xffe3ad;
 const paint = { Berry: 0xd63a56, Lagoon: 0x15989b, Honey: 0xf59d25 };
+const porch = 1.24;
+const bed = { y: .28, z: .3, span: .68 };
+const chair = { y: .42, z: .4, span: .62 };
+
+export function cabinFurniture({ left, right }: CompanionHouse) {
+    const beds = [];
+    const chairs = [];
+    for (const side of [-1, 1]) {
+        const decoration = side < 0 ? left : right;
+        const x = side * porch;
+        if (decoration === 'Bed') {
+            beds.push({ x, ...bed });
+        }
+        if (decoration === 'Chair') {
+            chairs.push({ x, ...chair });
+        }
+    }
+    return { owner: beds.shift() ?? chairs.shift(), guest: chairs.shift() };
+}
+
+function gateLeaf(side: number, colour: number) {
+    const blocks = new LandscapeBlocks();
+    for (const y of [.15, .34]) {
+        blocks.add([-side * .42, y, 0], [.82, .08, .04], timber);
+    }
+    for (let i = 0; i < 5; i++) {
+        const x = -side * (.09 + i * .16);
+        blocks.add([x, .255, .025], [.12, .39, .04], colour);
+        blocks.add([x, .46, .025], [.13, .04, .05], birch);
+    }
+    blocks.add([-side * .73, .34, .06], [.065, .065, .04], 0xffce49);
+    const leaf = blocks.createMesh(null);
+    leaf.name = 'Cabin gate';
+    leaf.position.set(side * .85, 0, 1.1);
+    return leaf;
+}
+
+export function setCabinGate(house: THREE.Group, openness: number) {
+    const angle = THREE.MathUtils.clamp(openness, 0, 1) * Math.PI / 2;
+    for (const leaf of house.children) {
+        if (leaf.name === 'Cabin gate') {
+            leaf.rotation.y = leaf.position.x < 0 ? angle : -angle;
+        }
+    }
+}
 
 export function createHouseLights() {
     return Array.from({ length: 2 }, () => new THREE.PointLight(0xffb467, 0, 2, 1));
@@ -37,11 +82,14 @@ export function createCompanionHouse(design: CompanionHouse, lighting: 'preview'
     const colour = paint[design.paint];
     addCabin(blocks, colour);
     addRoof(blocks, design.roof, colour);
-    addDecoration(blocks, design.left, -1.22);
-    addDecoration(blocks, design.right, 1.22);
+    addDecoration(blocks, design.left, -1);
+    addDecoration(blocks, design.right, 1);
 
     const house = new THREE.Group();
     house.add(blocks.createMesh(null));
+    house.add(gateLeaf(-1, colour), gateLeaf(1, colour));
+    setCabinGate(house, 1);
+    house.updateMatrixWorld();
     const glass = new LandscapeBlocks();
     for (const side of [-1, 1]) {
         glass.add([side * 1.11, 1.19, -.89], [.68, .83, .04], 0xffc45b);
@@ -104,9 +152,16 @@ function addRoof(blocks: LandscapeBlocks, roof: CompanionHouse['roof'], colour: 
     blocks.add([0, 1.82, 1.09], [.12, .1, .16], 0xffce49);
 }
 
-function addDecoration(blocks: LandscapeBlocks, decoration: HomeDecoration, x: number) {
+function addDecoration(blocks: LandscapeBlocks, decoration: HomeDecoration, side: number) {
+    const x = side * 1.22;
     switch (decoration) {
         case 'Empty':
+            return;
+        case 'Bed':
+            addBed(blocks, side * porch);
+            return;
+        case 'Chair':
+            addChair(blocks, side * porch);
             return;
         case 'Cushion':
             blocks.add([x, .11, .68], [.65, .22, .65], 0xcc3e69);
@@ -131,6 +186,29 @@ function addDecoration(blocks: LandscapeBlocks, decoration: HomeDecoration, x: n
         case 'Flowers':
             addFlowers(blocks, x);
     }
+}
+
+function addBed(blocks: LandscapeBlocks, x: number) {
+    blocks.add([x, .08, bed.z], [.72, .16, 1.25], timber);
+    blocks.add([x, bed.y - .06, bed.z], [.72, .12, 1.2], 0x188c92);
+    blocks.add([x, .25, bed.z - .62], [.74, .5, .08], birch);
+    blocks.add([x, bed.y + .055, bed.z - .45], [.57, .11, .19], 0xfff5d8);
+    for (const offset of [.37, .49]) {
+        blocks.add([x, bed.y + .01, bed.z + offset], [.73, .02, .055], 0x8ef5e1);
+    }
+}
+
+function addChair(blocks: LandscapeBlocks, x: number) {
+    for (const side of [-1, 1]) {
+        for (const end of [-1, 1]) {
+            blocks.add([x + side * .26, .17, chair.z + end * .26], [.085, .34, .085], timber);
+        }
+        blocks.add([x + side * .26, .63, chair.z - .37], [.09, .64, .08], birch);
+    }
+    blocks.add([x, .35, chair.z], [.7, .08, .7], birch);
+    blocks.add([x, chair.y - .02, chair.z], [.66, .04, .66], 0xdd4745);
+    blocks.add([x, .83, chair.z - .37], [.68, .22, .09], 0xffb649);
+    blocks.add([x, .83, chair.z - .31], [.12, .12, .04], 0xfff1cc);
 }
 
 function addFlowers(blocks: LandscapeBlocks, x: number) {

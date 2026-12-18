@@ -105,3 +105,4 @@ The [decision record](README.md) describes the format. The area uses the prefix 
 - [FJ101](fjordfall/fj101.md#fj101) Keep each friend's memories when changing travel partners — In force
 - [FJ102](fjordfall/fj102.md#fj102) Let two friends remember one shared greeting — In force
 - [FJ103](fjordfall/fj103.md#fj103) Remember a favourite place for a walk in the home world — In force
+- [FJ104](fjordfall/fj104.md#fj104) Fit friends to the furniture in a cabin — In force

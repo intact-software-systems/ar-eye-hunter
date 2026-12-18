@@ -12,6 +12,8 @@ import {
 } from './decode-stored-bond.ts';
 import type { GroundPoint } from './fjord-world.ts';
 
+import type { decorations } from './house-decorations.ts';
+
 export type TrickMove = 'Hop' | 'Spin' | 'Wiggle';
 
 export interface CompanionTrick {
@@ -19,7 +21,7 @@ export interface CompanionTrick {
     readonly moves: readonly TrickMove[];
 }
 
-export type HomeDecoration = 'Empty' | 'Flowers' | 'Lantern' | 'Tree' | 'Cushion';
+export type HomeDecoration = typeof decorations[number];
 
 export interface CompanionHouse {
     readonly roof: 'Gable' | 'Round' | 'Flat';

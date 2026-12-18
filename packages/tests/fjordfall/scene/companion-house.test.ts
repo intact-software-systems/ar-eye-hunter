@@ -1,7 +1,7 @@
 import * as THREE from 'three';
 import { expect, it } from 'vitest';
 
-import { createCompanionHouse, fitInsideHouse } from '../../../../apps/fjordfall/src/scene/companion-house.ts';
+import { cabinFurniture, createCompanionHouse, fitInsideHouse, setCabinGate } from '../../../../apps/fjordfall/src/scene/companion-house.ts';
 import type { CompanionHouse } from '../../../../apps/fjordfall/src/world/companion-choice.ts';
 import { createObject, createWorld } from '../../../../apps/fjordfall/src/world/fjord-world.ts';
 
@@ -71,4 +71,50 @@ it('lights both window sills and brings the chosen lantern light forward with th
     expect(positions.some(({ x, z }) => x < 0 && z > .8)).toBe(true);
     expect(positions.some(({ x, z }) => x > .5 && z < -.8)).toBe(true);
     expect(lights.every((light) => light.distance > 0 && light.distance < 4 && !light.castShadow)).toBe(true);
+});
+
+it('puts the owner on a bed before a chair and reserves a different chair for a guest', () => {
+    for (const side of ['left', 'right'] as const) {
+        const design = { ...cabin, left: 'Chair', right: 'Chair', [side]: 'Bed' } as const;
+        const { owner, guest } = cabinFurniture(design);
+        const house = createCompanionHouse(design);
+        expect(Math.sign(owner!.x)).toBe(side === 'left' ? -1 : 1);
+        expect(Math.sign(guest!.x)).toBe(-Math.sign(owner!.x));
+        for (const seat of [owner!, guest!]) {
+            for (const dx of [-.45, .45]) {
+                for (const dz of [-.45, .45]) {
+                    const origin = new THREE.Vector3(seat.x + dx * seat.span, 1.6, seat.z + dz * seat.span);
+                    const ray = new THREE.Raycaster(origin, new THREE.Vector3(0, -1, 0));
+                    expect(ray.intersectObject(house)[0].point.y).toBeCloseTo(seat.y);
+                }
+            }
+        }
+    }
+    const single = cabinFurniture({ ...cabin, left: 'Chair' });
+    expect(single.owner!.x).toBeLessThan(0);
+    expect(single.guest).toBeUndefined();
+    expect(cabinFurniture({ ...cabin, left: 'Chair', right: 'Chair' }).guest!.x).toBeGreaterThan(0);
+    expect(cabinFurniture(cabin).owner).toBeUndefined();
+});
+
+it('swings both leaves from the front edge into the cabin without hiding the owner', () => {
+    const house = createCompanionHouse(cabin);
+    for (const openness of [0, .5, 1]) {
+        setCabinGate(house, openness);
+        house.updateMatrixWorld();
+        for (const x of [-.5, .5]) {
+            const z = front(house, x, .34);
+            if (openness === 0) {
+                expect(z).toBeGreaterThan(1);
+            }
+            else if (openness === 1) {
+                expect(z).toBeLessThan(-.8);
+            }
+            else {
+                expect(z).toBeGreaterThan(.65);
+                expect(z).toBeLessThan(1);
+            }
+            expect(front(house, x, .9)).toBeLessThan(-.8);
+        }
+    }
 });

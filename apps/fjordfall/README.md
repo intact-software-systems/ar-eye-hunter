@@ -747,7 +747,7 @@ The favourite is the action you use most. Ties favour Greet, then Pet, then Play
 Draw anything, then choose **Bring to life → Companion**. Pick a flat, open spot for its home. In solo play, open the paw and choose **Home**.
 
 1. Pick a gable, round or flat roof. Try Berry, Lagoon or Honey paint. The preview shows your own drawing inside.
-2. Choose flowers, a lantern, a tree or a cushion for each side of the porch. **Empty** clears one side. **Save home** puts the cabin at the saved spot. **Back** discards your changes.
+2. Choose flowers, a lantern, a tree, a cushion, a bed or a chair for each side of the porch. **Empty** clears one side. **Save home** puts the cabin at the saved spot. **Back** discards your changes.
 3. Choose **Send home** to see your companion rest inside. **Come along** leaves the cabin in place. Visit another solo world and try **Home** from there. **Go home** takes you back to the cabin’s world.
 
 | Paint the roof | Decorate the porch | Rest at home | Return after a visit |
@@ -755,6 +755,10 @@ Draw anything, then choose **Bring to life → Companion**. Pick a flat, open sp
 | ![Round Lagoon roof](first-play/phone-cabin-build.png) | ![Flowers and lantern](first-play/phone-cabin-decorate.png) | ![A boot in its cabin](first-play/phone-cabin-porch.png) | ![Tree and cushion after reload](first-play/phone-cabin-return.png) |
 
 Each friend keeps its own house in this browser. If storage is unavailable, use **Retry saving** before reloading. **Remove house** keeps the companion, its spot and its tricks. Forgetting the companion clears its house and tricks and leaves the drawing at home.
+
+Try **Bed** on the left and **Chair** on the right. Your friend rests on the bed, or takes a chair if there is no bed. The gate opens when they leave or welcome a visitor. [Introduce two friends](#introduce-two-friends) at the cabin and watch the visitor take the spare chair during the greeting.
+
+[Rest on the left](first-play/bed-rest.png) · [Move the bed to the right](first-play/bed-swap.png)
 
 Cabins are scenery in solo play. They take up no object slots, have no collision walls and stay out of exports, shared rooms and adventures. Leave space around the spot because the cabin can overlap nearby scenery.
 

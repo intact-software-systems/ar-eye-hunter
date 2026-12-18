@@ -6,6 +6,7 @@ import type {
     CompanionHouse
 } from '../world/companion-choice.ts';
 import type { WorldObject } from '../world/fjord-world.ts';
+import { decorations } from '../world/house-decorations.ts';
 import { HomePreview } from './trick-stage.tsx';
 
 interface HomeBuilderProps {
@@ -18,7 +19,6 @@ interface HomeBuilderProps {
 
 const cabin: CompanionHouse = { roof: 'Gable', paint: 'Berry', left: 'Empty', right: 'Empty' };
 const colours = { Berry: '#fa8075', Lagoon: '#55d6ce', Honey: '#ffcb60' };
-const decorations = ['Empty', 'Flowers', 'Lantern', 'Tree', 'Cushion'] as const;
 
 interface HomeDesignProps {
     readonly design: CompanionHouse;

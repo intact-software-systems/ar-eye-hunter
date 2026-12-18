@@ -607,3 +607,16 @@ it('drops a corrupt growth preference without losing the house, tricks or affect
     expect(choice.snapshot().bond).toEqual(friend);
     await choice.dispose();
 });
+
+it('keeps the bed and spare chair on their chosen sides after a visit', async () => {
+    const store = memory();
+    const choice = new CompanionChoice(async () => store);
+    await choice.start();
+    const house: CompanionHouse = { ...cabin, left: 'Bed', right: 'Chair' };
+    await choice.choose({ ...friend, house });
+    await choice.dispose();
+    const reopened = new CompanionChoice(async () => store);
+    await reopened.start();
+    expect(reopened.snapshot().bond?.house).toEqual(house);
+    await reopened.dispose();
+});

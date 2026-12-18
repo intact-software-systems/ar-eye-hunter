@@ -1,7 +1,7 @@
 import * as THREE from 'three';
 
 import type { PartTool } from '../parts/part-selection.ts';
-import { createCompanionHouse } from '../scene/companion-house.ts';
+import { cabinFurniture, createCompanionHouse } from '../scene/companion-house.ts';
 import { CreationMesh } from '../scene/creations/creation-mesh.ts';
 import { disposeTree } from '../scene/dispose-tree.ts';
 import { setFixedSun, setSunlight } from '../scene/landscape/sunlight.ts';
@@ -124,16 +124,15 @@ function startStage(canvas: HTMLCanvasElement, renderer: THREE.WebGLRenderer, { 
     return {
         life: { scene, camera, renderer, pivot },
         showHome(design: CompanionHouse) {
-            if (!house) {
-                seatDrawing(pivot, -1.34);
-                scene.rotation.set(.18, -.17, 0);
-            }
-            else {
+            if (house) {
                 removeHouse(house);
             }
             house = createCompanionHouse(design);
             house.position.y = -1.34;
-            scene.add(house);
+            scene.rotation.set(.18, -.17, 0);
+            pivot.removeFromParent();
+            seatDrawing(pivot, house.position.y, design);
+            scene.add(house, pivot);
             resize();
         },
         draw({ lift, yaw, roll }: TrickPose, light?: 'Day' | 'Night') {
@@ -174,10 +173,20 @@ function createPivot(model: CreationMesh) {
     return pivot;
 }
 
-function seatDrawing(pivot: THREE.Group, floor: number) {
-    pivot.scale.multiplyScalar(.79);
+export function seatDrawing(pivot: THREE.Group, floor: number, design: CompanionHouse) {
+    const { owner } = cabinFurniture(design);
+    pivot.scale.setScalar(1);
+    pivot.position.set(0, 0, 0);
     const bounds = new THREE.Box3().setFromObject(pivot, true);
-    pivot.position.y = floor - (bounds.isEmpty() ? 0 : bounds.min.y);
+    if (bounds.isEmpty()) {
+        return;
+    }
+    const size = bounds.getSize(new THREE.Vector3());
+    const scale = owner
+        ? owner.span / Math.max(.001, size.x, size.y, size.z)
+        : 1.58 / Math.max(.001, size.length());
+    pivot.scale.setScalar(scale);
+    pivot.position.set(owner?.x ?? 0, floor + (owner?.y ?? 0) - bounds.min.y * scale, owner?.z ?? 0);
 }
 
 // Frame the swept silhouette once so turns and finish comparisons keep the same scale.

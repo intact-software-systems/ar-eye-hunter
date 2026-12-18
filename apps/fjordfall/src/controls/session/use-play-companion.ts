@@ -140,9 +140,9 @@ function useVisitor(
     }, [resting, scene]);
     useEffect(() => {
         if (allowed && !adventure && here && drawing && house) {
-            return scene.placeCompanionHome(drawing, house);
+            return scene.placeCompanionHome(drawing, house, travelling);
         }
-    }, [allowed, adventure, here, drawing, house, scene]);
+    }, [allowed, adventure, here, drawing, house, scene, travelling]);
     const restingInside = !!house && here && !travelling;
     const [visit, setVisit] = useState<{ world: typeof world; item: WorldObject | undefined; }>();
     const growth = bond && growthStage(bond);

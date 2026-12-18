@@ -11,6 +11,7 @@ import { computeVolume, exposedFaces } from '../../../../apps/fjordfall/src/draw
 import { createClip } from '../../../../apps/fjordfall/src/parts/animation.ts';
 import { idleInput, SoloPlay } from '../../../../apps/fjordfall/src/play/solo-play.ts';
 import { verticalFovDegrees } from '../../../../apps/fjordfall/src/play/visibility.ts';
+import { meetingTicks } from '../../../../apps/fjordfall/src/scene/companion-reaction.ts';
 import { FjordScene } from '../../../../apps/fjordfall/src/scene/fjord-scene.ts';
 import { GraphicsQuality } from '../../../../apps/fjordfall/src/scene/graphics-quality.ts';
 import { TerrainMesh } from '../../../../apps/fjordfall/src/scene/landscape/terrain-mesh.ts';
@@ -322,6 +323,67 @@ it('casts the shadow of a newly placed creation without waiting for another chun
         const surface = creation.getObjectByProperty('type', 'Mesh')!;
         expect(surface.castShadow).toBe(true);
         expect(surface.receiveShadow).toBe(true);
+    }
+    finally {
+        scene.dispose();
+    }
+});
+
+it('keeps both seated greetings visible and releases the spare chair after the visit or home removal', () => {
+    const { scene } = openScene();
+    const world = { ...createWorld('visit'), sketch: createTrout() };
+    const owner = createObject(world, 'owner', { x: 2, z: 4 });
+    const guest = createObject(world, 'guest', { x: 5, z: 4 });
+    const objects = [owner, guest];
+    const play = new SoloPlay({ ...world, objects }).advance(0, idleInput);
+    const show = (tick: number) => scene.play({ ...play, tick }, 0);
+    const hello = () =>
+        scene.introduceFriends({
+            id: guest.id,
+            reaction: 'Bounce',
+            answer: { id: owner.id, reaction: 'Look', together: 'Bounce' }
+        }, () => {});
+    try {
+        scene.show(objects, '', false);
+        show(0);
+        const roots = frame.mock.lastCall![0].children;
+        const [host, visitor] = objects.map(({ x, z }) => roots.find((root) => root.position.x === x && root.position.z === z)!);
+        const position = visitor.position.clone();
+        const scale = visitor.scale.clone();
+        function expectReleased() {
+            expect(visitor.position.distanceTo(position)).toBeLessThan(.00001);
+            expect(visitor.scale).toEqual(scale);
+        }
+        const remove = scene.placeCompanionHome(owner, { left: 'Bed', right: 'Chair', roof: 'Flat', paint: 'Honey' });
+        hello();
+        show(30);
+        expect(host.visible).toBe(true);
+        expect(visitor.visible).toBe(true);
+        expect(host.position.x).toBeLessThan(owner.x);
+        expect(visitor.position.x).toBeGreaterThan(owner.x);
+        expect(visitor.position.x).toBeLessThan(owner.x + 1);
+        expect(visitor.scale.x).toBeLessThan(scale.x);
+        const bounce = visitor.position.y;
+        expect(visitor.rotation.z).toBeGreaterThan(.2);
+        show(60);
+        const bed = host.position.y;
+        const chair = visitor.position.y;
+        expect.soft(bounce).toBeGreaterThan(chair + .1);
+        show(90);
+        expect.soft(host.position.y).toBeGreaterThan(bed + .02);
+        expect(host.rotation.z).toBeLessThan(-.05);
+        show(210);
+        expect.soft(host.position.y - bed).toBeCloseTo(.1485);
+        expect.soft(visitor.position.y - chair).toBeCloseTo(.1485);
+        show(meetingTicks);
+        expectReleased();
+        hello();
+        show(meetingTicks + 60);
+        expect(visitor.position.y).toBeCloseTo(chair);
+        remove();
+        show(meetingTicks + 60);
+        expectReleased();
+        expect(host.position).toMatchObject({ x: owner.x, y: 0, z: owner.z });
     }
     finally {
         scene.dispose();

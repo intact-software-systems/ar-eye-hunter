@@ -11,6 +11,8 @@ import {
     type HomeDecoration
 } from './companion-choice.ts';
 
+import { decorations } from './house-decorations.ts';
+
 export const maxCount = 9999;
 function isId(value: unknown): value is string {
     return typeof value === 'string' && value !== SELF && /^[a-zA-Z0-9_-]{1,64}$/.test(value);
@@ -38,7 +40,7 @@ function areTricks(value: unknown): value is readonly CompanionTrick[] {
 }
 
 function isDecoration(value: unknown): value is HomeDecoration {
-    return typeof value === 'string' && ['Empty', 'Flowers', 'Lantern', 'Tree', 'Cushion'].includes(value);
+    return decorations.some((item) => item === value);
 }
 
 function isHouse(value: unknown): value is CompanionHouse {
