@@ -49,3 +49,38 @@
 .story-editor { display: grid; gap: 8px; min-width: 0; }
 .story-editor label { display: grid; grid-template-columns: minmax(0, 1fr); gap: 4px; }
 .story-editor label input { min-width: 0; width: 100%; }
+
+.wake-drawing .photo-album {
+    position: absolute;
+    inset: 4px 4px auto;
+    padding: 0;
+    border: none;
+    pointer-events: none;
+    z-index: 1;
+}
+.wake-drawing .photo-album > .row { justify-content: space-between; }
+.wake-drawing .photo-album button {
+    position: static;
+    pointer-events: auto;
+    padding-inline: 8px;
+    min-height: 44px;
+}
+.wake-drawing .photo-album > .row button {
+    display: inline-flex;
+    align-items: center;
+    gap: 4px;
+    flex: none;
+    background: #102532cb;
+    color: white;
+}
+.wake-drawing .postcard-gallery {
+    pointer-events: auto;
+    padding: 10px;
+    gap: 8px;
+    background: #102532;
+}
+@media (orientation: portrait) and (max-height: 650px) {
+    .wake-drawing .postcard-gallery:has([role="status"]) img {
+        max-height: max(120px, calc(90dvh - 302px));
+    }
+}

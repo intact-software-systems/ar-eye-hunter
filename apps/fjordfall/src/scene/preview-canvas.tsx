@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState, type ReactNode } from 'react';
+import { useEffect, useRef, useState, type ReactNode, type RefObject } from 'react';
 import type { FjordWorld } from '../world/fjord-world.ts';
 import { FjordScene } from './fjord-scene.ts';
 import { GraphicsQuality, type Quality } from './graphics-quality.ts';
@@ -9,9 +9,10 @@ interface PreviewProps {
     readonly rate: number;
     readonly label: string;
     readonly start: (scene: FjordScene) => (seconds: number) => void;
+    readonly postcard?: RefObject<(() => HTMLCanvasElement | null) | null>;
     readonly children?: ReactNode;
 }
-export function PreviewCanvas({ world, quality, rate, label, start, children }: PreviewProps) {
+export function PreviewCanvas({ world, quality, rate, label, start, postcard, children }: PreviewProps) {
     const [generation, restart] = useState(0);
     const [failed, setFailed] = useState(false);
     const canvas = useRef<HTMLCanvasElement>(null);
@@ -50,6 +51,16 @@ export function PreviewCanvas({ world, quality, rate, label, start, children }: 
         });
         resize.observe(node);
         let last = performance.now();
+        if (postcard) {
+            // The WebGL buffer may be cleared between frames. Redraw the visible pose without advancing it.
+            postcard.current = () => {
+                if (node.getContext('webgl2')?.isContextLost()) {
+                    return null;
+                }
+                scene.draw();
+                return node;
+            };
+        }
         let request = requestAnimationFrame(render);
         function render(now: number) {
             if (current !== latest.current) {
@@ -70,6 +81,9 @@ export function PreviewCanvas({ world, quality, rate, label, start, children }: 
             request = requestAnimationFrame(render);
         }
         function stop() {
+            if (postcard) {
+                postcard.current = null;
+            }
             cancelAnimationFrame(request);
             resize.disconnect();
             scene.dispose();
@@ -94,7 +108,7 @@ export function PreviewCanvas({ world, quality, rate, label, start, children }: 
                 }
             }
         };
-    }, [quality, generation]);
+    }, [quality, generation, postcard]);
 
     return (
         <>

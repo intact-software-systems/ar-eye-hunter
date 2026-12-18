@@ -1,3 +1,4 @@
+import { Camera, Images } from 'lucide-react';
 import {
     useLayoutEffect,
     useRef,
@@ -11,14 +12,14 @@ import { deviceAlbum, storyPages, type AlbumEdit, type Postcard, type StoryChang
 import './photo-album.css';
 
 type AlbumAction =
-    | { readonly preview: HTMLCanvasElement | null; }
+    | { readonly preview: () => HTMLCanvasElement | null; }
     | AlbumEdit
     | 'open';
 
-interface PhotoAlbumProps {
+type PhotoAlbumProps = {
     readonly preview: RefObject<HTMLCanvasElement | null>;
     readonly disabled: boolean;
-}
+} | { readonly postcard: RefObject<(() => HTMLCanvasElement | null) | null>; };
 
 interface GalleryProps {
     readonly cards: readonly Postcard[];
@@ -27,8 +28,11 @@ interface GalleryProps {
     readonly update: (change: AlbumEdit) => Promise<boolean>;
 }
 
-export function PhotoAlbum({ preview, disabled }: PhotoAlbumProps) {
+export function PhotoAlbum(props: PhotoAlbumProps) {
     const { cards, busy, message, close, update, dismiss } = useDeviceAlbum();
+    const compact = 'postcard' in props;
+    const preview = () => compact ? props.postcard.current?.() ?? null : props.preview.current;
+    const privacy = 'Only in this browser. Anyone using this profile can see the album. No uploads.';
     const gallery = useRef<HTMLDialogElement>(null);
     useLayoutEffect(() => {
         if ((cards || message) && !gallery.current?.open) {
@@ -38,14 +42,35 @@ export function PhotoAlbum({ preview, disabled }: PhotoAlbumProps) {
     return (
         <section className="photo-album" aria-label="My Fjordfall Album">
             <div className="row">
-                <button disabled={busy || disabled} onClick={() => update({ preview: preview.current })}>
-                    Save to album
+                <button
+                    aria-label="Save to album"
+                    disabled={busy || (!compact && props.disabled)}
+                    onClick={() => update({ preview })}
+                >
+                    {compact
+                        ? (
+                            <>
+                                <Camera size={18} /> Save
+                            </>
+                        )
+                        : 'Save to album'}
                 </button>
-                <button disabled={busy} aria-haspopup="dialog" onClick={() => update('open')}>
-                    My Fjordfall Album
+                <button
+                    aria-label="My Fjordfall Album"
+                    disabled={busy}
+                    aria-haspopup="dialog"
+                    onClick={() => update('open')}
+                >
+                    {compact
+                        ? (
+                            <>
+                                <Images size={18} /> Album
+                            </>
+                        )
+                        : 'My Fjordfall Album'}
                 </button>
             </div>
-            <small>Only in this browser. Anyone using this profile can see the album. No uploads.</small>
+            {!compact && <small>{privacy}</small>}
             <dialog
                 ref={gallery}
                 className="postcard-gallery"
@@ -61,6 +86,7 @@ export function PhotoAlbum({ preview, disabled }: PhotoAlbumProps) {
                     <strong>My Fjordfall Album</strong>
                 </div>
                 {message && <p role="status">{message}</p>}
+                {compact && <small>{privacy}</small>}
                 {cards && (cards.length
                     ? <Gallery key={cards[0].id} cards={cards} busy={busy} dismiss={dismiss} update={update} />
                     : <p>No postcards yet.</p>)}
@@ -120,7 +146,7 @@ async function openOrEditAlbum(action: AlbumAction) {
     if ('remove' in action || 'action' in action) {
         return deviceAlbum(action);
     }
-    const { preview } = action;
+    const preview = action.preview();
     const png = preview ? await new Promise<Blob | null>((resolve) => preview.toBlob(resolve, 'image/png')) : null;
     return png ? deviceAlbum({ save: png }) : Either.ofLeft<string, readonly Postcard[]>('Cannot save this frame.');
 }
