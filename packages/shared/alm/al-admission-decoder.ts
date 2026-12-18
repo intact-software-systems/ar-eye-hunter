@@ -23,7 +23,7 @@ export function decodeALAdmissionValue<V>(
         return decode(value, key);
     }
     catch (error) {
-        throw toALAdmissionCorruptionError(key, error);
+        throw toALAdmissionCorruptionError(key, toError(error));
     }
 }
 
@@ -36,13 +36,13 @@ export function toALAdmissionVerdictDecoder<V>(
             return Either.ofRight(decode(value, key));
         }
         catch (error) {
-            return Either.ofLeft(toALAdmissionCorruptionError(key, error));
+            return Either.ofLeft(toALAdmissionCorruptionError(key, toError(error)));
         }
     };
 }
 
-function toALAdmissionCorruptionError(key: string, error: unknown): ALAdmissionCorruptionError {
-    return error instanceof ALAdmissionCorruptionError ? error : new ALAdmissionCorruptionError(key, toError(error));
+function toALAdmissionCorruptionError(key: string, error: Error): ALAdmissionCorruptionError {
+    return error instanceof ALAdmissionCorruptionError ? error : new ALAdmissionCorruptionError(key, error);
 }
 
 /**
