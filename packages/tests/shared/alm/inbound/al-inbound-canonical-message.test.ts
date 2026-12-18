@@ -170,7 +170,8 @@ describe('inbound canonical message ownership', () => {
 
         const canonical = readCanonicalMutation(bundle);
         const slot = bundle.mutations.find((mutation) => mutation.kind === 'set-buffered');
-        expect(slot?.expireAtTimestamp).toBe(nowMs + retention.bufferedMessageTtlMs);
+        // A session keeps a held slot one claim past its message's end.
+        expect(slot?.expireAtTimestamp).toBe(nowMs + retention.bufferedMessageTtlMs + AL_INBOUND_WORK_LEASE_MS);
         expect(canonical.expireAtTimestamp).toBeGreaterThanOrEqual(slot!.expireAtTimestamp);
         expect(canonical.expireAtTimestamp).toBeLessThan(nowMs + retention.msgOwnerTtlMs);
     });

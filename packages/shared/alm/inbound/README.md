@@ -346,8 +346,10 @@ its sweep removes rows by expiry, not status. A session does the same in the wri
 delivery row of a copy whose delivery is next (`dispatch-local` or `release-buffered`) is written to end one claim's
 lease (`AL_INBOUND_WORK_LEASE_MS`, 10 s) after the copy's deliverable end, its lifetime or, with none, the page's
 retention of it (`toALSessionDeliveryWork`). The row keeps that end as `deliverableUntilMs`; its slot, message row,
-owner row, delivery progress and record follow the row's longer end. A held copy, not yet next, keeps its own end until
-its release writes the longer one. No row is kept past that end, so no claim outlives the rows it holds; a renewed
+owner row, delivery progress and record follow the row's longer end. A copy held in a gap is stored with that end
+already: its admission writes the held slot, and so its owner row, message row and record, one claim past its lifetime
+(`computeALInboundSlotExpiryMs`), since the release that later hands it on writes its slot and progress but not its
+owner row, which only the copy's own admission writes. No row is kept past that end, so no claim outlives the rows it holds; a renewed
 claim would need the rows to cover the renewed lease too.
 
 The lifetime is read from the row wherever a decision needs it (`resolve-al-session-delivery-end.ts`). A claim made at
@@ -370,7 +372,7 @@ deletes the older slot and under its observation fence over the track's buffered
 in store entry (Recommended)", recorded in the store's entry in
 [`app-inbox-direct-write-registry.md`](../../../../docs/app-inbox-direct-write-registry.md)). Its expiry is restated by
 the recorded-copy rule (`computeALInboundSlotExpiryMs`): its message's deadline, or this commit's clock plus
-`bufferedMessageTtlMs` when it names none, never past its own owner row's retention. The bundle counts that expiry among
+`bufferedMessageTtlMs` when it names none, one claim later at a session, never past its own owner row's retention. The bundle counts that expiry among
 its owned work, as it counts a released slot's in a gap-closing commit, so the newer message's owner row and canonical
 message row are kept at least as long, never longer than the other message's owner row. Before item 17 slice C the
 deleted sequence's release and the newer message's both ended `NON_RETRYABLE`, the track stayed below the deleted

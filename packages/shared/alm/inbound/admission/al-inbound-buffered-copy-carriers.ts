@@ -5,7 +5,7 @@ import type { ALInboundAdmissionMutation, ALInboundMessageReadDto } from '../al-
 import { toALInboundAckEffect, type ALInboundEffectIntent } from '../al-inbound-effect-intent.ts';
 import type { ALInboundOrderedDeliverySnapshot } from '../al-inbound-ordering-validation.ts';
 import { toALDeliveryCarrier } from '../al-inbound-source-validation.ts';
-import { toALInboundEffectId } from '../al-inbound-work-entry.ts';
+import { AL_INBOUND_WORK_LEASE_MS, toALInboundEffectId } from '../al-inbound-work-entry.ts';
 
 /** The copy an arrival brought: the peer it acknowledges to, and the instant the slot may not outlive. */
 export interface ALInboundRecordedCopy {
@@ -18,7 +18,7 @@ export interface ALInboundRecordedCopy {
  * long as `computeALInboundSlotExpiryMs` says. The first copy records the slot's own carrier.
  */
 export function toALInboundRecordedCopyMutation(
-    read: Pick<ALInboundMessageReadDto, 'source' | 'retention' | 'nowMs'>,
+    read: Pick<ALInboundMessageReadDto, 'source' | 'retention' | 'nowMs' | 'orderingObserver'>,
     slot: ALInboundOrderedDeliverySnapshot,
     copy: ALInboundRecordedCopy
 ): ALInboundAdmissionMutation {
@@ -32,24 +32,25 @@ export function toALInboundRecordedCopyMutation(
 
 /**
  * How long a slot write keeps `slot`: a slot a delivery row owns keeps the end that row's bundle set; any other while
- * its message lives, never past `retainUntilMs`.
+ * its message lives, never past `retainUntilMs`. A session keeps a held slot one claim longer, as the row that will
+ * deliver it (`toALSessionDeliveryWork`): the admission that stores the copy writes that end on its slot and its owner
+ * row, so the release that later claims it finds both kept as long as the claim.
  */
 export function computeALInboundSlotExpiryMs(
-    read: Pick<ALInboundMessageReadDto, 'retention' | 'nowMs'>,
+    read: Pick<ALInboundMessageReadDto, 'retention' | 'nowMs' | 'orderingObserver'>,
     slot: Pick<ALInboundOrderedDeliverySnapshot, 'msg' | 'plan' | 'delivery'>,
     retainUntilMs: number
 ): number {
     if (slot.delivery !== undefined) {
         return slot.delivery.untilMs;
     }
-    return Math.min(
-        resolveExpireAtTimestampWithFallback(
-            resolveALMessageExpireAtMs(slot.msg, slot.plan.effective),
-            read.retention.bufferedMessageTtlMs,
-            read.nowMs
-        ),
-        retainUntilMs
+    const messageEndMs = resolveExpireAtTimestampWithFallback(
+        resolveALMessageExpireAtMs(slot.msg, slot.plan.effective),
+        read.retention.bufferedMessageTtlMs,
+        read.nowMs
     );
+    const claimMs = read.orderingObserver === 'addressed' ? AL_INBOUND_WORK_LEASE_MS : 0;
+    return Math.min(messageEndMs + claimMs, retainUntilMs);
 }
 
 /**

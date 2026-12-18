@@ -19,7 +19,7 @@ import type {
 import { toALInboundMessageKey, toALInboundMessageReference } from '@shared/alm/inbound/al-inbound-canonical-message.ts';
 import type { ALInboundMessageRuntime, ALInboundRuntimeStores } from '@shared/alm/inbound/al-inbound-message-runtime.ts';
 import type { ALInboundRuntimeDiagnosticsEvent } from '@shared/alm/inbound/al-inbound-runtime-diagnostics.ts';
-import type { ALPersistedInboundEffect } from '@shared/alm/inbound/al-inbound-work-entry.ts';
+import { AL_INBOUND_WORK_LEASE_MS, type ALPersistedInboundEffect } from '@shared/alm/inbound/al-inbound-work-entry.ts';
 import { ALInboundGapRenewal } from '@shared/alm/inbound/gap-renewal/al-inbound-gap-renewal.ts';
 import type { ALInboundReceiptProofs } from '@shared/alm/inbound/receipt-proof/sign-al-inbound-receipt-controls.ts';
 import { resolveALWorkEntryDueAtMs } from '@shared/alm/work/read-al-work-ready-at.ts';
@@ -790,7 +790,7 @@ describe('a receiver holding a recorded track at its start (the bounded hold)', 
         expect(gapControls(fixture).filter((control) => control.gapRequestNumber === 4)).toEqual([]);
     });
 
-    it('retains the copy that revealed the start range for its own lifetime only, and its timer still ends the hold', async () => {
+    it('retains the copy that revealed the start range for its own lifetime and a claim, and its timer still ends the hold', async () => {
         const { backend, stores } = createInboundTestBackendStores({
             namespace: RENEWAL_NAMESPACE,
             storage: 'memory',
@@ -802,7 +802,8 @@ describe('a receiver holding a recorded track at its start (the bounded hold)', 
         await fixture.runtime.admitIncomingMessage(recordedMessage(3), INBOUND_TEST_SOURCE);
         const reference = toALInboundMessageReference(second);
 
-        expect(readRowExpiry(backend, toALInboundMessageKey(RENEWAL_NAMESPACE, reference))).toBe(second.constraints?.expiresAtMs);
+        expect(readRowExpiry(backend, toALInboundMessageKey(RENEWAL_NAMESPACE, reference)))
+            .toBe(second.constraints!.expiresAtMs! + AL_INBOUND_WORK_LEASE_MS);
         await advanceThrough(fixture, [1_000, 3_000, 7_000]);
 
         expect(fixture.deliveredMessages.map((message) => message.ordering?.seq)).toEqual([3]);

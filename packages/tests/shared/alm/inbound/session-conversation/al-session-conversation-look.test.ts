@@ -7,6 +7,7 @@ import type {
 } from '@shared/alm/inbound/al-inbound-admission-store.ts';
 import type { ALInboundRuntimeStores } from '@shared/alm/inbound/al-inbound-message-runtime.ts';
 import type { ALInboundResyncRequired } from '@shared/alm/inbound/al-inbound-resync-required.ts';
+import { AL_INBOUND_WORK_LEASE_MS } from '@shared/alm/inbound/al-inbound-work-entry.ts';
 import { createPassThroughIndexedDbOperationObserver } from '@shared/persistence/indexed-db-operation-observer.ts';
 
 import '../../../../setup-browser-indexeddb.ts';
@@ -338,7 +339,7 @@ describe('a skip that releases a held copy', () => {
             INBOUND_TEST_SOURCE
         );
         const held = (await readChatTrack(page)).observations.ordering!.buffered.find((slot) => slot.seq === 3)!;
-        const slotRetainedUntilMs = Math.min(T0 + LONG_TTL_MS, held.ownerRetainUntilMs);
+        const slotRetainedUntilMs = Math.min(T0 + LONG_TTL_MS + AL_INBOUND_WORK_LEASE_MS, held.ownerRetainUntilMs);
         for (let atMs = 250; atMs < 7_000; atMs += 250) {
             vi.setSystemTime(T0 + atMs);
             await runInboundWorkDueNow(page);

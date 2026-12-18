@@ -379,29 +379,27 @@ async function seedTrackPair(
     shortSeq: number,
     lowerSeqs: readonly number[]
 ): Promise<SeededTrackPair> {
-    // A session keeps the rows of a copy it hands out at once a claim's lease past the copy's lifetime.
-    const keptPastLifetimeMs = shortSeq === IN_ORDER_SEQ ? AL_INBOUND_WORK_LEASE_MS : 0;
     return await seedMessagePair(createStores, shortSeq, (lifetimeEndMs) => [
         createOrderedMessage(1),
         ...lowerSeqs.map(createOrderedMessage),
         { ...createOrderedMessage(shortSeq), constraints: { expiresAtMs: lifetimeEndMs } },
         createOrderedMessage(shortSeq + 1)
-    ], keptPastLifetimeMs);
+    ]);
 }
 
 /** One track of `toMessages`, the first delivered, seeded alike into two stores; the copy at `shortSeq` is the short-lived one. */
 async function seedMessagePair(
     createStores: ALInboundBufferedSlotExpiryStoresFactory,
     shortSeq: number,
-    toMessages: (lifetimeEndMs: number) => readonly ALMessage[],
-    keptPastLifetimeMs = 0
+    toMessages: (lifetimeEndMs: number) => readonly ALMessage[]
 ): Promise<SeededTrackPair> {
     const startMs = Date.now();
     const clock: TestClock = { nowMs: startMs };
     const now = vi.spyOn(Date, 'now').mockImplementation(() => clock.nowMs);
     onTestFinished(() => now.mockRestore());
     const messages = toMessages(startMs + SHORT_LIVED_MS);
-    const expiresAtMs = startMs + SHORT_LIVED_MS + keptPastLifetimeMs;
+    // A session keeps a copy's rows, held or handed out, a claim's lease past the copy's lifetime.
+    const expiresAtMs = startMs + SHORT_LIVED_MS + AL_INBOUND_WORK_LEASE_MS;
     const suffix = crypto.randomUUID();
     const torn = await createStores(`buffered-slot-expiry-torn-${suffix}`);
     const late = await createStores(`buffered-slot-expiry-late-${suffix}`);
