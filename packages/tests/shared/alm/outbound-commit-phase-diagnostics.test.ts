@@ -15,7 +15,6 @@ import { AL_ADMISSION_SCHEMA_ID } from '@shared/alm/open-indexed-db-admission-da
 import { createALOutboundAdmissionStore } from '@shared/alm/outbound/admission/al-outbound-admission-store.ts';
 import type { ALOutboundRuntimeDiagnosticsEvent, ALOutboundRuntimeStores } from '@shared/alm/outbound/al-outbound-message-runtime.ts';
 import { AL_OUTBOUND_COMMIT_ATTEMPTS } from '@shared/alm/outbound/control/al-outbound-control-admission.ts';
-import { ALOutboundStoreLane } from '@shared/alm/outbound/lane/al-outbound-store-lane.ts';
 import { createPassThroughIndexedDbOperationObserver } from '@shared/persistence/indexed-db-operation-observer.ts';
 import { InboxOutboxEngine } from '@shared/services/inbox-outbox-engine.ts';
 
@@ -314,7 +313,6 @@ it('states the time a control waited for the running batch\'s turn apart from wh
     const message = createOutboundMessage('msg-turn-wait');
     await runtime.enqueueIfAbsent(message);
     await sendEntered.promise;
-    const arrivals = vi.spyOn(ALOutboundStoreLane.prototype, 'acceptControlMessage');
 
     // The batch's send holds the lane's turn: the control arrives, the clock moves, then the batch lets the turn go.
     const accepted = runtime.acceptControlMessage(
@@ -333,8 +331,9 @@ it('states the time a control waited for the running batch\'s turn apart from wh
         ),
         'peer'
     );
-    // The lane reads the control's arrival as it takes it; only then does the clock move.
-    await vi.waitFor(() => expect(arrivals).toHaveBeenCalledOnce());
+    // The control reaches its lane, which reads its arrival, within one task while the send holds the turn; only
+    // then does the clock move. A clock moved before that read would state no wait, so this cannot pass vacuously.
+    await new Promise<void>((resolve) => setTimeout(resolve, 0));
     nowMs += TURN_WAIT_MS;
     finishSend.resolve();
     await accepted;
