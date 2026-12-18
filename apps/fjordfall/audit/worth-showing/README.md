@@ -300,3 +300,72 @@ On emulated iPhone WebKit, close the installer tab, disconnect, reopen,
 draw a boot, wake it, press the right arrow, walk, go Home and Continue.
 The world still contained one creation. A separate test exercised the
 online fallback with a stalled offline installer.
+
+### Opening Wake on a busy device
+
+At 6d710d27a5 the first frame callback with a Bob canvas arrived
+694 ms after pointer down in portrait Chromium with software rendering.
+A subsequent intentional turn took 55 ms. A first-frame regression
+test found the canvas immediately, with no chance to show the paper
+before the graphics context was created.
+
+Wake now opens on [the drawing with working controls](first-paper.png). The 3D preview
+starts after the paper has had a chance to paint. A turn made on paper
+survives the transition. Six separate browser probes checked the visible
+ink, button position and retained direction for a dot, boot and line in
+Chromium and WebKit. The save button needs a working 3D preview. The
+first paper frame does not mean the model has finished rendering.
+
+The emulated WebKit suite passed 19 checks covering the first visit,
+Wake, arrival and postcards. This build measured 1,970,991 gzip bytes,
+89 more than the image-only change. Both final Chromium repeats matched
+that total and completed the offline walk. The scripted short path took 53 ms
+to draw and another 272 ms to the reply label. That interval includes
+automated button interactions. The separate timing probe below measures
+individual inputs.
+
+#### Reproduce the browser measurements
+
+```sh
+npx playwright test --config apps/fjordfall/playwright.config.ts worth-showing-performance.spec.ts --project=desktop --project=phone --workers=1 --trace off
+```
+
+Use a fresh profile for each viewport on macOS arm64. Install, disconnect,
+reopen, set Low graphics, mute, draw a boot, open Wake, pause and turn
+right. Enter the starter Archipelago with 24 social trout, look across
+the shore, open Map and switch worlds six times. The test records
+pointer-down to the first animation callback with the requested UI,
+including the paper, canvas, Facing right label or Map. It samples frame
+callbacks over two seconds per scene. Slow means over 33⅓ ms.
+Software rendering and emulation cannot measure physical touch latency
+or displayed frames. A browser can schedule more callbacks than a
+phone display presents.
+
+[Busy shore in landscape](busy-bank.png) · [Probe](../../../../tests/playwright/fjordfall/worth-showing-performance.spec.ts)
+
+The table shows the second pass after the other Fjordfall browser jobs
+finished. The host was shared. Times are rounded milliseconds. The two
+scene columns show callbacks per second, slow count / total and worst
+gap in milliseconds.
+
+| Browser and viewport | Paper | Bob canvas | Turn | Map | Wake | Busy shore |
+| --- | ---: | ---: | ---: | ---: | --- | --- |
+| Chromium 158.0.8127.18 software 390 × 844 | 29 | 1,062 | 33 | 47 | 29.5, 3/59, 909 | 50.5, 7/98, 77 |
+| Chromium 844 × 390 | 53 | 464 | 33 | 42 | 52.0, 3/104, 256 | 60.2, 0/120, 18 |
+| WebKit 27.2 emulated 390 × 844 | 28 | 39 | 6 | 12 | 164.4, 0/329, 13 | 164.9, 0/330, 12 |
+| WebKit 844 × 390 | 25 | 101 | 7 | 11 | 165.0, 0/330, 8 | 163.1, 0/326, 30 |
+
+Across both passes the paper appeared within 53 ms in all eight cases.
+The first pass overlapped other jobs. Chromium took up to 2,356 ms for
+the canvas and 310 ms for Map, with the landscape shore as low as 6.3
+callbacks per second. The paper improves initial feedback. Faster 3D
+startup is unproven. Portrait Chromium still missed 30 callbacks per
+second during Wake in the repeat. Profile graphics context creation
+and the first draw on real phones before trading away detail.
+
+Chromium JavaScript heap samples after forced collection at 0, 2, 4 and
+6 switches were 39.3, 38.0, 39.0 and 40.3 MB in portrait and 38.1,
+41.5, 38.8 and 39.6 MB in landscape. WebKit did not supply this metric.
+The short sequence cannot establish a leak or account for GPU memory.
+A separate browser check held a world write, forced a storage failure,
+retried and reloaded the saved name. Physical interruption remains open.

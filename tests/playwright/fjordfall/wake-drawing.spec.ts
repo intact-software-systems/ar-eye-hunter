@@ -226,3 +226,33 @@ test('invite a reply from either side of the drawing by touch or keyboard', asyn
     await button(page, 'Back to drawing').click();
     expect((await worldFile(page)).world.objects).toHaveLength(0);
 });
+
+test('paper accepts a turn before the first 3D frame and can be cancelled', async ({ page }) => {
+    await page.emulateMedia({ reducedMotion: 'reduce' });
+    await page.goto('/#studio');
+    await button(page, 'Draw mine').click();
+    await drawBoot(page);
+    const wake = button(page, 'Wake up');
+    const initial = await wake.evaluate((button: HTMLButtonElement) =>
+        new Promise((resolve) => {
+            button.addEventListener('click', () => {
+                requestAnimationFrame(() => {
+                    const dialog = document.querySelector('dialog[open][aria-label="Wake up"]');
+                    const turn = dialog?.querySelector<HTMLButtonElement>('button[aria-label="Turn right"]');
+                    turn?.click();
+                    resolve({
+                        paper: !!dialog?.querySelector('.wake-paper svg path'),
+                        canvas: !!dialog?.querySelector('canvas'),
+                        invited: !!turn
+                    });
+                });
+            }, { once: true });
+            button.click();
+        })
+    );
+    expect(initial).toEqual({ paper: true, canvas: false, invited: true });
+    await expect(page.getByText('Facing right')).toBeVisible();
+    await expect(page.getByLabel('Bob preview')).toBeVisible();
+    await button(page, 'Back to drawing').click();
+    expect((await worldFile(page)).world.objects).toHaveLength(0);
+});

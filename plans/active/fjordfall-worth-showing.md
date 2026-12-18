@@ -2,6 +2,18 @@
 
 **Would a child run across the room to show somebody what they made?**
 
+## Implementation evidence on PR #1181
+
+| Initiative | Evidence and open questions |
+| --- | --- |
+| Beautiful by Default | [Twelve comparisons](../../apps/fjordfall/audit/worth-showing/README.md#twelve-drawings-without-repairs) include the weakest side views. |
+| The Magic Moment | [Wake and release](../../apps/fjordfall/audit/worth-showing/README.md#the-first-reply) cover directional replies, replay, postcards and a single editable placement. |
+| A Living World | [The shore and ridge](../../apps/fjordfall/audit/worth-showing/README.md#a-shore-that-notices) respond in solo play. Unaided discovery remains open. |
+| My Little Universe | [A shared visit](../../apps/fjordfall/audit/worth-showing/README.md#4a--take-the-shell-home) can leave a souvenir, welcome and story. Offline recovery is tested. Recall after a break is unknown. |
+| Playtest and Polish | [Automated findings](../../apps/fjordfall/audit/worth-showing/README.md#5b--what-broke-in-the-automated-walks) include the measured cold install. The [field trial](../../apps/fjordfall/audit/worth-showing/field-trial.md) needs first visits, returns, new-player retests and physical phones. |
+
+## The experience we want
+
 A player draws a crooked whale with a fountain on its head. On the first turn
 the belly has weight, the flipper still stands out and the fountain stays
 delicate. The player taps the water. The whale dips, rises and blows a tiny

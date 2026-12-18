@@ -61,7 +61,7 @@ The [decision record](README.md) describes the format. The area uses the prefix 
 - [FJ57](fjordfall/fj57.md#fj57) Sense arrivals and switch on delivery lines in solo play — In force
 - [FJ58](fjordfall/fj58.md#fj58) Light the northern sky from the landscape clock — In force
 - [FJ59](fjordfall/fj59.md#fj59) Score the original parcel in The Broken Bridge — In force
-- [FJ60](fjordfall/fj60.md#fj60) Compare first-visit transfers as the artwork grows — In force
+- [FJ60](fjordfall/fj60.md#fj60) Compare first-visit transfers as the artwork grows — In force, amended by FJ155
 - [FJ61](fjordfall/fj61.md#fj61) Shade editable shores using terrain faces and the landscape sky — In force
 - [FJ62](fjordfall/fj62.md#fj62) Trace a creation's wake from its positions in play — In force
 - [FJ63](fjordfall/fj63.md#fj63) Plant the editable meadow from terrain and animate it with the water clock — In force
@@ -156,3 +156,4 @@ The [decision record](README.md) describes the format. The area uses the prefix 
 - [FJ152](fjordfall/fj152.md#fj152) Keep the shore crossing local to a solo visit — In force
 - [FJ153](fjordfall/fj153.md#fj153) Remember the shell with the friend who visited — In force
 - [FJ154](fjordfall/fj154.md#fj154) Choose local portraits and export selected story pages — In force
+- [FJ155](fjordfall/fj155.md#fj155) Restore the offline installation target for Worth Showing — In force

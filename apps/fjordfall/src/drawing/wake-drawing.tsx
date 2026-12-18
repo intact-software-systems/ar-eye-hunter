@@ -2,6 +2,7 @@ import { jsonEquals } from '@shared/repository/state-utils.ts';
 import { useLayoutEffect, useMemo, useRef, useState } from 'react';
 
 import { saveAnimation } from '../parts/animation-track.ts';
+import { Thumbnail } from '../rules/target-picker.tsx';
 import { motionLimit, motions } from '../swimming/motion-picker.tsx';
 import { SwimPreview } from '../swimming/swim-preview.tsx';
 import type { Studio } from '../world/studio.ts';
@@ -73,7 +74,15 @@ function useWakePreview(studio: Studio) {
 
 export function WakeDrawing({ studio, close }: WakeDrawingProps) {
     const panel = useRef<HTMLDialogElement>(null);
-    useLayoutEffect(() => panel.current?.showModal(), []);
+    const [paper, showPaper] = useState(true);
+    useLayoutEffect(() => {
+        panel.current?.showModal();
+        // Paint the drawing and live controls before creating a second WebGL context.
+        let next = requestAnimationFrame(() => {
+            next = requestAnimationFrame(() => showPaper(false));
+        });
+        return () => cancelAnimationFrame(next);
+    }, []);
     const preview = useWakePreview(studio);
     const [arrive, setArrive] = useState(false);
     const facing = preview.reply?.side === 1 ? 'Facing right' : 'Facing left';
@@ -96,14 +105,22 @@ export function WakeDrawing({ studio, close }: WakeDrawingProps) {
             }}
         >
             <div className="swim-window">
-                <SwimPreview
-                    world={preview.world}
-                    clip={preview.clip}
-                    wake={preview.wake}
-                    paused={preview.still}
-                    quality={studio.graphics.choice}
-                    placement={false}
-                />
+                {paper
+                    ? (
+                        <div className="wake-paper">
+                            <Thumbnail item={preview.world.objects[0]} fit />
+                        </div>
+                    )
+                    : (
+                        <SwimPreview
+                            world={preview.world}
+                            clip={preview.clip}
+                            wake={preview.wake}
+                            paused={preview.still}
+                            quality={studio.graphics.choice}
+                            placement={false}
+                        />
+                    )}
                 <button className="wake-side left" aria-label="Turn left" onClick={() => preview.invite({ side: -1 })}>
                     <span>‹</span>
                 </button>

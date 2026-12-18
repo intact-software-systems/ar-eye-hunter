@@ -1,5 +1,16 @@
 # Fjordfall
 
+[Worth Showing](audit/worth-showing/README.md) follows twelve drawings
+from paper to play. Try **Wake up**, tap either side or use the arrow
+keys, then choose **Play now** or save a picture. In the starter
+Archipelago, bring a companion to Shell Cove and look in **My companion
+→ Home**. Add the shell to the porch to unlock **Welcome home**.
+
+Use the picture button beside **Continue** to choose a landmark and a
+portrait for this device. For a guest, open **My Fjordfall Album → Read
+story → Guest copy** after adding story pages. Select only what you want
+to include. Downloaded copies remain readable after you remove a page.
+
 [Look What I Made](look-what-i-made.md) starts with your very first mark.
 
 [Can I still see what I made?](audit/README.md) follows twelve original
@@ -38,9 +49,9 @@ in one tap. You can finish offline in the same browser after installation.
 Compare each graphics change with the previous production build. Track gzip
 response bytes through offline installation and explain growth by asset. Keep
 optimising download size while protecting visual quality and offline play.
-There is no fixed first-visit limit.
+[Worth Showing](audit/worth-showing/README.md#cold-installation) checks for fewer than 2,000,000 gzip response bytes on a successful cold installation.
 Serve the production build over HTTPS with compression for JavaScript, CSS, HTML and
-GLB models. The full-resolution WebP already uses image compression. The measurement
+GLB models. The full-resolution AVIF already uses image compression. The measurement
 excludes transport headers, multiplayer traffic and player files.
 
 The [build](vite.config.ts) puts the [starter](src/start.ts) in the page and holds the
