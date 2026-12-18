@@ -407,3 +407,18 @@ it('discards queued spectator actions on promotion', () => {
     access.assign('guest', { role: 'Player', team: '' });
     expect(host.advance(tick, idleInput)?.prompt).toBe('Drive Trout');
 });
+
+it.each([1, 5])('only sends camera pose when a guest uses the chase view among %i guests', (count) => {
+    const link = new TestLink();
+    const host = new RoomPlay(empty, identity, { round: 3, link, capacity: 16 });
+    for (let i = 1; i <= count; i++) {
+        host.signal('guest' + i, move);
+    }
+    host.command('guest1', { ...enter, interact: false, camera: true });
+    host.advance(tick, idleInput);
+    const { data, to } = link.signals[0];
+    const camera = data.kind === 'snapshot' ? data.views.find(({ id }) => id === 'guest1')?.camera : data.kind === 'frame' ? data.frame.camera : undefined;
+    expect(camera?.yaw).toBeGreaterThan(0);
+    expect(camera).not.toHaveProperty('heading');
+    expect(isTransmission({ epoch: 7, recipient: to ?? '', seq: 1, data })).toBe(true);
+});

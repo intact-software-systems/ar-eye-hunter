@@ -25,7 +25,12 @@ export class FrameStream {
             for (const [sender, frame] of frames) {
                 if (sender !== this.identity.own) {
                     send(
-                        { kind: 'frame', round: this.round, retained, frame: { ...frame, poses, sounds } },
+                        {
+                            kind: 'frame',
+                            round: this.round,
+                            retained,
+                            frame: { ...frame, camera: cameraPose(frame.camera), poses, sounds }
+                        },
                         sender
                     );
                 }
@@ -44,7 +49,7 @@ export class FrameStream {
                 players.set(host.id, host);
             }
             const { camera, occupied, speed, prompt, message, game } = frame;
-            views.push({ id, camera, occupied, speed, prompt, message, game });
+            views.push({ id, camera: cameraPose(camera), occupied, speed, prompt, message, game });
         }
         return {
             kind: 'snapshot',
@@ -56,4 +61,9 @@ export class FrameStream {
             views
         };
     }
+}
+
+// Chase heading belongs to the local controls. Room cameras carry only the viewing pose.
+function cameraPose({ x, y, z, yaw, pitch }: PlayFrame['camera']) {
+    return { x, y, z, yaw, pitch };
 }

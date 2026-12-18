@@ -71,3 +71,12 @@ it('reports real depth below a raised pond surface instead of global elevation',
 
     expect(frame.depth).toBeCloseTo(3 - frame.camera.y);
 });
+
+it('distinguishes the avatar heading from the chase camera only when it turns away', () => {
+    const play = new SoloPlay(createWorld('home'));
+    const direct = play.advance(.05, idleInput).camera;
+    expect(direct).not.toHaveProperty('heading');
+    const chase = play.advance(.05, { ...idleInput, camera: true }).camera;
+    expect(chase.yaw).not.toBe(direct.yaw);
+    expect(chase.heading).toBe(direct.yaw);
+});
