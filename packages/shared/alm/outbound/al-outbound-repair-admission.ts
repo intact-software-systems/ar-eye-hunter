@@ -25,7 +25,6 @@ import { readALOutboundSendAttemptHeld } from './attempt-deadline/read-al-outbou
 import type { ALOutboundControlSource } from './compute-al-outbound-control-admission.ts';
 import { toALOutboundAdmissionVerdict } from './compute-al-outbound-dispatch.ts';
 import type { ALOutboundControlAdmission, ALOutboundPendingControl } from './control/al-outbound-control-admission.ts';
-import type { ALOutboundNotYetInSyncRetryPolicy } from './control/compute-al-outbound-not-yet-in-sync-retry.ts';
 import { isALOutboundRepairAuthorityControl } from './control/is-al-outbound-expected-repair-peer.ts';
 import type { ALOutboundControlAdmissionResult } from './control/read-al-outbound-recipient-proof.ts';
 import { resolveALOutboundReplanRefusalSettlement } from './control/resolve-al-outbound-replan-refusal-settlement.ts';
@@ -50,6 +49,7 @@ import {
 } from './message-end/to-al-outbound-message-end-bundle.ts';
 import { isALOutboundRelayForwardRow } from './relay-forward/is-al-outbound-relay-forward-row.ts';
 import { toALOutboundLateChildPeerIds } from './relay-forward/to-al-outbound-late-child-peer-ids.ts';
+import type { ALOutboundNotYetInSyncRetryPolicy } from './repair-budget/compute-al-outbound-not-yet-in-sync-retry.ts';
 import { toALOutboundAckTimeoutEffectId, toALOutboundEffectId } from './to-al-outbound-effect-id.ts';
 import { isALOutboundReceiptComplete } from './transition-al-outbound-pending-ack.ts';
 

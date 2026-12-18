@@ -4743,7 +4743,7 @@ The third question and its options, word for word as put to the maintainer on 20
     the repair admission's post-commit schedule and its `RetryableConflictError`.
 - Ownership note, not a maintainer ruling: by agreement with the #1195 session, slice B owns this
   fix on #1200.
-- Code and tests: `packages/shared/alm/outbound/control/compute-al-outbound-not-yet-in-sync-retry.ts`,
+- Code and tests: `packages/shared/alm/outbound/repair-budget/compute-al-outbound-not-yet-in-sync-retry.ts`,
   `packages/shared/alm/outbound/control/al-outbound-control-admission.ts`,
   `packages/shared/alm/outbound/compute-al-outbound-control-admission.ts`,
   `packages/shared/alm/outbound/al-outbound-repair-admission.ts`,

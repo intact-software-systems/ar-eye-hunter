@@ -84,18 +84,18 @@ export function computeALOutboundNotYetInSyncRetry(
     };
 }
 
-/** The fact a NACK whose retry budget ran out states once its commit lands. */
-export function toALOutboundNotYetInSyncExhaustedFact(
+/** The fact a NACK whose retry budget ran out states once its commit lands; none for any other decision. */
+export function toALOutboundNotYetInSyncExhaustedFacts(
     decision: ALOutboundNotYetInSyncRetryDecision,
     msgId: string,
     traceId: string
-): ALOutboundSettlementFact | undefined {
+): readonly ALOutboundSettlementFact[] {
     return decision.kind === 'exhausted'
-        ? {
+        ? [{
             kind: 'not-yet-in-sync-exhausted',
             msgId,
             traceId,
             detail: `The not-yet-in-sync retry budget of ${decision.maxAttempts} ran out.`
-        }
-        : undefined;
+        }]
+        : [];
 }

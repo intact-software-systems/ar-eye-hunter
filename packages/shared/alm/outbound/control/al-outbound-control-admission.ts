@@ -51,11 +51,12 @@ import {
     type ALControlAdmissionRead,
     type ALOutboundControlSource
 } from '../compute-al-outbound-control-admission.ts';
+import {
+    toALOutboundNotYetInSyncExhaustedFacts,
+    type ALOutboundNotYetInSyncRetryPolicy,
+    type ALOutboundNotYetInSyncRetryRead
+} from '../repair-budget/compute-al-outbound-not-yet-in-sync-retry.ts';
 import { validateALOutboundControlAdmission } from '../validate-al-outbound-control-admission.ts';
-import type {
-    ALOutboundNotYetInSyncRetryPolicy,
-    ALOutboundNotYetInSyncRetryRead
-} from './compute-al-outbound-not-yet-in-sync-retry.ts';
 import {
     readsALOutboundCanonicalRepairFacts,
     toALOutboundCanonicalRepairFacts
@@ -210,7 +211,12 @@ export class ALOutboundControlAdmission<TPrepared> {
         if (!await this.writeControlAdmission(computed, effects)) {
             return 'conflict';
         }
-        for (const settlement of toALOutboundControlSettlements(computed, msg.id.traceId)) {
+        for (
+            const settlement of [
+                ...toALOutboundControlSettlements(computed, msg.id.traceId),
+                ...toALOutboundNotYetInSyncExhaustedFacts(computed.notYetInSyncRetry, read.targetMsgId, msg.id.traceId)
+            ]
+        ) {
             this.settlements(settlement);
         }
         return { kind: 'committed' };
